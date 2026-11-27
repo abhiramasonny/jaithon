@@ -344,6 +344,7 @@ bool          jaiHostArgmaxRows(JaiGpuBuffer *x, size_t xOff, uint32_t rows, uin
                                 int64_t *out);
 int           jaiHostLuFactor(double *a, int n, int *pivots);
 int           jaiHostCholesky(double *a, int n);
+void          jaiHostLuSolve(const double *lu, const int *pivots, int n, double *b, int wide);
 bool jaiGpuVectorAdd(const double *a, const double *b, double *out, size_t n);
 bool jaiGpuVectorMul(const double *a, const double *b, double *out, size_t n);
 bool jaiGpuMatMul(const double *a, const double *b, double *out,

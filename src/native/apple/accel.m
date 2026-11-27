@@ -356,6 +356,24 @@ int jaiHostLuFactor(double *a, int n, int *pivots) {
     return info < 0 ? -1 : (int)info;
 }
 
+void jaiHostLuSolve(const double *lu, const int *pivots, int n, double *b, int wide) {
+    if (n <= 0 || wide <= 0) return;
+    for (int row = 0; row < n; row++) {
+        const int other = pivots[row];
+        if (other == row || other < 0 || other >= n) continue;
+        double *here = b + (size_t)row * wide, *there = b + (size_t)other * wide;
+        for (int column = 0; column < wide; column++) {
+            const double held = here[column];
+            here[column] = there[column];
+            there[column] = held;
+        }
+    }
+    cblas_dtrsm(CblasRowMajor, CblasLeft, CblasLower, CblasNoTrans, CblasUnit, n, wide, 1.0,
+                lu, n, b, wide);
+    cblas_dtrsm(CblasRowMajor, CblasLeft, CblasUpper, CblasNoTrans, CblasNonUnit, n, wide, 1.0,
+                lu, n, b, wide);
+}
+
 int jaiHostCholesky(double *a, int n) {
     if (n <= 0) return 0;
     char lower = 'U';

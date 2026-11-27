@@ -312,6 +312,54 @@ static bool nHostLuFactor(int argc, Value *args, Value *out) {
     return true;
 }
 
+static bool nHostLuSolve(int argc, Value *args, Value *out) {
+    (void)argc;
+    const char *name = "host_lu_solve";
+    int64_t n, wide;
+    if (!squareExtent(args[2], name, &n)) return false;
+    if (!jaiArgInt(args[4], 5, name, &wide)) return false;
+    if (wide <= 0 || wide > INT_MAX / n)
+        return jaiThrow(vm.cValueError, "host_lu_solve(): %lld columns is out of range",
+                        (long long)wide);
+    ObjList *rows;
+    if (!jaiArgList(args[1], 2, name, &rows)) return false;
+    if ((int64_t)rows->count != n)
+        return jaiThrow(vm.cValueError, "host_lu_solve(): %d pivots for a %lld-wide matrix",
+                        rows->count, (long long)n);
+    ObjList *rhs;
+    if (!jaiArgList(args[3], 4, name, &rhs)) return false;
+    if ((int64_t)rhs->count != n * wide)
+        return jaiThrow(vm.cValueError, "host_lu_solve(): %d values are not %lld rows of %lld",
+                        rhs->count, (long long)n, (long long)wide);
+    int *pivots = JAI_ALLOC(int, n);
+    for (int64_t i = 0; i < n; i++) {
+        int64_t row;
+        if (!jaiArgInt(jaiListGet(rows, (int)i), 2, name, &row)) {
+            JAI_FREE_ARRAY(int, pivots, n);
+            return false;
+        }
+        pivots[i] = (int)row;
+    }
+    double *factors = squareOf(args[0], 1, name, n);
+    if (factors == NULL) {
+        JAI_FREE_ARRAY(int, pivots, n);
+        return false;
+    }
+    double *values = JAI_ALLOC(double, n * wide);
+    bool ok = true;
+    for (int64_t i = 0; i < n * wide && ok; i++) {
+        ok = jaiArgNumber(jaiListGet(rhs, (int)i), 4, name, &values[i]);
+    }
+    if (ok) jaiHostLuSolve(factors, pivots, (int)n, values, (int)wide);
+    ObjList *result = ok ? floatList(values, n * wide) : NULL;
+    JAI_FREE_ARRAY(double, factors, n * n);
+    JAI_FREE_ARRAY(double, values, n * wide);
+    JAI_FREE_ARRAY(int, pivots, n);
+    if (!ok) return false;
+    *out = OBJ_VAL(result);
+    return true;
+}
+
 static bool nHostCholesky(int argc, Value *args, Value *out) {
     (void)argc;
     const char *name = "host_cholesky";
@@ -350,5 +398,6 @@ void jaiRegisterHostPrimitives(void) {
     jaiDefineNative("__prim__.host_softmax_rows",   nHostSoftmaxRows,   4, 4);
     jaiDefineNative("__prim__.host_argmax_rows",    nHostArgmaxRows,    3, 3);
     jaiDefineNative("__prim__.host_lu_factor",      nHostLuFactor,      2, 2);
+    jaiDefineNative("__prim__.host_lu_solve",       nHostLuSolve,       5, 5);
     jaiDefineNative("__prim__.host_cholesky",       nHostCholesky,      2, 2);
 }

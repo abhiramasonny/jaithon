@@ -621,6 +621,10 @@ int jaiHostLuFactor(double *a, int n, int *pivots) {
     return -1;
 }
 
+void jaiHostLuSolve(const double *lu, const int *pivots, int n, double *b, int wide) {
+    (void)lu; (void)pivots; (void)n; (void)b; (void)wide;
+}
+
 int jaiHostCholesky(double *a, int n) {
     (void)a; (void)n;
     return -1;

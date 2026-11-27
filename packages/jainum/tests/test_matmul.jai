@@ -16,7 +16,7 @@ from std.test import assert_eq, assert_near, assert_throws, assert_true
 from jainum.array import BOOL, FLOAT32, INT32, NDArray, element_count, sl
 from jainum.manipulate import transpose
 from jainum.matmul import cross, dot, einsum, inner, kron, matmul, matmul_route, matrix_power
-from jainum.matmul import outer, tensordot, vdot
+from jainum.matmul import outer, set_host_products, tensordot, vdot
 
 fn have_gpu() -> bool { return gpu.is_available() }
 
@@ -319,8 +319,47 @@ fn test_a_ragged_width_reaches_mps_through_padding() -> void {
     }
 }
 
+#: Small products are right on the CPU route and on the GPU kernels it
+#: stands in for, in every layout: a dot, both folds, the tile, MPS's shapes.
+fn test_small_products_agree_on_the_cpu_and_the_gpu() -> void {
+    if not have_gpu() { return }
+    let was = set_host_products(true)
+    defer { set_host_products(was) }
+    assert_eq(matmul_route(16, 16, 16), "host")
+    assert_eq(matmul_route(1, 100000, 1), "host")
+    assert_eq(matmul_route(64, 2048, 64), "mps")
+    let shapes = [
+        [1, 7, 1],
+        [1, 64, 5],
+        [5, 64, 1],
+        [3, 5, 7],
+        [16, 16, 16],
+        [33, 17, 9],
+        [64, 48, 64],
+    ]
+    for on in [false, true] {
+        set_host_products(on)
+        for shape in shapes {
+            for flip_a in [false, true] {
+                for flip_b in [false, true] {
+                    check_layout(
+                        shape[0],
+                        shape[1],
+                        shape[2],
+                        flip_a,
+                        flip_b,
+                        f"{shape} host {on} flipped {flip_a} {flip_b}"
+                    )
+                }
+            }
+        }
+    }
+}
+
 fn test_padding_is_taken_only_where_the_kernel_it_replaces_is_slow() -> void {
     if not have_gpu() { return }
+    let was = set_host_products(false)
+    defer { set_host_products(was) }
     #: Strided fold reads that many outputs share -- the gram -- and a tiled
     #: kernel with too few tiles to fill the device are what padding is for.
     assert_eq(matmul_route(50, 100000, 50, true, false), "padded")

@@ -56,6 +56,7 @@
 #: let e = einsum("bij,bjk->bik", a, b)
 #: ```
 import std.gpu as gpu
+import std.gpu.host as accel
 from std.gpu import Buffer
 from std.os import env_or
 
@@ -109,6 +110,26 @@ const _PAD_TILE_FLOOR = 32
 #: strided fold is worth padding away: four means the operands are read eight
 #: times over. A 50-wide gram is 50 times, `X^T y` under twice.
 const _FOLD_REREADS = 4
+
+#: `JAINUM_MATMUL_HOST=0` keeps every product on the GPU instead of running a
+#: small one on the CPU through Accelerate (`_host_takes`).
+var _HOST = env_or("JAINUM_MATMUL_HOST", "1") != "0"
+
+#: Turn the CPU route for small products on or off in-process, returning
+#: whether it was on, so a test can reach the GPU kernels at any shape.
+pub fn set_host_products(on: bool) -> bool {
+    let was = _HOST
+    _HOST = on
+    return was
+}
+
+#: Multiplies at or below which a product whose operands no queued GPU work
+#: touches runs on the CPU. Measured on an M5 Max: 300x64x64 (1.2 million) ran
+#: 6.2 us through Accelerate against 7.6 us only to encode on the GPU, and
+#: 128x384x256 (12.6 million) 37.7 against 28.5, so up to here the CPU is no
+#: slower even when nothing waits for the answer, and when something does it
+#: saves the 170-210 us the queue takes to hand one back.
+const _HOST_WORK = 4 * 1024 * 1024
 
 #: Threadgroups the two-pass dot product runs over at most, so that the second
 #: pass folds what one group can hold: 1024 partials is four per thread.
@@ -242,9 +263,10 @@ fn _padding_pays(rows: int, inner: int, columns: int, trans_a: bool, trans_b: bo
         _PAD_MPS_RATIO * _padded_elements(rows, inner, columns, trans_a, trans_b)
 }
 
-#: Which route one `rows x inner x columns` product takes: `"dot"`, `"mps"`,
-#: `"padded"` (MPS on zero-padded copies), `"fold"` or `"tile"`. What `_encode`
-#: does, without doing it.
+#: Which route one `rows x inner x columns` product takes: `"host"` (the
+#: CPU, when its operands are settled), `"dot"`, `"mps"`, `"padded"` (MPS on
+#: zero-padded copies), `"fold"` or `"tile"`. What `_encode` does, without
+#: doing it.
 pub fn matmul_route(
     rows: int,
     inner: int,
@@ -252,6 +274,9 @@ pub fn matmul_route(
     trans_a: bool = false,
     trans_b: bool = false
 ) -> str {
+    if _HOST and inner > 0 and rows * inner * columns <= _HOST_WORK and accel.available() {
+        return "host"
+    }
     if rows == 1 and columns == 1 { return "dot" }
     if _mps_ready(rows, inner, columns, trans_a, trans_b) { return "mps" }
     if _padding_pays(rows, inner, columns, trans_a, trans_b) { return "padded" }
@@ -378,6 +403,16 @@ fn _encode_dot(
     partials.free()
 }
 
+#: Whether this product runs on the CPU: it is small (`_HOST_WORK`) and no
+#: queued GPU work reads or writes any of the three buffers, so it neither
+#: waits for the queue nor makes the queue wait for it. Operands still being
+#: written on the device keep the product there, behind them.
+fn _host_takes(out: NDArray, a: NDArray, b: NDArray, rows: int, inner: int, columns: int) -> bool {
+    if not _HOST or inner <= 0 or rows * inner * columns > _HOST_WORK { return false }
+    if not accel.available() { return false }
+    return accel.settled(a.storage) and accel.settled(b.storage) and accel.settled(out.storage)
+}
+
 #: One `rows` by `columns` product, encoded and not waited on.
 #:
 #: The routes in the order they are tried: a single output is a reduction and
@@ -398,6 +433,26 @@ fn _encode(
     inner: int,
     columns: int
 ) -> void {
+    if _host_takes(out, a, b, rows, inner, columns) {
+        let (left, owns_left) = _window(a.storage, a_at, rows * inner)
+        let (right, owns_right) = _window(b.storage, b_at, inner * columns)
+        let (result, owns_result) = _window(out.storage, out_at, rows * columns)
+        accel.gemm(
+            left,
+            right,
+            result,
+            null,
+            rows,
+            inner,
+            columns,
+            trans_a: trans_a,
+            trans_b: trans_b
+        )
+        if owns_left { left.free() }
+        if owns_right { right.free() }
+        if owns_result { result.free() }
+        return
+    }
     if rows == 1 and columns == 1 {
         _encode_dot(out, out_at, a, a_at, b, b_at, inner)
         return

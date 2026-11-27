@@ -173,6 +173,18 @@ pub fn lu_factor(values: list[float], n: int) -> tuple[list[float], list[int]] {
     return (found[0], found[1])
 }
 
+#: Solve `A X = B` from `lu_factor`'s factors of `A`, for a row-major
+#: `n x wide` right-hand side: the swaps, then the two triangular solves.
+pub fn lu_solve(
+    factors: list[float],
+    rows: list[int],
+    n: int,
+    rhs: list[float],
+    wide: int
+) -> list[float] {
+    return __prim__.host_lu_solve(factors, rows, n, rhs, wide)
+}
+
 #: Lower Cholesky factor of a row-major symmetric `n x n` matrix by LAPACK,
 #: reading its lower triangle, and -1; or an empty list and the index of the
 #: first pivot that was not positive.
