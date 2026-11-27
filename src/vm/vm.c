@@ -80,12 +80,7 @@ static bool enumPayloadNamed(Value receiver, ObjString *name) {
 }
 
 static bool safepoint(void) {
-    if (JAI_UNLIKELY(jaiInterrupted == 3) && --jaiWarmEdges <= 0) {
-        jaiWarmEdges = -1;
-        jaiInterrupted = 2;
-    }
-    if (JAI_UNLIKELY(jaiInterrupted == 2)) {
-        jaiInterrupted = 0;
+    if (JAI_UNLIKELY(jaiJitTickEdges <= 0) && jaiJitTickDue()) {
         if (vm.frameCount > 0) {
             CallFrame *top = &vm.frames[vm.frameCount - 1];
             if (!jaiJitSample(top->closure,

@@ -30,12 +30,7 @@ uint8_t *jaiCodeArenaWrite(JaiCodeArena *arena, const void *bytes,
 }
 
 static bool arenaWindowOn(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_ARENA_WINDOW");
-        cached = (v != NULL && strcmp(v, "0") == 0) ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 static size_t pageFloor(size_t n) {

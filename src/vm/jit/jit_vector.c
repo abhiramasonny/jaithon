@@ -409,8 +409,10 @@ static void vecBody(Emit *e, const VecPlan *p, const uint8_t *dense,
         const VecOp *o = &p->ops[i];
         for (unsigned u = 0; u < nU; u++) {
             int32_t at = 8 * o->off + 16 * (int32_t)u;
-            unsigned ra = o->aInv ? 31u - o->a : VREG(o->a, u);
-            unsigned rb = o->bInv ? 31u - o->b : VREG(o->b, u);
+            unsigned ra = 0, rb = 0;
+            if (o->op != VO_LOAD) ra = o->aInv ? 31u - o->a : VREG(o->a, u);
+            if (o->op != VO_LOAD && o->op != VO_STORE)
+                rb = o->bInv ? 31u - o->b : VREG(o->b, u);
             switch (o->op) {
             case VO_LOAD:
                 emit(e, jaiA64LdurQ(VREG(o->dst, u), xP[o->stream], at));

@@ -18,12 +18,13 @@ include mk/seed.mk
 include mk/test.mk
 include mk/bench.mk
 include mk/jitdev.mk
+include mk/sanitize.mk
 include mk/install.mk
 
 .PHONY: help
 help:
 	@echo "build    all (default), debug, release, install, uninstall, clean, distclean"
-	@echo "test     test, check, fmt, fmt-check, fmt-roundtrip, gc-stress-test, bench-smoke"
+	@echo "test     test, asan, ubsan, check, fmt, fmt-check, fmt-roundtrip, gc-stress-test, bench-smoke"
 	@echo "gates    $(GATES)"
 	@echo "bench    bench [jaitensor|jaicv|jainum|jaiframe] (LEVEL=easy|medium|hard), startup-cost"
 	@echo "seed     reseed, seed-check, fixpoint-check, pgo-train, workspace-sync"

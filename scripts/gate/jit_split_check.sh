@@ -11,7 +11,7 @@ RUNS=${SPLIT_CHECK_RUNS:-3}
 strip_timings() {
     awk -F'\t' 'BEGIN { OFS = "\t" }
          /^#[[:space:]]*ceiling / { print "#  ceiling TIME"; next }
-         $1 == "jtb" && NF > 2 { $3 = "TIME" }
+         $1 == "jtb" && NF > 2 { $3 = "TIME"; if (NF >= 7) $7 = "TIME" }
          { print }'
 }
 

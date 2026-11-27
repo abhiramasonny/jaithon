@@ -166,8 +166,15 @@ double   jaiGCMarkSec, jaiGCInternSec, jaiGCSweepSec;
 double   jaiGCRootSec, jaiGCTraceSec;
 #endif
 
+#ifdef JAI_GC_VERIFY
+static bool sVerifying;
+#endif
+
 void jaiGCMarkObject(Obj *obj) {
     if (obj == NULL || obj->isMarked == jaiGCEpoch) return;
+#ifdef JAI_GC_VERIFY
+    if (sVerifying) JAI_PANIC("gc verify: a live object references a dead one");
+#endif
     obj->isMarked = jaiGCEpoch;
     if (jaiInPageSpace(obj)) jaiPageMark(obj);
 #ifdef JAI_ALLOC_CENSUS
@@ -466,6 +473,19 @@ static void traceReferences(GCState *g) {
     while (g->grayCount > 0) blackenObject(g->grayStack[--g->grayCount]);
 }
 
+#ifdef JAI_GC_VERIFY
+static void verifyHeap(GCState *g) {
+    sVerifying = true;
+    markRoots(g);
+    for (Obj *o = g->objects; o != NULL; o = o->next) {
+        if ((unsigned)o->type >= OBJ_TYPE_COUNT || o->isMarked != jaiGCEpoch)
+            JAI_PANIC("gc verify: corrupt object on the heap list");
+        blackenObject(o);
+    }
+    sVerifying = false;
+}
+#endif
+
 static int sweep(GCState *g) {
     int freedObjects = 0;
     size_t freedBytes = 0;
@@ -563,6 +583,10 @@ void jaiGCCollect(void) {
     jaiGCMarkSec += t1 - t0;
     jaiGCInternSec += t2 - t1;
     jaiGCSweepSec += t3 - t2;
+#endif
+
+#ifdef JAI_GC_VERIFY
+    verifyHeap(g);
 #endif
 
     size_t after = gcLiveBytes(g);

@@ -114,7 +114,7 @@ fn drive(m: Maker, n: int) -> void {
     for _i in 0..n { m.bump() }
 }
 
-#: Long enough for the sampling tier to compile the loop. Hotness is SIGPROF
+#: Long enough for the sampling tier to compile the loop. Hotness is back-edge
 #: ticks on back edges, not iterations, so this is a duration; nothing here
 #: asserts a compile happened, and the test is correct without one.
 fn warm_boxes(m: Maker) -> void {

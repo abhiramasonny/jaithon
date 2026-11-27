@@ -39,7 +39,7 @@ CONFIGS = [
     ("interp", {"JAITHON_NO_JIT": "1"}, []),
     ("default", {}, []),
     ("thresh", {"JAITHON_JIT_THRESHOLD": "1"}, []),
-    ("tick", {"JAITHON_JIT_TICK_US": "50"}, []),
+    ("tick", {"JAITHON_JIT_TICK_EDGES": "64"}, []),
     ("deopt", {"JAITHON_JIT_DEOPT_STRESS": "1"}, []),
     ("memo-off", {"JAITHON_JIT_FMT_MEMO": "0"}, []),
     ("add-off", {"JAITHON_JIT_DICT_ADD_INLINE": "0"}, []),

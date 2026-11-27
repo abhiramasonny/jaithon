@@ -9,21 +9,11 @@
 #include "vm/jit/jit_internal.h"
 
 static bool jitListElemReuse(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_LIST_ELEM_REUSE");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 static bool jitHoistFreshCount(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_HOIST_FRESH_COUNT");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 #if (defined(__aarch64__) || defined(__arm64__))

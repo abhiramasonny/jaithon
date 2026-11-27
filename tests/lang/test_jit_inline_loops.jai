@@ -505,7 +505,7 @@ fn test_a_helper_that_loops_over_a_dict() -> void {
 
 fn test_two_list_parameters_under_guard_malloc() -> void {
     let gm = "/usr/lib/libgmalloc.dylib"
-    if not Path(gm).exists() { return }
+    if not Path(gm).exists() or env("ASAN_OPTIONS") is not null { return }
     let lines = [
         "fn dot(a: list[int], b: list[int], n: int) -> int {",
         "    var s = 0",

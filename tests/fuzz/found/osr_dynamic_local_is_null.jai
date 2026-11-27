@@ -4,7 +4,7 @@
 #: the first iteration only and answers 9.
 #:
 #:   JAITHON_NO_JIT=1 ./jaithon run tests/fuzz/found/osr_dynamic_local_is_null.jai   # 108
-#:   JAITHON_JIT_TICK_US=50 ./jaithon run tests/fuzz/found/osr_dynamic_local_is_null.jai   # 9
+#:   JAITHON_JIT_TICK_EDGES=64 ./jaithon run tests/fuzz/found/osr_dynamic_local_is_null.jai   # 9
 #:
 #: Reduced from tests/fuzz/control_flow.py --seed 800597. Writing `slot ==
 #: null` instead of `slot is null` makes it agree; `slot ?? 9` does not.

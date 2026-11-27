@@ -95,9 +95,9 @@ else
     note ok "inherited mode prints the right answer"
 fi
 
-for tick in 50 100; do
+for tick in 64 128; do
     out=$(env -u JAITHON_NO_JIT -u JAITHON_JIT_DEOPT_STRESS \
-          JAITHON_JIT_TICK_US=$tick "$JAITHON" run --stats "$work/reshape.jai" 2>&1)
+          JAITHON_JIT_TICK_EDGES=$tick "$JAITHON" run --stats "$work/reshape.jai" 2>&1)
     answer=$(printf '%s\n' "$out" | grep -E '^[0-9]+$')
     interp=$(printf '%s\n' "$out" | sed -n 's/^vm: \([0-9]*\) instructions.*/\1/p')
     if [ "$answer" != "$expected" ]; then

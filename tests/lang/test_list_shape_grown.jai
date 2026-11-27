@@ -14,7 +14,7 @@
 #:   - a record built element by element with mixed kinds is not unboxed, and
 #:     neither is a long one whose body appends ints and then an object.
 #:
-#: Run with JAITHON_NO_JIT=1, JAITHON_JIT_THRESHOLD=1 and JAITHON_JIT_TICK_US=50
+#: Run with JAITHON_NO_JIT=1, JAITHON_JIT_THRESHOLD=1 and JAITHON_JIT_TICK_EDGES=64
 #: as well: none of the answers may move.
 from std.test import assert_eq
 

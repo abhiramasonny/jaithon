@@ -38,12 +38,7 @@ bool regionCalls(const Emit *e, uint32_t lo, uint32_t hi) {
 }
 
 static bool jitHoistLean(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_HOIST_LEAN");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 int hoistFor(const Emit *e, int slot) {

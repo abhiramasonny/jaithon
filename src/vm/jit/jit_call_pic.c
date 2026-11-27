@@ -13,12 +13,7 @@
 #if (defined(__aarch64__) || defined(__arm64__))
 
 static bool jitPicInlineOnlyOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_PIC_INLINE_ONLY");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 bool jitPicEnabled(void) {

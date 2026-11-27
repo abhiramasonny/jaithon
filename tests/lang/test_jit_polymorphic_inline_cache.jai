@@ -26,7 +26,7 @@ let ROUNDS = 300
 
 #: Above JAI_JIT_THRESHOLD entries. The marker names the FUNCTION tier, which
 #: compiles at a count of entries; a body merely looped over many times can only
-#: be caught by the OSR tier's 250us sampling timer, which a fast machine does
+#: be caught by the OSR tier's back-edge tick, which a short loop does
 #: not trip -- and that is why this marker had silently stopped holding.
 let WARM_CALLS = 200
 

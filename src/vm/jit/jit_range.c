@@ -12,12 +12,7 @@
 #if (defined(__aarch64__) || defined(__arm64__))
 
 static bool rangeFactsOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_RANGE_FACTS");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 static bool writesSlot(const Chunk *c, int off, unsigned slot) {
@@ -108,12 +103,7 @@ static void boundFromLocal(uint8_t cmp, bool truth, bool slotLeft,
 }
 
 static bool rangeCounterOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_RANGE_COUNTER");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 static bool pushesOneValue(uint8_t op) {

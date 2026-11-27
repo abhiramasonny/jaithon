@@ -67,7 +67,6 @@ extern int sRunDepth;
 extern int sFinallyPending;
 extern int sThunkFrame;
 extern volatile sig_atomic_t jaiInterrupted;
-extern int jaiWarmEdges;
 JaiRunResult run(int baseFrameCount);
 #ifdef JAI_OPCODE_STATS
 extern uint64_t jaiOpCounts[OP_COUNT];

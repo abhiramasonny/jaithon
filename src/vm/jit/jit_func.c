@@ -13,12 +13,7 @@
 #if (defined(__aarch64__) || defined(__arm64__))
 
 bool elemDeclOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *e = getenv("JAITHON_JIT_ELEM_DECL");
-        on = (e != NULL && e[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 const char *slotKindName(SlotKind k) {
@@ -242,12 +237,7 @@ static void xHomeWritten(Emit *e, unsigned reg) {
 void forgetFieldKinds(Emit *e) { e->knownCount = 0; }
 
 static bool jitLeanReset(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_LEAN_RESET");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 void jitEmitReset(Emit *e) {
@@ -512,12 +502,7 @@ unsigned closureReg(const Emit *e) {
 }
 
 static bool jitSpillBorrowOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_SPILL_BORROW");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 unsigned localHomeX(const Emit *e, unsigned slot) {

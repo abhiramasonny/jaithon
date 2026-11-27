@@ -11,12 +11,7 @@
 #if (defined(__aarch64__) || defined(__arm64__))
 
 bool jitLeafInReg(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_LEAF_IN_REG");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 bool leafRegOk(unsigned r) {

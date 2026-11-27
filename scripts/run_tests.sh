@@ -342,7 +342,7 @@ rm -rf "$golden_dir"
 parallel_jobs=()
 
 printf '%sFuzzer bug repros%s\n' "$BOLD" "$RESET"
-fuzz_configs=("" "JAITHON_JIT_TICK_US=50" "JAITHON_JIT_DEOPT_STRESS=1" \
+fuzz_configs=("" "JAITHON_JIT_TICK_EDGES=64" "JAITHON_JIT_DEOPT_STRESS=1" \
               "JAITHON_JIT_THRESHOLD=1" "JAITHON_JIT_SPLIT_STRESS=1")
 fuzz_names=()
 fuzz_first=()

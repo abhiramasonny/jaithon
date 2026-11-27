@@ -302,8 +302,8 @@
         ip += offset;
         {
             const ObjFunction *lf = frame->closure->fn;
-            if (JAI_UNLIKELY(jaiInterrupted || jaiGCWanted() ||
-                             lf->osrHot)) {
+            if (JAI_UNLIKELY(--jaiJitTickEdges <= 0 || jaiInterrupted ||
+                             jaiGCWanted() || lf->osrHot)) {
                 SAVE_STATE();
                 if (!safepoint()) goto vmThrow;
                 LOAD_STATE();

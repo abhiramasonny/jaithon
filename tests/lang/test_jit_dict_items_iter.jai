@@ -45,7 +45,7 @@ from std.test import assert_eq, assert_near, assert_throws
 
 #: Above JAI_JIT_THRESHOLD entries. The marker names the FUNCTION tier, which
 #: compiles at a count of entries; a body merely looped over many times can only
-#: be caught by the OSR tier's 250us sampling timer, which a fast machine does
+#: be caught by the OSR tier's back-edge tick, which a short loop does
 #: not trip -- and that is why this marker had silently stopped holding.
 let WARM_CALLS = 200
 
@@ -83,7 +83,7 @@ fn count(d: dict) -> any {
 }
 
 #: Long enough that the sampling tier compiles these. Hotness is measured in
-#: SIGPROF ticks, not iterations, so this is a duration and not a count --
+#: back-edge ticks, not iterations, so this is a duration and not a count --
 #: generous on purpose. Nothing here asserts that a compile happened: the test
 #: is correct under `JAITHON_NO_JIT=1` too, it just has less to say.
 fn warm(d: dict) -> void {

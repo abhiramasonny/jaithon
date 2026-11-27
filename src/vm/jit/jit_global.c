@@ -160,12 +160,7 @@ void emitGlobalsGuard(Emit *e) {
 }
 
 bool jitStaticFieldEnabled(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_STATIC_FIELD");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 JaiEntry *staticFieldSlot(Emit *e, ObjClass *klass, ObjString *name) {
@@ -209,30 +204,15 @@ void emitModuleGuard(Emit *e) {
 }
 
 static bool retListKindOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_RET_LIST");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 bool listProbeOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_LIST_PROBE");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 bool retObjTypeOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_RET_OBJTYPE");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 bool moduleFieldOn(void) {
@@ -306,12 +286,7 @@ bool feedbackSlotKind(uint8_t fb, SlotKind *k, unsigned *tag,
 }
 
 static bool jitGrowKeepsLoopsOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_GROW_KEEPS_LOOPS");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 static bool growKeepsHere(const Emit *e) {

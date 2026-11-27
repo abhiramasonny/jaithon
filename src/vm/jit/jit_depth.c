@@ -29,12 +29,7 @@ static size_t     sDepthUsed;
 static size_t     sDepthLive;
 
 static bool depthMemoOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_DEPTH_MEMO");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 static size_t depthHash(const ObjFunction *fn, size_t mask) {

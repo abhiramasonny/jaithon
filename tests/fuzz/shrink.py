@@ -73,7 +73,7 @@ def confirm(prog, oracle, original, trials):
     """How many of `trials` runs of an unchanged program still disagree.
 
     The whole point of running this on the FINAL program: the OSR tier is
-    driven by a SIGPROF sampler, so whether a loop compiles at all depends on
+    driven by a back-edge tick, so whether a loop compiles at all depends on
     where the ticks land, and a reduction accepted on a single lucky check can
     be a program that fails one run in ten. A shrinker that reports such a
     thing as "the minimal reproducer" is worse than no shrinker -- it sends

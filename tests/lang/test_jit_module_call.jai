@@ -100,7 +100,7 @@ fn floors_through(m: any, n: int) -> float {
     return t
 }
 
-#: Hotness is SIGPROF ticks on back edges, not iterations, so these are
+#: Hotness is back-edge ticks on back edges, not iterations, so these are
 #: durations. Nothing below asserts a compile happened -- every assertion is
 #: correct interpreted -- but scripts/jit_compile_check.py fails if the
 #: marked names stop reaching the compiled tier.

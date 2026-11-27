@@ -45,12 +45,7 @@ unsigned            sPendingCount;
 static uint8_t      sPendingRetries;
 
 bool jitPicUpgradeOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_PIC_UPGRADE");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 void jitOsrPicShort(int siteCache, unsigned ways, SlotKind rkind) {
@@ -114,21 +109,11 @@ static OsrColdHead *sColdCur;
 static bool        sColdMayWait;
 
 static bool osrColdWaitOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_OSR_COLD_WAIT");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 static bool osrBackoffOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_OSR_BACKOFF");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 bool jitOsrColdWait(Emit *e, const ObjFunction *cfn) {

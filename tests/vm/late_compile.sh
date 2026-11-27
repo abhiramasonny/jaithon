@@ -86,7 +86,7 @@ check() {
         return
     fi
     out=$(env -u JAITHON_NO_JIT -u JAITHON_JIT_DEOPT_STRESS \
-          -u JAITHON_JIT_THRESHOLD JAITHON_JIT_TICK_US=100000 \
+          -u JAITHON_JIT_THRESHOLD JAITHON_JIT_TICK_EDGES=16777216 \
           JAITHON_JIT_MAIN_EDGES=0 \
           "$JAITHON" run --stats "$work/$name.jai" 2>&1)
     answer=$(printf '%s\n' "$out" | grep -E '^[0-9]+$')

@@ -361,7 +361,6 @@ static bool nOsForkTo(int argc, Value *args, Value *out) {
     jaiIOPathDone(errTmp);
     if (child < 0)
         return jaiThrow(vm.cOSError, "os_fork_to(): cannot fork: %s", strerror(failure));
-    if (child == 0) jaiVMAfterFork();
     *out = INT_VAL(child);
     return true;
 }

@@ -20,7 +20,7 @@ Every program must print the same thing under every configuration:
     thresh   JAITHON_JIT_THRESHOLD=1
     deopt    JAITHON_JIT_DEOPT_STRESS=1        every guard fails: every call
                                                re-runs in the interpreter
-    tick     JAITHON_JIT_TICK_US=50
+    tick     JAITHON_JIT_TICK_EDGES=64
     gc       --gc-stress=3 (with --gc)             a collection every third
                                                allocation around the inlines
 
@@ -44,7 +44,7 @@ CONFIGS = [
     ("off", {"JAITHON_JIT_INLINE_LOOPS": "0"}),
     ("thresh", {"JAITHON_JIT_THRESHOLD": "1"}),
     ("deopt", {"JAITHON_JIT_DEOPT_STRESS": "1"}),
-    ("tick", {"JAITHON_JIT_TICK_US": "50"}),
+    ("tick", {"JAITHON_JIT_TICK_EDGES": "64"}),
 ]
 
 

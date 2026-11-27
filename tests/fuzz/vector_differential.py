@@ -34,7 +34,7 @@ CONFIGS = [
     ("no-jit", {"JAITHON_NO_JIT": "1"}),
     ("baseline", {}),
     ("threshold-1", {"JAITHON_JIT_THRESHOLD": "1"}),
-    ("tick-50", {"JAITHON_JIT_TICK_US": "50"}),
+    ("tick-50", {"JAITHON_JIT_TICK_EDGES": "64"}),
     ("deopt-stress", {"JAITHON_JIT_DEOPT_STRESS": "1"}),
     ("vector-off", {"JAITHON_JIT_VECTOR": "0"}),
 ]

@@ -40,7 +40,7 @@ JAITHON = os.environ.get("JAITHON", os.path.join(ROOT, "jaithon"))
 
 MODES = [
     ("default", {}),
-    ("tick", {"JAITHON_JIT_TICK_US": "50"}),
+    ("tick", {"JAITHON_JIT_TICK_EDGES": "64"}),
     ("deopt", {"JAITHON_JIT_DEOPT_STRESS": "1"}),
     ("split", {"JAITHON_JIT_SPLIT_STRESS": "1"}),
     ("thresh", {"JAITHON_JIT_THRESHOLD": "1"}),

@@ -17,7 +17,7 @@ The configurations, and what each is for:
 
     default   JAITHON_NO_JIT unset       the tier as it ships
     interp    JAITHON_NO_JIT=1           the reference; the tier never runs
-    tick      JAITHON_JIT_TICK_US=50     the sampler at its ceiling, so the OSR
+    tick      JAITHON_JIT_TICK_EDGES=64     the sampler at its ceiling, so the OSR
                                          loop tier enters far earlier and far
                                          more often than it normally would
     deopt     JAITHON_JIT_DEOPT_STRESS=1 every guard fails, so every deopt stub
@@ -29,7 +29,7 @@ The configurations, and what each is for:
 `thresh` and `tick` are complements, not substitutes. They drive different
 tiers -- `thresh` the whole-function one, `tick` the OSR loop one -- and a bug
 in either is invisible from the other: the last hit found here was correct
-under JAITHON_JIT_THRESHOLD=1 and wrong under JAITHON_JIT_TICK_US=50. `thresh`
+under JAITHON_JIT_THRESHOLD=1 and wrong under JAITHON_JIT_TICK_EDGES=64. `thresh`
 also hands the tier a half-formed inline cache, since JAI_IC_OBS_BUDGET no
 longer settles before the body compiles, which is exactly the state a
 polymorphic call site is least likely to survive. Measured over 20 programs it
@@ -71,7 +71,7 @@ JAITHON = os.environ.get("JAITHON", os.path.join(ROOT, "jaithon"))
 MODES = [
     ("default", {}, []),
     ("interp", {"JAITHON_NO_JIT": "1"}, []),
-    ("tick", {"JAITHON_JIT_TICK_US": "50"}, []),
+    ("tick", {"JAITHON_JIT_TICK_EDGES": "64"}, []),
     ("deopt", {"JAITHON_JIT_DEOPT_STRESS": "1"}, []),
     ("split", {"JAITHON_JIT_SPLIT_STRESS": "1"}, []),
     ("thresh", {"JAITHON_JIT_THRESHOLD": "1"}, []),

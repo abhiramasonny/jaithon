@@ -487,21 +487,11 @@ static JAI_NOINLINE ObjInstance *jitInstanceAllocSlow(ObjClass *cls) {
 }
 
 bool jitIterAllocOn(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_ITER_ALLOC");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 static bool jitIterSpareOn(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_ITER_SPARE");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 ObjIter *jitIterAlloc(Obj *source) {
@@ -586,12 +576,7 @@ int jitSetIndexDict(JitCallDesc *d) {
 }
 
 bool jitDictProbeOn(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_DICT_PROBE");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 ObjDict *jitDictProbe(void) {
@@ -604,12 +589,7 @@ ObjDict *jitDictProbe(void) {
 }
 
 bool jitDictLeaf(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_DICT_LEAF");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 JAI_INLINE int64_t dictGetAnswer(JaiEntry *e, Value *result, uint64_t defTag,

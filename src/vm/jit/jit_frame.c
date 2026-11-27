@@ -13,12 +13,7 @@
 #if (defined(__aarch64__) || defined(__arm64__))
 
 bool jitLitPoolOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_LIT_POOL");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 static bool poolConst64(Emit *e, unsigned rd, uint64_t bits) {
@@ -49,12 +44,7 @@ void emitConstCmp(Emit *e, unsigned rd, int64_t value) {
 }
 
 static bool jitPoolChain(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_POOL_CHAIN");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 void emitChainHeadAddr(Emit *e, unsigned rd) {
@@ -317,30 +307,15 @@ bool jitKeepRetryNeeds(void) {
 }
 
 bool jitStaticMethodOn(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_STATIC_METHOD");
-        cached = (v != NULL && strcmp(v, "0") == 0) ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 bool jaiJitColdRetryOn(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_COLD_RETRY");
-        cached = (v != NULL && strcmp(v, "0") == 0) ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 bool jitDynamicReturn(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_DYNAMIC_RETURN");
-        cached = (v != NULL && strcmp(v, "0") == 0) ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 bool jitPairListOn(void) {
@@ -631,12 +606,7 @@ void branchOnDeoptInstStart(Emit *e, unsigned cond) {
 void nanToDeopt(Emit *e) { branchOnDeopt(e, JAI_A64_VS); }
 
 bool jitBorrowGuardsOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_BORROW_GUARDS");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 static void noteDeoptBorrows(Emit *e, unsigned k) {
@@ -714,12 +684,7 @@ bool jitOneByteLocalK(void) {
 }
 
 bool jitConstAscii(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_CONST_ASCII");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 static bool knownInternedString(const Emit *e, unsigned at) {

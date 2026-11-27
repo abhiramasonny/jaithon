@@ -250,12 +250,7 @@ void emitPromotedReload(Emit *e) {
 }
 
 static bool jitGlobalTagProof(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_GLOBAL_TAG_PROOF");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 void noteGlobalAccess(Emit *e, JaiEntry *slot, SlotKind kind, bool write) {

@@ -157,12 +157,7 @@ static void growKeepSave(Emit *e, bool save, uint32_t gpMask, uint32_t fpMask) {
 }
 
 static bool jitGrowKeepUsedOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_GROW_KEEP_USED");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 static void growKeepMasks(const Emit *e, uint32_t *gpMask, uint32_t *fpMask) {

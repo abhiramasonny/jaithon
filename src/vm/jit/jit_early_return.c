@@ -65,21 +65,11 @@ static bool earlyArmPays(ObjFunction *fn, uint32_t target) {
 }
 
 static bool jitShrinkSkip(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_SHRINK_SKIP");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 static bool jitShrinkWide(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_SHRINK_WIDE");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 static int earlyIntArg(const Emit *e, const Emit *body, unsigned slot,

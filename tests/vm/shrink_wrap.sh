@@ -21,7 +21,7 @@ JAI
 fail=0
 note() { echo "$1 $2"; [ "$1" = "FAIL" ] && fail=1; return 0; }
 
-clear="-u JAITHON_NO_JIT -u JAITHON_JIT_DEOPT_STRESS -u JAITHON_JIT_THRESHOLD -u JAITHON_JIT_TICK_US"
+clear="-u JAITHON_NO_JIT -u JAITHON_JIT_DEOPT_STRESS -u JAITHON_JIT_THRESHOLD -u JAITHON_JIT_TICK_EDGES"
 why=$(env $clear JAITHON_JIT_SHRINK_WRAP=1 JAI_JIT_WHY=1 "$JAITHON" run "$work/fib.jai" 2>&1)
 if printf '%s\n' "$why" | grep -q "fib returns early before its frame" &&
    printf '%s\n' "$why" | grep -qx "46368"; then
@@ -75,7 +75,7 @@ else
     note FAIL "the losing shapes did not compile at all"
 fi
 
-for mode in "" "JAITHON_JIT_THRESHOLD=1" "JAITHON_JIT_DEOPT_STRESS=1" "JAITHON_JIT_TICK_US=50"; do
+for mode in "" "JAITHON_JIT_THRESHOLD=1" "JAITHON_JIT_DEOPT_STRESS=1" "JAITHON_JIT_TICK_EDGES=64"; do
     out=$(env $clear $mode JAITHON_JIT_SHRINK_WRAP=1 "$JAITHON" test \
           "$ROOT/tests/lang/test_jit_early_return.jai" 2>&1)
     if [ $? -eq 0 ]; then

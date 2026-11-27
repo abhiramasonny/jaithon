@@ -10,9 +10,9 @@
 #: It usually is not. Six identical runs of `check --no-cache lib/std` spread
 #: 3.36% and did so MONOTONICALLY -- 293M, 294M, 294M, 301M, 302M, 302M -- which
 #: is drift, not noise, so averaging launders it rather than cancelling it. The
-#: cause is the OSR tier: it arms on a SIGPROF tick, so which loops it catches
+#: cause is the OSR tier: it arms on a back-edge tick, so which loops it catches
 #: depends on the wall clock. --pin sets JAITHON_JIT_THRESHOLD=1 and
-#: JAITHON_JIT_TICK_US=100000, which took the same six runs to 0.017%.
+#: JAITHON_JIT_TICK_EDGES=16777216, which took the same six runs to 0.017%.
 #:
 #: Pinning measures a different regime -- nothing stays cold -- so it is the
 #: right instrument for a change to the FUNCTION tier's decisions and the wrong
@@ -47,7 +47,7 @@ ROOT = Path(__file__).resolve().parents[2]
 JAI = ROOT / "jaithon"
 COUNT = re.compile(r"^vm: (\d+)", re.M)
 
-PIN = {"JAITHON_JIT_THRESHOLD": "1", "JAITHON_JIT_TICK_US": "100000"}
+PIN = {"JAITHON_JIT_THRESHOLD": "1", "JAITHON_JIT_TICK_EDGES": "16777216"}
 
 #: A floor of exactly zero, which --pin does produce from a handful of runs, is
 #: not evidence that a five-hundredth of a percent is real -- it is evidence

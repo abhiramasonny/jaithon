@@ -71,12 +71,7 @@ bool jitTuple(void) {
 }
 
 bool jitWrapArith(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_WRAP");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 bool jitNegate(void) {
@@ -130,12 +125,7 @@ static bool listScalarResult(const Emit *e, const char *nm, unsigned argc,
 }
 
 static bool jitStrIntLeaf(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_STR_INT_LEAF");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 static bool isBuiltinStr(Value cv) {

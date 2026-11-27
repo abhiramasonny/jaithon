@@ -18,12 +18,7 @@
 #include <pthread.h>
 
 static bool jitRecompileOn(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_RECOMPILE");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 static uintptr_t stackLimit(void) {
@@ -54,12 +49,7 @@ bool eligible(ObjFunction *fn) {
 }
 
 static bool jitFnFpHomes(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_FN_FP_HOMES");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 static bool fpHomeWanted(const Emit *m, unsigned base, unsigned locals) {
@@ -74,12 +64,7 @@ static bool fpHomeWanted(const Emit *m, unsigned base, unsigned locals) {
 }
 
 static bool jitFnHoist(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_FN_HOIST");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 uint8_t *arenaEmit(JaiCodeArena *arena, const uint32_t *code,
@@ -183,12 +168,7 @@ bool jaiJitCompileFunc(ObjClosure *closure, Value *slotBase) {
 bool gJitColdDecline;
 
 static bool jitEarlyUnarmed(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_EARLY_UNARMED");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 enum { EARLY_UNARMED_MAX = 24 };

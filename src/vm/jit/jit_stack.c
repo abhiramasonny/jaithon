@@ -117,12 +117,7 @@ static bool earlyBindTier(const Emit *e) {
 }
 
 static bool jitWideCarry(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_WIDE_CARRY");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 unsigned jitCarryLimit(void) {

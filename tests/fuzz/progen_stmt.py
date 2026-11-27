@@ -425,7 +425,7 @@ class Statements:
           - TWO DISTINCT classes at least, sampled without replacement. Drawing
             each element from one pool independently left a real fraction of
             lists monomorphic, and a monomorphic list pins the head by design.
-          - SIX elements or more. The head has to collect a SIGPROF tick of its
+          - SIX elements or more. The head has to collect a back-edge tick of its
             own to become an osrTop; a two-trip loop rides its caller's instead
             and takes emitForIterBind's ordinary arm, which pins.
           - `step` and not `kind`/`geta`, because `step` is the one method

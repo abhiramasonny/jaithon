@@ -54,9 +54,11 @@ JaiJitOutcome jaiJitEnterFunc(ObjClosure *closure, Value *slotBase);
 extern bool gJitLeanEntry;
 void jitLeanEntryInit(void);
 
+#define JAI_JIT_TICK_EDGES 2048
+extern int32_t jaiJitTickEdges;
 void jaiJitStartSampling(void);
-void jaiJitAfterFork(void);
 void jaiJitMainStarted(void);
+bool jaiJitTickDue(void);
 
 bool jaiJitSample(ObjClosure *closure, uint32_t offset);
 

@@ -24,12 +24,7 @@ static struct {
 static unsigned gBranchTargetsNext;
 
 static bool jitBranchTargetCache(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_BRANCH_MAP");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 void jitBranchTargetsReset(void) {
@@ -143,30 +138,15 @@ void emitFloorFixup(Emit *e, unsigned rrem, unsigned rd,
 }
 
 static bool floorColdOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_FLOOR_COLD");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 bool jitBoundsColdOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_BOUNDS_COLD");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 bool jitDispatchColdOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_DISPATCH_COLD");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 bool emitColdFixup(Emit *e, unsigned rrem, uint32_t insn) {

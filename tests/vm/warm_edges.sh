@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Checks that the JAITHON_JIT_MAIN_EDGES warm-up tick compiles the first hot loops without waiting for the timer.
-# The timer is slowed to 100ms here so that nothing else can compile them first.
+# Checks that the JAITHON_JIT_MAIN_EDGES warm-up tick compiles the first hot loops before any ordinary tick.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -52,7 +51,7 @@ clear="-u JAITHON_NO_JIT -u JAITHON_JIT_DEOPT_STRESS -u JAITHON_JIT_THRESHOLD"
 
 count() {   # file, env options and settings (options first)...
     local f=$1; shift
-    env $clear "$@" JAITHON_JIT_TICK_US=100000 "$JAITHON" run --stats "$f" 2>&1
+    env $clear "$@" JAITHON_JIT_TICK_EDGES=16777216 "$JAITHON" run --stats "$f" 2>&1
 }
 
 for prog in nest top; do

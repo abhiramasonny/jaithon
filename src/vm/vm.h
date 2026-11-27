@@ -89,7 +89,6 @@ typedef enum {
 
 void jaiVMInit(void);
 void jaiVMFree(void);
-void jaiVMAfterFork(void);
 void jaiVMResetStack(void);
 
 JAI_INLINE void jaiPush(Value v) { *vm.stackTop++ = v; }

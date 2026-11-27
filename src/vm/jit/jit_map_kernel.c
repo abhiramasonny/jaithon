@@ -47,12 +47,7 @@ void emitMapKernelNext(Emit *e, SlotKind k) {
 }
 
 bool jaiJitMapKernelOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_MAP_KERNEL");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 uint8_t *jaiJitCompileMapKernel(ObjClosure *closure, Value *slotBase,

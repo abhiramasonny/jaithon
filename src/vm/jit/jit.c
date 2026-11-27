@@ -1,13 +1,11 @@
-// Dispatch for the JIT tier: decides when a function or loop gets compiled and runs the sampling timer that drives it.
+// Dispatch for the JIT tier: decides when a function or loop gets compiled, driven by a deterministic back-edge countdown.
 #include "vm/jit/jit.h"
 
 #include "vm/vm.h"
 
-#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/time.h>
 #include <sys/mman.h>
 
 #if defined(__APPLE__)
@@ -125,13 +123,6 @@ JaiJitOutcome jaiJitEnter(ObjClosure *closure, Value *slotBase) {
     return JAI_JIT_DONE;
 }
 
-extern volatile sig_atomic_t jaiInterrupted;
-
-static void onTick(int signum) {
-    (void)signum;
-    if (jaiInterrupted == 0 || jaiInterrupted == 3) jaiInterrupted = 2;
-}
-
 uint32_t jaiJitThresholdOverride;
 
 static void jaiJitReadThresholdOverride(void) {
@@ -141,82 +132,50 @@ static void jaiJitReadThresholdOverride(void) {
     if (n > 0 && n < 100000) jaiJitThresholdOverride = (uint32_t)n;
 }
 
-static bool sSamplerStarted;
-static bool sSamplerHandled;
-static void armSamplerTimer(void);
+int32_t jaiJitTickEdges = INT32_MAX;
+static int32_t sTickPeriod = JAI_JIT_TICK_EDGES;
+static bool sTicking;
+static bool sWarmPending;
+static bool sWarmTick;
+
+static int32_t envEdges(const char *name, int32_t fallback, int32_t lo) {
+    const char *v = getenv(name);
+    if (v == NULL || v[0] == '\0') return fallback;
+    long n = strtol(v, NULL, 10);
+    return (n >= lo && n <= (1 << 24)) ? (int32_t)n : fallback;
+}
 
 void jaiJitStartSampling(void) {
     jaiJitReadThresholdOverride();
     jitLeanEntryInit();
-    if (sSamplerStarted || !jaiJitEnabled()) return;
-    sSamplerStarted = true;
-
-    struct sigaction sa;
-    memset(&sa, 0, sizeof sa);
-    sa.sa_handler = onTick;
-    sa.sa_flags = SA_RESTART;
-    if (sigaction(SIGPROF, &sa, NULL) != 0) return;
-    sSamplerHandled = true;
-    armSamplerTimer();
+    if (sTicking || !jaiJitEnabled()) return;
+    sTicking = true;
+    sTickPeriod = envEdges("JAITHON_JIT_TICK_EDGES", JAI_JIT_TICK_EDGES, 1);
+    jaiJitTickEdges = sTickPeriod;
 }
-
-void jaiJitAfterFork(void) {
-    if (sSamplerHandled) armSamplerTimer();
-}
-
-int jaiWarmEdges;
 
 void jaiJitMainStarted(void) {
-    static int edges = -1;
-    if (edges < 0) {
-        const char *v = getenv("JAITHON_JIT_MAIN_EDGES");
-        edges = v != NULL ? atoi(v) : 4096;
-        if (edges < 0 || edges > (1 << 24)) edges = 4096;
-    }
-    if (edges == 0 || !sSamplerHandled) return;
-    if (jaiInterrupted != 0 && jaiInterrupted != 3) return;
-    jaiWarmEdges = edges;
-    jaiInterrupted = 3;
+    int32_t edges = envEdges("JAITHON_JIT_MAIN_EDGES", 4096, 0);
+    if (edges == 0 || !sTicking) return;
+    jaiJitTickEdges = edges;
+    sWarmPending = true;
 }
 
-static void armSamplerTimer(void) {
-    struct itimerval it;
-    it.it_interval.tv_sec = 0;
-    {
-        const char *rate = getenv("JAITHON_JIT_TICK_US");
-        if (rate != NULL) {
-            int us = atoi(rate);
-            if (us >= 50 && us <= 100000) {
-                it.it_interval.tv_usec = us;
-                it.it_value = it.it_interval;
-                (void)setitimer(ITIMER_PROF, &it, NULL);
-                return;
-            }
-        }
+bool jaiJitTickDue(void) {
+    if (!sTicking) {
+        jaiJitTickEdges = INT32_MAX;
+        return false;
     }
-    it.it_interval.tv_usec = 1000;
-    it.it_value = it.it_interval;
-    (void)setitimer(ITIMER_PROF, &it, NULL);
+    jaiJitTickEdges = sTickPeriod;
+    sWarmTick = sWarmPending;
+    sWarmPending = false;
+    return true;
 }
 
 #define JAI_JIT_HOT_TICKS 1
 
-static bool jaiJitArmOnFirstTick(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *e = getenv("JAITHON_JIT_TICK_ARM");
-        on = (e != NULL && e[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
-}
-
 static bool jitOsrPromote(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_OSR_PROMOTE");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 static const ObjFunction *gOsrWantFn;
@@ -283,8 +242,8 @@ bool jaiJitOsrWanted(const ObjFunction *fn, uint32_t top) {
 
 bool jaiJitSample(ObjClosure *closure, uint32_t offset) {
     ObjFunction *fn = closure->fn;
-    bool warm = jaiWarmEdges < 0;
-    if (warm) jaiWarmEdges = 0;
+    bool warm = sWarmTick;
+    sWarmTick = false;
     if (fn->tickCount >= JAI_JIT_HOT_TICKS || warm) {
         jaiJitWantEnclosing(fn, offset);
     }
@@ -295,7 +254,6 @@ bool jaiJitSample(ObjClosure *closure, uint32_t offset) {
                     jitFnLabel(fn), offset);
         }
         if (fn->tickCount < JAI_JIT_HOT_TICKS) return true;
-        if (!jaiJitArmOnFirstTick()) return true;
     }
     if (fn->tickCount >= JAI_JIT_HOT_TICKS) {
         if (jaiJitEnterLoop(closure, offset)) return true;

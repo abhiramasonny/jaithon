@@ -345,6 +345,3 @@ void jaiVMPrintStats(FILE *out) {
     jaiGCPrintStats(out);
 }
 
-void jaiVMAfterFork(void) {
-    jaiJitAfterFork();
-}

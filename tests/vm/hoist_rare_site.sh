@@ -94,7 +94,7 @@ JAI
 fail=0
 note() { echo "$1 $2"; [ "$1" = "FAIL" ] && fail=1; return 0; }
 
-clear="-u JAITHON_NO_JIT -u JAITHON_JIT_DEOPT_STRESS -u JAITHON_JIT_THRESHOLD -u JAITHON_JIT_TICK_US"
+clear="-u JAITHON_NO_JIT -u JAITHON_JIT_DEOPT_STRESS -u JAITHON_JIT_THRESHOLD -u JAITHON_JIT_TICK_EDGES"
 for case in "rare_closure 45147900" "rare_global 89998950"; do
     set -- $case
     "$JAITHON" run "$work/$1.jai" >/dev/null 2>&1   # warm the cache

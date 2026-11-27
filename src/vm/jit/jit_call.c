@@ -14,12 +14,7 @@
 #if (defined(__aarch64__) || defined(__arm64__))
 
 bool jitDeclaredFieldKindEnabled(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_FIELD_DECL_KIND");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 static bool simpleInitFields(ObjClass *cls, unsigned argc, uint16_t *slots) {
@@ -65,21 +60,11 @@ bool jitSimpleInitClass(ObjClass *cls, unsigned argc) {
 }
 
 static bool jitInlineAllocOn(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_INLINE_ALLOC");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 static bool jitBareAllocOn(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_BARE_ALLOC");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 bool isClassCallee(const Emit *e, unsigned argc) {
@@ -136,12 +121,7 @@ bool emitStringConcat(Emit *e, Value sample) {
 }
 
 static bool jitNullPair(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_NULL_PAIR");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 bool nullLiteralPair(const Emit *e, uint8_t op, SlotKind ka, SlotKind kb) {
@@ -198,66 +178,31 @@ bool emitFusedReturnNull(Emit *e, ObjFunction *fn) {
 }
 
 bool jitStrIter(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_STR_ITER");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 bool jitIterStorage(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_ITER_STG");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 bool jitStringHead(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_STR_HEAD");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 bool jitCompAcc(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_COMP_ACC");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 bool jitBuiltinClass(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_BUILTIN_CLASS");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 static bool jitInvokeSoft(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_INVOKE_SOFT");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 bool jitOsrGlobalSoft(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_OSR_GLOBAL_SOFT");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 bool jitGlobalEnum(void) {
@@ -307,12 +252,7 @@ bool pushLocalAsValue(Emit *e, unsigned slot) {
 }
 
 bool jitConcatLocals(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_JIT_CONCAT_LOCALS");
-        cached = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return cached != 0;
+    return true;
 }
 
 bool emitFieldRead(Emit *e, const JaiJitFieldRead *fr, Value nativeVal,

@@ -1,7 +1,7 @@
 #: The same miscompile as its sibling, reached with no environment variable at
 #: all -- a plain `./jaithon run` prints the pointer roughly one run in six,
 #: because whether the sampler picks this loop is a race. Under
-#: JAITHON_JIT_TICK_US=50 or JAITHON_JIT_DEOPT_STRESS=1 it is every run.
+#: JAITHON_JIT_TICK_EDGES=64 or JAITHON_JIT_DEOPT_STRESS=1 it is every run.
 #:
 #:   ./jaithon run tests/fuzz/found/osr_dynamic_local_loses_its_tag_hot.jai
 fn cfprobe(mode: int) -> str {

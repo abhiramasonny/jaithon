@@ -17,12 +17,7 @@
 #if (defined(__aarch64__) || defined(__arm64__))
 
 bool jaiMapRunOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_MAP_RUN");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 static JAI_NOINLINE int mapRunBailed(JaiPreparedFn1 *p, ObjList *dst,
@@ -59,12 +54,7 @@ static JAI_NOINLINE int mapRunBailed(JaiPreparedFn1 *p, ObjList *dst,
 }
 
 static bool mapRunTightOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_MAP_RUN_TIGHT");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 typedef struct {

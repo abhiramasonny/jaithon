@@ -25,12 +25,7 @@ bool jitSinkOn(void) {
 }
 
 static bool jitSinkFpHomesOn(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *v = getenv("JAITHON_JIT_SINK_FP_HOMES");
-        on = (v != NULL && v[0] == '0') ? 0 : 1;
-    }
-    return on != 0;
+    return true;
 }
 
 void sinkPlanFpHomes(Emit *e) {

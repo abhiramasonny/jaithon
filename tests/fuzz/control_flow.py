@@ -515,11 +515,11 @@ def program(seed):
 CONFIGS = [
     ("interp", {"JAITHON_NO_JIT": "1"}, [], False),
     ("jit", {}, [], False),
-    ("tick", {"JAITHON_JIT_TICK_US": "50"}, [], False),
+    ("tick", {"JAITHON_JIT_TICK_EDGES": "64"}, [], False),
     ("deopt", {"JAITHON_JIT_DEOPT_STRESS": "1"}, [], False),
     ("split", {"JAITHON_JIT_SPLIT_STRESS": "1"}, [], False),
     ("trace", {}, [], True),
-    ("trace_tick", {"JAITHON_JIT_TICK_US": "50"}, [], True),
+    ("trace_tick", {"JAITHON_JIT_TICK_EDGES": "64"}, [], True),
     ("gc", {}, ["--gc-stress=64"], False),
 ]
 
@@ -610,7 +610,7 @@ def compile_state(path, timeout):
     at the call that drains the closures -- still compiled every iteration, so
     it is not the same thing as a walk cut inside the loop. The two are told
     apart by comparing the offset the tier names against loop_end_offset."""
-    text, _ = run(path, {"JAITHON_JIT_TICK_US": "50"}, [], timeout, why=True)
+    text, _ = run(path, {"JAITHON_JIT_TICK_EDGES": "64"}, [], timeout, why=True)
     reached = False
     cuts = []
     for line in text.splitlines():
@@ -665,7 +665,7 @@ def main():
                 continue
             tally[compile_state(path, args.timeout)] += 1
             base = instructions(path, {"JAITHON_NO_JIT": "1"}, args.timeout)
-            hot = instructions(path, {"JAITHON_JIT_TICK_US": "50"}, args.timeout)
+            hot = instructions(path, {"JAITHON_JIT_TICK_EDGES": "64"}, args.timeout)
             if base and hot is not None:
                 taken.append(1.0 - float(hot) / base)
         total = sum(tally.values())
