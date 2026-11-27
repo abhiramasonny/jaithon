@@ -13,3 +13,8 @@ class-if 9997.0
 returned 9997.0
 operator 9074.0
 inherited 21000
+pick 505000
+pick-field 30000.0
+pick-index 7590
+local-index 17680
+local-recv 5495

@@ -4,7 +4,9 @@
 #: an if, match or `??` hands one class down one arm and another class down the
 #: other, the pin of one arm must not survive the join: a direct call, an
 #: inlined method or a slot-indexed field read trusting it would run the base
-#: method or read the wrong slot. The rest reach the same calls through a
+#: method or read the wrong slot. Arms that push two different locals must not
+#: leave the join believing the value is still one of them, or a list header
+#: hoisted for that local is read for the other. The rest reach the calls via a
 #: parameter, a field, a list element and a local that changes class mid-loop,
 #: where a guard on the slot must catch the new class.
 
@@ -82,6 +84,35 @@ fn added(a: V, b: V) -> float {
 }
 
 fn tagOf(a: V) -> int { return a.tag() + a.base() }
+
+fn pick(a: V, b: V, c: bool) -> int {
+    return (if c { a } else { b }).tag()
+}
+
+fn pickx(a: V, b: V, c: bool) -> float {
+    return (if c { a } else { b }).x
+}
+
+fn pickAt(xs: list[int], ys: list[int], c: bool, i: int) -> int {
+    return (if c { xs } else { ys })[i]
+}
+
+fn localIndex(xs: list[int], ys: list[int]) -> int {
+    var t = 0
+    for i in 0..5000 {
+        let l = if i % 1000 == 999 { ys } else { xs }
+        t = t + l[i % 2] + (if i % 1000 == 998 { ys } else { xs })[1]
+    }
+    return t
+}
+
+fn localRecv(a: V, b: V) -> int {
+    var t = 0
+    for i in 0..5000 {
+        t = t + (if i % 1000 == 999 { b } else { a }).tag()
+    }
+    return t
+}
 
 fn make(i: int) -> V {
     if i == 2900 { return W(1.0) }
@@ -196,5 +227,27 @@ fn main(args: list[str]) -> int {
         t14 = t14 + a.base()
     }
     print(f"inherited {t14}")
+
+    let v = V(1.0)
+    let w = W(2.0)
+    let v5 = V(5.0)
+    var t15 = 0
+    for i in 0..5000 { t15 = t15 + pick(v, w, i % 1000 != 999) }
+    for i in 0..5000 { t15 = t15 + pick(v, w, i % 1000 == 999) }
+    print(f"pick {t15}")
+
+    var t16 = 0.0
+    for i in 0..5000 { t16 = t16 + pickx(v, v5, i % 1000 != 999) }
+    for i in 0..5000 { t16 = t16 + pickx(v, v5, i % 1000 == 999) }
+    print(f"pick-field {t16}")
+
+    let xs = [1, 2, 3, 4, 5, 6, 7, 8]
+    let ys = [10, 20]
+    var t17 = 0
+    for i in 0..5000 { t17 = t17 + pickAt(xs, ys, i % 1000 != 999, i % 2) }
+    print(f"pick-index {t17}")
+
+    print(f"local-index {localIndex(xs, ys)}")
+    print(f"local-recv {localRecv(v, w)}")
     return 0
 }

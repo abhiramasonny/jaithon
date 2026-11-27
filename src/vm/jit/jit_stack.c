@@ -486,42 +486,63 @@ static unsigned signatureDepth(int64_t sig) {
     return jitJoinMode() == 0 ? (unsigned)sig & 0xfu : (unsigned)sig & 0x1fu;
 }
 
-void recordJoinPins(const Emit *e, Fixup *f) {
-    f->joinPins = 0;
-    f->joinShape[0] = 0;
-    f->joinShape[1] = 0;
+static uint32_t joinShapeOf(const Emit *e, unsigned i) {
+    return pinsClass(e->stack[i]) ? e->stackShape[i] : 0;
+}
+
+static bool joinCarriesFacts(const Emit *e, unsigned i) {
+    return joinShapeOf(e, i) != 0 || e->stackLocal[i] >= 0;
+}
+
+void recordJoinFacts(const Emit *e, Fixup *f) {
+    f->joinDeep = false;
+    for (unsigned k = 0; k < JIT_JOIN_FACTS; k++) {
+        f->joinShape[k] = 0;
+        f->joinLocal[k] = -1;
+    }
     if (f->depth < 0) return;
     unsigned d = signatureDepth(f->depth);
-    for (unsigned i = 0; i < d && i < e->depth; i++) {
-        if (!pinsClass(e->stack[i])) continue;
-        if (f->joinPins < 2) f->joinShape[f->joinPins] = e->stackShape[i];
-        f->joinPins++;
+    if (d > e->depth) d = e->depth;
+    for (unsigned i = 0; i < d; i++) {
+        unsigned k = d - 1u - i;
+        if (k >= JIT_JOIN_FACTS) {
+            if (joinCarriesFacts(e, i)) f->joinDeep = true;
+            continue;
+        }
+        f->joinShape[k] = joinShapeOf(e, i);
+        f->joinLocal[k] = (int16_t)e->stackLocal[i];
     }
 }
 
-void unpinDisagreeingJoins(Emit *e, uint32_t off) {
-    bool pinned = false;
-    for (unsigned i = 0; i < e->depth && !pinned; i++) {
-        pinned = pinsClass(e->stack[i]) && e->stackShape[i] != 0;
+static void forgetJoinFacts(Emit *e, unsigned i) {
+    if (pinsClass(e->stack[i])) {
+        e->stackShape[i] = 0;
+        e->stackClass[i] = NULL;
+        e->stackSeen[i]  = NULL_VAL;
     }
-    if (!pinned) return;
+    e->stackLocal[i] = -1;
+}
+
+void forgetDisagreeingJoins(Emit *e, uint32_t off) {
+    bool facts = false;
+    for (unsigned i = 0; i < e->depth && !facts; i++) {
+        facts = joinCarriesFacts(e, i);
+    }
+    if (!facts) return;
     for (unsigned f = 0; f < e->fixupCount; f++) {
         const Fixup *fx = &e->fixups[f];
         if (fx->targetOffset != off || fx->depth < 0) continue;
         unsigned d = signatureDepth(fx->depth);
         if (d > e->depth || stackSignatureAt(e, d) != fx->depth) continue;
         Fixup here = *fx;
-        recordJoinPins(e, &here);
-        if (here.joinPins == fx->joinPins && fx->joinPins <= 2 &&
-            here.joinShape[0] == fx->joinShape[0] &&
-            here.joinShape[1] == fx->joinShape[1]) {
-            continue;
-        }
+        recordJoinFacts(e, &here);
         for (unsigned i = 0; i < d; i++) {
-            if (!pinsClass(e->stack[i])) continue;
-            e->stackShape[i] = 0;
-            e->stackClass[i] = NULL;
-            e->stackSeen[i]  = NULL_VAL;
+            unsigned k = d - 1u - i;
+            bool agree = k < JIT_JOIN_FACTS
+                ? here.joinShape[k] == fx->joinShape[k] &&
+                  here.joinLocal[k] == fx->joinLocal[k]
+                : !here.joinDeep && !fx->joinDeep;
+            if (!agree) forgetJoinFacts(e, i);
         }
     }
 }

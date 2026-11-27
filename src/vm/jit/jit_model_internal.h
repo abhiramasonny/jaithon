@@ -84,8 +84,8 @@ bool popValue(Emit *e, unsigned *reg, SlotKind *kind);
 void dropCalleeEntry(Emit *e);
 int64_t stackSignatureAt(const Emit *e, unsigned depth);
 int64_t stackSignature(const Emit *e);
-void recordJoinPins(const Emit *e, Fixup *f);
-void unpinDisagreeingJoins(Emit *e, uint32_t off);
+void recordJoinFacts(const Emit *e, Fixup *f);
+void forgetDisagreeingJoins(Emit *e, uint32_t off);
 unsigned jitCarryLimit(void);
 
 void planSlotRegisters(Emit *e, const Emit *m, unsigned availX,
