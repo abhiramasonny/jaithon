@@ -97,6 +97,8 @@ JitArmResult emitOperatorCall(Emit *e, ObjFunction *fn, const uint8_t *code,
     (void)operatorOp(op, &argc, &binds);
     uint32_t callOff = (uint32_t)off;
     uint32_t after = callOff + (binds ? 3u : op == OP_ADD_LOCALS ? 5u : 1u);
+    const unsigned startCount = e->count;
+    const unsigned startDepth = e->depth;
     if (op == OP_ADD_LOCALS) {
         unsigned a = jaiReadU16(code + off + 1);
         unsigned b = jaiReadU16(code + off + 3);
@@ -115,8 +117,6 @@ JitArmResult emitOperatorCall(Emit *e, ObjFunction *fn, const uint8_t *code,
     fpReleaseAll(e);
     fpSyncAll(e);
     settleAll(e);
-    const unsigned startCount = e->count;
-    const unsigned startDepth = e->depth;
     for (unsigned idx = ridx; idx < e->depth; idx++) {
         if (e->stack[idx] != SLOT_MAYBE_INST || e->stackClass[idx] == NULL) {
             continue;
