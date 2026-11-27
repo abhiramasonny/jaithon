@@ -1,5 +1,5 @@
-/* jit_internal.h -- types, constants and cross-file declarations shared by the
- * whole-function JIT tier's translation units (jit_func.c and its siblings). */
+// Types, constants and cross-file declarations shared by the whole-function
+// JIT tier's translation units (jit_func.c and its siblings).
 #ifndef JAI_VM_JIT_INTERNAL_H
 #define JAI_VM_JIT_INTERNAL_H
 

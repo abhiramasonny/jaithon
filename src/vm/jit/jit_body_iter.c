@@ -1,4 +1,4 @@
-/* jit_body_iter.c -- the iterator arms of the opcode walk. */
+// Arm64 JIT emitters for the iterator opcodes: GET_ITER, the items() pair head and FOR_ITER_BIND.
 
 #include "vm/jit/jit_arm64.h"
 #include "vm/jit/jit_field_read.h"
@@ -11,9 +11,6 @@
 
 #if (defined(__aarch64__) || defined(__arm64__))
 
-/* JAITHON_JIT_POLY_LOOP: a non-head `for x in xs` over a list of several
- * classes binds `x` unpinned rather than pinning the first element's class
- * and deoptimising on every other. */
 static bool jitPolyLoopOn(void) {
     static int on = -1;
     if (on < 0) {
@@ -23,9 +20,6 @@ static bool jitPolyLoopOn(void) {
     return on != 0;
 }
 
-/* Whether the first elements of `xs` are instances of more than one class --
- * the same question jitListHeadSample asks for an OSR loop head, asked here
- * for a loop the whole-function tier walks. Bounded the same way. */
 static bool listHoldsSeveralClasses(const ObjList *xs) {
     if (!jitPolyLoopOn() || xs->count < 2) return false;
     Value first = jaiListGet(xs, 0);
@@ -39,8 +33,6 @@ static bool listHoldsSeveralClasses(const ObjList *xs) {
     return false;
 }
 
-/* JAITHON_JIT_DICT_KEYS_ITER=0 leaves `for k in d` to the interpreter, as the
- * tier did before, for a one-binary A/B. */
 static bool jitDictKeysIterOn(void) {
     static int cached = -1;
     if (cached < 0) {
@@ -56,22 +48,9 @@ bool emitGetIter(Emit *e, int *offp) {
         if (!e->pendingRange) {
             if (e->depth == 0) return false;
             Value itSeen = e->stackSeen[e->depth - 1];
-            /* `for c in text`. The iterator itself is the same call the
-             * list path makes -- jaiGetIter takes anything iterable -- so
-             * the only new thing a string needs is an element exemplar and
-             * a proof that it IS a string.
-             *
-             * Worth an arm because it is a ONE-LINK chain on a hot body:
-             * `JAI_JIT_CHAIN=1` says `_scan_identifier` compiles the moment
-             * this is cleared, and character loops are what a lexer is
-             * made of. */
             const bool strIter = jitStrIter() &&
                                  e->stack[e->depth - 1] == SLOT_OBJ &&
                                  IS_STRING(itSeen);
-            /* `for k in d`: the dict's keys, stepped inline by the shape-6
-             * arm of OP_FOR_ITER_BIND exactly as the pair head steps
-             * `d.items()`. The key exemplar is the dict's first live key,
-             * so an empty sample declines rather than guessing. */
             if (jitDictKeysIterOn() && e->callsOut &&
                 e->stack[e->depth - 1] == SLOT_OBJ && IS_DICT(itSeen)) {
                 Value fk, fv;
@@ -100,35 +79,18 @@ bool emitGetIter(Emit *e, int *offp) {
                 break;
             }
             if (e->stack[e->depth - 1] != SLOT_LIST && !strIter) {
-                /* Named: 4.3% of parser.jai's interpreted work sat behind
-                 * this and it said nothing about WHAT was being iterated,
-                 * which is the entire question. */
                 return subWhy(e, "iterating a %s, not a list or a range",
                               IS_OBJ(itSeen)
                                   ? jaiTypeNameStatic(itSeen)
                                   : slotKindName(e->stack[e->depth - 1]));
             }
             if (!e->callsOut) return false;
-            /* Carry one element forward: the loop variable's kind comes
-             * from it, and the iterator itself says nothing about what it
-             * will yield. */
             Value srcv = itSeen;
             Value sample = NULL_VAL;
             if (IS_LIST(srcv) && AS_LIST(srcv)->count > 0) {
                 sample = jaiListGet(AS_LIST(srcv), 0);
             }
             if (strIter) {
-                /* Prove OBJ_STRING before the exemplar claims the elements
-                 * are strings. VAL_OBJ is every heap object, and an
-                 * exemplar the value does not match is how the next arm
-                 * comes to read the wrong header.
-                 *
-                 * The exemplar is an interned EMPTY string, not the first
-                 * character: a string yields one-CHARACTER elements, and a
-                 * character is not always one byte. Claiming one byte would
-                 * send multi-byte text down the one-byte arm, which guards
-                 * the length and would therefore deopt once per iteration.
-                 * Empty says "a string" and claims nothing else. */
                 emit(e, jaiA64LdrW(JIT_SCRATCH_A,
                                    valueXReg(e, e->valueDepth - 1),
                                    (unsigned)offsetof(Obj, type)));
@@ -138,26 +100,14 @@ bool emitGetIter(Emit *e, int *offp) {
                 if (empty == NULL) return false;
                 sample = OBJ_VAL((Obj *)empty);
             }
-            /* A list this body built has no live sample to read an element
-             * off -- it does not exist yet -- but OP_BUILD_LIST recorded
-             * what went into it. `[expr for x in [a, b, c]]` is the shape
-             * that wanted this: the source list is a literal built one
-             * instruction earlier, and without it every comprehension over
-             * one ran interpreted. */
             if (IS_NULL(sample)) sample = e->stackElem[e->depth - 1];
             if (IS_NULL(sample)) {
                 e->whyNot = "iterating a list with nothing to look at";
-                /* Nothing has been emitted for this instruction, so it can
-                 * be handed to the interpreter instead -- see iterSoft. */
                 if (jitIterSoft() && !e->osr && !e->inlining) {
                     e->iterUnarmed = true;
                 }
                 return false;
             }
-            /* The leaf first, as emitCallOut does for an instance: it hands
-             * back the iterator in x0, or NULL when only the descriptor path
-             * (which may collect) can make one. Both paths leave it in
-             * JIT_SCRATCH_C. */
             unsigned skipSlow = 0;
             bool fastIter = jitIterAllocOn() && !e->inlining;
             if (fastIter) {
@@ -170,7 +120,7 @@ bool emitGetIter(Emit *e, int *offp) {
                 emit(e, jaiA64MovX(JIT_SCRATCH_C, 0));
                 emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_C, 0));
                 skipSlow = e->count;
-                emit(e, jaiA64BCond(JAI_A64_NE, 0));   /* patched below */
+                emit(e, jaiA64BCond(JAI_A64_NE, 0));
             }
             if (!emitDescriptor(e, NULL_VAL, e->depth - 1, 1,
                                 (void *)&jitMakeIter)) {
@@ -185,14 +135,6 @@ bool emitGetIter(Emit *e, int *offp) {
             }
             unsigned rdrop;
             if (!popValue(e, &rdrop, NULL)) return false;
-            /* Shape 1 marks an iterator the runtime has to step; a range is 0 and gets the inline path. Rides on
-             * the stack entry, not the Emit, since a function can build both -- nbody's `advance` runs two range loops then a list loop, and one whole-compile flag made the path taken depend on what came before it. */
-            /* Shape 5 is a STRING, which shape 1 used to cover. It needs one of
-             * its own because the sample cannot tell the two apart -- a list OF
-             * strings carries a string sample too -- and the step arm reads
-             * ObjString's header either way. Under shape 1 that arm guarded
-             * `kind == ITER_LIST`, so every `for c in text` bailed at the loop
-             * head on every call and ran interpreted. */
             if (!pushValue3(e, SLOT_ITER, strIter ? 5u : 1u, NULL, sample, -1))
                 return false;
             e->stackMixed[e->depth - 1] =
@@ -213,10 +155,6 @@ bool emitGetIter(Emit *e, int *offp) {
             unsigned r;
             if (!popValue(e, &r, NULL)) return false;
         }
-        /* Shape 2 says this body built the range itself, so its step is 1
-         * by construction; shape 3 adds a start the emitter knows, carried
-         * as the entry's sample. Shape 0 stays the general form, for an
-         * ObjIter that arrived from anywhere else. */
         if (!pushValue3(e, SLOT_ITER, e->rangeStartKnown ? 3u : 2u, NULL,
                         e->rangeStartKnown ? INT_VAL(e->rangeStartVal)
                                            : NULL_VAL,
@@ -238,27 +176,6 @@ bool emitGetIter(Emit *e, int *offp) {
 bool emitGetIterItems(Emit *e, const uint8_t *code, int *offp, int stop) {
     int off = *offp;
     do {
-        /* `for (a, b) in X.items()`. The emitter cannot know X's type, so
-         * it plants this ahead of an ordinary `INVOKE items; GET_ITER` and
-         * lets the opcode jump over the pair when X turns out to be a dict,
-         * building a lazy ITER_DICT_ITEMS instead. Unarmed, it declined the
-         * whole enclosing function -- which is why dict_iter's two loops
-         * ran interpreted end to end.
-         *
-         * The dict case is specialised and the branch is resolved HERE, by
-         * walking on at the target rather than by emitting a jump: the
-         * skipped `INVOKE items` never executes in this form, so its inline
-         * cache is empty and compiling it as dead code would decline. That
-         * is only sound because the region really is the emitter's own, so
-         * nothing branches into it -- checked below, and backstopped by the
-         * fixup resolver, which declines a branch to an offset the walk
-         * never reached rather than mis-resolving it.
-         *
-         * Specialising rather than falling through to the eager `items()`
-         * is required, not merely faster: the lazy view raises when the
-         * dict changes under the loop and the materialised list does not,
-         * so a compiled body that took the other path would answer
-         * differently from the interpreter. */
         if (e->depth == 0) return false;
         unsigned sidx = e->depth - 1;
         if (e->stack[sidx] != SLOT_OBJ || !IS_DICT(e->stackSeen[sidx])) {
@@ -266,14 +183,9 @@ bool emitGetIterItems(Emit *e, const uint8_t *code, int *offp, int stop) {
             return false;
         }
         if (!e->callsOut) return false;
-        /* Read before the entry is popped below, not through the model
-         * afterwards: the push that replaces it overwrites this cell. */
         Value    itemsDict = e->stackSeen[sidx];
         int16_t  ijump = jaiReadI16(code + off + 1);
         int32_t  after = (int32_t)(off + 3) + ijump;
-        /* The emitter's shape exactly: OP_INVOKE (7 bytes) then
-         * OP_GET_ITER (1), and the head that follows must be the pair form,
-         * since that is the only one shape 4 has an arm for. */
         if (after != off + 11 || after >= stop ||
             code[off + 3] != OP_INVOKE || code[off + 10] != OP_GET_ITER ||
             code[after] != OP_FOR_ITER_PAIR) {
@@ -292,10 +204,6 @@ bool emitGetIterItems(Emit *e, const uint8_t *code, int *offp, int stop) {
         }
         unsigned rdrop;
         if (!popValue(e, &rdrop, NULL)) return false;
-        /* Shape 4 is an ITER_DICT_ITEMS, and it carries the DICT as its
-         * sample rather than an element: the pair head reads the first live
-         * entry off it for the component kinds, exactly as the list form
-         * reads items[0]. */
         if (!pushValue3(e, SLOT_ITER, 4, NULL, itemsDict, -1)) {
             return false;
         }
@@ -313,11 +221,6 @@ bool emitGetIterItems(Emit *e, const uint8_t *code, int *offp, int stop) {
 bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
     int off = *offp;
     do {
-        /* A loop this body built the iterator for: the index lives in the
-         * iterator, so every iteration loads and stores it, and a deopt
-         * needs nothing -- what is on the stack is already current. */
-        /* Only the loop at the OSR entry point owns the reserved iterator registers -- a nested FOR_ITER_BIND
-         * built its own iterator and is an ordinary one. Refusing it stopped the outer loops of spectral, mandelbrot, matrix_mul and life from compiling at all, while their inner loops compiled fine. */
         if (!e->osr || !e->hasIter || (uint32_t)off != e->osrTop) {
             if (e->depth == 0 || e->stack[e->depth - 1] != SLOT_ITER) {
                 return false;
@@ -327,27 +230,11 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
             if (!localInRange(e, fslot)) return false;
             unsigned rIt = pushReg(e) - 1;
 
-            /* 0 is a range, 1 an iterator the runtime has to step, 2 and 3
-             * ranges this body built (see OP_GET_ITER). Anything else is
-             * not something the inline range form may assume, so it keeps
-             * the stepped path this test has always sent it down. */
             uint32_t iterShape = e->stackShape[e->depth - 1];
-            /* Shape 4 is a dict-items view, and the arm below would read
-             * ObjList's offsets out of an ObjDict were the kind guard not
-             * there to stop it. OP_GET_ITER_ITEMS only makes one when a
-             * pair head follows, so this is unreachable -- kept because the
-             * fact lives in another arm and a decline is the cheap side. */
             if (iterShape == 4) {
                 e->whyNot = "a non-destructuring loop over dict items";
                 return false;
             }
-            /* `for k in d`, stepped inline: iterStep's ITER_DICT_KEYS case
-             * plus the jaiTableNext it calls, which is the dict-items pair
-             * head's step binding the key alone. Every guard -- the
-             * iterator's kind, the source's type, the version a mutation
-             * bumps, the key's tag -- runs before the index is written back,
-             * so a deopt resumes at this instruction with the iterator as the
-             * interpreter left it. */
             if (iterShape == 6) {
                 Value ksample = e->stackSeen[e->depth - 1];
                 SlotKind kk;
@@ -397,9 +284,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                                                              orderCount)));
                 unsigned scanTop = e->count;
                 emit(e, jaiA64SubsXReg(31, JIT_SCRATCH_C, JIT_SCRATCH_D));
-                /* The exhausted arm drops the iterator, so the target is
-                 * reached one entry shallower than this branch leaves
-                 * from. */
                 branchToDepth(e, (uint32_t)((int32_t)(off + 5) + fjump),
                               JAI_A64_GE,
                               (int)stackSignatureAt(e, e->depth - 1));
@@ -409,8 +293,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                                       JIT_SCRATCH_C, 2));
                 emit(e, jaiA64LdrW(JIT_SCRATCH_A, JIT_SCRATCH_A, 0));
                 emit(e, jaiA64AddXImm(JIT_SCRATCH_C, JIT_SCRATCH_C, 1));
-                /* A hole left by a delete: negative, so bit 31 after the
-                 * zero-extending load. */
                 emit(e, jaiA64Tbnz(JIT_SCRATCH_A, 31,
                                    (int32_t)scanTop - (int32_t)e->count));
                 emit(e, jaiA64LdrX(JIT_SCRATCH_D, JIT_SCRATCH_B,
@@ -426,9 +308,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                 emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_A, ktag));
                 branchOnDeopt(e, JAI_A64_NE);
 
-                /* Past the last guard. The index goes first: localOut may
-                 * spend JIT_SCRATCH_C and JIT_SCRATCH_D on a frame-resident
-                 * slot's tag. */
                 emit(e, jaiA64StrX(JIT_SCRATCH_C, rIt,
                                    (unsigned)offsetof(ObjIter, index)));
                 if (kk == SLOT_BOOL) {
@@ -445,27 +324,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                 off += 5;
                 break;
             }
-            /* `for c in <string>`, stepped inline: the interpreter's
-             * ITER_STRING fast path (object_iter.c), instruction for
-             * instruction. `index` is a BYTE offset and `limit` the byte
-             * length, so the ASCII step is one ldrb and an add -- and it
-             * allocates nothing, because the character it yields is the shared
-             * one-byte string jaiVMInit filled every slot of.
-             *
-             * A byte >= 0x80 deoptimises rather than decoding UTF-8 inline: the
-             * interpreter's arm allocates a fresh ObjString for a multi-byte
-             * scalar, which is not something this can emit, and the resume
-             * point is this instruction with nothing yet advanced. Source text
-             * is overwhelmingly ASCII, so the bail is rare -- and it is paid
-             * per non-ASCII character, not per loop, the same way the list
-             * head's null bail is.
-             *
-             * Worth an arm because BOTH tiers used to give up here: the OSR
-             * head refuses ITER_STRING outright ("an iterator kind with no
-             * loop-head arm") and the function tier compiled the body but
-             * deoptimised at the loop head on every call. A per-character loop
-             * measured 290ms against 30ms for the same work written as an
-             * indexed `while`. */
             if (iterShape == 5) {
                 Value sample = e->stackSeen[e->depth - 1];
                 if (!IS_STRING(sample)) {
@@ -478,10 +336,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                                   slotKindName(e->localKind[fslot]));
                 }
 
-                /* Only OP_GET_ITER's string arm makes a shape-5 SLOT_ITER, and
-                 * SLOT_ITER is never adopted into a local. Checked anyway, one
-                 * load: reading ObjString's header off an ObjList is the one
-                 * failure mode this tier is not allowed. */
                 emit(e, jaiA64LdrW(JIT_SCRATCH_A, rIt,
                                    (unsigned)offsetof(ObjIter, kind)));
                 emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_A, ITER_STRING));
@@ -490,16 +344,11 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                 emit(e, jaiA64LdrX(JIT_SCRATCH_C, rIt,
                                    (unsigned)offsetof(ObjIter, source) + 8));
 
-                /* `limit` is the byte length sampled when the iterator was
-                 * built. A string is immutable, so unlike the list arm there is
-                 * no version to check. */
                 emit(e, jaiA64LdrX(JIT_SCRATCH_A, rIt,
                                    (unsigned)offsetof(ObjIter, index)));
                 emit(e, jaiA64LdrX(JIT_SCRATCH_B, rIt,
                                    (unsigned)offsetof(ObjIter, limit)));
                 emit(e, jaiA64SubsXReg(31, JIT_SCRATCH_A, JIT_SCRATCH_B));
-                /* The exhausted arm drops the iterator, so the target is
-                 * reached one entry shallower than this branch leaves from. */
                 branchToDepth(e, (uint32_t)((int32_t)(off + 5) + fjump),
                               JAI_A64_GE,
                               (int)stackSignatureAt(e, e->depth - 1));
@@ -508,7 +357,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                                    (unsigned)offsetof(ObjString, chars)));
                 emit(e, jaiA64LdrByteReg(JIT_SCRATCH_B, JIT_SCRATCH_C,
                                          JIT_SCRATCH_A));
-                /* 128 is an imm12, so the compare needs no register. */
                 emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_B, 128));
                 branchOnDeopt(e, JAI_A64_HS);
 
@@ -516,42 +364,17 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                 emit(e, jaiA64StrX(JIT_SCRATCH_C, rIt,
                                    (unsigned)offsetof(ObjIter, index)));
 
-                /* All 128 slots are filled from the end of jaiVMInit, so this
-                 * is a load and not a load plus a null test. */
                 emitConst64(e, JIT_SCRATCH_C,
                             (int64_t)(uintptr_t)jaiAsciiCharTable());
                 emit(e, jaiA64LdrXRegLsl3(JIT_SCRATCH_A, JIT_SCRATCH_C,
                                           JIT_SCRATCH_B));
                 localOut(e, fslot, JIT_SCRATCH_A);
-                /* The index store is a heap write, as the call-out this
-                 * replaced was. */
                 e->wroteHeap = true;
                 off += 5;
                 break;
             }
 
             if (iterShape != 0 && iterShape != 2 && iterShape != 3) {
-                /* A list iterator, stepped inline (jaiIterNext's ITER_LIST
-                 * case, instruction for instruction) rather than through
-                 * jitIterStep. The kind still comes from the element the
-                 * list is holding now, but the tag of what the step
-                 * actually produces is GUARDED, and every guard runs
-                 * BEFORE the index advances.
-                 *
-                 * Calling out cannot be made sound: jitIterStep advances
-                 * the iterator before it returns, so a guard on its result
-                 * has nowhere to resume -- this instruction would re-run
-                 * and SKIP an element, and under
-                 * JAITHON_JIT_DEOPT_STRESS (where branchOnDeopt is
-                 * unconditional) it would skip one on every iteration of
-                 * every list loop. Reading the payload out of the
-                 * descriptor with no tag check at all was worse: a list
-                 * sampled as int and later pushed a str bound the string's
-                 * POINTER as an integer (probe: 41080394656 where the
-                 * interpreter raises TypeError), and a float's IEEE bits
-                 * likewise. Inline, nothing has happened when a guard
-                 * fires, so the resume point is this instruction and the
-                 * interpreter does the raise. */
                 Value sample = e->stackSeen[e->depth - 1];
                 SlotKind ek; unsigned etag; uint32_t esh = 0;
                 ObjClass *ecl = NULL;
@@ -566,14 +389,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                     esh = ecl->shapeId;
                 } else { e->whyNot = "element kind unknown"; return false; }
 
-                /* Several classes in the list: pinning the first would
-                 * deoptimise on every element of any other, which for a
-                 * function called once per traversal is a deopt on every
-                 * call. Unpinned, the calls in the body dispatch through
-                 * their site's cache (emitInvokePic1). Only for a loop
-                 * variable this is the FIRST binding of, so nothing compiled
-                 * earlier was specialised to the class being dropped -- the
-                 * condition the OSR head's own widening rests on. */
                 if (ek == SLOT_INST && e->stackMixed[e->depth - 1] &&
                     !e->localTyped[fslot] && !e->dynamicLocal[fslot]) {
                     esh = 0;
@@ -587,13 +402,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                                   slotKindName(ek));
                 }
 
-                /* Only OP_GET_ITER's list arm makes a shape-nonzero
-                 * SLOT_ITER, and SLOT_ITER is never adopted into a local,
-                 * so this is an ITER_LIST over an ObjList. Checked anyway,
-                 * one load: the alternative is reading an ObjString or an
-                 * ObjDict through ObjList's offsets if another iterator
-                 * shape is ever added above, and a wrong answer is the one
-                 * failure mode this tier is not allowed. */
                 emit(e, jaiA64LdrW(JIT_SCRATCH_A, rIt,
                                    (unsigned)offsetof(ObjIter, kind)));
                 emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_A, ITER_LIST));
@@ -601,16 +409,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
 
                 emit(e, jaiA64LdrX(JIT_SCRATCH_C, rIt,
                                    (unsigned)offsetof(ObjIter, source) + 8));
-                /* Nothing names this list -- it is whatever the iterator was
-                 * built over -- so the storage is dispatched rather than
-                 * pinned. This was `emitListBoxedGuard` alone, and a
-                 * push-built `list[int]` is LIST_STORE_I64, so that guard
-                 * failed on EVERY entry of every nested loop over one: the
-                 * form left compiled code and the inner loop ran interpreted.
-                 * Same program, same output, 55ms with a boxed literal and
-                 * 200ms with the identical list built by `push`. It is the
-                 * mistake listAccessFor's own comment records having made
-                 * once already ("ruinous rather than merely slower"). */
                 ListAccess nAcc;
                 if (jitIterStorage()) {
                     nAcc = listAccessFor(e, JIT_SCRATCH_C, -1, ek,
@@ -622,9 +420,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                     emitListBoxedGuard(e, JIT_SCRATCH_C, JIT_SCRATCH_A);
                 }
 
-                /* Mutation first, as jaiIterNext tests it: a list that grew
-                 * or shrank under the loop must raise, and the version is
-                 * the only thing that says so. */
                 emit(e, jaiA64LdrW(JIT_SCRATCH_A, JIT_SCRATCH_C,
                                    (unsigned)offsetof(ObjList, version)));
                 emit(e, jaiA64LdrW(JIT_SCRATCH_B, rIt,
@@ -632,11 +427,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                 emit(e, jaiA64SubsXReg(31, JIT_SCRATCH_A, JIT_SCRATCH_B));
                 branchOnDeopt(e, JAI_A64_NE);
 
-                /* `limit` is the snapshot count, not the live one -- the
-                 * version guard above owns any disagreement between them.
-                 * The index comes out of its loop register when it has one
-                 * (Emit::iterHoist): the same value, without the load that
-                 * waited on the last step's store. */
                 int ih = iterHoistAt(e, (uint32_t)off);
                 if (ih >= 0) {
                     emit(e, jaiA64MovX(JIT_SCRATCH_A, e->iterHoist[ih].reg));
@@ -647,21 +437,7 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                 emit(e, jaiA64LdrX(JIT_SCRATCH_B, rIt,
                                    (unsigned)offsetof(ObjIter, limit)));
                 emit(e, jaiA64SubsXReg(31, JIT_SCRATCH_A, JIT_SCRATCH_B));
-                /* The exhausted arm drops the iterator, so the target is
-                 * reached one entry shallower than this branch leaves
-                 * from. */
                 if (jitIterRecycle()) {
-                    /* ...and nothing else holds it: OP_GET_ITER built it
-                     * for this loop alone, and the drop is the last word
-                     * on it. So it goes back for the next OP_GET_ITER to
-                     * reuse (jitMakeIter) instead of becoming garbage --
-                     * a loop over a short list in a hot function allocated
-                     * one per execution, which was a fifth of nbody. Its
-                     * source is cleared so the spare keeps no list alive. */
-                    /* Settled on BOTH edges first, as branchToDepth would
-                     * have done above its branch: what it settles below
-                     * would otherwise run on the exhausted edge alone while
-                     * the model said it had happened on both. */
                     settleAll(e);
                     unsigned live = e->count;
                     emit(e, jaiA64BCond(JAI_A64_LT, 0));
@@ -673,7 +449,7 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                     emit(e, jaiA64StrX(31, rIt,
                                        (unsigned)offsetof(ObjIter, source) + 8));
                     branchToDepth(e, (uint32_t)((int32_t)(off + 5) + fjump),
-                                  14u /* al */,
+                                  14u ,
                                   (int)stackSignatureAt(e, e->depth - 1));
                     if (live < e->count && e->count <= JIT_MAX_INSTS) {
                         e->code[live] = jaiA64BCond(JAI_A64_LT,
@@ -685,11 +461,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                                   (int)stackSignatureAt(e, e->depth - 1));
                 }
 
-                /* The predicted unboxed arm falls through and the boxed one
-                 * waits after the body (jitDispatchColdOn), as OP_GET_INDEX's
-                 * does: inline, one arm or the other took a branch per
-                 * element. JIT_SCRATCH_C is still the list here and
-                 * JIT_SCRATCH_A the index, which the cold arm keeps. */
                 bool nCold = false;
                 if (nAcc.dynamic && nAcc.stg == LIST_STORE_BOXED &&
                     (ek == SLOT_INT || ek == SLOT_FLOAT || ek == SLOT_BOOL) &&
@@ -722,10 +493,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                     }
                 }
                 if (!nCold) {
-                /* Reload items rather than hoisting: a reallocation bumps
-                 * the version, which the guard above covers. */
-                /* JIT_SCRATCH_D is the dispatch scratch: JIT_SCRATCH_A still
-                 * holds the index and must reach the advance below. */
                 int nSkip = listDispatchBegin(e, &nAcc, JIT_SCRATCH_C,
                                               JIT_SCRATCH_D);
                 unsigned nBase = JIT_SCRATCH_C;
@@ -739,18 +506,11 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                 branchOnDeopt(e, JAI_A64_NE);
 
                 if (ek == SLOT_INST) {
-                    /* VAL_OBJ is every heap object, so the object type is
-                     * checked before `klass` is read -- otherwise a list
-                     * that gained a string reads `klass` one word past an
-                     * ObjString's header. JIT_SCRATCH_A still holds the
-                     * index and must survive to the store below. */
                     emit(e, jaiA64LdrX(JIT_SCRATCH_B, JIT_SCRATCH_C, 8));
                     emit(e, jaiA64LdrW(JIT_SCRATCH_D, JIT_SCRATCH_B,
                                        (unsigned)offsetof(Obj, type)));
                     emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_D, OBJ_INSTANCE));
                     branchOnDeopt(e, JAI_A64_NE);
-                    /* No class to check for an unpinned loop variable: that
-                     * it is an instance is all a dispatched call needs. */
                     if (esh != 0) {
                         emit(e, jaiA64LdrX(JIT_SCRATCH_B, JIT_SCRATCH_B,
                                            (unsigned)offsetof(ObjInstance, klass)));
@@ -761,12 +521,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                         branchOnDeopt(e, JAI_A64_NE);
                     }
                 } else if (ek == SLOT_LIST) {
-                    /* Same contract as OP_GET_INDEX's own SLOT_LIST arm:
-                     * VAL_OBJ is every heap object, not specifically a
-                     * list, so the object type is confirmed here, once,
-                     * before a SLOT_LIST consumer trusts it with no check
-                     * of its own. JIT_SCRATCH_A still holds the index and
-                     * must survive to the store below. */
                     emit(e, jaiA64LdrX(JIT_SCRATCH_B, JIT_SCRATCH_C, 8));
                     emit(e, jaiA64LdrW(JIT_SCRATCH_D, JIT_SCRATCH_B,
                                        (unsigned)offsetof(Obj, type)));
@@ -774,13 +528,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                     branchOnDeopt(e, JAI_A64_NE);
                 }
 
-                /* Both arms leave JIT_SCRATCH_C ON the payload, as the OSR
-                 * head's own list arm does, so one load below serves either.
-                 * The unboxed arm reloads the list out of the iterator
-                 * because the boxed arm above overwrote the pointer with
-                 * `items`; JIT_START_REG holds it for the head's arm, and
-                 * there is no such register here. Nothing to check on an
-                 * unboxed element: no tag, and no object behind it. */
                 emit(e, jaiA64AddXImm(JIT_SCRATCH_C, JIT_SCRATCH_C, 8));
                 if (nSkip >= 0) {
                     int nJoin = listDispatchElse(e, nSkip);
@@ -795,12 +542,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                 }
                 }
 
-                /* Past the last guard: advance, then bind. The advance goes
-                 * first because localOut may use JIT_SCRATCH_C/D for the
-                 * tag and the index has to be stored out of a register the
-                 * write cannot touch. One byte for a bool: see the note in
-                 * OP_GET_INDEX -- `strb` is what BOOL_VAL compiles to, so
-                 * the rest of the payload word is stale. */
                 if (ih >= 0) {
                     unsigned ri = e->iterHoist[ih].reg;
                     emit(e, jaiA64AddXImm(ri, ri, 1));
@@ -817,9 +558,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                     emit(e, jaiA64LdrX(JIT_SCRATCH_A, JIT_SCRATCH_C, 0));
                 }
                 localOut(e, fslot, JIT_SCRATCH_A);
-                /* The index store is a heap write, as the call-out this
-                 * replaced was: a bail after it would re-run the loop from
-                 * the top with the iterator already advanced. */
                 e->wroteHeap = true;
                 off += 5;
                 break;
@@ -831,25 +569,10 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                                (unsigned)offsetof(ObjIter, limit)));
             if (!adoptLocalKind(e, fslot, SLOT_INT, 0, NULL)) return false;
             emit(e, jaiA64SubsXReg(31, JIT_SCRATCH_A, JIT_SCRATCH_B));
-            /* The exhausted arm drops the iterator, so the target is
-             * reached one entry shallower than this branch leaves from. */
             branchToDepth(e, (uint32_t)((int32_t)(off + 5) + fjump),
                           JAI_A64_GE,
                           (int)stackSignatureAt(e, e->depth - 1));
-            /* A range yields `start + index * step`, not the index itself (see jaiIterNext's ITER_RANGE case) --
-             * the index is always zero-based, so using it directly is only right for `0..n` in unit steps. `for j in i + 1..n` once counted from zero instead of i+1, a plausible wrong answer (nested loops summed the wrong pairs), not a crash. The dead-after-compare limit register carries the index across to the increment. */
             emit(e, jaiA64MovX(JIT_SCRATCH_B, JIT_SCRATCH_A));
-            /* Both halves of that map are loop-invariant, and for a range
-             * this body built (shape 2) the step is 1 by construction --
-             * jitMakeRangeIter has no step argument. With the start a
-             * literal too (shape 3) nothing about the ObjRange has to be
-             * read at all, which is five loads and a multiply off the back
-             * of every nested `for k in 0..n`: matrix_mul spends fourteen
-             * of its innermost forty-nine instructions on this counter. */
-            /* Shape 3's constant travels in the entry's sample, and an
-             * entry can reach here having been through a local, where the
-             * sample need not have come with it. No sample, no shortcut:
-             * the general form below is right for any range. */
             if (iterShape == 3 && !IS_INT(e->stackSeen[e->depth - 1])) {
                 iterShape = 2;
             }
@@ -887,8 +610,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
             off += 5;
             break;
         }
-        /* Only as the head of the loop being compiled, and only for a range from zero in unit steps -- that's
-         * what makes the yielded value the index itself. Everything else about the iterator is a runtime fact, checked at entry. */
         if (!e->osr || !e->hasIter) return false;
         if ((uint32_t)off != e->osrTop) return false;
         int16_t  jump = jaiReadI16(code + off + 1);
@@ -896,27 +617,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
         if (!localInRange(e, slot)) return false;
 
         if (e->iterKind == 6) {
-            /* A STRING at the loop head. The reserved registers mean what they
-             * do for a list, with one substitution: JIT_IDX_REG and JIT_LIM_REG
-             * are BYTE offsets, not element counts, because that is what
-             * ObjIter carries for an ITER_STRING (object_iter.c). JIT_START_REG
-             * holds the ObjString.
-             *
-             * No version guard, unlike the list head: a string is immutable, so
-             * there is nothing that can change under the loop.
-             *
-             * A byte >= 0x80 deoptimises rather than decoding UTF-8 inline, for
-             * the reason emitForIterBind's shape-5 arm gives: the interpreter
-             * allocates a fresh ObjString for a multi-byte scalar, and nothing
-             * has been advanced when the guard fires, so the resume point is
-             * this instruction. The DENSITY question a new head owes
-             * (jitStringHeadSample, called from compileOsr) is answered before
-             * the form is built rather than here.
-             *
-             * Without this the whole shape was refused -- "an iterator kind
-             * with no loop-head arm" -- so a per-character loop long enough to
-             * reach the OSR tier ran entirely interpreted: 290ms against 30ms
-             * for the same work written as an indexed `while`. */
             Value sample = e->elemSample;
             if (!IS_STRING(sample)) {
                 return subWhy(e, "a string head with no string to look at");
@@ -936,13 +636,9 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                                (unsigned)offsetof(ObjString, chars)));
             emit(e, jaiA64LdrByteReg(JIT_SCRATCH_B, JIT_SCRATCH_C,
                                      JIT_IDX_REG));
-            /* 128 is an imm12, so the compare needs no register. */
             emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_B, 128));
             branchOnDeopt(e, JAI_A64_HS);
 
-            /* All 128 slots are filled from the end of jaiVMInit, so this is a
-             * load and not a load plus a null test. What the table holds is
-             * interned by construction. */
             emitConst64(e, JIT_SCRATCH_C,
                         (int64_t)(uintptr_t)jaiAsciiCharTable());
             emit(e, jaiA64LdrXRegLsl3(JIT_SCRATCH_A, JIT_SCRATCH_C,
@@ -954,8 +650,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
         }
 
         if (e->iterKind == 2) {
-            /* A list at the loop head: reserved registers mean what they do for a range, except JIT_START_REG
-             * holds the ObjList instead of a first value. Without this, a top-level `for x in xs` was never even attempted -- the gate refused anything not a range before compileOsr ran, so not even a decline was recorded. */
             Value sample = e->elemSample;
             SlotKind ek;
             unsigned etag;
@@ -968,10 +662,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
             else if (rawObjValue(sample)) { ek = SLOT_OBJ; etag = VAL_OBJ; }
             else if (IS_INSTANCE(sample) &&
                      AS_INSTANCE(sample)->klass != NULL) {
-                /* The object type is checked before the class is read,
-                 * because VAL_OBJ is every heap object and a list holding
-                 * a string beside the sampled instance would otherwise
-                 * read `klass` one word past an ObjString's header. */
                 ek = SLOT_INST; etag = VAL_OBJ;
                 ecl = AS_INSTANCE(sample)->klass;
                 esh = ecl->shapeId;
@@ -979,13 +669,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                 e->whyNot = "list element kind unknown";
                 return false;
             }
-            /* The list holds more than one class, so the loop variable is
-             * an instance of no particular one. Two classes are not two
-             * KINDS -- the representation is the same untagged pointer --
-             * so the slot widens rather than the compile failing, and the
-             * call sites inside dispatch by name. Only sound at THIS
-             * instruction: an OSR body is walked from its loop head, so
-             * nothing has been emitted against the class being dropped. */
             if (ek == SLOT_INST && e->elemMixed) {
                 esh = 0;
                 ecl = NULL;
@@ -1000,22 +683,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
             e->iterSlot = slot;
             e->iterExit = (uint32_t)((int32_t)(off + 5) + jump);
 
-            /* Mutation first: a list that grew or shrank under the loop
-             * must raise, and the version is the only thing that says so.
-             * Nothing has happened yet, so this resumes at this very
-             * instruction and the interpreter raises it properly. */
-            /* Storage is pinned per form, not checked here: jaiJitEnterOsr
-             * matches JaiOsrForm::iterStg against the list this head is
-             * about to walk, so by the time the body runs the stride below
-             * is already the right one. */
-            /* Unpinned is unproved, and the form records LIST_STG_ANY
-             * for the head -- but a deopt guard here is not the answer.
-             * `e->elemStgPin` is false for any body that calls out, and a
-             * `push` is a call, so `for x in xs { out.push(f(x)) }` over a
-             * `list[int]` would fail that guard on its FIRST element and
-             * on every entry after: 11x slower than boxed, and the head's
-             * give-up counter never fires because a bail is not a decline.
-             * So the head dispatches like every other site. */
             ListAccess iAcc;
             iAcc.stg = e->elemStgPin ? e->elemStg
                                      : (uint8_t)LIST_STORE_BOXED;
@@ -1037,9 +704,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
             emit(e, jaiA64SubsXReg(31, JIT_IDX_REG, JIT_LIM_REG));
             branchTo(e, e->iterExit, true, JAI_A64_GE);
 
-            /* Reload items each time rather than hoisting: a reallocation
-             * bumps the version so the guard above covers it, and one ldr
-             * removes the question entirely. */
             int iSkip = listDispatchBegin(e, &iAcc, JIT_START_REG,
                                           JIT_SCRATCH_A);
             emit(e, jaiA64LdrX(JIT_SCRATCH_C, JIT_START_REG,
@@ -1047,8 +711,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
             emit(e, jaiA64AddXLsl(JIT_SCRATCH_C, JIT_SCRATCH_C,
                                   JIT_IDX_REG, listStgShift(iStg)));
 
-            /* Nothing to check on an unboxed element: no tag, and no
-             * object behind it whose type could surprise the arms below. */
             if (iStg == LIST_STORE_BOXED) {
             emit(e, jaiA64LdrW(JIT_SCRATCH_A, JIT_SCRATCH_C, 0));
             emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_A, etag));
@@ -1056,15 +718,10 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
 
             if (ek == SLOT_INST) {
                 emit(e, jaiA64LdrX(JIT_SCRATCH_D, JIT_SCRATCH_C, 8));
-                /* Same hazard as above: VAL_OBJ covers every heap object, so the type is checked before `klass` is read. */
                 emit(e, jaiA64LdrW(JIT_SCRATCH_A, JIT_SCRATCH_D,
                                    (unsigned)offsetof(Obj, type)));
                 emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_A, OBJ_INSTANCE));
                 branchOnDeopt(e, JAI_A64_NE);
-                /* The class is checked only when one was pinned. A widened
-                 * slot has no class to check against, and that it is an
-                 * instance at all -- which the guard above settles -- is
-                 * everything a by-name call needs of it. */
                 if (esh != 0) {
                     emit(e, jaiA64LdrX(JIT_SCRATCH_D, JIT_SCRATCH_D,
                                        (unsigned)offsetof(ObjInstance, klass)));
@@ -1075,10 +732,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                     branchOnDeopt(e, JAI_A64_NE);
                 }
             } else if (ek == SLOT_LIST) {
-                /* Same contract as OP_GET_INDEX's own SLOT_LIST arm: VAL_OBJ
-                 * is every heap object, not specifically a list, so the
-                 * object type is confirmed here, once, before a SLOT_LIST
-                 * consumer trusts it with no check of its own. */
                 emit(e, jaiA64LdrX(JIT_SCRATCH_D, JIT_SCRATCH_C, 8));
                 emit(e, jaiA64LdrW(JIT_SCRATCH_A, JIT_SCRATCH_D,
                                    (unsigned)offsetof(Obj, type)));
@@ -1087,8 +740,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
             }
             }
 
-            /* Both arms leave JIT_SCRATCH_C on the payload, as
-             * OP_GET_INDEX's do, so the load below serves either. */
             if (iStg == LIST_STORE_BOXED) {
                 emit(e, jaiA64AddXImm(JIT_SCRATCH_C, JIT_SCRATCH_C, 8));
             }
@@ -1102,9 +753,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                 listDispatchEnd(e, iJoin);
             }
 
-            /* One byte for a bool: see the note in OP_GET_INDEX. `strb` is
-             * what BOOL_VAL compiles to, so the rest of the payload word is
-             * stale, and a SLOT_BOOL register must hold 0 or 1. */
             unsigned eAt = 0;
             if (ek == SLOT_BOOL) {
                 emit(e, jaiA64LdrByte(JIT_SCRATCH_A, JIT_SCRATCH_C, eAt));
@@ -1123,8 +771,6 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
 
         emit(e, jaiA64SubsXReg(31, JIT_IDX_REG, JIT_LIM_REG));
         branchTo(e, e->iterExit, true, JAI_A64_GE);
-        /* Value is start + index, not the index (`for j in i + 1..n` is nbody advance's inner loop): both
-         * registers were biased by the start in the prologue, so the value IS the index register and the add that used to be here is gone. */
         localOut(e, slot, JIT_IDX_REG);
         emit(e, jaiA64AddXImm(JIT_IDX_REG, JIT_IDX_REG, 1));
         off += 5;
@@ -1138,12 +784,6 @@ bool jitListHeadSample(const ObjList *src, int at, Value *sample, bool *mixed) {
     *sample = jaiListGet(src, at);
     *mixed = false;
     if (!IS_INSTANCE(*sample)) {
-        /* A non-instance sample still needs the NULL census, and skipping it
-         * was a real regression rather than a tidiness point: a head compiled
-         * for `int` off a `list[int?]` fails its tag compare on every null and
-         * bails, and on a 2M list with one null in three that is 3,333,335
-         * bails and 1.15x SLOWER than refusing -- worse than never compiling.
-         * The class half below cannot apply here, so only the count runs. */
         int scan = src->count < 1024 ? src->count : 1024;
         int nulls = 0;
         for (int i = 0; i < scan; i++) {
@@ -1151,15 +791,6 @@ bool jitListHeadSample(const ObjList *src, int at, Value *sample, bool *mixed) {
         }
         return nulls * 64 <= scan;
     }
-    /* Whether the list holds one class or several. One sample cannot say,
-     * and getting it wrong is not merely a slower loop: a form compiled
-     * pinned to the sampled class fails its own entry guard on every later
-     * class, so the loop runs interpreted for the rest of the program with
-     * no second chance to notice. Capped because this runs per compile
-     * attempt and a list can be enormous; past the cap the pinned form is
-     * compiled as before and deoptimises if it was wrong, which is where
-     * this started. The scan does not stop at the first mismatch: the null
-     * count needs the whole prefix, and the cap is what bounds the cost. */
     const ObjClass *first = AS_INSTANCE(*sample)->klass;
     int scan = src->count < 1024 ? src->count : 1024;
     int nulls = 0;
@@ -1172,4 +803,4 @@ bool jitListHeadSample(const ObjList *src, int at, Value *sample, bool *mixed) {
     return nulls * 64 <= scan;
 }
 
-#endif /* __aarch64__ || __arm64__ */
+#endif

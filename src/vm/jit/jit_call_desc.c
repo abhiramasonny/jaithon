@@ -1,5 +1,4 @@
-/* jit_call_desc.c -- the call descriptor: rooting the live values a call out
- * could collect, and building the descriptor a helper reads its arguments from. */
+// The call descriptor: roots the live values a call out can collect and builds the descriptor a helper reads its arguments from.
 
 #include "vm/jit/jit_arm64.h"
 #include "vm/jit/jit_field_read.h"
@@ -12,14 +11,6 @@
 
 #if (defined(__aarch64__) || defined(__arm64__))
 
-/* ownStatus: caller decodes the helper's return itself, skipping the built-in "nonzero means raised"
- * test. Written for the iterator step (0 yielded, 1 exhausted, 2 raised), whose call-out the list arm of
- * OP_FOR_ITER_BIND no longer makes -- the default test sent `exhausted` to the throw stub, which found no pending exception and died on "internal error: failed operation raised nothing". Kept because any helper with a three-way answer needs it, and because the lesson is not rediscoverable from the code. */
-/* Root-fills the descriptor: shared by the descriptor path (a C helper pushes them) and the self-call
- * path (the emitted code links the descriptor onto the collector's frame chain instead, since a bare `bl` pushes nothing). */
-/* JAITHON_JIT_ROOT_LIMIT=10 puts the root cap back where it was when it shared
- * the register budget, for a one-binary A/B. The ARRAY is always the wider one,
- * so only the refusal moves. */
 static unsigned jitRootLimit(void) {
     static int cached = -1;
     if (cached < 0) {
@@ -30,14 +21,11 @@ static unsigned jitRootLimit(void) {
     return (unsigned)cached;
 }
 
-/* The raw layout (gJitRawRoots): each root is the bare payload, stored two at
- * a time. A register waits in `pend` for a partner; a pair goes down with one
- * `stp` while its offset is in stp's reach from sp and as two `str` past it. */
 typedef struct {
     Emit    *e;
-    unsigned at;      /* byte offset of pointer 0 */
-    unsigned n;       /* pointers placed or pending */
-    int      pend;    /* register waiting for a partner, or -1 */
+    unsigned at;
+    unsigned n;
+    int      pend;
 } RawFill;
 
 static void rawFlush(RawFill *f) {
@@ -64,7 +52,6 @@ static void rawPut(RawFill *f, unsigned reg) {
     f->n++;
 }
 
-/* The scratch a local loads into must not be the one already waiting. */
 static unsigned rawScratch(const RawFill *f) {
     return f->pend == (int)JIT_SCRATCH_C ? JIT_SCRATCH_B : JIT_SCRATCH_C;
 }
@@ -72,8 +59,6 @@ static unsigned rawScratch(const RawFill *f) {
 static bool emitRootFillRaw(Emit *e, unsigned d, unsigned *nrootsOut) {
     RawFill f = { e, d + (unsigned)offsetof(JitCallDesc, roots), 0u, -1 };
     for (unsigned slot = e->base; slot < e->base + e->locals; slot++) {
-        /* An inline's home is dead outside the inline and never zeroed: as a
-         * bare pointer it would hand the marker whatever the slot last held. */
         if (e->inlHomeLo != 0 && slot >= e->inlHomeLo) continue;
         SlotKind k = e->localKind[slot];
         if (k != SLOT_INST && k != SLOT_LIST && k != SLOT_OBJ &&
@@ -83,14 +68,9 @@ static bool emitRootFillRaw(Emit *e, unsigned d, unsigned *nrootsOut) {
         if (f.n >= jitRootLimit()) {
             e->whyNot = "too many roots"; return false;
         }
-        /* A dynamic local is guarded before it is read, and the guard settles
-         * the operand stack: nothing of this fill may be left waiting in a
-         * register across that. */
         if (e->dynamicLocal[slot]) rawFlush(&f);
         rawPut(&f, localIn(e, slot, rawScratch(&f)));
     }
-    /* The operand stack, counted from the bottom exactly as the tagged fill
-     * below counts it. */
     unsigned seen = 0;
     for (unsigned idx = 0; idx < e->depth; idx++) {
         SlotKind k = e->stack[idx];
@@ -115,8 +95,6 @@ bool emitRootFill(Emit *e, unsigned d, unsigned *nrootsOut) {
     if (gJitRawRoots) return emitRootFillRaw(e, d, nrootsOut);
     unsigned nroots = 0;
     for (unsigned slot = e->base; slot < e->base + e->locals; slot++) {
-        /* An inline's home is dead outside the inline, and nothing inside
-         * one calls: never a root, and possibly stale. */
         if (e->inlHomeLo != 0 && slot >= e->inlHomeLo) continue;
         if (e->localKind[slot] != SLOT_INST &&
             e->localKind[slot] != SLOT_LIST &&
@@ -137,21 +115,12 @@ bool emitRootFill(Emit *e, unsigned d, unsigned *nrootsOut) {
         nroots++;
     }
 
-    /* Locals alone weren't enough once OP_GET_ITER started leaving an ObjIter live in a register across
- * a call that might collect -- only visible under --gc-stress, and only once such a loop could compile at all. */
-    /* Counts register-holding entries from the bottom, not by assuming they're the top `valueDepth` --
- * a no-register entry (class/function/builtin/self) can sit in the middle of the stack, e.g. `join(f(a), f(b))` pushes a callee before its arguments. Subtracting valueDepth would name the wrong register above it and skip entries that still need rooting; the deopt stub has always counted this way. */
     unsigned seen = 0;
     for (unsigned idx = 0; idx < e->depth; idx++) {
         SlotKind k = e->stack[idx];
         if (!holdsRegister(k)) continue;
         unsigned reg = valueBankReg(e, seen);
         seen++;
-        /* SLOT_MAYBE_OBJ belongs here for the reason the others do and one
-         * more: an allow-list that SKIPS a live pointer leaves it unrooted
-         * across the call, which is not a refusal but a collected object.
-         * Its null case costs nothing -- emitTagFor writes VAL_NULL for a
-         * zero payload, and a null root is inert. */
         if (k != SLOT_INST && k != SLOT_LIST && k != SLOT_OBJ &&
             k != SLOT_ITER && k != SLOT_MAYBE_INST && k != SLOT_MAYBE_OBJ) {
             continue;
@@ -171,23 +140,6 @@ bool emitRootFill(Emit *e, unsigned d, unsigned *nrootsOut) {
     return true;
 }
 
-/* JAITHON_JIT_LEAF_CALL_ROOTS (default on): a bare `bl` from the function
- * tier to a compiled body that cannot reach the collector except on its way
- * to raising fills no roots and links nothing.
- *
- * Why that is sound. Roots matter only while a collection can run, and the
- * only collection such a callee can start is the one its raise allocates in
- * (jitThrowOverflow). A raise answers the caller with verdict 2, and a
- * function-tier frame answers that by leaving through its epilogue, which
- * reads none of its object registers; so does every function-tier frame
- * above it, until the C entry or an OSR frame -- and an OSR frame, whose way
- * out does write its registers back into the interpreter's slots, always
- * roots. A callee that writes is excluded because its verdict 4 is finished
- * in the interpreter from this frame's stub, which collects with this frame
- * live; a callee that bails or deopts without writing has run nothing that
- * collects, and this frame's own deopt then reads its registers as they were.
- * A compiled body is recorded by its entry address, which the arena never
- * reuses, so the answer stays true of the code a caller bakes in. */
 static bool jitLeafCallRoots(void) {
     static int cached = -1;
     if (cached < 0) {
@@ -197,7 +149,6 @@ static bool jitLeafCallRoots(void) {
     return cached != 0;
 }
 
-/* Entry addresses of compiled bodies that cannot collect, open addressing. */
 static uintptr_t *gNoCollect;
 static size_t     gNoCollectCap, gNoCollectCount;
 
@@ -243,15 +194,7 @@ static bool jitNoCollectKnown(const uint8_t *code) {
     return false;
 }
 
-/* Whether a bare `bl` to `cfn`'s compiled entry may leave its roots out; the
- * caller then announces the call with callExempt so that this body stays
- * collect-free in turn. `hasSelfSlow`: the site finishes a deoptimised callee
- * in the interpreter, which collects. */
 bool jitCallSkipsRoots(const Emit *e, const ObjFunction *cfn, bool hasSelfSlow) {
-    /* Inside a `try` the raise is not this frame's way out but its handler's
-     * way in, and the handler reads the registers this skip left unrooted.
-     * raiseExitAllowed refuses such a call today; this keeps the skip sound
-     * if a handler is ever resumed in the compiled frame. */
     if (!jitLeafCallRoots() || e->osr || hasSelfSlow || e->inProtected) {
         return false;
     }
@@ -262,9 +205,6 @@ _Static_assert(offsetof(JitCallDesc, link) == 0 &&
                offsetof(JitCallDesc, nroots) == 8,
                "emitChainLink stores link and nroots as one pair");
 
-/* Links this frame's descriptor onto gJitFrames around a bare `bl`, which
- * pushes no roots, with `nroots` roots already filled: the old head and the
- * count go down as one pair. */
 void emitChainLink(Emit *e, unsigned nroots) {
     unsigned d = e->descOffset;
     emitChainHeadAddr(e, JIT_SCRATCH_A);
@@ -280,8 +220,6 @@ void emitChainLink(Emit *e, unsigned nroots) {
     emit(e, jaiA64StrX(JIT_SCRATCH_C, JIT_SCRATCH_A, 0));
 }
 
-/* Puts back the head emitChainLink saved. x0 and x1 carry the callee's
- * answer, so only the scratches are touched. */
 void emitChainUnlink(Emit *e) {
     emit(e, jaiA64LdrX(JIT_SCRATCH_B, 31, e->descOffset));
     emitChainHeadAddr(e, JIT_SCRATCH_A);
@@ -295,12 +233,6 @@ bool emitDescriptorStatus(Emit *e, Value calleeVal, unsigned first,
                               calleeReg, false, 0, false);
 }
 
-/* `noRoots`: a LEAF helper that never collects (it declines instead), so the
- * root fill -- a store per live object the body holds -- is skipped and the
- * descriptor carries none. `protThrow` with `protOff`: the call sits in a
- * `try` in an OSR loop, so a raise unwinds to the handler through the
- * throw-ip trampoline instead of declining; `protOff` is the call's own
- * offset (the helper prefers the outer call when inlining). */
 bool emitDescriptorFull(Emit *e, Value calleeVal, unsigned first,
                         unsigned nargs, void *helper, bool ownStatus,
                         int calleeReg, bool noRoots, uint32_t protOff,
@@ -310,8 +242,6 @@ bool emitDescriptorFull(Emit *e, Value calleeVal, unsigned first,
 
     unsigned d = e->descOffset;
 
-    /* Callee as a whole Value, from a register when only known at run time (a closure held in a local):
-     * baking the compile-time-live closure would freeze its upvalues -- `closure_calls` builds a fresh closure over a different `step` every outer iteration. */
     if (calleeReg >= 0) {
         emit(e, jaiA64MovzX(JIT_SCRATCH_A, VAL_OBJ, 0));
         emit(e, jaiA64StrW(JIT_SCRATCH_A, 31,
@@ -327,25 +257,16 @@ bool emitDescriptorFull(Emit *e, Value calleeVal, unsigned first,
                            d + (unsigned)offsetof(JitCallDesc, callee) + 8));
     }
 
-    /* The value index of the first argument. Counted rather than derived from
-     * `depth - valueDepth`, which is the number of register-free entries below
-     * `depth` ANYWHERE: a class argument is one of those, and every argument
-     * above it would then be read out of the wrong register. */
     unsigned vidx = e->valueDepth;
     for (unsigned idx = first; idx < e->depth; idx++) {
         if (holdsRegister(e->stack[idx])) vidx--;
     }
 
-    /* The arguments, which for an invoke begin with the receiver. */
     for (unsigned i = 0; i < nargs; i++) {
         unsigned idx = first + i;
         SlotKind k = e->stack[idx];
         unsigned at = d + (unsigned)offsetof(JitCallDesc, args) +
                       i * (unsigned)sizeof(Value);
-        /* A class occupies no register -- it is a constant of the module, and
-         * the class the interpreter would have found is the one the model
-         * recorded. Baking it is the same trust the callee slot above already
-         * takes, and it is what lets `isinstance(x, T)` be called at all. */
         if (k == SLOT_CLASS) {
             ObjClass *argCls = e->stackClass[idx];
             if (argCls == NULL) {
@@ -366,9 +287,6 @@ bool emitDescriptorFull(Emit *e, Value calleeVal, unsigned first,
         }
         unsigned reg = valueBankReg(e, vidx);
         vidx++;
-        /* A maybe-instance's tag is not a property of its kind, and this Value
-         * reaches jaiCallValue: writing VAL_OBJ over a zero payload would hand
-         * the interpreter a null pointer dressed as an object. */
         emitTagFor(e, k, reg, JIT_SCRATCH_B, JIT_SCRATCH_A);
         emit(e, jaiA64StrW(JIT_SCRATCH_B, 31, at));
         emit(e, jaiA64StrX(reg, 31, at + 8));
@@ -390,10 +308,6 @@ bool emitDescriptorFull(Emit *e, Value calleeVal, unsigned first,
 
     if (ownStatus) return true;
 
-    /* Nonzero means the callee raised; the interpreter owns it from here. A
-     * descriptor call never re-executes -- the interpreter throws with the
-     * effects intact -- so the trampoline is sound for any callee, however
-     * much it writes. */
     if (!protThrow &&
         !raiseExitAllowed(e, "a call that can raise inside a try")) return false;
     emit(e, jaiA64SubsXImm(31, 0, 0));
@@ -426,4 +340,4 @@ bool emitDescriptorAt(Emit *e, Value calleeVal, unsigned first,
                               false, callOff, protThrow);
 }
 
-#endif /* __aarch64__ || __arm64__ */
+#endif

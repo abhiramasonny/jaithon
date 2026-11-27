@@ -1,37 +1,5 @@
-/* jit_sink.c -- allocation sinking in the OSR tier (JAITHON_JIT_SINK).
- *
- * A loop that builds an instance of a simple-init class into a local and then
- * only reads its fields -- directly, or through methods the tier inlines --
- * never needs the object at all. Such a local is SUNK: the construction stores
- * its arguments into frame slots (the fields' homes), a field read is one load
- * from there, and nothing is allocated.
- *
- * The object only has to exist when the interpreter takes over, and every way
- * out of an OSR form -- a loop exit, a deopt, a bail, a raised overflow -- runs
- * the same OSR_SYNC_ITER. That writes each sink's fields into gDeopt, and
- * jaiJitEnterOsr allocates the object and puts it in the local (and in every
- * operand-stack entry that named it) once the frame and stack are back in the
- * interpreter's hands and rooted. A field is an int or a float, so the record
- * itself holds nothing the collector has to see.
- *
- * What makes it sound is planSinks, before anything is emitted:
- *
- *  * every instruction in the loop is one whose local operands it can read,
- *    and the local is named only by OP_BIND (straight after an OP_CALL), by
- *    OP_GET_FIELD_LOCAL, and by local reads that feed an OP_INVOKE's receiver
- *    or arguments with nothing but pushes in between;
- *  * the first such instruction is the bind, and no branch skips it or lands
- *    behind it, so every read in the loop sees an object this iteration built
- *    (the local is dead at the head -- nothing is ever loaded from the frame);
- *  * the class's init only stores its arguments into all of its fields, and
- *    the sample object in the frame says each field is an int or a float.
- *
- * Everything the plan cannot prove from the bytecode is checked at the site --
- * the callee is that class, the arguments are those kinds, the call that
- * consumes a reference is inlined -- and a site that fails declines the
- * compile, which compileOsrAny then retries with sinking off. So a wrong guess
- * costs a compile, never an answer. */
-
+// jit_sink.c: allocation sinking in the OSR tier (JAITHON_JIT_SINK).
+// A loop-local instance that is only read stays in frame slots and is built as an object only when the interpreter takes over.
 #include "vm/jit/jit_arm64.h"
 #include "vm/jit/jit_field_read.h"
 
@@ -56,10 +24,6 @@ bool jitSinkOn(void) {
     return on != 0;
 }
 
-/* JAITHON_JIT_SINK_FP_HOMES=0 keeps every sunk float field in its frame
- * slot. On, a float field lives in a callee-saved d register: a loop-carried
- * object's chain (`acc = acc.add(step)`) is then an fadd and a move rather
- * than a store and a reload per field per iteration. */
 static bool jitSinkFpHomesOn(void) {
     static int on = -1;
     if (on < 0) {
@@ -69,9 +33,6 @@ static bool jitSinkFpHomesOn(void) {
     return on != 0;
 }
 
-/* Once the float locals have their registers: the rest of v8..v15 to sunk
- * float fields, in plan order. Counted into fpLocals, so the prologue saves
- * and every epilogue restores them like any float local's home. */
 void sinkPlanFpHomes(Emit *e) {
     if (!jitSinkFpHomesOn()) return;
     for (unsigned j = 0; j < e->sinkCount; j++) {
@@ -85,15 +46,9 @@ void sinkPlanFpHomes(Emit *e) {
     }
 }
 
-/* A sunk construction reads its arguments out of the FP bank itself
- * (storeConstruction), so the walker need not sync the bank to X before it:
- * on a loop-carried object that sync was a round trip through X per field
- * per iteration, on the chain. */
 bool sinkFpFast(const Emit *e, const uint8_t *code, int off, uint8_t op) {
     if (e->sinkCount == 0) return false;
     if (op == OP_TAIL_CALL) return e->inlining && e->inlSinkBind != 0;
-    /* Only a construction sinkConstructs takes: any other call reads its
-     * arguments out of X, so the bank must be synced for it as usual. */
     if (op == OP_CALL && !e->inlining && code[off + 2] == OP_BIND) {
         unsigned slot = jaiReadU16(code + off + 3);
         unsigned argc = code[off + 1];
@@ -108,7 +63,6 @@ bool sinkFpFast(const Emit *e, const uint8_t *code, int off, uint8_t op) {
 
 enum { USE_NONE = 0, USE_BIND = 1, USE_FIELD = 2, USE_REF = 4, USE_OTHER = 8 };
 
-/* Where a jump at `off` lands, or -1 if `op` is not a jump. */
 static int64_t jumpTarget(const uint8_t *code, int off, uint8_t op, int len) {
     switch (op) {
     case OP_JUMP: case OP_JUMP_IF_FALSE: case OP_JUMP_IF_TRUE:
@@ -124,10 +78,6 @@ static int64_t jumpTarget(const uint8_t *code, int off, uint8_t op, int len) {
     }
 }
 
-/* Whether the reference a local read pushes at `off` (with `after` of that
- * instruction's pushes above it) is read by the OP_GET_FIELD that follows, or
- * reaches an OP_INVOKE's receiver or arguments with only pushes of plain
- * values in between. */
 static bool refFeedsInvoke(const Chunk *c, int off, unsigned after,
                            uint32_t end) {
     int at = off + instructionLength(c, off);
@@ -228,9 +178,6 @@ void planSinks(Emit *e, const ObjFunction *fn, uint32_t top, uint32_t end,
             unsigned s = jaiReadU16(c->code + off + 1);
             bool ctor = prevOff >= 0 && prevOff + 2 == off &&
                         c->code[prevOff] == OP_CALL;
-            /* Bound to a method's result: only an inlined body that ends by
-             * constructing the class can hand it one (sinkConstructInline);
-             * anything else refuses at the bind. */
             bool viaInvoke = prevOff >= 0 && prevOff + 7 == off &&
                              c->code[prevOff] == OP_INVOKE;
             NOTE(s, ctor || viaInvoke ? USE_BIND : USE_OTHER);
@@ -264,7 +211,6 @@ void planSinks(Emit *e, const ObjFunction *fn, uint32_t top, uint32_t end,
             NOTE(jaiReadU16(c->code + off + 7), USE_OTHER);
             break;
         default:
-            /* An instruction whose local operands this does not read. */
             if (getenv("JAI_JIT_WHY")) {
                 fprintf(stderr, "[jit] osr at %u plans no sink: %s at %d\n",
                         top, jaiOpName((OpCode)op), off);
@@ -276,10 +222,8 @@ void planSinks(Emit *e, const ObjFunction *fn, uint32_t top, uint32_t end,
     }
 #undef NOTE
 
-    if (byRef == NULL) return;   /* the captures could not be decoded */
+    if (byRef == NULL) return;
 
-    /* Why a local bound from a construction is not sunk, for JAI_JIT_WHY.
-     * A bare block, not do/while(0): `continue` must reach the for loop. */
 #define SKIP(why_)                                                           \
     {                                                                        \
         skipWhy(top, s, (why_));                                             \
@@ -290,13 +234,8 @@ void planSinks(Emit *e, const ObjFunction *fn, uint32_t top, uint32_t end,
         if ((use[s] & USE_BIND) == 0) continue;
         if ((use[s] & USE_OTHER) != 0) SKIP("a use other than a field read");
         if (byRef[s]) SKIP("captured by a closure");
-        /* Read before it is bound: the object it holds at entry is unpacked
-         * there, so no dominance is needed -- the homes always hold the
-         * local's current fields. */
         bool entryLive = firstUse[s] != USE_BIND;
         if (entryLive) goto planned_dominance;
-        /* Dominance: nothing before the first bind may leave for anywhere but
-         * out of the loop, and nothing may land between the head and it. */
         bool dominated = true;
         for (int off = (int)top; (uint32_t)off < end && dominated;) {
             uint8_t op = c->code[off];
@@ -348,7 +287,7 @@ void planSinks(Emit *e, const ObjFunction *fn, uint32_t top, uint32_t end,
         e->sink[j].cls = cls;
         e->sink[j].local = s;
         e->sink[j].nfields = (unsigned)argc;
-        e->sink[j].homeOff = 16u;   /* the real pass's frame says where */
+        e->sink[j].homeOff = 16u;
         e->sink[j].entryLive = entryLive;
         e->sinkOf[s] = (uint8_t)(j + 1u);
         e->sinkCount++;
@@ -360,7 +299,6 @@ void planSinks(Emit *e, const ObjFunction *fn, uint32_t top, uint32_t end,
 #undef SKIP
 }
 
-/* A read of sunk local `slot`: an entry that names the sink, in no register. */
 bool sinkPushRef(Emit *e, unsigned slot) {
     unsigned j = e->sinkOf[slot] - 1u;
     if (!e->osr || e->inlining) {
@@ -387,7 +325,6 @@ bool sinkPushRef(Emit *e, unsigned slot) {
     return true;
 }
 
-/* Field `nameIdx` of sink `sink`: one load from its home. */
 bool sinkFieldRead(Emit *e, unsigned sink, const ObjFunction *fn,
                    uint32_t nameIdx, const uint8_t *code, int next, int stop) {
     if (sink >= e->sinkCount) return false;
@@ -402,8 +339,6 @@ bool sinkFieldRead(Emit *e, unsigned sink, const ObjFunction *fn,
     SlotKind kind = e->sink[sink].kind[fi->slot];
     unsigned at = e->sink[sink].homeOff + 8u * fi->slot;
     if (!pushValue(e, kind, 0, NULL)) return false;
-    /* A copy, never a borrow: the next construction writes the home, and a
-     * borrow still live then (`Vec2(p.y, p.x)`) would read the new value. */
     unsigned fh = e->sink[sink].fpHome[fi->slot];
     if (fh != 0) {
         if (fpWorthLoading(e, code, next, stop)) {
@@ -415,8 +350,6 @@ bool sinkFieldRead(Emit *e, unsigned sink, const ObjFunction *fn,
         }
         return true;
     }
-    /* Straight to the FP bank when the consumer reads it there, as a heap
-     * field read does. */
     if (kind == SLOT_FLOAT && fpWorthLoading(e, code, next, stop)) {
         unsigned idx = e->valueDepth - 1u;
         emit(e, jaiA64LdrD(fpRegAt(e, idx), 31, at));
@@ -427,19 +360,12 @@ bool sinkFieldRead(Emit *e, unsigned sink, const ObjFunction *fn,
     return true;
 }
 
-/* OP_CALL at `off` building the object a sunk local is bound to: its
- * arguments go to the fields' homes and the OP_BIND after it is consumed.
- * 1 when handled (the caller skips both instructions), 0 when this call is
- * not one, -1 when it should have been and is not. */
 int sinkConstructs(Emit *e, const uint8_t *code, int off) {
     if (e->sinkCount == 0 || e->inlining) return 0;
     if (code[off + 2] != OP_BIND) return 0;
     unsigned slot = jaiReadU16(code + off + 3);
     if (slot > JIT_MAX_SLOTS || e->sinkOf[slot] == 0) return 0;
     unsigned j = e->sinkOf[slot] - 1u;
-    /* A function, not a class: its body may end by constructing one
-     * (sinkConstructInline, once inlined), and if it does not the bind
-     * refuses (sinkBindResult). */
     unsigned argc = code[off + 1];
     if (e->depth < argc + 1u || e->stack[e->depth - argc - 1u] != SLOT_CLASS) {
         return 0;
@@ -451,9 +377,6 @@ int sinkConstructs(Emit *e, const uint8_t *code, int off) {
     return 1;
 }
 
-/* OP_INVOKE with a sunk reference among its receiver and arguments: it must
- * be inlined, since the object does not exist to be passed. UNARMED when no
- * reference is involved, so the ordinary arm runs. */
 JitArmResult sinkInvoke(Emit *e, ObjFunction *fn, const uint8_t *code,
                         int *offp) {
     int off = *offp;
@@ -486,12 +409,6 @@ JitArmResult sinkInvoke(Emit *e, ObjFunction *fn, const uint8_t *code,
     return JIT_ARM_OK;
 }
 
-/* Zero each sink's "bound yet" word: a way out before the first bind leaves
- * the local as the interpreter had it. Then unpack each entry-live sink's
- * object: an instance of exactly the planned class whose fields have the
- * planned kinds, or the form bails before it has run anything. Emitted once
- * the frame, the locals and the iterator are in place, so the bail's way out
- * finds them as it expects. */
 void sinkEmitEntry(Emit *e) {
     for (unsigned j = 0; j < e->sinkCount; j++) {
         emit(e, jaiA64StrX(31, 31,
@@ -540,9 +457,6 @@ bool sinkHasEntryLive(const Emit *e) {
     return false;
 }
 
-/* The sunk local the instruction after the call at `callOff` binds its
- * result to, + 1, or 0: what lets an inlined body's closing construction be
- * sunk (sinkConstructInline). */
 unsigned sinkBindAfter(const Emit *e, const ObjFunction *caller,
                        uint32_t callOff) {
     if (e->sinkCount == 0 || e->inlining) return 0;
@@ -557,8 +471,6 @@ unsigned sinkBindAfter(const Emit *e, const ObjFunction *caller,
     return slot + 1u;
 }
 
-/* The pushed reference to sink `j`, without sinkPushRef's checks: an inlined
- * body's result, which only the caller's bind consumes. */
 static bool pushRef(Emit *e, unsigned j) {
     if (e->depth >= JIT_MAX_STACK) return false;
     unsigned d = e->depth;
@@ -577,8 +489,6 @@ static bool pushRef(Emit *e, unsigned j) {
     return true;
 }
 
-/* Stores the top `argc` entries into sink j's homes and drops them and the
- * class beneath; sets the bound word. */
 static bool storeConstruction(Emit *e, unsigned j, unsigned argc) {
     unsigned home = e->sink[j].homeOff;
     if (argc != e->sink[j].nfields || e->depth < argc + 1u) return false;
@@ -592,10 +502,6 @@ static bool storeConstruction(Emit *e, unsigned j, unsigned argc) {
             return false;
         }
     }
-    /* Every argument is in a register of its own before any home is
-     * written, since an argument may be a copy of a home (`Vec2(p.y, p.x)`):
-     * the copies are made at the reads, so the order of the writes below
-     * cannot matter. */
     for (unsigned n = argc; n-- > 0;) {
         unsigned at = home + 8u * e->sink[j].argSlot[n];
         unsigned fh = e->sink[j].fpHome[e->sink[j].argSlot[n]];
@@ -614,15 +520,12 @@ static bool storeConstruction(Emit *e, unsigned j, unsigned argc) {
             emit(e, fh != 0 ? jaiA64FmovDX(fh, r) : jaiA64StrX(r, 31, at));
         }
     }
-    e->depth--;                                    /* the class */
+    e->depth--;
     emit(e, jaiA64MovzX(JIT_SCRATCH_A, 1, 0));
     emit(e, jaiA64StrX(JIT_SCRATCH_A, 31, home + 8u * e->sink[j].nfields));
     return true;
 }
 
-/* OP_TAIL_CALL closing an inlined body whose result the caller binds to a
- * sunk local: the construction goes to the homes and the body returns a
- * reference. 1 when done, -1 when it should have been and is not. */
 int sinkConstructInline(Emit *e, unsigned argc) {
     if (!e->inlining || e->inlSinkBind == 0) return 0;
     unsigned slot = e->inlSinkBind - 1u;
@@ -634,9 +537,6 @@ int sinkConstructInline(Emit *e, unsigned argc) {
     return 1;
 }
 
-/* OP_BIND of sunk local `slot` after an inlined call: its result must be the
- * reference sinkConstructInline left, which is dropped -- the homes already
- * hold the fields. */
 bool sinkBindResult(Emit *e, unsigned slot) {
     unsigned j = e->sinkOf[slot] - 1u;
     if (e->depth == 0 || e->stack[e->depth - 1u] != SLOT_VREF ||
@@ -648,8 +548,6 @@ bool sinkBindResult(Emit *e, unsigned slot) {
     return true;
 }
 
-/* Part of OSR_SYNC_ITER, so on every way out: the sinks' fields into gDeopt
- * for jaiJitEnterOsr to build the objects from. JIT_SCRATCH_A and _B only. */
 void sinkEmitSync(Emit *e) {
     if (e->sinkCount == 0) return;
     emitConst64(e, JIT_SCRATCH_A, (int64_t)(uintptr_t)&gDeopt);
@@ -677,10 +575,6 @@ void sinkEmitSync(Emit *e) {
             unsigned at = base +
                           (unsigned)offsetof(__typeof__(gDeopt.sinks[0]), fields) +
                           f * (unsigned)sizeof(Value);
-            /* Pinned `refuses` in tests/vm/jit_kind_tag.manifest: planSinks
-             * admits only int and float fields, storeConstruction only an
-             * argument of exactly that kind, and the entry check only an
-             * object whose tags say so, so no other kind reaches this. */
             unsigned tag = e->sink[j].kind[f] == SLOT_FLOAT ? VAL_FLOAT : VAL_INT;
             emit(e, jaiA64MovzX(JIT_SCRATCH_B, tag, 0));
             emit(e, jaiA64StrW(JIT_SCRATCH_B, JIT_SCRATCH_A, at));

@@ -390,9 +390,6 @@ def load_schema(proto_path):
     return __import__(stem + "_pb2")
 
 
-# --------------------------------------------------------------------------
-# building the nets
-
 def layer(net, kind, name, bottoms, tops):
     item = net.layer.add()
     item.type = kind
@@ -500,15 +497,12 @@ def build_bnnet(pb, rng):
 
     layer(net, "ReLU", "relu1", ["bn1"], ["bn1"])
 
-    #: A BatchNorm with no Scale after it, and a scale factor that is not one.
     second = layer(net, "BatchNorm", "bn2", ["bn1"], ["bn2"])
     second.batch_norm_param.eps = 1e-3
     put_blob(second, np.asarray([-0.1, 0.4, 0.9], np.float32) * 3.0, [3])
     put_blob(second, np.asarray([1.5, 2.5, 0.75], np.float32) * 3.0, [3])
     put_blob(second, [3.0], [1])
 
-    #: Caffe writes a zero scale factor when no statistics were ever
-    #: accumulated, and reads it back as "the mean and variance are zero".
     third = layer(net, "BatchNorm", "bn3", ["bn2"], ["bn3"])
     third.batch_norm_param.eps = 1.0
     put_blob(third, [5.0, 5.0, 5.0], [3])
@@ -554,9 +548,6 @@ def build_opsnet(pb, rng):
     lrn.lrn_param.beta = 0.7
     lrn.lrn_param.k = 1.5
 
-    #: 6 -> 4 with pad 1, kernel 3, stride 2.  The last window reaches two past
-    #: the input and one past the padding, so Caffe divides it by six and not
-    #: by nine.
     avg = layer(net, "Pooling", "pavg", ["lrn1"], ["pavg"])
     avg.pooling_param.pool = pb.PoolingParameter.AVE
     avg.pooling_param.kernel_size = 3
@@ -571,8 +562,6 @@ def build_opsnet(pb, rng):
     small.convolution_param.bias_term = False
     put_blob(small, spread(rng, 4 * 2 * 2 * 2, 0.5), [4, 2, 2, 2])
 
-    #: 5 -> 2 with pad 1, kernel 3, stride 3.  Ceil alone would say three, and
-    #: Caffe drops the last window because it would start in the padding.
     top = layer(net, "Pooling", "pmax", ["conv_s"], ["pmax"])
     top.pooling_param.pool = pb.PoolingParameter.MAX
     top.pooling_param.kernel_size = 3
@@ -694,9 +683,6 @@ def build_extranet(pb, rng):
     put_blob(shared, [-0.3], [1])
     return net, {"data": [1, 4, 4, 4]}
 
-
-# --------------------------------------------------------------------------
-# the reference forward pass
 
 def repeated_pair(param, plain, tall, wide, fallback):
     """(h, w) out of a repeated field, or the _h/_w pair beside it."""
@@ -929,9 +915,6 @@ def graph_outputs(net):
     return out
 
 
-# --------------------------------------------------------------------------
-# writing
-
 def numbers(values):
     return " ".join("%.9g" % float(value) for value in np.asarray(values).reshape(-1))
 
@@ -1021,8 +1004,6 @@ def main():
         with open(os.path.join(models, "caffe_%s.caffemodel" % name), "wb") as handle:
             handle.write(net.SerializeToString())
 
-        #: The prototxt is the same message with the weights taken out, which
-        #: is what a deploy prototxt is.
         skeleton = pb.NetParameter()
         skeleton.CopyFrom(net)
         for item in skeleton.layer:
@@ -1048,8 +1029,6 @@ def main():
     with open(os.path.join(models, "caffe_cases.txt"), "w") as handle:
         handle.write("\n".join(lines) + "\n")
 
-    #: The awkward one goes through protobuf first, so this cannot ship a file
-    #: that the real text parser would reject.
     checked = pb.NetParameter()
     text_format.Parse(AWKWARD, checked)
     with open(os.path.join(models, "caffe_awkward.prototxt"), "w") as handle:

@@ -57,8 +57,6 @@ def record(kind: str, name: str, array: np.ndarray) -> None:
     )
 
 
-# ------------------------------------------------------------ torch exports
-
 
 class Mlp(nn.Module):
     def __init__(self) -> None:
@@ -138,8 +136,6 @@ def export(
         dynamo=False,
         **extra,
     )
-    #: A model exported with a symbolic batch is recorded at a different batch
-    #: from the one it was traced at, so that the dimension is actually free.
     sample = sample if run_on is None else run_on
     with torch.no_grad():
         produced = model(sample)
@@ -153,14 +149,10 @@ def export(
 def torch_fixtures() -> None:
     torch.manual_seed(7)
     export(Mlp(), torch.randn(2, 6), "onnx_mlp.onnx", True)
-    #: Folding is off so the batch norm survives as its own node rather than
-    #: being multiplied into the convolution's weights.
     export(Cnn(), torch.randn(1, 1, 8, 8), "onnx_cnn.onnx", False)
     export(Residual(), torch.randn(1, 2, 4, 4), "onnx_residual.onnx", True)
     export(Concat(), torch.randn(3, 5), "onnx_concat.onnx", True)
     export(Shuffle(), torch.randn(2, 4, 3), "onnx_shuffle.onnx", True)
-    #: The old exporter default, and what a Caffe2-era file looks like: every
-    #: weight is listed as a graph input beside the image.
     export(
         Mlp(),
         torch.randn(2, 6),
@@ -178,11 +170,6 @@ def torch_fixtures() -> None:
     )
 
 
-# --------------------------------------------------------- data type fixture
-
-#: Each entry is a name, the ONNX data type, the values, and whether they go
-#: into `raw_data` or into the repeated field the type is stored in. Both
-#: routes are covered for every width, because an exporter picks either.
 DTYPE_CASES = [
     ("float_raw", TensorProto.FLOAT, [0.0, -1.5, 3.25e30, 1.401298464324817e-45], True),
     ("float_typed", TensorProto.FLOAT, [1.0, -0.0, float("inf"), float("nan")], False),
@@ -249,10 +236,6 @@ def dtype_tensor(name: str, kind: int, values: list, raw: bool) -> tuple:
                 name, kind, [len(values)], b"".join(struct.pack("<H", b) for b in bits), raw=True
             )
         else:
-            #: Unlike the raw route, `make_tensor` takes bfloat16 and float16
-            #: as the values themselves and rounds them into `int32_data` on
-            #: the way -- handing it the bit patterns stores the bit patterns
-            #: as numbers.
             tensor = helper.make_tensor(name, kind, [len(values)], values, raw=False)
         return tensor, exact
     array = np.array(values, dtype=NUMPY_OF[kind])
@@ -277,8 +260,6 @@ def dtype_fixture() -> None:
         tensor, exact = dtype_tensor(name, kind, values, raw)
         initializers.append(tensor)
         record("init", name, exact)
-    #: A rank-0 initializer and one that is stored in `raw_data` with dims the
-    #: importer has to trust rather than infer.
     scalar = helper.make_tensor("scalar", TensorProto.FLOAT, [], [2.5])
     initializers.append(scalar)
     record("init", "scalar", np.array([2.5], dtype=np.float32))
@@ -299,8 +280,6 @@ def dtype_fixture() -> None:
     onnx.save(model, MODELS / "onnx_dtypes.onnx")
     print(f"onnx_dtypes.onnx          {(MODELS / 'onnx_dtypes.onnx').stat().st_size} bytes")
 
-
-# ------------------------------------------------------- hand-built fixtures
 
 
 def legacy_softmax_fixture(name: str, **attrs) -> None:
@@ -331,8 +310,6 @@ def legacy_softmax_fixture(name: str, **attrs) -> None:
     record("want", "output", onnxruntime_run(path, sample))
     print(f"{name:26s}{path.stat().st_size} bytes  (onnxruntime reference)")
 
-    #: The same model with its opset declaration removed, which leaves nothing
-    #: to say which of the two Softmax rules the file meant.
     if "axis" in attrs:
         model.ClearField("opset_import")
         onnx.save(model, MODELS / "onnx_no_opset.onnx")
@@ -385,7 +362,6 @@ def custom_domain_fixture() -> None:
     onnx.save(model, MODELS / "onnx_custom_domain.onnx")
 
 
-#: The two weights `onnx_external.onnx` keeps in its sidecar, back to back.
 EXTERNAL_WEIGHT = [0.5, -1.0, 2.0, 3.5]
 EXTERNAL_SHIFT = [2.0, 2.0, 0.5, -1.0]
 
@@ -667,9 +643,6 @@ def main() -> None:
 if __name__ == "__main__":
     import sys
 
-    # `onnx_fixtures.py external scalar_gather` rewrites only those fixtures,
-    # leaving every other file and onnx_cases.txt alone -- a full run re-exports
-    # the torch models, whose bytes change with the installed torch.
     if len(sys.argv) > 1:
         for name in sys.argv[1:]:
             globals()[f"{name}_fixture"]()

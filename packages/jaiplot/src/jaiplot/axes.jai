@@ -736,8 +736,6 @@ pub class Axes {
         let (drawn_low, drawn_high) = shown
         var lower = low ?? drawn_low
         var upper = high ?? drawn_high
-        # Only a limit the caller fixed can be off the scale by this point; the
-        # data's own range has been masked to what the scale accepts already.
         if not scale.accepts(lower) or not scale.accepts(upper) {
             return _fallback(scale)
         }
@@ -960,8 +958,6 @@ pub class Axes {
     }
 
     fn _draw_grid(self, list: DisplayList, frame: Frame, plot: Rect, measured: _Furniture) -> void {
-        # Minor first, so where a major line and a minor one land on the same
-        # pixel the full-strength one is what shows.
         if self.grid_which != "major" {
             let faint = Stroke(self.theme.grid.with_alpha(MINOR_GRID_ALPHA), width: 1.0)
             self._rules(list, frame, plot, measured.x_minor, measured.y_minor, faint)
@@ -1008,9 +1004,6 @@ pub class Axes {
         let low_left = Point(plot.left(), plot.top())
         let low_right = Point(plot.right(), plot.top())
 
-        # Intact, the frame is one closed stroke: a single primitive that mitres
-        # its own corners. Hiding a side breaks the loop, and the survivors then
-        # have to go out separately.
         if self.spine_left and self.spine_right and self.spine_top and self.spine_bottom {
             list.push(
                 Primitive.Polyline([top_left, top_right, low_right, low_left, top_left], spine)

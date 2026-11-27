@@ -1,6 +1,4 @@
-/* jit_exemplar.c -- predicting what a container holds from one live element,
- * for the arms that specialise on an element kind the model cannot see. */
-
+// Predicts the element kind of a container from one live element, for the JIT arms that specialise on it.
 #include "vm/jit/jit_field_read.h"
 
 #include <stdio.h>
@@ -11,12 +9,6 @@
 
 #if (defined(__aarch64__) || defined(__arm64__))
 
-/* The kind a container's elements may be held as, read off ONE live element.
- *
- * The sample specialises and the tag guard at the read site confirms: a
- * container that later holds something else deoptimises rather than being
- * answered wrongly. An instance carries its class too, since a tag check alone
- * cannot tell two shapes apart. */
 bool exemplarKind(Value elem, SlotKind *kind, unsigned *tag,
                          ObjClass **cls, uint32_t *shape) {
     *cls = NULL;
@@ -36,21 +28,6 @@ bool exemplarKind(Value elem, SlotKind *kind, unsigned *tag,
     return false;
 }
 
-/* An exemplar for the elements a freshly-built list is about to hold.
- *
- * `[1, 2, 3]` has no live list to sample -- the list does not exist until the
- * compiled code runs -- but the model knows the kind of every entry that went
- * into it. For a scalar that is enough: a synthesised zero of the right kind
- * answers every question the iterate arm asks of a sample, and being an
- * immediate it has no lifetime to worry about. For an object the element's own
- * sample is reused, which was already being held on the operand stack.
- *
- * All `n` must agree, and an instance must agree on its class too, for the same
- * reason the dict walk insists on it: a mispredicted element kind deoptimises on
- * every read, which is worse than not compiling at all.
- *
- * Returns false when the list is empty (a comprehension's accumulator) or the
- * elements disagree -- in both cases there is simply nothing to predict. */
 bool buildListExemplar(const Emit *e, unsigned first, unsigned n,
                               Value *out) {
     if (n == 0) return false;
@@ -83,17 +60,6 @@ bool buildListExemplar(const Emit *e, unsigned first, unsigned n,
     return true;
 }
 
-/* One value out of a live dict, and only if every value in it agrees.
- *
- * A LIST is sampled at index 0 alone, because a list's elements are usually
- * built by one loop and a wrong guess costs a deopt per read. A dict is not:
- * `{"name": "x", "count": 3}` is an ordinary dict and its values disagree, so
- * predicting off the first entry would deoptimise every iteration -- measured
- * elsewhere at 5.7x worse than declining outright (chunk.h states the same for
- * an invoke's result). Refusing a mixed dict is the point of the walk.
- *
- * Capped, so compiling a body that indexes a large dict does not walk it. Past
- * the cap the guard still holds; only the prediction is made on a prefix. */
 #define JIT_DICT_SAMPLE_MAX 256u
 
 bool dictUniformValue(ObjDict *dict, Value *out) {
@@ -103,8 +69,6 @@ bool dictUniformValue(ObjDict *dict, Value *out) {
     Value first = NULL_VAL;
     unsigned seen = 0;
     for (int i = 0; i < t->capacity && seen < JIT_DICT_SAMPLE_MAX; i++) {
-        /* A live entry is one with a nonnegative order; empty and tombstoned
-         * slots both carry a negative one (see table.c's entryIsLive). */
         if (t->entries[i].order < 0) continue;
         Value v = t->entries[i].value;
         seen++;
@@ -120,4 +84,4 @@ bool dictUniformValue(ObjDict *dict, Value *out) {
     return true;
 }
 
-#endif /* __aarch64__ || __arm64__ */
+#endif

@@ -1,5 +1,5 @@
-/* jit_osr_scan.c -- bytecode scans the OSR tier makes over a chunk: instruction
- * lengths, loop ends, loop depths and the captures a loop must respect. */
+// Bytecode scans the OSR tier makes over a chunk: instruction lengths, loop ends,
+// loop depths and the captures a loop must respect.
 #include "vm/jit/jit.h"
 
 #include "vm/jit/jit_arm64.h"
@@ -28,25 +28,6 @@ int instructionLength(const Chunk *c, int off) {
     return 4 + 3 * (int)AS_FUNCTION(fnv)->upvalueCount;
 }
 
-/* A list comprehension's accumulator, if this loop region has exactly one.
- *
- * `OP_BUILD_LIST` pushes the accumulator, then `OP_GET_ITER` the iterator, and
- * only then does the loop head follow -- so at an `OP_LIST_APPEND` inside the
- * body the container sits at an operand depth the OSR model never saw. The
- * model's depth at an offset is `chunkDepth[off] - chunkDepth[top]`, so the
- * container is out of its reach exactly when that difference is <= `back`, and
- * the append arm has to read the frame instead.
- *
- * The operand stack begins at slot `locals`, so the container's absolute frame
- * slot is `locals + chunkDepth[off] - 1 - back`. Confirmed against the
- * interpreter, which knows the answer outright: on `[c for c in src]` the
- * compile-time formula and `&PEEK(back) - frame->slots` both give 10.
- *
- * Refuses (returns false, so the append keeps refusing as before) when the
- * region holds appends to two DIFFERENT slots, because only one register is
- * reserved. Must be called BEFORE the measuring probe, which may shrink
- * `e.locals` to the slots actually used and would then give a different -- and
- * wrong -- absolute slot. */
 bool findComprehensionAcc(const ObjFunction *fn, const int *chunkDepth,
                           uint32_t top, uint32_t end, unsigned locals,
                           int *slotOut) {
@@ -149,4 +130,4 @@ const uint8_t *loopDepthFor(const Chunk *c, unsigned *count) {
     return gLoopDepth;
 }
 
-#endif /* __aarch64__ || __arm64__ */
+#endif

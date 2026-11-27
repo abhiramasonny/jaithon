@@ -1,39 +1,5 @@
-/* jit_vector.c -- two doubles per instruction for the simplest counted loop.
- *
- * A stencil row, `out[j] = 0.25 * (up[j] + down[j] + mid[j - 1] + mid[j + 1])`,
- * compiles one element per iteration everywhere else in this tier, while clang
- * runs the C++ peer eight doubles per unrolled iteration (`fadd.2d`, see the
- * memory note disassemble-the-peer-first). This file closes that for the one
- * shape it can prove outright: a `for j in a..b` whose body is a single
- * statement
- *
- *     L0[j + k0] = <expression>
- *
- * where the expression reads only unboxed-float lists at `j + const`, float
- * literals and float locals, with `+ - *`. Nothing else: no call, no division
- * (it raises on zero), no int arithmetic on values, no second statement.
- *
- * It does not replace the scalar loop. It runs IN FRONT of it, on entry only:
- * emitted above the offset map at the loop head, as the hoists are, so a back
- * edge lands on the ordinary head and never re-runs it (see emitHoistsAt).
- * At run time it checks everything it needs -- each list's storage is F64,
- * every index the whole range will touch is in [0, count), no step of a
- * folded subscript can overflow, and the stored list is no list it reads at
- * another offset -- and if any check fails it simply falls through to the
- * scalar loop, which then does all the work exactly as before. When they all
- * pass it runs as many whole groups of 2*U elements as fit, then lane pairs,
- * advances the loop counter past them, and leaves the scalar loop at most one
- * element.
- *
- * Why the answer is bit-identical: each lane of fadd/fsub/fmul.2d rounds
- * exactly as the scalar instruction does, under the same FPCR; the expression
- * is evaluated in the bytecode's own order (no reassociation); there is no
- * fused multiply-add; and with the index range proved and the storage pinned
- * there is nothing in the body that can raise, allocate, or change a storage.
- * The one observable side effect besides the elements is the stored list's
- * `version`, bumped once -- which is all a hoisted scalar store does too.
- *
- * JAITHON_JIT_VECTOR=0 leaves every loop scalar. */
+// jit_vector.c emits a two-doubles-per-instruction prologue for the simplest counted
+// float loop, and falls through to the scalar loop when a runtime check fails.
 
 #include "vm/jit/jit_arm64.h"
 #include "vm/jit/jit_field_read.h"
@@ -62,36 +28,28 @@ static bool jitVectorOn(void) {
 #define VEC_MAX_INV   4u
 #define VEC_MAX_OPS   32u
 #define VEC_MAX_DEPTH 8u
-/* |offset| on a subscript. ldur's reach is -256..255 bytes, and the unrolled
- * copies add up to 48 to it. */
 #define VEC_MAX_OFF   12
-/* A list read or written at `j + base + k` for one int local `base` is a
- * stream of its own: its own pointer register, its own bounds. */
 #define VEC_MAX_STREAMS 6u
 #define VEC_NO_BASE   0xffffu
 
-/* VS_IREF is an int local plus a constant, on its way to becoming the base of
- * an index: `row + x`, `lo + i + 1`. */
 enum { VS_LIST, VS_IDX, VS_INT, VS_INV, VS_VEC, VS_IREF };
 
 typedef struct {
     uint8_t  kind;
-    uint8_t  list;    /* VS_LIST: index into plan.lists */
-    uint8_t  inv;     /* VS_INV: index into plan.inv */
-    uint16_t base;    /* VS_IDX, VS_IREF: the int local, or VEC_NO_BASE */
-    int64_t  k;       /* VS_IDX, VS_IREF: the offset; VS_INT: the value */
+    uint8_t  list;
+    uint8_t  inv;
+    uint16_t base;
+    int64_t  k;
 } VecSym;
 
 enum { VO_LOAD, VO_ADD, VO_SUB, VO_MUL, VO_STORE };
 
 typedef struct {
     uint8_t op;
-    uint8_t dst;      /* stack position the result lands in (LOAD and arithmetic) */
-    uint8_t list;     /* LOAD/STORE */
-    uint8_t stream;   /* LOAD/STORE */
-    int8_t  off;      /* LOAD/STORE */
-    /* Operands of the arithmetic, and the STORE's value: a stack position, or
-     * an invariant when the matching *Inv flag is set. */
+    uint8_t dst;
+    uint8_t list;
+    uint8_t stream;
+    int8_t  off;
     uint8_t a, b;
     bool    aInv, bInv;
 } VecOp;
@@ -99,7 +57,7 @@ typedef struct {
 typedef struct {
     unsigned listCount;
     uint16_t listSlot[VEC_MAX_LISTS];
-    bool     read[VEC_MAX_LISTS];       /* a list other than the stored one, loaded */
+    bool     read[VEC_MAX_LISTS];
     unsigned streamCount;
     uint8_t  streamList[VEC_MAX_STREAMS];
     uint16_t streamBase[VEC_MAX_STREAMS];
@@ -115,7 +73,7 @@ typedef struct {
     uint16_t storeBase;
     int      storeOff;
     uint16_t var, cur, end;
-    int      failAt;      /* the body offset the match gave up at, or -1 */
+    int      failAt;
 } VecPlan;
 
 static bool vecListIndex(VecPlan *p, uint16_t slot, unsigned *out) {
@@ -149,8 +107,6 @@ static bool vecStream(VecPlan *p, unsigned list, uint16_t base, int k,
     return true;
 }
 
-/* An int local fit to be an index base: read-only in the body (nothing in it
- * writes a local) and none of the loop's own three. */
 static bool vecIntBase(const Emit *e, const VecPlan *p, uint16_t slot) {
     if (slot > JIT_MAX_SLOTS || slot >= e->base + e->locals) return false;
     if (e->dynamicLocal[slot] || e->nullableLocal[slot]) return false;
@@ -198,9 +154,6 @@ static bool vecPushLocal(const Emit *e, VecPlan *p, VecSym *st, unsigned *d,
     return true;
 }
 
-/* The loop's shape, read off the bytecode alone. Every local the body names is
- * only READ (no opcode below writes one), so the kinds the emitter holds at the
- * head are the kinds every iteration sees. */
 static bool vecMatch(const Emit *e, ObjFunction *fn, uint32_t off, VecPlan *p) {
     const Chunk *c = &fn->chunk;
     const uint8_t *code = c->code;
@@ -259,7 +212,6 @@ static bool vecMatch(const Emit *e, ObjFunction *fn, uint32_t off, VecPlan *p) {
             break;
         case OP_ADD_INT_CONST:
         case OP_SUB_INT_CONST: {
-            /* `j + k` or `base + k` fused: u16 slot, i16 k. */
             if (len != 5 || d >= VEC_MAX_DEPTH) return false;
             uint16_t ks = jaiReadU16(code + at + 1);
             int64_t k = jaiReadI16(code + at + 3);
@@ -313,8 +265,6 @@ static bool vecMatch(const Emit *e, ObjFunction *fn, uint32_t off, VecPlan *p) {
         case OP_MUL: {
             if (d < 2) return false;
             VecSym *a = &st[d - 2], *b = &st[d - 1];
-            /* `j + k`, `j - k`, `k + j`, `base + j`, `j + base`, and the
-             * same with a base already in: index arithmetic, folded. */
             bool aIx = a->kind == VS_IDX || a->kind == VS_IREF;
             bool bIx = b->kind == VS_IDX || b->kind == VS_IREF;
             if (op != OP_MUL && aIx && b->kind == VS_INT) {
@@ -350,8 +300,6 @@ static bool vecMatch(const Emit *e, ObjFunction *fn, uint32_t off, VecPlan *p) {
                 d--;
                 break;
             }
-            /* Float arithmetic: both sides vectors or float invariants. An
-             * int on either side would be a conversion, and is refused. */
             if ((a->kind != VS_VEC && a->kind != VS_INV) ||
                 (b->kind != VS_VEC && b->kind != VS_INV)) {
                 return false;
@@ -386,8 +334,6 @@ static bool vecMatch(const Emit *e, ObjFunction *fn, uint32_t off, VecPlan *p) {
             break;
         }
         case OP_SET_INDEX: {
-            /* The statement form: consumes all three, pushes nothing, and
-             * must be the last thing the body does. */
             if (d != 3 || at + len != loopAt) return false;
             VecSym *l = &st[0], *ix = &st[1], *v = &st[2];
             if (l->kind != VS_LIST || ix->kind != VS_IDX) return false;
@@ -418,10 +364,6 @@ static bool vecMatch(const Emit *e, ObjFunction *fn, uint32_t off, VecPlan *p) {
     }
     p->failAt = -1;
     if (!stored) return false;
-    /* A list read at an offset other than the one stored to: if it is the
-     * stored list itself the scalar loop is a recurrence, and two lanes
-     * cannot be computed at once. Refused here by slot; checked at run time
-     * by pointer for every other slot, which might hold the same list. */
     for (unsigned i = 0; i < p->opCount; i++) {
         const VecOp *o = &p->ops[i];
         if (o->op != VO_LOAD) continue;
@@ -435,9 +377,6 @@ static bool vecMatch(const Emit *e, ObjFunction *fn, uint32_t off, VecPlan *p) {
     return true;
 }
 
-/* Registers the vector block may use: nothing live crosses a loop head at
- * depth zero but the locals' homes (x19 up, v8..v15) and whatever the hoists
- * took from the pool, so every other caller-saved register is free. */
 static unsigned vecFreeX(const Emit *e, uint8_t *out) {
     static const uint8_t order[] = { 13, 14, 15, 16, 17, 0, 1, 2, 3, 4, 5,
                                      6, 7, 8, 11, 12 };
@@ -463,10 +402,6 @@ static void vecPatch(Emit *e, unsigned at, unsigned cond, unsigned to) {
     }
 }
 
-/* The loop body for lane sets 0..nU-1, every instruction of the program
- * issued for all of them before the next: the loads of every set first, so
- * they overlap. Position `pos` of set `u` is v(16 + dense[pos]*U + u); an
- * invariant is v(31 - i). */
 static void vecBody(Emit *e, const VecPlan *p, const uint8_t *dense,
                     unsigned U, unsigned nU, const unsigned *xP) {
 #define VREG(pos, u) (16u + (unsigned)dense[(pos)] * U + (u))
@@ -504,16 +439,10 @@ void emitVectorHead(Emit *e, ObjFunction *fn, uint32_t off) {
         return;
     }
     if (e->depth != 0 || e->valueDepth != 0) return;
-    /* A few hundred words per loop, which the measuring pass never sees. A
-     * body already a quarter of the way to JIT_MAX_INSTS has its deopt stubs
-     * still to come; outgrowing the buffer would cost a second compile without
-     * the vector blocks (gNoVector), so a large body keeps its loops scalar. */
     if (e->count > JIT_MAX_INSTS / 4u) return;
     VecPlan p;
     p.failAt = -1;
     if (!vecMatch(e, fn, off, &p)) {
-        /* Only a body the walk got into is worth a line: most loops are not
-         * this shape at all, and say so at their first instruction. */
         if (p.failAt > (int)off + 9 && getenv("JAI_JIT_WHY")) {
             fprintf(stderr, "[jit] %s at %u: not vectorised, %s at %d\n",
                     jitFnLabel(fn), off,
@@ -522,9 +451,6 @@ void emitVectorHead(Emit *e, ObjFunction *fn, uint32_t off) {
         return;
     }
 
-    /* Lane sets per iteration: as many as the vector registers allow, at most
-     * four (eight doubles, what clang unrolls a stencil to). A stack position
-     * p of lane set u lives in v(16 + p*U + u); invariants count down from v31. */
     uint8_t dense[VEC_MAX_DEPTH];
     unsigned nPos = 0;
     memset(dense, 0xff, sizeof dense);
@@ -536,7 +462,7 @@ void emitVectorHead(Emit *e, ObjFunction *fn, uint32_t off) {
     unsigned U = 4;
     while (U > 0 && 16u + nPos * U > 32u - p.invCount) U /= 2;
     if (U == 0) return;
-    unsigned lgG = U == 4 ? 3u : U == 2 ? 2u : 1u;   /* log2(2U) */
+    unsigned lgG = U == 4 ? 3u : U == 2 ? 2u : 1u;
 
     uint8_t freeX[16];
     unsigned nFree = vecFreeX(e, freeX);
@@ -568,18 +494,10 @@ void emitVectorHead(Emit *e, ObjFunction *fn, uint32_t off) {
     r = localIn(e, p.end, xE);
     if (r != xE) emit(e, jaiA64MovX(xE, r));
 
-    /* The cheapest tests first, so a loop that will not take the vector run
-     * finds out in a few instructions. At least one lane pair: end - cur
-     * neither wraps nor falls short of 2 (which covers end <= cur). Fewer
-     * than 2U elements skip the unrolled loop and take only the pair loop
-     * after it. */
     emit(e, jaiA64SubsX(xN, xE, xC));
     VEC_SKIP(JAI_A64_VS);
     emit(e, jaiA64SubsXImm(31, xN, 2u));
     VEC_SKIP(JAI_A64_LT);
-    /* The stored list must be no list read at another offset: a compare and
-     * a branch a list, before any bounds are worked out. localIn writes only
-     * the register it is given, so the stored list stays in tA throughout. */
     {
         unsigned ro = 0;
         bool haveRo = false;
@@ -594,7 +512,6 @@ void emitVectorHead(Emit *e, ObjFunction *fn, uint32_t off) {
             VEC_SKIP(JAI_A64_EQ);
         }
     }
-    /* Every plain index is cur + lo or more: cur >= -minLo. */
     if (anyPlain) {
         int minLo = 0;
         for (unsigned si = 0; si < p.streamCount; si++) {
@@ -605,18 +522,6 @@ void emitVectorHead(Emit *e, ObjFunction *fn, uint32_t off) {
         emit(e, jaiA64SubsXImm(31, xC, (unsigned)(-minLo)));
         VEC_SKIP(JAI_A64_LT);
     }
-    /* A based subscript was folded into one offset, but the scalar loop
-     * computes it one overflow-checked step at a time: `x + 12 + row` adds 12
-     * to x first, and raises there when x is near the top of int even though
-     * the whole sum is a small index. Each step it takes is x + k, base + k,
-     * or x + base + k, with |k| <= 12 (vecMatch bounds every partial offset as
-     * it folds). The last is within 24 of an index the stream checks below
-     * prove in [0, count), so it cannot wrap. The first two cannot once cur,
-     * end and every base lie in [-2^62, 2^62) -- then no step of any element
-     * overflows, and the vector run raises nowhere the scalar loop would.
-     * Outside that the scalar loop runs, and raises at its element. The test
-     * is that (v >> 62) + 1, unsigned, is 0 or 1. Plain subscripts need none
-     * of this: their steps are x + k with x itself bounded by the count. */
     if (anyBase) {
         uint16_t seen[VEC_MAX_STREAMS];
         unsigned nSeen = 0;
@@ -646,9 +551,6 @@ void emitVectorHead(Emit *e, ObjFunction *fn, uint32_t off) {
         emit(e, jaiA64LdrByte(tB, rl, (unsigned)offsetof(ObjList, stg)));
         emit(e, jaiA64SubsXImm(31, tB, LIST_STORE_F64));
         VEC_SKIP(JAI_A64_NE);
-        /* The last index reached is end - 1 + base + hi < count, i.e.
-         * end + base <= count - hi. count is a non-negative int and
-         * |hi| <= 12, so the right side cannot wrap. */
         emit(e, jaiA64LdrW(tB, rl, (unsigned)offsetof(ObjList, count)));
         if (p.hi[si] > 0) {
             emit(e, jaiA64SubXImm(tB, tB, (unsigned)p.hi[si]));
@@ -662,9 +564,6 @@ void emitVectorHead(Emit *e, ObjFunction *fn, uint32_t off) {
             emit(e, jaiA64AddXLsl(xP[si], xP[si], xC, 3));
             continue;
         }
-        /* A base: end + base and cur + base must not wrap, and the first
-         * index reached, cur + base + lo, must not be negative -- a negative
-         * index wraps to the far end, which is the scalar loop's business. */
         unsigned rb = localIn(e, p.streamBase[si], tA);
         emit(e, jaiA64AddsX(xS, xE, rb));
         VEC_SKIP(JAI_A64_VS);
@@ -688,9 +587,6 @@ void emitVectorHead(Emit *e, ObjFunction *fn, uint32_t off) {
         }
     }
 
-    /* Groups of 2U, and the counter moved past them now: the pointers already
-     * carry cur, so xC is not read inside the loop. No whole group (a short
-     * row) goes straight to the pair loop. */
     emit(e, jaiA64LsrX(xN, xN, lgG));
     unsigned noGroup = e->count;
     emit(e, jaiA64CbzX(xN, 0));
@@ -707,10 +603,6 @@ void emitVectorHead(Emit *e, ObjFunction *fn, uint32_t off) {
         e->code[noGroup] = jaiA64CbzX(xN, (int32_t)(e->count - noGroup));
     }
 
-    /* What is left is under 2U elements: take its pairs one lane set at a
-     * time, so at most one element falls to the scalar loop. A five-point
-     * stencil's 498-wide rows leave two, which is ninety scalar instructions
-     * a row otherwise. */
     if (U > 1) {
         emit(e, jaiA64SubX(xN, xE, xC));
         emit(e, jaiA64LsrX(xN, xN, 1));
@@ -729,10 +621,6 @@ void emitVectorHead(Emit *e, ObjFunction *fn, uint32_t off) {
         vecPatch(e, none, JAI_A64_EQ, e->count);
     }
 
-    /* The counter and the variable as the scalar loop would have left them
-     * after its last bind, through a register localOut's tag scratches
-     * (x11, x12) cannot clobber -- xC may be one of them, so both values are
-     * taken before either write. */
     emit(e, jaiA64MovX(tA, xC));
     emit(e, jaiA64SubXImm(tB, xC, 1));
     localOut(e, p.cur, tA);

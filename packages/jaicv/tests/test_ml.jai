@@ -22,7 +22,6 @@ fn next_state(state: int) -> int {
     return state *% 6364136223846793 +% 1442695040888963 & 0xFFFFFFFFFFFF
 }
 
-# --- the tree every threshold of every feature scored from scratch ----------
 fn ref_impurity(targets: list[float], indices: list[int], regression: bool) -> float {
     if indices.len() == 0 { return 0.0 }
     if regression {
@@ -257,7 +256,6 @@ fn test_a_forest_still_votes_for_the_class_it_was_shown() -> void {
     for at in 0..90 { assert_eq(predicted[at], labels[at], f"sample {at}") }
 }
 
-# --- Jacobi with the pivot found by scanning every off-diagonal -------------
 fn ref_eigen(source: list[float], n: int) -> tuple[list[float], list[float]] {
     var m: list[float] = []
     var v: list[float] = []
@@ -348,8 +346,6 @@ fn test_eigen_rotates_through_the_same_pivots_as_a_full_scan() -> void {
     }
 }
 
-# --- the support vector machine reaches the optimum it promises -------------
-
 #: Two interleaved classes no line separates: the sign of `x * y`, with the
 #: labels given as 3 and 7 so nothing leans on them being 0 and 1.
 fn checkerboard(count: int, seed: int) -> tuple[Mat, Mat, list[float]] {
@@ -428,7 +424,6 @@ fn test_the_svm_stops_at_the_optimum_of_its_dual() -> void {
     assert_true(right >= 180, f"only {right} of 200 unseen points classified correctly")
 }
 
-# --- products, covariances and PCA big enough to go to the device -----------
 fn noise(count: int, seed: int, spread: float, shift: float) -> list[float] {
     var state = seed
     var out: list[float] = []
@@ -561,7 +556,6 @@ fn test_a_large_covariance_and_pca_agree_with_double_precision() -> void {
     assert_true(worst < 1e-3, f"device projection is {worst} from the host sum")
 }
 
-# --- device products never tune, and geometry keeps double sums -------------
 fn host_product(
     a: list[float],
     b: list[float],
@@ -746,7 +740,6 @@ fn solve_three(m: list[float], r: list[float]) -> list[float] {
     return x
 }
 
-# --- logistic regression's device gradient takes the host's steps -----------
 fn test_logistic_regression_on_the_device_takes_the_host_steps() -> void {
     check_logistic_against_the_host(1e-4)
 }
@@ -815,7 +808,6 @@ fn check_logistic_against_the_host(regularisation: float) -> void {
     )
 }
 
-# --- the staged kmeans assignment agrees with the original bit for bit -------
 fn test_kmeans_staged_assignment_matches_the_original_bit_for_bit() -> void {
     if not have_gpu() { return }
     for shape in [(5000, 7, 5), (20000, 50, 8), (3001, 3, 16), (777, 64, 1)] {

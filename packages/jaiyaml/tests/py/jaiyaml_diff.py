@@ -59,8 +59,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.d
 JAITHON = os.environ.get("JAITHON", os.path.join(ROOT, "jaithon"))
 
 
-# ---------------------------------------------------------------- core schema
-
 INT_RE = re.compile(r"^(?:[-+]?[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+)$")
 FLOAT_RE = re.compile(r"^(?:[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN))$")
 NULLS = {"", "~", "null", "Null", "NULL"}
@@ -126,8 +124,6 @@ CoreLoader.add_constructor("tag:yaml.org,2002:int", core_int)
 CoreLoader.add_constructor("tag:yaml.org,2002:float", core_float)
 
 
-# ------------------------------------------------------------- canonical form
-
 LINE_UNSAFE = re.compile("[\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\ufeff\\\\\"]")
 
 
@@ -168,8 +164,6 @@ def canon(value) -> str:
         return "{" + ", ".join(canon(k) + ": " + canon(v) for k, v in value.items()) + "}"
     raise TypeError("cannot canonicalise %r" % (value,))
 
-
-# ------------------------------------------------------------------ generator
 
 STRING_POOL = [
     "", " ", "  ", "a", "abc", "hello world", "with  two  spaces", "trailing ", " leading",
@@ -301,8 +295,6 @@ def mutate(rng: random.Random, text: str) -> str:
         return text[:at] + rng.choice(MUTATION_CHARS) + text[at:]
     return text[:at] + rng.choice(MUTATION_CHARS) + text[at + 1:]
 
-
-# --------------------------------------------------------------- jai driver
 
 def jai_literal(text: str) -> str:
     out = ['"']
@@ -541,8 +533,6 @@ def unescape(literal: str) -> str:
     return "".join(out)
 
 
-# ------------------------------------------------------------------- compare
-
 def python_error(function, *args, **kwargs):
     try:
         return function(*args, **kwargs), None
@@ -603,9 +593,6 @@ def compare_generated(cases, results, report: Report, keep: bool):
         report.check(result.get("load") == expected_load, index, "load", expected_load, result.get("load", result.get("loaderror")))
         report.check(result.get("dump") == expected_dump, index, "dump", expected_dump, result.get("dump", result.get("dumperror")))
         if "dump" in result:
-            # The oracle for a reload is PyYAML reloading its own dump of the
-            # same value: a key such as "\x85next" comes back as " next", and
-            # with sort_keys that lands in a different place the second time.
             if kind == "single":
                 load_text = yaml.safe_load
                 dump_value = lambda value: yaml.safe_dump(value, **options)
@@ -634,9 +621,6 @@ def compare_mutants(cases, results, report: Report):
             if "found a null key" in actual and expected_error is None and null_key_inside(expected_value):
                 report.deviation()
                 continue
-            # An explicitly tagged scalar that is not a number: PyYAML lets
-            # int() or float() raise a bare ValueError (KeyError for a bool);
-            # jaiyaml raises ConstructorError with the mark.
             if expected_error is not None and expected_error.split(" ")[0] in ("ValueError", "KeyError") \
                     and actual.startswith("ConstructorError") and "which is not a core-schema" in actual:
                 report.deviation()
@@ -649,8 +633,6 @@ def compare_mutants(cases, results, report: Report):
             expected = canon(expected_value) if expected_error is None else expected_error
             report.check(expected_error is None and result.get("load") == expected, index, "mutant load", expected, result.get("load"))
 
-
-# ---------------------------------------------------------------------- main
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])

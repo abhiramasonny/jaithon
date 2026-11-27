@@ -31,9 +31,6 @@ def timeit(fn):
     while time.perf_counter() - t0 < WARM or calls < 3:
         fn()
         calls += 1
-    # The batch size comes from calls made after the warm-up. Averaged over the
-    # warm-up itself, a first MPS call of a second or more made a 10 ms model
-    # look like 500 ms, and every sample was then a single call.
     t1 = time.perf_counter()
     calls = 0
     while time.perf_counter() - t1 < 0.1 or calls < 3:
@@ -79,7 +76,7 @@ def time_peers(tags):
                 torch.manual_seed(0)
                 np.random.seed(0)
                 m = specs[arch][0]().eval()
-                E.calibrate(m, list(feeds.items()))  # the BatchNorm statistics export.py gave the file
+                E.calibrate(m, list(feeds.items()))
                 m = m.to("mps")
                 targs = tuple(torch.from_numpy(typed[k]).to("mps") for k in feeds)
 

@@ -1,4 +1,4 @@
-    /* --- objects, classes, traits (spec §3.7) --- */
+// Opcode handlers for classes, methods, fields, instances and enums.
 
     VM_CASE(OP_CLASS): {
         Value spec = READ_CONST();
@@ -61,9 +61,6 @@
         }
 
         if (klass == NULL) {
-            /* `trait Sub: Super` — record the supertrait and inherit both its
-             * requirements and its defaults, so a class implementing Sub is
-             * checked against, and inherits, the whole chain. */
             ObjTrait *sub = AS_TRAIT(implementor);
             uint16_t oldSupers = sub->superCount;
             sub->supers = JAI_GROW_ARRAY(ObjTrait *, sub->supers, oldSupers,
@@ -92,9 +89,6 @@
         klass->traits[oldCount] = trait;
         klass->traitCount = (uint16_t)(oldCount + 1);
 
-        /* Copy the trait's default implementations in without overwriting
-         * anything the class declares, so the two possible emission orders
-         * (methods before or after the impl) both come out right. */
         int i = 0;
         Value key, value;
         while (jaiTableNext(&trait->defaults, &i, &key, &value)) {
@@ -117,14 +111,8 @@
         SAVE_STATE();
         Value method = PEEK(0);
         Value owner = PEEK(1);
-        /* The flags byte is full of FunctionFlags, so visibility rides in a
-         * byte of its own; a value from a corrupt chunk is read as private,
-         * which can only ever deny an access. */
         Visibility vis = visByte <= (uint8_t)VIS_PUBLIC ? (Visibility)visByte
                                                         : VIS_PRIVATE;
-        /* Record where the function was declared, for the visibility test:
-         * "private to the declaring class" is a property of the code, and slot
-         * 0 only reports it for a call that came through OP_INVOKE. */
         if (IS_CLASS(owner)) {
             ObjFunction *fn = IS_CLOSURE(method)    ? AS_CLOSURE(method)->fn
                               : IS_FUNCTION(method) ? AS_FUNCTION(method)
@@ -134,14 +122,9 @@
         if (IS_CLASS(owner)) {
             jaiClassAddMethod(AS_CLASS(owner), name, method, vis, flags);
         } else if (IS_TRAIT(owner)) {
-            /* A trait's only bodied methods are its defaults; the requirements
-             * travelled in the spec constant. */
             jaiTableSet(&AS_TRAIT(owner)->defaults, OBJ_VAL(name), method);
         } else if (IS_ENUM(owner)) {
             jaiTableSet(&AS_ENUM(owner)->methods, OBJ_VAL(name), method);
-            /* A member cache keyed on the old id can no longer be reached, so
-             * anything memoised before this method existed is stale by
-             * construction. Only runs while the enum is being defined. */
             AS_ENUM(owner)->shapeId = jaiFreshShapeId();
         } else {
             THROW(vm.cTypeError,
@@ -190,8 +173,6 @@
             if (ic != NULL && ic->state != IC_EMPTY) {
                 ObjEnum *en = AS_ENUM(receiver);
                 for (int w = 0; w < ic->count; w++) {
-                    /* Shape ids are unique across classes and enums alike, so
-                     * an instance way can never answer here by accident. */
                     if (ic->shapeId[w] != en->shapeId) continue;
                     vm.icHits++;
                     stackTop[-1] = ic->cached[w];
@@ -213,10 +194,6 @@
         VM_NEXT();
     }
 
-    /* GET_LOCAL S; GET_FIELD K,C fused (spec §3.3). The receiver never reaches
-     * the stack, which is the point: `self.x` is the single most frequent pair
-     * the VM executes. It is still a GC root — a frame's slots are part of the
-     * value stack — so the slow path below is as safe as OP_GET_FIELD's. */
     VM_CASE(OP_GET_FIELD_LOCAL): {
         uint16_t slot = READ_U16();
         uint32_t nameIdx = READ_U24();
@@ -243,8 +220,6 @@
             if (ic != NULL && ic->state != IC_EMPTY) {
                 ObjEnum *en = AS_ENUM(receiver);
                 for (int w = 0; w < ic->count; w++) {
-                    /* Shape ids are unique across classes and enums alike, so
-                     * an instance way can never answer here by accident. */
                     if (ic->shapeId[w] != en->shapeId) continue;
                     vm.icHits++;
                     PUSH(ic->cached[w]);
@@ -279,12 +254,6 @@
                 for (int w = 0; w < ic->count; w++) {
                     if (ic->shapeId[w] != instance->klass->shapeId) continue;
                     if (ic->payload[w] >= instance->fieldCount) break;
-                    /* The kind guard has to be here too, not only in
-                     * jaiSetProperty: once a site's cache is warm every later
-                     * write takes this path and never reaches it. A field's
-                     * slot is its index in klass->fields by construction
-                     * (classDeclareField assigns slot = fieldCount as it
-                     * appends), so this is one indexed load, not a lookup. */
                     if (ic->payload[w] < instance->klass->fieldCount) {
                         const FieldInfo *fi =
                             &instance->klass->fields[ic->payload[w]];
@@ -307,7 +276,6 @@
         ObjString *name = AS_STRING(constants[nameIdx]);
         if (!jaiSetProperty(receiver, name, value)) goto vmThrow;
 
-        /* Cache only a plain field write: a setter has to keep running. */
         if (IS_INSTANCE(receiver)) {
             ObjInstance *instance = AS_INSTANCE(receiver);
             ObjClass *klass = instance->klass;
@@ -377,8 +345,6 @@
         if (!IS_CLASS(classValue)) {
             THROW(vm.cTypeError, "NEW operand is not a class");
         }
-        /* The arguments are already on the stack but the callee slot is not,
-         * so open one below them for the instance. */
         if (!ensureStack(1)) goto vmThrow;
         Value *args = vm.stackTop - argc;
         memmove(args + 1, args, sizeof(Value) * (size_t)argc);
@@ -413,9 +379,6 @@
             THROW(vm.cRuntimeError, "enum '%s' has no variant %d",
                   enumType->name != NULL ? enumType->name->chars : "?", tag);
         }
-        /* Share the one value of a payload-less variant, exactly as
-         * `enumMember` does: two spellings of `Color.Red` must be the same
-         * object or `is` stops meaning identity (spec §4.2). */
         EnumVariant *variant = &enumType->variants[tag];
         ObjEnumVal *value;
         if (variant->arity == 0 && argc == 0) {

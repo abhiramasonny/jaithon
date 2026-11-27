@@ -1,5 +1,4 @@
-/* jit_call_inline.c -- inlining a callee's body at the call site, for the two
- * shapes the tier admits: a global function and a one-expression method. */
+// Inlines a callee's straight-line body at the call site, for global functions and one-expression methods.
 
 #include "vm/jit/jit_arm64.h"
 #include "vm/jit/jit_field_read.h"
@@ -13,15 +12,8 @@
 
 #if (defined(__aarch64__) || defined(__arm64__))
 
-/* Something inside an inlined body could not be emitted, so the whole compile
- * is worth retrying with inlining off rather than declining: the same call
- * through the descriptor still compiles, and a compiled form with a real call
- * in it beats none at all. A file static for the same reason the Emit buffers
- * are -- compilation is not reentrant, nothing it calls compiles anything. */
 bool gInlineFailed;
 
-/* JAITHON_JIT_INLINE_METHODS=0 restores the narrow method inliner alone
- * (inlineMethodWalk), and keeps field reads out of every inlined body. */
 static bool jitInlineMethodsOn(void) {
     static int on = -1;
     if (on < 0) {
@@ -31,9 +23,6 @@ static bool jitInlineMethodsOn(void) {
     return on != 0;
 }
 
-/* Structural check, answered before anything is emitted (a half-inlined body can't be taken back):
- * no branches (no offset map, no join, no fixup naming a callee offset in the caller's table); exactly one RETURN, last; locals only via the four opcodes the inline frame understands, and only slots this callee actually has; globals only for the two builtins the tier emits inline (else a global VALUE load would bake a JaiEntry from the callee's own table, needing its own guard); nothing that stores (a guard inside re-executes the WHOLE call, so an earlier store would run twice). What's left is straight-line register arithmetic -- the main walker already speaks it, so no second emitter is needed. `evalA` in spectral is fifteen instructions of exactly this shape. */
-/* JAITHON_JIT_INLINE_CONSTRUCT: see inlinableBody's OP_TAIL_CALL. */
 static bool jitInlineConstructOn(void) {
     static int on = -1;
     if (on < 0) {
@@ -55,19 +44,15 @@ static bool inlinableBody(ObjClosure *callee, unsigned argc,
     unsigned maxSlot = argc;
     bool sawReturn = false;
     bool readsUpvalue = false;
-    ObjClass *ctor = NULL;      /* a class this body constructs, last */
+    ObjClass *ctor = NULL;
     bool constructs = false;
-    unsigned natives = 0;       /* `float`/`int` read and not yet called */
+    unsigned natives = 0;
     for (int off = 0; off < c->count;) {
         uint8_t op = c->code[off];
         int len = instructionLength(c, off);
         if (len <= 0) return false;
         unsigned slot = 0, slot2 = 0;
         switch (op) {
-        /* The local frame the caller builds understands exactly these. Any
-         * other opcode naming a slot -- a field read off one, a compare
-         * against one, an in-place update -- would read the CALLER's local of
-         * that number, which is a different variable entirely. */
         case OP_GET_LOCAL:
         case OP_BIND:
             slot = jaiReadU16(c->code + off + 1);
@@ -80,13 +65,6 @@ static bool inlinableBody(ObjClosure *callee, unsigned argc,
             if (slot > maxSlot) maxSlot = slot;
             if (slot2 > maxSlot) maxSlot = slot2;
             break;
-        /* A field read is a load, and the walker's own OP_GET_FIELD arm is
-         * written against an operand-stack receiver, which is exactly what
-         * an inlined body has: compileBody reads OP_GET_FIELD_LOCAL as a copy
-         * of the slot's entry plus that arm (inlineFieldLocal), and refuses
-         * any receiver that is not an instance of a pinned class. Every
-         * guard in it deoptimises to the call, which is sound for the same
-         * reason the arithmetic is: nothing here has stored anything. */
         case OP_GET_FIELD_LOCAL:
             if (!jitInlineMethodsOn()) return false;
             slot = jaiReadU16(c->code + off + 1);
@@ -95,11 +73,6 @@ static bool inlinableBody(ObjClosure *callee, unsigned argc,
         case OP_GET_FIELD:
             if (!jitInlineMethodsOn()) return false;
             break;
-        /* An upvalue is reached through the closure that is actually being
-         * called, which is a register the call site has to supply -- so this
-         * is only inlinable where that register exists. OP_SET_UPVALUE is not
-         * here and falls to `default`: a store would have to be undone if a
-         * later guard in the same body deoptimised to the call. */
         case OP_GET_UPVALUE:
             if ((unsigned)c->code[off + 1] >= (unsigned)cfn->upvalueCount) {
                 return false;
@@ -112,10 +85,6 @@ static bool inlinableBody(ObjClosure *callee, unsigned argc,
             ObjClass *gc = NULL;
             if (globalNative(callee, nameIdx, &nv) == NULL &&
                 (gc = globalClass(callee, nameIdx)) != NULL) {
-                /* A class, resolved at compile time and pinned by the
-                 * caller's module-version check (the callee's module is the
-                 * caller's). Admitted only as the callee of the closing
-                 * construction -- see OP_TAIL_CALL. */
                 if (!jitInlineMethodsOn() || !jitInlineConstructOn()) {
                     return false;
                 }
@@ -133,25 +102,11 @@ static bool inlinableBody(ObjClosure *callee, unsigned argc,
             break;
         }
         case OP_CALL:
-            /* One of the two builtins above, which the tier emits as one
-             * instruction -- and only if one was read: a parameter holding a
-             * function value is a callee too, and `fn via(f, x) { return
-             * f(x) }` was admitted, putting a real call inside the inline.
-             * A class read is consumed only by a tail call. */
             if (c->code[off + 1] != 1 || ctor != NULL || natives == 0) {
                 return false;
             }
             natives--;
             break;
-        /* `return C(a, b)` closing the body: an allocation, and stores into
-         * the object just allocated, of a class whose init does nothing else
-         * (jitSimpleInitClass). Those stores are the one exception to the no
-         * stores rule, and they are safe for the reason the rule exists: a
-         * guard that deoptimises to the call re-runs the whole call, and the
-         * only thing the first run left behind is an object nothing refers
-         * to. Nothing follows it but the OP_RETURN, so no guard comes after
-         * the allocation anyway. The allocator's slow path is a real call,
-         * which is why such a body shares the caller's bank (Emit::inlShared). */
         case OP_TAIL_CALL:
             if (ctor == NULL || constructs) return false;
             if (!jitSimpleInitClass(ctor, c->code[off + 1])) return false;
@@ -161,17 +116,9 @@ static bool inlinableBody(ObjClosure *callee, unsigned argc,
             }
             constructs = true;
             break;
-        /* `x % k` with a small literal k, fused: it pops and pushes the top
-         * entry and names no local, so it reads the inlined body's own
-         * operand stack exactly as OP_MOD does. */
         case OP_MOD_INT_CONST:
             if (!jitInlineMethodsOn()) return false;
             break;
-        /* `x + k`, `x - k`, `x * k` fused with the read of `x`: the slot is
-         * a parameter or a bound local of this body, read through inlSlot
-         * like any other (inlineIntConstOp), and refused up front unless it
-         * is an int (inlineFieldsReadable). `return n - 1` is the commonest
-         * body there is, and this is what it compiles to. */
         case OP_ADD_INT_CONST:
         case OP_SUB_INT_CONST:
         case OP_MUL_INT_CONST:
@@ -179,11 +126,6 @@ static bool inlinableBody(ObjClosure *callee, unsigned argc,
             slot = jaiReadU16(c->code + off + 1);
             if (slot > maxSlot) maxSlot = slot;
             break;
-        /* A predicate -- `return self.pos >= self.len` -- is a compare and a
-         * `cset`: straight-line, and emitCompare reads its operands through
-         * xHeldIn/fpOperand, so the inlined bank is where it looks. Its
-         * string and object-equality arms, the two that call out, already
-         * refuse inside an inline. */
         case OP_EQ: case OP_NE: case OP_LT: case OP_LE: case OP_GT: case OP_GE:
             if (!jitInlineMethodsOn()) return false;
             break;
@@ -212,20 +154,13 @@ static bool inlinableBody(ObjClosure *callee, unsigned argc,
     return true;
 }
 
-/* Inlines the callee's body: slot 1+i IS entry cidx+1+i already on the stack, so nothing is copied in;
- * a bound slot pins one more entry underneath what's pushed after it, sound only because the body is straight-line. Callee's module must be the caller's, and its baked builtins are retired by the CALLER's own module-version check (the callee's is never run). `calleeReg`: needed only if the body reads an upvalue, since `callee` is a SAMPLE closure at an indirect site -- one ObjFunction, many closures (`|x| x + step`), so its captured cells aren't necessarily the next call's. Constants/globals are safe from the sample since they belong to the function/module, not the closure. */
 static bool inlineCallAt(Emit *e, ObjFunction *caller, ObjClosure *callee,
                          unsigned argc, uint32_t callOff, int calleeReg,
                          bool method);
 
-/* Whether the entry an inlined body's slot names is a receiver whose field
- * `name` the OP_GET_FIELD arm can read: an instance of a pinned class, a
- * plain instance field, and a kind for it -- off the entry's own sample when
- * that is of the same class, else from the declaration. */
 static bool inlineFieldOf(const Emit *e, int idx, const ObjFunction *cfn,
                           uint32_t nameIdx) {
     if (idx < 0 || (unsigned)idx >= e->depth) return false;
-    /* A sunk instance: every field it has is in its home (jit_sink.c). */
     if (e->stack[idx] == SLOT_VREF) {
         unsigned j = e->stackSunk[idx] - 1u;
         if (j >= e->sinkCount) return false;
@@ -255,15 +190,10 @@ static bool inlineFieldOf(const Emit *e, int idx, const ObjFunction *cfn,
            declaredScalarFieldKind(fi->typeId, &dk, &dtag);
 }
 
-/* Every field read of the body, against the slot mapping just made. An
- * OP_GET_FIELD is only admitted straight after the local read that put its
- * receiver on top, which is the shape the compiler emits for `p.x`; anything
- * else (a chain, a field of a call's result) is refused here rather than met
- * half-way. */
 static bool inlineFieldsReadable(const Emit *e, ObjClosure *callee) {
     const ObjFunction *cfn = callee->fn;
     const Chunk *c = &cfn->chunk;
-    int lastSlot = -1;   /* the slot the previous instruction left on top */
+    int lastSlot = -1;
     for (int off = 0; off < c->count;) {
         uint8_t op = c->code[off];
         int len = instructionLength(c, off);
@@ -295,8 +225,6 @@ static bool inlineFieldsReadable(const Emit *e, ObjClosure *callee) {
         case OP_ADD_INT_CONST:
         case OP_SUB_INT_CONST:
         case OP_MUL_INT_CONST: {
-            /* A bound local's entry does not exist yet, and the arm checks
-             * it again when it does; a parameter's is checked here. */
             unsigned slot = jaiReadU16(c->code + off + 1);
             if (slot > JIT_MAX_SLOTS) return false;
             int idx = e->inlSlot[slot];
@@ -320,17 +248,6 @@ bool inlineGlobalCall(Emit *e, ObjFunction *caller, ObjClosure *callee,
     return inlineCallAt(e, caller, callee, argc, callOff, calleeReg, false);
 }
 
-/* A method's body where the call is, through the same walker a global
- * function's is inlined with: slot 0 is the receiver entry, already on the
- * operand stack, rather than a callee entry that holds no register. The
- * receiver's class must be pinned (the caller resolved `method` against it),
- * and its field reads are emitted against that class with a tag guard each.
- *
- * Wider than inlineMethodWalk, which it backs up: that one speaks field
- * reads off parameters and + - * only, so `(x + self.k) % M` -- a constant,
- * a modulo, a field read off a copy of `self` -- went through a full direct
- * call, prologue, stack check, root fill and verdict, for four instructions
- * of work. */
 bool inlineMethodCall(Emit *e, ObjFunction *caller, ObjClosure *method,
                       unsigned argc, uint32_t callOff) {
     if (!jitInlineMethodsOn()) return false;
@@ -348,38 +265,23 @@ static bool inlineCallAt(Emit *e, ObjFunction *caller, ObjClosure *callee,
                          unsigned argc, uint32_t callOff, int calleeReg,
                          bool method) {
     if (e->noInline) return false;
-    /* An inlined body's entries want x0..x8 (inlineOwnBank) and a split bank
-     * is already using them, so the plan withholds the split from a body the
-     * measuring pass saw inline. Refusing here as well is what makes that a
-     * fact rather than an agreement between two passes: the worst this can do
-     * is decline an inline the probe never took. */
     if (e->splitAt != 0) return false;
     ObjFunction *cfn = callee->fn;
     if (cfn->module != caller->module) return false;
-    if (e->inlining) return false;             /* one level, no recursion */
-    /* The inlined body's offsets are the callee's, so `inProtected` describes
-     * the CALLER's regions throughout -- a `try` of the callee's own would go
-     * unseen. inlinableBody's whitelist already refuses every opcode a handler
-     * needs; this says so rather than relying on it. */
+    if (e->inlining) return false;
     if (cfn->exceptionCount > 0) return false;
     unsigned cidx = e->depth - argc - 1;
     unsigned maxSlot = 0;
     bool readsUpvalue = false;
     bool constructs = false;
     if (!inlinableBody(callee, argc, &maxSlot, &readsUpvalue, &constructs)) {
-        /* Not straight-line: a direct call to a small body with loops in it
-         * may still stand where the call is, with its locals in homes. */
         if (calleeReg < 0) {
             return inlineLoopCall(e, caller, callee, argc, callOff, method);
         }
         return false;
     }
-    /* A construction the caller binds straight into a sunk local is not
-     * made at all (jit_sink.c), so such a body calls nothing. */
     unsigned sinkBind = constructs ? sinkBindAfter(e, caller, callOff) : 0;
     if (sinkBind != 0) constructs = false;
-    /* A body that calls out cannot live in x0..x8, and a caller whose own
-     * values are there (scratchValues) has no other bank to give it. */
     if (constructs && e->scratchValues) return false;
     if (readsUpvalue && calleeReg < 0) return false;
     if (getenv("JAI_JIT_WHY")) {
@@ -387,10 +289,6 @@ static bool inlineCallAt(Emit *e, ObjFunction *caller, ObjClosure *callee,
                 cfn->name ? cfn->name->chars : "<anon>");
     }
 
-    /* Every argument has to be in a register, since that is where the body
-     * will read its parameters from -- and for a method, the receiver too. */
-    /* A sunk instance holds none, but its body reads it only by field
-     * (inlineFieldRead), which loads from the instance's home instead. */
     for (unsigned i = 0; i < argc; i++) {
         if (!holdsRegister(e->stack[cidx + 1u + i]) &&
             e->stack[cidx + 1u + i] != SLOT_VREF) {
@@ -406,25 +304,12 @@ static bool inlineCallAt(Emit *e, ObjFunction *caller, ObjClosure *callee,
     memcpy(savedSlot, e->inlSlot, sizeof savedSlot);
     for (unsigned i = 0; i <= JIT_MAX_SLOTS; i++) e->inlSlot[i] = -1;
     for (unsigned i = 0; i < argc; i++) e->inlSlot[1u + i] = (int)(cidx + 1u + i);
-    /* A plain function's slot 0 is its own closure, which no opcode the
-     * whitelist admits can read; a method's is the receiver. */
     if (method) e->inlSlot[0] = (int)cidx;
-    /* A field read that fails half-way through an inlined body cannot be
-     * taken back, and the price of that is the whole compile retried with
-     * inlining OFF -- every other call this body inlined goes with it. So
-     * each one is proved readable before a word is emitted. */
     if (!inlineFieldsReadable(e, callee)) {
         memcpy(e->inlSlot, savedSlot, sizeof savedSlot);
         return false;
     }
 
-    /* No noteScratchClobber here. An inlined body cannot call -- inlinableBody
-     * admits nothing that does -- so it destroys x0..x8 only by USING them,
-     * which is not a clobber but an allocation: when the caller already owns
-     * that bank the two share one numbering (see inlineOwnBank), and when it
-     * does not, the inlined entries have x0..x8 to themselves as before.
-     * Anything inside that really does call still reaches noteScratchClobber
-     * on its own, and under scratchValues that declines the compile. */
     e->inlining     = true;
     e->inlShared    = constructs;
     e->inlSinkBind  = sinkBind;
@@ -434,9 +319,6 @@ static bool inlineCallAt(Emit *e, ObjFunction *caller, ObjClosure *callee,
     e->inlIp        = callOff;
     e->inlClosureReg = calleeReg;
 
-    /* The callee's own offset map, so its offsets cannot land in the
-     * caller's. Nothing reads it back -- there are no branches -- but
-     * compileBody writes one entry per instruction either way. */
     int cmap[129];
     int64_t cdepths[129];
     for (int i = 0; i <= cfn->chunk.count; i++) { cmap[i] = -1; cdepths[i] = -1; }
@@ -459,9 +341,6 @@ static bool inlineCallAt(Emit *e, ObjFunction *caller, ObjClosure *callee,
     e->instValueDepth = savedInstValue;
 
     if (!ok || e->failed) {
-        /* Instructions have been written; there is no taking them back. The
-         * whole compile is retried with inlining off, which is the same answer
-         * the register budget already gets. */
         e->inlining = false;
         e->inlShared = false;
         e->inlSinkBind = 0;
@@ -471,17 +350,11 @@ static bool inlineCallAt(Emit *e, ObjFunction *caller, ObjClosure *callee,
         return false;
     }
 
-    /* OP_RETURN left the result on top and everything the body pinned beneath
-     * it. Both are read while `inlining` is still set, because that is what
-     * says which bank they are in; only the result's new home belongs to the
-     * caller. */
     unsigned rres;
     SlotKind kres;
     uint32_t rshape;
     ObjClass *rcls;
     if (e->depth <= cidx) { e->failed = true; return false; }
-    /* The body's result is a sunk construction: drop what it pinned, and
-     * hand the caller's bind the reference (jit_sink.c). */
     if (e->stack[e->depth - 1] == SLOT_VREF) {
         uint8_t sunk = e->stackSunk[e->depth - 1];
         e->depth--;
@@ -514,16 +387,11 @@ static bool inlineCallAt(Emit *e, ObjFunction *caller, ObjClosure *callee,
     }
     rshape = e->stackShape[e->depth - 1];
     rcls   = e->stackClass[e->depth - 1];
-    /* Read while `inlining` is still set, so this names the inlined bank's d
-     * register; the caller's own is taken after it is cleared. */
     bool rfp = (e->fpLive & (1u << (e->valueDepth - 1))) != 0;
     unsigned rfpReg = rfp ? fpHeldIn(e, e->valueDepth - 1) : 0;
     if (rfp) {
         if (!popValueRaw(e, &rres, &kres)) { e->failed = true; return false; }
     } else if (!popValue(e, &rres, &kres)) { e->failed = true; return false; }
-    /* Raw, because nothing reads these again: the body is over and its pinned
-     * locals go with it, so materialising one costs an instruction whose
-     * destination is dead. */
     while (e->depth > cidx) {
         if (holdsRegister(e->stack[e->depth - 1])) {
             unsigned r;
@@ -545,8 +413,6 @@ static bool inlineCallAt(Emit *e, ObjFunction *caller, ObjClosure *callee,
     } else {
         unsigned dst = pushReg(e) - 1;
         if (dst != rres && e->inlBorrowResult && jitInlineBorrow()) {
-            /* Consumed by the store that follows before anything can write
-             * the inlined bank again; see Emit::inlBorrowResult. */
             xBorrowLocal(e, e->valueDepth - 1, rres);
         } else if (dst != rres) {
             emit(e, jaiA64MovX(dst, rres));
@@ -556,20 +422,10 @@ static bool inlineCallAt(Emit *e, ObjFunction *caller, ObjClosure *callee,
     return true;
 }
 
-/* Emit a method's body directly, when that body is one expression.
- *
- * Deliberately narrow: no jumps, no stores, no calls, only field reads of its
- * own parameters and int or float arithmetic. Those restrictions are what make
- * a second walker over the callee's bytecode safe to write -- with no branches
- * there is no offset map to keep, and with no stores there is nothing to undo
- * if a guard inside it deoptimises to the call site.
- *
- * Reached through inlineMethod, which is what puts the model back when this
- * declines -- see there. */
 static bool inlineMethodWalk(Emit *e, ObjClosure *closure, uint32_t nameIdx,
                              unsigned argc, int callOff) {
     if (e->noInline) return false;
-    if (e->splitAt != 0) return false;   /* see inlineGlobalCall */
+    if (e->splitAt != 0) return false;
     unsigned ridx = e->depth - argc - 1;
     ObjClass *rcls = e->stackClass[ridx];
     if (rcls == NULL) return false;
@@ -581,7 +437,7 @@ static bool inlineMethodWalk(Emit *e, ObjClosure *closure, uint32_t nameIdx,
     if (!jaiClassFindMethod(rcls, AS_STRING(mname), &method)) return false;
     if (!IS_CLOSURE(method)) return false;
     ObjFunction *mfn = AS_CLOSURE(method)->fn;
-    if (mfn->exceptionCount > 0) return false;   /* see inlineGlobalCall */
+    if (mfn->exceptionCount > 0) return false;
     if (mfn->arity != argc || mfn->defaultCount != 0) return false;
     if (mfn->flags & (FN_VARIADIC | FN_KWREST | FN_INIT)) return false;
     if (mfn->upvalueCount != 0) return false;
@@ -598,8 +454,6 @@ static bool inlineMethodWalk(Emit *e, ObjClosure *closure, uint32_t nameIdx,
         inCls[i]  = e->stackClass[idx];
     }
 
-    /* A dry walk first: nothing is emitted until the whole body is known to
-     * be expressible, because a half-inlined body cannot be taken back. */
     const uint8_t *c = mfn->chunk.code;
     int n = mfn->chunk.count;
     for (int pass = 0; pass < 2; pass++) {
@@ -699,27 +553,6 @@ static bool inlineMethodWalk(Emit *e, ObjClosure *closure, uint32_t nameIdx,
     return true;
 }
 
-/* The model must be exactly where it was if the inline did not happen.
- *
- * inlineMethodWalk's dry pass pushes and pops as it reads the callee, and every
- * one of its two dozen refusals returns from the middle of that -- so on its
- * own it leaves the model as deep as the walk got. Its caller does NOT decline
- * when it declines: the OP_INVOKE arm falls through to the descriptor path,
- * which then names every later entry's register from an index that is too high
- * and, far worse, writes deopt records describing an operand stack the
- * interpreter does not have. `_crossings` in lib/std/gui/path.jai is the shape
- * that found this: `edge.crossing(y)` gets three instructions into `crossing`
- * before an OP_BIND stops the walk, so every deopt after it handed the
- * interpreter the receiver and the argument a second time and the next
- * instruction read a float where a list belonged.
- *
- * Unwinding here rather than at each `return false` is deliberate: there are
- * far too many of them to keep right by hand, and the dry pass's own tail
- * already pops back to its starting depth in exactly this way.
- *
- * A failure that has already emitted cannot be unwound at all -- the caller
- * would stack a second call sequence on top of half of this one -- so that
- * declines the compile instead. */
 bool inlineMethod(Emit *e, ObjClosure *closure, uint32_t nameIdx,
                          unsigned argc, int callOff) {
     unsigned depth0 = e->depth;
@@ -731,8 +564,6 @@ bool inlineMethod(Emit *e, ObjClosure *closure, uint32_t nameIdx,
         unsigned r;
         if (!popValue(e, &r, NULL)) { e->failed = true; return false; }
     }
-    /* Below where it started is not something an unwind can repair: the
-     * entries are the caller's and their registers are gone. */
     if (e->depth != depth0) { e->failed = true; return false; }
     return false;
 }

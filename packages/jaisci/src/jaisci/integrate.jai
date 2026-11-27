@@ -305,10 +305,6 @@ pub fn cumulative_trapezoid(y: list[float], x: list[float]? = null) -> list[floa
     return out
 }
 
-# ------------------------------------------------------------------
-# Initial value problems
-# ------------------------------------------------------------------
-
 #: What `solve_ivp` hands back: the times it stopped at and the state there.
 pub class IVPResult: Printable {
     #: The times, in order, starting at `t_span[0]`.

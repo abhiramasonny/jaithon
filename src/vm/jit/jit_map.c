@@ -1,11 +1,9 @@
-/* jit_map.c -- the map and filter runs that drive a list through a one-argument
- * body, through its kernel when one has compiled. */
+// arm64 JIT map and filter runs that drive a list through a one-argument body, using its kernel when one compiled.
+
 #include "vm/jit/jit.h"
 
 #include "vm/jit/jit_arm64.h"
-/* For jaiJitFieldReadFor: which builtins are one load from their receiver. */
 #include "vm/jit/jit_field_read.h"
-/* For jaiOpBranchOperandAt: says which opcodes carry a branch target. */
 #include "vm/bytecode/verify.h"
 #include "vm/vm.h"
 
@@ -18,8 +16,6 @@
 
 #if (defined(__aarch64__) || defined(__arm64__))
 
-/* JAITHON_MAP_RUN=0 sends every element of a map back through
- * jaiCallPreparedFn1 one call at a time. On by default. */
 bool jaiMapRunOn(void) {
     static int on = -1;
     if (on < 0) {
@@ -29,27 +25,6 @@ bool jaiMapRunOn(void) {
     return on != 0;
 }
 
-/* See vm.h. jaiCallPreparedFn1's flat path, with the loop moved inside it.
- *
- * Per element, jaiCallPreparedFn1 is a non-inlined call with five callee-saved
- * pairs to save and restore, a staleness test of four loads, a window set up
- * and torn down, and then the caller boxes the element out of the source and
- * back into the result through two storage switches. None of that depends on
- * the element. Here the window is built once and the staleness test is the two
- * compares that CAN change between elements -- a body that bails or recompiles
- * moves fn->jitFunc, and one that defines a global moves the module version --
- * so what is left per element is the load, the call and the store.
- *
- * Taken for a callee whose one parameter is an int or a float and whose result
- * is an int, a float or a bool -- the kinds whose register form is the whole
- * value. Anything else stops the run, and the caller takes that element the
- * ordinary way. The one exception is a call that comes back with a non-zero
- * verdict, which has already happened and so cannot be handed back; it is
- * finished exactly as jaiCallPreparedFn1 would finish it. */
-/* The run's slow exit: a call that came back with a non-zero verdict has
- * already happened, so it is finished exactly as jaiCallPreparedFn1 would
- * finish it, stored the ordinary way, and the rest handed back to the caller,
- * which will prepare again before the next run. */
 static JAI_NOINLINE int mapRunBailed(JaiPreparedFn1 *p, ObjList *dst,
                                      JitResult r, Value *base, int frameBase,
                                      int i, bool *ok) {
@@ -83,9 +58,6 @@ static JAI_NOINLINE int mapRunBailed(JaiPreparedFn1 *p, ObjList *dst,
     return i + 1;
 }
 
-/* JAITHON_MAP_RUN_TIGHT=0 keeps the run's one generic loop, which decides
- * the parameter and result kinds per element, re-reads the frame count before
- * every call and bumps the result's version on every store. */
 static bool mapRunTightOn(void) {
     static int on = -1;
     if (on < 0) {
@@ -95,31 +67,6 @@ static bool mapRunTightOn(void) {
     return on != 0;
 }
 
-/* One loop per (parameter kind, result kind), instantiated with constants so
- * the kind switches are decided once rather than per element; the storage
- * tests stay, since the callee may box or shrink the very list being mapped.
- * What is left per element is the staleness test, the load, the call and the
- * store.
- *
- * The frame count is read once: a call that returns with a zero verdict has
- * popped every frame it pushed. The result's version is bumped once per run
- * rather than per store: nothing can be iterating a list map has not
- * returned yet. */
-/* Kernels by function, so a lambda mapped many times compiles one. Keyed
- * EXACTLY on (function, result kind), in a table that grows and never
- * evicts: a direct-mapped cache let two hot lambdas that shared a slot evict
- * each other on every run, and since the arena only ever grows, each of
- * those recompiles was code space spent for good -- 24 rotating lambdas
- * filled it and switched the JIT off for the rest of the process (0.07x on
- * an unrelated hot loop; tests/lang/test_jit_map_kernel.jai).
- *
- * An entry also records the compiled form and module version it was built
- * for: a recompile or a new global makes the kernel stale with it. A stale
- * entry compiles again at most MAP_KERNEL_COMPILES times in all, and a
- * declined body is remembered as NULL and not asked again until its form
- * changes. The arena only ever grows, so a function freed and another
- * allocated at its address cannot also match on `jitFunc`; it inherits the
- * old entry's count, which can cost it a kernel, never an answer. */
 typedef struct {
     ObjFunction *fn;
     uint8_t     *jitFunc;
@@ -132,12 +79,8 @@ static MapKernelSlot *gMapKernels;
 static uint32_t       gMapKernelCap;
 static uint32_t       gMapKernelCount;
 
-/* Compiles per (function, kind) over the life of the process, as the
- * regular tier caps its attempts. */
 #define MAP_KERNEL_COMPILES 4
 
-/* Below this many elements a run calls the body per element: not worth a
- * compile for a short map, and a long one pays it once. */
 #define MAP_KERNEL_MIN 16
 
 static uint32_t mapKernelHash(const ObjFunction *fn, uint8_t kind) {
@@ -146,8 +89,6 @@ static uint32_t mapKernelHash(const ObjFunction *fn, uint8_t kind) {
     return (uint32_t)(h >> 32);
 }
 
-/* The entry for (fn, kind), inserted empty when absent; NULL only when the
- * table cannot grow. */
 static MapKernelSlot *mapKernelSlot(ObjFunction *fn, uint8_t kind) {
     if ((gMapKernelCount + 1) * 2 > gMapKernelCap) {
         uint32_t cap = gMapKernelCap ? gMapKernelCap * 2 : 64;
@@ -204,11 +145,6 @@ static uint8_t *mapKernelFor(JaiPreparedFn1 *p, Value *base, uint8_t kind) {
     return k;
 }
 
-/* As much of the run as a kernel will take, from `from`; `from` itself when
- * there is no kernel to take it. The body calls nothing, so neither list can
- * change under it: the arrays and the count are read once. Elements up to the
- * one it stopped on are stored; a stop with a verdict is that one element's
- * call, finished as any bailed call is. */
 static int mapRunKernel(JaiPreparedFn1 *p, ObjList *src, int from,
                         ObjList *dst, bool *ok, Value *base, int frameBase,
                         SlotKind pk, SlotKind rk, uint8_t rawStg,
@@ -239,7 +175,6 @@ static int mapRunKernel(JaiPreparedFn1 *p, ObjList *src, int from,
         vm.stackTop = base;
         return at;
     }
-    /* The window a rerun reads its argument from. */
     memcpy(&base[1].as, &((const int64_t *)src->items)[at], sizeof(int64_t));
     return mapRunBailed(p, dst, r, base, frameBase, at, ok);
 }
@@ -331,11 +266,9 @@ int jaiMapPreparedFn1Run(JaiPreparedFn1 *p, ObjList *src, int from,
     if (rk != SLOT_INT && rk != SLOT_FLOAT && rk != SLOT_BOOL) return from;
     void *entry = p->entry;
     uint32_t mv = p->moduleVersion;
-    /* The result storage that takes this kind as it is, if any. */
     uint8_t rawStg = rk == SLOT_INT   ? (uint8_t)LIST_STORE_I64
                    : rk == SLOT_FLOAT ? (uint8_t)LIST_STORE_F64
                                       : (uint8_t)LIST_STORE_U8;
-    /* Before the window is built: this allocates, and so may collect. */
     (void)jaiListShapeFor(dst, rawStg);
     Value *base = vm.stackTop;
     if (base > p->limit) return from;
@@ -375,9 +308,6 @@ int jaiMapPreparedFn1Run(JaiPreparedFn1 *p, ObjList *src, int from,
             break;
         }
         int64_t a0;
-        /* Re-read every time: the callee may push onto, box, or shrink the
-         * very list being mapped, and the loop bound above is live for the
-         * same reason. */
         uint8_t stg = src->stg;
         if (stg == (uint8_t)LIST_STORE_I64 && pk == SLOT_INT) {
             a0 = ((const int64_t *)src->items)[i];
@@ -390,9 +320,6 @@ int jaiMapPreparedFn1Run(JaiPreparedFn1 *p, ObjList *src, int from,
         } else {
             break;
         }
-        /* The cell's tag was written once, above the loop; only the payload
-         * changes -- an int's value or a double's bits, which is also what
-         * the compiled body takes in its argument register (jitArgIn). */
         base[1].as.integer = a0;
         int frameBase = vm.frameCount;
         JitResult r = ((Fn1)(uintptr_t)entry)(a0);
@@ -410,9 +337,6 @@ int jaiMapPreparedFn1Run(JaiPreparedFn1 *p, ObjList *src, int from,
         } else {
             return mapRunBailed(p, dst, r, base, frameBase, i, ok);
         }
-        /* Into the result at whichever width it has, without jaiListPut's
-         * four-way switch: boxed is what jaiListNew made, and the one unboxed
-         * storage this kind fits is the only other that takes it as it is. */
         int at = dst->count;
         if (JAI_LIKELY(at < dst->capacity &&
                        dst->stg == (uint8_t)LIST_STORE_BOXED)) {
@@ -437,17 +361,6 @@ int jaiMapPreparedFn1Run(JaiPreparedFn1 *p, ObjList *src, int from,
     return i;
 }
 
-/* See vm.h. The same run for list.filter: a flat callee that takes an int or
- * a float and returns a bool, every per-callee check and the stack window
- * hoisted out of the loop, and the element itself appended when the verdict is
- * true -- through jaiListPush, which is what listFilter's own loop calls, so
- * the result is built the same way (and given the same storage) as before.
- * Anything else stops the run; a call that comes back with a non-zero verdict
- * is finished as jaiCallPreparedFn1 finishes it and its answer checked as
- * callPredicate checks it. */
-/* A filter call that came back with a non-zero verdict: finished as
- * jaiCallPreparedFn1 finishes it, its answer checked as callPredicate checks
- * it, and `item` kept on a true one. The rest goes back to the caller. */
 static JAI_NOINLINE int filterRunBailed(JaiPreparedFn1 *p, ObjList *dst,
                                         JitResult r, Value *base,
                                         int frameBase, int i, Value item,
@@ -481,13 +394,6 @@ static JAI_NOINLINE int filterRunBailed(JaiPreparedFn1 *p, ObjList *dst,
     return i + 1;
 }
 
-/* The filter run through a kernel (jaiJitCompileMapKernel with a bool
- * result): every element whose verdict is true copied into the result in one
- * call, the result first given the source's own storage and room for every
- * element left, since it can keep no more than that. As for a map, the body
- * calls nothing, so neither list changes under it, and an element the kernel
- * stops on with a verdict is that element's call, finished as any bailed
- * call is. */
 static int filterRunKernel(JaiPreparedFn1 *p, ObjList *src, int from,
                            ObjList *dst, bool *ok, Value *base,
                            SlotKind pk, bool *took) {
@@ -502,8 +408,6 @@ static int filterRunKernel(JaiPreparedFn1 *p, ObjList *src, int from,
     }
     uint8_t *kernel = mapKernelFor(p, base, (uint8_t)SLOT_BOOL);
     if (kernel == NULL) return from;
-    /* May allocate, and so collect: the window is on the VM stack, the
-     * source is the receiver and the result is rooted by listFilter. */
     if (!jaiListShapeFor(dst, want)) return from;
     int need = dst->count + (src->count - from);
     if (need > dst->capacity) jaiListReserve(dst, need);
@@ -521,10 +425,6 @@ static int filterRunKernel(JaiPreparedFn1 *p, ObjList *src, int from,
     dst->version++;
     if (JAI_LIKELY(r.bailed == 0)) {
         vm.stackTop = base;
-        /* The room for every element is a guess at the top: a filter that
-         * kept a few of a million would hold 8 MB for each result it
-         * returned, and the collector would count every byte of it. A
-         * shrink allocates nothing, so it cannot collect. */
         if (dst->capacity - dst->count > 1024 &&
             dst->capacity > 2 * dst->count) {
             size_t w = jaiListStoreWidth(dst->stg);
@@ -591,8 +491,6 @@ int jaiFilterPreparedFn1(JaiPreparedFn1 *p, ObjList *src, int from,
         } else {
             break;
         }
-        /* An int's payload, or a double's bits: what the compiled body
-         * takes in its argument register either way (jitArgIn). */
         memcpy(&a0, &item.as, sizeof a0);
         base[1].as.integer = a0;
         int frameBase = vm.frameCount;

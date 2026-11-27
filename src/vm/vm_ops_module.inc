@@ -1,4 +1,4 @@
-    /* --- modules and misc (spec §3.10) --- */
+// Opcode handlers for imports, exports, assertions, type guards and halt.
 
     VM_CASE(OP_IMPORT): {
         ObjString *path = AS_STRING(READ_CONST());
@@ -36,8 +36,6 @@
         Value member;
         bool hidden = false;
         if (!moduleMember(module, name, &member, &hidden)) {
-            /* E0802: the name exists but is not part of the module's surface,
-             * or it does not exist at all. */
             THROW(vm.cImportError, "'%s' is not exported by module '%s'",
                   name->chars, module->name != NULL ? module->name->chars : "?");
         }
@@ -76,11 +74,6 @@
         Value typeConstant = READ_CONST();
         Value subject = PEEK(0);
         if (!valueMatchesType(subject, typeConstant)) {
-            /* An int arriving at a float boundary widens (spec §2.2), the same
-             * as it would have where the checker could see it. Only the bare
-             * `float` guard converts: `x is float` and `match` ask what a value
-             * *is*, and an int is not a float, so valueMatchesType above is
-             * left alone. */
             if (IS_INT(subject) && IS_STRING(typeConstant) &&
                 AS_STRING(typeConstant)->length == 5 &&
                 memcmp(AS_STRING(typeConstant)->chars, "float", 5) == 0) {

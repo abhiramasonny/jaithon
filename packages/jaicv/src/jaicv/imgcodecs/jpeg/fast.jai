@@ -1,40 +1,8 @@
+# Fast JPEG scan: the reference decoder's output, reproduced with table lookups and int planes.
 from ...core.mat import Mat
 from ...core.types import CV_8U, CV_MAKETYPE
 from .tables import ZIGZAG, DCT_BASIS
 from .core import HuffmanTable, Component
-
-# ---------------------------------------------------------------------------
-# The fast scan.
-#
-# Everything above this line is the reference decoder, and everything below
-# reproduces it exactly: the same float operations in the same order, so a
-# picture decoded either way is the same byte for byte. What changes is how the
-# work is laid out, which is where the reference spent its time:
-#
-# - Bits come out of a 56-bit accumulator over the scan with its stuffing
-#   already taken out, rather than one method call a bit, and a Huffman code of
-#   nine bits or fewer -- nearly all of them -- is one table lookup.
-# - The IDCT skips what is zero instead of testing it: a column with no
-#   coefficient costs nothing, a coefficient feeds its eight outputs side by
-#   side, and the zeroth basis row -- one number eight times -- is one product
-#   rather than eight. A block that is only its DC term is one value written
-#   sixty-four times. The reference skips the same zeros one test at a time
-#   and adds the same terms in the same order, so the sums are the same sums.
-# - Planes are int lists, not float ones. Every sample in them came out of a
-#   clamp-and-round, so it is a whole number, and the triangle filter's float
-#   arithmetic on whole numbers is exact -- `(3 * here + previous + 2) >> 2` is
-#   the same number the reference gets with `int(... * 0.25)`. 4:2:0 chroma is
-#   doubled down the columns inside the colour conversion, not stored twice.
-# - The colour conversion is three table lookups and one subtraction a pixel:
-#   each of its terms depends on one or two whole-number samples only.
-# - The picture is packed straight into bytes and handed to `Mat.from_bytes`,
-#   not pushed a float at a time into a list for `Mat.from_list`.
-#
-# Each loop sits in a function of its own, because the JIT records a fixed
-# number of loop forms per function and the reference `scan` ran out of them.
-# On a 640x426 COCO photograph this is about 16 ms against the reference's 60;
-# see packages/jaicv/README.md for the numbers and what the rest of it is.
-# ---------------------------------------------------------------------------
 
 #: Every DCT basis value of the zeroth frequency is the same number, which is
 #: what lets a DC-only block be computed once. Checked rather than assumed.

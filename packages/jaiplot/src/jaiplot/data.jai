@@ -28,8 +28,6 @@ from std.algo.stat import histogram, quantile
 
 export { is_finite }
 
-# --- Generators --------------------------------------------------------------
-
 #: Return `count` evenly spaced values running from `start` to `stop` inclusive.
 #:
 #: Both endpoints are exact, bit for bit: `result[0]` is `start` and the last
@@ -140,8 +138,6 @@ pub fn logspace(
     let exponents = linspace(start_exponent, stop_exponent, count)
     return [base ** exponent for exponent in exponents]
 }
-
-# --- Ranges and guards -------------------------------------------------------
 
 #: Return the smallest and largest of `values` as `(lowest, highest)`, or null.
 #:

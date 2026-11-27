@@ -1,4 +1,4 @@
-    /* --- data structures (spec §3.6) --- */
+// Opcode handlers for building and indexing lists, dicts, sets, tuples and ranges.
 
     VM_CASE(OP_BUILD_LIST): {
         int count = READ_U16();
@@ -74,7 +74,6 @@
 
     VM_CASE(OP_LIST_APPEND): {
         int depth = READ_U16();
-        /* The operand is the container's peek index outright (spec §3.6). */
         Value target = PEEK(depth);
         if (!IS_LIST(target)) {
             THROW(vm.cTypeError, "comprehension target is not a list");
@@ -89,7 +88,6 @@
 
     VM_CASE(OP_DICT_INSERT): {
         int depth = READ_U16();
-        /* The operand is the container's peek index outright (spec §3.6). */
         Value target = PEEK(depth);
         if (!IS_DICT(target)) {
             THROW(vm.cTypeError, "comprehension target is not a dict");
@@ -104,7 +102,6 @@
 
     VM_CASE(OP_SET_ADD): {
         int depth = READ_U16();
-        /* The operand is the container's peek index outright (spec §3.6). */
         Value target = PEEK(depth);
         if (!IS_SET(target)) {
             THROW(vm.cTypeError, "comprehension target is not a set");
@@ -205,8 +202,6 @@
                   jaiTypeNameStatic(assigned));
         }
 
-        /* Only same-length replacement: resizing through a slice would make
-         * the surrounding indices silently wrong. */
         int64_t selected = 0;
         for (int64_t i = start; (step > 0) ? (i < stop) : (i > stop); i += step) {
             if (i < 0 || i >= list->count) break;
@@ -268,7 +263,6 @@
                 rest->count = restCount;
                 read += restCount;
                 unpacked[i] = OBJ_VAL(rest);
-                /* jaiListNew can collect; re-read the (still rooted) source. */
                 items = IS_LIST(source) ? jaiListBox(AS_LIST(source))
                                         : AS_TUPLE(source)->items;
             } else {
@@ -277,8 +271,6 @@
         }
         LOAD_STATE();
         DROP(1);
-        /* Right to left, so the leftmost target is on top and a run of
-         * SET_LOCAL/POP assigns in source order. */
         for (int i = count - 1; i >= 0; i--) PUSH(unpacked[i]);
         VM_NEXT();
     }

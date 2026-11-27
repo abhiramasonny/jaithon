@@ -133,8 +133,8 @@ def augment(x, seed, pad):
     fl = torch.from_numpy(fl).to(dev)
     p = F.pad(x, (pad, pad, pad, pad))
     ar = torch.arange(32, device=dev)
-    cols = torch.where(fl[:, None], 31 - ar[None, :], ar[None, :]) + dx[:, None] + pad  # n,32
-    rows = ar[None, :] + dy[:, None] + pad  # n,32
+    cols = torch.where(fl[:, None], 31 - ar[None, :], ar[None, :]) + dx[:, None] + pad
+    rows = ar[None, :] + dy[:, None] + pad
     p = torch.gather(p, 2, rows[:, None, :, None].expand(n, 3, 32, p.shape[3]))
     return torch.gather(p, 3, cols[:, None, None, :].expand(n, 3, 32, 32)).contiguous()
 

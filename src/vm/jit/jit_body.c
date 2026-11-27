@@ -1,10 +1,7 @@
-/* jit_body.c -- the opcode walk: compileBody and the helpers only it uses. */
+// The opcode walk behind the arm64 JIT: compileBody and the helpers only it uses.
 
 #include "vm/jit/jit_arm64.h"
-/* For jaiJitFieldReadFor: which builtins are one load from their receiver. */
 #include "vm/jit/jit_field_read.h"
-/* For jaiBuiltinMethod: resolving `xs.len()` to a native needs the runtime's name table. */
-/* For jaiOpBranchOperandAt: says which opcodes carry a branch target. */
 #include "vm/bytecode/verify.h"
 
 #include <stdio.h>
@@ -15,7 +12,6 @@
 
 #if (defined(__aarch64__) || defined(__arm64__))
 
-/* JAITHON_JIT_DUP=0 leaves OP_DUP and OP_DUP2 unarmed, for a one-binary A/B. */
 static bool jitDupOn(void) {
     static int cached = -1;
     if (cached < 0) {
@@ -25,10 +21,6 @@ static bool jitDupOn(void) {
     return cached != 0;
 }
 
-/* Inside a `try`: an entry of the function's own static exception table covers
- * this offset. Linear over the table because a function has one or two entries,
- * never a table worth indexing. */
-/* JAITHON_JIT_BREAK_ITER: see OP_POP's `break` arm. */
 static bool jitBreakIter(void) {
     static int cached = -1;
     if (cached < 0) {
@@ -46,68 +38,6 @@ static bool offsetIsProtected(const ObjFunction *fn, uint32_t off) {
     return false;
 }
 
-/* Why an arm jumps to `unarmedOpcode` instead of returning a reason.
- *
- * Every opcode added to the switch converts what used to be the `default`
- * case's partial walk into an outright refusal, and that is a regression: a
- * body that compiled a prefix and interpreted the rest now compiles none of
- * it. Adding `not` alone cost 80 whole-body declines in the resolver, all of
- * them the measuring pass seeing SLOT_INT where a bool would later be.
- *
- * It also makes each arm's kill switch honest. With a hard refusal the "off"
- * side of an A/B declines the body, which is worse than the no-arm behaviour
- * it stands in for, and every ratio measured against it is inflated.
- *
- * The jump has to land in `default` rather than in a helper: the unarmed path
- * emits an unconditional branch, so the fall-through edge is gone and the walk
- * has to be told (`afterUncond`). A helper returning "I handled it" cannot say
- * that. */
-
-
-/* Where the body proper starts. A defaulted parameter compiles to a thunk of
- * its own at the TOP of the chunk with the body hopped to over an
- * unconditional jump -- `fn matches(x: int, want: int = -1)` is exactly
- * `0000 OP_JUMP +4 -> 0007 / 0003 OP_INT -1 / 0006 OP_RETURN / 0007 body`.
- *
- * Walking those three dead instructions cost far more than emitting them: a
- * thunk ends in OP_RETURN like any other return, so mergeReturnKind recorded
- * the DEFAULT's kind and every real return of a different kind then clashed
- * with it and declined the whole function. `matches` above is INT-then-BOOL
- * and stopped at `OP_RETURN` for it; in a self-hosted compile the same clash
- * is what stopped window_clean, Lexer._push, Universe.intern, parser._type and
- * modsig.load.
- *
- * MEASURED, best of nine alternating runs under scripts/gpu_lock.sh, the two
- * sample sets not overlapping at all in either workload: `check --no-cache`
- * over four compiler files 2196ms -> 2106ms (4.3%), and over four others
- * 1469ms -> 1404ms (4.6%). A 3M-call probe on `matches` itself is 137ms ->
- * 29ms wall, ~13x on the loop once the ~20ms process floor is taken off both
- * sides -- the callee's body is too small for the OSR tier to rescue, which is
- * the shape that pays most. Where the loop is INSIDE the defaulted function,
- * OSR already had it and the same change is only 1.36x. The durable figure is
- * the decline count: 66 stops at OP_RETURN in one `check --no-cache` of
- * check/expr.jai, and zero after.
- *
- * SAFE because the skipped region is unreachable from the whole-function
- * entry, not merely unwalked:
- *   - The interpreter runs a thunk by ENTERING at its own offset
- *     (evalDefaultThunk, off fn->defaultOffsets), never by falling into it,
- *     and bindCallArgsSlow does all of that BEFORE the frame runs -- so by the
- *     time a compiled instruction executes the defaults are already in slots.
- *   - Every path into the whole-function form checks argc == arity first
- *     (callClosure, jaiCallValue1, run()'s tail call, and a compiled self-call,
- *     which declines outright unless argc == arity).
- *   - Nothing branches into the region: every offset in it is checked against
- *     offsetIsBranchTarget, whose operand table includes OP_PUSH_HANDLER and
- *     OP_PUSH_FINALLY, so a default expression holding a try edge fails the
- *     test and keeps the old behaviour. (It would be safe anyway -- the tier
- *     has no arm for OP_PUSH_HANDLER, so only the interpreter ever runs that
- *     thunk -- but the check does not have to know that.)
- *
- * Ruled out as a narrower fix: having mergeReturnKind ignore returns inside the
- * region. It would recover the return kind but still emit the thunks and still
- * charge them to the instruction budget, and it leaves the walk modelling code
- * the entry cannot reach. */
 static int bodyEntryOffset(const ObjFunction *fn) {
     const Chunk *c = &fn->chunk;
     if (fn->defaultCount == 0 || fn->defaultOffsets == NULL) return 0;
@@ -132,33 +62,17 @@ bool compileBody(Emit *e, ObjClosure *closure) {
     const uint8_t *code = fn->chunk.code;
     int count = fn->chunk.count;
 
-    /* An inlined body is walked whole; the OSR window belongs to the caller. */
     int start = (!e->inlining && e->osr) ? (int)e->osrTop
               : (!e->inlining && e->walkFrom != 0) ? (int)e->walkFrom
               : bodyEntryOffset(fn);
     int stop  = (!e->inlining && e->osr) ? (int)e->osrEnd : count;
     bool afterUncond = false;
-    /* The offset the walk visited before this one, for the arms that want to
-     * know whether the value on top of the stack came from a literal. Updated
-     * at the top rather than the bottom because arms leave the loop body by
-     * `break`, by `continue` and by `return` alike. */
     int prevOff = -1, thisOff = -1;
     for (int off = start; off < stop && !e->failed;) {
         prevOff = thisOff;
         thisOff = off;
         bool fellIn = !afterUncond;
         if (afterUncond) reconcileAfterUncond(e, (uint32_t)off);
-        /* The one place the model is asked to agree with anything. Which of the
-         * two answers is right depends on how the walk got here: along a
-         * fall-through edge a disagreement means an arm moved the model by the
-         * wrong amount, and there is nothing to do but decline; arriving
-         * without one means this offset is reached only by a branch, and if
-         * reconcileAfterUncond could not restate the model from that branch
-         * then this is code the compiled body has no way in to. Stopping is
-         * right there and declining would be a coverage loss for nothing: the
-         * last thing emitted is unconditional, so control never falls off the
-         * end, and a branch that does target a skipped offset declines when the
-         * fixups are resolved. */
         if (!modelAgreesWithChunk(e, (uint32_t)off)) {
             if (fellIn) {
                 e->whyNot = "the operand model disagrees with the bytecode";
@@ -173,93 +87,47 @@ bool compileBody(Emit *e, ObjClosure *closure) {
         }
         uint8_t op = code[off];
         afterUncond = !jaiOpFallsThrough(op);
-        /* Walked out of the way for the chain diagnostic; see Emit::chainSkip.
-         * Never set in an ordinary compile. */
         for (unsigned ci = 0; ci < e->chainSkipCount; ci++) {
             if (e->chainSkip[ci] == (uint32_t)off) {
                 e->curOffset = (uint32_t)off;
                 e->lastOp = op;
-                /* Settled first, as a branch join is. The ordinary unarmed path
-                 * is only ever reached from an arm that declined BEFORE
-                 * touching the model, whereas this one steps over an
-                 * instruction whose arm may have left a value deferred or in
-                 * the FP bank -- and the deopt record cannot describe those.
-                 * Without this the diagnostic reported "a deferred value
-                 * reached a guard" as the second link of every chain, which is
-                 * an artefact of the skip and not a fact about the program. */
                 fpSyncAll(e);
                 settleAll(e);
                 goto unarmedOpcode;
             }
         }
-        /* Whose regions these are matters: inside an inline the offsets are the
-         * callee's while every guard resumes at the CALLER's call site, so the
-         * caller's answer is the one that stands. inlineGlobalCall/inlineMethod
-         * refuse a callee with a table of its own. */
         if (!e->inlining) {
             e->inProtected = offsetIsProtected(fn, (uint32_t)off);
         }
-        /* A stack proof is only good along the fall-through edge this walk is
-         * following. offsetIsBranchTarget scans the whole chunk, so it catches
-         * a back edge whose branch has not been emitted yet -- and it is only
-         * asked while a proof is actually live, which is the two or three
-         * instructions between `s[i]` and whatever consumes it, or the single
-         * instruction between OP_NULL and OP_IS. */
-        /* popSkipTarget is the other half of the same question: the `match`
-         * arms retarget a miss edge one instruction past where the bytecode
-         * sends it, so this offset can be reached by something the chunk scan
-         * cannot see. See matchMissResume. */
         if (anyStackProof(e) &&
             (offsetIsBranchTarget(&fn->chunk, (uint32_t)off) ||
              popSkipTarget(e, (uint32_t)off))) {
             clearStackProofs(e);
         }
-        /* "Still equals its local" is a claim about one edge, the same as a
-         * stack proof: a join may arrive from a path that wrote the local. */
         if ((e->fpSrc != 0 || e->dynGuarded != 0) &&
             (!fellIn || offsetIsBranchTarget(&fn->chunk, (uint32_t)off) ||
              popSkipTarget(e, (uint32_t)off))) {
             e->fpSrc = 0;
             e->dynGuarded = 0;
         }
-        /* So are "this entry is the literal 2.0" and "this entry is the int
-         * k": an `if` expression's arms meet in one entry holding different
-         * values. Kept across the join, `1.0 * (if c { 7.0 } else { 2.0 })`
-         * took the else arm's 2.0 for both and compiled `x + x` -- 2.0 every
-         * call (tests/lang/test_jit_join_facts.jai). */
         if ((e->fTwo != 0 || e->kKnown != 0) &&
             (!fellIn || offsetIsBranchTarget(&fn->chunk, (uint32_t)off) ||
              popSkipTarget(e, (uint32_t)off))) {
             e->fTwo = 0;
             e->kKnown = 0;
         }
-        /* A field-kind memo is good along the same one edge, and goes for the
-         * same reason -- see forgetFieldKinds. `fn` is whichever body is being
-         * walked, so an inlined one is measured against its own chunk. */
         if (e->knownCount != 0 &&
             (offsetIsBranchTarget(&fn->chunk, (uint32_t)off) ||
              popSkipTarget(e, (uint32_t)off))) {
             forgetFieldKinds(e);
         }
-        /* Settles any deferred entry BEFORE the offset map records the instruction start, so a branch landing
- * here (arriving with everything in its own register) skips the settle and only the fall-through pays -- both paths then agree, which a join requires. Forward branches are known here; backward ones checked at the end. */
         if (anyDeferred(e)) {
             bool joinsHere = false;
-            /* A loop-bearing inline walks with the caller's fixups set aside
-             * (inlineLoopCall), so every one in the table is its own. */
             if (!e->inlining || e->inlHomes) {
                 for (unsigned f = 0; f < e->fixupCount && !joinsHere; f++) {
                     joinsHere = (e->fixups[f].targetOffset == (uint32_t)off);
                 }
             }
-            /* Inside a `try` nothing may cross an instruction boundary
-             * unmaterialised: branchOnDeoptInstStart describes the model as of
-             * the instruction's START, which means describing entries this
-             * instruction has already popped -- and a popped entry that was
-             * only ever a borrow of a local's register never wrote its own.
-             * Settling here is the same conservative branch a non-whitelisted
-             * opcode already takes, and it costs `mov`s that §5 prices at zero.
-             */
             if (joinsHere || e->inProtected ||
                 (!deferSurvives(op) &&
                  !(op == OP_GET_UPVALUE &&
@@ -267,22 +135,9 @@ bool compileBody(Emit *e, ObjClosure *closure) {
                 e->deferCarryCount >= jitCarryLimit()) {
                 settleAll(e);
             } else if (!e->inlining || e->inlHomes) {
-                /* An inlined body's offsets are its OWN chunk's, and the
-                 * landing map below is the caller's: recorded, a callee
-                 * offset that happened to equal a caller's loop head
-                 * declined the whole body. Nothing can land inside an
-                 * inlined body -- it has no branches, and the caller's
-                 * reach it only at the call's own offset. */
                 e->deferCarry[e->deferCarryCount++] = (uint32_t)off;
             }
         }
-        /* Above the offset map for the same reason the deferred settle is:
-         * branchTo empties the FP bank before it records a fixup, so an edge
-         * arriving here holds every entry in its own X register -- and must
-         * not run the fall-through's `fmov x, d` over a d register it never
-         * wrote. `if flag { a[i] } else { a[0] }` is the shape: one arm ends
-         * at the jump with its value in X, the other flows into the OP_ADD
-         * and leaves it in the bank. Settled here, both edges agree. */
         if (e->fpLive != 0 && (!e->inlining || e->inlHomes)) {
             for (unsigned f = 0; f < e->fixupCount; f++) {
                 if (e->fixups[f].targetOffset != (uint32_t)off) continue;
@@ -290,19 +145,12 @@ bool compileBody(Emit *e, ObjClosure *closure) {
                 break;
             }
         }
-        /* Above the offset map on purpose: a back edge to `off` must land on
-         * the loop head, not on the loads that were hoisted out of it. */
         emitHoistsAt(e, (uint32_t)off);
-        /* Above the map for the same reason: it runs on entry, never on a
-         * back edge. See jit_vector.c. */
         if (op == OP_FOR_RANGE_BIND) emitVectorHead(e, fn, (uint32_t)off);
         e->offsetToInst[off]  = (int)e->count;
         e->offsetToDepth[off] = stackSignature(e);
         e->lastOp = op;
         e->whySub[0] = '\0';
-        /* A borrow ends here unless the instruction is one of the few it is
-         * allowed to live across. The top of an instruction is the one place
-         * the release is guaranteed to be on the executed path. */
         if (e->fpBorrow != 0 &&
             (e->inProtected ||
              !(fpBorrowSurvives(op) ||
@@ -312,21 +160,10 @@ bool compileBody(Emit *e, ObjClosure *closure) {
         e->curOffset = (uint32_t)off;
         e->instDepth = e->depth;
         e->instValueDepth = e->valueDepth;
-        /* Every entry is in its own register right now, so a record taken of
-         * this instruction's START stays readable however far the arm below
-         * gets. An assertion, not the mechanism: the settles above are what
-         * make it true inside a protected region, and branchOnDeoptInstStart
-         * declines rather than describing a register nothing wrote. */
         e->instClean = (e->kPend == 0 && e->xBorrow == 0 && e->fpBorrow == 0);
 
         if (e->fpLive != 0) {
-            /* A join already settled above, so anything still live here is on
-             * a single edge. An inlined OP_RETURN is not a sync point either:
-             * the only entry that outlives it is the result, and
-             * inlineGlobalCall carries that one across in the bank. Everything
-             * under it is discarded unread. */
             if (e->inlining && op == OP_RETURN) {
-                /* handled below */
             } else if ((!fpFastOp(op) && !sinkFpFast(e, code, off, op)) ||
                        e->inProtected) {
                 fpSyncAll(e);
@@ -337,8 +174,6 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             }
         }
 
-        /* The four local opcodes an inlined body is allowed, answered against its own frame, before the main
-         * switch reads them as the caller's slot numbers. */
         if (e->inlining && !e->inlHomes &&
             (op == OP_GET_LOCAL || op == OP_GET_LOCAL2 ||
              op == OP_ADD_LOCALS || op == OP_BIND)) {
@@ -360,10 +195,6 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             continue;
         }
         if (e->inlHomes && op == OP_RETURN) {
-            /* Every return of a loop-bearing inline leaves its result in one
-             * entry and, unless it is the last instruction, branches to the
-             * inline's exit; the walk carries on past it from whatever
-             * branch lands on the next offset. */
             bool last = off + 1 >= stop;
             if (!inlineLoopReturn(e, last)) return false;
             if (last) break;
@@ -371,20 +202,15 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             continue;
         }
         if (e->inlining && op == OP_RETURN) {
-            /* The result is on top and stays there; the caller's driver takes
-             * it from the model. */
-            /* A sunk construction's reference (jit_sink.c) holds nothing. */
             if (e->depth > 0 && e->stack[e->depth - 1] == SLOT_VREF) break;
             if (e->depth == 0 || !holdsRegister(e->stack[e->depth - 1])) {
                 e->whyNot = "an inlined body returning a value with no register";
                 return false;
             }
-            /* A float result stays in its d register: inlineGlobalCall moves it into the caller's bank with
-             * one FP-to-FP move, where syncing here spent an `fmov x,d` and then made the caller's first float operator pay an `fmov d,x` to undo it. settleAll still runs -- it is X-side only (kPend/xBorrow), and those bits are never set on an entry the bank holds. */
             if (!(e->fpLive & (1u << (e->valueDepth - 1)))) {
                 fpSyncOne(e, e->valueDepth - 1);
             }
-            settleAll(e);   /* the caller reads the result out of valueXReg */
+            settleAll(e);
             break;
         }
 
@@ -398,11 +224,6 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             if (!pushValue(e, SLOT_INT, 0, NULL)) return false;
             e->kKnown |= 1u << (e->valueDepth - 1);
             e->kKnownVal[e->valueDepth - 1] = k;
-            /* Push nothing when the next instruction can say the literal as an
-             * immediate: `n - 1` is one `subs`, not a `movz` and a `subs`. The
-             * consumer settles it if the rest of its shape turns out not to
-             * allow the fold, so being wrong here costs the instruction it
-             * would have spent anyway. */
             if (off + 3 < stop && foldsIntLiteral(code[off + 3]) &&
                 k >= -4095 && k <= 4095) {
                 kPendLocal(e, e->valueDepth - 1, k);
@@ -415,9 +236,6 @@ bool compileBody(Emit *e, ObjClosure *closure) {
 
         case OP_TRUE:
         case OP_FALSE: {
-            /* A bool is a payload of 1 or 0 in a register, the same as any
-             * other value here. Their absence declined `queens` and `sieve`
-             * outright -- `return false` and a list of flags are not exotic. */
             if (!pushValue(e, SLOT_BOOL, 0, NULL)) return false;
             emitConst64(e, pushReg(e) - 1, op == OP_TRUE ? 1 : 0);
             off += 1;
@@ -436,23 +254,6 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             if (!emitAddBind(e, code, &off)) return false;
             break;
 
-        /* `slots[S] < imm`, pushing the bool.
-         *
-         * This arm was missing until 2026-08-12, so any function containing the
-         * opcode declined WHOLE -- which is the failure the peephole's own
-         * history records: OP_CMP_LOCAL_CONST_LT shipped without a JIT arm once
-         * before and cost 14 distinct declines. Nothing in the benchmark suite
-         * happened to hit it this time, which is exactly why it went unnoticed;
-         * `make jit-fusion-check` now refuses a build where a fused opcode has
-         * no arm here. */
-        /* Stamp the declared element kind onto the container on top.
-         *
-         * Needs an arm rather than a decline: it sits right after a container
-         * literal, so `var out: list[int] = []` inside a hot function put it in
-         * the middle of one. Without this, sort_merge's `merge` -- whose whole
-         * body is pushes onto exactly such a list -- declined and ran
-         * interpreted: 270ms to 510ms. A new opcode in ordinary code is a JIT
-         * admission question before it is anything else. */
         case OP_ELEM_KIND: {
             JitArmResult r = emitElemKind(e, code, &off);
             if (r == JIT_ARM_REFUSED) return false;
@@ -497,19 +298,6 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             if (!emitCompare(e, op, &off)) return false;
             break;
 
-        /* `x is null` and `x is not null`, which is how every optional in
-         * this language is tested. `valueIsTest` against a null target is
-         * plain identity, so the whole question is whether the subject's tag
-         * is VAL_NULL -- and the tier already represents a null instance as a
-         * zero in the register, so for the kind that actually occurs it is a
-         * compare and a `cset`.
-         *
-         * Worth an arm on its own: without one the operator fell to the
-         * unarmed-opcode deopt a few instructions into the body, and a body
-         * that compiles and then immediately bails is SLOWER than one that was
-         * never compiled -- measured at 212 ms against the interpreter's
-         * 162 ms on a guard doing nothing else. It was the only construct
-         * found that made the tier a net loss. */
         case OP_IS:
         case OP_IS_NOT:
             if (!emitIsTest(e, op, &off)) return false;
@@ -525,11 +313,6 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             bool wantTrue = (op == OP_JUMP_IF_TRUE ||
                              op == OP_JUMP_IF_TRUE_KEEP);
             if (e->depth == 0 || e->stack[e->depth - 1] != SLOT_BOOL) {
-                /* Named because the bare refusal was unreadable in a census:
-                 * `_is_ident_cont` -- `c.is_alnum() or c == "_"`, called per
-                 * character by the lexer -- reported only "OP_JUMP_IF_TRUE_KEEP"
-                 * while three OSR loops retried it 80 times each waiting for it
-                 * to compile. */
                 return subWhy(e, "a branch on a %s, not a bool",
                               e->depth > 0
                                   ? slotKindName(e->stack[e->depth - 1])
@@ -553,31 +336,12 @@ bool compileBody(Emit *e, ObjClosure *closure) {
 
         case OP_POP: {
             unsigned r;
-            /* Nothing reads a value that is being thrown away, so a deferred
-             * entry is forgotten rather than settled. Without this, `a = b`
-             * paid at the POP the copy the borrow had just saved. */
             if (e->depth > 0 && holdsRegister(e->stack[e->depth - 1]) &&
                 e->valueDepth > 0) {
                 unsigned idx = e->valueDepth - 1;
                 e->kPend   &= ~(1u << idx);
                 e->xBorrow &= ~(1u << idx);
             }
-            /* `break` out of a for-in: drop the iterator, jump to the exit.
-             * The jump is unconditional, so the walk goes on at the offset
-             * after it -- which only the loop body's own branches reach, and
-             * they arrive WITH the iterator. Restating the model from the
-             * entry just popped (same index, so the same register, which
-             * nothing on that path wrote) is what lets the walk continue
-             * there; without it the walk stopped, the loop's exit was never
-             * emitted, and every function holding such a loop declined
-             * outright. Only when a branch already recorded for that offset
-             * names exactly the restored stack. */
-            /* The same `break` out of the loop an OSR region is compiled for:
-             * that iterator lives below the model (depth 0 here is the head's
-             * depth), and the exit stub for the iterator's own exit already
-             * tells the interpreter to drop it -- so a jump to exactly that
-             * exit is the whole of the `break`. Any other target keeps the
-             * old stop. */
             if (jitBreakIter() && e->osr && e->hasIter && !e->inlining &&
                 e->depth == 0 && off + 4 <= stop && code[off + 1] == OP_JUMP) {
                 int16_t jump = jaiReadI16(code + off + 2);
@@ -627,11 +391,8 @@ bool compileBody(Emit *e, ObjClosure *closure) {
         }
 
         case OP_NULL: {
-            /* Zero, which is what a null instance is in a register. */
             if (!pushValue(e, SLOT_MAYBE_INST, 0, NULL)) return false;
             emit(e, jaiA64MovzX(pushReg(e) - 1, 0, 0));
-            /* The kind says "may be null"; this says "IS null", which is what
-             * the `is` arm needs and cannot recover from the kind. */
             e->stackNullLit[e->depth - 1] = true;
             off += 1;
             break;
@@ -645,33 +406,25 @@ bool compileBody(Emit *e, ObjClosure *closure) {
                 if (!pushValue3(e, SLOT_INT, 0, NULL, k, -1)) return false;
                 int64_t kv = AS_INT(k);
                 if (off + 4 < stop && foldsIntLiteral(code[off + 4]) &&
-                    kv >= -4095 && kv <= 4095) {   /* see OP_INT */
+                    kv >= -4095 && kv <= 4095) {
                     kPendLocal(e, e->valueDepth - 1, kv);
                 } else {
                     emitConst64(e, pushReg(e) - 1, kv);
                 }
             } else if (IS_FLOAT(k)) {
-                /* The bits, not the number: a float lives in an X register exactly as in a Value's payload -- unless
-                 * the value is one FMOV's 8-bit immediate can name, in which case it goes straight to the FP bank in one instruction instead of two plus an fmov. */
                 double d = AS_FLOAT(k);
                 int64_t bits;
                 memcpy(&bits, &d, sizeof bits);
                 if (!pushValue3(e, SLOT_FLOAT, 0, NULL, k, -1)) return false;
                 unsigned imm8;
-                /* The lookahead, not just the encodability: a constant with no float consumer ahead of it is
-                 * synced back out to X at the next ordinary opcode, so the bank form costs `fmov d,#imm` plus that `fmov x,d` where one `movz` would have done. Every value FMOV's imm8 can name has its whole payload in the top 16 bits, so emitConst64 is exactly one instruction for all of them. spectral's `1.0 / float(..)` is the shape: OP_GET_GLOBAL stands between the constant and its divide. */
                 if (!e->fpOff && jaiA64FpImm8(d, &imm8) &&
                     fpWorthLoading(e, code, off + 4, stop)) {
-                    /* Not `idx`: that is this instruction's constant index, and
-                     * shadowing it here was the tree's only build warning. This
-                     * one is a position on the operand stack. */
                     unsigned at = e->valueDepth - 1;
                     emit(e, jaiA64FmovDImm(fpRegAt(e, at), imm8));
                     fpClaim(e, at);
                 } else {
                     emitConst64(e, pushReg(e) - 1, bits);
                 }
-                /* After the claim, which clears it: the entry IS 2.0. */
                 if (d == 2.0 && jitFTwo()) {
                     e->fTwo |= 1u << (e->valueDepth - 1);
                 }
@@ -679,18 +432,8 @@ bool compileBody(Emit *e, ObjClosure *closure) {
                 if (!pushValue3(e, SLOT_BOOL, 0, NULL, k, -1)) return false;
                 emitConst64(e, pushReg(e) - 1, AS_BOOL(k) ? 1 : 0);
             } else if (IS_STRING(k)) {
-                /* Pointer to the constant pool's own string, safe to hold raw for the same reason resolved globals
-                 * are: the pool belongs to the chunk, the chunk to the function, and the caller holds the closure for the whole call. Was the commonest reason this tier declined a body -- thirty refusals across the benchmark suite. */
                 if (!pushValue3(e, SLOT_OBJ, 0, NULL, k, -1)) return false;
                 emitConst64(e, pushReg(e) - 1, (int64_t)(uintptr_t)AS_OBJ(k));
-                /* A one-character ASCII literal is, by interning, the very
-                 * object the ASCII table holds for its byte -- checked here
-                 * against the table itself rather than assumed. That is the
-                 * whole of what stackAscii claims, and it is a FACT about a
-                 * pointer the emitter is baking in, not a prediction: so
-                 * `c == " "`, `c < "0"` and `s[i] != "\""` stop proving at
-                 * run time, on every iteration, that a literal is a string,
-                 * interned and one byte long. */
                 ObjString *ks = AS_STRING(k);
                 if (jitConstAscii() && ks->length == 1 &&
                     (unsigned char)ks->chars[0] < 128 &&
@@ -708,9 +451,6 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             if (!emitTypeGuard(e, fn, code, &off)) return false;
             break;
 
-        /* The four opcodes an enum-variant `match` is made of. Arming any ONE
-         * of them buys exactly nothing -- the next link of the chain is two
-         * instructions later -- so they land together. See jit_body_match.c. */
         case OP_MATCH_TYPE_POP: {
             JitArmResult r = emitMatchTypePop(e, closure, code, &off);
             if (r == JIT_ARM_REFUSED) return false;
@@ -725,14 +465,6 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             break;
         }
 
-        /* `xs[i] += v` and `d[k] += v` are DUP2, GET_INDEX, <v>, ADD,
-         * SET_INDEX: the container and the subscript are read once and used
-         * twice. Unarmed, every augmented subscript assignment stopped the
-         * walk, and the loop around it -- every histogram and every
-         * `counts[w] += 1` -- ran interpreted from there on. A copy is a
-         * register move per entry; an entry with no register (a class, a
-         * function) is left to the unarmed path, before anything is
-         * emitted. */
         case OP_DUP:
         case OP_DUP2: {
             unsigned n = op == OP_DUP ? 1u : 2u;
@@ -743,8 +475,6 @@ bool compileBody(Emit *e, ObjClosure *closure) {
                 if (!holdsRegister(e->stack[first + i])) regs = false;
             }
             if (!regs) goto unarmedOpcode;
-            /* `d[k] += c` on a dict as one leaf; the copies below stay as its
-             * fallback. See emitDictAugAddFused. */
             if (n == 2) (void)emitDictAugAddFused(e, code, off, stop);
             fpSyncAll(e);
             settleAll(e);
@@ -781,8 +511,6 @@ bool compileBody(Emit *e, ObjClosure *closure) {
         }
 
         case OP_LOOP: {
-            /* Compiled code has no safepoint on the back edge (uninterruptible, unsampled) -- acceptable only
-             * because this tier bails on anything unbounded: the loop is over ints, can't allocate, and the stack guard still catches runaway recursion. Ctrl-C during a long compiled loop waits for the loop to end. */
             int16_t jump = jaiReadI16(code + off + 1);
             branchTo(e, (uint32_t)((int32_t)(off + 3) + jump), false, 0);
             off += 3;
@@ -819,7 +547,6 @@ bool compileBody(Emit *e, ObjClosure *closure) {
         }
 
         case OP_GET_LOCAL2:
-            /* `if a < b { s = v }`: the pair is the chain's first test. */
             if (off + 5 < stop && code[off + 5] == OP_JUMP_IF_CMP_FALSE &&
                 jitTryIfConvert(e, fn, &off)) {
                 break;
@@ -924,28 +651,9 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             if (!emitFloorDiv(e, fn, prevOff, &off)) return false;
             break;
 
-        /* A list comprehension's append. It is the same two stores `push`
-         * makes, but it was the one list write with no arm at all, so every
-         * comprehension in the language -- `[0 for _i in 0..n]`, the way this
-         * codebase preallocates -- left its loop running interpreted. */
         case OP_LIST_APPEND: {
             unsigned back = jaiReadU16(code + off + 1);
             if (e->depth < back + 1u) {
-                /* A comprehension: the accumulator was pushed before the loop
-                 * head, so the model never saw it. compileOsr worked out which
-                 * frame slot holds it (findComprehensionAcc) and reserved a
-                 * callee-saved register, because emitListStore needs the
-                 * container somewhere that survives its four loads and the grow
-                 * stub's call -- every scratch is spoken for inside it. (The
-                 * hoist registers, x13..x17, are another bank: the grow stub
-                 * keeps those itself, see JAITHON_JIT_GROW_KEEPS.)
-                 *
-                 * Reloaded from the frame at every append rather than hoisted
-                 * once: the register is then a pure cache of a slot the
-                 * interpreter still owns, so a deopt needs no write-back, and
-                 * nothing has to assume the slot's contents are stable. The
-                 * guard is what makes a wrong slot a deopt instead of a store
-                 * through a bad pointer. */
                 if (!e->osr || !e->accWanted) {
                     e->whyNot = "an append reaching past the model";
                     return false;
@@ -981,7 +689,6 @@ bool compileBody(Emit *e, ObjClosure *closure) {
                                                         : JIT_PUSH_UNKNOWN)) {
                 return false;
             }
-            /* The value is consumed; the target stays where it was. */
             unsigned dropAppend;
             if (!popValue(e, &dropAppend, NULL)) return false;
             off += 3;
@@ -1005,15 +712,6 @@ bool compileBody(Emit *e, ObjClosure *closure) {
                 if (e->iterUnarmed) {
                     e->iterUnarmed = false;
                     e->whyNot = NULL;
-                    /* A list that is EMPTY at run time runs no iteration at
-                     * all, so it can skip straight to the loop's exit in
-                     * compiled code: building the iterator and finding it
-                     * exhausted has no effect the program can see. Only a
-                     * list with something in it is handed to the
-                     * interpreter. Without this a function that usually
-                     * loops over nothing -- `for g in generics` -- would pay
-                     * a deopt on every call for a loop it never runs, which
-                     * measured slower than not compiling it at all. */
                     if (jitIterEmptySkip() && e->depth >= 1 &&
                         e->stack[e->depth - 1] == SLOT_LIST &&
                         off + 6 <= stop && code[off + 1] == OP_FOR_ITER_BIND) {
@@ -1094,9 +792,6 @@ bool compileBody(Emit *e, ObjClosure *closure) {
 
         default:
         unarmedOpcode:
-            /* An opcode this tier does not speak -- or an arm that cannot emit
-             * for the shape in front of it: interpreted from here, rather than
-             * the whole function interpreted. See emitUnarmedDeopt. */
             if (!emitUnarmedDeopt(e, &fn->chunk, &off, stop)) {
                 if (getenv("JAI_JIT_WHY")) {
                     fprintf(stderr, "[jit] %s declined at %s\n",
@@ -1105,17 +800,11 @@ bool compileBody(Emit *e, ObjClosure *closure) {
                 }
                 return false;
             }
-            afterUncond = true;   /* the fall-through edge is gone */
+            afterUncond = true;
             continue;
         }
     }
-    /* An inlined body's offsets are the callee's; matching them against the
-     * caller's fixups compares two different numbering schemes. There is
-     * nothing to check either way -- it has no branches. */
     if (e->inlining) {
-        /* All but the result, which OP_RETURN deliberately left in the bank for
-         * inlineGlobalCall to carry across. Everything under it is either the
-         * caller's (settled before the call) or about to be discarded. */
         unsigned keep = e->valueDepth > 0 ? e->valueDepth - 1 : 32u;
         for (unsigned i = 0; i < 32u; i++) {
             if (i != keep) fpSyncOne(e, i);
@@ -1125,11 +814,6 @@ bool compileBody(Emit *e, ObjClosure *closure) {
     }
     fpSyncAll(e);
     settleAll(e);
-    /* The three checks below ask one question -- does any branch land on
-     * this offset -- of up to JIT_MAX_CARRY offsets each, so the fixups'
-     * targets are marked once rather than rescanned per offset. Only targets
-     * inside this chunk: deopt and overflow fixups carry sentinel targets far
-     * above any offset, and never match a carried one either way. */
     uint8_t *landed = NULL;
     unsigned landedCount = (unsigned)fn->chunk.count + 1u;
     if (e->fpCarryCount + e->homeEarlyCount + e->deferCarryCount > 0) {
@@ -1143,7 +827,6 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             if (t < landedCount) landed[t] = 1;
         }
     }
-    /* Nothing may branch to an offset this walk carried a float into (see fpCarry) -- declines, and the caller retries with the FP bank off. */
     for (unsigned i = 0; i < e->fpCarryCount; i++) {
         if (e->fpCarry[i] < landedCount && landed[e->fpCarry[i]]) {
             free(landed);
@@ -1151,7 +834,6 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             return false;
         }
     }
-    /* Mirror image for homeEarly (see fpBindLookahead): a back edge to such a bind is only visible here, after the whole walk. */
     for (unsigned i = 0; i < e->homeEarlyCount; i++) {
         if (e->homeEarly[i] < landedCount && landed[e->homeEarly[i]]) {
             free(landed);
@@ -1159,8 +841,6 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             return false;
         }
     }
-    /* Same for a deferred X entry: forward branches were settled during the walk, this catches a
-     * backward one (a loop head sitting between an OP_INT and the operator consuming it). Nothing in the suite reaches it -- the point is that it costs a decline, not a register nothing wrote. */
     for (unsigned i = 0; i < e->deferCarryCount; i++) {
         if (e->deferCarry[i] < landedCount && landed[e->deferCarry[i]]) {
             free(landed);

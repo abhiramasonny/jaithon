@@ -1,16 +1,6 @@
-    /* --- peephole-fused forms ---
-     *
-     * Each is exactly the sequence it replaced (spec §3.3), so the int case is
-     * a fast path and never a restriction: the peephole reads bytecode and has
-     * no types, so it fuses reads of an `any` local just as readily as of an
-     * `int` one. Anything but two ints goes to the same helper the unfused
-     * opcode would have called — a float compares, a str concatenates, a class
-     * gets its dunder, and the diagnostic on a real mismatch is the one the
-     * user would have seen at -O0. */
+// Opcode handlers for fused superinstructions (arithmetic with bind, int-constant and local ops).
 
     VM_CASE(OP_ADD_BIND): {
-        /* `ADD; BIND a` fused: the int path stores straight into the slot,
-         * skipping the push-then-pop the pair performed. */
         uint16_t slot = READ_U16();
         if (JAI_LIKELY(IS_INT(stackTop[-1]) && IS_INT(stackTop[-2]))) {
             int64_t r;
@@ -50,24 +40,16 @@
         VM_NEXT();
     }
 
-    /* Stamp `list[T]` / `dict[K, V]` onto the container the literal just built,
-     * so the mutation guards below have something to check. Peeks rather than
-     * pops: the container is still the expression's value. */
     VM_CASE(OP_ELEM_KIND): {
         uint8_t packed = READ_BYTE();
         Value target = PEEK(0);
         if (IS_LIST(target)) {
             AS_LIST(target)->elemKind = (uint8_t)(packed & 0xFu);
-            /* The literal is still empty here -- the stamp is emitted the
-             * instant it is built -- which is the only moment the backing
-             * array can change width for free. */
             jaiListSpecialise(AS_LIST(target), (uint8_t)(packed & 0xFu));
         } else if (IS_DICT(target)) {
             AS_DICT(target)->keyKind = (uint8_t)((packed >> 4) & 0xFu);
             AS_DICT(target)->valKind = (uint8_t)(packed & 0xFu);
         }
-        /* Anything else: the annotation named a shape this does not model, and
-         * an unstamped container is simply unguarded. */
         VM_NEXT();
     }
 
@@ -92,9 +74,6 @@
     }
 
     VM_CASE(OP_MOD_INT_CONST): {
-        /* `<int k>; MOD` fused. The same floor-remainder rule as OP_MOD with an
-         * immediate divisor; k is known non-zero at fusion time, so only
-         * INT64_MIN % -1 has to reach the slow path. */
         int16_t imm = READ_I16();
         if (JAI_LIKELY(IS_INT(stackTop[-1]))) {
             int64_t y = (int64_t)imm, x = AS_INT(stackTop[-1]);
@@ -191,8 +170,6 @@
         Value result;
         if (!arithmetic(OP_ADD, local, INT_VAL(imm), &result)) goto vmThrow;
         LOAD_STATE();
-        /* `slots` is reloaded above: the generic path can call into Jaithon and
-         * grow the value stack, which moves every frame's window. */
         slots[slot] = result;
         VM_NEXT();
     }
