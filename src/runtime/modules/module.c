@@ -1,12 +1,11 @@
 /* module.c — module loading and the self-hosting bootstrap window.
  *
- * Everything that turns a file into a running program lives here: the
- * guarantee that a module body runs exactly once, the .jaic cache handshake,
- * the entry-point protocol of §8.4, and the bootstrap window
- * (sLoadingFrontEnd) that lets the self-hosted front end compile itself.
+ * What turns a file into a running module lives here: the guarantee that a
+ * module body runs exactly once, the .jaic cache handshake, and the bootstrap
+ * window (sLoadingFrontEnd) that lets the self-hosted front end compile itself.
  *
- * Three pieces this file used to hold moved out to siblings, because none of
- * them share the state described below:
+ * Pieces this file used to hold moved out to siblings, because none of them
+ * own the state described below:
  *
  *   - module_path.c: the search path (JAITHON_PATH, jaiModulePathAdd) and
  *     turning a dotted module name into a file on disk
@@ -21,9 +20,18 @@
  *     (mod.get/.has/.members/.name/.path) — behaviour of an already-loaded
  *     module, not part of loading one, and sharing none of this file's
  *     private state.
+ *   - module_seed.c: whether a seeded library module may stand in for a
+ *     cache entry (seedStandsInFor, seedLibraryIntact).
+ *   - module_selfhost.c: handing a file to lib/jaithon/compile and loading the
+ *     image it returns. It enters the bootstrap window only through
+ *     importCompilerInWindow.
+ *   - module_run.c: the prelude and the entry-point protocol of §8.4
+ *     (jaiRunFile, callMain).
+ *   - module_check.c: `check` (jaiCheckFile) and jaiModuleNameFor.
  *
  * A handful of small helpers (importFailure, ensurePathReady, isRegularFile,
- * storeResolved, displayName, and the module_cache.c functions above) cross
+ * storeResolved, displayName, the module_cache.c functions above, and the
+ * loader steps those siblings call) cross
  * those file boundaries in one direction or the other; module_internal.h is
  * where each is declared, private to this directory.
  *
@@ -41,8 +49,8 @@
  *     is the same either way.
  *
  * The bootstrap window adds a third fact, and it is why warmFrontEnd,
- * maybeWarmFor, loadModuleBody, jaiImportModule and the self-hosted-compile
- * functions below stay together rather than being teased apart further:
+ * maybeWarmFor, loadModuleBody, jaiImportModule and importCompilerInWindow
+ * stay together rather than being teased apart further:
  * sLoadingFrontEnd and sFrontEndWarmed are read and set across all of them,
  * and getting the order wrong is a two-sided deadlock hazard — see
  * warmFrontEnd's and maybeWarmFor's own comments for two ways that has
@@ -120,7 +128,7 @@ JaiRunOptions jaiRunDefaults(void) {
     return o;
 }
 
-static const JaiRunOptions *options(void) {
+const JaiRunOptions *moduleOptions(void) {
     if (!sOptionsSet) {
         sOptions = jaiRunDefaults();
         sOptionsSet = true;
@@ -128,7 +136,7 @@ static const JaiRunOptions *options(void) {
     return &sOptions;
 }
 
-static void setOptions(const JaiRunOptions *opts) {
+void setOptions(const JaiRunOptions *opts) {
     sOptions = opts != NULL ? *opts : jaiRunDefaults();
     sOptionsSet = true;
 }
@@ -230,8 +238,6 @@ static bool selfHosting(void) {
  * registered before the cache is consulted because a cache-loaded chunk carries
  * byte offsets into it: without the registration a traceback through a cached
  * module would have no text to quote. */
-#define JAI_SELF_HOSTED_MODULE "jaithon.compile"
-
 /* Pull the whole front end in, once, before any compile begins.
  *
  * This used to run at the top of every module load, so `jaithon run` on a
@@ -376,235 +382,6 @@ static void warmFrontEnd(void) {
     jaiSnapshotAudit("warmFrontEnd");
 }
 
-/* A library module the seed carries -- std.math, std.str, std.json and the
- * rest of the compiler's own imports -- is served from the seed when its cache
- * misses, as long as the seed's image is exactly what a cache entry would
- * have to be: compiled from this source (the hash its header records) with
- * these flags. It is then a cache hit from a different store, and the
- * compiler does not have to be built to produce it.
- *
- * Those modules never had cache files: the warm below loaded them from the
- * seed inside the bootstrap window, so the ordinary door that compiles and
- * caches a module was never reached for them. Every run of a program that
- * imported std.math therefore built the whole front end -- 98 modules, 109.6M
- * instructions for `import std.math; print(math.PI)` against 18.6M for a hello
- * world -- to hand it std.math from the seed at the end. So did every run of
- * every program on jaicv, jaitensor, jainum or jaiframe.
- *
- * Front-end modules (lib/jaithon) are excluded: they must arrive as one set
- * with the compiler, see maybeWarmFor. When the seed does not match, the warm
- * happens exactly as before. `--no-cache` is left alone, and so is the entry
- * file, which is __main__ and not the module the seed compiled.
- * JAITHON_SEED_SERVES_LIBRARY=0 restores the warm.
- *
- * Serving one must not start a warm part-way through it -- the cycle
- * warmFrontEnd's comment describes, since the compiler imports these very
- * modules. Every import of a seeded module is seeded (`make
- * seed-closure-check`) and no lib/std module imports lib/jaithon, but an
- * import goes where the search path sends it, not to the seed: with std.math
- * edited and not yet reseeded, or std.str overridden on JAITHON_PATH, std.json
- * still matched, was served, and its own import of the other one needed the
- * compiler while std.json was half loaded. So the library is served as a
- * unit or not at all: see seedLibraryIntact. */
-static bool seedServesLibrary(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = getenv("JAITHON_SEED_SERVES_LIBRARY");
-        cached = (v != NULL && strcmp(v, "0") == 0) ? 0 : 1;
-    }
-    return cached == 1;
-}
-
-/* Whether a seed image whose header is `head` (at least 32 bytes) is what
- * compiling a source hashing to `hash` with this run's flags would produce. */
-static bool seedHeaderMatches(const uint8_t *head, size_t length, uint64_t hash) {
-    uint64_t recorded = 0;
-    if (!jaicRecordedHash(head, length, &recorded) || recorded != hash)
-        return false;
-    uint32_t flags = cacheFlagsFor(&options()->codegen, true);
-    return jaiCacheFlagsMatchBuffer(head, length, flags);
-}
-
-static bool isFrontEndKey(const char *key) {
-    return strncmp(key, "jaithon/", 8) == 0;
-}
-
-/* The seed entry jaiSeedFind would answer `path` with, by index and without
- * inflating it: the first key that is a trailing component run of the path.
- * -1 when there is none. */
-static long seedIndexFor(const char *path) {
-    size_t pathLen = strlen(path);
-    for (size_t i = 0; i < jaiSeedCount(); i++) {
-        const char *key = jaiSeedModuleAt(i);
-        size_t keyLen = key != NULL ? strlen(key) : 0;
-        if (keyLen == 0 || keyLen > pathLen) continue;
-        const char *tail = path + (pathLen - keyLen);
-        if (strcmp(tail, key) != 0) continue;
-        if (tail != path && tail[-1] != '/') continue;
-        return (long)i;
-    }
-    return -1;
-}
-
-/* The dotted name a seed key is imported by: "std/math.jai" is std.math and
- * "std/x/mod.jai" is std.x. */
-static bool seedKeyDottedName(const char *key, char *out, size_t size) {
-    size_t n = strlen(key);
-    size_t ext = strlen(JAI_MODULE_EXT);
-    size_t pkg = strlen("/" JAI_PACKAGE_FILE);
-    if (n > pkg && strcmp(key + n - pkg, "/" JAI_PACKAGE_FILE) == 0) n -= pkg;
-    else if (n > ext && strcmp(key + n - ext, JAI_MODULE_EXT) == 0) n -= ext;
-    else return false;
-    if (n + 1 > size) return false;
-    for (size_t i = 0; i < n; i++) out[i] = key[i] == '/' ? '.' : key[i];
-    out[n] = '\0';
-    return true;
-}
-
-/* Paths and directories already judged, for the life of the process. */
-typedef struct {
-    char *key;
-    bool  ok;
-} SeedVerdict;
-
-static JAI_VEC(SeedVerdict) sSeedFileVerdicts;
-static JAI_VEC(SeedVerdict) sSeedDirVerdicts;
-
-static const SeedVerdict *verdictFind(const SeedVerdict *v, int count,
-                                      const char *key) {
-    for (int i = 0; i < count; i++)
-        if (strcmp(v[i].key, key) == 0) return &v[i];
-    return NULL;
-}
-
-static void verdictNote(int which, const char *key, bool ok) {
-    SeedVerdict v = { jaiStrdup(key), ok };
-    if (which == 0) JAI_VEC_PUSH(SeedVerdict, &sSeedFileVerdicts, v);
-    else JAI_VEC_PUSH(SeedVerdict, &sSeedDirVerdicts, v);
-}
-
-/* Whether the file at `path` is, byte for byte, the source of seed entry
- * `index`, and the entry the seed would serve it from. Reads the image's
- * header only: a program that imports std.math alone should not inflate
- * std.json to learn that it is current. */
-static bool seedFileIntact(const char *path, size_t index) {
-    if (seedIndexFor(path) != (long)index) return false;
-    const SeedVerdict *known = verdictFind(sSeedFileVerdicts.data,
-                                           sSeedFileVerdicts.count, path);
-    if (known != NULL) return known->ok;
-    bool ok = false;
-    uint8_t head[32];
-    if (jaiSeedPeekAt(index, head, sizeof head) == sizeof head) {
-        size_t length = 0;
-        char *text = jaiReadFile(path, &length);
-        if (text != NULL) {
-            ok = seedHeaderMatches(head, sizeof head, jaiSourceHash(text, length));
-            JAI_FREE_ARRAY(char, text, length + 1);
-        }
-    }
-    verdictNote(0, path, ok);
-    return ok;
-}
-
-/* Whether every seeded library module -- each seed entry outside
- * lib/jaithon -- is, imported by its dotted name from `dir`, a file the seed
- * carries unchanged, and the same holds from each directory those files are
- * in. Then a module served from the seed imports only modules that are served
- * from the seed too (or from a cache made of the same source), and nothing it
- * pulls in can need the compiler. One stale or shadowed member turns the
- * shortcut off for all of them, and the warm happens before the first one is
- * published, as it always did.
- *
- * Checked once per directory, and only once some program reaches a seeded
- * module that its cache does not have: three reads and three resolutions,
- * which the imports that follow find already memoised. */
-static bool seedLibraryIntact(const char *dir) {
-    const SeedVerdict *known = verdictFind(sSeedDirVerdicts.data,
-                                           sSeedDirVerdicts.count, dir);
-    if (known != NULL) return known->ok;
-
-    JAI_VEC(char *) pending;
-    JAI_VEC_INIT(&pending);
-    JAI_VEC(char *) seen;
-    JAI_VEC_INIT(&seen);
-    JAI_VEC_PUSH(char *, &pending, jaiStrdup(dir));
-    JAI_VEC_PUSH(char *, &seen, jaiStrdup(dir));
-
-    bool ok = jaiSeedCount() > 0;
-    while (ok && pending.count > 0) {
-        char *from = JAI_VEC_POP(&pending);
-        for (size_t i = 0; ok && i < jaiSeedCount(); i++) {
-            const char *key = jaiSeedModuleAt(i);
-            if (key == NULL || isFrontEndKey(key)) continue;
-            char name[JAI_MAX_PATH];
-            char path[JAI_MAX_PATH];
-            if (!seedKeyDottedName(key, name, sizeof name) ||
-                !jaiResolveModulePathQuiet(name, from, path, sizeof path) ||
-                !seedFileIntact(path, i)) {
-                ok = false;
-                break;
-            }
-            char next[JAI_MAX_PATH];
-            jaiPathDirname(next, sizeof next, path);
-            bool visited = false;
-            for (int j = 0; j < seen.count && !visited; j++)
-                visited = strcmp(seen.data[j], next) == 0;
-            if (!visited) {
-                JAI_VEC_PUSH(char *, &pending, jaiStrdup(next));
-                JAI_VEC_PUSH(char *, &seen, jaiStrdup(next));
-            }
-        }
-        JAI_FREE_ARRAY(char, from, strlen(from) + 1);
-    }
-
-    /* Every directory reached answers for a subset of what `dir` answers
-     * for, so a success is theirs too; a failure is only `dir`'s. */
-    if (ok) {
-        for (int j = 0; j < seen.count; j++)
-            if (verdictFind(sSeedDirVerdicts.data, sSeedDirVerdicts.count,
-                            seen.data[j]) == NULL)
-                verdictNote(1, seen.data[j], true);
-    } else {
-        verdictNote(1, dir, false);
-    }
-    while (pending.count > 0) {
-        char *left = JAI_VEC_POP(&pending);
-        JAI_FREE_ARRAY(char, left, strlen(left) + 1);
-    }
-    for (int j = 0; j < seen.count; j++)
-        JAI_FREE_ARRAY(char, seen.data[j], strlen(seen.data[j]) + 1);
-    JAI_VEC_FREE(char *, &pending);
-    JAI_VEC_FREE(char *, &seen);
-    return ok;
-}
-
-/* The seed's image for `path` when it may stand in for a cache entry of a
- * source hashing to `hash`, else NULL. */
-static const JaiSeedEntry *seedStandsInFor(const char *path, uint64_t hash) {
-    const JaiRunOptions *opts = options();
-    if (!opts->useCache || !seedServesLibrary() || seedDisabled()) return NULL;
-    const JaiSeedEntry *seeded = jaiSeedFind(path);
-    if (seeded == NULL || isFrontEndKey(seeded->module)) return NULL;
-    if (!seedHeaderMatches(seeded->image, seeded->length, hash)) return NULL;
-    /* Judged already: the closure below need not read this file again. */
-    if (verdictFind(sSeedFileVerdicts.data, sSeedFileVerdicts.count, path) == NULL)
-        verdictNote(0, path, true);
-    char dir[JAI_MAX_PATH];
-    jaiPathDirname(dir, sizeof dir, path);
-    if (!seedLibraryIntact(dir)) return NULL;
-    return seeded;
-}
-
-/* seedStandsInFor, for a caller that has not read the source yet. */
-static bool seedStandsInForFile(const char *path) {
-    if (!seedServesLibrary()) return false;
-    size_t length = 0;
-    char *text = jaiReadFile(path, &length);
-    if (text == NULL) return false;
-    uint64_t hash = jaiSourceHash(text, length);
-    JAI_FREE_ARRAY(char, text, length + 1);
-    return seedStandsInFor(path, hash) != NULL;
-}
 
 /* maybeWarmFor has to know whether a module's cache is loadable before the
  * module exists, and loadModuleBody then reads the same file in full. On this
@@ -655,7 +432,7 @@ static bool prefetchedFlagsMatch(const char *path, uint32_t flags) {
 
 /* `path`'s cache image: the prefetched one when it is for this path, else
  * read now. Either way the slot is empty afterwards. */
-static uint8_t *cacheReadForLoad(const char *path, size_t *length) {
+uint8_t *cacheReadForLoad(const char *path, size_t *length) {
     if (sPrefetch.data != NULL && strcmp(sPrefetch.path, path) == 0) {
         uint8_t *data = sPrefetch.data;
         *length = sPrefetch.length;
@@ -693,7 +470,7 @@ static uint8_t *cacheReadForLoad(const char *path, size_t *length) {
  * `entry` is the file `run` was given. It becomes __main__, which the seed
  * never compiled, so the seed cannot stand in for it: it is loaded by
  * selfHostedModuleBody, which compiles. */
-static bool maybeWarmFor(const char *path, bool entry) {
+bool maybeWarmFor(const char *path, bool entry) {
     if (!sOptions.selfHosted || sLoadingFrontEnd || sFrontEndWarmed) return false;
 
     /* The seed keys on the library-relative path ("jaithon/ast.jai"), which is
@@ -705,7 +482,7 @@ static bool maybeWarmFor(const char *path, bool entry) {
     bool ownedByFrontEnd = seeded != NULL &&
                            strncmp(seeded->module, "jaithon/", 8) == 0;
     if (!ownedByFrontEnd) {
-        const JaiRunOptions *opts = options();
+        const JaiRunOptions *opts = moduleOptions();
         uint32_t flags = cacheFlagsFor(&opts->codegen, true);
         if (opts->useCache && prefetchedFlagsMatch(path, flags)) return false;
         if (!entry && seeded != NULL && seedStandsInForFile(path)) return false;
@@ -738,7 +515,7 @@ static bool deferSeedSourceOn(void) {
     return cached != 0;
 }
 
-static ObjFunction *loadModuleBody(ObjModule *module, const char *path) {
+ObjFunction *loadModuleBody(ObjModule *module, const char *path) {
     const JaiSeedEntry *seeded =
         (sLoadingFrontEnd && !seedDisabled()) ? jaiSeedFind(path) : NULL;
 
@@ -772,7 +549,7 @@ static ObjFunction *loadModuleBody(ObjModule *module, const char *path) {
         return NULL;
     }
 
-    const JaiRunOptions *opts = options();
+    const JaiRunOptions *opts = moduleOptions();
     uint32_t flags = cacheFlagsFor(&opts->codegen, selfHosting());
 
     /* One read, not two: the flags header and the image come from the same
@@ -879,6 +656,19 @@ static ObjFunction *loadModuleBody(ObjModule *module, const char *path) {
     return body;
 }
 
+ObjModule *importCompilerInWindow(void) {
+    /* The compiler's own closure is compiled by C (later, served by the seed):
+     * compiling it with itself is the recursion this guard exists to stop. */
+    bool wasLoading = sLoadingFrontEnd;
+    sLoadingFrontEnd = true;
+    FrontEndPause pause = {false, 0};
+    if (!wasLoading) pause = frontEndLoadBegin();
+    ObjModule *compiler = jaiImportModule(JAI_SELF_HOSTED_MODULE, NULL);
+    frontEndLoadEnd(pause, compiler != NULL);
+    sLoadingFrontEnd = wasLoading;
+    return compiler;
+}
+
 /* ------------------------------------------------------------------ */
 /* Import                                                               */
 /* ------------------------------------------------------------------ */
@@ -890,14 +680,14 @@ typedef struct {
 
 static JAI_VEC(ImportFrame) sImportStack;
 
-static void importStackPush(const char *name, const char *path) {
+void importStackPush(const char *name, const char *path) {
     ImportFrame frame;
     frame.name = jaiStrdup(name);
     frame.path = jaiStrdup(path);
     JAI_VEC_PUSH(ImportFrame, &sImportStack, frame);
 }
 
-static void importStackPop(void) {
+void importStackPop(void) {
     if (sImportStack.count <= 0) return;
     ImportFrame frame = JAI_VEC_POP(&sImportStack);
     if (frame.name != NULL) (void)jaiRealloc(frame.name, strlen(frame.name) + 1, 0);
@@ -935,7 +725,7 @@ static bool reportCycle(const char *name, const char *path) {
 
 /* Create the module object and publish it before its body runs, so that a
  * cycle finds a MOD_LOADING module instead of recursing forever. */
-static ObjModule *createModule(const char *name, ObjString *pathKey) {
+ObjModule *createModule(const char *name, ObjString *pathKey) {
     jaiPushRoot(OBJ_VAL(pathKey));
     ObjString *nameStr = jaiStringInternC(name);
     jaiPushRoot(OBJ_VAL(nameStr));
@@ -948,7 +738,7 @@ static ObjModule *createModule(const char *name, ObjString *pathKey) {
     return module;
 }
 
-static void forgetModule(ObjString *pathKey) {
+void forgetModule(ObjString *pathKey) {
     (void)jaiTableDelete(&vm.modules, OBJ_VAL(pathKey));
 }
 
@@ -959,7 +749,7 @@ static void forgetModule(ObjString *pathKey) {
  * slots would be discarded. While the machine is running the body is therefore
  * invoked as an ordinary call, which is reentrant. Either way the closure
  * carries the module, so the body's frame gets the right global scope. */
-static bool runModuleBody(ObjModule *module, ObjFunction *body) {
+bool runModuleBody(ObjModule *module, ObjFunction *body) {
     if (vm.frameCount == 0) {
         return jaiVMRunModule(module, body) == JAI_RUN_OK;
     }
@@ -1114,701 +904,4 @@ ObjModule *jaiImportFrontEndModule(const char *dottedName) {
         }
     }
     return module;
-}
-
-/* ------------------------------------------------------------------ */
-/* Prelude                                                              */
-/* ------------------------------------------------------------------ */
-
-static bool sPreludeLoaded;
-static bool sPreludeTried;
-
-static bool preludeDisabled(void) {
-    const char *flag = getenv("JAITHON_NO_PRELUDE");
-    return flag != NULL && flag[0] != '\0' && strcmp(flag, "0") != 0;
-}
-
-bool jaiLoadPrelude(void) {
-    if (sPreludeLoaded) return true;
-    if (sPreludeTried) return false;   /* one warning per process, not per import */
-    sPreludeTried = true;
-
-    if (vm.builtins == NULL) JAI_PANIC("jaiLoadPrelude before jaiVMInit");
-    ensurePathReady();
-
-    ObjModule *prelude = jaiImportModule("std.prelude", NULL);
-    if (prelude == NULL) {
-        /* A tree without lib/std is still usable: the prelude only re-exports
-         * names a program may never mention. Whatever went wrong is printed
-         * here — including the list of directories searched — and then dropped,
-         * because leaving an error in the bag or an exception pending would
-         * abort the next compile for a reason it had nothing to do with. */
-        jaiClearException();
-        (void)jaiDiagFlush(&gDiags, stderr);
-        fprintf(stderr, "jaithon: warning: could not load std.prelude; the "
-                        "names of spec §9's std.core are unavailable\n");
-        return false;
-    }
-
-    /* The prelude is a list of re-exports (spec §9), so its export table is the
-     * exact set of names that belong in the implicit global scope. Going
-     * through jaiDefineGlobal also registers each with the resolver, which is
-     * what stops the front end reporting E0200 for them. */
-    int slot = 0;
-    Value key, unused;
-    while (jaiTableNext(&prelude->exports, &slot, &key, &unused)) {
-        if (!IS_STRING(key)) continue;
-        ObjString *exported = AS_STRING(key);
-        /* Length-bounded: a string can be a view into a shared buffer. */
-        if (memchr(exported->chars, '.', exported->length) != NULL) continue;
-
-        Value value;
-        if (!jaiModuleGet(prelude, exported, &value)) continue;   /* already builtin */
-        jaiDefineGlobal(exported->chars, value);
-    }
-
-    sPreludeLoaded = true;
-    return true;
-}
-
-/* ------------------------------------------------------------------ */
-/* Entry point                                                          */
-/* ------------------------------------------------------------------ */
-
-/* The program's argument vector, first entry the script itself — the list spec
- * §8.4 hands to main(). libc cannot hand argv back portably, so the builtin
- * global `__argv__` is where `__prim__.os_argv` reads it from. */
-static ObjList *installArgv(const char *scriptPath, int argc, char **argv) {
-    int extra = argc > 0 ? argc : 0;
-    ObjList *list = jaiListNew(extra + 1);
-    jaiPushRoot(OBJ_VAL(list));
-
-    ObjString *script = jaiStringNew(scriptPath, strlen(scriptPath));
-    jaiPushRoot(OBJ_VAL(script));
-    jaiListPush(list, OBJ_VAL(script));
-    jaiPopRoot();
-
-    for (int i = 0; i < extra; i++) {
-        const char *arg = (argv != NULL) ? argv[i] : NULL;
-        if (arg == NULL) continue;
-        ObjString *s = jaiStringNew(arg, strlen(arg));
-        jaiPushRoot(OBJ_VAL(s));
-        jaiListPush(list, OBJ_VAL(s));
-        jaiPopRoot();
-    }
-
-    jaiDefineGlobal("__argv__", OBJ_VAL(list));
-    jaiPopRoot();
-    return list;
-}
-
-static bool isCallableValue(Value v) {
-    if (!IS_OBJ(v)) return false;
-    switch (OBJ_TYPE(v)) {
-    case OBJ_CLOSURE:
-    case OBJ_FUNCTION:
-    case OBJ_NATIVE:
-    case OBJ_BOUND:
-        return true;
-    default:
-        return false;
-    }
-}
-
-/* How many arguments `main` wants: spec §8.4 allows main() and main(args). */
-static int calleeArity(Value v) {
-    if (IS_CLOSURE(v)) return (int)AS_CLOSURE(v)->fn->arity;
-    if (IS_FUNCTION(v)) return (int)AS_FUNCTION(v)->arity;
-    if (IS_NATIVE(v)) return (int)AS_NATIVE(v)->minArity;
-    if (IS_BOUND(v)) return calleeArity(AS_BOUND(v)->method);
-    return 0;
-}
-
-static int exitCodeOf(Value result) {
-    if (!IS_INT(result)) return 0;
-    /* A process status is eight bits; wrap the way exit() does rather than
-     * turning 256 into a silent success. */
-    return (int)(AS_INT(result) & 0xFF);
-}
-
-static int callMain(ObjModule *module, ObjList *args) {
-    ObjString *name = vm.strMain != NULL ? vm.strMain : jaiStringInternC("main");
-    Value entry;
-    if (!jaiModuleGet(module, name, &entry)) return 0;
-    if (!isCallableValue(entry)) return 0;   /* a variable named main is not one */
-
-    Value argument = OBJ_VAL(args);
-    Value result = NULL_VAL;
-    int argc = calleeArity(entry) >= 1 ? 1 : 0;
-
-    /* Again here, not only before the module body: a top-level `env_or`
-     * scanning its argument took the early tick, and main's loops then
-     * waited out a whole interval. */
-    jaiJitMainStarted();
-    if (!jaiCallValue(entry, argc, &argument, &result)) {
-        if (vm.hasException) {
-            jaiReportUncaught(vm.pendingException);
-            jaiClearException();
-        }
-        return 1;
-    }
-    return exitCodeOf(result);
-}
-
-static void reportTiming(double load, double run, double total) {
-    fprintf(stderr, "jaithon: load %.3f ms | run %.3f ms | total %.3f ms\n",
-            load * 1e3, run * 1e3, total * 1e3);
-}
-
-/* ------------------------------------------------------------------ */
-/* The self-hosted front end (--front=jai)                              */
-/* ------------------------------------------------------------------ */
-
-/* lib/jaithon/compile is itself a Jaithon program, so reaching it means running the
- * VM: the C front end compiles `jaithon.compile`, and `jaithon.compile` then compiles
- * the user's file. Stage 0 is always C; there is nothing else to bootstrap
- * from. Only the entry module is handed over — whatever it imports is loaded by
- * the ordinary importer, which is the C front end. That is a real limit of
- * `--front=jai` and it is documented here rather than hidden, but it is not a
- * lie: the file the user named really was compiled by the self-hosted compiler.
- *
- * Every failure below names what failed. Nothing here falls back to the C front
- * end: a compiler that quietly substitutes a different compiler is worse than
- * one that refuses, because the output looks like a passing test. */
-
-#define JAI_SELF_HOSTED_ENTRY  "compile_source"
-
-static bool instanceField(Value v, const char *name, Value *out) {
-    if (!IS_INSTANCE(v)) return false;
-    ObjInstance *inst = AS_INSTANCE(v);
-    int slot = jaiClassFieldSlot(inst->klass, jaiStringInternC(name));
-    if (slot < 0 || slot >= (int)inst->fieldCount) return false;
-    *out = inst->fields[slot];
-    return true;
-}
-
-/* `Compiled.image` is a list of byte-sized ints (spec/BYTECODE.md §7 as seen
- * from Jaithon, which has no writable bytes type). */
-bool jaiSkipBodyOptimise = false;
-
-static ObjBytes *bytesFromByteList(ObjList *list, const char *path) {
-    size_t count = list->count > 0 ? (size_t)list->count : 0;
-    uint8_t *raw = JAI_ALLOC(uint8_t, count > 0 ? count : 1);
-
-    for (size_t i = 0; i < count; i++) {
-        Value item = jaiListGet(list, i);
-        if (!IS_INT(item)) {
-            JAI_FREE_ARRAY(uint8_t, raw, count > 0 ? count : 1);
-            (void)jaiDiagError(E0902_INTERNAL_ERROR, JAI_SPAN_NONE,
-                               "%s: the self-hosted front end put %s at byte %zu "
-                               "of its .jaic image", path,
-                               jaiTypeNameStatic(item), i);
-            return NULL;
-        }
-        raw[i] = (uint8_t)(AS_INT(item) & 0xFF);
-    }
-
-    ObjBytes *bytes = jaiBytesNew(raw, count);
-    JAI_FREE_ARRAY(uint8_t, raw, count > 0 ? count : 1);
-    return bytes;
-}
-
-/* `wantImage` false asks the front end for diagnostics alone -- `check`, which
- * has no use for the bytecode. A clean compile then comes back with no image,
- * and `*clean` says so: NULL with `*clean` true is success, not a failure. */
-static ObjBytes *selfHostedImage(const char *source, size_t length,
-                                 const char *path, int optLevel, int fileId,
-                                 bool wantImage, bool *clean) {
-    if (clean != NULL) *clean = false;
-    /* The compiler's own closure is compiled by C (later, served by the seed):
-     * compiling it with itself is the recursion this guard exists to stop. */
-    bool wasLoading = sLoadingFrontEnd;
-    sLoadingFrontEnd = true;
-    FrontEndPause pause = {false, 0};
-    if (!wasLoading) pause = frontEndLoadBegin();
-    ObjModule *compiler = jaiImportModule(JAI_SELF_HOSTED_MODULE, NULL);
-    frontEndLoadEnd(pause, compiler != NULL);
-    sLoadingFrontEnd = wasLoading;
-    if (compiler == NULL) {
-        jaiClearException();
-        JaiDiag *d = jaiDiagError(E0800_MODULE_NOT_FOUND, JAI_SPAN_NONE,
-                                  "--front=jai needs the self-hosted front end "
-                                  "in `%s`, which could not be imported",
-                                  JAI_SELF_HOSTED_MODULE);
-        jaiDiagAddHelp(d, "install the standard library, or point JAITHON_PATH "
-                          "at the directory that contains `std`");
-        return NULL;
-    }
-    jaiPushRoot(OBJ_VAL(compiler));
-
-    Value entry;
-    if (!jaiModuleGet(compiler, jaiStringInternC(JAI_SELF_HOSTED_ENTRY), &entry)) {
-        (void)jaiDiagError(E0802_NOT_EXPORTED, JAI_SPAN_NONE,
-                           "`%s` does not export `%s(source, path)`",
-                           JAI_SELF_HOSTED_MODULE, JAI_SELF_HOSTED_ENTRY);
-        jaiPopRoot();
-        return NULL;
-    }
-
-    /* Two live objects before the call, so both are rooted: the second
-     * jaiStringInternC can collect the first.
-     *
-     * The trailing three are `compile_source`'s defaulted parameters
-     * (release, fileId, optLevel). Only the last carries information, and it
-     * has to: a bridge that always took the default compiled at -O2 whatever
-     * the caller asked for, so `-O0` was accepted and ignored.
-     *
-     * `fileId` carries information too. It was a hardcoded zero on the
-     * reasoning that nothing read it; something does. Every span the
-     * self-hosted front end emits records it, the line table is made of spans,
-     * and a disassembler resolves a span back to a line through the source
-     * registered under that id. With zero, a `--front=jai` build disassembled
-     * with no line numbers and its tracebacks could not name a line. Every
-     * caller therefore has to have registered its source and set
-     * `module->sourceFileId` first. */
-    Value args[7];
-    args[0] = OBJ_VAL(jaiStringNew(source, length));
-    jaiPushRoot(args[0]);
-    args[1] = OBJ_VAL(jaiStringInternC(path));
-    jaiPushRoot(args[1]);
-    args[2] = BOOL_VAL(false);         /* release  */
-    args[3] = INT_VAL(fileId);         /* fileId   */
-    args[4] = INT_VAL(optLevel);
-    /* `optimise_body`. See jaiSkipBodyOptimise. */
-    args[5] = BOOL_VAL(!jaiSkipBodyOptimise);
-    /* `want_image`. Passed only when it is false, so that every other caller
-     * keeps the six-argument call a seed without the parameter accepts. */
-    args[6] = BOOL_VAL(wantImage);
-
-    Value produced = NULL_VAL;
-    bool called = jaiCallValue(entry, wantImage ? 6 : 7, args, &produced);
-    jaiPopRoots(2);
-
-    if (!called) {
-        jaiReportUncaught(vm.pendingException);
-        jaiClearException();
-        (void)jaiDiagError(E0902_INTERNAL_ERROR, JAI_SPAN_NONE,
-                           "%s: the self-hosted front end raised while "
-                           "compiling this file (traceback above)", path);
-        jaiPopRoot();
-        return NULL;
-    }
-
-    jaiPushRoot(produced);
-    ObjBytes *image = NULL;
-
-    /* A plain `bytes` is the shape the driver would rather have and the shape
-     * `compile_source` is expected to settle on; the `Compiled` record is what
-     * lib/jaithon/compile returns today. Both are understood so that the module can
-     * change without the driver going silently back to the C front end. */
-    Value field;
-    if (IS_BYTES(produced)) {
-        image = AS_BYTES(produced);
-    } else if (instanceField(produced, "image", &field) && IS_LIST(field)) {
-        Value bag, errors, body;
-        if (AS_LIST(field)->count == 0 && !wantImage &&
-            instanceField(produced, "body", &body) && !IS_NULL(body) &&
-            instanceField(produced, "diagnostics", &bag) &&
-            instanceField(bag, "error_count", &errors) && IS_INT(errors) &&
-            AS_INT(errors) == 0) {
-            /* Asked for no image and no error was found: a clean check. Its
-             * warnings stay unreported, exactly as they were when the image
-             * was built and loaded instead. A null `body` means the pipeline
-             * stopped before emitting, and with no error to say why that is
-             * the front-end bug the branch below reports, not a clean file. */
-            if (clean != NULL) *clean = true;
-        } else if (AS_LIST(field)->count == 0) {
-            /* The front end's own diagnostics say why, in the bag the driver
-             * flushes, rendered the same way the C's are. E0902 is only for
-             * the case where it produced neither an image nor a reason, which
-             * is a bug in the front end rather than in the file. */
-            if (!jaiFrontEndTransferDiagnostics(produced)) {
-                (void)jaiDiagError(E0902_INTERNAL_ERROR, JAI_SPAN_NONE,
-                                   "%s: the self-hosted front end emitted "
-                                   "neither an image nor a diagnostic", path);
-            }
-        } else {
-            image = bytesFromByteList(AS_LIST(field), path);
-        }
-    } else {
-        (void)jaiDiagError(E0902_INTERNAL_ERROR, JAI_SPAN_NONE,
-                           "%s: `%s.%s` returned %s; expected `bytes` or a "
-                           "record with an `image` field", path,
-                           JAI_SELF_HOSTED_MODULE, JAI_SELF_HOSTED_ENTRY,
-                           jaiTypeNameStatic(produced));
-    }
-
-    jaiPopRoots(2);   /* produced, compiler */
-    return image;
-}
-
-ObjFunction *jaiSelfHostedCompileInto(const char *source, size_t length,
-                                      const char *path, ObjModule *module,
-                                      uint64_t hash, int optLevel) {
-    ObjBytes *image = selfHostedImage(source, length, path, optLevel,
-                                      module != NULL ? module->sourceFileId : 0,
-                                      true, NULL);
-    if (image == NULL) return NULL;
-
-    /* The image stays rooted across the diagnostic: rendering one allocates,
-     * and the reason is read back out of these very bytes. */
-    jaiPushRoot(OBJ_VAL(image));
-    ObjFunction *body = jaiDeserializeModule(image->data, image->length, module,
-                                             hash);
-
-    if (body == NULL) {
-        char why[256];
-        const char *reason = jaicRejectionReason(image->data, image->length,
-                                                 hash, why, sizeof why);
-        JaiDiag *d = jaiDiagError(E0902_INTERNAL_ERROR, JAI_SPAN_NONE,
-                                  "%s: the self-hosted front end produced a "
-                                  ".jaic image this build cannot load", path);
-        jaiDiagAddNote(d, "%s", reason);
-        jaiDiagAddHelp(d, "`make bootstrap` compares the two front ends field "
-                          "by field and reports the first divergence");
-    }
-    jaiPopRoot();
-    return body;
-}
-
-/* `check`'s compile: every diagnostic, and no bytecode. The driver used to take
- * the image `compile_source` serialised, load it into a function and drop the
- * function -- 3% of a `check` spent building something nothing reads.
- * JAITHON_CHECK_IMAGE=1 builds and loads it, as before. */
-static bool checkWantsImage(void) {
-    static int state = -1;
-    if (state < 0) {
-        const char *v = getenv("JAITHON_CHECK_IMAGE");
-        state = (v != NULL && v[0] != '\0' && v[0] != '0') ? 1 : 0;
-    }
-    return state == 1;
-}
-
-static bool selfHostedCheck(const char *source, size_t length, const char *path,
-                            ObjModule *module, uint64_t hash, int optLevel) {
-    if (checkWantsImage()) {
-        return jaiSelfHostedCompileInto(source, length, path, module, hash,
-                                        optLevel) != NULL;
-    }
-    bool clean = false;
-    ObjBytes *image = selfHostedImage(source, length, path, optLevel,
-                                      module != NULL ? module->sourceFileId : 0,
-                                      false, &clean);
-    /* The front end built an image anyway: load it, so that one this build
-     * cannot read is still reported. */
-    if (image != NULL) {
-        jaiPushRoot(OBJ_VAL(image));
-        ObjFunction *body = jaiDeserializeModule(image->data, image->length,
-                                                 module, hash);
-        jaiPopRoot();
-        if (body == NULL) {
-            (void)jaiDiagError(E0902_INTERNAL_ERROR, JAI_SPAN_NONE,
-                               "%s: the self-hosted front end produced a "
-                               ".jaic image this build cannot load", path);
-        }
-        return body != NULL;
-    }
-    return clean;
-}
-
-/* The --front=jai counterpart of loadModuleBody: same source registration, same
- * contract (a body, or NULL with the reason in gDiags), but the bytecode
- * arrives as a .jaic image from lib/jaithon/compile.
- *
- * The cache is consulted and written, exactly as loadModuleBody does. It used
- * not to be, because a __jaicache__ entry recorded no front end and one
- * compiler reading the other's would be the mix-up this flag exists to expose.
- * JAIC_FLAG_SELFHOSTED now records the producer, so an entry written by the
- * other front end is an ordinary cache miss rather than a hazard.
- *
- * This is what makes the warm path measurable at all: a warm run deserialises a
- * .jaic and never reaches a front end, so it costs the same whichever compiler
- * filled the cache -- but only if the self-hosted path is allowed to fill it. */
-static ObjFunction *selfHostedModuleBody(ObjModule *module, const char *path) {
-    size_t length = 0;
-    char *text = jaiReadFile(path, &length);
-    if (text == NULL) {
-        (void)jaiDiagError(E0800_MODULE_NOT_FOUND, JAI_SPAN_NONE,
-                           "cannot read module file '%s'", path);
-        return NULL;
-    }
-
-    uint64_t hash = jaiSourceHash(text, length);
-    int fileId = jaiSourceAdd(path, text, length);   /* takes ownership of text */
-    module->sourceFileId = fileId;
-
-    const JaiSourceFile *file = jaiSourceGet(fileId);
-    if (file == NULL) {
-        (void)jaiDiagError(E0902_INTERNAL_ERROR, JAI_SPAN_NONE,
-                           "cannot register source for '%s'", path);
-        return NULL;
-    }
-
-    const JaiRunOptions *opts = options();
-    uint32_t flags = cacheFlagsFor(&opts->codegen, true);
-
-    /* One read, not two -- see the note at the other cache site. */
-    if (opts->useCache) {
-        size_t cacheLen = 0;
-        uint8_t *cacheData = cacheReadForLoad(path, &cacheLen);
-        if (cacheData != NULL) {
-            ObjFunction *cached = NULL;
-            if (jaiCacheFlagsMatchBuffer(cacheData, cacheLen, flags)) {
-                cached = jaiDeserializeCached(cacheData, cacheLen, module, hash,
-                                              path);
-            }
-            jaiCacheReadFree(cacheData, cacheLen);
-            if (cached != NULL) {
-                if (traceLoads()) fprintf(stderr, "load cache   %s\n", path);
-                return cached;
-            }
-            /* Stale, corrupt, or from the other front end: compile it. */
-        }
-    }
-
-    ObjFunction *body = jaiSelfHostedCompileInto(file->source, length, path,
-                                                 module, hash,
-                                                 opts->codegen.optLevel);
-    if (body == NULL) return NULL;
-
-    if (opts->writeCache) {
-        jaiPushRoot(OBJ_VAL(body));
-        (void)jaiCacheStore(path, module, body, hash, flags);   /* best effort */
-        jaiPopRoot();
-    }
-    return body;
-}
-
-int jaiRunFile(const char *path, const JaiRunOptions *opts, int argc,
-               char **argv) {
-    if (vm.builtins == NULL) JAI_PANIC("jaiRunFile before jaiVMInit");
-
-    setOptions(opts);
-    ensurePathReady();
-
-    const char *entry = (path != NULL && path[0] != '\0') ? path
-                                                          : sOptions.entryPath;
-    if (entry == NULL || entry[0] == '\0') {
-        (void)jaiDiagError(E0800_MODULE_NOT_FOUND, JAI_SPAN_NONE,
-                           "no input file");
-        (void)jaiDiagFlush(&gDiags, stderr);
-        return 1;
-    }
-    if (sOptions.checkOnly) return jaiCheckFile(entry, opts);
-
-    char absolute[JAI_MAX_PATH];
-    if (!jaiPathAbsolute(absolute, sizeof absolute, entry) ||
-        !isRegularFile(absolute)) {
-        (void)jaiDiagError(E0800_MODULE_NOT_FOUND, JAI_SPAN_NONE,
-                           "cannot open `%s`", entry);
-        (void)jaiDiagFlush(&gDiags, stderr);
-        return 1;
-    }
-
-    double started = jaiClockMonotonic();
-
-    ObjList *args = installArgv(absolute, argc, argv);
-    if (!preludeDisabled()) (void)jaiLoadPrelude();
-
-    maybeWarmFor(absolute, true);
-
-    ObjString *pathKey = jaiStringIntern(absolute, strlen(absolute));
-    ObjModule *module = createModule("__main__", pathKey);
-    vm.mainModule = module;
-
-    importStackPush("__main__", absolute);
-    ObjFunction *body = sOptions.selfHosted
-                            ? selfHostedModuleBody(module, absolute)
-                            : loadModuleBody(module, absolute);
-    if (body == NULL) (void)jaiDiagFlush(&gDiags, stderr);
-    double compiled = jaiClockMonotonic();
-
-    bool ok = false;
-    if (body != NULL) {
-        jaiPushRoot(OBJ_VAL(body));
-        jaiJitMainStarted();
-        ok = runModuleBody(module, body);
-        jaiPopRoot();
-    }
-    importStackPop();
-
-    if (!ok) {
-        module->state = MOD_FAILED;
-        forgetModule(pathKey);
-        if (vm.hasException) {
-            jaiReportUncaught(vm.pendingException);
-            jaiClearException();
-        }
-        if (sOptions.verbose) {
-            double now = jaiClockMonotonic();
-            reportTiming(compiled - started, now - compiled, now - started);
-        }
-        return 1;
-    }
-
-    module->state = MOD_LOADED;
-    int code = callMain(module, args);
-    double finished = jaiClockMonotonic();
-
-    if (sOptions.verbose) {
-        reportTiming(compiled - started, finished - compiled, finished - started);
-    }
-    return code;
-}
-
-/* ------------------------------------------------------------------ */
-/* Static import graph                                                  */
-static void fileStem(char *out, size_t outSize, const char *path) {
-    jaiPathBasename(out, outSize, path);
-    size_t len = strlen(out);
-    size_t ext = strlen(JAI_MODULE_EXT);
-    if (len > ext && memcmp(out + len - ext, JAI_MODULE_EXT, ext) == 0) {
-        out[len - ext] = '\0';
-    }
-}
-
-/* The module name a *path* carries: `fileStem` plus the fallback an import
- * chain does not want -- a path with nothing left after the extension is
- * stripped names the main module, not the empty module.
- *
- * Shared rather than static because the CLI and the self-hosted bridge need the
- * same answer. A second copy lives in `module_name_for`
- * (lib/jaithon/compile/mod.jai) and must agree with this one: the name is a
- * constant in the record's pool, and a cached module whose name has lost its
- * package cannot resolve its own imports. */
-void jaiModuleNameFor(const char *path, char *out, size_t outSize) {
-    fileStem(out, outSize, path);
-    if (out[0] == '\0') snprintf(out, outSize, "__main__");
-}
-
-/* ------------------------------------------------------------------ */
-/* Import cycles                                                        */
-/* ------------------------------------------------------------------ */
-
-/* A module in a cycle compiles perfectly well on its own; it is the graph the
- * files form together that is wrong, so this is a whole-program question and
- * separate from compiling any one file. `check` asks it before the front end,
- * because every name a module in the cycle should have exported is missing and
- * the E0200 storm that follows is a consequence rather than a second problem.
- *
- * The C walked the graph itself, over trees the C parser built. The front end
- * answers the same question -- `import_cycles` in lib/jaithon/compile/mod.jai --
- * so the walk went with the parser that fed it. */
-/*
- * `fileId` is the id the compile that follows will be handed. Passing it lets
- * the front end parse the entry file once under that id and keep the tree for
- * `compile_source`, instead of parsing the file here and again there -- a
- * fifth of `check`. The bag argument stays null, as it was. */
-static void checkImportCycles(const char *path, int fileId) {
-    Value args[3];
-    args[0] = OBJ_VAL(jaiStringInternC(path));
-    args[1] = NULL_VAL;
-    args[2] = INT_VAL(fileId);
-    jaiPushRoot(args[0]);
-    Value produced = NULL_VAL;
-    bool asked = jaiFrontEndInvoke(JAI_SELF_HOSTED_MODULE, "import_cycles", 3,
-                                   args, &produced);
-    jaiPopRoot();
-    if (!asked) return;
-
-    jaiPushRoot(produced);
-    (void)jaiFrontEndTransferDiagnostics(produced);
-    jaiPopRoot();
-}
-
-/* Nothing to release: the graph the C built is gone and the front end owns
- * whatever it allocates. Kept because the CLI calls it. */
-void jaiImportGraphFree(void) {
-}
-
-int jaiCheckFile(const char *path, const JaiRunOptions *opts) {
-    if (vm.builtins == NULL) JAI_PANIC("jaiCheckFile before jaiVMInit");
-
-    setOptions(opts);
-    ensurePathReady();
-
-    const char *entry = (path != NULL && path[0] != '\0') ? path
-                                                          : sOptions.entryPath;
-    if (entry == NULL || entry[0] == '\0') {
-        (void)jaiDiagError(E0800_MODULE_NOT_FOUND, JAI_SPAN_NONE, "no input file");
-        (void)jaiDiagFlush(&gDiags, stderr);
-        return 1;
-    }
-
-    char absolute[JAI_MAX_PATH];
-    if (!jaiPathAbsolute(absolute, sizeof absolute, entry)) {
-        (void)storeResolved(absolute, sizeof absolute, entry);
-    }
-
-    size_t length = 0;
-    char *text = jaiReadFile(absolute, &length);
-    if (text == NULL) {
-        (void)jaiDiagError(E0800_MODULE_NOT_FOUND, JAI_SPAN_NONE,
-                           "cannot read `%s`", entry);
-        (void)jaiDiagFlush(&gDiags, stderr);
-        return 1;
-    }
-    int fileId = jaiSourceAdd(absolute, text, length);   /* takes ownership */
-
-    /* Before the front end, so that a cycle is the first thing reported: every
-     * name a module in the cycle should have exported is missing, and the
-     * E0200 storm that follows is a consequence, not a second problem. */
-    checkImportCycles(absolute, fileId);
-
-    /* Checking needs a module for the resolver to hang globals off, but it must
-     * not join vm.modules: nothing here runs, so the module would be a shell
-     * that a later import mistook for a loaded one. */
-    char stem[JAI_MAX_PATH];
-    fileStem(stem, sizeof stem, absolute);
-
-    ObjString *nameStr = jaiStringInternC(stem[0] != '\0' ? stem : "<check>");
-    jaiPushRoot(OBJ_VAL(nameStr));
-    ObjString *pathStr = jaiStringIntern(absolute, strlen(absolute));
-    jaiPushRoot(OBJ_VAL(pathStr));
-    ObjModule *module = jaiModuleNew(nameStr, pathStr);
-    /* The self-hosted front end is handed this id and stamps it into every span
-     * it reports, so a diagnostic can be pointed back at the text. Without it
-     * the spans name file 0 and every diagnostic renders with no source line
-     * and no caret. */
-    module->sourceFileId = fileId;
-    jaiPushRoot(OBJ_VAL(module));
-
-    bool ok;
-    /* `check` promises "compile and type-check" (spec 8.5), so it emits too
-     * and drops the body. One front end, one branch.
-     *
-     * The reason is NOT that codegen runs the bytecode verifier -- it does
-     * not. `jaiVerifyChunk` has exactly one caller in the tree,
-     * cli_cmd_build.c, so `check` never verifies anything. This comment said
-     * otherwise for long enough that it was quoted back as authority.
-     *
-     * The real reason is that EMIT REPORTS DIAGNOSTICS THE CHECKER DOES NOT.
-     * There are nine `_unsupported()` sites in lib/jaithon/compile/emit/emitter.jai
-     * for shapes the checker deliberately accepts and the instruction set
-     * cannot express -- `yield` and `await` (no generators), a generator
-     * expression (needs a coroutine), `from m import *` (the loader needs an
-     * explicit name list), and several pattern cases. Each is a clean E0902
-     * with the checker reporting nothing at all. Drop the emit and `check`
-     * starts passing files that cannot compile.
-     *
-     * Worth knowing before trying: NONE of those nine fires anywhere in
-     * lib/std, lib/jaithon, packages or tests, so a corpus diff over the tree
-     * comes back with zero differences and makes removing emit look safe.
-     * See tests/errors/import_star.jai, added to give that path one live
-     * example. */
-    const JaiSourceFile *entryFile = jaiSourceGet(fileId);
-    bool checked = entryFile != NULL &&
-                   selfHostedCheck(entryFile->source, entryFile->length,
-                                   absolute, module,
-                                   jaiSourceHash(entryFile->source,
-                                                 entryFile->length),
-                                   sOptions.codegen.optLevel);
-    ok = checked && !jaiDiagHasErrors(&gDiags);
-    (void)jaiDiagFlush(&gDiags, stderr);
-    jaiPopRoots(3);
-
-    if (sOptions.verbose && ok) {
-        fprintf(stderr, "jaithon: %s is clean\n", entry);
-    }
-    return ok ? 0 : 1;
 }
