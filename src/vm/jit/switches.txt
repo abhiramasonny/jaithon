@@ -14,7 +14,7 @@ JAITHON_JIT_KEEP_RETRY_NEEDS    [on]  Keep the clashing locals the full attempt 
 JAITHON_JIT_JOIN                [1]  How exactly a join compares two operand stacks. `0` restores the 2-bit kind hash that **miscompiled** (see the golden `jit_join_kind_collision`); `1` compares the whole kind; `2` also compares `valueDepth`.
 JAITHON_JIT_NULLABLE_FB         [on]  Believe the nullable return-feedback band. Off reads it as mixed, which is what it meant before the band existed.
 JAITHON_JIT_MAYBE_OBJ           [on]  Let `mergeReturnKind` widen object-meets-null to `SLOT_MAYBE_OBJ`.
-JAITHON_JIT_MAYBE_OBJ_STACK     [**off**]  Let `SLOT_MAYBE_OBJ` reach the operand stack. Off until every site that reads an entry's kind is shown to exclude or handle it; `1` turns it on.
+JAITHON_JIT_MAYBE_OBJ_STACK     [on]  Let `SLOT_MAYBE_OBJ` reach the operand stack. Every site that reads an entry's kind either lists the kinds it takes, boxes through `emitTagFor`, or null-checks it (an invoke receiver, a compare with a null literal, `is null`); `0` keeps it off the stack.
 JAITHON_JIT_PAIR_LIST           [on]  Let a pair loop over a **list of 2-tuples** be an OSR loop head (iterKind 4), not only a dict-items view. The step is not new -- it is `emitForIterPair`'s non-dict tail, which the function tier already reaches; only `jaiJitEnterOsr`'s head gate refused it. Off restores that gate.
 JAITHON_JIT_PIC                 [on]  The polymorphic inline-cache arm at an invoke.
 JAITHON_JIT_CLASS_CALLS         [on]  Direct calls to a class constructor.

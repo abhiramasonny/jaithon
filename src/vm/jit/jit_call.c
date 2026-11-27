@@ -128,11 +128,11 @@ bool nullLiteralPair(const Emit *e, uint8_t op, SlotKind ka, SlotKind kb) {
     if (!jitNullPair()) return false;
     if (op != OP_EQ && op != OP_NE) return false;
     if (e->depth < 2) return false;
-    if (ka == SLOT_OBJ && kb == SLOT_MAYBE_INST &&
+    if ((ka == SLOT_OBJ || ka == SLOT_MAYBE_OBJ) && kb == SLOT_MAYBE_INST &&
         e->stackNullLit[e->depth - 1]) {
         return true;
     }
-    return kb == SLOT_OBJ && ka == SLOT_MAYBE_INST &&
+    return (kb == SLOT_OBJ || kb == SLOT_MAYBE_OBJ) && ka == SLOT_MAYBE_INST &&
            e->stackNullLit[e->depth - 2];
 }
 

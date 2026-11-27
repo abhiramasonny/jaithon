@@ -12,8 +12,8 @@
 
 #if (defined(__aarch64__) || defined(__arm64__))
 
-static bool emitCallOutResult(Emit *e, SlotKind rk, uint32_t rshape,
-                              ObjClass *rcls, uint32_t after, uint8_t robj) {
+bool emitCallOutResult(Emit *e, SlotKind rk, uint32_t rshape,
+                       ObjClass *rcls, uint32_t after, uint8_t robj) {
     if (!pushValue(e, rk, rshape, rcls)) return false;
     if (retObjTypeOn() && rk == SLOT_OBJ && e->depth > 0) {
         e->stackObjType[e->depth - 1] = robj;
@@ -22,6 +22,12 @@ static bool emitCallOutResult(Emit *e, SlotKind rk, uint32_t rshape,
     unsigned rat = e->descOffset + (unsigned)offsetof(JitCallDesc, result);
     if (rk == SLOT_MAYBE_INST) {
         emitMaybeInstResult(e, pushReg(e) - 1, rat, rshape, after);
+        e->wroteHeap = true;
+        return true;
+    }
+    if (rk == SLOT_MAYBE_OBJ) {
+        e->stackObjType[e->depth - 1] = robj;
+        emitMaybeObjResult(e, pushReg(e) - 1, rat, after);
         e->wroteHeap = true;
         return true;
     }
@@ -41,6 +47,8 @@ static bool emitCallOutResult(Emit *e, SlotKind rk, uint32_t rshape,
                            (unsigned)offsetof(Obj, type)));
         emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_A, OBJ_INSTANCE));
         branchOnDeoptAt(e, JAI_A64_NE, after, true);
+    }
+    if (rk == SLOT_INST && rshape != 0) {
         emit(e, jaiA64LdrX(JIT_SCRATCH_A, pushReg(e) - 1,
                            (unsigned)offsetof(ObjInstance, klass)));
         emit(e, jaiA64LdrW(JIT_SCRATCH_A, JIT_SCRATCH_A,
@@ -87,8 +95,8 @@ bool emitGlobalCall(Emit *e, ObjFunction *caller, unsigned argc,
     }
     if (haveKind && (rk == SLOT_INST || rk == SLOT_MAYBE_INST) &&
         (rshape == 0 || !jaiClassForShape(rshape, &rcls) || rcls == NULL)) {
-        e->whyNot = "callee's return class not on record";
-        return false;
+        rcls = NULL;
+        rshape = 0;
     }
     if (!haveKind) {
         if (cfn->obsReturnKind == JAI_FB_NONE) {
@@ -133,12 +141,14 @@ bool emitModuleCall(Emit *e, ObjModule *m, Value calleeVal,
     }
     if (rk != SLOT_INT && rk != SLOT_FLOAT && rk != SLOT_BOOL &&
         rk != SLOT_INST && rk != SLOT_MAYBE_INST && rk != SLOT_LIST &&
-        rk != SLOT_OBJ && rk != SLOT_NULL) {
+        rk != SLOT_OBJ && rk != SLOT_NULL &&
+        !(rk == SLOT_MAYBE_OBJ && jitMaybeObjStackOn())) {
         return subWhy(e, "a module member's return kind (%d)", (int)rk);
     }
     if ((rk == SLOT_INST || rk == SLOT_MAYBE_INST) &&
         (rshape == 0 || !jaiClassForShape(rshape, &rcls) || rcls == NULL)) {
-        return subWhy(e, "a module member's return class is not on record");
+        rcls = NULL;
+        rshape = 0;
     }
     for (unsigned i = 0; i <= argc; i++) {
         SlotKind k = e->stack[ridx + i];
@@ -304,12 +314,14 @@ bool emitClassCall(Emit *e, ObjClass *klass, JaiEntry *slot,
     }
     if (rk != SLOT_INT && rk != SLOT_FLOAT && rk != SLOT_BOOL &&
         rk != SLOT_INST && rk != SLOT_MAYBE_INST && rk != SLOT_LIST &&
-        rk != SLOT_OBJ && rk != SLOT_NULL) {
+        rk != SLOT_OBJ && rk != SLOT_NULL &&
+        !(rk == SLOT_MAYBE_OBJ && jitMaybeObjStackOn())) {
         return subWhy(e, "a static's return kind (%s)", slotKindName(rk));
     }
     if ((rk == SLOT_INST || rk == SLOT_MAYBE_INST) &&
         (rshape == 0 || !jaiClassForShape(rshape, &rcls) || rcls == NULL)) {
-        return subWhy(e, "a static's return class is not on record");
+        rcls = NULL;
+        rshape = 0;
     }
     for (unsigned i = 1; i <= argc; i++) {
         SlotKind k = e->stack[ridx + i];

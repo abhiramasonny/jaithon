@@ -133,7 +133,13 @@ bool jaiJitCompileFunc(ObjClosure *closure, Value *slotBase) {
             gNoMatchArm = false;
             if (ok) return true;
         }
-        if (gNullableFbUsed && !gNoNullableFb) {
+        bool willWiden = false;
+        for (unsigned i = 0; i <= JIT_MAX_SLOTS && attempt < 3; i++) {
+            if (!dynamic[i] && (firstNeed[i] || (firstNeedNull[i] && !nullable[i]))) {
+                willWiden = true;
+            }
+        }
+        if (gNullableFbUsed && !gNoNullableFb && !willWiden) {
             gNoNullableFb = true;
             bool ok = compileFuncOnce(closure, slotBase, dynamic, need,
                                       nullable, needNull, false);
@@ -1065,7 +1071,8 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
     fn->jitReturnKind = (uint8_t)e.returnKind;
     fn->jitReturnKnown = e.sawReturn;
     fn->jitReturnShape = e.returnShape;
-    if (e.returnKind == SLOT_INST && e.returnShape != 0) {
+    if ((e.returnKind == SLOT_INST || e.returnKind == SLOT_MAYBE_INST) &&
+        e.returnShape != 0) {
         ObjClass *rc = NULL;
         for (unsigned i = 0; i < e.base + e.locals; i++) {
             if (e.localClass[i] != NULL &&

@@ -49,8 +49,7 @@ bool finishDropsAnArgument(const ObjFunction *cfn, unsigned nargs) {
     return false;
 }
 
-void emitMaybeInstResult(Emit *e, unsigned dst, unsigned rat,
-                                uint32_t rshape, uint32_t deoptIp) {
+static void emitObjOrNullLoad(Emit *e, unsigned rat, uint32_t deoptIp) {
     emit(e, jaiA64LdrW(JIT_SCRATCH_A, 31, rat));
     emit(e, jaiA64LdrX(JIT_SCRATCH_D, 31, rat + 8));
     emit(e, jaiA64MovzX(JIT_SCRATCH_B, 0, 0));
@@ -61,7 +60,17 @@ void emitMaybeInstResult(Emit *e, unsigned dst, unsigned rat,
                         JAI_A64_EQ));
     emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_B, 0));
     branchOnDeoptAt(e, JAI_A64_NE, deoptIp, true);
+}
 
+void emitMaybeObjResult(Emit *e, unsigned dst, unsigned rat,
+                        uint32_t deoptIp) {
+    emitObjOrNullLoad(e, rat, deoptIp);
+    emit(e, jaiA64MovX(dst, JIT_SCRATCH_D));
+}
+
+void emitMaybeInstResult(Emit *e, unsigned dst, unsigned rat,
+                                uint32_t rshape, uint32_t deoptIp) {
+    emitObjOrNullLoad(e, rat, deoptIp);
     emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_D, 0));
     unsigned skip = e->count;
     emit(e, jaiA64BCond(JAI_A64_EQ, 0));
@@ -69,13 +78,15 @@ void emitMaybeInstResult(Emit *e, unsigned dst, unsigned rat,
                        (unsigned)offsetof(Obj, type)));
     emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_A, OBJ_INSTANCE));
     branchOnDeoptAt(e, JAI_A64_NE, deoptIp, true);
-    emit(e, jaiA64LdrX(JIT_SCRATCH_A, JIT_SCRATCH_D,
-                       (unsigned)offsetof(ObjInstance, klass)));
-    emit(e, jaiA64LdrW(JIT_SCRATCH_A, JIT_SCRATCH_A,
-                       (unsigned)offsetof(ObjClass, shapeId)));
-    emitConst64(e, JIT_SCRATCH_B, (int64_t)rshape);
-    emit(e, jaiA64SubsXReg(31, JIT_SCRATCH_A, JIT_SCRATCH_B));
-    branchOnDeoptAt(e, JAI_A64_NE, deoptIp, true);
+    if (rshape != 0) {
+        emit(e, jaiA64LdrX(JIT_SCRATCH_A, JIT_SCRATCH_D,
+                           (unsigned)offsetof(ObjInstance, klass)));
+        emit(e, jaiA64LdrW(JIT_SCRATCH_A, JIT_SCRATCH_A,
+                           (unsigned)offsetof(ObjClass, shapeId)));
+        emitConst64(e, JIT_SCRATCH_B, (int64_t)rshape);
+        emit(e, jaiA64SubsXReg(31, JIT_SCRATCH_A, JIT_SCRATCH_B));
+        branchOnDeoptAt(e, JAI_A64_NE, deoptIp, true);
+    }
     if (skip < e->count && e->count <= JIT_MAX_INSTS) {
         e->code[skip] = jaiA64BCond(JAI_A64_EQ, (int32_t)(e->count - skip));
     } else {
@@ -169,6 +180,7 @@ bool emitDirectCall(Emit *e, ObjFunction *caller, ObjFunction *cfn,
         return false;
     }
     SlotKind rk = (SlotKind)cfn->jitReturnKind;
+    uint32_t rshape = cfn->jitReturnShape;
     ObjClass *rcls = NULL;
     if (rk != SLOT_INT && rk != SLOT_FLOAT && rk != SLOT_BOOL &&
         rk != SLOT_INST && rk != SLOT_MAYBE_INST && rk != SLOT_LIST &&
@@ -177,10 +189,9 @@ bool emitDirectCall(Emit *e, ObjFunction *caller, ObjFunction *cfn,
         return subWhy(e, "a direct callee returning %s", slotKindName(rk));
     }
     if ((rk == SLOT_INST || rk == SLOT_MAYBE_INST) &&
-        (cfn->jitReturnShape == 0 ||
-         !jaiClassForShape(cfn->jitReturnShape, &rcls) || rcls == NULL)) {
-        e->whyNot = "callee's return class not on record";
-        return false;
+        (rshape == 0 || !jaiClassForShape(rshape, &rcls) || rcls == NULL)) {
+        rcls = NULL;
+        rshape = 0;
     }
     if (writes && e->selfSlowCount >= JIT_MAX_SELF_SLOW) {
         e->whyNot = "more slow call sites than the tier tracks";
@@ -216,7 +227,7 @@ bool emitDirectCall(Emit *e, ObjFunction *caller, ObjFunction *cfn,
         e->selfSlow[si].roots    = callRoots;
         e->selfSlow[si].stub     = -1;
         e->selfSlow[si].callee   = AS_CLOSURE(calleeVal);
-        e->selfSlow[si].retShape = rk == SLOT_INST ? cfn->jitReturnShape : 0;
+        e->selfSlow[si].retShape = rk == SLOT_INST ? rshape : 0;
         e->selfSlow[si].retType  = rk == SLOT_INST ? (int)OBJ_INSTANCE
                                  : rk == SLOT_LIST ? (int)OBJ_LIST
                                                    : -1;
@@ -259,7 +270,10 @@ bool emitDirectCall(Emit *e, ObjFunction *caller, ObjFunction *cfn,
         if (e->depth == 0) { e->failed = true; return false; }
         e->depth--;
     }
-    if (!pushValue(e, rk, cfn->jitReturnShape, rcls)) { e->failed = true; return false; }
+    if (!pushValue(e, rk, rshape, rcls)) { e->failed = true; return false; }
+    if (rk == SLOT_MAYBE_OBJ) {
+        e->stackObjType[e->depth - 1] = feedbackObjType(cfn->obsReturnKind);
+    }
     emit(e, jaiA64MovX(pushReg(e) - 1, 0));
     if (writes) {
         e->selfSlow[si].resultReg = pushReg(e) - 1;

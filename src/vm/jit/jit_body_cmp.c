@@ -12,12 +12,20 @@
 
 #if (defined(__aarch64__) || defined(__arm64__))
 
+static bool maybeObjEquality(uint8_t op, SlotKind ka, SlotKind kb) {
+    if (op != OP_EQ && op != OP_NE) return false;
+    if (ka != SLOT_MAYBE_OBJ && kb != SLOT_MAYBE_OBJ) return false;
+    return (ka == SLOT_OBJ || ka == SLOT_MAYBE_OBJ) &&
+           (kb == SLOT_OBJ || kb == SLOT_MAYBE_OBJ);
+}
+
 bool emitCompare(Emit *e, uint8_t op, int *offp) {
     int off = *offp;
     do {
         if (e->depth < 2) return subWhy(e, "a compare with nothing under it");
         SlotKind ka = e->stack[e->depth - 2], kb = e->stack[e->depth - 1];
-        if (ka != kb) {
+        bool maybeObjEq = maybeObjEquality(op, ka, kb);
+        if (ka != kb && !maybeObjEq) {
             bool mixable =
                 (ka == SLOT_INST && kb == SLOT_MAYBE_INST) ||
                 (ka == SLOT_MAYBE_INST && kb == SLOT_INST) ||
@@ -51,8 +59,9 @@ bool emitCompare(Emit *e, uint8_t op, int *offp) {
             settleAll(e);
             emit(e, jaiA64FcmpD(da, db));
             nanToDeopt(e);
-        } else if (ka == SLOT_INT || ka == SLOT_MAYBE_INST ||
-                   ka == SLOT_BOOL) {
+        } else if (!maybeObjEq &&
+                   (ka == SLOT_INT || ka == SLOT_MAYBE_INST ||
+                    ka == SLOT_BOOL)) {
             unsigned ra = xHeldIn(e, e->valueDepth - 2);
             if (foldCmp) {
                 e->kPend &= ~(1u << (e->valueDepth - 1));
@@ -102,7 +111,8 @@ bool emitCompare(Emit *e, uint8_t op, int *offp) {
                    stringOperand(e, e->depth - 2) &&
                    stringOperand(e, e->depth - 1)) {
             emitStringOrder(e);
-        } else if ((op == OP_EQ || op == OP_NE) && ka == SLOT_OBJ &&
+        } else if ((op == OP_EQ || op == OP_NE) &&
+                   (ka == SLOT_OBJ || maybeObjEq) &&
                    jitObjEquality() && e->callsOut && !e->inlining) {
             settleAll(e);
             if (!emitDescriptor(e, NULL_VAL, e->depth - 2, 2,
@@ -146,7 +156,7 @@ bool emitIsTest(Emit *e, uint8_t op, int *offp) {
         bool wantNull = (op == OP_IS);
         unsigned dropNull, dropSubject;
 
-        if (sk == SLOT_MAYBE_INST) {
+        if (sk == SLOT_MAYBE_INST || sk == SLOT_MAYBE_OBJ) {
             unsigned rs = xHeldIn(e, e->valueDepth - 2);
             emit(e, jaiA64SubsXImm(31, rs, 0));
             if (!popValueRaw(e, &dropNull, NULL)) return false;
@@ -183,7 +193,8 @@ bool emitJumpIfCmpFalse(Emit *e, const uint8_t *code, int *offp) {
         int16_t  jump = jaiReadI16(code + off + 2);
         if (e->depth < 2) return subWhy(e, "a compare with nothing under it");
         SlotKind ka = e->stack[e->depth - 2], kb = e->stack[e->depth - 1];
-        if (ka != kb) {
+        bool maybeObjEq = maybeObjEquality(cmp, ka, kb);
+        if (ka != kb && !maybeObjEq) {
             bool mixable =
                 (ka == SLOT_INST && kb == SLOT_MAYBE_INST) ||
                 (ka == SLOT_MAYBE_INST && kb == SLOT_INST) ||
@@ -222,8 +233,9 @@ bool emitJumpIfCmpFalse(Emit *e, const uint8_t *code, int *offp) {
             settleAll(e);
             emit(e, jaiA64FcmpD(da, db));
             nanToDeopt(e);
-        } else if (ka == SLOT_INT || ka == SLOT_MAYBE_INST ||
-                   ka == SLOT_BOOL) {
+        } else if (!maybeObjEq &&
+                   (ka == SLOT_INT || ka == SLOT_MAYBE_INST ||
+                    ka == SLOT_BOOL)) {
             unsigned ra = xHeldIn(e, e->valueDepth - 2);
             if (foldCmp2) {
                 e->kPend &= ~(1u << (e->valueDepth - 1));
@@ -273,7 +285,8 @@ bool emitJumpIfCmpFalse(Emit *e, const uint8_t *code, int *offp) {
                    stringOperand(e, e->depth - 2) &&
                    stringOperand(e, e->depth - 1)) {
             emitStringOrder(e);
-        } else if ((cmp == OP_EQ || cmp == OP_NE) && ka == SLOT_OBJ &&
+        } else if ((cmp == OP_EQ || cmp == OP_NE) &&
+                   (ka == SLOT_OBJ || maybeObjEq) &&
                    jitObjEquality() && e->callsOut && !e->inlining) {
             settleAll(e);
             if (!emitDescriptor(e, NULL_VAL, e->depth - 2, 2,

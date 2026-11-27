@@ -143,6 +143,8 @@ bool emitListStore(Emit *e, SlotKind vk, unsigned rList, unsigned rVal,
 bool siteInvokeResultKind(const Chunk *chunk, uint16_t cacheIdx,
                                  SlotKind *k, unsigned *tag);
 bool rawObjValue(Value v);
+uint8_t feedbackObjType(uint8_t fb);
+bool objResultKind(uint8_t fb, SlotKind *k, uint8_t *objType);
 bool observedReturnKind(const ObjFunction *cfn, SlotKind *k,
                                uint32_t *shape, uint8_t *objType);
 bool globalKind(Value v, SlotKind *k, uint32_t *shape, ObjClass **kls);

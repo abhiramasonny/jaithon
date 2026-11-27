@@ -100,21 +100,76 @@ uint8_t jaiInvokeResultFeedback(const Chunk *chunk, uint16_t cacheIdx,
 
 struct JaiResultSite sResultSite;
 
-static ObjClass *sShapeCache[256];
-void jaiClassRememberShape(ObjClass *c) {
-    if (c == NULL) return;
-    sShapeCache[c->shapeId & 255u] = c;
+static ObjClass **sShapeCache;
+static uint32_t sShapeCap;
+static uint32_t sShapeCount;
+
+static void shapeCachePlace(ObjClass **table, uint32_t cap, ObjClass *c) {
+    uint32_t i = (c->shapeId * 2654435761u) & (cap - 1u);
+    while (table[i] != NULL && table[i] != c) i = (i + 1u) & (cap - 1u);
+    table[i] = c;
 }
-bool jaiClassForShape(uint32_t shape, ObjClass **out) {
-    ObjClass *c = sShapeCache[shape & 255u];
-    if (c == NULL || c->shapeId != shape) return false;
-    *out = c;
+
+static bool shapeCacheResize(uint32_t cap) {
+    ObjClass **table = calloc(cap, sizeof *table);
+    if (table == NULL) return false;
+    uint32_t count = 0;
+    for (uint32_t i = 0; i < sShapeCap; i++) {
+        if (sShapeCache[i] == NULL) continue;
+        shapeCachePlace(table, cap, sShapeCache[i]);
+        count++;
+    }
+    free(sShapeCache);
+    sShapeCache = table;
+    sShapeCap = cap;
+    sShapeCount = count;
     return true;
 }
 
-void jaiShapeCacheRemoveWhite(void) {
-    for (unsigned i = 0; i < 256u; i++) {
-        ObjClass *c = sShapeCache[i];
-        if (c != NULL && !((Obj *)c)->isMarked) sShapeCache[i] = NULL;
+void jaiClassRememberShape(ObjClass *c) {
+    if (c == NULL) return;
+    if (sShapeCap != 0) {
+        uint32_t i = (c->shapeId * 2654435761u) & (sShapeCap - 1u);
+        for (;;) {
+            ObjClass *at = sShapeCache[i];
+            if (at == c) return;
+            if (at == NULL) break;
+            if (at->shapeId == c->shapeId) {
+                sShapeCache[i] = c;
+                return;
+            }
+            i = (i + 1u) & (sShapeCap - 1u);
+        }
     }
+    if ((sShapeCount + 1u) * 2u > sShapeCap &&
+        !shapeCacheResize(sShapeCap == 0 ? 256u : sShapeCap * 2u)) {
+        return;
+    }
+    shapeCachePlace(sShapeCache, sShapeCap, c);
+    sShapeCount++;
+}
+
+bool jaiClassForShape(uint32_t shape, ObjClass **out) {
+    if (sShapeCap == 0) return false;
+    uint32_t i = (shape * 2654435761u) & (sShapeCap - 1u);
+    for (ObjClass *c; (c = sShapeCache[i]) != NULL;
+         i = (i + 1u) & (sShapeCap - 1u)) {
+        if (c->shapeId == shape) {
+            *out = c;
+            return true;
+        }
+    }
+    return false;
+}
+
+void jaiShapeCacheRemoveWhite(void) {
+    bool removed = false;
+    for (uint32_t i = 0; i < sShapeCap; i++) {
+        ObjClass *c = sShapeCache[i];
+        if (c != NULL && !((Obj *)c)->isMarked) {
+            sShapeCache[i] = NULL;
+            removed = true;
+        }
+    }
+    if (removed) (void)shapeCacheResize(sShapeCap);
 }

@@ -274,7 +274,7 @@ bool jitMaybeObjStackOn(void) {
     static int cached = -1;
     if (cached < 0) {
         const char *v = getenv("JAITHON_JIT_MAYBE_OBJ_STACK");
-        cached = (v != NULL && strcmp(v, "1") == 0) ? 1 : 0;
+        cached = (v != NULL && strcmp(v, "0") == 0) ? 0 : 1;
     }
     return cached != 0;
 }

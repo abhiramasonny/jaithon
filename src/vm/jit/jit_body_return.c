@@ -30,6 +30,14 @@ void emitReturnLeave(Emit *e, SlotKind k) {
 }
 
 bool mergeReturnKind(Emit *e, SlotKind k, uint32_t shape) {
+    if (e->returnShapeOpen) {
+        e->returnShapeOpen = false;
+        if (e->returnKind == SLOT_MAYBE_INST &&
+            (k == SLOT_INST || k == SLOT_MAYBE_INST)) {
+            e->returnShape = shape;
+            return true;
+        }
+    }
     if (!e->sawReturn) {
         e->sawReturn = true; e->returnKind = k; e->returnShape = shape;
         return true;
@@ -89,6 +97,21 @@ bool mergeReturnKind(Emit *e, SlotKind k, uint32_t shape) {
     return true;
 }
 
+static bool mergeReturnNullLit(Emit *e) {
+    if (!e->sawReturn) {
+        e->sawReturn = true;
+        e->returnKind = SLOT_MAYBE_INST;
+        e->returnShape = 0;
+        e->returnShapeOpen = true;
+        return true;
+    }
+    if (e->returnKind == SLOT_INST || e->returnKind == SLOT_MAYBE_INST) {
+        e->returnKind = SLOT_MAYBE_INST;
+        return true;
+    }
+    return mergeReturnKind(e, SLOT_MAYBE_INST, 0);
+}
+
 static bool mergeReturnNull(Emit *e) {
     if (e->sawReturn && e->returnKind != SLOT_NULL) {
         if (!jitDynamicReturn()) return false;
@@ -107,6 +130,7 @@ bool emitReturn(Emit *e, int *offp) {
             return false;
         }
         uint32_t rsh = e->depth > 0 ? e->stackShape[e->depth - 1] : 0;
+        bool nullLit = e->depth > 0 && e->stackNullLit[e->depth - 1];
         unsigned r;
         SlotKind k;
         if (e->depth == 0) return subWhy(e, "a return with an empty stack");
@@ -114,7 +138,11 @@ bool emitReturn(Emit *e, int *offp) {
             return subWhy(e, "returning a %s, which holds no register",
                           slotKindName(e->stack[e->depth - 1]));
         }
-        if (!mergeReturnKind(e, k, rsh)) return false;
+        if (nullLit && k == SLOT_MAYBE_INST) {
+            if (!mergeReturnNullLit(e)) return false;
+        } else if (!mergeReturnKind(e, k, rsh)) {
+            return false;
+        }
         emit(e, jaiA64MovX(0, r));
         emitReturnLeave(e, k);
         off += 1;

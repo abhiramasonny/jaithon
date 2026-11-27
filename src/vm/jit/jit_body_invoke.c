@@ -42,12 +42,12 @@ JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
         unsigned ridx = e->depth - argc - 1;
         SlotKind rk = e->stack[ridx];
 
-        if (rk == SLOT_MAYBE_INST && e->stackClass[ridx] != NULL) {
+        if (rk == SLOT_MAYBE_INST || rk == SLOT_MAYBE_OBJ) {
             settleAll(e);
             emit(e, jaiA64SubsXImm(31, valueXReg(e, ridx - (e->depth - e->valueDepth)), 0));
             branchOnDeopt(e, JAI_A64_EQ);
-            e->stack[ridx] = SLOT_INST;
-            rk = SLOT_INST;
+            rk = rk == SLOT_MAYBE_INST ? SLOT_INST : SLOT_OBJ;
+            e->stack[ridx] = rk;
         }
 
         if (rk == SLOT_LIST && argc == 1 &&
@@ -231,14 +231,16 @@ JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
             ObjFunction *mfn = AS_CLOSURE(method)->fn;
             SlotKind rkind = SLOT_NULL;
             uint32_t rshape = 0;
+            uint8_t robj = 0;
             ObjClass *rrcls = NULL;
             bool haveKind;
             if (mfn->jitFunc != NULL) {
                 rkind = (SlotKind)mfn->jitReturnKind;
                 rshape = mfn->jitReturnShape;
                 haveKind = true;
+                robj = feedbackObjType(mfn->obsReturnKind);
             } else {
-                haveKind = observedReturnKind(mfn, &rkind, &rshape, NULL);
+                haveKind = observedReturnKind(mfn, &rkind, &rshape, &robj);
             }
             const char *mwhy = NULL;
             if (!haveKind) {
@@ -247,16 +249,18 @@ JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
                      ? "a method that has not returned yet"
                      : mfn->obsReturnKind == JAI_FB_MIXED
                      ? "a method whose observed returns disagree"
+                     : jaiFeedbackIsNullable(mfn->obsReturnKind) && gNoNullableFb
+                     ? "a method returning a nullable object, on the retry "
+                       "that sets nullable feedback aside"
                      : jaiFeedbackIsNullable(mfn->obsReturnKind)
-                     ? "a method returning a nullable object, which only "
-                       "reaches the stack as an instance"
+                     ? "a method returning a nullable object of a kind the "
+                       "stack does not hold"
                      : "a method returning an object kind the tier does not model";
             } else if ((rkind == SLOT_INST || rkind == SLOT_MAYBE_INST) &&
                        (rshape == 0 || !jaiClassForShape(rshape, &rrcls) ||
                         rrcls == NULL)) {
-                haveKind = false;
                 rrcls = NULL;
-                mwhy = "a method whose return class is not on record";
+                rshape = 0;
             } else if (rkind != SLOT_INT && rkind != SLOT_FLOAT &&
                        rkind != SLOT_BOOL && rkind != SLOT_INST &&
                        rkind != SLOT_MAYBE_INST && rkind != SLOT_LIST &&
@@ -326,6 +330,14 @@ JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
                 off += 7;
                 break;
             }
+            if (rkind == SLOT_MAYBE_OBJ) {
+                e->stackObjType[e->depth - 1] = robj;
+                emitMaybeObjResult(e, pushReg(e) - 1, rat,
+                                   (uint32_t)(off + 7));
+                e->wroteHeap = true;
+                off += 7;
+                break;
+            }
             unsigned wantTag = rkind == SLOT_INT   ? VAL_INT
                              : rkind == SLOT_FLOAT ? VAL_FLOAT
                              : rkind == SLOT_BOOL  ? VAL_BOOL
@@ -346,6 +358,8 @@ JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
                                    (unsigned)offsetof(Obj, type)));
                 emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_A, OBJ_INSTANCE));
                 branchOnDeoptAt(e, JAI_A64_NE, (uint32_t)(off + 7), true);
+            }
+            if (rkind == SLOT_INST && rshape != 0) {
                 emit(e, jaiA64LdrX(JIT_SCRATCH_A, pushReg(e) - 1,
                                    (unsigned)offsetof(ObjInstance, klass)));
                 emit(e, jaiA64LdrW(JIT_SCRATCH_A, JIT_SCRATCH_A,
@@ -472,10 +486,12 @@ JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
             SlotKind orkind = SLOT_INT;
             unsigned owantTag = VAL_INT;
             uint8_t  orObjType = 0;
+            bool     orGuarded = false;
             if (ofr == NULL && !odiscarded) {
                 uint8_t fb = jaiInvokeResultFeedback(
                     &fn->chunk, jaiReadU16(code + off + 5), oseen);
-                if (!feedbackSlotKind(fb, &orkind, &owantTag, &orObjType)) {
+                if (!feedbackSlotKind(fb, &orkind, &owantTag, &orObjType) &&
+                    !(orGuarded = objResultKind(fb, &orkind, &orObjType))) {
                     return subWhy(e, "`%s.%s` has no usable result kind (%s)",
                                   jaiTypeNameStatic(oseen),
                                   AS_STRING(oname)->chars,
@@ -536,6 +552,14 @@ JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
                     continue;
                 }
                 off += 8;
+                break;
+            }
+            if (orGuarded) {
+                if (!emitCallOutResult(e, orkind, 0, NULL,
+                                       (uint32_t)(off + 7), orObjType)) {
+                    return false;
+                }
+                off += 7;
                 break;
             }
             if (!pushValue(e, orkind, 0, NULL)) return false;

@@ -442,6 +442,30 @@ bool rawObjValue(Value v) {
     return true;
 }
 
+uint8_t feedbackObjType(uint8_t fb) {
+    if (jaiFeedbackIsObj(fb)) return (uint8_t)(fb - JAI_FB_OBJ + 1u);
+    if (jaiFeedbackIsNullable(fb)) return (uint8_t)(fb - JAI_FB_NULLABLE + 1u);
+    return 0;
+}
+
+bool objResultKind(uint8_t fb, SlotKind *k, uint8_t *objType) {
+    *objType = 0;
+    if (fb == JAI_FB_NULL) { *k = SLOT_NULL; return true; }
+    if (fb == JAI_FB_OBJ + (unsigned)OBJ_INSTANCE) { *k = SLOT_INST; return true; }
+    if (!jaiFeedbackIsNullable(fb)) return false;
+    ObjType ot = (ObjType)(fb - JAI_FB_NULLABLE);
+    if (ot == OBJ_INSTANCE) { *k = SLOT_MAYBE_INST; return true; }
+    SlotKind base;
+    unsigned tag;
+    if (!jitMaybeObjStackOn() ||
+        !feedbackSlotKind((uint8_t)(JAI_FB_OBJ + (unsigned)ot), &base, &tag,
+                          objType)) {
+        return false;
+    }
+    *k = SLOT_MAYBE_OBJ;
+    return true;
+}
+
 bool gNullableFbUsed;
 bool gNoNullableFb;
 
@@ -455,7 +479,6 @@ bool observedReturnKind(const ObjFunction *cfn, SlotKind *k,
         gNullableFbUsed = true;
         ObjType ot = (ObjType)(fb - JAI_FB_NULLABLE);
         if (ot == OBJ_INSTANCE) {
-            if (cfn->obsReturnShape == 0) return false;
             *k = SLOT_MAYBE_INST;
             *shape = cfn->obsReturnShape;
             return true;
@@ -473,7 +496,6 @@ bool observedReturnKind(const ObjFunction *cfn, SlotKind *k,
         return true;
     }
     if (fb == JAI_FB_OBJ + (unsigned)OBJ_INSTANCE) {
-        if (cfn->obsReturnShape == 0) return false;
         *k = SLOT_INST;
         *shape = cfn->obsReturnShape;
         return true;

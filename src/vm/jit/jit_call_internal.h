@@ -57,6 +57,10 @@ bool directCallArgsMatch(Emit *e, const ObjFunction *cfn,
                                 unsigned firstIdx, unsigned argc);
 void emitMaybeInstResult(Emit *e, unsigned dst, unsigned rat,
                                 uint32_t rshape, uint32_t deoptIp);
+void emitMaybeObjResult(Emit *e, unsigned dst, unsigned rat,
+                        uint32_t deoptIp);
+bool emitCallOutResult(Emit *e, SlotKind rk, uint32_t rshape,
+                       ObjClass *rcls, uint32_t after, uint8_t robj);
 bool jitAnyGuard(void);
 bool jitReturnKnownOn(void);
 bool jitFdivGuard(void);

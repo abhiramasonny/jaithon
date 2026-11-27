@@ -345,6 +345,7 @@ typedef struct {
 
     SlotKind  returnKind;
     uint32_t  returnShape;
+    bool      returnShapeOpen;
     bool      sawReturn;
     bool      dynamicReturn;
     bool      coldCallee;
