@@ -14,7 +14,7 @@
 #include <stddef.h>
 #include <string.h>
 #include "vm/jit/jit_internal.h"
-#include "vm/jit/jit_marshal.h"
+#include "vm/jit/jit_marshal_internal.h"
 
 #if (defined(__aarch64__) || defined(__arm64__))
 

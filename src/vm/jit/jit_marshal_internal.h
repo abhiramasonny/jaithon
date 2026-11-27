@@ -1,7 +1,7 @@
-/* jit_marshal.h -- the compiled-code calling convention seen from C: entry
+/* jit_marshal_internal.h -- the compiled-code calling convention seen from C: entry
  * function types, argument marshalling and result unpacking. */
-#ifndef JAI_VM_JIT_MARSHAL_H
-#define JAI_VM_JIT_MARSHAL_H
+#ifndef JAI_VM_JIT_MARSHAL_INTERNAL_H
+#define JAI_VM_JIT_MARSHAL_INTERNAL_H
 
 #include "vm/jit/jit_internal.h"
 
@@ -188,4 +188,4 @@ JAI_INLINE JaiJitOutcome jitResultOut(ObjFunction *fn, JitResult r,
 
 #endif /* __aarch64__ || __arm64__ */
 
-#endif /* JAI_VM_JIT_MARSHAL_H */
+#endif /* JAI_VM_JIT_MARSHAL_INTERNAL_H */
