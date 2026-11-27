@@ -216,6 +216,8 @@ CallOutcome invokeMethodOnStack(Value callable, int argc);
 CallOutcome callValueOnStack(int argc);
 bool resolveInvokeTarget(Value receiver, ObjString *name, Value *method,
                          Value *slotZero, bool *isMethod);
+const char *callableName(Value v);
+bool evalDefaultThunk(ObjClosure *closure, uint32_t codeOffset, Value *out);
 int prepareKeywordCall(int posCount, ObjTuple *names, ObjDict **outKwRest);
 
 /* vm_operator.c */
