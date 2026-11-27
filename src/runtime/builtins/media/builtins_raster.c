@@ -303,8 +303,8 @@ void convexFill(const JaiSurface *s, const int64_t *xs, const int64_t *ys,
                 break;
             }
             endY[side] = ty;
-            const int64_t start = xAt << (JAI_XY_SHIFT - shift);
-            const int64_t finish = xs[idx] << (JAI_XY_SHIFT - shift);
+            const int64_t start = (int64_t)((uint64_t)xAt << (JAI_XY_SHIFT - shift));
+            const int64_t finish = (int64_t)((uint64_t)xs[idx] << (JAI_XY_SHIFT - shift));
             edgeDx[side] = truncDiv((finish - start) * 2 + (ty - y), 2 * (ty - y));
             edgeX[side] = start;
             indexOf[side] = idx;

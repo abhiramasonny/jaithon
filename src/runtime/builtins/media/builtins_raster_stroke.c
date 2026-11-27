@@ -138,7 +138,7 @@ bool primFillStrokes(int argc, Value *args, Value *out) {
     }
 
     const int64_t odd = thickness & 1;
-    const int64_t halfWidth = thickness << (JAI_XY_SHIFT - 1);
+    const int64_t halfWidth = (int64_t)((uint64_t)thickness << (JAI_XY_SHIFT - 1));
     const double bias = (double)halfWidth + (double)odd * (double)JAI_XY_ONE * 0.5;
     const int64_t rounding = JAI_XY_ONE >> 1;
     for (size_t i = 0; i < segments; i++) {

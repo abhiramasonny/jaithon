@@ -222,7 +222,7 @@ bool primBlendStrokes(int argc, Value *args, Value *out) {
         return true;
     }
     const int64_t odd = thickness & 1;
-    const int64_t halfWidth = thickness << (JAI_XY_SHIFT - 1);
+    const int64_t halfWidth = (int64_t)((uint64_t)thickness << (JAI_XY_SHIFT - 1));
     const double bias = (double)halfWidth + (double)odd * (double)JAI_XY_ONE * 0.5;
     const int64_t radius = (halfWidth + (JAI_XY_ONE >> 1)) >> JAI_XY_SHIFT;
     enum { CAP_START = 1, CAP_END = 2 };
@@ -245,8 +245,8 @@ bool primBlendStrokes(int argc, Value *args, Value *out) {
         for (int i = closed ? 0 : 1; i < count && !blendStopped(&t); i++) {
             int64_t cx, cy;
             jaiReadPoint(&reader, jaiListGet(contour, i), &cx, &cy);
-            const int64_t x0 = px << JAI_XY_SHIFT, y0 = py << JAI_XY_SHIFT;
-            const int64_t x1 = cx << JAI_XY_SHIFT, y1 = cy << JAI_XY_SHIFT;
+            const int64_t x0 = (int64_t)((uint64_t)px << JAI_XY_SHIFT), y0 = (int64_t)((uint64_t)py << JAI_XY_SHIFT);
+            const int64_t x1 = (int64_t)((uint64_t)cx << JAI_XY_SHIFT), y1 = (int64_t)((uint64_t)cy << JAI_XY_SHIFT);
             const double dx = (double)(x0 - x1) / (double)JAI_XY_ONE;
             const double dy = (double)(y1 - y0) / (double)JAI_XY_ONE;
             const double squared = dx * dx + dy * dy;
