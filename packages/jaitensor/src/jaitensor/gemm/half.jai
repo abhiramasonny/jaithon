@@ -52,6 +52,9 @@ kernel void NAME(device _ET_* a [[buffer(0)]],
                  constant uint& stride_a [[buffer(6)]],
                  constant uint& stride_b [[buffer(7)]],
                  constant uint& stride_out [[buffer(8)]],
+                 constant uint& lda [[buffer(9)]],
+                 constant uint& ldb [[buffer(10)]],
+                 constant uint& ldc [[buffer(11)]],
                  uint wid [[threadgroup_position_in_grid]]) {
     constexpr bool TA = _TA_;
     constexpr bool TB = _TB_;
@@ -69,11 +72,15 @@ kernel void NAME(device _ET_* a [[buffer(0)]],
     const int k = int(inner);
     const int n = int(columns);
     tensor<device _ET_, dextents<int32_t, 2>, tensor_inline> A(
-        a + item * stride_a, TA ? dextents<int32_t, 2>(m, k) : dextents<int32_t, 2>(k, m));
+        a + item * stride_a,
+        TA ? dextents<int32_t, 2>(m, k) : dextents<int32_t, 2>(k, m),
+        array<int32_t, 2>{1, int(lda)});
     tensor<device _ET_, dextents<int32_t, 2>, tensor_inline> B(
-        b + item * stride_b, TB ? dextents<int32_t, 2>(k, n) : dextents<int32_t, 2>(n, k));
+        b + item * stride_b,
+        TB ? dextents<int32_t, 2>(k, n) : dextents<int32_t, 2>(n, k),
+        array<int32_t, 2>{1, int(ldb)});
     tensor<device float, dextents<int32_t, 2>, tensor_inline> C(
-        output + item * stride_out, dextents<int32_t, 2>(n, m));
+        output + item * stride_out, dextents<int32_t, 2>(n, m), array<int32_t, 2>{1, int(ldc)});
     auto tA = TA ? A.slice(tm, 0) : A.slice(0, tm);
     auto tB = TB ? B.slice(0, tn) : B.slice(tn, 0);
     auto tC = C.slice(tn, tm);
@@ -111,7 +118,9 @@ let WIDE_MIN_TILES = 256
 #: The tile a product of this shape runs on: the wider one once it alone
 #: makes enough threadgroups to fill the device.
 pub fn tile_for(rows: int, columns: int, batch: int = 1) -> Tile {
-    if WIDE_TILE.count(rows, columns) * batch >= WIDE_MIN_TILES { return WIDE_TILE }
+    if columns > NARROW_TILE.columns and WIDE_TILE.count(rows, columns) * batch >= WIDE_MIN_TILES {
+        return WIDE_TILE
+    }
     return NARROW_TILE
 }
 
@@ -185,12 +194,14 @@ let MIN_TILES = 16
 
 #: Whether a product asked for in `precision` runs in it.
 #:
-#: The precision is a permission, not an order. Below about 128 cubed, or
-#: with too few output tiles to occupy the device (a deep product with a
-#: small output, which the float32 planner splits along K), float32 is as
-#: fast or faster and is kept.
+#: The precision is a permission, not an order. Float32 is as fast or faster,
+#: and is kept, below about 128 cubed; with too few output tiles to occupy the
+#: device (a deep product with a small output, which the float32 planner
+#: splits along K); and with an output under 64 wide either way, which is
+#: bound by reading the operands and pays for the cast without gaining on it.
 pub fn takes(rows: int, inner: int, columns: int, batch: int, precision: str) -> bool {
     if precision == FP32 or inner <= 0 { return false }
+    if rows < NARROW_TILE.rows or columns < NARROW_TILE.columns { return false }
     if rows * inner * columns * batch < MIN_WORK { return false }
     if NARROW_TILE.count(rows, columns) * batch < MIN_TILES { return false }
     return supported(precision)
@@ -264,12 +275,69 @@ pub fn encode(
     let left = cast_into(a, a_values, element, 0)
     let shared = a.handle_of() == b.handle_of() and a_values == b_values
     let right = if shared { left } else { cast_into(b, b_values, element, 1) }
+    encode_narrowed(
+        left,
+        right,
+        output,
+        rows,
+        inner,
+        columns,
+        trans_a,
+        trans_b,
+        element,
+        batch: batch,
+        stride_a: stride_a,
+        stride_b: stride_b,
+        stride_out: stride_out,
+        tile: tile
+    )
+}
+
+#: Queue the product of operands already narrowed to `element` ("half" or
+#: "bfloat"; see `narrow`). `lda`, `ldb` and `ldc` are each matrix's row
+#: stride in elements, 0 for packed rows; the batch strides count elements too.
+pub fn encode_narrowed(
+    a: Buffer,
+    b: Buffer,
+    output: Buffer,
+    rows: int,
+    inner: int,
+    columns: int,
+    trans_a: bool,
+    trans_b: bool,
+    element: str,
+    batch: int = 1,
+    stride_a: int = 0,
+    stride_b: int = 0,
+    stride_out: int = 0,
+    lda: int = 0,
+    ldb: int = 0,
+    ldc: int = 0,
+    tile: Tile? = null
+) -> void {
+    let packed_a = if trans_a { rows } else { inner }
+    let packed_b = if trans_b { inner } else { columns }
     let chosen = tile ?? tile_for(rows, columns, batch)
     let groups = chosen.count(rows, columns) * batch
-    matmul_kernel(element, trans_a, trans_b, chosen).dispatch_async(
-        [left, right, output],
-        groups * chosen.group_size(),
-        [rows, inner, columns, stride_a, stride_b, stride_out],
-        group_size: chosen.group_size()
-    )
+    matmul_kernel(element, trans_a, trans_b, chosen).dispatch_async([a, b, output], groups * chosen.group_size(), [rows, inner, columns, stride_a, stride_b, stride_out, if lda > 0 {
+        lda
+    } else {
+        packed_a
+    }, if ldb > 0 {
+        ldb
+    } else {
+        packed_b
+    }, if ldc > 0 {
+        ldc
+    } else {
+        columns
+    }], group_size: chosen.group_size())
+}
+
+#: `values` floats of `source` rounded to `element`, written into `into` or
+#: else into a new buffer the caller frees.
+pub fn narrow(source: Buffer, values: int, element: str, into: Buffer? = null) -> Buffer {
+    let copy = into ?? Buffer((values + 1) // 2)
+    cast_kernel(element).dispatch_async([source, copy], (values + 3) // 4, [values])
+    return copy
 }

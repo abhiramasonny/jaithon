@@ -6,7 +6,8 @@ from std.os import env
 from ..tensor import GradNode, Tensor, is_grad_enabled
 from .elementwise import scale
 from .kernels import cached_attn_kernel, f32_bits
-from .matmul import matmul, raw_matmul, raw_matmul_batched
+from .attention_half import half_attention_ok, multi_head_attention_half
+from .matmul import matmul, precision_for, raw_matmul, raw_matmul_batched
 from .reduce import softmax
 from .shape import cat, merge_heads, reshape, split_heads
 
@@ -56,15 +57,21 @@ pub fn scaled_dot_product_attention(query: Tensor, key: Tensor, value: Tensor) -
 #: A single query row takes a decode kernel that splits the keys across
 #: threadgroups instead. MPSGraph SDPA is the fallback when neither can run.
 #: Last resort is GEMM. Scale is `1 / sqrt(head_dim)`.
+#:
+#: `precision` "fp16" or "bf16" (or, when null, `set_matmul_precision`'s
+#: default) runs a gradient-recording pass's QK^T and PV with narrowed
+#: operands and float32 accumulation, the softmax staying float32; its
+#: backward follows the backward default.
 pub fn multi_head_attention(
     query: Tensor,
     key: Tensor,
     value: Tensor,
     heads: int,
-    causal: bool = false
+    causal: bool = false,
+    precision: str? = null
 ) -> Tensor {
     if query.rank() == 3 or key.rank() == 3 or value.rank() == 3 {
-        return mha_batched(query, key, value, heads, causal)
+        return mha_batched(query, key, value, heads, causal, precision)
     }
     if heads == 1 and not causal { return scaled_dot_product_attention(query, key, value) }
     if query.rank() != 2 or key.rank() != 2 or value.rank() != 2 {
@@ -95,6 +102,26 @@ pub fn multi_head_attention(
     #: kernels serve even when a parameter requires a gradient.
     let records = query.requires_grad or key.requires_grad or value.requires_grad
     if records and is_grad_enabled() {
+        let chosen = precision_for(precision)
+        if half_attention_ok(seq, kv_seq, heads, hd, causal, chosen) {
+            let backward = fn() -> str { return precision_for(null) }
+            let wide_grads = fn(upstream: Tensor, probs: Tensor) -> list[Tensor] {
+                return mha_mma_grads(upstream, query, key, value, probs, heads, seq, hd, factor, causal)
+            }
+            return multi_head_attention_half(
+                query,
+                key,
+                value,
+                heads,
+                seq,
+                hd,
+                factor,
+                causal,
+                chosen,
+                backward,
+                wide_grads
+            )
+        }
         if seq == kv_seq and mha_mma_ok(seq, hd) {
             return mha_by_mma(query, key, value, heads, seq, hd, factor, causal)
         }
@@ -153,7 +180,14 @@ pub fn multi_head_attention(
 #: columns are `batch * heads` heads of the original width. Attention runs
 #: once over all of them and `split_heads` undoes the fold. Both copies carry
 #: their own gradients, so this is differentiable whenever the inputs are.
-fn mha_batched(query: Tensor, key: Tensor, value: Tensor, heads: int, causal: bool) -> Tensor {
+fn mha_batched(
+    query: Tensor,
+    key: Tensor,
+    value: Tensor,
+    heads: int,
+    causal: bool,
+    precision: str?
+) -> Tensor {
     if query.rank() != 3 or key.rank() != 3 or value.rank() != 3 {
         throw ValueError(
             f"batched multi_head_attention needs rank-three Q, K, V, got {query.shape} {key.shape} {value.shape}"
@@ -171,7 +205,14 @@ fn mha_batched(query: Tensor, key: Tensor, value: Tensor, heads: int, causal: bo
     let qf = fold_batch(query)
     let kf = fold_batch(key)
     let vf = fold_batch(value)
-    let folded = multi_head_attention(qf, kf, vf, heads * batch, causal: causal)
+    let folded = multi_head_attention(
+        qf,
+        kf,
+        vf,
+        heads * batch,
+        causal: causal,
+        precision: precision
+    )
     hand_to_graph(folded, [qf, kf, vf])
     let split = split_heads(folded, batch)
     hand_to_graph(split, [folded])

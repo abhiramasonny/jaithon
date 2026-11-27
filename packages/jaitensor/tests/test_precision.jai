@@ -189,6 +189,14 @@ fn test_small_and_thin_products_keep_float32_even_when_half_is_allowed() -> void
         not planned_backend(64, 65536, 64, precision: "fp16").starts_with("tensor"),
         "deep gram"
     )
+    assert_true(
+        not planned_backend(4096, 4096, 10, precision: "fp16").starts_with("tensor"),
+        "classifier head"
+    )
+    assert_true(
+        not planned_backend(32, 4096, 4096, precision: "fp16").starts_with("tensor"),
+        "short batch"
+    )
     assert_eq(planned_backend(1024, 1024, 1024, precision: "fp16"), "tensor16:1")
     assert_eq(planned_backend(1024, 1024, 1024, precision: "bf16"), "tensorbf16:1")
 }
@@ -393,4 +401,78 @@ fn test_dispatch_takes_precision_at_the_buffer_level() -> void {
         b_offset: 2 * 256 * 256,
         out_offset: 2 * 256 * 256
     )
+}
+
+fn attention_run(
+    seq: int,
+    heads: int,
+    causal: bool,
+    forward: str,
+    backward: str
+) -> list[list[float]] {
+    jt.set_matmul_precision("fp32", backward: backward)
+    defer { jt.set_matmul_precision("fp32") }
+    let dim = heads * 64
+    let q = device_tensor([seq, dim], 101)
+    let k = device_tensor([seq, dim], 102)
+    let v = device_tensor([seq, dim], 103)
+    let weights = device_tensor([seq, dim], 104)
+    q.requires_grad = true
+    k.requires_grad = true
+    v.requires_grad = true
+    let out = jt.multi_head_attention(q, k, v, heads, causal: causal, precision: forward)
+    let weighted = jt.multiply(out, weights)
+    let total = jt.sum(weighted)
+    let intermediates = total.backward()
+    var results = [out.download()]
+    for tensor in [q, k, v] {
+        let grad = tensor.grad
+        results.push(if grad is not null { grad.download() } else { [] })
+    }
+    for tensor in intermediates { tensor.free() }
+    for tensor in [total, weighted, out, q, k, v, weights] { tensor.free() }
+    return results
+}
+
+fn worst_gap(got: list[float], want: list[float]) -> float {
+    assert_eq(got.len(), want.len())
+    var scale = 0.0
+    var worst = 0.0
+    for i in 0..want.len() {
+        scale = max(scale, math.fabs(want[i]))
+        worst = max(worst, math.fabs(got[i] - want[i]))
+    }
+    return worst / scale
+}
+
+fn test_half_attention_matches_float32_forward_and_backward() -> void {
+    if not ready() { return }
+    let wide = attention_run(256, 4, false, "fp32", "fp32")
+    let narrow = attention_run(256, 4, false, "fp16", "fp16")
+    assert_true(narrow[0] != wide[0], "the forward stayed float32")
+    assert_true(worst_gap(narrow[0], wide[0]) < 3.0e-3, "forward")
+    for index in 1..4 {
+        assert_true(narrow[index] != wide[index], f"gradient {index} stayed float32")
+        assert_true(worst_gap(narrow[index], wide[index]) < 1.0e-2, f"gradient {index}")
+    }
+}
+
+fn test_half_attention_keeps_float32_where_it_does_not_pay() -> void {
+    if not ready() { return }
+    let wide = attention_run(256, 4, false, "fp32", "fp32")
+    assert_eq(attention_run(256, 4, false, "fp16", "fp32"), wide)
+    assert_eq(
+        attention_run(256, 4, true, "fp16", "fp16"),
+        attention_run(256, 4, true, "fp32", "fp32")
+    )
+}
+
+fn test_bf16_attention_stays_within_its_rounding() -> void {
+    if not ready() or not half.supported("bf16") { return }
+    let wide = attention_run(128, 2, false, "fp32", "fp32")
+    let brain = attention_run(128, 2, false, "bf16", "bf16")
+    assert_true(worst_gap(brain[0], wide[0]) < 2.0e-2, "forward")
+    for index in 1..4 {
+        assert_true(worst_gap(brain[index], wide[index]) < 5.0e-2, f"grad {index}")
+    }
 }
