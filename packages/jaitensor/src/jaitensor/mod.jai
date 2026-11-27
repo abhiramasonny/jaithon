@@ -17,6 +17,7 @@
 #: model.fit(data, epochs: 5, batch_size: 2048, shuffle: true)
 #: ```
 import std.gpu as gpu
+from .gemm.half import default_precision, set_default_precision
 from .data import Dataset, DataLoader
 from .layers import Activate, Activation, AvgPool2d, BatchNorm2d, Conv2d, Dense, Dropout, Embedding, Flatten, GroupNorm2d, Layer, LayerNorm, MaxPool2d, MultiHeadAttention
 from .losses import Loss, BinaryCrossentropy, MeanSquaredError, SparseCategoricalCrossentropy
@@ -65,6 +66,18 @@ pub fn set_device(index: int) -> void { gpu.set_device(index) }
 
 #: Compute large GEMMs in float16 while keeping float32 storage.
 pub fn set_mixed_precision(enabled: bool) -> void { gpu.set_mixed_precision(enabled) }
+
+#: Run matrix products that name no precision in `forward` ("fp32", "fp16" or
+#: "bf16"), and those inside `backward()` in `backward`. Half precision rounds
+#: the operands and accumulates in float32; storage stays float32.
+pub fn set_matmul_precision(forward: str, backward: str = "fp32") -> void {
+    set_default_precision(forward, backward: backward)
+}
+
+#: The precision matrix products run in when their caller names none.
+pub fn matmul_precision(backward: bool = false) -> str {
+    return default_precision(backward: backward)
+}
 
 #: Elementwise absolute value of a tensor.
 pub fn abs(input: Tensor) -> Tensor { return abs_op(input) }

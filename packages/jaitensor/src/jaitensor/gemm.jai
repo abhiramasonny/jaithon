@@ -34,6 +34,7 @@ from std.io import Path
 from std.os import env, env_or, home_dir
 from std.time import Instant
 from .gemm.source import Config, CONFIGS, build_source
+import .gemm.half as half
 from .gemm.plan import _PAD, _STATIC_DIRECT, _DEEP_SPLITS, _THIN, MIN_TILES, TARGET_GROUPS
 from .gemm.plan import TUNE_MIN_WORK, MPS_STATIC_WORK, STAGED_SPLIT_DEPTH, PAD_MPS_RATIO, Plan
 from .gemm.plan import MPS_PLAN, mps_aligned, mps_possible, tile_count, THIN_LANE_STEPS
@@ -1093,8 +1094,10 @@ pub fn planned_backend(
     inner: int,
     columns: int,
     trans_a: bool = false,
-    trans_b: bool = false
+    trans_b: bool = false,
+    precision: str = half.FP32
 ) -> str {
+    if half.takes(rows, inner, columns, 1, precision) { return half.backend_name(precision) }
     let forced = forced_plan()
     if forced is not null {
         let runs = if forced.config < 0 {
@@ -1117,6 +1120,10 @@ pub fn planned_backend(
 #:
 #: `epilogue` is 0 for none, 1 for bias, 2 for bias and ReLU, 3 for bias and
 #: sigmoid, 4 for bias and tanh.
+#:
+#: `precision` "fp16" or "bf16" allows the product to round its operands to
+#: that type and accumulate in float32 (see `gemm.half`); shapes too small to
+#: gain stay in float32.
 pub fn dispatch(
     a: Buffer,
     b: Buffer,
@@ -1127,9 +1134,21 @@ pub fn dispatch(
     columns: int,
     trans_a: bool = false,
     trans_b: bool = false,
-    epilogue: int = 0
+    epilogue: int = 0,
+    precision: str = half.FP32
 ) -> void {
     if rows <= 0 or columns <= 0 { return }
+    if half.takes(rows, inner, columns, 1, precision) {
+        half.encode(a, b, output, rows, inner, columns, trans_a, trans_b, precision)
+        if epilogue != 0 {
+            kernel_for(element_type(), "split_reduce").dispatch_async(
+                [output, output, bias],
+                rows * columns,
+                [rows * columns, columns, 1, epilogue, 1]
+            )
+        }
+        return
+    }
     let plan = plan_for(a, b, output, bias, rows, inner, columns, trans_a, trans_b)
     encode(plan, a, b, output, bias, rows, inner, columns, trans_a, trans_b, epilogue)
 }
@@ -1186,11 +1205,30 @@ pub fn dispatch_batched(
     stride_a: int,
     stride_b: int,
     trans_a: bool = false,
-    trans_b: bool = false
+    trans_b: bool = false,
+    precision: str = half.FP32
 ) -> void {
     if rows <= 0 or columns <= 0 or batch <= 0 { return }
     if batch == 1 {
-        dispatch(a, b, output, bias, rows, inner, columns, trans_a, trans_b)
+        dispatch(a, b, output, bias, rows, inner, columns, trans_a, trans_b, precision: precision)
+        return
+    }
+    if half.takes(rows, inner, columns, batch, precision) {
+        half.encode(
+            a,
+            b,
+            output,
+            rows,
+            inner,
+            columns,
+            trans_a,
+            trans_b,
+            precision,
+            batch: batch,
+            stride_a: stride_a,
+            stride_b: stride_b,
+            stride_out: rows * columns
+        )
         return
     }
     let one = plan_for(a, b, output, bias, rows, inner, columns, trans_a, trans_b)

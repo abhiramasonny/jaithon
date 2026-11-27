@@ -1,7 +1,8 @@
 #: Matrix products, and the dense and fused linear layers built on them.
 import std.gpu as gpu
 import ..gemm as gemm
-from ..tensor import GradNode, Tensor, is_grad_enabled, wants_grad
+import ..gemm.half as half
+from ..tensor import GradNode, Tensor, in_backward, is_grad_enabled, wants_grad
 from ..trace import record_dense_forward, record_dense_backward
 from .elementwise import add, gelu
 from .kernels import cached_kernel, reduce_leading, unary_backward
@@ -17,9 +18,27 @@ pub fn matmul_backend(
     columns: int,
     trans_a: bool = false,
     trans_b: bool = false,
-    epilogue: int = 0
+    epilogue: int = 0,
+    precision: str? = null
 ) -> str {
-    return gemm.planned_backend(rows, inner, columns, trans_a: trans_a, trans_b: trans_b)
+    return gemm.planned_backend(
+        rows,
+        inner,
+        columns,
+        trans_a: trans_a,
+        trans_b: trans_b,
+        precision: precision_for(precision)
+    )
+}
+
+#: The precision a product runs in: the caller's, or else the default that
+#: `set_matmul_precision` set for the forward or the backward pass.
+pub fn precision_for(precision: str?) -> str {
+    if precision is not null {
+        half.check_precision(precision)
+        return precision
+    }
+    return half.default_precision(backward: in_backward())
 }
 
 pub fn raw_matmul(
@@ -29,7 +48,8 @@ pub fn raw_matmul(
     trans_b: bool = false,
     bias: Tensor? = null,
     epilogue: int = 0,
-    out: Tensor? = null
+    out: Tensor? = null,
+    precision: str? = null
 ) -> Tensor {
     let rows = if trans_a { a.shape[1] } else { a.shape[0] }
     let inner = if trans_a { a.shape[0] } else { a.shape[1] }
@@ -57,7 +77,8 @@ pub fn raw_matmul(
         columns,
         trans_a: trans_a,
         trans_b: trans_b,
-        epilogue: epilogue
+        epilogue: epilogue,
+        precision: precision_for(precision)
     )
     return output
 }
@@ -78,7 +99,8 @@ pub fn raw_matmul_batched(
     stride_a: int,
     stride_b: int,
     trans_a: bool = false,
-    trans_b: bool = false
+    trans_b: bool = false,
+    precision: str? = null
 ) -> void {
     if out.shape != [batch * rows, columns] {
         throw ValueError(
@@ -97,7 +119,8 @@ pub fn raw_matmul_batched(
         stride_a,
         stride_b,
         trans_a: trans_a,
-        trans_b: trans_b
+        trans_b: trans_b,
+        precision: precision_for(precision)
     )
 }
 
@@ -105,12 +128,17 @@ pub fn raw_matmul_batched(
 #:
 #: `trans_a` / `trans_b` read `a` or `b` as if transposed without copying.
 #: Gradient graphs are only attached for the untransposed product.
+#:
+#: `precision` "fp16" or "bf16" lets this product round its operands to that
+#: type and accumulate in float32; null takes `set_matmul_precision`'s
+#: default. The gradient products follow the backward default.
 pub fn matmul(
     a: Tensor,
     b: Tensor,
     trans_a: bool = false,
     trans_b: bool = false,
-    out: Tensor? = null
+    out: Tensor? = null,
+    precision: str? = null
 ) -> Tensor {
     if a.rank() != 2 or b.rank() != 2 {
         throw ValueError(f"matmul needs rank-two tensors, got {a.shape} and {b.shape}")
@@ -120,7 +148,14 @@ pub fn matmul(
     if a_inner != b_inner {
         throw ValueError(f"matmul inner dimensions differ: {a.shape} and {b.shape}")
     }
-    let output = raw_matmul(a, b, trans_a: trans_a, trans_b: trans_b, out: out)
+    let output = raw_matmul(
+        a,
+        b,
+        trans_a: trans_a,
+        trans_b: trans_b,
+        out: out,
+        precision: precision
+    )
     if out is null and (a.requires_grad or b.requires_grad) {
         #: As `dense_affine` does: a side that never asked for a gradient
         #: (a data batch, a frozen weight) gets its placeholder back instead

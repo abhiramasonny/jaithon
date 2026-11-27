@@ -13,6 +13,8 @@ let _EARLY_FREE = env_or("JAITENSOR_BACKWARD_FREE", "1") != "0"
 #: Whether ops record autograd graphs. `no_grad` clears it for a block.
 var _grad_enabled = true
 
+var _backward_depth = 0
+
 #: How many elements a shape holds.
 #:
 #: A dimension of zero is allowed and makes the whole tensor empty. Exported
@@ -314,6 +316,8 @@ pub class Tensor {
         #: next call through the graph, and passed down a second time.
         let free_grads = _EARLY_FREE or retain_graph
         let last_reader = if release { last_readers(order) } else { {} }
+        _backward_depth += 1
+        defer { _backward_depth -= 1 }
         var index = order.len() - 1
         while index >= 0 {
             let tensor = order[index]
@@ -720,6 +724,10 @@ pub fn no_grad(body: fn() -> void) -> void {
 
 #: Whether ops are recording autograd graphs (false inside `no_grad`).
 pub fn is_grad_enabled() -> bool { return _grad_enabled }
+
+#: Whether a `backward()` walk is running, so ops can tell a gradient's
+#: products from the forward pass's.
+pub fn in_backward() -> bool { return _backward_depth > 0 }
 
 #: Turn graph recording on or off until changed again; returns the previous
 #: setting so a caller can restore it. `no_grad` is the scoped form.
