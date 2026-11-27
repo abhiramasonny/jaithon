@@ -742,6 +742,9 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
             emit(&e, jaiA64StrW(JIT_SCRATCH_B, JIT_SCRATCH_A, at));
             emit(&e, jaiA64StrX(pr, JIT_SCRATCH_A, at + 8));
         }
+        const unsigned bound = e.deopt[k].bindLocal;
+        const unsigned nstack = e.deopt[k].depth - (bound != 0 ? 1u : 0u);
+        if (bound != 0) skipLocals &= ~((uint64_t)1 << (bound - 1u - e.base));
         emitConst64(&e, JIT_SCRATCH_B, (int64_t)skipLocals);
         emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A,
                             (unsigned)offsetof(JitDeoptRecord, skipLocals)));
@@ -749,8 +752,11 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
         unsigned valueSeen = 0;
         for (unsigned i = 0; i < e.deopt[k].depth; i++) {
             SlotKind kind = e.deopt[k].kinds[i];
-            unsigned at = (unsigned)offsetof(JitDeoptRecord, stack) +
-                          i * (unsigned)sizeof(Value);
+            unsigned at = i < nstack
+                ? (unsigned)offsetof(JitDeoptRecord, stack) +
+                      i * (unsigned)sizeof(Value)
+                : (unsigned)offsetof(JitDeoptRecord, locals) +
+                      (bound - 1u - e.base) * (unsigned)sizeof(Value);
             if (kind == SLOT_CLASS || kind == SLOT_SELF ||
                 kind == SLOT_FUNC || kind == SLOT_NATIVE) {
                 uintptr_t p = kind != SLOT_SELF
@@ -806,7 +812,7 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
         emit(&e, jaiA64MovzX(JIT_SCRATCH_B, e.locals, 0));
         emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A,
                             (unsigned)offsetof(JitDeoptRecord, nlocals)));
-        emit(&e, jaiA64MovzX(JIT_SCRATCH_B, e.deopt[k].depth, 0));
+        emit(&e, jaiA64MovzX(JIT_SCRATCH_B, nstack, 0));
         emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A,
                             (unsigned)offsetof(JitDeoptRecord, nstack)));
 

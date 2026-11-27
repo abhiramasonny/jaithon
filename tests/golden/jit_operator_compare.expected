@@ -1,0 +1,4 @@
+eq 4800 calls 12000
+plain 5340 calls 6
+order 284313 calls 26282
+bad order 3000

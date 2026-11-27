@@ -40,6 +40,7 @@ int jitBuildDict(JitCallDesc *d);
 int jitBuildSet(JitCallDesc *d);
 int jitBuildTuple(JitCallDesc *d);
 int jitValuesEqual(JitCallDesc *d);
+int jitCompareOrder(JitCallDesc *d);
 bool jitObjEquality(void);
 int jitStringConcat(JitCallDesc *d);
 int jitMakeRangeIter(JitCallDesc *d);

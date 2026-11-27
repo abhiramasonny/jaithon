@@ -443,6 +443,9 @@ bool deoptRecordAt(Emit *e, uint32_t ip, bool lastFromDesc,
         return false;
     }
     e->deopt[k].lastFromDesc = lastFromDesc;
+    e->deopt[k].bindLocal    = e->bindAfterSlot != 0 && !e->inlining &&
+                               e->deopt[k].ip == e->bindAfterIp
+                                   ? e->bindAfterSlot : 0;
     e->deopt[k].fpLive       = e->fpLive;
     noteDeoptBorrows(e, k);
     for (unsigned i = 0; i < e->deopt[k].depth; i++) {
@@ -502,6 +505,7 @@ int deoptRecordNow(Emit *e) {
     }
     e->deoptCount++;
     e->deopt[k].lastFromDesc = false;
+    e->deopt[k].bindLocal    = 0;
     e->deopt[k].fpLive     = e->fpLive;
     noteDeoptBorrows(e, k);
     for (unsigned i = 0; i < e->deopt[k].depth; i++) {
@@ -536,6 +540,7 @@ void branchOnDeopt(Emit *e, unsigned cond) {
         return;
     }
     e->deopt[k].lastFromDesc = false;
+    e->deopt[k].bindLocal    = 0;
     e->deopt[k].fpLive     = e->fpLive;
     noteDeoptBorrows(e, k);
     for (unsigned i = 0; i < e->deopt[k].depth; i++) {
@@ -587,6 +592,7 @@ void branchOnDeoptInstStart(Emit *e, unsigned cond) {
         e->deopt[k].valueDepth = e->instValueDepth;
     }
     e->deopt[k].lastFromDesc = false;
+    e->deopt[k].bindLocal    = 0;
     e->deopt[k].fpLive       = e->fpLive;
     e->deopt[k].fpBorrow     = 0;
     for (unsigned i = 0; i < e->deopt[k].depth; i++) {

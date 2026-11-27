@@ -15,6 +15,169 @@
 
 #if (defined(__aarch64__) || defined(__arm64__))
 
+JitArmResult emitClassMethodCall(Emit *e, ObjFunction *fn, Value method,
+                                 ObjClass *rcls, ObjString *mname,
+                                 unsigned ridx, unsigned argc,
+                                 const uint8_t *code, int count,
+                                 uint32_t callOff, uint32_t after,
+                                 bool mayDiscard,
+                                 unsigned startCount, unsigned startDepth,
+                                 int *nextp, bool *afterUncondp) {
+    if (!IS_CLOSURE(method)) return JIT_ARM_REFUSED;
+    if (inlineMethodCall(e, fn, AS_CLOSURE(method), argc, callOff)) {
+        *nextp = (int)after;
+        return JIT_ARM_OK;
+    }
+    if (e->failed) return JIT_ARM_REFUSED;
+    ObjFunction *mfn = AS_CLOSURE(method)->fn;
+    SlotKind rkind = SLOT_NULL;
+    uint32_t rshape = 0;
+    uint8_t robj = 0;
+    ObjClass *rrcls = NULL;
+    bool haveKind;
+    if (mfn->jitFunc != NULL) {
+        rkind = (SlotKind)mfn->jitReturnKind;
+        rshape = mfn->jitReturnShape;
+        haveKind = true;
+        robj = feedbackObjType(mfn->obsReturnKind);
+    } else {
+        haveKind = observedReturnKind(mfn, &rkind, &rshape, &robj);
+    }
+    const char *mwhy = NULL;
+    if (!haveKind) {
+        if (mfn->obsReturnKind == JAI_FB_NONE) e->coldCallee = true;
+        mwhy = mfn->obsReturnKind == JAI_FB_NONE
+             ? "a method that has not returned yet"
+             : mfn->obsReturnKind == JAI_FB_MIXED
+             ? "a method whose observed returns disagree"
+             : jaiFeedbackIsNullable(mfn->obsReturnKind) && gNoNullableFb
+             ? "a method returning a nullable object, on the retry "
+               "that sets nullable feedback aside"
+             : jaiFeedbackIsNullable(mfn->obsReturnKind)
+             ? "a method returning a nullable object of a kind the "
+               "stack does not hold"
+             : "a method returning an object kind the tier does not model";
+    } else if ((rkind == SLOT_INST || rkind == SLOT_MAYBE_INST) &&
+               (rshape == 0 || !jaiClassForShape(rshape, &rrcls) ||
+                rrcls == NULL)) {
+        rrcls = NULL;
+        rshape = 0;
+    } else if (rkind != SLOT_INT && rkind != SLOT_FLOAT &&
+               rkind != SLOT_BOOL && rkind != SLOT_INST &&
+               rkind != SLOT_MAYBE_INST && rkind != SLOT_LIST &&
+               rkind != SLOT_OBJ && rkind != SLOT_NULL &&
+               !(rkind == SLOT_MAYBE_OBJ && jitMaybeObjStackOn())) {
+        haveKind = false;
+        mwhy = "a method returning %s";
+    }
+    DiscardKind mdisc = mayDiscard ? discardedAfter(code, (int)after, count)
+                                   : DISCARD_NO;
+    bool mdiscarded = mdisc != DISCARD_NO;
+    if (!haveKind && !mdiscarded) {
+        (void)subWhy(e, mwhy, slotKindName(rkind));
+        if (jitInvokeSoftCold() && !e->failed &&
+            e->count == startCount && e->depth == startDepth) {
+            fpSyncAll(e);
+            settleAll(e);
+            return JIT_ARM_UNARMED;
+        }
+        return JIT_ARM_REFUSED;
+    }
+
+    if (mfn->jitFunc != NULL) {
+        const char *saved = e->whyNot;
+        if (emitDirectCall(e, fn, mfn, method, -1, ridx, argc, callOff,
+                           after, true)) {
+            if (getenv("JAI_JIT_WHY")) {
+                fprintf(stderr, "[jit] direct method %s.%s at %d\n",
+                        rcls->name ? rcls->name->chars : "?",
+                        mname->chars, (int)callOff);
+            }
+            *nextp = (int)after;
+            return JIT_ARM_OK;
+        }
+        if (e->failed) return JIT_ARM_REFUSED;
+        e->whyNot = saved;
+    }
+    if (mfn->jitFunc == NULL && jitOsrColdWait(e, mfn)) return JIT_ARM_REFUSED;
+
+    if (!emitDescriptor(e, method, ridx, argc + 1,
+                        (void *)&jitInvokeMethod)) {
+        return JIT_ARM_REFUSED;
+    }
+    for (unsigned i = 0; i <= argc; i++) {
+        unsigned r;
+        if (!popValue(e, &r, NULL)) return JIT_ARM_REFUSED;
+    }
+    if (!haveKind) {
+        e->wroteHeap = true;
+        if (mdisc == DISCARD_POP_RETURN) {
+            if (!emitFusedReturnNull(e, fn)) return JIT_ARM_REFUSED;
+            *nextp = (int)after + 1;
+            *afterUncondp = true;
+            return JIT_ARM_OK;
+        }
+        *nextp = (int)after + 1;
+        return JIT_ARM_OK;
+    }
+    if (!pushValue(e, rkind, rshape, rrcls)) return JIT_ARM_REFUSED;
+
+    unsigned rat = e->descOffset +
+                   (unsigned)offsetof(JitCallDesc, result);
+    if (rkind == SLOT_MAYBE_INST) {
+        emitMaybeInstResult(e, pushReg(e) - 1, rat, rshape, after);
+        e->wroteHeap = true;
+        *nextp = (int)after;
+        return JIT_ARM_OK;
+    }
+    if (rkind == SLOT_MAYBE_OBJ) {
+        e->stackObjType[e->depth - 1] = robj;
+        emitMaybeObjResult(e, pushReg(e) - 1, rat, after);
+        e->wroteHeap = true;
+        *nextp = (int)after;
+        return JIT_ARM_OK;
+    }
+    unsigned wantTag = rkind == SLOT_INT   ? VAL_INT
+                     : rkind == SLOT_FLOAT ? VAL_FLOAT
+                     : rkind == SLOT_BOOL  ? VAL_BOOL
+                     : rkind == SLOT_NULL  ? VAL_NULL
+                                           : VAL_OBJ;
+    emit(e, jaiA64LdrW(JIT_SCRATCH_A, 31, rat));
+    emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_A, wantTag));
+    branchOnDeoptAt(e, JAI_A64_NE, after, true);
+    if (rkind == SLOT_BOOL) {
+        emit(e, jaiA64LdrByte(pushReg(e) - 1, 31, rat + 8));
+    } else if (rkind == SLOT_NULL) {
+        emit(e, jaiA64MovzX(pushReg(e) - 1, 0, 0));
+    } else {
+        emit(e, jaiA64LdrX(pushReg(e) - 1, 31, rat + 8));
+    }
+    if (rkind == SLOT_INST) {
+        emit(e, jaiA64LdrW(JIT_SCRATCH_A, pushReg(e) - 1,
+                           (unsigned)offsetof(Obj, type)));
+        emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_A, OBJ_INSTANCE));
+        branchOnDeoptAt(e, JAI_A64_NE, after, true);
+    }
+    if (rkind == SLOT_INST && rshape != 0) {
+        emit(e, jaiA64LdrX(JIT_SCRATCH_A, pushReg(e) - 1,
+                           (unsigned)offsetof(ObjInstance, klass)));
+        emit(e, jaiA64LdrW(JIT_SCRATCH_A, JIT_SCRATCH_A,
+                           (unsigned)offsetof(ObjClass, shapeId)));
+        emitConst64(e, JIT_SCRATCH_B, (int64_t)rshape);
+        emit(e, jaiA64SubsXReg(31, JIT_SCRATCH_A, JIT_SCRATCH_B));
+        branchOnDeoptAt(e, JAI_A64_NE, after, true);
+    } else if (rkind == SLOT_LIST) {
+        emit(e, jaiA64LdrW(JIT_SCRATCH_A, pushReg(e) - 1,
+                           (unsigned)offsetof(Obj, type)));
+        emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_A, OBJ_LIST));
+        branchOnDeoptAt(e, JAI_A64_NE, after, true);
+    }
+
+    e->wroteHeap = true;
+    *nextp = (int)after;
+    return JIT_ARM_OK;
+}
+
 JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
                         const uint8_t *code, int *offp, int count,
                         bool *afterUncondp) {
@@ -221,161 +384,14 @@ JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
             if (!jaiClassFindMethod(rcls, AS_STRING(mname), &method)) {
                 return false;
             }
-            if (!IS_CLOSURE(method)) return false;
-            if (inlineMethodCall(e, fn, AS_CLOSURE(method), argc,
-                                 (uint32_t)off)) {
-                off += 7;
-                break;
-            }
-            if (e->failed) return false;
-            ObjFunction *mfn = AS_CLOSURE(method)->fn;
-            SlotKind rkind = SLOT_NULL;
-            uint32_t rshape = 0;
-            uint8_t robj = 0;
-            ObjClass *rrcls = NULL;
-            bool haveKind;
-            if (mfn->jitFunc != NULL) {
-                rkind = (SlotKind)mfn->jitReturnKind;
-                rshape = mfn->jitReturnShape;
-                haveKind = true;
-                robj = feedbackObjType(mfn->obsReturnKind);
-            } else {
-                haveKind = observedReturnKind(mfn, &rkind, &rshape, &robj);
-            }
-            const char *mwhy = NULL;
-            if (!haveKind) {
-                if (mfn->obsReturnKind == JAI_FB_NONE) e->coldCallee = true;
-                mwhy = mfn->obsReturnKind == JAI_FB_NONE
-                     ? "a method that has not returned yet"
-                     : mfn->obsReturnKind == JAI_FB_MIXED
-                     ? "a method whose observed returns disagree"
-                     : jaiFeedbackIsNullable(mfn->obsReturnKind) && gNoNullableFb
-                     ? "a method returning a nullable object, on the retry "
-                       "that sets nullable feedback aside"
-                     : jaiFeedbackIsNullable(mfn->obsReturnKind)
-                     ? "a method returning a nullable object of a kind the "
-                       "stack does not hold"
-                     : "a method returning an object kind the tier does not model";
-            } else if ((rkind == SLOT_INST || rkind == SLOT_MAYBE_INST) &&
-                       (rshape == 0 || !jaiClassForShape(rshape, &rrcls) ||
-                        rrcls == NULL)) {
-                rrcls = NULL;
-                rshape = 0;
-            } else if (rkind != SLOT_INT && rkind != SLOT_FLOAT &&
-                       rkind != SLOT_BOOL && rkind != SLOT_INST &&
-                       rkind != SLOT_MAYBE_INST && rkind != SLOT_LIST &&
-                       rkind != SLOT_OBJ && rkind != SLOT_NULL &&
-                       !(rkind == SLOT_MAYBE_OBJ && jitMaybeObjStackOn())) {
-                haveKind = false;
-                mwhy = "a method returning %s";
-            }
-            DiscardKind mdisc = discardedAfter(code, off + 7, count);
-            bool mdiscarded = mdisc != DISCARD_NO;
-            if (!haveKind && !mdiscarded) {
-                (void)subWhy(e, mwhy, slotKindName(rkind));
-                if (jitInvokeSoftCold() && !e->failed &&
-                    e->count == invCount && e->depth == invDepth) {
-                    fpSyncAll(e);
-                    settleAll(e);
-                    goto unarmedOpcode;
-                }
-                return JIT_ARM_REFUSED;
-            }
-
-            if (mfn->jitFunc != NULL) {
-                const char *saved = e->whyNot;
-                if (emitDirectCall(e, fn, mfn, method, -1, ridx, argc,
-                                   (uint32_t)off, (uint32_t)(off + 7),
-                                   true)) {
-                    if (getenv("JAI_JIT_WHY")) {
-                        fprintf(stderr, "[jit] direct method %s.%s at %d\n",
-                                rcls->name ? rcls->name->chars : "?",
-                                AS_STRING(mname)->chars, off);
-                    }
-                    off += 7;
-                    break;
-                }
-                if (e->failed) return false;
-                e->whyNot = saved;
-            }
-            if (mfn->jitFunc == NULL && jitOsrColdWait(e, mfn)) return false;
-
-            if (!emitDescriptor(e, method, ridx, argc + 1,
-                                (void *)&jitInvokeMethod)) {
-                return false;
-            }
-            for (unsigned i = 0; i <= argc; i++) {
-                unsigned r;
-                if (!popValue(e, &r, NULL)) return false;
-            }
-            if (!haveKind) {
-                e->wroteHeap = true;
-                if (mdisc == DISCARD_POP_RETURN) {
-                    if (!emitFusedReturnNull(e, fn)) return false;
-                    off += 8;
-                    afterUncond = true;
-                    continue;
-                }
-                off += 8;
-                break;
-            }
-            if (!pushValue(e, rkind, rshape, rrcls)) return false;
-
-            unsigned rat = e->descOffset +
-                           (unsigned)offsetof(JitCallDesc, result);
-            if (rkind == SLOT_MAYBE_INST) {
-                emitMaybeInstResult(e, pushReg(e) - 1, rat, rshape,
-                                    (uint32_t)(off + 7));
-                e->wroteHeap = true;
-                off += 7;
-                break;
-            }
-            if (rkind == SLOT_MAYBE_OBJ) {
-                e->stackObjType[e->depth - 1] = robj;
-                emitMaybeObjResult(e, pushReg(e) - 1, rat,
-                                   (uint32_t)(off + 7));
-                e->wroteHeap = true;
-                off += 7;
-                break;
-            }
-            unsigned wantTag = rkind == SLOT_INT   ? VAL_INT
-                             : rkind == SLOT_FLOAT ? VAL_FLOAT
-                             : rkind == SLOT_BOOL  ? VAL_BOOL
-                             : rkind == SLOT_NULL  ? VAL_NULL
-                                                   : VAL_OBJ;
-            emit(e, jaiA64LdrW(JIT_SCRATCH_A, 31, rat));
-            emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_A, wantTag));
-            branchOnDeoptAt(e, JAI_A64_NE, (uint32_t)(off + 7), true);
-            if (rkind == SLOT_BOOL) {
-                emit(e, jaiA64LdrByte(pushReg(e) - 1, 31, rat + 8));
-            } else if (rkind == SLOT_NULL) {
-                emit(e, jaiA64MovzX(pushReg(e) - 1, 0, 0));
-            } else {
-                emit(e, jaiA64LdrX(pushReg(e) - 1, 31, rat + 8));
-            }
-            if (rkind == SLOT_INST) {
-                emit(e, jaiA64LdrW(JIT_SCRATCH_A, pushReg(e) - 1,
-                                   (unsigned)offsetof(Obj, type)));
-                emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_A, OBJ_INSTANCE));
-                branchOnDeoptAt(e, JAI_A64_NE, (uint32_t)(off + 7), true);
-            }
-            if (rkind == SLOT_INST && rshape != 0) {
-                emit(e, jaiA64LdrX(JIT_SCRATCH_A, pushReg(e) - 1,
-                                   (unsigned)offsetof(ObjInstance, klass)));
-                emit(e, jaiA64LdrW(JIT_SCRATCH_A, JIT_SCRATCH_A,
-                                   (unsigned)offsetof(ObjClass, shapeId)));
-                emitConst64(e, JIT_SCRATCH_B, (int64_t)rshape);
-                emit(e, jaiA64SubsXReg(31, JIT_SCRATCH_A, JIT_SCRATCH_B));
-                branchOnDeoptAt(e, JAI_A64_NE, (uint32_t)(off + 7), true);
-            } else if (rkind == SLOT_LIST) {
-                emit(e, jaiA64LdrW(JIT_SCRATCH_A, pushReg(e) - 1,
-                                   (unsigned)offsetof(Obj, type)));
-                emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_A, OBJ_LIST));
-                branchOnDeoptAt(e, JAI_A64_NE, (uint32_t)(off + 7), true);
-            }
-
-            e->wroteHeap = true;
-            off += 7;
+            int next = off;
+            JitArmResult mr = emitClassMethodCall(
+                e, fn, method, rcls, AS_STRING(mname), ridx, argc, code,
+                count, (uint32_t)off, (uint32_t)(off + 7), true, invCount,
+                invDepth, &next, &afterUncond);
+            if (mr == JIT_ARM_UNARMED) goto unarmedOpcode;
+            if (mr != JIT_ARM_OK) return mr;
+            off = next;
             break;
         }
 

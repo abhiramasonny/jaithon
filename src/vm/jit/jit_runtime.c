@@ -271,6 +271,29 @@ int jitValuesEqual(JitCallDesc *d) {
     return 0;
 }
 
+int jitCompareOrder(JitCallDesc *d) {
+    static const char *symbols[] = { "<", "<=", ">", ">=" };
+    jitRootsIn(d);
+    int cmp = 0;
+    bool ok = jaiValueCompare(d->args[0], d->args[1], &cmp);
+    jitRootsOut(d);
+    if (vm.hasException) return 1;
+    OpCode op = (OpCode)d->aux;
+    if (!ok) {
+        unsigned at = op == OP_LT ? 0u : op == OP_LE ? 1u : op == OP_GT ? 2u : 3u;
+        (void)jaiThrow(vm.cTypeError,
+                       "'%s' is not supported between '%s' and '%s'",
+                       symbols[at], jaiTypeNameStatic(d->args[0]),
+                       jaiTypeNameStatic(d->args[1]));
+        return 1;
+    }
+    d->result = BOOL_VAL(op == OP_LT ? cmp < 0
+                       : op == OP_LE ? cmp <= 0
+                       : op == OP_GT ? cmp > 0
+                                     : cmp >= 0);
+    return 0;
+}
+
 bool jitObjEquality(void) {
     static int cached = -1;
     if (cached < 0) {
