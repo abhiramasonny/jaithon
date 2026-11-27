@@ -1,13 +1,17 @@
 #: Keras-style sequential models trained by general autograd.
 import std.gpu as gpu
+import std.gpu.host as accel
 import std.json as json
+from std.gpu import Buffer
 from std.io import read_file, write_file
 from std.random import Random
 from std.time import Instant
 from .data import DataLoader, Dataset
 from .layers import Layer
 from .ops import add_correct_into, add_scaled_into, argmax, copy_into, softmax, warmup_kernels as warmup_ops
-from .optimizers import Optimizer, SGD, reset_state, prepare_state, warmup_kernels as warmup_opt
+from .optimizers import Optimizer, SGD, host_step, reset_state, prepare_state
+from .optimizers import warmup_kernels as warmup_opt
+from .host import host_chain_wins
 from .losses import Loss, SparseCategoricalCrossentropy, sparse_ce_with_delta, warmup_kernels as warmup_loss
 from .compiled import CompiledStep, compile_step, flat_step_wanted, prefer_fused_mlp_step
 from .compiled import refusal as compile_refusal
@@ -103,6 +107,8 @@ pub class Sequential {
     var plan_value: ExecutionPlan?
     var mixed_precision: bool
     var shuffle_batches: bool
+    #: Whether the last `fit` trains on the CPU route (see `jaitensor.host`).
+    var host_route: bool
     #: How many epochs have been run, which is what makes the next one shuffle
     #: differently from the last.
     var epochs_run: int
@@ -124,6 +130,7 @@ pub class Sequential {
         self.plan_value = null
         self.mixed_precision = false
         self.shuffle_batches = false
+        self.host_route = false
         self.epochs_run = 0
     }
 
@@ -166,11 +173,12 @@ pub class Sequential {
     pub fn execution_plan(self) -> ExecutionPlan? { return self.plan_value }
 
     #: Which of the training paths the last `fit` took for a full batch:
-    #: "fused-sgd", "fused-mlp", "compiled", "static" or "autograd", or "" before
+    #: "host", "fused-sgd", "fused-mlp", "compiled", "static" or "autograd", or "" before
     #: any `fit`. The paths must train the same model; this is how a test, or a
     #: benchmark's route column, tells which one it measured.
     pub fn training_route(self) -> str {
         if self.input_units == 0 or self.optimizer_value is null { return "" }
+        if self.host_route { return "host" }
         if self.fused_sgd { return "fused-sgd" }
         if self.compiled_step is not null { return "compiled" }
         if self.fused_mlp_step { return "fused-mlp" }
@@ -282,13 +290,21 @@ pub class Sequential {
             )
         }
         self._build(features.shape[1])
+        let last = self.layers[self.layers.len() - 1]
+        if self._host_infer_wins(features.shape[0]) {
+            let raw = self._host_infer(features)
+            if not last.wants_softmax_output() { return raw }
+            let probabilities = Tensor(raw.shape)
+            accel.softmax_rows(raw.buffer(), probabilities.buffer(), raw.shape[0], raw.shape[1])
+            raw.free()
+            return probabilities
+        }
         let raw = self._infer(features)
         let intermediates = raw.discard_graph()
         #: Freeing parks the buffer for reuse and carries what is queued
         #: against it along, so the next owner waits rather than this one.
         for tensor in intermediates { tensor.free() }
         raw.detach()
-        let last = self.layers[self.layers.len() - 1]
         if not last.wants_softmax_output() { return raw }
         let probabilities = softmax(raw)
         raw.free()
@@ -299,6 +315,13 @@ pub class Sequential {
     pub fn predict_classes(self, features: Tensor, batch_size: int = 2048) -> list[int] {
         let probabilities = self.predict(features, batch_size: batch_size)
         defer { probabilities.free() }
+        if probabilities.rank() == 2 and self._host_infer_wins(features.shape[0]) {
+            return accel.argmax_rows(
+                probabilities.buffer(),
+                probabilities.shape[0],
+                probabilities.shape[1]
+            )
+        }
         let indices = argmax(probabilities)
         defer { indices.free() }
         return [int(value) for value in indices.download()]
@@ -462,8 +485,20 @@ pub class Sequential {
         }
         self.fused_sgd = self._can_fuse_sgd()
         self.fused_mlp_step = self._can_fuse_mlp_step()
+        if training {
+            self.host_route = self._host_epoch_wins(dataset, batch_size, true)
+            if self.host_route {
+                self.fused_sgd = false
+                self.fused_mlp_step = false
+            }
+        }
         self._refresh_execution_plan(batch_size)
-        if not self.fused_sgd and not self.fused_mlp_step {
+        let host_only = if training {
+            self.host_route
+        } else {
+            self._host_epoch_wins(dataset, batch_size, false)
+        }
+        if not self.fused_sgd and not self.fused_mlp_step and not host_only {
             warmup_ops()
             warmup_loss()
             warmup_opt()
@@ -472,7 +507,11 @@ pub class Sequential {
         if optimizer is not null and not self.fused_sgd {
             prepare_state(self._parameters(), optimizer.settings(), optimizer.kind())
         }
-        if training { self._try_compiling(dataset, batch_size, classes) }
+        if training and self.host_route {
+            self._drop_compiled_step()
+        } elif training {
+            self._try_compiling(dataset, batch_size, classes)
+        }
     }
 
     #: Build the whole step as one graph when the model allows it.
@@ -649,6 +688,12 @@ pub class Sequential {
         let loss_fn = self.loss_value
         let optimizer = self.optimizer_value
         if loss_fn is null or optimizer is null { throw RuntimeError("model is not compiled") }
+        let on_host = if training {
+            self.host_route
+        } else {
+            self._host_epoch_wins(dataset, batch_size, false)
+        }
+        if on_host { return self._run_host_epoch(dataset, batch_size, training) }
         if training and self.fused_sgd {
             return self._run_fused_epoch(dataset, batch_size, optimizer.settings()[0])
         }
@@ -733,6 +778,155 @@ pub class Sequential {
             loss_values[0] / float(dataset.samples),
             100.0 * correct_values[0] / float(dataset.samples)
         )
+    }
+
+    #: Whether `predict` on `rows` rows runs on the CPU route: every layer
+    #: can, and the products cost less there than queued and waited for.
+    fn _host_infer_wins(self, rows: int) -> bool {
+        var products: list[list[int]] = []
+        var others = 0
+        for layer in self.layers {
+            if not layer.host_eval_ready() { return false }
+            let product = layer.host_product()
+            if product.len() == 3 { products.push(product) } else { others += 1 }
+        }
+        if products.len() == 0 { return false }
+        return host_chain_wins(products, rows, 1, 1.0, extra_kernels: others + 1)
+    }
+
+    #: `_infer` on the CPU route. Nothing is recorded, so each layer's input
+    #: is released as soon as the next layer has consumed it.
+    fn _host_infer(self, x: Tensor) -> Tensor {
+        var current = x
+        for layer in self.layers {
+            let next = layer.host_eval_forward(current)
+            if current is not x and next is not current { release_consumed(current, next) }
+            current = next
+        }
+        return current
+    }
+
+    #: Whether an epoch of `dataset` in batches of `batch_size` runs on the
+    #: CPU route (`_run_host_epoch`).
+    #:
+    #: Only dense layers with an activation the CPU route differentiates, flat
+    #: rows, sparse cross-entropy and one of the built-in update rules, and
+    #: never with shuffling, whose batches are gathered on the GPU. Then it is
+    #: the cost: a GPU epoch encodes the products three times a step beside an
+    #: activation backward, a bias reduction and two updates a layer and the
+    #: loss, and waits once at the end for the metrics.
+    fn _host_epoch_wins(self, dataset: Dataset, batch_size: int, training: bool) -> bool {
+        if training and self.shuffle_batches { return false }
+        let loss = self.loss_value
+        let optimizer = self.optimizer_value
+        if loss is null or optimizer is null or not loss.is_sparse_categorical() { return false }
+        let kind = optimizer.kind()
+        if training and (kind < 0 or kind > 4) { return false }
+        if dataset.image_shape is not null or dataset.features.rank() != 2 { return false }
+        if dataset.samples <= 0 { return false }
+        var products: list[list[int]] = []
+        for layer in self.layers {
+            if layer.host_dense() < 0 { return false }
+            products.push(layer.host_product())
+        }
+        let rows = min(batch_size, dataset.samples)
+        let steps = (dataset.samples + rows - 1) // rows
+        let passes = if training { 3 } else { 1 }
+        let extra = if training { 4 * self.layers.len() + 3 } else { 2 }
+        return host_chain_wins(products, rows, passes, 1.0 / float(steps), extra_kernels: extra)
+    }
+
+    #: One epoch of a dense model on the CPU route: forward, loss, backward
+    #: and update for each batch, every one an Accelerate call on the shared
+    #: buffers the GPU route uses too, into activations held for the epoch.
+    fn _run_host_epoch(self, dataset: Dataset, batch_size: int, training: bool) -> Metrics {
+        let optimizer = self.optimizer_value
+        if optimizer is null { throw RuntimeError("model is not compiled") }
+        let samples = dataset.samples
+        let width = dataset.feature_count
+        let rows = min(batch_size, samples)
+        let last = self.layers.len() - 1
+        let classes = self.layers[last].output_width()
+        var outputs: list[Buffer] = []
+        var input_grads: list[Buffer] = []
+        for (index, layer) in self.layers.enumerate() {
+            outputs.push(Buffer(rows * layer.output_width()))
+            if training and index > 0 { input_grads.push(Buffer(rows * layer.host_product()[0])) }
+        }
+        let logits_grad = if training { Buffer(rows * classes) } else { null }
+        defer {
+            for buffer in outputs { buffer.free() }
+            for buffer in input_grads { buffer.free() }
+            if logits_grad is not null { logits_grad.free() }
+        }
+        let parameters = self._parameters()
+        let settings = optimizer.settings()
+        let kind = optimizer.kind()
+        let features = dataset.features.buffer()
+        let labels = dataset.labels.buffer()
+        var loss_total = 0.0
+        var correct = 0
+        var start = 0
+        while start < samples {
+            let count = min(rows, samples - start)
+            let x = features.view(start * width, count * width)
+            let y = labels.view(start, count)
+            var current = x
+            for (index, layer) in self.layers.enumerate() {
+                let owned = layer.parameters()
+                let product = layer.host_product()
+                accel.gemm(
+                    current,
+                    owned[0].buffer(),
+                    outputs[index],
+                    owned[1].buffer(),
+                    count,
+                    product[0],
+                    product[1],
+                    epilogue: layer.host_dense() + 1
+                )
+                current = outputs[index]
+            }
+            let (batch_loss, hits) = accel.sparse_ce(current, y, logits_grad, count, classes)
+            loss_total += batch_loss
+            correct += hits
+            if training and logits_grad is not null {
+                var upstream = logits_grad
+                var index = last
+                while index >= 0 {
+                    let layer = self.layers[index]
+                    let owned = layer.parameters()
+                    let weight_grad = owned[0].grad
+                    let bias_grad = owned[1].grad
+                    if weight_grad is null or bias_grad is null {
+                        throw RuntimeError("the CPU route needs every parameter to have a gradient")
+                    }
+                    let product = layer.host_product()
+                    let input = if index == 0 { x } else { outputs[index - 1] }
+                    let input_grad = if index == 0 { null } else { input_grads[index - 1] }
+                    accel.dense_backward(
+                        input,
+                        owned[0].buffer(),
+                        outputs[index],
+                        upstream,
+                        weight_grad.buffer(),
+                        bias_grad.buffer(),
+                        input_grad,
+                        count,
+                        product[0],
+                        product[1],
+                        layer.host_dense()
+                    )
+                    if input_grad is not null { upstream = input_grad }
+                    index -= 1
+                }
+                host_step(parameters, settings, kind)
+            }
+            x.free()
+            y.free()
+            start += count
+        }
+        return Metrics(loss_total / float(samples), 100.0 * float(correct) / float(samples))
     }
 
     fn _flush_every(self) -> int {

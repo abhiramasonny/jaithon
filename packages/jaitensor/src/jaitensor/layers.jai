@@ -1,5 +1,6 @@
 #: Neural-network layers.
 import std.math
+import std.gpu.host as accel
 from std.gpu import Buffer
 from std.random import Random
 from .ops import conv2d, conv2d_out_dim, dense_affine, dense_static_backward, dense_static_forward
@@ -132,6 +133,51 @@ pub class Dense: Layer {
         return value.buffer()
     }
 
+    pub fn host_dense(self) -> int {
+        if self.weights_value is null { return -1 }
+        return match self.activation {
+            Activation.Linear => 0,
+            Activation.Relu => 1,
+            Activation.Sigmoid => 2,
+            Activation.Tanh => 3,
+            Activation.Softmax => 0,
+            _ => -1,
+        }
+    }
+
+    pub fn host_product(self) -> list[int] {
+        let curved = self.activation == Activation.Tanh or
+            self.activation == Activation.Sigmoid or
+            self.activation == Activation.Gelu
+        return [self.input_units, self.units, if curved { 1 } else { 0 }]
+    }
+
+    pub fn host_eval_ready(self) -> bool {
+        return self.host_dense() >= 0 or
+            self.weights_value is not null and self.activation == Activation.Gelu
+    }
+
+    pub fn host_eval_forward(self, x: Tensor) -> Tensor {
+        let weights = self.weights_value
+        let bias = self.bias_value
+        if weights is null or bias is null { throw RuntimeError("Dense layer has not been built") }
+        let rows = x.shape[0]
+        let output = Tensor([rows, self.units])
+        let code = self.host_dense()
+        let epilogue = if code >= 0 { code + 1 } else { 5 }
+        accel.gemm(
+            x.buffer(),
+            weights.buffer(),
+            output.buffer(),
+            bias.buffer(),
+            rows,
+            self.input_units,
+            self.units,
+            epilogue: epilogue
+        )
+        return output
+    }
+
     #: Encode the activation for the generic Metal kernels.
     pub fn activation_code(self) -> int {
         return match self.activation {
@@ -205,6 +251,10 @@ pub class Flatten: Layer {
         let batch = x.shape[0]
         return reshape(x, [batch, x.size // batch])
     }
+
+    pub fn host_eval_ready(self) -> bool { return true }
+
+    pub fn host_eval_forward(self, x: Tensor) -> Tensor { return self.forward(x) }
 
     pub fn parameters(self) -> list[Tensor] { return [] }
 
@@ -445,6 +495,10 @@ pub class Dropout: Layer {
     pub fn forward(self, x: Tensor) -> Tensor { return dropout(x, self.p, training: true) }
 
     pub fn eval_forward(self, x: Tensor) -> Tensor { return dropout(x, self.p, training: false) }
+
+    pub fn host_eval_ready(self) -> bool { return true }
+
+    pub fn host_eval_forward(self, x: Tensor) -> Tensor { return x }
 
     pub fn parameters(self) -> list[Tensor] { return [] }
 

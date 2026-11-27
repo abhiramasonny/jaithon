@@ -1,3 +1,4 @@
+import std.gpu.host as accel
 from std.os import env
 from std.random import Random
 from ..ops import gather_rows
@@ -67,6 +68,24 @@ pub class Embedding: Layer {
         let table = self.table
         if table is null { throw RuntimeError("Embedding has not been built") }
         return [table]
+    }
+
+    pub fn host_eval_ready(self) -> bool { return self.table is not null }
+
+    pub fn host_eval_forward(self, x: Tensor) -> Tensor {
+        let table = self.table
+        if table is null { throw RuntimeError("Embedding has not been built") }
+        if x.rank() > 2 {
+            throw ValueError(f"Embedding takes indices of rank one or two, got {x.shape}")
+        }
+        let shape = if x.rank() < 2 {
+            [x.size, self.dim]
+        } else {
+            [x.shape[0], x.shape[1] * self.dim]
+        }
+        let output = Tensor(shape)
+        accel.gather_rows(table.buffer(), x.buffer(), output.buffer(), x.size, self.dim, self.vocab)
+        return output
     }
 
     pub fn output_width(self) -> int { return self.span * self.dim }

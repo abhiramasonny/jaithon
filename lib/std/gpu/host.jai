@@ -1,0 +1,182 @@
+#: CPU kernels over device buffers, backed by Apple's Accelerate framework:
+#: BLAS GEMM on the matrix units, vDSP and vForce for the elementwise work,
+#: LAPACK for host factorizations.
+#:
+#: Device buffers are shared memory, so these read and write them in place
+#: with no copy. Each call waits for queued GPU work that touches a buffer it
+#: reads or writes, and then runs on the calling thread before returning: a
+#: GPU dispatch encoded afterwards sees its results. A chain of these never
+#: waits past the first call, which is what makes a small model cheaper on
+#: the CPU than a round trip through the queue.
+from std.gpu.kernel import Buffer
+
+fn _handle(buffer: Buffer?) -> int? {
+    if buffer is null { return null }
+    return buffer.handle_of()
+}
+
+#: Whether the CPU kernels can run here: an Apple device with Accelerate.
+pub fn available() -> bool { return __prim__.host_available() }
+
+#: Whether no queued GPU work still reads or writes `buffer`, so a CPU kernel
+#: could touch it without waiting.
+pub fn settled(buffer: Buffer) -> bool { return __prim__.gpu_buffer_settled(buffer.handle_of()) }
+
+#: `output = op(a) @ op(b)` on the CPU with the same epilogues as the GPU
+#: GEMM: 0 none, 1 bias, 2 bias and ReLU, 3 bias and sigmoid, 4 bias and
+#: tanh, 5 bias and GELU, 6 add a full `rows x columns` residual. With
+#: `accumulate` the product is added to what `output` holds.
+pub fn gemm(
+    a: Buffer,
+    b: Buffer,
+    output: Buffer,
+    bias: Buffer?,
+    rows: int,
+    inner: int,
+    columns: int,
+    trans_a: bool = false,
+    trans_b: bool = false,
+    epilogue: int = 0,
+    accumulate: bool = false
+) -> void {
+    __prim__.host_gemm(
+        a.handle_of(),
+        b.handle_of(),
+        output.handle_of(),
+        _handle(bias),
+        rows,
+        inner,
+        columns,
+        trans_a,
+        trans_b,
+        epilogue,
+        accumulate
+    )
+}
+
+#: Backward of `y = act(x @ w + b)`: writes whichever of `dw`, `db` and `dx`
+#: are given. `activation` is 0 linear, 1 ReLU, 2 sigmoid, 3 tanh, applied
+#: through the saved output `y`.
+pub fn dense_backward(
+    x: Buffer,
+    w: Buffer,
+    y: Buffer,
+    upstream: Buffer,
+    dw: Buffer?,
+    db: Buffer?,
+    dx: Buffer?,
+    rows: int,
+    inputs: int,
+    outputs: int,
+    activation: int
+) -> void {
+    __prim__.host_dense_backward(
+        x.handle_of(),
+        w.handle_of(),
+        y.handle_of(),
+        upstream.handle_of(),
+        _handle(dw),
+        _handle(db),
+        _handle(dx),
+        rows,
+        inputs,
+        outputs,
+        activation
+    )
+}
+
+#: Sparse softmax cross-entropy over raw logits: the summed loss of the rows
+#: and how many rows' largest logit is their label. With `grad` it also
+#: writes the gradient of the batch mean.
+pub fn sparse_ce(
+    logits: Buffer,
+    labels: Buffer,
+    grad: Buffer?,
+    rows: int,
+    classes: int
+) -> tuple[float, int] {
+    let found = __prim__.host_sparse_ce(
+        logits.handle_of(),
+        labels.handle_of(),
+        _handle(grad),
+        rows,
+        classes
+    )
+    return (found[0], found[1])
+}
+
+#: One optimizer update of `count` parameters, the same arithmetic as the GPU
+#: update kernel: `kind` 0 SGD, 1 Adam, 2 SGD with L2 decay, 3 Adam with L2
+#: decay, 4 AdamW. `settings` is rate, then the kind's three, then decay.
+pub fn param_update(
+    value: Buffer,
+    grad: Buffer,
+    first: Buffer?,
+    second: Buffer?,
+    count: int,
+    kind: int,
+    step: int,
+    settings: list[float]
+) -> void {
+    var five: list[float] = []
+    for index in 0..5 { five.push(if index < settings.len() { settings[index] } else { 0.0 }) }
+    __prim__.host_param_update(
+        value.handle_of(),
+        grad.handle_of(),
+        _handle(first),
+        _handle(second),
+        count,
+        kind,
+        step,
+        five[0],
+        five[1],
+        five[2],
+        five[3],
+        five[4]
+    )
+}
+
+#: Copy row `indices[i]` of a `vocab x dim` table into row `i` of `output`.
+pub fn gather_rows(
+    table: Buffer,
+    indices: Buffer,
+    output: Buffer,
+    count: int,
+    dim: int,
+    vocab: int
+) -> void {
+    __prim__.host_gather_rows(
+        table.handle_of(),
+        indices.handle_of(),
+        output.handle_of(),
+        count,
+        dim,
+        vocab
+    )
+}
+
+#: Softmax of each row of a `rows x columns` matrix into `output`.
+pub fn softmax_rows(x: Buffer, output: Buffer, rows: int, columns: int) -> void {
+    __prim__.host_softmax_rows(x.handle_of(), output.handle_of(), rows, columns)
+}
+
+#: The column of each row's largest value in a `rows x columns` matrix, the
+#: first one on a tie.
+pub fn argmax_rows(x: Buffer, rows: int, columns: int) -> list[int] {
+    return __prim__.host_argmax_rows(x.handle_of(), rows, columns)
+}
+
+#: `PA = LU` of a row-major `n x n` matrix by LAPACK: the packed factors and
+#: the row each step swapped with, as `getrf` reports them.
+pub fn lu_factor(values: list[float], n: int) -> tuple[list[float], list[int]] {
+    let found = __prim__.host_lu_factor(values, n)
+    return (found[0], found[1])
+}
+
+#: Lower Cholesky factor of a row-major symmetric `n x n` matrix by LAPACK,
+#: reading its lower triangle, and -1; or an empty list and the index of the
+#: first pivot that was not positive.
+pub fn cholesky(values: list[float], n: int) -> tuple[list[float], int] {
+    let found = __prim__.host_cholesky(values, n)
+    return (found[0], found[1])
+}

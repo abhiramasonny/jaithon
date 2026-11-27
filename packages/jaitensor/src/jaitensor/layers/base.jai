@@ -62,6 +62,22 @@ pub trait Layer {
 
     #: Forward used by `Sequential.predict`. Dropout becomes identity.
     fn eval_forward(self, x: Tensor) -> Tensor { return self.forward(x) }
+
+    #: The activation code (0 linear, 1 ReLU, 2 sigmoid, 3 tanh) when this is
+    #: a dense layer the CPU route can train, -1 otherwise.
+    fn host_dense(self) -> int { return -1 }
+
+    #: The `[inner, columns, curved]` product one row costs this layer, or
+    #: `[]`; `curved` is 1 when the epilogue evaluates a transcendental.
+    fn host_product(self) -> list[int] { return [] }
+
+    #: Whether `host_eval_forward` can run this layer.
+    fn host_eval_ready(self) -> bool { return false }
+
+    #: `eval_forward` on the CPU route (see `jaitensor.host`).
+    fn host_eval_forward(self, x: Tensor) -> Tensor {
+        throw RuntimeError("layer does not run on the CPU route")
+    }
 }
 
 #: Activation applied by a dense layer.

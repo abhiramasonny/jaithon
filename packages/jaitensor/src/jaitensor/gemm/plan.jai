@@ -701,6 +701,48 @@ pub fn estimated_seconds(rows: int, inner: int, columns: int, staged: bool) -> f
     return TUNE_ASSUMED_CALL_SECONDS + max(flops / rate, bytes / TUNE_ASSUMED_BYTES_PER_SECOND)
 }
 
+#: What the CPU route (`std.gpu.host`, Accelerate on the matrix units) is
+#: charged, measured on an M5 Max with the products' operands already in
+#: memory: 400-670 GFLOPS from 256x64x64 up to 2048x784x256, a 1x4096x4096
+#: product bound by memory at 98 GB/s, and about two microseconds for a call
+#: from Jaithon around a product that does nothing (30x2x16 ran 0.7 us).
+pub let HOST_ASSUMED_FLOPS = 4.0e11
+pub let HOST_ASSUMED_BYTES_PER_SECOND = 1.0e11
+pub let HOST_CALL_SECONDS = 0.000002
+
+#: What a tanh, sigmoid or GELU epilogue adds on the CPU per output element,
+#: where the GPU folds it into the product for nothing: two 14400x64 tanh
+#: layers cost 1.3 ms more than the same layers with ReLU on one thread, and
+#: about 0.2 ms more spread over the cores, which is how the epilogue runs.
+pub let HOST_CURVE_SECONDS = 0.0000000001
+
+#: What the same product costs queued on the GPU, against which the CPU route
+#: is weighed: encoding one product behind others ran 7-9 us at every shape up
+#: to 300x64x64, and one product dispatched and waited for ran 170-210 us
+#: whatever its size below a few million multiply-adds. That wait is what the
+#: CPU route saves, and it is paid once per chain that ends on the host.
+pub let GPU_DISPATCH_SECONDS = 0.000008
+pub let GPU_ROUND_TRIP_SECONDS = 0.00018
+
+#: Estimated seconds of one `rows x inner x columns` product on the CPU route.
+pub fn estimated_host_seconds(rows: int, inner: int, columns: int) -> float {
+    let flops = 2.0 * float(rows) * float(inner) * float(columns)
+    let bytes = 4.0 *
+        (float(rows) * float(inner) + float(inner) * float(columns) + float(rows) * float(columns))
+    return HOST_CALL_SECONDS +
+        max(flops / HOST_ASSUMED_FLOPS, bytes / HOST_ASSUMED_BYTES_PER_SECOND)
+}
+
+#: Estimated seconds of the same product encoded behind other GPU work, not
+#: counting the wait for it.
+pub fn estimated_queued_seconds(rows: int, inner: int, columns: int) -> float {
+    let flops = 2.0 * float(rows) * float(inner) * float(columns)
+    let bytes = 4.0 *
+        (float(rows) * float(inner) + float(inner) * float(columns) + float(rows) * float(columns))
+    return GPU_DISPATCH_SECONDS +
+        max(flops / TUNE_ASSUMED_FLOPS, bytes / TUNE_ASSUMED_BYTES_PER_SECOND)
+}
+
 #: Split a batch no finer than the tuner split one matrix.
 #:
 #: Splits exist to fill an M2 Max when one matrix has too few tiles to do it,

@@ -2,6 +2,7 @@
 #: training loop needs around them: gradient clipping and a one-cycle
 #: learning-rate schedule.
 import std.gpu as gpu
+import std.gpu.host as accel
 import std.math
 from std.gpu import Buffer, Kernel
 from .tensor import Tensor
@@ -395,6 +396,40 @@ fn step_all(parameters: list[Tensor], settings: list[float], kind: int) -> void 
         setting_bits(settings)
     }
     for parameter in parameters { apply_update(parameter, settings, bits, kind) }
+}
+
+#: `step` on the CPU route (see `jaitensor.host`): the update kernel's
+#: arithmetic run by the CPU on the same buffers, with the same moments and
+#: step counts, so a model can move between the two routes mid-training.
+pub fn host_step(parameters: list[Tensor], settings: list[float], kind: int) -> void {
+    let five = if kind == 0 or kind == 2 {
+        [settings[0], settings[1], settings[2], 0.0, if settings.len() > 3 {
+            settings[3]
+        } else {
+            0.0
+        }]
+    } else {
+        settings
+    }
+    let moments = wants_moments(kind, settings)
+    let adam = kind != 0 and kind != 2
+    for parameter in parameters {
+        let gradient = parameter.grad
+        if gradient is null {
+            throw RuntimeError("optimizer.step() needs every parameter to have a gradient")
+        }
+        let state = state_for(parameter, kind, moments)
+        let step = if kind == 0 and settings[1] == 0.0 { 0 } else { next_step(parameter) }
+        accel.param_update(parameter.buffer(), gradient.buffer(), if moments {
+            state.first_moment
+        } else {
+            null
+        }, if adam {
+            state.second_moment
+        } else {
+            null
+        }, parameter.size, kind, step, five)
+    }
 }
 
 #: Configuration shared by GPU parameter-update kernels.

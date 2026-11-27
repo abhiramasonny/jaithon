@@ -547,6 +547,85 @@ static double compensatedSum(const double *values, size_t n) {
     return total + correction;
 }
 
+bool jaiHostAvailable(void) {
+    return false;
+}
+
+bool jaiGpuBufferSettled(JaiGpuBuffer *b) {
+    (void)b;
+    return true;
+}
+
+bool jaiHostGemm(JaiGpuBuffer *a, size_t aOff, JaiGpuBuffer *b, size_t bOff,
+                 JaiGpuBuffer *out, size_t outOff, JaiGpuBuffer *bias, size_t biasOff,
+                 uint32_t m, uint32_t k, uint32_t n, bool transA, bool transB,
+                 uint32_t epilogue, bool accumulate) {
+    (void)a; (void)aOff; (void)b; (void)bOff; (void)out; (void)outOff;
+    (void)bias; (void)biasOff; (void)m; (void)k; (void)n; (void)transA;
+    (void)transB; (void)epilogue; (void)accumulate;
+    return false;
+}
+
+bool jaiHostDenseBackward(JaiGpuBuffer *x, size_t xOff, JaiGpuBuffer *w, size_t wOff,
+                          JaiGpuBuffer *y, size_t yOff, JaiGpuBuffer *up, size_t upOff,
+                          JaiGpuBuffer *dw, size_t dwOff, JaiGpuBuffer *db, size_t dbOff,
+                          JaiGpuBuffer *dx, size_t dxOff, uint32_t rows, uint32_t inputs,
+                          uint32_t outputs, uint32_t activation) {
+    (void)x; (void)xOff; (void)w; (void)wOff; (void)y; (void)yOff; (void)up;
+    (void)upOff; (void)dw; (void)dwOff; (void)db; (void)dbOff; (void)dx; (void)dxOff;
+    (void)rows; (void)inputs; (void)outputs; (void)activation;
+    return false;
+}
+
+bool jaiHostSparseCe(JaiGpuBuffer *logits, size_t logitsOff, JaiGpuBuffer *labels,
+                     size_t labelsOff, JaiGpuBuffer *grad, size_t gradOff, uint32_t rows,
+                     uint32_t classes, double *lossSum, uint32_t *correct) {
+    (void)logits; (void)logitsOff; (void)labels; (void)labelsOff; (void)grad;
+    (void)gradOff; (void)rows; (void)classes; (void)lossSum; (void)correct;
+    return false;
+}
+
+bool jaiHostParamUpdate(JaiGpuBuffer *value, size_t valueOff, JaiGpuBuffer *grad,
+                        size_t gradOff, JaiGpuBuffer *first, size_t firstOff,
+                        JaiGpuBuffer *second, size_t secondOff, uint32_t count,
+                        uint32_t kind, uint32_t step, float rate, float s1, float s2,
+                        float s3, float decay) {
+    (void)value; (void)valueOff; (void)grad; (void)gradOff; (void)first;
+    (void)firstOff; (void)second; (void)secondOff; (void)count; (void)kind;
+    (void)step; (void)rate; (void)s1; (void)s2; (void)s3; (void)decay;
+    return false;
+}
+
+bool jaiHostGatherRows(JaiGpuBuffer *table, size_t tableOff, JaiGpuBuffer *indices,
+                       size_t indicesOff, JaiGpuBuffer *out, size_t outOff, uint32_t count,
+                       uint32_t dim, uint32_t vocab) {
+    (void)table; (void)tableOff; (void)indices; (void)indicesOff; (void)out;
+    (void)outOff; (void)count; (void)dim; (void)vocab;
+    return false;
+}
+
+bool jaiHostSoftmaxRows(JaiGpuBuffer *x, size_t xOff, JaiGpuBuffer *out, size_t outOff,
+                        uint32_t rows, uint32_t columns) {
+    (void)x; (void)xOff; (void)out; (void)outOff; (void)rows; (void)columns;
+    return false;
+}
+
+bool jaiHostArgmaxRows(JaiGpuBuffer *x, size_t xOff, uint32_t rows, uint32_t columns,
+                       int64_t *out) {
+    (void)x; (void)xOff; (void)rows; (void)columns; (void)out;
+    return false;
+}
+
+int jaiHostLuFactor(double *a, int n, int *pivots) {
+    (void)a; (void)n; (void)pivots;
+    return -1;
+}
+
+int jaiHostCholesky(double *a, int n) {
+    (void)a; (void)n;
+    return -1;
+}
+
 bool jaiGpuVectorAdd(const double *a, const double *b, double *out, size_t n) {
     if (a == NULL || b == NULL || out == NULL) return false;
     for (size_t i = 0; i < n; i++) out[i] = a[i] + b[i];

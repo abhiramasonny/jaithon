@@ -30,7 +30,8 @@ ifeq ($(NATIVE_SPLIT),1)
                           src/native/apple/image.m,$(SRCS_M))
   NATIVE_FW_gpu     := -framework Foundation -framework Metal \
                        -framework MetalPerformanceShaders \
-                       -framework MetalPerformanceShadersGraph -framework CoreML
+                       -framework MetalPerformanceShadersGraph -framework CoreML \
+                       -framework Accelerate
   NATIVE_FW_gui     := -framework AppKit -framework Foundation -framework Metal \
                        -framework MetalKit -framework QuartzCore
   NATIVE_FW_camera  := -framework AVFoundation -framework CoreMedia \
