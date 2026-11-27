@@ -122,3 +122,14 @@ jaithon/compile/emit/shape.jai
 jaithon/compile/emit/state.jai
 jaithon/compile/emit/stmt.jai
 jaithon/compile/emit/wire.jai
+std/json/mapping.jai
+std/json/path.jai
+std/json/reader.jai
+std/json/writer.jai
+std/str/builder.jai
+std/str/casing.jai
+std/str/chars.jai
+std/str/convert.jai
+std/str/distance.jai
+std/str/escape.jai
+std/str/text.jai
