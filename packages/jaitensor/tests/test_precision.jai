@@ -179,6 +179,14 @@ fn test_unnamed_precision_stays_float32() -> void {
     )
 }
 
+fn test_default_precision_is_set_per_pass() -> void {
+    half.set_default_precision("bf16", backward: "fp16")
+    defer { half.set_default_precision("fp32") }
+    assert_eq(half.default_precision(), "bf16")
+    assert_eq(half.default_precision(backward: true), "fp16")
+    assert_eq(jt.matmul_precision(backward: true), "fp16")
+}
+
 fn test_small_and_thin_products_keep_float32_even_when_half_is_allowed() -> void {
     if not ready() { return }
     assert_true(
