@@ -17,6 +17,7 @@ struct JaiGraphBuilder {
     void *graph;
     void *tensors;
     void *held;
+    void *mil;
 };
 
 MPSGraphTensor *tensorAt(JaiGraphBuilder *b, int id);

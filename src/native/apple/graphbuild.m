@@ -11,6 +11,7 @@
 #include <stdlib.h>
 
 #include "native/apple/graphbuild.h"
+#include "native/apple/coreml_mil.h"
 
 static NSArray<NSNumber *> *shapeOf(const int64_t *dims, int rank) {
     NSMutableArray *shape = [NSMutableArray arrayWithCapacity:(NSUInteger)rank];
@@ -26,9 +27,13 @@ MPSGraphTensor *tensorAt(JaiGraphBuilder *b, int id) {
 }
 
 static int record(JaiGraphBuilder *b, MPSGraphTensor *tensor) {
-    if (tensor == nil) return -1;
+    if (tensor == nil) {
+        jaiMilRecorded(b, -1, nil);
+        return -1;
+    }
     NSMutableArray *tensors = (__bridge NSMutableArray *)b->tensors;
     [tensors addObject:tensor];
+    jaiMilRecorded(b, (int)(tensors.count - 1), tensor);
     return (int)(tensors.count - 1);
 }
 
@@ -42,6 +47,7 @@ JaiGraphBuilder *jaiGraphNew(void) {
         b->graph = (__bridge_retained void *)graph;
         b->tensors = (__bridge_retained void *)[NSMutableArray new];
         b->held = (__bridge_retained void *)[NSMutableArray new];
+        b->mil = NULL;
         return b;
     }
 }
@@ -49,6 +55,7 @@ JaiGraphBuilder *jaiGraphNew(void) {
 void jaiGraphFree(JaiGraphBuilder *b) {
     if (b == NULL) return;
     @autoreleasepool {
+        jaiMilForget(b);
         CFBridgingRelease(b->graph);
         CFBridgingRelease(b->tensors);
         CFBridgingRelease(b->held);
@@ -60,6 +67,7 @@ int jaiGraphInput(JaiGraphBuilder *b, const int64_t *dims, int rank) {
     if (b == NULL || dims == NULL || rank <= 0) return -1;
     @autoreleasepool {
         MPSGraph *graph = (__bridge MPSGraph *)b->graph;
+        jaiMilPending(b, MIL_INPUT, 0, NULL, 0, NULL, 0, NULL, 0, nil);
         return record(b, [graph placeholderWithShape:shapeOf(dims, rank)
                                             dataType:MPSDataTypeFloat32
                                                 name:nil]);
@@ -78,6 +86,7 @@ int jaiGraphConstant(JaiGraphBuilder *b, const float *values,
         NSData *data = [NSData dataWithBytes:values length:count * sizeof(float)];
         [(__bridge NSMutableArray *)b->held addObject:data];
         MPSGraph *graph = (__bridge MPSGraph *)b->graph;
+        jaiMilPending(b, MIL_CONST, 0, NULL, 0, NULL, 0, NULL, 0, data);
         return record(b, [graph constantWithData:data
                                            shape:shapeOf(dims, rank)
                                         dataType:MPSDataTypeFloat32]);
@@ -91,6 +100,7 @@ int jaiGraphCast(JaiGraphBuilder *b, int x, int half) {
         MPSGraph *g = (__bridge MPSGraph *)b->graph;
         MPSDataType want = half ? MPSDataTypeFloat16 : MPSDataTypeFloat32;
         if (in.dataType == want) return x;
+        jaiMilPending(b, MIL_CAST, half, &x, 1, NULL, 0, NULL, 0, nil);
         return record(b, [g castTensor:in toType:want name:nil]);
     }
 }
@@ -137,6 +147,7 @@ int jaiGraphUnary(JaiGraphBuilder *b, int x, int op) {
             }
             default: return -1;
         }
+        jaiMilPending(b, MIL_UNARY, op, &x, 1, NULL, 0, NULL, 0, nil);
         return record(b, out);
     }
 }
@@ -153,6 +164,7 @@ int jaiGraphClamp(JaiGraphBuilder *b, int x, float low, float high) {
         out = [g minimumWithPrimaryTensor:out
                           secondaryTensor:[g constantWithScalar:(double)high dataType:in.dataType]
                                      name:nil];
+        jaiMilPending(b, MIL_CLAMP, 0, &x, 1, NULL, 0, (const float[]){low, high}, 2, nil);
         return record(b, out);
     }
 }
@@ -162,6 +174,7 @@ int jaiGraphLeakyRelu(JaiGraphBuilder *b, int x, float slope) {
     if (in == nil) return -1;
     @autoreleasepool {
         MPSGraph *g = (__bridge MPSGraph *)b->graph;
+        jaiMilPending(b, MIL_LEAKY, 0, &x, 1, NULL, 0, &slope, 1, nil);
         return record(b, [g leakyReLUWithTensor:in alpha:(double)slope name:nil]);
     }
 }
@@ -191,6 +204,7 @@ int jaiGraphBinary(JaiGraphBuilder *b, int left, int right, int op) {
         if (op >= 7 && op <= 11 && out.dataType != MPSDataTypeFloat32) {
             out = [g castTensor:out toType:MPSDataTypeFloat32 name:nil];
         }
+        jaiMilPending(b, MIL_BINARY, op, (const int[]){left, right}, 2, NULL, 0, NULL, 0, nil);
         return record(b, out);
     }
 }
@@ -206,6 +220,8 @@ int jaiGraphSelect(JaiGraphBuilder *b, int predicate, int whenTrue, int whenFals
             [g notEqualWithPrimaryTensor:p
                          secondaryTensor:[g constantWithScalar:0.0 dataType:p.dataType]
                                     name:nil];
+        jaiMilPending(b, MIL_SELECT, 0, (const int[]){predicate, whenTrue, whenFalse}, 3, NULL, 0,
+                      NULL, 0, nil);
         return record(b, [g selectWithPredicateTensor:flag
                                   truePredicateTensor:yes
                                  falsePredicateTensor:no
@@ -250,6 +266,7 @@ int jaiGraphConv(JaiGraphBuilder *b, int x, int w, int bias, const int32_t *p) {
             }
             out = [g additionWithPrimaryTensor:out secondaryTensor:shift name:nil];
         }
+        milPending32(b, MIL_CONV, 0, (const int[]){x, w, bias}, 3, p, 11, NULL, 0);
         return record(b, out);
     }
 }
@@ -292,6 +309,10 @@ int jaiGraphConvTranspose(JaiGraphBuilder *b, int x, int w, int bias,
             }
             out = [g additionWithPrimaryTensor:out secondaryTensor:shift name:nil];
         }
+        int32_t settings[15];
+        for (int i = 0; i < 11; i++) settings[i] = p[i];
+        for (int i = 0; i < 4; i++) settings[11 + i] = (int32_t)shape[i];
+        milPending32(b, MIL_CONVT, 0, (const int[]){x, w, bias}, 3, settings, 15, NULL, 0);
         return record(b, out);
     }
 }
@@ -326,6 +347,7 @@ int jaiGraphPool(JaiGraphBuilder *b, int x, const int32_t *p, int kind) {
         MPSGraphTensor *out = kind == 0
             ? [g maxPooling2DWithSourceTensor:in descriptor:d name:nil]
             : [g avgPooling2DWithSourceTensor:in descriptor:d name:nil];
+        milPending32(b, MIL_POOL, kind, &x, 1, p, 11, NULL, 0);
         return record(b, out);
     }
 }
@@ -340,6 +362,7 @@ int jaiGraphConcat(JaiGraphBuilder *b, const int *ids, int count, int axis) {
             [parts addObject:part];
         }
         MPSGraph *g = (__bridge MPSGraph *)b->graph;
+        jaiMilPending(b, MIL_CONCAT, 0, ids, count, (const int64_t[]){axis}, 1, NULL, 0, nil);
         return record(b, [g concatTensors:parts dimension:axis name:nil]);
     }
 }
@@ -349,6 +372,7 @@ int jaiGraphReshape(JaiGraphBuilder *b, int x, const int64_t *dims, int rank) {
     if (in == nil || dims == NULL || rank <= 0) return -1;
     @autoreleasepool {
         MPSGraph *g = (__bridge MPSGraph *)b->graph;
+        jaiMilPending(b, MIL_RESHAPE, 0, &x, 1, dims, rank, NULL, 0, nil);
         return record(b, [g reshapeTensor:in withShape:shapeOf(dims, rank) name:nil]);
     }
 }
@@ -360,6 +384,7 @@ int jaiGraphTranspose(JaiGraphBuilder *b, int x, const int32_t *perm, int rank) 
         NSMutableArray *order = [NSMutableArray arrayWithCapacity:(NSUInteger)rank];
         for (int i = 0; i < rank; i++) [order addObject:@(perm[i])];
         MPSGraph *g = (__bridge MPSGraph *)b->graph;
+        milPending32(b, MIL_TRANSPOSE, 0, &x, 1, perm, rank, NULL, 0);
         return record(b, [g transposeTensor:in permutation:order name:nil]);
     }
 }
@@ -378,6 +403,15 @@ int jaiGraphSlice(JaiGraphBuilder *b, int x, const int32_t *starts,
             [by addObject:@(steps[i])];
         }
         MPSGraph *g = (__bridge MPSGraph *)b->graph;
+        int32_t bounds[48];
+        const int kept = rank <= 16 ? rank : 0;
+        for (int i = 0; i < kept; i++) {
+            bounds[i] = starts[i];
+            bounds[kept + i] = ends[i];
+            bounds[2 * kept + i] = steps[i];
+        }
+        milPending32(b, kept > 0 ? MIL_SLICE : MIL_UNSUPPORTED, 0, &x, 1, bounds, 3 * kept,
+                     NULL, 0);
         return record(b, [g sliceTensor:in starts:from ends:to strides:by name:nil]);
     }
 }
@@ -396,6 +430,14 @@ int jaiGraphPad(JaiGraphBuilder *b, int x, const int32_t *before, const int32_t 
             [right addObject:@(after[i])];
         }
         MPSGraph *g = (__bridge MPSGraph *)b->graph;
+        int32_t widths[64];
+        const int kept = rank <= 32 ? rank : 0;
+        for (int i = 0; i < kept; i++) {
+            widths[i] = before[i];
+            widths[kept + i] = after[i];
+        }
+        milPending32(b, kept > 0 ? MIL_PAD : MIL_UNSUPPORTED, mode, &x, 1, widths, 2 * kept,
+                     &value, 1);
         return record(b, [g padTensor:in
                       withPaddingMode:(MPSGraphPaddingMode)mode
                           leftPadding:left
@@ -418,6 +460,7 @@ int jaiGraphArgExtreme(JaiGraphBuilder *b, int x, int axis, int largest) {
             if (out.dataType != MPSDataTypeFloat32) {
                 out = [g castTensor:out toType:MPSDataTypeFloat32 name:nil];
             }
+            jaiMilPending(b, MIL_ARGEXT, largest, &x, 1, (const int64_t[]){axis}, 1, NULL, 0, nil);
             return record(b, out);
         }
         return -1;
@@ -429,6 +472,7 @@ int jaiGraphSoftmax(JaiGraphBuilder *b, int x, int axis) {
     if (in == nil) return -1;
     @autoreleasepool {
         MPSGraph *g = (__bridge MPSGraph *)b->graph;
+        jaiMilPending(b, MIL_SOFTMAX, 0, &x, 1, (const int64_t[]){axis}, 1, NULL, 0, nil);
         return record(b, [g softMaxWithTensor:in axis:axis name:nil]);
     }
 }
@@ -473,6 +517,9 @@ int jaiGraphResize(JaiGraphBuilder *b, int x, int height, int width,
                                  withShape:@[ from[0], from[1], @(height), @(width) ]
                                       name:nil];
             }
+            jaiMilPending(b, MIL_RESIZE, 0, &x, 1,
+                          (const int64_t[]){height, width, rounding, center, corners, bilinear}, 6,
+                          NULL, 0, nil);
             return record(b, resized);
         }
         return -1;
@@ -488,6 +535,8 @@ int jaiGraphGather(JaiGraphBuilder *b, int data, int indices, int axis) {
         if (at.dataType != MPSDataTypeInt32) {
             at = [g castTensor:at toType:MPSDataTypeInt32 name:nil];
         }
+        jaiMilPending(b, MIL_GATHER, 0, (const int[]){data, indices}, 2, (const int64_t[]){axis}, 1,
+                      NULL, 0, nil);
         return record(b, [g gatherWithUpdatesTensor:values
                                       indicesTensor:at
                                                axis:(NSUInteger)axis
@@ -502,6 +551,7 @@ int jaiGraphMatmul(JaiGraphBuilder *b, int left, int right) {
     if (a == nil || c == nil) return -1;
     @autoreleasepool {
         MPSGraph *g = (__bridge MPSGraph *)b->graph;
+        jaiMilPending(b, MIL_MATMUL, 0, (const int[]){left, right}, 2, NULL, 0, NULL, 0, nil);
         return record(b, [g matrixMultiplicationWithPrimaryTensor:a secondaryTensor:c name:nil]);
     }
 }
@@ -521,6 +571,7 @@ int jaiGraphReduce(JaiGraphBuilder *b, int x, const int32_t *axes, int count, in
             case 3: out = [g reductionMinimumWithTensor:in axes:over name:nil]; break;
             default: return -1;
         }
+        milPending32(b, MIL_REDUCE, kind, &x, 1, axes, count, NULL, 0);
         return record(b, out);
     }
 }
@@ -535,6 +586,7 @@ int jaiGraphLayerNorm(JaiGraphBuilder *b, int x, int gamma, int beta,
         for (int i = 0; i < count; i++) [over addObject:@(axes[i])];
         MPSGraphTensor *mean = [g meanOfTensor:in axes:over name:nil];
         MPSGraphTensor *variance = [g varianceOfTensor:in meanTensor:mean axes:over name:nil];
+        milPending32(b, MIL_LNORM, 0, (const int[]){x, gamma, beta}, 3, axes, count, &epsilon, 1);
         return record(b, [g normalizationWithTensor:in
                                          meanTensor:mean
                                      varianceTensor:variance
@@ -567,6 +619,9 @@ int jaiGraphGemm(JaiGraphBuilder *b, int left, int right, int c,
             }
             out = [g additionWithPrimaryTensor:out secondaryTensor:shift name:nil];
         }
+        jaiMilPending(b, MIL_GEMM, 0, (const int[]){left, right, c}, 3,
+                      (const int64_t[]){transposeLeft, transposeRight}, 2,
+                      (const float[]){alpha, beta}, 2, nil);
         return record(b, out);
     }
 }

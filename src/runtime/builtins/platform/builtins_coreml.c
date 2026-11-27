@@ -238,7 +238,149 @@ static bool nCoreMLWait(int argc, Value *args, Value *out) {
     return true;
 }
 
+static bool requireProgram(Value v, int index, const char *fnName, JaiMilProgram **out) {
+    void *ptr = NULL;
+    if (!jaiHandleGet(v, index, HANDLE_COREML_PROGRAM, fnName, &ptr)) return false;
+    *out = (JaiMilProgram *)ptr;
+    return true;
+}
+
+static bool idsOf(Value v, int index, const char *fnName, int **out, int *count) {
+    ObjList *list;
+    if (!jaiArgList(v, index, fnName, &list)) return false;
+    *count = list->count;
+    *out = list->count > 0 ? JAI_ALLOC(int, (size_t)list->count) : NULL;
+    for (int i = 0; i < list->count; i++) {
+        if (!IS_INT(jaiListGet(list, i))) {
+            if (*out != NULL) JAI_FREE_ARRAY(int, *out, (size_t)list->count);
+            return jaiThrow(vm.cTypeError, "%s(): element %d of argument %d is not an integer",
+                            fnName, i, index);
+        }
+        (*out)[i] = (int)AS_INT(jaiListGet(list, i));
+    }
+    return true;
+}
+
+static bool nCoreMLProgram(int argc, Value *args, Value *out) {
+    (void)argc;
+    void *ptr = NULL;
+    if (!jaiHandleGet(args[0], 1, HANDLE_GRAPH_BUILDER, "coreml_program", &ptr)) return false;
+    int *ins = NULL, *outs = NULL;
+    int inCount = 0, outCount = 0;
+    if (!idsOf(args[1], 2, "coreml_program", &ins, &inCount)) return false;
+    if (!idsOf(args[2], 3, "coreml_program", &outs, &outCount)) {
+        if (ins != NULL) JAI_FREE_ARRAY(int, ins, (size_t)inCount);
+        return false;
+    }
+    JaiMilProgram *program = jaiMilTake((JaiGraphBuilder *)ptr, ins, inCount, outs, outCount);
+    if (ins != NULL) JAI_FREE_ARRAY(int, ins, (size_t)inCount);
+    if (outs != NULL) JAI_FREE_ARRAY(int, outs, (size_t)outCount);
+    if (program == NULL) return jaiThrow(vm.cRuntimeError, "coreml_program(): no Core ML on this machine");
+    *out = INT_VAL(jaiHandleAdd(HANDLE_COREML_PROGRAM, program));
+    return true;
+}
+
+static bool nCoreMLProgramRefusal(int argc, Value *args, Value *out) {
+    (void)argc;
+    JaiMilProgram *program;
+    if (!requireProgram(args[0], 1, "coreml_program_refusal", &program)) return false;
+    const char *why = jaiMilRefusal(program);
+    if (why == NULL) {
+        *out = NULL_VAL;
+        return true;
+    }
+    ObjString *text = jaiStringInternC(why);
+    if (text == NULL) return false;
+    *out = OBJ_VAL(text);
+    return true;
+}
+
+static bool nCoreMLProgramDigest(int argc, Value *args, Value *out) {
+    (void)argc;
+    JaiMilProgram *program;
+    int64_t half;
+    if (!requireProgram(args[0], 1, "coreml_program_digest", &program)) return false;
+    if (!jaiArgInt(args[1], 2, "coreml_program_digest", &half)) return false;
+    char digest[80];
+    char trouble[COREML_ERROR_BUFFER];
+    if (!jaiMilDigest(program, (int)half, digest, sizeof(digest), trouble, sizeof(trouble))) {
+        return jaiThrow(vm.cRuntimeError, "coreml_program_digest(): %s",
+                        trouble[0] != '\0' ? trouble : "the program could not be written");
+    }
+    ObjString *text = jaiStringInternC(digest);
+    if (text == NULL) return false;
+    *out = OBJ_VAL(text);
+    return true;
+}
+
+static bool nCoreMLProgramCompile(int argc, Value *args, Value *out) {
+    (void)argc;
+    JaiMilProgram *program;
+    int64_t half;
+    if (!requireProgram(args[0], 1, "coreml_program_compile", &program)) return false;
+    if (!jaiArgInt(args[1], 2, "coreml_program_compile", &half)) return false;
+    char path[4096];
+    char trouble[COREML_ERROR_BUFFER];
+    if (!jaiMilCompile(program, (int)half, path, sizeof(path), trouble, sizeof(trouble))) {
+        return jaiThrow(vm.cRuntimeError, "coreml_program_compile(): %s",
+                        trouble[0] != '\0' ? trouble : "the program would not compile");
+    }
+    ObjString *text = jaiStringInternC(path);
+    if (text == NULL) return false;
+    *out = OBJ_VAL(text);
+    return true;
+}
+
+static bool nCoreMLProgramFree(int argc, Value *args, Value *out) {
+    (void)argc;
+    JaiMilProgram *program;
+    if (!requireProgram(args[0], 1, "coreml_program_free", &program)) return false;
+    jaiHandleRelease(AS_INT(args[0]));
+    jaiMilFree(program);
+    *out = NULL_VAL;
+    return true;
+}
+
+static bool nCoreMLCompileCount(int argc, Value *args, Value *out) {
+    (void)argc;
+    (void)args;
+    *out = INT_VAL(jaiMilCompileCount());
+    return true;
+}
+
+static bool nCoreMLDevices(int argc, Value *args, Value *out) {
+    (void)argc;
+    if (!IS_STRING(args[0]))
+        return jaiThrow(vm.cTypeError, "coreml_devices() argument 1 is %s, expected a string",
+                        jaiTypeNameStatic(args[0]));
+    int64_t units;
+    if (!jaiArgInt(args[1], 2, "coreml_devices", &units)) return false;
+    ObjString *pathStr = jaiStringTerminated(AS_STRING(args[0]));
+    if (pathStr == NULL) return false;
+    jaiGCPushRoot(OBJ_VAL((Obj *)pathStr));
+    double found[6];
+    char trouble[COREML_ERROR_BUFFER];
+    const bool ok = jaiCoreMLDevices(pathStr->chars, (int)units, found, trouble, sizeof(trouble));
+    jaiGCPopRoot();
+    if (!ok) {
+        return jaiThrow(vm.cRuntimeError, "coreml_devices(): %s",
+                        trouble[0] != '\0' ? trouble : "no compute plan on this machine");
+    }
+    ObjList *list = jaiListNew(6);
+    if (list == NULL) return false;
+    for (int i = 0; i < 6; i++) jaiListPush(list, FLOAT_VAL(found[i]));
+    *out = OBJ_VAL(list);
+    return true;
+}
+
 void jaiRegisterCoreMLPrimitives(void) {
+    jaiDefineNative("__prim__.coreml_program",         nCoreMLProgram,        3, 3);
+    jaiDefineNative("__prim__.coreml_program_refusal", nCoreMLProgramRefusal, 1, 1);
+    jaiDefineNative("__prim__.coreml_program_digest",  nCoreMLProgramDigest,  2, 2);
+    jaiDefineNative("__prim__.coreml_program_compile", nCoreMLProgramCompile, 2, 2);
+    jaiDefineNative("__prim__.coreml_program_free",    nCoreMLProgramFree,    1, 1);
+    jaiDefineNative("__prim__.coreml_compile_count",   nCoreMLCompileCount,   0, 0);
+    jaiDefineNative("__prim__.coreml_devices",         nCoreMLDevices,        2, 2);
     jaiDefineNative("__prim__.coreml_open",  nCoreMLOpen,  2, 2);
     jaiDefineNative("__prim__.coreml_close", nCoreMLClose, 1, 1);
     jaiDefineNative("__prim__.coreml_names", nCoreMLNames, 2, 2);

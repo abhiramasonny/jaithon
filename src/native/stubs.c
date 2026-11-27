@@ -790,4 +790,30 @@ bool jaiGraphRun(JaiGraphPlan *plan, JaiGpuBuffer **ins, const size_t *inOff,
 }
 void jaiGraphPlanFree(JaiGraphPlan *plan) { (void)plan; }
 
+JaiMilProgram *jaiMilTake(JaiGraphBuilder *b, const int *inputs, int inputCount,
+                          const int *outputs, int outputCount) {
+    (void)b; (void)inputs; (void)inputCount; (void)outputs; (void)outputCount;
+    return NULL;
+}
+const char *jaiMilRefusal(JaiMilProgram *program) { (void)program; return "no Core ML"; }
+bool jaiMilDigest(JaiMilProgram *program, int half, char *out, size_t size,
+                  char *errBuf, size_t errSize) {
+    (void)program; (void)half; (void)out; (void)size;
+    if (errBuf != NULL && errSize > 0) errBuf[0] = '\0';
+    return false;
+}
+bool jaiMilCompile(JaiMilProgram *program, int half, char *pathOut, size_t pathSize,
+                   char *errBuf, size_t errSize) {
+    (void)program; (void)half; (void)pathOut; (void)pathSize;
+    if (errBuf != NULL && errSize > 0) errBuf[0] = '\0';
+    return false;
+}
+int jaiMilCompileCount(void) { return 0; }
+void jaiMilFree(JaiMilProgram *program) { (void)program; }
+bool jaiCoreMLDevices(const char *path, int units, double *out, char *errBuf, size_t errSize) {
+    (void)path; (void)units; (void)out;
+    if (errBuf != NULL && errSize > 0) errBuf[0] = '\0';
+    return false;
+}
+
 #endif
