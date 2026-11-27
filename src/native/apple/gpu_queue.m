@@ -16,10 +16,13 @@ static NSMutableDictionary<NSString *, id<MTLLibrary>> *gSourceLibraries;
 #define JAI_GPU_MAX_IN_FLIGHT 16
 #define JAI_GPU_AUTO_COMMIT 0
 #define JAI_GPU_KERNEL_COMMIT 64
+#define JAI_GPU_IDLE_KICK 8
+#define JAI_GPU_IDLE_DEPTH 2
 #define JAI_GPU_BATCH_UNITS 4096
 #define JAI_GPU_FIRST_BATCH_UNITS 512
 #define JAI_GPU_BATCH_MS 250
 #define JAI_GPU_WAIT_SECONDS 120.0
+#define JAI_GPU_SPIN_MICROS 1000
 
 static uint64_t gBatchCounter;
 static uint64_t gOpenBatch;
@@ -28,6 +31,10 @@ static unsigned gOpenGraphs;
 static bool gOpenHasGraph;
 static int gAutoCommit = -1;
 static int gKernelCommit = -1;
+static int gIdleKick = -1;
+static int gSpinMicros = -1;
+static id<MTLSharedEvent> gCommitEvent;
+static uint64_t gLastCommitted;
 static int gBatchUnits = -1;
 static double gBatchSeconds = -1.0;
 static double gWaitSeconds = -1.0;
@@ -220,10 +227,26 @@ static void releaseStall(void) {
     if (gStallEvent != nil) gStallEvent.signaledValue = 1;
 }
 
+// The completion handler runs about 35 us after the commit event is visible, which is most of a short readback.
+static bool spinForBatch(uint64_t batch) {
+    if (gSpinMicros < 0) {
+        const char *setting = getenv("JAITHON_GPU_SPIN_US");
+        gSpinMicros = setting != NULL ? atoi(setting) : JAI_GPU_SPIN_MICROS;
+        if (gSpinMicros < 0) gSpinMicros = 0;
+    }
+    if (gSpinMicros == 0 || gCommitEvent == nil) return false;
+    const double until = uptimeNow() + (double)gSpinMicros * 1e-6;
+    do {
+        if (gCommitEvent.signaledValue >= batch || doneBatch() >= batch) return true;
+    } while (uptimeNow() < until);
+    return false;
+}
+
 static bool waitBatch(id<MTLCommandBuffer> commands, uint64_t batch) {
     if (commands == nil) return true;
     if (doneBatch() < batch) {
         meterCount(JAI_METER_BLOCKS);
+        if (spinForBatch(batch)) return true;
         const double limit = waitTimeoutSeconds();
         bool timedOut = false;
         pthread_mutex_lock(&gDoneLock);
@@ -306,6 +329,15 @@ static int kernelCommitThreshold(void) {
     return gKernelCommit;
 }
 
+static int idleKickThreshold(void) {
+    if (gIdleKick < 0) {
+        const char *setting = getenv("JAITHON_GPU_IDLE_KICK");
+        gIdleKick = setting != NULL ? atoi(setting) : JAI_GPU_IDLE_KICK;
+        if (gIdleKick < 0) gIdleKick = 0;
+    }
+    return gIdleKick;
+}
+
 static int batchCapUnits(void) {
     if (gBatchUnits < 0) {
         const char *setting = getenv("JAITHON_GPU_BATCH_CAP");
@@ -331,6 +363,11 @@ static bool shouldCommitLocked(bool afterGraph) {
         if (global > 0 && gOpenEncoded >= (unsigned)global) return true;
         const int kernels = kernelCommitThreshold();
         if (kernels > 0 && !gOpenHasGraph && gOpenEncoded >= (unsigned)kernels) return true;
+        const int kick = idleKickThreshold();
+        if (kernels > 0 && kick > 0 && !gOpenHasGraph && gOpenEncoded >= (unsigned)kick &&
+            gLastCommitted < doneBatch() + JAI_GPU_IDLE_DEPTH) {
+            return true;
+        }
     }
     const unsigned units = gOpenEncoded + gOpenGraphs;
     const int cap = batchCapUnits();
@@ -644,6 +681,8 @@ static void commitOpenLocked(void) {
     const uint32_t encoded = gOpenEncoded;
     const uint32_t units = gOpenEncoded + gOpenGraphs;
     const double startedBy = gOpenHasGraph ? gFirstGraphAt : uptimeNow();
+    if (gCommitEvent == nil) gCommitEvent = [gDevice newSharedEvent];
+    if (gCommitEvent != nil) [gAsyncCommands encodeSignalEvent:gCommitEvent value:mine];
     [gAsyncCommands addCompletedHandler:^(id<MTLCommandBuffer> done) {
         meterNote(done, encoded);
         const double ended = done.GPUEndTime;
@@ -666,7 +705,18 @@ static void commitOpenLocked(void) {
     }];
     [gAsyncCommands commit];
     meterCount(JAI_METER_COMMITS);
+    gLastCommitted = mine;
     ensureInFlight();
+    const uint64_t settled = doneBatch();
+    NSUInteger finished = 0;
+    while (finished < gInFlightBatch.count &&
+           gInFlightBatch[finished].unsignedLongLongValue <= settled) {
+        finished++;
+    }
+    if (finished > 0) {
+        [gInFlight removeObjectsInRange:NSMakeRange(0, finished)];
+        [gInFlightBatch removeObjectsInRange:NSMakeRange(0, finished)];
+    }
     [gInFlight addObject:gAsyncCommands];
     [gInFlightBatch addObject:@(gOpenBatch)];
     gAsyncEncoder = nil;
