@@ -12,6 +12,87 @@
 
 #if (defined(__aarch64__) || defined(__arm64__))
 
+static bool instanceSide(const Emit *e, unsigned idx) {
+    SlotKind k = e->stack[idx];
+    return (k == SLOT_INST || k == SLOT_MAYBE_INST) && !e->stackNullLit[idx];
+}
+
+static bool instanceOperands(const Emit *e) {
+    return instanceSide(e, e->depth - 2) || instanceSide(e, e->depth - 1);
+}
+
+static void guardNoEqMethod(Emit *e, unsigned idx) {
+    unsigned r = valueXReg(e, valueIndexOf(e, idx));
+    unsigned skips[2];
+    unsigned nskip = 0;
+    if (e->stack[idx] == SLOT_MAYBE_INST) {
+        emit(e, jaiA64SubsXImm(31, r, 0));
+        skips[nskip++] = e->count;
+        emit(e, jaiA64BCond(JAI_A64_EQ, 0));
+    }
+    emit(e, jaiA64LdrX(JIT_SCRATCH_A, r, (unsigned)offsetof(ObjInstance, klass)));
+    emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_A, 0));
+    skips[nskip++] = e->count;
+    emit(e, jaiA64BCond(JAI_A64_EQ, 0));
+    emit(e, jaiA64LdrW(JIT_SCRATCH_A, JIT_SCRATCH_A,
+                       (unsigned)offsetof(ObjClass, dunderEq)));
+    emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_A, VAL_NULL));
+    branchOnDeopt(e, JAI_A64_NE);
+    if (e->failed || e->count > JIT_MAX_INSTS) {
+        e->failed = true;
+        return;
+    }
+    for (unsigned i = 0; i < nskip; i++) {
+        e->code[skips[i]] =
+            jaiA64BCond(JAI_A64_EQ, (int32_t)(e->count - skips[i]));
+    }
+}
+
+static bool instanceCompareCalls(Emit *e, uint8_t op) {
+    if (isOrdering(op)) return true;
+    bool unknown = false;
+    for (unsigned idx = e->depth - 2; idx < e->depth; idx++) {
+        if (!instanceSide(e, idx)) continue;
+        const ObjClass *klass = e->stackClass[idx];
+        if (klass == NULL) unknown = true;
+        else if (!IS_NULL(klass->dunderEq)) return true;
+    }
+    if (!unknown) return false;
+    fpReleaseAll(e);
+    settleAll(e);
+    for (unsigned idx = e->depth - 2; idx < e->depth; idx++) {
+        if (instanceSide(e, idx) && e->stackClass[idx] == NULL) {
+            guardNoEqMethod(e, idx);
+        }
+    }
+    return false;
+}
+
+static bool emitInstanceCompareCall(Emit *e, uint8_t op) {
+    if (!e->callsOut || e->inlining) {
+        return subWhy(e, "a compare that calls `%s` where the region may not "
+                         "call out", isOrdering(op) ? "__lt__" : "__eq__");
+    }
+    fpReleaseAll(e);
+    fpSyncAll(e);
+    settleAll(e);
+    void *helper = (void *)&jitValuesEqual;
+    if (isOrdering(op)) {
+        emitConst64(e, JIT_SCRATCH_A, (int64_t)op);
+        emit(e, jaiA64StrX(JIT_SCRATCH_A, 31,
+                           e->descOffset +
+                               (unsigned)offsetof(JitCallDesc, aux)));
+        helper = (void *)&jitCompareOrder;
+    }
+    if (!emitDescriptor(e, NULL_VAL, e->depth - 2, 2, helper)) return false;
+    emit(e, jaiA64LdrByte(JIT_SCRATCH_A, 31,
+                          e->descOffset +
+                              (unsigned)offsetof(JitCallDesc, result) + 8));
+    emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_A, 1));
+    e->wroteHeap = true;
+    return true;
+}
+
 bool emitCompare(Emit *e, uint8_t op, int *offp) {
     int off = *offp;
     do {
@@ -44,7 +125,12 @@ bool emitCompare(Emit *e, uint8_t op, int *offp) {
         case OP_GT: cond = JAI_A64_GT; break;
         default:    cond = ka == SLOT_FLOAT ? JAI_A64_GE : JAI_A64_GE; break;
         }
-        if (ka == SLOT_FLOAT) {
+        bool instCall = instanceOperands(e) && instanceCompareCalls(e, op);
+        if (e->failed) return false;
+        if (instCall) {
+            if (!emitInstanceCompareCall(e, op)) return false;
+            cond = op == OP_NE ? JAI_A64_NE : JAI_A64_EQ;
+        } else if (ka == SLOT_FLOAT) {
             fpReleaseAll(e);
             unsigned db = fpOperand(e, e->valueDepth - 1);
             unsigned da = fpOperand(e, e->valueDepth - 2);
@@ -52,7 +138,7 @@ bool emitCompare(Emit *e, uint8_t op, int *offp) {
             emit(e, jaiA64FcmpD(da, db));
             nanToDeopt(e);
         } else if (ka == SLOT_INT || ka == SLOT_MAYBE_INST ||
-                   ka == SLOT_BOOL) {
+                   ka == SLOT_BOOL || ka == SLOT_INST) {
             unsigned ra = xHeldIn(e, e->valueDepth - 2);
             if (foldCmp) {
                 e->kPend &= ~(1u << (e->valueDepth - 1));
@@ -206,7 +292,12 @@ bool emitJumpIfCmpFalse(Emit *e, const uint8_t *code, int *offp) {
             return subWhy(e, "a fused compare whose condition has no "
                           "negation");
         }
-        if (ka == SLOT_FLOAT) {
+        bool instCall = instanceOperands(e) && instanceCompareCalls(e, cmp);
+        if (e->failed) return false;
+        if (instCall) {
+            if (!emitInstanceCompareCall(e, cmp)) return false;
+            cond = cmp == OP_NE ? JAI_A64_EQ : JAI_A64_NE;
+        } else if (ka == SLOT_FLOAT) {
             switch (cmp) {
             case OP_LT: cond = JAI_A64_GE; break;
             case OP_LE: cond = JAI_A64_GT; break;
@@ -223,7 +314,7 @@ bool emitJumpIfCmpFalse(Emit *e, const uint8_t *code, int *offp) {
             emit(e, jaiA64FcmpD(da, db));
             nanToDeopt(e);
         } else if (ka == SLOT_INT || ka == SLOT_MAYBE_INST ||
-                   ka == SLOT_BOOL) {
+                   ka == SLOT_BOOL || ka == SLOT_INST) {
             unsigned ra = xHeldIn(e, e->valueDepth - 2);
             if (foldCmp2) {
                 e->kPend &= ~(1u << (e->valueDepth - 1));
