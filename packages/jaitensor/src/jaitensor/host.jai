@@ -55,13 +55,16 @@ pub fn host_route_policy() -> int { return mode() }
 #:
 #: `extra_kernels` counts the elementwise work the GPU would queue beside the
 #: products -- an activation's backward, a loss, an optimizer update, a
-#: lookup -- each one an encode that the CPU route does inline.
+#: lookup -- each one an encode that the CPU route does inline. `capped`
+#: holds the CPU to `HOST_MAX_CHAIN_SECONDS`; a model that already lives on
+#: the CPU drops it, since its GPU kernels have never been compiled.
 pub fn host_chain_wins(
     products: list[list[int]],
     rows: int,
     passes: int,
     round_trips: float,
-    extra_kernels: int = 0
+    extra_kernels: int = 0,
+    capped: bool = true
 ) -> bool {
     let policy = mode()
     if policy == 0 or rows <= 0 { return false }
@@ -78,5 +81,6 @@ pub fn host_chain_wins(
     let queued_total = queued * float(passes) +
         kernels * estimated_queued_seconds(1, 1, 1) +
         round_trips * GPU_ROUND_TRIP_SECONDS
-    return host_total < queued_total and host_total <= HOST_MAX_CHAIN_SECONDS
+    if capped and host_total > HOST_MAX_CHAIN_SECONDS { return false }
+    return host_total < queued_total
 }

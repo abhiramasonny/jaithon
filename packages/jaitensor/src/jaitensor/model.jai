@@ -793,7 +793,14 @@ pub class Sequential {
             if product.len() == 3 { products.push(product) } else { others += 1 }
         }
         if products.len() == 0 { return false }
-        return host_chain_wins(products, rows, 1, 1.0, extra_kernels: others + 1)
+        return host_chain_wins(
+            products,
+            rows,
+            1,
+            1.0,
+            extra_kernels: others + 1,
+            capped: not self.host_route
+        )
     }
 
     #: `_infer` on the CPU route. Nothing is recorded, so each layer's input
