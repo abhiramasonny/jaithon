@@ -164,3 +164,8 @@ field-kind-check:
 .PHONY: chunk-cfg-test
 chunk-cfg-test: $(BUILD)/chunk_cfg
 	@$(BUILD)/chunk_cfg
+
+GATES := package-check opcode-check exports-check layer-check kind-tag-check \
+         switch-doc-check seed-closure-check jaic-wire-check field-kind-check \
+         linkage-check import-check jit-fusion-check branch-table-check \
+         method-surface-check

@@ -4,6 +4,20 @@
 # or they measure rather than assert, or they are slow enough that making them a
 # gate would get them skipped. They are for the person changing the tier.
 
+# Loop repetitions before `make kind-fuzz` changes a kind; must exceed the
+# tier's hotness threshold or nothing under test compiles.
+KIND_FUZZ_WARM ?= 3000
+# `make jit-fuzz`: programs, and calls per generated function. FUZZ_WARM must
+# clear JAI_JIT_THRESHOLD (64) with room to spare.
+FUZZ_COUNT ?= 400
+FUZZ_WARM  ?= 1500
+# Generated bodies for match-fuzz (four per program), programs for
+# dictfmt-fuzz (about 90s at 400) and flow-fuzz.
+MATCH_FUZZ_COUNT   ?= 200
+DICTFMT_FUZZ_COUNT ?= 400
+FLOW_FUZZ_COUNT    ?= 200
+
+
 # What the tier covers, one ordinary idiom at a time. Each probe in docs/probes/
 # is a single hot loop; the script runs it with the tier on and with
 # JAITHON_NO_JIT=1 and reads the ratio. It answers the question the decline

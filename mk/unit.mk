@@ -15,6 +15,7 @@ $(BUILD)/verify_chunk: $(VERIFY_OBJS) tests/vm/verify_chunk.c | $(CC_STAMP)
 	    $(VERIFY_OBJS) $(LIBS)
 
 # The verifier on its own, with its own report, for working on it.
+.PHONY: verify-test
 verify-test: $(BUILD)/verify_chunk
 	@$(BUILD)/verify_chunk
 
@@ -84,8 +85,8 @@ $(BUILD)/jit_arm64: tests/vm/jit_arm64.c src/vm/jit/jit_arm64.c src/vm/jit/jit_a
 # The compiled tier replaces a call to one of these builtins with a single load
 # from the receiver (src/vm/jit/jit_field_read.h). Nothing in C connects that
 # byte offset to the native it stands in for, or the declared result kind to
-# what the native returns -- roadmap.md §6 records "a builtin named len returns
-# an int" as an invariant that was true everywhere and checked nowhere. This
+# what the native returns -- "a builtin named len returns an int" was an invariant
+# that was true everywhere and checked nowhere. This
 # calls every one of them for real and compares. C rather than .jai because a
 # .jai test cannot see a struct offset, and would silently test the interpreter
 # whenever the loop it warms declines.
@@ -114,3 +115,7 @@ invoke-result-test: $(BUILD)/invoke_result_kind
 jit-test: $(BUILD)/jit_arena $(BUILD)/jit_arm64
 	@$(BUILD)/jit_arena
 	@$(BUILD)/jit_arm64
+
+UNIT_RUN  := $(addprefix $(BUILD)/,chunk_cfg crc32_equiv chunk_caches fmt_memo \
+             linetable_ltv1 jit_arena jit_arm64 field_natives invoke_result_kind)
+UNIT_BINS := $(BUILD)/verify_chunk $(UNIT_RUN)
