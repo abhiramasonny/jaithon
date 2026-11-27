@@ -25,8 +25,6 @@ import sys
 import numpy as np
 
 
-# ---------------------------------------------------------------- formatting
-
 
 def numbers(values) -> str:
     out = []
@@ -69,8 +67,6 @@ def attr_line(key, value) -> str:
         return f"attr {key} floats " + " ".join(repr(float(v)) for v in value)
     raise TypeError(f"no attribute line for {value!r}")
 
-
-# --------------------------------------------------------------- the cases
 
 CASES: list[dict] = []
 
@@ -129,7 +125,6 @@ def build_cases():
     case("elementwise", "logsoftmax_last", "LogSoftmax", [spread(2, 3, 4, seed=2)])
     case("elementwise", "logsoftmax_axis0", "LogSoftmax", [spread(2, 3, 4, seed=2)], {"axis": 0})
 
-    # Broadcasting, once for every elementwise operator that takes two sides.
     left = spread(2, 3, 4, seed=3)
     right = spread(1, 3, 1, seed=4)
     row = spread(4, seed=5)
@@ -153,7 +148,6 @@ def build_cases():
     case("broadcast", "sum_three", "Sum", [left, right, row])
     case("broadcast", "mean_three", "Mean", [left, right, row])
 
-    # Shape and layout.
     data = spread(2, 3, 4, seed=12)
     case("shape", "reshape_infer", "Reshape", [data, np.array([2, -1], dtype=np.int64)])
     case("shape", "reshape_zero", "Reshape", [data, np.array([0, 12], dtype=np.int64)])
@@ -229,9 +223,6 @@ def build_cases():
         "Slice",
         [data, np.array([1], dtype=np.int64), np.array([9223372036854775807], dtype=np.int64), np.array([1], dtype=np.int64)],
     )
-    # A range that comes up empty. Torch's attention exports slice the tail off
-    # a shape and get nothing whenever the tail is not there, then concatenate
-    # the nothing straight back in, so the executor has to carry empties.
     case(
         "shape",
         "slice_empty",
@@ -340,7 +331,6 @@ def build_cases():
     )
     case("linear", "matmul_batched_broadcast", "MatMul", [spread(2, 1, 3, 4, seed=66), spread(1, 5, 4, 2, seed=67)])
 
-    # Convolution and pooling.
     image = spread(1, 2, 5, 5, seed=20)
     weights = spread(3, 2, 3, 3, seed=21)
     bias = spread(3, seed=22)
@@ -445,7 +435,6 @@ def build_cases():
     case("window", "globalaveragepool", "GlobalAveragePool", [pool_in])
     case("window", "globalmaxpool", "GlobalMaxPool", [pool_in])
 
-    # Matrix products.
     case(
         "linear",
         "gemm_transb",
@@ -467,7 +456,6 @@ def build_cases():
     case("linear", "matmul_vector_right", "MatMul", [spread(3, 4, seed=37), spread(4, seed=46)])
     case("linear", "matmul_vector_left", "MatMul", [spread(4, seed=46), spread(4, 5, seed=40)])
 
-    # Remainders. Transformer exports work out head offsets with these.
     mod_a = np.array([7.0, -7.0, 7.0, -7.0, 5.0], dtype=np.float32)
     mod_b = np.array([3.0, 3.0, -3.0, -3.0, 5.0], dtype=np.float32)
     case("elementwise", "mod_fmod", "Mod", [mod_a, mod_b], {"fmod": 1})
@@ -479,9 +467,6 @@ def build_cases():
         {"fmod": 1},
     )
 
-    # Recurrence. The weights are [directions, 4H, ...] with the gates ordered
-    # i, o, f, c, and the bias holds the input set followed by the recurrent
-    # one. `None` stands in for an optional input the case leaves out.
     def lstm(name, seq, batch, inp, hid, direction="forward", bias=True, state=False, **attrs):
         d = 2 if direction == "bidirectional" else 1
         pieces = [
@@ -535,7 +520,6 @@ def build_cases():
     gru("gru_linear_bidirectional", 4, 2, 3, 4, direction="bidirectional", linear_before_reset=1)
     gru("gru_single_step", 1, 1, 2, 3)
 
-    # Normalisation.
     case(
         "norm",
         "batchnorm",
@@ -577,9 +561,6 @@ def build_cases():
         {"size": 3, "alpha": 0.0002, "beta": 0.6, "bias": 1.5},
     )
     case("norm", "lrn_defaults", "LRN", [spread(2, 4, 2, 2, seed=57)], {"size": 5})
-    # Layer normalisation, which every transformer export opens with. The
-    # scale and shift take the shape of the axes being normalised, not their
-    # flattened length, which is what the operator's own checker enforces.
     case(
         "norm",
         "layernorm_last",
@@ -609,7 +590,6 @@ def build_cases():
         {"epsilon": 1e-6},
     )
 
-    # Reductions.
     reduce_in = spread(2, 3, 4, seed=58)
     for op in ["ReduceMean", "ReduceSum", "ReduceMax", "ReduceMin"]:
         low = op.lower()
@@ -634,7 +614,6 @@ def build_cases():
     case("reduce", "argmax_axis0_keepdims", "ArgMax", [reduce_in], {"axis": 0})
     case("reduce", "reducemean_negative_axis", "ReduceMean", [reduce_in], {"axes": [-1]}, opset=12)
 
-    # Resampling.
     picture = spread(1, 2, 3, 4, seed=59)
     for transform in ["half_pixel", "asymmetric", "align_corners", "pytorch_half_pixel"]:
         case(
@@ -682,8 +661,6 @@ def build_cases():
         opset=9,
     )
 
-    # Added for the model zoo (examples/onnx_zoo). Appended rather than
-    # interleaved, so every case above keeps its exact lines.
     wide = spread(2, 3, 4, low=-5.0, high=5.0, seed=70)
     case("elementwise", "hardswish_basic", "HardSwish", [wide], opset=14)
     case("elementwise", "gelu_exact", "Gelu", [wide], opset=20)
@@ -692,17 +669,14 @@ def build_cases():
     ties_right = np.round(spread(1, 3, 1, seed=72))
     case("broadcast", "greaterorequal_broadcast", "GreaterOrEqual", [ties, ties_right], opset=16)
     case("broadcast", "lessorequal_broadcast", "LessOrEqual", [ties, ties_right], opset=16)
-    # A rank-zero index drops the axis it picks from; a one-element vector keeps it.
     data = spread(2, 3, 4, seed=73)
     case("shape", "gather_scalar_axis1", "Gather", [data, np.array(1, dtype=np.int64)], {"axis": 1})
     case("shape", "gather_scalar_axis0", "Gather", [spread(3, 4, seed=74), np.array(2, dtype=np.int64)])
     case("shape", "gather_scalar_negative", "Gather", [data, np.array(-1, dtype=np.int64)], {"axis": -1})
     case("shape", "gather_vector_of_one", "Gather", [data, np.array([1], dtype=np.int64)], {"axis": 1})
     case("shape", "expand_grow", "Expand", [spread(3, 1, seed=75), np.array([2, 3, 4], dtype=np.int64)])
-    # Both directions: the target's ones keep the data's widths.
     case("shape", "expand_both_ways", "Expand", [spread(2, 1, 4, seed=76), np.array([3, 1], dtype=np.int64)])
     case("shape", "expand_same", "Expand", [spread(2, 3, seed=77), np.array([2, 3], dtype=np.int64)])
-    # Convolutions the per-group loop could not run, or ran a group at a time.
     image = spread(1, 3, 9, 9, seed=78)
     case("window", "conv_dilated", "Conv", [image, spread(4, 3, 3, 3, seed=79), spread(4, seed=80)],
          {"dilations": [2, 2], "pads": [2, 2, 2, 2]})
@@ -718,7 +692,6 @@ def build_cases():
          [spread(1, 4, 11, seed=89), spread(6, 2, 3, seed=90), spread(6, seed=91)],
          {"group": 2, "dilations": [2], "strides": [2], "pads": [1, 2]})
     case("window", "conv1d_plain", "Conv", [spread(2, 3, 7, seed=92), spread(5, 3, 3, seed=93)], {"pads": [1, 1]})
-    # The index arithmetic transformer exports build masks and position ids from.
     table = spread(3, 4, seed=97)
     case("shape", "gatherelements_axis1", "GatherElements",
          [table, np.array([[0, 3], [2, -1], [1, 1]], dtype=np.int64)], {"axis": 1})
@@ -740,15 +713,10 @@ def build_cases():
     case("window", "convtranspose_grouped3", "ConvTranspose",
          [spread(1, 6, 3, 3, seed=94), spread(6, 2, 3, 3, seed=95), spread(6, seed=96)],
          {"group": 3, "strides": [2, 2], "pads": [1, 1, 1, 1], "output_padding": [1, 1]})
-    # Far past where a fast-math tanh overflows: exp(2x) is inf from about 44,
-    # which Gelu's cubic reaches from an input of 10.4. The interpreter gave NaN
-    # there and the compiled plan did not.
     far = np.linspace(-120.0, 120.0, 49, dtype=np.float32).reshape(7, 7)
     case("elementwise", "gelu_tanh_wide", "Gelu", [far], {"approximate": "tanh"}, opset=20)
     case("elementwise", "gelu_exact_wide", "Gelu", [far], opset=20)
     case("elementwise", "tanh_wide", "Tanh", [far])
-    # Recurrent gates driven far into saturation, so the cell candidate and the
-    # GRU's new state take tanh of something well past 44.
     case("recurrent", "lstm_saturated", "LSTM",
          [spread(3, 2, 3, low=-300.0, high=300.0, seed=104),
           spread(1, 16, 3, low=-0.6, high=0.6, seed=105),
@@ -760,8 +728,6 @@ def build_cases():
           spread(1, 12, 4, low=-0.6, high=0.6, seed=109)],
          {"hidden_size": 4}, outputs=2, opset=14)
 
-
-# ------------------------------------------------------------- running them
 
 
 def emit_ops(path):
@@ -820,9 +786,6 @@ def emit_ops(path):
             lines.append(attr_line(key, value))
         for array in spec["inputs"]:
             lines.append("in null" if array is None else tensor_line("in", array))
-        # `tensor_line` writes a rank-zero input as `[1]`, which is all the
-        # executor can hold; this says which ones were really scalars, the
-        # way the importer would know from the file.
         for slot, array in enumerate(spec["inputs"]):
             if array is not None and np.asarray(array).ndim == 0 and spec["op"] == "Gather":
                 lines.append(f"scalar {slot}")

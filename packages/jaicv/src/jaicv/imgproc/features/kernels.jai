@@ -1,3 +1,4 @@
+# Metal compute kernels for the feature detectors, held as one source string.
 from std.gpu import Kernel
 from ..common import PRELUDE
 

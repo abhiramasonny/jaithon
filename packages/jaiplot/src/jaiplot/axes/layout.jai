@@ -1,3 +1,4 @@
+# Axis layout: label measurement, tick thinning, minor ticks and automatic limits.
 import std.math
 from ..geom import Point, Rect
 from ..metrics import text_width
@@ -125,8 +126,6 @@ pub fn _subdivide(ticks: list[float], low: float, high: float) -> list[float] {
 
     let parts = _division_count(step)
     let fine = step / parts.to_float()
-    # One whole step past each end, since the labelled ticks stop inside the
-    # limits and the space beyond the last one is still axis.
     let last = (ticks.len() - 1) * parts + parts
     var values = []
     var index = -parts

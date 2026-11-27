@@ -47,9 +47,9 @@ fn _header(width: int, height: int) -> list[int] {
     _append(out, _u32(height))
     out.push(BIT_DEPTH)
     out.push(COLOR_TYPE_RGBA)
-    out.push(0)  # deflate, the only compression method PNG defines
-    out.push(0)  # adaptive filtering, the only filter method
-    out.push(0)  # no interlacing
+    out.push(0)
+    out.push(0)
+    out.push(0)
     return out
 }
 

@@ -1,4 +1,4 @@
-    /* --- constants and stack (spec §3.1) --- */
+// Opcode handlers for constants, stack shuffling, locals, upvalues and globals.
 
     VM_CASE(OP_NOP):
         VM_NEXT();
@@ -58,15 +58,12 @@
     }
 
     VM_CASE(OP_ROT3): {
-        /* a b c -> c a b */
         Value c = stackTop[-1], b = stackTop[-2], a = stackTop[-3];
         stackTop[-3] = c;
         stackTop[-2] = a;
         stackTop[-1] = b;
         VM_NEXT();
     }
-
-    /* --- variables (spec §3.2) --- */
 
     VM_CASE(OP_GET_LOCAL):
         PUSH(slots[READ_U16()]);
@@ -92,12 +89,6 @@
         VM_NEXT();
     }
 
-    /* Locals live in a slot window, not on the operand stack, so the scope
-     * being closed is named by its lowest slot: everything at or above it
-     * belongs to that scope. Emitted at each iteration boundary of a loop
-     * whose body has a by-reference capture, so the next iteration's
-     * OP_CLOSURE allocates a fresh cell (spec §5.2). No SAVE_STATE: closing
-     * neither allocates nor throws, and it never reads vm.stackTop. */
     VM_CASE(OP_CLOSE_UPVALUE): {
         uint16_t slot = READ_U16();
         closeUpvalues(frame->slots + slot);
@@ -110,22 +101,6 @@
         ObjModule *module = frame->module;
         InlineCache *ic = cacheAt(frameChunk(frame), cacheIdx);
 
-        /* Validated by IDENTITY, not by a version.
-         *
-         * Global names are interned -- the globals table itself probes by
-         * pointer (findEntryInterned) -- so the entry that holds this very
-         * ObjString IS this name's binding, whatever has happened to the table
-         * since the index was cached. That covers every way the index can go
-         * stale at once, with no counter to keep in step:
-         *   - a rehash moved things: the slot holds a different key, or none;
-         *   - the name was deleted: the key is JAI_TOMBSTONE, VAL_OBJ carrying
-         *     a NULL Obj*, which the old `!IS_NULL(entry->key)` test let
-         *     through and then returned NULL_VAL instead of raising NameError;
-         *   - the chunk is running against a module other than the one it was
-         *     cached against (pushFrame falls back to the caller's module for
-         *     a function that has none of its own).
-         * And, the point of it: assigning to a global that already exists
-         * changes JaiEntry::value and nothing else, so it can no longer miss. */
         Value nameVal = constants[nameIdx];
         if (ic != NULL && ic->state == IC_MONO && module != NULL) {
             int index = (int)ic->payload[0];
@@ -147,7 +122,7 @@
                 if (ic != NULL) {
                     ic->state = IC_MONO;
                     ic->count = 1;
-                    ic->shapeId[0] = 0;   /* unused: the key check validates */
+                    ic->shapeId[0] = 0;
                     ic->payload[0] = (uint32_t)index;
                     ic->cached[0] = NULL_VAL;
                 }
@@ -165,7 +140,7 @@
 
     VM_CASE(OP_SET_GLOBAL): {
         uint32_t nameIdx = READ_U24();
-        (void)READ_U16();                 /* the cache is read-side only */
+        (void)READ_U16();
         ObjString *name = AS_STRING(constants[nameIdx]);
         ObjModule *module = frame->module;
         Value existing;

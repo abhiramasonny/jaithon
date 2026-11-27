@@ -1,3 +1,4 @@
+# Metal source for the GPU kernels behind connected components, distance transforms and integral images, compiled on demand.
 from std.gpu import Kernel
 
 #: Fill a connected region of similar colour, starting from one pixel.

@@ -1,4 +1,4 @@
-    /* --- arithmetic and logic (spec §3.3) --- */
+// Interpreter cases for arithmetic, bitwise, comparison and logical opcodes, included into the VM dispatch loop.
 
     VM_CASE(OP_ADD): {
         if (IS_INT(stackTop[-1]) && IS_INT(stackTop[-2])) {
@@ -91,10 +91,6 @@
     }
 
     VM_CASE(OP_DIV): {
-        /* int/int answers a float (spec §3.3); everything numeric is inlined
-         * so float-heavy `any`-typed code skips the SAVE/LOAD round trip and
-         * the dunder probe. Zero divisors take the slow path, which owns the
-         * exact division-by-zero diagnostics. */
         if (JAI_LIKELY(IS_NUMBER(stackTop[-1]) && IS_NUMBER(stackTop[-2]))) {
             double y = IS_INT(stackTop[-1]) ? (double)AS_INT(stackTop[-1])
                                             : AS_FLOAT(stackTop[-1]);
@@ -109,9 +105,6 @@
         BINARY(arithmetic, OP_DIV);
     }
     VM_CASE(OP_FLOORDIV): {
-        /* Integer floor division inlined with Python floor semantics (the
-         * result takes the divisor's sign). Zero and INT64_MIN // -1 go slow:
-         * one reports division-by-zero, the other integer overflow. */
         if (JAI_LIKELY(IS_INT(stackTop[-1]) && IS_INT(stackTop[-2]))) {
             int64_t y = AS_INT(stackTop[-1]), x = AS_INT(stackTop[-2]);
             if (JAI_LIKELY(y != 0 && !(x == INT64_MIN && y == -1))) {
@@ -126,10 +119,6 @@
     }
 
     VM_CASE(OP_MOD): {
-        /* Floor remainder, inlined for int %% int: it is 8.3% of loop_sum and
-         * reaching it through `arithmetic` cost that benchmark 13% of its run.
-         * y == 0 and INT64_MIN %% -1 (C UB) go the slow way, which reports the
-         * division-by-zero and computes the 0. */
         if (JAI_LIKELY(IS_INT(stackTop[-1]) && IS_INT(stackTop[-2]))) {
             int64_t y = AS_INT(stackTop[-1]), x = AS_INT(stackTop[-2]);
             if (JAI_LIKELY(y != 0 && !(x == INT64_MIN && y == -1))) {
@@ -142,9 +131,6 @@
         }
         if (IS_NUMBER(stackTop[-1]) && IS_NUMBER(stackTop[-2]) &&
             (IS_FLOAT(stackTop[-1]) || IS_FLOAT(stackTop[-2]))) {
-            /* Only when a float is involved: two ints either took the fast
-             * path above or are the zero and INT64_MIN %% -1 cases the slow
-             * path owns (the latter must stay an int 0, not a float -0.0). */
             double y = IS_INT(stackTop[-1]) ? (double)AS_INT(stackTop[-1])
                                             : AS_FLOAT(stackTop[-1]);
             if (y != 0.0) {
@@ -256,11 +242,7 @@
         stackTop[-1] = BOOL_VAL(!AS_BOOL(stackTop[-1]));
         VM_NEXT();
 
-    /* The checker emits this only where it proved the value is an int, so the
-     * float case is not a coercion but the harmless identity that keeps a
-     * hand-written or optimised chunk from throwing. Above 2^53 the double
-     * cannot hold the integer exactly and the low bits are lost, which is what
-     * every language with this rule does and what spec §2.5 records. */
+    /* Float input is an identity here, not a coercion: the checker only emits this for ints. */
     VM_CASE(OP_TO_FLOAT):
         if (IS_INT(PEEK(0))) {
             stackTop[-1] = FLOAT_VAL((double)AS_INT(stackTop[-1]));

@@ -1,39 +1,4 @@
-/* jit_range.c -- what a dominating comparison proves about an int local, so a
- * step that cannot overflow is not checked for it.
- *
- * `while i < n { ...; i += 1 }` checks `i + 1` for overflow on every
- * iteration, and `if n < 2 { return n } return fib(n - 1) + fib(n - 2)` checks
- * both subtractions on every call -- although the comparison the program just
- * made already rules the overflow out: `i < n` puts `i` at most INT64_MAX - 1,
- * and `n >= 2` puts `n - 2` nowhere near INT64_MIN. A not-taken `b.vs` is
- * cheap but not free on this core: compares and branches are what a tight
- * loop is throughput-bound on (see the memory note on instruction cost).
- *
- * The proof is read off the BYTECODE, not the emitter's model, so it does not
- * depend on any arm keeping a fact up to date:
- *
- *   - From the instruction doing the arithmetic, walk back through the
- *     control-flow graph (jaiChunkCfg, the verifier's own) along blocks with
- *     exactly ONE predecessor. Every path to the arithmetic therefore runs
- *     through every block on that chain.
- *   - No instruction on the chain may name the local in anything but a read
- *     (the verifier's slot-operand table decides what names a slot), so its
- *     value at the arithmetic is its value at every comparison on the chain.
- *   - A comparison on the chain whose edge into the chain is known -- the
- *     fall-through of a jump-if-false is the TRUE edge, its target the FALSE
- *     one -- contributes a bound, and only when both operands are ints by the
- *     interpreter's own semantics: a literal int, or a local this compile holds
- *     as an int on every path.
- *
- * Refused outright, rather than reasoned about: a function with an exception
- * handler (a handler is entered from every instruction of its region, edges the
- * graph does not hold), one with default-argument thunks (more entry points),
- * one that makes closures (a capture can write a local behind the walk's back),
- * inlined bodies (their slot numbers are the callee's), and an OSR form whose
- * entry lies on the chain (it enters there without having made the
- * comparison).
- *
- * JAITHON_JIT_RANGE_FACTS=0 keeps every overflow check. */
+// Proves from dominating comparisons that an int local cannot overflow in a step, so the check is skipped.
 
 #include "vm/jit/jit_arm64.h"
 #include "vm/jit/jit_field_read.h"
@@ -55,10 +20,6 @@ static bool rangeFactsOn(void) {
     return on != 0;
 }
 
-/* Whether `op` at `off` names `slot` in anything but a read. The verifier's
- * table lists every operand that names a slot; the opcodes below are the ones
- * known to only READ the slots they name. Everything else that names `slot`
- * counts as a write, which costs a fact, never an answer. */
 static bool writesSlot(const Chunk *c, int off, unsigned slot) {
     uint8_t op = c->code[off];
     switch (op) {
@@ -94,17 +55,15 @@ static bool hasClosures(const Chunk *c) {
     return false;
 }
 
-/* A local whose value is an int whenever compiled code reads it. */
 static bool intLocal(const Emit *e, unsigned s) {
     return s <= JIT_MAX_SLOTS && e->localKind[s] == SLOT_INT &&
            !e->dynamicLocal[s];
 }
 
-/* Tighten [lo, hi] for `slot` from `slot cmp k` being `truth`. */
 static void boundFromConst(uint8_t cmp, bool truth, int64_t k,
                            int64_t *lo, int64_t *hi) {
     if (!truth) {
-        switch (cmp) {   /* the negation of each comparison */
+        switch (cmp) {
         case OP_LT: cmp = OP_GE; break;
         case OP_LE: cmp = OP_GT; break;
         case OP_GT: cmp = OP_LE; break;
@@ -120,13 +79,10 @@ static void boundFromConst(uint8_t cmp, bool truth, int64_t k,
     case OP_GT: if (k == INT64_MAX) return; if (k + 1 > *lo) *lo = k + 1; break;
     case OP_GE: if (k > *lo) *lo = k; break;
     case OP_EQ: if (k < *hi) *hi = k; if (k > *lo) *lo = k; break;
-    default: break;   /* != bounds nothing */
+    default: break;
     }
 }
 
-/* `slot cmp other` (or, with `slotLeft` false, `other cmp slot`) being
- * `truth`, where `other` is some int about which nothing else is known. Only
- * a strict comparison says anything, and only one step's worth. */
 static void boundFromLocal(uint8_t cmp, bool truth, bool slotLeft,
                            int64_t *lo, int64_t *hi) {
     if (!truth) {
@@ -138,7 +94,7 @@ static void boundFromLocal(uint8_t cmp, bool truth, bool slotLeft,
         default: return;
         }
     }
-    if (!slotLeft) {   /* `other cmp slot` is `slot cmp' other` */
+    if (!slotLeft) {
         switch (cmp) {
         case OP_LT: cmp = OP_GT; break;
         case OP_LE: cmp = OP_GE; break;
@@ -151,8 +107,6 @@ static void boundFromLocal(uint8_t cmp, bool truth, bool slotLeft,
     if (cmp == OP_GT && INT64_MIN + 1 > *lo) *lo = INT64_MIN + 1;
 }
 
-/* JAITHON_JIT_RANGE_COUNTER=0: a range loop's variable gets no bound from
- * the loop that binds it. */
 static bool rangeCounterOn(void) {
     static int on = -1;
     if (on < 0) {
@@ -162,18 +116,6 @@ static bool rangeCounterOn(void) {
     return on != 0;
 }
 
-/* The bounds OP_FOR_RANGE_BIND puts on the variable it binds from counter
- * slot `cur`, read off every OP_ITER_RANGE that starts that counter -- the
- * counter and its end are the emitter's own temporaries, written by those and
- * by the binds alone, though one pair may serve several loops in turn.
- *
- *   - The counter only ever counts up from the start, so where every start is
- *     a literal the variable is at least the smallest. The start is the
- *     operand under the stop, which is the instruction before the one that
- *     pushes the stop -- when that one pushes exactly one value and pops none.
- *   - An exclusive range stops before `end` and `end` is at most INT64_MAX,
- *     so the variable is at most INT64_MAX - 1. An inclusive one can reach
- *     INT64_MAX itself (its end wraps), so it bounds nothing above. */
 static bool pushesOneValue(uint8_t op) {
     switch (op) {
     case OP_INT: case OP_CONST: case OP_GET_LOCAL: case OP_GET_GLOBAL:
@@ -196,8 +138,6 @@ static void counterBounds(const Chunk *c, unsigned cur, int64_t *lo,
             jaiReadU16(c->code + off + 2) == cur) {
             any = true;
             if (c->code[off + 1] != 0) allExclusive = false;
-            /* Straight-line: a branch landing on the stop's push or on this
-             * instruction could bring another start with it. */
             if (prev2 >= 0 && c->code[prev2] == OP_INT &&
                 pushesOneValue(c->code[prev1]) &&
                 !offsetIsBranchTarget(c, (uint32_t)prev1) &&
@@ -217,12 +157,9 @@ static void counterBounds(const Chunk *c, unsigned cur, int64_t *lo,
     if (allExclusive && INT64_MAX - 1 < *hi) *hi = INT64_MAX - 1;
 }
 
-/* What the jump-if-false ending block `p` says about `slot` on the edge that
- * enters the block starting at `into`. */
 static void guardBound(const Emit *e, const ObjFunction *fn, const JaiBlock *p,
                        uint32_t into, unsigned slot, int64_t *lo, int64_t *hi) {
     const Chunk *c = &fn->chunk;
-    /* The last instruction of the block, and the one before it. */
     int g = -1, prev = -1;
     for (int off = (int)p->start; off < (int)p->end;) {
         int len = instructionLength(c, off);
@@ -233,8 +170,6 @@ static void guardBound(const Emit *e, const ObjFunction *fn, const JaiBlock *p,
     }
     if (g < 0) return;
     uint8_t op = c->code[g];
-    /* The edge into the body of a range loop: `slot` is the variable it just
-     * bound. Its exhausted edge binds nothing. */
     if (op == OP_FOR_RANGE_BIND && rangeCounterOn()) {
         if (into != (uint32_t)(g + instructionLength(c, g))) return;
         if (jaiReadU16(c->code + g + 3) != slot) return;
@@ -250,7 +185,7 @@ static void guardBound(const Emit *e, const ObjFunction *fn, const JaiBlock *p,
                                 jaiReadI16(c->code + g + 1 + rel));
     if (fall == taken) return;
     bool truth;
-    if (into == fall) truth = true;          /* jump-if-false fell through */
+    if (into == fall) truth = true;
     else if (into == taken) truth = false;
     else return;
     uint8_t cmp = c->code[g + 1];
@@ -264,9 +199,6 @@ static void guardBound(const Emit *e, const ObjFunction *fn, const JaiBlock *p,
         boundFromConst(cmp, truth, AS_INT(kv), lo, hi);
         return;
     }
-    /* JUMP_IF_CMP_FALSE compares the two values on top, which only the
-     * instruction straight before it in the same block can say: the two
-     * locals of a GET_LOCAL2. */
     if (prev < 0 || c->code[prev] != OP_GET_LOCAL2) return;
     unsigned a = jaiReadU16(c->code + prev + 1);
     unsigned b = jaiReadU16(c->code + prev + 3);
@@ -275,10 +207,6 @@ static void guardBound(const Emit *e, const ObjFunction *fn, const JaiBlock *p,
     else if (b == slot) boundFromLocal(cmp, truth, false, lo, hi);
 }
 
-/* The graph and the closure scan, kept for the compile in progress: building
- * the graph runs the whole verifier, and a body asks once per fused step it
- * holds -- per pass. jitRangeReset drops it at the start of every compile, so
- * it can never describe a function other than the one being compiled. */
 static const ObjFunction *sCfgFn;
 static JaiChunkCfg        *sCfg;
 static bool                sCfgClosures;
@@ -302,9 +230,6 @@ static JaiChunkCfg *rangeCfg(const ObjFunction *fn, bool *closures) {
 
 static bool jitSlotBoundsAt(const Emit *e, const ObjFunction *fn, uint32_t q,
                             unsigned slot, int64_t *loOut, int64_t *hiOut) {
-    /* A loop-bearing inline is walked over its own renumbered chunk, so its
-     * slot numbers are the homes the walk reads (inlineLoopCall resets the
-     * cache around it); a straight-line inline still names callee slots. */
     if (!rangeFactsOn() || (e->inlining && !e->inlHomes) ||
         !intLocal(e, slot)) {
         return false;
@@ -318,7 +243,7 @@ static bool jitSlotBoundsAt(const Emit *e, const ObjFunction *fn, uint32_t q,
     if (closures || cfg == NULL) return false;
     int64_t lo = INT64_MIN, hi = INT64_MAX;
     uint32_t bi = cfg->blockAt[q];
-    uint32_t upto = q;   /* the part of this block that runs before q */
+    uint32_t upto = q;
     for (unsigned steps = 0; steps < 64; steps++) {
         const JaiBlock *b = &cfg->blocks[bi];
         if (e->osr && e->osrTop >= b->start && e->osrTop <= upto) break;
@@ -341,7 +266,6 @@ static bool jitSlotBoundsAt(const Emit *e, const ObjFunction *fn, uint32_t q,
     return lo != INT64_MIN || hi != INT64_MAX;
 }
 
-/* Whether `slot + k` cannot overflow at `q`. */
 bool jitSlotAddSafe(const Emit *e, const ObjFunction *fn, uint32_t q,
                     unsigned slot, int64_t k) {
     int64_t lo, hi;
@@ -350,4 +274,4 @@ bool jitSlotAddSafe(const Emit *e, const ObjFunction *fn, uint32_t q,
     return lo >= INT64_MIN - k;
 }
 
-#endif /* __aarch64__ || __arm64__ */
+#endif

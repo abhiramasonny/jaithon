@@ -1,11 +1,9 @@
-    /* --- exceptions and defer (spec §3.8) --- */
+// Opcode handlers for throw, try/finally, defer and exception matching.
 
     VM_CASE(OP_THROW): {
         Value exception = POP();
         SAVE_STATE();
         if (IS_CLASS(exception)) {
-            /* `throw SomeError` without a call: construct it here so handlers
-             * always see an instance. */
             Value constructed;
             if (!jaiCallValue(exception, 0, NULL, &constructed)) goto vmThrow;
             exception = constructed;
@@ -52,8 +50,6 @@
     }
 
     VM_CASE(OP_END_FINALLY):
-        /* Reached either by falling out of the try (nothing to do) or by the
-         * unwinder, which recorded that the exception is still in flight. */
         if (sFinallyPending > 0) {
             sFinallyPending--;
             SAVE_STATE();
@@ -67,16 +63,12 @@
         SAVE_STATE();
         if (IS_FUNCTION(deferred)) {
             ObjClosure *thunk = jaiClosureNew(AS_FUNCTION(deferred));
-            /* emitDefer gave the thunk the enclosing function's upvalue count
-             * and indices, so the whole array is shared rather than captured. */
             for (int i = 0; i < thunk->upvalueCount &&
                             i < frame->closure->upvalueCount; i++) {
                 thunk->upvalues[i] = frame->closure->upvalues[i];
             }
             deferred = OBJ_VAL(thunk);
         } else if (!valueIsCallable(deferred)) {
-            /* The constant is a placeholder; the closure was built by a
-             * preceding OP_CLOSURE and is on the stack. */
             deferred = vm.stackTop > vm.stack ? vm.stackTop[-1] : NULL_VAL;
         }
         if (!valueIsCallable(deferred)) {

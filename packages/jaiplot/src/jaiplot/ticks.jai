@@ -41,9 +41,6 @@ pub fn linear_ticks(low: float, high: float, count_hint: int) -> list[float] {
     if low == high { return [low] }
 
     let step = tick_step(low, high, count_hint)
-    # Start at the first multiple of `step` at or above `low`. Multiplying an
-    # index by the step rather than accumulating keeps every tick exact to the
-    # same relative error, so 0.1 * 3 is one rounding rather than three.
     let first = math.ceil(low / step)
     let last = math.floor(high / step)
     if first > last { return [low, high] }
@@ -52,9 +49,6 @@ pub fn linear_ticks(low: float, high: float, count_hint: int) -> list[float] {
     var index = first
     while index <= last {
         let value = index * step
-        # `first` and `last` were rounded outward from a division, so a value
-        # can land a few ulp outside the interval it was derived from. Clamping
-        # matters because a tick outside the limits maps outside the axes.
         if value >= low and value <= high { values.push(_snap(value, step)) }
         index += 1.0
     }
@@ -73,11 +67,6 @@ pub fn linear_ticks(low: float, high: float, count_hint: int) -> list[float] {
 pub fn tick_step(low: float, high: float, count_hint: int) -> float {
     _check_interval(low, high, count_hint)
     if low == high { return 1.0 }
-    # Heckbert rounds the range outward before dividing it. That is one rounding
-    # too many: a range of 6.28 becomes 10, the step becomes 2, and an axis that
-    # should have ended at 7 runs to 8 with a quarter of it empty. Dividing the
-    # true range and rounding only the step keeps the same nice values and stops
-    # the axis overshooting.
     return _nice_number((high - low) / (count_hint - 1).to_float(), true)
 }
 
@@ -114,8 +103,6 @@ pub fn log_ticks(low: float, high: float, base: float, count_hint: int) -> list[
 
     let first = math.floor(math.log_base(low, base))
     let last = math.ceil(math.log_base(high, base))
-    # A decade per tick is right until the axis spans more decades than a reader
-    # will follow, at which point every second or fifth power is enough.
     let decades = last - first
     var stride = 1.0
     while decades / stride > (count_hint * 2).to_float() { stride += 1.0 }
@@ -210,8 +197,6 @@ pub fn format_tick(value: float, step: float) -> str {
     if magnitude != 0.0 and (magnitude >= SCIENTIFIC_ABOVE or magnitude < SCIENTIFIC_BELOW) {
         return _trim_exponent(format("{:.2e}", value))
     }
-    # The spec is built by concatenation because a format spec is lifted as a
-    # compile-time literal, so `{:.{digits}f}` cannot work here.
     let text = format("{:." + str(decimals_for_step(step)) + "f}", value)
     if text.starts_with("-") and text.to_float() == 0.0 { return text[1:] }
     return text
@@ -257,7 +242,6 @@ fn _nice_fraction(fraction: float, round_it: bool) -> float {
 #: Drop the padding zeroes C's `%e` puts in an exponent, so 1.00e+05 reads as
 #: 1.00e5 the way an axis label should.
 fn _trim_exponent(text: str) -> str {
-    # `find` reports absence as -1, not null.
     let marker = text.find("e")
     if marker < 0 { return text }
     let cut = marker

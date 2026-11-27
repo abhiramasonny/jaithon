@@ -152,8 +152,6 @@ pub fn test_a_solid_line_keeps_its_round_cap() -> void {
 }
 
 pub fn test_a_dashed_line_butts_its_dashes() -> void {
-    # A round cap adds half the line width at each end of every dash, which at
-    # the default 1.75 width turns [1, 2] into 2.75 on and 0.25 off.
     let line = Line([0.0, 1.0], [0.0, 1.0], dash: [1.0, 2.0])
     let stroke = first_stroke(line.draw(unit_frame()))
     assert_true(stroke.cap == LineCap.Butt)
@@ -191,7 +189,6 @@ pub fn test_a_bad_dash_pattern_never_reaches_the_document() -> void {
     expect_error(ValueError, || line.dash([0.0, 0.0]))
     expect_error(ValueError, || Line([0.0, 1.0], [0.0, 1.0], dash: [5.0, -3.0]))
 
-    # The rejected pattern must not have been half-applied on its way out.
     assert_eq(first_stroke(line.draw(unit_frame())).dash.len(), 0)
 
     let figure = ruled_figure(2.0, [5.0, 3.0])
@@ -201,8 +198,6 @@ pub fn test_a_bad_dash_pattern_never_reaches_the_document() -> void {
 }
 
 pub fn test_a_dotted_line_draws_as_dots_and_not_as_a_rule() -> void {
-    # The whole point of the butt cap: at 1.75 pixels wide, [1, 2] used to come
-    # out as one unbroken run, and jaiplot could not draw a dotted line.
     let dotted = render_image(ruled_figure(1.75, [1.0, 2.0]).render(), 320, 120)
     let dotted_row = reddest_row(dotted)
     assert_true(ink_runs(dotted, dotted_row) > 20)
@@ -212,8 +207,6 @@ pub fn test_a_dotted_line_draws_as_dots_and_not_as_a_rule() -> void {
 }
 
 pub fn test_a_wide_dash_keeps_its_gaps() -> void {
-    # At width 6 the round cap added 3 pixels to each end of every dash, which
-    # is more than the 3-pixel gap: [6, 3] rendered solid.
     let image = render_image(ruled_figure(6.0, [6.0, 3.0]).render(), 320, 120)
     let row = reddest_row(image)
     assert_true(ink_runs(image, row) > 8)
@@ -235,15 +228,12 @@ pub fn test_a_marker_edge_reaches_the_marker() -> void {
     assert_eq(edge.color.to_hex(), "#ffffff")
     assert_near(edge.width, 2.0)
 
-    # A colour on its own still draws, at the default edge width.
     let thin = Line([0.0, 1.0], [0.0, 1.0], marker: MarkerShape.Circle, marker_edge_color: white)
     let default_edge = first_marker_edge(thin.draw(unit_frame())) ?? Stroke(Color.from_rgb(0, 0, 0))
     assert_near(default_edge.width, 1.0)
 }
 
 pub fn test_an_edge_left_to_default_follows_the_cycle_colour() -> void {
-    # Freezing the edge stroke at construction would outline every cycled
-    # series in the black the constructor started from.
     let cycled = ColorCycle().at(0)
 
     let line = Line([0.0, 1.0], [0.0, 1.0], marker: MarkerShape.Circle, marker_edge_width: 1.5)
@@ -275,14 +265,11 @@ pub fn test_a_line_swatch_carries_its_marker() -> void {
     }
     assert_eq(markers, 1)
 
-    # A series with no ink in its stroke is only its markers, and the swatch
-    # has to show them or the entry is blank.
     let invisible = Line([0.0, 1.0], [0.0, 1.0], width: 0.0, marker: MarkerShape.Circle)
     assert_eq(invisible.swatch(box).len(), 1)
 }
 
 pub fn test_a_translucent_colour_survives_every_series() -> void {
-    # 0.25 * 255 rounds to 64. Each of these forced its own figure over it.
     let quarter = Color.from_hex(INK).with_alpha(0.25)
     let frame = unit_frame()
 
@@ -311,8 +298,6 @@ pub fn test_an_explicit_opacity_beats_the_colour_it_was_given() -> void {
 }
 
 pub fn test_an_opaque_colour_still_takes_the_series_default() -> void {
-    # The bands and the clouds are translucent by default for a reason, and a
-    # colour that says nothing about alpha must not turn that off.
     let frame = unit_frame()
     let red = Color.from_hex(INK)
 
@@ -340,7 +325,6 @@ pub fn test_restyling_a_series_does_not_flatten_its_alpha() -> void {
     let cloud = PoseCloud([0.0, 1.0], [0.0, 1.0]).color(quarter)
     assert_eq(first_fill(cloud.draw(frame)).alpha(), 64)
 
-    # An opaque colour keeps whatever opacity the series is already drawing at.
     let faded = Scatter([0.0, 1.0], [0.0, 1.0], opacity: 0.5).color(Color.from_hex(INK))
     assert_eq(first_fill(faded.draw(frame)).alpha(), 128)
 }

@@ -40,10 +40,6 @@ fn opposite_signs(fa: float, fb: float) -> bool {
     return (fa > 0.0) != (fb > 0.0)
 }
 
-# ------------------------------------------------------------------
-# Scalar roots
-# ------------------------------------------------------------------
-
 #: A sign-change bracket, halved until it closes.
 #:
 #: The slowest of the three and the only one that cannot fail on a continuous
@@ -262,10 +258,6 @@ pub fn newton(
     return RootResult(x_cur, maxiter, calls, false, "max iterations")
 }
 
-# ------------------------------------------------------------------
-# Scalar minimisation
-# ------------------------------------------------------------------
-
 #: The golden ratio's conjugate, which is the fraction Brent's minimiser falls
 #: back to when a parabola will not do.
 const GOLDEN = 0.3819660112501051
@@ -379,9 +371,6 @@ pub fn minimize_scalar(
     return OptimizeResult([x], fx, false, 1, "max iterations", maxiter, calls)
 }
 
-# ------------------------------------------------------------------
-# Vector minimisation
-# ------------------------------------------------------------------
 fn axpy(a: list[float], scale: float, b: list[float]) -> list[float] {
     var out: list[float] = []
     for index in 0..a.len() { out.push(a[index] + scale * b[index]) }
@@ -671,10 +660,6 @@ pub fn minimize(
     if lowered == "bfgs" { return bfgs(f, x0, jac, 1e-05, maxiter) }
     throw ValueError(f"minimize does not implement method '{method}'")
 }
-
-# ------------------------------------------------------------------
-# Least squares
-# ------------------------------------------------------------------
 
 #: Levenberg–Marquardt on a vector residual, as `scipy.optimize.least_squares`
 #: with `method="lm"` does.

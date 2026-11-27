@@ -115,10 +115,6 @@ fn _beta_fraction(a: float, b: float, x: float) -> float {
     return out
 }
 
-# ------------------------------------------------------------------
-# Distributions
-# ------------------------------------------------------------------
-
 #: The standard normal, under a name that does not collide with the matrix
 #: norm. `scipy.stats.norm`'s four methods, and the same argument order.
 pub class Normal: Printable {
@@ -238,9 +234,6 @@ fn two_sided(t: float, df: float) -> float {
     return betainc(0.5 * df, 0.5, df / (df + t * t))
 }
 
-# ------------------------------------------------------------------
-# Correlation and regression
-# ------------------------------------------------------------------
 fn need_pairs(x: list[float], y: list[float], least: int, what: str) -> void {
     if x.len() != y.len() {
         throw ValueError(f"{what} got {x.len()} and {y.len()} values")
@@ -389,10 +382,6 @@ pub fn spearmanr(x: list[float], y: list[float]) -> tuple[float, float] {
     return pearsonr(ranks_of(x), ranks_of(y))
 }
 
-# ------------------------------------------------------------------
-# t tests
-# ------------------------------------------------------------------
-
 #: One sample against a hypothesised mean, as `scipy.stats.ttest_1samp`.
 pub fn ttest_1samp(a: list[float], popmean: float) -> tuple[float, float] {
     if a.len() < 2 { throw ValueError(f"ttest_1samp needs at least 2 values, got {a.len()}") }
@@ -445,10 +434,6 @@ pub fn ttest_rel(a: list[float], b: list[float]) -> tuple[float, float] {
     for index in 0..a.len() { differences.push(a[index] - b[index]) }
     return ttest_1samp(differences, 0.0)
 }
-
-# ------------------------------------------------------------------
-# Description
-# ------------------------------------------------------------------
 
 #: What `scipy.stats.describe` returns, with its field names.
 pub class DescribeResult: Printable {

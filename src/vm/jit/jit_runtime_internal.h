@@ -1,5 +1,4 @@
-/* jit_runtime_internal.h -- the C helpers compiled code calls back into, and the root and
- * deopt state they share with it. */
+// C helpers that JIT-compiled arm64 code calls back into, and the root and deopt state they share.
 #ifndef JAI_VM_JIT_RUNTIME_INTERNAL_H
 #define JAI_VM_JIT_RUNTIME_INTERNAL_H
 
@@ -7,22 +6,10 @@
 
 #if (defined(__aarch64__) || defined(__arm64__))
 
-/* Defined in jit_runtime.c. */
 extern JitCallDesc *gJitFrames;
 extern JitDeoptRecord gDeopt;
 extern int64_t gJitThrowIp;
-/* JAITHON_JIT_RAW_ROOTS (default on), read once at process start. On, a
- * descriptor's roots are RAW object pointers -- `nroots` of them, packed two
- * to a Value of the `roots` array, a zero payload being a null root -- and a C
- * helper roots them by linking the descriptor onto gJitFrames for the length
- * of the call, the same chain a direct call already links onto. The root fill
- * is then one `stp` per two live objects with no tag to build, and the helper
- * pays two stores where jaiGCPushRootRange paid a bounds-checked append to a
- * growable array. Off, the roots are tagged Values pushed as a range, as
- * before. Emitter, marker and helpers all read this one flag, so a process
- * never mixes the layouts. */
 extern bool gJitRawRoots;
-/* The pointer roots of one descriptor in the raw layout. */
 JAI_INLINE Obj **jitRawRootArray(JitCallDesc *d) {
     return (Obj **)(void *)d->roots;
 }
@@ -72,12 +59,10 @@ int jitGetSlice(JitCallDesc *d);
 int jitGetIndexDict(JitCallDesc *d);
 int jitMakeDictKeysIter(JitCallDesc *d);
 int jitSetIndexDict(JitCallDesc *d);
-/* The string-keyed dict leaves and the arm that calls them; see jitDictGetStr. */
 #define JIT_DICT_ABSENT_SLOW 0xFFFFu
 bool jitDictLeaf(void);
 bool jitDictProbeOn(void);
 ObjDict *jitDictProbe(void);
-/* A dict the model has a sample of, or knows by its predicted type alone. */
 #define JIT_SEEN_OR_PREDICTED_DICT(e, idx) \
     (IS_DICT((e)->stackSeen[idx]) ||       \
      (jitDictProbeOn() &&                  \
@@ -107,6 +92,6 @@ bool jitOsrSelfGlobal(void);
 bool jitIterRecycle(void);
 extern ObjIter *gJitIterSpare;
 
-#endif /* __aarch64__ || __arm64__ */
+#endif
 
-#endif /* JAI_VM_JIT_RUNTIME_INTERNAL_H */
+#endif

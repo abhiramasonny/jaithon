@@ -1,23 +1,8 @@
 #!/bin/sh
-# 4096 against 8192 ids: step time, and held-out bits per byte after the same
-# minutes of training, at the full model shape.
-#
-#   VOCAB=8192 ./jaithon run examples/story_chat/prepare.jai   # first, once
-#   ./examples/story_chat/compare_vocab.sh                     # MINUTES=2
-#   BENCH=0 MINUTES=5 ./examples/story_chat/compare_vocab.sh
-#
-# Each stage takes the GPU lock on its own: a step-time bench of both
-# vocabularies (about 1.5 minutes; BENCH=0 skips it), then MINUTES (2) of
-# training of each from scratch on the same time-based schedule, each
-# evaluated on 512 held-out windows of its own encoding of the valid split.
-# Bits per byte is the fair measure across tokenizers: the loss a token is
-# not, since a bigger vocabulary packs more bytes into each. Runs go to
-# STORY_CACHE/compare-vocab-<V>-<MINUTES>m.
+# Step time and held-out bits per byte for 4096 against 8192 ids, at the full model shape.
 set -e
 J="${JAITHON:-./jaithon}"
 LOCK="${GPU_LOCK:-./scripts/bench/gpu_lock.sh}"
-# gpu_lock.sh gives up after an hour by default; with many agents queued a
-# turn can take longer than that to come round.
 export GPU_LOCK_WAIT="${GPU_LOCK_WAIT:-86400}"
 MINUTES="${MINUTES:-2}"
 CACHE="${STORY_CACHE:-$HOME/.cache/jaithon/story_chat}"

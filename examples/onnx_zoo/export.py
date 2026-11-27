@@ -38,7 +38,7 @@ import onnxruntime as ort
 
 warnings.filterwarnings("ignore")
 OUT = os.path.expanduser(os.environ.get("ONNX_ZOO_DIR", "~/.cache/jaithon/onnx_zoo"))
-torch.backends.mha.set_fastpath_enabled(False)  # legacy vit_b_16 cannot export the fused MHA
+torch.backends.mha.set_fastpath_enabled(False)
 
 
 class UNet(nn.Module):
@@ -109,8 +109,6 @@ def tokens(vocab, seq=128, mask=True):
     return out
 
 
-#: name -> (builder, inputs, exporters). The 25 architectures, plus ssdlite,
-#: which carries its own post-processing and is listed to show what is refused.
 def specs():
     S = {}
     for n in ["resnet18", "resnet50", "mobilenet_v2", "mobilenet_v3_small", "mobilenet_v3_large",
@@ -162,8 +160,6 @@ def specs():
     return S
 
 
-#: Which models also get the two dynamo exports. GPT-2 no longer exports with
-#: the legacy exporter (aten::diff), so dynamo is its only route.
 DYNAMO = ["resnet18", "convnext_tiny", "efficientnet_b0", "mobilenet_v3_large", "unet_bilinear", "vit_tiny",
           "gpt2_tiny", "bert_tiny", "distilbert", "swin_t"]
 LEGACY_SKIP = {"gpt2_tiny"}
@@ -208,18 +204,17 @@ def calibrate(m, inputs):
             for _ in range(2):
                 m(*[torch.randn((2,) + tuple(t.shape[1:]), generator=g) for t in fed])
         except Exception:
-            pass  # a detector wants targets in training mode; its statistics stay at 0 and 1
+            pass
     m.eval()
 
 
 def export_one(name, build, inputs_fn, mode):
     tag = name + {"legacy": "", "dyn": "_dyn", "dyn1": "_dyn1"}[mode]
     path = os.path.join(OUT, tag + ".onnx")
-    # One seed per model, so a re-export of one row reproduces the same weights and inputs.
     torch.manual_seed(0)
     np.random.seed(0)
     m = build().eval()
-    if hasattr(m, "heads"):  # torchvision ViT zero-initialises its head: randomise it so outputs carry signal
+    if hasattr(m, "heads"):
         nn.init.normal_(m.heads.head.weight, std=0.02)
         nn.init.normal_(m.heads.head.bias, std=0.02)
     inputs = inputs_fn()
@@ -273,8 +268,6 @@ def export_one(name, build, inputs_fn, mode):
     meta = [f"model {path}"]
     peak = float(np.abs(ref).max())
     if "torch_vs_ort_maxabs" in rec and peak > 0:
-        # How far two CPU runtimes already are from each other on this model,
-        # as zoo.jai measures it: no third float32 runtime can be held closer.
         rec["torch_vs_ort_rel"] = rec["torch_vs_ort_maxabs"] / peak
         meta.append(f"agreement {rec['torch_vs_ort_rel']!r}")
     for k, a in inputs:
@@ -321,7 +314,6 @@ def main(argv):
             census[r["name"]] = r
             print(json.dumps({k: v for k, v in r.items() if k != "ops"}), flush=True)
             json.dump(census, open(census_path, "w"), indent=1)
-    # The list zoo.jai walks when asked for every model: every tag with a reference answer.
     tags = sorted(t for t in census if os.path.exists(os.path.join(OUT, t + ".meta")))
     with open(os.path.join(OUT, "models.txt"), "w") as fh:
         fh.write("\n".join(tags) + "\n")

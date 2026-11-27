@@ -1,5 +1,5 @@
-/* jit_model_internal.h -- the compile-time model: emitting words, locals and their homes, the
- * operand stack, slot planning, literals, exemplars and globals. */
+// The compile-time model: emitting words, locals and their homes, the operand stack,
+// slot planning, literals, exemplars and globals.
 #ifndef JAI_VM_JIT_MODEL_INTERNAL_H
 #define JAI_VM_JIT_MODEL_INTERNAL_H
 
@@ -7,7 +7,6 @@
 
 #if (defined(__aarch64__) || defined(__arm64__))
 
-/* Defined in jit_func.c. */
 const char *slotKindName(SlotKind k);
 void emit(Emit *e, uint32_t word);
 unsigned osrReserved(const Emit *e);
@@ -42,7 +41,6 @@ void noteSlotCost(Emit *e, unsigned slot, unsigned saveX,
                   unsigned saveFp);
 unsigned regBase(const Emit *e);
 
-/* Defined in jit_stack.c. */
 unsigned valueBankReg(const Emit *e, unsigned idx);
 unsigned fpRegAt(const Emit *e, unsigned idx);
 unsigned valueXReg(const Emit *e, unsigned idx);
@@ -65,8 +63,6 @@ unsigned fpBindLookahead(Emit *e, const uint8_t *code, int next,
                                 uint32_t *bindOffOut);
 bool anyDeferred(const Emit *e);
 void settleAll(Emit *e);
-/* d register holding entry `idx`, loaded from X if that's where it still lives. Leaves fpLive
- * untouched -- the two copies now agree, and marking the X copy stale when it isn't would cost a needless sync. */
 unsigned xHeldIn(Emit *e, unsigned idx);
 bool pendingImm12(const Emit *e, unsigned idx, int64_t *out);
 void emitCmpImm(Emit *e, unsigned rn, int64_t k);
@@ -90,7 +86,6 @@ int64_t stackSignatureAt(const Emit *e, unsigned depth);
 int64_t stackSignature(const Emit *e);
 unsigned jitCarryLimit(void);
 
-/* Defined in jit_slot_plan.c. */
 void planSlotRegisters(Emit *e, const Emit *m, unsigned availX,
                               const bool *skip, unsigned *strandedOut);
 bool adoptLocalKindSeen(Emit *e, unsigned slot, SlotKind kind,
@@ -99,11 +94,9 @@ bool adoptLocalKind(Emit *e, unsigned slot, SlotKind kind,
                            uint32_t shape, ObjClass *klass);
 bool seedLocals(Emit *e, Value *slotBase, uint32_t unpin);
 
-/* Defined in jit_depth.c. */
 void jitFree(int *map, int64_t *depths, int *chunkDepth, int count);
 int *chunkDepthTable(const ObjFunction *fn);
 
-/* Defined in jit_operand.c. */
 void jitBranchTargetsReset(void);
 bool offsetIsBranchTarget(const Chunk *c, uint32_t off);
 bool literalIntOperand(const ObjFunction *fn, int prevOff, int off,
@@ -115,14 +108,12 @@ bool emitColdFixup(Emit *e, unsigned rrem, uint32_t insn);
 bool jitBoundsColdOn(void);
 bool jitDispatchColdOn(void);
 
-/* Defined in jit_exemplar.c. */
 bool exemplarKind(Value elem, SlotKind *kind, unsigned *tag,
                          ObjClass **cls, uint32_t *shape);
 bool buildListExemplar(const Emit *e, unsigned first, unsigned n,
                               Value *out);
 bool dictUniformValue(ObjDict *dict, Value *out);
 
-/* Defined in jit_global.c. */
 extern bool gNullableFbUsed;
 extern bool gNoNullableFb;
 ObjClass *globalClass(ObjClosure *closure, uint32_t nameIdx);
@@ -159,6 +150,6 @@ bool declaredScalarFieldKind(uint32_t typeId, SlotKind *k, unsigned *tag);
 bool retObjTypeOn(void);
 ObjEnum *globalEnum(ObjClosure *closure, uint32_t nameIdx);
 
-#endif /* __aarch64__ || __arm64__ */
+#endif
 
-#endif /* JAI_VM_JIT_MODEL_INTERNAL_H */
+#endif

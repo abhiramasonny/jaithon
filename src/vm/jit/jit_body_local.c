@@ -1,5 +1,4 @@
-/* jit_body_local.c -- the arms that read and write a named slot: locals, their
- * binding, and the upvalues a closure captured them into. */
+// Arm64 JIT emitters for local and upvalue access: GET_LOCAL, SET_LOCAL, BIND and GET_UPVALUE.
 
 #include "vm/jit/jit_arm64.h"
 #include "vm/jit/jit_field_read.h"
@@ -15,12 +14,6 @@ bool emitGetLocal(Emit *e, const uint8_t *code, int *offp, int stop) {
     int off = *offp;
     do {
         unsigned slot = jaiReadU16(code + off + 1);
-        /* Both refusals used to be silent, so the census said only
-         * "OP_GET_LOCAL" for two unrelated causes -- one a window the OSR
-         * form does not cover, the other a slot whose kind is not known
-         * yet. They want different fixes; they should not share a line. */
-        /* A sunk local (jit_sink.c) is a reference to fields, not a value,
-         * and has no place in the window the probe measured. */
         if (slot <= JIT_MAX_SLOTS && e->sinkOf[slot] != 0) {
             if (!sinkPushRef(e, slot)) return false;
             off += 3;
@@ -41,8 +34,6 @@ bool emitGetLocal(Emit *e, const uint8_t *code, int *offp, int stop) {
                         (int)slot)) {
             return false;
         }
-        /* The seed of the index shape: this entry IS this local, offset
-         * zero. See Emit::idxKnown. */
         if (e->localKind[slot] == SLOT_INT && slot <= UINT8_MAX) {
             unsigned at = e->valueDepth - 1;
             e->idxKnown |= 1u << at;
@@ -61,8 +52,6 @@ bool emitGetLocal(Emit *e, const uint8_t *code, int *offp, int stop) {
         } else {
             unsigned home = localHomeX(e, slot);
             if (home != 0) {
-                /* The copy this used to always emit is the whole cost of reading a local (six of them in `fib`) --
-                 * borrowing defers it; if nothing consumes the value before an instruction that can't read a borrow, the settle there emits exactly the same mov, so this never costs more. */
                 xBorrowLocal(e, e->valueDepth - 1, home);
                 noteLocalBorrowed(e, slot);
             } else {
@@ -86,9 +75,6 @@ bool emitGetLocal2(Emit *e, const uint8_t *code, int *offp, int stop) {
     do {
         unsigned a = jaiReadU16(code + off + 1);
         unsigned b = jaiReadU16(code + off + 3);
-        /* One or both sunk (jit_sink.c): each read on its own, the plain one
-         * through OP_GET_LOCAL's arm with the code after this one behind it
-         * for its look-ahead. */
         if (e->sinkCount != 0 &&
             ((a <= JIT_MAX_SLOTS && e->sinkOf[a] != 0) ||
              (b <= JIT_MAX_SLOTS && e->sinkOf[b] != 0))) {
@@ -112,12 +98,9 @@ bool emitGetLocal2(Emit *e, const uint8_t *code, int *offp, int stop) {
             off += 5;
             break;
         }
-        /* The second local may guard (if dynamic), and a guard can't be reached with a borrow live -- the
-         * deopt stub writes float entries out of fpRegAt, where a borrowed one isn't. So the FIRST local takes a copy instead of a borrow whenever the second is going to guard: `dt * b.vx` in nbody's second loop is exactly this shape (`dt` has a home, `b` is dynamic). */
         bool guardFollows = b <= JIT_MAX_SLOTS && e->dynamicLocal[b];
         for (unsigned k = 0; k < 2; k++) {
             unsigned slot = k == 0 ? a : b;
-            /* Named, for the reason given at OP_GET_LOCAL. */
             if (!localInRange(e, slot)) {
                 e->whyNot = "a local outside the compiled window";
                 return false;
@@ -133,9 +116,6 @@ bool emitGetLocal2(Emit *e, const uint8_t *code, int *offp, int stop) {
                             (int)slot)) {
                 return false;
             }
-            /* Same seed as OP_GET_LOCAL, and this is the arm that matters:
-             * the emitter fuses `xs[j]` into GET_LOCAL2, so every subscript
-             * in a stencil arrives here and nowhere else. */
             if (e->localKind[slot] == SLOT_INT && slot <= UINT8_MAX) {
                 unsigned at = e->valueDepth - 1;
                 e->idxKnown |= 1u << at;
@@ -154,7 +134,7 @@ bool emitGetLocal2(Emit *e, const uint8_t *code, int *offp, int stop) {
                 }
             } else {
                 unsigned home = localHomeX(e, slot);
-                if (home != 0) {            /* see OP_GET_LOCAL */
+                if (home != 0) {
                     xBorrowLocal(e, e->valueDepth - 1, home);
                     noteLocalBorrowed(e, slot);
                 } else {
@@ -178,15 +158,10 @@ bool emitGetLocal2(Emit *e, const uint8_t *code, int *offp, int stop) {
 bool emitSetLocal(Emit *e, const uint8_t *code, int *offp) {
     int off = *offp;
     do {
-        /* Assigns without popping: the value stays as the statement's
-         * result, which is what the interpreter does. */
         unsigned slot = jaiReadU16(code + off + 1);
         if (!localInRange(e, slot)) return false;
         if (slot == 0) e->usesSlot0 = true;
         if (e->depth == 0 || !holdsRegister(e->stack[e->depth - 1])) return false;
-        /* A local keeps one kind for the whole function. Two kinds would
-         * mean the reads of it cannot be compiled to one instruction, and
-         * the join check works on the operand stack, not on locals. */
         if (!adoptLocalKind(e, slot, e->stack[e->depth - 1],
                             e->stackShape[e->depth - 1],
                             e->stackClass[e->depth - 1])) {
@@ -211,8 +186,6 @@ bool emitBind(Emit *e, const uint8_t *code, int *offp) {
     int off = *offp;
     do {
         unsigned slot = jaiReadU16(code + off + 1);
-        /* A sunk local takes only the reference an inlined construction
-         * left (jit_sink.c); a direct one never reaches here. */
         if (slot <= JIT_MAX_SLOTS && e->sinkOf[slot] != 0 && !e->inlining) {
             if (!sinkBindResult(e, slot)) return false;
             off += 3;
@@ -253,10 +226,6 @@ bool emitBind(Emit *e, const uint8_t *code, int *offp) {
     return true;
 }
 
-/* The hoist register holding upvalue `index` of the closure being inlined,
- * if its loop head loaded it as the kind this read would push, else -1. The
- * read is then a borrow with no guard, which is why compileBody lets a
- * deferred entry live across it. */
 static int closUpReg(const Emit *e, ObjClosure *closure, unsigned index,
                      SlotKind *kindOut, Value *seenOut) {
     if (!e->inlining || e->inlClosHoist == 0 ||
@@ -292,18 +261,12 @@ bool emitGetUpvalue(Emit *e, ObjFunction *fn, ObjClosure *closure,
     do {
         unsigned index = code[off + 1];
         if (index >= (unsigned)fn->upvalueCount) return false;
-        /* Whose closure. An inlined body's is in the register the call
-         * site guarded, not in the caller's own closure register: the
-         * caller may have no upvalues at all and still be inlining a body
-         * that has them. */
         unsigned creg;
         {
             SlotKind sk;
             Value seen;
             int ur = closUpReg(e, closure, index, &sk, &seen);
             if (ur >= 0) {
-                /* Loaded at the loop head (planClosureHoists), and nothing
-                 * writes a hoisted register inside its loop. */
                 if (!pushValue3(e, sk, 0, NULL, seen, -1)) return false;
                 if (jitInlineBorrow()) {
                     xBorrowLocal(e, e->valueDepth - 1, (unsigned)ur);
@@ -318,13 +281,10 @@ bool emitGetUpvalue(Emit *e, ObjFunction *fn, ObjClosure *closure,
             if (e->inlClosureReg < 0) return false;
             creg = (unsigned)e->inlClosureReg;
         } else {
-            if (!e->usesUpvalues) return false; /* decided before this pass */
+            if (!e->usesUpvalues) return false;
             creg = closureReg(e);
         }
 
-        /* closure->upvalues[index]->location, then the Value there. The
-         * upvalue may still be open, pointing into the VM stack, so the
-         * location is followed rather than assumed closed. */
         emit(e, jaiA64LdrX(JIT_SCRATCH_A, creg,
                            (unsigned)offsetof(ObjClosure, upvalues)));
         emit(e, jaiA64LdrX(JIT_SCRATCH_A, JIT_SCRATCH_A, index * 8u));
@@ -332,8 +292,6 @@ bool emitGetUpvalue(Emit *e, ObjFunction *fn, ObjClosure *closure,
                            (unsigned)offsetof(ObjUpvalue, location)));
         emit(e, jaiA64LdrW(JIT_SCRATCH_B, JIT_SCRATCH_A, 0));
 
-        /* An upvalue's type is whatever the capture put there, so it is
-         * read once here and checked on every entry into the loop. */
         Value seen = NULL_VAL;
         ObjClosure *cl = closure;
         if (index < (unsigned)cl->upvalueCount && cl->upvalues[index] != NULL) {
@@ -349,10 +307,6 @@ bool emitGetUpvalue(Emit *e, ObjFunction *fn, ObjClosure *closure,
         else if (IS_LIST(seen))  { kind = SLOT_LIST;  tag = VAL_OBJ; }
         else if (rawObjValue(seen)) { kind = SLOT_OBJ; tag = VAL_OBJ; }
         else if (IS_INSTANCE(seen) && AS_INSTANCE(seen)->klass != NULL) {
-            /* Same reasoning as every other raw-object read site in this
-             * tier: nothing about an upvalue makes its capture special,
-             * it is read the same way a global or a field is. A closure
-             * over a str/list/dict/instance never compiled before this. */
             kind = SLOT_INST; tag = VAL_OBJ;
             seenClass = AS_INSTANCE(seen)->klass;
             seenShape = seenClass->shapeId;
@@ -361,9 +315,6 @@ bool emitGetUpvalue(Emit *e, ObjFunction *fn, ObjClosure *closure,
         emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_B, tag));
         branchOnDeopt(e, JAI_A64_NE);
         if (kind == SLOT_LIST) {
-            /* "an object" is not "a list": same contract as every other
-             * SLOT_LIST arm in this tier. JIT_SCRATCH_A holds the
-             * upvalue's location and must survive to the load below. */
             emit(e, jaiA64LdrX(JIT_SCRATCH_D, JIT_SCRATCH_A, 8));
             emit(e, jaiA64LdrW(JIT_SCRATCH_B, JIT_SCRATCH_D,
                                (unsigned)offsetof(Obj, type)));
@@ -396,4 +347,4 @@ bool emitGetUpvalue(Emit *e, ObjFunction *fn, ObjClosure *closure,
     return true;
 }
 
-#endif /* __aarch64__ || __arm64__ */
+#endif

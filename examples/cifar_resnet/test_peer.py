@@ -14,7 +14,7 @@ import sys
 import torch
 import torch.nn.functional as F
 
-sys.dont_write_bytecode = True  # no __pycache__ beside the example
+sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cifar_resnet as peer  # noqa: E402
 

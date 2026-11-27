@@ -58,11 +58,6 @@ def write(gd, path):
 
 
 def build_uint_consts():
-    # Issue 3: `typed_values` sent every WHOLE_DTYPES entry through int_val
-    # (field 7), but uint32 and uint64 have their own fields (16 and 17).
-    # `tensor_util.make_tensor_proto` never takes this path -- it always
-    # writes `tensor_content` for a numeric array -- so this is built by hand,
-    # setting only the typed field the way a smaller or older encoder would.
     gd = graph_pb2.GraphDef()
     placeholder(gd, "x", types_pb2.DT_FLOAT, [3])
     c32 = const_node(gd, "c32", types_pb2.DT_UINT32, [3])
@@ -75,25 +70,18 @@ def build_uint_consts():
 
 
 def build_huge_shape():
-    # Issue 4: a declared shape with nothing behind it. No tensor_content, no
-    # typed values -- the "every element is zero" convenience -- but the
-    # declared count is four billion, and the whole message is a few dozen
-    # bytes. Nothing downstream ever reads this constant; decoding it is
-    # supposed to fail before anything is allocated.
     gd = graph_pb2.GraphDef()
     const_node(gd, "huge", types_pb2.DT_INT32, [4_000_000_000])
     return gd
 
 
 def build_missing_unary():
-    # Issue 6: a Relu with no inputs at all.
     gd = graph_pb2.GraphDef()
     op_node(gd, "r", "Relu", [])
     return gd
 
 
 def build_missing_binary():
-    # Issue 6: a MatMul with one input instead of two.
     gd = graph_pb2.GraphDef()
     placeholder(gd, "x", types_pb2.DT_FLOAT, [2, 2])
     op_node(gd, "m", "MatMul", ["x"])
@@ -101,12 +89,6 @@ def build_missing_binary():
 
 
 def build_complex_const():
-    # Issue 7: DT_COMPLEX64 is not a dtype this importer decodes, and
-    # `make_tensor_proto` writes a complex array as `scomplex_val`, a
-    # repeated-float field this reader's `typed_values` has no case for --
-    # so decoding throws for a real reason, not because the constant carries
-    # no value. c is consumed by a Relu the way a frozen graph might if a
-    # model held a complex intermediate this executor never runs.
     gd = graph_pb2.GraphDef()
     c = const_node(gd, "c", types_pb2.DT_COMPLEX64, [2])
     c.attr["value"].tensor.scomplex_val.extend([1.0, 2.0, 3.0, 4.0])

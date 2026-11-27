@@ -1,30 +1,11 @@
 #!/usr/bin/env bash
-# Export a YOLO model to ONNX, next to this script.
-#
-#   fetch_model.sh              yolov8n, the 12 MB default
-#   fetch_model.sh yolov8s      a bigger one
-#   fetch_model.sh yolov8x      biggest of the 640px family, ~260 MB
-#   fetch_model.sh yolov8x6     exported at 1280 instead of 640
-#
-# Any name Ultralytics recognises works, including the yolo11 family and a
-# local .pt of your own. The detector reads the input size and the class count
-# out of the ONNX file rather than assuming them, so it does not need to be
-# told which of these you picked -- see `open_model` in detector.jai.
-#
-# The weights are not committed: they are Ultralytics' to distribute, not this
-# repository's. The export runs entirely locally in a throwaway environment, so
-# nothing is added to your Python install.
-#
-# YOLOv8 is AGPL-3.0. Using it here to try the ONNX importer is fine; shipping
-# a product on top of it is a licence question worth reading up on first.
+# Exports a YOLO model to ONNX next to this script, in a throwaway uv environment.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 model="${1:-yolov8n}"
 model="${model%.pt}"
 out="$here/${model##*/}.onnx"
 
-# A name ending in 6 is a -p6 model, which is trained at 1280 and detects small
-# things much better; exporting it at 640 would throw that away.
 size=640
 case "$model" in
     *6) size=1280 ;;

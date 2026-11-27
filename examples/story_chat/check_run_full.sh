@@ -1,15 +1,5 @@
 #!/bin/sh
-# run_full.sh's control flow without a GPU: every stage is a stand-in that
-# prints what the real one prints at the end, and the lock is a stand-in that
-# logs when it is asked for and when it is let go. It requires that the
-# pipeline gets from the first chunk to "done", and that each request for the
-# lock comes at least LOCK_YIELD after the previous hold ended -- otherwise
-# the next chunk takes the lock back before any waiter polling every 2 s can.
-#
-#   sh examples/story_chat/check_run_full.sh                 # this run_full.sh
-#   sh examples/story_chat/check_run_full.sh path/to/run_full.sh
-#
-# Run it from the repository root. It takes about 6 seconds.
+# Checks run_full.sh's control flow without a GPU, using stand-in stages and a stand-in lock.
 set -e
 case "$0" in */*) EX="${0%/*}" ;; *) EX=. ;; esac
 SCRIPT="${1:-$EX/run_full.sh}"

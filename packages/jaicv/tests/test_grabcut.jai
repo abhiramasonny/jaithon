@@ -30,7 +30,6 @@ from jaicv.imgproc.grabcut import FlowGraph, grab_cut
 from jaicv.imgproc.grabcut import GC_BGD, GC_FGD, GC_PR_BGD, GC_PR_FGD
 from jaicv.imgproc.grabcut import GC_EVAL, GC_EVAL_FREEZE_MODEL, GC_INIT_WITH_MASK, GC_INIT_WITH_RECT
 
-# --- Max-flow, on its own -----------------------------------------------------
 fn test_max_flow_single_bottleneck() -> void {
     let graph = FlowGraph(3)
     graph.add_edge(0, 1, 5.0, 0.0)
@@ -119,7 +118,6 @@ fn test_flow_graph_rejects_terminals_outside_the_graph() -> void {
     assert_throws(ValueError, || graph.max_flow(0, 3))
 }
 
-# --- A synthetic image: a bright rectangle on a dark, noisy ground ------------
 let ROWS = 40
 let COLS = 50
 let RECT_X = 15
@@ -356,8 +354,6 @@ fn test_grab_cut_checks_its_arguments() -> void {
         || grab_cut(image3, rough_mask(), rect, empty_mat(CV_64FC1), empty_mat(CV_64FC1), 1, GC_EVAL)
     )
 }
-
-# --- Against OpenCV ------------------------------------------------------------
 
 #: What `cv2.grabCut` 5.0.0 returned for the image and rectangle built by
 #: `synthetic_rect_image(200.0, 20.0, 15, 12345)` and

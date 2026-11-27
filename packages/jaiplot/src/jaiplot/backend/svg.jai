@@ -231,8 +231,6 @@ fn _marker_points(at: Point, radius: float, shape: MarkerShape) -> list[Point] {
     }
     if shape == MarkerShape.Star {
         var points = []
-        # Ten alternating radii make the five points; the inner radius is the
-        # golden ratio's reciprocal squared, which is the classic star.
         for index in 0..10 {
             let reach = if index % 2 == 0 { radius } else { radius * 0.382 }
             let angle = -math.PI * 0.5 + math.PI * index.to_float() / 5.0

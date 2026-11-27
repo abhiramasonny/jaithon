@@ -50,9 +50,6 @@ BARE = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
 ODD_CHARS = ' "\'\\\t\n\r\x00\x01\x1f\x7f#=[]{}.,é漢😀' + " "
 
 
-# ----------------------------------------------------------------- generation
-
-
 class Gen:
     def __init__(self, rng: random.Random):
         self.rng = rng
@@ -161,9 +158,6 @@ class Gen:
 
     def document(self) -> dict:
         return self.table(self.rng.randint(1, 4))
-
-
-# -------------------------------------------------------------- canonical form
 
 
 def quote(text: str) -> str:
@@ -284,9 +278,6 @@ fn main() -> int {
     return 0
 }
 '''
-
-
-# ----------------------------------------------------------------- the driver
 
 
 class Result:

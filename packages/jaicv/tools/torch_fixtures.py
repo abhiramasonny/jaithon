@@ -138,12 +138,12 @@ def write_hostile(target: Path) -> None:
     import zipfile
 
     body = (
-        b"\x80\x02"                          # PROTO 2
-        b"cos\nsystem\n"                     # GLOBAL os.system
-        b"X\x0b\x00\x00\x00echo pwned"     # BINUNICODE
-        b"\x85"                              # TUPLE1
-        b"R"                                 # REDUCE
-        b"."                                 # STOP
+        b"\x80\x02"
+        b"cos\nsystem\n"
+        b"X\x0b\x00\x00\x00echo pwned"
+        b"\x85"
+        b"R"
+        b"."
     )
     with zipfile.ZipFile(target, "w", zipfile.ZIP_STORED) as writer:
         writer.writestr("torch_hostile/data.pkl", body)
@@ -187,9 +187,6 @@ def main() -> None:
         "special": torch.tensor([float("inf"), float("-inf"), 0.0, -0.0, 1e-45], dtype=torch.float32),
     }
 
-    #: The shape a training checkpoint actually has: the weights under a key,
-    #: an optimizer state whose own keys are ints, and several leaves that are
-    #: not tensors at all and must be dropped rather than tripped over.
     optimizer = torch.optim.Adam(net.parameters(), lr=1e-3)
     loss = net(torch.randn(2, 3, 8, 8)).square().mean()
     loss.backward()
@@ -202,11 +199,6 @@ def main() -> None:
         "optimizer": optimizer.state_dict(),
     }
 
-    #: torch writes protocol 2 and nothing else, so the opcodes protocols 3
-    #: to 5 added -- the frames, the memo without an explicit slot, the short
-    #: string and byte forms, the set opcodes -- appear in no file it produces.
-    #: Asking for protocol 5 reaches all of them, and the odd leaves here reach
-    #: the singular APPEND and SETITEM, a big integer, and a byte string.
     modern = {
         "weights": small_net,
         "pair": (torch.tensor([4.0, 5.0]), torch.tensor([[6.0]])),

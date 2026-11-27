@@ -80,8 +80,6 @@ COLOR_CODES = {
 def write_colour(handle) -> None:
     for name, code in COLOR_CODES.items():
         channels = 1 if name.startswith("GRAY") else (4 if name.startswith("BGRA") else 3)
-        # A stable seed: Python's hash() is salted per process, so using it
-        # here made the recorded inputs change on every regeneration.
         source = ramp(6, 7, channels, seed=zlib.crc32(name.encode()) % 9999)
         case(handle, "cvtColor", name, source, cv2.cvtColor(source, code))
 
@@ -403,9 +401,6 @@ def write_shape(handle) -> None:
             for xx in range(cols):
                 grid[yy, xx] = cv2.pointPolygonTest(contour, (float(xx), float(yy)), True)
         case(handle, "pointPolygonTest", head, image, grid)
-        # A round blob has no long axis, so neither fitEllipse's angle nor
-        # fitLine's direction is determined for it and comparing them would be
-        # comparing noise. Only shapes with a clear axis are recorded.
         spread = np.cov(contour.reshape(-1, 2).astype(np.float64).T)
         eigen = np.sort(np.linalg.eigvalsh(spread))
         elongated = eigen[0] > 1e-9 and eigen[1] / eigen[0] > 1.3
@@ -529,8 +524,6 @@ def write_features(handle) -> None:
         for aperture in (3, 5):
             case(handle, "cornerHarris", f"{block} {aperture}", shapes,
                  cv2.cornerHarris(shapes, block, aperture, 0.04))
-            # cornerMinEigenVal's third positional argument is `dst`, not the
-            # aperture, so the aperture has to be named or it silently stays 3.
             case(handle, "cornerMinEigenVal", f"{block} {aperture}", shapes,
                  cv2.cornerMinEigenVal(shapes, block, ksize=aperture))
 
@@ -565,13 +558,6 @@ def write_features2d(handle) -> None:
                      np.array(rows, np.float32).reshape(-1, 3))
 
 
-# OpenCV 5 dropped CascadeClassifier, so there is no reference in cv2 to
-# compare the cascade detector against. What follows is an independent
-# implementation of the same published algorithm, written against numpy rather
-# than against jaicv's kernels, and the cases it records check that jaicv's XML
-# reading, integral arithmetic, scan order, and tree evaluation all agree with
-# it. It is a weaker guarantee than the rest of this file and is labelled as
-# such where it is read.
 def cascade_reference_load(path):
     import xml.etree.ElementTree as ET
     root = ET.parse(path).getroot()
@@ -678,11 +664,6 @@ def write_calib(handle) -> None:
     h, _ = cv2.findHomography(src, dst, 0)
     case(handle, "findHomography", "direct", blank, h.astype(np.float32))
 
-    # RANSAC, with two correspondences moved far enough that no fit can hold
-    # them. `findHomography(src, dst)` defaults to method 0, so every case
-    # above this one exercised the exact four-point path and the robust one --
-    # which is what anybody matching two photographs actually calls -- was
-    # never run against OpenCV at all.
     ransac_src = np.vstack([src, np.array([[30.0, 85.0], [75.0, 25.0], [50.0, 15.0],
                                            [15.0, 45.0], [85.0, 50.0]], np.float32)])
     ransac_ones = np.hstack([ransac_src, np.ones((len(ransac_src), 1), np.float32)])
@@ -705,11 +686,6 @@ def write_calib(handle) -> None:
     p2, _ = cv2.estimateAffinePartial2D(src, sim_dst, method=cv2.LMEDS)
     case(handle, "estimateAffinePartial2D", "direct", blank, p2.astype(np.float32))
 
-    # Two views of one scene, which is what the epipolar functions are for.
-    # Every one of them was added with no OpenCV case at all: this section
-    # recorded single-view geometry only, and a fundamental matrix that
-    # disagrees with OpenCV's by a factor is still a fundamental matrix, so
-    # nothing but a recorded comparison would have said.
     epi_camera = np.array([[520.0, 0.0, 320.0], [0.0, 515.0, 240.0], [0.0, 0.0, 1.0]])
     epi_rvec = np.array([0.03, 0.12, -0.02])
     epi_t = np.array([0.9, -0.15, 0.08])
@@ -745,18 +721,11 @@ def write_calib(handle) -> None:
     case(handle, "computeCorrespondEpilines", "secondImage", blank,
          epi_lines2.astype(np.float32))
 
-    # The pose the motion was built from, which is what `recover_pose` must find
-    # up to the sign of the translation.
     epi_r, _ = cv2.Rodrigues(epi_rvec)
     case(handle, "recoverPose", "rotation", blank, epi_r.astype(np.float32))
     case(handle, "recoverPose", "translation", blank,
          epi_t.reshape(1, 3).astype(np.float32))
 
-    # Rectification, for a pair whose relative rotation is small and whose
-    # baseline is mostly sideways -- which is every real stereo rig. The
-    # rotations are what has to agree; `P2` and `Q` follow from them and the
-    # focal length, and they are recorded too because a sign error in either
-    # reprojects the scene behind the camera.
     stereo_k = np.array([[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]])
     stereo_d = np.zeros((5, 1))
     stereo_t = np.array([[-0.12], [0.01], [-0.004]])
@@ -767,14 +736,6 @@ def write_calib(handle) -> None:
         sr1, sr2, sp1, sp2, sq, _r1, _r2 = cv2.stereoRectify(
             stereo_k, stereo_d, stereo_k, stereo_d, (640, 480), stereo_r, stereo_t
         )
-        # Only the rotations. `P2` and `Q` carry a principal point OpenCV
-        # recomputes by projecting the image border and fitting the largest
-        # usable rectangle inside it -- the `alpha` machinery, which jaicv does
-        # not have -- so its centre drifts by a few pixels where jaicv keeps
-        # the cameras' own. The rotations are what rectification IS, and
-        # test_stereo.jai checks the rest by the property that matters: that a
-        # correspondence lands on the same row and reprojects to the right
-        # depth.
         del sp1, sp2, sq, _r1, _r2
         case(handle, "stereoRectifyR1", tag, blank, sr1.astype(np.float32))
         case(handle, "stereoRectifyR2", tag, blank, sr2.astype(np.float32))
@@ -889,8 +850,6 @@ def write_transform(handle) -> None:
     ]).astype(np.float32)
     mean, vectors = cv2.PCACompute(samples, mean=None)
     case(handle, "pcaMean", "clusters", samples, mean.astype(np.float32))
-    # An eigenvector is only defined up to its sign, so the recorded value is
-    # the outer product, which is not.
     outer = vectors.T @ vectors
     case(handle, "pcaBasis", "clusters", samples, outer.astype(np.float32))
 
@@ -921,8 +880,6 @@ def write_dnn(handle) -> None:
 def write_misc(handle) -> None:
     rng = np.random.default_rng(211)
     a = rng.integers(0, 200, size=(4, 5), dtype=np.uint8)
-    # The second part is a slice of the first, so the Jaithon side can build
-    # the same pair from the one input the case records.
     b = a[:, :3].copy()
     c = a[:2, :].copy()
     case(handle, "hconcat", "pair", a, cv2.hconcat([a, b]))

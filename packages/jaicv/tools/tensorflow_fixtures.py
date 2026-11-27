@@ -64,7 +64,6 @@ def emit(name, fn, spec, sample):
     print(f"    ops {ops}")
 
 
-# --- an MLP, no convolution anywhere -----------------------------------
 W1, B1 = rand(7, 11), rand(11)
 W2, B2 = rand(11, 4), rand(4)
 
@@ -82,9 +81,6 @@ emit(
 )
 
 
-# --- a CNN: conv, batch norm, relu, pooling, flatten, classifier -------
-# 9x5 input, 3x2 kernels: every extent differs, so a transposed weight or a
-# swapped H and W cannot come out looking plausible.
 K1 = rand(3, 2, 3, 5)
 GAMMA, BETA = rand(5) * 0.5 + 1.0, rand(5)
 MEAN, VAR = rand(5) * 0.1, np.abs(rand(5)) + 0.5
@@ -120,7 +116,6 @@ emit(
 )
 
 
-# --- a depthwise convolution, then a pointwise one ---------------------
 DW = rand(3, 2, 3, 2)
 PW = rand(1, 1, 6, 4)
 PB = rand(4)
@@ -142,7 +137,6 @@ emit(
 )
 
 
-# --- a Mean reduction, in both the keep_dims forms ---------------------
 MK = rand(2, 3, 3, 5)
 MW, MB = rand(5, 3), rand(3)
 
@@ -164,9 +158,6 @@ emit(
 )
 
 
-# --- the rest of the vocabulary, in one graph --------------------------
-# Pad, ConcatV2, Sub, Mul, Identity, LRN, Transpose, ExpandDims, Sum, Max,
-# and a constant that TensorFlow stores as a single repeated value.
 PK = rand(2, 2, 3, 4)
 SPLAT = np.full((4,), 0.25, dtype=np.float32)
 
@@ -196,10 +187,6 @@ emit(
 
 
 
-# --- reductions whose survivors come out in a different order ----------
-# Dropping H alone leaves NCW in the imported layout where TensorFlow is
-# left with NWC, so each of these forces a transpose rather than a
-# renumbering.  Getting that wrong gives a correctly shaped wrong answer.
 AK = rand(2, 2, 3, 6)
 
 
@@ -221,7 +208,6 @@ emit(
 )
 
 
-# --- the arithmetic vocabulary -----------------------------------------
 def arith(x):
     squared = tf.square(x)
     inverse = tf.math.rsqrt(squared + 1.0)
@@ -245,11 +231,6 @@ emit(
 )
 
 
-# --- filters whose every element says where it came from ---------------
-# The weights are 0, 1, 2, ... so the permuted initializer has one right
-# answer that the test writes out from the layout rule rather than from a
-# forward pass.  A convolution that agrees numerically has already ruled
-# this out, but only for the shapes it was run on.
 RAMP = np.arange(2 * 3 * 4 * 5, dtype=np.float32).reshape(2, 3, 4, 5)
 RAMP_DW = np.arange(2 * 3 * 4 * 2, dtype=np.float32).reshape(2, 3, 4, 2)
 
@@ -270,11 +251,6 @@ emit(
 )
 
 
-# --- the layout paths a plain CNN never reaches ------------------------
-# A rank-four constant used as data rather than as weights, a rank-three
-# constant and a rank-three computed value broadcast against an image, a
-# softmax over the channels of a four-dimensional tensor, a concatenation on
-# a spatial axis, and a reshape in each direction across rank four.
 C4 = rand(1, 4, 3, 2)
 C3 = rand(4, 3, 2)
 
@@ -301,14 +277,6 @@ emit(
 )
 
 
-# --- landing at rank four out of a rank the invariant never permutes ---
-# A tensor that reaches rank five and then has one axis dropped -- by a
-# Squeeze or a non-keepdims reduction -- lands back at rank four still in
-# TensorFlow's own order, not NCHW, because neither operator moves data.
-# Broadcasting hits the same regime split from the other side: a rank-five
-# operand stays TensorFlow-ordered while a rank-four constant would normally
-# be permuted to NCHW, and mixing the two without correcting for it computes
-# a correctly shaped wrong answer.
 SQK = rand(3, 2, 3, 4)
 
 
@@ -351,8 +319,6 @@ emit(
 )
 
 
-# ArgMax/ArgMin drop exactly one axis the same way a non-keepdims reduction
-# does, so the same landing-at-rank-four fix belongs there too.
 def argmax_lands(x):
     expanded = tf.expand_dims(x, 1)
     return tf.cast(tf.argmax(expanded, axis=4, output_type=tf.int32), tf.float32)
@@ -366,7 +332,6 @@ emit(
 )
 
 
-# --- graphs this importer is supposed to turn away ---------------------
 REFUSED = []
 
 
@@ -396,7 +361,6 @@ def training(x):
 refuse("tf_training", training, tf.TensorSpec([None, 3, 2, 3], tf.float32, name="x"))
 
 
-# --- writing it all out ------------------------------------------------
 def main(root):
     models = os.path.join(root, "packages", "jaicv", "tests", "models")
     os.makedirs(models, exist_ok=True)

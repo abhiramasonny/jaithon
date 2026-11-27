@@ -83,8 +83,6 @@ pub fn test_minmax_of_an_empty_list_is_null() -> void {
 }
 
 pub fn test_extent_of_a_constant_series_is_not_degenerate() -> void {
-    # A zero-width extent would divide by zero in the transform, so a constant
-    # series has to widen to something drawable.
     let found = extent([4.0, 4.0, 4.0])
     assert_true(found != null)
     let (low, high) = found ?? (0.0, 0.0)
@@ -628,9 +626,7 @@ pub fn test_equal_aspect_widens_rather_than_crops() -> void {
     let x_span = frame.data.width()
     let y_span = frame.data.height()
     let plot = axes.plot_area(figure.device())
-    # One data unit must be the same length on both axes.
     assert_near(x_span / y_span, plot.width() / plot.height(), 1e-9)
-    # And nothing the caller asked to see may have left the view.
     assert_true(frame.data.left() <= 0.0)
     assert_true(frame.data.right() >= 10.0)
 }

@@ -1,5 +1,4 @@
-/* jit_osr.c -- the on-stack-replacement tier: compiling a hot loop out of a frame
- * that is already running. */
+// The on-stack-replacement tier: compiles a hot loop out of a frame that is already running.
 #include "vm/jit/jit.h"
 
 #include "vm/jit/jit_arm64.h"
@@ -14,7 +13,6 @@
 
 #if (defined(__aarch64__) || defined(__arm64__))
 
-/* Returns the bytecode offset the interpreter should continue from. */
 #ifdef JAI_ALLOC_CENSUS
 #define JAI_DEOPT_HIT_MAX 512
 uint64_t    jaiDeoptHits[JAI_DEOPT_HIT_MAX];
@@ -98,8 +96,6 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
                            const bool *nullable, bool *needNullable,
                            const bool *dynamic, bool *needDynamic);
 
-/* Whether this attempt may sink allocations, and whether the last one did
- * plan a sink (jit_sink.c). Compilation is not reentrant. */
 static bool sSinkAllowed;
 static bool sSinkPlanned;
 
@@ -122,8 +118,6 @@ static bool compileOsr(ObjClosure *closure, uint32_t top, Value *slots,
                            needNullable, dynamic, needDynamic)) {
             return true;
         }
-        /* A real pass with a vector block in it that failed: once more
-         * without, keeping what the first attempt learned. See gVectorUsed. */
         if (gVectorUsed && !gNoVector) {
             bool keepNull[JIT_MAX_SLOTS + 1], keepDyn[JIT_MAX_SLOTS + 1];
             memcpy(keepNull, needNullable, sizeof keepNull);
@@ -150,18 +144,11 @@ static bool compileOsr(ObjClosure *closure, uint32_t top, Value *slots,
     return false;
 }
 
-/* The whole body first, then just the part before the first `continue`,
- * each with inlining and then without -- see jaiJitEnterOsr for why. */
 bool compileOsrAny(ObjClosure *closure, uint32_t top, Value *slots,
                    uint8_t iterKind, Value elemSample, bool elemMixed,
                    uint8_t elemStg) {
-    /* A wait ends the attempt: every other variant would meet the same
-     * callee, and the point is to come back once it has compiled. */
     sColdWaited = false;
     for (int v = 0; v < 4; v++) {
-        /* With sinking first; a form that planned a sink and failed is tried
-         * again without, so a site the plan could not foresee costs a
-         * compile rather than the loop (see jit_sink.c). */
         sSinkAllowed = jitSinkOn();
         bool ok = compileOsr(closure, top, slots, iterKind, elemSample,
                              elemMixed, elemStg, v < 2, (v & 1) != 0);
@@ -187,7 +174,7 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
     bool hasIter = iterKind != 0;
     ObjFunction *fn = closure->fn;
     jitBranchTargetsReset();
-    sPendingCount = 0;   /* notes belong to the attempt that installs a form */
+    sPendingCount = 0;
     gVectorUsed = false;
     if (!isInstructionStart(&fn->chunk, top))
         return osrNoB(fn, top, "the loop head is not an instruction boundary");
@@ -279,8 +266,6 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
         }
     }
 
-    /* Allocation sinking (jit_sink.c): a sunk local has no value of its own
-     * in this form, so nothing loads, checks, roots or writes it back. */
     if (sSinkAllowed && !noInline) {
         bool sinkByRef[JIT_MAX_SLOTS + 1];
         bool decoded = chunkByRefCaptures(&fn->chunk, sinkByRef, e.locals);
@@ -354,13 +339,6 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
             if (jitSplitStress()) e.scratchValues = false;
             unsigned wantSplit = probe.clobberDepth;
             if (jitSplitStress() && wantSplit == 0) wantSplit = 1;
-            /* Every call sits at depth zero: no value is ever live across one,
-             * so all of them could go in x0..x8 -- but a split at zero is
-             * "no split", which sends them ALL to the callee-saved bank. One
-             * entry there is the nearest the encoding can say. Reached far
-             * more often once an append stops counting as a call, since a
-             * loop's remaining call is then often a `[]` built at depth zero
-             * (matrix_mul's outer loop lost two local homes to this). */
             if (jitGrowKeeps() && wantSplit == 0 && probe.clobbersScratch) {
                 wantSplit = 1;
             }
@@ -434,18 +412,6 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
                 e.stampOff[i] = probe.stampOff[i];
             }
 
-            /* A storage pin is proved once, at entry, so the region must hold
-             * nothing that could change a list's `stg` after it: a call out
-             * (anything may box a list), or an OP_ELEM_KIND stamping an empty
-             * one. An append is neither for a list that is past
-             * JAI_LIST_SHAPE_AT or already unboxed -- a compiled append stores
-             * at the storage it finds or deoptimises, and jitListGrow keeps
-             * the width such a list has -- which is why a keeping grow stub
-             * no longer costs a loop its pins. A small boxed one is the
-             * exception: a dispatching append through another name can
-             * unbox it at its next growth (jaiListShapeOnGrow), so it is not
-             * pinned here, and osrFormStorageFits turns away an entry that
-             * brings one to a form that pinned it BOXED. */
             bool bodyCallsOut = regionCalls(&e, top, end) ||
                                 (jitGrowKeeps() && regionStamps(&e, top, end));
             for (unsigned i = 0; i <= JIT_MAX_SLOTS; i++) {
@@ -466,15 +432,6 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
                 }
             } else if (e.splitAt != 0 && jitSplitHoistsOn() &&
                        probe.maxValue >= e.splitAt) {
-                /* A split bank holds entries `splitAt` and up in x0.., so the
-                 * top of the scratch bank is as free as it is under
-                 * scratchValues -- nothing is inlined (a split is never chosen
-                 * for a body that inlines), and a hoist only ever lives in a
-                 * loop with no call to clobber it. valueBankRoom honours the
-                 * scratchRoom the hoists lower, for the reason it does in the
-                 * scratchValues case. A stencil's outer loop calls (it builds
-                 * a row), which is exactly what makes it split -- and it is
-                 * where three rows want hoisting and x13..x17 holds two. */
                 for (unsigned r = probe.maxValue - e.splitAt;
                      r < JIT_SCRATCH_BANK_COUNT; r++) {
                     e.hoistPool[e.hoistPoolCount++] =
@@ -620,32 +577,19 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
         return false;
     }
 
-    /* Falling off the end of the compiled range is the loop exiting there. */
     if (e.exitCount >= JIT_MAX_EXIT) { jitFree(map, depths, chunkDepth, fn->chunk.count + 1); return false; }
 
-/* Every way out writes back what the loop was holding: the iterator's index,
- * and the locals if they were living in registers. Miss one and the
- * interpreter carries on from stale values. */
 #define OSR_SYNC_ITER()                                                        \
     do {                                                                       \
-        /* A pair head (3 and 4) keeps nothing in a register but the pointer,  \
-         * and the step has already stored the index it advanced -- so every   \
-         * way out of one finds the ObjIter already current. The enumerate     \
-         * head (5) is not one of those: its index rides in JIT_IDX_REG and    \
-         * comes back here, as a list head's does. */                          \
+                                                                               \
         if (hasIter && iterKind != 3 && iterKind != 4) {                       \
-            /* A range head left the iterator in the frame rather than in a    \
-             * register, so it comes back here. Every stub this expands into   \
-             * is a way out of the loop, so the load is off the hot path and   \
-             * JIT_SCRATCH_A is dead at the top of all of them. */             \
+                                                                               \
             unsigned rIt = JIT_ITER_REG;                                       \
             unsigned rIx = JIT_IDX_REG;                                        \
             if (iterKind == 1) {                                               \
                 rIt = JIT_SCRATCH_A;                                           \
                 emit(&e, jaiA64LdrX(rIt, 31, e.iterFrameOffset));              \
-                /* The index register carries the yielded value, not the       \
-                 * index; ObjIter::index is zero-based, so the start comes      \
-                 * back off. Two loads and a subtract, once per way out. */    \
+                                                                               \
                 emit(&e, jaiA64LdrX(JIT_SCRATCH_B, rIt,                        \
                                     (unsigned)offsetof(ObjIter, source) + 8)); \
                 emit(&e, jaiA64LdrX(JIT_SCRATCH_B, JIT_SCRATCH_B,              \
@@ -658,7 +602,7 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
                                 (unsigned)offsetof(ObjIter, index)));          \
         }                                                                      \
         for (unsigned li = 0; li < e.locals; li++) {                           \
-            /* Slots still in the frame were written through as they went. */  \
+                                                                               \
             unsigned lx = e.slotXReg[li], lf = e.slotFpReg[li];                \
             if (lx == 0 && lf == 0) continue;                                  \
             SlotKind lk = e.localKind[li];                                     \
@@ -667,9 +611,7 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
                         : lk == SLOT_BOOL  ? VAL_BOOL                          \
                         : lk == SLOT_OPAQUE ? VAL_NULL                         \
                                            : VAL_OBJ;                          \
-            /* A d-resident slot the walk decided was not a float after all:   \
-             * the home is bit-exact either way, so it only has to come back   \
-             * through an X register to be tagged. */                          \
+                                                                               \
             unsigned rp = lx;                                                  \
             if (lf != 0 && (lk == SLOT_MAYBE_INST ||                           \
                             lk == SLOT_MAYBE_OBJ || lt != VAL_FLOAT)) {        \
@@ -695,17 +637,15 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
         sinkEmitSync(&e);                                                      \
     } while (0)
 
-    /* Every value the form returns carries this when it sank a local, so
-     * jaiJitEnterOsr builds the objects without asking gDeopt. */
     const int64_t sunkRet = e.sinkCount != 0 ? JIT_OSR_SUNK_RET : 0;
 
     e.bailBlock = (int)e.count;
     OSR_SYNC_ITER();
-    emitConst64(&e, 0, (int64_t)-1 + sunkRet);   /* -1: could not continue */
+    emitConst64(&e, 0, (int64_t)-1 + sunkRet);
     emitEpilogue(&e, 0);
     e.exceptionExit = (int)e.count;
     OSR_SYNC_ITER();
-    emitConst64(&e, 0, (int64_t)-2 + sunkRet);   /* -2: an exception is pending */
+    emitConst64(&e, 0, (int64_t)-2 + sunkRet);
     emitEpilogue(&e, 0);
 
     for (unsigned i = 0; i < 3; i++) {
@@ -726,8 +666,6 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
                     (int64_t)(uintptr_t)&gDeopt.nstack);
         emitConst64(&e, JIT_SCRATCH_B, 0);
         emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, 0));
-        /* Leaving by the iterator's own exit means it is exhausted, and the
-         * interpreter drops it there; any other way out leaves it in place. */
         emitConst64(&e, JIT_SCRATCH_A,
                     (int64_t)(uintptr_t)&gDeopt.base);
         emitConst64(&e, JIT_SCRATCH_B,
@@ -751,9 +689,6 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
             SlotKind kind = e.deopt[k].kinds[i];
             unsigned at = (unsigned)offsetof(JitDeoptRecord, stack) +
                           i * (unsigned)sizeof(Value);
-            /* A sunk instance: no register, and no object yet. A null here,
-             * and a bit saying which sink jaiJitEnterOsr puts in its place
-             * once it has built the object (jit_sink.c). */
             if (kind == SLOT_VREF) {
                 emit(&e, jaiA64MovzX(JIT_SCRATCH_B, VAL_NULL, 0));
                 emit(&e, jaiA64StrW(JIT_SCRATCH_B, JIT_SCRATCH_A, at));
@@ -788,11 +723,6 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
             if (e.deopt[k].fpLive & (1u << valueSeen)) {
                 emit(&e, jaiA64FmovXD(reg0, deoptFpSource(&e, k, valueSeen)));
             }
-            /* Both nullable kinds. The function tier's twin of this ladder
-             * (jit_compile.c) already reads both; this one named only the
-             * instance, which is how a fix lands in one tier and not the
-             * other -- and the tiers are complements, so a bug that survives
-             * in one is a bug that ships. */
             if (kind == SLOT_MAYBE_INST || kind == SLOT_MAYBE_OBJ) {
                 emitTagFor(&e, kind, reg0, JIT_SCRATCH_B, JIT_SCRATCH_C);
                 emit(&e, jaiA64StrW(JIT_SCRATCH_B, JIT_SCRATCH_A, at));
@@ -800,7 +730,6 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
                 valueSeen++;
                 continue;
             }
-            /* Same SLOT_NULL hazard as the function tier's stub -- see there. */
             unsigned tag = kind == SLOT_INT   ? VAL_INT
                          : kind == SLOT_FLOAT ? VAL_FLOAT
                          : kind == SLOT_BOOL  ? VAL_BOOL
@@ -825,10 +754,6 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
                                                    sinkStackMask)));
         }
 #ifdef JAI_ALLOC_CENSUS
-        /* Which guard actually fires. A stub that resumes at the same ip as
-         * three others says nothing on its own; this makes each one countable,
-         * which is the difference between "the nested for-in arm deopts" and
-         * knowing WHICH of its four guards is the one that never holds. */
         jaiDeoptHitEmit(&e, closure->fn->name ? closure->fn->name->chars : "?",
                         top, k, (uint32_t)e.deopt[k].ip);
 #endif
@@ -888,38 +813,20 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
 
     if (!emitLiteralPool(&e)) return false;
     if (!jaiCodeArenaUnseal(arena)) return false;
-    /* Same 32-alignment as the function tier above, for the same two reasons. */
     uint8_t *entry = arenaEmit(arena, e.code, e.count);
     if (entry == NULL) return false;
     jitPerfMapNote(entry, e.count, fn, (long)top);
 
     if (fn->osrCount >= osrFormCap()) return false;
-    /* First form this function has ever recorded: fewer than 2% of functions
-     * ever get one, so the table is allocated here rather than inline on
-     * ObjFunction. Sized JAI_OSR_MAX regardless of osrFormCap()'s runtime cap
-     * -- the cap only restricts how many of these entries get used, the same
-     * as it did when the array was inline and fixed at this width. */
     if (fn->osrForms == NULL)
         fn->osrForms = JAI_ALLOC_ZEROED(JaiOsrForm, JAI_OSR_MAX);
     JaiOsrForm *form = &fn->osrForms[fn->osrCount];
-    /* Start from a clean record. The in-place re-compile in jaiJitEnterOsr
-     * compiles into a slot another head's form just vacated, and a field left
-     * over from it -- `declines` at JAI_OSR_GIVE_UP above all -- made the new
-     * form one the back edge would never enter again: poly_dispatch's inner
-     * loop ran interpreted for the rest of the run once it was "replaced". */
     *form = (JaiOsrForm){0};
     form->code  = entry;
     form->top   = top;
     form->slots = (uint8_t)e.locals;
     form->iterKind = iterKind;
-    /* Kind in the low nibble, ListStore in the high one. See JaiOsrForm::kinds:
-     * a list slot's storage was pinned when its element loads were emitted, so
-     * the entry guard has to prove it the same way it proves a class. */
     for (unsigned i = 0; i < e.locals; i++) {
-        /* Only a slot the emission actually believed needs proving. An
-         * unpinned one was compiled at the boxed stride behind a guard of its
-         * own, and demanding a storage of it here would refuse entry to a loop
-         * the body would have run correctly. */
         uint8_t stg = e.localKind[i] == SLOT_LIST && e.localStgPin[i]
                           ? localStgOf(&e, i)
                           : (uint8_t)LIST_STG_ANY;
@@ -927,16 +834,11 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
     }
     form->iterStg = e.elemStgPin ? e.elemStg : (uint8_t)LIST_STG_ANY;
 
-    /* Pin the class of every instance slot the compile specialised on. Without
-     * this the entry guard checks only IS_INSTANCE, and a loop compiled for one
-     * class entered holding another reads a field at the wrong slot index --
-     * see JaiOsrForm's note for the probe. Refuse rather than compile
-     * unguarded if the pairs do not fit. */
     form->shapeCount = 0;
     for (unsigned i = 0; i < e.locals; i++) {
         SlotKind k = e.localKind[i];
         if (k != SLOT_INST && k != SLOT_MAYBE_INST) continue;
-        if (e.localShape[i] == 0) continue;   /* no class pinned to this slot */
+        if (e.localShape[i] == 0) continue;
         if (form->shapeCount >= jitShapeLimit()) {
             if (getenv("JAI_JIT_WHY")) {
                 fprintf(stderr, "[jit] osr %s at %u stopped: more than %u "
@@ -959,15 +861,11 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
         fprintf(stderr, "[jit] osr %s at %u: %u instructions iter=%u\n",
                 jitFnLabel(fn), top, e.count,
                 (unsigned)iterKind);
-        /* Counted by tests/fuzz/pic_rate.py --sink: the plan line alone
-         * says nothing, since a plan that fails is compiled again without. */
         if (e.sinkCount != 0) {
             fprintf(stderr, "[jit] osr %s at %u keeps %u local%s sunk\n",
                     jitFnLabel(fn), top, e.sinkCount,
                     e.sinkCount == 1 ? "" : "s");
         }
-        /* Same reason as the function tier's line: a loop that walked two
-         * instructions and interpreted the other forty reported success. */
         if (e.unarmedOp != 0) {
             fprintf(stderr,
                     "[jit] osr %s at %u walked only to %s%s at %u -- the rest of "
@@ -977,9 +875,6 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
                     unarmedDetail(fn, e.unarmedOp, e.unarmedAt), e.unarmedAt);
         }
     }
-    /* The same dump the whole-function tier has. A compiled loop is where most
-     * of the time goes, so it is the code most worth reading, and until now it
-     * was the only tier that could not be read at all. */
     {
         const char *dump = getenv("JAI_JIT_DUMP");
         if (dump != NULL && fn->name != NULL &&
@@ -1003,4 +898,4 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
     return true;
 }
 
-#endif /* __aarch64__ || __arm64__ */
+#endif
