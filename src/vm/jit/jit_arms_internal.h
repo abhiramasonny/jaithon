@@ -114,6 +114,13 @@ unsigned valueIndexOf(const Emit *e, unsigned idx);
 JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
                         const uint8_t *code, int *offp, int count,
                         bool *afterUncondp);
+JitArmResult emitClassMethodCall(Emit *e, ObjFunction *fn, Value method,
+                                 ObjClass *rcls, ObjString *mname,
+                                 unsigned ridx, unsigned argc,
+                                 const uint8_t *code, int count,
+                                 uint32_t callOff, uint32_t after,
+                                 unsigned startCount, unsigned startDepth,
+                                 int *nextp, bool *afterUncondp);
 
 bool jitListHeadSample(const ObjList *src, int at, Value *sample, bool *mixed);
 bool emitGetIter(Emit *e, int *offp);
