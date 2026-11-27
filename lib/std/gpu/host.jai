@@ -107,7 +107,8 @@ pub fn sparse_ce(
 
 #: One optimizer update of `count` parameters, the same arithmetic as the GPU
 #: update kernel: `kind` 0 SGD, 1 Adam, 2 SGD with L2 decay, 3 Adam with L2
-#: decay, 4 AdamW. `settings` is rate, then the kind's three, then decay.
+#: decay, 4 AdamW. `s1`, `s2` and `s3` are the kind's own settings: momentum,
+#: Nesterov and nothing for descent, the two betas and epsilon for Adam.
 pub fn param_update(
     value: Buffer,
     grad: Buffer,
@@ -116,10 +117,12 @@ pub fn param_update(
     count: int,
     kind: int,
     step: int,
-    settings: list[float]
+    rate: float,
+    s1: float,
+    s2: float,
+    s3: float,
+    decay: float
 ) -> void {
-    var five: list[float] = []
-    for index in 0..5 { five.push(if index < settings.len() { settings[index] } else { 0.0 }) }
     __prim__.host_param_update(
         value.handle_of(),
         grad.handle_of(),
@@ -128,11 +131,11 @@ pub fn param_update(
         count,
         kind,
         step,
-        five[0],
-        five[1],
-        five[2],
-        five[3],
-        five[4]
+        rate,
+        s1,
+        s2,
+        s3,
+        decay
     )
 }
 
