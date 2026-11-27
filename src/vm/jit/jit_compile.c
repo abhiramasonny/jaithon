@@ -266,8 +266,8 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
     body.litPool      = jitLitPoolOn();
     body.descOffset   = 16u;
     body.dynOffset    = 16u;
-    body.dynBarred    = chunkTailCalls(&fn->chunk);
-    e.dynBarred       = body.dynBarred;
+    body.tailCalls    = chunkTailCalls(&fn->chunk);
+    e.tailCalls       = body.tailCalls;
     body.offsetToInst = map;
     body.offsetToDepth = depths;
     body.chunkDepth = chunkDepth;
@@ -619,6 +619,15 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
     }
     if (e.failed || e.whyNot != NULL) {
         gJitColdDecline = e.coldCallee && !e.failed;
+        jitFree(map, depths, chunkDepth, fn->chunk.count + 1);
+        return false;
+    }
+    if (e.tailCalls && e.usesDyn && e.unarmedOp != 0) {
+        if (getenv("JAI_JIT_WHY")) {
+            fprintf(stderr, "[jit] %s stopped: a partly compiled body with "
+                            "dynamic values and tail calls that must keep "
+                            "their frame\n", jitFnLabel(fn));
+        }
         jitFree(map, depths, chunkDepth, fn->chunk.count + 1);
         return false;
     }

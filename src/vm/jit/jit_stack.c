@@ -389,11 +389,6 @@ bool pushDynamic(Emit *e) {
         e->whyNot = "a dynamic value inside an inlined body";
         return false;
     }
-    if (e->dynBarred) {
-        e->whyNot = "a dynamic value in a body whose tail calls must keep "
-                    "their frame";
-        return false;
-    }
     if (!e->measuring && e->dynOffset == 0) {
         e->whyNot = "a dynamic value the measuring pass did not see";
         return false;

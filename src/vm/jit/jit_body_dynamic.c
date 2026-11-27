@@ -697,9 +697,7 @@ static bool armUntouched(const Emit *e, const ArmMark *m) {
 bool armFallback(Emit *e, const ArmMark *m, ObjFunction *fn,
                  ObjClosure *closure, const uint8_t *code, int at, int *offp,
                  int stop) {
-    if (e->inlining || e->mapKernel || e->dynBarred || !armUntouched(e, m)) {
-        return false;
-    }
+    if (e->inlining || e->mapKernel || !armUntouched(e, m)) return false;
     const char *why = e->whyNot;
     int off = at;
     JitArmResult r = dynamicOp(e, fn, closure, code, &off, stop, true);
@@ -708,6 +706,7 @@ bool armFallback(Emit *e, const ArmMark *m, ObjFunction *fn,
         return false;
     }
     e->whyNot = NULL;
+    e->usesDyn = true;
     *offp = off;
     return true;
 }
