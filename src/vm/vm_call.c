@@ -750,7 +750,7 @@ bool jaiFinishJitDeopt1(ObjClosure *closure, Value *base, int frameBase,
 
 /* Resolve `receiver.name` to something callable with the receiver in slot 0.
  * Returns false *without* an exception when there is simply no such method:
- * callers such as value.c use that to fall back to a default behaviour.
+ * callers such as value_compare.c use that to fall back to a default behaviour.
  *
  * `*isMethod` says whether slot 0 ends up holding the receiver, which is what
  * decides between invokeMethodOnStack and invokeCallable. Only a class's own
