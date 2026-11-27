@@ -452,26 +452,3 @@ fn test_an_idle_device_is_handed_work_after_eight_dispatches() -> void {
     assert_true(ran.stdout.contains("[16.0, 21.0]"), ran.stdout)
     assert_true(ran.stderr.contains("buffers 2 "), ran.stderr)
 }
-
-#: A read that ends its wait on the commit event, before the completion
-#: handler has run, still sees every kernel queued before it, read after read.
-fn test_a_read_that_spins_on_the_commit_event_sees_every_kernel() -> void {
-    if not gpu.is_available() { return }
-    let src = child_program(
-        [
-            "let values = gpu.Buffer.of([0.0, 5.0])",
-            "var ok = true",
-            "for i in 1..=200 {",
-            "    kernel.dispatch_async([values], 2)",
-            "    let seen = values.download()",
-            "    if seen[0] != float(i) or seen[1] != float(i + 5) { ok = false }",
-            "}",
-            "print(f\"ok {ok}\")",
-        ]
-    )
-    for spin in ["0", "250", "100000"] {
-        let ran = run_child(src, f"JAITHON_GPU_SPIN_US={spin}", f"spin{spin}")
-        assert_eq(ran.exit_code, 0, ran.stderr)
-        assert_true(ran.stdout.contains("ok true"), ran.stdout)
-    }
-}

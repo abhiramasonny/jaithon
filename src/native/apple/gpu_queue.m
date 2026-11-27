@@ -22,7 +22,6 @@ static NSMutableDictionary<NSString *, id<MTLLibrary>> *gSourceLibraries;
 #define JAI_GPU_FIRST_BATCH_UNITS 512
 #define JAI_GPU_BATCH_MS 250
 #define JAI_GPU_WAIT_SECONDS 120.0
-#define JAI_GPU_SPIN_MICROS 1000
 
 static uint64_t gBatchCounter;
 static uint64_t gOpenBatch;
@@ -32,8 +31,6 @@ static bool gOpenHasGraph;
 static int gAutoCommit = -1;
 static int gKernelCommit = -1;
 static int gIdleKick = -1;
-static int gSpinMicros = -1;
-static id<MTLSharedEvent> gCommitEvent;
 static uint64_t gLastCommitted;
 static int gBatchUnits = -1;
 static double gBatchSeconds = -1.0;
@@ -227,26 +224,10 @@ static void releaseStall(void) {
     if (gStallEvent != nil) gStallEvent.signaledValue = 1;
 }
 
-// The completion handler runs about 35 us after the commit event is visible, which is most of a short readback.
-static bool spinForBatch(uint64_t batch) {
-    if (gSpinMicros < 0) {
-        const char *setting = getenv("JAITHON_GPU_SPIN_US");
-        gSpinMicros = setting != NULL ? atoi(setting) : JAI_GPU_SPIN_MICROS;
-        if (gSpinMicros < 0) gSpinMicros = 0;
-    }
-    if (gSpinMicros == 0 || gCommitEvent == nil) return false;
-    const double until = uptimeNow() + (double)gSpinMicros * 1e-6;
-    do {
-        if (gCommitEvent.signaledValue >= batch || doneBatch() >= batch) return true;
-    } while (uptimeNow() < until);
-    return false;
-}
-
 static bool waitBatch(id<MTLCommandBuffer> commands, uint64_t batch) {
     if (commands == nil) return true;
     if (doneBatch() < batch) {
         meterCount(JAI_METER_BLOCKS);
-        if (spinForBatch(batch)) return true;
         const double limit = waitTimeoutSeconds();
         bool timedOut = false;
         pthread_mutex_lock(&gDoneLock);
@@ -681,8 +662,6 @@ static void commitOpenLocked(void) {
     const uint32_t encoded = gOpenEncoded;
     const uint32_t units = gOpenEncoded + gOpenGraphs;
     const double startedBy = gOpenHasGraph ? gFirstGraphAt : uptimeNow();
-    if (gCommitEvent == nil) gCommitEvent = [gDevice newSharedEvent];
-    if (gCommitEvent != nil) [gAsyncCommands encodeSignalEvent:gCommitEvent value:mine];
     [gAsyncCommands addCompletedHandler:^(id<MTLCommandBuffer> done) {
         meterNote(done, encoded);
         const double ended = done.GPUEndTime;
