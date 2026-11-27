@@ -1,15 +1,5 @@
 #!/usr/bin/env bash
-# A guard proved once at a loop head must come from a site the loop runs.
-#
-# JAITHON_JIT_CLOSURE_HOIST and JAITHON_JIT_GLOBAL_TAG_PROOF move a site's
-# guard -- the closure's function, a global's tag -- to the head of a loop.
-# A miss at the head sends every pass of that loop to the interpreter, where
-# the site's own guard would have missed only when the site ran. Hoisted from
-# a site in an arm taken once in 100000 passes, each call with a different
-# closure or a global of another kind ran wholly interpreted: 180M
-# interpreted instructions here instead of ~1M, with the right answer, so no
-# output check could see it. Also: an inlined body with a `%` once declined
-# its caller's function tier when its closure guard was hoisted.
+# Checks that hoisted JIT guards keep loops compiled and functions in their tier.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -104,8 +94,6 @@ JAI
 fail=0
 note() { echo "$1 $2"; [ "$1" = "FAIL" ] && fail=1; return 0; }
 
-# The instruction bound is a property of the compiled tiers, so it is checked
-# with the modes that keep a loop interpreted by design cleared.
 clear="-u JAITHON_NO_JIT -u JAITHON_JIT_DEOPT_STRESS -u JAITHON_JIT_THRESHOLD -u JAITHON_JIT_TICK_US"
 for case in "rare_closure 45147900" "rare_global 89998950"; do
     set -- $case

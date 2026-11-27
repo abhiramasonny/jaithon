@@ -124,8 +124,6 @@ fn test_a_receiver_rebound_mid_store() -> void {
         let b = Q(5, 20.0)
         let flag = round % 2 == 0
         let got = rebind_mid_store(a, b, flag)
-        # flag: the store lands on `a` (y 11.0) and `p` is `b`, an int x:
-        # 5 + 1.0 + 20.0. Otherwise `p` stays `a`: 1.0 + 1.0 + 12.0.
         assert_eq(got, if flag { 26.0 } else { 14.0 }, "rebound receiver")
     }
 }
@@ -151,7 +149,6 @@ fn closure_rebinds(items: list[P], n: int) -> float {
 fn test_a_closure_rebinding_a_captured_local() -> void {
     let items = [P(1.0, 1.0, 1.0), P(2.0, 2.0, 2.0)]
     for _round in 0..200 {
-        # Per item: its own x, then the call, then the OTHER object's x.
         assert_eq(
             closure_rebinds(items, 10),
             45.0 + (1.0 + 1.0 + 100.0) + (2.0 + 1.0 + 100.0),

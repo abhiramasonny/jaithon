@@ -1,4 +1,4 @@
-/* builtins_shape_curve.c — curve simplification and the enclosing circle. */
+// Curve simplification (points_approx) and the enclosing circle (points_min_circle).
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -13,10 +13,6 @@
 
 #pragma STDC FP_CONTRACT OFF
 
-/* --- curves --------------------------------------------------------- */
-
-/* The points of `curve` as doubles, `float(point.x)` and `float(point.y)` in
- * Jaithon. NULL, having set `*readable` false, when a point is not one. */
 static double *curveFloats(ObjList *curve, bool *readable) {
     const int count = curve->count;
     *readable = true;
@@ -37,8 +33,6 @@ static double *curveFloats(ObjList *curve, bool *readable) {
     return xy;
 }
 
-/* `furthest_from` in approx.jai: the point furthest from `origin`, the
- * earliest of a tie. */
 static int curveFurthest(const double *xy, int count, int origin) {
     const double ox = xy[origin * 2];
     const double oy = xy[origin * 2 + 1];
@@ -56,21 +50,11 @@ static int curveFurthest(const double *xy, int count, int origin) {
     return far;
 }
 
-/* One entry of `curveSimplify`'s walk: a stretch of the curve still to
- * simplify, from `first` to `last`, or, when `first` is negative, the point
- * at position `last` in `curve`, to keep. */
 typedef struct {
     int first;
     int last;
 } CurveSpan;
 
-/* `douglas_peucker` in approx.jai, appending the kept points' positions in
- * `curve` to `kept`. The recursion is the same and so is the order of the
- * points it keeps: the stretch before the worst point, the worst point, the
- * stretch after it. Its stack is a heap array rather than C frames, since a
- * curve such as a spiral nests as deep as it has points and the C stack ran
- * out where the Jaithon raised a RecursionError. False when that array cannot
- * grow. */
 static bool curveSimplify(const double *xy, int count, int start, int first, int last,
                           int32_t *kept, int *keptCount, double epsilon) {
     size_t capacity = 64;
@@ -131,8 +115,7 @@ static bool curveSimplify(const double *xy, int count, int start, int first, int
         }
         here = start + worstAt;
         if (here >= count) here -= count;
-        /* Last in, first out: the stretch before the worst point is walked
-         * whole before the point is kept and the stretch after it begun. */
+        // Pushed in reverse so the stretch before the worst point is walked first.
         stack[depth++] = (CurveSpan){worstAt, last};
         stack[depth++] = (CurveSpan){-1, here};
         stack[depth++] = (CurveSpan){first, worstAt};
@@ -141,12 +124,6 @@ static bool curveSimplify(const double *xy, int count, int start, int first, int
     return true;
 }
 
-/* `points_approx(curve, epsilon, closed)` -- `approx_poly_dp` for a curve of
- * three or more points and a tolerance that is not negative, which the caller
- * has checked: the curve cut at OpenCV's two furthest points if it is closed,
- * each half simplified by Douglas and Peucker, the result made of the
- * caller's own points in OpenCV's rotation. Null when a point is not an
- * object with integer `x` and `y`. */
 bool primPointsApprox(int argc, Value *args, Value *out) {
     (void)argc;
     ObjList *curve;
@@ -203,19 +180,6 @@ bool primPointsApprox(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* --- the enclosing circle ------------------------------------------- */
-
-/* `points_min_circle(points, out)` -- `min_enclosing_circle` in
- * shape/enclosing.jai for two or more points: the same fixed shuffle, the
- * same widest pair moved to the front, Welzl's three nested walks with the
- * same slack, and the farthest point as the final say on the radius. Every
- * floating point operation is the one written there, in its order, so the
- * circle is the same to the bit.
- *
- * Writes the centre's x and y and the radius into the first three elements of
- * `out` and returns true; false, writing nothing, when a point is not an
- * object with integer `x` and `y` or a difference of two coordinates would
- * overflow, both of which the Jaithon then meets for itself. */
 bool primPointsMinCircle(int argc, Value *args, Value *out) {
     (void)argc;
     ObjList *points, *circle;
@@ -240,7 +204,6 @@ bool primPointsMinCircle(int argc, Value *args, Value *out) {
         }
     }
 
-    /* `shuffle_points`: Fisher-Yates from the C standard's sample `rand`. */
     {
         int64_t state = 1;
         for (int index = count - 1; index > 0; index--) {
@@ -254,7 +217,6 @@ bool primPointsMinCircle(int argc, Value *args, Value *out) {
         }
     }
 
-    /* `lead_with_extremes`: the wider of the two extreme spans to the front. */
     {
         int64_t minX = xs[0], maxX = xs[0], minY = ys[0], maxY = ys[0];
         int left = 0, right = 0, top = 0, bottom = 0;
@@ -307,7 +269,6 @@ bool primPointsMinCircle(int argc, Value *args, Value *out) {
         }
     }
 
-    /* `welzl_walk`. */
     const double x0 = (double)xs[0];
     const double y0 = (double)ys[0];
     double cx = (x0 + (double)xs[1]) * 0.5;
@@ -371,7 +332,6 @@ bool primPointsMinCircle(int argc, Value *args, Value *out) {
         }
     }
 
-    /* `farthest_squared`, which has the last word on the radius. */
     double worst = 0.0;
     for (int index = 0; index < count; index++) {
         const double dx = (double)xs[index] - cx;

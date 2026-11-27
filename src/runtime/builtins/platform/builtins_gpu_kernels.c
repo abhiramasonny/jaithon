@@ -1,5 +1,4 @@
-/* builtins_gpu_kernels.c — compiling and dispatching Metal kernels, and the
- * built-in kernels that take host lists or buffer handles. */
+// Compiles and dispatches Metal kernels, and the built-in kernels over host lists and buffer handles.
 
 #include "runtime/builtins/platform/builtins_gpu.h"
 #include "runtime/handles.h"
@@ -7,7 +6,6 @@
 #include "native/native.h"
 #include "vm/gc.h"
 
-/* Metal's diagnostic listing for a failed compile: file, line, caret per error. */
 #define GPU_ERROR_BUFFER 4096
 
 static bool requireKernel(Value v, int index, const char *fnName,
@@ -52,17 +50,8 @@ bool nGpuCompile(int argc, Value *args, Value *out) {
     if (!jaiArgString(args[0], 1, "gpu_compile", &source)) return false;
     if (!jaiArgString(args[1], 2, "gpu_compile", &entry)) return false;
 
-    /* Through jaiStringCStr, not `chars`: the Metal compiler reads until a NUL,
-     * and a string somebody has since appended to is a VIEW of a buffer whose
-     * next byte is no longer one. Concatenation writes past the view it was
-     * handed and marks the older view unterminated, which is sound for every
-     * Jaithon-level use and wrong for exactly this one -- jaitensor caches its
-     * generated Metal source, and appending to that cached string made the very
-     * next compile fail on the bytes that had been appended after it. */
     char errors[GPU_ERROR_BUFFER];
-    /* Both rooted, and rooted BEFORE the second is made: a terminated copy is
-     * reachable from nothing, so making the entry point's copy could collect
-     * the source's. */
+    // Terminated copies: an appended-to string is a view with no NUL at its end.
     ObjString *sourceText = jaiStringTerminated(source);
     if (sourceText == NULL) return false;
     jaiGCPushRoot(OBJ_VAL((Obj *)sourceText));
@@ -160,9 +149,6 @@ static bool dispatchKernel(Value *args, Value *out, bool async) {
     if (scalars != NULL) JAI_FREE_ARRAY(uint32_t, scalars, scalarList->count);
 
     if (!ok) {
-        /* Queued work that failed or timed out under a wait the dispatch made
-         * -- backpressure, or the synchronize in front of a blocking one --
-         * is the reason, and says so. */
         const char *why = jaiGpuTakeError();
         if (why != NULL && why[0] != '\0')
             return jaiThrow(vm.cRuntimeError, "%s(): queued GPU work did not complete: %s",
@@ -185,9 +171,6 @@ bool nGpuDispatchAsync(int argc, Value *args, Value *out) {
     return dispatchKernel(args, out, true);
 }
 
-/* The native side keeps why a wait failed -- the Metal error, or the timeout
- * that ended it -- and jaiThrowGpuFailure's message carries it, because "did
- * not complete" on its own is all five failures of one session ever said. */
 bool nGpuFlush(int argc, Value *args, Value *out) {
     (void)argc;
     (void)args;
@@ -218,9 +201,6 @@ bool nGpuKernelFree(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* The built-in kernels below need no device: the native layer runs them on
- * the GPU when there is one and in compensated scalar arithmetic when there
- * is not, so they answer identically everywhere. */
 static bool elementwise(Value *args, Value *out, const char *fnName,
                         bool (*run)(const double *, const double *, double *,
                                     size_t)) {
@@ -388,8 +368,6 @@ bool nGpuConv2dBuffers(int argc, Value *args, Value *out) {
     }
     if (!requireBuffer(args[3], 4, "gpu_conv2d_buffers", &result)) return false;
 
-    /* Thirteen when the caller picks a data layout, twelve when it takes the
-     * NHWC/HWIO default -- every caller that predates the NCHW path. */
     int64_t dims[13];
     dims[12] = 0;
     const int given = argc - 4;
@@ -417,9 +395,6 @@ bool nGpuConv2dBuffers(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* Shared by both convolution gradients: they take the same eleven dimensions
- * and differ only in which buffer is the second input and which primitive
- * runs, so one argument decoder covers them. */
 static bool convGradBuiltin(Value *args, Value *out, const char *name, bool weightsGrad) {
     GpuBuffer *grad, *other, *result;
     if (!requireBuffer(args[0], 1, name, &grad)) return false;

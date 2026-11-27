@@ -1,15 +1,8 @@
-/* vm_operator.c — the operator helpers behind the dispatch arms: arithmetic
- * and its overflow rules, bitwise, ordered comparison, containment, indexing
- * and slicing.
- */
+// Operator helpers behind the dispatch arms: arithmetic, bitwise, comparison, containment, indexing and slicing.
 #include <inttypes.h>
 #include <math.h>
 
 #include "vm/vm_internal.h"
-
-/* ------------------------------------------------------------------ */
-/* Operators                                                            */
-/* ------------------------------------------------------------------ */
 
 static const char *opSymbol(OpCode op) {
     switch (op) {
@@ -41,8 +34,6 @@ static bool badOperands(OpCode op, Value a, Value b) {
 }
 
 static bool intOverflow(OpCode op) {
-    /* Only `+ - *` have a wrapping spelling (spec §2.5). Suggesting `**%` or
-     * `//%` sends the reader looking for an operator the grammar does not have. */
     switch (op) {
     case OP_ADD: case OP_SUB: case OP_MUL:
         return jaiThrow(vm.cOverflowError,
@@ -53,16 +44,14 @@ static bool intOverflow(OpCode op) {
     }
 }
 
-/* Python's floor semantics: the result takes the sign of the divisor, so
- * -7 // 2 is -4 and -7 % 3 is 2. C truncates toward zero, which is why both
- * results are corrected here rather than used directly. */
+// C truncates toward zero but Python floors, so both results are corrected below.
 static bool intFloorDivMod(int64_t a, int64_t b, int64_t *outDiv,
                            int64_t *outMod) {
     if (b == 0) {
         return jaiThrow(vm.cDivisionByZeroError, "integer division by zero");
     }
     if (a == INT64_MIN && b == -1) {
-        *outDiv = INT64_MIN;   /* only reached by MOD, which wants 0 */
+        *outDiv = INT64_MIN;
         *outMod = 0;
         return true;
     }
@@ -109,7 +98,6 @@ static bool intPow(int64_t base, int64_t exp, int64_t *out) {
     return true;
 }
 
-/* Repeat a sequence: "ab" * 3 and [0] * 4. */
 static bool repeatString(ObjString *s, int64_t times, Value *out) {
     if (times <= 0) {
         ObjString *empty = jaiStringIntern("", 0);
@@ -135,7 +123,6 @@ static bool repeatString(ObjString *s, int64_t times, Value *out) {
 
 static bool repeatList(ObjList *list, int64_t times, Value *out) {
     if (times < 0) times = 0;
-    /* Divide rather than multiply: the product itself can overflow. */
     if (list->count > 0 && times > (int64_t)INT32_MAX / list->count) {
         return jaiThrow(vm.cRuntimeError, "list cannot grow beyond %d items",
                         INT32_MAX);
@@ -152,8 +139,6 @@ static bool repeatList(ObjList *list, int64_t times, Value *out) {
     return true;
 }
 
-/* The dunder method for a binary operator on an instance receiver, or
- * NULL_VAL when the class does not overload it. */
 static Value operatorDunder(ObjClass *klass, OpCode op) {
     if (klass == NULL) return NULL_VAL;
     switch (op) {
@@ -167,9 +152,6 @@ static Value operatorDunder(ObjClass *klass, OpCode op) {
     }
 }
 
-/* Instance fallback. Only `__add__`-style forward dispatch exists — the spec's
- * dunder list has no reflected forms — so when only the right operand is an
- * instance its own dunder is tried with the operands as written. */
 static bool binaryDunder(OpCode op, Value a, Value b, Value *out, bool *handled) {
     *handled = false;
     Value method = NULL_VAL;
@@ -190,9 +172,6 @@ static bool binaryDunder(OpCode op, Value a, Value b, Value *out, bool *handled)
     return jaiCallValue(bound, 1, &arg, out);
 }
 
-/* The float half of `arithmetic`, split out because two operand shapes reach
- * it: two floats, and an int widened against a float. `a` and `b` are carried
- * only so that an operator with no float form names its real operands. */
 static bool floatArithmetic(OpCode op, double x, double y, Value a, Value b,
                             Value *out) {
     switch (op) {
@@ -239,7 +218,6 @@ bool arithmetic(OpCode op, Value a, Value b, Value *out) {
         case OP_SUB_WRAP: r = (int64_t)((uint64_t)x - (uint64_t)y); break;
         case OP_MUL_WRAP: r = (int64_t)((uint64_t)x * (uint64_t)y); break;
         case OP_DIV:
-            /* int / int is float (spec §3.3); use // for an integer result. */
             if (y == 0) {
                 return jaiThrow(vm.cDivisionByZeroError, "division by zero");
             }
@@ -272,14 +250,6 @@ bool arithmetic(OpCode op, Value a, Value b, Value *out) {
         return floatArithmetic(op, AS_FLOAT(a), AS_FLOAT(b), a, b, out);
     }
 
-    /* One int and one float: the int widens and the result is a float (spec
-     * §2.5). Where both types are known the checker has already inserted the
-     * conversion, so what reaches here came through `any`.
-     *
-     * The wrapping forms are the exception. They are 64-bit integer
-     * operations, `float` has nothing to wrap, and quietly widening `+%` into
-     * ordinary float addition would answer a question about overflow with a
-     * number that cannot overflow. */
     if (IS_NUMBER(a) && IS_NUMBER(b)) {
         if (op == OP_ADD_WRAP || op == OP_SUB_WRAP || op == OP_MUL_WRAP) {
             return jaiThrow(vm.cTypeError,
@@ -348,15 +318,10 @@ bool bitwise(OpCode op, Value a, Value b, Value *out) {
     case OP_BXOR: *out = INT_VAL(x ^ y); return true;
     case OP_SHL:
         if (y < 0) return jaiThrow(vm.cValueError, "negative shift count");
-        /* Bits shifted off the top are discarded, not an overflow: spec §2.5
-         * scopes OverflowError to `+ - *`, and `__prim__.shl` has always
-         * wrapped. Shifting through the unsigned domain also avoids the C UB
-         * of a signed left shift that crosses the sign bit. */
         *out = INT_VAL(y >= 64 ? 0 : (int64_t)((uint64_t)x << (uint64_t)y));
         return true;
     case OP_SHR:
         if (y < 0) return jaiThrow(vm.cValueError, "negative shift count");
-        /* Arithmetic shift, saturating: >> 64 or more leaves the sign. */
         *out = INT_VAL(y >= 64 ? (x < 0 ? -1 : 0) : (x >> y));
         return true;
     default:
@@ -381,7 +346,6 @@ bool compareOp(OpCode op, Value a, Value b, Value *out) {
     }
 }
 
-/* `element in container`. */
 bool jaiContainsOp(Value container, Value element, bool *out) {
     if (IS_STRING(container)) {
         if (!IS_STRING(element)) {
@@ -390,9 +354,6 @@ bool jaiContainsOp(Value container, Value element, bool *out) {
                             jaiTypeNameStatic(element));
         }
         ObjString *hay = AS_STRING(container), *needle = AS_STRING(element);
-        /* A memcmp CALL per byte position was 63x Python's `in` on a
-         * megabyte of text; the shared search is the one `find`, `count`,
-         * `split` and `replace` already use. */
         *out = jaiMemFind(hay->chars, hay->length, needle->chars,
                           needle->length) != NULL;
         return true;
@@ -476,10 +437,6 @@ bool unaryNegate(Value v, Value *out) {
     return jaiThrow(vm.cTypeError, "unary '-' is not supported for '%s'",
                     jaiTypeNameStatic(v));
 }
-
-/* ------------------------------------------------------------------ */
-/* Indexing and slicing                                                 */
-/* ------------------------------------------------------------------ */
 
 bool jaiIndexGet(Value container, Value index, Value *out) {
     if (IS_LIST(container)) {
@@ -593,7 +550,7 @@ bool indexSet(Value container, Value index, Value value) {
         }
         if (!jaiCheckKind(list->elemKind, value, "an element")) return false;
         jaiListPut(list, at, value);
-        jaiListTouch(list);      /* the count is unchanged; only the version tells */
+        jaiListTouch(list);
         return true;
     }
     if (IS_DICT(container)) {
@@ -616,7 +573,6 @@ bool indexSet(Value container, Value index, Value value) {
                     jaiTypeNameStatic(container));
 }
 
-/* Slice bounds from the optional start/stop/step pushed under the flags. */
 bool sliceBounds(Value startV, Value stopV, Value stepV, bool hasStart,
                         bool hasStop, bool hasStep, int64_t length,
                         int64_t *start, int64_t *stop, int64_t *step) {
@@ -651,9 +607,6 @@ bool sliceBounds(Value startV, Value stopV, Value stepV, bool hasStart,
     return true;
 }
 
-/* The whole of OP_GET_SLICE, so the compiled tier runs this rather than a copy
- * of it. The caller must have saved VM state; returns false with an exception
- * pending. */
 bool jaiSliceGet(Value container, Value startValue, Value stopValue,
                  Value stepValue, bool hasStart, bool hasStop, bool hasStep,
                  Value *out) {
@@ -685,7 +638,6 @@ bool jaiSliceGet(Value container, Value startValue, Value stopValue,
     }
     {
         ObjTuple *tuple = AS_TUPLE(container);
-        /* Reuse the list slicer for index arithmetic, then re-wrap. */
         ObjList *temp = jaiListNew((int)tuple->count);
         jaiGCPushRoot(OBJ_VAL(temp));
         for (uint32_t i = 0; i < tuple->count; i++) {

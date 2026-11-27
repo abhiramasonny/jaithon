@@ -129,7 +129,7 @@ def parse_top_level_fns(text):
     fns = {}
     for m in FN_RE.finditer(text):
         name = m.group(1)
-        i = m.end() - 1          # index of the opening '('
+        i = m.end() - 1
         depth = 0
         commas = 0
         j = i
@@ -221,20 +221,9 @@ def check_file(path, problems, oks):
                          f"top-level `fn {n}(...)` in this file -- renamed, "
                          f"deleted, or never existed. The marker rotted.")
     if missing:
-        return   # running the file cannot answer for a function it lacks
+        return
 
-    # Run more than once, and treat a marker as held if ANY run saw it.
-    #
-    # The OSR tier compiles on a 250us ITIMER_PROF sample, so whether it catches
-    # a given loop is a property of the machine that day, not of the code. A
-    # single run made this checker report a different function on each
-    # invocation -- three consecutive full runs gave "ok", then one_call_sum,
-    # then walk_the_chain -- which is a gate nobody can act on. "Stopped
-    # compiling" has to mean it stopped in EVERY run.
-    #
-    # A marker whose body is entered above JAI_JIT_THRESHOLD reaches the
-    # function tier by a count and is stable on the first run, so this costs
-    # nothing for the markers that are written well and rescues the rest.
+    # OSR fires on a timer, so a marker counts as reached if any run saw it.
     attempts = int(os.environ.get("JIT_COMPILE_CHECK_RUNS", "3"))
     compiled, osr = {}, set()
     for attempt in range(max(1, attempts)):

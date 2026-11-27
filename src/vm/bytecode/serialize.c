@@ -1,37 +1,6 @@
-/* serialize.c — the .jaic bytecode container (spec/BYTECODE.md §4-§7).
- *
- * Every integer is little-endian. Writing goes through JaiBuf; reading goes
- * through a bounds-checked Cursor whose every accessor validates the remaining
- * length first, because a .jaic file is untrusted input that may be truncated,
- * corrupt, or hostile. A malformed file always yields NULL: never an
- * out-of-bounds read, never an allocation sized from a corrupt length field,
- * and never a half-updated ObjModule.
- *
- * Where a value cannot be expressed on disk the writer refuses it rather than
- * writing an approximation, so a cache miss (recompile) is the worst outcome.
- * The one such case left is FN_INIT: it is bit 8 of ObjFunction.flags but §5
- * stores flags in one byte, so the bit is recomputed at load time from
- * "FN_METHOD and named init", and the writer verifies that rule holds for the
- * function it is writing rather than dropping the bit silently.
- *
- * A class is not a constant and has no pool tag. §6's spec constant is an
- * ordinary tuple, so it round-trips through K_TUPLE with no help from here;
- * the fields, methods and traits it does not carry arrive as FIELD_DEF,
- * METHOD and IMPL_TRAIT instructions in the class body, which are just code.
- *
- * Inline caches are not stored. They must start empty anyway, so the loader
- * sizes them by scanning the code for cache-bearing opcodes, which doubles as
- * a decodability check on the instruction stream.
- *
- * Chunk.constIndex is not stored either: it is derived from the constant pool,
- * and jaiFunctionNew leaves it NULL.
- */
+// The .jaic container: cache file paths, cache store and read, and the .jaid debug sidecar.
 
 #include "vm/bytecode/serialize_internal.h"
-
-/* ------------------------------------------------------------------ */
-/* Cache files                                                          */
-/* ------------------------------------------------------------------ */
 
 uint64_t jaiSourceHash(const char *source, size_t length) {
     return jaiHashBytes(source, source != NULL ? length : 0);
@@ -54,7 +23,6 @@ void jaiCachePathFor(const char *sourcePath, char *out, size_t outSize) {
         return;
     }
 
-    /* "src/util.jai" -> "src/__jaicache__/util.jaic". */
     size_t len = strlen(base);
     size_t extLen = strlen(JAIC_SOURCE_EXT);
     if (len > extLen && memcmp(base + len - extLen, JAIC_SOURCE_EXT, extLen) == 0) {
@@ -71,12 +39,9 @@ void jaiCachePathFor(const char *sourcePath, char *out, size_t outSize) {
     int written = snprintf(file, sizeof file, "%s%s", base, JAIC_SUFFIX);
     if (written < 0 || (size_t)written >= sizeof file) return;
 
-    /* jaiPathJoin empties `out` rather than truncating, which is what the
-     * callers below test for. */
     jaiPathJoin(out, outSize, cacheDir, file);
 }
 
-/* "…/util.jaic" -> "…/util.jaid". False when it does not fit. */
 static bool sidecarPathFor(const char *cachePath, char *out, size_t outSize) {
     size_t len = strlen(cachePath);
     size_t extLen = strlen(JAIC_SUFFIX);
@@ -104,10 +69,6 @@ bool jaiCacheStore(const char *sourcePath, ObjModule *module,
                                        &sidecar, &sidecarSize);
     if (data == NULL) return false;
 
-    /* Best effort, and deliberately before the image is renamed into place: a
-     * .jaid without its .jaic is inert, whereas a .jaic whose .jaid never
-     * arrived would silently lose spans. A failure here costs source spans in
-     * release tracebacks and nothing else, so it does not fail the store. */
     if (sidecar != NULL) {
         char sidecarPath[JAI_MAX_PATH];
         if (sidecarPathFor(path, sidecarPath, sizeof sidecarPath)) {
@@ -115,17 +76,12 @@ bool jaiCacheStore(const char *sourcePath, ObjModule *module,
         }
         (void)jaiRealloc(sidecar, sidecarSize, 0);
     } else {
-        /* A debug rebuild over a stripped one must not leave the old sidecar
-         * behind: its records would no longer line up. */
         char sidecarPath[JAI_MAX_PATH];
         if (sidecarPathFor(path, sidecarPath, sizeof sidecarPath)) {
             (void)unlink(sidecarPath);
         }
     }
 
-    /* Write to a pid-tagged temporary and rename: rename is atomic within a
-     * directory, so a concurrent reader sees either the old file or the whole
-     * new one, never a partial write. */
     char tmp[JAI_MAX_PATH];
     int written = snprintf(tmp, sizeof tmp, "%s.tmp%ld", path, (long)getpid());
     if (written < 0 || (size_t)written >= sizeof tmp) {
@@ -160,15 +116,9 @@ uint8_t *jaiCacheRead(const char *sourcePath, size_t *outLength) {
 }
 
 void jaiCacheReadFree(uint8_t *data, size_t length) {
-    /* jaiReadFile allocates length + 1 for its terminator; freeing the wrong
-     * size corrupts the allocator's accounting, which is what decides when the
-     * collector runs. */
     if (data != NULL) (void)jaiRealloc(data, length + 1, 0);
 }
 
-/* The .jaid beside `sourcePath`'s image, validated and positioned past its
- * header, or NULL. Never an error: an absent, stale or corrupt sidecar costs
- * source spans in tracebacks, nothing more. */
 static uint8_t *jaiSidecarRead(const char *sourcePath, uint64_t sourceHash,
                         size_t *outLength, size_t *outOffset) {
     char path[JAI_MAX_PATH];
@@ -189,8 +139,6 @@ static uint8_t *jaiSidecarRead(const char *sourcePath, uint64_t sourceHash,
     if (ok) {
         uint64_t recorded = 0;
         for (int i = 0; i < 8; i++) recorded |= (uint64_t)p[8 + i] << (8 * i);
-        /* The tie to its image. Records are matched by position, so a sidecar
-         * from a different compile would silently attach the wrong spans. */
         ok = recorded == sourceHash;
     }
     if (!ok) {
@@ -198,7 +146,7 @@ static uint8_t *jaiSidecarRead(const char *sourcePath, uint64_t sourceHash,
         return NULL;
     }
 
-    *outLength = length - 4;      /* the cursor stops short of the checksum */
+    *outLength = length - 4;
     *outOffset = JAID_HEADER;
     return (uint8_t *)data;
 }
@@ -214,7 +162,6 @@ ObjFunction *jaiDeserializeCached(const uint8_t *data, size_t size,
                                              false, sidecar, sidecarLen,
                                              sidecarOffset);
     if (sidecar != NULL) {
-        /* jaiReadFile allocated sidecarLen + 4 (checksum) + 1 (terminator). */
         (void)jaiRealloc(sidecar, sidecarLen + 5, 0);
     }
     return fn;

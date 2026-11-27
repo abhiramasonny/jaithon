@@ -101,7 +101,6 @@ pub class Trie {
         let start = self._walk(prefix)
         let found: list[str] = []
         if start == null { return found }
-        # Pushed in reverse so the smallest pops first, keeping output sorted.
         let stack: list[tuple[_TrieNode, str]] = [(start, prefix)]
         while stack.len() > 0 {
             let frame = stack.pop()
@@ -152,8 +151,6 @@ pub class Trie {
         }
         node.terminal = false
         self.size -= 1
-        # A node with keys_below == 0 is on no remaining key's path, so it's
-        # safe to prune here.
         var position = path.len() - 1
         var child = node
         while position >= 0 {
@@ -391,8 +388,7 @@ pub class RollingHash {
             throw IndexError(f"range [{start}, {stop}) is not within [0, {self.text.len()})")
         }
         let span = self.prefix[start] * self.powers[stop - start] % self.modulus
-        # Adding modulus back first keeps the result in [0, modulus) regardless
-        # of `%`'s sign convention on negative operands.
+        # Adding modulus first keeps the result non-negative for any sign of %.
         return (self.prefix[stop] - span + self.modulus) % self.modulus
     }
 
@@ -480,8 +476,6 @@ fn _build_suffix_array(text: str) -> list[int] {
     let length = text.len()
     let suffixes: list[int] = []
     if length == 0 { return suffixes }
-    # `<` isn't defined for tuples, so pairs are ordered by two stable sorts
-    # (minor key, then major) — a radix pass, which doubling wants anyway.
     let offsets: list[int] = []
     for index in 0..length { offsets.push(index) }
     let by_character = sorted(offsets, |index| ord(text[index]))
@@ -497,8 +491,7 @@ fn _build_suffix_array(text: str) -> list[int] {
     for offset in by_character { suffixes.push(offset) }
     var step = 1
     while step < length and distinct < length - 1 {
-        # -1 for a pair that runs off the end: a shorter suffix must sort
-        # before an otherwise identical longer one.
+        # -1 sorts a suffix that ends early before an otherwise identical longer one.
         let second: list[int] = []
         for index in 0..length {
             second.push(if index + step < length { rank[index + step] } else { -1 })
@@ -532,8 +525,6 @@ fn _build_lcp(text: str, suffixes: list[int]) -> list[int] {
     let inverse: list[int] = []
     for _index in 0..length { inverse.push(0) }
     for (rank, offset) in suffixes.enumerate() { inverse[offset] = rank }
-    # Walking the text left to right, the match length can only drop by one per
-    # step, which is what keeps the whole pass linear.
     var matched = 0
     for offset in 0..length {
         let rank = inverse[offset]

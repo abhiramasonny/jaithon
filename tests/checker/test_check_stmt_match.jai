@@ -11,9 +11,6 @@ from jaithon.compile.check.union import optional_of
 from jaithon.compile.check.universe import Universe, fn_of, list_of, named
 from jaithon.compile.symbol import Symbol, SymbolKind
 
-# ------------------------------------------------------------------
-# Fixtures
-# ------------------------------------------------------------------
 fn _ctx() -> Ctx {
     let c = Ctx(Universe())
     install(c)
@@ -75,9 +72,6 @@ fn _seq(kind: NodeKind, elems: list[Node], rest: int = -1) -> Node {
     return Node(kind, {"elems": elems, "restIndex": rest})
 }
 
-# ------------------------------------------------------------------
-# Match — the type it answers
-# ------------------------------------------------------------------
 fn test_a_match_statement_is_void_and_still_checks_its_arms() -> void {
     let c = _ctx()
     let u = c.universe
@@ -167,7 +161,6 @@ fn test_sequence_arms_can_exhaust_a_list() -> void {
     ]
     let subject = _binding(c, "xs", list_of(u, u.t_int))
     let node = Node(NodeKind.MatchExpr, {"subject": subject, "arms": arms})
-    # `[]` covers length zero and `[a, ...r]` takes everything from one up.
     assert_eq(render(match_expr(c, node, false)), "str")
 }
 
@@ -181,13 +174,9 @@ fn test_a_refutable_sequence_arm_does_not_cover_its_length() -> void {
     ]
     let subject = _binding(c, "xs", list_of(u, u.t_int))
     let node = Node(NodeKind.MatchExpr, {"subject": subject, "arms": arms})
-    # `[1, ...r]` still falls through for a list whose head is not 1.
     assert_eq(render(match_expr(c, node, false)), "str?")
 }
 
-# ------------------------------------------------------------------
-# Match — coverage diagnostics
-# ------------------------------------------------------------------
 fn test_an_arm_after_a_catch_all_is_unreachable() -> void {
     let c = _ctx()
     let arms = [
@@ -322,8 +311,6 @@ fn test_a_payload_variant_arm_is_never_subsumed() -> void {
     let arms = [match_arm(first, Node.int_lit(0)), match_arm(second, Node.int_lit(1))]
     let node = Node(NodeKind.Match, {"subject": _binding(c, "k", decl.ty), "arms": arms})
     match_expr(c, node, true)
-    # A payload arm may have narrowed on its sub-patterns, so only a
-    # payload-free variant is fully covered by an earlier arm.
     assert_eq(c.bag.items.len(), 0)
 }
 
@@ -339,13 +326,9 @@ fn test_an_or_pattern_is_covered_only_when_every_alternative_is() -> void {
     ]
     let node = Node(NodeKind.Match, {"subject": Node.int_lit(1), "arms": arms})
     match_expr(c, node, true)
-    # `2` was never taken, so `1 | 2` is still reachable.
     assert_eq(c.bag.items.len(), 0)
 }
 
-# ------------------------------------------------------------------
-# Match — narrowing
-# ------------------------------------------------------------------
 fn test_an_arm_body_cannot_leak_a_narrowing_into_the_next_arm() -> void {
     let c = _ctx()
     let u = c.universe

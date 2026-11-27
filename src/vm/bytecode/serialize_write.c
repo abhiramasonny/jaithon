@@ -1,18 +1,7 @@
-/* serialize_write.c — the .jaic writer: the string table, the per-record
- * constant pool, and the container jaiSerializeModule emits. The format and
- * the rules the writer obeys are documented at the top of serialize.c. */
+// The .jaic writer: string table, per-record constant pools, and the container emitter.
 
 #include "vm/bytecode/serialize_internal.h"
 
-/* ------------------------------------------------------------------ */
-/* Writing: the constant pool of one function record                    */
-/* ------------------------------------------------------------------ */
-
-/* A record's pool is the chunk's pool plus whatever the record needs to name
- * by index and the chunk did not already hold: the function's own name, its
- * parameter names, and the names a class spec refers to. Appended entries land
- * after the chunk's own constants, so every existing u24 operand in the code
- * keeps pointing at the same value. */
 typedef struct {
     const ValueArray *pool;
     ValueArray        extra;
@@ -27,10 +16,6 @@ static Value poolAt(const PoolWriter *w, uint32_t i) {
     return w->extra.data[i - (uint32_t)w->pool->count];
 }
 
-/* Exact identity for the values a record names by index: strings compare by
- * content (two equal literals must share one entry), everything else by
- * pointer. Never jaiValuesEqual, which runs user code and conflates int with
- * float. */
 static bool poolSame(Value a, Value b) {
     if (!IS_OBJ(a) || !IS_OBJ(b)) return false;
     Obj *x = AS_OBJ(a), *y = AS_OBJ(b);
@@ -63,26 +48,11 @@ static bool poolIndexOfString(PoolWriter *w, ObjString *s, uint32_t *out) {
     return poolIndexOf(w, OBJ_VAL(s), out);
 }
 
-/* ------------------------------------------------------------------ */
-/* Writing: constants and function records                              */
-/* ------------------------------------------------------------------ */
-
-/* ------------------------------------------------------------------ */
-/* Writing: the module string table                                     */
-/* ------------------------------------------------------------------ */
-
-/* Every string constant in the module, once, in first-use order.
- *
- * Strings are interned, so identity is equality and the dedup index can be a
- * pointer-keyed table. Two things pay for this: 62.5% of a .jaic's string
- * payload was the same text repeated across nested function pools (73.8% in the
- * seed), and interning at load drops from one call per occurrence -- 9,988
- * across lib -- to one per distinct text, 2,327. */
 typedef struct {
     const ObjString **items;
     uint32_t          count;
     uint32_t          capacity;
-    JaiTable          index;   /* interned string -> INT_VAL(position) */
+    JaiTable          index;
 } StrTab;
 
 static void strTabInit(StrTab *st) {
@@ -133,9 +103,6 @@ static void bufWriteUleb(JaiBuf *b, uint64_t v) {
     } while (v != 0);
 }
 
-/* `count`, then each string as {uleb128 length, bytes}. Varint lengths because
- * 94.9% of strings are under 16 bytes: a flat u32 length cost 38,672 bytes
- * across lib to carry 75,717 bytes of payload. */
 static void writeStrTab(JaiBuf *b, const StrTab *st) {
     bufWriteUleb(b, st->count);
     for (uint32_t i = 0; i < st->count; i++) {
@@ -145,19 +112,11 @@ static void writeStrTab(JaiBuf *b, const StrTab *st) {
     }
 }
 
-/* When `sidecar` is non-NULL the line table is STRIPPED from the image and
- * written there instead: the .jaic gets a zero byte-length and the stream goes
- * to the .jaid beside it. The two stay in step because both are produced by
- * this same traversal, in this same order, one record per function -- including
- * functions with no line entries at all, which write a zero length rather than
- * nothing. */
 static bool writeFunction(JaiBuf *b, JaiBuf *sidecar, StrTab *st,
                           const ObjFunction *fn, int depth);
 static bool writeConstant(JaiBuf *b, JaiBuf *sidecar, PoolWriter *w, StrTab *st,
                           Value v, int depth);
 
-/* §4. Refusing a value the format cannot express is always allowed: the
- * caller's fallback is to skip the cache and recompile. */
 static bool writeConstant(JaiBuf *b, JaiBuf *sidecar, PoolWriter *w, StrTab *st,
                           Value v, int depth) {
     if (depth > JAIC_MAX_DEPTH) return false;
@@ -187,8 +146,6 @@ static bool writeConstant(JaiBuf *b, JaiBuf *sidecar, PoolWriter *w, StrTab *st,
 
     switch (o->type) {
     case OBJ_STRING: {
-        /* The bytes live once, in the module string table; the pool entry is
-         * an index into it. */
         uint32_t index = 0;
         if (!strTabIntern(st, (const ObjString *)o, &index)) return false;
         jaiBufPush(b, K_STRREF);
@@ -217,18 +174,10 @@ static bool writeConstant(JaiBuf *b, JaiBuf *sidecar, PoolWriter *w, StrTab *st,
         return true;
     }
     default:
-        /* Lists, dicts, closures, instances: not constants. Refusing beats
-         * writing something the loader would have to guess at. */
         return false;
     }
 }
 
-/* FN_INIT is bit 8 and §5's flags field is one byte, so the bit is not stored;
- * it is recomputed on load from "a method named init", which is the same rule
- * jaiClassAddMethod already uses to pick a class's initialiser — a method
- * named init is one whether or not the bit is set. Only the case the name
- * cannot recover, a function marked FN_INIT under some other name, loses
- * information, and such a function is not written. */
 static bool initFlagIsRecoverable(const ObjFunction *fn) {
     bool marked  = (fn->flags & FN_INIT) != 0;
     bool derived = (fn->flags & FN_METHOD) != 0 && fn->name != NULL &&
@@ -237,14 +186,12 @@ static bool initFlagIsRecoverable(const ObjFunction *fn) {
     return derived || !marked;
 }
 
-/* §5. */
 static bool writeFunction(JaiBuf *b, JaiBuf *sidecar, StrTab *st,
                           const ObjFunction *fn, int depth) {
     if (fn == NULL || depth > JAIC_MAX_DEPTH) return false;
     if (fn->flags & ~JAIC_KNOWN_FN_FLAGS) return false;
     if (!initFlagIsRecoverable(fn)) return false;
     if (fn->chunk.count < 0 || fn->chunk.lineStreamLen < 0) return false;
-    /* A count without its array is a broken object, not a cacheable one. */
     if ((fn->chunk.count > 0 && fn->chunk.code == NULL) ||
         (fn->chunk.lineStreamLen > 0 && fn->chunk.lineStream == NULL) ||
         (fn->exceptionCount > 0 && fn->exceptions == NULL) ||
@@ -261,9 +208,6 @@ static bool writeFunction(JaiBuf *b, JaiBuf *sidecar, StrTab *st,
 
     jaiBufInit(&constants);
 
-    /* Every index this record names must be resolved before the pool is
-     * serialised, since resolving may append to it. Class specs append while
-     * the pool is being written, which the loop below picks up. */
     if (fn->name != NULL && !poolIndexOfString(&w, fn->name, &nameIndex)) {
         ok = false;
     }
@@ -300,14 +244,7 @@ static bool writeFunction(JaiBuf *b, JaiBuf *sidecar, StrTab *st,
         jaiBufWriteU32(b, constCount);
         jaiBufAppend(b, constants.data, constants.count);
 
-        /* The length stays a BYTE count, which is what lets a reader that does
-         * not understand the section skip it -- that property is why changing
-         * what is inside it is a contained change. The bytes are now the LTV1
-         * stream the chunk already holds, so writing the table is a memcpy. */
         if (sidecar != NULL) {
-            /* Stripped: the image says "no spans", and the stream goes to the
-             * sidecar. A release binary that ships without its .jaid loses
-             * source spans in tracebacks and nothing else. */
             jaiBufWriteU32(b, 0);
             jaiBufWriteU32(sidecar, (uint32_t)fn->chunk.lineStreamLen);
             jaiBufAppend(sidecar, fn->chunk.lineStream,
@@ -344,12 +281,6 @@ static bool writeFunction(JaiBuf *b, JaiBuf *sidecar, StrTab *st,
     return ok;
 }
 
-/* ------------------------------------------------------------------ */
-/* Writing: the container                                               */
-/* ------------------------------------------------------------------ */
-
-/* Last-modified time of the module's source, or 0 when it cannot be read.
- * mtime is informational: cache validity is decided by srcHash and crc32. */
 static int64_t sourceMtime(const ObjModule *module) {
     struct stat st;
     if (module == NULL || module->path == NULL) return 0;
@@ -357,8 +288,6 @@ static int64_t sourceMtime(const ObjModule *module) {
     return (int64_t)st.st_mtime;
 }
 
-/* The module-level pool (§7) holds the export and import names; the module
- * body's own constants live in its function record. */
 static bool writeModulePool(JaiBuf *b, StrTab *st, ObjModule *module,
                             uint32_t *outCount) {
     uint32_t count = 0;
@@ -396,10 +325,6 @@ uint8_t *jaiSerializeModule(ObjModule *module, ObjFunction *body,
     if (outSidecarSize != NULL) *outSidecarSize = 0;
     if (body == NULL || flags > 0xFFFFu) return NULL;
 
-    /* The line table is 37% of what a .jaic still weighs after LTV1, and a
-     * release build has no use for it until something throws. Absent
-     * JAIC_FLAG_DEBUG it goes to a .jaid beside the image, which a release
-     * install can simply not ship. */
     bool strip = (flags & JAIC_FLAG_DEBUG) == 0 && outSidecar != NULL;
     JaiBuf sidecarBuf;
     jaiBufInit(&sidecarBuf);
@@ -424,10 +349,6 @@ uint8_t *jaiSerializeModule(ObjModule *module, ObjFunction *body,
     if (pathLen > 0) jaiBufAppend(&b, path->chars, pathLen);
     jaiBufWriteU64(&b, (uint64_t)sourceMtime(module));
 
-    /* The body is built into its own buffer first, because the string table has
-     * to be complete before it can be written and it is only complete once
-     * every nested function record has been walked. The table then goes ahead
-     * of the body, so the reader has it before the first K_STRREF. */
     StrTab st;
     strTabInit(&st);
     JaiBuf body_buf;
@@ -440,11 +361,8 @@ uint8_t *jaiSerializeModule(ObjModule *module, ObjFunction *body,
     if (ok) {
         jaiBufWriteU32(&body_buf, exportCount);
         for (uint32_t i = 0; i < exportCount; i++) {
-            /* the pool holds exactly the export names */
             jaiBufWriteU32(&body_buf, i);
         }
-        /* ObjModule keeps no import list; the body's OP_IMPORT instructions
-         * are what actually import. The section stays for format conformance. */
         jaiBufWriteU32(&body_buf, 0);
     }
 
@@ -463,9 +381,6 @@ uint8_t *jaiSerializeModule(ObjModule *module, ObjFunction *body,
     }
 
     if (strip && sidecarBuf.count > 0) {
-        /* Its own magic and checksum: a .jaid that does not match its .jaic is
-         * ignored, never trusted to line up with the wrong image. srcHash is
-         * what ties them together. */
         JaiBuf sc;
         jaiBufInit(&sc);
         jaiBufAppend(&sc, JAID_MAGIC, 4);

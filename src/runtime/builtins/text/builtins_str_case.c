@@ -1,28 +1,8 @@
-/* builtins_str_case.c — case mapping, character classification, and the
- * str methods built directly on them: upper/lower/title/capitalize, the
- * is_* predicates, strip/lstrip/rstrip, pad_left/pad_right/center, and
- * repeat.
- *
- * The Unicode tables below are the reason this group is one file: caseMap
- * and the is*Cp classifiers are what upper()/lower()/title()/capitalize()
- * map through, what the is_* predicates test against, and what strip()
- * uses to find its default (whitespace) boundary. pad_left, pad_right,
- * center and repeat sit here too because they are the other methods built
- * from the same ASCII-fast-path-then-UTF-8-fallback shape as the case
- * mappers, not because they touch casing themselves.
- *
- * builtins_str.c keeps the method table, the scalar/byte-offset plumbing,
- * and the argument-checking helpers (strReceiver, optStr, ...) that every
- * method file, this one included, calls through builtins_str_methods.h.
- */
+// str methods for case mapping, character classes, strip, padding and repeat.
 
 #include "runtime/builtins/text/builtins_str_methods.h"
 
 #include <string.h>
-
-/* ------------------------------------------------------------------ */
-/* Unicode: simple case mapping and classification                      */
-/* ------------------------------------------------------------------ */
 
 typedef struct { int32_t lo, hi; } CpRange;
 
@@ -57,25 +37,23 @@ static int32_t caseMap(int32_t c, bool up) {
         if (up) return (c >= 'a' && c <= 'z') ? c - 32 : c;
         return (c >= 'A' && c <= 'Z') ? c + 32 : c;
     }
-    if (c < 0x100) {                                  /* Latin-1 supplement */
-        if (c == 0xB5) return up ? 0x39C : c;         /* micro sign -> capital mu */
+    if (c < 0x100) {
+        if (c == 0xB5) return up ? 0x39C : c;
         if (c == 0xFF) return up ? 0x178 : c;
-        if (c == 0xDF) return c;                      /* ß: no 1:1 capital */
+        if (c == 0xDF) return c;
         if (c >= 0xC0 && c <= 0xDE && c != 0xD7) return up ? c : c + 32;
         if (c >= 0xE0 && c <= 0xFE && c != 0xF7) return up ? c - 32 : c;
         return c;
     }
-    if (c <= 0x17F) {                                 /* Latin Extended-A */
-        if (c == 0x131) return up ? 'I' : c;          /* dotless i */
-        if (c == 0x138 || c == 0x149) return c;       /* ĸ, ŉ: uncased or 1:2 */
-        if (c == 0x17F) return up ? 'S' : c;          /* long s */
+    if (c <= 0x17F) {
+        if (c == 0x131) return up ? 'I' : c;
+        if (c == 0x138 || c == 0x149) return c;
+        if (c == 0x17F) return up ? 'S' : c;
         if (c == 0x178) return up ? c : 0xFF;
         if (c <= 0x137 || (c >= 0x14A && c <= 0x177)) return evenPair(c, up);
-        return oddPair(c, up);                        /* 0x139-0x148, 0x179-0x17E */
+        return oddPair(c, up);
     }
-    if (c <= 0x24F) {                                 /* Latin Extended-B */
-        /* Only the regular pair blocks; the Africanist and IPA additions in
-         * between are individually irregular and stay uncased here. */
+    if (c <= 0x24F) {
         if (c >= 0x1CD && c <= 0x1DC) return oddPair(c, up);
         if (c >= 0x1DE && c <= 0x1EF) return evenPair(c, up);
         if (c >= 0x1F8 && c <= 0x21F) return evenPair(c, up);
@@ -84,7 +62,7 @@ static int32_t caseMap(int32_t c, bool up) {
         return c;
     }
 
-    if (c >= 0x386 && c <= 0x3CE) {                   /* Greek */
+    if (c >= 0x386 && c <= 0x3CE) {
         if (c == 0x386) return up ? c : 0x3AC;
         if (c >= 0x388 && c <= 0x38A) return up ? c : c + 0x25;
         if (c == 0x38C) return up ? c : 0x3CC;
@@ -92,13 +70,13 @@ static int32_t caseMap(int32_t c, bool up) {
         if (c >= 0x391 && c <= 0x3AB && c != 0x3A2) return up ? c : c + 0x20;
         if (c == 0x3AC) return up ? 0x386 : c;
         if (c >= 0x3AD && c <= 0x3AF) return up ? c - 0x25 : c;
-        if (c == 0x3C2) return up ? 0x3A3 : c;        /* final sigma */
+        if (c == 0x3C2) return up ? 0x3A3 : c;
         if (c >= 0x3B1 && c <= 0x3CB) return up ? c - 0x20 : c;
         if (c == 0x3CC) return up ? 0x38C : c;
         if (c == 0x3CD || c == 0x3CE) return up ? c - 0x3F : c;
         return c;
     }
-    if (c >= 0x400 && c <= 0x52F) {                   /* Cyrillic */
+    if (c >= 0x400 && c <= 0x52F) {
         if (c <= 0x40F) return up ? c : c + 0x50;
         if (c <= 0x42F) return up ? c : c + 0x20;
         if (c <= 0x44F) return up ? c - 0x20 : c;
@@ -109,11 +87,11 @@ static int32_t caseMap(int32_t c, bool up) {
         if (c >= 0x4D0) return evenPair(c, up);
         return c;
     }
-    if (c >= 0x531 && c <= 0x556) return up ? c : c + 0x30;   /* Armenian */
+    if (c >= 0x531 && c <= 0x556) return up ? c : c + 0x30;
     if (c >= 0x561 && c <= 0x586) return up ? c - 0x30 : c;
-    if (c >= 0xFF21 && c <= 0xFF3A) return up ? c : c + 0x20;  /* fullwidth */
+    if (c >= 0xFF21 && c <= 0xFF3A) return up ? c : c + 0x20;
     if (c >= 0xFF41 && c <= 0xFF5A) return up ? c - 0x20 : c;
-    if (c >= 0x10400 && c <= 0x10427) return up ? c : c + 0x28; /* Deseret */
+    if (c >= 0x10400 && c <= 0x10427) return up ? c : c + 0x28;
     if (c >= 0x10428 && c <= 0x1044F) return up ? c - 0x28 : c;
     return c;
 }
@@ -175,8 +153,6 @@ static inline bool isAlphaCp(int32_t c) {
     return inRanges(c, kLetterRanges, JAI_COUNT_OF(kLetterRanges));
 }
 
-/* Shared with builtins_str_split.c: split()/rsplit() in whitespace mode draw
- * the same boundary strip() does. */
 bool isSpaceCp(int32_t c) {
     if ((uint32_t)c < 0x80u)
         return c == ' ' || (c >= 0x09 && c <= 0x0D);
@@ -184,19 +160,10 @@ bool isSpaceCp(int32_t c) {
     return inRanges(c, kSpaceRanges, JAI_COUNT_OF(kSpaceRanges));
 }
 
-/* ------------------------------------------------------------------ */
-/* upper / lower / title / capitalize                                   */
-/* ------------------------------------------------------------------ */
-
 static bool mapCase(ObjString *s, bool up, Value *out) {
     const size_t length = (size_t)s->length;
 
-    /* Both loops read through locals rather than `s->chars`: a store through
-     * a `char *` may alias anything, including the ObjString header, so the
-     * compiler reloaded the pointer every byte and could vectorise neither.
-     * The test ORs every byte instead of stopping at the first high one, which
-     * is what lets it run sixteen bytes a step; text that is not ASCII is the
-     * slow path anyway. */
+    // Reads go through locals: a store through a char * may alias the ObjString header.
     const unsigned char *const src = (const unsigned char *)s->chars;
     unsigned char high = 0;
     for (size_t i = 0; i < length; ++i) high |= src[i];
@@ -206,8 +173,6 @@ static bool mapCase(ObjString *s, bool up, Value *out) {
         ObjString *result = jaiStringReserve(length);
         if (result == NULL) return false;
 
-        /* The reserve may have collected; `s` is rooted by the caller and
-         * does not move, so `src` is still its bytes. */
         unsigned char *const dst = (unsigned char *)result->chars;
         const unsigned char lo = up ? 'a' : 'A';
         const unsigned char flip = 0x20u;
@@ -271,8 +236,6 @@ bool strLower(int argc, Value *args, Value *out) {
     return mapCase(s, false, out);
 }
 
-/* Word-initial scalars go up, the rest go down. A word starts wherever the
- * previous scalar is neither a letter nor a digit. */
 bool strTitle(int argc, Value *args, Value *out) {
     ObjString *s;
     if (!strReceiver(argc, args, "title", &s)) return false;
@@ -432,10 +395,6 @@ bool strCapitalize(int argc, Value *args, Value *out) {
     return jaiStrTakeBuf(&buf, out);
 }
 
-/* ------------------------------------------------------------------ */
-/* strip / lstrip / rstrip                                              */
-/* ------------------------------------------------------------------ */
-
 static inline bool cpInSet(int32_t cp, ObjString *set) {
     if ((uint32_t)cp < 0x80u)
         return memchr(set->chars, (unsigned char)cp, set->length) != NULL;
@@ -541,10 +500,6 @@ bool strRstrip(int argc, Value *args, Value *out) {
     if (!optStr(argc, args, 1, "rstrip", "the character set", &set)) return false;
     return stripSides(s, set, false, true, out);
 }
-
-/* ------------------------------------------------------------------ */
-/* is_digit / is_alpha / is_alnum / is_space / is_upper / is_lower       */
-/* ------------------------------------------------------------------ */
 
 typedef enum { CLASS_DIGIT, CLASS_ALPHA, CLASS_ALNUM, CLASS_SPACE,
                CLASS_UPPER, CLASS_LOWER } CharClass;
@@ -697,10 +652,6 @@ bool strIsLower(int argc, Value *args, Value *out) {
     return classifyAll(s, CLASS_LOWER, out);
 }
 
-/* ------------------------------------------------------------------ */
-/* pad_left / pad_right / center / repeat                               */
-/* ------------------------------------------------------------------ */
-
 static bool fillScalar(int argc, Value *args, int slot, const char *method,
                        const char **outBytes, int *outLen) {
     *outBytes = " ";
@@ -746,7 +697,6 @@ static inline char *writeRepeated(char *dst, const char *pattern,
     return dst + total;
 }
 
-/* Shared body for pad_left/pad_right/center. `side` is -1, 1 or 0. */
 static bool padCommon(int argc, Value *args, const char *method, int side,
                       Value *out) {
     ObjString *s;

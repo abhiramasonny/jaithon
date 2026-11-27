@@ -1,19 +1,9 @@
-/* object_file.c — ObjFile: a handle to an OS file, wrapping the readable/
- * writable/binary flags parsed out of the open mode string.
- *
- * The other half of a file's lifetime, closing it, lives with the rest of
- * per-kind teardown in object.c's jaiFreeObject; jaiFileNew here is only
- * construction.
- */
+// ObjFile: a handle to an OS file, with the readable, writable and binary flags parsed from its open mode.
 
 #include "vm/object/object.h"
-#include "vm/object/object_internal.h"   /* pushObjRoot */
+#include "vm/object/object_internal.h"
 
 #include "vm/gc.h"
-
-/* ------------------------------------------------------------------ */
-/* Files                                                                */
-/* ------------------------------------------------------------------ */
 
 ObjFile *jaiFileNew(FILE *handle, ObjString *path,
                     const char *mode) {

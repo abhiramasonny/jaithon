@@ -1,3 +1,4 @@
+# Converts JSON dicts to and from class instances, checking field types on the way in.
 from std.json.reader import MAX_DEPTH, parse
 from std.json.writer import JsonSerializable, stringify
 
@@ -120,9 +121,7 @@ fn _type_of(sample: any) -> any {
     return type_of(sample)
 }
 
-# `expected` arrives either as a type name — which is what `type_of()` on a
-# declared default hands back — or as the type itself, when the caller listed it
-# in `types`. Both are accepted, and the two are told apart by their own type.
+# `expected` is a type name from type_of() or a type object.
 fn _fit(value: any, expected: any, name: str) -> any {
     if expected is null { return value }
     if isinstance(expected, str) {

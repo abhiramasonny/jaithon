@@ -1,4 +1,4 @@
-/* builtins_raster_stroke.c — thick strokes and outlines for jaicv's drawing. */
+// fill_strokes and draw_outlines: thick strokes and one-pixel outlines for jaicv's drawing.
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -15,16 +15,13 @@
 
 #include "native/native.h"
 
-/* `fill_strokes` reproduces Jaithon's floating point operation by operation,
- * and Jaithon never fuses a multiply into an add. */
+// Keeps float operations unfused so results match Jaithon bit for bit.
 #pragma STDC FP_CONTRACT OFF
 
 static bool rasterOverflow(void) {
     return jaiThrow(vm.cOverflowError, "fill_strokes(): integer overflow");
 }
 
-/* OpenCV's cvRound as `thick_contours` spells it out: the floor, then up when
- * the remainder is over a half, and to even when it is exactly one. */
 int64_t roundHalfEven(double value) {
     double floor = (double)(int64_t)value;
     if (floor > value) floor -= 1.0;
@@ -38,32 +35,6 @@ int64_t roundHalfEven(double value) {
     return whole;
 }
 
-/* `fill_strokes(target, colour, cn, origin, stride, cols, rows, contours,
- *  offset_x, offset_y, thickness, closed)` -- every contour outlined with a
- *  stroke `thickness` pixels wide, closed back to its first point or not.
- *
- * Open, a run is `polylines`' open one: no closing segment, and the first
- * segment capped at its start as well as its end.
- *
- * jaicv's `thick_contours`, moved here whole: for each segment the
- * quadrilateral a pen of that width sweeps, then the round cap at each one's
- * far end, all with OpenCV's arithmetic -- the same `cvRound` of the same
- * products, the same corners, the same order of fills. What made it worth
- * moving is that its cost was all calls: a segment was a `fill_convex` and a
- * `fill_span` a cap row, each a fraction of a microsecond whatever it drew and
- * each mapping the picture again, and a frame contour is hundreds of segments.
- * Written in Jaithon, the passes that work out the corners were most of the
- * rest.
- *
- * `contours` is a list of lists of points, where a point is anything with
- * integer fields `x` and `y`. Returns false, having drawn nothing, if one is
- * not, so the caller can take its own path; every check is made before the
- * first pixel. It also declines a point beyond `STROKE_COORD_LIMIT` or a
- * segment longer than `STROKE_RUN_LIMIT` in x or y, which is where the two
- * Jaithon paths stop agreeing with it and with each other: `thick_contours`
- * squares a length in integers and throws when that overflows, `polylines`'
- * `draw_thick` squares it in floats, rounding past 2^53, and wraps a cap's
- * centre through fixed point past 2^47. Each caller's own path then decides. */
 #define STROKE_COORD_LIMIT ((int64_t)1 << 30)
 #define STROKE_RUN_LIMIT ((int64_t)1 << 26)
 
@@ -84,9 +55,6 @@ bool primFillStrokes(int argc, Value *args, Value *out) {
                         (long long)thickness);
     }
 
-    /* Pass one, as `thick_contours`' first loop: every segment's two ends,
-     * from the previous point to the current one, closing each contour, and
-     * its squared length. */
     JaiPointReader reader;
     jaiPointReaderInit(&reader);
     size_t total = 0;
@@ -100,7 +68,6 @@ bool primFillStrokes(int argc, Value *args, Value *out) {
     }
     int64_t *ends = (int64_t *)malloc((total > 0 ? total : 1) * 4 * sizeof(int64_t));
     double *reach = (double *)malloc((total > 0 ? total : 1) * sizeof(double));
-    /* The extra cap an open run has at its first point, one a contour. */
     int64_t *starts = (int64_t *)malloc((size_t)(contours->count > 0 ? contours->count : 1) * 2 *
                                         sizeof(int64_t));
     if (ends == NULL || reach == NULL || starts == NULL) {
@@ -118,9 +85,6 @@ bool primFillStrokes(int argc, Value *args, Value *out) {
         const int count = contour->count;
         if (count == 0) continue;
         int64_t px, py;
-        /* Closed, the first segment runs from the last point; open, from the
-         * first, and the walk below starts at the second -- except a lone
-         * point, which is its own segment either way. */
         const int from = (closed || count == 1) ? count - 1 : 0;
         if (!jaiReadPoint(&reader, jaiListGet(contour, from), &px, &py)) {
             readable = false;
@@ -173,8 +137,6 @@ bool primFillStrokes(int argc, Value *args, Value *out) {
         return true;
     }
 
-    /* Pass two: how far the quadrilateral stands off the segment, per unit of
-     * its run. A segment of no length has no quadrilateral, only its cap. */
     const int64_t odd = thickness & 1;
     const int64_t halfWidth = thickness << (JAI_XY_SHIFT - 1);
     const double bias = (double)halfWidth + (double)odd * (double)JAI_XY_ONE * 0.5;
@@ -184,8 +146,6 @@ bool primFillStrokes(int argc, Value *args, Value *out) {
         reach[i] = squared > 0 ? bias / sqrt(squared) : 0.0;
     }
 
-    /* The cap disc, one span a row: `cap_rows` in contours.jai, the widest of
-     * the up to four spans the midpoint circle names for each row. */
     const int64_t radius = (halfWidth + (JAI_XY_ONE >> 1)) >> JAI_XY_SHIFT;
     int64_t *widest = (int64_t *)malloc((size_t)(radius * 2 + 1) * sizeof(int64_t));
     if (widest == NULL) {
@@ -222,7 +182,6 @@ bool primFillStrokes(int argc, Value *args, Value *out) {
         return false;
     }
 
-    /* The quadrilaterals, then the caps. */
     bool ok = true;
     for (size_t i = 0; i < segments && ok; i++) {
         const int64_t *at = ends + i * 4;
@@ -234,7 +193,6 @@ bool primFillStrokes(int argc, Value *args, Value *out) {
         }
         const int64_t across = roundHalfEven((double)riseY * reach[i]);
         const int64_t along = roundHalfEven((double)runX * reach[i]);
-        /* `<<` wraps in Jaithon; the sums are checked there and here. */
         const int64_t fromX = (int64_t)((uint64_t)at[0] << JAI_XY_SHIFT);
         const int64_t fromY = (int64_t)((uint64_t)at[1] << JAI_XY_SHIFT);
         const int64_t toX = (int64_t)((uint64_t)at[2] << JAI_XY_SHIFT);
@@ -253,7 +211,6 @@ bool primFillStrokes(int argc, Value *args, Value *out) {
         }
         convexFill(&surface, xs, ys, 4, JAI_XY_SHIFT, rounding, rounding);
     }
-    /* Every segment's far end, then each open run's first point. */
     for (size_t i = 0; i < segments + opened && ok; i++) {
         const int64_t toX = i < segments ? ends[i * 4 + 2] : starts[(i - segments) * 2];
         const int64_t toY = i < segments ? ends[i * 4 + 3] : starts[(i - segments) * 2 + 1];
@@ -267,8 +224,6 @@ bool primFillStrokes(int argc, Value *args, Value *out) {
                 ok = false;
                 break;
             }
-            /* `Painter.span`: clipped to the picture's columns, nothing when
-             * the clipped run is empty. */
             const int64_t start = x1 > 0 ? x1 : 0;
             const int64_t end = x2 < surface.cols - 1 ? x2 : surface.cols - 1;
             if (start > end) continue;
@@ -284,24 +239,6 @@ bool primFillStrokes(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* `draw_outlines(target, colour, cn, origin, stride, cols, rows, contours,
- *  offset_x, offset_y, connectivity, closed)` -- every contour outlined one
- *  pixel wide, closed back to its first point or not, moved by the offset.
- *
- * `draw_contours` with a hairline, which is its default: `polylines`, a
- * `Painter.strokes` a contour building that contour's segments and handing
- * them to `draw_lines`. A contour is a call, a list and a surface read, and a
- * frame of contours is thousands of them: 8239 contours took 22.6 ms against
- * OpenCV's 1.6, nearly all of it the per-contour machinery around segments a
- * few pixels long. Here it is one call, and the segments are the ones
- * `strokes` made -- the previous point to the current one, starting from the
- * last -- walked by the same `clipAndOrient` and `lineWalk`. A single point
- * is the one-pixel segment `draw_thick` reduces it to.
- *
- * Returns false, having drawn nothing, when a point is not an object with
- * integer `x` and `y`, so the caller can take its own path. Moving a point
- * by the offset is checked as Jaithon checks it, and throws before anything
- * is drawn, as building the moved contours did. */
 bool primDrawOutlines(int argc, Value *args, Value *out) {
     (void)argc;
     ObjList *contours;
@@ -334,7 +271,6 @@ bool primDrawOutlines(int argc, Value *args, Value *out) {
         return jaiThrow(vm.cRuntimeError, "draw_outlines(): out of memory");
     }
 
-    /* Every point moved, contour by contour, before anything is drawn. */
     JaiPointReader reader;
     jaiPointReaderInit(&reader);
     size_t segments = 0;
@@ -358,9 +294,6 @@ bool primDrawOutlines(int argc, Value *args, Value *out) {
         }
         if (count == 0) continue;
         if (count == 1) {
-            /* `draw_thick` takes a lone point through fixed point and back,
-             * which is the point itself unless it is too far out to shift --
-             * and those the caller draws. */
             const int64_t limit = (int64_t)1 << 46;
             if (moved[0] <= -limit || moved[0] >= limit || moved[1] <= -limit || moved[1] >= limit) {
                 free(ends);
@@ -376,7 +309,6 @@ bool primDrawOutlines(int argc, Value *args, Value *out) {
             segments++;
             continue;
         }
-        /* Closed, from the last point round; open, from the first. */
         const int from = closed ? count - 1 : 0;
         int64_t px = moved[from * 2], py = moved[from * 2 + 1];
         for (int i = closed ? 0 : 1; i < count; i++) {

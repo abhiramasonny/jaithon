@@ -1,3 +1,4 @@
+# Dense MLP training benchmark on the jaitensor GPU path, one workload per run.
 from jaitensor import Activation, Dataset, Dense, Layer, Sequential, SparseCategoricalCrossentropy, SGD
 from jaitensor import device_name, is_available
 from std.io import Path, read_bytes
@@ -173,9 +174,6 @@ fn batch_size_of(hidden: list[int], features: int) -> int {
         if width > widest { widest = width }
     }
     if widest >= 8192 { return 512 }
-    # MPSGraph selects a multi-gigabyte workspace for the 2048x3072x2048
-    # training graph. 512 stays below the workspace cliff and is faster on
-    # both peers for this shape.
     if features >= 3072 and widest >= 2048 { return 512 }
     if widest >= 1024 or hidden.len() >= 3 or features >= 3072 { return 2048 }
     return 512
@@ -213,8 +211,6 @@ fn main(args: list[str]) -> int {
     ensure_data(name)
     let (train, test, hidden, classes) = load_workload(name)
     defer { train.free() }
-    # This benchmark only trains. Do not keep a test split GPU-resident while
-    # the PyTorch peer leaves its test split on the CPU.
     test.free()
     let batch_size = batch_size_of(hidden, train.feature_count)
     if verbose {
@@ -235,8 +231,6 @@ fn main(args: list[str]) -> int {
         loss: SparseCategoricalCrossentropy(),
         mixed_precision: use_amp(hidden)
     )
-    # Warm graph compilation, allocator pools and command submission before
-    # collecting steady-state samples, as the microbenchmarks do.
     let warming = Instant.now()
     for _round in 0..WARM_EPOCH_CAP {
         model.fit(train, epochs: 1, batch_size: batch_size, verbose: false, plot_path: null)

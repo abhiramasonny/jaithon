@@ -34,9 +34,6 @@ JAI_INLINE void sinkReserve(ValSink *s, size_t n) {
         jaiBufReserve(s->buf, n);
 }
 
-/* Out of line for the many callers that format one number; formatShortInto
- * takes the inline body, being one of the few that runs once per iteration of
- * a hot loop. */
 static int writeInt64(char *out, int64_t value) {
     return writeInt64Inline(out, value);
 }
@@ -179,7 +176,7 @@ static void emitQuotedString(ValSink *s, const char *chars, size_t length) {
         if (len <= 0) len = 1;
         if (cp < 0 || (cp >= 0x80 && cp <= 0x9f)) {
             sinkWrite(s, run, (size_t)(p - run));
-            if (cp < 0) sinkByteEscape(s, (unsigned)c); //invalid utf-8
+            if (cp < 0) sinkByteEscape(s, (unsigned)c);
             else sinkControlEscape(s, (unsigned)cp);
             p += len;
             run = p;

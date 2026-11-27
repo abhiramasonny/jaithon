@@ -1,3 +1,4 @@
+# Statement families for progen: raising calls, deoptimising calls, self-calls and labelled loops.
 from progen_program import Node, line
 
 
@@ -30,8 +31,6 @@ class Families:
                 f"    return {big} * (k - {limit} + 2)\n"
                 f"}}")
         else:
-            # Raised two frames down, by a recursive body too big to inline
-            # that doubles 2^62 once per level.
             deep = self.fresh("ovfr")
             helpers.append(
                 f"fn {deep}(k: int) -> int {{\n"
@@ -43,8 +42,6 @@ class Families:
                 f"    if k < {limit} {{ return k *% 3 }}\n"
                 f"    return {deep}(k - {limit}) +% 1\n"
                 f"}}")
-        # Two different answers, so a handler that is skipped for the one
-        # outside it changes the result rather than reproducing it.
         miss = tr.randint(1, 9999)
         outer = miss + tr.randint(1, 9999)
         holder = self.fresh("tc")
@@ -67,18 +64,14 @@ class Families:
 
         site = tr.randrange(4)
         if site == 0:
-            # Through a function parameter, the try in the callee's caller.
             node = line(f"acc = acc +% {holder}({raiser}, {arg})")
         elif site == 1:
-            # A direct call, the try in the probe itself.
             node = guarded(f"{raiser}({arg})")
         elif site == 2:
-            # A function value held in a local, called inside the probe's try.
             g = self.fresh("g")
             node = Node(f"let {g}: fn(int) -> int = {raiser}",
                         *guarded(f"{g}({arg})").parts)
         else:
-            # The try inside a loop, so the loop head is outside the region.
             q = self.fresh("q")
             node = Node(f"for {q} in 0..{tr.randint(2, 4)} {{",
                         [guarded(f"{holder}({raiser}, ({arg}) + {q})")],
@@ -153,10 +146,6 @@ class Families:
         lines = []
         site = dr.randrange(7)
         if site == 0:
-            # Through a function parameter: the closure-call arm. `r + 0`
-            # (not `+%`) keeps the forwarder small enough for the inliner,
-            # which used to admit it and run the call inside the inline;
-            # `r` is a small int, so the checked add cannot raise.
             via = self.fresh("dkv")
             helpers.append(
                 f"fn {via}(f: fn(int) -> int, x: int) -> int {{\n"
@@ -165,20 +154,14 @@ class Families:
                 f"}}")
             lines.append(f"acc = acc +% {via}({callee}, {arg})")
         elif site == 1:
-            # A function value held in the probe's own local.
             g = self.fresh("g")
             lines.append(f"let {g}: fn(int) -> int = {callee}")
             lines.append(f"acc = acc +% {g}({arg})")
         elif site == 2:
-            # A direct call to the global function.
             lines.append(f"acc = acc +% {callee}({arg})")
         elif site == 3:
-            # A method that writes its receiver and a global list.
             lines.append(f"acc = acc +% {tobj}.hit({arg})")
         elif site == 4:
-            # The callee only writes; its CALLER deoptimises after the call,
-            # and that caller is called directly by one holding the function
-            # value in a register.
             plain = self.fresh("dkp")
             outer = self.fresh("dko")
             drive = self.fresh("dkd")
@@ -199,9 +182,6 @@ class Families:
                 f"}}")
             lines.append(f"acc = acc +% {drive}({plain}, {arg})")
         elif site == 5:
-            # A forwarder small enough to inline, called in a loop: the
-            # inliner used to admit its call through `f`, and the closure
-            # arm then ran inside the inline with the caller's registers.
             fwd = self.fresh("dkf")
             loop = self.fresh("dkr")
             helpers.append(
@@ -209,8 +189,6 @@ class Families:
                 f"    let r = f(x)\n"
                 f"    return r + 0\n"
                 f"}}")
-            # The second accumulator moves the register the arm misread
-            # onto one holding an int, where the load faulted every run.
             helpers.append(
                 f"fn {loop}(f: fn(int) -> int, k: int, m: int) -> int {{\n"
                 f"    var t = 0\n"
@@ -223,10 +201,6 @@ class Families:
                 f"}}")
             lines.append(f"acc = acc +% {loop}({callee}, {arg}, n)")
         else:
-            # A parameter the callee never reads while it compiles: null on
-            # every early call, and the read sits past a lambda, which the
-            # tier has no arm for, so the rest is interpreted. The caller
-            # that later passes a real value is warmed with one.
             lazy = self.fresh("dkz")
             drive = self.fresh("dku")
             helpers.append(
@@ -313,9 +287,6 @@ class Families:
             f"{bump} = {bump} +% n +% 1",
             f"{tobj}.hits = {tobj}.hits +% n +% 1",
         ])
-        # The nullable form deoptimises on the self-call's own result record
-        # rather than on a guard: the outer level returns what it got, so the
-        # compiled self-call takes an int and the finished leaf answers null.
         nullable = sr.random() < 0.25
         rt = "int?" if nullable else "int"
         rec = self.fresh("scr")
@@ -345,8 +316,6 @@ class Families:
                 f"    return {sr.randint(0, 9)}\n"
                 f"}}")
         else:
-            # Every instruction of the recursive body compiles and none of
-            # them writes; the effect is in the callee's interpreted tail.
             tw = self.fresh("scw")
             helpers.append(
                 f"fn {tw}(n: int) -> int {{\n"
@@ -365,19 +334,14 @@ class Families:
                 f"    }}\n"
                 f"    return {tw}(n) + 0\n"
                 f"}}")
-        # The caller has to answer null; any non-null answer is a small int.
         miss = sr.randint(10, 99)
         settle = (f"    if q is null {{\n"
                   f"        return {miss}\n"
                   f"    }}\n") if nullable else ""
         arg = f"n % {sr.randint(2, 4)} + {sr.randint(0, 1)}"
         lines = []
-        # Every site is a compiled helper rather than the probe itself: a
-        # probe rarely compiles whole, and over 400 seeds a call made from
-        # one found the bug in none of the 42 programs that drew it.
         site = sr.randrange(5)
         if site == 0:
-            # Through a function parameter: the closure-call arm.
             via = self.fresh("scv")
             helpers.append(
                 f"fn {via}(f: fn(int) -> {rt}, x: int) -> int {{\n"
@@ -387,7 +351,6 @@ class Families:
                 f"}}")
             lines.append(f"acc = acc +% {via}({rec}, {arg})")
         elif site == 1:
-            # A direct call from a compiled forwarder: emitDirectCall.
             drive = self.fresh("scd")
             helpers.append(
                 f"fn {drive}(x: int) -> int {{\n"
@@ -397,9 +360,6 @@ class Families:
                 f"}}")
             lines.append(f"acc = acc +% {drive}({arg})")
         elif site == 2:
-            # One level further out: the forwarder reads `holder` after the
-            # call, so it is the body that deoptimises -- and it wrote nothing
-            # it compiled either, because its callee claimed not to.
             fw = self.fresh("sco")
             drive = self.fresh("scd")
             helpers.append(
@@ -415,9 +375,6 @@ class Families:
                 f"}}")
             lines.append(f"acc = acc +% {drive}({arg})")
         elif site == 3:
-            # A method that calls it and then reads `holder`: the method
-            # itself writes nothing it compiled, so its own compiled caller
-            # re-ran it when the read deoptimised.
             user = self.fresh("ScUse")
             uobj = self.fresh("scu")
             drive = self.fresh("scm")
@@ -444,7 +401,6 @@ class Families:
                 f"}}")
             lines.append(f"acc = acc +% {drive}({arg})")
         else:
-            # A loop calling it through a parameter, for the OSR tier.
             loop = self.fresh("scp")
             use = (f"        if q is not null {{\n"
                    f"            t = t + q\n"
@@ -493,8 +449,6 @@ class Families:
             src = "[" + ", ".join(str(v) for v in elems) + "]"
             prelude = ""
         else:
-            # A list built at run time, so its storage is the unboxed kind a
-            # push makes rather than a boxed literal.
             src = self.fresh("lv")
             prelude = (f"    var {src}: list[int] = []\n"
                        f"    for v in [{', '.join(str(v) for v in elems)}] "
@@ -503,8 +457,6 @@ class Families:
         if lr.random() < 0.5:
             head = f"{label}: for i in 0..(n % {hi} +% 2) {{"
         else:
-            # The outer loop over a list too: its iterator is below the model,
-            # the inner one on it.
             head = (f"{label}: for i in "
                     f"[{', '.join(str(lr.randint(0, 50)) for _ in range(lr.randint(2, 6)))}] {{")
         warm = (f"        for k in 0..{lr.randint(1, 16)} {{ s = s +% k }}\n"

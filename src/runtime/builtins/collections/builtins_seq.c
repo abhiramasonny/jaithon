@@ -1,13 +1,5 @@
-/* builtins_seq.c — tuple, range and iterator methods, plus the pieces shared
- * with builtins_list.c and builtins_dict.c.
- *
- * The receiver arrives in args[0] (counted in argc); args[1] is the user's
- * first argument, reported as position 1. Anything that can re-enter Jaithon
- * (a callback, a user __eq__ or __hash__) can allocate and collect, so live
- * results stay GC-rooted and container bounds are re-read afterward.
- * sort/min/max copy the receiver before running a callback that might mutate
- * it. A mutator with no natural result returns the receiver so calls chain.
- */
+// Tuple, range and iterator methods, plus the stable sort and receiver
+// helpers shared with the list and dict method files.
 
 #include <math.h>
 #include <string.h>
@@ -18,14 +10,8 @@
 
 #include "vm/gc.h"
 
-/* ------------------------------------------------------------------ */
-/* Stable sort over an index permutation                                */
-/* ------------------------------------------------------------------ */
-
-/* A double carries every whole number up to this exactly. */
 #define SORT_WHOLE_EXACT 9007199254740992LL
 
-/* Below this a radix pass costs more in histograms than it saves. */
 #define SORT_RADIX_FLOOR 128
 
 #define SORT_RADIX_BITS   8
@@ -37,11 +23,6 @@ typedef struct {
     int      idx;
 } SortPair;
 
-/* IEEE 754 laid out so that comparing the bit patterns as unsigned integers
- * gives the same order as comparing the numbers: the sign bit is flipped for
- * a positive, and every bit for a negative. Reversing the sort is the
- * complement of that, which keeps equal keys in the order they arrived --
- * sorting ascending and turning the result round would not. */
 static inline uint64_t sortableBits(double d, bool reverse) {
     uint64_t bits;
     memcpy(&bits, &d, sizeof(bits));
@@ -49,17 +30,6 @@ static inline uint64_t sortableBits(double d, bool reverse) {
     return reverse ? ~bits : bits;
 }
 
-/* A key function almost always returns a number, and numbers can be sorted
- * by their digits instead of against each other -- which matters because a
- * comparison merge spends most of its time on a branch that real data
- * mispredicts half the time, and no amount of tightening the comparison
- * moved that.
- *
- * Two kinds are handed back rather than converted. A whole number past a
- * double's exact range would compare wrong, and a NaN has no order at all --
- * the general path raises for that, and it should keep doing so. Negative
- * zero is folded onto zero because the two compare equal, so the order they
- * arrived in is the order they have to keep. */
 static bool numericBits(ObjList *keys, const int *idx, int n, bool reverse,
                         SortPair *into) {
     for (int i = 0; i < n; i++) {
@@ -82,10 +52,6 @@ static bool numericBits(ObjList *keys, const int *idx, int n, bool reverse,
     return true;
 }
 
-/* Least significant digit first, which is what makes it stable. Every pass's
- * histogram is counted in the one walk over the keys, so a byte the whole
- * array agrees on can be skipped rather than shuffled for nothing -- with
- * keys of a similar size most of the top half goes that way. */
 static SortPair *radixPairs(SortPair *pairs, SortPair *other, int n) {
     uint32_t counts[SORT_RADIX_PASSES][SORT_RADIX_BUCKETS];
     memset(counts, 0, sizeof(counts));
@@ -158,8 +124,6 @@ bool jaiSeqSortIndices(ObjList *keys, int *idx, int *scratch, int n,
     if (n <= 1) return true;
     int *src = idx, *dst = scratch;
 
-    /* One look at the first key says whether reading them all off stands a
-     * chance, which spares a list of strings an allocation it cannot use. */
     bool ok = true;
     bool sorted = false;
     if (n >= SORT_RADIX_FLOOR && (IS_INT(jaiListGet(keys, 0)) || IS_FLOAT(jaiListGet(keys, 0)))) {
@@ -178,10 +142,6 @@ bool jaiSeqSortIndices(ObjList *keys, int *idx, int *scratch, int n,
 }
 
 
-
-/* ------------------------------------------------------------------ */
-/* Receivers and arguments                                              */
-/* ------------------------------------------------------------------ */
 
 Value jaiSeqOptArg(int argc, Value *args, int index) {
     return index < argc ? args[index] : NULL_VAL;
@@ -233,10 +193,6 @@ bool jaiSeqIndexArg(Value v, int index, const char *fnName, int count,
     }
     return true;
 }
-
-/* ------------------------------------------------------------------ */
-/* Shared operations                                                    */
-/* ------------------------------------------------------------------ */
 
 bool jaiSeqEqualsChecked(Value a, Value b, bool *equal) {
     *equal = jaiValuesEqual(a, b);
@@ -317,10 +273,6 @@ bool jaiSeqValueIter(int argc, Value *args, Value *out) {
     return jaiGetIter(args[0], out);
 }
 
-/* ------------------------------------------------------------------ */
-/* Method binding                                                       */
-/* ------------------------------------------------------------------ */
-
 bool jaiSeqBindFrom(const JaiSeqMethod *table, int count, Value receiver,
                     ObjString *name, Value *out) {
     const uint32_t length = name->length;
@@ -356,10 +308,6 @@ bool jaiSeqBindFrom(const JaiSeqMethod *table, int count, Value receiver,
     return false;
 }
 
-/* ------------------------------------------------------------------ */
-/* tuple                                                                */
-/* ------------------------------------------------------------------ */
-
 static bool tupleLen(int argc, Value *args, Value *out) {
     (void)argc;
     ObjTuple *self;
@@ -378,9 +326,6 @@ static bool tupleGet(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* Same bounds check and IndexError shape as tuple.get, just under the name
- * the indexing operator's method form is meant to have -- see bytes.at
- * (builtins_bytes.c), which matches this exactly for its own receiver. */
 static bool tupleAt(int argc, Value *args, Value *out) {
     (void)argc;
     ObjTuple *self;
@@ -490,10 +435,6 @@ static bool tupleToList(int argc, Value *args, Value *out) {
     *out = OBJ_VAL(result);
     return true;
 }
-
-/* ------------------------------------------------------------------ */
-/* range                                                                */
-/* ------------------------------------------------------------------ */
 
 static inline int64_t rangeLast(ObjRange *r, int64_t length) {
     const uint64_t offset =
@@ -639,10 +580,6 @@ static bool rangeReversed(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* iterator                                                            */
-/* ------------------------------------------------------------------ */
-
 static bool iterNextMethod(int argc, Value *args, Value *out) {
     (void)argc;
     ObjIter *self;
@@ -754,10 +691,6 @@ static bool iterCollect(int argc, Value *args, Value *out) {
     *out = OBJ_VAL(result);
     return true;
 }
-
-/* ------------------------------------------------------------------ */
-/* Method tables                                                        */
-/* ------------------------------------------------------------------ */
 
 static const JaiSeqMethod kTupleMethods[] = {
     JAI_METHOD("at",       tupleAt,       2, 2),

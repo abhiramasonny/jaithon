@@ -1,5 +1,4 @@
-/* gpu_device.m — device, queue and library setup, the MSL shader text and
- * the pipelines built from it, and the process-wide occupancy meter. */
+// Metal device, queue, and library setup, MSL shader text, pipelines, and the occupancy meter.
 
 #ifdef __APPLE__
 
@@ -21,33 +20,10 @@ void dispatchTraceTick(int isGraph) {
     if (isGraph) gDispatchTraceGraph++; else gDispatchTraceKernel++;
 }
 
-/* ------------------------------------------------------------------ */
-/* Occupancy meter                                                      */
-/* ------------------------------------------------------------------ */
-
-/* How much of the wall clock the GPU was actually working, per process.
- *
- * The question this exists to answer is not "which device should run this" --
- * that one is largely settled here, and settled correctly. It is "how much of
- * the time is either side idle waiting for the other", which nothing in this
- * tree could report. The knob that would fix an idle GPU
- * (JAITHON_GPU_AUTO_COMMIT, see autoCommitThreshold) is off by default
- * precisely because one global threshold is +5% on jaicv and -26% on
- * jaitensor, and there was no way to see which side of that a given workload
- * sits on.
- *
- * Off unless JAITHON_GPU_METER is set, and the increments themselves are
- * gated, not merely the printing, so an ordinary run pays one predictable
- * not-taken branch per command buffer.
- *
- * THE SUM IS NOT THE ANSWER. JAI_GPU_MAX_IN_FLIGHT is 16 and flushAsyncLocked
- * keeps that many buffers running at once, so adding their durations counts
- * the same wall nanosecond up to sixteen times and reports occupancy above
- * 1.0. Spans are recorded raw and merged at report time. */
 #define JAI_METER_MAX 262144
 
 typedef struct {
-    double   start;      /* MTLCommandBuffer.GPUStartTime, seconds */
+    double   start;
     double   end;
     uint32_t dispatches;
 } MeterSpan;
@@ -81,9 +57,6 @@ int meterOn(void) {
     return gMeterOn;
 }
 
-/* One finished command buffer. Called from Metal's completion thread for the
- * async path and inline for the four synchronous ones, so the slot claim is
- * atomic and the write is to a slot nobody else owns. */
 void meterNote(id<MTLCommandBuffer> done, uint32_t dispatches) {
     if (!meterOn() || done == nil) return;
     const uint32_t slot = atomic_fetch_add(&gMeterSpanCount, 1u);
@@ -93,11 +66,6 @@ void meterNote(id<MTLCommandBuffer> done, uint32_t dispatches) {
     gMeterSpans[slot].dispatches = dispatches;
 }
 
-/* MPSGraph is handed the open command buffer and may commit it and hand back a
- * different root (see the two MPSCommandBuffer sites). Anything it committed
- * that way never carried our completion handler, so its GPU time is not in the
- * span set. We cannot see that work; we can at least count the swaps and refuse
- * to report an occupancy that pretends otherwise. */
 void meterNoteMpsSwap(void) {
     if (!meterOn()) return;
     atomic_fetch_add(&gMeterMpsSwaps, 1u);
@@ -123,10 +91,6 @@ static void meterReport(void) {
     if (n > JAI_METER_MAX) n = JAI_METER_MAX;
     const double wall = meterNow() - gMeterWallStart;
 
-    /* Sort by start and merge overlaps -- see the note above on why a sum
-     * would be wrong. Also reports the sum, because sum/union is exactly the
-     * average depth of the pipeline and that is the number that says whether
-     * more in-flight buffers would help. */
     qsort(gMeterSpans, n, sizeof gMeterSpans[0], meterSpanCmp);
     double busy = 0.0, raw = 0.0, curS = 0.0, curE = 0.0;
     uint64_t dispatches = 0;
@@ -354,8 +318,6 @@ bool ensureDevice(void) {
             gQueue = queue;
             gMaxBufferLength = (size_t)[device maxBufferLength];
 
-            /* Checks the older Apple4/Mac2 capability (not just family 7+) to
-             * stay valid across the widest set of Metal-capable hardware. */
             gNonUniformThreadgroups =
                 [device supportsFamily:MTLGPUFamilyApple4] ||
                 [device supportsFamily:MTLGPUFamilyMac2];
@@ -367,8 +329,6 @@ bool ensureDevice(void) {
     return gDeviceReady;
 }
 
-/* Compiling the built-in library costs milliseconds, so it waits until one of
- * the built-ins is actually called rather than happening at device setup. */
 bool ensureBuiltins(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -404,9 +364,6 @@ bool ensureBuiltins(void) {
     return gBuiltinsReady;
 }
 
-/* Tiled FlashAttention-2 with simdgroup 8x8 MMA. Reads packed [seq, heads*hd]
- * directly so long sequences stay compute-bound instead of paying graph
- * transposes. Falls back to MPSGraph SDPA when the library does not compile. */
 static const char kFlashAttnSource[] =
     "#include <metal_stdlib>\n"
     "#include <metal_simdgroup_matrix>\n"
@@ -892,11 +849,6 @@ bool jaiGpuMixedPrecision(void) {
     return gMixedPrecision;
 }
 
-/* The one device, queue and buffer the rest of the Apple backend shares.
- *
- * `graphbuild.m` builds whole networks against the same device and submits to
- * the same queue, so that its work is ordered against everything else exactly
- * as any other dispatch would be. */
 id<MTLDevice> jaiGpuMetalDevice(void) {
     if (!ensureDevice()) return nil;
     return gDevice;
@@ -907,4 +859,4 @@ id<MTLCommandQueue> jaiGpuMetalQueue(void) {
     return gQueue;
 }
 
-#endif /* __APPLE__ */
+#endif

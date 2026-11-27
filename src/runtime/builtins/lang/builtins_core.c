@@ -1,4 +1,4 @@
-/* builtins_core.c — the functions a Jaithon program can name without importing anything (spec §9). */
+// builtins_core.c: the builtins a Jaithon program can name without importing anything.
 
 #include <math.h>
 #include <stdlib.h>
@@ -9,8 +9,6 @@
 #include "runtime/runtime.h"
 
 #include "vm/gc.h"
-
-// Small shared helpers
 
 static ObjString *dunderName(ObjString *cached, const char *text) {
     return cached != NULL ? cached : jaiStringInternC(text);
@@ -72,8 +70,6 @@ ObjList *collectIterable(Value v) {
     return vm.hasException ? NULL : out;
 }
 
-// The copy a sort hands back
-
 ObjList *sortedCopy(ObjList *items, ObjList *keys, bool reverse,
                     const char *fnName) {
     int n = items->count;
@@ -99,8 +95,6 @@ ObjList *sortedCopy(ObjList *items, ObjList *keys, bool reverse,
     jaiGCPopRoot();
     return ok ? result : NULL;
 }
-
-// Core builtins
 
 static bool nPrint(int argc, Value *args, Value *out) {
     for (int i = 0; i < argc; i++) {
@@ -469,12 +463,6 @@ static bool nExit(int argc, Value *args, Value *out) {
     fflush(stderr);
     exit((int)(code & 0xFF));
 }
-
-/* ------------------------------------------------------------------ */
-/* ------------------------------------------------------------------ */
-/* ------------------------------------------------------------------ */
-/* Registration                                                         */
-/* ------------------------------------------------------------------ */
 
 void jaiRegisterCoreBuiltins(void) {
     jaiDefineNative("print",      nPrint,      0, -1);

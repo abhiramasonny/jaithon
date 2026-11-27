@@ -39,7 +39,6 @@ def main() -> None:
     b2 = torch.zeros(dim, device=d)
     ib = torch.zeros(dim * 4, device=d)
 
-    # At least WARMUP blocks and at least WARM_SECONDS of them, as vit.jai.
     warm_seconds = float(os.environ.get("WARM_SECONDS", "2.0"))
     warm_started = time.perf_counter()
     warmed = 0
@@ -56,10 +55,6 @@ def main() -> None:
             out = block(x, qw, ow, w1, w2, g1, b1, g2, b2, ib, heads)
     torch.mps.synchronize()
     seconds = time.perf_counter() - started
-    # Twenty products of dim by dim a token, plus the attention: two for the
-    # query projection, two for the one landing on the residual, eight up to
-    # four times dim and eight back. See the note in vit.jai; both sides said
-    # twelve, so only the rate column was wrong, never the ratio.
     flops = repeats * (20.0 * tokens * dim * dim + 4.0 * tokens * tokens * dim)
     check = out.flatten()[0].item()
     sane = bool(torch.isfinite(out.flatten()[:1]).all().item()) and abs(check) < 1000.0

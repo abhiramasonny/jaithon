@@ -253,9 +253,6 @@ def optional_int(text: str) -> int | None:
     return None if text == "-" else int(text)
 
 
-# ------------------------------------------------------------------ payloads
-
-
 def payload(kind: str, args: list[str]) -> list[str]:
     if kind == "date":
         day = date.fromordinal(int(args[0]))
@@ -467,9 +464,6 @@ def python_lines(cases: list[list[str]]) -> list[str]:
     return out
 
 
-# ---------------------------------------------------------------- generation
-
-
 def generate(rng: random.Random, count: int) -> list[list[str]]:
     cases: list[list[str]] = []
 
@@ -676,9 +670,6 @@ def generate(rng: random.Random, count: int) -> list[list[str]]:
             )
             cases.append(["stamp", repr(seconds)])
     return cases
-
-
-# --------------------------------------------------------------- the driver
 
 
 DRIVER = r'''

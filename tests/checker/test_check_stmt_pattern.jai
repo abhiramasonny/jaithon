@@ -11,9 +11,6 @@ from jaithon.compile.check.union import optional_of
 from jaithon.compile.check.universe import Universe, fn_of, list_of, named, tuple_of
 from jaithon.compile.symbol import Symbol, SymbolKind
 
-# ------------------------------------------------------------------
-# Fixtures
-# ------------------------------------------------------------------
 fn _ctx() -> Ctx {
     let c = Ctx(Universe())
     install(c)
@@ -112,9 +109,6 @@ fn _seq(kind: NodeKind, elems: list[Node], rest: int = -1) -> Node {
     return Node(kind, {"elems": elems, "restIndex": rest})
 }
 
-# ------------------------------------------------------------------
-# Patterns — bindings
-# ------------------------------------------------------------------
 fn test_a_bind_pattern_takes_the_subject_type() -> void {
     let c = _ctx()
     let pat = Node.bind("n")
@@ -171,9 +165,6 @@ fn test_each_or_alternative_binds_in_its_own_scope() -> void {
     assert_eq(c.bag.items.len(), 0)
 }
 
-# ------------------------------------------------------------------
-# Patterns — sequences
-# ------------------------------------------------------------------
 fn test_a_tuple_pattern_binds_each_member_by_position() -> void {
     let c = _ctx()
     let u = c.universe
@@ -231,9 +222,6 @@ fn test_a_sequence_pattern_over_an_unknown_subject_binds_any() -> void {
     assert_eq(c.bag.items.len(), 0)
 }
 
-# ------------------------------------------------------------------
-# Patterns — literals and ranges
-# ------------------------------------------------------------------
 fn test_a_literal_pattern_that_can_never_match_is_reported() -> void {
     let c = _ctx()
     let pat = Node(NodeKind.PatLiteral, {"value": Node.str_lit("a")})
@@ -267,9 +255,6 @@ fn test_a_range_pattern_checks_both_bounds() -> void {
     assert_eq(c.bag.items.len(), 0)
 }
 
-# ------------------------------------------------------------------
-# Patterns — classes
-# ------------------------------------------------------------------
 fn test_a_class_pattern_binds_fields_by_position() -> void {
     let c = _ctx()
     let u = c.universe
@@ -308,9 +293,9 @@ fn test_past_the_binding_cap_duplicates_stop_being_reported() -> void {
         elems.push(Node.bind(f"n{at}"))
         at += 1
     }
-    elems.push(Node.bind("n0"))    # a duplicate of a name that was recorded
-    elems.push(Node.bind("over"))  # past the cap, so never recorded...
-    elems.push(Node.bind("over"))  # ...and its duplicate goes unseen
+    elems.push(Node.bind("n0"))
+    elems.push(Node.bind("over"))
+    elems.push(Node.bind("over"))
     pattern(c, _seq(NodeKind.PatList, elems), c.universe.t_any)
     assert_eq(c.bag.items.len(), 1)
     assert_eq(_message(c, 0), "`n0` is bound twice in the same pattern")
@@ -407,9 +392,6 @@ fn test_a_whole_enum_pattern_with_no_variant_binds_nothing() -> void {
     assert_eq(c.bag.items.len(), 0)
 }
 
-# ------------------------------------------------------------------
-# Patterns — enum variants
-# ------------------------------------------------------------------
 fn test_an_enum_pattern_binds_its_payload() -> void {
     let c = _ctx()
     let u = c.universe
@@ -471,9 +453,6 @@ fn test_an_enum_pattern_finds_its_declaration_through_the_subject() -> void {
     assert_eq(c.bag.items.len(), 0)
 }
 
-# ------------------------------------------------------------------
-# Patterns — expression targets
-# ------------------------------------------------------------------
 fn test_an_expression_in_pattern_position_keeps_its_own_type() -> void {
     let c = _ctx()
     let target = _binding(c, "n", c.universe.t_int)

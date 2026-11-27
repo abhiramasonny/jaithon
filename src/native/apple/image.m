@@ -1,17 +1,4 @@
-/* image.m — the Apple image's side of native_image.h.
- *
- * Only compiled into anything when the build splits the Apple code into its
- * own dylib (JAI_NATIVE_SPLIT, set by the Makefile on arm64 Macs). In a
- * monolithic build the four names below are the core's own definitions and
- * this file is empty.
- *
- * The .m files call jaiRealloc, jaiCalloc, jaiClockMonotonic and
- * jaiParallelChunks as they always have. Inside the image those names resolve
- * here, and each one forwards to the core's definition through the table the
- * core passed to jaiNativeImageInit. Forwarding rather than duplicating
- * matters for two of them: jaiRealloc keeps the collector's byte count, and
- * jaiParallelChunks owns the one worker pool. Hidden, so that each image keeps
- * its own and exports only the native functions and jaiNativeImageInit. */
+// The Apple image's side of native_image.h: forwards the core allocation, clock and parallel helpers through the core API table.
 
 #ifdef JAI_NATIVE_SPLIT
 
@@ -55,4 +42,4 @@ void jaiParallelChunks(size_t count, size_t leastPerChunk,
     gCore.parallelChunks(count, leastPerChunk, body, context);
 }
 
-#endif /* JAI_NATIVE_SPLIT */
+#endif

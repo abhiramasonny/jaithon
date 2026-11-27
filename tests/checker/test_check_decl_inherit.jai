@@ -8,9 +8,6 @@ from jaithon.compile.check.ty import Type, TypeDecl
 from jaithon.compile.check.union import optional_of, union_of
 from jaithon.compile.check.universe import Universe, dict_of, fn_of, instantiate, list_of, set_of, tuple_of
 
-# ------------------------------------------------------------------
-# Fixtures
-# ------------------------------------------------------------------
 fn _resolver(c: Ctx, written: TypeExpr?) -> Type? {
     if written is null { return null }
     let u = c.universe
@@ -191,9 +188,6 @@ fn _self() -> dict[str, any] {
     return param("self")
 }
 
-# ------------------------------------------------------------------
-# Inheritance
-# ------------------------------------------------------------------
 fn test_a_superclass_that_this_unit_can_see_is_linked() -> void {
     let c = _ctx()
     let base = _declare(c, _class("Base"))
@@ -251,7 +245,6 @@ fn test_a_class_that_would_inherit_from_itself_is_reported() -> void {
     assert_eq(_message(c, 0), "`Loop` would inherit from itself")
     assert_eq(_label(c, 0, 0), "the cycle passes through here")
     assert_true(loop_class.superclass is null)
-    # Reported, and then treated as a parent this unit cannot enumerate.
     assert_eq(loop_class.opaque_super, "Loop")
 }
 
@@ -287,15 +280,11 @@ fn test_a_parent_is_laid_out_on_demand_from_the_child_that_names_it() -> void {
         )
     )
 
-    # `Base` was never laid out directly; resolving the header did it.
     let base = derived.superclass ?? TypeDecl("?", Span.none())
     assert_eq(c.layout_status[id(base)], 2)
     assert_eq(derived.fields[0].slot, 1)
 }
 
-# ------------------------------------------------------------------
-# Overrides
-# ------------------------------------------------------------------
 fn test_an_override_may_widen_a_parameter_and_narrow_the_return() -> void {
     let c = _ctx()
     _declare(

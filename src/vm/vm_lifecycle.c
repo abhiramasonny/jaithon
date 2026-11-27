@@ -1,6 +1,4 @@
-/* vm_lifecycle.c — bringing the VM up and taking it down, the SIGINT handler
- * it installs while it is up, and the instrumentation the dispatch loop feeds.
- */
+// Bringing the VM up and down, the SIGINT handler it installs, and the instrumentation the dispatch loop feeds.
 #include <inttypes.h>
 #include <signal.h>
 #include <stdlib.h>
@@ -19,8 +17,7 @@ static void interruptHandler(int signum) {
 }
 
 static void installInterruptHandler(void) {
-    /* Only claim SIGINT when nothing else has: a host embedding the VM (or the
-     * CLI's own REPL handler) must keep priority. */
+    // Leave SIGINT alone when a host or the CLI already handles it.
     void (*previous)(int) = signal(SIGINT, interruptHandler);
     if (previous == SIG_DFL) {
         sSignalInstalled = true;
@@ -35,15 +32,6 @@ static void removeInterruptHandler(void) {
     sSignalInstalled = false;
 }
 
-/* Charge one interpreted instruction to the function whose frame is running.
- *
- * Exact rather than sampled: `sum(fn->interpCount) == vm.instructionCount` is
- * the invariant, and scripts/jit_report.py leans on it, so a frame shape this
- * misses would show up as a shortfall rather than as a quietly wrong ranking.
- *
- * The first-touch list is what makes the dump possible at all -- there is no
- * global registry of ObjFunctions, and walking the GC heap for one would be a
- * much larger hammer than this needs. */
 void attributeInstruction(CallFrame *frame) {
     if (frame == NULL || frame->closure == NULL) return;
     ObjFunction *fn = frame->closure->fn;
@@ -53,8 +41,6 @@ void attributeInstruction(CallFrame *frame) {
             unsigned grown = vm.attributedCap < 64 ? 64 : vm.attributedCap * 2;
             ObjFunction **wider = (ObjFunction **)realloc(
                 vm.attributed, grown * sizeof *wider);
-            /* Out of room simply stops registering: the counts stay exact for
-             * everything already listed, and the dump says so. */
             if (wider == NULL) { fn->interpCount++; return; }
             vm.attributed = wider;
             vm.attributedCap = grown;
@@ -70,10 +56,6 @@ void traceInstruction(CallFrame *frame, const uint8_t *ip) {
     (void)jaiDisassembleInstruction(stdout, chunk, (int)(ip - chunk->code));
 }
 
-/* ------------------------------------------------------------------ */
-/* Lifecycle                                                            */
-/* ------------------------------------------------------------------ */
-
 void jaiVMResetStack(void) {
     vm.stackTop = vm.stack;
     vm.frameCount = 0;
@@ -85,8 +67,6 @@ void jaiVMResetStack(void) {
     sRunDepth = 0;
 }
 
-/* The dunder and well-known names the VM itself dispatches on. Interning them
- * once turns every later lookup into a pointer comparison. */
 static void internWellKnownNames(void) {
     vm.strInit     = jaiStringInternC("init");
     vm.strItems    = jaiStringInternC("items");
@@ -116,8 +96,6 @@ static void internWellKnownNames(void) {
 }
 
 void jaiVMInit(void) {
-    /* Flags may have been set from the command line before the VM came up, so
-     * only the fields this function owns are reset. */
     vm.stack = JAI_ALLOC(Value, JAI_STACK_MAX);
     vm.frames = JAI_ALLOC(CallFrame, JAI_FRAMES_MAX);
     vm.frameCapacity = JAI_FRAMES_MAX;
@@ -150,29 +128,22 @@ void jaiVMInit(void) {
     sFinallyPending = 0;
     jaiInterrupted = 0;
 
-    /* The collector has to exist before the first allocation below. */
     GCState *gc = JAI_ALLOC(GCState, 1);
     jaiGCInit(gc);
     gc->stress = vm.gcStress;
     gc->stressEvery = vm.gcStressEvery;
     gc->verbose = vm.debugGC;
-    /* stress is one of jaiGCLimit's four inputs and this is the only place
-     * outside gc.c that writes one. Without this, --gc-stress kept the
-     * threshold it was initialised with and stressed 11% less. */
+    // The GC limit reads the stress settings, so it is synced after they are copied.
     jaiGCSyncLimit();
 
     jaiInternTableInit();
     jaiTableInit(&vm.modules);
 
-    /* Before anything else interns: from here on every reader of the one-byte
-     * ASCII table may assume a slot is populated, which is a branch each of
-     * them used to carry. See jaiAsciiCharsFill. */
     jaiAsciiCharsFill();
 
     internWellKnownNames();
 
-    /* The intern table is a weak root, so `builtinsName` would be swept by the
-     * collection the *next* allocation triggers. Root it across that one. */
+    // The intern table is weak, so root this name across the next allocation.
     ObjString *builtinsName = jaiStringInternC("__builtins__");
     jaiGCPushRoot(OBJ_VAL(builtinsName));
     ObjString *builtinsPath = jaiStringInternC("");
@@ -216,15 +187,12 @@ void jaiVMFree(void) {
     vm.cFileNotFoundError = vm.cPermissionError = vm.cParseError = NULL;
     vm.cLookupError = NULL;
 
-    /* Objects first (the sweep needs the intern table intact), then the
-     * table that weakly referenced them. */
     GCState *gc = vm.gc;
     if (gc != NULL) {
         jaiGCFree(gc);
         JAI_FREE(GCState, gc);
     }
     vm.gc = NULL;
-    /* After the sweep the 128 slots point at freed objects. */
     jaiAsciiCharsReset();
     jaiJitExemplarsReset();
     jaiInternTableFree();
@@ -280,10 +248,6 @@ JaiRunResult jaiVMRunModule(ObjModule *module, ObjFunction *body) {
     return JAI_RUN_OK;
 }
 
-/* ------------------------------------------------------------------ */
-/* Debug output                                                         */
-/* ------------------------------------------------------------------ */
-
 void jaiVMPrintStack(FILE *out) {
     if (out == NULL || vm.stack == NULL) return;
     fputs("          ", out);
@@ -304,9 +268,6 @@ void jaiVMPrintStats(FILE *out) {
     {
         uint64_t tot = 0;
         for (int i = 0; i < OP_COUNT; i++) tot += jaiOpCounts[i];
-        /* Every non-zero opcode, not a top slice: a filtered histogram cannot
-         * be summed, and summing it against vm.instructionCount is the only
-         * check that no dispatch path skips the census. */
         for (int i = 0; i < OP_COUNT; i++)
             if (jaiOpCounts[i] > 0)
                 fprintf(out, "op %3d %-24s %10" PRIu64 "  %5.2f%%\n", i,
@@ -334,11 +295,6 @@ void jaiVMPrintStats(FILE *out) {
     jaiAllocPrintCensus(out);
 #endif
     if (vm.attributeInstructions && vm.attributedCount > 0) {
-        /* Sorted here rather than in the reader, because the reader would have
-         * to parse it back; and reported with the SHORTFALL, because the whole
-         * value of this table is that it can be summed. A frame shape the
-         * dispatch path misses shows up as a gap rather than as a ranking that
-         * is quietly wrong. */
         unsigned n = vm.attributedCount;
         for (unsigned i = 1; i < n; i++) {
             ObjFunction *key = vm.attributed[i];
@@ -354,13 +310,6 @@ void jaiVMPrintStats(FILE *out) {
         for (unsigned i = 0; i < n; i++) {
             ObjFunction *fn = vm.attributed[i];
             if (fn->interpCount == 0) continue;
-            /* Qualified by the DEFINING MODULE, not by fn->qualifiedName.
-             * The dump is read to decide what to optimise, and `init`
-             * appearing three times with three different totals is not a
-             * reading anyone can act on -- but qualifiedName does not fix it:
-             * serialize_read.c sets it equal to `name` for every function that
-             * came from a cached image ("§5 stores no qualified name"), which
-             * is almost all of them. The module is on the function either way. */
             char label[160];
             const char *base = fn->name != NULL ? fn->name->chars : "<anon>";
             if (fn->module != NULL && fn->module->name != NULL) {

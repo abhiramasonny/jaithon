@@ -1,3 +1,4 @@
+// Interpreter loop macros: opcode dispatch (computed goto or switch), VM state sync, stack access and raising errors.
 #ifndef JAI_VM_DISPATCH_H
 #define JAI_VM_DISPATCH_H
 
@@ -13,22 +14,7 @@
 #    define VM_NEXT()      do { DISPATCH_TRACE(); instStart = ip;                \
                               goto *jaiDispatchTable[*ip++]; } while (0)
 #  endif
-/* Clang emits exactly ONE indirect branch per function for computed goto --
- * CodeGenFunction caches a single indirect-goto block and every `goto *p`
- * branches to it -- so all 132 opcodes share one entry in the branch-target
- * predictor no matter how this is written. VM_NEXT_HINT names the successor
- * the census says is overwhelmingly likely and reaches it by a direct branch,
- * which the predictor keys on its own address. A wrong guess costs one
- * compare and falls through to the shared branch, so the only hints worth
- * taking are the lopsided ones: a 50/50 hint replaces a predictable indirect
- * branch with an unpredictable direct one. */
 #  ifdef JAI_OPCODE_STATS
-/* Counted on both arms, and before the compare, so a hinted dispatch is not
- * invisible to the census. It used to be: the five hint sites cover OP_LOOP,
- * OP_INC_LOCAL and OP_BIND, and loop_sum's OP_LOOP -- 14.28% of that run --
- * reported as zero. sum(jaiOpCounts) == vm.instructionCount is the invariant
- * that says no dispatch path is missing, and scripts/opstats_check.sh is what
- * asserts it. */
 #    define VM_NEXT_HINT(nextOp)                                               \
         do { DISPATCH_TRACE(); instStart = ip;                                 \
              jaiOpCounts[*ip]++;                                               \
@@ -42,8 +28,6 @@
              if (JAI_LIKELY(*ip == (nextOp))) { ip++; goto L_##nextOp; }       \
              goto *jaiDispatchTable[*ip++]; } while (0)
 #  endif
-/* The trailing `;` lets the case labels that follow live in a plain block;
- * labels have function scope, so the nesting costs nothing. */
 #  define VM_DISPATCH()  VM_NEXT();
 #else
 #  define VM_CASE(name)  case name
@@ -55,21 +39,12 @@
                          switch ((OpCode)*ip++)
 #endif
 
-/* Hot state lives in locals; these two macros are the only bridge back to the
- * VM struct. Anything that can allocate, call, or throw must be bracketed by
- * them — the collector reads vm.stackTop, and a stale one frees live values. */
 #define SAVE_STATE()                                                           \
     do {                                                                       \
         frame->ip = ip;                                                        \
         vm.stackTop = stackTop;                                                \
     } while (0)
 
-/* After a call that completed without pushing a frame, the frame, its ip, its
- * slots and its constants are all exactly as they were -- the frame array and
- * the value stack are both fixed-capacity, so neither can have moved. Only the
- * stack top changed. LOAD_STATE's six loads, one of them a three-deep chase to
- * the constant pool, buy nothing there, and every native call was paying
- * them. instStart needs no restoring because VM_NEXT sets it. */
 #define LOAD_STACK_ONLY()  (stackTop = vm.stackTop)
 
 #define LOAD_STATE()                                                           \
@@ -94,8 +69,6 @@
 #define PEEK(d)  (stackTop[-1 - (d)])
 #define DROP(n)  (stackTop -= (n))
 
-/* Raise and unwind. The state must be current: the unwinder inspects the
- * frame's ip to find the protected region the fault occurred in. */
 #define THROW(...)                                                             \
     do {                                                                       \
         SAVE_STATE();                                                          \
@@ -117,8 +90,6 @@
         }                                                                      \
     } while (0)
 
-/* Both binary helpers share this shape: pop two, push one, with the slow path
- * free to re-enter the VM through a dunder method. */
 #define BINARY(fn, opcode)                                                     \
     do {                                                                       \
         SAVE_STATE();                                                          \
@@ -130,11 +101,6 @@
         VM_NEXT();                                                             \
     } while (0)
 
-/* Ordered comparison of two same-typed numbers, decided in the dispatch arm.
- * The generic path calls jaiValueCompare, which was 7.2% of loop_sum's whole
- * run just to answer `int < int`. Falls through to BINARY on anything else.
- * NaN is deliberately excluded: an unordered pair is a TypeError here (spec
- * §3.3), not a false, and compareDoubles is the one that reports it. */
 #define CMP_FAST(cop)                                                          \
     do {                                                                       \
         Value _b = stackTop[-1], _a = stackTop[-2];                            \
@@ -169,9 +135,6 @@
         }                                                                      \
     } while (0)
 
-/* A jump condition must be a bool. There is no truthiness in Jaithon (spec
- * §5.1) and `any` values reach here unchecked, so the VM is the last line of
- * defence for the rule. */
 #define REQUIRE_BOOL(v, what)                                                  \
     do {                                                                       \
         if (JAI_UNLIKELY(!IS_BOOL(v))) {                                       \

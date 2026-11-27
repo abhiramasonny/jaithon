@@ -9,7 +9,6 @@
 from jaithon.ast import DeclKind, Node, NodeKind, OpKind, Span, TypeExpr, TypeKind, Visibility
 
 pub fn _node(kind: NodeKind, span: Span, fields: dict[str, any] = {}) -> Node {
-    # An empty overlay is no overlay: `init` skips it for null, not for `{}`.
     if fields.len() == 0 { return Node(kind, null, span) }
     return Node(kind, fields, span)
 }
@@ -32,20 +31,15 @@ pub fn _join(first: Span, second: Span) -> Span {
     return Span(first.file, start, max(start, max(first.end, second.end)))
 }
 
-# The builders below that a parse calls once per node build their slot list
-# in schema order (`Node.of_slots`) instead of naming fields in a dict; each is
-# pinned against the named form by tests/checker/test_parse_node_slots.jai.
 pub fn _ident(span: Span, name: str) -> Node {
     return Node.of_slots(NodeKind.Ident, span, [name])
 }
 
 pub fn _str_lit(span: Span, chars: str) -> Node {
-    # `length` stays at its default, 0, as it did when this named `chars` alone.
     return Node.of_slots(NodeKind.StrLit, span, [chars, 0])
 }
 
 pub fn _sequence(kind: NodeKind, span: Span, items: list[Node]) -> Node {
-    # `ListLit`, `SetLit` and `TupleLit` share one schema: items.
     return Node.of_slots(kind, span, [items])
 }
 
@@ -58,7 +52,6 @@ pub fn _unary(span: Span, op: OpKind, operand: Node) -> Node {
 }
 
 pub fn _binary(kind: NodeKind, op: OpKind, left: Node, right: Node) -> Node {
-    # `Binary` and `Logical` share one schema: op, left, right.
     return Node.of_slots(kind, _join(left.span, right.span), [op, left, right])
 }
 
@@ -67,7 +60,6 @@ pub fn _wrap(kind: NodeKind, span: Span, operand: Node) -> Node {
 }
 
 pub fn _member(kind: NodeKind, span: Span, object: Node, name: str) -> Node {
-    # `Member` and `OptMember` share one schema: object, name.
     return Node.of_slots(kind, span, [object, name])
 }
 
@@ -100,7 +92,6 @@ pub fn _bool_lit(span: Span, value: bool) -> Node {
 }
 
 pub fn _if(kind: NodeKind, span: Span, cond: Node, then_branch: Node, else_branch: Node?) -> Node {
-    # `If` and `IfExpr` share one schema: cond, thenBranch, elseBranch.
     return Node.of_slots(kind, span, [cond, then_branch, else_branch])
 }
 
@@ -128,7 +119,6 @@ pub fn _pat_bind(span: Span, name: str?) -> Node {
 }
 
 pub fn _pat_seq(kind: NodeKind, span: Span, elems: list[Node], rest_index: int) -> Node {
-    # `PatTuple`, `PatList` and `PatOr` share one schema: elems, restIndex.
     return Node.of_slots(kind, span, [elems, rest_index])
 }
 
@@ -140,7 +130,6 @@ pub fn _pat_class(
     field_names: list[str?],
     sub_patterns: list[Node]
 ) -> Node {
-    # `PatClass` and `PatEnum` share one schema.
     return Node.of_slots(kind, span, [type_name, variant_name, field_names, sub_patterns])
 }
 

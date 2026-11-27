@@ -1,4 +1,4 @@
-// diag.c has source registry, diagnostic collection, and rendering.
+// diag.c, the source registry, diagnostic collection and rendering.
 
 #include "common/diag.h"
 #include <stdlib.h>
@@ -66,12 +66,6 @@ static void buildLineIndex(JaiSourceFile *f) {
     }
 }
 
-/* The line index is built on first use, not at registration. Every module a
- * program imports registers its source -- 98 of them, 1.1MB, before `check`
- * of a one-line file can start -- and almost none is ever asked for a line:
- * that only happens when a diagnostic or a traceback points into it. Building
- * them all up front was ~0.95ms of every front-end load, spent on a memchr
- * call per line. JAITHON_EAGER_LINE_INDEX=1 restores the eager build. */
 static bool eagerLineIndex(void) {
     static int cached = -1;
     if (cached < 0) {
@@ -109,9 +103,6 @@ int jaiSourceAddLazy(const char *path, size_t length) {
     return f.id;
 }
 
-/* The text of a lazily registered file, read now. A file that has gone away
- * reads as empty -- the same as a diagnostic that has no text to quote --
- * rather than failing the caller, which only wanted to point into it. */
 static void loadLazySource(JaiSourceFile *f) {
     size_t length = 0;
     char *text = jaiReadFile(f->path, &length);
@@ -212,8 +203,6 @@ const char *jaiSourceLineText(int fileId, uint32_t offset, size_t *outLen,
     if (outLine != NULL) *outLine = idx + 1;
     return f->source + start;
 }
-
-//error codes
 
 #define JAI_WARNING_BASE 10000
 

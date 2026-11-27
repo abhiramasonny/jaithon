@@ -20,9 +20,6 @@ import re
 import sys
 from pathlib import Path
 
-# `name  1.23ms  4.56ms  3.71x  ok` with optional trailing route column, which
-# is what both suites print. The units differ between rows (ms and s), so the
-# suffix is captured and converted rather than assumed.
 ROW = re.compile(
     r"^(?P<name>[A-Za-z][\w.-]*)\s+"
     r"(?P<ours>[\d.]+)(?P<ourUnit>ms|s|us)\s+"

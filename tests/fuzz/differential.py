@@ -145,8 +145,6 @@ class Result:
 def run(path, env_extra, flags, timeout, strict):
     env = dict(os.environ)
     env["JAITHON_PATH"] = os.path.join(ROOT, "lib")
-    # A stray one of these in the ambient environment would silently apply to
-    # every configuration and quietly cancel the whole experiment.
     for name, extra, _ in MODES:
         for key in extra:
             env.pop(key, None)
@@ -252,9 +250,6 @@ def do_shrink(seed, warm, modes, timeout, strict=False, repeat=2):
     import shrink
     import time
     prog = progen.generate(seed, warm)
-    # Time the original, then hold every candidate to a small multiple of it.
-    # A reduction should not be slower than what it reduces, and the default
-    # 120s is far too generous to notice when one is.
     started = time.time()
     check = make_oracle(warm, modes, timeout, strict)
     off = check(prog.render())

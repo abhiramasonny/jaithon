@@ -1,14 +1,5 @@
-/* gui.m — one window, one CPU-side ARGB back buffer, uploaded every present.
- *
- * Presenting copies the buffer into a BGRA8Unorm texture drawn over two
- * triangles, so resizing scales the image instead of reallocating — a pointer
- * from jaiWindowPixels stays valid for the window's whole life, which
- * std.gui.canvas assumes. Pixels are 0xAARRGGBB; little-endian that's B,G,R,A,
- * exactly MTLPixelFormatBGRA8Unorm, so the upload needs no swizzle.
- *
- * No drawing primitive lives here — Jaithon writes into the buffer directly.
- * AppKit is main-thread-only, so every entry point touching it checks first
- * and degrades to a no-op rather than corrupting state from a worker. */
+// One AppKit window with a CPU-side ARGB back buffer, presented through Metal on every present.
+// Also routes keyboard, mouse and window events into a per-window queue.
 
 #ifdef __APPLE__
 
@@ -21,28 +12,18 @@
 
 #include "native/native.h"
 
-/* Keycodes leaving this file are USB HID usage ids, not AppKit virtual
- * keycodes; the keyboard page tops out at 231 (Right GUI), so a byte indexes it. */
 #define JAI_KEY_COUNT 256
 
-/* AppKit virtual keycodes are 7-bit; nothing on a keyboard reports above 0x7F. */
 #define JAI_PLATFORM_KEY_COUNT 128
 
 #define JAI_MOUSE_BUTTONS 3
 
-/* Cocoa keeps no registry of our windows, so events — which arrive from one
- * global queue — are routed by matching NSWindow identity against this table. */
 #define JAI_MAX_WINDOWS 16
 
-/* Refuse absurd sizes before multiplying them out. 16384 is past any display. */
 #define JAI_MAX_DIMENSION 16384
 
-/* How much of the newest frame rate a reading takes on, so that one stalled
- * frame does not make a displayed counter jump. */
 #define JAI_FPS_SMOOTHING 0.1
 
-/* One frame of input at 60 Hz is a handful of events; this only has to absorb
- * the burst a caller who forgot to poll for a second leaves behind. */
 #define JAI_EVENT_CAPACITY 256
 
 static const char kBlitShaderSource[] =
@@ -74,35 +55,27 @@ static const char kBlitShaderSource[] =
 @class JaiWindowState;
 
 struct JaiWindow {
-    /* The Objective-C half, held at +1 through a bridged cast: ARC will not
-     * manage object fields of a jaiRealloc'd C struct for us. */
+    // Retained JaiWindowState; ARC cannot manage an Objective-C object held in a C struct.
     void     *state;
     uint32_t *pixels;
     int       width;
     int       height;
-    double    targetFrame;    /* seconds per frame; 0 means uncapped */
-    double    nextFrame;      /* monotonic deadline of the frame being paced */
-    double    lastPresent;    /* monotonic seconds, 0 before the first present */
+    double    targetFrame;
+    double    nextFrame;
+    double    lastPresent;
     double    delta;
     double    fps;
     double    mouseX;
     double    mouseY;
     bool      mouse[JAI_MOUSE_BUTTONS];
     bool      keys[JAI_KEY_COUNT];
-    /* A key pressed and released between two polls would otherwise be invisible
-     * to a frame loop that only ever sees the up state. */
     bool      hits[JAI_KEY_COUNT];
     bool      open;
-    /* Discrete events, oldest at `eventHead`. The polled state above cannot
-     * express a press and a release in the same frame, an auto-repeat, or
-     * composed text, so std.gui reads this queue instead. */
     JaiWindowEvent events[JAI_EVENT_CAPACITY];
     int            eventHead;
     int            eventCount;
 };
 
-/* Append one event, dropping the oldest when the queue is full: a caller far
- * enough behind to overflow it wants the recent input, not the stale input. */
 static JaiWindowEvent *pushEvent(JaiWindow *w, int tag) {
     if (w == NULL) return NULL;
     int slot;
@@ -139,8 +112,6 @@ static JaiWindowEvent *pushEvent(JaiWindow *w, int tag) {
 - (BOOL)canBecomeKeyView { return YES; }
 - (BOOL)isOpaque { return YES; }
 
-/* Swallow key events. The responder chain would otherwise reach NSApp, which
- * beeps at every keystroke it cannot turn into a command. */
 - (void)keyDown:(NSEvent *)event { (void)event; }
 - (void)keyUp:(NSEvent *)event { (void)event; }
 
@@ -174,14 +145,10 @@ static JaiWindowEvent *pushEvent(JaiWindow *w, int tag) {
 - (void)windowWillClose:(NSNotification *)note {
     (void)note;
     if (self.owner == NULL) return;
-    /* Queue the close before clearing `open`: a frame loop polls once more
-     * after the window goes away and must still see why. */
     (void)pushEvent(self.owner, JAI_EVENT_CLOSE);
     self.owner->open = false;
 }
 
-/* The back buffer keeps its size for the window's whole life — presenting
- * scales it — so a resize is reported and nothing is reallocated. */
 - (void)windowDidResize:(NSNotification *)note {
     (void)note;
     if (self.owner == NULL || self.view == nil) return;
@@ -198,14 +165,10 @@ static JaiWindowEvent *pushEvent(JaiWindow *w, int tag) {
     if (e != NULL) e->i0 = 1;
 }
 
-/* Keys held when focus leaves would otherwise stay down forever: the key-up
- * goes to whichever window has focus now, not to this one. */
 - (void)windowDidResignKey:(NSNotification *)note {
     (void)note;
     JaiWindow *w = self.owner;
     if (w == NULL) return;
-    /* `keys` is indexed by HID usage id, so an index is already the code the
-     * synthesised key-up should carry — no translation on the way out. */
     for (int hid = 0; hid < JAI_KEY_COUNT; hid++) {
         if (!w->keys[hid]) continue;
         w->keys[hid] = false;
@@ -253,14 +216,11 @@ bool jaiGuiAvailable(void) {
 
     @autoreleasepool {
         if (MTLCreateSystemDefaultDevice() == nil) return false;
-        /* A daemon or an ssh session has a Metal device but no window server,
-         * where NSScreen reports no displays. */
         available = [[NSScreen screens] count] > 0;
     }
     return available;
 }
 
-/* NSApp has to exist and have finished launching before it will vend events. */
 static void ensureApplication(void) {
     static bool done = false;
     if (done) return;
@@ -271,11 +231,6 @@ static void ensureApplication(void) {
     [NSApp finishLaunching];
 }
 
-/* Modifier keycodes arrive as a state word, not key events, so they're named
- * here as Carbon's kVK_* constants — spelled out so this file avoids pulling
- * in <Carbon/Carbon.h> for nine integers. They also index the table below, so
- * a wrong value can't make the two disagree; it shows up as a keycode
- * translating to nothing (tests/stdlib/test_gui_input.jai). */
 enum {
     JAI_VK_RIGHT_COMMAND = 54,
     JAI_VK_COMMAND       = 55,
@@ -288,144 +243,119 @@ enum {
     JAI_VK_RIGHT_CONTROL = 62,
 };
 
-/* AppKit virtual keycode -> USB HID usage id. AppKit numbers keys by 1984
- * Mac keyboard position (A=0, S=1, Escape=53); everything else in this tree
- * speaks USB HID (keyboard/keypad page 0x07), so translation happens once,
- * here, at the boundary.
- *
- * Exact inverse of `_KEY_TABLE` in lib/std/gui/input.jai, checked row-for-row
- * by tests/stdlib/test_gui_input.jai against `Key.code()` so the two can't
- * silently drift — adding a key means a row there, a row here, and a `Key`
- * variant.
- *
- * 0 means this platform key names no `Key` (fn, volume/media, JIS-only,
- * F16-F20); HID usage 0 is reserved for that, and `Key.from_code(0)` is null,
- * so an unmapped key is dropped rather than misreported. */
 static const unsigned char kPlatformToHid[JAI_PLATFORM_KEY_COUNT] = {
-    [0] = 4,     /* A */
-    [11] = 5,    /* B */
-    [8] = 6,     /* C */
-    [2] = 7,     /* D */
-    [14] = 8,    /* E */
-    [3] = 9,     /* F */
-    [5] = 10,    /* G */
-    [4] = 11,    /* H */
-    [34] = 12,   /* I */
-    [38] = 13,   /* J */
-    [40] = 14,   /* K */
-    [37] = 15,   /* L */
-    [46] = 16,   /* M */
-    [45] = 17,   /* N */
-    [31] = 18,   /* O */
-    [35] = 19,   /* P */
-    [12] = 20,   /* Q */
-    [15] = 21,   /* R */
-    [1] = 22,    /* S */
-    [17] = 23,   /* T */
-    [32] = 24,   /* U */
-    [9] = 25,    /* V */
-    [13] = 26,   /* W */
-    [7] = 27,    /* X */
-    [16] = 28,   /* Y */
-    [6] = 29,    /* Z */
+    [0] = 4,
+    [11] = 5,
+    [8] = 6,
+    [2] = 7,
+    [14] = 8,
+    [3] = 9,
+    [5] = 10,
+    [4] = 11,
+    [34] = 12,
+    [38] = 13,
+    [40] = 14,
+    [37] = 15,
+    [46] = 16,
+    [45] = 17,
+    [31] = 18,
+    [35] = 19,
+    [12] = 20,
+    [15] = 21,
+    [1] = 22,
+    [17] = 23,
+    [32] = 24,
+    [9] = 25,
+    [13] = 26,
+    [7] = 27,
+    [16] = 28,
+    [6] = 29,
 
-    /* HID orders digits 1..9 then 0, and so does `Key`. */
-    [18] = 30,   /* 1 */
-    [19] = 31,   /* 2 */
-    [20] = 32,   /* 3 */
-    [21] = 33,   /* 4 */
-    [23] = 34,   /* 5 */
-    [22] = 35,   /* 6 */
-    [26] = 36,   /* 7 */
-    [28] = 37,   /* 8 */
-    [25] = 38,   /* 9 */
-    [29] = 39,   /* 0 */
+    [18] = 30,
+    [19] = 31,
+    [20] = 32,
+    [21] = 33,
+    [23] = 34,
+    [22] = 35,
+    [26] = 36,
+    [28] = 37,
+    [25] = 38,
+    [29] = 39,
 
-    /* AppKit's "Delete" is the backspace key; the one labelled Delete on a
-     * full keyboard is ForwardDelete, further down. */
-    [36] = 40,   /* Return */
-    [53] = 41,   /* Escape */
-    [51] = 42,   /* Backspace */
-    [48] = 43,   /* Tab */
-    [49] = 44,   /* Space */
-    [27] = 45,   /* Minus */
-    [24] = 46,   /* Equals */
-    [33] = 47,   /* LeftBracket */
-    [30] = 48,   /* RightBracket */
-    [42] = 49,   /* Backslash */
-    [41] = 51,   /* Semicolon */
-    [39] = 52,   /* Quote */
-    [50] = 53,   /* Backquote */
-    [43] = 54,   /* Comma */
-    [47] = 55,   /* Period */
-    [44] = 56,   /* Slash */
+    [36] = 40,
+    [53] = 41,
+    [51] = 42,
+    [48] = 43,
+    [49] = 44,
+    [27] = 45,
+    [24] = 46,
+    [33] = 47,
+    [30] = 48,
+    [42] = 49,
+    [41] = 51,
+    [39] = 52,
+    [50] = 53,
+    [43] = 54,
+    [47] = 55,
+    [44] = 56,
     [JAI_VK_CAPS_LOCK] = 57,
 
-    /* AppKit's order is not monotonic — F5 through F9 sit below F1 through
-     * F4 — so each row is spelled out. */
-    [122] = 58,  /* F1 */
-    [120] = 59,  /* F2 */
-    [99] = 60,   /* F3 */
-    [118] = 61,  /* F4 */
-    [96] = 62,   /* F5 */
-    [97] = 63,   /* F6 */
-    [98] = 64,   /* F7 */
-    [100] = 65,  /* F8 */
-    [101] = 66,  /* F9 */
-    [109] = 67,  /* F10 */
-    [103] = 68,  /* F11 */
-    [111] = 69,  /* F12 */
+    [122] = 58,
+    [120] = 59,
+    [99] = 60,
+    [118] = 61,
+    [96] = 62,
+    [97] = 63,
+    [98] = 64,
+    [100] = 65,
+    [101] = 66,
+    [109] = 67,
+    [103] = 68,
+    [111] = 69,
 
-    /* A Mac keyboard has no PrintScreen, ScrollLock or Pause; an external PC
-     * keyboard reports those three positions as F13, F14 and F15, which is the
-     * mapping every other Mac port of a cross-platform toolkit uses. */
-    [105] = 70,  /* PrintScreen (F13) */
-    [107] = 71,  /* ScrollLock (F14) */
-    [113] = 72,  /* Pause (F15) */
+    [105] = 70,
+    [107] = 71,
+    [113] = 72,
 
-    /* Insert is the Mac's Help key, in the same position. */
-    [114] = 73,  /* Insert (Help) */
-    [115] = 74,  /* Home */
-    [116] = 75,  /* PageUp */
-    [117] = 76,  /* Delete (ForwardDelete) */
-    [119] = 77,  /* End */
-    [121] = 78,  /* PageDown */
-    [124] = 79,  /* Right */
-    [123] = 80,  /* Left */
-    [125] = 81,  /* Down */
-    [126] = 82,  /* Up */
+    [114] = 73,
+    [115] = 74,
+    [116] = 75,
+    [117] = 76,
+    [119] = 77,
+    [121] = 78,
+    [124] = 79,
+    [123] = 80,
+    [125] = 81,
+    [126] = 82,
 
-    /* The Mac's Clear key occupies the NumLock position. */
-    [71] = 83,   /* NumLock (Clear) */
-    [75] = 84,   /* KeypadDivide */
-    [67] = 85,   /* KeypadMultiply */
-    [78] = 86,   /* KeypadMinus */
-    [69] = 87,   /* KeypadPlus */
-    [76] = 88,   /* KeypadEnter */
-    [83] = 89,   /* Keypad1 */
-    [84] = 90,   /* Keypad2 */
-    [85] = 91,   /* Keypad3 */
-    [86] = 92,   /* Keypad4 */
-    [87] = 93,   /* Keypad5 */
-    [88] = 94,   /* Keypad6 */
-    [89] = 95,   /* Keypad7 */
-    [91] = 96,   /* Keypad8 */
-    [92] = 97,   /* Keypad9 */
-    [82] = 98,   /* Keypad0 */
-    [65] = 99,   /* KeypadPeriod */
+    [71] = 83,
+    [75] = 84,
+    [67] = 85,
+    [78] = 86,
+    [69] = 87,
+    [76] = 88,
+    [83] = 89,
+    [84] = 90,
+    [85] = 91,
+    [86] = 92,
+    [87] = 93,
+    [88] = 94,
+    [89] = 95,
+    [91] = 96,
+    [92] = 97,
+    [82] = 98,
+    [65] = 99,
 
-    [110] = 101, /* Menu */
+    [110] = 101,
 
-    /* Left and right are distinct HID ids, and AppKit gives each side its own
-     * virtual keycode, so the pairs survive the translation. */
-    [JAI_VK_CONTROL] = 224,        /* LeftControl */
-    [JAI_VK_SHIFT] = 225,          /* LeftShift */
-    [JAI_VK_OPTION] = 226,         /* LeftAlt */
-    [JAI_VK_COMMAND] = 227,        /* LeftSuper */
-    [JAI_VK_RIGHT_CONTROL] = 228,  /* RightControl */
-    [JAI_VK_RIGHT_SHIFT] = 229,    /* RightShift */
-    [JAI_VK_RIGHT_OPTION] = 230,   /* RightAlt */
-    [JAI_VK_RIGHT_COMMAND] = 231,  /* RightSuper */
+    [JAI_VK_CONTROL] = 224,
+    [JAI_VK_SHIFT] = 225,
+    [JAI_VK_OPTION] = 226,
+    [JAI_VK_COMMAND] = 227,
+    [JAI_VK_RIGHT_CONTROL] = 228,
+    [JAI_VK_RIGHT_SHIFT] = 229,
+    [JAI_VK_RIGHT_OPTION] = 230,
+    [JAI_VK_RIGHT_COMMAND] = 231,
 };
 
 int jaiWindowKeyFromPlatform(int platformCode) {
@@ -438,12 +368,10 @@ static void recordMouseMove(JaiWindow *w, JaiWindowState *s, NSEvent *event) {
     NSPoint local = [s.view convertPoint:inWindow fromView:nil];
     NSRect bounds = [s.view bounds];
 
-    /* The back buffer keeps its original size while the view can be resized, so
-     * report the position in buffer pixels — the space the caller draws in. */
     double scaleX = bounds.size.width > 0.0 ? w->width / bounds.size.width : 1.0;
     double scaleY = bounds.size.height > 0.0 ? w->height / bounds.size.height : 1.0;
     double x = local.x * scaleX;
-    double y = (bounds.size.height - local.y) * scaleY;   /* AppKit y grows up */
+    double y = (bounds.size.height - local.y) * scaleY;   // AppKit's y axis grows upward.
 
     if (x < 0.0) x = 0.0;
     if (y < 0.0) y = 0.0;
@@ -453,8 +381,6 @@ static void recordMouseMove(JaiWindow *w, JaiWindowState *s, NSEvent *event) {
     w->mouseY = y;
 }
 
-/* AppKit reports arrow/function keys as private-use scalars through the same
- * string; those are not text a caret should receive. */
 static void recordText(JaiWindow *w, NSEvent *event) {
     NSString *characters = [event characters];
     if (characters == nil || [characters length] == 0) return;
@@ -462,8 +388,8 @@ static void recordText(JaiWindow *w, NSEvent *event) {
     NSMutableString *kept = [NSMutableString stringWithCapacity:[characters length]];
     for (NSUInteger i = 0; i < [characters length]; i++) {
         unichar c = [characters characterAtIndex:i];
-        if (c < 0x20 || c == 0x7F) continue;             /* control */
-        if (c >= 0xF700 && c <= 0xF8FF) continue;        /* function keys */
+        if (c < 0x20 || c == 0x7F) continue;
+        if (c >= 0xF700 && c <= 0xF8FF) continue;
         [kept appendFormat:@"%C", c];
     }
     if ([kept length] == 0) return;
@@ -472,8 +398,6 @@ static void recordText(JaiWindow *w, NSEvent *event) {
     if (utf8 == NULL) return;
     JaiWindowEvent *e = pushEvent(w, JAI_EVENT_TEXT);
     if (e == NULL) return;
-    /* Longer than the buffer is a paste, not a keystroke; truncate on a scalar
-     * boundary rather than emitting half a character. */
     size_t length = strlen(utf8);
     if (length >= sizeof e->text) {
         length = sizeof e->text - 1;
@@ -483,11 +407,6 @@ static void recordText(JaiWindow *w, NSEvent *event) {
     e->text[length] = '\0';
 }
 
-/* The only place a keycode is translated, and the only place `keys`/`hits`
- * are written, so the arrays and the event queue never disagree on numbering
- * — all three are HID, since jaiWindowKeyDown and windowDidResignKey read
- * these arrays directly. An unnamed key is dropped here, not stored at index
- * 0, which nothing would ever clear. */
 static void recordKey(JaiWindow *w, int platformCode, bool down, bool repeat) {
     int hid = jaiWindowKeyFromPlatform(platformCode);
     if (hid <= 0 || hid >= JAI_KEY_COUNT) return;
@@ -501,8 +420,6 @@ static void recordKey(JaiWindow *w, int platformCode, bool down, bool repeat) {
     e->i1 = repeat ? 1 : 0;
 }
 
-/* Modifiers arrive as a state word, not up/down pairs, so the edge has to be
- * found in the HID-indexed array, where the state now lives. */
 static void recordModifier(JaiWindow *w, int platformCode, bool down) {
     int hid = jaiWindowKeyFromPlatform(platformCode);
     if (hid <= 0 || hid >= JAI_KEY_COUNT) return;
@@ -510,8 +427,6 @@ static void recordModifier(JaiWindow *w, int platformCode, bool down) {
     recordKey(w, platformCode, down, false);
 }
 
-/* AppKit orders its button events left, right, other; std.gui numbers them
- * left, middle, right, which is what `MouseButton.from_code` decodes. */
 static void recordButton(JaiWindow *w, JaiWindowState *s, NSEvent *event,
                          int button, bool down) {
     recordMouseMove(w, s, event);
@@ -527,15 +442,12 @@ static void recordEvent(JaiWindow *w, JaiWindowState *s, NSEvent *event) {
     switch ([event type]) {
     case NSEventTypeKeyDown:
         recordKey(w, [event keyCode], true, [event isARepeat]);
-        /* Outside recordKey on purpose: a key this build does not name can
-         * still compose text, and a text field must receive it. */
         recordText(w, event);
         break;
     case NSEventTypeKeyUp:
         recordKey(w, [event keyCode], false, false);
         break;
     case NSEventTypeFlagsChanged: {
-        /* Both the left and right keycode of each pair follow that one bit. */
         NSEventModifierFlags flags = [event modifierFlags];
         bool shift = (flags & NSEventModifierFlagShift) != 0;
         bool control = (flags & NSEventModifierFlagControl) != 0;
@@ -553,8 +465,6 @@ static void recordEvent(JaiWindow *w, JaiWindowState *s, NSEvent *event) {
         recordModifier(w, JAI_VK_CAPS_LOCK, capsLock);
         break;
     }
-    /* Every button event also carries a position, and a click on a stale
-     * pointer position would report the wrong pixel. */
     case NSEventTypeLeftMouseDown:   recordButton(w, s, event, 0, true);  break;
     case NSEventTypeLeftMouseUp:     recordButton(w, s, event, 0, false); break;
     case NSEventTypeOtherMouseDown:  recordButton(w, s, event, 1, true);  break;
@@ -576,8 +486,6 @@ static void recordEvent(JaiWindow *w, JaiWindowState *s, NSEvent *event) {
     case NSEventTypeScrollWheel: {
         JaiWindowEvent *e = pushEvent(w, JAI_EVENT_WHEEL);
         if (e == NULL) break;
-        /* deltaX/deltaY are line-based for both a wheel and a trackpad, which
-         * is the unit std.gui.Event.Wheel documents. */
         e->d0 = [event deltaX];
         e->d1 = [event deltaY];
         break;
@@ -587,8 +495,6 @@ static void recordEvent(JaiWindow *w, JaiWindowState *s, NSEvent *event) {
     }
 }
 
-/* Runs for every open window at once: Cocoa has one event queue for the
- * process, not one per window. */
 static void pumpEvents(void) {
     if (gWindowCount == 0) return;
     if (![NSThread isMainThread]) return;
@@ -607,8 +513,6 @@ static void pumpEvents(void) {
         }
         [NSApp updateWindows];
 
-        /* windowWillClose: covers the close button, but a window can also be
-         * ordered out from under us; either way it is no longer presentable. */
         for (int i = 0; i < gWindowCount; i++) {
             JaiWindow *w = gWindows[i];
             if (w->state == NULL) continue;
@@ -618,8 +522,6 @@ static void pumpEvents(void) {
     }
 }
 
-/* Everything the window owns, released in the order it was built. Safe to call
- * on a half-built window: every step checks. */
 static void destroyWindow(JaiWindow *w) {
     unregisterWindow(w);
 
@@ -627,9 +529,6 @@ static void destroyWindow(JaiWindow *w) {
         JaiWindowState *s = (__bridge_transfer JaiWindowState *)w->state;
         w->state = NULL;
         if (s != nil) {
-            /* Break both back pointers first: closing the window fires
-             * windowWillClose: on the delegate, which would otherwise write
-             * through a pointer this function is about to free. */
             s.owner = NULL;
             s.view.owner = NULL;
             [s.window setDelegate:nil];
@@ -655,8 +554,6 @@ JaiWindow *jaiWindowOpen(int width, int height, const char *title, int targetFPS
     if (width <= 0 || height <= 0) return NULL;
     if (width > JAI_MAX_DIMENSION || height > JAI_MAX_DIMENSION) return NULL;
     if (!jaiGuiAvailable()) return NULL;
-    /* AppKit forbids building a window off the main thread, and a caller that
-     * tries has a bug that a crash deep inside Cocoa would not explain. */
     if (![NSThread isMainThread]) return NULL;
     if (gWindowCount >= JAI_MAX_WINDOWS) return NULL;
 
@@ -667,7 +564,7 @@ JaiWindow *jaiWindowOpen(int width, int height, const char *title, int targetFPS
 
     size_t count = (size_t)width * (size_t)height;
     w->pixels = JAI_ALLOC(uint32_t, count);
-    for (size_t i = 0; i < count; i++) w->pixels[i] = 0xFF000000u;  /* opaque black */
+    for (size_t i = 0; i < count; i++) w->pixels[i] = 0xFF000000u;
 
     @autoreleasepool {
         JaiWindowState *s = [[JaiWindowState alloc] init];
@@ -715,8 +612,7 @@ JaiWindow *jaiWindowOpen(int width, int height, const char *title, int targetFPS
                                                    defer:NO];
         if (s.window == nil) { destroyWindow(w); return NULL; }
 
-        /* ARC owns the window through `s`; letting Cocoa release it on close
-         * would leave `s.window` dangling. */
+        // ARC owns the window through `s`, so Cocoa must not release it on close.
         [s.window setReleasedWhenClosed:NO];
         [s.window setAcceptsMouseMovedEvents:YES];
         [s.window setDelegate:s];
@@ -729,12 +625,8 @@ JaiWindow *jaiWindowOpen(int width, int height, const char *title, int targetFPS
         s.view.owner = w;
         s.view.colorPixelFormat = MTLPixelFormatBGRA8Unorm;
         s.view.framebufferOnly = YES;
-        /* The frame loop drives drawing; the view must not also run a display
-         * link, or it would present frames the caller has not finished. */
         s.view.paused = YES;
         s.view.enableSetNeedsDisplay = NO;
-        /* Resizing then scales rather than reallocating, which is what keeps
-         * jaiWindowPixels() stable. */
         s.view.autoResizeDrawable = NO;
         s.view.drawableSize = CGSizeMake(width, height);
         s.view.layer.magnificationFilter = kCAFilterNearest;
@@ -776,7 +668,6 @@ static void sleepSeconds(double seconds) {
     ts.tv_nsec = (long)((seconds - (double)ts.tv_sec) * 1e9);
     if (ts.tv_nsec < 0) ts.tv_nsec = 0;
     if (ts.tv_nsec > 999999999L) ts.tv_nsec = 999999999L;
-    /* A signal cutting the wait short only costs one early frame. */
     (void)nanosleep(&ts, NULL);
 }
 
@@ -799,21 +690,17 @@ void jaiWindowPresent(JaiWindow *w) {
 
     double now = jaiClockMonotonic();
     if (w->targetFrame > 0.0) {
-        /* Paces against a fixed grid of deadlines, not the last present:
-         * nanosleep overshoots, and measuring from the previous wait would let that error accumulate well below the target rate. */
         if (w->nextFrame == 0.0) w->nextFrame = w->lastPresent + w->targetFrame;
         if (now < w->nextFrame) {
             sleepSeconds(w->nextFrame - now);
             now = jaiClockMonotonic();
         }
         w->nextFrame += w->targetFrame;
-        /* A frame slow enough to miss its whole slot resets the grid; catching
-         * up by running the backlog at full speed would only stutter. */
         if (w->nextFrame < now) w->nextFrame = now + w->targetFrame;
     }
 
     double elapsed = now - w->lastPresent;
-    if (elapsed < 0.0) elapsed = 0.0;   /* a clock that stepped backwards */
+    if (elapsed < 0.0) elapsed = 0.0;
 
     w->delta = elapsed;
     w->lastPresent = now;
@@ -824,9 +711,6 @@ void jaiWindowPresent(JaiWindow *w) {
 
 bool jaiWindowPoll(JaiWindow *w) {
     if (w == NULL) return false;
-    /* Taps are reported for exactly the frame they happened in, so the flags
-     * are cleared here — at the frame boundary — and not by the pumps that
-     * jaiWindowPresent runs. */
     memset(w->hits, 0, sizeof(w->hits));
     pumpEvents();
     return w->open;
@@ -850,24 +734,16 @@ bool jaiWindowMouseDown(JaiWindow *w, int button) {
     return w->mouse[button];
 }
 
-/* `hidCode` is a USB HID usage id — `Key.code()` in std.gui.input — not an
- * AppKit virtual keycode. */
 bool jaiWindowKeyDown(JaiWindow *w, int hidCode) {
     if (w == NULL || hidCode < 0 || hidCode >= JAI_KEY_COUNT) return false;
     return w->keys[hidCode] || w->hits[hidCode];
 }
 
-/* A GUI program can't be driven headlessly, so these test-only entry points
- * exist to let the key-path translation run without a display. They touch
- * only a scratch window with no NSWindow, no Metal device and no registration
- * in gWindows, so nothing pumps or draws it and no production path can reach it. */
 static JaiWindow *gTestWindow;
 
 JaiWindow *jaiWindowTestWindow(void) {
     if (gTestWindow == NULL) {
         gTestWindow = JAI_ALLOC_ZEROED(JaiWindow, 1);
-        /* A size, so the struct is coherent; there is no buffer to go with it
-         * and no entry point that reads one off this window. */
         gTestWindow->width = 1;
         gTestWindow->height = 1;
         gTestWindow->open = true;
@@ -875,8 +751,6 @@ JaiWindow *jaiWindowTestWindow(void) {
     return gTestWindow;
 }
 
-/* One call is one frame: tap flags are cleared first, exactly as
- * jaiWindowPoll does at a frame boundary, so a sequence of calls reads as a sequence of frames. */
 void jaiWindowTestInjectKey(int platformCode, bool down, bool repeat) {
     JaiWindow *w = jaiWindowTestWindow();
     memset(w->hits, 0, sizeof w->hits);
@@ -889,8 +763,6 @@ void jaiWindowSetTitle(JaiWindow *w, const char *title) {
 
     @autoreleasepool {
         JaiWindowState *s = (__bridge JaiWindowState *)w->state;
-        /* stringWithUTF8String: returns nil for invalid UTF-8; keep the old
-         * title rather than raising inside AppKit. */
         NSString *name = [NSString stringWithUTF8String:title];
         if (name != nil) [s.window setTitle:name];
     }
@@ -908,4 +780,4 @@ int jaiWindowDrainEvents(JaiWindow *w, JaiWindowEvent *out, int max) {
     return taken;
 }
 
-#endif /* __APPLE__ */
+#endif

@@ -60,8 +60,6 @@ pub fn test_another_class_after_warming() -> void {
     var got = 0
     for _w in 0..WARM { got = sum_any(d) }
     assert_eq(got, 45, "all leaves")
-    # Same field name, another class: the shape guard must send this one
-    # back to the interpreter, which reads Other's own `v` slot.
     d["k3"] = Other(7)
     assert_eq(sum_any(d), 45 - 3 + 700, "a stranger")
 }
@@ -71,6 +69,5 @@ pub fn test_recursion_inside_the_loop() -> void {
     for i in 1..4 { d[f"n{i}"] = Leaf(i) }
     var got = 0
     for _w in 0..50 { got = recursive(d, 3) }
-    # level sums: 6 per level, each value recursing into 3 more
     assert_eq(got, 6 + 3 * (6 + 3 * 6), "nested")
 }

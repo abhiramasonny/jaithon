@@ -1,10 +1,4 @@
-/* cli_cmd_inspect.c — disasm, ast and tokens: dumping a compiled or parsed
- * form of the source rather than running it. All three share openOutput
- * (write to --out, or stdout) and the same "collect paths, loop, report a
- * combined exit status" shape, which is what keeps them in one file even
- * though disasm and ast/tokens otherwise go through different front-end
- * entry points.
- */
+// disasm, ast and tokens: dump a compiled or parsed form of source without running it.
 #include "cli/cli_internal.h"
 
 #include "runtime/modules/frontend.h"
@@ -69,8 +63,7 @@ static inline uint64_t imageU64(const uint8_t *p) {
 
 static bool disassembleImage(FILE *out, const char *path, const uint8_t *data,
                              size_t size) {
-    /* magic(4) version(2) flags(2) compiler(4) buildId(4) srcHash(8)
-     * srcPathLen(2) ... */
+    // Header: magic(4) version(2) flags(2) compiler(4) buildId(4) srcHash(8) srcPathLen(2)
     if (size < 26) {
         cliError("%s: truncated .jaic image (%zu bytes)", path, size);
         return false;
@@ -155,7 +148,6 @@ int cmdDisasm(const JaiCliOptions *opts) {
 
         ObjModule *module = NULL;
 
-        /* compileOwnedSource takes ownership of image. */
         ObjFunction *body =
             compileOwnedSource(files.data[i], image, imageSize,
                                &opts->run.codegen, &module, NULL);
@@ -178,7 +170,6 @@ int cmdDisasm(const JaiCliOptions *opts) {
     return status;
 }
 
-/* The source buffer is handed to the diagnostic registry, which owns it until jaiSourceFreeAll. */
 int cmdParseOnly(const JaiCliOptions *opts, bool tokensOnly) {
     FILE *opened = NULL;
     FILE *out = openOutput(opts, &opened);

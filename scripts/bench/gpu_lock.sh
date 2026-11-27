@@ -1,18 +1,6 @@
 #!/bin/sh
-# Run a command with exclusive use of the GPU.
-#
-# Several agents work in this repository at once and any two of them measuring
-# at the same time produce numbers that mean nothing: the jaicv suite read
-# 1.98x under a load average of 4.5 and 3.10x on the same code with the machine
-# quiet, and individual rows moved by a factor of three. Wrap anything you
-# intend to believe:
-#
-#   ./scripts/bench/gpu_lock.sh make bench jaicv
-#   ./scripts/bench/gpu_lock.sh ./jaithon probe.jai
-#
-# mkdir is the mutex because macOS has no flock(1). The lock carries the pid
-# that took it, so a lock left behind by a killed process is reclaimed rather
-# than blocking everyone for ever.
+# Runs a command under an exclusive GPU lock, so parallel benchmark runs do not skew each other.
+
 set -e
 
 lock="${TMPDIR:-/tmp}/jaithon-gpu.lock"

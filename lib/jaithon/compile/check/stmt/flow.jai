@@ -197,9 +197,6 @@ fn _check_try(c: Ctx, node: Node) -> void {
                 caught = union_of(c.universe, members)
             }
         } else {
-            # An unannotated `catch` binds `Error`. `Ctx.lookup_type_name`
-            # answers null until the prelude registers it, so until then the
-            # binding is `any`.
             caught = or_any(c, c.lookup_type_name(c, "Error"))
         }
         c.set_symbol_type(c.resolution.symbol_of(handler), or_any(c, caught))

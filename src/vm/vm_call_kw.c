@@ -1,11 +1,8 @@
+// Keyword argument and spread calls: binds named arguments to a callee's parameters.
 #include "vm/vm_internal.h"
 #include "vm/jit/jit.h"
 #include "vm/trace/trace.h"
 #include "runtime/runtime.h"
-
-/* ------------------------------------------------------------------ */
-/* Keyword and spread calls                                             */
-/* ------------------------------------------------------------------ */
 
 static bool targetFunctionOf(Value callee, ObjFunction **out) {
     if (IS_CLOSURE(callee)) { *out = AS_CLOSURE(callee)->fn; return true; }
@@ -20,38 +17,27 @@ static bool targetFunctionOf(Value callee, ObjFunction **out) {
     return false;
 }
 
-/* The bound native behind `f(key: v)`, or NULL. Only a native that declares
- * parameter names can be called by keyword; the rest have no names to bind to
- * and say so through the TypeError below. */
 static ObjNative *targetNativeOf(Value callee) {
     Value inner = callee;
     while (IS_BOUND(inner)) inner = AS_BOUND(inner)->method;
     if (!IS_NATIVE(inner)) return NULL;
     ObjNative *native = AS_NATIVE(inner);
-    /* A variadic native has no fixed parameter list to name positions in. */
     if (native->paramNames == NULL || native->maxArity < 0) return NULL;
     return native;
 }
 
-/* Spec §6 lets any callee be called by name, but a Jaithon function and a
- * native reach their arguments differently: the first gets a frame window
- * whose holes are filled by default-value thunks, the second gets a flat
- * argument array whose optional slots read as absent when they are null. This
- * is what a keyword call needs to know about either one. */
 typedef struct {
-    ObjFunction       *fn;         /* NULL for a native */
-    ObjNative         *native;     /* NULL for a Jaithon function */
+    ObjFunction       *fn;
+    ObjNative         *native;
     const char        *name;
-    const char *const *nativeNames; /* args[0..] names; args[0] may be `self` */
-    int                selfOffset;  /* 1 when args[0] is a bound receiver */
-    int                arity;       /* positional parameters, defaults included */
+    const char *const *nativeNames;
+    int                selfOffset;
+    int                arity;
     int                required;
     bool               variadic;
     bool               kwRest;
 } CalleeShape;
 
-/* Index of `name` among the callee's declared parameters, or -1. The array is
- * parallel to the argument positions the call has to end up producing. */
 static int parameterIndex(const CalleeShape *shape, ObjString *name) {
     if (shape->fn != NULL) {
         const ObjFunction *fn = shape->fn;
@@ -81,11 +67,6 @@ static const char *parameterName(const CalleeShape *shape, int index) {
     return declared != NULL ? declared : "?";
 }
 
-/* Turn `f(a, b, key: v)` into the flat positional window the frame protocol
- * wants. Missing middle parameters get their defaults here rather than in
- * bindCallArgs, which can only fill a contiguous trailing run.
- *
- * Returns the new argument count, or -1 with an exception pending. */
 int prepareKeywordCall(int posCount, ObjTuple *names,
                               ObjDict **outKwRest) {
     int kwCount = (int)names->count;
@@ -146,7 +127,7 @@ int prepareKeywordCall(int posCount, ObjTuple *names,
     if (shape.kwRest) {
         kwRest = jaiDictNew();
         jaiGCPushRoot(OBJ_VAL(kwRest));
-        argBase = vm.stackTop - total;   /* the allocation may have collected */
+        argBase = vm.stackTop - total;   // the allocation may have collected
     }
 
     for (int i = 0; i < kwCount; i++) {
@@ -181,8 +162,6 @@ int prepareKeywordCall(int posCount, ObjTuple *names,
     }
 
     int required = shape.required;
-    /* Evaluated defaults are held on the stack as well as in `filled`, since
-     * the next thunk can allocate and `filled` is invisible to the collector. */
     int rooted = 0;
     if (!ensureRoom(vm.stackTop, arity + JAI_FRAME_SLACK)) {
         if (kwRest != NULL) jaiGCPopRoot();
@@ -199,9 +178,6 @@ int prepareKeywordCall(int posCount, ObjTuple *names,
                            shape.name, parameterName(&shape, i));
             return -1;
         }
-        /* A native reads an omitted optional argument as null, so the hole it
-         * left is already filled; only a Jaithon function has a thunk to run,
-         * and spec §6 says it runs at the call. */
         if (shape.fn == NULL) {
             present[i] = true;
             continue;
@@ -234,8 +210,6 @@ int prepareKeywordCall(int posCount, ObjTuple *names,
         rooted++;
     }
 
-    /* Rewrite the window: arity values in declared order, then any variadic
-     * overflow that came in positionally. */
     vm.stackTop -= rooted;
     argBase = vm.stackTop - total;
     int extra = posCount > arity ? posCount - arity : 0;

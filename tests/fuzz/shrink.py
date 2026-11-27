@@ -117,7 +117,6 @@ def reduce(prog, oracle, original, repeat=2):
     while changed:
         changed = False
 
-        # 1. Whole probe functions, last first.
         for idx in range(len(prog.probes) - 1, -1, -1):
             if len(prog.probes) <= 1:
                 break
@@ -125,7 +124,6 @@ def reduce(prog, oracle, original, repeat=2):
             if got is not None:
                 prog, changed = got, True
 
-        # 2. Statements, last first, so earlier positions stay valid.
         for probe_idx in range(len(prog.probes)):
             while True:
                 count = len(list(walk(prog.probes[probe_idx].body)))
@@ -142,21 +140,6 @@ def reduce(prog, oracle, original, repeat=2):
                 else:
                     break
 
-        # 2b. Container declarations. A probe's `d`, `ys`, `st`, `tp`, `ms`,
-        #     `ez` and `ed` are written by Probe.decls rather than by a Node,
-        #     so no statement deletion can reach them and a reproducer keeps
-        #     five containers it no longer touches. Clearing the flag drops the
-        #     declaration AND its digest term; if anything still names the
-        #     container the candidate fails to compile in every configuration,
-        #     which reads as agreement and puts it back.
-        #     Read with a default, because which flags a Probe carries is the
-        #     generator's business and not this file's. Five of these six were
-        #     lost from progen.py in a merge (4fe6c839) while this loop kept
-        #     them, and a bare getattr made `reduce` raise AttributeError on
-        #     its first probe -- so for as long as that stood, EVERY hit was
-        #     reported at full size and `--shrink` could not run at all. A
-        #     shrinker that quietly skips a knob the generator no longer has
-        #     is doing its job; one that dies is not.
         for probe_idx in range(len(prog.probes)):
             for flag in ("use_empty", "use_mixed", "use_tuple", "use_set",
                          "use_nested", "use_dict"):
@@ -170,8 +153,6 @@ def reduce(prog, oracle, original, repeat=2):
                 if got is not None:
                     prog, changed = got, True
 
-        # 3. Helpers, then classes. A statement still naming one of them makes
-        #    the candidate fail to compile everywhere, which reads as agreement.
         for idx in range(len(prog.helpers) - 1, -1, -1):
             got = attempt(lambda c, i=idx: (c.helpers.pop(i), True)[1])
             if got is not None:
@@ -181,9 +162,6 @@ def reduce(prog, oracle, original, repeat=2):
             if got is not None:
                 prog, changed = got, True
 
-    # 4. The warm-up count, last. Below the tier's 64-call threshold nothing
-    #    compiles and every bug "goes away", so this is a real reduction only
-    #    while the failure survives it.
     for warm in (1000, 500, 300, 200, 150, 120, 100, 90, 80, 70):
         if warm >= prog.warm:
             continue

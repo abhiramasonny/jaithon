@@ -1,9 +1,7 @@
+# Assertions for tests: each failure throws AssertionError with a message saying what differed.
 from std.core import cmp
 
-# Truncated past this length -- an unclipped list makes a failure message unreadable.
 const _QUOTE_LIMIT = 240
-
-# --- Assertions --------------------------------------------------------------
 
 #: Fail unless `value` is true.
 #:

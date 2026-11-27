@@ -21,8 +21,6 @@ fn rows_of(n: int, width: int, boxed_every: int) -> list[list[float]] {
     for i in 0..n {
         var row: list[float] = []
         for j in 0..width { row.push(float((i * 7 + j * 3) % 11)) }
-        # Boxed in place, elements unchanged, so nothing below depends on
-        # which rows were boxed -- only the storage the loops meet differs.
         if boxed_every > 0 and i % boxed_every == boxed_every - 1 {
             let one: any = 1
             row.push(one)
@@ -95,8 +93,6 @@ fn test_a_stencil_whose_rows_change_storage() -> void {
         stencil(plain, a, n, width)
         stencil(mixed, b, n, width)
     }
-    # The same stencil from the interpreter's side, spelled with while loops
-    # so neither result came from the form under test.
     var wantA = rows_of(n, width, 0)
     var wantB = rows_of(n, width, 5)
     for _step in 0..8 {

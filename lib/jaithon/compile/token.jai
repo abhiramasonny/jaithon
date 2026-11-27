@@ -203,10 +203,7 @@ let _KEYWORDS: dict[str, TokenKind] = {
 #: keyword_lookup("fns") == TokenKind.Ident    # true
 #: ```
 pub fn keyword_lookup(text: str) -> TokenKind {
-    # A test and an index rather than `.get(text, default)`: `get` answers a
-    # value the checker cannot type, so the return needed a `TokenKind` guard
-    # the tier refuses -- and a call to an uncompiled function cuts the
-    # compiled walk of its caller short, which was the lexer's identifier scan.
+    # Indexing, not `get`: a call to an uncompiled function would cut the compiled walk short.
     if text in _KEYWORDS { return _KEYWORDS[text] }
     return TokenKind.Ident
 }

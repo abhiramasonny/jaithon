@@ -21,7 +21,6 @@ from jaithon.compile.resolve.scope import ClassInfo, ScopeKind
 from jaithon.compile.resolve.predicate import _import_binding_name
 from jaithon.compile.resolve.resolver import Resolver, resolve_block_contents, resolve_node
 
-# --- hoisting ---------------------------------------------------------
 pub fn _hoist_named(
     r: Resolver,
     name: str?,
@@ -144,7 +143,6 @@ pub fn _pattern_names(r: Resolver, pattern: Node?, clear: bool) -> void {
     }
 }
 
-# --- patterns ---------------------------------------------------------
 fn _declare_binding(
     r: Resolver,
     name: str,
@@ -205,11 +203,10 @@ pub fn _pattern(
             _pattern(r, element, declare, mutability, decl, or_alternative)
         }
     } else {
-        resolve_node(r, pattern)  # the parser put an expression here
+        resolve_node(r, pattern)
     }
 }
 
-# --- functions --------------------------------------------------------
 fn _declare_generics(r: Resolver, generics: list[dict[str, any]], decl: Node) -> void {
     for generic in generics {
         let symbol = r.declare(
@@ -238,7 +235,7 @@ pub fn _function(
     let saved_loops = r.loop_labels
     let saved_self = r.self_ok
     let saved_super = r.super_ok
-    r.loop_labels = []  # break and continue never cross a function
+    r.loop_labels = []
 
     r._push(ScopeKind.Function)
     _declare_generics(r, node.records("generics"), node)
@@ -316,7 +313,6 @@ pub fn _function(
     r.super_ok = saved_super
 }
 
-# --- classes, traits, enums -------------------------------------------
 fn _declare_member(r: Resolver, method: Node, reuse_existing: bool) -> void {
     let name = method.opt_text("name")
     if name == null { return }
@@ -439,7 +435,7 @@ pub fn _enum_decl(r: Resolver, node: Node) -> void {
             DeclKind.Const
         )
         symbol.decl = node
-        symbol.slot = tag  # the variant tag
+        symbol.slot = tag
         symbol.visibility = node.visibility()
         symbol.is_initialized = true
         symbol.is_used = true
@@ -479,7 +475,7 @@ pub fn _assign_field_slots(r: Resolver, info: ClassInfo) -> void {
 fn _assign_own_field_slots(r: Resolver, info: ClassInfo, base: int) -> void {
     var count = 0
     for field in info.decl.records("fields") {
-        if field["isStatic"] { continue }  # class-level: no instance slot
+        if field["isStatic"] { continue }
         let symbol = info.scope.names.get(field["name"], null)
         if symbol != null and symbol.kind == SymbolKind.Field {
             symbol.slot = base + count

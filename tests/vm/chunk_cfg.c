@@ -1,39 +1,4 @@
-/* chunk_cfg.c -- jaiChunkCfg's basic blocks, over every function in the tree.
- *
- * The CFG has no consumer, so nothing it gets wrong would show up as a wrong
- * answer anywhere: it can only be wrong quietly. That makes the corpus the
- * whole test. Every .jai under lib/, tests/ and packages/ is compiled, every
- * function object in every constant pool is walked -- nested functions,
- * methods, closures, defer thunks -- and each one's graph is checked against
- * properties that hold for any chunk whatsoever.
- *
- * The last group is the one that matters. jaiChunkStackDepths is pass 4 of the
- * verifier, which is trusted because nothing unverified is ever compiled;
- * running it beside the new pass ties the block boundaries to a walk that is
- * already known to be right. A block the CFG invented, an edge it dropped, or
- * a leader it missed all show up there as a block whose depth regime does not
- * match its neighbours'.
- *
- * The verifier's own answer is a fixture here, not a subject: a chunk that
- * fails to verify is counted and skipped, since jaiChunkCfg declines those by
- * contract.
- *
- * Every check below was landed by breaking the pass on purpose and watching
- * this fail. Two facts came out of that and are worth keeping:
- *
- *   - Deleting every OP_LOOP back edge passed EVERY property here until the
- *     edge-set check was added. A loop head is still reachable by its
- *     fall-through, still has a predecessor the verifier reached, and the
- *     smaller graph is still ordered correctly. Reachability cannot see a
- *     missing edge; only counting them can.
- *   - Removing the exception-handler and default-thunk leader rules changed
- *     nothing at all -- 98555 blocks either way. On everything this front end
- *     emits, a handler and a thunk already follow a jump or a return, so they
- *     are leaders twice over. Those two rules are in jaiChunkCfg because they
- *     are part of the definition, not because this corpus tests them.
- *
- * Built by `make chunk-cfg-test`; part of `make test`.
- */
+// Checks the basic-block graph of every function in the corpus against the verifier's own stack depths.
 #include "common/common.h"
 #include "common/diag.h"
 #include "runtime/runtime.h"
@@ -56,9 +21,6 @@ static long gFiles = 0;
 static long gUncompilable = 0;
 static long gUnverifiable = 0;
 
-/* Failures are reported by property, not by occurrence: one wrong edge rule
- * fires on thousands of functions, and a page of identical lines hides
- * whatever else broke. */
 #define MAX_REPORTS 12
 static int gReports = 0;
 
@@ -73,8 +35,6 @@ static void check(bool cond, const char *where, const char *what) {
     }
 }
 
-/* ------------------------------------------------------- the corpus */
-
 static char **gPaths = NULL;
 static int gPathCount = 0, gPathCap = 0;
 
@@ -87,8 +47,6 @@ static void addPath(const char *path) {
     gPaths[gPathCount++] = strdup(path);
 }
 
-/* __jaicache__ holds .jaic images, not source, and a dot directory holds no
- * corpus at all. Neither belongs in a list of things the front end compiles. */
 static bool skipDirectory(const char *name) {
     return name[0] == '.' || strcmp(name, "__jaicache__") == 0;
 }
@@ -117,8 +75,6 @@ static int comparePaths(const void *a, const void *b) {
     return strcmp(*(const char *const *)a, *(const char *const *)b);
 }
 
-/* ------------------------------------------------- an independent decode */
-
 static int instructionWidth(const Chunk *chunk, int offset) {
     uint8_t op = chunk->code[offset];
     int operands = jaiOpOperandSize((OpCode)op);
@@ -129,11 +85,6 @@ static int instructionWidth(const Chunk *chunk, int offset) {
     return 1 + operands;
 }
 
-/* ------------------------------------------------------------ the checks */
-
-/* Can `from` reach `to` along successor edges? Asked only of a retreating
- * edge's head, which is what separates a real back edge from an order the
- * search produced by accident. */
 static bool reaches(const JaiChunkCfg *cfg, uint32_t from, uint32_t to,
                     uint8_t *mark, uint32_t *stack) {
     memset(mark, 0, cfg->blockCount);
@@ -176,7 +127,6 @@ static void checkFunction(const ObjFunction *fn, const char *where) {
     check(bc >= 1, where, "no blocks");
     check(cfg->codeCount == (uint32_t)n, where, "codeCount is not the chunk size");
 
-    /* Tiling: starts and ends chain, with no gap and no overlap. */
     check(cfg->blocks[0].start == 0, where, "the first block does not start at 0");
     check(cfg->blocks[bc - 1].end == (uint32_t)n, where,
           "the last block does not end at the chunk size");
@@ -188,9 +138,6 @@ static void checkFunction(const ObjFunction *fn, const char *where) {
         }
     }
 
-    /* Every offset maps to exactly one block, and it is the one that contains
-     * it. Walked byte by byte rather than by block, so a blockAt that skipped
-     * a byte fails here rather than agreeing with itself. */
     for (int offset = 0; offset < n; offset++) {
         uint32_t b = cfg->blockAt[offset];
         bool inside = b < bc && cfg->blocks[b].start <= (uint32_t)offset &&
@@ -199,11 +146,6 @@ static void checkFunction(const ObjFunction *fn, const char *where) {
         if (!inside) break;
     }
 
-    /* Leaders, derived here from the definition rather than read back from the
-     * CFG: offset 0, every code address named, the offset after every
-     * instruction that names one or does not fall through, every
-     * exception-table handler, every default thunk. Both directions are
-     * checked, so an extra block start fails as loudly as a missing one. */
     uint8_t *boundary = calloc((size_t)n + 1, 1);
     uint8_t *leader = calloc((size_t)n, 1);
     leader[0] = 1;
@@ -252,7 +194,6 @@ static void checkFunction(const ObjFunction *fn, const char *where) {
         offset += width;
     }
 
-    /* Successors and predecessors are one relation written down twice. */
     uint32_t edges = 0;
     uint32_t at = 0;
     for (uint32_t b = 0; b < bc; b++) {
@@ -296,14 +237,6 @@ static void checkFunction(const ObjFunction *fn, const char *where) {
         }
     }
 
-    /* The edge set, derived here from the instructions rather than read back
-     * from the blocks. This half is a second statement of the same rule, which
-     * is usually worth nothing -- it is here because nothing else in this file
-     * can see a MISSING edge. Delete every OP_LOOP back edge and the loop head
-     * is still reachable by its fall-through, still has a predecessor the
-     * verifier reached, and still leaves an order that is topological, so every
-     * other check in this file passes; that was measured, not assumed. Only
-     * counting the edges catches it. */
     uint32_t *expected = malloc(sizeof(uint32_t) * 2 * bc);
     uint8_t *expectedCount = calloc(bc, 1);
     for (int offset = 0; offset < n;) {
@@ -344,9 +277,6 @@ static void checkFunction(const ObjFunction *fn, const char *where) {
         }
     }
 
-    /* Entries, derived here the way the header says the pass derives them: a
-     * handler and a default thunk have no in-edge anywhere in the code, so a
-     * single-entry search would call most of a `try` body dead. */
     uint8_t *entry = calloc(bc, 1);
     entry[0] = 1;
     for (int e = 0; e < (int)fn->exceptionCount; e++) {
@@ -374,8 +304,6 @@ static void checkFunction(const ObjFunction *fn, const char *where) {
         }
     }
 
-    /* The reverse postorder holds every reachable block exactly once, and
-     * nothing else. */
     uint8_t *inRpo = calloc(bc, 1);
     check(cfg->rpoCount <= bc, where,
           "the reverse postorder is longer than the block list");
@@ -395,11 +323,6 @@ static void checkFunction(const ObjFunction *fn, const char *where) {
               "an unreachable block carries an rpoIndex");
     }
 
-    /* A topological order of the non-back edges. Retreating edges are the ones
-     * the order cannot respect; each must be a genuine back edge, which is
-     * exactly the head being able to reach the tail again. Without that second
-     * half the first is a tautology -- any order at all satisfies "every edge
-     * runs forward except the ones that do not". */
     uint8_t *mark = malloc(bc);
     for (uint32_t b = 0; b < bc; b++) {
         if (!reachable[b]) continue;
@@ -411,14 +334,6 @@ static void checkFunction(const ObjFunction *fn, const char *where) {
         }
     }
 
-    /* --------------------------------- against the verifier's own walk */
-
-    /* jaiChunkStackDepths writes -1 both where nothing reaches an offset and
-     * where the depth came from an imprecise seed, and a block is a straight
-     * line with one entry, so within a block the two cases cannot mix: every
-     * boundary in it is defined, or none is. This is what a leader the pass
-     * missed looks like -- a second entry part way in, arriving at a depth the
-     * rest of the block does not share. */
     for (uint32_t b = 0; b < bc; b++) {
         bool defined = depths[cfg->blocks[b].start] >= 0;
         for (uint32_t offset = cfg->blocks[b].start; offset < cfg->blocks[b].end;) {
@@ -428,10 +343,6 @@ static void checkFunction(const ObjFunction *fn, const char *where) {
         }
     }
 
-    /* The verifier only ever writes a depth at an offset it walked an edge to,
-     * so an offset it reached must be a block this graph reaches too, from a
-     * predecessor it also reached. A dropped edge -- the failure
-     * OP_GET_ITER_ITEMS shipped with -- shows up here and nowhere else. */
     for (uint32_t b = 0; b < bc; b++) {
         if (depths[cfg->blocks[b].start] < 0) continue;
         check(reachable[b], where,
@@ -446,10 +357,6 @@ static void checkFunction(const ObjFunction *fn, const char *where) {
               "a block the verifier reached has no predecessor the verifier reached");
     }
 
-    /* And the other direction, which is what catches an INVENTED edge: the
-     * walk pushes every successor of an offset it reaches, and all of its
-     * precise assignments happen before any imprecise seed, so a block it
-     * reached cannot have a successor it did not. */
     for (uint32_t b = 0; b < bc; b++) {
         if (depths[cfg->blocks[b].start] < 0) continue;
         for (uint8_t i = 0; i < cfg->blocks[b].nsucc; i++) {
@@ -473,9 +380,6 @@ static void checkFunction(const ObjFunction *fn, const char *where) {
     free(depths);
 }
 
-/* Every function object in the pool, and every function object in theirs.
- * Nested bodies are where the shapes are -- a module body is mostly straight
- * line, and the loops, matches and try blocks live one level down. */
 static void walkFunctions(const ObjFunction *fn, const char *where, int depth) {
     if (fn == NULL || depth > 64) return;
     checkFunction(fn, where);
@@ -501,8 +405,6 @@ static char *readFile(const char *path, size_t *outLength) {
     return buffer;
 }
 
-/* A file the front end rejects is a fixture, not a failure: tests/ holds
- * sources whose whole purpose is to be rejected. */
 static void checkFile(const char *path) {
     size_t length = 0;
     char *source = readFile(path, &length);
@@ -531,9 +433,6 @@ static void checkFile(const char *path) {
 int main(int argc, char **argv) {
     jaiDiagInit(&gDiags);
     gDiags.colorOutput = false;
-    /* The corpus deliberately contains sources the front end must reject, and
-     * a good many warnings besides. Rendering them would bury the one line
-     * this gate is here to print. */
     gDiags.quiet = true;
     vm.optLevel = 2;
     jaiVMInit();
@@ -560,8 +459,6 @@ int main(int argc, char **argv) {
            gFiles - gUncompilable, gUncompilable, gFunctions, gBlocks,
            gUnverifiable);
     printf("%ld checks, %ld failures\n", gChecks, gFailures);
-    /* A corpus that silently stopped compiling would report zero failures over
-     * nothing at all, which is the one way this gate can lie. */
     if (gFunctions < 1000) {
         printf("  FAIL the corpus is too small to be a gate\n");
         return 1;

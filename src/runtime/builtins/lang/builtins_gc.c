@@ -1,11 +1,4 @@
-/* builtins_gc.c — the collector's native surface: gc_collect, gc_stats,
- * gc_disable, gc_enable (spec Appendix C).
- *
- * Split out of builtins_io.c, which explains what else moved and why. This
- * group is four small, independent natives over `vm.gc`; the only thing it
- * shares with the rest of that file's old contents is jaiIODictPut
- * (builtins_io.h), for the same reason io_stat and os_spawn's result do.
- */
+// builtins_gc.c: the collector's natives, gc_collect, gc_stats, gc_disable and gc_enable.
 
 #include "runtime/runtime.h"
 #include "runtime/builtins/io/builtins_io.h"
@@ -44,8 +37,6 @@ static bool nGcStats(int argc, Value *args, Value *out) {
     jaiIODictPut(stats, "temp_roots", INT_VAL(gc != NULL ? gc->tempRootCount : 0));
     jaiIODictPut(stats, "enabled", BOOL_VAL(gc != NULL ? gc->enabled : false));
     jaiIODictPut(stats, "stress", BOOL_VAL(gc != NULL ? gc->stress : false));
-    /* The cadence --gc-stress=N set, 0 when not stressed: `jaithon test` hands
-     * it to the workers it starts from scratch, which a flag alone could not. */
     unsigned every = 0;
     if (gc != NULL && gc->stress) {
         every = gc->stressEvery ? gc->stressEvery : vm.gcStressEvery;

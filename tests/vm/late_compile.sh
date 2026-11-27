@@ -1,16 +1,6 @@
 #!/usr/bin/env bash
-# A body whose first function-tier attempt declines must still compile later.
-#
-# Each program below has a callee whose first attempt declines for a reason
-# that goes away a moment later: an upvalue that holds null when the walk
-# reads it, a static method that has not compiled yet, and a member of
-# another module that has not compiled yet. The retry that succeeds is what
-# keeps the loop's calls compiled. A negative cache once skipped those
-# retries because its print of the body's inputs did not cover upvalue
-# contents, static callees or other modules' members: each program then ran
-# 2-3x the interpreted instructions with the right answer, so no output check
-# could see it. The main loop is a `while` and the timer tick is long, so it
-# stays interpreted and the count measures the callee alone.
+# Callees whose first compile attempt declines must still compile on a later attempt.
+# Covers upvalues that are null on the first try, static methods and members of other modules.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -95,10 +85,6 @@ check() {
         note FAIL "$what: inherited mode printed '$answer'"
         return
     fi
-    # Compiled, the callee leaves ~2.1-2.4M interpreted instructions (the
-    # loop itself); interpreted, 4.2-6.3M. No warm-up tick either
-    # (JAITHON_JIT_MAIN_EDGES=0): it would compile the loop and leave the
-    # count measuring nothing.
     out=$(env -u JAITHON_NO_JIT -u JAITHON_JIT_DEOPT_STRESS \
           -u JAITHON_JIT_THRESHOLD JAITHON_JIT_TICK_US=100000 \
           JAITHON_JIT_MAIN_EDGES=0 \

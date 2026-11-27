@@ -1,5 +1,4 @@
-/* builtins.c — the builtin namespace, the argument helpers, and the method
- * dispatcher for primitive receivers. */
+// The builtin namespace, argument helpers, and method dispatch for primitive receivers.
 
 #include <ctype.h>
 #include <stdlib.h>
@@ -10,10 +9,6 @@
 #include "runtime/runtime.h"
 
 #include "vm/gc.h"
-
-/* ------------------------------------------------------------------ */
-/* Callability                                                          */
-/* ------------------------------------------------------------------ */
 
 bool jaiBuiltinIsCallable(Value v) {
     if (!IS_OBJ(v)) return false;
@@ -37,10 +32,6 @@ bool jaiBuiltinIsCallable(Value v) {
             return false;
     }
 }
-
-/* ------------------------------------------------------------------ */
-/* Registration                                                         */
-/* ------------------------------------------------------------------ */
 
 static ObjModule *namespaceFor(const char **name);
 
@@ -74,7 +65,7 @@ static ObjModule *namespaceFor(const char **name) {
     const char *s = *name;
     const char *dot;
     while ((dot = strchr(s, '.')) != NULL) {
-        if (dot == s) break;                 /* leading dot: not a namespace */
+        if (dot == s) break;
         module = makeNamespace(module, s, (size_t)(dot - s));
         s = dot + 1;
     }
@@ -113,10 +104,6 @@ void jaiDefineNative(const char *name, JaiNativeFn fn, int minArity, int maxArit
     ObjNative *native = jaiNativeNew(fn, member, minArity, maxArity, NULL);
     defineIn(module, member, OBJ_VAL(native));
 }
-
-/* ------------------------------------------------------------------ */
-/* Argument helpers                                                     */
-/* ------------------------------------------------------------------ */
 
 bool jaiBuiltinArgTypeError(int index, const char *fnName, const char *expected,
                          Value got) {
@@ -178,10 +165,6 @@ bool jaiArgCallable(Value v, int index, const char *fnName) {
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* Registration entry point                                             */
-/* ------------------------------------------------------------------ */
-
 void jaiRegisterAllBuiltins(void) {
     if (vm.cError == NULL) jaiRegisterErrorClasses();
 
@@ -209,10 +192,6 @@ void jaiRegisterAllBuiltins(void) {
     jaiRegisterCoreMLPrimitives();
 }
 
-/* ------------------------------------------------------------------ */
-/* Bound natives for built-in methods                                   */
-/* ------------------------------------------------------------------ */
-
 typedef struct {
     JaiNativeFn fn;
     ObjNative  *native;
@@ -220,7 +199,7 @@ typedef struct {
 } NativeCacheEntry;
 
 static NativeCacheEntry *gNativeCache;
-static int               gNativeCacheCap;      /* power of two, or 0 */
+static int               gNativeCacheCap;
 static int               gNativeCacheCount;
 static ObjList          *gNativeAnchor;
 static ObjModule        *gNativeAnchorModule;
@@ -250,7 +229,6 @@ static inline bool ensureNativeAnchor(void) {
     if (vm.builtins == NULL)
         return false;
 
-    /* A different builtins module means a different heap. */
     resetNativeCache();
 
     ObjList *anchor = jaiListNew(0);
@@ -353,7 +331,7 @@ static Value bindNativeSlow(Value receiver, const char *name, JaiNativeFn fn,
 
     ObjBound *bound = jaiBoundNew(receiver, OBJ_VAL(native));
 
-    jaiGCPopRoot(); /* native */
+    jaiGCPopRoot();
 
     if (rootReceiver)
         jaiGCPopRoot();
@@ -390,15 +368,11 @@ static void assertMethodTablesInSync(void);
 
 void jaiMethodTablesInit(void) {
     resetNativeCache();
-    (void)ensureNativeAnchor();   /* a no-op until the builtins module exists */
+    (void)ensureNativeAnchor();
 #ifdef JAI_DEBUG
     assertMethodTablesInSync();
 #endif
 }
-
-/* ------------------------------------------------------------------ */
-/* Method dispatch for primitive receivers                              */
-/* ------------------------------------------------------------------ */
 
 typedef bool (*MethodLookup)(Value, ObjString *, Value *);
 
@@ -487,10 +461,6 @@ bool jaiBuiltinMethod(Value receiver, ObjString *name, Value *out) {
     return jaiValueFormatMethod(receiver, name, out);
 }
 
-/* ------------------------------------------------------------------ */
-/* Introspection                                                        */
-/* ------------------------------------------------------------------ */
-
 static const char *const kStrMethodNames[] = {
     "capitalize", "center", "chars", "contains", "count", "ends_with", "find",
     "format", "index", "is_alnum", "is_alpha", "is_digit", "is_empty",
@@ -500,11 +470,6 @@ static const char *const kStrMethodNames[] = {
     "to_float", "to_int", "to_str", "upper",
 };
 
-/* `clone`, `concat`, `find`, `fold` and `position` were advertised and have
- * never existed. Each is a second name for something that does: `copy`,
- * `extend` (and `a + b`), `index`/`filter`, `reduce`, `index`. `find` was the
- * one worth not guessing -- predicate or value, index or element, throw or
- * null -- and the two spellings that DO exist already cover both readings. */
 static const char *const kListMethodNames[] = {
     "all", "any", "at", "chunks", "clear", "contains",
     "copy", "count", "enumerate", "extend", "filter", "first",
@@ -560,15 +525,6 @@ static const char *const kModuleMethodNames[] = {
     "get", "has", "members", "name", "path",
 };
 
-/* The adapter surface deliberately lives in `lib/std/iter`, whose `iter(xs)`
- * wrapper is what `.chunks(2).collect()` is a method of. The runtime `ObjIter`
- * has only ever carried `collect`, `drop`, `iter`, `next` and `take`, and
- * advertising eight adapters it has never had is the bug this table is being
- * repaired for. `to_list` additionally duplicates `collect`, which is the name
- * LANGUAGE.md uses. Anything wanted later belongs in `std.iter`, not here.
- *
- * `iter` goes the other way: it is implemented (builtins_seq.c) and works, and
- * was missing from this list, so `dir()` hid it. */
 static const char *const kIterMethodNames[] = {
     "collect", "drop", "iter", "next", "take",
 };
@@ -634,42 +590,7 @@ ObjList *jaiBuiltinMethodNames(Value receiver) {
 }
 
 #ifdef JAI_DEBUG
-/* ------------------------------------------------------------------ */
-/* Debug-build self-check: advertised names vs. runtime dispatch        */
-/* ------------------------------------------------------------------ */
 
-/* The k*MethodNames[] tables above and the k*Methods[] dispatch tables
- * scattered across src/runtime/builtins/ (four incompatible shapes: the
- * JaiSeqMethod/JAI_METHOD tables the collections sources share, the bare
- * JaiStrMethodEntry literals str and bytes use, builtins_numeric.c's file-local
- * MethodEntry/METHOD_ENTRY for int and float, and the FILE_METHOD/
- * MODULE_METHOD strcmp chains for file and module) are two hand-maintained
- * lists of the same 12 receiver kinds' methods, kept in sync by nobody. They
- * drifted: 46 names advertised here (list.is_empty, iter.map, str.slice,
- * ...) type-checked and then raised AttributeError at a user's run time,
- * because ./jaithon check never consults either table (see
- * docs/agents/methods-single-source.md) and dir() -- the only real reader of
- * these lists -- silently drops whatever candidatesFor() offers that
- * lookupFor() refuses, so the gap was invisible short of trying every name.
- *
- * Unifying the four shapes into one generated table was rejected as too
- * expensive for what this bug needs (see the doc above): four parsers for
- * four incompatible C shapes, a new build step, and a decision on whether to
- * commit generated output, to fix a problem this cheaper check also fixes.
- * Instead: reuse the exact lookupFor/candidatesFor pair jaiBuiltinMethodNames
- * uses to build dir()'s answer, but assert presence instead of silently
- * filtering it. One representative, harmless instance per receiver kind
- * (an empty list, a closed-handle file, ...) is enough, because every
- * lookup* function decides presence by name and (for the few that check it)
- * receiver *kind*, never by a receiver's contents.
- *
- * This runs once, at every debug-build startup -- before any user code, so
- * drift aborts the process for the developer who introduced it, not for a
- * user running a script months later. It costs nothing in a release build
- * (this whole function is compiled out under NDEBUG, which JAI_DEBUG and
- * RELEASE_CFLAGS never both define) and nothing meaningful in a debug one:
- * a dozen small allocations and 218 table lookups (every advertised name,
- * summed across all twelve receiver kinds), once, at startup. */
 static void assertMethodTablesInSync(void) {
     ObjList *emptyList = jaiListNew(0);
     jaiGCPushRoot(OBJ_VAL(emptyList));
@@ -685,16 +606,12 @@ static void assertMethodTablesInSync(void) {
     jaiGCPushRoot(OBJ_VAL(emptySet));
     ObjRange *emptyRange = jaiRangeNew(0, 0, 1, false);
     jaiGCPushRoot(OBJ_VAL(emptyRange));
-    /* A NULL handle is a real, closed-file state (see object.c's OBJ_FILE
-     * free case) -- no filesystem I/O happens here. */
     ObjFile *dummyFile = jaiFileNew(NULL, NULL, "r");
     jaiGCPushRoot(OBJ_VAL(dummyFile));
     ObjIter *emptyIter = jaiIterNew(ITER_LIST, OBJ_VAL(emptyList));
     jaiGCPushRoot(OBJ_VAL(emptyIter));
     enum { kRootCount = 9 };
 
-    /* vm.builtins is live by the time jaiMethodTablesInit runs: jaiVMInit
-     * assigns it before calling jaiRegisterAllBuiltins (see vm.c). */
     struct { const char *kind; Value receiver; } probes[] = {
         {"int",    INT_VAL(0)},
         {"float",  FLOAT_VAL(0.0)},
@@ -734,7 +651,7 @@ static void assertMethodTablesInSync(void) {
             if (n > 0 && (size_t)n < sizeof(report) - used) {
                 used += (size_t)n;
             } else {
-                used = sizeof(report) - 1;   /* stop appending; report is full */
+                used = sizeof(report) - 1;
             }
         }
     }
@@ -742,8 +659,6 @@ static void assertMethodTablesInSync(void) {
     jaiGCPopRoots(kRootCount);
 
     if (missing > 0) {
-        /* Names the two ways out, because whoever trips this has just added
-         * one line to a table and will want to be told which they meant. */
         JAI_PANIC("%d builtin method name%s advertised in k*MethodNames[] "
                  "(builtins.c) %s no matching entry in the runtime dispatch "
                  "table that dir() and method calls actually use, so "
@@ -758,4 +673,4 @@ static void assertMethodTablesInSync(void) {
                  missing == 1 ? "it" : "them");
     }
 }
-#endif /* JAI_DEBUG */
+#endif

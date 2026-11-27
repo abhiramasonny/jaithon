@@ -71,20 +71,11 @@ pub fn scan_comments(source: str) -> list[Comment] {
     var line = 1
     var column = 1
     var code_seen = false
-    # Hoisted out of the `#` arm below, and NOT for style. The OSR loop tier
-    # guards every slot the form was compiled against, and a slot declared
-    # inside a branch is UNBOUND on every iteration that does not take it --
-    # so entry was refused with "slot N holds null, but the form was compiled
-    # for int" and this loop, the largest single interpreted body in
-    # `fmt --check`, never once ran compiled. Each is assigned before it is
-    # read, so hoisting changes nothing about what the function computes.
+    # Declared outside the branches: a slot set in one branch is unbound in the loop tier.
     var start_line = 0
     var start_column = 0
     var depth = 0
-    # Hoisted for a second reason: `piece` (an instance) and `raw` (a bool) sat
-    # in DIFFERENT arms of the same `if`, so the compiler gave them one slot and
-    # the tier saw "local 13 was given two kinds, bool and instance" and refused
-    # the loop head. Separate declarations mean separate slots.
+    # Separate declarations, so the loop tier gives each variable its own slot.
     var piece = StringBuilder()
     var raw = false
 

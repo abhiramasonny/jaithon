@@ -1,11 +1,5 @@
 #!/usr/bin/env bash
-# The disassembler must name each field's declared kind.
-#
-# Nothing else exposes bits 4-7 of OP_FIELD_DEF's info byte -- a golden's stdout
-# cannot see them -- and there is no second front end to differ from, so this is
-# the only thing standing between the mapping and a silent wrong answer. Every
-# branch of the mapping appears below, including the three that must come out
-# ANY: nullable, unannotated, and a bare generic parameter.
+# Checks that the disassembler names each field's declared kind in OP_FIELD_DEF.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -15,7 +9,6 @@ JAITHON="${JAITHON:-$ROOT/jaithon}"
 out=$("$JAITHON" disasm "$ROOT/tests/golden/field_kind.jai" 2>&1)
 fail=0
 
-# field  expected-kind
 while read -r field kind; do
     [ -n "$field" ] || continue
     if ! printf '%s\n' "$out" | grep -q "OP_FIELD_DEF.*\"$field\".*$kind"; then

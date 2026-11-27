@@ -139,7 +139,6 @@ pub fn _is_declaration(node: Node) -> bool {
         kind == NodeKind.TypeDecl
 }
 
-# Statements whose interior comments the printer places by walking a block.
 pub fn _has_block(node: Node) -> bool {
     let kind = node.kind
     return kind == NodeKind.If or
@@ -156,8 +155,6 @@ pub fn _has_block(node: Node) -> bool {
         kind == NodeKind.EnumDecl
 }
 
-# An absent annotation and an `Infer` annotation are the same thing written two
-# ways, and both print as nothing.
 pub fn _type_source(type_expr: TypeExpr?) -> str {
     if type_expr is null { return "" }
     if type_expr.kind == TypeKind.Infer { return "" }

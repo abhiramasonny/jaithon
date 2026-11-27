@@ -1,3 +1,4 @@
+// Serialises the live heap into a snapshot image, then reads it back and checks it against the live objects.
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -49,9 +50,6 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
         }                                                                 \
     }                                                                     \
     _i; })
-        /* The inverse: index -> object, which the reader would build from
-         * the image. Checking IDX and this agree on every pointer is the
-         * round trip, minus the bytes. */
         Obj **byIndex = (Obj **)calloc(next, sizeof(Obj *));
         if (byIndex != NULL) {
             for (Obj *o = vm.gc->objects; o != NULL; o = o->next)
@@ -95,36 +93,16 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                     "%llu pointers rewritten and resolved back, %llu WRONG\n",
                     next - 1, rewritten, bad);
 
-            /* SLICE TWO: write the self-contained objects to a file and
-             * read them back. These are the 63% whose entire footprint is
-             * their own block (jaiObjSoleBlock non-zero), so they need no
-             * array logic and isolate the question this slice is about:
-             * does the byte layout survive a write and a read?
-             *
-             * The record is {index, type, size, payload}. Payload is the
-             * object's own bytes verbatim -- pointers inside are NOT yet
-             * rewritten here, because slice one already proved the rewrite
-             * resolves and doing it twice would test nothing new. What is
-             * tested is that every byte comes back. */
             const char *path = getenv("JAITHON_SNAPSHOT_WRITE");
             if (path[0] != '\0' && path[0] != '1') {
                 FILE *f = fopen(path, "wb");
                 if (f == NULL) {
                     fprintf(stderr, "[snapshot] cannot write %s\n", path);
                 } else {
-                    uint32_t magic = 0x4a414931u; /* "JAI1" */
+                    uint32_t magic = 0x4a414931u;
                     unsigned long long wrote = 0, bytes = 0;
                     fwrite(&magic, sizeof magic, 1, f);
                     fwrite(&next, sizeof next, 1, f);
-                    /* The payload goes out with its header pointers
-                     * REWRITTEN AS INDICES, which is what makes the image
-                     * loadable rather than merely comparable: a raw pointer
-                     * means nothing in the next process. `Obj::next` is
-                     * cleared outright -- it is the collector's own list and
-                     * the reader rebuilds it as it allocates.
-                     *
-                     * Written from a copy, so the live object is untouched;
-                     * the audit that follows still sees the real heap. */
                     unsigned char *tmp = NULL;
                     size_t tmpCap = 0;
                     for (Obj *o = vm.gc->objects; o != NULL; o = o->next) {
@@ -146,9 +124,6 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                         case OBJ_STRING: {
                             ObjString *cs = (ObjString *)co;
                             PIN(cs->owner);
-                            /* `chars` points at this object's own trailing
-                             * bytes (§10 proved none is shared), so it is
-                             * an OFFSET from the header, not an index. */
                             cs->chars = (char *)(uintptr_t)
                                 ((const char *)((ObjString *)o)->chars
                                  - (const char *)o);
@@ -159,13 +134,6 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                             ObjFunction *cf = (ObjFunction *)co;
                             PIN(cf->name); PIN(cf->qualifiedName);
                             PIN(cf->module); PIN(cf->jitBlockedOn);
-                            /* Arena addresses with no by-name route back:
-                             * reset to cold, which is what a fresh process
-                             * has anyway (§9 measured 2 and 5-8 of these
-                             * live at the snapshot point, so this is
-                             * required, not defensive). Owned arrays are
-                             * separate records; their pointers are rebuilt
-                             * on load, not carried. */
                             cf->jitCode = NULL; cf->jitFunc = NULL;
                             cf->jitLoop = NULL; cf->osrForms = NULL;
                             cf->osrCount = 0;
@@ -199,9 +167,6 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                         case OBJ_NATIVE: {
                             ObjNative *cn = (ObjNative *)co;
                             PIN(cn->name);
-                            /* Re-bound by name on load; a code address and
-                             * a pointer into binary static storage are both
-                             * meaningless in the next process. */
                             cn->fn = NULL;
                             cn->paramNames = NULL;
                             break;
@@ -216,23 +181,12 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                         wrote++; bytes += sole;
                     }
                     free(tmp);
-                    /* SLICE THREE: the arrays these objects OWN. Two
-                     * shapes, and one of each is enough to prove the case:
-                     * a plain byte array (a chunk's code and its line
-                     * stream) and a POINTER array (a closure's upvalues),
-                     * which must go out as indices like any other pointer.
-                     *
-                     * Inline caches are deliberately NOT written -- see the
-                     * design note. They are 66% of the array bytes and a
-                     * pure memo; `cacheAt` already degrades to the slow
-                     * path on a NULL, which is the state a fresh process is
-                     * in anyway. */
                     unsigned long long arrRecs = 0, arrBytes = 0;
                     for (Obj *o = vm.gc->objects; o != NULL; o = o->next) {
                         uint32_t ix = IDX(o);
                         if (o->type == OBJ_FUNCTION) {
                             ObjFunction *fn = (ObjFunction *)o;
-                            uint32_t kind = 1;      /* chunk code */
+                            uint32_t kind = 1;
                             uint32_t n = (uint32_t)fn->chunk.count;
                             uint32_t blen = n;
                             fwrite(&ix, sizeof ix, 1, f);
@@ -242,7 +196,7 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                             if (n) fwrite(fn->chunk.code, 1, n, f);
                             arrRecs++; arrBytes += n;
 
-                            kind = 2;               /* line stream */
+                            kind = 2;
                             n = (uint32_t)fn->chunk.lineStreamLen;
                             blen = n;
                             fwrite(&ix, sizeof ix, 1, f);
@@ -253,7 +207,7 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                             arrRecs++; arrBytes += n;
                         } else if (o->type == OBJ_CLOSURE) {
                             ObjClosure *cl = (ObjClosure *)o;
-                            uint32_t kind = 3;      /* upvalues, as indices */
+                            uint32_t kind = 3;
                             uint32_t n = (uint32_t)cl->upvalueCount;
                             uint32_t blen = n * (uint32_t)sizeof(uint32_t);
                             fwrite(&ix, sizeof ix, 1, f);
@@ -267,18 +221,6 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                             arrRecs++; arrBytes += n * sizeof(uint32_t);
                         }
                     }
-                    /* SLICE FOUR: JaiTables, and the Values inside them.
-                     * This is the shape the rest of the tail reduces to --
-                     * dict, set, module globals/exports, a class's five, a
-                     * trait's two, an enum's methods are all the same
-                     * struct. A Value goes out as {tag, payload}, with the
-                     * payload replaced by an INDEX when it points at an
-                     * object; that is the only part a plain memcpy would
-                     * get wrong.
-                     *
-                     * `hash` rides along verbatim: §11 proved every string
-                     * hash is content-derived and recomputes identically,
-                     * so a table stays valid at a different address. */
                     unsigned long long tblRecs = 0, tblEntries = 0;
 #define WRITE_VALUE(v) do {                                                   \
     uint32_t _t = (uint32_t)(v).type;                                     \
@@ -291,9 +233,7 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
 #define WRITE_TABLE_K(o, t, k) do {                                           \
     uint32_t _ix = IDX(o), _kind = (k);                                   \
     uint32_t _cap = (uint32_t)(t)->capacity;                              \
-    /* 4+8 key, 4+8 value, 8 hash, 4 order, then the table's own order
-     * array -- capacity int32s, allocated alongside `entries`
-     * (table.c:98) and needed for insertion order to survive. */          \
+                                                                           \
     uint32_t _bl = _cap * 36u + _cap * 4u;                                            \
     fwrite(&_ix, sizeof _ix, 1, f);                                       \
     fwrite(&_kind, sizeof _kind, 1, f);                                   \
@@ -310,19 +250,13 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
     if ((t)->order != NULL) {                                             \
         fwrite((t)->order, sizeof(int32_t), _cap, f);                     \
     } else {                                                              \
-        /* entries without an order array is a real state -- table.c
-         * allocates them together but a table can be left with one. Write
-         * zeros so the record keeps its declared length. */              \
+                                                                          \
         int32_t _z = 0;                                                   \
         for (uint32_t _q = 0; _q < _cap; _q++)                            \
             fwrite(&_z, sizeof _z, 1, f);                                 \
     }                                                                     \
     tblRecs++;                                                            \
 } while (0)
-/* An object may own more than one table -- a module owns globals AND exports --
- * so the record carries WHICH, not just the owner. Without it the reader
- * matched by capacity and mis-paired 24 of 312 when the two happened to be
- * the same size. */
 #define WRITE_TABLE(o, t) WRITE_TABLE_K(o, t, 4)
                     for (Obj *o = vm.gc->objects; o != NULL; o = o->next) {
                         switch (o->type) {
@@ -343,10 +277,6 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                             break;
                         }
                         case OBJ_CLASS: {
-                            /* Five tables, and they are what a class IS --
-                             * methods dominates. Kinds 6..10 so the reader
-                             * can tell them apart, the lesson the module's
-                             * two tables taught. */
                             ObjClass *c = (ObjClass *)o;
                             if (c->methods.entries)    WRITE_TABLE_K(o, &c->methods, 6);
                             if (c->statics.entries)    WRITE_TABLE_K(o, &c->statics, 7);
@@ -361,10 +291,6 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                             break;
                         }
                         case OBJ_LIST: {
-                            /* Items, at the storage's own width. A BOXED
-                             * list holds Values and needs the same index
-                             * substitution a table entry does; the unboxed
-                             * widths are raw bytes. */
                             ObjList *l = (ObjList *)o;
                             if (l->items == NULL || l->count == 0) break;
                             uint32_t lix = IDX(o), lkind = 12;
@@ -411,17 +337,6 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                             "bytes, %ld file bytes -> %s\n",
                             wrote, bytes, end, path);
 
-                    /* Read it back and check every record against the live
-                     * object it came from, byte for byte.
-                     *
-                     * TIMED, because this is the cheapest honest proxy for
-                     * what a real load would cost: it opens the file, reads
-                     * every byte, and touches every record. A real reader
-                     * does that plus allocation and relocation, and does
-                     * NOT do the comparisons -- so this bounds the load
-                     * from a direction that cannot flatter it. If this is
-                     * slow, the whole technique is worth less than §5
-                     * claims and it is better to know now. */
                     double rt0 = jaiClockMonotonic();
                     FILE *g = fopen(path, "rb");
                     if (g != NULL) {
@@ -433,12 +348,6 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                             fread(&n2, sizeof n2, 1, g) == 1 &&
                             m2 == magic && n2 == next) {
                             uint32_t ix, ty, sz;
-                            /* Heap, and grown on demand: a self-contained
-                             * object is not necessarily small -- an
-                             * ObjString carries its bytes, and the front
-                             * end holds several past 4KB. A fixed stack
-                             * buffer silently truncated the read at 3,585
-                             * of 7,009 records. */
                             bufCap = 65536;
                             buf = (unsigned char *)malloc(bufCap);
                             if (buf == NULL) { mismatch++; goto readDone; }
@@ -464,10 +373,6 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                                     mismatch++;
                                     continue;
                                 }
-                                /* The payload is no longer byte-identical --
-                                 * pointers are indices now -- so check that
-                                 * each pinned field resolves back to the
-                                 * object the live one points at. */
                                 Obj *co = (Obj *)buf;
                                 if (co->next != NULL) { mismatch++; continue; }
 #define UNPIN(cf, lf) do {                                                    \
@@ -497,8 +402,6 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                         } else {
                             mismatch++;
                         }
-                        /* The array section, checked the same way: every
-                         * record against the live array it came from. */
                         {
                             uint32_t aix, akind, an;
                             unsigned long long ar = 0, amis = 0;
@@ -534,7 +437,6 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                                         (an && memcmp(buf, fo->chunk.lineStream, an)))
                                         amis++;
                                 } else if (akind == 12) {
-                                    /* List items: storage width first. */
                                     ObjList *lo = (ObjList *)orig;
                                     uint32_t stg = 0;
                                     memcpy(&stg, buf, 4);
@@ -560,10 +462,6 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                                         if (memcmp(q, lo->items, w * an) != 0) amis++;
                                     }
                                 } else if (akind >= 4 && akind <= 11) {
-                                    /* Compare every entry against the live
-                                     * table: tags identical, object
-                                     * payloads resolving back to the same
-                                     * object, hash and order verbatim. */
                                     const JaiTable *lt = NULL;
                                     if (orig->type == OBJ_DICT)
                                         lt = &((ObjDict *)orig)->table;
@@ -668,17 +566,6 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                                     "[snapshot] read back %llu array "
                                     "records, %llu MISMATCH\n", ar, amis);
                         }
-                        /* SLICE SEVEN: RECONSTRUCT. Allocate a fresh object
-                         * per record from the image alone, relocate its
-                         * indices back into pointers, and check the rebuilt
-                         * graph has the same topology as the live one.
-                         *
-                         * Plain malloc, not the collector: this proves
-                         * relocation, and reconstructing into the real heap
-                         * belongs with the wiring-in step. Objects only --
-                         * arrays and tables are already proven to survive
-                         * the round trip, and attaching them needs the
-                         * allocator this slice deliberately avoids. */
                         {
                             double lt0 = jaiClockMonotonic();
                             Obj **rebuilt = (Obj **)calloc(next, sizeof(Obj *));
@@ -704,10 +591,6 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                                         made++;
                                     }
                                 }
-                                /* ATTACH: the array records, allocated
-                                 * fresh and hung off the rebuilt objects.
-                                 * A pointer inside one is an index like any
-                                 * other and is resolved here. */
                                 unsigned long long att = 0, attBad = 0;
                                 {
                                     uint32_t aix, akind, an, ablen;
@@ -791,10 +674,6 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                                 }
                                 fclose(h);
 
-                                /* Relocate: index -> pointer, offset ->
-                                 * address. A zero index is NULL; anything
-                                 * out of range is a corrupt image and must
-                                 * be caught here, not dereferenced. */
 #define RELOC(f) do {                                                         \
     uintptr_t _i = (uintptr_t)(f);                                        \
     if (_i == 0) { (f) = NULL; }                                          \
@@ -842,9 +721,6 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                                     }
                                 }
 #undef RELOC
-                                /* Topology check: every relocated pointer
-                                 * must land on the rebuilt object at the
-                                 * same index as the live one's target. */
                                 unsigned long long topo = 0, topoBad = 0;
                                 for (uint32_t i = 1; i < next; i++) {
                                     Obj *r = rebuilt[i], *o2 = byIndex[i];
@@ -874,9 +750,6 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                                             topoBad++;
                                     } else if (r->type == OBJ_FUNCTION) {
                                         topo++;
-                                        /* The attached arrays, compared
-                                         * against the live ones: "no attach
-                                         * errors" only means nothing threw. */
                                         ObjFunction *rfn = (ObjFunction *)r;
                                         ObjFunction *ofn = (ObjFunction *)o2;
                                         if (rfn->chunk.count != ofn->chunk.count) topoBad++;

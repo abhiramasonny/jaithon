@@ -1,17 +1,4 @@
-/* builtins_str_convert.c — conversions between str and every other
- * representation: chars(), bytes(), code_points(), to_bytes(), the
- * parse_int/parse_float/to_int/to_float/to_str family, and the four
- * __prim__ functions (str_from_codepoint, str_to_codepoint, str_encode,
- * str_decode) that back them at the operator level.
- *
- * str_encode and to_bytes() do the identical thing — one is the method
- * spelling, one is the primitive the compiler emits for it — which is the
- * clearest sign these two surfaces belong in one file: every conversion a
- * program can ask for, whichever spelling it uses, is here.
- *
- * builtins_str.c keeps the method table, the rest of the __prim__ surface,
- * and the plumbing every method file calls through builtins_str_methods.h.
- */
+// str conversions: chars, bytes, code points, number parsing and the codepoint and bytes __prim__ functions.
 
 #include "runtime/builtins/text/builtins_str_methods.h"
 
@@ -19,10 +6,6 @@
 
 #include <stdlib.h>
 #include <string.h>
-
-/* ------------------------------------------------------------------ */
-/* chars / bytes / code_points / to_bytes                               */
-/* ------------------------------------------------------------------ */
 
 bool strChars(int argc, Value *args, Value *out) {
     ObjString *s;
@@ -76,8 +59,6 @@ bool strCodePoints(int argc, Value *args, Value *out) {
         } else {
             cp = jaiUtf8Decode(p, end, &len);
         }
-        /* An invalid byte reports as its negated value so that the list stays
-         * the same length as chars() and the damage stays locatable. */
         jaiListPush(list, INT_VAL(cp));
         p += len;
     }
@@ -94,10 +75,6 @@ bool strToBytes(int argc, Value *args, Value *out) {
     *out = OBJ_VAL(b);
     return true;
 }
-
-/* ------------------------------------------------------------------ */
-/* Number parsing                                                       */
-/* ------------------------------------------------------------------ */
 
 typedef enum { PARSE_OK, PARSE_MALFORMED, PARSE_RANGE } ParseStatus;
 
@@ -310,10 +287,6 @@ bool strToStr(int argc, Value *args, Value *out) {
     *out = OBJ_VAL(s);
     return true;
 }
-
-/* ------------------------------------------------------------------ */
-/* __prim__: codepoint and bytes conversions                            */
-/* ------------------------------------------------------------------ */
 
 bool primStrFromCodepoint(int argc, Value *args, Value *out) {
     int64_t cp;

@@ -1,8 +1,6 @@
-/* builtins_time.c — the process's ambient OS-facing state: the random number
- * stream and both clocks. */
+// OS-facing builtins: the random stream, both clocks, sleep and date and time formatting.
 
-/* Feature macros must precede every include: -std=c11 alone does not expose
- * nanosleep, clock_gettime, strptime, localtime_r or getentropy. */
+// Must precede every include: -std=c11 hides these POSIX functions.
 #if !defined(_POSIX_C_SOURCE)
 #  define _POSIX_C_SOURCE 200809L
 #endif
@@ -27,12 +25,6 @@
 #include "runtime/builtins/numeric/builtins_math.h"
 #include "vm/gc.h"
 
-/* ------------------------------------------------------------------ */
-/* Random — xoshiro256**                                                */
-/* ------------------------------------------------------------------ */
-
-/* One stream for the process. std.random layers distributions on top of it;
- * nothing here is thread-safe, which matches the rest of the runtime. */
 static uint64_t gRngState[4];
 static bool     gRngSeeded;
 
@@ -41,8 +33,6 @@ static inline uint64_t splitMix64(uint64_t *state) {
     return jaiHashU64(*state);
 }
 
-/* An all-zero state is a fixed point of xoshiro, so the seed is expanded
- * through splitmix64, which cannot produce four zero words in a row. */
 static void seedFromWord(uint64_t seed) {
     uint64_t state = seed;
     for (int i = 0; i < 4; i++) gRngState[i] = splitMix64(&state);
@@ -51,8 +41,6 @@ static void seedFromWord(uint64_t seed) {
 
 static bool readSystemEntropy(unsigned char *bytes, size_t length) {
 #if defined(JAI_HAVE_GETENTROPY)
-    /* getentropy is capped at 256 bytes per call, which is far above what the
-     * 32-byte state needs. */
     if (getentropy(bytes, length) == 0) return true;
 #endif
     FILE *urandom = fopen("/dev/urandom", "rb");
@@ -71,8 +59,6 @@ static void seedFromEntropy(void) {
             seedFromWord(0x2545F4914F6CDD1DULL);
         return;
     }
-    /* No entropy source. A fixed seed would replay the same stream on every
-     * run, so mix in whatever this process can say about itself instead. */
     const void *here = (const void *)&bytes;
     uint64_t mixed = (uint64_t)(jaiClockMonotonic() * 1e9);
     mixed ^= jaiHashBytes(&here, sizeof here);
@@ -115,8 +101,6 @@ static bool nRandomU64(int argc, Value *args, Value *out) {
     (void)argc;
     (void)args;
     ensureSeeded();
-    /* The full 64-bit pattern is handed over as an int; the top bit reads as a
-     * sign, which is what `& INT_MAX` in std.random strips off. */
     *out = INT_VAL((int64_t)randomNext());
     return true;
 }
@@ -134,10 +118,6 @@ static bool nRandomSeed(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* Time                                                                 */
-/* ------------------------------------------------------------------ */
-
 static inline bool secondsToNanos(double seconds, const char *fnName,
                                   int64_t *out) {
     const double nanos = seconds * 1e9;
@@ -151,9 +131,6 @@ static inline bool secondsToNanos(double seconds, const char *fnName,
     return true;
 }
 
-/* Both clocks report integer nanoseconds: the monotonic one from an arbitrary
- * origin, the wall one from the Unix epoch. std.time builds its Duration and
- * Instant directly on those counts. */
 static bool nTimeMono(int argc, Value *args, Value *out) {
     (void)argc;
     (void)args;
@@ -209,8 +186,6 @@ static bool nSleep(int argc, Value *args, Value *out) {
     request.tv_nsec = fraction > 999999999L ? 999999999L
                                             : (fraction < 0 ? 0 : fraction);
 
-    /* A signal cuts the sleep short and reports what is left; the request is
-     * restarted so that the caller waits for the duration it asked for. */
     struct timespec remaining;
     while (nanosleep(&request, &remaining) != 0) {
         if (errno != EINTR)
@@ -221,9 +196,6 @@ static bool nSleep(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* Days from 1970-01-01 to a proleptic Gregorian date (Hinnant's
- * days_from_civil) -- avoids timegm (nonstandard) and mktime (applies the
- * local time zone). */
 static inline int64_t daysFromCivil(int64_t year, int64_t month, int64_t day) {
     year -= month <= 2;
     const int64_t era = (year >= 0 ? year : year - 399) / 400;
@@ -288,19 +260,12 @@ static bool nTimeFormat(int argc, Value *args, Value *out) {
         return true;
     }
 
-    /* `format` reaches here as an argument, not necessarily interned or a
-     * literal, and strftime scans it to a NUL. The terminated form is reused
-     * below across the fast path, the growth loop -- which allocates on the
-     * JAI heap via jaiStringNew on every successful strftime -- and the final
-     * error message, so it is rooted for the whole function rather than
-     * trusted to outlive those allocations unrooted, exactly as nGpuCompile
-     * roots jaiStringTerminated's result. */
+    // formatTerm is rooted below because later allocations could collect an unrooted copy.
     ObjString *formatTerm = jaiStringTerminated(format);
     if (formatTerm == NULL) return false;
     jaiGCPushRoot(OBJ_VAL(formatTerm));
     const char *cformat = formatTerm->chars;
 
-    /* Most formatted timestamps fit here: avoid allocator traffic entirely. */
     char stackBuffer[128];
     size_t written = strftime(stackBuffer, sizeof stackBuffer, cformat, &parts);
 
@@ -349,16 +314,9 @@ static bool nTimeParse(int argc, Value *args, Value *out) {
 
     struct tm parts;
     memset(&parts, 0, sizeof parts);
-    /* strptime leaves untouched fields alone, and a zero day-of-month is not a
-     * date; -1 lets mktime work out whether daylight saving is in effect. */
     parts.tm_mday = 1;
     parts.tm_isdst = -1;
 
-    /* Both `text` and `format` are caller arguments, not necessarily interned,
-     * and strptime scans both to a NUL in one call -- the same shape as
-     * nGpuCompile's source/entry pair. Both rooted, and rooted BEFORE the
-     * second is made: a terminated copy is reachable from nothing, so making
-     * format's copy could collect text's. */
     ObjString *textTerm = jaiStringTerminated(text);
     if (textTerm == NULL) return false;
     jaiGCPushRoot(OBJ_VAL(textTerm));
@@ -414,8 +372,6 @@ void jaiRegisterTimePrimitives(void) {
     jaiDefineNative("__prim__.time_wall", nTimeWall, 0, 0);
     jaiDefineNative("__prim__.time_mono_seconds", nTimeMonoSeconds, 0, 0);
 
-    /* Appendix C calls this `sleep`; `time_sleep` is the same native kept only
-     * because lib/std/time.jai still calls it under that name. */
     jaiDefineNative("__prim__.sleep",      nSleep, 1, 1);
     jaiDefineNative("__prim__.time_sleep", nSleep, 1, 1);
 

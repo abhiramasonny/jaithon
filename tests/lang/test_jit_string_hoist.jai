@@ -113,9 +113,7 @@ pub fn test_ascii_scan_agrees_with_slicing() -> void {
 pub fn test_non_ascii_text_after_ascii() -> void {
     let ascii = make_text("abcdbadc", REPEAT)
     let wide = make_text("abécd中abcd", REPEAT)
-    # Warm on ASCII so the compiled form is built for one-byte text...
     for _r in 0..3 { assert_eq(count_scan(ascii, "abcd"), count_slices(ascii, "abcd"), "warm") }
-    # ...then enter it with text whose scalars are not one byte each.
     assert_eq(count_scan(wide, "abcd"), count_slices(wide, "abcd"), "wide text")
     assert_eq(count_scan(wide, "écd"), count_slices(wide, "écd"), "wide needle")
     assert_eq(count_scan(ascii, "abcd"), count_slices(ascii, "abcd"), "back to ascii")
@@ -136,7 +134,6 @@ pub fn test_empty_and_short() -> void {
 }
 
 pub fn test_a_comparand_that_is_not_interned() -> void {
-    # Over the run-time interning length, so this one is never interned.
     let long = "x" * 40
     let text = make_text(long, 200)
     var expect = 0
@@ -163,7 +160,6 @@ pub fn test_facts_in_a_loop_that_calls() -> void {
 pub fn test_reassigned_local() -> void {
     let a = make_text("xax", 300)
     let b = make_text("béx", 300)
-    # 600 x per round of `a`, 300 per round of `b`; rounds alternate a, b, a...
     assert_eq(alternating(a, b, 40), 20 * 600 + 20 * 300, "alternating")
 }
 

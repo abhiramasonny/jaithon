@@ -151,13 +151,6 @@ def main():
 
     total = sum(len(v) for v in images.values())
 
-    # The images are stored RAW, each padded to a 16-byte boundary, and the
-    # binary serves them straight out of its own read-only data. They used to
-    # be deflated one stream per module and inflated on first use; every
-    # `check`, `fmt` and edit-then-run inflates all ~99 of them, and zlib spent
-    # ~2ms of a ~20ms front-end load doing it. Raw costs ~400KB of binary and
-    # nothing at run time: the pages fault in from the file as they are read.
-    # git compresses the blob in the object store either way.
     bin_path = os.path.join(os.path.dirname(out_path) or ".", "seed.bin")
     placed = []
     offset = 0

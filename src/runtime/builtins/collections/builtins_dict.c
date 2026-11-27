@@ -1,14 +1,10 @@
-/* builtins_dict.c — the `dict` and `set` method tables and the `__prim__.dict_*`/`__prim__.set_*` surfaces (spec Appendix C). */
+// The `dict` and `set` method tables and the `__prim__.dict_*` and `__prim__.set_*` primitives.
 
 #include "runtime/builtins/collections/builtins_seq.h"
 #include "runtime/methods.h"
 #include "runtime/runtime.h"
 
 #include "vm/gc.h"
-
-/* ------------------------------------------------------------------ */
-/* Receivers and arguments                                              */
-/* ------------------------------------------------------------------ */
 
 static bool selfDict(Value *args, const char *fnName, ObjDict **out) {
     if (!IS_DICT(args[0])) return jaiSeqReceiverError(fnName, "dict", args[0]);
@@ -31,13 +27,9 @@ static bool argSet(Value v, int index, const char *fnName, ObjSet **out) {
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* Shared operations                                                    */
-/* ------------------------------------------------------------------ */
-
 static bool missingKeyError(const char *fnName, const char *role, Value key) {
     ObjString *text = jaiValueToRepr(key);
-    if (text == NULL) return false;      /* the repr raised; that error stands */
+    if (text == NULL) return false;
     return jaiThrow(vm.cKeyError, "%s(): %s not found: %.*s", fnName, role,
                     (int)text->length, text->chars);
 }
@@ -88,10 +80,6 @@ static bool operandSet(Value v, const char *fnName, ObjSet **out) {
     *out = s;
     return true;
 }
-
-/* ------------------------------------------------------------------ */
-/* dict                                                                 */
-/* ------------------------------------------------------------------ */
 
 static bool dictLen(int argc, Value *args, Value *out) {
     (void)argc;
@@ -345,10 +333,6 @@ static bool dictFilter(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* set                                                                  */
-/* ------------------------------------------------------------------ */
-
 static bool setLen(int argc, Value *args, Value *out) {
     (void)argc;
     ObjSet *self;
@@ -420,7 +404,7 @@ static bool setCombine(int argc, Value *args, Value *out, SetOp op,
     if (!selfSet(args, fnName, &self)) return false;
 
     ObjSet *other;
-    if (!operandSet(args[1], fnName, &other)) return false;   /* +1 root */
+    if (!operandSet(args[1], fnName, &other)) return false;
 
     ObjSet *result = jaiSetNew();
     jaiGCPushRoot(OBJ_VAL(result));
@@ -485,7 +469,7 @@ static bool setContainment(int argc, Value *args, Value *out, bool wantSuper,
     if (!selfSet(args, fnName, &self)) return false;
 
     ObjSet *other;
-    if (!operandSet(args[1], fnName, &other)) return false;   /* +1 root */
+    if (!operandSet(args[1], fnName, &other)) return false;
 
     ObjSet *walked = wantSuper ? other : self;
     ObjSet *tested = wantSuper ? self : other;
@@ -535,10 +519,6 @@ static bool setToList(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* Method tables                                                        */
-/* ------------------------------------------------------------------ */
-
 static const JaiSeqMethod kDictMethods[] = {
     JAI_METHOD("clear",         dictClear,       1, 1),
     JAI_METHOD("contains",      dictHas,         2, 2),
@@ -586,10 +566,6 @@ bool jaiDictMethod(Value receiver, ObjString *name, Value *out) {
 bool jaiSetMethod(Value receiver, ObjString *name, Value *out) {
     return JAI_BIND_FROM(kSetMethods, receiver, name, out);
 }
-
-/* ------------------------------------------------------------------ */
-/* __prim__.dict_* and __prim__.set_*                                   */
-/* ------------------------------------------------------------------ */
 
 static bool primDictNew(int argc, Value *args, Value *out) {
     (void)argc;
@@ -721,10 +697,6 @@ static bool primSetLen(int argc, Value *args, Value *out) {
     *out = INT_VAL(set->table.count);
     return true;
 }
-
-/* ------------------------------------------------------------------ */
-/* Registration                                                         */
-/* ------------------------------------------------------------------ */
 
 void jaiRegisterDictPrimitives(void) {
     jaiDefineNative("__prim__.dict_new",    primDictNew,    0, 0);

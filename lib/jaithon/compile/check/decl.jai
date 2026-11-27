@@ -41,8 +41,6 @@ pub const E0601_MISSING_RETURN: str = "E0601"
 #: A `super(...)` that is not the first statement of `init`.
 pub const E0708_SUPER_INIT_NOT_FIRST: str = "E0708"
 
-# The type a parameter's binding has inside the body, which is not the type in
-# the signature for `...xs` and `**opts`.
 fn _parameter_binding_type(c: Ctx, record: dict[str, any]) -> Type {
     let declared = or_any(c, c.resolve_ast_type(c, _record_type(record)))
     if _record_flag(record, "isVariadic") { return list_of(c.universe, declared) }

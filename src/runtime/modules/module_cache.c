@@ -1,4 +1,4 @@
-/* module_cache.c — .jaic cache-flag computation and header decoding. */
+// .jaic cache flag computation and header decoding.
 
 #include <stdlib.h>
 

@@ -1,14 +1,5 @@
 #!/usr/bin/env bash
-# Install the Jaithon VS Code extension.
-#
-#   editors/vscode/install.sh
-#   EDITOR_CLI=cursor editors/vscode/install.sh
-#
-# VS Code no longer loads a folder dropped into ~/.vscode/extensions: the
-# registry in extensions.json is authoritative, and anything on disk that is
-# not listed there is logged as "Marked extension as removed" and ignored. So
-# the extension is packaged and installed through the CLI, which writes that
-# entry. The install is a copy — run this again after changing the source.
+# Install the Jaithon VS Code extension by packaging it and installing through the editor CLI.
 
 set -euo pipefail
 

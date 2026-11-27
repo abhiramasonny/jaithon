@@ -160,9 +160,6 @@ pub fn _stmt(e: Emitter, node: Node?) -> void {
                 if name != null { e._op_k(Op.Export, e._string(name), span) }
             }
         }
-        # Aliases erase at use sites (spec §2.3), but `from M import Alias`
-        # resolves against M's globals/exports at run time, so a public
-        # alias still needs a binding here or import fails with E0802.
         NodeKind.TypeDecl => {
             if node.visibility() == Visibility.Public {
                 let index = e._string(node.text("name"))
@@ -224,7 +221,7 @@ pub fn _assign(e: Emitter, node: Node) -> void {
         let flags = _slice_parts(e, target)
         _expr(e, value)
         e._op_u8(Op.SetSlice, flags, span)
-        e._set_depth(before - 1)  # object, bounds and value all go
+        e._set_depth(before - 1)
     } else {
         _expr(e, value)
         e._bind_pattern(target, span)

@@ -265,11 +265,9 @@ pub fn record_fields(tag: str) -> list[tuple[str, str]] {
 }
 
 pub fn _default_field(name: str, tag: str) -> any {
-    # A sequence pattern with no `...rest` has restIndex -1; 0 would claim the
-    # first element is the rest.
+    # restIndex -1 means no rest element; 0 would name the first element.
     if name == "restIndex" { return -1 }
     if tag in _ELEMENT_TAG { return [] }
-    # A sub-structure always carries a span, synthesised when it has no source.
     if tag == "span" { return Span.none() }
     if tag == "bool" { return false }
     if tag == "int" { return 0 }
@@ -281,15 +279,6 @@ pub fn _default_field(name: str, tag: str) -> any {
     return null
 }
 
-# Four views of _SCHEMAS, one per question a slot list gets asked: which slot
-# does this name occupy, what tag does this slot carry, what does a fresh slot
-# list look like, and which of its slots must not be shared. They are built
-# here, below `_default_field`, because `_build_default_slots` calls it.
-#
-# Keyed by the kind itself rather than by `_KIND_INDEX[kind]`, which is how
-# `_SCHEMAS` is indexed. That is one dict read where the two-table form is a
-# dict read and then a list read, and these four are read once per node built
-# and once per field touched.
 fn _build_field_index() -> dict[NodeKind, dict[str, int]] {
     let indexes: dict[NodeKind, dict[str, int]] = {}
     for kind in _KINDS {
@@ -321,15 +310,6 @@ fn _build_default_slots() -> dict[NodeKind, list[any]] {
     return defaults
 }
 
-# The slots `_default_field` answers with a fresh `[]`. A prebuilt row is
-# copied rather than rebuilt, and a shallow copy would hand every node of a
-# kind the SAME list, so these are the slots `new_slots` refills.
-#
-# Every row ends in -1. Most kinds declare no list field at all, and an empty
-# row leaves the tier nothing to sample -- it refuses the whole of `new_slots`
-# with "the live list is empty, so there is no exemplar", which costs every
-# node its slot list. The terminator is also the loop's condition, so it pays
-# for itself.
 fn _build_list_slots() -> dict[NodeKind, list[int]] {
     let lists: dict[NodeKind, list[int]] = {}
     for kind in _KINDS {
@@ -345,8 +325,6 @@ fn _build_list_slots() -> dict[NodeKind, list[int]] {
     return lists
 }
 
-# The tags whose values can never hold a node, a list or a record: scalars, a
-# `TypeExpr` (which is not a `Node`), and lists of strings, types or operators.
 let _LEAF_TAGS: list[str] = [
     "str",
     "int",
@@ -363,8 +341,6 @@ let _LEAF_TAGS: list[str] = [
     "ops",
 ]
 
-# The slots a walk looking for nodes has to enter, ending in -1 as `_LIST_SLOTS`
-# rows do and for the same reason.
 fn _build_walk_slots() -> dict[NodeKind, list[int]] {
     let walks: dict[NodeKind, list[int]] = {}
     for kind in _KINDS {
@@ -426,10 +402,6 @@ pub fn tags_of(kind: NodeKind) -> list[str] {
 #: new_slots(NodeKind.StrLit)   # [null, 0], the `chars` and `length` defaults
 #: ```
 pub fn new_slots(kind: NodeKind) -> list[any] {
-    # Annotated, and not because the checker needs it: `.copy()` answers a
-    # container of no known kind, and the tier then refuses the store below
-    # with "an index store into an object that is not a dict" -- which is the
-    # whole of this function, once per node.
     let slots: list[any] = _DEFAULT_SLOTS[kind].copy()
     let refill = _LIST_SLOTS[kind]
     var at = 0

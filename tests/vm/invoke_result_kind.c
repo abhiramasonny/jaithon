@@ -1,24 +1,4 @@
-/* invoke_result_kind.c — what an OP_INVOKE site records about its own result.
- *
- * `InlineCache::resultKind` is a per-site, per-way prediction the compiled tier
- * turns into a slot kind, and it is the only thing standing between a
- * polymorphic call and a wrong guess. roadmap §"a megamorphic call-site arm
- * would be 5.7x SLOWER" prices a wrong prediction at 5.7x the decline it
- * replaces, so a record that quietly said "int" for a site returning two kinds
- * would be worse than no record at all.
- *
- * Nothing else can see this. It is not in a program's output, not in a
- * disassembly, and a JIT-level test would only observe it through whatever the
- * tier happened to do with it -- which is exactly the coupling that let the
- * builtin record sit at ONE observation for its whole life (§6). So this test
- * runs real source through the interpreter and then reads the bytes.
- *
- * Every probe function holds exactly one OP_INVOKE, which is asserted rather
- * than assumed: a probe whose site moved would otherwise pass while checking
- * nothing, and roadmap §9 records a fuzz shape that did exactly that.
- *
- * Built by `make invoke-result-test`; part of `make test`.
- */
+// Checks the per-way result kinds that OP_INVOKE sites record when the interpreter runs them.
 #include "common/common.h"
 #include "common/diag.h"
 #include "runtime/runtime.h"
@@ -38,13 +18,6 @@ static void fail(const char *where, const char *what) {
     gFailures++;
 }
 
-/* One OP_INVOKE per probe, so `n` is deliberately far above the observation
- * budget: a record that stopped early, or never started, shows up as a wrong
- * kind rather than as a missing one.
- *
- * `-> any` on every apply() is load-bearing. A declared `-> int` would let the
- * front end reject the str-returning bodies, and the whole question here is
- * what happens when one site sees two kinds. */
 static const char kSource[] =
     "class IntOp {\n"
     "    pub fn apply(self, a: int) -> any { return a + 1 }\n"
@@ -139,7 +112,7 @@ static const char kSource[] =
 typedef struct {
     const char *fnName;
     int         wantWays;
-    uint8_t     wantKinds[JAI_IC_WAYS];  /* sorted ascending */
+    uint8_t     wantKinds[JAI_IC_WAYS];
     const char *why;
 } Expect;
 
@@ -178,7 +151,6 @@ static const char *kindName(uint8_t k) {
     return out;
 }
 
-/* The one OP_INVOKE in `fn`, or NULL with the failure already reported. */
 static const InlineCache *soleInvokeCache(const ObjFunction *fn,
                                           const char *where) {
     const Chunk *chunk = &fn->chunk;
@@ -191,9 +163,6 @@ static const InlineCache *soleInvokeCache(const ObjFunction *fn,
             return NULL;
         }
         OpCode op = (OpCode)raw;
-        /* The same walk rebuildCaches does, OP_CLOSURE's variable length and
-         * all -- a walk that lands mid-instruction reads an operand byte as an
-         * opcode, which roadmap §4a records as the symptom of `off += 5`. */
         int size = jaiOpOperandSize(op);
         if (op == OP_CLOSURE) {
             uint32_t k = jaiReadU24(chunk->code + off + 1);
@@ -236,7 +205,6 @@ static const InlineCache *soleInvokeCache(const ObjFunction *fn,
     return found;
 }
 
-/* Probe functions and class methods are all constants of the module body. */
 static const ObjFunction *findFunction(const ObjFunction *body,
                                        const char *name) {
     for (int i = 0; i < body->chunk.constants.count; i++) {
@@ -267,9 +235,6 @@ static void check(const ObjFunction *body, const Expect *e) {
         return;
     }
 
-    /* A site that stopped observing before its budget ran out would still pass
-     * the kind checks whenever the first call happened to be representative --
-     * which is the failure this whole mechanism exists to remove. */
     gChecks++;
     if (ic->obsBudget != 0) {
         char msg[128];
@@ -295,11 +260,6 @@ static void check(const ObjFunction *body, const Expect *e) {
 }
 
 int main(void) {
-    /* The record is the INTERPRETER's observation, and a compiled loop stops
-     * reaching OP_INVOKE at all. With the tier on, what the probes observe
-     * depends on when the sampler fires, which is roadmap §1's "do not read a
-     * single sample" in a form that would make this test flaky rather than
-     * wrong. The mechanism under test is the same either way. */
     setenv("JAITHON_NO_JIT", "1", 1);
 
     jaiDiagInit(&gDiags);

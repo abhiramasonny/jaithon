@@ -13,10 +13,6 @@
 #: list is this file's job and splitting the three apart would say otherwise.
 from jaithon.compile.emit import Const, ConstTag, op_name, op_operand_bytes
 
-# Cache slots are never stored — sizes come from scanning the code, which
-# doubles as a decodability check. The per-opcode cache-operand offset must
-# track `jaiOpCacheOperand` in src/vm/bytecode/chunk.c, or a loaded chunk silently gets
-# too few cache lines and every site degrades to the slow path.
 pub fn _cache_slots(code: list[int], constants: list[Const]) -> int {
     var highest = -1
     var offset = 0
@@ -43,9 +39,6 @@ fn _cache_operand(name: str) -> int {
     return -1
 }
 
-# OP_CLOSURE is the one variable-length instruction: a u24 constant index and
-# three bytes per capture, with the capture count coming from the function
-# record that index names.
 fn _instruction_size(code: list[int], offset: int, constants: list[Const]) -> int {
     let operands = op_operand_bytes(code[offset])
     if operands >= 0 { return 1 + operands }

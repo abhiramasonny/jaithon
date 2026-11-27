@@ -252,7 +252,6 @@ fn test_a_class_operand_falls_back_to_its_dunder() -> void {
     let u = Universe()
     let money = _class_with_dunder(u, "Money", "__add__", u.t_str)
     assert_true(binary_result(u, OpKind.Add, money, u.t_int) == u.t_str)
-    # The dunder that is not defined is still an error.
     assert_true(binary_result(u, OpKind.Sub, money, u.t_int) == null)
 }
 
@@ -401,7 +400,6 @@ fn test_unary_minus_falls_back_to_its_dunder_and_unary_plus_does_not() -> void {
     let u = Universe()
     let vector = _class_with_dunder(u, "Vector", "__neg__", u.t_str)
     assert_true(unary_result(u, OpKind.Neg, vector) == u.t_str)
-    # `+x` is a no-op on a number and nothing else; there is no `__pos__`.
     assert_true(unary_result(u, OpKind.Pos, vector) == null)
     assert_true(unary_result(u, OpKind.Pos, u.t_int) == u.t_int)
     assert_true(unary_result(u, OpKind.Pos, u.t_float) == u.t_float)
@@ -412,7 +410,6 @@ fn test_not_takes_a_bool_and_gives_a_bool() -> void {
     let u = Universe()
     assert_true(unary_result(u, OpKind.Not, u.t_bool) == u.t_bool)
     assert_true(unary_result(u, OpKind.Not, u.t_any) == u.t_bool)
-    # No truthiness, so nothing else is a condition.
     assert_true(unary_result(u, OpKind.Not, u.t_int) == null)
     assert_true(unary_result(u, OpKind.Not, list_of(u, u.t_int)) == null)
     assert_true(unary_result(u, OpKind.Not, u.t_null) == null)
@@ -424,7 +421,6 @@ fn test_bnot_is_int_only() -> void {
     assert_true(unary_result(u, OpKind.Bnot, u.t_any) == u.t_any)
     assert_true(unary_result(u, OpKind.Bnot, u.t_float) == null)
     assert_true(unary_result(u, OpKind.Bnot, u.t_bool) == null)
-    # And it is not overloadable.
     let bits = _class_with_dunder(u, "Bits", "__invert__", u.t_int)
     assert_true(unary_result(u, OpKind.Bnot, bits) == null)
 }

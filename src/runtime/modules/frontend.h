@@ -1,9 +1,9 @@
+// The C side of the boundary with the self-hosted front end.
+
 #ifndef JAI_RUNTIME_FRONTEND_H
 #define JAI_RUNTIME_FRONTEND_H
 
 #include "vm/value.h"
-
-/* The C side of the boundary with the self-hosted front end. */
 
 bool jaiFrontEndField(Value v, const char *name, Value *out);
 
@@ -11,10 +11,6 @@ bool jaiFrontEndCall0(Value v, const char *name, Value *out);
 
 bool jaiFrontEndInvoke(const char *module, const char *name, int argc,
                        Value *args, Value *out);
-
-/* ------------------------------------------------------------------ */
-/* The prompt                                                           */
-/* ------------------------------------------------------------------ */
 
 typedef enum {
     JAI_REPL_OPEN_NONE = 0,
@@ -55,14 +51,10 @@ ObjFunction *jaiFrontEndReplCompile(const char *source, size_t length,
 
 bool jaiFrontEndTransferDiagnostics(Value compiled);
 
-/* ------------------------------------------------------------------ */
-/* Dumps                                                                */
-/* ------------------------------------------------------------------ */
-
 ObjString *jaiFrontEndAstText(const char *source, size_t length,
                               const char *path, int fileId, bool json);
 ObjString *jaiFrontEndTokenText(const char *source, size_t length, int fileId);
 
 void jaiFrontEndReplForget(void);
 
-#endif /* JAI_RUNTIME_FRONTEND_H */
+#endif

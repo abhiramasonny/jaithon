@@ -1,18 +1,4 @@
-/* cli_parse.c — turning argv into a JaiCliOptions.
- *
- * This is one cohesive little recursive-descent parser: commandFromName,
- * parseOption and jaiCliParse all thread the same ParseState through option
- * after option, and commandTakesInputs/commandTakesOutput/commandNeedsInput
- * exist only to answer questions jaiCliParse asks once it reaches the end of
- * argv. Splitting those apart would not make any one of them easier to read,
- * so they stay together as the one section of the old main.c that really was
- * "argument parsing" and nothing else.
- *
- * The four static globals below are the exception: they are parse results
- * with nowhere else to live (JaiCliOptions has no field for them), consumed
- * by other files in this directory after jaiCliParse returns, so they are declared
- * extern in cli_internal.h.
- */
+// Turns argv into a JaiCliOptions.
 #include "cli/cli_internal.h"
 
 #include <stdlib.h>   /* strtol */
@@ -22,12 +8,8 @@ int          gIncludeCount;
 ColorMode    gColorMode = COLOR_AUTO;
 bool         gStrict;
 
-static void **gArgStorage;      /* one slab backing all argv pointer arrays */
-static int    gArgSlots;        /* capacity of inputs[] and scriptArgv[] */
-
-/* ------------------------------------------------------------------ */
-/* Command names                                                        */
-/* ------------------------------------------------------------------ */
+static void **gArgStorage;
+static int    gArgSlots;
 
 static bool commandFromName(const char *name, JaiCommand *out) {
     if (name == NULL || out == NULL) return false;
@@ -131,10 +113,6 @@ static const char *commandName(JaiCommand command) {
     return "?";
 }
 
-/* ------------------------------------------------------------------ */
-/* Options                                                              */
-/* ------------------------------------------------------------------ */
-
 static inline bool optionIs(const char *arg, const char *name, size_t n,
                             const char **outValue) {
     if (strncmp(arg, name, n) != 0) return false;
@@ -162,7 +140,7 @@ static const char *takeValue(int argc, char **argv, int *i, const char *flag) {
 typedef struct {
     JaiCliOptions *out;
     bool haveCommand;
-    int  forced;      /* CMD_HELP or CMD_VERSION once seen, else -1 */
+    int  forced;
 } ParseState;
 
 static bool parseThreads(const char *text, JaiCliOptions *out) {
@@ -179,7 +157,7 @@ static bool parseThreads(const char *text, JaiCliOptions *out) {
 static bool parseEmit(const char *text, ParseState *st) {
     if (strcmp(text, "ast") == 0) {
         st->out->command = CMD_AST;
-        st->out->jsonOutput = true;   /* spec §11: --emit=ast is JSON */
+        st->out->jsonOutput = true;
     } else if (strcmp(text, "bc") == 0) {
         st->out->command = CMD_DISASM;
     } else if (strcmp(text, "tokens") == 0) {
@@ -322,12 +300,6 @@ static bool parseOption(int argc, char **argv, int *i, ParseState *st) {
         return true;
     }
 
-    /* fmt, test, doc and bench are written in Jaithon and parse their own
-     * flags. Hand anything unrecognised straight through, unchanged and in
-     * place, rather than teaching the C driver a second copy of each tool's
-     * option table. The token after a value-taking flag is a positional as far
-     * as this parser can tell, so it is appended to the same list in the same
-     * order and the tool — which does know its option table — pairs them up. */
     if (st->haveCommand && commandIsTool(out->command)) {
         if (out->toolArgCount < gArgSlots) out->toolArgs[out->toolArgCount++] = arg;
         return true;
@@ -336,10 +308,6 @@ static bool parseOption(int argc, char **argv, int *i, ParseState *st) {
     cliError("unknown option `%s`", arg);
     return false;
 }
-
-/* ------------------------------------------------------------------ */
-/* What a command accepts                                               */
-/* ------------------------------------------------------------------ */
 
 static inline bool commandTakesInputs(JaiCommand command) {
     switch (command) {
@@ -379,10 +347,6 @@ static inline bool commandNeedsInput(JaiCommand command) {
         return false;
     }
 }
-
-/* ------------------------------------------------------------------ */
-/* jaiCliParse                                                          */
-/* ------------------------------------------------------------------ */
 
 bool jaiCliParse(int argc, char **argv, JaiCliOptions *out) {
     if (out == NULL) return false;

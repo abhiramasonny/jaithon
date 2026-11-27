@@ -85,9 +85,6 @@ fn test_an_ordinary_fold_reports_nothing() -> void {
     assert_eq(bag.warning_count, 0)
 }
 
-# ------------------------------------------------------------------
-# Overflow
-# ------------------------------------------------------------------
 fn test_overflow_upwards_folds_nothing_and_reports_e0900() -> void {
     _assert_overflow(OpKind.Add, Node.int_lit(INT_MAX), Node.int_lit(1), "+")
     _assert_overflow(OpKind.Sub, Node.int_lit(INT_MAX), Node.int_lit(-1), "-")
@@ -135,9 +132,6 @@ fn test_a_float_overflow_is_a_value_and_not_an_error() -> void {
     assert_eq(bag.error_count, 0)
 }
 
-# ------------------------------------------------------------------
-# Division by zero
-# ------------------------------------------------------------------
 fn test_division_by_zero_folds_nothing_and_reports_e0901() -> void {
     _assert_divide_by_zero(OpKind.Div, Node.int_lit(1), Node.int_lit(0), "/")
     _assert_divide_by_zero(OpKind.FloorDiv, Node.int_lit(1), Node.int_lit(0), "//")
@@ -183,9 +177,6 @@ fn test_the_error_lands_on_the_span_of_the_operator_node() -> void {
     assert_true(bag.items[0].span == span)
 }
 
-# ------------------------------------------------------------------
-# The arithmetic that is easy to get wrong
-# ------------------------------------------------------------------
 fn test_int_division_yields_a_float_and_floor_division_an_int() -> void {
     assert_eq(_binary(OpKind.Div, Node.int_lit(7), Node.int_lit(2)), "3.5")
     assert_eq(_binary(OpKind.FloorDiv, Node.int_lit(7), Node.int_lit(2)), "3")
@@ -215,9 +206,6 @@ fn test_a_mixed_pair_folds_as_two_floats() -> void {
     assert_eq(_binary(OpKind.Lt, Node.int_lit(1), Node.float_lit(2.5)), "true")
 }
 
-# ------------------------------------------------------------------
-# Strings
-# ------------------------------------------------------------------
 fn test_strings_concatenate_and_compare() -> void {
     assert_eq(_binary(OpKind.Add, Node.str_lit("ab"), Node.str_lit("cd")), "\"abcd\"")
     assert_eq(_binary(OpKind.Eq, Node.str_lit("ab"), Node.str_lit("ab")), "true")
@@ -239,9 +227,6 @@ fn test_two_bools_fold_only_their_equality() -> void {
     assert_eq(_binary(OpKind.Add, Node.bool_lit(true), Node.bool_lit(true)), "<none>")
 }
 
-# ------------------------------------------------------------------
-# The shapes beyond a binary operator
-# ------------------------------------------------------------------
 fn test_a_logical_short_circuits_past_a_non_constant_operand() -> void {
     let unknown = Node.ident("x")
     let false_and = Node.logical(OpKind.And, Node.bool_lit(false), unknown)
@@ -306,9 +291,6 @@ fn test_a_null_node_is_not_a_constant() -> void {
     assert_true(const_eval(null).is_none())
 }
 
-# ------------------------------------------------------------------
-# Constant propagation
-# ------------------------------------------------------------------
 fn test_a_const_binding_inlines_into_the_expressions_that_use_it() -> void {
     let consts: dict[str, Node] = {"K": Node.int_lit(8)}
     let node = Node.binary(OpKind.Mul, Node.ident("K"), Node.int_lit(2))
@@ -329,9 +311,6 @@ fn test_a_const_that_refers_to_itself_stops_instead_of_looping() -> void {
     assert_true(const_eval(Node.ident("A"), null, consts).is_none())
 }
 
-# ------------------------------------------------------------------
-# The rewrite
-# ------------------------------------------------------------------
 fn test_try_fold_replaces_the_node_in_place_and_keeps_its_span() -> void {
     let u = Universe()
     let span = Span(0, 4, 9)
@@ -452,9 +431,6 @@ fn test_const_replace_does_nothing_for_a_value_that_is_not_one() -> void {
     assert_eq(kind_name(node.kind), "AST_IDENT")
 }
 
-# ------------------------------------------------------------------
-# The type the folded node keeps
-# ------------------------------------------------------------------
 fn test_a_fold_keeps_the_checkers_type_when_the_literal_still_fits_it() -> void {
     let u = Universe()
     let wanted = union_of(u, [u.t_int, u.t_str])
@@ -487,9 +463,6 @@ fn test_a_fold_with_no_checked_type_answers_the_literals_own() -> void {
     assert_true(ty == u.t_int)
 }
 
-# ------------------------------------------------------------------
-# Rendering
-# ------------------------------------------------------------------
 fn test_a_folded_value_renders_the_way_the_c_renders_it() -> void {
     assert_eq(render_const(ConstValue.of_int(5)), "5")
     assert_eq(render_const(ConstValue.of_int(INT_MIN)), "-9223372036854775808")
@@ -514,9 +487,6 @@ fn test_a_string_renders_quoted_with_the_three_escapes_a_dump_line_needs() -> vo
     assert_eq(render_const(ConstValue.of_str("a\tb")), "\"a\tb\"")
 }
 
-# ------------------------------------------------------------------
-# ConstValue itself
-# ------------------------------------------------------------------
 fn test_a_const_value_is_its_kind_and_its_value() -> void {
     assert_true(ConstValue.of_int(5) == ConstValue.of_int(5))
     assert_false(ConstValue.of_int(5) == ConstValue.of_int(6))
@@ -543,9 +513,6 @@ fn test_the_module_example_is_true() -> void {
     assert_eq(const_eval(Node.ident("K"), null, {"K": Node.int_lit(8)}).as_int(), 8)
 }
 
-# ------------------------------------------------------------------
-# Helpers
-# ------------------------------------------------------------------
 fn _binary(op: OpKind, left: Node, right: Node) -> str {
     return render_const(const_eval(Node.binary(op, left, right)))
 }

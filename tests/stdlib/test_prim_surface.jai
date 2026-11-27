@@ -17,13 +17,9 @@ from std.test import assert_eq, assert_len, assert_true
 #: shorthand (`io_open read write` for `io_open`, `io_read`, `io_write`) are
 #: expanded, because the namespace holds the expanded form.
 let SPECIFIED = [
-    # arithmetic on int and float
     "add", "sub", "mul", "div", "floordiv", "mod", "pow", "neg",
-    # bitwise
     "band", "bor", "bxor", "bnot", "shl", "shr",
-    # comparison
     "eq", "ne", "lt", "le", "gt", "ge",
-    # collections
     "list_new", "list_get", "list_set", "list_push", "list_pop", "list_insert",
     "list_remove", "list_len", "list_slice", "list_concat", "list_filled",
     "list_pack_argb", "grid_nonzero", "grid_borders", "grid_border_points", "points_hull", "points_min_box", "points_approx",
@@ -32,32 +28,22 @@ let SPECIFIED = [
     "dict_new", "dict_get", "dict_set", "dict_del", "dict_has", "dict_len",
     "dict_keys", "dict_values",
     "set_new", "set_add", "set_del", "set_has", "set_len",
-    # text
     "str_len", "str_get", "str_slice", "str_concat", "str_cmp", "str_find",
     "str_from_codepoint", "str_to_codepoint", "str_encode", "str_decode",
-    # objects and types
     "type_of", "is_instance", "cast",
     "obj_new", "obj_get_field", "obj_set_field", "obj_get_method",
     "raise", "current_exception", "traceback",
-    # clocks and calendars
     "time_mono", "time_mono_seconds", "time_wall", "sleep", "time_format",
     "time_parse",
-    # randomness
     "random_u64", "random_seed",
-    # files
     "io_open", "io_read", "io_write", "io_close", "io_seek", "io_flush",
     "io_stat", "io_listdir", "io_mkdir", "io_remove", "io_rename",
-    # the operating system
     "module_path", "os_env", "os_argv", "os_exit", "os_cwd", "os_chdir", "os_spawn",
     "os_fork_to", "os_spawn_to", "os_wait_any",
     "os_platform",
-    # threads
     "thread_spawn", "thread_join", "thread_detach", "cpu_count",
-    # the collector
     "gc_collect", "gc_stats", "gc_disable", "gc_enable",
-    # the zlib stream a PNG holds
     "deflate", "inflate", "adler32", "crc32",
-    # the front end
     "compile", "eval", "exec", "globals",
     "jaic_build_id",
 ]
@@ -138,18 +124,18 @@ fn test_every_wildcard_family_is_populated() -> void {
 fn test_the_removed_duplicates_stay_removed() -> void {
     let live = dir(__prim__)
     let removed = [
-        "os_cpu_count", "os_environ",           # cpu_count, os_env()
-        "gc_heap_size",                          # gc_stats()["bytes_allocated"]
-        "io_tell", "io_eof",                     # io_seek, and the file methods
-        "io_read_line", "io_read_lines",         # derived from io_read
-        "read_file", "write_file", "append_file", # std.io writes these
+        "os_cpu_count", "os_environ",
+        "gc_heap_size",
+        "io_tell", "io_eof",
+        "io_read_line", "io_read_lines",
+        "read_file", "write_file", "append_file",
         "os_path_join", "os_path_abs", "os_temp_dir", "os_system",
         "int_gcd", "int_lcm", "int_isqrt", "int_bit_count", "int_bit_length",
-        "int_abs", "int_pow_mod",                # std.math, and the int methods
+        "int_abs", "int_pow_mod",
         "pi", "e", "tau", "inf", "nan", "float_epsilon", "int_max", "int_min",
-        "random_float", "random_int", "random_bytes",  # over random_u64
+        "random_float", "random_int", "random_bytes",
         "time_wall_seconds", "str_format", "str_format_value", "disassemble",
-        "gui_buffers",                           # a GC root, not an operation
+        "gui_buffers",
     ]
     for name in removed {
         assert_true(not live.contains(name), f"`__prim__.{name}` is back")

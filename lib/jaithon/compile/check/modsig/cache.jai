@@ -1,3 +1,4 @@
+# On-disk cache of module signatures, keyed by source bytes and front-end identity.
 from jaithon.ast import Node, NodeKind
 from jaithon.compile.parser import parse
 from jaithon.compile.check.modsig.path import MODULE_EXT, _decode, _dirname, _is_dir
@@ -171,8 +172,6 @@ pub fn _read_ranges(lines: any) -> list[tuple[int, int]]? {
 #: a whole file or none, and two processes writing one cannot interleave.
 pub fn _keep_signature(path: str, raw: any, program: Node) -> void {
     let target = _kept_path(path)
-    # Named by the clock, not `random_u64`: that would move the program's own
-    # random sequence whenever a `run` compiles an import after seeding it.
     let temporary = f"{target}.{__prim__.time_mono()}.tmp"
     try {
         let stmts = program.child_list("stmts")
@@ -207,7 +206,6 @@ pub fn _keep_signature(path: str, raw: any, program: Node) -> void {
         __prim__.io_close(handle)
         __prim__.io_rename(temporary, target)
     } catch _failure: Error {
-        # A write that failed part way must not leave its temporary behind.
         try {
             if _is_regular_file(temporary) { __prim__.io_remove(temporary) }
         } catch _left: Error {

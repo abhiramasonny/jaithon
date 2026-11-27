@@ -1,7 +1,5 @@
-/* handles.h — integer handles for native resources the GC cannot trace
- * (threads, mutexes, windows, device memory), reached through a small int
- * instead of an object pointer. 1-based indices into a table only the VM
- * thread touches (no lock needed); 0 is never a valid handle. */
+// Integer handles for native resources the GC cannot trace, such as threads, mutexes, windows and device memory.
+// The VM thread alone touches the table, so no lock is needed. 0 is never a valid handle.
 #ifndef JAI_HANDLES_H
 #define JAI_HANDLES_H
 
@@ -29,4 +27,4 @@ bool jaiHandleGet(Value v, int index, HandleKind kind, const char *fnName,
 
 void jaiHandleRelease(int64_t id);
 
-#endif /* JAI_HANDLES_H */
+#endif

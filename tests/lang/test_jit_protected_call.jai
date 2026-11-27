@@ -81,7 +81,6 @@ fn storm_nested(n: int) -> int {
 }
 
 fn test_storm_counts_match_the_interpreter() -> void {
-    # 0..19999: 2500 throws, ok = 175010000, bad = 2500.
     assert_eq(storm(20000), 175007500)
 }
 
@@ -90,8 +89,6 @@ fn test_handler_sees_the_message() -> void {
 }
 
 fn test_unmatched_handler_propagates() -> void {
-    # Warm the loop with no raise so the raise below fires in compiled code,
-    # then prove an unmatched handler lets it escape instead of catching it.
     assert_eq(storm_uncaught(20000, -1), 200010000)
     assert_throws(ValueError, storm_uncaught_raising)
 }

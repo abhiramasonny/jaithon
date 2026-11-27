@@ -1,4 +1,4 @@
-/* cli.h — command dispatch, argument parsing, and the REPL. */
+// cli.h, command dispatch, argument parsing and the REPL.
 #ifndef JAI_CLI_H
 #define JAI_CLI_H
 
@@ -52,10 +52,6 @@ bool jaiCliParse(int argc, char **argv, JaiCliOptions *out);
 int  jaiCliDispatch(const JaiCliOptions *opts);
 void jaiCliPrintUsage(FILE *out);
 void jaiCliPrintVersion(FILE *out);
-
-/* ------------------------------------------------------------------ */
-/* REPL                                                                 */
-/* ------------------------------------------------------------------ */
 
 int  jaiReplRun(const JaiCliOptions *opts);
 bool jaiReplFeed(const char *line, bool *outIncomplete);

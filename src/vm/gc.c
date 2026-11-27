@@ -1,4 +1,4 @@
-// gc.c is a precise mark-sweep collector
+// Precise mark-sweep collector: root marking, tracing, sweeping and the heap growth policy.
 
 #include <stdlib.h>
 
@@ -9,45 +9,13 @@
 #include "vm/vm.h"
 #include "vm/jit/jit.h"
 
-/* Was 2.0. On `check --no-cache lib/jaithon/compile/parser.jai`, 2.0 does 9
- * collections where the first 4 are near-zero-yield full-heap walks over
- * still-live compiler/stdlib-bootstrap state (docs/gc-profile.md #1) and the
- * rest still re-mark/re-sweep a ~64% still-live fraction every cycle (#2) --
- * a bigger growth factor amortises that fixed cost over fewer collections
- * without changing what gets marked or swept. 4.0 does 4 collections and
- * roughly halves total collector pause (paired-interleaved A/B, non-
- * overlapping across 7 rounds: 42.9-48.0ms -> 23.1-27.6ms, #4).
- *
- * THE MEMORY COST, measured rather than called modest -- peak RSS, three and
- * two paired samples:
- *   check --no-cache parser.jai   99.6-100.6 MB -> 107.2-110.0 MB   (+9%)
- *   jaicv imgproc (BENCH_LEVEL=easy)  788-954 MB -> 1039-1052 MB    (+20%)
- * That is the trade: roughly an eighth off the wall of a `check` for roughly
- * a tenth more resident memory, and a fifth more on a workload already at a
- * gigabyte. Worth it at these sizes, and the reason not to reach for 8.0.
- * End-to-end wall on `check --no-cache parser.jai`, four interleaved pairs:
- * 0.49/0.48/0.47/0.45 -> 0.42/0.41/0.39/0.43, -12.7%.
- *
- * Picked over the larger 8.0/16.0 candidates (which
- * measured even less pause) because those showed the heap sometimes just
- * never collecting again before the process exits, 2-3x the live set at
- * process end in the samples taken; this is a global default, not a knob for
- * one command. JAITHON_GC_GROWTH=<factor> overrides it for re-measuring. */
 #define JAI_GC_DEFAULT_GROW_FACTOR 4.0
 #define JAI_GC_DEFAULT_MIN_HEAP    ((size_t)1 << 20)
 
-/* Initial gray-stack reserve (entries), and the cap for high-water pre-growth
- * below. The stack is reused across collections; pre-growing it to the last
- * collection's peak keeps marking off the system allocator on steady-state
- * heaps. Capped so one huge collection cannot pin megabytes forever. */
 #define JAI_GC_GRAY_INIT 1024
 #define JAI_GC_GRAY_MAX_PRE 65536
 static int sGrayHighWater = JAI_GC_GRAY_INIT;
 
-/* JAITHON_GC_GROWTH=<factor> overrides the default 2.0 for an A/B, cached
- * from one getenv+strtod so it costs nothing per collection. Investigation
- * only (docs/gc-profile.md) -- gc->growFactor stays the real per-instance
- * knob for anything that wants to set it in code. */
 static double gcGrowthEnvOverride(void) {
     static double cached = -1.0;
     if (cached < 0.0) {
@@ -71,8 +39,6 @@ void jaiGCSyncLimit(void) {
                      : 0;
 }
 
-/* Non-const: it advances the cadence counter. Called once per allocation on
- * the slow path, which stress mode pins open by holding jaiGCLimit at zero. */
 static bool gcStressDue(GCState *g) {
     if (!(g->stress || vm.gcStress)) return false;
     unsigned every = g->stressEvery ? g->stressEvery : vm.gcStressEvery;
@@ -81,11 +47,6 @@ static bool gcStressDue(GCState *g) {
     g->stressTick = 0;
     return true;
 }
-/* JAITHON_GC_VERBOSE=1 turns on the "-- gc begin/sweep/end" trace below with
- * no rebuild -- one cached getenv, not a getenv per collection. Investigating
- * collection frequency (docs/gc-profile.md) needed this and there was no
- * existing switch: g->verbose has no CLI flag wired to it, and vm.debugGC is
- * never set anywhere in the tree. */
 static bool gcVerboseOn(const GCState *g) {
     static int envOn = -1;
     if (envOn < 0) envOn = getenv("JAITHON_GC_VERBOSE") != NULL;
@@ -112,9 +73,6 @@ void jaiGCInit(GCState *gc) {
     gc->grayStack = NULL;
     gc->grayCount = 0;
     gc->grayCapacity = 0;
-    /* Reserve the gray stack upfront: the first collections otherwise grow it
-     * one realloc at a time on the system heap in the middle of marking.
-     * 1024 pointers is 8 KiB, paid once per process. */
     gc->grayStack = (Obj **)malloc(sizeof(Obj *) * (size_t)JAI_GC_GRAY_INIT);
     if (gc->grayStack != NULL) gc->grayCapacity = JAI_GC_GRAY_INIT;
 
@@ -159,8 +117,6 @@ void jaiGCFree(GCState *gc) {
     }
     gc->objects = NULL;
     jaiFmtMemoClear();
-    /* Page objects own nothing but their blocks, so there is nothing to free
-     * one by one: every page goes back to the pool. */
     jaiHeapAccountFreed(jaiPageSpaceReset());
 
     JAI_FREE_ARRAY(Value, gc->tempRoots, gc->tempRootCapacity);
@@ -197,34 +153,16 @@ void jaiGCEnable(bool enabled) {
 void jaiGCCredit(size_t permanentBytes) {
     GCState *g = activeGC();
     if (g == NULL || permanentBytes == 0) return;
-    /* Shift the threshold past the new bytes, so they never count toward the
-     * next collection: what was left of the budget before is left after. */
     size_t next = g->nextGC > SIZE_MAX - permanentBytes
                       ? SIZE_MAX : g->nextGC + permanentBytes;
-    /* And at least what a collection right now would have budgeted for them
-     * alone. Only the credited bytes are scaled, never the heap as it
-     * stands: that holds garbage, and scaling it is a ratchet. */
     size_t floor = gcNextThreshold(g, permanentBytes);
     g->nextGC = next > floor ? next : floor;
     jaiGCSyncLimit();
 }
 
-//marking
-
-/* The collector half of the allocation census (see object.c); same build.
- *
- * `total pause` alone says a collection is expensive without saying which of
- * its three phases is. Split, it says the same thing on every benchmark that
- * allocates: the sweep is 80-95% of the pause, 94-98% of the objects it visits
- * are corpses, and it costs ~2.75ns each. That is the number any nursery
- * proposal has to be priced against, so it is worth being able to re-derive. */
 #ifdef JAI_ALLOC_CENSUS
 uint64_t jaiGCMarked, jaiGCSwept, jaiGCSweptDead;
 double   jaiGCMarkSec, jaiGCInternSec, jaiGCSweepSec;
-/* mark ms above is root-scan + trace combined; this splits it further, since
- * "the roots include every module's globals table, the JIT's descriptor
- * chain, and the frame stack" is a claim about ROOT SCANNING specifically,
- * not about tracing the graph those roots reach. */
 double   jaiGCRootSec, jaiGCTraceSec;
 #endif
 
@@ -262,7 +200,6 @@ void jaiGCMarkObject(Obj *obj) {
             newCapacity = grown;
         }
 
-        //this is grown with the raw system allocator, not jaiRealloc
         Obj **grown = realloc(g->grayStack, sizeof(Obj *) * (size_t)newCapacity);
         if (grown == NULL) JAI_PANIC("out of memory growing the GC gray stack");
         g->grayStack = grown;
@@ -293,7 +230,6 @@ static void markStrings(ObjString *const *names, int count) {
 static void markChunk(Chunk *chunk) {
     jaiGCMarkArray(&chunk->constants);
 
-    /* A pending reservation has a count and no array yet; see chunk.c. */
     if (chunk->caches == NULL) return;
     for (int i = 0; i < chunk->cacheCount; i++) {
         InlineCache *ic = &chunk->caches[i];
@@ -306,11 +242,6 @@ static void blackenFunction(ObjFunction *fn) {
     jaiGCMark((Obj *)fn->qualifiedName);
     jaiGCMark((Obj *)fn->module);
     jaiGCMark((Obj *)fn->owner);
-    /* The callee whose uncompiled state truncated this body's walk; the tier
-     * dereferences it to ask whether it has compiled yet. It is a global of
-     * `module`, marked just above, so while that binding stands this pins
-     * nothing new -- a REBOUND global is the case it is here for, where the old
-     * function is collectable and the field would otherwise dangle. */
     jaiGCMark((Obj *)fn->jitBlockedOn);
     markStrings(fn->paramNames, (int)fn->paramCount);
     markChunk(&fn->chunk);
@@ -365,7 +296,6 @@ static void blackenEnum(ObjEnum *e) {
     }
 }
 
-// trace one gray objs refrences
 static void blackenObject(Obj *obj) {
     switch (obj->type) {
     case OBJ_STRING:
@@ -376,9 +306,6 @@ static void blackenObject(Obj *obj) {
 
     case OBJ_LIST: {
         ObjList *list = (ObjList *)obj;
-        /* An unboxed list holds ints, floats or bools and nothing the
-         * collector can reach through -- and its elements are not Values, so
-         * scanning them as Values would read a double's bits as a tag. */
         if (list->stg == LIST_STORE_BOXED)
             markValues((Value *)list->items, list->count);
         break;
@@ -474,8 +401,6 @@ static void blackenObject(Obj *obj) {
     }
 }
 
-//roots
-
 static void markInternedNames(void) {
     ObjString *const names[] = {
         vm.strInit, vm.strStr, vm.strRepr, vm.strEq, vm.strLt, vm.strHash,
@@ -541,8 +466,6 @@ static void traceReferences(GCState *g) {
     while (g->grayCount > 0) blackenObject(g->grayStack[--g->grayCount]);
 }
 
-//sweep
-
 static int sweep(GCState *g) {
     int freedObjects = 0;
     size_t freedBytes = 0;
@@ -552,15 +475,11 @@ static int sweep(GCState *g) {
     const bool epoch = jaiGCEpoch;
 
     while (object != NULL) {
-        /* The sweep chases `next` through every object, live or dead; pull the
-         * following link into cache while this one is classified. */
         __builtin_prefetch(object->next, 0, 0);
 #ifdef JAI_ALLOC_CENSUS
         jaiGCSwept++;
         if (object->isMarked != epoch) jaiGCSweptDead++;
 #endif
-        /* A survivor is left as it is: the next collection's epoch flip makes
-         * it white again without a store here. */
         if (object->isMarked == epoch) {
             previous = object;
             object = object->next;
@@ -574,17 +493,10 @@ static int sweep(GCState *g) {
         } else {
             g->objects = object;
         }
-        /* The overwhelming majority of what a sweep frees owns nothing but its
-         * own block -- 94-98% of the objects it visits are corpses on every
-         * benchmark that allocates, and they are instances, strings, tuples,
-         * iterators and ranges. Those go straight onto the bin here rather
-         * than through jaiFreeObject, which is 550 instructions and saves six
-         * register pairs on entry it does not need for any of them.
-         * jaiObjSoleBlock is the same size jaiFreeObject would have used. */
         size_t sole = jaiObjSoleBlock(unreached);
         if (JAI_LIKELY(sole != 0 && jaiSmallServes(sole))) {
             jaiSmallDeleteUnaccounted(unreached, sole);
-            freedBytes += sole;   /* charged once, after the loop */
+            freedBytes += sole;
         } else {
             jaiFreeObject(unreached);
         }
@@ -594,8 +506,6 @@ static int sweep(GCState *g) {
     jaiHeapAccountFreed(freedBytes);
     return freedObjects;
 }
-
-//collection stuff
 
 void jaiGCCollect(void) {
     GCState *g = activeGC();
@@ -608,12 +518,9 @@ void jaiGCCollect(void) {
     size_t before = gcLiveBytes(g);
     if (verbose) fprintf(stderr, "-- gc begin\n");
 
-    /* Everything allocated so far now reads white. */
     jaiGCEpoch = !jaiGCEpoch;
     jaiPageCollectBegin();
 
-    /* Pre-grow the gray stack to the last collection's peak (capped), so
-     * steady-state marking never reallocs mid-trace on the system heap. */
     if (g->grayCapacity < sGrayHighWater) {
         int want = sGrayHighWater <= JAI_GC_GRAY_MAX_PRE
                        ? sGrayHighWater : JAI_GC_GRAY_MAX_PRE;
@@ -644,7 +551,6 @@ void jaiGCCollect(void) {
     if (interned != NULL) jaiTableRemoveWhite(interned);
     jaiMethodCacheRemoveWhite();
     jaiShapeCacheRemoveWhite();
-    /* Weak: its strings may be about to go, and their addresses with them. */
     jaiFmtMemoClear();
 #ifdef JAI_ALLOC_CENSUS
     double t2 = jaiClockMonotonic();
@@ -690,8 +596,6 @@ static void jaiGCGrowRoots(void);
 void jaiGCTrackObject(Obj *obj) {
     GCState *g = jaiGCActive;
     if (JAI_UNLIKELY(g == NULL)) JAI_PANIC("jaiGCTrackObject before jaiGCInit");
-    /* The current epoch: unmarked as of the next collection's flip, and
-     * marked if one is under way, which is when the old code said true. */
     obj->isMarked = jaiGCEpoch;
     obj->next = g->objects;
     g->objects = obj;

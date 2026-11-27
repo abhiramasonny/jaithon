@@ -114,10 +114,7 @@ fn main() -> int {
     var acc = 1
     var check = 0
     var reps = max(REPS, 1)
-    # A full pass over the 512 ops turns out to have a fixed point, so without
-    # this every level printed the same answer and the output stopped being
-    # evidence that the work happened. The perturbation costs nothing in the
-    # inner loop, which is the thing being measured.
+    # The per-rep offset of r keeps the ops from settling into a fixed point.
     for r in 0..reps {
         acc = (acc + r) % M
         for op in ops { acc = op.apply(acc) }

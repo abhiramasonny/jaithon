@@ -1,4 +1,4 @@
-/* module_methods.c — native methods on module objects independent of loading. */
+// Native methods on module objects, independent of how the module was loaded.
 
 #include <stdlib.h>
 

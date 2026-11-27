@@ -48,7 +48,6 @@ pub fn test_equality_against_one_byte() -> void {
     assert_eq(classify("{{"), 0, "longer")
     assert_eq(classify("é"), 0, "a two-byte scalar")
     assert_eq(classify("\0"), 3, "a NUL")
-    # A one-character string built at run time, not taken from the table.
     let built = "" + "{"
     assert_eq(classify(built), 1, "a built one-character string")
     let sliced = "x{y"[1:2]

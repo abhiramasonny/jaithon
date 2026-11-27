@@ -24,7 +24,6 @@ from jaithon.compile.resolve.resolver import Resolver
 from jaithon.compile.resolve.decl import _class_decl, _enum_decl, _function, _hoist
 from jaithon.compile.resolve.decl import _hoist_named, _pattern, _pattern_names, _trait_decl
 
-# --- statements -------------------------------------------------------
 pub fn _block_contents(r: Resolver, stmts: list[Node]) -> void {
     _hoist(r, stmts)
     for statement in stmts { _node(r, statement) }
@@ -94,7 +93,7 @@ fn _assign_target(r: Resolver, node: Node?, compound: bool) -> void {
 }
 
 fn _loop(r: Resolver, node: Node) -> void {
-    _node(r, node.child("cond"))  # null for `loop`
+    _node(r, node.child("cond"))
     let label = node.opt_text("label")
     r.loop_labels.push(label)
     let scope = r._push(ScopeKind.Loop)
@@ -210,7 +209,6 @@ fn _in_function_body(r: Resolver) -> bool {
     return r._current_fn().decl.kind != NodeKind.Program
 }
 
-# --- the walk ---------------------------------------------------------
 fn _each(r: Resolver, nodes: list[Node]) -> void {
     for node in nodes { _node(r, node) }
 }

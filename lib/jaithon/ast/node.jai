@@ -73,11 +73,7 @@ pub class Node {
     #: Create a node of `kind`, overlaying `fields` on that kind's defaults.
     pub fn init(self, kind: NodeKind, fields: dict[str, any]? = null, span: Span? = null) {
         self.kind = kind
-        # Not `span ?? Span.none()`: the compiled tier has no arm for `??`,
-        # and this body runs once per node built. `Span.none()` spelled out,
-        # because a static that has not compiled by the time this body is
-        # first tried refuses it, and synthesised nodes are rare enough that
-        # it seldom has.
+        # Spelled out: the compiled tier has no arm for ??.
         if span == null {
             self.span = Span(-1, 0, 0)
         } else {

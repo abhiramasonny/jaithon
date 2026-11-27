@@ -51,7 +51,7 @@ CONFIGS = [
 class Gen:
     def __init__(self, seed):
         self.r = random.Random(seed)
-        self.helpers = []   # (name, params, ret, src)
+        self.helpers = []
 
     def int_term(self, ints):
         r = self.r
@@ -81,9 +81,6 @@ class Gen:
     def helper(self, idx):
         r = self.r
         name = f"h{idx}"
-        # pair/pairf/triple take two or three lists: each is pinned at the
-        # inline's entry with a fixup of its own, and "pair" is called with
-        # the same list twice.
         kind = r.choice(["ints", "ints", "floats", "any", "plain",
                          "pair", "pairf", "triple"])
         params = ["n: int", "k: int"]
@@ -117,7 +114,6 @@ class Gen:
             body.append(f"        for j in 0..{r.randint(1, 4)} {{")
             ind = "            "
             ints = ints + ["j"]
-        # The element read, if any.
         elem = None
         if kind in ("ints", "any", "floats", "pair", "pairf", "triple"):
             off = r.choice(["i", "i", f"(i + {r.randint(0, 2)})"])

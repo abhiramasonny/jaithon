@@ -11,9 +11,6 @@ from jaithon.compile.check.ty import Type, TypeDecl
 from jaithon.compile.check.union import optional_of, union_of
 from jaithon.compile.check.universe import Universe, dict_of, fn_of, instantiate, list_of, set_of, tuple_of
 
-# ------------------------------------------------------------------
-# Fixtures
-# ------------------------------------------------------------------
 fn _resolver(c: Ctx, written: TypeExpr?) -> Type? {
     if written is null { return null }
     let u = c.universe
@@ -194,9 +191,6 @@ fn _self() -> dict[str, any] {
     return param("self")
 }
 
-# ------------------------------------------------------------------
-# Trait conformance
-# ------------------------------------------------------------------
 fn test_an_unimplemented_requirement_is_reported_with_the_declaration_to_write() -> void {
     let c = _ctx()
     _laid(
@@ -353,8 +347,6 @@ fn test_a_supertraits_requirement_is_restated_in_the_extending_traits_parameters
         )
     )
 
-    # The one place this port copies: a requirement set is enumerated, so an
-    # inherited requirement that was not restated would never be checked.
     assert_len(sorted.members, 1)
     assert_eq(render(sorted.members[0].ty), "fn(U) -> int")
 }
@@ -426,9 +418,6 @@ fn test_an_opaque_trait_imposes_no_requirement_this_unit_can_check() -> void {
     assert_len(c.bag.items, 0)
 }
 
-# ------------------------------------------------------------------
-# Enums
-# ------------------------------------------------------------------
 fn test_unit_variants_are_values_and_payload_variants_are_constructors() -> void {
     let c = _ctx()
     let shape = _laid(

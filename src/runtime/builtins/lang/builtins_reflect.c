@@ -1,13 +1,10 @@
-/* Compile, eval, exec, globals, and build-id reflection primitives. */
+// The compile, eval, exec, globals and build-id reflection primitives.
 
 #include "runtime/runtime.h"
 
 #include "vm/gc.h"
 #include "vm/bytecode/serialize.h"
 
-/* The binding eval() compiles into and then removes. It is not of the form
- * `__x__`, which the parser reserves (§2.1), and it starts with an underscore,
- * which is what stops the checker warning that it is never read. */
 static const char kEvalSlot[] = "__jai_eval";
 
 static ObjModule *callerModule(void) {
@@ -102,8 +99,7 @@ static bool nReflectEval(int argc, Value *args, Value *out) {
     jaiBufInit(&text);
     jaiBufAppendStr(&text, "let ");
     jaiBufAppendStr(&text, kEvalSlot);
-    /* The expression gets a line of its own inside the parentheses so that a
-     * trailing comment cannot swallow the closing one. */
+    // The source gets its own line so a trailing comment in it cannot swallow the closing paren.
     jaiBufAppendStr(&text, " = (\n");
     jaiBufAppend(&text, source->chars, source->length);
     jaiBufAppendStr(&text, "\n)\n");
@@ -140,7 +136,7 @@ static ObjModule *execNamespace(ObjString *name) {
         (void)jaiThrow(vm.cRuntimeError, "out of memory in exec");
         return NULL;
     }
-    module->state = MOD_LOADED;      /* nothing may try to load it from disk */
+    module->state = MOD_LOADED;
     jaiGCPushRoot(OBJ_VAL(module));
     (void)jaiTableSetInterned(&vm.modules, name, OBJ_VAL(module));
     jaiGCPopRoot();

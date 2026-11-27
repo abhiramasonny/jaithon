@@ -1,5 +1,4 @@
-/* builtins_gpu_train.c — the fused MLP training primitives and the label
- * check that guards them. */
+// Fused MLP training primitives and the label check that guards them.
 
 #include "runtime/builtins/platform/builtins_gpu.h"
 

@@ -1,29 +1,5 @@
 #!/usr/bin/env python3
-#: Time a command in CPU cycles, not wall clock, so it can be believed on a
-#: busy machine.
-#:
-#: macOS's `/usr/bin/time -l` reports `cycles elapsed` and `instructions
-#: retired` for the child process alone. Neither counts another process's work,
-#: so eight agents building in worktrees move them by a few percent where they
-#: move wall clock by a factor of two or three (see ab.py's header for what wall
-#: clock did under that load). Cycles still feel cache and memory-bandwidth
-#: contention, so the floor is measured, not assumed: every A/B also runs the
-#: SAME side twice and reports that spread next to the effect.
-#:
-#:     scripts/dev/cycles.py -- ./jaithon check --no-cache lib/jaithon
-#:     scripts/dev/cycles.py -n 7 -- ./jaithon run tests/bench/alloc_churn/alloc_churn.jai
-#:     scripts/dev/cycles.py --ab ./jaithon-base ./jaithon -- run x.jai
-#:     scripts/dev/cycles.py --env JAITHON_FOO=0 JAITHON_FOO=1 -- ./jaithon run x.jai
-#:
-#: With --env the two settings share one binary and are interleaved A,B,A,B.
-#:
-#: With --ab the first word after `--` is replaced by each binary in turn; the
-#: rest of the command is shared. Two builds from different sources have
-#: different build fingerprints and `__jaicache__` is keyed on it, so
-#: alternating them run by run makes EVERY sample recompile the stdlib (10x the
-#: real runtime on json_parse, and a 1.86x change read as 1.16x). --ab therefore
-#: runs BLOCKS -- A block, B block, A block -- and discards the first run of
-#: each. Prefer an env switch in one binary whenever the change allows one.
+# Times a command in CPU cycles rather than wall clock, so A/B comparisons hold on a busy machine.
 
 import argparse
 import os
@@ -90,7 +66,7 @@ def main():
         ap.error("no command after --")
 
     if not a.ab and not a.env:
-        run_once(cmd, {})  # discard: cold cache
+        run_once(cmd, {})
         rows = [run_once(cmd, {}) for _ in range(a.n)]
         summarise(rows, "run")
         return
@@ -104,7 +80,7 @@ def main():
     A, B, A2 = [], [], []
     if a.ab:
         for rows, which in ((A, 0), (B, 1), (A2, 0)):
-            run_once(*side(which))  # discard: this block's cold cache
+            run_once(*side(which))
             rows.extend(run_once(*side(which)) for _ in range(a.n))
     else:
         run_once(*side(0))
@@ -120,9 +96,6 @@ def main():
     eff = (mb - ma) / ma * 100
     print(f"B vs A: {eff:+.2f}% cycles (A vs A floor {floor:.2f}%)"
           f"  speedup {ma / mb:.3f}x")
-    # The minimum is the run that saw the least interference -- on a loaded
-    # M2 a process can land on an efficiency core, which moves cycles far more
-    # than any change being measured, so on a busy machine trust this line.
     fa = min(na, na2)
     print(f"by min: speedup {fa / nb:.3f}x  (A mins {na/1e6:.2f}M / {na2/1e6:.2f}M,"
           f" B min {nb/1e6:.2f}M)")

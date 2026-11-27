@@ -1,15 +1,4 @@
-/* The f-string memo's tables (value.c), driven the way compiled code drives
- * them: probe the site's entry for (pre, n, post) exactly as
- * emitFmtMemoProbe does, and on a miss file the answer with jaiFmtMemoFill,
- * as the fill stub does after an intern hit. C rather than .jai because what
- * is tested is how often a probe hits, which no program can see -- a memo
- * that misses every time gives the right answer, slower than none at all.
- *
- * The objects are addresses only: nothing here dereferences pre, post or s.
- * Two runs a few bytes apart is how a compiled loop's literals come out of
- * the allocator, and the shared table indexed by n ^ pre >> 4 mapped two
- * such sites over the same ints onto the same slots, so that every probe of
- * either missed (0.86x against no memo at all). */
+// Checks the f-string memo tables by driving them as compiled code does and counting the hits.
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -30,13 +19,10 @@ static ObjString *probe(const JaiFmtSite *site, Obj *pre, int64_t n,
     return NULL;
 }
 
-/* A string for (pre, n): any address distinct per key will do. */
 static ObjString *answer(Obj *pre, int64_t n) {
     return (ObjString *)(uintptr_t)(((uintptr_t)pre << 20) + (uintptr_t)n * 16u + 0x1000u);
 }
 
-/* Through `site` for each pre in turn, n over [0, keys), `passes` times;
- * the hits of the last pass. */
 static long run(JaiFmtSite **sites, Obj **pres, int count, int64_t keys,
                 int passes) {
     long hits = 0;
@@ -66,14 +52,11 @@ int main(void) {
     Obj *order = (Obj *)(void *)&runs[96];
     Obj *item = (Obj *)(void *)&runs[128];
 
-    /* A new site is off: no table, and the probe reads NULL. */
     JaiFmtSite *fresh = jaiFmtSiteNew();
     expect(fresh != NULL && fresh->entries == NULL, "a new site is off");
     expect(fresh->leaf == (void *)&jaiValueFormatIntLeafMemo,
            "a site calls the memo leaf");
 
-    /* Two and three sites over the same ints, interleaved: every one keeps
-     * its own entries. */
     {
         JaiFmtSite *sites[3] = {jaiFmtSiteNew(), jaiFmtSiteNew(),
                                 jaiFmtSiteNew()};
@@ -90,12 +73,6 @@ int main(void) {
                "5000 dense keys need no more than 8192 entries");
     }
 
-    /* One site whose run changes call to call -- `f"{kind}{n}"` -- between
-     * two runs at nearby addresses. The CRC puts the two runs' ints at
-     * unrelated offsets, so they share slots only where those ranges happen
-     * to overlap; averaged over eight pairs most keys keep their entry.
-     * n ^ pre >> 4 put them on the same slots every time. Two collections
-     * first, to give back the room the sites above hold. */
     jaiFmtMemoClear();
     jaiFmtMemoClear();
     {
@@ -114,7 +91,6 @@ int main(void) {
                "two runs through one site mostly hit");
     }
 
-    /* The all-absent key of `f"{n}"`, against an empty slot: no match. */
     jaiFmtMemoClear();
     jaiFmtMemoClear();
     {
@@ -125,8 +101,6 @@ int main(void) {
         expect(probe(bare, NULL, 6, NULL) == NULL, "n = 6 was never filed");
     }
 
-    /* Two collections with nothing filed in between give every table back,
-     * and with them the room the sites above took. */
     jaiFmtMemoClear();
     jaiFmtMemoClear();
     {
@@ -142,7 +116,6 @@ int main(void) {
                "an idle site gives its table back and is off");
     }
 
-    /* A collection empties every table, and the sites stay on. */
     {
         JaiFmtSite *sites[1] = {jaiFmtSiteNew()};
         Obj *pres[1] = {user};
@@ -153,7 +126,6 @@ int main(void) {
         expect(sites[0]->entries != NULL, "still on after the clear");
     }
 
-    /* A site's table stops growing at the intern soft cap. */
     {
         JaiFmtSite *big = jaiFmtSiteNew();
         for (int64_t n = 0; n < 200000; n++) {

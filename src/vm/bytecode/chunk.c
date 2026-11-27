@@ -1,30 +1,18 @@
-/* chunk.c — bytecode chunks, the opcode metadata tables, and the disassembler.
- *
- * JAI_OPCODES below is the single source of truth for opcode metadata; a
- * static assert ties the generated tables' row count to OP_COUNT. */
+// Bytecode chunks: opcode metadata, inline caches, the line table and the disassembler.
 #include "vm/bytecode/chunk.h"
 
 #include "common/diag.h"
 #include "vm/object/object.h"
 #include "vm/table.h"
 
-#include <stdlib.h>   /* getenv, for the JAI_DISASM_SPANS probe */
+#include <stdlib.h>
 
-/* ------------------------------------------------------------------ */
-/* Opcode metadata                                                      */
-/* ------------------------------------------------------------------ */
-
-/* Stack effect of an instruction whose net change depends on its operands
- * (argument counts, element counts) or on which way it branches. */
 #define SE_VAR INT32_MIN
 
-/* OP_CLOSURE's operands are variable-length (u24 index + per-upvalue u8/u16
- * pairs); -1 makes a caller that forgets to special-case it fail loudly. */
 #define OPERANDS_VARIABLE (-1)
 
-/* X(opcode, operandBytes, stackEffect) — order must match enum OpCode. */
 #define JAI_OPCODES(X)                                                         \
-    /* constants and stack (§3.1) */                                           \
+    \
     X(OP_NOP,                  0,  0)                                          \
     X(OP_CONST,                3, +1)                                          \
     X(OP_NULL,                 0, +1)                                          \
@@ -37,7 +25,7 @@
     X(OP_DUP2,                 0, +2)                                          \
     X(OP_SWAP,                 0,  0)                                          \
     X(OP_ROT3,                 0,  0)                                          \
-    /* variables (§3.2) */                                                     \
+    \
     X(OP_GET_LOCAL,            2, +1)                                          \
     X(OP_SET_LOCAL,            2,  0)                                          \
     X(OP_GET_UPVALUE,          1, +1)                                          \
@@ -47,7 +35,7 @@
     X(OP_SET_GLOBAL,           5,  0)                                          \
     X(OP_DEF_GLOBAL,           3, -1)                                          \
     X(OP_GET_MODULE,           6, +1)                                          \
-    /* arithmetic and logic (§3.3) */                                          \
+    \
     X(OP_ADD,                  0, -1)                                          \
     X(OP_SUB,                  0, -1)                                          \
     X(OP_MUL,                  0, -1)                                          \
@@ -78,13 +66,13 @@
     X(OP_NOT_IN,               0, -1)                                          \
     X(OP_NOT,                  0,  0)                                          \
     X(OP_CONCAT,               0, -1)                                          \
-    /* peephole-fused forms */                                                 \
+    \
     X(OP_ADD_INT_CONST,        4, +1)                                          \
     X(OP_INC_LOCAL,            3,  0)                                          \
     X(OP_CMP_LOCAL_CONST_LT,   4, +1)                                          \
     X(OP_GET_LOCAL2,           4, +2)                                          \
     X(OP_ADD_LOCALS,           4, +1)                                          \
-    /* control flow (§3.4) */                                                  \
+    \
     X(OP_JUMP,                 2,  0)                                          \
     X(OP_JUMP_IF_FALSE,        2, -1)                                          \
     X(OP_JUMP_IF_TRUE,         2, -1)                                          \
@@ -94,7 +82,7 @@
     X(OP_LOOP,                 2,  0)                                          \
     X(OP_GET_ITER,             0,  0)                                          \
     X(OP_FOR_ITER,             2, SE_VAR)                                      \
-    /* calls (§3.5) */                                                         \
+    \
     X(OP_CALL,                 1, SE_VAR)                                      \
     X(OP_CALL_KW,              4, SE_VAR)                                      \
     X(OP_CALL_SPREAD,          1, SE_VAR)                                      \
@@ -104,7 +92,7 @@
     X(OP_RETURN,               0, -1)                                          \
     X(OP_RETURN_NULL,          0,  0)                                          \
     X(OP_CLOSURE,   OPERANDS_VARIABLE, +1)                                     \
-    /* data structures (§3.6) */                                               \
+    \
     X(OP_BUILD_LIST,           2, SE_VAR)                                      \
     X(OP_BUILD_DICT,           2, SE_VAR)                                      \
     X(OP_BUILD_SET,            2, SE_VAR)                                      \
@@ -118,7 +106,7 @@
     X(OP_GET_SLICE,            1, SE_VAR)                                      \
     X(OP_SET_SLICE,            1, SE_VAR)                                      \
     X(OP_UNPACK,               2, SE_VAR)                                      \
-    /* objects, classes, traits (§3.7) */                                      \
+    \
     X(OP_CLASS,                3, +1)                                          \
     X(OP_INHERIT,              0,  0)                                          \
     X(OP_IMPL_TRAIT,           3,  0)                                          \
@@ -132,7 +120,7 @@
     X(OP_ENUM_TAG,             0, +1)                                          \
     X(OP_ENUM_FIELD,           1, +1)                                          \
     X(OP_IS_INSTANCE,          3,  0)                                          \
-    /* exceptions and defer (§3.8) */                                          \
+    \
     X(OP_THROW,                0, -1)                                          \
     X(OP_RERAISE,              0,  0)                                          \
     X(OP_PUSH_HANDLER,         5,  0)                                          \
@@ -143,57 +131,57 @@
     X(OP_RUN_DEFERS,           0,  0)                                          \
     X(OP_MATCH_EXC,            3, +1)                                          \
     X(OP_GET_EXC,              0, +1)                                          \
-    /* pattern matching (§3.9) */                                              \
+    \
     X(OP_MATCH_CONST,          5,  0)                                          \
     X(OP_MATCH_RANGE,          9,  0)                                          \
     X(OP_MATCH_TYPE,           5,  0)                                          \
     X(OP_MATCH_SEQ,            4,  0)                                          \
     X(OP_MATCH_FIELDS,         5, SE_VAR)                                      \
     X(OP_BIND,                 2, -1)                                          \
-    /* modules and misc (§3.10) */                                             \
+    \
     X(OP_IMPORT,               3, +1)                                          \
     X(OP_IMPORT_FROM,          3, +1)                                          \
     X(OP_EXPORT,               3,  0)                                          \
     X(OP_ASSERT_FAIL,          3,  0)                                          \
     X(OP_TYPE_GUARD,           3,  0)                                          \
     X(OP_HALT,                 0,  0)                                          \
-    /* peephole-fused forms appended after compiler version 13 (§3.3) */       \
+    \
     X(OP_GET_FIELD_LOCAL,      7, +1)                                          \
     X(OP_FOR_ITER_BIND,        4,  0)                                          \
     X(OP_JUMP_IF_CMP_FALSE,    3, -2)                                          \
-    /* string interpolation (§3.6) */                                          \
+    \
     X(OP_FORMAT,               9, SE_VAR)                                      \
-    /* peephole-fused form appended after compiler version 15 (§3.3) */        \
+    \
     X(OP_JUMP_IF_CMP_LOCAL_K,  8,  0)                                          \
-    /* numeric widening appended after compiler version 17 (§3.3) */           \
+    \
     X(OP_TO_FLOAT,             0,  0)                                          \
-    /* `<int k>; MOD` fused, appended after compiler version 18 (§3.3) */      \
+    \
     X(OP_MOD_INT_CONST,        2,  0)                                          \
     X(OP_ADD_BIND,             2, -2)                                          \
     X(OP_SUB_BIND,             2, -2)                                          \
     X(OP_MUL_BIND,             2, -2)                                          \
-    /* container element type, stamped onto the value on top (§3.6) */         \
+    \
     X(OP_ELEM_KIND,            1,  0)                                          \
-    /* `for … in X.items()`: X -> an iterator over its pairs (§3.4) */         \
+    \
     X(OP_GET_ITER_ITEMS,       2,  0)                                          \
-    /* `for (a, b) in …` fused, with no pair object in between (§3.3) */       \
+    \
     X(OP_FOR_ITER_PAIR,        6,  0)                                          \
-    /* `for x in a..b` with neither an ObjRange nor an ObjIter built (§3.4) */ \
+    \
     X(OP_ITER_RANGE,           5, -2)                                          \
     X(OP_FOR_RANGE_BIND,       8,  0)                                          \
-    /* `GET_LOCAL; <int k>; SUB` fused (§3.3) */                               \
+    \
     X(OP_SUB_INT_CONST,        4, +1)                                         \
-    /* `POP; RETURN_NULL` fused (§3.3) */                                     \
+    \
     X(OP_POP_RETURN_NULL,      0, -1)                                          \
-    /* `MATCH_CONST; POP` fused (§3.3) */                                     \
+    \
     X(OP_MATCH_CONST_POP,      5, -1)                                         \
-    /* `SWAP; POP` fused (§3.3) */                                            \
+    \
     X(OP_SWAP_POP,             0, -1)                                         \
-    /* `MATCH_TYPE; POP` / `MATCH_RANGE; POP` / `MATCH_SEQ; POP` fused (§3.3) */\
+    \
     X(OP_MATCH_TYPE_POP,       5, -1)                                         \
     X(OP_MATCH_RANGE_POP,      9, -1)                                         \
     X(OP_MATCH_SEQ_POP,        4, -1)                                         \
-    /* `GET_LOCAL; <int k>; MUL` fused (§3.3) */                             \
+    \
     X(OP_MUL_INT_CONST,        4, +1)
 
 #define X_NAME(op, operands, effect)     #op,
@@ -215,8 +203,6 @@ _Static_assert(sizeof(kOpOperands) / sizeof(kOpOperands[0]) == OP_COUNT,
 _Static_assert(sizeof(kOpEffects) / sizeof(kOpEffects[0]) == OP_COUNT,
                "stack effect table is out of sync with enum OpCode");
 
-/* Bytes of the OP_CLOSURE header (the u24 constant index) and of one trailing
- * upvalue descriptor (u8 isLocal, u16 index). */
 #define CLOSURE_HEADER_BYTES 3
 #define CLOSURE_UPVALUE_BYTES 3
 
@@ -244,22 +230,17 @@ int jaiOpCacheOperand(OpCode op) {
     case OP_INVOKE:
         return 4;
     case OP_GET_FIELD_LOCAL:
-        return 5;   /* after the u16 slot and the u24 name */
+        return 5;
     case OP_FORMAT:
-        return 7;   /* after the u8 count, the u24 mask and the u24 name */
+        return 7;
     default:
         return -1;
     }
 }
 
-/* ------------------------------------------------------------------ */
-/* Chunk lifetime                                                       */
-/* ------------------------------------------------------------------ */
-
 void jaiChunkInit(Chunk *chunk, int sourceFileId) {
     if (chunk == NULL) return;
-    /* Only zeroes -- also called on raw memory (jaiFunctionNew), so it must
-     * never dereference existing field values; jaiChunkFree releases a populated chunk. */
+    // Zeroes fields only: also called on raw memory, so it must not read old values.
     chunk->code = NULL;
     chunk->count = 0;
     chunk->capacity = 0;
@@ -320,18 +301,6 @@ uint16_t jaiChunkAddCache(Chunk *chunk) {
     return (uint16_t)chunk->cacheCount++;
 }
 
-/* Deserialised caches are PENDING until first use.
- *
- * A loaded function knows exactly how many inline caches it needs, and the
- * loader used to allocate and initialise all of them up front -- 4.3MB across
- * the front end's 1,700 functions, most of which a given `check` or edit-run
- * never calls, and ~13% of a one-line `check`. Now a reservation only records
- * the count: `cacheCount` is N while `caches` stays NULL (and `cacheCapacity`
- * 0, so a free has nothing to release). Every reader already treats a NULL
- * array as "nothing cached yet", which is exactly what a fresh one would say,
- * and the interpreter's one lookup, cacheAt, materialises the array the first
- * time the function actually executes a cached instruction (jaiChunkCachesNow).
- * JAITHON_LAZY_CACHES=0 allocates them at load, as before. */
 static bool lazyCachesOn(void) {
     static int cached = -1;
     if (cached < 0) {
@@ -342,10 +311,6 @@ static bool lazyCachesOn(void) {
 }
 
 static void initCacheSlots(InlineCache *caches, int count) {
-    /* Initialised exactly as jaiChunkAddCache does, rather than assuming a
-     * zeroed slot is an empty one: IC_EMPTY and NULL_VAL both happen to be
-     * zero today, and a slot that silently stopped being empty would read as a
-     * stale hit on the first execution. */
     for (int i = 0; i < count; i++) {
         InlineCache *ic = &caches[i];
         memset(ic, 0, sizeof *ic);
@@ -355,10 +320,6 @@ static void initCacheSlots(InlineCache *caches, int count) {
     }
 }
 
-/* Allocate a pending reservation's array. True when the chunk has its array
- * afterwards (including when it already had one); false for a chunk with no
- * caches at all. Allocation goes through jaiRealloc, which only accounts and
- * never collects, so this is safe in the middle of an instruction. */
 bool jaiChunkCachesNow(Chunk *chunk) {
     if (chunk->caches != NULL) return true;
     if (chunk->cacheCount <= 0) return false;
@@ -380,14 +341,6 @@ bool jaiChunkReserveCaches(Chunk *chunk, int count) {
     return jaiChunkCachesNow(chunk);
 }
 
-/* ------------------------------------------------------------------ */
-/* Emission                                                            */
-/* ------------------------------------------------------------------ */
-
-/* ------------------------------------------------------------------ */
-/* LTV1: the line table's encoding (chunk.h documents the layout)       */
-/* ------------------------------------------------------------------ */
-
 static size_t putUleb(uint8_t *out, size_t cap, size_t at, uint64_t v) {
     do {
         uint8_t byte = (uint8_t)(v & 0x7Fu);
@@ -399,9 +352,6 @@ static size_t putUleb(uint8_t *out, size_t cap, size_t at, uint64_t v) {
     return at;
 }
 
-/* Zigzag, so a small negative delta costs one byte like a small positive one.
- * Spans move backwards often -- an operand is emitted after the expression that
- * owns it -- so this is not a theoretical case. */
 static size_t putSleb(uint8_t *out, size_t cap, size_t at, int64_t v) {
     uint64_t zig = ((uint64_t)v << 1) ^ (uint64_t)(v >> 63);
     return putUleb(out, cap, at, zig);
@@ -415,7 +365,7 @@ static bool getUleb(const uint8_t *in, size_t len, size_t *at, uint64_t *out) {
         if (shift < 64) v |= (uint64_t)(byte & 0x7Fu) << shift;
         shift += 7;
         if ((byte & 0x80u) == 0) { *out = v; return true; }
-        if (shift > 70) return false;   /* malformed: refuse rather than spin */
+        if (shift > 70) return false;
     }
     return false;
 }
@@ -427,8 +377,6 @@ static bool getSleb(const uint8_t *in, size_t len, size_t *at, int64_t *out) {
     return true;
 }
 
-/* Bytes written, whether or not they fit: a caller sizes its buffer by calling
- * with cap 0 first, or passes a buffer known to be large enough. */
 size_t jaiLtv1EncodeEntry(uint8_t *out, size_t cap, const LineEntry *prev,
                           const LineEntry *e) {
     uint32_t prevOffset = prev != NULL ? prev->offset : 0;
@@ -441,9 +389,6 @@ size_t jaiLtv1EncodeEntry(uint8_t *out, size_t cap, const LineEntry *prev,
     return at;
 }
 
-/* The entry covering `codeOffset` -- the last one whose offset is <= it. Linear
- * by design: see chunk.h. Returns false when the stream is empty, malformed, or
- * starts past `codeOffset`. */
 bool jaiLtv1Lookup(const uint8_t *stream, size_t len, uint32_t codeOffset,
                    uint32_t *span, uint32_t *spanEnd) {
     if (stream == NULL || len == 0) return false;
@@ -488,8 +433,6 @@ int jaiLtv1Count(const uint8_t *stream, size_t len) {
     return n;
 }
 
-/* Patching a slot outside the emitted code means the code generator computed a
- * bad jump address; there is no way to continue emitting correct bytecode. */
 static void checkPatchRange(const Chunk *chunk, int offset, const char *what) {
     if (chunk == NULL || offset < 0 || offset + 1 >= chunk->count) {
         JAI_PANIC("chunk %s patch at offset %d is outside the code (%d bytes)",
@@ -519,12 +462,6 @@ void jaiChunkSpanAt(const Chunk *chunk, int codeOffset, uint32_t *start,
     if (end != NULL) *end = e;
 }
 
-/* ------------------------------------------------------------------ */
-/* Disassembly                                                          */
-/* ------------------------------------------------------------------ */
-
-/* 1-based source line covering `codeOffset`, or -1 when the chunk carries no
- * usable debug info. */
 static int lineAt(const Chunk *chunk, int codeOffset) {
     if (chunk->sourceFileId < 0 || jaiSourceGet(chunk->sourceFileId) == NULL) {
         return -1;
@@ -544,7 +481,6 @@ static void printConstant(FILE *out, const Chunk *chunk, uint32_t index) {
     }
 }
 
-/* "operands  ; note", with the note column aligned. */
 static void emitOperands(FILE *out, const char *operands, const char *note) {
     if (note != NULL && note[0] != '\0') {
         fprintf(out, "%-18s ; %s\n", operands, note);
@@ -555,7 +491,6 @@ static void emitOperands(FILE *out, const char *operands, const char *note) {
     }
 }
 
-/* As emitOperands, but the note is the constant's value followed by `suffix`. */
 static void emitConstOperands(FILE *out, const Chunk *chunk,
                               const char *operands, uint32_t index,
                               const char *suffix) {
@@ -565,15 +500,6 @@ static void emitConstOperands(FILE *out, const Chunk *chunk,
     fputc('\n', out);
 }
 
-/* "OFFSET  LINE  OP_NAME"; LINE is "|" when sharing the previous source line.
- * `pad` is off for operand-less ops so they don't trail spaces.
- *
- * JAI_DISASM_SPANS=1 replaces the line column with the raw `span..spanEnd` the
- * line table actually stores. Line numbers are lossy -- two different spans on
- * one line collapse to the same digits -- so a change to the line table's
- * encoding has to be checked against the spans themselves, and this is what
- * scripts/linetable_golden.sh captures. Off by default; it widens the column
- * and no other test reads it. */
 static void printPrefix(FILE *out, const Chunk *chunk, int offset,
                         const char *name, bool pad) {
     char line[40];
@@ -604,8 +530,6 @@ static void printPrefix(FILE *out, const Chunk *chunk, int offset,
     fprintf(out, pad ? "%-23s" : "%s", name);
 }
 
-/* Jump operands are relative to the byte after the whole instruction, so the
- * absolute target is offset + 1 + operandSize + j (spec §2). */
 static int jumpTarget(int offset, int size, int16_t j) {
     return offset + 1 + size + (int)j;
 }
@@ -646,8 +570,6 @@ static int disassembleClosure(FILE *out, const Chunk *chunk, int offset) {
                     "; <truncated upvalue list>");
             return chunk->count;
         }
-        /* bit 0: source is a local of the enclosing frame; bit 1: captured by
-         * value. Printing only bit 0 hid the `let`-vs-`var` distinction readers want. */
         uint8_t how = chunk->code[next];
         uint16_t slot = jaiReadU16(chunk->code + next + 1);
         fprintf(out, "%04d  %4s  %-23s %s %u%s\n", next, "|", "|",
@@ -690,7 +612,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
     note[0] = '\0';
 
     switch (op) {
-    /* --- u24 constant index --- */
     case OP_CONST:
     case OP_DEF_GLOBAL:
     case OP_CLASS:
@@ -710,7 +631,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         return next;
     }
 
-    /* --- u24 constant + u16 inline cache --- */
     case OP_GET_GLOBAL:
     case OP_SET_GLOBAL:
     case OP_GET_FIELD:
@@ -725,7 +645,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         return next;
     }
 
-    /* --- u24 constant + u24 constant --- */
     case OP_GET_MODULE: {
         uint32_t mod = jaiReadU24(a), member = jaiReadU24(a + 3);
         snprintf(operands, sizeof operands, "%u %u", (unsigned)mod,
@@ -738,7 +657,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         return next;
     }
 
-    /* --- u24 constant + u8 flags + u8 visibility --- */
     case OP_METHOD: {
         uint32_t k = jaiReadU24(a);
         unsigned flags = a[3], vis = a[4];
@@ -750,7 +668,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         return next;
     }
 
-    /* --- u24 constant + u8 --- */
     case OP_FIELD_DEF:
     case OP_SUPER_INVOKE:
     case OP_NEW: {
@@ -759,13 +676,8 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         char suffix[48];
         snprintf(operands, sizeof operands, "%u %u", (unsigned)k, b);
         if (op == OP_FIELD_DEF) {
-            /* Packed, not a plain number (spec §3.7): printing it raw read as
-             * "visibility 10" for a public `let`. */
             static const char *const kVis[4] = { "private", "protected",
                                                  "public", "?" };
-            /* Bits 4-7 are the declared kind, and printing it is the only way
-             * to see it: nothing else surfaces those bits, and there is no
-             * second front end to disagree with. */
             snprintf(suffix, sizeof suffix, "  %s%s%s %s", kVis[b & 0x3],
                      (b & 0x4) ? " static" : "", (b & 0x8) ? " let" : "",
                      jaiFieldKindName((uint32_t)((b >> 4) & 0xF)));
@@ -776,7 +688,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         return next;
     }
 
-    /* --- u24 constant + u8 argc + u16 inline cache --- */
     case OP_INVOKE: {
         uint32_t k = jaiReadU24(a);
         unsigned argc = a[3];
@@ -790,7 +701,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         return next;
     }
 
-    /* --- u8 argc + u24 keyword-name tuple --- */
     case OP_CALL_KW: {
         unsigned argc = a[0];
         uint32_t k = jaiReadU24(a + 1);
@@ -801,7 +711,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         return next;
     }
 
-    /* --- u24 constant + u8 tag + u8 argc --- */
     case OP_ENUM_NEW: {
         uint32_t k = jaiReadU24(a);
         unsigned tag = a[3], argc = a[4];
@@ -813,7 +722,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         return next;
     }
 
-    /* --- i16 jump --- */
     case OP_JUMP:
     case OP_JUMP_IF_FALSE:
     case OP_JUMP_IF_TRUE:
@@ -829,7 +737,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         break;
     }
 
-    /* --- i16 jump + u24 exception class --- */
     case OP_PUSH_HANDLER: {
         int16_t j = jaiReadI16(a);
         uint32_t k = jaiReadU24(a + 2);
@@ -841,7 +748,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         return next;
     }
 
-    /* --- u24 constant + i16 jump --- */
     case OP_MATCH_CONST:
     case OP_MATCH_TYPE:
     case OP_MATCH_FIELDS: {
@@ -855,7 +761,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         return next;
     }
 
-    /* --- u24 lo, u24 hi, u8 inclusive, i16 jump --- */
     case OP_MATCH_RANGE: {
         uint32_t lo = jaiReadU24(a), hi = jaiReadU24(a + 3);
         unsigned inclusive = a[6];
@@ -870,7 +775,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         return next;
     }
 
-    /* --- u8 count, u8 rest flag, i16 jump --- */
     case OP_MATCH_SEQ: {
         unsigned count = a[0], rest = a[1];
         int16_t j = jaiReadI16(a + 2);
@@ -881,7 +785,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         break;
     }
 
-    /* --- u16 local slot --- */
     case OP_GET_LOCAL:
     case OP_SET_LOCAL:
     case OP_BIND: {
@@ -890,7 +793,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         break;
     }
 
-    /* --- u16 local slot, closed together with everything above it --- */
     case OP_CLOSE_UPVALUE: {
         unsigned slot = (unsigned)jaiReadU16(a);
         snprintf(operands, sizeof operands, "%u", slot);
@@ -898,7 +800,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         break;
     }
 
-    /* --- u16 element count --- */
     case OP_BUILD_LIST:
     case OP_BUILD_DICT:
     case OP_BUILD_SET:
@@ -909,7 +810,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         break;
     }
 
-    /* --- u16 stack depth of the target container --- */
     case OP_LIST_APPEND:
     case OP_DICT_INSERT:
     case OP_SET_ADD: {
@@ -919,7 +819,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         break;
     }
 
-    /* --- u8 upvalue index --- */
     case OP_GET_UPVALUE:
     case OP_SET_UPVALUE: {
         snprintf(operands, sizeof operands, "%u", (unsigned)a[0]);
@@ -927,7 +826,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         break;
     }
 
-    /* --- u8 argument count --- */
     case OP_CALL:
     case OP_CALL_SPREAD:
     case OP_TAIL_CALL: {
@@ -978,7 +876,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         break;
     }
 
-    /* --- immediates and fused local forms --- */
     case OP_INT: {
         int16_t imm = jaiReadI16(a);
         snprintf(operands, sizeof operands, "%d", (int)imm);
@@ -1011,7 +908,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         break;
     }
 
-    /* --- u16 local slot + u24 constant + u16 inline cache --- */
     case OP_GET_FIELD_LOCAL: {
         unsigned slot = jaiReadU16(a);
         uint32_t k = jaiReadU24(a + 2);
@@ -1024,7 +920,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         return next;
     }
 
-    /* --- i16 jump + u16 local slot --- */
     case OP_FOR_ITER_BIND: {
         int16_t j = jaiReadI16(a);
         unsigned slot = jaiReadU16(a + 2);
@@ -1034,7 +929,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         break;
     }
 
-    /* --- i16 jump + two u16 local slots --- */
     case OP_FOR_ITER_PAIR: {
         int16_t j = jaiReadI16(a);
         unsigned slotA = jaiReadU16(a + 2);
@@ -1045,7 +939,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         break;
     }
 
-    /* --- u8 inclusive flag + two u16 local slots --- */
     case OP_ITER_RANGE: {
         unsigned cur = jaiReadU16(a + 1);
         unsigned end = jaiReadU16(a + 3);
@@ -1056,7 +949,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         break;
     }
 
-    /* --- i16 jump + three u16 local slots --- */
     case OP_FOR_RANGE_BIND: {
         int16_t j = jaiReadI16(a);
         unsigned slot = jaiReadU16(a + 2);
@@ -1070,7 +962,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         break;
     }
 
-    /* --- u8 comparison opcode + i16 jump --- */
     case OP_JUMP_IF_CMP_FALSE: {
         int16_t j = jaiReadI16(a + 1);
         snprintf(operands, sizeof operands, "%s %+d", jaiOpName((OpCode)a[0]),
@@ -1080,7 +971,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         break;
     }
 
-    /* --- u8 comparison opcode + u16 local slot + u24 constant + i16 jump --- */
     case OP_JUMP_IF_CMP_LOCAL_K: {
         unsigned slot = jaiReadU16(a + 1);
         uint32_t k = jaiReadU24(a + 3);
@@ -1094,7 +984,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
         return next;
     }
 
-    /* --- u8 part count, u24 literal mask, u24 name, u16 cache --- */
     case OP_FORMAT: {
         unsigned n = a[0];
         snprintf(operands, sizeof operands, "%u %06x", n,
@@ -1105,7 +994,6 @@ int jaiDisassembleInstruction(FILE *out, const Chunk *chunk, int offset) {
     }
 
     default:
-        /* No operands, or an opcode whose operands need no annotation. */
         if (size > 0) {
             int written = 0;
             for (int i = 0; i < size && written >= 0 &&
@@ -1133,7 +1021,7 @@ void jaiDisassembleChunk(FILE *out, const Chunk *chunk, const char *name) {
 
     for (int offset = 0; offset < chunk->count;) {
         int next = jaiDisassembleInstruction(out, chunk, offset);
-        if (next <= offset) break;   /* malformed chunk: never spin */
+        if (next <= offset) break;
         offset = next;
     }
 }

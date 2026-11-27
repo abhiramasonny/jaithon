@@ -23,11 +23,10 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 SVG = ROOT / "assets/logo/jaithon.svg"
 OUT = ROOT / "assets/logo"
 
-RENDER = 4096          # well above the largest output
-MARGIN = 0.10          # breathing room, as a fraction of the glyph's long side
+RENDER = 4096
+MARGIN = 0.10
 SIZES = (512, 256, 192, 128, 96, 64, 48, 32, 16)
 
-# Consumers that need their own copy of a particular size.
 COPIES = {
     128: [ROOT / "editors/vscode/icon.png", ROOT / "editors/vscode/file-icon.png"],
 }

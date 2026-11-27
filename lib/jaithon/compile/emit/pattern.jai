@@ -46,7 +46,6 @@ pub fn _match(e: Emitter, node: Node, as_expression: bool) -> void {
         _pattern_in_slot(e, arm["pattern"], subject, misses)
         _arm_rest(e, arm, as_expression, guard_miss, done)
 
-        # A pattern miss arrives with the failed candidate still pushed.
         e._set_depth(base + 1)
         e._patch_all(misses)
         e._op(Op.Pop, arm_span)
@@ -57,8 +56,6 @@ pub fn _match(e: Emitter, node: Node, as_expression: bool) -> void {
 
     e._set_depth(base)
     if as_expression {
-        # The checker proves exhaustiveness; this covers `any` subjects and
-        # keeps the join depth honest.
         e._op_k(Op.AssertFail, e._string("no match arm matched"), span)
         e._op(Op.Null, span)
     }
@@ -217,8 +214,6 @@ fn _enum_run(
         var matched: list[int] = []
         for (position, tag) in tags.enumerate() {
             let last = position == tags.len() - 1
-            # Jumps when the comparison is FALSE: `!=` on the way to the
-            # body, `==` on the way to the next arm.
             e._chunk().write_op(Op.JumpIfCmpLocalK, arm_span)
             e._chunk().write_byte(opcode(if last { Op.Eq } else { Op.Ne }))
             e._chunk().write_u16(tag_slot)
@@ -234,12 +229,6 @@ fn _enum_run(
         _arm_rest(e, arm, as_expression, misses, done)
     }
 
-    # The last arm's misses read the subject back, only so that the slot is
-    # still live after every tag test: slot coalescing would otherwise hand
-    # the subject's slot to the tag, and one slot holding an enum and then
-    # an int is a kind clash the compiled tier pays for on every read. The
-    # pop it shares with `not_enum` -- the subject MATCH_TYPE_POP left
-    # behind -- is a branch target, so the peephole keeps the pair.
     e._set_depth(base)
     e._patch_all(misses)
     e._patch_all(tree_misses)
@@ -289,9 +278,6 @@ fn _tag_tree(
     }
     if distinct < _TREE_MIN_TAGS { return }
 
-    # Intervals of equal destination: `lows[i]` is where the i-th starts
-    # (lows[0], minus infinity, is never compared against) and `goes[i]` is
-    # its arm, or -1 for a miss.
     var lows: list[int] = [0]
     var goes: list[int] = [-1]
     for t in range(variants) {
@@ -328,7 +314,6 @@ fn _tag_search(
         return
     }
     let middle = (first + past) // 2
-    # Jumps when `tag < lows[middle]` is FALSE: to the upper half.
     e._chunk().write_op(Op.JumpIfCmpLocalK, span)
     e._chunk().write_byte(opcode(Op.Lt))
     e._chunk().write_u16(slot)
@@ -359,9 +344,6 @@ pub fn _pattern_in_slot(e: Emitter, pattern: Node?, slot: int, misses: list[int]
         e._get_local(slot, span)
         e._store_symbol(symbol, pattern.opt_text("name") ?? "_", span, symbol == null)
     } elif kind == NodeKind.PatLiteral {
-        # The success path always pops the subject copy right here -- see
-        # spec/BYTECODE.md's `MATCH_CONST_POP` entry -- so it is emitted
-        # fused rather than as MatchConst followed by a separate Pop.
         e._get_local(slot, span)
         e._chunk().write_op(Op.MatchConstPop, span)
         e._chunk().write_u24(e._literal_constant(pattern.child("value")))
@@ -415,7 +397,7 @@ pub fn _test_or(e: Emitter, pattern: Node, slot: int, misses: list[int]) -> void
         var local: list[int] = []
         _pattern_in_slot(e, alternative, slot, local)
         matched.push(e._emit_jump(Op.Jump, pattern.span))
-        e._set_depth(base + 1)  # the failing candidate is still pushed
+        e._set_depth(base + 1)
         e._patch_all(local)
         e._op(Op.Pop, pattern.span)
     }

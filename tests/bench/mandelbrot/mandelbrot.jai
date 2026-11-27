@@ -7,8 +7,6 @@
 #: at a time so that every port performs the same rounding in the same order.
 from std.os import env_or
 
-# The grid is width * height work, so each level halves both sides rather than
-# dividing one of them by the whole scale.
 let LEVEL = env_or("BENCH_LEVEL", "hard")
 let SHRINK = if LEVEL == "easy" { 4 } elif LEVEL == "medium" { 2 } else { 1 }
 

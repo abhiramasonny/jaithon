@@ -1,22 +1,4 @@
-/* object_iter.c — ObjIter: an iterator over any of the built-in sequence
- * kinds, plus the two protocols by which a user-defined class supplies its
- * own iteration (spec §7.1's `__next__`/StopIteration and std.core's `trait
- * Iterator`/`next`-returns-null).
- *
- * This is the one file in the split with real control flow rather than plain
- * data-shuffling: jaiGetIter has to decide, per source value, which of five
- * built-in kinds it is or which of two user protocols its class implements,
- * and jaiIterNext's switch is the resulting per-kind advance step. It is also
- * the only file that calls back into the interpreter proper (jaiInvokeMethod,
- * for a user `__iter__`/`__next__`/`next`) rather than just jaiThrow — see
- * object.c's file comment for why that line is drawn here.
- *
- * The ITER_STRING case in jaiIterNext reads the ASCII fast-path table that
- * object_string.c owns, through the `static inline` jaiAsciiCharTable()
- * accessor in object.h — see that file's header comment for why this is the
- * one field shared directly, rather than through a normal function call,
- * between object_*.c files.
- */
+// ObjIter: iteration over the built-in sequence kinds, plus the __next__ and trait next protocols for user classes.
 
 #include "vm/object/object.h"
 
@@ -24,12 +6,6 @@
 #include "vm/table.h"
 #include "vm/vm.h"
 
-/* ------------------------------------------------------------------ */
-/* Iterators                                                            */
-/* ------------------------------------------------------------------ */
-
-/* Interned dunder names are cached on the VM at startup; fall back to
- * interning on demand so object.c works before jaiVMInit has run. */
 static inline ObjString *iterName(void) {
     return vm.strIter != NULL ? vm.strIter : jaiStringInternC("__iter__");
 }
@@ -38,8 +14,6 @@ static inline ObjString *nextName(void) {
     return vm.strNext != NULL ? vm.strNext : jaiStringInternC("__next__");
 }
 
-/* The trait spellings of the same two methods (std.core `Iterable`/`Iterator`).
- * They are ordinary names, so there is no cached intern for them. */
 static inline ObjString *traitIterName(void) {
     return jaiStringInternC("iter");
 }
@@ -48,17 +22,7 @@ static inline ObjString *traitNextName(void) {
     return jaiStringInternC("next");
 }
 
-/* True when instances of `v`'s class answer `name`. Inherited methods are
- * copied down at class creation, so one table lookup is the whole answer. */
 #ifdef JAI_ALLOC_CENSUS
-/* Iterator allocations, split by kind. The object census in object.c counts
- * OBJ_ITER as one bucket; this says which loop shape built them, which is what
- * you need to price "elide the ObjIter for `for x in list`" before building it.
- *
- * That pricing has been done, on tests/bench/graph_bfs and on a 3M-entry probe:
- * an ObjIter costs ~12.3ns all-in, so elision is worth ~0.2% of `make bench`
- * and ~0.3% of a `fmt --check lib`. Not worth the tier's deopt hazard. Kept
- * because the next allocation-shape question will want the same breakdown. */
 #include <stdio.h>
 #include <stdlib.h>
 static uint64_t jaiIterCensus[16];
@@ -144,8 +108,6 @@ ObjIter *jaiIterNew(IterKind kind, Value source) {
             break;
 
         case ITER_LIST_ENUM:
-            /* The source is the snapshot itself, private to this iterator,
-             * so the count is final and no version is needed. */
             if (IS_LIST(source))
                 it->limit = AS_LIST(source)->count;
             break;
@@ -161,10 +123,6 @@ ObjIter *jaiIterNew(IterKind kind, Value source) {
 
 ObjIter *jaiIterNewListEnum(ObjList *src) {
     const int n = src->count;
-    /* Boxed on purpose, whatever `src` is stored as: the pair step and both
-     * compiled tiers then read one width, and a copy is where boxing costs
-     * least. jaiListNew already roots itself across the reservation; nothing
-     * below allocates until the iterator, which roots its source. */
     ObjList *snap = jaiListNew(n);
     if (n > 0) {
         Value *items = (Value *)snap->items;
@@ -174,18 +132,12 @@ ObjIter *jaiIterNewListEnum(ObjList *src) {
     return jaiIterNew(ITER_LIST_ENUM, OBJ_VAL(snap));
 }
 
-/* Both forms are fatal to the traversal, but they are reported apart because
- * the reader's next question differs: a resize invalidates the iterator's
- * bounds, while an in-place store leaves them valid and silently changes what
- * the loop sees. */
 static inline bool iterMutated(bool resized) {
     return jaiThrow(vm.cRuntimeError,
                     resized ? "container changed size during iteration"
                             : "container was modified during iteration");
 }
 
-/* True when the pending exception is a StopIteration, i.e. an ordinary end of
- * a user-defined iterator rather than a failure. */
 static inline bool pendingIsStopIteration(void) {
     if (!vm.hasException || vm.cStopIteration == NULL)
         return false;
@@ -202,11 +154,6 @@ static inline bool pendingIsStopIteration(void) {
     return false;
 }
 
-/* Two exhaustion protocols meet here. `__next__` (spec §7.1) ends by raising
- * StopIteration; `trait Iterator.next` (spec §9), which the whole standard
- * library is written against, ends by returning null. Which one applies is
- * decided by which method the object actually has, so neither has to know
- * about the other. */
 static bool iterUserNext(ObjIter *it, Value *out) {
     Value result;
     if (!jaiInvokeMethod(it->source, nextName(), 0, NULL, &result)) {
@@ -224,9 +171,6 @@ static bool iterUserNext(ObjIter *it, Value *out) {
     return true;
 }
 
-/* std.core's contract: `next` returns null at the end and must keep returning
- * null afterwards. An iterator over values that can themselves be null wraps
- * them, which is why null is safe to read as "done" here. */
 static bool iterTraitNext(ObjIter *it, Value *out) {
     Value result;
     if (!jaiInvokeMethod(it->source, traitNextName(), 0, NULL, &result)) {
@@ -269,9 +213,6 @@ bool jaiIterNext(ObjIter *it, Value *out) {
             return true;
         }
 
-        /* bytes has no mutator in its method table (kBytesMethods), so unlike
-         * ITER_LIST this needs no version snapshot -- there is nothing that
-         * could change out from under it between two next() calls. */
         case ITER_BYTES: {
             const int64_t index = it->index;
             if (index >= it->limit) return false;
@@ -290,8 +231,6 @@ bool jaiIterNext(ObjIter *it, Value *out) {
             const unsigned char first = (unsigned char)*p;
 
             if (first < 0x80u) {
-                /* jaiVMInit filled every slot, so this allocates nothing and
-                 * needs no root. See jaiAsciiCharsFill. */
                 it->index = index + 1;
                 *out = OBJ_VAL(jaiAsciiCharTable()[first]);
                 return true;
@@ -381,10 +320,6 @@ bool jaiIterNext(ObjIter *it, Value *out) {
             return true;
         }
 
-        /* The general step, reached only when something other than the fused
-         * pair head asks -- `for pair in xs.enumerate()` bound whole, or a
-         * deopt landing on the unfused sequence. It builds the tuple the
-         * eager form would have held, so nothing downstream can tell. */
         case ITER_LIST_ENUM: {
             const int64_t index = it->index;
             if (index >= it->limit) return false;

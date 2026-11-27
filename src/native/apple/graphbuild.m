@@ -1,20 +1,4 @@
-/* graphbuild.m — building a whole network as one MPSGraph, rather than
- * dispatching its operators one at a time.
- *
- * jaicv's executor runs an imported model operator by operator, allocating a
- * tensor between each pair. That is the only way to run a graph whose shape is
- * not known until it runs, and it is what the fallback still does. But when
- * the whole graph IS known, handing all of it to MPSGraph at once is a
- * different proposition: the compiler fuses across operators, keeps
- * intermediates in registers instead of device memory, and -- at optimisation
- * level one -- places parts of the work on whichever of the GPU, the Neural
- * Engine and the CPU it judges best. That placement pass is the only route to
- * the Neural Engine that does not go through CoreML, and it is free here.
- *
- * The API is deliberately flat: a builder collects tensors by integer id, a
- * compile turns the builder into a plan, and a run feeds device buffers
- * through it. Everything that decides WHAT to build lives in Jaithon, next to
- * the importer that knows what the file said. */
+// Builds a whole network as one MPSGraph instead of dispatching its operators one at a time.
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #import <MetalPerformanceShaders/MetalPerformanceShaders.h>
@@ -34,9 +18,6 @@ static NSArray<NSNumber *> *shapeOf(const int64_t *dims, int rank) {
     return shape;
 }
 
-/* The tensor an id names, or nil when the id is out of range. Every builder
- * entry point goes through this, so a bad id from the caller is a nil result
- * rather than a crash. */
 MPSGraphTensor *tensorAt(JaiGraphBuilder *b, int id) {
     if (b == NULL || id < 0) return nil;
     NSMutableArray *tensors = (__bridge NSMutableArray *)b->tensors;
@@ -94,8 +75,6 @@ int jaiGraphConstant(JaiGraphBuilder *b, const float *values,
         count *= (size_t)dims[i];
     }
     @autoreleasepool {
-        /* Copied rather than referenced: the weights this comes from belong to
-         * the importer, and the graph outlives any one call into it. */
         NSData *data = [NSData dataWithBytes:values length:count * sizeof(float)];
         [(__bridge NSMutableArray *)b->held addObject:data];
         MPSGraph *graph = (__bridge MPSGraph *)b->graph;
@@ -105,11 +84,6 @@ int jaiGraphConstant(JaiGraphBuilder *b, const float *values,
     }
 }
 
-/* A tensor at another precision.
- *
- * The graph's placeholders are all float32, so this is how a step asks for its
- * products to be worked out in half and handed back wide. The gradient of a
- * cast is a cast, which the framework's own differentiation already knows. */
 int jaiGraphCast(JaiGraphBuilder *b, int x, int half) {
     MPSGraphTensor *in = tensorAt(b, x);
     if (in == nil) return -1;
@@ -137,8 +111,6 @@ int jaiGraphUnary(JaiGraphBuilder *b, int x, int op) {
             case 6:  out = [g negativeWithTensor:in name:nil]; break;
             case 7:  out = [g absoluteWithTensor:in name:nil]; break;
             case 8:  out = [g erfWithTensor:in name:nil]; break;
-            /* SiLU has no operator of its own, and writing it here rather than
-             * as two nodes lets the compiler see the whole shape of it. */
             case 9:  out = [g multiplicationWithPrimaryTensor:in
                                              secondaryTensor:[g sigmoidWithTensor:in name:nil]
                                                         name:nil]; break;
@@ -146,9 +118,6 @@ int jaiGraphUnary(JaiGraphBuilder *b, int x, int op) {
             case 11: out = [g ceilWithTensor:in name:nil]; break;
             case 12: out = [g reciprocalWithTensor:in name:nil]; break;
             case 13: out = [g squareWithTensor:in name:nil]; break;
-            /* `reverseSquareRoot` is marked deprecated but is still the only
-             * spelling MPSGraph offers for it, so the warning is silenced
-             * rather than the call replaced. */
             case 14: {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -157,9 +126,6 @@ int jaiGraphUnary(JaiGraphBuilder *b, int x, int op) {
                 break;
             }
             case 15: out = [g truncateWithTensor:in name:nil]; break;
-            /* A cast to boolean, which ONNX writes as one and zero. The
-             * comparison yields a boolean tensor, and every tensor that
-             * leaves here is float, so it is cast back. */
             case 16: {
                 MPSGraphTensor *flag =
                     [g notEqualWithPrimaryTensor:in
@@ -175,9 +141,6 @@ int jaiGraphUnary(JaiGraphBuilder *b, int x, int op) {
     }
 }
 
-/* `x` clamped into `[low, high]`, which is what ONNX's Clip is once its
- * bounds are known -- and they are constants in every model that uses it for
- * a bounded activation. */
 int jaiGraphClamp(JaiGraphBuilder *b, int x, float low, float high) {
     MPSGraphTensor *in = tensorAt(b, x);
     if (in == nil || !(low <= high)) return -1;
@@ -218,9 +181,6 @@ int jaiGraphBinary(JaiGraphBuilder *b, int left, int right, int op) {
             case 4: out = [g maximumWithPrimaryTensor:a secondaryTensor:c name:nil]; break;
             case 5: out = [g minimumWithPrimaryTensor:a secondaryTensor:c name:nil]; break;
             case 6: out = [g powerWithPrimaryTensor:a secondaryTensor:c name:nil]; break;
-            /* The comparisons yield boolean tensors and everything that leaves
-             * here is float, so each is cast back to the one and zero ONNX
-             * says it produces. */
             case 7:  out = [g equalWithPrimaryTensor:a secondaryTensor:c name:nil]; break;
             case 8:  out = [g greaterThanWithPrimaryTensor:a secondaryTensor:c name:nil]; break;
             case 9:  out = [g lessThanWithPrimaryTensor:a secondaryTensor:c name:nil]; break;
@@ -235,8 +195,6 @@ int jaiGraphBinary(JaiGraphBuilder *b, int left, int right, int op) {
     }
 }
 
-/* Pick from `whenTrue` where `predicate` is not zero and from `whenFalse`
- * elsewhere -- ONNX's `Where`, whose predicate arrives here as a float. */
 int jaiGraphSelect(JaiGraphBuilder *b, int predicate, int whenTrue, int whenFalse) {
     MPSGraphTensor *p = tensorAt(b, predicate);
     MPSGraphTensor *yes = tensorAt(b, whenTrue);
@@ -255,9 +213,6 @@ int jaiGraphSelect(JaiGraphBuilder *b, int predicate, int whenTrue, int whenFals
     }
 }
 
-/* `p` is stride y, stride x, pad top, pad bottom, pad left, pad right,
- * dilation y, dilation x, groups. NCHW in, OIHW weights, which is the layout
- * every exported model already carries. */
 int jaiGraphConv(JaiGraphBuilder *b, int x, int w, int bias, const int32_t *p) {
     MPSGraphTensor *in = tensorAt(b, x);
     MPSGraphTensor *filt = tensorAt(b, w);
@@ -287,10 +242,6 @@ int jaiGraphConv(JaiGraphBuilder *b, int x, int w, int bias, const int32_t *p) {
                                                           name:nil];
         MPSGraphTensor *shift = tensorAt(b, bias);
         if (shift != nil) {
-            /* A convolution's bias is one value a channel, so it is widened
-             * to sit on the channel axis rather than left rank one, which
-             * would try to line up with the width and not broadcast at all.
-             * Which axis that is depends on the layout. */
             if (shift.shape.count == 1) {
                 NSArray *widened = p[9] != 0
                     ? @[ @1, @1, @1, shift.shape[0] ]
@@ -303,10 +254,6 @@ int jaiGraphConv(JaiGraphBuilder *b, int x, int w, int bias, const int32_t *p) {
     }
 }
 
-/* A transposed convolution, taking the same nine parameters as the forward
- * one it undoes plus the shape it has to produce. The weights are in the
- * forward layout, OIHW, which is not the layout ONNX writes them in -- the
- * caller swaps the two channel axes before it gets here. */
 int jaiGraphConvTranspose(JaiGraphBuilder *b, int x, int w, int bias,
                           const int32_t *p, const int64_t *shape) {
     MPSGraphTensor *in = tensorAt(b, x);
@@ -349,9 +296,6 @@ int jaiGraphConvTranspose(JaiGraphBuilder *b, int x, int w, int bias,
     }
 }
 
-/* `p` is kernel y, kernel x, stride y, stride x, pad top, pad bottom,
- * pad left, pad right, ceil mode, and whether the padding counts toward an
- * average. `kind` 0 is maximum, 1 is average. */
 int jaiGraphPool(JaiGraphBuilder *b, int x, const int32_t *p, int kind) {
     MPSGraphTensor *in = tensorAt(b, x);
     if (in == nil || p == NULL) return -1;
@@ -438,8 +382,6 @@ int jaiGraphSlice(JaiGraphBuilder *b, int x, const int32_t *starts,
     }
 }
 
-/* `mode` is 0 constant, 1 reflect, 2 symmetric (ONNX's "edge" is 3). The two
- * padding arrays hold one value per axis. */
 int jaiGraphPad(JaiGraphBuilder *b, int x, const int32_t *before, const int32_t *after,
                 int rank, int mode, float value) {
     MPSGraphTensor *in = tensorAt(b, x);
@@ -463,8 +405,6 @@ int jaiGraphPad(JaiGraphBuilder *b, int x, const int32_t *before, const int32_t 
     }
 }
 
-/* `largest` picks between the greatest and the least. The index comes back as
- * a float, which is what every tensor here is. */
 int jaiGraphArgExtreme(JaiGraphBuilder *b, int x, int axis, int largest) {
     MPSGraphTensor *in = tensorAt(b, x);
     if (in == nil) return -1;
@@ -493,13 +433,6 @@ int jaiGraphSoftmax(JaiGraphBuilder *b, int x, int axis) {
     }
 }
 
-/* `rounding` is MPSGraph's own enumeration: 0 round-prefer-ceil, 1
- * round-prefer-floor, 2 ceil, 3 floor. `center` and `corners` are how the
- * source coordinate is derived, which is what ONNX calls the coordinate
- * transformation mode. The caller maps its own spelling onto these and
- * refuses what it cannot map, because guessing here would be a silent
- * difference of one pixel rather than an error. `bilinear` picks between
- * the two samplings, and `rounding` means nothing for the smooth one. */
 int jaiGraphResize(JaiGraphBuilder *b, int x, int height, int width,
                    int rounding, int center, int corners, int bilinear) {
     MPSGraphTensor *in = tensorAt(b, x);
@@ -532,15 +465,7 @@ int jaiGraphResize(JaiGraphBuilder *b, int x, int height, int width,
                                                 name:nil];
             }
             if (resized == nil) return -1;
-            /* The size is a constant, but the shape inference that ships with
-             * macOS 27 does not look inside it: every sizeTensor resize comes
-             * back [-1, -1, -1, -1], and so does everything downstream of it
-             * until something reshapes. A reshape to the size this call was
-             * given puts the shape back. The static resizeTensor:size: would
-             * do that by itself, but it has no nearest rounding mode, and the
-             * rounding mode is what ONNX's nearest resize is about. N and C
-             * have to be known for the reshape to say anything true; when they
-             * are not, the compile asks the executable instead. */
+            // macOS 27 shape inference does not read sizeTensor, so the result is reshaped to the requested size.
             NSArray<NSNumber *> *from = in.shape;
             if (from != nil && from.count == 4 && from[0].longLongValue >= 0 &&
                 from[1].longLongValue >= 0) {
@@ -554,10 +479,6 @@ int jaiGraphResize(JaiGraphBuilder *b, int x, int height, int width,
     }
 }
 
-/* ONNX `Gather`: pick slices of `data` along `axis` at `indices`.
- *
- * The indices arrive as float, because that is the only element type this
- * runtime's tensors have, so they are narrowed to int32 for the operation. */
 int jaiGraphGather(JaiGraphBuilder *b, int data, int indices, int axis) {
     MPSGraphTensor *values = tensorAt(b, data);
     MPSGraphTensor *at = tensorAt(b, indices);
@@ -585,7 +506,6 @@ int jaiGraphMatmul(JaiGraphBuilder *b, int left, int right) {
     }
 }
 
-/* `kind` 0 sum, 1 mean, 2 maximum, 3 minimum. */
 int jaiGraphReduce(JaiGraphBuilder *b, int x, const int32_t *axes, int count, int kind) {
     MPSGraphTensor *in = tensorAt(b, x);
     if (in == nil || axes == NULL || count <= 0) return -1;
@@ -605,12 +525,6 @@ int jaiGraphReduce(JaiGraphBuilder *b, int x, const int32_t *axes, int count, in
     }
 }
 
-/* Layer normalisation over the given axes, built from the mean, the variance
- * and the affine the framework already has. `gamma` and `beta` may be -1.
- *
- * Every transformer opens each of its blocks with one of these, so a graph
- * compiler that cannot express it hands the whole model back to the
- * interpreter. */
 int jaiGraphLayerNorm(JaiGraphBuilder *b, int x, int gamma, int beta,
                       const int32_t *axes, int count, float epsilon) {
     MPSGraphTensor *in = tensorAt(b, x);
@@ -631,8 +545,6 @@ int jaiGraphLayerNorm(JaiGraphBuilder *b, int x, int gamma, int beta,
     }
 }
 
-/* ONNX `Gemm`: `alpha * A' B' + beta * C`, with either operand optionally
- * transposed. `c` may be -1. */
 int jaiGraphGemm(JaiGraphBuilder *b, int left, int right, int c,
                  int transposeLeft, int transposeRight, float alpha, float beta) {
     MPSGraphTensor *a = tensorAt(b, left);
@@ -659,15 +571,6 @@ int jaiGraphGemm(JaiGraphBuilder *b, int left, int right, int c,
     }
 }
 
-/* A whole LSTM as one operation, rather than a loop over its timesteps.
- *
- * `source` is `[T, N, I]`, `recurrentWeight` `[4H, H]`, `inputWeight` `[4H, I]`
- * and `bias` `[4H]`, with the gates ordered i, f, z, o -- which is not the
- * order an ONNX file writes them in, so the caller permutes the weights before
- * it gets here. `initState` and `initCell` are `[N, H]` and may be -1.
- *
- * Fills `out` with the state and cell sequences, both `[T, N, H]`. Returns
- * false when the operation could not be built. */
 bool jaiGraphLstm(JaiGraphBuilder *b, int source, int recurrentWeight, int inputWeight,
                   int bias, int initState, int initCell, int reverse, int *out) {
     MPSGraphTensor *x = tensorAt(b, source);
@@ -701,16 +604,6 @@ bool jaiGraphLstm(JaiGraphBuilder *b, int source, int recurrentWeight, int input
     return false;
 }
 
-/* A whole GRU as one operation.
- *
- * The gates are ordered z, r, h, which is the order ONNX writes them in, so
- * unlike the LSTM nothing has to be permuted.
- *
- * Both reset variants map. Applying the reset after the recurrent weights --
- * ONNX's `linear_before_reset`, and what PyTorch exports -- computes the
- * candidate as `(b2 + h[t-1] R^T) r[t]`, so the candidate gate's recurrent
- * bias goes in on its own as `secondaryBias` while the update and reset gates
- * keep both of theirs summed into `bias`. */
 int jaiGraphGru(JaiGraphBuilder *b, int source, int recurrentWeight, int inputWeight,
                 int bias, int initState, int reverse, int resetAfter, int resetBias) {
     MPSGraphTensor *x = tensorAt(b, source);
@@ -725,12 +618,9 @@ int jaiGraphGru(JaiGraphBuilder *b, int source, int recurrentWeight, int inputWe
             d.reverse = reverse != 0;
             d.bidirectional = NO;
             d.training = NO;
-            /* All three left at their defaults, which is what agrees with
-             * onnxruntime on every case the oracle records. `flipZ` in
-             * particular reads from its documentation as though ONNX would
-             * want it on; it does not, and the tests are the authority. */
             d.resetGateFirst = NO;
             d.resetAfter = resetAfter != 0;
+            // flipZ reads as if ONNX wants it on, but the onnxruntime tests say it must stay off.
             d.flipZ = NO;
             NSArray<MPSGraphTensor *> *made =
                 [g GRUWithSourceTensor:x
@@ -749,11 +639,6 @@ int jaiGraphGru(JaiGraphBuilder *b, int source, int recurrentWeight, int inputWe
     return -1;
 }
 
-/* One-hot rows from integer-valued indices, `depth` wide.
- *
- * Built as its own operation rather than out of comparisons because a
- * comparison has no derivative and MPSGraph aborts the process when asked to
- * differentiate through one. */
 int jaiGraphOneHot(JaiGraphBuilder *b, int indices, int depth) {
     MPSGraphTensor *in = tensorAt(b, indices);
     if (in == nil || depth <= 0) return -1;
@@ -768,12 +653,6 @@ int jaiGraphOneHot(JaiGraphBuilder *b, int indices, int depth) {
     }
 }
 
-/* Softmax cross-entropy against one-hot labels. `reduction` 0 none, 1 sum,
- * 2 mean.
- *
- * The platform's own, rather than a log-softmax and a pick built here: this
- * one has a derivative, and a hand-built one is exactly the sort of thing that
- * turns out not to. */
 int jaiGraphSoftmaxCrossEntropy(JaiGraphBuilder *b, int logits, int labels, int axis,
                                 int reduction) {
     MPSGraphTensor *source = tensorAt(b, logits);
@@ -790,22 +669,6 @@ int jaiGraphSoftmaxCrossEntropy(JaiGraphBuilder *b, int logits, int labels, int 
     }
 }
 
-/* The derivative of `loss` with respect to each of `wants`, as graph tensors.
- *
- * MPSGraph differentiates the graph it already holds, so a whole training step
- * -- the forward pass, the loss, the gradients and the update that follows
- * them -- becomes one compiled thing rather than a few hundred dispatches with
- * the processor between each of them. That is what the fused MLP path does by
- * hand and why it is eight times PyTorch; this is the same trick for any graph
- * that can be built here.
- *
- * EVERY tensor in `wants` has to be one the loss actually depends on. Asked
- * for the derivative with respect to something the forward pass never touched,
- * MPSGraph fails an assertion and takes the process down -- it does not return
- * nothing and it cannot be asked in advance. A caller building a training step
- * therefore collects its parameters as it consumes them, rather than listing
- * what a layer holds. The -1 below is for the case where the differentiation
- * runs but hands back no entry, which is not the same thing. */
 bool jaiGraphGradients(JaiGraphBuilder *b, int loss, const int *wants, int count,
                        int *out) {
     if (b == NULL || wants == NULL || out == NULL || count <= 0) return false;
@@ -819,6 +682,7 @@ bool jaiGraphGradients(JaiGraphBuilder *b, int loss, const int *wants, int count
             if (want == nil) return false;
             [against addObject:want];
         }
+        // Every tensor in wants must be one the loss depends on, or MPSGraph aborts the process.
         NSDictionary<MPSGraphTensor *, MPSGraphTensor *> *found =
             [graph gradientForPrimaryTensor:target withTensors:against name:nil];
         if (found == nil) return false;

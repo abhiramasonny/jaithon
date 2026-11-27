@@ -1,5 +1,4 @@
-/* builtins_gpu.c — __prim__.gpu_*, the surface std.gpu is written over.
- * Buffers and kernels are integer handles (not GC objects) for device memory. */
+// __prim__.gpu_* primitives behind std.gpu: device buffers, kernel handles and pixel readback.
 
 #include "runtime/builtins/platform/builtins_gpu.h"
 #include "runtime/runtime.h"
@@ -11,10 +10,6 @@
 #include "native/native.h"
 #include "vm/gc.h"
 
-/* Owned device buffers not yet freed, and the float slots they hold. Device
- * memory is not collected, so a leak survives every collection; these are what
- * a leak test compares before and after a call. Views are not counted: they
- * hold no memory of their own. */
 static int64_t gLiveBuffers;
 static int64_t gLiveFloats;
 
@@ -40,9 +35,6 @@ bool jaiThrowGpuFailure(const char *fnName) {
                     fnName, why);
 }
 
-/* A buffer handle as the native buffer and the element offset into it, for
- * the graph primitives next door -- they need the same two facts and have no
- * business knowing what a `GpuBuffer` looks like. */
 bool jaiGpuBufferOf(Value v, int index, const char *fnName,
                     JaiGpuBuffer **buffer, int64_t *origin) {
     GpuBuffer *held;
@@ -238,12 +230,6 @@ static bool nGpuBufferUploadU8(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* `gpu_buffer_download_u8(buffer, offset, count, scale)` -- float slots back
- * as clamped bytes.
- *
- * The inverse of `gpu_buffer_upload_u8`, and the cheap way to read pixels: the
- * ordinary download hands back a list, which boxes every element, and a 720p
- * frame is 2.8 million of them. */
 static bool nGpuBufferDownloadU8(int argc, Value *args, Value *out) {
     (void)argc;
     GpuBuffer *b;
@@ -272,9 +258,6 @@ static bool nGpuBufferDownloadU8(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* One pixel, rounded and clamped into the 0xAARRGGBB a window's back buffer
- * holds. Matches `list_pack_argb`, including that a NaN lands on black rather
- * than on an undefined cast. */
 static uint32_t packChannelF(float value) {
     if (!(value > 0.0f)) return 0u;
     const float rounded = value + 0.5f;
@@ -301,7 +284,7 @@ static void packArgbRange(void *context, size_t start, size_t end) {
             g = r;
             b = r;
         } else {
-            /* Stored blue first, shown red first. */
+            // Stored blue first, shown red first.
             b = packChannelF(pixel[0] * factor);
             g = packChannelF(pixel[1] * factor);
             r = packChannelF(pixel[2] * factor);
@@ -312,12 +295,6 @@ static void packArgbRange(void *context, size_t start, size_t end) {
 
 #define JAI_ARGB_CHUNK 32768
 
-/* `gpu_buffer_pack_argb(buffer, offset, count, channels, scale)` -- device
- * pixels straight to the one integer a window wants per pixel.
- *
- * The two steps this replaces were a download that narrowed the floats into a
- * byte string and a pass that packed that string into integers: two walks over
- * a 720p frame and a 2.8 MB string in between, for a result that is neither. */
 static bool nGpuBufferPackArgb(int argc, Value *args, Value *out) {
     (void)argc;
     GpuBuffer *b;
@@ -400,7 +377,6 @@ static bool nGpuBufferFillZero(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* Below this many elements one thread is quicker than waking others. */
 #define JAI_DOWNLOAD_CHUNK 32768
 
 typedef struct {
@@ -408,8 +384,6 @@ typedef struct {
     Value       *items;
 } DownloadWork;
 
-/* Widening floats into list elements: three million of them for one frame,
- * each a sixteen-byte store, and nothing shared between the indices. */
 static void widenRange(void *context, size_t start, size_t end) {
     const DownloadWork *work = (const DownloadWork *)context;
     for (size_t i = start; i < end; i++)
@@ -436,16 +410,10 @@ static bool nGpuBufferDownload(int argc, Value *args, Value *out) {
         return true;
     }
 
-    /* Read where the values already are. Storage is shared, so staging them
-     * into an array first would be an allocation and a copy of the whole
-     * buffer before the loop below even started. */
     const float *raw = jaiGpuMapRead(b->buffer, (size_t)(b->origin + offset),
                                      (size_t)wanted);
     if (raw == NULL) return jaiThrowGpuFailure("gpu_buffer_download");
 
-    /* Reserved once and written through, rather than pushed a value at a
-     * time. The push path re-checks capacity on every element, and a 720p
-     * frame is 2.8 million of them. */
     ObjList *list = jaiListNew((int)wanted);
     if (list == NULL || !jaiListReserveExact(list, (int)wanted)) return false;
     DownloadWork work = {raw, list->items};

@@ -15,9 +15,6 @@ from jaithon.compile.check.modsig import MAX_REEXPORT_DEPTH, ModuleSig, SigLoade
 from jaithon.compile.check.modsig import default_search_path, resolve_module_path
 from jaithon.compile.check.modsig import split_module_name
 
-# ------------------------------------------------------------------
-# The dotted name
-# ------------------------------------------------------------------
 fn test_a_dotted_name_becomes_a_relative_path() -> void {
     assert_eq(split_module_name("gui"), (0, "gui"))
     assert_eq(split_module_name("std.gui"), (0, "std/gui"))
@@ -40,9 +37,6 @@ fn test_a_non_ascii_identifier_is_a_module_name() -> void {
     assert_eq(split_module_name("café.ünïcode"), (0, "café/ünïcode"))
 }
 
-# ------------------------------------------------------------------
-# The search rule
-# ------------------------------------------------------------------
 fn test_a_modules_own_file_wins_over_the_package_form() -> void {
     let root = _fixture()
     assert_eq(resolve_module_path("dual", root), f"{root}/dual.jai")
@@ -101,9 +95,6 @@ fn test_a_resolved_path_is_absolute_and_normalised() -> void {
     assert_eq(resolve_module_path("leaf", f"{root}/pkg/deep/.."), f"{root}/pkg/leaf.jai")
 }
 
-# ------------------------------------------------------------------
-# What a signature holds
-# ------------------------------------------------------------------
 fn test_every_top_level_declaration_is_collected_in_source_order() -> void {
     let sig = _leaf()
     assert_eq([entry.name for entry in sig.decls], ["make", "Widget", "Drawable", "Colour", "Size"])
@@ -134,9 +125,6 @@ fn test_a_declaration_is_collected_whether_or_not_it_is_pub() -> void {
     assert_eq([entry.name for entry in sig.decls], ["hidden"])
 }
 
-# ------------------------------------------------------------------
-# Re-exports
-# ------------------------------------------------------------------
 fn test_a_re_export_lands_on_the_module_that_declares_the_name() -> void {
     let root = _fixture()
     let loader = SigLoader()
@@ -184,9 +172,6 @@ fn test_a_re_export_chain_is_followed_exactly_eight_deep() -> void {
     assert_true(loader.find(sig, "Deep")[0] is null)
 }
 
-# ------------------------------------------------------------------
-# Caching, file ids and naming
-# ------------------------------------------------------------------
 fn test_a_module_is_parsed_once_however_often_it_is_asked_for() -> void {
     let root = _fixture()
     let loader = SigLoader()
@@ -224,8 +209,6 @@ fn test_file_ids_are_handed_out_after_the_file_being_checked() -> void {
     let loader = SigLoader()
     let first = _require(loader.load("pkg.leaf", root), "pkg.leaf")
     let second = _require(loader.load("star", root), "star")
-    # Loaders share what they parse, and with it one id counter, so the exact
-    # numbers depend on what this process loaded before; zero never comes out.
     assert_true(first.file_id >= 1, f"{first.file_id}")
     assert_true(second.file_id >= 1, f"{second.file_id}")
     assert_true(first.file_id != second.file_id)
@@ -241,7 +224,6 @@ fn test_two_loaders_share_a_signature_but_never_an_id() -> void {
     let from_two = _require(two.load("star", root), "star")
     assert_eq(two.for_file(from_two.file_id)?.path, from_two.path)
 
-    # Each resolves `leaf` through its own search path, to a different file.
     let leaf_one = _require(one.load("leaf"), "leaf")
     let leaf_two = _require(two.load("leaf"), "leaf")
     assert_eq(leaf_one.path, f"{root}/pkg/leaf.jai")
@@ -261,9 +243,6 @@ fn test_a_qualified_name_carries_the_module_it_came_from() -> void {
     assert_eq(ModuleSig("/app/thing.jai", "...", 1).qualify("Node"), "....Node")
 }
 
-# ------------------------------------------------------------------
-# The default search path
-# ------------------------------------------------------------------
 fn test_both_installed_layouts_derive_the_same_library_directory() -> void {
     let root = _fixture()
     let expected = [f"{root}/lib", f"{root}/packages/demo/src"]
@@ -296,9 +275,6 @@ fn _under(dirs: list[str], root: str) -> list[str] {
     return [dir for dir in dirs if dir.starts_with(root)]
 }
 
-# ------------------------------------------------------------------
-# The fixture
-# ------------------------------------------------------------------
 fn _leaf() -> ModuleSig {
     return _load("pkg.leaf")
 }

@@ -39,7 +39,6 @@ pub class _Printer {
         self.last_line = 0
     }
 
-    # --- output ------------------------------------------------------------
     pub fn emit(self, text: str) -> void {
         let prefix = repeat(_INDENT, self.depth)
         var inside_literal = false
@@ -127,7 +126,6 @@ pub class _Printer {
         return text
     }
 
-    # --- statement sequences -----------------------------------------------
     pub fn statements(self, stmts: list[Node], close_line: int, top_level: bool) -> void {
         for statement in stmts {
             let start = self.src.line_of(statement.span.start)
@@ -218,8 +216,7 @@ pub class _Printer {
         }
     }
 
-    # Printed by a throwaway printer holding no comments — safe because the
-    # caller has already established this construct spans one source line.
+    # A throwaway printer with no comments is safe: the construct spans one source line.
     pub fn collapse_body(self, head: str, body: Node?) -> str? {
         if body is null { return null }
         let probe = _Printer(self.src, _Trivia([]))
@@ -291,7 +288,6 @@ pub class _Printer {
             NodeKind.TraitDecl => { self.type_body(node, _method_members(node)) }
             NodeKind.EnumDecl => { self.enum_decl(node) }
             _ => {
-                # An unknown shape is copied rather than lost.
                 let end = self.src.line_of(node.span.end)
                 self.trivia.consume_within(line, end)
                 self.emit(_dedent_block(self.src, line, end))
@@ -390,7 +386,6 @@ pub class _Printer {
         return head + self.expr(body, self.column() + head.len()) + ","
     }
 
-    # --- declarations -------------------------------------------------------
     pub fn signature(self, node: Node) -> str {
         match node.kind {
             NodeKind.FnDecl | NodeKind.AnonFn => {
@@ -616,7 +611,6 @@ pub class _Printer {
         return "(\n" + ",\n".join([_indent_block(part) for part in parts]) + "\n)"
     }
 
-    # --- expressions --------------------------------------------------------
     pub fn expr(self, node: Node?, column: int) -> str {
         if node is null { return "" }
         let flat = to_source(node)

@@ -7,10 +7,7 @@
 #: of edge tests — what is left is the indexing, not the branching.
 from std.os import env_or
 
-# The board is n^2 work, so the level shortens the run instead of shrinking it.
 let LEVEL = env_or("BENCH_LEVEL", "hard")
-# The grid is two-dimensional, so the level halves each side rather than
-# dividing the area: the generation count stays at 70.
 let DIM_DIV = if LEVEL == "easy" { 4 } elif LEVEL == "medium" { 2 } else { 1 }
 let SIZE = 500 // DIM_DIV
 

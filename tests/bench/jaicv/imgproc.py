@@ -14,9 +14,6 @@ import numpy as np
 
 WIDTH = 1920
 HEIGHT = 1080
-# A wall-clock FLOOR, matching imgproc.jai; see the note on `warm` there for
-# why a round count is the wrong measure. A CPU has no clock to ramp, so this
-# only costs the peer a little time and keeps the two sides comparable.
 WARM_SECONDS = 0.25
 WARM_MAX_ROUNDS = 20000
 
@@ -29,9 +26,6 @@ def picture(channels: int) -> np.ndarray:
     return values.reshape(HEIGHT, WIDTH, channels)
 
 
-# Which row this process was asked for, or None for all of them. See the note
-# on `_only` in imgproc.jai: one row a process, the two sides turn about, is
-# the only way the ratio means anything on a laptop.
 _only = None
 _listing = False
 
@@ -46,10 +40,6 @@ def wanted(name: str) -> bool:
 def run(name: str, repeats: int, work) -> None:
     if not wanted(name):
         return
-    # Enough repetitions to settle, and no more. See the note on `warm` in
-    # imgproc.jai: a row a process pays the warm-up each time, and forty calls
-    # of a row that takes half a second is nearly twenty seconds of warming for
-    # a tenth of a second of measurement.
     opening = time.perf_counter()
     for _round_index in range(WARM_MAX_ROUNDS):
         work()
@@ -123,7 +113,6 @@ def main() -> int:
     run("norm", repeats, lambda: cv2.norm(grey))
     run("sum", repeats, lambda: cv2.sumElems(grey))
 
-    # The rest of a real pipeline; see the note in imgproc.jai.
     bytes_frame = byte_picture(HEIGHT, WIDTH)
     regions = blobby(HEIGHT, WIDTH)
     run("canny", repeats, lambda: cv2.Canny(bytes_frame, 60, 140))
@@ -136,8 +125,6 @@ def main() -> int:
         lambda: cv2.goodFeaturesToTrack(grey, 200, 0.01, 6),
     )
 
-    # The operations a pipeline reaches for around the ones above. See the
-    # note in imgproc.jai.
     turn = cv2.getRotationMatrix2D((WIDTH * 0.5, HEIGHT * 0.5), 30.0, 1.0)
     grid_y, grid_x = np.mgrid[0:HEIGHT, 0:WIDTH]
     map_x = ((grid_x + 7) % WIDTH).astype(np.float32)
@@ -157,13 +144,10 @@ def main() -> int:
     run("warp-affine", repeats, lambda: cv2.warpAffine(grey, turn, (WIDTH, HEIGHT)))
     run("remap", repeats, lambda: cv2.remap(grey, map_x, map_y, cv2.INTER_LINEAR))
 
-    # Three colour channels, and eight-bit because the peer's filter takes
-    # nothing else. See the note in imgproc.jai.
     photo = (picture(3) * 255.0).astype(np.uint8)
     run("edge-preserving", max(2, repeats // 10), lambda: cv2.edgePreservingFilter(photo))
     run("detail-enhance", max(2, repeats // 10), lambda: cv2.detailEnhance(photo))
 
-    # Contours and the shapes fitted to them. See the note in imgproc.jai.
     shapes, _tree = cv2.findContours(
         bytes_frame, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
     )
@@ -221,9 +205,6 @@ def main() -> int:
     run(
         "optical-flow",
         max(2, repeats // 10),
-        # Just the first landed x, so the checker has one number to look at
-        # rather than a tuple of arrays -- which is what the jai side returns
-        # from this row too.
         lambda: float(cv2.calcOpticalFlowPyrLK(first, second, tracked, None)[0][0][0][0]),
     )
     return 0

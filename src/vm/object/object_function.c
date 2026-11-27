@@ -1,29 +1,12 @@
-/* object_function.c — the callable object kinds: ObjFunction (a compiled
- * function's constant/debug data — the JIT's own per-function state lives in
- * the struct too, but is written by jit.c/jit_func.c, not here), ObjUpvalue,
- * ObjClosure, ObjNative and ObjBound.
- *
- * All five are what a call instruction can end up invoking, directly or
- * through a bound receiver, and all five constructors are the same shape:
- * root the pieces being assembled, allocate, wire the fields, return. Nothing
- * here executes a call or knows about the interpreter's frame stack — that is
- * vm.c's job — so despite the name this file is exactly as inert as
- * object_collection.c's; it just happens to build the objects the *call*
- * opcodes act on rather than the ones the *data* opcodes do.
- */
+// The callable object kinds: ObjFunction, ObjUpvalue, ObjClosure, ObjNative and ObjBound constructors.
 
 #include "vm/object/object.h"
-#include "vm/object/object_internal.h"   /* pushObjRoot */
+#include "vm/object/object_internal.h"
 
 #include "vm/gc.h"
 
-/* ------------------------------------------------------------------ */
-/* Functions, closures, natives                                         */
-/* ------------------------------------------------------------------ */
-
 ObjFunction *jaiFunctionNew(void) {
     ObjFunction *fn = JAI_ALLOCATE_OBJ(ObjFunction, OBJ_FUNCTION);
-    /* All scalar/pointer bookkeeping starts at zero/NULL by allocator contract. */
     jaiChunkInit(&fn->chunk, -1);
     return fn;
 }

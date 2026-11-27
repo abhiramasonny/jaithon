@@ -1,3 +1,4 @@
+# Class, helper and mixed-return declarations for the progen generator.
 from progen_program import (
     FLOAT_LITS, CLASS_METHODS, STEP_MOD, step_method, COMMON_API, Node,
     MIX_RETURN_PAIRS,
@@ -5,7 +6,6 @@ from progen_program import (
 
 
 class Declarations:
-    # -- declarations ---------------------------------------------------
 
     def add_class(self, name, src, ctor, **api):
         """Record one class and what may legally be written about it.
@@ -69,18 +69,9 @@ class Declarations:
             self.gen_empty()
         base = self.gen_box() if r.random() < 0.9 else None
         if base is not None:
-            # At least one, so a base-typed variable always exists: a variable
-            # declared `any` gives the whole-function tier no kind for its
-            # receiver at all (SLOT_INT is the zero of SlotKind, which is why
-            # the census reads "a receiver of kind int"), and that tier then
-            # declines the body. A variable typed as the BASE is polymorphic
-            # in the way that matters and still compiles.
             for _ in range(r.choice([1, 1, 2, 2])):
                 self.gen_sub(base)
         if r.random() < 0.7:
-            # Inheritance is not what makes a receiver interchangeable. A cache
-            # keyed on shape has to cope with two classes that share nothing
-            # but their method names.
             self.gen_peer()
         if self.classes and r.random() < 0.5:
             self.gen_holder()
@@ -158,8 +149,6 @@ class Declarations:
                     f"        if k % {r.randint(2, 5)} == 0 {{ return null }}",
                     "        return self.a +% k",
                     "    }"]
-        # A return whose KIND only the run-time value decides: an instance on
-        # one path and an int on the other, out of one signature.
         src += ["    pub fn mix(self, k: int) -> any {",
                 f"        if k % {r.randint(2, 4)} == 0 {{ return self }}",
                 "        return self.a +% k",
@@ -193,11 +182,6 @@ class Declarations:
         elif style == 1:
             src.append("    pub fn geta(self) -> int {"
                        " return super.geta() *% 2 +% self.c }")
-        # style 2 inherits geta untouched, so one call site can see two classes
-        # sharing a single method implementation.
-        # `step` is overridden on two styles of three, so a base and its
-        # subclass in one list are sometimes two ways of the site and sometimes
-        # one -- both are cases the arm has to get right.
         if style != 2:
             src.append(step_method(f"self.c % {STEP_MOD}"))
         src.append("}")
@@ -371,9 +355,6 @@ class Declarations:
                 f"}}")
             self.helpers[name] = (1, "list")
 
-        # An instance crossing a call boundary. The callee's parameter is
-        # specialised on whatever class arrived first, and every later call
-        # site hands it a different one.
         if self.classes and r.random() < 0.6:
             name = self.fresh("oh")
             guard = r.choice(["k % 2 == 0", "k < 0", "k > 40"])
@@ -384,8 +365,6 @@ class Declarations:
                 f"}}")
             self.helpers[name] = (2, "inst")
 
-        # JIT_MAX_ARITY is 4; a 4-argument function is the widest the
-        # whole-function tier will take.
         if r.random() < 0.4:
             name = self.fresh("quad")
             self.prog.helpers.append(
@@ -395,19 +374,6 @@ class Declarations:
             self.helpers[name] = (4, "int")
 
 
-        # A function whose two RETURN edges carry different KINDS. This is the
-        # one shape a whole corpus can be blind to: 200 generated programs and
-        # 159 checked-in files all passed while a body returning `1.5` on one
-        # edge and a string on the other compiled to a segfault, because the
-        # join check packed only two bits of a fifteen-value SlotKind and four
-        # pairs collided. Nothing here drew two different kinds out of one
-        # function, so nothing ever reached the check.
-        #
-        # The pairs are chosen to span the tag classes rather than to be
-        # exotic: a raw double against a heap pointer, a one-byte bool against
-        # a pointer-or-zero, a defined zero against an object. Instances are
-        # deliberately NOT printed -- their rendering is not stable enough to
-        # diff -- so the object edges are strings and lists.
         for _ in range(r.randint(1, 2)):
             name = self.fresh("mix")
             a, b = r.choice(MIX_RETURN_PAIRS)
@@ -416,28 +382,16 @@ class Declarations:
                           for e in (x, y) if e not in (a, b)]) if third else None
             form = r.random()
             if form < 0.45:
-                # A TERNARY, which is the shape that actually reaches the join
-                # check: both edges land in ONE stack slot and the walk carries
-                # on from there. The if-return form below never does -- each
-                # edge leaves by its own OP_RETURN, so mergeReturnKind sees it
-                # and the join check never runs. Sixty programs of the
-                # if-return form alone found nothing with the two-bit hash
-                # restored; the ternary finds it in the first few.
                 body = [f"fn {name}(k: int) -> any {{",
                         f"    return k % 3 == 0 ? {a} : {b}",
                         "}"]
             elif form < 0.75:
-                # The joined value used before it leaves, so the disagreement
-                # has to survive a store and a load rather than going straight
-                # out through x0.
                 body = [f"fn {name}(k: int) -> any {{",
                         f"    let v = k % 3 == 0 ? {a} : {b}",
                         "    if k < 0 { return null }",
                         "    return v",
                         "}"]
             else:
-                # Two OP_RETURNs, which is mergeReturnKind's own path -- the
-                # one SLOT_MAYBE_OBJ widens.
                 body = [f"fn {name}(k: int) -> any {{",
                         f"    if k % 3 == 0 {{ return {a} }}"]
                 if c is not None:

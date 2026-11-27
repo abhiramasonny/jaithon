@@ -257,8 +257,6 @@ fn test_a_guard_that_fails_half_way_reruns_the_call() -> void {
     var xs: list[any] = []
     for k in 0..40 { xs.push(k) }
     for _round in 0..300 { assert_eq(drive_small(xs, 40), 20) }
-    # A float past the first thirty elements: the element guard fails inside
-    # the inlined loop after thirty iterations have already run.
     xs[30] = 1.5
     for _round in 0..100 { assert_eq(drive_small(xs, 40), 21) }
     xs[30] = 30
@@ -377,10 +375,6 @@ fn test_and_or_predicates() -> void {
     }
 }
 
-# Two and three list parameters: each one's storage is pinned at the inline's
-# entry, one fixup apiece. The caller's fixups were saved into a copy sized
-# before the pins, so a second pinned list wrote past its end and the compile
-# crashed on a corrupted heap.
 fn dot(a: list[int], b: list[int], n: int) -> int {
     var s = 0
     for i in 0..n { s += a[i] * b[i] }
@@ -480,10 +474,6 @@ fn test_the_same_list_passed_twice() -> void {
     }
 }
 
-# A small helper that loops over a dict passes the loop whitelist, and its
-# walk then stops on the lookup's call-out. That compile used to be retried
-# with every inline off, so the caller's straight-line inlines went with it;
-# now only this callee is refused. Either way the answer must not change.
 fn twice(x: int) -> int { return x * 2 }
 
 fn dsum(d: dict[int, int], n: int) -> int {
@@ -513,10 +503,6 @@ fn test_a_helper_that_loops_over_a_dict() -> void {
     }
 }
 
-# The two-list overflow wrote one Fixup past a small heap block, which the
-# allocator usually tolerated: the in-process tests above passed on the broken
-# binary. Guard Malloc puts every block against a guard page, so the same
-# program faults there every time the copy is sized short.
 fn test_two_list_parameters_under_guard_malloc() -> void {
     let gm = "/usr/lib/libgmalloc.dylib"
     if not Path(gm).exists() { return }
@@ -555,10 +541,6 @@ fn test_two_list_parameters_under_guard_malloc() -> void {
     assert_eq(ran.stdout, "8939106\n")
 }
 
-# After a loop inline fails part-way (here: the dict lookup's call-out), the
-# caller is compiled again without that callee -- and with its straight-line
-# inlines. It was compiled with every inline off, which made this program
-# 3.4x slower than with no loop inlining at all.
 fn test_a_failed_loop_inline_keeps_the_other_inlines() -> void {
     if env("JAITHON_NO_JIT") != null or env("JAITHON_JIT_INLINE_LOOPS") != null { return }
     let lines = [
@@ -611,10 +593,6 @@ fn test_a_failed_loop_inline_keeps_the_other_inlines() -> void {
     assert_true(checked > 0 or not failed, "drive never compiled after the failed inline")
 }
 
-# One call site handed lists of two storages in turn: the storage pinned at
-# the inline's entry fails on every other call, and each failure re-runs the
-# call and the rest of the caller in the interpreter. After LOOP_SITE_DEOPTS
-# of those the caller is compiled again without the inline.
 fn count_pos(xs: list[any], n: int) -> int {
     var s = 0
     var i = 0
@@ -688,6 +666,5 @@ fn test_a_loop_inline_that_keeps_deoptimising_is_retired() -> void {
     for line in ran.stderr.split("\n") {
         if line.starts_with("[deopt]") and line.contains(".drive ") { deopts += 1 }
     }
-    # Every other call deoptimised for the whole run before: about 10000.
     assert_true(deopts <= 200, f"drive deoptimised {deopts} times")
 }

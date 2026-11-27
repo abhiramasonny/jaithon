@@ -32,17 +32,11 @@ JAITHON = os.path.join(ROOT, "jaithon")
 PROBE = "cfprobe"
 WARM = 300
 
-# Mode 0 is what main warms with, so every compiled body is specialised to the
-# int arm; modes 1..5 are the kinds that arrive afterwards.
 SLOT_ARMS = ['"s{k}"', "null", "Node({i})", "[{k}, {j}]", "{k}.5", "true"]
 NMODES = len(SLOT_ARMS) + 1
 
 ERRORS = ("ValueError", "TypeError", "IndexError", "KeyError", "RuntimeError")
 
-# Chosen per program, not per statement. A closure call refuses the function
-# tier outright (OP_CALL) and `match` stops the walk dead, so sprinkling them
-# everywhere would leave every program half interpreted and the oracle
-# comparing the interpreter with itself.
 FEATURES = ("closure", "recurse", "unwind", "match", "defer", "late",
             "nullable", "retkind")
 
@@ -64,9 +58,6 @@ fn rpong(n: int) -> int {
     return rping(n - 1) + 1
 }
 """,
-    # A raise that unwinds through N compiled frames, each with a defer to run.
-    # The catch lives in its own function: a call that can raise inside a try
-    # refuses the enclosing body outright, and cfprobe must keep compiling.
     "unwind": """
 fn rthrow(n: int, out: list) -> int {
     defer { out.push(9) }
@@ -82,8 +73,6 @@ fn unwind(n: int, out: list) -> int {
     }
 }
 """,
-    # `for h in fs` refuses a body outright ("iterating a list with nothing to
-    # look at"), so the closures a loop collected are called from here instead.
     "drain": """
 fn drain(fs: list) -> int {
     var t = 0
@@ -91,9 +80,6 @@ fn drain(fs: list) -> int {
     return t
 }
 """,
-    # A callee whose RETURN kind is decided by a branch, not by an argument.
-    # The unreachable first `return` is load-bearing: a one-expression body is
-    # inlined outright, and then there is no call left to predict a kind for.
     "branchy": """
 fn branchy(n: int, mode: int) -> any {
     if n > 1000000000 { return "never" }
@@ -176,7 +162,6 @@ class Gen:
         self.uid += 1
         return self.uid
 
-    # -- expressions ------------------------------------------------------
     def ivar(self, loopvars):
         return self.rng.choice(loopvars + ["mode", "cap"])
 
@@ -190,8 +175,6 @@ class Gen:
             lambda: "(acc % {})".format(r.randint(2, 13)),
             lambda: "xs[{} % 8]".format(self.ivar(loopvars)),
         ]
-        # `.len()` is a call, and a call that can raise inside a try refuses
-        # the whole enclosing body.
         if not self.in_try:
             forms.append(lambda: "text.len()")
         return r.choice(forms)()
@@ -217,15 +200,11 @@ class Gen:
         """A guard that is false on the first iterations of the hot loop."""
         return "_i0 > {}".format(self.rng.randint(2, 6))
 
-    # -- statements -------------------------------------------------------
     def safe(self, depth, loopvars, labels, ind, in_for, forced=None):
         r = self.rng
         pad = "    " * ind
         k = self.n()
 
-        # A call inside a try refuses the whole body ("a call that can raise
-        # inside a try"), and an f-string is a call, so a try body draws from a
-        # narrower pool than the rest of the program.
         if self.in_try:
             pool = ["acc", "acc", "slot_set", "branch_local", "index", "div"]
             if "nullable" in self.features:
@@ -349,9 +328,6 @@ class Gen:
                 guard = "{} and {}".format(self.warmed(), guard)
             return ["{}if {} {{ {} }}".format(pad, guard, word)]
         if pick == "early_return":
-            # Guarded so it cannot fire on the first iterations: a body that
-            # returns before it has done anything never gets hot, and the
-            # program then compares the interpreter with itself.
             return ['{}if {} and {} {{ return f"R{}/{{acc}}/{{slot}}" }}'.format(
                 pad, self.warmed(), self.cond(loopvars), k)]
         raise AssertionError(pick)
@@ -400,9 +376,6 @@ class Gen:
                      "{}    acc = acc + {}".format(pad, r.randint(1, 5)),
                      pad + "}"])
         if pick == "slot_via_catch":
-            # The handler is the only writer of the other kind, and mode 0
-            # never enters it: the tier specialises `slot` to int off a warm-up
-            # that never took the exception edge.
             return ([pad + "try {",
                      "{}    slot = {}".format(pad, self.iexpr(loopvars)),
                      '{}    if mode >= {} {{ throw ValueError("s{}") }}'.format(
@@ -414,8 +387,6 @@ class Gen:
                      pad + "}",
                      '{}text = text + f"{{slot}}|"'.format(pad)])
         if pick == "try_break":
-            # Leaving a try block sideways: the handler is never entered, but
-            # the tier still has to unwind whatever the try pushed.
             word = r.choice(("break", "continue"))
             if labels and r.random() < 0.4:
                 word += " '" + r.choice(labels)
@@ -446,8 +417,6 @@ class Gen:
                      "{}    acc = acc + {}".format(pad, r.randint(10, 40)),
                      pad + "}"])
         if pick == "throw_prop":
-            # Never for mode 0: main warms with mode 0, and a body that raises
-            # out of every warm call never compiles at all.
             return ['{}if mode >= {} {{ throw {}("p{}") }}'.format(
                 pad, r.randint(1, NMODES - 1), r.choice(ERRORS), k)]
         if pick == "match":
@@ -470,8 +439,6 @@ class Gen:
         lines = []
         for _ in range(r.randint(1, 3) if depth < 3 else 1):
             lines += self.safe(depth, loopvars, labels, ind, in_for)
-        # A stopper truncates the walk from where it sits, so it goes last in
-        # its block and is rare below the hot loop's own body.
         if depth <= 2 and r.random() < (0.45 if depth == 1 else 0.15):
             lines += self.stopper(depth, loopvars, labels, ind, in_for)
         return lines or ["    " * ind + "acc = acc + 1"]
@@ -496,8 +463,6 @@ class Gen:
     def source(self):
         r = self.rng
 
-        # Function-level defers, and a closure list filled in the loop and
-        # called after it -- the "captured a local, called later" shape.
         for _ in range(r.randint(0, 3)):
             self.pre.append("    defer {{ out.push({}) }}".format(r.randint(1, 99)))
         late = "late" in self.features
@@ -506,14 +471,11 @@ class Gen:
             self.post.append("    acc = acc + drain(fs)")
 
         body = self.block(1, ["_i0"], [], 2, True)
-        # Every program gets one kind switch and one use of it, wherever the
-        # rest of the body landed: that is the tag lie the oracle is aimed at.
         forced = (self.safe_named("slot_set", 1, ["_i0"], [], 2, True)
                   + self.safe_named("slot_use", 1, ["_i0"], [], 2, True))
         body[0:0] = forced
 
         if late:
-            # Last, not first: OP_CLOSURE stops the walk where it sits.
             body.append("        fs.push(|| cap + {})".format(r.randint(1, 9)))
 
         lines = [
@@ -532,14 +494,10 @@ class Gen:
         lines += body
         lines.append("    }  # hot-loop-end")
         lines += self.post
-        # `??` stops the walk (OP_JUMP_IF_NULL), so the tail read of the
-        # nullable is only emitted when the program has one at all.
         nv = "-1"
         if "nullable" in self.features:
             lines.append("    let nv = nn ?? -1")
             nv = "{nv}"
-        # Six parts, not nine: past some width the tier refuses the whole body
-        # with "an f-string with more parts than the descriptor holds".
         lines.append('    return f"{{acc}}/{{text}}/{{slot}}/{}/{{cap}}'
                      '/{{fs.len()}}"'.format(nv))
         lines.append("}")
@@ -554,17 +512,6 @@ def program(seed):
     return Gen(seed).source()
 
 
-# ---------------------------------------------------------------------------
-# The oracle. The compiled tier may always decline, so all of these must agree
-# with the interpreter, byte for byte, on stdout+stderr and on exit status.
-#
-# `trace` runs a copy of the program with @trace on the hot body. There is no
-# env var for the function tier's threshold in this tree, and TICK_US only
-# drives the OSR loop tier, so this is what reaches the FUNCTION tier early:
-# @trace compiles after 8 calls instead of 64 and fills inline caches from a
-# smaller observation budget, which is a different set of kind predictions to
-# violate. The decorator does not change what a program prints, so the plain
-# interpreter run is still the oracle for it.
 CONFIGS = [
     ("interp", {"JAITHON_NO_JIT": "1"}, [], False),
     ("jit", {}, [], False),
@@ -573,9 +520,6 @@ CONFIGS = [
     ("split", {"JAITHON_JIT_SPLIT_STRESS": "1"}, [], False),
     ("trace", {}, [], True),
     ("trace_tick", {"JAITHON_JIT_TICK_US": "50"}, [], True),
-    # On by default: it is the only configuration that has found a crash here.
-    # A compiled body's roots are only wrong while a collection is running, and
-    # a 600-call program never allocates enough to schedule one on its own.
     ("gc", {}, ["--gc-stress=64"], False),
 ]
 

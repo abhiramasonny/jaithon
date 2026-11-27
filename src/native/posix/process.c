@@ -1,9 +1,6 @@
-/* process.c — subprocesses, directory listing, and the running binary's
- * path; backs __prim__.os_spawn and __prim__.io_listdir.
- * Failures are a status code or false — turning that into IOError is the wrapper's job, not this layer's. */
+// Subprocesses, directory listing and the running binary's path for POSIX.
+// Failures come back as status codes or false; IOError is raised by the wrapper.
 
-/* Feature macros must precede every include: readdir and readlink are
- * POSIX, and getprogname needs the full Darwin surface. */
 #if !defined(_POSIX_C_SOURCE)
 #  define _POSIX_C_SOURCE 200809L
 #endif
@@ -35,8 +32,6 @@
 
 extern char **environ;
 
-/* The child reports exec failure by writing errno down a close-on-exec pipe;
- * a successful exec closes it, so EOF there tells "not found" from "ran and exited 127". */
 #define JAI_EXEC_FAILED 127
 
 static void closeFd(int *fd) {
@@ -48,14 +43,13 @@ static bool setCloexec(int fd) {
     return flags >= 0 && fcntl(fd, F_SETFD, flags | FD_CLOEXEC) == 0;
 }
 
-/* Returns false at end of stream; that's what drops the descriptor from the poll set. */
 static bool drainFd(int fd, JaiBuf *buf, bool *outFailed) {
     char block[JAI_PROC_READ_BLOCK];
     for (;;) {
         ssize_t got = read(fd, block, sizeof block);
         if (got > 0) {
             jaiBufAppend(buf, block, (size_t)got);
-            if ((size_t)got < sizeof block) return true;   /* drained for now */
+            if ((size_t)got < sizeof block) return true;
             continue;
         }
         if (got == 0) return false;
@@ -66,8 +60,6 @@ static bool drainFd(int fd, JaiBuf *buf, bool *outFailed) {
     }
 }
 
-/* All three pipes are non-blocking and polled together: a child that fills
- * stdout while this process is blocked writing its stdin would deadlock a naive write-then-read implementation. */
 static bool pumpChild(int inFd, int outFd, int errFd,
                       const char *stdinText, size_t stdinLen,
                       JaiBuf *outBuf, JaiBuf *errBuf) {
@@ -102,8 +94,6 @@ static bool pumpChild(int inFd, int outFd, int errFd,
                 break;
             case 2: {
                 if (fds[i].revents & (POLLERR | POLLHUP | POLLNVAL)) {
-                    /* The child closed its stdin, or died. Not an error: a
-                     * command that reads none of its input is normal. */
                     closeFd(&inFd);
                     break;
                 }
@@ -111,7 +101,7 @@ static bool pumpChild(int inFd, int outFd, int errFd,
                 if (put > 0) written += (size_t)put;
                 else if (put < 0 && errno != EINTR && errno != EAGAIN &&
                          errno != EWOULDBLOCK)
-                    closeFd(&inFd);      /* EPIPE: the child is not reading */
+                    closeFd(&inFd);
                 if (inFd >= 0 && written >= stdinLen) closeFd(&inFd);
                 break;
             }
@@ -142,7 +132,7 @@ bool jaiProcessWait(int pid, bool block, int *outExit) {
             if (outExit != NULL) *outExit = waitStatusToExit(status);
             return true;
         }
-        if (got == 0) { errno = 0; return false; }   /* still running */
+        if (got == 0) { errno = 0; return false; }
         if (errno == EINTR) continue;
         return false;
     }
@@ -162,7 +152,6 @@ bool jaiProcessWaitAny(int *outPid, int *outExit) {
     }
 }
 
-/* Redirect `fd` to `path`, opened for writing (or reading /dev/null for fd 0). */
 static bool redirectFd(int fd, const char *path, int flags) {
     int opened = open(path, flags, 0600);
     if (opened < 0) return false;
@@ -220,18 +209,6 @@ bool jaiProcessSignal(int pid, int sig) {
 }
 
 #if defined(__APPLE__)
-/* fork() is the expensive way to start a child on macOS: the allocator's
- * atfork handlers lock and unlock every zone around it, and that was 24% of
- * the parent's cycles in `jaithon test`, which starts a worker per file.
- * posix_spawn starts the child without copying the parent at all and runs no
- * atfork handlers. It is used for the requests it expresses exactly -- no
- * replacement environment and no working directory, because execvp in the
- * forked child searched PATH after both had changed, while posix_spawnp
- * searches it in the parent -- and everything else takes the fork path below.
- * The child sees what the forked child set up: the three pipe ends as stdio,
- * every pipe descriptor closed, SIGPIPE back at its default, and every other
- * inherited descriptor exactly as fork would have left it.
- * JAITHON_POSIX_SPAWN=0 always forks. */
 static bool posixSpawnOn(void) {
     static int cached = -1;
     if (cached < 0) {
@@ -241,7 +218,6 @@ static bool posixSpawnOn(void) {
     return cached != 0;
 }
 
-/* 0 with *child set, or the errno that stopped it. */
 static int posixSpawnChild(const char *const *argv, const int inPipe[2],
                            const int outPipe[2], const int errPipe[2],
                            pid_t *child) {
@@ -309,10 +285,6 @@ JaiSpawnStatus jaiProcessSpawn(const char *const *argv, const char *cwd,
     if (posixSpawnOn() && cwd == NULL && envp == NULL) {
         int rc = posixSpawnChild(argv, inPipe, outPipe, errPipe, &child);
         if (rc != 0) {
-            /* No child is left to reap. Running out of processes, memory or
-             * descriptors is what fork() failing in the parent reported
-             * (SETUP); anything else is what the forked child would have
-             * reported through `report`: the exec itself failed. */
             if (outErrno != NULL) *outErrno = rc;
             if (rc == EAGAIN || rc == ENOMEM || rc == EMFILE ||
                 rc == ENFILE || rc == EBADF)
@@ -333,7 +305,6 @@ JaiSpawnStatus jaiProcessSpawn(const char *const *argv, const char *cwd,
         if (outErrno != NULL) *outErrno = errno;
         goto setupFailed;
     }
-    /* Only the report pipe's write end is close-on-exec — closing it signals a successful exec. */
     if (!setCloexec(report[1])) {
         if (outErrno != NULL) *outErrno = errno;
         goto setupFailed;
@@ -346,7 +317,6 @@ JaiSpawnStatus jaiProcessSpawn(const char *const *argv, const char *cwd,
     }
 
     if (child == 0) {
-        /* Child. Only async-signal-safe calls from here to the exec. */
         int failure = 0;
         if (dup2(inPipe[0], STDIN_FILENO) < 0 ||
             dup2(outPipe[1], STDOUT_FILENO) < 0 ||
@@ -360,8 +330,6 @@ JaiSpawnStatus jaiProcessSpawn(const char *const *argv, const char *cwd,
 
         if (failure == 0 && cwd != NULL && chdir(cwd) != 0) failure = errno;
         if (failure == 0) {
-            /* SIGPIPE is ignored in the parent so a dead-reader write becomes
-             * EPIPE, not death; the child must not inherit that, or it behaves unlike a shell pipeline. */
             struct sigaction restore;
             memset(&restore, 0, sizeof restore);
             restore.sa_handler = SIG_DFL;
@@ -372,8 +340,6 @@ JaiSpawnStatus jaiProcessSpawn(const char *const *argv, const char *cwd,
             failure = errno;
         }
         {
-            /* The parent reads this to learn why; a short write leaves it at
-             * end-of-file and the exit status still says 127. */
             ssize_t ignored = write(report[1], &failure, sizeof failure);
             (void)ignored;
         }
@@ -431,7 +397,7 @@ spawned:
     jaiBufInit(&errBuf);
     bool pumped = pumpChild(inPipe[1], outPipe[0], errPipe[0],
                             stdinText, stdinLen, &outBuf, &errBuf);
-    inPipe[1] = outPipe[0] = errPipe[0] = -1;   /* pumpChild closed them */
+    inPipe[1] = outPipe[0] = errPipe[0] = -1;
 
     if (restoreSigpipe) (void)sigaction(SIGPIPE, &previous, NULL);
 
@@ -464,9 +430,6 @@ static void freeNameList(char **names, int count, int capacity) {
     JAI_FREE_ARRAY(char *, names, capacity);
 }
 
-/* Excludes "." and ".."; an empty directory still yields a one-element array
- * holding the NULL terminator. Caller frees each name, then the array, with
- * JAI_FREE_ARRAY (sizes: strlen(name) + 1 and count + 1). */
 char **jaiListDir(const char *path, int *outCount) {
     if (outCount != NULL) *outCount = 0;
     if (path == NULL) return NULL;
@@ -480,8 +443,6 @@ char **jaiListDir(const char *path, int *outCount) {
     bool   failed   = false;
 
     for (;;) {
-        /* readdir returns NULL for both end-of-directory and error; errno is
-         * the only way to tell a truncated listing from a complete one. */
         errno = 0;
         struct dirent *entry = readdir(dir);
         if (entry == NULL) {
@@ -492,7 +453,6 @@ char **jaiListDir(const char *path, int *outCount) {
             continue;
         }
 
-        /* count + 1 so the NULL terminator always has a slot of its own. */
         if (count + 1 >= capacity) {
             int oldCap = capacity;
             capacity = JAI_GROW_CAP(oldCap);
@@ -507,8 +467,6 @@ char **jaiListDir(const char *path, int *outCount) {
         return NULL;
     }
 
-    /* Shrink to exactly count + 1: the caller frees the array by count and has
-     * no way to learn the capacity we grew to. */
     if (capacity != count + 1) {
         names = JAI_GROW_ARRAY(char *, names, capacity, count + 1);
     }
@@ -522,8 +480,6 @@ static char            gExecPath[JAI_MAX_PATH];
 static bool            gExecPathOk   = false;
 static pthread_once_t  gExecPathOnce = PTHREAD_ONCE_INIT;
 
-/* A bare argv[0] names something the shell found on PATH; resolve it the same
- * way, taking the first executable regular file. */
 static bool searchPath(const char *name, char *out, size_t outSize) {
     const char *pathEnv = getenv("PATH");
     if (pathEnv == NULL || pathEnv[0] == '\0') return false;
@@ -558,10 +514,10 @@ static void execPathInit(void) {
 
 #if defined(__APPLE__)
     uint32_t size = (uint32_t)sizeof raw;
-    if (_NSGetExecutablePath(raw, &size) != 0) raw[0] = '\0';   /* would not fit */
+    if (_NSGetExecutablePath(raw, &size) != 0) raw[0] = '\0';
 #elif defined(__linux__)
     ssize_t n = readlink("/proc/self/exe", raw, sizeof raw - 1);
-    raw[n > 0 ? (size_t)n : 0] = '\0';   /* readlink does not NUL-terminate */
+    raw[n > 0 ? (size_t)n : 0] = '\0';
 #endif
 
     if (raw[0] == '\0') {
@@ -582,13 +538,9 @@ static void execPathInit(void) {
         memcpy(raw, argv0, len + 1);
     }
 
-    /* Both _NSGetExecutablePath and argv[0] can be relative or run through
-     * symlinks; callers were promised a resolved absolute path. */
     gExecPathOk = jaiPathAbsolute(gExecPath, sizeof gExecPath, raw);
 }
 
-/* Absolute, symlink-resolved path of the running binary, or NULL if unknown.
- * Computed once; the string is owned by this module and valid for the process's life. */
 const char *jaiExecutablePath(void) {
     pthread_once(&gExecPathOnce, execPathInit);
     return gExecPathOk ? gExecPath : NULL;

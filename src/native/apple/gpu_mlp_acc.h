@@ -1,6 +1,4 @@
-/* gpu_mlp_acc.h — the fused MLP epochs' ping-ponged loss and correct-count
- * accumulators, shared by gpu_mlp.m (which defines them, beside the
- * accumulators themselves) and gpu_mlp3.m. See mlpEpochAccPingPong. */
+// Ping-ponged loss and correct-count accumulators for the fused MLP epochs, shared by gpu_mlp.m and gpu_mlp3.m.
 
 #ifndef JAI_GPU_MLP_ACC_H
 #define JAI_GPU_MLP_ACC_H
@@ -20,5 +18,5 @@ void mlpNoteEpochAccsLocked(JaiGpuBuffer *lossAcc, JaiGpuBuffer *correctAcc);
 bool mlpSettleEpochAccsLocked(uint32_t steps, JaiGpuBuffer *lossAcc, size_t lossOff,
                               JaiGpuBuffer *correctAcc, size_t correctOff);
 
-#endif /* __APPLE__ */
-#endif /* JAI_GPU_MLP_ACC_H */
+#endif
+#endif

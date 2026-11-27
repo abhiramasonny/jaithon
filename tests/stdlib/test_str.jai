@@ -11,7 +11,7 @@ fn test_builtin_string_indexing_counts_scalars_not_bytes() -> void {
     assert_eq(text[1], "é")
     assert_eq(text[0:2], "hé")
     assert_eq(text.chars(), ["h", "é", "l", "l", "o"])
-    assert_eq(text.to_bytes().len(), 6)  # é is two bytes
+    assert_eq(text.to_bytes().len(), 6)
 }
 
 fn test_repeat_rejects_negative_and_shortcuts_zero() -> void {
@@ -146,8 +146,8 @@ fn test_to_float_returns_null_rather_than_raising() -> void {
 fn test_ascii_helpers_see_beyond_ascii() -> void {
     assert_true(str.is_ascii("plain"))
     assert_false(str.is_ascii("café"))
-    assert_eq(str.to_ascii("café"), "cafe")  # transliterated
-    assert_eq(str.to_ascii("日"), "?")        # no ASCII spelling
+    assert_eq(str.to_ascii("café"), "cafe")
+    assert_eq(str.to_ascii("日"), "?")
     assert_eq(str.to_ascii("日", ""), "")
 }
 

@@ -56,8 +56,6 @@ def main() -> int:
     rows = 4096 // scale
     batch = 64 // scale
     wide = torch.randn(rows, 4096, device="mps")
-    # The jaithon side holds pictures channels-last and swaps to planar for
-    # the other direction; both sides therefore time the same two swaps.
     images = torch.randn(batch, 56, 56, 64, device="mps")
     planar = images.permute(0, 3, 1, 2).contiguous()
     table = torch.randn(50000, 512, device="mps")

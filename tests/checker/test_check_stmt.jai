@@ -30,9 +30,6 @@ from jaithon.compile.check.union import optional_of
 from jaithon.compile.check.universe import Universe, list_of, named
 from jaithon.compile.symbol import Symbol, SymbolKind
 
-# ------------------------------------------------------------------
-# Fixtures
-# ------------------------------------------------------------------
 fn _ctx() -> Ctx {
     let c = Ctx(Universe())
     install(c)
@@ -100,9 +97,6 @@ fn _is_null(c: Ctx, symbol: Symbol) -> Node {
     return Node.binary(OpKind.Eq, _use(c, symbol), Node.null_lit())
 }
 
-# ------------------------------------------------------------------
-# Blocks and reachability
-# ------------------------------------------------------------------
 fn test_code_after_a_diverging_statement_is_warned_about_once() -> void {
     let c = _ctx()
     let body = Node.block(
@@ -120,8 +114,6 @@ fn test_code_after_a_diverging_statement_is_warned_about_once() -> void {
 
 fn test_a_declaration_after_a_diverging_statement_is_not_dead() -> void {
     let c = _ctx()
-    # Declarations are hoisted by the resolver, so only real statements after a
-    # diverging one are dead.
     let body = Node.block([Node.return_stmt(), Node.fn_decl("helper", [], Node.block([]))])
     block(c, body)
     assert_eq(c.bag.items.len(), 0)
@@ -149,9 +141,6 @@ fn test_break_and_continue_diverge_but_check_nothing() -> void {
     assert_eq(_code(c, 0), W0102_UNREACHABLE_CODE)
 }
 
-# ------------------------------------------------------------------
-# if — narrowing
-# ------------------------------------------------------------------
 fn test_an_if_narrows_its_then_branch_and_restores_after() -> void {
     let c = _ctx()
     let u = c.universe
@@ -234,9 +223,6 @@ fn test_an_is_test_narrows_to_the_class() -> void {
     assert_eq(render(c.type_of(inside)), "Dog")
 }
 
-# ------------------------------------------------------------------
-# Loops
-# ------------------------------------------------------------------
 fn test_a_while_narrows_its_body_and_restores_after() -> void {
     let c = _ctx()
     let u = c.universe
@@ -291,9 +277,6 @@ fn test_a_for_body_cannot_leak_a_narrowing_past_the_loop() -> void {
     assert_eq(render(c.type_of(after)), "int?")
 }
 
-# ------------------------------------------------------------------
-# return, throw, try, assert, defer
-# ------------------------------------------------------------------
 fn test_a_return_is_checked_against_the_enclosing_result() -> void {
     let c = _ctx()
     c.current_return_type = c.universe.t_int

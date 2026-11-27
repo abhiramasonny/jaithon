@@ -1,48 +1,24 @@
-/* object_class.c — the object model's nominal type system: ObjClass,
- * ObjTrait, ObjInstance, and ObjEnum/ObjEnumVal/ObjEnumCtor.
- *
- * These four kinds are grouped because they are the checker-known, "shaped"
- * types — the ones with a shapeId feeding an inline cache — as opposed to the
- * built-in value containers in object_collection.c. A class and an enum
- * define what a value of the type looks like (field slots vs. tag+payload);
- * an instance and an enum value are what one of those looks like at runtime.
- * jaiFreshShapeId is shared between jaiClassNew and jaiEnumNew for exactly
- * this reason: one counter, so a class shape and an enum shape can never
- * collide in a cache keyed by shapeId alone.
- *
- * The dunder cache (kDunders, setDunderField, DUNDER_COUNT) is the one piece
- * of real machinery here: jaiClassAddMethod, jaiClassInherit and
- * jaiClassRefreshDunders all have to agree on the same fixed name table, so
- * it stays a single static array rather than three copies.
- */
+// The nominal type system: ObjClass, ObjTrait, ObjInstance and the ObjEnum kinds, with their shared shape ids and dunder cache.
 
 #include "vm/object/object.h"
-#include "vm/object/object_internal.h"   /* pushObjRoot */
+#include "vm/object/object_internal.h"
 
 #include "vm/gc.h"
 #include "vm/table.h"
 #include "vm/vm.h"
 
-/* ------------------------------------------------------------------ */
-/* Classes                                                              */
-/* ------------------------------------------------------------------ */
-
-/* Shape ids are the inline-cache key; 0 means "no shape", so ids start at 1
- * and are never reused. */
 static uint32_t nextShapeId = 1;
 
 uint32_t jaiFreshShapeId(void) {
     uint32_t id = nextShapeId++;
-    if (nextShapeId == 0) nextShapeId = 1;   /* 0 is reserved */
+    if (nextShapeId == 0) nextShapeId = 1;
     return id;
 }
 
-/* The dunder cache mirrors these method names into fixed ObjClass fields so
- * that operator dispatch never touches a hash table. */
 typedef struct {
     const char *name;
     uint8_t     length;
-    size_t      offset;       /* of the Value field inside ObjClass */
+    size_t      offset;
 } DunderEntry;
 
 #define DUNDER(field, text) \
@@ -145,10 +121,6 @@ void jaiClassInherit(ObjClass *sub, ObjClass *super) {
     jaiTableAddAll(&super->setters, &sub->setters);
     jaiTableAddAll(&super->restricted, &sub->restricted);
 
-    /* Inheritance runs before the subclass declares its own methods, so the
-     * fixed dunder cache can be copied directly instead of re-interning and
-     * probing every dunder name. Later jaiClassAddMethod calls overwrite the
-     * individual slots when the subclass declares an override. */
     for (int i = 0; i < DUNDER_COUNT; ++i) {
         Value inherited;
         memcpy(&inherited,
@@ -212,8 +184,6 @@ void jaiClassAddMethod(ObjClass *c, ObjString *name, Value method,
 }
 
 bool jaiClassRestrictedMethod(ObjClass *c, ObjString *name, MethodInfo *out) {
-    /* The whole point of the side table: a class with no non-public method
-     * answers here, before any hashing. */
     if (c == NULL || name == NULL || c->restricted.count == 0) return false;
     Value packed;
     if (!jaiTableGetInterned(&c->restricted, name, &packed)) return false;
@@ -224,10 +194,6 @@ bool jaiClassRestrictedMethod(ObjClass *c, ObjString *name, MethodInfo *out) {
     out->visibility = (Visibility)(bits & 0xFF);
     out->flags = (uint32_t)((bits >> 8) & 0xFFFF);
 
-    /* `private` is private to the *declaring* class, not to whoever inherited
-     * the entry, so the verdict needs that class. Its shapeId was packed in
-     * when the method was added; recovering the pointer is a walk up the
-     * superclass chain with no hashing at all. */
     uint32_t ownerShape = (uint32_t)((uint64_t)bits >> 24);
     out->owner = c;
     for (ObjClass *k = c; k != NULL; k = k->superclass) {
@@ -250,8 +216,6 @@ const FieldInfo *jaiClassFieldInfo(ObjClass *c, ObjString *name) {
     const uint16_t count = c->fieldCount;
     const FieldInfo *const fields = c->fields;
 
-    /* Compiler/deserializer names are canonical. For an interned lookup name,
-     * equal field names must therefore be pointer-identical. */
     if (JAI_STR_INTERNED(name)) {
         for (uint16_t i = 0; i < count; ++i) {
             if (fields[i].name == name)
@@ -277,8 +241,6 @@ bool jaiClassIsSubclassOf(const ObjClass *sub, const ObjClass *super) {
     return false;
 }
 
-/* Depth-limited walk of a trait's supertrait DAG. The limit stops a cyclic
- * trait graph — which the checker rejects, but the VM must not hang on. */
 static bool traitSatisfies(const ObjTrait *have, const ObjTrait *want,
                            int depth) {
     if (have == NULL || depth > 32) return false;
@@ -303,8 +265,6 @@ void jaiClassRefreshDunders(ObjClass *c) {
     if (c == NULL) return;
     jaiGCPushRoot(OBJ_VAL(c));
     for (int i = 0; i < DUNDER_COUNT; i++) {
-        /* Interning is idempotent: a dunder present in the table is keyed by
-         * exactly this pointer, so the interned lookup is a pointer compare. */
         ObjString *name = jaiStringInternC(kDunders[i].name);
         Value m;
         if (name != NULL && jaiTableGetInterned(&c->methods, name, &m)) {
@@ -321,10 +281,6 @@ void jaiClassRefreshDunders(ObjClass *c) {
     jaiGCPopRoot();
 }
 
-/* ------------------------------------------------------------------ */
-/* Traits                                                               */
-/* ------------------------------------------------------------------ */
-
 ObjTrait *jaiTraitNew(ObjString *name) {
     pushObjRoot(name);
     ObjTrait *trait = JAI_ALLOCATE_OBJ(ObjTrait, OBJ_TRAIT);
@@ -335,10 +291,6 @@ ObjTrait *jaiTraitNew(ObjString *name) {
     jaiTableInit(&trait->defaults);
     return trait;
 }
-
-/* ------------------------------------------------------------------ */
-/* Instances                                                            */
-/* ------------------------------------------------------------------ */
 
 ObjInstance *jaiInstanceNew(ObjClass *klass) {
     const uint16_t count = klass == NULL ? 0 : klass->fieldCount;
@@ -357,10 +309,6 @@ ObjInstance *jaiInstanceNew(ObjClass *klass) {
 
     return inst;
 }
-
-/* ------------------------------------------------------------------ */
-/* Enums                                                                */
-/* ------------------------------------------------------------------ */
 
 ObjEnum *jaiEnumNew(ObjString *name) {
     pushObjRoot(name);

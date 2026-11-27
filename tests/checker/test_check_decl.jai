@@ -28,9 +28,6 @@ from jaithon.compile.check.union import optional_of, union_of
 from jaithon.compile.check.universe import Universe, dict_of, fn_of, instantiate, list_of, set_of, tuple_of
 from jaithon.compile.symbol import Symbol, SymbolKind
 
-# ------------------------------------------------------------------
-# Fixtures
-# ------------------------------------------------------------------
 fn _resolver(c: Ctx, written: TypeExpr?) -> Type? {
     if written is null { return null }
     let u = c.universe
@@ -201,9 +198,6 @@ fn _self() -> dict[str, any] {
     return param("self")
 }
 
-# ------------------------------------------------------------------
-# Declaration bodies
-# ------------------------------------------------------------------
 fn test_a_field_default_is_checked_against_the_field() -> void {
     let c = _ctx()
     let node = _class("Point", [class_field("x", TypeExpr.named("int"), Node.str_lit("a"))])
@@ -350,9 +344,6 @@ fn test_a_type_alias_and_an_import_type_their_bindings() -> void {
     assert_eq(render(c.symbol_type(module_symbol)), "module std.math")
 }
 
-# ------------------------------------------------------------------
-# Value declarations
-# ------------------------------------------------------------------
 fn test_an_annotated_binding_takes_its_annotation() -> void {
     let c = _ctx()
     let node = Node.var_decl(DeclKind.Let, Node.bind("n"), TypeExpr.named("int"), Node.int_lit(1))
@@ -452,9 +443,6 @@ fn test_a_fold_that_overflowed_reports_once_and_not_twice() -> void {
     assert_eq(_code(c, 0), "E0900")
 }
 
-# ------------------------------------------------------------------
-# Installation
-# ------------------------------------------------------------------
 fn test_install_replaces_the_contexts_defaults() -> void {
     let c = Ctx(Universe())
     let node = _class("Box")

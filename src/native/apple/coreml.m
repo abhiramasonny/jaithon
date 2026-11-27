@@ -1,19 +1,4 @@
-/* coreml.m — running a model on whichever silicon CoreML will give us.
- *
- * This is the only route to the neural accelerator. Metal cannot reach it, and
- * MPSGraph's placement pass does not in practice, so a model that should run
- * there has to go through CoreML.
- *
- * The accelerator is not faster than the GPU at this — a whole graph compiled
- * for the GPU beats it on every network measured. What it is, is SEPARATE: the
- * two run at the same time with almost no interference (0.45 ms of GPU work
- * and 0.73 ms of accelerator work together took 0.80 ms, not 1.18). So the
- * reason to have this is not to make one model faster, it is to run a model
- * and a pile of GPU work at once and pay for only the slower of them.
- *
- * Inputs and outputs are read and written straight out of the device buffers
- * everything else here uses. Storage is shared, so `MLMultiArray` can be
- * pointed at the same bytes rather than given a copy of them. */
+// Loads and runs CoreML models on the neural accelerator, alongside the GPU.
 #import <Foundation/Foundation.h>
 #import <CoreML/CoreML.h>
 #import <Metal/Metal.h>
@@ -29,13 +14,11 @@ bool         jaiGpuSynchronize(void);
 bool         jaiGpuWaitFor(JaiGpuBuffer *b);
 
 struct JaiCoreMLModel {
-    void *model;    /* MLModel *, +1 */
-    void *inputs;   /* NSArray<NSString *> *, +1 -- in declaration order */
-    void *outputs;  /* NSArray<NSString *> *, +1 */
+    void *model;
+    void *inputs;
+    void *outputs;
 };
 
-/* Names in a stable order, because the caller addresses them by position and a
- * dictionary's own order is not something to rely on. */
 static NSArray<NSString *> *sortedNames(NSDictionary *descriptions) {
     return [[descriptions allKeys] sortedArrayUsingSelector:@selector(compare:)];
 }
@@ -51,10 +34,6 @@ JaiCoreMLModel *jaiCoreMLOpen(const char *path, int units, char *errBuf, size_t 
         NSURL *url = [NSURL fileURLWithPath:text];
         NSError *error = nil;
 
-        /* A `.mlmodel` or `.mlpackage` has to be compiled before it can be
-         * loaded; a `.mlmodelc` already is. Compiling writes to a temporary
-         * directory and takes a noticeable fraction of a second, which is why
-         * the result is worth holding on to. */
         NSURL *compiled = url;
         if (![text hasSuffix:@".mlmodelc"]) {
             compiled = [MLModel compileModelAtURL:url error:&error];
@@ -112,7 +91,6 @@ const char *jaiCoreMLName(JaiCoreMLModel *model, int outputs, int index) {
     return [names[(NSUInteger)index] UTF8String];
 }
 
-/* The shape a name is declared with, or -1 when it has none that is fixed. */
 int jaiCoreMLShape(JaiCoreMLModel *model, int outputs, int index, int64_t *dims, int room) {
     if (model == NULL || dims == NULL || index < 0) return -1;
     @autoreleasepool {
@@ -131,9 +109,6 @@ int jaiCoreMLShape(JaiCoreMLModel *model, int outputs, int index, int64_t *dims,
     }
 }
 
-/* Wrap a device buffer's own memory, rather than copying into a fresh array.
- * Storage is shared, so CoreML and the GPU are looking at the same bytes.
- * The deallocator does nothing because the buffer outlives the call. */
 static MLMultiArray *wrap(JaiGpuBuffer *buffer, size_t elementOffset, NSArray<NSNumber *> *shape,
                           bool writing) {
     if (buffer == NULL) return nil;
@@ -171,19 +146,12 @@ static NSArray<NSNumber *> *shapeFrom(const int64_t *dims, int rank) {
     return shape;
 }
 
-/* A prediction already under way on another thread.
- *
- * Starting one and waiting for it separately is the whole point of having the
- * accelerator: between the two calls the caller can queue GPU work, and the
- * two run at once. */
 struct JaiCoreMLTicket {
-    void *done;     /* dispatch_semaphore_t, +1 */
+    void *done;
     bool  ok;
     char  trouble[512];
 };
 
-/* Everything the prediction needs, gathered on the calling thread so that the
- * background one touches nothing that could move. */
 typedef struct {
     id<MLFeatureProvider> provider;
     NSArray<NSString *> *names;
@@ -234,8 +202,6 @@ static bool prepare(JaiCoreMLModel *model,
         call->counts[i] = wanted;
         walk += outRanks[i];
     }
-    /* The results land in memory the GPU also reads, so work already queued
-     * against those buffers has to have finished before they are written. */
     for (int i = 0; i < call->count; i++) {
         if (!jaiGpuWaitFor(outs[i])) return false;
     }
@@ -249,7 +215,6 @@ static void releaseCall(JaiCoreMLCall *call) {
     call->counts = NULL;
 }
 
-/* Run the prepared call and copy its results out. */
 static bool finish(MLModel *held, JaiCoreMLCall *call, char *errBuf, size_t errSize) {
     NSError *error = nil;
     id<MLFeatureProvider> produced = [held predictionFromFeatures:call->provider error:&error];

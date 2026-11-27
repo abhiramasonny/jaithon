@@ -376,14 +376,11 @@ pub fn import_cycles(path: str, bag: DiagnosticBag? = null, file_id: int = 0) ->
         return into
     }
 
-    # What `check_import_cycles` would do with no tree, under `file_id`.
     let text = read_source(path)
     if text is null { return into }
     let quiet = DiagnosticBag()
     let tree = parse(text, file_id, quiet)
     if tree is null or tree.kind != NodeKind.Program { return into }
-    # Only a parse that said nothing at all may stand in for the next one: the
-    # compile's parse reports into its own bag, and a reused tree reports none.
     if quiet.items.len() == 0 { _entry_parse = _EntryParse(path, file_id, text, tree) }
     check_import_cycles(into, path, tree, 0)
     return into

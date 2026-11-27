@@ -8,24 +8,16 @@ WARNINGS    := -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes \
 STD         := -std=c11
 BASE_CFLAGS := $(STD) $(WARNINGS) -I. -Isrc -I$(BUILD_ROOT) -MMD -MP -fno-common
 
-# -flto: runLoop's hot helpers (getPropertyInto, bindCallArgs, jaiStringEquals)
-# live in other translation units. Worth 4.0% on `check lib/std`.
 RELEASE_CFLAGS := -O2 -DNDEBUG -fno-strict-aliasing -flto
 DEBUG_CFLAGS   := -O0 -g3 -DJAI_DEBUG -fno-omit-frame-pointer
 
 LDFLAGS  :=
-# zlib backs the compression builtins; it ships with macOS and every Linux.
 LIBS     := -lm -lpthread -lz
 
-# Append-only hooks. Setting CFLAGS or LDFLAGS on the command line replaces
-# them and drops the readline probe's -L path. Part of CC_ID and LINK_ID.
 EXTRA_CFLAGS  ?=
 EXTRA_LDFLAGS ?=
 
 ifeq ($(UNAME_S),Darwin)
-  # The Command Line Tools SDK can be newer than the selected Xcode's linker
-  # understands, so ask the selected toolchain for its own SDK. Exported so the
-  # C++ and Objective-C bench peers agree.
   ifeq ($(strip $(SDKROOT)),)
     export SDKROOT := $(shell xcrun --sdk macosx --show-sdk-path 2>/dev/null)
   endif
@@ -35,9 +27,6 @@ ifeq ($(UNAME_S),Darwin)
             -framework MetalPerformanceShadersGraph \
             -framework AVFoundation -framework CoreMedia -framework CoreVideo \
             -framework CoreML
-  # NATIVE_SPLIT=1 (default on arm64) links src/native/apple into dylibs the
-  # core opens on first use, so a program that never touches the GPU, a window
-  # or a camera never loads those frameworks. See src/native/native_image.h.
   NATIVE_SPLIT ?= $(if $(filter arm64,$(shell uname -m)),1,0)
   ifeq ($(NATIVE_SPLIT),1)
     ifneq ($(shell uname -m),arm64)
@@ -47,9 +36,6 @@ ifeq ($(UNAME_S),Darwin)
   else
     LIBS += $(APPLE_FRAMEWORKS)
   endif
-  # The executable binds its libSystem imports in a flat namespace, with
-  # libsystem_c first in the search order: -10.7% cycles on a cached hello
-  # world. Only the executable is flat. FLAT_NAMESPACE=0 turns it off.
   FLAT_NAMESPACE ?= 1
   ifeq ($(FLAT_NAMESPACE),1)
     CORE_LDFLAGS := -Wl,-flat_namespace
@@ -59,13 +45,6 @@ ifeq ($(UNAME_S),Darwin)
   endif
 endif
 
-# --- readline ----------------------------------------------------------------
-#
-# JAI_HAVE_READLINE also guards the REPL's Ctrl-C handling, so a wrong answer
-# here costs an interruptible REPL. The probe compiles and links the entry
-# points repl.c calls, with the flags the real link uses, trying each candidate
-# in turn; libedit masquerading as readline fails it. READLINE_FLAGS on the
-# command line skips the probe (READLINE_FLAGS= builds without readline).
 HASH := \#
 READLINE_PROBE := $(HASH)include <stdio.h>\n$(HASH)include <stdlib.h>\n \
   $(HASH)include <readline/readline.h>\n$(HASH)include <readline/history.h>\n \
@@ -82,8 +61,6 @@ READLINE_PROBE := $(HASH)include <stdio.h>\n$(HASH)include <stdlib.h>\n \
   char *line = readline("");\n add_history(line);\n free(line);\n \
   return 0;\n}\n
 
-# Homebrew's readline first (macOS ships editline under the same name), then
-# the compiler's own search path, the curses splits, and editline for the BSDs.
 READLINE_PREFIXES := $(wildcard /opt/homebrew/opt/readline /usr/local/opt/readline)
 READLINE_TRY := $(foreach p,$(READLINE_PREFIXES),'-I$(p)/include -L$(p)/lib -lreadline') \
                 '-lreadline' '-lreadline -lncurses' '-lreadline -ltinfo' '-ledit'
@@ -104,13 +81,6 @@ ifneq ($(READLINE_FLAGS),)
   LIBS        += $(filter-out -I% -L%,$(READLINE_FLAGS))
 endif
 
-# --- profile-guided optimisation ---------------------------------------------
-#
-# Release builds read boot/jaithon.profdata (`make pgo-train` regenerates it,
-# about half a minute): 1.12-1.135x on the interpreter-heavy benches. A stale
-# profile is safe but decays; any change to runLoop's control flow wants a
-# retrain before it is measured. An unreadable profile is skipped. PGO=0 builds
-# without it.
 PGO_PROFILE ?= boot/jaithon.profdata
 PGO_CFLAGS  :=
 ifneq ($(PGO),0)
@@ -121,7 +91,6 @@ ifneq ($(PGO),0)
       PGO_CFLAGS := -fprofile-instr-use=$(PGO_PROFILE) \
                     -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date \
                     -Wno-profile-instr-missing -Wno-backend-plugin
-      # Names the profile's contents, so a retrained profile rebuilds everything.
       PGO_CFLAGS += -DJAI_PGO_ID=$(firstword $(shell shasum $(PGO_PROFILE)))
     endif
   endif

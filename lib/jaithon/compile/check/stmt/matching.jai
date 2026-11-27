@@ -215,9 +215,6 @@ fn _report_non_exhaustive(
     }
 }
 
-# An open `[..., ...rest]` arm takes everything from `covered_from` up, so only
-# the shorter lengths still need an exact arm. Only a list or tuple subject can
-# be exhausted this way: an `any` need not be a sequence at all.
 fn _sequence_coverage_complete(subject: Type?, cov: _Coverage) -> bool {
     if subject is null { return false }
     if subject.kind != TyKind.List and subject.kind != TyKind.Tuple { return false }

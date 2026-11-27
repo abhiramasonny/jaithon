@@ -53,7 +53,6 @@ pub class Fixed {
             self.min_raw = -(1 << bits - 1)
             self.max_raw = (1 << bits - 1) - 1
         } elif bits == 64 {
-            # Every bit pattern is a valid u64; 2**64-1 is the all-ones pattern, which reads back as -1.
             self.min_raw = 0
             self.max_raw = -1
         } else {
@@ -102,7 +101,6 @@ pub class Fixed {
         return self._compare_raw(self.raw, self._operand(other, "compare"))
     }
 
-    # --- hooks: the ~32 bit types use these as written, U64 replaces them ---
     prot fn _make(self, raw: int, mode: int) -> Fixed {
         throw RuntimeError(f"{self.name} does not implement _make")
     }
@@ -121,9 +119,7 @@ pub class Fixed {
         return 0
     }
 
-    # Each returns (wrapped result, direction): 0 in range, 1 above the max, -1 below the min.
     prot fn _add_parts(self, a: int, b: int) -> tuple[int, int] {
-        # Operands are at most 32 bits wide here, so the sum cannot overflow.
         let total = a + b
         return (self._wrap(total), self._direction(total))
     }
@@ -136,7 +132,6 @@ pub class Fixed {
     prot fn _mul_parts(self, a: int, b: int) -> tuple[int, int] {
         if a == 0 or b == 0 { return (0, 0) }
         let negative = (a < 0) != (b < 0)
-        # U32 products reach 2**64; test the magnitude by division before multiplying.
         let limit = if negative { -self.min_raw } else { self.max_raw }
         if abs(a) <= limit // abs(b) { return (a * b, 0) }
         let direction = if negative { -1 } else { 1 }
@@ -144,10 +139,8 @@ pub class Fixed {
     }
 
     prot fn _div_parts(self, a: int, b: int) -> tuple[int, int] {
-        # The only overflowing division is min / -1, whose true value is max + 1.
         if a == self.min_raw and b == -1 { return (self._wrap(-a), 1) }
         var quotient = a // b
-        # `//` floors and fixed-width division truncates towards zero.
         if quotient < 0 and quotient * b != a { quotient += 1 }
         return (quotient, 0)
     }
@@ -382,7 +375,6 @@ pub class U64 extends Fixed {
     }
 
     prot fn _contains(self, value: int) -> bool {
-        # Only the constructor (which takes an int) consults this; from_bits covers the rest.
         return value >= 0
     }
 
@@ -396,7 +388,6 @@ pub class U64 extends Fixed {
 
     prot fn _add_parts(self, a: int, b: int) -> tuple[int, int] {
         let total = a +% b
-        # A sum that wrapped lands below the operand it started from.
         let direction = if _u64_compare(total, a) < 0 { 1 } else { 0 }
         return (total, direction)
     }
@@ -408,7 +399,6 @@ pub class U64 extends Fixed {
 
     prot fn _mul_parts(self, a: int, b: int) -> tuple[int, int] {
         if a == 0 or b == 0 { return (0, 0) }
-        # The product fits exactly when the other factor is at most (2**64-1)/a.
         let (limit, _remainder) = _u64_divmod(-1, a)
         let direction = if _u64_compare(b, limit) > 0 { 1 } else { 0 }
         return (a *% b, direction)
@@ -480,7 +470,6 @@ pub class Rational {
         let magnitude = math.fabs(value)
         if magnitude == 0.0 { return Rational(0, 1) }
         let (mantissa, exponent) = math.frexp(magnitude)
-        # mantissa is in [0.5, 1), so mantissa * 2**53 is exact, and magnitude is that integer over 2**(53-exponent).
         var top = int(mantissa * 9007199254740992.0)
         if exponent >= 53 {
             if exponent - 53 > 10 {
@@ -492,7 +481,6 @@ pub class Rational {
         }
         var bits = 53 - exponent
         if bits > 62 {
-            # Below 2**-10 the exact denominator no longer fits in an int; drop bits that can't affect a denominator this size.
             top = top >> bits - 62
             bits = 62
         }
@@ -570,8 +558,6 @@ pub class Rational {
 
     fn __add__(self, other: Rational | int) -> Rational {
         let that = _rational(other, "add")
-        # Knuth 4.5.1: reducing against gcd(denominators) first keeps the
-        # intermediate products as small as the result allows.
         let common = math.gcd(self.denominator, that.denominator)
         if common == 1 {
             let top = self.numerator * that.denominator + that.numerator * self.denominator
@@ -589,7 +575,6 @@ pub class Rational {
 
     fn __mul__(self, other: Rational | int) -> Rational {
         let that = _rational(other, "multiply")
-        # Cancel crosswise before multiplying, for the same reason.
         let left = math.gcd(self.numerator, that.denominator)
         let right = math.gcd(that.numerator, self.denominator)
         return Rational(
@@ -628,7 +613,6 @@ pub class Rational {
     }
 
     fn __hash__(self) -> int {
-        # Rational(3, 1) == 3, so whole values have to hash like their int.
         if self.denominator == 1 { return hash(self.numerator) }
         return hash((self.numerator, self.denominator))
     }
@@ -802,8 +786,6 @@ fn _complex(value: any, operation: str) -> Complex {
     throw TypeError(f"cannot {operation} a Complex and {type_of(value)}")
 }
 
-# Best approximation to `top / bottom` with denominator <= `limit`; assumes an
-# already-reduced fraction whose denominator exceeds `limit`.
 fn _limit_denominator(top: int, bottom: int, limit: int) -> Rational {
     var previous_top = 0
     var previous_bottom = 1
@@ -828,8 +810,6 @@ fn _limit_denominator(top: int, bottom: int, limit: int) -> Rational {
         remainder_top = remainder_bottom
         remainder_bottom = rest
     }
-    # `current` and the best semiconvergent below it are the only candidates;
-    # the semiconvergent wins when t*current_bottom < previous_bottom + 2*steps*current_bottom.
     let steps = (limit - previous_bottom) // current_bottom
     let threshold = previous_bottom + 2 * steps * current_bottom
     if _compare_products(remainder_top, current_bottom, remainder_bottom, threshold) < 0 {
@@ -841,8 +821,7 @@ fn _limit_denominator(top: int, bottom: int, limit: int) -> Rational {
     return Rational(current_top, current_bottom)
 }
 
-# Compares a*b against c*d without forming a product, dividing the pair down
-# like Euclid's algorithm (O(log n) steps, never overflows an int).
+# Euclid-style descent: compares a*b with c*d without forming either product.
 fn _compare_products(a: int, b: int, c: int, d: int) -> int {
     var left_high = a
     var left_low = b
@@ -860,7 +839,6 @@ fn _compare_products(a: int, b: int, c: int, d: int) -> int {
         if left_term != right_term {
             return if left_term > right_term { sense } else { -sense }
         }
-        # a*b - c*d == (a % c)*b - c*(d % b), so compare those and swap sides.
         let next_high = left_high % right_high
         let next_low = right_low % left_low
         left_high = right_high
@@ -874,7 +852,6 @@ fn _compare_products(a: int, b: int, c: int, d: int) -> int {
 
 fn _u64_compare(a: int, b: int) -> int {
     if (a < 0) != (b < 0) {
-        # Exactly one has its top bit set, and that one is the larger unsigned.
         return if a < 0 { 1 } else { -1 }
     }
     if a < b { return -1 }
@@ -885,12 +862,10 @@ fn _u64_compare(a: int, b: int) -> int {
 fn _u64_divmod(a: int, b: int) -> tuple[int, int] {
     if b == 0 { throw DivisionByZeroError("U64 division by zero") }
     if b < 0 {
-        # The divisor is at least 2**63, so the quotient is 0 or 1.
         if _u64_compare(a, b) < 0 { return (0, a) }
         return (1, a -% b)
     }
     if a >= 0 { return (a // b, a % b) }
-    # Halving first keeps the dividend positive; `& MASK63` makes the shift logical regardless of whether `>>` sign-extends.
     let half = a >> 1 & MASK63
     var quotient = half // b *% 2
     var remainder = a -% quotient *% b

@@ -1,36 +1,4 @@
-/* snapshot.c -- can the initialised heap be written out as an image?
- *
- * Every `check`, `fmt`, `ast`, `doc` and `test`, and every edit-then-run, pays
- * ~15-17ms building the self-hosted front end: 98 modules inflated from
- * boot/seed.bin into ~11.4MB of live objects, used for a few milliseconds and
- * thrown away. Mapping that graph back instead of rebuilding it is the one
- * large multiplier found for the developer loop -- 20ms -> ~6ms. The design,
- * its measurements and its corrections are in
- * docs/research/PLAN-startup-snapshot.md.
- *
- * This file is the FIRST step of that work and deliberately writes nothing. It
- * answers the question the design cannot answer by reading: at the moment the
- * front end is built, does the live heap actually satisfy the preconditions a
- * heap image needs? Those preconditions are not guesses -- each one below is a
- * pointer that would be copied into the image and be WRONG on the way back:
- *
- *   - an ObjFile holding a live FILE *, which cannot be serialised at all;
- *   - ObjFunction::jitCode / jitFunc / jitLoop and JaiOsrForm::code, raw
- *     addresses in the JIT's per-process executable arena with no by-name
- *     rebind path (unlike ObjNative::fn, which has one). blackenFunction
- *     deliberately does not mark through these, so a writer that walks
- *     "whatever the GC walks" would copy them silently;
- *   - Chunk::constIndex, which markChunk also skips, for the same reason;
- *   - an OPEN ObjUpvalue, whose `location` points into the VM's value stack;
- *   - an ObjNative with no name, which the restore path could not rebind.
- *
- * Enumeration is the collector's own live list rather than a second traversal:
- * one forced collection leaves `objects` holding exactly the survivors, so this
- * cannot disagree with the GC about what is live -- which a hand-written walk
- * eventually would.
- *
- * Nothing here runs unless JAITHON_SNAPSHOT_AUDIT is set. */
-
+// Checks whether the initialised heap could be written out as an image, without writing anything.
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -76,8 +44,6 @@ void jaiSnapshotAudit(const char *when) {
         }
         case OBJ_UPVALUE: {
             ObjUpvalue *uv = (ObjUpvalue *)o;
-            /* An upvalue is CLOSED when its location points at its own `closed`
-             * field; anything else is a pointer into the value stack. */
             if (uv->location != &uv->closed) openUpvalues++;
             break;
         }
@@ -110,20 +76,9 @@ void jaiSnapshotAudit(const char *when) {
             "open-upvalue=%llu nameless-native=%llu\n",
             openFiles, closedFiles, jitCode, jitLoops, osrForms, constIndex,
             openUpvalues, namelessNatives);
-    /* What an image would actually have to COPY. Objects are individually
-     * allocated -- a size-classed slab under 512 bytes, plain malloc above --
-     * so nothing can be mapped as a region; every object and every array it
-     * owns has to be copied and then relocated. jaiObjSoleBlock answers the
-     * first half: a non-zero size means the object's whole footprint is its own
-     * block, and zero means it owns arrays or a table that need their own
-     * copy logic. Counting the second group is the real measure of how much
-     * writer code this needs. */
     unsigned long long soleBytes = 0, soleCount = 0, ownsArrays = 0;
     unsigned long long ownsByType[OBJ_TYPE_COUNT];
     for (int i = 0; i < OBJ_TYPE_COUNT; i++) ownsByType[i] = 0;
-    /* A string whose `chars` point into a SHARED ObjStrBuf rather than at its
-     * own trailing bytes: the image cannot copy those bytes with the string,
-     * and the pointer has to be relocated against the buffer instead. */
     unsigned long long sharedStrings = 0, ownStrings = 0;
     for (Obj *o = vm.gc->objects; o != NULL; o = o->next) {
         size_t sole = jaiObjSoleBlock(o);
@@ -148,8 +103,6 @@ void jaiSnapshotAudit(const char *when) {
             "shared buffer\n", ownStrings, sharedStrings);
 
     {
-        /* Open-addressed membership set over the live list. Power of two, and
-         * generously sized so the probe stays short at this object count. */
         size_t cap = 1;
         while (cap < total * 4u) cap <<= 1;
         if (cap < 1024) cap = 1024;
@@ -286,10 +239,6 @@ void jaiSnapshotAudit(const char *when) {
                 break;
             }
             default:
-                /* class, trait, enum: several tables and arrays each, and only
-                 * 121 objects between them -- counted as unaccounted rather
-                 * than guessed at, so the total below is honest about what it
-                 * does not yet include. */
                 unaccounted++;
                 break;
             }

@@ -3,9 +3,6 @@
 
 ifeq ($(NATIVE_SPLIT),1)
 
-# Beside the binary under their UUID names, where the loader looks, so a copy
-# like ./jaithon-base keeps finding the images it was built with. Renamed into
-# place because a running process may have the old file mapped.
 define PLACE_NATIVE_IMAGES
 	@while read -r dylib file; do \
 	    dest="$(dir $(TARGET))$$file"; \
@@ -14,15 +11,11 @@ define PLACE_NATIVE_IMAGES
 	  done <$(NATIVE_LIST)
 endef
 
-# Also on every `make`, so an image deleted by hand comes back.
 .PHONY: native-images
 all: native-images
 native-images: $(TARGET)
 	$(PLACE_NATIVE_IMAGES)
 
-# stubs.c compiled alone, with its non-Apple half switched on and nothing
-# renamed, so its symbol table is the list of names. -flto would make the
-# object bitcode, which the system nm cannot be relied on to read.
 NATIVE_PROBE_CFLAGS := $(filter-out -MMD -MP -flto,$(CFLAGS))
 
 $(NATIVE_GEN)/native.names: src/native/stubs.c src/native/native.h \
@@ -36,8 +29,6 @@ $(NATIVE_GEN)/native.names: src/native/stubs.c src/native/native.h \
 	@mv $@.tmp $@
 	@sh scripts/dev/gen_native_bridge.sh $@ $(NATIVE_GEN)
 
-# Rewritten by the rule above only when their text changes, so a stubs.c edit
-# that adds no name recompiles nothing.
 $(NATIVE_GEN)/native_list.h $(NATIVE_GEN)/native_rename.h $(NATIVE_GEN)/native_bridge.S: \
         $(NATIVE_GEN)/native.names
 	@:
@@ -51,10 +42,6 @@ $(NATIVE_DIR)/native_bridge.o: $(NATIVE_GEN)/native_bridge.S | $(CC_STAMP)
 	@echo "  AS      $<"
 	@$(CC) -c $< -o $@
 
-# One rule per image. Every jai* name is exported, which is what the loader
-# looks up; the rest of an image stays internal, so LTO may inline across its
-# .m files freely. image.m -- the forwarders back into the core -- goes into
-# each one.
 define NATIVE_IMAGE_RULE
 $$(NATIVE_DIR)/$(1).dylib: $$(patsubst %.m,$$(BUILD)/%.o,$$(NATIVE_SRCS_$(1)) src/native/apple/image.m)
 	@mkdir -p $$(dir $$@)

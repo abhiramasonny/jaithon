@@ -1,10 +1,10 @@
+# Expression generators for progen: int, float, bool and string expressions over the program's variables.
 from progen_program import (
     EDGE_INTS, SMALL_INTS, FLOAT_LITS, STR_LITS, CMPS, int_lit,
 )
 
 
 class Expressions:
-    # -- expressions ----------------------------------------------------
 
     def int_expr(self, depth=2):
         r = self.rng
@@ -24,11 +24,9 @@ class Expressions:
         if pick == 6:
             return f"({self.int_expr(depth - 1)} >> {r.randint(0, 16)})"
         if pick == 7:
-            # Bounded by the `%` so the checked shift arm cannot overflow.
             return (f"(({self.int_expr(depth - 1)} % 256) << "
                     f"{r.randint(0, 8)})")
         if pick == 8:
-            # The checked `+ - *` arms, on operands a `%` has made small.
             a = f"({self.int_expr(depth - 1)} % 100)"
             return f"({a} * {r.randint(1, 50)} + {r.randint(-100, 100)})"
         fn = r.choice(["min", "max"])
@@ -41,10 +39,6 @@ class Expressions:
             lambda: int_lit(r.choice(EDGE_INTS)),
             lambda: r.choice(self.ints),
         ]
-        # `n` is the only thing that differs between one call and the next, so
-        # it is what makes a late iteration take a different path from the
-        # early ones the tier specialised on. Worth more than a 1-in-4 share of
-        # the variable slot.
         if "n" in self.ints:
             options += [lambda: "n", lambda: f"(n % {r.randint(2, 97)})"]
         if self.use_pow:
@@ -78,8 +72,6 @@ class Expressions:
                 return r.choice(self.ints)
             return f"{name}({self.ctor_of(r.choice(names))}, {self.int_expr(0)})"
         if kind == "rec":
-            # Every argument is bounded to 0..11 by a positive modulus, so the
-            # depth is bounded too -- an int_expr straight in blows the stack.
             return f"{name}(({self.int_expr(0)}) % 12)"
         args = ", ".join(self.int_expr(0) for _ in range(arity))
         return f"{name}({args})"
@@ -95,12 +87,6 @@ class Expressions:
             return f"({var}.{api['opt_int']} ?? {r.choice(SMALL_INTS)})"
         if api["fields"] and r.random() < 0.25:
             return f"{var}.{r.choice(api['fields'])}"
-        # Deliberately NOT `o.me().geta()`. A call on a call's result has no
-        # receiver kind for the tier to read -- SLOT_INT is the zero of
-        # SlotKind, so the census calls it "a receiver of kind int" -- and this
-        # atom reaches every expression in the program, so one chain here
-        # refused a quarter of all probes. st_class_use emits the chain
-        # instead, where a refusal costs one statement.
         return self.method_atom(var, r.choice(api["int_methods"]))
 
     def method_atom(self, var, meth):
@@ -135,7 +121,6 @@ class Expressions:
             return (f"({self.float_expr(depth - 1)} {op} "
                     f"{self.float_expr(depth - 1)})")
         if pick == 3:
-            # Never by zero: Jaithon raises rather than producing infinity.
             div = r.choice(["2.0", "3.5", "-4.0", "0.25", "10.0", "-1.5"])
             return f"({self.float_expr(depth - 1)} / {div})"
         if self.use_pow:

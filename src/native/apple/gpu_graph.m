@@ -1,5 +1,4 @@
-/* gpu_graph.m — the MPSGraph plumbing every op family shares, and the plain
- * matmul that is the thinnest thing built on it. */
+// The MPSGraph plumbing shared by every GPU op family, and the plain matmul built on it.
 
 #ifdef __APPLE__
 
@@ -7,17 +6,7 @@
 
 static NSMutableDictionary<NSString *, id> *gMpsGraphs;
 
-/* An MPSNDArray pads its innermost dimension out to a 16-byte row, so a packed
- * buffer read through one is misread whenever that dimension is not a multiple
- * of four floats. The whole-buffer initialiser has no such padding, which is
- * why offset zero is always safe and only a windowed feed can go wrong.
- *
- * NHWC activations with three channels are exactly that shape: twelve bytes a
- * row. Every batch after the first read the wrong pixels, silently -- the first
- * batch of an epoch trains on the right data and no later one does, so a
- * convolution over RGB images looked like a model that would not learn rather
- * than like a bug. Declining here sends the caller to its own kernels, which
- * address the buffer directly. */
+// MPSNDArray pads each row to 16 bytes, so a windowed feed is only safe when its innermost dimension is a multiple of four floats.
 static bool ndarrayWindowIsPacked(NSArray<NSNumber *> *shape) {
     if (shape.count == 0) return false;
     NSUInteger innermost = shape.lastObject.unsignedIntegerValue;
@@ -51,15 +40,8 @@ MPSGraphTensorData *graphData(JaiGpuBuffer *b, size_t offset,
     return graphDataAt(b, offset, shape);
 }
 
-/* The same window, without marking the buffer: a caller that decides for itself
- * which batch the work lands in has to mark it then, not now. Hands back an
- * MPSGraphTensorData at +1 for the caller to take over, or NULL when the window
- * cannot be addressed. */
 void *jaiGpuTensorDataAt(JaiGpuBuffer *b, size_t offset, void *shape) {
     if (b == NULL || shape == NULL) return NULL;
-    /* The MTLBuffer leaves with the wrapper, and the work it feeds may be
-     * run straight on the queue without a mark, so a later first host write
-     * must not trade it away -- see hostWriteBarrier. */
     b->untouched = false;
     NSArray<NSNumber *> *dims = (__bridge NSArray<NSNumber *> *)shape;
     return (__bridge_retained void *)graphDataAt(b, offset, dims);
@@ -71,7 +53,7 @@ static MPSGraphTensorData *graphDataDesc(JaiGpuBuffer *b, size_t offset, size_t 
     if (offset == 0) return graphData(b, 0, shape);
     if (desc == nil || b == NULL || b->buffer == NULL) return nil;
     if (!ndarrayWindowIsPacked(shape)) return nil;
-    b->untouched = false;   /* the wrapper holds the MTLBuffer from here on */
+    b->untouched = false;
     if (offset + bytes > b->bytes) return nil;
     id<MTLBuffer> buf = (__bridge id<MTLBuffer>)b->buffer;
     MPSNDArray *array = [[MPSNDArray alloc] initWithBuffer:buf offset:offset descriptor:desc];
@@ -98,25 +80,7 @@ bool prefetchBatchFeeds(JaiGpuBuffer *x, size_t xOff, size_t xStride, size_t xBy
     return true;
 }
 
-/* How many different graphs or executables one command buffer may carry.
- *
- * From macOS 27, MPSGraph attaches a residency set to the command buffer for
- * each graph it encodes (GPU::MemrefBufferizer::useResidency), and IOGPU
- * aborts the process once a command buffer holds more than 32 of them:
- * "command buffer residency set limit of 32 exceeded". A network compiled one
- * executable per layer -- YOLOv8's sixty-odd convolutions -- queues more than
- * that between two waits. Each distinct graph costs two sets (16 graphs fit,
- * the 17th aborts); encoding the same graph again adds none, so a training loop
- * that runs one executable two hundred times never comes near it. The limit is
- * 8 rather than 16 so a graph that one day brings more sets still fits; YOLOv8
- * runs at the same speed from 6 to 16 (4.2-5.3 ms a frame either way).
- *
- * Past the limit the open buffer is committed with MPSCommandBuffer's own
- * commitAndContinue, the same move MPSGraph makes internally: the batch keeps
- * its number, the buffer that finally commits it still carries the completion
- * handler, and the queue runs the two halves in order, so a reader waiting on
- * the batch still waits for every part of it.
- * JAITHON_GPU_GRAPHS_PER_BUFFER overrides the limit; 0 turns the split off. */
+// From macOS 27 IOGPU aborts a command buffer that holds more than 32 MPSGraph residency sets.
 static NSHashTable *gGraphsOnBuffer;
 static __weak id<MTLCommandBuffer> gGraphsBuffer;
 
@@ -167,8 +131,6 @@ bool encodeGraphOnAsync(MPSGraph *graph,
         execDesc = [MPSGraphExecutionDescriptor new];
         if (@available(macOS 12.3, *)) {
             MPSGraphCompilationDescriptor *comp = [MPSGraphCompilationDescriptor new];
-            /* Only ever encoded, so level one's placement buys nothing; see
-             * jaiGraphEncodedLevel in graphbuild.m. */
             comp.optimizationLevel = (MPSGraphOptimization)jaiGraphEncodedLevel();
             execDesc.compilationDescriptor = comp;
         }
@@ -265,15 +227,6 @@ static NSArray *cachedMpsGraph(uint32_t m, uint32_t k, uint32_t n, bool transA,
     MPSGraphTensor *right = transB
         ? [graph transposeTensor:rawB permutation:@[ @1, @0 ] name:@"BT"]
         : rawB;
-    /* Whether to cast is the caller's to decide rather than the global
-     * mixed-precision flag's. Inside a fused graph the cast is free: the
-     * tensors it wraps never leave the graph, so MPSGraph folds the conversion
-     * into the producer. Standing alone, both ends are the caller's float32
-     * buffers, so casting means materialising a half copy of A, of B, and of
-     * the whole m-by-n result and converting it back — which on a large output
-     * costs more than the faster multiply saves, and on a small one does not.
-     * Which way round it falls depends on the shape, so jaitensor measures
-     * both and asks for the one that won. */
     MPSGraphTensor *product = useHalf
         ? ampMatMulForced(graph, left, right, @"C")
         : [graph matrixMultiplicationWithPrimaryTensor:left secondaryTensor:right name:@"C"];
@@ -334,18 +287,6 @@ bool jaiGpuMatMulBuffers(JaiGpuBuffer *a, size_t aOffset, JaiGpuBuffer *b,
     }
 }
 
-/* A graph compiled once and kept, rather than re-encoded per call.
- *
- * MPSGraph's own `encodeToCommandBuffer` re-plans the graph every time. For a
- * matmul that is lost in the multiply; for a convolution it is milliseconds of
- * CPU per encode, and a training step encodes three of them per layer. The
- * fused MLP path has compiled its graph since it was written for exactly this
- * reason -- `cachedMlpExecutable` -- and convolution had not, which is most of
- * why tests/bench/jaitensor's conv workloads were an order of magnitude behind
- * their peer with the arithmetic already on the same primitives.
- *
- * Returns nil when the graph will not compile, and every caller falls back to
- * encoding the graph directly. */
 MPSGraphExecutable *compiledGraph(MPSGraph *graph,
                                          NSArray<MPSGraphTensor *> *feeds,
                                          NSArray<NSArray<NSNumber *> *> *shapes,
@@ -362,8 +303,6 @@ MPSGraphExecutable *compiledGraph(MPSGraph *graph,
         MPSGraphCompilationDescriptor *comp = nil;
         if (@available(macOS 12.3, *)) {
             comp = [MPSGraphCompilationDescriptor new];
-            /* Every executable compiled here is encoded, never run; see
-             * jaiGraphEncodedLevel in graphbuild.m. */
             comp.optimizationLevel = (MPSGraphOptimization)jaiGraphEncodedLevel();
         }
         return [graph compileWithDevice:nil
@@ -421,10 +360,6 @@ static bool encodeMlpExecutableOnAsyncArrays(
     return true;
 }
 
-/* Encode a compiled executable into the batch everything else is queued on,
- * for the whole-network compiler next door. Keeping it on the shared command
- * buffer is what lets a compiled plan sit in the middle of ordinary work
- * without a fence on either side. */
 bool jaiGpuEncodeExecutable(void *executable, void *inputs, void *results) {
     if (executable == NULL || inputs == NULL || results == NULL) return false;
     @synchronized(gQueue) {
@@ -480,4 +415,4 @@ bool encodeEpochBatch(
     return encodeGraphOnAsync(graph, feeds, results);
 }
 
-#endif /* __APPLE__ */
+#endif

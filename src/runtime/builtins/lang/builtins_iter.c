@@ -1,11 +1,9 @@
-/* builtins_iter.c — the builtins that walk an iterable: min, max, sum,
- * sorted, reversed, enumerate, zip, map, filter, any and all. */
+// builtins_iter.c: the builtins that walk an iterable (min, max, sum, sorted, zip, map, any and so on).
 
 #include "runtime/builtins/lang/builtins_core.h"
 
 #include "vm/gc.h"
 
-/* Turns "no order between these two" into a TypeError, as every ordering builtin wants. */
 static bool compareOrThrow(Value a, Value b, const char *fnName, int *out) {
     if (jaiValueCompare(a, b, out)) return true;
     if (vm.hasException) return false;

@@ -696,8 +696,6 @@ fn _default_check_decl(c: Ctx, node: Node?) -> void {
 fn _default_check_function(c: Ctx, node: Node?) -> void {
 }
 
-# The signature without the body: arity, the two flags, and whatever
-# `resolve_ast_type` can make of each written type — what `checkArgs` reads.
 fn _default_function_type(c: Ctx, node: Node?) -> Type {
     let u = c.universe
     if node is null { return u.t_any }
@@ -858,7 +856,6 @@ fn _guard_target(c: Ctx, to: Type) -> TypeExpr {
 
     var members: list[TypeExpr] = []
     for member in to.args {
-        # Unions are flattened, so a member is never itself a union.
         members.push(TypeExpr.named(runtime_type_name(c, member) ?? "any"))
     }
     return TypeExpr(SynKind.Union, null, members)
@@ -868,8 +865,6 @@ fn _wrap_in_cast(c: Ctx, node: Node?, to: Type?, widen: bool) -> void {
     if node is null or to is null or node.kind == NodeKind.Cast { return }
     if not widen and _mentions_generic_param(to) { return }
 
-    # `node` is rewritten in place below, so the operand needs a slot list of
-    # its own rather than the one it is about to lose.
     let inner = Node(node.kind, span: node.span)
     inner.fields = node.fields.copy()
     c.set_type(inner, c.type_of(node))

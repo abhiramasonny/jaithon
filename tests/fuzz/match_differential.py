@@ -48,9 +48,6 @@ def gen(rng, i):
     variants = NAMES[:n]
     lines = [f"enum E{i} {{ {', '.join(variants)} }}"]
 
-    # A match over a random subset of the variants, in a random order, with
-    # random alternation grouping, an optional guard arm and an optional
-    # default.
     arms = []
     pool = variants[:]
     rng.shuffle(pool)
@@ -87,9 +84,6 @@ def gen(rng, i):
     subjects = [f"E{i}.{v}" for v in variants]
     if subject_any:
         subjects += ['"x"', "[1, 2]", "17", "3.5", "{1: 2}", "true"]
-        #: A value of a DIFFERENT enum, which is the only subject the pointer
-        #: half of the type guard can be caught getting wrong: it has the same
-        #: Obj::type and, often, the same tag.
         if i > 0:
             subjects += [f"E{i-1}.Aa"]
     if nullable:
@@ -109,10 +103,6 @@ def program(rng, count):
                 warm.append(f"        total += f{i}({s}, {k})")
                 show.append(f"    print(f{i}({s}, {k}))")
     src = "\n\n".join(out)
-    # 400 repetitions puts every body far past JAI_JIT_THRESHOLD; the printing
-    # happens after the loop, so the transcript stays small while the bodies
-    # still get hot. `total` is printed too, so a wrong answer inside the loop
-    # shows up even where the transcript would not.
     src += "\n\nfn main() {\n    var total = 0\n"
     src += "    var rep = 0\n    while rep < 400 {\n"
     src += "\n".join(warm)

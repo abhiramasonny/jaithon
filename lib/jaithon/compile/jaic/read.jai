@@ -37,8 +37,6 @@ pub fn read_module(data: list[int], expected_hash: int? = null) -> Module? {
     for (index, byte) in MAGIC.enumerate() {
         if data[index] != byte { return null }
     }
-    # Integrity first: nothing below parses a byte the checksum hasn't already
-    # vouched for.
     let body_length = data.len() - 4
     var stored = 0
     for shift in range(4) { stored = stored | data[body_length + shift] << shift * 8 }
@@ -60,8 +58,6 @@ pub fn read_module(data: list[int], expected_hash: int? = null) -> Module? {
     if reader.bad { return null }
     let mtime = reader.u64()
 
-    # The string table comes before the pools, because every tag-10 constant in
-    # them indexes it.
     if reader.version >= VERSION_STRTAB {
         let table = _read_strtab(reader)
         if table == null { return null }
@@ -104,8 +100,6 @@ pub fn read_module(data: list[int], expected_hash: int? = null) -> Module? {
         }
     }
 
-    # A byte between the last section and the checksum means this is not the
-    # file this reader thinks it is.
     if reader.bad or reader.position != reader.limit { return null }
     return mod
 }
@@ -117,7 +111,6 @@ fn _read_strtab(reader: Reader) -> list[str]? {
     if count == null { return null }
     let n = count ?? 0
     if n < 0 or n >= _CONST_LIMIT { return null }
-    # One byte minimum per entry, so a corrupt count cannot outrun the file.
     if not reader.fits(n, 1) { return null }
 
     var out: list[str] = []
@@ -229,9 +222,6 @@ fn _read_constant(reader: Reader, depth: int) -> Const? {
     if tag == 1 { return Const(ConstTag.Bool, reader.u8() != 0) }
     if tag == 2 { return Const(ConstTag.Int, reader.u64()) }
     if tag == 3 { return Const(ConstTag.Float, reader.f64()) }
-    # Tag 4 (inline string bytes) is gone: from `VERSION_STRTAB` on every string
-    # is a tag-10 index, and `VERSION_MIN` no longer admits an image that could
-    # carry one.
     if tag == 9 {
         let length = reader.u32()
         if reader.bad or length > reader.left() { return null }
@@ -309,8 +299,6 @@ fn _read_class_spec(reader: Reader) -> ClassSpec? {
     return ClassSpec(f"#{name_index}", parent, traits, fields, methods)
 }
 
-# Resolve the placeholders once the pool they index into is complete. Nested
-# function records link their own pools as they are read.
 fn _link_class_specs(constants: list[Const]) -> void {
     for value in constants {
         if value.tag == ConstTag.ClassSpec {

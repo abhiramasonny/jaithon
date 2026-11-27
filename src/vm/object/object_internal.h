@@ -1,33 +1,14 @@
-/* object_internal.h — plumbing shared by the object_*.c files that implement
- * the heap object model, but with no business appearing in object.h: nothing
- * outside this directory calls either of these.
- *
- * Both are pure/stateless and safe to duplicate per translation unit, so both
- * are `static inline` here rather than living in exactly one of the .c files
- * with an extra declaration for the others to reach them through.
- */
+// Helpers shared by the object_*.c files: pushObjRoot and sliceCount. Not for use outside this directory.
 #ifndef JAI_OBJECT_INTERNAL_H
 #define JAI_OBJECT_INTERNAL_H
 
 #include "vm/object/object.h"
-#include "vm/gc.h"   /* jaiGCPushRoot, for pushObjRoot below */
+#include "vm/gc.h"
 
-/* Push `o` as a temporary GC root, tolerating NULL so that push/pop stay
- * paired in constructors whose arguments are optional. Used by every ObjX
- * constructor that roots an argument across an allocation that can collect. */
 static inline void pushObjRoot(void *o) {
     jaiGCPushRoot(o != NULL ? OBJ_VAL(o) : NULL_VAL);
 }
 
-/* Clamps [start, stop) / step against a sequence of `n` items, rewriting all
- * three in place, and returns how many items the slice selects. `step` must be
- * nonzero. Clamping |step| to n is safe (a step larger than the sequence can
- * select at most one item) and keeps `start + i * step` from overflowing.
- *
- * Shared by jaiStringSlice (object_string.c) and jaiListSlice
- * (object_collection.c) — the two container kinds sliceable with Python
- * step semantics. Neither type's slicing logic is otherwise related to the
- * other's, so this is the only thing they share. */
 static inline int64_t sliceCount(int64_t n, int64_t *pStart,
                                  int64_t *pStop, int64_t *pStep) {
     int64_t start = *pStart;
@@ -105,4 +86,4 @@ static inline int64_t sliceCount(int64_t n, int64_t *pStart,
     return count;
 }
 
-#endif /* JAI_OBJECT_INTERNAL_H */
+#endif

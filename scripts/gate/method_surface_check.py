@@ -58,12 +58,6 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 BUILTINS = ROOT / "src" / "runtime" / "builtins" / "builtins.c"
 BINARY = pathlib.Path(os.environ.get("JAITHON", ROOT / "jaithon"))
 
-# One harmless instance per receiver kind, written as Jaithon source. Presence
-# is decided by name and receiver kind, never by a receiver's contents, so an
-# empty one of each is as good as a full one. `module` gets a generated file of
-# its own rather than a stdlib module: a module resolves an exposed member
-# before it reaches its own method table, so importing one with exports would
-# let `std.math.name` answer for `module.name`.
 RECEIVERS = {
     "int": "0",
     "float": "0.0",
@@ -80,42 +74,33 @@ RECEIVERS = {
     "enumval": "ProbeEnum.A",
 }
 
-# Implemented, callable, and named by no k*MethodNames[] array, so absent from
-# dir(). Each is a method that works today and that no user can discover.
 UNADVERTISED = {
     "bytes": [
-        # The search and matching half of the bytes surface. `bytes` advertises
-        # `contains` but not the five neighbours implemented beside it.
         "count", "ends_with", "find", "index", "repeat", "starts_with",
     ],
     "file": [
-        # `is_eof` is the only way to ask a handle whether it is spent;
-        # `path` is what the handle was opened on.
         "is_eof", "path",
     ],
     "int": [
-        "bit_count",   # popcount, the sibling of the advertised bit_length
-        "pow_mod",     # modular exponentiation, the 3-argument pow
+        "bit_count",
+        "pow_mod",
     ],
     "list": [
-        "for_each",    # map for effect
-        "remove_at",   # remove by index, where the advertised remove is by value
-        "window",      # sliding windows, the sibling of the advertised chunks
+        "for_each",
+        "remove_at",
+        "window",
     ],
     "str": [
-        "bytes",         # the UTF-8 units, as the advertised chars is scalars
-        "code_points",   # the scalars as ints
-        "parse_float",   # to_float that answers null instead of throwing
-        "parse_int",     # to_int that answers null instead of throwing
-        "rsplit",        # split from the right, beside the advertised split
-        "to_bytes",      # the whole string as one bytes value
+        "bytes",
+        "code_points",
+        "parse_float",
+        "parse_int",
+        "rsplit",
+        "to_bytes",
     ],
 }
 
 COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
-# The first string literal of a table row, which is the method name in all four
-# shapes: JAI_METHOD("at", ...), JAI_METHOD_KW("all", ...), METHOD_ENTRY("abs",
-# ...) and the bare {"len", strLen, 1, 1, NULL} that str and bytes use.
 ROW = re.compile(r'[({]\s*"([A-Za-z_][A-Za-z0-9_]*)"')
 
 
@@ -220,8 +205,6 @@ def main():
               f"    add an instance of it to RECEIVERS in this script, or its "
               f"methods go unchecked", file=sys.stderr)
 
-    # The baseline joins the probe set too, so a name listed there is asked of
-    # the runtime rather than assumed absent when the table parse misses it.
     wanted = {k: adv.get(k, set()) | cand.get(k, set()) | set(UNADVERTISED.get(k, ()))
               for k in sorted(set(adv) | set(cand)) if k in RECEIVERS}
     answers = ask_runtime(wanted)

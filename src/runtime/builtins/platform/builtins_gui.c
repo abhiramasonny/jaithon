@@ -1,4 +1,4 @@
-/* builtins_gui.c — __prim__.gui_*, the surface std.gui is written over: the window, back buffer, event queue and frame clock; drawing itself is not here. */
+// __prim__.gui_* primitives behind std.gui: window, back buffer, event queue and frame clock.
 
 #include "runtime/runtime.h"
 #include "runtime/handles.h"
@@ -6,20 +6,16 @@
 #include "native/native.h"
 #include "vm/gc.h"
 
-/* Event records are drained in batches rather than one at a time so that a
- * frame's worth of input costs one native call. */
 #define GUI_EVENT_BATCH 64
 
-/* Keys are USB HID usage ids. The keyboard/keypad page stops well inside a
- * byte, so this bounds every scan over a window's polled key state. */
 #define GUI_HID_CODE_LIMIT 256
 
 typedef struct {
     JaiWindow *window;
-    ObjList   *pixels;      /* live back buffer (Value list, not uint32_t); gui_present packs it into the native ARGB buffer */
+    ObjList   *pixels;
     int        width;
     int        height;
-    int        slot;        /* index into gKeepAlive */
+    int        slot;
 } GuiWindow;
 
 static ObjList *gKeepAlive;
@@ -67,11 +63,7 @@ static bool nGuiWindowOpen(int argc, Value *args, Value *out) {
                         "gui_window_open(): target_fps must be non-negative, got %lld",
                         (long long)targetFPS);
 
-    /* jaiWindowOpen (native/apple/gui.m etc.) builds the OS title synchronously
-     * from this pointer and keeps none of it, so a single unrooted
-     * jaiStringCStr() -- consumed entirely inside this one call, nothing else
-     * allocating in between -- is enough; `title` is a caller argument, not
-     * necessarily interned, so it may be an unterminated concatenation view. */
+    // The title is only read inside this call, so an unrooted C string is safe.
     JaiWindow *window = jaiWindowOpen((int)width, (int)height,
                                       jaiStringCStr(title), (int)targetFPS);
     if (window == NULL)
@@ -79,8 +71,6 @@ static bool nGuiWindowOpen(int argc, Value *args, Value *out) {
                         "gui_window_open(): the window could not be created");
 
     int64_t count = width * height;
-    /* A window's back buffer is one int a pixel, so this is a million-element
-     * fill at 1080p -- worth reserving rather than pushing through. */
     ObjList *pixels = jaiListNew((int)count);
     if (pixels == NULL || !jaiListReserveExact(pixels, (int)count))
         return jaiThrow(vm.cRuntimeError,
@@ -91,8 +81,6 @@ static bool nGuiWindowOpen(int argc, Value *args, Value *out) {
     pixels->version++;
     jaiGCPushRoot(OBJ_VAL(pixels));
 
-    /* Reuse a slot a closed window left behind, so open/close in a loop does
-     * not grow the keepalive list without bound. */
     int slot = -1;
     for (int i = 0; i < gKeepAlive->count; i++) {
         if (IS_NULL(jaiListGet(gKeepAlive, i))) { slot = i; break; }
@@ -121,8 +109,6 @@ static bool nGuiWindowClose(int argc, Value *args, Value *out) {
     GuiWindow *w;
     if (!requireWindow(args[0], 1, "gui_window_close", &w)) return false;
 
-    /* Retire the handle first: a second close is then a clean error rather than
-     * a double free, which is what makes `close` in a `defer` safe. */
     jaiHandleRelease(AS_INT(args[0]));
     if (w->slot >= 0 && w->slot < gKeepAlive->count)
         jaiListPut(gKeepAlive, w->slot, NULL_VAL);
@@ -154,8 +140,6 @@ static bool nGuiPresent(int argc, Value *args, Value *out) {
     }
 
     int64_t needed = (int64_t)bufferWidth * bufferHeight;
-    /* Resizing the list detaches it from the frame it is supposed to be, and
-     * every pixel after the change would land in the wrong row. */
     if (w->pixels->count != needed)
         return jaiThrow(vm.cValueError,
                         "gui_present(): the pixel buffer holds %d values but "
@@ -186,8 +170,6 @@ static bool nGuiPoll(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* Record format is `[tag, ...payload]`, what std.gui's `_decode` reads; an
- * unknown tag is dropped there, so this may grow without breaking older code. */
 static bool pushRecord(ObjList *into, const Value *values, int count) {
     ObjList *record = jaiListNew(count);
     jaiGCPushRoot(OBJ_VAL(record));
@@ -197,7 +179,6 @@ static bool pushRecord(ObjList *into, const Value *values, int count) {
     return true;
 }
 
-/* `events` must already be rooted: appending to it allocates. */
 static void drainEventsInto(JaiWindow *window, ObjList *events) {
     JaiWindowEvent batch[GUI_EVENT_BATCH];
     int taken;
@@ -326,7 +307,6 @@ static bool nGuiKeyFromPlatform(int argc, Value *args, Value *out) {
     (void)argc;
     int64_t code;
     if (!jaiArgInt(args[0], 1, "gui_key_from_platform", &code)) return false;
-    /* Out of int range is out of the table's range: 0, "names no key". */
     int platform = (code >= INT32_MIN && code <= INT32_MAX) ? (int)code : -1;
     *out = INT_VAL(jaiWindowKeyFromPlatform(platform));
     return true;
@@ -372,8 +352,6 @@ static bool nGuiSetTitle(int argc, Value *args, Value *out) {
     if (!requireWindow(args[0], 1, "gui_set_title", &w)) return false;
     ObjString *title;
     if (!jaiArgString(args[1], 2, "gui_set_title", &title)) return false;
-    /* Same reasoning as gui_window_open above: consumed synchronously by one
-     * call, so the unrooted form is enough. */
     jaiWindowSetTitle(w->window, jaiStringCStr(title));
     *out = NULL_VAL;
     return true;

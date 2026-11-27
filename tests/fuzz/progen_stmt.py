@@ -1,8 +1,8 @@
+# Statement productions for progen's program grammar, mixed into the Gen class.
 from progen_program import SMALL_INTS, CLASS_METHODS, Node, line
 
 
 class Statements:
-    # -- statements -----------------------------------------------------
 
     def trips(self, options):
         """A trip count this loop can still afford. Never empty: the smallest
@@ -51,22 +51,14 @@ class Statements:
             (self.st_try, 4),
             (self.st_labelled, 4),
             (self.st_optional, 4),
-            # The class family. A run-time value decides the receiver's class
-            # in every one of these, which is the shape that keeps breaking.
             (self.st_poly, 9),
             (self.st_base_typed, 8),
             (self.st_inst_null, 8),
             (self.st_inst_swap, 10),
-            # Weighted with st_poly and st_inst_swap rather than below them:
-            # this is the only statement here that reaches jit_call_pic.c at
-            # all, and at weight 6 it appeared in 35 of 100 programs.
             (self.st_inst_list, 9),
             (self.st_inst_field, 4),
             (self.st_inst_mix, 4),
             (self.st_static_call, 4),
-            # An overloaded `+` is an OP_ADD the tier declines outright, so
-            # this one is weighted like `**` and a dict: worth generating,
-            # not worth putting in every probe.
             (self.st_operator, 2),
         ]
         kinds.append((self.st_mix_join, 8))
@@ -79,7 +71,6 @@ class Statements:
             kinds.append((self.st_early_return, 7))
             kinds.append((self.st_break_continue, 6))
         if depth >= 2:
-            # Stop nesting: only the flat kinds, so a program stays small.
             kinds = [(k, w) for k, w in kinds
                      if k in (self.st_int, self.st_float, self.st_str,
                               self.st_list_ops, self.st_dict_ops,
@@ -99,7 +90,6 @@ class Statements:
         return line(f"f = {self.float_expr(2)}")
 
     def st_str(self, depth):
-        # Guarded so text stays bounded however deeply this nests.
         return Node("if text.len() < 200 {",
                     [line(f"text = text + {self.str_expr(1)}")],
                     "}")
@@ -138,8 +128,6 @@ class Statements:
         body = self.block(r.randint(1, 3), depth + 1)
         self.leave_loop(saved)
         self.ints.remove(var)
-        # The increment leads the body and is a plain string, not a Node, so
-        # neither a generated `continue` nor a shrink step can strand the loop.
         return Node(f"var {var} = 0",
                     f"while {var} < {trips} {{",
                     [f"{var} = {var} + 1"] + body,
@@ -154,9 +142,6 @@ class Statements:
         body = self.block(r.randint(1, 2), depth + 1)
         self.leave_loop(saved)
         self.ints.remove(var)
-        # Both the increment and the break that consumes it are strings: this
-        # loop has no other exit, so a reduction that took either would not
-        # terminate.
         return Node(f"var {var} = 0",
                     "loop {",
                     [f"{var} = {var} + 1",
@@ -167,7 +152,6 @@ class Statements:
         r = self.rng
         var = self.fresh("e")
         self.ints.append(var)
-        # xs is capped at 64 by st_list_ops, so that is its worst case.
         saved = self.enter_loop(64)
         self.iterating.add("xs")
         body = self.block(r.randint(1, 2), depth + 1)
@@ -249,22 +233,12 @@ class Statements:
     def st_list_ops(self, depth):
         r = self.rng
         if "xs" in self.iterating:
-            # Mutating mid-walk raises in every configuration alike, which
-            # tests nothing. iter_mutation.py owns that axis deliberately.
             return line("acc = acc +% lfold(xs)")
         pick = r.randrange(6)
         if pick == 0:
-            # Capped exactly as `text` is, and for the same reason. Uncapped,
-            # a push nested two loops deep grew xs by 25,200 elements per call
-            # -- `insert(0, ..)` is linear and every probe ends in lfold(xs)
-            # -- and seed 300 took 66s under the interpreter and 120s+ under
-            # the runner's parallel load. The runner reads that timeout as a
-            # divergence, which is the one false positive this fuzzer must
-            # never produce.
             return Node("if xs.len() < 64 {",
                         [line(f"xs.push({self.int_expr(1)})")], "}")
         if pick == 1:
-            # Guarded: xs must never empty, or `k % xs.len()` divides by zero.
             return Node("if xs.len() > 1 {", [line("xs.pop()")], "}")
         if pick == 2:
             return line(f"xs[{r.randint(0, 30)} % xs.len()] = "
@@ -300,7 +274,6 @@ class Statements:
         api = self.classes[name]
         var = self.fresh("o")
         parts = [f"let {var} = {self.ctor_of(name)}"]
-        # The empty-init shape: the constructor must evaluate to the object.
         parts.append(f"if {var} == null {{")
         parts.append([line("acc = acc -% 424242")])
         parts.append("}")
@@ -313,18 +286,14 @@ class Statements:
         if api["float_field"] and r.random() < 0.4:
             parts.append(f"f = f + {var}.b")
         if api["me"] and r.random() < 0.4:
-            # A call on a call's RESULT, which is what a returned instance is
-            # for. Confined to this statement on purpose -- see method_call.
             parts.append(f"acc = acc +% {var}.me().geta()")
         if api["opt_int"] and r.random() < 0.5:
-            # A FIELD that is null on one path and an int on the other.
             fld = api["opt_int"]
             parts.append(f"if {self.bool_expr()} {{")
             parts.append([line(f"{var}.{fld} = {self.int_expr(0)}")])
             parts.append("}")
             parts.append(f"acc = acc +% ({var}.{fld} ?? "
                          f"{r.choice(SMALL_INTS)})")
-        # Stays visible to later siblings; block() drops it at the brace.
         self.insts.append((var, name))
         return Node(*parts)
 
@@ -434,7 +403,6 @@ class Statements:
                  f"acc = acc ^ {var}.{fld}.kind()"]
         held = self.holdable_by(cls)
         if held and r.random() < 0.6:
-            # The field's class changes under the same read site.
             parts.append(f"{var}.{fld} = {self.ctor_of(r.choice(held))}")
             parts.append(f"acc = acc +% {var}.{fld}.twice()")
         parts.append(f"acc = acc +% {var}.geta()")
@@ -476,8 +444,6 @@ class Statements:
         picked = r.sample(names, 2)
         if len(names) > 2 and r.random() < 0.5:
             picked.append(r.choice([n for n in names if n not in picked]))
-        # Drawn against the budget like any other trip count: a nine-element
-        # list inside a 200-trip range is 1,800 iterations of a probe CALL.
         nelem = self.trips([6, 7, 8, 9])
         order = [picked[i % len(picked)] for i in range(nelem)]
         r.shuffle(order)
@@ -510,18 +476,12 @@ class Statements:
         a, b = names[0], names[1]
         var = self.fresh("sw")
         idx = self.fresh("t")
-        # Nested inside a 200-trip range this is 200 x trips
-        # constructions per call, so the top of the range is kept
-        # modest -- a program nobody can wait for is a program the
-        # runner times out and misreads as a divergence.
         trips = self.trips([4, 8, 16])
         self.ints.append(idx)
         saved = self.enter_loop(trips)
         body = self.block(r.randint(0, 1), depth + 1)
         self.leave_loop(saved)
         self.ints.remove(idx)
-        # Both lines are strings: the swap and the call it feeds are the whole
-        # point of this statement and a reduction may not separate them.
         return Node(f"var {var}: any = {self.ctor_of(a)}",
                     f"for {idx} in 0..{trips} {{",
                     [f"if {idx} % 2 == 0 {{ {var} = {self.ctor_of(b)} }}"

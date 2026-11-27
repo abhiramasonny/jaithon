@@ -1,4 +1,4 @@
-/* builtins_shape.h — what builtins_shape*.c share. */
+// Declarations shared by the builtins_shape*.c files.
 #ifndef JAI_BUILTINS_SHAPE_H
 #define JAI_BUILTINS_SHAPE_H
 
@@ -16,4 +16,4 @@ bool primPointsMatch(int argc, Value *args, Value *out);
 bool primPointsFitEllipse(int argc, Value *args, Value *out);
 bool primPointsFitLine(int argc, Value *args, Value *out);
 
-#endif /* JAI_BUILTINS_SHAPE_H */
+#endif

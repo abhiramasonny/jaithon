@@ -1,14 +1,10 @@
-/* builtins_list.c — the `list` method table and the `__prim__.list_*` surface (spec Appendix C). */
+// The `list` method table, the `__prim__.list_*` primitives, and shared sort, shuffle and map/filter helpers.
 
 #include "runtime/builtins/collections/builtins_seq.h"
 #include "runtime/methods.h"
 #include "runtime/runtime.h"
 
 #include "vm/gc.h"
-
-/* ------------------------------------------------------------------ */
-/* Receivers and arguments                                              */
-/* ------------------------------------------------------------------ */
 
 static bool selfList(Value *args, const char *fnName, ObjList **out) {
     if (!IS_LIST(args[0])) return jaiSeqReceiverError(fnName, "list", args[0]);
@@ -48,10 +44,6 @@ static bool optCallableArg(int argc, Value *args, int index, const char *fnName,
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* Shared operations                                                    */
-/* ------------------------------------------------------------------ */
-
 static bool addI64(int64_t a, int64_t b, int64_t *out) {
     if ((b > 0 && a > INT64_MAX - b) || (b < 0 && a < INT64_MIN - b)) return false;
     *out = a + b;
@@ -65,11 +57,6 @@ static bool compareOrThrow(Value a, Value b, const char *fnName, int *out) {
                     jaiTypeNameStatic(a), jaiTypeNameStatic(b));
 }
 
-/* Every higher-order method here drives ONE callee over a whole list, so what
- * jaiCallFn1 asks about that callee is asked once, before the loop, and the
- * loop calls jaiCallPreparedFn1 -- see JaiPreparedFn1 in vm.h for what that
- * lifts out. A callee with nothing to hoist (a native, or a lambda the tier
- * has not looked at yet) leaves the loop exactly as it was. */
 static bool callPredicate(JaiPreparedFn1 *pred, Value item, const char *fnName,
                           bool *out) {
     Value arg = item, verdict;
@@ -82,10 +69,6 @@ static bool callPredicate(JaiPreparedFn1 *pred, Value item, const char *fnName,
     *out = AS_BOOL(verdict);
     return true;
 }
-
-/* ------------------------------------------------------------------ */
-/* The copy a sort hands back                                           */
-/* ------------------------------------------------------------------ */
 
 static bool snapshotAndKeys(ObjList *source, Value keyFn, ObjList **outItems,
                             ObjList **outKeys) {
@@ -163,10 +146,6 @@ static ObjList *sortedList(ObjList *source, Value keyFn, bool reverse,
     return result;
 }
 
-/* ------------------------------------------------------------------ */
-/* Shuffling                                                            */
-/* ------------------------------------------------------------------ */
-
 static uint64_t gShuffleState[4];
 static bool     gShuffleSeeded;
 
@@ -210,10 +189,6 @@ static uint64_t shuffleBelow(uint64_t bound) {
     return r % bound;
 }
 
-/* ------------------------------------------------------------------ */
-/* Text assembly                                                        */
-/* ------------------------------------------------------------------ */
-
 static bool takeString(JaiBuf *buf, Value *out) {
     size_t length = 0;
     char *chars = jaiBufTakeCString(buf, &length);
@@ -225,10 +200,6 @@ static bool takeString(JaiBuf *buf, Value *out) {
     *out = OBJ_VAL(text);
     return true;
 }
-
-/* ------------------------------------------------------------------ */
-/* list                                                                 */
-/* ------------------------------------------------------------------ */
 
 static bool listLen(int argc, Value *args, Value *out) {
     (void)argc;
@@ -494,8 +465,6 @@ static bool listCopy(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* Elements a map or filter takes the ordinary way after a native run took
- * none, before it asks for another. */
 #define RUN_IDLE 64
 
 static bool listMap(int argc, Value *args, Value *out) {
@@ -512,13 +481,6 @@ static bool listMap(int argc, Value *args, Value *out) {
     bool runs = jaiMapRunOn();
     int idle = 0;
     for (int i = 0; i < self->count; i++) {
-        /* As many elements as the flat run will take at once, and the
-         * element it stops at the ordinary way below. A callee that has not
-         * compiled yet is not flat, so the first sixty-four go the long way
-         * and the run picks up once jaiCallPreparedFn1 has re-prepared.
-         * A run that takes nothing (a capturing lambda, a parameter kind it
-         * does not take) is not asked again for the next RUN_IDLE elements:
-         * asking cost a call per element, 7% of a captured-lambda map. */
         if (idle > 0) {
             idle--;
         } else if (runs && mapper.flat && result->count > 0) {
@@ -570,9 +532,6 @@ static bool listFilter(int argc, Value *args, Value *out) {
     bool runs = jaiMapRunOn();
     int idle = 0;
     for (int i = 0; i < self->count; i++) {
-        /* A run of elements in one call while the predicate is flat; the
-         * element it stops at goes the ordinary way below. One that takes
-         * nothing rests for RUN_IDLE elements, as in listMap. */
         if (idle > 0) {
             idle--;
         } else if (runs && keeper.flat) {
@@ -1031,10 +990,6 @@ static bool listShuffle(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* Method table                                                         */
-/* ------------------------------------------------------------------ */
-
 static const char *const kSelfKey[]        = {"self", "key"};
 static const char *const kSelfKeyReverse[] = {"self", "key", "reverse"};
 static const char *const kSelfPredicate[]  = {"self", "predicate"};
@@ -1046,16 +1001,6 @@ static const char *const kSelfValueFrom[]  = {"self", "value", "from"};
 static const char *const kSelfInitialFn[]  = {"self", "initial", "combine"};
 static const char *const kSelfSlice[]      = {"self", "start", "stop", "step"};
 
-/* `xs.at(i)` and `xs.set(i, v)`, the method spellings of `xs[i]` and
- * `xs[i] = v`. `tuple.at` and `bytes.at` both exist, so a list was the only
- * sequence without one.
- *
- * Wrappers rather than table rows onto primListGet/primListSet directly:
- * those number their arguments from the PRIM call shape and would report
- * `list_get(): argument 2`, where a method has to say `list.at(): argument 1`.
- * That mismatch is the small version of the bug that made `str.slice` read
- * past the stack -- a native reused across two registrations has to agree with
- * both of them. */
 static bool listAt(int argc, Value *args, Value *out) {
     (void)argc;
     ObjList *self;
@@ -1124,10 +1069,6 @@ static const JaiSeqMethod kListMethods[] = {
 bool jaiListMethod(Value receiver, ObjString *name, Value *out) {
     return JAI_BIND_FROM(kListMethods, receiver, name, out);
 }
-
-/* ------------------------------------------------------------------ */
-/* __prim__.list_*                                                      */
-/* ------------------------------------------------------------------ */
 
 static bool primListNew(int argc, Value *args, Value *out) {
     int64_t capacity;
@@ -1249,10 +1190,6 @@ static bool primListConcat(int argc, Value *args, Value *out) {
     *out = OBJ_VAL(result);
     return true;
 }
-
-/* ------------------------------------------------------------------ */
-/* Registration                                                         */
-/* ------------------------------------------------------------------ */
 
 void jaiRegisterListPrimitives(void) {
     jaiDefineNative("__prim__.list_new",    primListNew,    0, 1);

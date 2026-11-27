@@ -103,12 +103,7 @@ int jaiCliDispatch(const JaiCliOptions *opts)
     return 1;
 }
 
-/* LC_CTYPE only, as Python does at startup. It is the category the REPL's line
- * editing and the byte classifiers need; the others changed what the language
- * means -- under LANG=de_DE.UTF-8, LC_NUMERIC made print(3.25) write "3,25.0"
- * and float("2.5") raise, because snprintf and strtod follow it -- and loading
- * every category of en_US.UTF-8 cost ~2.1M instructions at each launch
- * against ~0.45M for this one. */
+// Only LC_CTYPE: LC_NUMERIC would change how floats print and parse.
 static void initLocale(void)
 {
     if (setlocale(LC_CTYPE, "") != NULL)
@@ -184,9 +179,6 @@ static void exportEnvironmentFlags(const JaiCliOptions *opts)
         (void)setenv("JAITHON_STRICT", "1", 1);
     if (opts->noPrelude)
         (void)setenv("JAITHON_NO_PRELUDE", "1", 1);
-    /* `--no-cache` promises everything is compiled from source, and that
-     * includes the imported-module signatures the checker keeps in
-     * __jaicache__ (lib/jaithon/compile/check/modsig.jai, `_SIG_CACHE`). */
     if (!opts->run.useCache)
         (void)setenv("JAITHON_SIG_CACHE", "0", 1);
 }
@@ -233,9 +225,6 @@ int main(int argc, char **argv)
 
     vm.debugTrace = opts.traceExec;
     vm.countInstructions = opts.traceExec || opts.showStats;
-    /* Env rather than a flag, because it is a diagnostic for whoever is reading
-     * the tier and not part of the CLI's contract. It only does anything when
-     * the counter above is already on, so `--stats` is the gate. */
     {
         const char *attrib = getenv("JAI_JIT_ATTRIB");
         vm.attributeInstructions = vm.countInstructions && attrib != NULL &&
@@ -268,13 +257,6 @@ int main(int argc, char **argv)
         jaiVMPrintStats(stderr);
 
     cliFreeOptions(&opts);
-    /* Freeing every live object one call at a time is pure cost when the
-     * process is about to hand the whole address space back: 5.1ms of
-     * binary_trees' 53ms, 3.1ms of `check parser.jai`, 1.2ms of json_parse.
-     * Nothing observable depends on it -- an unclosed ObjFile is a stdio
-     * stream, and exit() flushes those. Debug builds keep the teardown so a
-     * leak or a bad free still shows, and JAITHON_FREE_AT_EXIT=1 asks for it
-     * in release. */
     if (freeAtExit())
         jaiVMFree();
     jaiDiagFree(&gDiags);

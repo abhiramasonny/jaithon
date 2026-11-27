@@ -143,41 +143,20 @@ class Gen(Expressions, Declarations, Statements, Families, SinkFamily):
     def __init__(self, seed, warm):
         self.rng = random.Random(seed)
         self.prog = Program(seed, warm)
-        self.ints = ["n", "acc", "a0", "a1"]   # int-typed names readable here
-        # A loop variable is an immutable binding, so what may be READ and what
-        # may be ASSIGNED are two different lists.
+        self.ints = ["n", "acc", "a0", "a1"]
         self.assignable = ["acc", "a0", "a1"]
         self.floats = ["f"]
         self.strs = ["text"]
-        # Containers being walked right now. Pushing to a list mid-`for` is a
-        # RuntimeError, and every config would raise it, so it tests nothing.
         self.iterating = set()
-        # Two features the whole-function tier refuses outright. Both are worth
-        # generating -- they are the OSR tier's problem and the decline path's
-        # -- but a program carrying one never reaches the compiled tier at all,
-        # so they are rationed rather than mixed into everything.
         self.use_dict = False
         self.use_pow = False
-        self.insts = []                 # (varname, classname) in scope
-        self.classes = {}               # name -> dict describing its API
-        self.helpers = {}               # name -> (arity, return kind)
+        self.insts = []
+        self.classes = {}
+        self.helpers = {}
         self.uid = 0
-        # How many mixed-class dispatch loops the grammar happened to draw.
-        # Counted because a program with none reaches jit_call_pic.c nowhere;
-        # see build().
         self.dispatch_loops = 0
         self.loop_depth = 0
-        # Iterations still affordable at this point in the probe, per CALL.
-        # Trip counts multiply, and the probe is called `warm` times on top of
-        # that, so an unbudgeted `for .. 0..200` inside another one is 60
-        # million iterations and a program that takes a minute. A minute under
-        # the runner's parallel load is a timeout, and the runner reads a
-        # timeout as a divergence -- seeds 300 and 1111 were both exactly that
-        # and neither was a miscompile. 2000 x 1500 calls is a second or so.
         self.trip_budget = TRIP_BUDGET
-        # `xs`, `d` and `text` are locals of `probe`. A helper body is
-        # generated with the same expression machinery but must not reach
-        # them, so every atom that names one is gated on this.
         self.containers = True
 
     def fresh(self, stem):
@@ -204,8 +183,6 @@ class Gen(Expressions, Declarations, Statements, Families, SinkFamily):
         self.gen_helpers()
         for k in range(r.randint(2, 5)):
             probe = Probe(f"probe{k}")
-            # Per PROBE, not per program: a blocker confined to one function
-            # leaves the others compiling.
             self.use_dict = r.random() < 0.25
             self.use_pow = r.random() < 0.20
             probe.use_dict = self.use_dict
@@ -220,20 +197,10 @@ class Gen(Expressions, Declarations, Statements, Families, SinkFamily):
             self.trip_budget = TRIP_BUDGET
             probe.body = [self.stmt(0) for _ in range(r.randint(1, 4))]
             self.prog.probes.append(probe)
-        # The polymorphic inline cache is the most intricate arm in
-        # src/vm/jit and the weighted grammar alone left three programs in
-        # five with no site that reaches it at all -- a program is 2-5 probes
-        # of 1-4 statements, so a weight-9 statement is simply absent more
-        # often than not. One is appended when none was drawn, outside the
-        # grammar for the same reason st_late_raise is: some shapes are worth
-        # having in EVERY program rather than in a third of them. The scope
-        # state still belongs to the last probe, which is the one that gets it.
         if self.dispatch_loops == 0:
             self.prog.probes[-1].body.append(self.st_inst_list(0))
         if r.random() < 0.12:
             self.prog.probes[0].body.append(self.st_late_raise(0))
-        # From a Random of its own, after everything else, so a program that
-        # does not draw one is byte-identical to what its seed always made.
         tr = random.Random(f"try-call/{self.prog.seed}")
         if tr.random() < TRY_CALL_RATE:
             helpers, node = self.try_call(tr)
@@ -241,8 +208,6 @@ class Gen(Expressions, Declarations, Statements, Families, SinkFamily):
             probes = self.prog.probes
             probes[tr.randrange(len(probes))].body.append(node)
         self.gen_sink_family()
-        # Last, on a stream of its own again, so every program that does not
-        # draw one -- sink family included -- is what its seed always made.
         dr = random.Random(f"deopt-call/{self.prog.seed}")
         if dr.random() < DEOPT_CALL_RATE:
             classes, helpers, node = self.deopt_call(dr)
@@ -250,7 +215,6 @@ class Gen(Expressions, Declarations, Statements, Families, SinkFamily):
             self.prog.helpers.extend(helpers)
             probes = self.prog.probes
             probes[dr.randrange(len(probes))].body.append(node)
-        # After it, on a stream of its own, for the same reason.
         sr = random.Random(f"self-call/{self.prog.seed}")
         if sr.random() < SELF_CALL_RATE:
             classes, helpers, node = self.self_call(sr)
@@ -258,7 +222,6 @@ class Gen(Expressions, Declarations, Statements, Families, SinkFamily):
             self.prog.helpers.extend(helpers)
             probes = self.prog.probes
             probes[sr.randrange(len(probes))].body.append(node)
-        # Last of all, on a stream of its own, for the same reason.
         lr = random.Random(f"labelled-iter/{self.prog.seed}")
         if lr.random() < LABELLED_ITER_RATE:
             helper, node = self.labelled_iter(lr)

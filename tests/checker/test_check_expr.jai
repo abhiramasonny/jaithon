@@ -35,9 +35,6 @@ from jaithon.compile.check.union import optional_of
 from jaithon.compile.check.universe import Universe, dict_of, fn_of, list_of, named
 from jaithon.compile.symbol import Symbol, SymbolKind
 
-# ------------------------------------------------------------------
-# Fixtures
-# ------------------------------------------------------------------
 fn _ctx() -> Ctx {
     return Ctx(Universe())
 }
@@ -99,9 +96,6 @@ fn _message(c: Ctx, at: int) -> str {
     return c.bag.items[at].message
 }
 
-# ------------------------------------------------------------------
-# Literals, identifiers and the type side table
-# ------------------------------------------------------------------
 fn test_literals_answer_their_own_type_and_record_it() -> void {
     let c = _ctx()
     let u = c.universe
@@ -166,9 +160,6 @@ fn test_const_inlining_is_off_when_folding_is() -> void {
     assert_true(node.kind == NodeKind.Ident)
 }
 
-# ------------------------------------------------------------------
-# Container literals
-# ------------------------------------------------------------------
 fn test_an_unannotated_list_joins_its_elements() -> void {
     let c = _ctx()
     let node = Node(NodeKind.ListLit, {"items": [Node.int_lit(1), Node.str_lit("a")]})
@@ -243,9 +234,6 @@ fn test_a_dict_literal_fuses_its_values_and_leaves_its_keys() -> void {
     assert_true(held.kind == NodeKind.FloatLit)
 }
 
-# ------------------------------------------------------------------
-# Operators
-# ------------------------------------------------------------------
 fn test_arithmetic_widens_an_int_operand_against_a_float_one() -> void {
     let c = _ctx()
     let u = c.universe
@@ -396,9 +384,6 @@ fn test_coalesce_on_a_non_optional_warns_rather_than_errs() -> void {
     assert_eq(c.bag.warning_count, 1)
 }
 
-# ------------------------------------------------------------------
-# Conditions
-# ------------------------------------------------------------------
 fn test_a_condition_help_is_written_with_the_condition_own_spelling() -> void {
     let c = _ctx()
     let u = c.universe
@@ -427,9 +412,6 @@ fn test_subject_of_quotes_a_name_and_nothing_else() -> void {
     assert_eq(subject_of(null, "xs"), "xs")
 }
 
-# ------------------------------------------------------------------
-# Iteration
-# ------------------------------------------------------------------
 fn test_iterable_element_answers_what_a_loop_binds() -> void {
     let c = _ctx()
     let u = c.universe
@@ -472,9 +454,6 @@ fn test_an_int_is_not_iterable_and_the_help_shows_a_range() -> void {
     assert_eq(c.bag.items[0].help, "loop over a range: `for i in 0..n`")
 }
 
-# ------------------------------------------------------------------
-# Indexing and slicing
-# ------------------------------------------------------------------
 fn test_a_constant_subscript_selects_the_tuple_member_it_names() -> void {
     let c = _ctx()
     let u = c.universe
@@ -535,7 +514,6 @@ fn test_type_argument_brackets_erase_to_the_bare_declared_type() -> void {
     let decl = _class(c, "Box")
     let node = Node.index(_class_name(c, decl), Node.ident("int"))
     c.resolution.set_type_args(node)
-    # Generics are erased (spec §6.1), so `Box[int]` is `Box`.
     assert_eq(render(expr(c, node)), "Box")
     assert_eq(c.bag.items.len(), 0)
 }
@@ -602,9 +580,6 @@ fn test_an_fstring_is_a_str_and_checks_its_holes() -> void {
     assert_true(c.type_of(hole) == u.t_int)
 }
 
-# ------------------------------------------------------------------
-# Member access
-# ------------------------------------------------------------------
 fn test_a_field_load_answers_the_declared_field_type() -> void {
     let c = _ctx()
     let u = c.universe
@@ -624,7 +599,6 @@ fn test_a_method_load_hands_back_the_declaration_behind_it() -> void {
     decl.members.push(MemberInfo("norm", fn_of(u, [], u.t_float), VIS_PUBLIC, node: body))
     let (t, found) = member(c, Node.member(_binding(c, "p", decl.ty), "norm"))
     assert_eq(render(t), "fn() -> float")
-    # The C's `outDecl`: the `fn` a call through the member is bound against.
     assert_true(found == body)
 }
 
@@ -748,9 +722,6 @@ fn test_a_member_of_a_builtin_container_is_dynamic() -> void {
     assert_eq(c.bag.items.len(), 0)
 }
 
-# ------------------------------------------------------------------
-# Calls
-# ------------------------------------------------------------------
 fn test_a_call_of_a_declared_function_binds_against_its_parameters() -> void {
     let c = _ctx()
     let u = c.universe
@@ -984,9 +955,6 @@ fn test_a_method_call_binds_against_the_declaration_the_member_found() -> void {
     assert_eq(_message(c, 0), "`scale` is missing 1 required argument")
 }
 
-# ------------------------------------------------------------------
-# Comprehensions, lambdas and `if` expressions
-# ------------------------------------------------------------------
 fn test_a_list_comprehension_is_a_list_of_its_element() -> void {
     let c = _ctx()
     let u = c.universe
@@ -1138,9 +1106,6 @@ fn test_isinstance_narrows_the_way_is_does() -> void {
     assert_eq(render(expr(c, node)), "Circle?")
 }
 
-# ------------------------------------------------------------------
-# The dispatcher and the seam
-# ------------------------------------------------------------------
 fn test_yield_and_await_check_their_operand_and_answer_any() -> void {
     let c = _ctx()
     let u = c.universe
@@ -1166,7 +1131,6 @@ fn test_a_statement_in_expression_position_hands_back_to_the_statement_checker()
     c.check_stmt = fn(inner: Ctx, node: Node?) -> void { seen += 1 }
     let t = expr(c, Node.return_stmt(Node.int_lit(1)))
     assert_eq(seen, 1)
-    # `void` is `null` under the name a return position uses.
     assert_true(t == c.universe.t_void)
 }
 
@@ -1205,7 +1169,6 @@ fn test_narrowing_unwinds_exactly_to_its_mark() -> void {
     assert_eq(facts.len(), 1)
     c.narrow_apply(facts, false)
     assert_eq(render(c.symbol_type(maybe)), "int")
-    # The declaration is still reachable while the fact is live.
     assert_eq(render(c.declared_type(maybe)), "int?")
     c.narrow_apply(facts, true)
     c.narrow_restore(mark)
@@ -1223,7 +1186,6 @@ fn test_a_disjunction_guarantees_no_single_fact() -> void {
         Node.binary(OpKind.Ne, _use(c, b), Node.null_lit())
     )
     assert_eq(c.collect_facts(cond, false).len(), 0)
-    # `not (a or b)` is a conjunction on the false edge, so both facts hold.
     assert_eq(c.collect_facts(cond, true).len(), 2)
 }
 

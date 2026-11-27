@@ -1,4 +1,5 @@
-/* builtins_bytes.c — the `bytes` method table and `__prim__.bytes_*` surface (spec Appendix C); every index/length/window here counts bytes, not codepoints. */
+// Method table and `__prim__.bytes_*` primitives for `bytes`, plus list-to-bytes image helpers.
+// Indexes and lengths count bytes, not codepoints.
 
 #include <math.h>
 
@@ -73,9 +74,6 @@ static bool bytesIsEmpty(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* Same bounds check and IndexError shape as tuple.at (builtins_seq.c) --
- * both are jaiSeqIndexArg with the method's own name substituted in. Returns
- * an int the way `b[i]` does (vm.c's indexGet on OBJ_BYTES). */
 static bool bytesAt(int argc, Value *args, Value *out) {
     (void)argc;
     ObjBytes *b;
@@ -286,10 +284,6 @@ static const JaiStrMethodEntry kBytesMethods[] = {
     {"len",         bytesLen,        1,  1, NULL},
     {"is_empty",    bytesIsEmpty,    1,  1, NULL},
     {"at",          bytesAt,         2,  2, NULL},
-    /* `get` is an alias of `at`, the same way tuple's pair are: the classifier
-     * asked whether it meant `at` or a default-on-miss like `dict.get`, and
-     * answering it the other way for bytes alone would leave one sequence
-     * type inconsistent with the rest. */
     {"get",         bytesAt,         2,  2, NULL},
     {"iter",        jaiSeqValueIter, 1,  1, NULL},
     {"decode",      bytesDecode,     1,  1, NULL},
@@ -416,18 +410,6 @@ static bool primBytesFromHex(int argc, Value *args, Value *out) {
     *out = OBJ_VAL(b);
     return true;
 }
-/* Clamp and round a list of floats into bytes, in one pass.
- *
- * Written in Jaithon this is a multiply, a NaN test, a `math.floor`, an `int`
- * and two compares per element, and the call to `math.floor` is what stops the
- * loop compiling: a 640x480 image took thirty-nine milliseconds, which is a
- * twenty-five frame ceiling on writing video before anything is encoded.
- *
- * `scale` multiplies before the clamp, which is what a caller holding
- * normalised floats wants. A NaN becomes zero rather than whatever the cast
- * would have produced. */
-/* Below this many elements the loop stays on one thread: a small image is not
- * worth waking anything for. */
 #define JAI_QUANTISE_CHUNK 32768
 
 typedef struct {
@@ -436,10 +418,6 @@ typedef struct {
     float        factor;
 } QuantiseWork;
 
-/* Single precision and no call to `floor`. The values are float32 to begin
- * with, and for a positive number truncation IS the floor -- which the clamp
- * has already established. `!(value > 0.0f)` catches the negatives and the
- * NaNs together, since a NaN fails every comparison. */
 static void quantiseRange(void *context, size_t start, size_t end) {
     const QuantiseWork *work = (const QuantiseWork *)context;
     for (size_t i = start; i < end; i++) {
@@ -454,36 +432,6 @@ static void quantiseRange(void *context, size_t start, size_t end) {
     }
 }
 
-/* `grid_nonzero(dst, src, rows, cols, stride, origin)` -- scatter a source
- * image into a padded destination as ones and zeros.
- *
- * `dst[origin + y * stride + x] = src[y * cols + x] != 0 ? 1 : 0`, which is
- * what every border follower, flood fill and connected-components pass in this
- * repository starts by building: a binary copy of the picture sitting inside a
- * ring of zeros, so the walk never has to ask whether a neighbour exists.
- *
- * It is here rather than in the library because the library's version is at the
- * language's floor and the floor is too high. Written as the obvious two loops
- * it is 4.95 ms for a 1080p frame -- 2.4 ns a cell for a load, a compare and a
- * store, which is what a compiled loop with two bounds checks and a boxed store
- * costs. Reading the source as `bytes` instead of `list[float]` measured 4.82
- * ms, so it is not the read: it is the per-element boxing and checking, and no
- * amount of rewriting inside the language removes that. This is the same
- * reasoning `bytes_quantise` and `list_filled` were added under.
- *
- * The source may be a `list` of numbers or `bytes`; the destination is a list
- * of ints long enough to hold the padded layout, which the caller allocates
- * once and reuses.
- */
-/* Both sides are read through the list's own storage rather than as a `Value`
- * array, because either may be unboxed: a `list[int]` destination is an
- * `int64_t[]`, which is the layout this primitive wants anyway -- half the
- * stores and half the cache lines of the boxed form. The source is whichever
- * of the four a `list[float]`, a `list[int]` or an untyped list ended up as.
- *
- * The kinds are read ONCE, into this struct, rather than switched per element:
- * a list cannot change its storage while this runs (nothing here allocates or
- * calls back into the VM), so the branch belongs outside the loop. */
 typedef struct {
     const void    *src;
     uint8_t        srcStore;
@@ -495,13 +443,10 @@ typedef struct {
     size_t         origin;
 } GridNonzeroWork;
 
-/* Whether source element `i` is non-zero, whatever the source is made of. */
 JAI_INLINE bool gridSourceSet(const GridNonzeroWork *work, size_t i) {
     if (work->srcBytes != NULL) return work->srcBytes[i] != 0;
     switch ((ListStore)work->srcStore) {
     case LIST_STORE_I64: return ((const int64_t *)work->src)[i] != 0;
-    /* A NaN is not zero, and comparing it against zero says so correctly --
-     * but only because the test is `!= 0`, not `> 0`. */
     case LIST_STORE_F64: return ((const double *)work->src)[i] != 0.0;
     case LIST_STORE_U8:  return ((const uint8_t *)work->src)[i] != 0;
     case LIST_STORE_BOXED: break;
@@ -545,12 +490,6 @@ static bool primGridNonzero(int argc, Value *args, Value *out) {
         src = items->items;
         srcStore = items->stg;
         srcCount = (size_t)items->count;
-        /* Only a boxed source can hold something that is not a number; an
-         * unboxed one is numbers by construction, so the pass is skipped
-         * rather than boxing every element to ask. */
-        /* An untyped list of bools can be unboxed too (jaiListShapeOnGrow),
-         * and it says the same thing a boxed one would; a `list[bool]` was
-         * always read as 0/1 and still is. */
         if ((ListStore)srcStore == LIST_STORE_U8 &&
             items->elemKind == FIELD_KIND_ANY && srcCount != 0) {
             return jaiThrow(vm.cTypeError,
@@ -597,8 +536,6 @@ static bool primGridNonzero(int argc, Value *args, Value *out) {
                         (long long)(rows * cols), srcCount);
     }
     ObjList *dst = AS_LIST(args[0]);
-    /* The last cell written, which is what has to fit -- not the whole
-     * rectangle, since the final row need not be padded. */
     int64_t reach = rows == 0 ? 0 : origin + (rows - 1) * stride + cols;
     if (reach > (int64_t)dst->count) {
         return jaiThrow(vm.cValueError,
@@ -606,16 +543,9 @@ static bool primGridNonzero(int argc, Value *args, Value *out) {
                         dst->count, (long long)reach);
     }
 
-    /* Anything but a boxed or int-backed destination is boxed first: a float
-     * or bool store cannot hold the ones and zeros this writes, and the
-     * alternative -- a third arm -- would be code nothing calls. */
     if ((ListStore)dst->stg != LIST_STORE_BOXED &&
         (ListStore)dst->stg != LIST_STORE_I64) {
         jaiListBox(dst);
-        /* jaiListBox frees the old array, and `src` was read before it ran.
-         * grid_nonzero(xs, xs, ...) is one list, so that pointer is the one
-         * just handed back to the allocator -- re-read it rather than hand a
-         * freed block to the worker threads. */
         if (IS_LIST(args[1])) {
             ObjList *items = AS_LIST(args[1]);
             src = items->items;
@@ -626,9 +556,6 @@ static bool primGridNonzero(int argc, Value *args, Value *out) {
         src, srcStore, srcBytes, dst->items, dst->stg,
         (size_t)cols, (size_t)stride, (size_t)origin,
     };
-    /* Chunked by ROW, not by cell: a chunk boundary inside a row would have to
-     * carry the row's base offsets, and a 1080p frame is a thousand rows --
-     * enough work units for every core. */
     jaiParallelChunks((size_t)rows, cols > 0 ? (JAI_QUANTISE_CHUNK / (size_t)cols) + 1 : 1,
                       gridNonzeroRows, &work);
     dst->version++;
@@ -657,10 +584,6 @@ static bool primBytesQuantise(int argc, Value *args, Value *out) {
     if (result == NULL) return false;
     uint8_t *dst = result->data;
 
-    /* A number that is not one is refused, but finding out costs a pass that
-     * the parallel one below must not take -- it cannot raise from another
-     * thread. Checking first is one cheap read of memory that is about to be
-     * read again anyway. */
     for (size_t i = 0; i < n; i++) {
         if (!IS_FLOAT(jaiListGet(items, i)) && !IS_INT(jaiListGet(items, i))) {
             return jaiThrow(vm.cTypeError,
@@ -675,17 +598,6 @@ static bool primBytesQuantise(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* `list_filled(count, value)` -- a list of `count` copies of `value`.
- *
- * The idiom this replaces is `[0.0 for _slot in 0..n]`, which every
- * preallocation in jaicv and jaitensor is written as. That goes through the
- * comprehension's append path one element at a time and costs about 16 ns an
- * element -- 19 ms to size the 1.2-million-float buffer one 640x640 blob
- * needs, which was more than the convolution that consumed it. Reserving the
- * capacity once and writing straight into it is a memset in all but name.
- *
- * A negative count is refused rather than clamped: it always means the caller
- * computed a size wrongly, and a silent empty list hides that. */
 static bool primListFilled(int argc, Value *args, Value *out) {
     (void)argc;
     int64_t count;
@@ -704,21 +616,9 @@ static bool primListFilled(int argc, Value *args, Value *out) {
     Value fill = argc > 1 ? args[1] : INT_VAL(0);
     ObjList *list = jaiListNew((int)count);
     if (list == NULL) return false;
-    /* Unboxed storage, decided from the fill and taken while the list is still
-     * EMPTY -- which is the only state jaiListSpecialise accepts, and the
-     * reason it has to happen here rather than after the writes. Without it
-     * every preallocation in jaicv and jaitensor is a boxed Value[]: sixteen
-     * bytes and a tag per element, where an int or a float needs eight and
-     * none. Measured on the contours grid, a boxed 2M-cell grid made the C
-     * scan 1.29x against the library version and an unboxed one made it 4.4x,
-     * so the storage was most of the prize.
-     *
-     * The specialisation is by KIND, so a fill of some other type simply
-     * leaves the list boxed. */
     if (IS_INT(fill))        jaiListSpecialise(list, FIELD_KIND_INT);
     else if (IS_FLOAT(fill)) jaiListSpecialise(list, FIELD_KIND_FLOAT);
     else if (IS_BOOL(fill))  jaiListSpecialise(list, FIELD_KIND_BOOL);
-    /* Rooted across the reserve: growing the backing array can collect. */
     jaiGCPushRoot(OBJ_VAL(list));
     jaiListReserve(list, (int)count);
     jaiGCPopRoot();
@@ -731,12 +631,6 @@ static bool primListFilled(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* One channel of a pixel, rounded and clamped the way a display wants it.
- *
- * `!(value > 0.0)` rather than `value < 0.0` so that a NaN -- which compares
- * false against everything -- lands on black instead of an undefined cast.
- * Anything that is not a number lands there too, which is what a caller who
- * passed one deserves and is cheaper than checking the whole list first. */
 static uint32_t packChannel(Value v) {
     if (!IS_FLOAT(v) && !IS_INT(v)) return 0u;
     const double value = IS_FLOAT(v) ? AS_FLOAT(v) : (double)AS_INT(v);
@@ -746,21 +640,6 @@ static uint32_t packChannel(Value v) {
     return (uint32_t)rounded;
 }
 
-/* `list_pack_argb(values, channels)` -- interleaved float channels to one
- * `0xAARRGGBB` int per pixel.
- *
- * The pixels come either as a list of floats, which are rounded and clamped
- * on the way through, or as `bytes` that are already in range -- which is what
- * `Mat.to_bytes` hands over, and it skips both the boxing and the arithmetic.
- *
- * `channels` is 1 for grey, 3 for BGR, 4 for BGRA; anything else is refused.
- * Grey fans the one value across the three colour channels, and a source
- * without an alpha channel gets an opaque one.
- *
- * This is what stands between a camera and its preview. Written as a Jaithon
- * loop it ran nine hundred thousand iterations and three and a half million
- * calls for one 720p frame -- about 18 ms, more than the whole rest of the
- * loop -- and it is the same arithmetic every time, so it belongs here. */
 #define JAI_PACK_CHUNK 16384
 
 typedef struct {
@@ -770,9 +649,6 @@ typedef struct {
     int            channels;
 } PackWork;
 
-/* Bytes are already in range, so that path is a shuffle with no arithmetic at
- * all -- which is the whole reason to hand pixels over as bytes rather than as
- * a list of floats. */
 static void packRange(void *context, size_t start, size_t end) {
     const PackWork *work = (const PackWork *)context;
     const int channels = work->channels;
@@ -835,7 +711,6 @@ static bool primListPackArgb(int argc, Value *args, Value *out) {
     const int64_t count = supplied / channels;
     ObjList *list = jaiListNew((int)count);
     if (list == NULL) return false;
-    /* Rooted across the reserve: growing the backing array can collect. */
     jaiGCPushRoot(OBJ_VAL(list));
     jaiListReserve(list, (int)count);
     jaiGCPopRoot();
@@ -851,17 +726,6 @@ static bool primListPackArgb(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* `bytes_f32_le(data, start, count)` -- `count` little-endian binary32 values
- * from `data` at byte `start`, as a list of floats.
- *
- * Every weight in an ONNX, Caffe or TensorFlow file arrives this way, and the
- * Jaithon decoder -- four byte reads, a shift-or, and `ldexp` for the exponent
- * -- cost 64 to 105 ns a float: a third of a second for YOLOv8n's three
- * million and five seconds for YOLOv8x's sixty-eight. The bits ARE a float,
- * so this reinterprets them; widening to double is exact for every pattern,
- * denormals, infinities and signed zeros included. A NaN keeps its sign and
- * payload where the Jaithon decoder gave the canonical one, which no consumer
- * of a weight can tell apart. */
 #define JAI_F32_DECODE_CHUNK 65536
 
 typedef struct {
@@ -909,8 +773,6 @@ static bool primBytesF32Le(int argc, Value *args, Value *out) {
     const bool reserved = jaiListReserveExact(list, (int)count);
     jaiGCPopRoot();
     if (!reserved) return false;
-    /* The source is read through `b` after an allocation, which is safe
-     * because `args[0]` roots it for the length of the call. */
     F32DecodeWork work = {b->data + start, list->items};
     jaiParallelChunks((size_t)count, JAI_F32_DECODE_CHUNK, f32DecodeRange, &work);
     list->count = (int)count;

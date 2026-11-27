@@ -87,7 +87,6 @@ pub fn test_a_collection_between_calls() -> void {
     var keep: list[Node] = []
     for c in 0..CALLS {
         keep.push(build(c % 7))
-        # Garbage between calls, so collections land while compiled code runs.
         var junk: list[str] = []
         for j in 0..50 { junk.push(f"junk{j}") }
     }

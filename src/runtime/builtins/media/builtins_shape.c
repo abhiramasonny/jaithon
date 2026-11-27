@@ -1,22 +1,5 @@
-/* builtins_shape.c — the convex hull behind jaicv's shape analysis.
- *
- * `points_hull(points, clockwise)` is `convex_hull` in `shape/hull.jai`: Andrew's
- * monotone chain over the points sorted by x and then y, duplicates dropped,
- * the ring read off the chain above from the right and then the chain below
- * from the left, and reversed for `clockwise` -- the same ring, starting at the
- * same point, made of the caller's own point objects.
- *
- * Why it is here. A hull is asked for once a contour, and a contour is tens of
- * points; at that size the whole cost is constant overhead, and in Jaithon
- * that overhead was four function bodies, one of them too large for the
- * compiled tier's buffer, so it ran interpreted. A 74-point frame contour took
- * 3.6 microseconds against OpenCV's 1.5. It also stands under `min_area_rect`,
- * where it was most of that operation's time too.
- *
- * Anything this does not take -- fewer than three distinct points, a
- * coordinate too large for the turn test to be exact, or a point that is not
- * an object with integer `x` and `y` -- comes back as null, and `convex_hull`
- * goes its own way. */
+// The convex hull behind points_hull and points_min_box in jaicv's shape analysis.
+// Inputs it does not take return NULL, so convex_hull in Jaithon takes over.
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -29,16 +12,10 @@
 
 #include "vm/gc.h"
 
-/* The floating point below has to round exactly as Jaithon's does, operation
- * by operation, and Jaithon never fuses a multiply into an add. */
+// Keeps float operations unfused so results match Jaithon bit for bit.
 #pragma STDC FP_CONTRACT OFF
 
-/* The cosine and the sine as the two library calls Jaithon's `math.cos` and
- * `math.sin` make. Written plainly, a cosine and a sine of the same angle are
- * fused by the compiler into one `__sincos_stret`, and that does not always
- * return the same bits as the two functions: a reweighted line fit came out
- * one unit in the last place off. Calling through a volatile pointer keeps
- * them two calls. */
+// Through a volatile pointer so the compiler keeps cos and sin as two calls.
 double shapeCos(double x) {
     double (*volatile f)(double) = cos;
     return f(x);
@@ -49,14 +26,8 @@ double shapeSin(double x) {
     return f(x);
 }
 
-/* `HULL_COORD_LIMIT` in hull.jai: below it a difference fits 31 bits, a
- * product of two 62, and the turn test's difference of products 63. */
 #define JAI_HULL_COORD_LIMIT 1073741824LL
 
-/* `HULL_WIDTH_LIMIT` in hull.jai: the widest span sorted into columns. The
- * columns are kept for the thread's life, and past this a scattered set of
- * points paid more to clear them than a sort costs: 100,000 points over 6M
- * columns held 321 MB and ran 27% slower than sorting. */
 #define JAI_HULL_WIDTH_LIMIT 262144
 
 typedef struct {
@@ -64,16 +35,12 @@ typedef struct {
     int32_t index;
 } HullPoint;
 
-/* By x, then y, then where the point came in, which is what a stable sort by
- * x and y leaves -- and so which of two equal points is kept. */
 JAI_INLINE bool hullBefore(const HullPoint *a, const HullPoint *b) {
     if (a->x != b->x) return a->x < b->x;
     if (a->y != b->y) return a->y < b->y;
     return a->index < b->index;
 }
 
-/* Insertion sort for short runs, then bottom-up merges. A contour is nearly
- * sorted in long stretches, which suits both. */
 static void hullSort(HullPoint *items, HullPoint *spare, size_t count) {
     const size_t run = 16;
     for (size_t start = 0; start < count; start += run) {
@@ -106,12 +73,6 @@ static void hullSort(HullPoint *items, HullPoint *spare, size_t count) {
     if (from != items) memcpy(items, from, count * sizeof(HullPoint));
 }
 
-/* Columns, kept between calls, for putting points in order without sorting
- * them. A bit a column says whether any point landed there, and for each
- * column that has one, its lowest and its highest point -- the earliest of
- * any that tie, which is the one a stable sort keeps. Only the bits are
- * cleared afterwards; a column's two points are written fresh by the first
- * point to land in it. */
 typedef struct {
     uint64_t *occupied;
     HullPoint *lowest;
@@ -143,18 +104,7 @@ static bool hullColumnsReserve(HullColumns *c, size_t width) {
     return true;
 }
 
-/* The points in sorted order with every point strictly between the lowest and
- * the highest of its column left out, written to `items`; returns how many.
- *
- * Why leaving them out changes nothing. The chain below meets a column's
- * points from the lowest up: each one above the lowest is pushed straight
- * after it, the next one up is collinear with the two before and pops it, and
- * the first point of the next column turns clockwise from the column's top
- * and pops whatever is above the lowest. So no point strictly inside a
- * column's span is ever on the chain when anything else is decided, and the
- * stack the next column meets is the one it meets without them; the chain
- * above is the same argument turned round. The two kept are the earliest of
- * any ties, as `sorted_unique` keeps them. */
+// Points strictly inside a column's span never affect the hull, so they are dropped.
 static int hullByColumns(const HullPoint *read, int count, int64_t left, size_t width,
                          HullPoint *items) {
     HullColumns *c = &tColumns;
@@ -169,7 +119,6 @@ static int hullByColumns(const HullPoint *read, int count, int64_t left, size_t 
             c->highest[column] = *p;
             continue;
         }
-        /* Points come in by index, so the first of a tie is already held. */
         if (p->y < c->lowest[column].y) c->lowest[column] = *p;
         if (p->y > c->highest[column].y) c->highest[column] = *p;
     }
@@ -188,15 +137,11 @@ static int hullByColumns(const HullPoint *read, int count, int64_t left, size_t 
     return at;
 }
 
-/* The sign of the turn o -> a -> b; `cross_sign` in hull.jai. */
 JAI_INLINE int hullTurn(const HullPoint *o, const HullPoint *a, const HullPoint *b) {
     const int64_t value = (a->x - o->x) * (b->y - o->y) - (a->y - o->y) * (b->x - o->x);
     return (value > 0) - (value < 0);
 }
 
-/* Whether the hull puts points in order by column rather than by sorting.
- * Read once; JAICV_HULL_COLUMNS=0 sorts every time, which the column order is
- * checked against. */
 static bool jaiHullColumnsOn(void) {
     static int on = -1;
     if (on < 0) {
@@ -206,18 +151,12 @@ static bool jaiHullColumnsOn(void) {
     return on == 1;
 }
 
-/* The hull of `points` as positions in `items`, which comes back sorted, in
- * the order `convex_hull` gives it. 1 when it was taken, 0 when it is one this
- * does not take, -1 when memory ran out. `*itemsOut` is the caller's to free
- * whenever it is not NULL. */
 static int hullRing(ObjList *points, bool clockwise, HullPoint **itemsOut, int32_t **ringOut,
                     int *ringCount) {
     *itemsOut = NULL;
     const int count = points->count;
     if (count < 3) return 0;
 
-    /* One allocation for the points, the merge buffer, both chains and the
-     * ring. */
     HullPoint *items = (HullPoint *)malloc((size_t)count * 2 * sizeof(HullPoint) +
                                            (size_t)count * 4 * sizeof(int32_t) + 16);
     if (items == NULL) return -1;
@@ -244,10 +183,6 @@ static int hullRing(ObjList *points, bool clockwise, HullPoint **itemsOut, int32
         items[i].index = i;
     }
 
-    /* By column when the span is narrow enough to hold -- a contour's always
-     * is, being pixels -- and by sorting otherwise. Sorting was half of what
-     * a 74-point frame contour cost; the columns of that one are 1920 bits to
-     * walk. */
     int unique;
     const size_t width = (size_t)(right - left) + 1;
     if (jaiHullColumnsOn() && width <= JAI_HULL_WIDTH_LIMIT && width <= (size_t)count * 64 + 8192 &&
@@ -256,7 +191,6 @@ static int hullRing(ObjList *points, bool clockwise, HullPoint **itemsOut, int32
         unique = hullByColumns(spare, count, left, width, items);
     } else {
         hullSort(items, spare, (size_t)count);
-        /* Duplicates out, keeping the first of each: `sorted_unique`. */
         unique = 1;
         for (int i = 1; i < count; i++) {
             if (items[i].x == items[unique - 1].x && items[i].y == items[unique - 1].y) continue;
@@ -265,8 +199,6 @@ static int hullRing(ObjList *points, bool clockwise, HullPoint **itemsOut, int32
     }
     if (unique < 3) return 0;
 
-    /* `hull_by_sorting`: the chain below left to right, the chain above right
-     * to left, a turn that is not strictly one way popping the stack. */
     int low = 0;
     for (int i = 0; i < unique; i++) {
         while (low >= 2 && hullTurn(&items[lower[low - 2]], &items[lower[low - 1]], &items[i]) <= 0) {
@@ -282,8 +214,6 @@ static int hullRing(ObjList *points, bool clockwise, HullPoint **itemsOut, int32
         upper[high++] = i;
     }
 
-    /* Each chain without its last point, the chain above first; for
-     * `clockwise` the first point stays first and the rest run backwards. */
     int at = 0;
     for (int i = 0; i < high - 1; i++) ring[at++] = upper[i];
     for (int i = 0; i < low - 1; i++) ring[at++] = lower[i];
@@ -336,16 +266,6 @@ static bool primPointsHull(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* `points_min_box(points, out)` -- `min_area_rect` in shape/enclosing.jai, the
- * smallest rotated rectangle around the points: the hull, then for each hull
- * edge the box flush with it, the smallest winning and a near tie going to
- * the edge nearest horizontal, then OpenCV's quarter turns into [-90, 0).
- * Every floating point operation is the one `best_box` and `min_area_rect`
- * perform, in their order, so the box is the same to the bit.
- *
- * Writes the centre's x and y, the width and height, and the angle into the
- * first five elements of `out` and returns true; returns false, writing
- * nothing, for a set `points_hull` would not take. */
 static bool primPointsMinBox(int argc, Value *args, Value *out) {
     (void)argc;
     ObjList *points, *box;
@@ -366,7 +286,6 @@ static bool primPointsMinBox(int argc, Value *args, Value *out) {
         return true;
     }
 
-    /* `hull_floats`, then `best_box`. */
     double *hx = (double *)malloc((size_t)count * 2 * sizeof(double));
     if (hx == NULL) {
         free(items);

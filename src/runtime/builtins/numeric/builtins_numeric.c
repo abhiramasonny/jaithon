@@ -1,12 +1,10 @@
-/* builtins_numeric.c — the int and float method tables, and the checked
- * integer arithmetic behind them. */
+// The int and float method tables, and the checked integer arithmetic behind them.
 
 #include <math.h>
 
 #include "runtime/builtins/numeric/builtins_math.h"
 
-/* |v| as an unsigned magnitude. Negating through uint64_t is the only way to
- * express |INT64_MIN|, which has no int64_t representation. */
+// Negating through uint64_t is the only way to take the magnitude of INT64_MIN.
 static inline uint64_t magnitudeOf(int64_t v) {
     return v < 0 ? -(uint64_t)v : (uint64_t)v;
 }
@@ -79,7 +77,6 @@ static inline bool powChecked(int64_t base, int64_t exponent, int64_t *out) {
     return true;
 }
 
-/* Truncate a float towards zero into an int64, refusing what cannot be held. */
 static inline bool floatToInt(double d, const char *fnName, int64_t *out) {
     if (isnan(d))
         return jaiThrow(vm.cValueError,
@@ -93,16 +90,10 @@ static inline bool floatToInt(double d, const char *fnName, int64_t *out) {
         return jaiThrow(vm.cOverflowError,
                         "%s(): %g is out of range for int", fnName, d);
 
-    /* C conversion already truncates toward zero. */
     *out = (int64_t)d;
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* Integer helpers behind the int methods                               */
-/* ------------------------------------------------------------------ */
-
-/* All 64 bits are counted, so bit_count(-1) is 64. */
 static inline int bitCountU64(uint64_t x) {
 #if defined(__clang__) || defined(__GNUC__)
     return __builtin_popcountll((unsigned long long)x);
@@ -116,8 +107,6 @@ static inline int bitCountU64(uint64_t x) {
 #endif
 }
 
-
-/* Position of the highest set bit of |n|: 0 for zero, 64 for INT_MIN. */
 static inline int bitLengthI64(int64_t n) {
     const uint64_t x = magnitudeOf(n);
     if (x == 0) return 0;
@@ -135,16 +124,13 @@ static inline int bitLengthI64(int64_t n) {
 #endif
 }
 
-
-/* Portable fallback helpers for platforms without a native 128-bit integer. */
 #if !defined(__SIZEOF_INT128__)
 static inline uint64_t addMod(uint64_t a, uint64_t b, uint64_t m) {
     return a >= m - b ? a - (m - b) : a + b;
 }
 #endif
 
-/* a * b mod m. Clang/GCC use one 128-bit product; other compilers keep every
- * intermediate inside 64 bits. Callers maintain a < m and b < m. */
+// Callers keep a < m and b < m.
 static inline uint64_t mulMod(uint64_t a, uint64_t b, uint64_t m) {
 #if defined(__SIZEOF_INT128__)
     return (uint64_t)(((__uint128_t)a * (__uint128_t)b) % (__uint128_t)m);
@@ -162,8 +148,6 @@ static inline uint64_t mulMod(uint64_t a, uint64_t b, uint64_t m) {
 #endif
 }
 
-/* Modular exponentiation. The result takes the sign of the modulus, exactly as
- * `%` does, so pow_mod agrees with `(base ** exponent) % modulus`. */
 static bool powModI64(int64_t base, int64_t exponent, int64_t modulus,
                       int64_t *out) {
     const uint64_t m = magnitudeOf(modulus);
@@ -213,12 +197,7 @@ static inline bool powModGuarded(int64_t base, int64_t exponent,
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* int and float methods                                                */
-/* ------------------------------------------------------------------ */
-
-/* A bound native gets the receiver in args[0] (argc counts it), so methods
- * read their own args from args[1] on; table arities include the receiver. */
+// Bound natives get the receiver in args[0] and table arities count it.
 
 static inline bool intSelf(Value *args, const char *method, int64_t *out) {
     const Value self = args[0];
@@ -370,8 +349,6 @@ static bool mIntIsEven(int argc, Value *args, Value *out) {
     (void)argc;
     int64_t n;
     if (!intSelf(args, "is_even", &n)) return false;
-    /* Masking rather than `% 2 == 0`: the remainder of a negative odd number is
-     * -1, which the naive test gets wrong. */
     *out = BOOL_VAL(((uint64_t)n & 1u) == 0);
     return true;
 }
@@ -465,8 +442,6 @@ static bool mFloatRound(int argc, Value *args, Value *out) {
         *out = FLOAT_VAL(round(x));
         return true;
     }
-    /* Scaling past the format's range cannot round to anything the value does
-     * not already equal, so the argument comes back untouched. */
     double scale = pow(10.0, (double)digits);
     double scaled = x * scale;
     if (!isfinite(scale) || scale == 0.0 || !isfinite(scaled)) {
@@ -514,8 +489,6 @@ static bool mFloatSign(int argc, Value *args, Value *out) {
     (void)argc;
     double x;
     if (!floatSelf(args, "sign", &x)) return false;
-    /* A zero is returned as it came in, so -0.0 keeps its sign; NaN has no
-     * sign to report and answers NaN. */
     *out = FLOAT_VAL(x > 0.0 ? 1.0 : (x < 0.0 ? -1.0 : x));
     return true;
 }
@@ -558,8 +531,6 @@ static bool mFloatIsFinite(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* to_str goes through jaiValueToStr so that a number renders identically
- * whether it is printed, interpolated, or converted by hand. */
 static bool mNumberToStr(int argc, Value *args, Value *out) {
     (void)argc;
     ObjString *text = jaiValueToStr(args[0]);

@@ -1,15 +1,9 @@
-/* builtins_camera.c — __prim__.camera_*: video capture for jaicv's VideoCapture.
- *
- * Frames come back as packed BGRA bytes. Converting to BGR here would mean
- * choosing a layout for every caller; handing over what the device produced
- * lets the image type expand it in one pass. */
+// __prim__.camera_* video capture for jaicv. Frames are returned as packed BGRA bytes.
 
 #include "runtime/runtime.h"
 #include "native/native.h"
 #include "vm/gc.h"
 
-/* Handles are indices into a small table rather than raw pointers, so a stale
- * handle from Jaithon can be rejected instead of dereferenced. */
 #define JAI_MAX_CAMERAS 8
 
 static JaiCamera *sCameras[JAI_MAX_CAMERAS];
@@ -125,8 +119,6 @@ static bool nCameraRead(int argc, Value *args, Value *out) {
 
     int width = 0, height = 0;
     if (!jaiCameraSize(camera, &width, &height) || width <= 0 || height <= 0) {
-        /* No frame has arrived yet, so there is no size to allocate against;
-         * wait for the first one before asking for pixels. */
         if (!jaiCameraRead(camera, NULL, 0, &width, &height, timeout)) {
             *out = NULL_VAL;
             return true;

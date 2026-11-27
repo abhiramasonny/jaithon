@@ -183,10 +183,6 @@ def run(path, envx, flags, timeout):
     env.update(envx)
     env["JAITHON_NO_GPU"] = "1"
     try:
-        # --no-cache in every configuration: `is` on two equal run-time
-        # strings is true only while the intern table is under its soft cap,
-        # and a front end loaded from __jaicache__ interns less than one
-        # compiled from source, so the cache's state alone moved the count.
         p = subprocess.run([JAITHON, *flags, "run", "--no-cache", path],
                            env=env,
                            capture_output=True, text=True, timeout=timeout)
@@ -195,8 +191,6 @@ def run(path, envx, flags, timeout):
     err = p.stderr.strip().splitlines()
     first = err[0] if err else ""
     last = err[-1] if err else ""
-    # A compiled frame is never pushed, so tracebacks list different frames;
-    # the exception itself is the first and last lines.
     return (p.returncode, p.stdout, first + " | " + last)
 
 

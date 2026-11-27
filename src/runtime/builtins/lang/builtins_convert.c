@@ -1,5 +1,5 @@
-/* builtins_convert.c — the type constructors: int, float, bool, list, tuple,
- * set, dict and bytes. */
+// Type constructors (int, float, bool, list, tuple, set, dict, bytes) and
+// text-to-number parsing.
 
 #include <ctype.h>
 #include <math.h>
@@ -18,8 +18,6 @@ static bool requireHashable(Value v, const char *fnName) {
                     jaiTypeNameStatic(v));
 }
 
-// Text to number
-
 typedef enum { PARSE_OK, PARSE_BAD, PARSE_RANGE } ParseResult;
 
 static int digitValue(char c) {
@@ -33,8 +31,6 @@ static bool matchPrefix(const char *s, size_t len, size_t i, char lower, char up
     return i + 1 < len && s[i] == '0' && (s[i + 1] == lower || s[i + 1] == upper);
 }
 
-/* Accepts what the lexer accepts: sign, 0x/0o/0b prefixes when the base allows
- * them, and '_' separators between digits. base 0 means "detect from prefix". */
 static ParseResult parseIntText(const char *s, size_t len, int base, int64_t *out) {
     size_t i = 0, end = len;
     while (i < end && isspace((unsigned char)s[i])) i++;
@@ -61,7 +57,7 @@ static ParseResult parseIntText(const char *s, size_t len, int base, int64_t *ou
     uint64_t limit = negative ? (uint64_t)INT64_MAX + 1u : (uint64_t)INT64_MAX;
     uint64_t acc = 0;
     bool sawDigit = false;
-    bool sawSeparator = true;   /* a leading '_' is not a separator */
+    bool sawSeparator = true;
 
     for (; i < end; i++) {
         char c = s[i];
@@ -240,10 +236,6 @@ bool nBoolConv(int argc, Value *args, Value *out) {
     return jaiThrow(vm.cTypeError, "bool(): '%s' has no truth value",
                     jaiTypeNameStatic(v));
 }
-
-/* ------------------------------------------------------------------ */
-/* Container constructors                                               */
-/* ------------------------------------------------------------------ */
 
 bool nListConv(int argc, Value *args, Value *out) {
     if (argc == 0 || IS_NULL(args[0])) {

@@ -1,7 +1,4 @@
-/* table.h is the hash table used in Jaithon; keys are Values, which are
- * hashed through jaiValueHash. jaiTableGetInterned skips hashing for
- * ObjString* keys by using the string's cached hash and comparing by pointer. */
-
+// Hash table and string intern table for Jaithon, keyed by Values.
 #ifndef JAI_TABLE_H
 #define JAI_TABLE_H
 
@@ -20,7 +17,7 @@ typedef struct {
     int       orderCount;
     int       count;
     int       tombstones;
-    int       capacity; //pow of 2
+    int       capacity;
     uint32_t  version;
     uint32_t  keyVersion;
 } JaiTable;
@@ -45,7 +42,6 @@ int  jaiTableFindIndex(JaiTable *t, Value key);
 
 JaiEntry *jaiTableFindEntryInterned(JaiTable *t, ObjString *key);
 
-/* jaiTableFindStr's third answer, besides an entry and NULL (absent). */
 #define JAI_TABLE_SLOW ((JaiEntry *)(uintptr_t)1)
 JaiEntry *jaiTableFindStr(JaiTable *t, ObjString *key);
 
@@ -54,14 +50,8 @@ bool jaiTableNext(const JaiTable *t, int *i, Value *outKey, Value *outValue);
 void jaiTableMark(JaiTable *t);
 void jaiTableRemoveWhite(JaiTable *t);
 
-//String intern table
-
 ObjString *jaiInternTableFind(const char *chars, size_t length, uint64_t hash);
 
-/* What an intern entry keeps in its value slot: the length in the top byte
- * and the first seven bytes below it. A probe compares this before it touches
- * the string at all, and for a string of seven bytes or fewer it is the whole
- * string, so a hit costs no load from the string object. */
 static inline uint64_t jaiInternFingerprint(const char *chars, size_t length) {
     uint64_t fp = (uint64_t)(length > 255 ? 255 : length) << 56;
     const size_t n = length < 7 ? length : 7;
@@ -72,9 +62,6 @@ static inline uint64_t jaiInternFingerprint(const char *chars, size_t length) {
     return fp;
 }
 
-/* The same fingerprint from one load, for a caller that guarantees eight
- * readable, initialised bytes at `chars` whatever `length` is, and a length
- * of at most 255. Little-endian, as the byte loop above is by construction. */
 static inline uint64_t jaiInternFingerprintPadded(const char *chars,
                                                   size_t length) {
     uint64_t w;
@@ -90,9 +77,8 @@ JaiTable  *jaiInternTable(void);
 
 extern JaiTable jaiInternTableStorage;
 
-/* The run-time interning policy's two numbers; object_string.c explains them. */
-#define JAI_INTERN_MAX      32        /* longest run-time string worth a probe */
-#define JAI_INTERN_SOFT_CAP (1 << 15) /* entries, past which run-time strings stop */
+#define JAI_INTERN_MAX      32
+#define JAI_INTERN_SOFT_CAP (1 << 15)
 static inline int jaiInternTableCount(void) { return jaiInternTableStorage.count; }
 
-#endif /* JAI_TABLE_H */
+#endif

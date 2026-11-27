@@ -316,8 +316,6 @@ fn test_predicate_methods_inline() {
     }
     w.cut = -1.0
     assert_eq(count_in(w, 50), 10)
-    # A NaN cannot be ordered: the interpreter raises, so the inlined compare
-    # has to hand the call back rather than answer.
     w.cut = float("nan")
     assert_throws(TypeError, || count_in(w, 50))
 }
