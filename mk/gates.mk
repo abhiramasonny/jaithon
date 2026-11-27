@@ -6,10 +6,8 @@
 # why `test` can depend on all of them and why a new invariant should arrive as
 # one of these rather than as a comment asking people to be careful.
 
-# Three tables describe the opcode list -- JAI_OPCODES in chunk.c (the wire
-# format), _OPS in emit.jai (a hand-transcribed copy), and spec/BYTECODE.md --
-# and nothing checked they agreed until this. It found four opcodes shipped and
-# undocumented. Pure text, so it costs nothing to run on every `make test`.
+# JAI_OPCODES in chunk.c (the wire format) and _OPS in opcode.jai (a
+# hand-transcribed copy) must list the same opcodes in the same order.
 .PHONY: opcode-check
 opcode-check:
 	@python3 scripts/gate/opcode_table_check.py

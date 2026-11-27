@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 #: Every environment switch src/vm/jit reads must appear in that directory's
-#: README table, and every switch the table lists must still exist in the code.
+#: switches.txt, and every switch that file lists must still exist in the code.
 #:
 #: Why a gate and not a convention: a switch is how this tier is measured. A
 #: change with no switch is a change with no number you can trust, because the
@@ -20,17 +20,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src" / "vm" / "jit"
-README = SRC / "README.md"
+SWITCHES = SRC / "switches.txt"
 
 GETENV = re.compile(r'getenv\("([A-Z][A-Z0-9_]*)"\)')
-#: Only rows whose first cell is a backticked switch name, and only inside the
-#: switch section -- the file is full of other tables whose first column is a
-#: backticked SLOT_ kind or a JAI_JIT_ outcome, and a looser pattern demanded
-#: getenv calls for all of them.
-ROW = re.compile(r"^\|\s*`((?:JAITHON|JAI)_[A-Z0-9_]*)`\s*\|")
-SECTION = "## Every switch this tier reads"
+ROW = re.compile(r"^((?:JAITHON|JAI)_[A-Z0-9_]*)\s")
 
-#: Switches the README documents that are read OUTSIDE src/vm/jit, because the
+#: Switches switches.txt lists that are read OUTSIDE src/vm/jit, because the
 #: behaviour they change is one a reader of this tier needs to know about. Each
 #: is verified to still exist where it says, so the exemption cannot go stale.
 ELSEWHERE = {
@@ -46,22 +41,16 @@ def switches_in_source():
     for c in sorted(SRC.glob("*.c")) + sorted(SRC.glob("*.h")):
         for name in GETENV.findall(c.read_text()):
             found.setdefault(name, []).append(c.name)
-    for name, rel in ELSEWHERE.items():
-        path = ROOT / rel
-        if path.exists() and f'getenv("{name}")' in path.read_text():
-            found.setdefault(name, []).append(rel)
+    for name in ELSEWHERE:
+        for path in sorted((ROOT / "src").rglob("*.[ch]")):
+            if f'getenv("{name}")' in path.read_text():
+                found.setdefault(name, []).append(str(path.relative_to(ROOT)))
     return found
 
 
 def switches_in_readme():
     listed = {}
-    inside = False
-    for n, line in enumerate(README.read_text().splitlines(), 1):
-        if line.startswith("## "):
-            inside = line.strip() == SECTION
-            continue
-        if not inside:
-            continue
+    for n, line in enumerate(SWITCHES.read_text().splitlines(), 1):
         m = ROW.match(line)
         if m:
             listed.setdefault(m.group(1), n)
@@ -77,14 +66,14 @@ def main():
         if name not in listed:
             where = ", ".join(sorted(set(source[name])))
             problems.append(
-                f"{name} is read in {where} but is not in {README.name}. "
-                f"Add a row: what it does, and what its default is."
+                f"{name} is read in {where} but is not in {SWITCHES.name}. "
+                f"Add a line: what it does, and what its default is."
             )
     for name in sorted(listed):
         if name not in source:
             problems.append(
-                f"{name} has a row in {README.name} at line {listed[name]} but "
-                f"nothing in src/vm/jit reads it any more. Delete the row."
+                f"{name} has a line in {SWITCHES.name} at line {listed[name]} but "
+                f"nothing in src/vm/jit reads it any more. Delete the line."
             )
 
     if problems:

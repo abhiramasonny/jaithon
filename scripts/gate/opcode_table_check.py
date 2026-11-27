@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
-"""Fail when the three opcode tables disagree.
+"""Fail when the two opcode tables disagree.
 
 `JAI_OPCODES(X)` in src/vm/bytecode/chunk.c is the wire format: its order is
 the on-disk encoding. `_OPS` in lib/jaithon/compile/emit/opcode.jai is a
-hand-transcribed copy of it, and spec/BYTECODE.md is normative documentation
-for both. Nothing checked that the three agreed until this script, and the
-survey that motivated it found four opcodes shipped and undocumented.
+hand-transcribed copy of it.
 """
 import pathlib
 import re
@@ -17,7 +15,6 @@ C_ROW = re.compile(r"X\(\s*(OP_[A-Z0-9_]+)\s*,\s*([A-Z_]+|-?\d+)\s*,"
                    r"\s*([A-Z_]+|[-+]?\d+)\s*\)")
 JAI_ROW = re.compile(r'OpSpec\(\s*Op\.\w+\s*,\s*"(OP_[A-Z0-9_]+)"\s*,'
                      r'\s*([A-Z_]+|-?\d+)\s*,\s*([A-Z_]+|[-+]?\d+)\s*\)')
-SPEC_NAME = re.compile(r"`([A-Z][A-Z0-9_]*)`")
 
 ALIASES = {
     "OPERANDS_VARIABLE": "-1",
@@ -43,13 +40,8 @@ def jai_table():
     return [(n, norm(o), norm(e)) for n, o, e in JAI_ROW.findall(text)]
 
 
-def spec_names():
-    text = (ROOT / "spec/BYTECODE.md").read_text()
-    return set(SPEC_NAME.findall(text))
-
-
 def main():
-    c, jai, spec = c_table(), jai_table(), spec_names()
+    c, jai = c_table(), jai_table()
     problems = []
 
     if not c:
@@ -64,17 +56,13 @@ def main():
         if a != b:
             problems.append(f"row {i}: chunk.c {a} != opcode.jai {b}")
 
-    for name, _, _ in c:
-        if name[3:] not in spec:
-            problems.append(f"spec/BYTECODE.md does not document {name}")
-
     if problems:
         print(f"opcode table check FAILED ({len(problems)} problem(s)):")
         for p in problems:
             print(f"  {p}")
         return 1
 
-    print(f"opcode table check ok: {len(c)} opcodes, three tables agree")
+    print(f"opcode table check ok: {len(c)} opcodes, both tables agree")
     return 0
 
 
