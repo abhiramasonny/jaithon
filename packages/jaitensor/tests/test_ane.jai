@@ -172,14 +172,15 @@ fn test_the_router_takes_the_faster_device_and_keeps_its_timing() -> void {
     let x = random([3, 8], 6)
     let slow = fn(given: list[Tensor]) -> list[Tensor] {
         sleep(Duration.from_millis(5))
-        return [given[0]]
+        return [Tensor.zeros([3, 4])]
     }
-    for _call in 0..CHECK_EVERY { router.run([x], slow, "auto") }
+    for _call in 0..2 * CHECK_EVERY { router.run([x], slow, "auto") }
     assert_eq(router.route(), "ane", "a GPU slowed past the engine sends its calls there")
-    let quick = fn(given: list[Tensor]) -> list[Tensor] { return [given[0]] }
+    let quick = fn(given: list[Tensor]) -> list[Tensor] { return [Tensor([3, 4])] }
     for _call in 0..CHECK_EVERY { router.run([x], quick, "auto") }
     assert_eq(router.route(), "gpu", "and takes them back once it recovers")
     router.assume(5.0, 1.0)
+    assert_eq(router.failed, null, "nothing failed on the way")
     assert_eq(router.route(), "ane", "an engine chosen on a busy GPU")
     for _call in 0..CHECK_EVERY { router.run([x], quick, "auto") }
     assert_eq(router.route(), "gpu", "gives the calls back when the GPU turns out faster")

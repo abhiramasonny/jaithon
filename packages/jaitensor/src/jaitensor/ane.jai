@@ -7,14 +7,17 @@
 #: operations, shapes and weights (`JAITHON_COREML_CACHE`, else
 #: `~/.cache/jaithon/coreml`), so the compile is paid once per model and shape.
 #:
-#: On this M5 Max the neural engine wins most batch-one inference outright:
-#: ResNet-18 0.40 ms against 0.91 on the GPU plan, MobileNetV2 0.33 against
-#: 1.42, a 256-wide transformer block over 128 tokens 0.14 against 0.60. At a
-#: batch of 16 the same block is 0.85 there against 0.63 on the GPU, so the
-#: answer depends on the shape, and `InferenceRouter` measures it rather than
-#: guessing. The engine computes in half precision; results agree with the GPU
-#: to about one part in a thousand, and the router checks that before it
-#: trusts a model there.
+#: On this M5 Max the neural engine wins most batch-one inference outright,
+#: per synchronised call: ResNet-18 0.39 ms against 1.00 on the GPU plan,
+#: YOLOv8n 1.10 against 1.84, a 256-wide transformer block over 128 tokens
+#: 0.15 against 0.60, a small jaitensor CNN 0.06 against 0.54. At a batch of
+#: 16 the same block is 1.05 there against 0.60 on the GPU, and a ViT-Tiny or
+#: an EfficientNet stays on the GPU too, so the answer depends on the model
+#: and the shape, and `InferenceRouter` measures it rather than guessing. With
+#: the GPU loaded by other work the block took 8.8 ms a call there and 1.1 on
+#: the engine the router moved it to. The engine computes in half precision;
+#: results agree with the GPU to a few parts in a thousand, and the router
+#: checks that before it trusts a model there.
 #:
 #: ```
 #: let router = InferenceRouter(program, "jaicv-plan")
@@ -179,8 +182,18 @@ fn free_all(tensors: list[Tensor]) -> void {
     for tensor in tensors { tensor.free() }
 }
 
+#: The median of `TIMED_RUNS` calls, after `WARM_MS` of warm-up. The warm-up is
+#: by the clock rather than a count because the GPU comes back from a spell on
+#: the neural engine at half speed and takes about 25 ms of work to ramp up:
+#: a 128-token transformer block at a batch of 16 measured 1.27 ms a call
+#: just after, then 0.59 once ramped, which is a decision turned around.
 fn median_ms(call: fn() -> void) -> float {
-    for _warm in 0..WARM_RUNS { call() }
+    let warming = Instant.now()
+    var warmed = 0
+    while warmed < WARM_RUNS or (warming.elapsed().to_seconds() * 1000.0 < WARM_MS and warmed < 400) {
+        call()
+        warmed += 1
+    }
     var times: list[float] = []
     for _run in 0..TIMED_RUNS {
         let clock = Instant.now()
@@ -211,7 +224,11 @@ pub fn relative_error(got: list[Tensor], want: list[Tensor]) -> float {
 }
 
 let WARM_RUNS = 2
-let TIMED_RUNS = 5
+let TIMED_RUNS = 7
+let WARM_MS = 40.0
+#: How long a router on the engine or the CPU waits between looks at whether
+#: the GPU has become the faster again.
+pub let RECHECK_SECONDS = 2.0
 #: Calls left on the GPU before a router measures: a model run once or twice
 #: should not pay for a Core ML compile.
 pub let WARM_CALLS = 2
@@ -292,9 +309,10 @@ pub fn default_device(fallback: str = "gpu") -> str {
 #: are kept on disk by digest, so a later process decides without measuring.
 #: Every `CHECK_EVERY` calls the GPU is timed again: on the GPU, a call slowed
 #: past `BUSY_RATIO` -- other work queued on it, here or in another process --
-#: sends the calls to the engine until it recovers; off it, a GPU that has
-#: become the faster again takes them back. A program Core ML cannot express,
-#: or that will not compile, stays on the GPU. Once decided, the program's own
+#: sends the calls to the engine until it recovers; off it, at most every
+#: `RECHECK_SECONDS`, a warmed-up GPU that has become the faster again takes
+#: them back. A program Core ML cannot express, or that will not compile,
+#: stays on the GPU. Once decided, the program's own
 #: copy of the weights is released and only the compiled models are kept.
 pub class InferenceRouter {
     pub let program: CoreMLProgram
@@ -312,6 +330,10 @@ pub class InferenceRouter {
     var calls: int
     var since_check: int
     pub var busy: bool
+    var last_check: Instant
+    var rechecks: int
+    var slow_checks: int
+    var live_ms: float
 
     #: `kind` names the GPU path being compared, so cached timings for one
     #: are never read as another's.
@@ -331,6 +353,10 @@ pub class InferenceRouter {
         self.calls = 0
         self.since_check = 0
         self.busy = false
+        self.last_check = Instant.now()
+        self.rechecks = 0
+        self.slow_checks = 0
+        self.live_ms = -1.0
     }
 
     #: Why "auto" stays on the GPU for this model, or null.
@@ -367,6 +393,9 @@ pub class InferenceRouter {
         self.choice = self.pick()
         self.busy = false
         self.since_check = 0
+        self.rechecks = 0
+        self.slow_checks = 0
+        self.live_ms = -1.0
     }
 
     fn pick(self) -> str {
@@ -441,35 +470,63 @@ pub class InferenceRouter {
         self.since_check += 1
         let checking = self.since_check >= CHECK_EVERY and self.gpu_ms > 0.0
         if checking { self.since_check = 0 }
-        if self.choice != "gpu" {
-            if not checking { return self.runner_or_gpu(self.choice, inputs, gpu_run) }
+        if self.choice == "gpu" and not self.busy {
+            let rival = self.rival_ms()
+            if rival <= 0.0 or not checking { return gpu_run(inputs) }
             let (outputs, took) = self.timed_gpu(inputs, gpu_run)
-            if took < self.chosen_ms() * MUST_BEAT {
-                self.gpu_ms = took
-                self.choice = "gpu"
-                self.store()
+            self.slow_checks = if took > self.gpu_ms * BUSY_RATIO and took > rival { self.slow_checks + 1 } else { 0 }
+            if self.slow_checks < 2 { return outputs }
+            self.slow_checks = 0
+            let settled = median_ms(fn() {
+                let outs = gpu_run(inputs)
+                gpu.synchronize()
+                free_all(outs)
+            })
+            if settled > self.gpu_ms * BUSY_RATIO and settled > rival {
+                self.busy = true
+                self.rechecks = 0
+                self.live_ms = -1.0
             }
             return outputs
         }
-        let rival = self.rival_ms()
-        if rival <= 0.0 { return gpu_run(inputs) }
-        if not checking {
-            if self.busy { return self.runner_or_gpu(self.fallback(), inputs, gpu_run) }
-            return gpu_run(inputs)
+        let device = if self.busy { self.fallback() } else { self.choice }
+        if checking and (self.rechecks == 0 or self.last_check.elapsed().to_seconds() >= RECHECK_SECONDS) {
+            self.rechecks += 1
+            self.last_check = Instant.now()
+            let took = median_ms(fn() {
+                let outs = gpu_run(inputs)
+                gpu.synchronize()
+                free_all(outs)
+            })
+            let here = if self.live_ms > 0.0 { self.live_ms } elif self.busy { self.rival_ms() } else { self.chosen_ms() }
+            if self.busy {
+                if took <= self.gpu_ms * BUSY_RATIO * 0.8 or took < here * MUST_BEAT {
+                    self.busy = false
+                    self.live_ms = -1.0
+                    return gpu_run(inputs)
+                }
+            } elif took < here * MUST_BEAT {
+                self.gpu_ms = took
+                self.choice = "gpu"
+                self.live_ms = -1.0
+                self.store()
+                return gpu_run(inputs)
+            }
         }
-        let (outputs, took) = self.timed_gpu(inputs, gpu_run)
-        if self.busy {
-            if took <= self.gpu_ms * BUSY_RATIO * 0.8 { self.busy = false }
-        } elif took > self.gpu_ms * BUSY_RATIO and took > rival {
-            self.busy = true
-        }
-        return outputs
+        return self.runner_or_gpu(device, inputs, gpu_run)
     }
 
+    #: Calls off the GPU wait for their answer anyway, so each is timed, and
+    #: what the GPU is held to is what the chosen device is doing now rather
+    #: than what it did when it was measured.
     fn runner_or_gpu(self, device: str, inputs: list[Tensor], gpu_run: fn(list[Tensor]) -> list[Tensor]) -> list[Tensor] {
         if device == "gpu" { return gpu_run(inputs) }
         try {
-            return self.runner(device).run(inputs)
+            let clock = Instant.now()
+            let outputs = self.runner(device).run(inputs)
+            let took = clock.elapsed().to_seconds() * 1000.0
+            self.live_ms = if self.live_ms < 0.0 { took } else { self.live_ms * 0.8 + took * 0.2 }
+            return outputs
         } catch failure: RuntimeError {
             self.failed = failure.message
             return gpu_run(inputs)
@@ -509,6 +566,11 @@ pub class InferenceRouter {
         let fast = engine
         let exact = cpu
         if fast is null or exact is null { return }
+        self.gpu_ms = median_ms(fn() {
+            let outs = gpu_run(inputs)
+            gpu.synchronize()
+            free_all(outs)
+        })
         let reference = gpu_run(inputs)
         gpu.synchronize()
         let full = exact.run(inputs)
@@ -523,11 +585,6 @@ pub class InferenceRouter {
         self.error = relative_error(answer, reference)
         free_all(answer)
         free_all(reference)
-        self.gpu_ms = median_ms(fn() {
-            let outs = gpu_run(inputs)
-            gpu.synchronize()
-            free_all(outs)
-        })
         if self.error <= TOLERANCE {
             self.ane_ms = median_ms(fn() { free_all(fast.run(inputs)) })
         }
