@@ -171,6 +171,7 @@ typedef struct {
 } ArmMark;
 bool dynamicFallbackOp(uint8_t op);
 bool chunkTailCalls(const Chunk *c);
+JitArmResult emitToFloat(Emit *e, int *offp);
 void armMark(const Emit *e, ArmMark *m);
 bool armFallback(Emit *e, const ArmMark *m, ObjFunction *fn,
                  ObjClosure *closure, const uint8_t *code, int at, int *offp,

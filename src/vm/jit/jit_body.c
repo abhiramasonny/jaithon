@@ -646,6 +646,13 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             if (!emitNegate(e, &off)) return false;
             break;
 
+        case OP_TO_FLOAT: {
+            JitArmResult r = emitToFloat(e, &off);
+            if (r == JIT_ARM_REFUSED) return false;
+            if (r == JIT_ARM_UNARMED) goto unarmedOpcode;
+            break;
+        }
+
         case OP_POW:
             if (!emitPow(e, &off)) return false;
             break;

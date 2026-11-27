@@ -28,6 +28,7 @@ static int consumedTop(const Emit *e, const uint8_t *code, int off) {
     case OP_NOT: case OP_NEG: case OP_POS: case OP_BNOT: case OP_GET_FIELD:
     case OP_TYPE_GUARD: case OP_SUB_INT_CONST: case OP_MUL_INT_CONST:
     case OP_MOD_INT_CONST: case OP_DUP: case OP_GET_ITER: case OP_ELEM_KIND:
+    case OP_TO_FLOAT:
         return 1;
     case OP_ADD: case OP_SUB: case OP_MUL: case OP_DIV: case OP_MOD:
     case OP_FLOORDIV: case OP_POW: case OP_ADD_WRAP: case OP_SUB_WRAP:
@@ -426,13 +427,7 @@ static void patchBranch(Emit *e, unsigned at, bool conditional,
     e->code[at] = conditional ? jaiA64BCond(cond, rel) : jaiA64B(rel);
 }
 
-static JitArmResult guardDynamic(Emit *e, ObjFunction *fn, uint32_t idx) {
-    if (idx >= (uint32_t)fn->chunk.constants.count) return JIT_ARM_UNARMED;
-    Value t = fn->chunk.constants.data[idx];
-    if (!IS_STRING(t)) return JIT_ARM_UNARMED;
-    const char *tn = AS_STRING(t)->chars;
-    if (strcmp(tn, "any") == 0) return JIT_ARM_OK;
-    if (builtinTypeNameShadowed(fn, tn)) return JIT_ARM_UNARMED;
+static JitArmResult refineDynamic(Emit *e, const char *tn) {
     SlotKind kind;
     unsigned tag = VAL_OBJ, objType = 0;
     if (strcmp(tn, "int") == 0)        { kind = SLOT_INT;   tag = VAL_INT; }
@@ -479,6 +474,43 @@ static JitArmResult guardDynamic(Emit *e, ObjFunction *fn, uint32_t idx) {
     if (!pushValue(e, kind, 0, NULL)) return JIT_ARM_REFUSED;
     emit(e, jaiA64MovX(pushReg(e) - 1, JIT_SCRATCH_B));
     if (kind == SLOT_OBJ) e->stackObjType[e->depth - 1] = (uint8_t)(objType + 1);
+    return JIT_ARM_OK;
+}
+
+static JitArmResult guardDynamic(Emit *e, ObjFunction *fn, uint32_t idx) {
+    if (idx >= (uint32_t)fn->chunk.constants.count) return JIT_ARM_UNARMED;
+    Value t = fn->chunk.constants.data[idx];
+    if (!IS_STRING(t)) return JIT_ARM_UNARMED;
+    const char *tn = AS_STRING(t)->chars;
+    if (strcmp(tn, "any") == 0) return JIT_ARM_OK;
+    if (builtinTypeNameShadowed(fn, tn)) return JIT_ARM_UNARMED;
+    return refineDynamic(e, tn);
+}
+
+JitArmResult emitToFloat(Emit *e, int *offp) {
+    if (e->depth == 0) return JIT_ARM_UNARMED;
+    SlotKind k = e->stack[e->depth - 1];
+    if (k == SLOT_DYNAMIC) {
+        JitArmResult r = refineDynamic(e, "float");
+        if (r == JIT_ARM_OK) *offp += 1;
+        return r;
+    }
+    if (k == SLOT_INT) {
+        fpSyncAll(e);
+        settleAll(e);
+        unsigned r = valueXReg(e, e->valueDepth - 1);
+        emit(e, jaiA64ScvtfDX(JIT_FSCRATCH_A, r));
+        emit(e, jaiA64FmovXD(r, JIT_FSCRATCH_A));
+        e->fpSrc &= ~(1u << (e->valueDepth - 1));
+        e->kKnown &= ~(1u << (e->valueDepth - 1));
+        e->idxKnown &= ~(1u << (e->valueDepth - 1));
+        e->stack[e->depth - 1] = SLOT_FLOAT;
+        e->stackSeen[e->depth - 1] = NULL_VAL;
+        e->stackLocal[e->depth - 1] = -1;
+    } else if (k != SLOT_FLOAT) {
+        return JIT_ARM_UNARMED;
+    }
+    *offp += 1;
     return JIT_ARM_OK;
 }
 
@@ -573,6 +605,12 @@ static JitArmResult dynamicOp(Emit *e, ObjFunction *fn, ObjClosure *closure,
         if (topDyn) r = guardDynamic(e, fn, jaiReadU24(code + off + 1));
         len = 4;
         break;
+    case OP_TO_FLOAT: {
+        int at = off;
+        r = emitToFloat(e, &at);
+        len = 1;
+        break;
+    }
     case OP_ADD: case OP_SUB: case OP_MUL: case OP_DIV: case OP_MOD:
     case OP_FLOORDIV: case OP_POW: case OP_BAND: case OP_BOR: case OP_BXOR:
     case OP_SHL: case OP_SHR: case OP_EQ: case OP_NE: case OP_LT: case OP_LE:
