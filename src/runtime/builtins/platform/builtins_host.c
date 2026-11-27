@@ -1,4 +1,4 @@
-// __prim__.host_* primitives behind std.gpu.host: Accelerate CPU kernels over shared device buffers, and LAPACK on host lists.
+// __prim__.gpu_host_* primitives behind std.gpu.host: Accelerate CPU kernels over shared device buffers, and LAPACK on host lists.
 
 #include "runtime/builtins/platform/builtins_gpu.h"
 #include "runtime/runtime.h"
@@ -60,7 +60,7 @@ static bool nGpuBufferSettled(int argc, Value *args, Value *out) {
 
 static bool nHostGemm(int argc, Value *args, Value *out) {
     (void)argc;
-    const char *name = "host_gemm";
+    const char *name = "gpu_host_gemm";
     uint32_t m, k, n, epilogue;
     bool transA, transB, accumulate;
     if (!extent(args[4], 5, name, &m) || !extent(args[5], 6, name, &k) ||
@@ -70,7 +70,7 @@ static bool nHostGemm(int argc, Value *args, Value *out) {
         return false;
     if (!extent(args[9], 10, name, &epilogue)) return false;
     if (!jaiArgBool(args[10], 11, name, &accumulate)) return false;
-    if (epilogue > 6) return jaiThrow(vm.cValueError, "host_gemm(): epilogue must be 0..6");
+    if (epilogue > 6) return jaiThrow(vm.cValueError, "gpu_host_gemm(): epilogue must be 0..6");
     const int64_t mk = (int64_t)m * k, kn = (int64_t)k * n, mn = (int64_t)m * n;
     JaiGpuBuffer *a, *b, *c, *bias;
     size_t ao, bo, co, biasO;
@@ -80,7 +80,7 @@ static bool nHostGemm(int argc, Value *args, Value *out) {
     const int64_t biasNeed = epilogue == 0 ? 0 : (epilogue == 6 ? mn : (int64_t)n);
     if (!sized(args[3], 4, name, biasNeed, true, &bias, &biasO)) return false;
     if (epilogue != 0 && bias == NULL)
-        return jaiThrow(vm.cValueError, "host_gemm(): an epilogue needs a bias buffer");
+        return jaiThrow(vm.cValueError, "gpu_host_gemm(): an epilogue needs a bias buffer");
     if (!jaiHostGemm(a, ao, b, bo, c, co, bias, biasO, m, k, n, transA, transB, epilogue,
                      accumulate))
         return failed(name);
@@ -90,13 +90,13 @@ static bool nHostGemm(int argc, Value *args, Value *out) {
 
 static bool nHostDenseBackward(int argc, Value *args, Value *out) {
     (void)argc;
-    const char *name = "host_dense_backward";
+    const char *name = "gpu_host_dense_backward";
     uint32_t rows, inputs, outputs, activation;
     if (!extent(args[7], 8, name, &rows) || !extent(args[8], 9, name, &inputs) ||
         !extent(args[9], 10, name, &outputs) || !extent(args[10], 11, name, &activation))
         return false;
     if (activation > 3)
-        return jaiThrow(vm.cValueError, "host_dense_backward(): activation must be 0..3");
+        return jaiThrow(vm.cValueError, "gpu_host_dense_backward(): activation must be 0..3");
     const int64_t xs = (int64_t)rows * inputs, ws = (int64_t)inputs * outputs,
                   ys = (int64_t)rows * outputs;
     JaiGpuBuffer *x, *w, *y, *up, *dw, *db, *dx;
@@ -109,7 +109,7 @@ static bool nHostDenseBackward(int argc, Value *args, Value *out) {
     if (!sized(args[5], 6, name, outputs, true, &db, &dbo)) return false;
     if (!sized(args[6], 7, name, xs, true, &dx, &dxo)) return false;
     if (rows == 0 || inputs == 0 || outputs == 0)
-        return jaiThrow(vm.cValueError, "host_dense_backward(): extents must be positive");
+        return jaiThrow(vm.cValueError, "gpu_host_dense_backward(): extents must be positive");
     if (!jaiHostDenseBackward(x, xo, w, wo, y, yo, up, upo, dw, dwo, db, dbo, dx, dxo, rows,
                               inputs, outputs, activation))
         return failed(name);
@@ -119,11 +119,11 @@ static bool nHostDenseBackward(int argc, Value *args, Value *out) {
 
 static bool nHostSparseCe(int argc, Value *args, Value *out) {
     (void)argc;
-    const char *name = "host_sparse_ce";
+    const char *name = "gpu_host_sparse_ce";
     uint32_t rows, classes;
     if (!extent(args[3], 4, name, &rows) || !extent(args[4], 5, name, &classes)) return false;
     if (rows == 0 || classes == 0)
-        return jaiThrow(vm.cValueError, "host_sparse_ce(): extents must be positive");
+        return jaiThrow(vm.cValueError, "gpu_host_sparse_ce(): extents must be positive");
     const int64_t count = (int64_t)rows * classes;
     JaiGpuBuffer *logits, *labels, *grad;
     size_t lo, lbo, go;
@@ -134,11 +134,11 @@ static bool nHostSparseCe(int argc, Value *args, Value *out) {
     uint32_t correct = 0;
     if (!jaiHostSparseCe(logits, lo, labels, lbo, grad, go, rows, classes, &loss, &correct))
         return jaiThrow(vm.cValueError,
-                        "host_sparse_ce(): a label is outside the %u classes, or the "
+                        "gpu_host_sparse_ce(): a label is outside the %u classes, or the "
                         "buffers could not be read", classes);
     ObjList *list = jaiListNew(2);
     if (list == NULL || !jaiListReserveExact(list, 2))
-        return jaiThrow(vm.cRuntimeError, "host_sparse_ce(): out of memory");
+        return jaiThrow(vm.cRuntimeError, "gpu_host_sparse_ce(): out of memory");
     jaiListPut(list, 0, FLOAT_VAL(loss));
     jaiListPut(list, 1, INT_VAL((int64_t)correct));
     list->count = 2;
@@ -149,12 +149,12 @@ static bool nHostSparseCe(int argc, Value *args, Value *out) {
 
 static bool nHostParamUpdate(int argc, Value *args, Value *out) {
     (void)argc;
-    const char *name = "host_param_update";
+    const char *name = "gpu_host_param_update";
     uint32_t count, kind, step;
     if (!extent(args[4], 5, name, &count) || !extent(args[5], 6, name, &kind) ||
         !extent(args[6], 7, name, &step))
         return false;
-    if (kind > 4) return jaiThrow(vm.cValueError, "host_param_update(): kind must be 0..4");
+    if (kind > 4) return jaiThrow(vm.cValueError, "gpu_host_param_update(): kind must be 0..4");
     double settings[5];
     for (int i = 0; i < 5; i++) {
         if (!jaiArgNumber(args[7 + i], 8 + i, name, &settings[i])) return false;
@@ -168,7 +168,7 @@ static bool nHostParamUpdate(int argc, Value *args, Value *out) {
     const bool moments = !((kind == 0 || kind == 2) && settings[1] == 0.0);
     const bool adam = kind == 1 || kind == 3 || kind == 4;
     if ((moments && first == NULL) || (adam && second == NULL))
-        return jaiThrow(vm.cValueError, "host_param_update(): this kind needs its moment buffers");
+        return jaiThrow(vm.cValueError, "gpu_host_param_update(): this kind needs its moment buffers");
     if (!jaiHostParamUpdate(value, vo, grad, go, first, fo, second, so, count, kind, step,
                             (float)settings[0], (float)settings[1], (float)settings[2],
                             (float)settings[3], (float)settings[4]))
@@ -179,7 +179,7 @@ static bool nHostParamUpdate(int argc, Value *args, Value *out) {
 
 static bool nHostGatherRows(int argc, Value *args, Value *out) {
     (void)argc;
-    const char *name = "host_gather_rows";
+    const char *name = "gpu_host_gather_rows";
     uint32_t count, dim, vocab;
     if (!extent(args[3], 4, name, &count) || !extent(args[4], 5, name, &dim) ||
         !extent(args[5], 6, name, &vocab))
@@ -191,7 +191,7 @@ static bool nHostGatherRows(int argc, Value *args, Value *out) {
     if (!sized(args[2], 3, name, (int64_t)count * dim, false, &dest, &oo)) return false;
     if (!jaiHostGatherRows(table, to, indices, io, dest, oo, count, dim, vocab))
         return jaiThrow(vm.cValueError,
-                        "host_gather_rows(): an index is outside the %u rows, or the "
+                        "gpu_host_gather_rows(): an index is outside the %u rows, or the "
                         "buffers could not be read", vocab);
     *out = NULL_VAL;
     return true;
@@ -199,7 +199,7 @@ static bool nHostGatherRows(int argc, Value *args, Value *out) {
 
 static bool nHostSoftmaxRows(int argc, Value *args, Value *out) {
     (void)argc;
-    const char *name = "host_softmax_rows";
+    const char *name = "gpu_host_softmax_rows";
     uint32_t rows, columns;
     if (!extent(args[2], 3, name, &rows) || !extent(args[3], 4, name, &columns)) return false;
     const int64_t count = (int64_t)rows * columns;
@@ -214,10 +214,10 @@ static bool nHostSoftmaxRows(int argc, Value *args, Value *out) {
 
 static bool nHostArgmaxRows(int argc, Value *args, Value *out) {
     (void)argc;
-    const char *name = "host_argmax_rows";
+    const char *name = "gpu_host_argmax_rows";
     uint32_t rows, columns;
     if (!extent(args[1], 2, name, &rows) || !extent(args[2], 3, name, &columns)) return false;
-    if (rows > INT_MAX) return jaiThrow(vm.cValueError, "host_argmax_rows(): too many rows");
+    if (rows > INT_MAX) return jaiThrow(vm.cValueError, "gpu_host_argmax_rows(): too many rows");
     JaiGpuBuffer *x;
     size_t xo;
     if (!sized(args[0], 1, name, (int64_t)rows * columns, false, &x, &xo)) return false;
@@ -276,7 +276,7 @@ static bool squareExtent(Value v, const char *fnName, int64_t *n) {
 
 static bool nHostLuFactor(int argc, Value *args, Value *out) {
     (void)argc;
-    const char *name = "host_lu_factor";
+    const char *name = "gpu_host_lu_factor";
     int64_t n;
     if (!squareExtent(args[1], name, &n)) return false;
     double *values = squareOf(args[0], 1, name, n);
@@ -286,7 +286,7 @@ static bool nHostLuFactor(int argc, Value *args, Value *out) {
     if (info < 0) {
         JAI_FREE_ARRAY(double, values, n * n);
         JAI_FREE_ARRAY(int, pivots, n);
-        return jaiThrow(vm.cRuntimeError, "host_lu_factor(): LAPACK refused the matrix");
+        return jaiThrow(vm.cRuntimeError, "gpu_host_lu_factor(): LAPACK refused the matrix");
     }
     ObjList *factors = floatList(values, n * n);
     jaiPushRoot(OBJ_VAL(factors));
@@ -314,22 +314,22 @@ static bool nHostLuFactor(int argc, Value *args, Value *out) {
 
 static bool nHostLuSolve(int argc, Value *args, Value *out) {
     (void)argc;
-    const char *name = "host_lu_solve";
+    const char *name = "gpu_host_lu_solve";
     int64_t n, wide;
     if (!squareExtent(args[2], name, &n)) return false;
     if (!jaiArgInt(args[4], 5, name, &wide)) return false;
     if (wide <= 0 || wide > INT_MAX / n)
-        return jaiThrow(vm.cValueError, "host_lu_solve(): %lld columns is out of range",
+        return jaiThrow(vm.cValueError, "gpu_host_lu_solve(): %lld columns is out of range",
                         (long long)wide);
     ObjList *rows;
     if (!jaiArgList(args[1], 2, name, &rows)) return false;
     if ((int64_t)rows->count != n)
-        return jaiThrow(vm.cValueError, "host_lu_solve(): %d pivots for a %lld-wide matrix",
+        return jaiThrow(vm.cValueError, "gpu_host_lu_solve(): %d pivots for a %lld-wide matrix",
                         rows->count, (long long)n);
     ObjList *rhs;
     if (!jaiArgList(args[3], 4, name, &rhs)) return false;
     if ((int64_t)rhs->count != n * wide)
-        return jaiThrow(vm.cValueError, "host_lu_solve(): %d values are not %lld rows of %lld",
+        return jaiThrow(vm.cValueError, "gpu_host_lu_solve(): %d values are not %lld rows of %lld",
                         rhs->count, (long long)n, (long long)wide);
     int *pivots = JAI_ALLOC(int, n);
     for (int64_t i = 0; i < n; i++) {
@@ -362,7 +362,7 @@ static bool nHostLuSolve(int argc, Value *args, Value *out) {
 
 static bool nHostCholesky(int argc, Value *args, Value *out) {
     (void)argc;
-    const char *name = "host_cholesky";
+    const char *name = "gpu_host_cholesky";
     int64_t n;
     if (!squareExtent(args[1], name, &n)) return false;
     double *values = squareOf(args[0], 1, name, n);
@@ -370,7 +370,7 @@ static bool nHostCholesky(int argc, Value *args, Value *out) {
     const int info = jaiHostCholesky(values, (int)n);
     if (info < 0) {
         JAI_FREE_ARRAY(double, values, n * n);
-        return jaiThrow(vm.cRuntimeError, "host_cholesky(): LAPACK refused the matrix");
+        return jaiThrow(vm.cRuntimeError, "gpu_host_cholesky(): LAPACK refused the matrix");
     }
     ObjList *factor = floatList(values, info > 0 ? 0 : n * n);
     JAI_FREE_ARRAY(double, values, n * n);
@@ -388,16 +388,16 @@ static bool nHostCholesky(int argc, Value *args, Value *out) {
 }
 
 void jaiRegisterHostPrimitives(void) {
-    jaiDefineNative("__prim__.host_available",      nHostAvailable,     0, 0);
+    jaiDefineNative("__prim__.gpu_host_available",      nHostAvailable,     0, 0);
     jaiDefineNative("__prim__.gpu_buffer_settled",  nGpuBufferSettled,  1, 1);
-    jaiDefineNative("__prim__.host_gemm",           nHostGemm,          11, 11);
-    jaiDefineNative("__prim__.host_dense_backward", nHostDenseBackward, 11, 11);
-    jaiDefineNative("__prim__.host_sparse_ce",      nHostSparseCe,      5, 5);
-    jaiDefineNative("__prim__.host_param_update",   nHostParamUpdate,   12, 12);
-    jaiDefineNative("__prim__.host_gather_rows",    nHostGatherRows,    6, 6);
-    jaiDefineNative("__prim__.host_softmax_rows",   nHostSoftmaxRows,   4, 4);
-    jaiDefineNative("__prim__.host_argmax_rows",    nHostArgmaxRows,    3, 3);
-    jaiDefineNative("__prim__.host_lu_factor",      nHostLuFactor,      2, 2);
-    jaiDefineNative("__prim__.host_lu_solve",       nHostLuSolve,       5, 5);
-    jaiDefineNative("__prim__.host_cholesky",       nHostCholesky,      2, 2);
+    jaiDefineNative("__prim__.gpu_host_gemm",           nHostGemm,          11, 11);
+    jaiDefineNative("__prim__.gpu_host_dense_backward", nHostDenseBackward, 11, 11);
+    jaiDefineNative("__prim__.gpu_host_sparse_ce",      nHostSparseCe,      5, 5);
+    jaiDefineNative("__prim__.gpu_host_param_update",   nHostParamUpdate,   12, 12);
+    jaiDefineNative("__prim__.gpu_host_gather_rows",    nHostGatherRows,    6, 6);
+    jaiDefineNative("__prim__.gpu_host_softmax_rows",   nHostSoftmaxRows,   4, 4);
+    jaiDefineNative("__prim__.gpu_host_argmax_rows",    nHostArgmaxRows,    3, 3);
+    jaiDefineNative("__prim__.gpu_host_lu_factor",      nHostLuFactor,      2, 2);
+    jaiDefineNative("__prim__.gpu_host_lu_solve",       nHostLuSolve,       5, 5);
+    jaiDefineNative("__prim__.gpu_host_cholesky",       nHostCholesky,      2, 2);
 }

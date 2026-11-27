@@ -16,7 +16,7 @@ fn _handle(buffer: Buffer?) -> int? {
 }
 
 #: Whether the CPU kernels can run here: an Apple device with Accelerate.
-pub fn available() -> bool { return __prim__.host_available() }
+pub fn available() -> bool { return __prim__.gpu_host_available() }
 
 #: Whether no queued GPU work still reads or writes `buffer`, so a CPU kernel
 #: could touch it without waiting.
@@ -39,7 +39,7 @@ pub fn gemm(
     epilogue: int = 0,
     accumulate: bool = false
 ) -> void {
-    __prim__.host_gemm(
+    __prim__.gpu_host_gemm(
         a.handle_of(),
         b.handle_of(),
         output.handle_of(),
@@ -70,7 +70,7 @@ pub fn dense_backward(
     outputs: int,
     activation: int
 ) -> void {
-    __prim__.host_dense_backward(
+    __prim__.gpu_host_dense_backward(
         x.handle_of(),
         w.handle_of(),
         y.handle_of(),
@@ -95,7 +95,7 @@ pub fn sparse_ce(
     rows: int,
     classes: int
 ) -> tuple[float, int] {
-    let found = __prim__.host_sparse_ce(
+    let found = __prim__.gpu_host_sparse_ce(
         logits.handle_of(),
         labels.handle_of(),
         _handle(grad),
@@ -123,7 +123,7 @@ pub fn param_update(
     s3: float,
     decay: float
 ) -> void {
-    __prim__.host_param_update(
+    __prim__.gpu_host_param_update(
         value.handle_of(),
         grad.handle_of(),
         _handle(first),
@@ -148,7 +148,7 @@ pub fn gather_rows(
     dim: int,
     vocab: int
 ) -> void {
-    __prim__.host_gather_rows(
+    __prim__.gpu_host_gather_rows(
         table.handle_of(),
         indices.handle_of(),
         output.handle_of(),
@@ -160,19 +160,19 @@ pub fn gather_rows(
 
 #: Softmax of each row of a `rows x columns` matrix into `output`.
 pub fn softmax_rows(x: Buffer, output: Buffer, rows: int, columns: int) -> void {
-    __prim__.host_softmax_rows(x.handle_of(), output.handle_of(), rows, columns)
+    __prim__.gpu_host_softmax_rows(x.handle_of(), output.handle_of(), rows, columns)
 }
 
 #: The column of each row's largest value in a `rows x columns` matrix, the
 #: first one on a tie.
 pub fn argmax_rows(x: Buffer, rows: int, columns: int) -> list[int] {
-    return __prim__.host_argmax_rows(x.handle_of(), rows, columns)
+    return __prim__.gpu_host_argmax_rows(x.handle_of(), rows, columns)
 }
 
 #: `PA = LU` of a row-major `n x n` matrix by LAPACK: the packed factors and
 #: the row each step swapped with, as `getrf` reports them.
 pub fn lu_factor(values: list[float], n: int) -> tuple[list[float], list[int]] {
-    let found = __prim__.host_lu_factor(values, n)
+    let found = __prim__.gpu_host_lu_factor(values, n)
     return (found[0], found[1])
 }
 
@@ -185,13 +185,13 @@ pub fn lu_solve(
     rhs: list[float],
     wide: int
 ) -> list[float] {
-    return __prim__.host_lu_solve(factors, rows, n, rhs, wide)
+    return __prim__.gpu_host_lu_solve(factors, rows, n, rhs, wide)
 }
 
 #: Lower Cholesky factor of a row-major symmetric `n x n` matrix by LAPACK,
 #: reading its lower triangle, and -1; or an empty list and the index of the
 #: first pivot that was not positive.
 pub fn cholesky(values: list[float], n: int) -> tuple[list[float], int] {
-    let found = __prim__.host_cholesky(values, n)
+    let found = __prim__.gpu_host_cholesky(values, n)
     return (found[0], found[1])
 }
