@@ -1,7 +1,9 @@
 from std.core import Comparable, Printable
-from std.time.duration import Duration
-from std.time.units import _NANOS_PER_SECOND, _SECONDS_PER_DAY, _SECONDS_PER_HOUR
-from std.time.units import _SECONDS_PER_MINUTE, _pad, _trim_zeros
+from std.time.duration import Duration, _NANOS_PER_SECOND, _pad, _trim_zeros
+
+const _SECONDS_PER_MINUTE = 60
+const _SECONDS_PER_HOUR = 3_600
+const _SECONDS_PER_DAY = 86_400
 
 let _MONTH_LENGTHS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 
