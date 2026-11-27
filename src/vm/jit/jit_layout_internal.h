@@ -24,6 +24,7 @@ typedef struct { int64_t value; int64_t bailed; } JitResult;
 #define JIT_MAX_LITS     64u
 #define JIT_MAX_LIT_USES 256u
 #define JIT_MAX_FIXUPS 6000u
+#define JIT_JOIN_FACTS 4u
 #define JIT_MAX_CHAIN 8u
 #define JIT_SCRATCH_A    9u
 #define JIT_SCRATCH_B   10u
@@ -159,6 +160,9 @@ typedef struct {
     int      instIndex;
     uint32_t targetOffset;
     bool     conditional;
+    bool     joinDeep;
+    int16_t  joinLocal[JIT_JOIN_FACTS];
+    uint32_t joinShape[JIT_JOIN_FACTS];
     int64_t  depth;
 } Fixup;
 

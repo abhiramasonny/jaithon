@@ -68,6 +68,9 @@ bool compileBody(Emit *e, ObjClosure *closure) {
         thisOff = off;
         bool fellIn = !afterUncond;
         if (afterUncond) reconcileAfterUncond(e, (uint32_t)off);
+        if (!e->inlining || offsetIsBranchTarget(&fn->chunk, (uint32_t)off)) {
+            forgetDisagreeingJoins(e, (uint32_t)off);
+        }
         if (!modelAgreesWithChunk(e, (uint32_t)off)) {
             if (fellIn) {
                 e->whyNot = "the operand model disagrees with the bytecode";
