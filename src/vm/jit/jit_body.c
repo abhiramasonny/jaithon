@@ -552,7 +552,10 @@ bool compileBody(Emit *e, ObjClosure *closure) {
 
         case OP_GET_FIELD_LOCAL: {
             JitArmResult r = emitGetFieldLocal(e, fn, code, &off, stop);
-            if (r == JIT_ARM_REFUSED) return false;
+            if (r == JIT_ARM_REFUSED &&
+                !armFallback(e, &mark, fn, closure, code, thisOff, &off, stop)) {
+                return false;
+            }
             if (r == JIT_ARM_UNARMED) goto unarmedOpcode;
             break;
         }

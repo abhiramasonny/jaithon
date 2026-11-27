@@ -516,6 +516,23 @@ JitArmResult emitToFloat(Emit *e, int *offp) {
     return JIT_ARM_OK;
 }
 
+static JitArmResult pushLocalPlain(Emit *e, unsigned slot, const uint8_t *code,
+                                   int next, int stop) {
+    if (slot > JIT_MAX_SLOTS || e->sinkOf[slot] != 0) return JIT_ARM_UNARMED;
+    if (e->localKind[slot] == SLOT_OPAQUE) return JIT_ARM_UNARMED;
+    uint8_t synth[64];
+    int rest = stop - next;
+    if (rest < 0) rest = 0;
+    if (rest > (int)sizeof synth - 3) rest = (int)sizeof synth - 3;
+    synth[0] = OP_GET_LOCAL;
+    synth[1] = (uint8_t)(slot & 0xffu);
+    synth[2] = (uint8_t)(slot >> 8);
+    memcpy(synth + 3, code + next, (size_t)rest);
+    int soff = 0;
+    return emitGetLocal(e, synth, &soff, 3 + rest) ? JIT_ARM_OK
+                                                    : JIT_ARM_REFUSED;
+}
+
 static JitArmResult getLocal2(Emit *e, const uint8_t *code, int off, int stop) {
     for (unsigned k = 0; k < 2; k++) {
         unsigned slot = jaiReadU16(code + off + 1 + 2 * k);
@@ -560,7 +577,11 @@ static JitArmResult dynamicOp(Emit *e, ObjFunction *fn, ObjClosure *closure,
     case OP_GET_FIELD_LOCAL: {
         unsigned slot = jaiReadU16(code + off + 1);
         unsigned count = e->count, depth = e->depth;
-        r = pushLocalDynamic(e, slot);
+        if (dynamicLocalAt(e, slot)) {
+            r = pushLocalDynamic(e, slot);
+        } else if (forced) {
+            r = pushLocalPlain(e, slot, code, off + 8, stop);
+        }
         if (r == JIT_ARM_OK) r = fieldDynamic(e, fn, jaiReadU24(code + off + 3));
         if (r == JIT_ARM_UNARMED && (e->count != count || e->depth != depth)) {
             r = JIT_ARM_REFUSED;
@@ -658,7 +679,7 @@ bool dynamicFallbackOp(uint8_t op) {
     case OP_JUMP_IF_CMP_FALSE: case OP_ADD: case OP_SUB: case OP_MUL:
     case OP_DIV: case OP_MOD: case OP_FLOORDIV: case OP_BAND: case OP_BOR:
     case OP_BXOR: case OP_SHL: case OP_SHR: case OP_GET_FIELD:
-    case OP_GET_INDEX: case OP_CALL: case OP_INVOKE:
+    case OP_GET_INDEX: case OP_CALL: case OP_INVOKE: case OP_GET_FIELD_LOCAL:
         return true;
     default:
         return false;
