@@ -1900,6 +1900,75 @@ extern bool gNoVector;
 bool jitOpWritesSlot(const Chunk *c, int off, unsigned slot);
 bool emitModIntConst(Emit *e, const uint8_t *code, int *offp);
 
+bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
+                     const bool *dynamic, bool *needDynamic,
+                     const bool *nullable, bool *needNullable,
+                     bool noInline);
+bool eligible(ObjFunction *fn);
+bool emitEarlyReturnArm(Emit *e, const Emit *body, ObjFunction *fn,
+                        unsigned realArgs);
+JAI_NOINLINE bool callFn1Rerun(Value *base, Value *out);
+extern bool    gMapKernel;
+extern uint8_t gMapKernelKind;
+extern uint8_t *gMapKernelEntry;
+bool seedLocals(Emit *e, Value *slotBase, uint32_t unpin);
+
+bool compileOsrAny(ObjClosure *closure, uint32_t top, Value *slots,
+                   uint8_t iterKind, Value elemSample, bool elemMixed,
+                   uint8_t elemStg);
+unsigned osrFormCap(void);
+int osrNo(ObjFunction *fn, uint32_t top, const char *why);
+int osrNoSlot(ObjFunction *fn, uint32_t top, unsigned slot,
+              SlotKind want, Value held);
+void osrShortAttach(const uint8_t *code);
+extern bool     sColdWaited;
+extern unsigned sPendingCount;
+bool chunkByRefCaptures(const Chunk *c, bool *byRef, unsigned nslots);
+bool findComprehensionAcc(const ObjFunction *fn, const int *chunkDepth,
+                          uint32_t top, uint32_t end, unsigned locals,
+                          int *slotOut);
+uint32_t findLoopEnd(const Chunk *c, uint32_t top, bool wholeBody);
+#define JIT_MAX_DEPTH_MAP 8192
+extern uint8_t gLoopDepth[JIT_MAX_DEPTH_MAP];
+bool isInstructionStart(const Chunk *c, uint32_t top);
+unsigned loopDepthTable(const Chunk *c);
+
+unsigned hoistListReg(const Emit *e, unsigned slot);
+uint32_t loopBodyEnd(const Chunk *c, uint32_t top);
+bool onlyBackEdgesEnter(const Chunk *c, uint32_t top, uint32_t end);
+bool runsEveryPass(const Chunk *c, uint32_t top, uint32_t end,
+                   uint32_t at);
+void planClosureHoists(Emit *e, ObjFunction *fn, const SlotKind *kinds,
+                       uint32_t regionLo, uint32_t regionHi);
+void planGuardHoists(Emit *e, ObjFunction *fn, uint32_t regionLo,
+                     uint32_t regionHi);
+void planTagProofs(Emit *e, ObjFunction *fn);
+
+bool inlineFieldRead(Emit *e, ObjFunction *fn, const uint8_t *code,
+                     int off, int stop);
+bool inlineIntConstOp(Emit *e, const uint8_t *code, int off);
+bool inlineLocalOp(Emit *e, const uint8_t *code, int off);
+bool pushDupOfEntry(Emit *e, unsigned idx);
+unsigned valueIndexOf(const Emit *e, unsigned idx);
+bool deferSurvives(uint8_t op);
+bool foldsIntLiteral(uint8_t op);
+bool fpBorrowSurvives(uint8_t op);
+bool fpFastOp(uint8_t op);
+void reconcileAfterUncond(Emit *e, uint32_t off);
+
+void noteSlotCost(Emit *e, unsigned slot, unsigned saveX,
+                  unsigned saveFp);
+unsigned regBase(const Emit *e);
+
+void emitDictLeafSet(Emit *e, unsigned rDict, unsigned rKey,
+                     SlotKind keyKind, unsigned rVal, SlotKind vk,
+                     LeafFix *fx);
+
+bool inlineLoopCall(Emit *e, ObjFunction *caller, ObjClosure *callee,
+                    unsigned argc, uint32_t callOff, bool method);
+
+ObjEnum *globalEnum(ObjClosure *closure, uint32_t nameIdx);
+
 #endif /* arm64 */
 
 #endif /* JAI_VM_JIT_INTERNAL_H */
