@@ -28,4 +28,4 @@ help:
 	@echo "gates    $(GATES)"
 	@echo "bench    bench [jaitensor|jaicv|jainum|jaiframe] (LEVEL=easy|medium|hard), startup-cost"
 	@echo "seed     reseed, seed-check, fixpoint-check, pgo-train, workspace-sync"
-	@echo "jit      jit-test, jit-coverage, jit-compile-check, jit-split-check, kind-fuzz, jit-fuzz, match-fuzz, dictfmt-fuzz, flow-fuzz"
+	@echo "jit      jit-census, jit-test, jit-coverage, jit-compile-check, jit-split-check, kind-fuzz, jit-fuzz, match-fuzz, dictfmt-fuzz, flow-fuzz"

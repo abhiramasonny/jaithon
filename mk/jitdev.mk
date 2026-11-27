@@ -45,3 +45,7 @@ dictfmt-fuzz: $(TARGET)
 .PHONY: flow-fuzz
 flow-fuzz: $(TARGET)
 	@python3 tests/fuzz/control_flow.py --count $(FLOW_FUZZ_COUNT)
+
+.PHONY: jit-census
+jit-census: $(TARGET)
+	@./scripts/dev/jit_census.sh
