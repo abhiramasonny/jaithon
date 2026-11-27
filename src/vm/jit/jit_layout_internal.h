@@ -159,6 +159,8 @@ typedef struct {
     int      instIndex;
     uint32_t targetOffset;
     bool     conditional;
+    uint8_t  joinPins;
+    uint32_t joinShape[2];
     int64_t  depth;
 } Fixup;
 

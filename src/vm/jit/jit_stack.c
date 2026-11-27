@@ -478,4 +478,52 @@ int64_t stackSignature(const Emit *e) {
     return stackSignatureAt(e, e->depth);
 }
 
+static bool pinsClass(SlotKind k) {
+    return k == SLOT_INST || k == SLOT_MAYBE_INST || k == SLOT_CLASS;
+}
+
+static unsigned signatureDepth(int64_t sig) {
+    return jitJoinMode() == 0 ? (unsigned)sig & 0xfu : (unsigned)sig & 0x1fu;
+}
+
+void recordJoinPins(const Emit *e, Fixup *f) {
+    f->joinPins = 0;
+    f->joinShape[0] = 0;
+    f->joinShape[1] = 0;
+    if (f->depth < 0) return;
+    unsigned d = signatureDepth(f->depth);
+    for (unsigned i = 0; i < d && i < e->depth; i++) {
+        if (!pinsClass(e->stack[i])) continue;
+        if (f->joinPins < 2) f->joinShape[f->joinPins] = e->stackShape[i];
+        f->joinPins++;
+    }
+}
+
+void unpinDisagreeingJoins(Emit *e, uint32_t off) {
+    bool pinned = false;
+    for (unsigned i = 0; i < e->depth && !pinned; i++) {
+        pinned = pinsClass(e->stack[i]) && e->stackShape[i] != 0;
+    }
+    if (!pinned) return;
+    for (unsigned f = 0; f < e->fixupCount; f++) {
+        const Fixup *fx = &e->fixups[f];
+        if (fx->targetOffset != off || fx->depth < 0) continue;
+        unsigned d = signatureDepth(fx->depth);
+        if (d > e->depth || stackSignatureAt(e, d) != fx->depth) continue;
+        Fixup here = *fx;
+        recordJoinPins(e, &here);
+        if (here.joinPins == fx->joinPins && fx->joinPins <= 2 &&
+            here.joinShape[0] == fx->joinShape[0] &&
+            here.joinShape[1] == fx->joinShape[1]) {
+            continue;
+        }
+        for (unsigned i = 0; i < d; i++) {
+            if (!pinsClass(e->stack[i])) continue;
+            e->stackShape[i] = 0;
+            e->stackClass[i] = NULL;
+            e->stackSeen[i]  = NULL_VAL;
+        }
+    }
+}
+
 #endif

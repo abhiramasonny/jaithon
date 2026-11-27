@@ -208,6 +208,7 @@ void branchTo(Emit *e, uint32_t targetOffset, bool conditional,
     e->fixups[e->fixupCount].targetOffset = targetOffset;
     e->fixups[e->fixupCount].conditional  = conditional;
     e->fixups[e->fixupCount].depth        = stackSignature(e);
+    recordJoinPins(e, &e->fixups[e->fixupCount]);
     e->fixupCount++;
     emit(e, conditional ? jaiA64BCond(cond, 0) : jaiA64B(0));
 }
@@ -226,6 +227,7 @@ void branchToDepth(Emit *e, uint32_t targetOffset, unsigned cond,
     e->fixups[e->fixupCount].targetOffset = targetOffset;
     e->fixups[e->fixupCount].conditional  = true;
     e->fixups[e->fixupCount].depth        = depthOverride;
+    recordJoinPins(e, &e->fixups[e->fixupCount]);
     e->fixupCount++;
     emit(e, jaiA64BCond(cond, 0));
 }
