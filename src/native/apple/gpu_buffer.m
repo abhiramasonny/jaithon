@@ -226,6 +226,9 @@ JaiGpuBuffer *jaiGpuAlloc(size_t bytes) {
             const size_t least = bytes < JAI_GPU_MIN_BYTES ? JAI_GPU_MIN_BYTES : bytes;
             buffer = [gDevice newBufferWithLength:least
                                           options:MTLResourceStorageModeShared];
+            meterCount(JAI_METER_ALLOCS);
+        } else {
+            meterCount(JAI_METER_POOL_HITS);
         }
         if (buffer == nil) return NULL;
 
@@ -244,6 +247,7 @@ static bool swapForFresh(JaiGpuBuffer *b) {
     id<MTLBuffer> fresh = [gDevice newBufferWithLength:least
                                                options:MTLResourceStorageModeShared];
     if (fresh == nil) return false;
+    meterCount(JAI_METER_ALLOCS);
     if (poolPoisons()) poisonFromHost(fresh, b->bytes);
     void *busy = b->buffer;
     const uint64_t busyBatch = b->lastBatch;
@@ -325,6 +329,7 @@ bool jaiGpuUploadU8(JaiGpuBuffer *b, const uint8_t *src, size_t count,
         id<MTLBuffer> staging = [gDevice newBufferWithBytes:src
                                                      length:count
                                                     options:MTLResourceStorageModeShared];
+        meterCount(JAI_METER_ALLOCS);
         if (staging == nil) {
             float *destination = (float *)[dest contents] + offset;
             for (size_t i = 0; i < count; i++) destination[i] = (float)src[i] * scale;
@@ -353,6 +358,7 @@ bool jaiGpuUploadU8(JaiGpuBuffer *b, const uint8_t *src, size_t count,
                     }
                     return true;
                 }
+                meterCount(JAI_METER_COMPUTE_ENCODERS);
             }
             markLocked(b);
             [gAsyncEncoder setComputePipelineState:gExpandU8];

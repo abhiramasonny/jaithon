@@ -23,6 +23,7 @@ static bool ensureAsyncEncoder(void) {
     if (gAsyncEncoder == nil) {
         gAsyncEncoder = [gAsyncCommands computeCommandEncoder];
         if (gAsyncEncoder == nil) return false;
+        meterCount(JAI_METER_COMPUTE_ENCODERS);
     }
     return true;
 }

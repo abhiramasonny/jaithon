@@ -62,6 +62,12 @@ int    meterOn(void);
 void   meterNote(id<MTLCommandBuffer> done, uint32_t dispatches);
 void   meterNoteMpsSwap(void);
 void   meterHostWait(uint64_t ns);
+enum {
+    JAI_METER_COMMITS, JAI_METER_BLOCKS, JAI_METER_SYNCS, JAI_METER_COMPUTE_ENCODERS,
+    JAI_METER_BLIT_ENCODERS, JAI_METER_GRAPH_ENCODES, JAI_METER_KERNELS,
+    JAI_METER_PIPELINES, JAI_METER_ALLOCS, JAI_METER_POOL_HITS, JAI_METER_KINDS
+};
+void   meterCount(int kind);
 bool   ensureDevice(void);
 bool   ensureBuiltins(void);
 bool   ensureFlashAttn(void);
