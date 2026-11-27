@@ -282,8 +282,11 @@ typedef struct {
         uint32_t fpBorrow;
         uint8_t  fpBorrowReg[32];
         int      stub;
+        unsigned bindLocal;
     } deopt[JIT_MAX_DEOPT];
     unsigned  deoptCount;
+    unsigned  bindAfterSlot;
+    uint32_t  bindAfterIp;
     struct {
         int      returnTo;
         int      stub;

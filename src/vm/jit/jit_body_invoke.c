@@ -20,6 +20,7 @@ JitArmResult emitClassMethodCall(Emit *e, ObjFunction *fn, Value method,
                                  unsigned ridx, unsigned argc,
                                  const uint8_t *code, int count,
                                  uint32_t callOff, uint32_t after,
+                                 bool mayDiscard,
                                  unsigned startCount, unsigned startDepth,
                                  int *nextp, bool *afterUncondp) {
     if (!IS_CLOSURE(method)) return JIT_ARM_REFUSED;
@@ -65,7 +66,8 @@ JitArmResult emitClassMethodCall(Emit *e, ObjFunction *fn, Value method,
         haveKind = false;
         mwhy = "a method returning %s";
     }
-    DiscardKind mdisc = discardedAfter(code, (int)after, count);
+    DiscardKind mdisc = mayDiscard ? discardedAfter(code, (int)after, count)
+                                   : DISCARD_NO;
     bool mdiscarded = mdisc != DISCARD_NO;
     if (!haveKind && !mdiscarded) {
         (void)subWhy(e, mwhy, slotKindName(rkind));
@@ -372,7 +374,7 @@ JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
             int next = off;
             JitArmResult mr = emitClassMethodCall(
                 e, fn, method, rcls, AS_STRING(mname), ridx, argc, code,
-                count, (uint32_t)off, (uint32_t)(off + 7), invCount,
+                count, (uint32_t)off, (uint32_t)(off + 7), true, invCount,
                 invDepth, &next, &afterUncond);
             if (mr == JIT_ARM_UNARMED) goto unarmedOpcode;
             if (mr != JIT_ARM_OK) return mr;

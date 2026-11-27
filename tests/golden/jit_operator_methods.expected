@@ -1,0 +1,10 @@
+plain -1015.503875968993 calls 30000
+fused 18015000.0 calls 9000
+fields 4498540.5 calls 6297
+pure 4491019491
+mod 8997750.0 calls 3000
+chained 12370875.0 calls 12000
+nullable 12452542 nulls 12 calls 5000
+throwing 4306470 calls 3000
+uncaught seventy-seven after 2926 calls 78
+flip 17976394 calls 9000

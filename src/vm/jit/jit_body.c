@@ -209,6 +209,14 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             break;
         }
 
+        if (operatorCallsMethod(e, code, off)) {
+            JitArmResult r = emitOperatorCall(e, fn, code, &off, count,
+                                              &afterUncond);
+            if (r == JIT_ARM_REFUSED) return false;
+            if (r == JIT_ARM_UNARMED) goto unarmedOpcode;
+            continue;
+        }
+
         switch (op) {
         case OP_GET_LOCAL:
             if (!emitGetLocal(e, code, &off, stop)) return false;
