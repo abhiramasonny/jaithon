@@ -218,3 +218,38 @@ fn test_the_cost_model_keeps_large_products_on_the_gpu() -> void {
     assert_true(not host_chain_wins(large, 512, 3, 0.01, extra_kernels: 11), "fashion step")
     assert_true(not host_chain_wins([[4096, 4096, 0]], 64, 1, 1.0), "wide product")
 }
+
+#: A shuffled fit trains on the GPU and evaluates its validation set on the
+#: CPU every epoch, reading weights the queue has just written: the numbers
+#: are the ones an all-GPU fit reports.
+fn test_a_gpu_fit_validated_on_the_host_reads_settled_weights() -> void {
+    if not gpu.is_available() { return }
+    let was = set_host_route(0)
+    defer { set_host_route(was) }
+    var runs: list[list[float]] = []
+    for policy in [0, 2] {
+        set_host_route(policy)
+        let data = rows_of(96, 6, 3, 11)
+        let held = rows_of(30, 6, 3, 12)
+        let model = small_model(Activation.Softmax)
+        model.compile(optimizer: optimizer_named("adam"), loss: SparseCategoricalCrossentropy())
+        let history = model.fit(
+            data,
+            epochs: 4,
+            batch_size: 16,
+            verbose: false,
+            validation_data: held,
+            plot_path: null,
+            shuffle: true
+        )
+        assert_true(model.training_route() != "host", f"policy {policy} trained on the host")
+        var seen = [value for value in history.loss]
+        seen.extend(history.val_loss)
+        seen.extend(weights_of(model))
+        runs.push(seen)
+        model.free()
+        data.free()
+        held.free()
+    }
+    assert_all_near(runs[1], runs[0], 1e-4, "shuffled fit")
+}

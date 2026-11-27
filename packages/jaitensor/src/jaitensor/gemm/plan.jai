@@ -713,7 +713,8 @@ pub let HOST_CALL_SECONDS = 0.000002
 #: What a tanh, sigmoid or GELU epilogue adds on the CPU per output element,
 #: where the GPU folds it into the product for nothing: two 14400x64 tanh
 #: layers cost 1.3 ms more than the same layers with ReLU on one thread, and
-#: about 0.2 ms more spread over the cores, which is how the epilogue runs.
+#: within noise of them (0.6 against 0.8 ms) spread over the cores, which is
+#: how the epilogue runs, so it is charged a seventh of the one-thread cost.
 pub let HOST_CURVE_SECONDS = 0.0000000001
 
 #: What the same product costs queued on the GPU, against which the CPU route
@@ -723,6 +724,13 @@ pub let HOST_CURVE_SECONDS = 0.0000000001
 #: CPU route saves, and it is paid once per chain that ends on the host.
 pub let GPU_DISPATCH_SECONDS = 0.000008
 pub let GPU_ROUND_TRIP_SECONDS = 0.00018
+
+#: The longest a chain may be estimated to keep the CPU busy and still be
+#: sent there. Past it the two routes are near a tie and the CPU one is the
+#: one other work on the machine slows: 14400 rows through two 64-wide tanh
+#: layers (estimated 0.33 ms) ran 1.1-1.4 ms warm on the CPU against 1.0 on
+#: the GPU at a load average of 32, and 10 ms against 2 at 70.
+pub let HOST_MAX_CHAIN_SECONDS = 0.0002
 
 #: Estimated seconds of one `rows x inner x columns` product on the CPU route.
 pub fn estimated_host_seconds(rows: int, inner: int, columns: int) -> float {

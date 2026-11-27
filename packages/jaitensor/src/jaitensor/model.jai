@@ -195,7 +195,9 @@ pub class Sequential {
     #: ninety-six that were. Shuffling is off by default, so without
     #: `shuffle: true` it is the same four every time. A batch size that
     #: divides the sample count avoids it altogether. The compiled path trains
-    #: that batch through the ordinary one, so it keeps all four.
+    #: that batch through the ordinary one, so it keeps all four, and so does
+    #: the CPU route (`jaitensor.host`), which takes a small model the fused
+    #: paths would otherwise have had.
     pub fn fit(
         self,
         dataset: Dataset,
@@ -827,6 +829,11 @@ pub class Sequential {
         var products: list[list[int]] = []
         for layer in self.layers {
             if layer.host_dense() < 0 { return false }
+            if training {
+                for parameter in layer.parameters() {
+                    if not parameter.requires_grad { return false }
+                }
+            }
             products.push(layer.host_product())
         }
         let rows = min(batch_size, dataset.samples)
@@ -842,6 +849,8 @@ pub class Sequential {
     fn _run_host_epoch(self, dataset: Dataset, batch_size: int, training: bool) -> Metrics {
         let optimizer = self.optimizer_value
         if optimizer is null { throw RuntimeError("model is not compiled") }
+        #: The GPU evaluation draws a shuffled loader too; keep the epoch count in step.
+        if self.shuffle_batches { self.epochs_run += 1 }
         let samples = dataset.samples
         let width = dataset.feature_count
         let rows = min(batch_size, samples)
