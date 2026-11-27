@@ -325,6 +325,13 @@ bool emitDescriptorFull(Emit *e, Value calleeVal, unsigned first,
             emit(e, jaiA64StrX(JIT_SCRATCH_A, 31, at + 8));
             continue;
         }
+        if (k == SLOT_NULL) {
+            vidx++;
+            emit(e, jaiA64MovzX(JIT_SCRATCH_B, VAL_NULL, 0));
+            emit(e, jaiA64StrW(JIT_SCRATCH_B, 31, at));
+            emit(e, jaiA64StrX(31, 31, at + 8u));
+            continue;
+        }
         if (k == SLOT_DYNAMIC) {
             unsigned h = dynHome(e, idx);
             emit(e, jaiA64LdrX(JIT_SCRATCH_A, 31, h));

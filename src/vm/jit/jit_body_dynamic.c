@@ -112,7 +112,7 @@ static bool passable(const Emit *e, unsigned idx) {
     switch (e->stack[idx]) {
     case SLOT_INT: case SLOT_FLOAT: case SLOT_BOOL: case SLOT_INST:
     case SLOT_LIST: case SLOT_OBJ: case SLOT_ITER: case SLOT_MAYBE_INST:
-    case SLOT_MAYBE_OBJ: case SLOT_DYNAMIC:
+    case SLOT_MAYBE_OBJ: case SLOT_DYNAMIC: case SLOT_NULL:
         return true;
     case SLOT_CLASS:
         return e->stackClass[idx] != NULL;
@@ -346,7 +346,9 @@ JitArmResult emitDynamicInvoke(Emit *e, ObjFunction *fn, uint32_t nameIdx,
 bool dynamicMethodWanted(const Emit *e, const ObjFunction *fn,
                          const ObjFunction *mfn) {
     if (e->inlining || e->mapKernel) return false;
-    if (jaiFeedbackIsNullable(mfn->obsReturnKind)) return false;
+    if (mfn->jitFunc == NULL && jaiFeedbackIsNullable(mfn->obsReturnKind)) {
+        return false;
+    }
     return dynamicCallWanted(e, fn, mfn);
 }
 
