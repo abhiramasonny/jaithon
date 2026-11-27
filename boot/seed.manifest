@@ -135,3 +135,4 @@ std/str/escape.jai
 std/str/text.jai
 jaithon/compile/check/modsig/cache.jai
 jaithon/compile/check/modsig/path.jai
+jaithon/compile/check/decl/layout.jai
