@@ -11,6 +11,7 @@ from std.test import assert_eq, assert_near, assert_true
 from jaitensor import Dataset, Optimizer, Sequential, Tensor
 from jaitensor.compiled import compile_step, compiled_step_allowed, refusal
 from jaitensor.compiled import set_compiled_step, set_flat_policy
+from jaitensor.host import set_host_route
 from jaitensor.layers import Activation, AvgPool2d, Conv2d, Dense, Embedding, Flatten, Layer
 from jaitensor.layers import LayerNorm, MaxPool2d
 from jaitensor.losses import SparseCategoricalCrossentropy
@@ -740,6 +741,8 @@ fn optimizer_named(name: str) -> Optimizer {
 #: for one step and wrong for every one after.
 fn test_a_flat_dataset_trains_through_the_compiled_step_and_agrees() -> void {
     if not gpu.is_available() { return }
+    let host_was = set_host_route(0)
+    defer { set_host_route(host_was) }
     let was = compiled_step_allowed()
     defer { set_compiled_step(was) }
     let policy = set_flat_policy(2)
@@ -837,6 +840,8 @@ fn test_evaluate_between_fits_keeps_the_optimiser_state() -> void {
 #: two paths have to agree batch for batch, tail included.
 fn test_a_short_last_batch_is_trained_on_the_compiled_path() -> void {
     if not gpu.is_available() { return }
+    let host_was = set_host_route(0)
+    defer { set_host_route(host_was) }
     let was = compiled_step_allowed()
     defer { set_compiled_step(was) }
     let policy = set_flat_policy(2)
@@ -897,6 +902,8 @@ fn test_a_short_last_batch_is_trained_on_the_compiled_path() -> void {
 #: momentum add two or three operations and compile at any size.
 fn test_adam_on_flat_rows_compiles_only_where_it_measured_faster() -> void {
     if not gpu.is_available() { return }
+    let host_was = set_host_route(0)
+    defer { set_host_route(host_was) }
     let was = compiled_step_allowed()
     defer { set_compiled_step(was) }
     set_compiled_step(true)
@@ -952,6 +959,8 @@ fn fitted_with_a_compiled_step(image: bool) -> Sequential {
 #: model trained with plain descent or momentum.
 fn test_freeing_a_model_releases_its_compiled_step() -> void {
     if not gpu.is_available() { return }
+    let host_was = set_host_route(0)
+    defer { set_host_route(host_was) }
     let was = compiled_step_allowed()
     defer { set_compiled_step(was) }
     set_compiled_step(true)
@@ -980,6 +989,8 @@ fn test_freeing_a_model_releases_its_compiled_step() -> void {
 #: models from that fit on.
 fn test_recompiling_resets_the_state_a_compiled_step_carries() -> void {
     if not gpu.is_available() { return }
+    let host_was = set_host_route(0)
+    defer { set_host_route(host_was) }
     let was = compiled_step_allowed()
     defer { set_compiled_step(was) }
     let policy = set_flat_policy(2)
@@ -1059,6 +1070,8 @@ fn fitted_in_three_sizes(
 #: what both have to agree with.
 fn test_the_optimiser_state_survives_a_change_of_batch_size_and_path() -> void {
     if not gpu.is_available() { return }
+    let host_was = set_host_route(0)
+    defer { set_host_route(host_was) }
     let was = compiled_step_allowed()
     defer { set_compiled_step(was) }
     for (name, policy, sizes, want) in [

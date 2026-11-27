@@ -44,6 +44,7 @@ void jaiRegisterReflectPrimitives(void);
 void jaiRegisterGuiPrimitives(void);
 void jaiRegisterCameraPrimitives(void);
 void jaiRegisterGpuPrimitives(void);
+void jaiRegisterHostPrimitives(void);
 void jaiRegisterGraphPrimitives(void);
 void jaiRegisterCoreMLPrimitives(void);
 struct JaiGpuBuffer;

@@ -188,6 +188,7 @@ void jaiRegisterAllBuiltins(void) {
     jaiRegisterGuiPrimitives();
     jaiRegisterCameraPrimitives();
     jaiRegisterGpuPrimitives();
+    jaiRegisterHostPrimitives();
     jaiRegisterGraphPrimitives();
     jaiRegisterCoreMLPrimitives();
 }

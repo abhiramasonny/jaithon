@@ -5,6 +5,7 @@ import std.math
 from std.test import assert_eq, assert_throws
 from jaitensor import Dataset, Layer, Optimizer, Tensor
 from jaitensor.compiled import compiled_step_allowed, set_compiled_step
+from jaitensor.host import set_host_route
 from jaitensor.optimizers import float32_bits
 
 fn test_sgd_step_momentum_persists_and_affects_a_second_step() -> void {
@@ -230,6 +231,8 @@ fn rows_that_carry_their_class(samples: int, width: int, classes: int) -> Datase
 #: path and the autograd path all prepare state this way.
 fn test_fitting_epoch_by_epoch_keeps_the_optimiser_state() -> void {
     if not jt.is_available() { return }
+    let host_was = set_host_route(0)
+    defer { set_host_route(host_was) }
     let was = compiled_step_allowed()
     set_compiled_step(false)
     defer { set_compiled_step(was) }
@@ -622,6 +625,8 @@ fn test_float32_bits_rounds_like_a_float_buffer() -> void {
 #: the decay shows in the weights.
 fn test_a_decaying_optimizer_takes_a_path_that_applies_it() -> void {
     if not jt.is_available() { return }
+    let host_was = set_host_route(0)
+    defer { set_host_route(host_was) }
     let was = compiled_step_allowed()
     defer { set_compiled_step(was) }
     var norms: list[float] = []

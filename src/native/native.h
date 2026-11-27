@@ -315,6 +315,36 @@ bool          jaiGpuMlp3BwdStep(JaiGpuBuffer *x, size_t xOff,
                                 uint32_t classes);
 bool          jaiGpuLabelsValid(JaiGpuBuffer *labels, size_t offset,
                                 uint32_t count, uint32_t classes);
+bool          jaiHostAvailable(void);
+bool          jaiGpuBufferSettled(JaiGpuBuffer *b);
+bool          jaiHostGemm(JaiGpuBuffer *a, size_t aOff, JaiGpuBuffer *b, size_t bOff,
+                          JaiGpuBuffer *out, size_t outOff, JaiGpuBuffer *bias, size_t biasOff,
+                          uint32_t m, uint32_t k, uint32_t n, bool transA, bool transB,
+                          uint32_t epilogue, bool accumulate);
+bool          jaiHostDenseBackward(JaiGpuBuffer *x, size_t xOff, JaiGpuBuffer *w, size_t wOff,
+                                   JaiGpuBuffer *y, size_t yOff, JaiGpuBuffer *up, size_t upOff,
+                                   JaiGpuBuffer *dw, size_t dwOff, JaiGpuBuffer *db, size_t dbOff,
+                                   JaiGpuBuffer *dx, size_t dxOff, uint32_t rows,
+                                   uint32_t inputs, uint32_t outputs, uint32_t activation);
+bool          jaiHostSparseCe(JaiGpuBuffer *logits, size_t logitsOff, JaiGpuBuffer *labels,
+                              size_t labelsOff, JaiGpuBuffer *grad, size_t gradOff,
+                              uint32_t rows, uint32_t classes, double *lossSum,
+                              uint32_t *correct);
+bool          jaiHostParamUpdate(JaiGpuBuffer *value, size_t valueOff, JaiGpuBuffer *grad,
+                                 size_t gradOff, JaiGpuBuffer *first, size_t firstOff,
+                                 JaiGpuBuffer *second, size_t secondOff, uint32_t count,
+                                 uint32_t kind, uint32_t step, float rate, float s1, float s2,
+                                 float s3, float decay);
+bool          jaiHostGatherRows(JaiGpuBuffer *table, size_t tableOff, JaiGpuBuffer *indices,
+                                size_t indicesOff, JaiGpuBuffer *out, size_t outOff,
+                                uint32_t count, uint32_t dim, uint32_t vocab);
+bool          jaiHostSoftmaxRows(JaiGpuBuffer *x, size_t xOff, JaiGpuBuffer *out, size_t outOff,
+                                 uint32_t rows, uint32_t columns);
+bool          jaiHostArgmaxRows(JaiGpuBuffer *x, size_t xOff, uint32_t rows, uint32_t columns,
+                                int64_t *out);
+int           jaiHostLuFactor(double *a, int n, int *pivots);
+int           jaiHostCholesky(double *a, int n);
+void          jaiHostLuSolve(const double *lu, const int *pivots, int n, double *b, int wide);
 bool jaiGpuVectorAdd(const double *a, const double *b, double *out, size_t n);
 bool jaiGpuVectorMul(const double *a, const double *b, double *out, size_t n);
 bool jaiGpuMatMul(const double *a, const double *b, double *out,

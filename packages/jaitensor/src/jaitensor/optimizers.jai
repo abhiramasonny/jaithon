@@ -2,6 +2,7 @@
 #: training loop needs around them: gradient clipping and a one-cycle
 #: learning-rate schedule.
 import std.gpu as gpu
+import std.gpu.host as accel
 import std.math
 from std.gpu import Buffer, Kernel
 from .tensor import Tensor
@@ -395,6 +396,46 @@ fn step_all(parameters: list[Tensor], settings: list[float], kind: int) -> void 
         setting_bits(settings)
     }
     for parameter in parameters { apply_update(parameter, settings, bits, kind) }
+}
+
+#: `step` on the CPU route (see `jaitensor.host`): the update kernel's
+#: arithmetic run by the CPU on the same buffers, with the same moments and
+#: step counts, so a model can move between the two routes mid-training.
+pub fn host_step(parameters: list[Tensor], settings: list[float], kind: int) -> void {
+    let descent = kind == 0 or kind == 2
+    let rate = settings[0]
+    let s1 = settings[1]
+    let s2 = settings[2]
+    let s3 = if descent or settings.len() < 4 { 0.0 } else { settings[3] }
+    let decay_at = if descent { 3 } else { 4 }
+    let decay = if settings.len() > decay_at { settings[decay_at] } else { 0.0 }
+    let moments = wants_moments(kind, settings)
+    let first_needed = moments
+    let second_needed = not descent
+    for parameter in parameters {
+        let gradient = parameter.grad
+        if gradient is null {
+            throw RuntimeError("optimizer.step() needs every parameter to have a gradient")
+        }
+        let state = state_for(parameter, kind, moments)
+        let step = if kind == 0 and s1 == 0.0 { 0 } else { next_step(parameter) }
+        let first = if first_needed { state.first_moment } else { null }
+        let second = if second_needed { state.second_moment } else { null }
+        accel.param_update(
+            parameter.buffer(),
+            gradient.buffer(),
+            first,
+            second,
+            parameter.size,
+            kind,
+            step,
+            rate,
+            s1,
+            s2,
+            s3,
+            decay
+        )
+    }
 }
 
 #: Configuration shared by GPU parameter-update kernels.

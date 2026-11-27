@@ -26,7 +26,7 @@ ifeq ($(UNAME_S),Darwin)
             -framework MetalPerformanceShaders \
             -framework MetalPerformanceShadersGraph \
             -framework AVFoundation -framework CoreMedia -framework CoreVideo \
-            -framework CoreML
+            -framework CoreML -framework Accelerate
   NATIVE_SPLIT ?= $(if $(filter arm64,$(shell uname -m)),1,0)
   ifeq ($(NATIVE_SPLIT),1)
     ifneq ($(shell uname -m),arm64)
