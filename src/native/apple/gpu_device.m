@@ -36,6 +36,7 @@ static _Atomic uint64_t gMeterHostWaitMaxNs;
 static _Atomic uint32_t gMeterDropped;
 static _Atomic uint32_t gMeterMpsSwaps;
 static double           gMeterWallStart;
+static _Atomic uint64_t gMeterCounts[JAI_METER_KINDS];
 static int              gMeterOn = -1;
 
 double meterNow(void) {
@@ -80,6 +81,11 @@ void meterHostWait(uint64_t ns) {
            !atomic_compare_exchange_weak(&gMeterHostWaitMaxNs, &seen, ns)) { }
 }
 
+void meterCount(int kind) {
+    if (!meterOn() || kind < 0 || kind >= JAI_METER_KINDS) return;
+    atomic_fetch_add_explicit(&gMeterCounts[kind], 1u, memory_order_relaxed);
+}
+
 static int meterSpanCmp(const void *a, const void *b) {
     const double x = ((const MeterSpan *)a)->start;
     const double y = ((const MeterSpan *)b)->start;
@@ -116,6 +122,21 @@ static void meterReport(void) {
             n, (unsigned long long)dispatches, busy > 0.0 ? raw / busy : 0.0,
             atomic_load(&gMeterHostWaits), waitS * 1e3,
             (double)atomic_load(&gMeterHostWaitMaxNs) * 1e-6);
+    fprintf(stderr,
+            "             commits %llu  unfinished buffers waited on %llu  synchronizes %llu\n"
+            "             compute encoders %llu  blit encoders %llu  graph encodes %llu"
+            "  kernels %llu\n"
+            "             pipelines built %llu  buffers allocated %llu  pool hits %llu\n",
+            (unsigned long long)atomic_load(&gMeterCounts[JAI_METER_COMMITS]),
+            (unsigned long long)atomic_load(&gMeterCounts[JAI_METER_BLOCKS]),
+            (unsigned long long)atomic_load(&gMeterCounts[JAI_METER_SYNCS]),
+            (unsigned long long)atomic_load(&gMeterCounts[JAI_METER_COMPUTE_ENCODERS]),
+            (unsigned long long)atomic_load(&gMeterCounts[JAI_METER_BLIT_ENCODERS]),
+            (unsigned long long)atomic_load(&gMeterCounts[JAI_METER_GRAPH_ENCODES]),
+            (unsigned long long)atomic_load(&gMeterCounts[JAI_METER_KERNELS]),
+            (unsigned long long)atomic_load(&gMeterCounts[JAI_METER_PIPELINES]),
+            (unsigned long long)atomic_load(&gMeterCounts[JAI_METER_ALLOCS]),
+            (unsigned long long)atomic_load(&gMeterCounts[JAI_METER_POOL_HITS]));
     const uint32_t swaps = atomic_load(&gMeterMpsSwaps);
     if (swaps != 0) {
         fprintf(stderr, "             %u MPSGraph command-buffer swaps: that"

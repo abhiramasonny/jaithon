@@ -415,7 +415,8 @@ fn test_without_the_cap_an_unread_loop_is_one_buffer() -> void {
 }
 
 #: Kernel-only work is committed every 64 dispatches by default, so the host
-#: and the device overlap and freed buffers settle for the pool.
+#: and the device overlap and freed buffers settle for the pool. The idle
+#: kick is off here, so only the 64-dispatch split commits.
 fn test_a_kernel_only_loop_commits_every_sixty_four_dispatches() -> void {
     if not gpu.is_available() { return }
     let src = child_program(
@@ -426,8 +427,28 @@ fn test_a_kernel_only_loop_commits_every_sixty_four_dispatches() -> void {
             "print(values.download())",
         ]
     )
-    let ran = run_child(src, "JAITHON_GPU_METER=1", "kernel")
+    let ran = run_child(src, "JAITHON_GPU_METER=1 JAITHON_GPU_IDLE_KICK=0", "kernel")
     assert_eq(ran.exit_code, 0, ran.stderr)
     assert_true(ran.stdout.contains("[640.0, 645.0]"), ran.stdout)
     assert_true(ran.stderr.contains("buffers 10 "), ran.stderr)
+}
+
+#: While fewer than two committed buffers are still running, kernel-only work
+#: is committed every 8 dispatches, so an idle device starts on the head of a
+#: step while the host is still encoding the rest. Sixteen dispatches from an
+#: idle queue are two buffers whatever the device's speed.
+fn test_an_idle_device_is_handed_work_after_eight_dispatches() -> void {
+    if not gpu.is_available() { return }
+    let src = child_program(
+        [
+            "let values = gpu.Buffer.of([0.0, 5.0])",
+            "for _i in 0..16 { kernel.dispatch_async([values], 2) }",
+            "gpu.synchronize()",
+            "print(values.download())",
+        ]
+    )
+    let ran = run_child(src, "JAITHON_GPU_METER=1", "kick")
+    assert_eq(ran.exit_code, 0, ran.stderr)
+    assert_true(ran.stdout.contains("[16.0, 21.0]"), ran.stdout)
+    assert_true(ran.stderr.contains("buffers 2 "), ran.stderr)
 }

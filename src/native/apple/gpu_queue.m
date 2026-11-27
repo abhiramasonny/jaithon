@@ -16,6 +16,8 @@ static NSMutableDictionary<NSString *, id<MTLLibrary>> *gSourceLibraries;
 #define JAI_GPU_MAX_IN_FLIGHT 16
 #define JAI_GPU_AUTO_COMMIT 0
 #define JAI_GPU_KERNEL_COMMIT 64
+#define JAI_GPU_IDLE_KICK 8
+#define JAI_GPU_IDLE_DEPTH 2
 #define JAI_GPU_BATCH_UNITS 4096
 #define JAI_GPU_FIRST_BATCH_UNITS 512
 #define JAI_GPU_BATCH_MS 250
@@ -28,6 +30,8 @@ static unsigned gOpenGraphs;
 static bool gOpenHasGraph;
 static int gAutoCommit = -1;
 static int gKernelCommit = -1;
+static int gIdleKick = -1;
+static uint64_t gLastCommitted;
 static int gBatchUnits = -1;
 static double gBatchSeconds = -1.0;
 static double gWaitSeconds = -1.0;
@@ -223,6 +227,7 @@ static void releaseStall(void) {
 static bool waitBatch(id<MTLCommandBuffer> commands, uint64_t batch) {
     if (commands == nil) return true;
     if (doneBatch() < batch) {
+        meterCount(JAI_METER_BLOCKS);
         const double limit = waitTimeoutSeconds();
         bool timedOut = false;
         pthread_mutex_lock(&gDoneLock);
@@ -305,6 +310,15 @@ static int kernelCommitThreshold(void) {
     return gKernelCommit;
 }
 
+static int idleKickThreshold(void) {
+    if (gIdleKick < 0) {
+        const char *setting = getenv("JAITHON_GPU_IDLE_KICK");
+        gIdleKick = setting != NULL ? atoi(setting) : JAI_GPU_IDLE_KICK;
+        if (gIdleKick < 0) gIdleKick = 0;
+    }
+    return gIdleKick;
+}
+
 static int batchCapUnits(void) {
     if (gBatchUnits < 0) {
         const char *setting = getenv("JAITHON_GPU_BATCH_CAP");
@@ -330,6 +344,11 @@ static bool shouldCommitLocked(bool afterGraph) {
         if (global > 0 && gOpenEncoded >= (unsigned)global) return true;
         const int kernels = kernelCommitThreshold();
         if (kernels > 0 && !gOpenHasGraph && gOpenEncoded >= (unsigned)kernels) return true;
+        const int kick = idleKickThreshold();
+        if (kernels > 0 && kick > 0 && !gOpenHasGraph && gOpenEncoded >= (unsigned)kick &&
+            gLastCommitted < doneBatch() + JAI_GPU_IDLE_DEPTH) {
+            return true;
+        }
     }
     const unsigned units = gOpenEncoded + gOpenGraphs;
     const int cap = batchCapUnits();
@@ -440,6 +459,7 @@ JaiGpuKernel *jaiGpuCompile(const char *source, const char *entryPoint,
 
         id<MTLComputePipelineState> pipeline =
             [gDevice newComputePipelineStateWithFunction:function error:&error];
+        meterCount(JAI_METER_PIPELINES);
         if (pipeline == nil) {
             const char *text8 = error != nil ? [[error localizedDescription] UTF8String] : NULL;
             writeError(errBuf, errBufSize, "%s",
@@ -540,7 +560,9 @@ static bool dispatchKernel(JaiGpuKernel *k, JaiGpuBuffer **buffers, int count,
                         gAsyncCommands = nil;
                         return false;
                     }
+                    meterCount(JAI_METER_COMPUTE_ENCODERS);
                 }
+                meterCount(JAI_METER_KERNELS);
 
                 [gAsyncEncoder setComputePipelineState:pipeline];
                 for (int i = 0; i < count; i++) markLocked(buffers[i]);
@@ -596,6 +618,10 @@ static bool dispatchKernel(JaiGpuKernel *k, JaiGpuBuffer **buffers, int count,
             (void)held;
             dispatch_semaphore_signal(finished);
         }];
+        meterCount(JAI_METER_COMMITS);
+        meterCount(JAI_METER_COMPUTE_ENCODERS);
+        meterCount(JAI_METER_KERNELS);
+        meterCount(JAI_METER_BLOCKS);
         [commands commit];
         const double limit = waitTimeoutSeconds();
         const dispatch_time_t until = limit > 0.0
@@ -657,7 +683,19 @@ static void commitOpenLocked(void) {
         signalDone();
     }];
     [gAsyncCommands commit];
+    meterCount(JAI_METER_COMMITS);
+    gLastCommitted = mine;
     ensureInFlight();
+    const uint64_t settled = doneBatch();
+    NSUInteger finished = 0;
+    while (finished < gInFlightBatch.count &&
+           gInFlightBatch[finished].unsignedLongLongValue <= settled) {
+        finished++;
+    }
+    if (finished > 0) {
+        [gInFlight removeObjectsInRange:NSMakeRange(0, finished)];
+        [gInFlightBatch removeObjectsInRange:NSMakeRange(0, finished)];
+    }
     [gInFlight addObject:gAsyncCommands];
     [gInFlightBatch addObject:@(gOpenBatch)];
     gAsyncEncoder = nil;
@@ -734,6 +772,7 @@ bool jaiGpuFlush(void) {
 }
 
 bool jaiGpuSynchronize(void) {
+    meterCount(JAI_METER_SYNCS);
     @autoreleasepool {
         @synchronized(gQueue) {
             bool staged = commitMlpAccLocked() && commitMlpWeightsLocked();
@@ -836,6 +875,7 @@ uint64_t encodeNanFillLocked(id<MTLBuffer> buffer, size_t bytes) {
     if (gOpenBatch == 0) beginBatchLocked();
     id<MTLBlitCommandEncoder> blit = [gAsyncCommands blitCommandEncoder];
     if (blit == nil) return 0;
+    meterCount(JAI_METER_BLIT_ENCODERS);
     [blit fillBuffer:buffer range:NSMakeRange(0, span) value:0xFF];
     [blit endEncoding];
     return gOpenBatch;

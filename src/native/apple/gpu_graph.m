@@ -119,6 +119,7 @@ bool encodeGraphOnAsync(MPSGraph *graph,
                                NSDictionary<MPSGraphTensor *, MPSGraphTensorData *> *feeds,
                                NSMutableDictionary<MPSGraphTensor *, MPSGraphTensorData *> *results) {
     dispatchTraceTick(1);
+    meterCount(JAI_METER_GRAPH_ENCODES);
     noteGraphEncodeLocked();
     if (!ensureAsyncCommandBuffer()) return false;
     MPSCommandBuffer *mps =
@@ -151,6 +152,7 @@ bool encodeGraphOnAsync(MPSGraph *graph,
 id<MTLBuffer> growScratch(id<MTLBuffer> existing, size_t *cap, size_t bytes) {
     if (existing != nil && *cap >= bytes) return existing;
     *cap = bytes;
+    meterCount(JAI_METER_ALLOCS);
     return [gDevice newBufferWithLength:bytes options:MTLResourceStorageModeShared];
 }
 
@@ -165,6 +167,7 @@ bool blitMany(__unsafe_unretained id<MTLBuffer> *srcs, JaiGpuBuffer **dsts,
     for (int i = 0; i < count; i++) markLocked(dsts[i]);
     id<MTLBlitCommandEncoder> blit = [gAsyncCommands blitCommandEncoder];
     if (blit == nil) return false;
+    meterCount(JAI_METER_BLIT_ENCODERS);
     for (int i = 0; i < count; i++) {
         [blit copyFromBuffer:srcs[i]
                 sourceOffset:0
@@ -338,6 +341,7 @@ static bool encodeMlpExecutableOnAsyncArrays(
     NSArray<MPSGraphTensorData *> *results) {
     if (exec == nil || inputs == nil || results == nil) return false;
     dispatchTraceTick(1);
+    meterCount(JAI_METER_GRAPH_ENCODES);
     noteGraphEncodeLocked();
     if (!ensureAsyncCommandBuffer()) return false;
     MPSCommandBuffer *mps =
