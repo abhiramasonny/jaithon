@@ -31,7 +31,9 @@ static int reconcileDepth(const Emit *e, uint32_t off) {
 void reconcileAfterUncond(Emit *e, uint32_t off) {
     int d = reconcileDepth(e, off);
     if (d < 0) return;
-    e->valueDepth -= e->depth - (unsigned)d;
+    for (unsigned i = (unsigned)d; i < e->depth; i++) {
+        if (holdsRegister(e->stack[i])) e->valueDepth--;
+    }
     e->depth = (unsigned)d;
 }
 

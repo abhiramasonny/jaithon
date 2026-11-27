@@ -147,7 +147,11 @@ JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
                     siteInvokeResultKind(&fn->chunk, invokeCache,
                                          &rkind, &rtag);
                 if (!havePrediction && !discarded) {
-                    e->whyNot = "an unpinned receiver's result kind";
+                    JitArmResult dr = emitDynamicInvoke(e, fn, nameIdx, argc);
+                    if (dr == JIT_ARM_OK) { off += 7; break; }
+                    if (dr == JIT_ARM_UNARMED) {
+                        e->whyNot = "an unpinned receiver's result kind";
+                    }
                     return false;
                 }
 
@@ -269,6 +273,11 @@ JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
             bool mdiscarded = mdisc != DISCARD_NO;
             if (!haveKind && !mdiscarded) {
                 (void)subWhy(e, mwhy, slotKindName(rkind));
+                if (dynamicMethodWanted(e, fn, mfn)) {
+                    JitArmResult dr = emitDynamicMethod(e, method, ridx, argc);
+                    if (dr == JIT_ARM_OK) { off += 7; break; }
+                    if (dr == JIT_ARM_REFUSED) return JIT_ARM_REFUSED;
+                }
                 if (jitInvokeSoftCold() && !e->failed &&
                     e->count == invCount && e->depth == invDepth) {
                     fpSyncAll(e);
@@ -472,14 +481,18 @@ JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
             SlotKind orkind = SLOT_INT;
             unsigned owantTag = VAL_INT;
             uint8_t  orObjType = 0;
+            bool     oDyn = false;
             if (ofr == NULL && !odiscarded) {
                 uint8_t fb = jaiInvokeResultFeedback(
                     &fn->chunk, jaiReadU16(code + off + 5), oseen);
                 if (!feedbackSlotKind(fb, &orkind, &owantTag, &orObjType)) {
-                    return subWhy(e, "`%s.%s` has no usable result kind (%s)",
-                                  jaiTypeNameStatic(oseen),
-                                  AS_STRING(oname)->chars,
-                                  jaiFeedbackName(fb));
+                    if (e->inlining || e->mapKernel) {
+                        return subWhy(e, "`%s.%s` has no usable result kind (%s)",
+                                      jaiTypeNameStatic(oseen),
+                                      AS_STRING(oname)->chars,
+                                      jaiFeedbackName(fb));
+                    }
+                    oDyn = true;
                 }
             }
 
@@ -498,14 +511,14 @@ JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
                 break;
             }
 
-            if (OBJ_TYPE(oseen) == OBJ_DICT && argc == 2 && !odiscarded &&
+            if (OBJ_TYPE(oseen) == OBJ_DICT && argc == 2 && !odiscarded && !oDyn &&
                 AS_STRING(oname)->length == 3 &&
                 memcmp(AS_STRING(oname)->chars, "get", 3) == 0) {
                 (void)emitDictAddFused(e, &fn->chunk, off, count, ridx);
             }
             LeafFix ofx;
             ofx.on = false;
-            if (OBJ_TYPE(oseen) == OBJ_DICT && (argc == 1 || argc == 2) &&
+            if (OBJ_TYPE(oseen) == OBJ_DICT && (argc == 1 || argc == 2) && !oDyn &&
                 AS_STRING(oname)->length == 3 &&
                 memcmp(AS_STRING(oname)->chars, "get", 3) == 0 &&
                 dictLeafKeyAt(e, ridx + 1) &&
@@ -536,6 +549,11 @@ JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
                     continue;
                 }
                 off += 8;
+                break;
+            }
+            if (oDyn) {
+                if (!pushDynamicResult(e)) return false;
+                off += 7;
                 break;
             }
             if (!pushValue(e, orkind, 0, NULL)) return false;
@@ -629,6 +647,7 @@ JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
         SlotKind lrkind = SLOT_INT;
         unsigned lrtag = VAL_INT;
         uint8_t lrObjType = 0;
+        bool lDyn = false;
         if (lfr == NULL && !discarded) {
             if (!jitListResult()) {
                 return subWhy(e, "`list.%s` is neither a field read nor "
@@ -637,9 +656,12 @@ JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
             uint8_t lfb = jaiInvokeResultFeedback(
                 &fn->chunk, jaiReadU16(code + off + 5), probe);
             if (!feedbackSlotKind(lfb, &lrkind, &lrtag, &lrObjType)) {
-                return subWhy(e, "`list.%s` has no usable result kind (%s)",
-                              AS_STRING(nameVal)->chars,
-                              jaiFeedbackName(lfb));
+                if (e->inlining || e->mapKernel) {
+                    return subWhy(e, "`list.%s` has no usable result kind (%s)",
+                                  AS_STRING(nameVal)->chars,
+                                  jaiFeedbackName(lfb));
+                }
+                lDyn = true;
             }
         }
 
@@ -670,6 +692,11 @@ JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
                 continue;
             }
             off += 8;
+            break;
+        }
+        if (lDyn) {
+            if (!pushDynamicResult(e)) return false;
+            off += 7;
             break;
         }
         if (!pushValue(e, lrkind, 0, NULL)) return false;

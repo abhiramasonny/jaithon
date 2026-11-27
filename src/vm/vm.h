@@ -209,6 +209,7 @@ bool jaiInvokeMethodByName(ObjString *name, Value *argsWithReceiver, int count,
                            Value *out);
 void jaiInvokeCacheLearn(InlineCache *ic, Value receiver, ObjString *name);
 
+bool jaiBinaryOp(OpCode op, Value a, Value b, Value *out);
 bool jaiGetProperty(Value receiver, ObjString *name, Value *out);
 bool jaiSetProperty(Value receiver, ObjString *name, Value value);
 

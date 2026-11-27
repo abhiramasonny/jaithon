@@ -113,11 +113,12 @@ typedef enum {
 
 #define JIT_RET_TAG_SHIFT 8u
 
-_Static_assert(SLOT_MAYBE_OBJ <= 15,
-               "a SlotKind must fit the four bits stackSignatureAt packs it into");
-_Static_assert(SLOT_DYNAMIC == SLOT_MAYBE_OBJ + 1 && SLOT_DYNAMIC == 16,
-               "SLOT_DYNAMIC is a return kind only: it is never packed into a "
-               "stack signature, so it alone may sit past the four-bit limit");
+_Static_assert(SLOT_VREF <= 31,
+               "a SlotKind must fit the five bits stackSignatureAt packs it into");
+_Static_assert(SLOT_DYNAMIC == 16 && SLOT_MAYBE_OBJ <= 15,
+               "an OSR form packs a local's kind into four bits and stores a "
+               "dynamic local as opaque, so only SLOT_DYNAMIC and later may "
+               "sit past the four-bit limit");
 
 
 #define JIT_FSCRATCH_A 0u

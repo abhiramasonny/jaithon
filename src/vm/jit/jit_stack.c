@@ -376,6 +376,53 @@ void recordFieldRead(Emit *e, int local, uint16_t field, SlotKind kind) {
     e->knownCount++;
 }
 
+unsigned dynHome(const Emit *e, unsigned idx) {
+    return e->dynOffset + 16u * idx;
+}
+
+bool pushDynamic(Emit *e) {
+    if (e->depth >= JIT_MAX_STACK) {
+        e->whyNot = "the operand stack is deeper than the model allows";
+        return false;
+    }
+    if (e->inlining || e->mapKernel) {
+        e->whyNot = "a dynamic value inside an inlined body";
+        return false;
+    }
+    if (!e->measuring && e->dynOffset == 0) {
+        e->whyNot = "a dynamic value the measuring pass did not see";
+        return false;
+    }
+    unsigned d = e->depth;
+    e->stackShape[d] = 0;
+    e->stackClass[d] = NULL;
+    e->stackSeen[d] = NULL_VAL;
+    e->stackLocal[d] = -1;
+    e->stackLocalEpoch[d] = e->localEpoch;
+    e->stackAscii[d] = false;
+    e->stackNullLit[d] = false;
+    e->stackUnit[d] = false;
+    e->stackPinned[d] = false;
+    e->stackMixed[d] = false;
+    e->stackObjType[d] = 0;
+    e->stackElem[d] = NULL_VAL;
+    e->stackElemDecl[d] = 0;
+    e->stackSunk[d] = 0;
+    e->stack[e->depth++] = SLOT_DYNAMIC;
+    e->usesDyn = true;
+    return true;
+}
+
+bool dropTop(Emit *e) {
+    if (e->depth == 0) return false;
+    if (holdsRegister(e->stack[e->depth - 1])) {
+        unsigned r;
+        return popValue(e, &r, NULL);
+    }
+    e->depth--;
+    return true;
+}
+
 bool pushSelf(Emit *e) {
     if (e->depth >= JIT_MAX_STACK) return false;
     e->stackAscii[e->depth] = false;
@@ -448,6 +495,13 @@ void dropCalleeEntry(Emit *e) {
     e->stackObjType[e->depth - 2] = e->stackObjType[e->depth - 1];
     e->stackElem[e->depth - 2] = e->stackElem[e->depth - 1];
     e->stackElemDecl[e->depth - 2] = e->stackElemDecl[e->depth - 1];
+    if (e->stack[e->depth - 1] == SLOT_DYNAMIC) {
+        unsigned from = dynHome(e, e->depth - 1), to = dynHome(e, e->depth - 2);
+        emit(e, jaiA64LdrX(JIT_SCRATCH_C, 31, from));
+        emit(e, jaiA64LdrX(JIT_SCRATCH_D, 31, from + 8u));
+        emit(e, jaiA64StrX(JIT_SCRATCH_C, 31, to));
+        emit(e, jaiA64StrX(JIT_SCRATCH_D, 31, to + 8u));
+    }
     e->depth--;
 }
 
@@ -468,9 +522,13 @@ int64_t stackSignatureAt(const Emit *e, unsigned depth) {
         }
         sig |= (int64_t)(seen & 0x1fu) << 5;
     }
-    for (unsigned i = 0; i < depth && i < 13; i++) {
-        sig |= (int64_t)((uint32_t)e->stack[i] & 0xfu) << (10 + 4 * i);
+    uint64_t kinds = 0;
+    for (unsigned i = 0; i < depth; i++) {
+        uint64_t k = (uint64_t)e->stack[i] & 0x1fu;
+        if (i < 10) kinds |= k << (5 * i);
+        else kinds ^= (k + 1u) * 0x9E3779B97F4A7C15ull >> (14 + i);
     }
+    sig |= (int64_t)((kinds & ((1ull << 50) - 1u)) << 10);
     return sig;
 }
 

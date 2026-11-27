@@ -160,6 +160,21 @@ bool emitGetSlice(Emit *e, const uint8_t *code, int *offp);
 
 bool emitUnarmedDeopt(Emit *e, const Chunk *c, int *off, int stop);
 void reconcileAfterUncond(Emit *e, uint32_t off);
+bool builtinTypeNameShadowed(const ObjFunction *fn, const char *tn);
+bool dynamicTouches(const Emit *e, const uint8_t *code, int off);
+JitArmResult emitDynamicOp(Emit *e, ObjFunction *fn, ObjClosure *closure,
+                           const uint8_t *code, int *offp, int stop);
+bool pushDynamicResult(Emit *e);
+JitArmResult emitDynamicInvoke(Emit *e, ObjFunction *fn, uint32_t nameIdx,
+                               unsigned argc);
+JitArmResult emitDynamicCall(Emit *e, ObjClosure *closure, unsigned argc,
+                             uint32_t after);
+bool dynamicMethodWanted(const Emit *e, const ObjFunction *fn,
+                         const ObjFunction *mfn);
+bool dynamicCallWanted(const Emit *e, const ObjFunction *fn,
+                       const ObjFunction *cfn);
+JitArmResult emitDynamicMethod(Emit *e, Value method, unsigned ridx,
+                               unsigned argc);
 
 #endif
 

@@ -209,6 +209,15 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             break;
         }
 
+        if (dynamicTouches(e, code, off)) {
+            JitArmResult dr = emitDynamicOp(e, fn, closure, code, &off, stop);
+            if (dr == JIT_ARM_REFUSED) return false;
+            if (dr == JIT_ARM_OK) continue;
+            fpSyncAll(e);
+            settleAll(e);
+            goto unarmedOpcode;
+        }
+
         switch (op) {
         case OP_GET_LOCAL:
             if (!emitGetLocal(e, code, &off, stop)) return false;

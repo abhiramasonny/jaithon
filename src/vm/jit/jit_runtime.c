@@ -835,6 +835,20 @@ int64_t jitDictHasStr(Obj *container, Obj *needle, Value *result,
     return 0;
 }
 
+int jitDynBinary(JitCallDesc *d) {
+    jitRootsIn(d);
+    bool ok = jaiBinaryOp((OpCode)d->aux, d->args[0], d->args[1], &d->result);
+    jitRootsOut(d);
+    return ok ? 0 : 1;
+}
+
+int jitDynGetField(JitCallDesc *d) {
+    jitRootsIn(d);
+    bool ok = jaiGetProperty(d->args[0], AS_STRING(d->callee), &d->result);
+    jitRootsOut(d);
+    return ok ? 0 : 1;
+}
+
 int jitCallOut(JitCallDesc *d) {
     jitRootsIn(d);
     bool ok = jaiCallValue(d->callee, (int)d->argc, d->args, &d->result);

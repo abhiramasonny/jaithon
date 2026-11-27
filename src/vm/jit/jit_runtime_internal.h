@@ -83,6 +83,8 @@ int64_t jitDictHasInt(Obj *container, int64_t key, Value *result,
 int64_t jitDictAddInt(Obj *dictObj, int64_t key, int64_t defPayload,
                       int64_t addend, int64_t absentSlow);
 int jitCallOut(JitCallDesc *d);
+int jitDynBinary(JitCallDesc *d);
+int jitDynGetField(JitCallDesc *d);
 ObjDict *jitDictExemplar(void);
 bool jitFieldDict(void);
 bool jitIterSoft(void);

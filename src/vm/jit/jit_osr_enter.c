@@ -139,8 +139,10 @@ bool jitOsrColdWait(Emit *e, const ObjFunction *cfn) {
                 return false;
             }
         }
-        h->callee = cfn;
-        h->lastCount = cfn->entryCount;
+        if (!e->measuring) {
+            h->callee = cfn;
+            h->lastCount = cfn->entryCount;
+        }
     }
     sColdWaited = true;
     e->whyNot = "a callee still on its way to compiling";
