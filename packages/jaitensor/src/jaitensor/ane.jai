@@ -123,6 +123,24 @@ pub class CoreMLRunner {
 
     #: Run once, waiting for the result. The inputs are read where they lie.
     pub fn run(self, inputs: list[Tensor]) -> list[Tensor] {
+        let (handles, outputs, out_handles) = self.prepare(inputs)
+        __prim__.coreml_run(self.handle, handles, self.input_shapes, out_handles, self.output_shapes)
+        return outputs
+    }
+
+    #: Start a run and return at once, so GPU work queued before `wait`
+    #: overlaps it. The outputs hold nothing until `wait(ticket)` returns, and
+    #: the inputs must not be written in between.
+    pub fn start(self, inputs: list[Tensor]) -> tuple[int, list[Tensor]] {
+        let (handles, outputs, out_handles) = self.prepare(inputs)
+        let ticket = __prim__.coreml_start(self.handle, handles, self.input_shapes, out_handles, self.output_shapes)
+        return (ticket, outputs)
+    }
+
+    #: Wait for a run `start` began.
+    pub fn wait(self, ticket: int) -> void { __prim__.coreml_wait(ticket) }
+
+    fn prepare(self, inputs: list[Tensor]) -> tuple[list[int], list[Tensor], list[int]] {
         if self.freed { throw RuntimeError("this CoreMLRunner has already been closed") }
         if inputs.len() != self.input_shapes.len() {
             throw ValueError(f"the model takes {self.input_shapes.len()} inputs, got {inputs.len()}")
@@ -141,8 +159,7 @@ pub class CoreMLRunner {
             outputs.push(made)
             out_handles.push(made.buffer().handle_of())
         }
-        __prim__.coreml_run(self.handle, handles, self.input_shapes, out_handles, self.output_shapes)
-        return outputs
+        return (handles, outputs, out_handles)
     }
 
     pub fn close(self) -> void {
@@ -199,7 +216,7 @@ let TIMED_RUNS = 5
 #: should not pay for a Core ML compile.
 pub let WARM_CALLS = 2
 #: How far the half-precision answer may stray, as a relative L2 distance.
-pub let TOLERANCE = 0.03
+pub let TOLERANCE = 0.02
 #: The neural engine must beat the GPU by this factor to be chosen.
 pub let MUST_BEAT = 0.9
 #: Below this many milliseconds on the GPU, the CPU is measured too.
@@ -274,7 +291,7 @@ pub fn default_device(fallback: str = "gpu") -> str {
 #: calls move to the neural engine until it recovers. A program Core ML cannot
 #: express, or that will not compile, stays on the GPU.
 pub class InferenceRouter {
-    let program: CoreMLProgram
+    pub let program: CoreMLProgram
     let kind: str
     var runners: dict[str, CoreMLRunner]
     pub var gpu_ms: float
