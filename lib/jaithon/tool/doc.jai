@@ -4,7 +4,7 @@
 #:
 #: Documentation is the `#:` comments and the declarations they sit above —
 #: there is no separate manual to fall out of date. Only `pub` declarations
-#: are documented (`spec/STYLE.md` §4); an undocumented one is still listed,
+#: are documented; an undocumented one is still listed,
 #: since hiding it would hide the hole. Fenced examples are executed by
 #: `jaithon test --doc`, so pages can't drift from the code they document.
 #:

@@ -4,7 +4,7 @@ from .text import _leading_space, _lines_of, _skip_string
 
 #: Rewrite Jaithon 2 source into Jaithon 3, mechanically.
 #:
-#: The table in `spec/LANGUAGE.md` §16 applied to text (Jaithon 2 source cannot
+#: The Jaithon 2 to 3 renames applied to text (Jaithon 2 source cannot
 #: be parsed into a Jaithon 3 tree). What cannot be done mechanically — a
 #: `namespace` block — is marked with a `# TODO(migrate2):` comment instead of
 #: guessed at. The result is not guaranteed to compile.

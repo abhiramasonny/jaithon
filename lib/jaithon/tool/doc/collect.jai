@@ -8,7 +8,7 @@ from .model import DocComment, Entry, Example, ModuleDoc, _by_line
 
 #: Return the dotted module name a path denotes.
 #:
-#: `mod.jai` names its directory (packages, per `spec/LANGUAGE.md` §8); a
+#: `mod.jai` names its directory (packages, per the README's modules section); a
 #: path outside `lib/` falls back to its stem, which is what a test file
 #: wants.
 #:

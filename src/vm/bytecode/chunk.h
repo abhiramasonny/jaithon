@@ -1,4 +1,4 @@
-// Bytecode chunks and the opcode enumeration. Normative reference: spec/BYTECODE.md.
+// Bytecode chunks and the opcode enumeration.
 #ifndef JAI_CHUNK_H
 #define JAI_CHUNK_H
 

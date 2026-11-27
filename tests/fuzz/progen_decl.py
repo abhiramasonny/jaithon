@@ -42,7 +42,7 @@ class Declarations:
     def holdable_by(self, cls):
         """What may legally be stored in `cls`'s instance field.
 
-        A field write is checked at run time (LANGUAGE.md), so a declared
+        A field write is checked at run time, so a declared
         `Box` field takes a Box or any subclass of one and nothing else.
         """
         want = self.classes[cls]["inst_type"]

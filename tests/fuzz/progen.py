@@ -56,7 +56,7 @@ shapes that have broken it before:
     legal at the same call site and only the run-time value says which arrived
   - a `for` over a list holding two or more classes, which is the ONLY source
     shape that reaches the polymorphic inline cache in src/vm/jit (see
-    st_inst_list, and src/vm/jit/README.md for why every other candidate
+    st_inst_list; every other candidate
     misses). Before it was generated deliberately the arm was reached by 0 of
     100 generated programs; it is now reached by 76. tests/fuzz/pic_rate.py
     is the census that says so

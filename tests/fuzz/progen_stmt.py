@@ -415,7 +415,7 @@ class Statements:
         One call site, a new receiver class every trip, inside the OSR tier --
         and the ONLY shape in this file that reaches the polymorphic inline
         cache. `emitInvokePic1` wants a receiver that is SLOT_INST with no
-        class pinned, and src/vm/jit/README.md enumerates the single producer
+        class pinned, and there is a single producer
         of one: the head of a list loop the OSR tier entered at, over a list
         holding more than one class. Four things here are therefore load-
         bearing rather than taste, and the census in that section is what says

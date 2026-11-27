@@ -9,7 +9,7 @@ JAITHON="${JAITHON:-./jaithon}"
 probes="$ROOT/docs/probes"
 
 if [ ! -d "$probes" ]; then
-    echo "no probes at $probes (they are untracked; see docs/probes/README.md)"
+    echo "no probes at $probes (they are untracked)"
     exit 1
 fi
 

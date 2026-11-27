@@ -7,8 +7,8 @@ while every other number looks healthy. A census taken before the generator
 knew the shape found it in 0 of 100 programs, in every configuration, while
 compile_rate.py was reporting 42% of probes compiled: the arm needs a receiver
 that is SLOT_INST with no class pinned, which happens at exactly one place in
-the tier, and nothing progen.py emitted arrived there. See
-src/vm/jit/README.md, "The polymorphic inline cache", for what that place is.
+the tier, and nothing progen.py emitted arrived there: the head of a list
+loop the OSR tier entered at.
 
 `JAI_JIT_WHY=1` prints one `[jit] pic N-way (of M recorded, state S)` line per
 site the arm accepted; this counts programs that emitted at least one, under

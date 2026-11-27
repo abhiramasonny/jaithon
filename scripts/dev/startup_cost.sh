@@ -53,4 +53,4 @@ timed "version (probes the GPU)" "$JAITHON" version
 echo
 echo "front end, when it is built:"
 echo "  98 modules inflated, 857312 bytes, ~11.4MB of heap"
-echo "  (measured 2026-09-07; see docs/research/PLAN-startup-snapshot.md)"
+echo "  (measured 2026-09-07)"

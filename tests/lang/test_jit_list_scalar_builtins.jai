@@ -9,8 +9,8 @@
 #: Worth an arm because they are CHEAP next to the loop around them, which is
 #: the test a builtin row has to pass. `sorted` is not, and its rows were built
 #: and thrown away for measuring zero
-#: (docs/research/FALSIFIED-list-returning-builtins.md). A five-element `sum` is
-#: five adds: `docs/probes/p20_sum_min_max.jai` ran 17,000,327 interpreted
+#: in an experiment that was later dropped. A five-element `sum` is
+#: five adds: a sum/min/max probe ran 17,000,327 interpreted
 #: instructions -- the whole loop -- and 26,522 after, 1.12x on the clock
 #: (0.28s to 0.25s, five runs each, no spread, measured in one binary through
 #: `JAITHON_JIT_LIST_SCALAR`).

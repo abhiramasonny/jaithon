@@ -45,7 +45,7 @@ pub class SemaCode {
 }
 
 #: Names that resolve without a declaration: the built-in free functions, the
-#: primitive namespace, and the exception hierarchy of `LANGUAGE.md` §5.4.
+#: primitive namespace, and the built-in exception hierarchy.
 #:
 #: A name outside this set and outside every enclosing scope is `E0200`.
 pub let BUILTIN_NAMES: set[str] = {

@@ -6,7 +6,7 @@
 #: heterogeneous afterwards is the case that has to be guarded rather than
 #: refused. A mixed list is declined at admission ("list element kind unknown"),
 #: and an annotated `list[int]` is enforced on push, but `var xs: list = []` has
-#: no element kind at all and `LANGUAGE.md` is explicit that a container reached
+#: no element kind at all and the language is explicit that a container reached
 #: through `any` is not element-checked, so this is reachable from ordinary
 #: code.
 #:
