@@ -1900,17 +1900,9 @@ extern bool gNoVector;
 bool jitOpWritesSlot(const Chunk *c, int off, unsigned slot);
 bool emitModIntConst(Emit *e, const uint8_t *code, int *offp);
 
-bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
-                     const bool *dynamic, bool *needDynamic,
-                     const bool *nullable, bool *needNullable,
-                     bool noInline);
-bool eligible(ObjFunction *fn);
 bool emitEarlyReturnArm(Emit *e, const Emit *body, ObjFunction *fn,
                         unsigned realArgs);
 JAI_NOINLINE bool callFn1Rerun(Value *base, Value *out);
-extern bool    gMapKernel;
-extern uint8_t gMapKernelKind;
-extern uint8_t *gMapKernelEntry;
 bool seedLocals(Emit *e, Value *slotBase, uint32_t unpin);
 
 bool compileOsrAny(ObjClosure *closure, uint32_t top, Value *slots,
@@ -1968,6 +1960,15 @@ bool inlineLoopCall(Emit *e, ObjFunction *caller, ObjClosure *callee,
                     unsigned argc, uint32_t callOff, bool method);
 
 ObjEnum *globalEnum(ObjClosure *closure, uint32_t nameIdx);
+
+bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
+                     const bool *dynamic, bool *needDynamic,
+                     const bool *nullable, bool *needNullable,
+                     bool noInline);
+bool eligible(ObjFunction *fn);
+extern bool    gMapKernel;
+extern uint8_t gMapKernelKind;
+extern uint8_t *gMapKernelEntry;
 
 #endif /* arm64 */
 
