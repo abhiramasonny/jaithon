@@ -9,7 +9,8 @@ from std.os import pid, set_env, temp_dir
 from std.test import assert_eq, assert_lt, assert_throws, assert_true
 from jaitensor import Dataset, Sequential, Tensor
 from jaitensor.ane import CoreMLProgram, CoreMLRunner, CPU_ONLY, InferenceRouter, TOLERANCE
-from jaitensor.ane import compile_count, relative_error
+from jaitensor.ane import CHECK_EVERY, compile_count, relative_error
+from std.time import Duration, sleep
 from jaitensor.infer import inference_program
 from jaitensor.layers import Activate, Activation, BatchNorm2d, Conv2d, Dense, Dropout, Flatten
 from jaitensor.layers import GroupNorm2d, LayerNorm, MaxPool2d, AvgPool2d
@@ -167,27 +168,36 @@ fn test_the_router_takes_the_faster_device_and_keeps_its_timing() -> void {
     router.assume(1.0, 2.0, 0.3)
     assert_eq(router.route(), "cpu", "nor is it taken over a faster CPU")
     router.assume(1.0, 2.0)
-    router.busy = true
-    assert_eq(router.route(), "ane", "a busy GPU sends its calls to the engine")
+    assert_eq(router.route(), "gpu", "an idle GPU that wins keeps its calls")
+    let x = random([3, 8], 6)
+    let slow = fn(given: list[Tensor]) -> list[Tensor] {
+        sleep(Duration.from_millis(5))
+        return [given[0]]
+    }
+    for _call in 0..CHECK_EVERY { router.run([x], slow, "auto") }
+    assert_eq(router.route(), "ane", "a GPU slowed past the engine sends its calls there")
+    let quick = fn(given: list[Tensor]) -> list[Tensor] { return [given[0]] }
+    for _call in 0..CHECK_EVERY { router.run([x], quick, "auto") }
+    assert_eq(router.route(), "gpu", "and takes them back once it recovers")
+    router.assume(5.0, 1.0)
+    assert_eq(router.route(), "ane", "an engine chosen on a busy GPU")
+    for _call in 0..CHECK_EVERY { router.run([x], quick, "auto") }
+    assert_eq(router.route(), "gpu", "gives the calls back when the GPU turns out faster")
     router.free()
 
     let measured = identical_program()
     if measured is null { return }
-    let x = random([3, 8], 2)
-    let gpu_path = fn(given: list[Tensor]) -> list[Tensor] {
-        let full = CoreMLRunner(measured.compile(false), CPU_ONLY)
-        let made = full.run(given)
-        full.close()
-        return made
-    }
+    let fed = random([3, 8], 2)
+    let reference = CoreMLRunner(measured.compile(false), CPU_ONLY)
+    let gpu_path = fn(given: list[Tensor]) -> list[Tensor] { return reference.run(given) }
     let deciding = InferenceRouter(measured, "test-persist")
-    for _call in 0..4 { for t in deciding.run([x], gpu_path, "auto") { t.free() } }
+    for _call in 0..4 { for t in deciding.run([fed], gpu_path, "auto") { t.free() } }
     assert_true(deciding.choice.len() > 0, "auto decided after its warm calls")
     assert_true(deciding.gpu_ms > 0.0, "and timed the GPU path")
     let again = identical_program()
     if again is null { return }
     let remembered = InferenceRouter(again, "test-persist")
-    for _call in 0..4 { for t in remembered.run([x], gpu_path, "auto") { t.free() } }
+    for _call in 0..4 { for t in remembered.run([fed], gpu_path, "auto") { t.free() } }
     assert_eq(remembered.choice, deciding.choice, "a later router reads the decision back")
     assert_eq(f"{remembered.gpu_ms:.4f}", f"{deciding.gpu_ms:.4f}", "with the timing it was made on")
     deciding.free()

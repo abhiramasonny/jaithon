@@ -1217,6 +1217,17 @@ static bool serialize(JaiMilProgram *program, int half, NSData **modelOut, NSDat
     return true;
 }
 
+static bool serializeSafely(JaiMilProgram *program, int half, NSData **modelOut,
+                            NSData **weightsOut, NSString **trouble) {
+    @try {
+        return serialize(program, half, modelOut, weightsOut, trouble);
+    } @catch (NSException *exception) {
+        *trouble = [NSString stringWithFormat:@"the exporter stopped on %@: %@", exception.name,
+                                              exception.reason ?: @""];
+        return false;
+    }
+}
+
 #define MIL_FORMAT_TAG "jaithon-mil-1"
 
 static NSString *digestOf(NSData *model, NSData *weights) {
@@ -1249,7 +1260,7 @@ bool jaiMilDigest(JaiMilProgram *program, int half, char *out, size_t size, char
     @autoreleasepool {
         NSData *model = nil, *weights = nil;
         NSString *trouble = nil;
-        if (!serialize(program, half, &model, &weights, &trouble)) {
+        if (!serializeSafely(program, half, &model, &weights, &trouble)) {
             say(errBuf, errSize, trouble);
             return false;
         }
@@ -1285,7 +1296,7 @@ bool jaiMilCompile(JaiMilProgram *program, int half, char *pathOut, size_t pathS
     @autoreleasepool {
         NSData *model = nil, *weights = nil;
         NSString *trouble = nil;
-        if (!serialize(program, half, &model, &weights, &trouble)) {
+        if (!serializeSafely(program, half, &model, &weights, &trouble)) {
             say(errBuf, errSize, trouble);
             return false;
         }
@@ -1318,7 +1329,14 @@ bool jaiMilCompile(JaiMilProgram *program, int half, char *pathOut, size_t pathS
             say(errBuf, errSize, error.localizedDescription);
             return false;
         }
-        NSURL *made = [MLModel compileModelAtURL:[NSURL fileURLWithPath:package] error:&error];
+        NSURL *made = nil;
+        @try {
+            made = [MLModel compileModelAtURL:[NSURL fileURLWithPath:package] error:&error];
+        } @catch (NSException *exception) {
+            made = nil;
+            error = [NSError errorWithDomain:@"jaithon.coreml" code:1
+                                    userInfo:@{NSLocalizedDescriptionKey : exception.reason ?: exception.name}];
+        }
         [files removeItemAtPath:package error:nil];
         if (made == nil) {
             say(errBuf, errSize, error != nil ? error.localizedDescription : @"Core ML would not compile the program");

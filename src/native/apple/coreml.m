@@ -49,8 +49,14 @@ JaiCoreMLModel *jaiCoreMLOpen(const char *path, int units, char *errBuf, size_t 
 
         MLModelConfiguration *configuration = [MLModelConfiguration new];
         configuration.computeUnits = (MLComputeUnits)units;
-        MLModel *model = [MLModel modelWithContentsOfURL:compiled configuration:configuration
-                                                   error:&error];
+        MLModel *model = nil;
+        @try {
+            model = [MLModel modelWithContentsOfURL:compiled configuration:configuration error:&error];
+        } @catch (NSException *exception) {
+            model = nil;
+            error = [NSError errorWithDomain:@"jaithon.coreml" code:1
+                                    userInfo:@{NSLocalizedDescriptionKey : exception.reason ?: exception.name}];
+        }
         if (model == nil) {
             if (errBuf != NULL && errSize > 0) {
                 snprintf(errBuf, errSize, "%s",
@@ -253,7 +259,15 @@ static void unpack(float *destination, const void *source, NSArray<NSNumber *> *
 
 static bool finish(MLModel *held, JaiCoreMLCall *call, char *errBuf, size_t errSize) {
     NSError *error = nil;
-    id<MLFeatureProvider> produced = [held predictionFromFeatures:call->provider error:&error];
+    id<MLFeatureProvider> produced = nil;
+    @try {
+        produced = [held predictionFromFeatures:call->provider error:&error];
+    } @catch (NSException *exception) {
+        if (errBuf != NULL && errSize > 0) {
+            snprintf(errBuf, errSize, "%s", exception.reason != nil ? exception.reason.UTF8String : "Core ML raised");
+        }
+        return false;
+    }
     if (produced == nil) {
         if (errBuf != NULL && errSize > 0) {
             snprintf(errBuf, errSize, "%s",
