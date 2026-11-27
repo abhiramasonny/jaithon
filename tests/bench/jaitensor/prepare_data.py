@@ -53,8 +53,10 @@ CIFAR100_RECORD = 2 + 3072
 def download(url: str, dest: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     print(f"downloading {url}", flush=True)
-    with urllib.request.urlopen(url) as src, dest.open("wb") as out:
+    partial = dest.with_name(dest.name + ".part")
+    with urllib.request.urlopen(url) as src, partial.open("wb") as out:
         shutil.copyfileobj(src, out)
+    partial.replace(dest)
 
 
 def ensure_idx(name: str) -> None:
