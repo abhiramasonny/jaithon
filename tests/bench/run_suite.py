@@ -39,11 +39,6 @@ class BenchError(RuntimeError):
     pass
 
 
-# The route field is "<intent>/<what actually ran>". Only the second half is a
-# fact; the first is what the benchmark asked for, and on this hardware the two
-# differ often enough to matter. A route naming a 16-bit element ran at f16, and
-# anything else at f32. No slash means the benchmark has one precision and the
-# question does not arise -- do not guess from the intent label.
 def precision_of(route: str) -> str:
     if "/" not in route:
         return ""
@@ -51,13 +46,6 @@ def precision_of(route: str) -> str:
     return "f16" if "16" in tail else "f32"
 
 
-
-#: How loaded the machine is, and by what. A ratio taken on a contended machine
-#: is not a measurement, and the failure is silent: the same two jaitensor rows
-#: spread 3.9% and 2.4% when sampled inside one quiet process and 145% and 47%
-#: with eight competing processes and nothing else changed. `mediaanalysisd` is
-#: called out by name because it is the repeat offender on this hardware -- it
-#: takes the GPU for photo analysis and has swung a suite from 43s to 780s.
 LOAD_CEILING = float(os.environ.get("BENCH_LOAD_CEILING", "2.5"))
 
 
@@ -186,13 +174,6 @@ def collect(mine: list[str], theirs: list[str], rows: list[str], runs: int,
                 (ours_route if side else peer_route)[name] = precision_of(route)
     if sys.stderr.isatty():
         sys.stderr.write("\r\033[K")
-    #: A row whose two sides ran at different precisions is not a like-for-like
-    #: ratio, and reading it as one has cost real time: jaitensor's tuner picks
-    #: fp32 for most GEMM shapes while the peer's autocast is pinned to fp16, so
-    #: three rows read as narrow losses when they were in fact 200x more
-    #: accurate answers -- 1.4e-5 against 2.7e-3 relative to a float64
-    #: reference. Nothing in the harness could see it, because nothing compared
-    #: the two sides.
     for name in rows:
         mine_p, peer_p = ours_route.get(name, ""), peer_route.get(name, "")
         if mine_p and peer_p and mine_p != peer_p and name not in checks:
@@ -281,8 +262,6 @@ def main() -> int:
         f"{total_theirs / total_mine:>8.2f}x{RESET}"
     )
     print(f"{DIM}{args.footer}{RESET}")
-    #: The table carries the conditions it was taken under, so it cannot be
-    #: quoted out of them. A ratio without the load is not a measurement.
     loads = [entry[0] for entry in load_seen]
     hogs = [entry[1] for entry in load_seen]
     verdict = ("CONTENDED -- treat these numbers as indicative only"

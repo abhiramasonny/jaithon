@@ -1,11 +1,4 @@
-/* cli_paths.c — turning the paths on a command line into a list of .jai files.
- *
- * Every subcommand that takes source paths (check, build, disasm, ast,
- * tokens) wants the same thing: each argument that names a file, taken as
- * is; each argument that names a directory, walked recursively for .jai
- * files in a reproducible (sorted) order. collectAllInputs is that shared
- * expansion, kept in one place instead of once per command.
- */
+// Expands command line paths into the list of .jai files to compile.
 #include "cli/cli_internal.h"
 
 #include <stdlib.h>

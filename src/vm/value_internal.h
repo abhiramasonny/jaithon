@@ -1,3 +1,4 @@
+// Internal Value helpers: int64 bounds, digit counts and f-string intern staging.
 #ifndef JAI_VALUE_INTERNAL_H
 #define JAI_VALUE_INTERNAL_H
 
@@ -35,12 +36,8 @@ typedef struct {
 
 #define JAI_INT_DIGITS 24
 #define JAI_FLOAT_CHARS 32
-/* The longest f-string result staged for an intern probe (formatShortRuns,
- * the compiled tier's leaves): the longest run-time string worth one. Past it
- * the general path builds the string in place. */
 #define JAI_STR_SHORT_MAX JAI_INTERN_MAX
 
-//magic sh*t
 static const char digitPairs[] =
     "00010203040506070809"
     "10111213141516171819"
@@ -76,14 +73,6 @@ static const uint64_t pow10Table[20] = {
     10000000000000000000ULL,
 };
 
-/* Digits in `u`: the bit length times log10(2) (1233/4096) is the digit
- * count or one short of it, and one table compare settles which. It used to
- * be a tree of compares against twenty 64-bit constants, and inside a loop --
- * the f-string formatter's, over its parts -- the compiler hoisted every one
- * of those constants into a register ahead of the loop: forty-five
- * instructions on every call before the first digit was written. `| 1` makes
- * zero one digit, and changes no other answer, since every power of ten above
- * one is even. */
 JAI_INLINE int decimalLength(uint64_t u) {
     const uint64_t v = u | 1u;
     const int t = ((64 - __builtin_clzll(v)) * 1233) >> 12;

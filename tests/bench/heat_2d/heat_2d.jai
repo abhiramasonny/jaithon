@@ -8,7 +8,6 @@
 from std.os import env_or
 
 let LEVEL = env_or("BENCH_LEVEL", "hard")
-# Work is n^2 per step, so the level cuts the side and the step count together.
 let SHRINK = if LEVEL == "easy" { 4 } elif LEVEL == "medium" { 2 } else { 1 }
 let SIDE = 500 // SHRINK
 let STEPS = max(60 // SHRINK, 1)
@@ -18,7 +17,6 @@ fn plate(n: int) -> list[list[float]] {
     for i in 0..n {
         var row: list[float] = []
         for j in 0..n {
-            # Fixed boundary: the top edge is hot, the other three are cold.
             if i == 0 { row.push(100.0) } else { row.push(0.0) }
         }
         g.push(row)

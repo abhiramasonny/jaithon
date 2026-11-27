@@ -1,23 +1,5 @@
 #!/bin/sh
-#: Generate the core's side of the split Apple image from a list of names.
-#:
-#:     scripts/dev/gen_native_bridge.sh <names> <outdir>
-#:
-#: <names> holds one C function name per line: every native.h function that
-#: src/native/stubs.c defines, which is by construction every one the core can
-#: call (a Linux build links stubs.c in place of the Apple code, so a function
-#: the core calls and stubs.c lacks does not link there). The Makefile derives
-#: it by compiling stubs.c alone and reading its symbol table, so there is no
-#: hand-kept list to drift. Writes, into <outdir>:
-#:
-#:   native_list.h    JAI_NATIVE_FN(name) once per name, for X-macro tables
-#:   native_rename.h  #define name jaiNativeStub_name, so stubs.c compiled into
-#:                    the core defines the fallbacks under names of their own
-#:   native_bridge.S  the arm64 trampolines, the slots they jump through, and
-#:                    the binder every slot starts at
-#:
-#: See src/native/native_image.h for the design. Index i in all three files is
-#: line i of <names>; native_loader.c relies on that.
+# Generates the core's side of the split Apple image from a list of native function names, one per line.
 
 set -eu
 
@@ -112,8 +94,6 @@ END {
 }
 ' "$names" >"$out/native_bridge.S.tmp"
 
-# Rewrite only what changed, so a rebuild that leaves the list alone does not
-# recompile stubs.c and the loader.
 for f in native_list.h native_rename.h native_bridge.S; do
     if cmp -s "$out/$f.tmp" "$out/$f"; then
         rm -f "$out/$f.tmp"

@@ -1,9 +1,6 @@
-/* thread.c — OS threads, mutexes, condition variables, and atomics behind
- * std.thread. The VM is single-threaded: workers must not touch VM state,
- * allocate GC objects, or raise — they see only raw buffers, so failures are a status code, not a diagnostic. */
+// OS threads, mutexes, condition variables and atomics for std.thread on POSIX.
+// Workers touch only raw buffers, never VM state, GC objects or raised errors.
 
-/* Feature macros must precede every include: sysconf's _SC_NPROCESSORS_ONLN is
- * not in the C11 headers on its own. */
 #if !defined(_POSIX_C_SOURCE)
 #  define _POSIX_C_SOURCE 200809L
 #endif
@@ -23,8 +20,6 @@
 #  include <sys/sysctl.h>
 #endif
 
-/* One of these three is always defined; the builtins are the only path taken
- * on the compilers Jaithon actually builds with. */
 #if defined(__GNUC__) || defined(__clang__)
 #  define JAI_ATOMIC_BUILTIN 1
 #elif !defined(__STDC_NO_ATOMICS__)
@@ -40,7 +35,6 @@ int jaiCpuCount(void) {
     if (n > 0) return n > (long)INT_MAX ? INT_MAX : (int)n;
 #endif
 #if defined(__APPLE__)
-    /* sysconf can report -1 inside a sandbox where sysctl still answers. */
     int    count = 0;
     size_t size  = sizeof count;
     if (sysctlbyname("hw.logicalcpu", &count, &size, NULL, 0) == 0 && count > 0) {
@@ -50,8 +44,6 @@ int jaiCpuCount(void) {
     return 1;
 }
 
-/* Join and detach are the two disposal paths; both release the handle, so a
- * JaiThread* is dead after either one. There is no separate free. */
 struct JaiThread {
     pthread_t handle;
 };
@@ -62,7 +54,7 @@ JaiThread *jaiThreadSpawn(void *(*fn)(void *), void *arg) {
     JaiThread *t = JAI_ALLOC(JaiThread, 1);
     if (pthread_create(&t->handle, NULL, fn, arg) != 0) {
         JAI_FREE(JaiThread, t);
-        return NULL;   /* EAGAIN: out of threads, not out of memory */
+        return NULL;
     }
     return t;
 }
@@ -74,8 +66,6 @@ bool jaiThreadJoin(JaiThread *t, void **outResult) {
     void *result = NULL;
     int   err    = pthread_join(t->handle, &result);
 
-    /* A failed join is EINVAL or ESRCH and neither becomes joinable later, so
-     * the handle is released on both paths. */
     JAI_FREE(JaiThread, t);
     if (err != 0) return false;
 
@@ -112,8 +102,6 @@ void jaiMutexFree(JaiMutex *m) {
     JAI_FREE(JaiMutex, m);
 }
 
-/* Failure here would otherwise silently corrupt the guarded state, so it's
- * fatal, not ignored — the only causes (destroyed mutex, self-deadlock) are caller bugs. */
 void jaiMutexLock(JaiMutex *m) {
     if (m == NULL) return;
     int err = pthread_mutex_lock(&m->handle);
@@ -149,7 +137,6 @@ void jaiCondFree(JaiCond *c) {
     JAI_FREE(JaiCond, c);
 }
 
-/* Spurious wakeups are permitted: callers must re-test their predicate. */
 void jaiCondWait(JaiCond *c, JaiMutex *m) {
     if (c == NULL || m == NULL) return;
     int err = pthread_cond_wait(&c->handle, &m->handle);
@@ -167,13 +154,9 @@ void jaiCondBroadcast(JaiCond *c) {
 }
 
 #if defined(JAI_ATOMIC_LOCKED)
-/* No atomics from the compiler: one global lock serialises every operation.
- * Correct, and slow enough that std.thread's counters stay honest. */
 static pthread_mutex_t gAtomicLock = PTHREAD_MUTEX_INITIALIZER;
 #endif
 
-/* Returns the value *before* the add, matching C11 atomic_fetch_add. That is
- * what a claim-the-next-chunk cursor needs; the new value is `result + delta`. */
 int64_t jaiAtomicAddI64(volatile int64_t *p, int64_t delta) {
     if (p == NULL) return 0;
 
@@ -190,8 +173,6 @@ int64_t jaiAtomicAddI64(volatile int64_t *p, int64_t delta) {
 #endif
 }
 
-/* Strong compare-and-swap: no spurious failures, so callers may test the
- * result directly instead of looping on it. */
 bool jaiAtomicCasI64(volatile int64_t *p, int64_t expect, int64_t desired) {
     if (p == NULL) return false;
 

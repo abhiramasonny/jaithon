@@ -1,17 +1,4 @@
-/* jaiChunkReserveCaches must allocate exactly what was asked for.
- *
- * The point of the function is that it does NOT round up. The deserialiser
- * knows the exact slot count before it allocates, and jaiChunkAddCache's
- * JAI_GROW_CAP rounding cost 1.19 MB of slack across the seed's images -- out
- * of 3.2 MB, which is 52% of the seed's post-load heap. A test that checked
- * only cacheCount would pass with the rounding still in place, so this checks
- * capacity, and it checks that a reserved slot is initialised exactly as
- * jaiChunkAddCache would have initialised it.
- *
- * A reservation is normally PENDING -- the count is recorded and the array is
- * allocated on the function's first cached lookup (chunk.c) -- so the eager
- * checks below run with JAITHON_LAZY_CACHES=0, and the last block checks that
- * a pending reservation materialises to exactly the same thing. */
+// Checks that jaiChunkReserveCaches allocates exactly the requested capacity and initialises slots like jaiChunkAddCache.
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -28,19 +15,14 @@ static void expect(int cond, const char *what) {
 int main(void) {
     Chunk chunk;
 
-    /* Read once and cached by chunk.c, so it has to be set before the first
-     * reservation below. */
     setenv("JAITHON_LAZY_CACHES", "0", 1);
 
-    /* 9 is deliberately just past a growth boundary: JAI_GROW_CAP rounds it to
-     * 16 and leaves seven slots of slack. */
     jaiChunkInit(&chunk, -1);
     expect(jaiChunkReserveCaches(&chunk, 9), "reserve 9 succeeds");
     expect(chunk.cacheCount == 9, "cacheCount is 9");
     expect(chunk.cacheCapacity == 9, "cacheCapacity is exactly 9, not rounded");
     jaiChunkFree(&chunk);
 
-    /* A reserved slot must be indistinguishable from an added one. */
     {
         Chunk grown, reserved;
         jaiChunkInit(&grown, -1);
@@ -61,14 +43,12 @@ int main(void) {
         jaiChunkFree(&reserved);
     }
 
-    /* Zero must allocate nothing at all, not a minimum block. */
     jaiChunkInit(&chunk, -1);
     expect(jaiChunkReserveCaches(&chunk, 0), "reserve 0 succeeds");
     expect(chunk.cacheCount == 0, "cacheCount is 0");
     expect(chunk.caches == NULL, "no allocation for zero caches");
     jaiChunkFree(&chunk);
 
-    /* Refusals: negative, past the u16 operand's range, and double-reserve. */
     jaiChunkInit(&chunk, -1);
     expect(!jaiChunkReserveCaches(&chunk, -1), "negative count refused");
     expect(!jaiChunkReserveCaches(&chunk, UINT16_MAX + 2),
@@ -77,8 +57,6 @@ int main(void) {
     expect(!jaiChunkReserveCaches(&chunk, 4), "second reserve refused");
     jaiChunkFree(&chunk);
 
-    /* A pending reservation -- a count and no array, which is what a lazy
-     * reserve leaves -- materialises exactly as an eager one would have. */
     {
         Chunk pending, eager;
         jaiChunkInit(&pending, -1);

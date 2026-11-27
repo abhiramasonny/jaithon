@@ -1,6 +1,4 @@
-/* verify.c -- the bytecode verifier: operands in range, jumps landing on
- * instruction boundaries, one stack depth per instruction whichever path
- * reaches it. The four helpers below must agree with chunk.h. */
+// Bytecode verifier: operand ranges, jump targets, and operand stack depth per instruction.
 
 #include "vm/bytecode/verify.h"
 
@@ -11,7 +9,6 @@
 #include "vm/bytecode/chunk.h"
 #include "vm/object/object.h"
 
-/* Keep in sync with chunk.h. */
 int jaiOpBranchOperandAt(uint8_t op) {
     switch (op) {
     case OP_JUMP:
@@ -24,9 +21,6 @@ int jaiOpBranchOperandAt(uint8_t op) {
     case OP_FOR_ITER:
     case OP_FOR_ITER_BIND:
     case OP_FOR_ITER_PAIR:
-    /* Branches past the ordinary `INVOKE items; GET_ITER` when its receiver
-     * turns out to be a dict. Missing from this list when the opcode landed,
-     * which left the verifier unable to see the edge at all. */
     case OP_GET_ITER_ITEMS:
     case OP_FOR_RANGE_BIND:
     case OP_PUSH_FINALLY:
@@ -35,7 +29,7 @@ int jaiOpBranchOperandAt(uint8_t op) {
     case OP_JUMP_IF_CMP_FALSE:
         return 1;
     case OP_JUMP_IF_CMP_LOCAL_K:
-        return 6;   /* after the u8 comparison, the u16 slot and the u24 K */
+        return 6;
     case OP_MATCH_SEQ:
     case OP_MATCH_SEQ_POP:
         return 2;
@@ -53,9 +47,6 @@ int jaiOpBranchOperandAt(uint8_t op) {
     }
 }
 
-/* True when `target` is a control-flow edge taken by the instruction itself.
- * PUSH_HANDLER/PUSH_FINALLY only *register* an address; no stack state flows
- * along that edge. */
 static bool opBranchIsEdge(uint8_t op) {
     return jaiOpBranchOperandAt(op) >= 0 && op != OP_PUSH_HANDLER &&
            op != OP_PUSH_FINALLY;
@@ -74,13 +65,10 @@ bool jaiOpFallsThrough(uint8_t op) {
     case OP_HALT:
         return false;
     default:
-        /* OP_TAIL_CALL normally ends the frame, but the emitter is free to
-         * follow it with a RETURN, so keep the edge conservatively. */
         return true;
     }
 }
 
-/* Byte offsets of the u16 local-slot operands of `op`, if any. */
 static int slotOperands(uint8_t op, int *out);
 
 int jaiOpSlotOperands(uint8_t op, int *out) { return slotOperands(op, out); }
@@ -103,23 +91,23 @@ static int slotOperands(uint8_t op, int *out) {
         out[0] = 0;
         return 1;
     case OP_FOR_ITER_BIND:
-        out[0] = 2;   /* the slot follows the i16 jump */
+        out[0] = 2;
         return 1;
     case OP_FOR_ITER_PAIR:
-        out[0] = 2;   /* both slots follow the i16 jump */
+        out[0] = 2;
         out[1] = 4;
         return 2;
     case OP_ITER_RANGE:
-        out[0] = 1;   /* both slots follow the u8 inclusive flag */
+        out[0] = 1;
         out[1] = 3;
         return 2;
     case OP_FOR_RANGE_BIND:
-        out[0] = 2;   /* loop variable, counter and end follow the i16 jump */
+        out[0] = 2;
         out[1] = 4;
         out[2] = 6;
         return 3;
     case OP_JUMP_IF_CMP_LOCAL_K:
-        out[0] = 1;   /* the slot follows the u8 comparison */
+        out[0] = 1;
         return 1;
     case OP_GET_LOCAL2:
     case OP_ADD_LOCALS:
@@ -130,10 +118,6 @@ static int slotOperands(uint8_t op, int *out) {
         return 0;
     }
 }
-
-/* ------------------------------------------------------------------ */
-/* Verification                                                         */
-/* ------------------------------------------------------------------ */
 
 static bool verifyFail(char *buf, size_t size, const char *fmt, ...) JAI_PRINTF(3, 4);
 
@@ -147,7 +131,6 @@ static bool verifyFail(char *buf, size_t size, const char *fmt, ...) {
     return false;
 }
 
-/* Constant-pool operands of `op`, as byte offsets into its operand run. */
 static int constOperands(uint8_t op, int *out) {
     switch (op) {
     case OP_CONST:
@@ -187,14 +170,14 @@ static int constOperands(uint8_t op, int *out) {
     case OP_CALL_KW:
         out[0] = 1;
         return 1;
-    case OP_JUMP_IF_CMP_LOCAL_K:   /* K follows the u8 comparison and u16 slot */
+    case OP_JUMP_IF_CMP_LOCAL_K:
         out[0] = 3;
         return 1;
     case OP_PUSH_HANDLER:
-    case OP_GET_FIELD_LOCAL:   /* the name follows the u16 slot */
+    case OP_GET_FIELD_LOCAL:
         out[0] = 2;
         return 1;
-    case OP_FORMAT:            /* the name follows the count and the mask */
+    case OP_FORMAT:
         out[0] = 4;
         return 1;
     default:
@@ -204,7 +187,6 @@ static int constOperands(uint8_t op, int *out) {
 
 #define cacheOperandAt(op) jaiOpCacheOperand((OpCode)(op))
 
-/* Number of entries in the tuple constant `k`, or -1 when it is not a tuple. */
 static int tupleArity(const Chunk *chunk, uint32_t k) {
     if (k >= (uint32_t)chunk->constants.count) return -1;
     Value v = chunk->constants.data[k];
@@ -225,9 +207,6 @@ typedef struct {
     bool known;
 } Effect;
 
-/* Pops and pushes of the instruction at `offset` on its fall-through path.
- * Where only the net effect is tabulated in chunk.c, pops is a lower bound,
- * to keep the depth check free of false positives. */
 static Effect fallEffect(const Chunk *chunk, int offset, uint8_t op,
                          const uint8_t *a) {
     Effect e = {0, 0, true};
@@ -243,8 +222,6 @@ static Effect fallEffect(const Chunk *chunk, int offset, uint8_t op,
         e.pops = 2;
         e.pushes = 1;
         return e;
-    /* OP_ENUM_TAG is not here: like OP_ENUM_FIELD it peeks and pushes, so the
-     * enum stays underneath and the table's +1 is the truth. */
     case OP_NEG: case OP_POS: case OP_BNOT: case OP_NOT:
     case OP_GET_ITER: case OP_TYPE_GUARD: case OP_IS_INSTANCE:
     case OP_TO_FLOAT:
@@ -271,7 +248,7 @@ static Effect fallEffect(const Chunk *chunk, int offset, uint8_t op,
         return e;
     }
     case OP_INVOKE:
-        e.pops = (int)a[3] + 1;   /* receiver plus arguments */
+        e.pops = (int)a[3] + 1;
         e.pushes = 1;
         return e;
     case OP_SUPER_INVOKE:
@@ -308,7 +285,7 @@ static Effect fallEffect(const Chunk *chunk, int offset, uint8_t op,
         e.pushes = a[0];
         return e;
     case OP_FOR_ITER:
-        e.pushes = 1;   /* the iterator stays under the produced value */
+        e.pushes = 1;
         return e;
     case OP_FORMAT:
         e.pops = a[0];
@@ -334,8 +311,6 @@ static Effect fallEffect(const Chunk *chunk, int offset, uint8_t op,
     return e;
 }
 
-/* `depthOut`, when given, receives pass 4's table on success -- see
- * jaiChunkStackDepths. Nothing is written unless the whole chunk verified. */
 static bool verifyChunk(const ObjFunction *fn, char *errBuf, size_t errBufSize,
                         int *depthOut) {
     if (errBuf != NULL && errBufSize > 0) errBuf[0] = '\0';
@@ -351,12 +326,6 @@ static bool verifyChunk(const ObjFunction *fn, char *errBuf, size_t errBufSize,
     bool *boundary = JAI_ALLOC_ZEROED(bool, n + 1);
     int *depth = JAI_ALLOC(int, n + 1);
     int *work = JAI_ALLOC(int, n + 1);
-    /* An offset whose depth came from an imprecise seed, or from one by
-     * following edges. Pass 4 pins an exception handler and a default thunk at
-     * 0 because nothing tells it what the unwinder will have left there, and
-     * that answer is good enough to verify against but is NOT the truth. Only
-     * built for a caller that asked for the table, which is the only one that
-     * has to tell the two apart. */
     bool *approx = depthOut != NULL ? JAI_ALLOC_ZEROED(bool, n + 1) : NULL;
     int workCount = 0;
     for (int i = 0; i <= n; i++) depth[i] = -1;
@@ -367,7 +336,6 @@ static bool verifyChunk(const ObjFunction *fn, char *errBuf, size_t errBufSize,
         goto done;                                                             \
     } while (0)
 
-    /* Pass 1: decode linearly, checking operand widths and operand ranges. */
     for (int offset = 0; offset < n;) {
         boundary[offset] = true;
         uint8_t op = chunk->code[offset];
@@ -468,7 +436,6 @@ static bool verifyChunk(const ObjFunction *fn, char *errBuf, size_t errBufSize,
     }
     boundary[n] = true;
 
-    /* Pass 2: every code address lands on an instruction boundary. */
     for (int offset = 0; offset < n;) {
         uint8_t op = chunk->code[offset];
         int operands = jaiOpOperandSize((OpCode)op);
@@ -492,7 +459,6 @@ static bool verifyChunk(const ObjFunction *fn, char *errBuf, size_t errBufSize,
         offset += 1 + operands;
     }
 
-    /* Pass 3: exception table and default-thunk entry points. */
     for (int e = 0; e < (int)fn->exceptionCount; e++) {
         const ExceptionEntry *entry = fn->exceptions;
         if (entry == NULL) {
@@ -531,15 +497,9 @@ static bool verifyChunk(const ObjFunction *fn, char *errBuf, size_t errBufSize,
         }
     }
 
-    /* Pass 4: stack depth. Every path into an offset must agree on the depth
-     * there, and no path may pop more than it has. */
     depth[0] = 0;
     work[workCount++] = 0;
 
-    /* Repeats until a round adds nothing, since a seeded block can contain
-     * further entry points. Precise seeds (dynamic handlers) go first, so an
-     * exception-table handler/default thunk (both imprecise, depth 0) only
-     * seed once nothing precise is left. */
     for (;;) {
         while (workCount > 0) {
             int offset = work[--workCount];
@@ -555,7 +515,7 @@ static bool verifyChunk(const ObjFunction *fn, char *errBuf, size_t errBufSize,
             int next = offset + 1 + operands;
 
             Effect e = fallEffect(chunk, offset, op, a);
-            if (!e.known) continue;   /* unmodelled: stop, never guess */
+            if (!e.known) continue;
             if (here < e.pops) {
                 VFAIL("offset %d: %s pops %d value%s from a stack of depth %d",
                       offset, jaiOpName((OpCode)op), e.pops,
@@ -567,9 +527,6 @@ static bool verifyChunk(const ObjFunction *fn, char *errBuf, size_t errBufSize,
             int jumpTo = -1, jumpDepth = after;
 
             if (jaiOpFallsThrough(op)) {
-                /* OP_TAIL_CALL is modelled as falling through so that a
-                 * following RETURN is verified, but it is also a legitimate
-                 * last instruction. */
                 if (next < n) {
                     fallTo = next;
                 } else if (op != OP_TAIL_CALL) {
@@ -593,26 +550,21 @@ static bool verifyChunk(const ObjFunction *fn, char *errBuf, size_t errBufSize,
                     jumpDepth = here - 1;
                     break;
                 case OP_JUMP_IF_CMP_FALSE:
-                    /* Both operands go, on either path. */
                     jumpDepth = here - 2;
                     break;
                 case OP_FOR_ITER:
                 case OP_FOR_ITER_BIND:
                 case OP_FOR_ITER_PAIR:
-                    /* Exhaustion pops the iterator and leaves the loop. */
                     jumpDepth = here - 1;
                     break;
                 case OP_FOR_RANGE_BIND:
-                    /* A range loop keeps nothing on the operand stack, so
-                     * unlike its three neighbours above there is nothing for
-                     * exhaustion to pop. */
                     jumpDepth = here;
                     break;
                 case OP_MATCH_FIELDS:
-                    jumpDepth = here;   /* nothing destructured on no-match */
+                    jumpDepth = here;
                     break;
                 default:
-                    jumpDepth = here;   /* the *_KEEP forms and MATCH_* peek */
+                    jumpDepth = here;
                     break;
                 }
                 if (jumpDepth < 0) {
@@ -641,8 +593,6 @@ static bool verifyChunk(const ObjFunction *fn, char *errBuf, size_t errBufSize,
             }
         }
 
-        /* A dynamic handler's target runs at the depth of its own PUSH (the
-         * unwinder restores that), not at 0 like an exception-table handler. */
         int added = 0;
         for (int offset = 0; offset < n;) {
             uint8_t op = chunk->code[offset];
@@ -668,10 +618,6 @@ static bool verifyChunk(const ObjFunction *fn, char *errBuf, size_t errBufSize,
         }
         if (added > 0) continue;
 
-        /* Exactly one imprecise seed per round: seeding them all at once can
-         * pin a nested region's handler at depth 0 before the precise pass
-         * reaches it -- e.g. a `finally` inside a loop, whose handler is
-         * really at depth 1 (under the iterator). */
         for (int e = 0; e < (int)fn->exceptionCount && added == 0; e++) {
             uint32_t handler = fn->exceptions[e].handler;
             if (depth[handler] < 0) {
@@ -717,19 +663,6 @@ bool jaiChunkStackDepths(const ObjFunction *fn, int *out) {
     return verifyChunk(fn, err, sizeof err, out);
 }
 
-/* ------------------------------------------------------------------ */
-/* The control-flow graph                                              */
-/* ------------------------------------------------------------------ */
-
-/* A SEPARATE leader scan, not a refactor of pass 4. Pass 4 fuses the depth
- * fixpoint with the edge enumeration, and its rounds are ordered the way they
- * are for reasons its own comments record -- dynamic handlers before imprecise
- * seeds, exactly one imprecise seed per round -- so nothing unverified is ever
- * compiled. Reusing its loop to also emit a graph would put a second consumer
- * inside the only pass in the tree that must not be touched casually. What the
- * two DO share are the three facts that could drift: jaiOpBranchOperandAt,
- * jaiOpFallsThrough, and OP_CLOSURE's variable operand run. */
-
 static int instructionWidth(const Chunk *chunk, int offset) {
     uint8_t op = chunk->code[offset];
     int operands = jaiOpOperandSize((OpCode)op);
@@ -740,11 +673,6 @@ static int instructionWidth(const Chunk *chunk, int offset) {
     return 1 + operands;
 }
 
-/* The code address the instruction at `offset` names, or -1. Wider than
- * opBranchIsEdge on purpose: OP_PUSH_HANDLER and OP_PUSH_FINALLY only REGISTER
- * their target, so pass 4 refuses to flow a depth along that edge and seeds it
- * in a later round instead -- but control does arrive there, and a graph that
- * dropped the edge would leave every handler body an unreachable island. */
 static int branchTargetAt(const Chunk *chunk, int offset, int width) {
     int at = jaiOpBranchOperandAt(chunk->code[offset]);
     if (at < 0) return -1;
@@ -764,9 +692,6 @@ JaiChunkCfg *jaiChunkCfg(const ObjFunction *fn) {
     const Chunk *chunk = &fn->chunk;
     int n = chunk->count;
 
-    /* Leaders: offset 0, every code address named, the offset after every
-     * instruction that names one or does not fall through, every
-     * exception-table handler, every default thunk. */
     uint8_t *leader = JAI_ALLOC_ZEROED(uint8_t, n);
     leader[0] = 1;
     for (int offset = 0; offset < n;) {
@@ -784,9 +709,6 @@ JaiChunkCfg *jaiChunkCfg(const ObjFunction *fn) {
     for (int e = 0; e < (int)fn->exceptionCount; e++) {
         leader[fn->exceptions[e].handler] = 1;
     }
-    /* defaultCount with no defaultOffsets is what a truncated image looks like;
-     * pass 3 skips those entries rather than rejecting them, so this skips the
-     * same ones rather than reading the null. */
     if (fn->defaultOffsets != NULL) {
         for (int d = 0; d < (int)fn->defaultCount; d++) {
             leader[fn->defaultOffsets[d]] = 1;
@@ -823,8 +745,6 @@ JaiChunkCfg *jaiChunkCfg(const ObjFunction *fn) {
         cfg->blockAt[offset] = index - 1;
     }
 
-    /* The terminator is whatever instruction the block ends on, which is not
-     * always a branch: a block also ends because the NEXT offset is a leader. */
     uint32_t *terminator = JAI_ALLOC(uint32_t, blockCount);
     for (int offset = 0; offset < n;) {
         terminator[cfg->blockAt[offset]] = (uint32_t)offset;
@@ -864,10 +784,6 @@ JaiChunkCfg *jaiChunkCfg(const ObjFunction *fn) {
         }
     }
 
-    /* Entries, in the order the header promises. A handler and a default thunk
-     * are entered by the unwinder and by the call sequence respectively, so
-     * neither has an in-edge anywhere in the code; a single-entry search would
-     * report most of a `try` body as unreachable. */
     uint32_t entryCap = 1 + (uint32_t)fn->exceptionCount + (uint32_t)fn->defaultCount;
     uint32_t *entry = JAI_ALLOC(uint32_t, entryCap);
     uint32_t entryCount = 0;
@@ -887,11 +803,6 @@ JaiChunkCfg *jaiChunkCfg(const ObjFunction *fn) {
     uint32_t *postorder = JAI_ALLOC(uint32_t, blockCount);
     uint32_t postCount = 0;
 
-    /* Roots are taken LAST first, so that block 0 finishes last and therefore
-     * heads the reverse postorder. Root order does not affect which edges come
-     * out retreating -- a cross edge into an already-finished tree still runs
-     * forward in the order -- it only decides which entry's region is printed
-     * first, and the function's own entry reads better there. */
     for (uint32_t e = entryCount; e-- > 0;) {
         uint32_t root = entry[e];
         if (seen[root]) continue;

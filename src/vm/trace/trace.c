@@ -1,3 +1,4 @@
+// Trace session state for @trace: records the graph of a traced function's calls.
 #include "trace.h"
 
 #include <string.h>
@@ -28,9 +29,6 @@ static bool shapesEqual(const JaiTraceOp *a, const int *shape, int shape_len) {
 void jaiTraceEnter(ObjFunction *fn) {
     if (fn == NULL || !(fn->flags & FN_TRACE)) return;
 
-    /* Nested `@trace` callees keep the outermost session: ML kernels are
-     * marked so they JIT sooner, but the training-step function owns the
-     * recorded graph. */
     if (gDepth > 0) {
         gDepth++;
         return;

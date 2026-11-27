@@ -1,15 +1,4 @@
-/* builtins_graph.c — the primitives behind whole-network graph compilation.
- *
- * jaicv builds a graph node by node from an imported model, hands the lot to
- * `graph_compile`, and runs the plan that comes back. Tensors are named by the
- * small integers the builder returns, so nothing here has to know what a
- * tensor is; the builder and the plan are handles, freed by their owner.
- *
- * Every builder call refuses with -1 rather than raising, and a -1 poisons
- * everything downstream that names it. That lets a caller build a whole graph
- * optimistically and check once at the end -- which is what an importer wants,
- * since an operator it cannot express is a reason to fall back to the
- * interpreter rather than an error to report. */
+// Primitives behind whole-network graph compilation: the builder, plan handles and tensor ids.
 #include "runtime/runtime.h"
 #include "runtime/handles.h"
 #include <stdint.h>
@@ -32,9 +21,6 @@ static bool requirePlan(Value v, int index, const char *fnName, JaiGraphPlan **o
     return true;
 }
 
-/* A list of integers as a freshly allocated array. Returns false and raises
- * when an element is not an integer; `*out` is NULL for an empty list, which
- * every caller treats as "no elements" rather than as a failure. */
 static bool intsOf(Value v, int index, const char *fnName, int64_t **out, int *count) {
     ObjList *list;
     if (!jaiArgList(v, index, fnName, &list)) return false;
@@ -93,13 +79,6 @@ static bool nGraphInput(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* A constant whose numbers are already on the device, read where they are.
- *
- * Every weight of an imported model is a tensor before the plan is built, and
- * handing one over as a list meant downloading it into boxed floats only for
- * the line below to narrow them back into the array they came from. Storage is
- * shared, so the buffer's own memory is that array; jaiGpuMapRead waits for any
- * queued work that writes it. */
 static bool graphConstantFromBuffer(JaiGraphBuilder *builder, Value handle, Value shape,
                                     Value *out) {
     GpuBuffer *held;
@@ -221,9 +200,6 @@ static bool nGraphBinary(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* Nine parameters for a convolution and ten for a pooling, both narrowed
- * from the list the caller passes. A short list is a caller mistake rather
- * than a graph the device declines, so it raises. */
 static bool narrow(Value v, int index, const char *fnName, int wanted, int32_t *slots) {
     int64_t *values;
     int count;
@@ -553,9 +529,6 @@ static bool nGraphGemm(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* Returns the two tensor ids as a list, or an empty list when the operation
- * could not be built -- which the caller reads as "compile this the long way".
- */
 static bool nGraphLstm(int argc, Value *args, Value *out) {
     (void)argc;
     JaiGraphBuilder *builder;
@@ -620,9 +593,6 @@ static bool nGraphSoftmaxCrossEntropy(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* `graph_gradients(builder, loss, wants)` -- the derivative of `loss` with
- * respect to each wanted tensor, as a list of ids. A -1 means the loss does
- * not depend on that one. */
 static bool nGraphGradients(int argc, Value *args, Value *out) {
     (void)argc;
     JaiGraphBuilder *builder;
@@ -665,11 +635,6 @@ static bool nGraphGradients(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* `graph_compile(builder, inputs, outputs, policy = null)`. The policy says
- * how the plan picks its route: "latency" times one call at a time, which is
- * right for a live loop and is the default; "throughput" times calls back to
- * back, which is right for a training step. Null takes the default, which
- * JAITHON_GRAPH_ROUTE_POLICY can change. See graphbuild.m. */
 static bool policyOf(int argc, Value *args, int *policy) {
     *policy = JAI_GRAPH_POLICY_DEFAULT;
     if (argc < 4 || IS_NULL(args[3])) return true;
@@ -709,8 +674,6 @@ static bool nGraphCompile(int argc, Value *args, Value *out) {
     if (outIds != NULL) JAI_FREE_ARRAY(int, outIds, (size_t)outCount);
     freeInts(inputs, inCount);
     freeInts(outputs, outCount);
-    /* Null rather than an error: a graph the compiler will not take is a
-     * reason to run the operators one at a time, not a reason to stop. */
     *out = plan == NULL ? NULL_VAL : INT_VAL(jaiHandleAdd(HANDLE_GRAPH_PLAN, plan));
     return true;
 }
@@ -752,7 +715,6 @@ static bool nGraphPlanOutputShape(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* Device buffers for one side of a run, in the order the plan expects. */
 static bool buffersOf(Value v, int index, const char *fnName,
                       JaiGpuBuffer ***out, size_t **offsets, int *count) {
     ObjList *list;

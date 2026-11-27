@@ -1,41 +1,13 @@
-/* object_collection.c — the pure-data container kinds: ObjBytes, ObjList,
- * ObjTuple, ObjDict/ObjSet, and ObjRange.
- *
- * Grouped together (rather than five one-file-per-kind splits) because none
- * of them is more than a couple hundred lines and none has anything private
- * that another needs kept apart from it -- unlike, say, ObjString's interning
- * policy or ObjClass's dunder cache. What they share instead is a shape: a
- * fixed or growable Value payload with allocation, mutation and (for list and
- * dict) iteration-order operations, and no behaviour that calls back into the
- * interpreter or a user method. jaiDictGet/Set/Delete and jaiSetAdd/Has/Delete
- * both sit on the same JaiTable (table.h) and share the keyHash helper below,
- * which is the one piece of logic actually specific to more than one of these
- * kinds.
- *
- * jaiNormalizeIndex is defined here, at the end of the Lists section, because
- * that is where it was first needed, but it is generic over any indexable
- * length and is called from every sequence type's indexing path across the
- * runtime (builtins_str.c, builtins_bytes.c, builtins_seq.c, vm.c) as well as
- * from object_string.c's own scalar indexing.
- *
- * sliceCount (object_internal.h) is the other half of this file's contract
- * with object_string.c: jaiListSlice below and jaiStringSlice there are the
- * only two Python-step slice implementations in the object model, and they
- * share its start/stop/step clamping.
- */
+// The pure-data container kinds: ObjBytes, ObjList, ObjTuple, ObjDict, ObjSet and ObjRange.
 
 #include "vm/object/object.h"
-#include "vm/object/object_internal.h"   /* sliceCount, shared with object_string.c */
+#include "vm/object/object_internal.h"
 
 #include "vm/gc.h"
 #include "vm/table.h"
 #include "vm/vm.h"
 
 #include <stdlib.h>
-
-/* ------------------------------------------------------------------ */
-/* Bytes                                                                */
-/* ------------------------------------------------------------------ */
 
 ObjBytes *jaiBytesNew(const uint8_t *data, size_t length) {
     if (length > UINT32_MAX) {
@@ -58,13 +30,8 @@ ObjBytes *jaiBytesNew(const uint8_t *data, size_t length) {
     return b;
 }
 
-/* ------------------------------------------------------------------ */
-/* Lists                                                                */
-/* ------------------------------------------------------------------ */
-
 ObjList *jaiListNew(int initialCapacity) {
     ObjList *list = JAI_ALLOCATE_OBJ(ObjList, OBJ_LIST);
-    /* jaiAllocateObject already zeroed items/count/capacity/version. */
 
     if (initialCapacity > 0) {
         jaiGCPushRoot(OBJ_VAL(list));
@@ -83,22 +50,6 @@ void jaiListReserve(ObjList *list, int capacity) {
     list->capacity = capacity;
 }
 
-/* Picks the storage `list[T]` asks for. Called from OP_ELEM_KIND, on the
- * literal, the instant it is built -- so the usual case is an empty list and
- * the whole job is dropping a reservation made in the wrong width. A literal
- * with elements in it (`var xs: list[int] = [1, 2, 3]`) is converted instead,
- * and refuses if any element does not fit: FIELD_KIND_FLOAT accepts an int as
- * well as a float, so `[1, 2.5]` is a legal `list[float]` whose first element
- * would widen -- which is fine -- but nothing else may be reinterpreted.
- *
- * An unmodelled kind (str, list, instance, or `any` re-stamped over a list
- * that was already specialised) goes back to boxed rather than being ignored,
- * so `stg` never disagrees with `elemKind` about what the list may hold. */
-/* An A/B switch, and the honest way to measure this: the machine runs several
- * agents at once and a load average of four moves a benchmark by more than the
- * change does, so before and after have to be the same binary minutes apart.
- * JAITHON_LIST_UNBOX=0 leaves every list boxed -- the tier then emits its
- * storage guards against BOXED and everything else is as it was. */
 static bool unboxEnabled(void) {
     static int on = -1;
     if (on < 0) {
@@ -122,28 +73,8 @@ void jaiListSpecialise(ObjList *list, uint8_t elemKind) {
     if (stg == list->stg) return;
     if (stg == LIST_STORE_BOXED) { (void)jaiListBox(list); return; }
 
-    /* EMPTY LISTS ONLY, and the reason is agreement rather than difficulty.
-     *
-     * The compiled tier has its own OP_ELEM_KIND arm, and it cannot convert a
-     * list that already holds elements: the conversion reallocates, and a
-     * compiled frame's other live values are not rooted at that point. If the
-     * interpreter converted where the tier did not, the same literal would
-     * come out unboxed or boxed depending on which tier happened to be running
-     * -- and a loop form that pinned one storage is then DENIED ENTRY for
-     * every list built by the other. tests/bench's heat_2d plate is built by
-     * both, half its rows each way, and the stencil loop over it fell back to
-     * the interpreter: 2.5 BILLION interpreted instructions against 2.9
-     * million, a 765ms run turning into 8.5s.
-     *
-     * So neither tier converts, and `var xs: list[int] = [1, 2, 3]` stays
-     * boxed while `var xs: list[int] = []` does not. The empty case is the one
-     * that matters anyway: it is how this codebase builds every list it then
-     * pushes onto. */
     if (list->count != 0) return;
 
-    /* Whatever was reserved was reserved at the old width. Nothing has been
-     * written into it, so dropping it costs an allocation the first push would
-     * have made anyway. */
     if (list->capacity != 0) {
         JAI_FREE_ARRAY(char, list->items,
                        (size_t)list->capacity * jaiListStoreWidth(list->stg));
@@ -158,9 +89,6 @@ Value *jaiListBox(ObjList *list) {
 
     uint8_t was = list->stg;
     int n = list->count, cap = list->capacity;
-    /* Read out of the old array before the new one is allocated: allocating
-     * can collect, and a half-converted list is not a shape the marker can
-     * read. The list itself is rooted for the same reason. */
     jaiGCPushRoot(OBJ_VAL(list));
     Value *boxed = cap > 0 ? JAI_GROW_ARRAY(Value, NULL, 0, cap) : NULL;
     jaiGCPopRoot();
@@ -182,8 +110,6 @@ bool jaiListReserveExact(ObjList *list, int count) {
     return list->capacity >= count;
 }
 
-/* Grows to hold one more item, keeping `pending` (the value about to be
- * stored, which may be the only reference to a fresh object) alive. */
 static bool listGrowFor(ObjList *list, Value pending) {
     if (list->capacity > INT32_MAX / 2) {
         jaiThrow(vm.cRuntimeError,
@@ -198,38 +124,10 @@ static bool listGrowFor(ObjList *list, Value pending) {
     return true;
 }
 
-/* A monotone counter, not a state hash: a live iterator only asks whether the
- * list is the one it started on, and wrapping after 2^32 mutations would take
- * a single loop longer than any program runs. */
 void jaiListTouch(ObjList *list) {
     list->version++;
 }
 
-/* JAITHON_LIST_SHAPE_GROWN=0 leaves an untyped list boxed whatever it holds.
- * On by default.
- *
- * `var xs = []` promises nothing, so it has always been built boxed: sixteen
- * bytes an element for a list that, overwhelmingly, is then filled with ints
- * -- twice the memory to write, to copy on every growth, and to read back.
- * So a list that outgrows its first eight elements while every one of them,
- * and the one arriving, is the same int, float or bool takes the unboxed
- * storage `var xs: list[int] = []` would have had, at the growth it was about
- * to make anyway: the copy that growth does is the conversion.
- *
- * Not on the FIRST push. That shaped `[id, name, score]` to I64 for one
- * element and boxed it again on the next -- an extra allocation and copy for
- * every record built that way, and in compiled code a deoptimisation on the
- * second push, every call (0.39x on a hot record builder). A list that is
- * still under eight long is cheap to keep boxed; one past it is where the
- * width pays.
- *
- * It promises no more than before -- elemKind stays FIELD_KIND_ANY, and a
- * later element of another kind de-specialises it the way any unboxed list
- * is, once. Both tiers shape here (jaiListPush, and jitListGrow for a compiled
- * site that dispatches on storage) on the same test, so they build the same
- * storage; a compiled site that does not dispatch can never see a list this
- * could shape -- see jitListShapeable, which keeps every loop form from
- * pinning one. */
 static bool shapeAtGrowthOn(void) {
     static int on = -1;
     if (on < 0) {
@@ -267,8 +165,6 @@ bool jaiListShapeOnGrow(ObjList *list, Value v) {
     char *fresh = JAI_GROW_ARRAY(char, NULL, 0, (size_t)cap * w);
     jaiGCPopRoots(2);
 
-    /* `old` is still the list's array: nothing moves it, and a collection
-     * the allocation ran would have marked through it. */
     old = (const Value *)list->items;
     const int oldCap = list->capacity;
     list->items = fresh;
@@ -311,8 +207,6 @@ bool jaiListShapeFor(ObjList *list, uint8_t stg) {
                                (size_t)cap * jaiListStoreWidth(stg));
         jaiGCPopRoot();
     }
-    /* Re-read: nothing moves the array, but the collection the allocation
-     * may have run marked through it, and this is the list's own pointer. */
     old = (const Value *)list->items;
     list->items = fresh;
     list->stg = stg;
@@ -322,14 +216,6 @@ bool jaiListShapeFor(ObjList *list, uint8_t stg) {
 }
 
 void jaiListPush(ObjList *list, Value v) {
-    /* The guard belongs HERE, not in the `list.push` builtin: a typed receiver
-     * and an `any` one reach the list through different entry points, and
-     * guarding only the builtin caught the first and missed the second -- which
-     * is the case that matters, since the `any` path is the one the checker
-     * cannot see. Every caller already handles vm.hasException.
-     *
-     * A list with no declared element type carries FIELD_KIND_ANY and this is
-     * one predictable not-taken compare. */
     if (JAI_UNLIKELY(list->elemKind != FIELD_KIND_ANY) &&
         !jaiCheckKind(list->elemKind, v, "an element")) {
         return;
@@ -411,17 +297,7 @@ ObjList *jaiListSlice(ObjList *list, int64_t start,
 
     jaiGCPushRoot(OBJ_VAL(list));
     ObjList *out = jaiListNew(0);
-    /* The slice of a typed list is a list of the same type, so it keeps the
-     * storage rather than boxing on the way out -- `xs[a:b]` inside a loop
-     * would otherwise be a de-specialisation the program never asked for.
-     * Set before reserving: the width has to be right first.
-     *
-     * From the SOURCE'S STORAGE, not from its elemKind. The two disagree
-     * whenever a list has been de-specialised -- jaiListBox leaves elemKind
-     * saying `int` on a list whose array is now Values -- and the copy below
-     * is a memcpy at the source's width into an array sized at the
-     * destination's. Deriving it from elemKind wrote sixteen bytes per element
-     * into an eight-byte-per-element block. */
+    // The source's storage width, not elemKind: a de-specialised list keeps its elemKind but holds boxed Values.
     out->elemKind = list->elemKind;
     out->stg = list->stg;
     jaiGCPushRoot(OBJ_VAL(out));
@@ -457,22 +333,13 @@ ObjList *jaiListConcat(ObjList *a, ObjList *b) {
 
     jaiGCPushRoot(OBJ_VAL(a));
     jaiGCPushRoot(OBJ_VAL(b));
-    /* Two lists of the same storage concatenate into a third of that storage
-     * and copy as bytes; mixed or boxed operands go through the boxed array,
-     * which is what `jaiListBox` is for. */
     uint8_t stg = a->stg == b->stg ? a->stg : LIST_STORE_BOXED;
     if (stg == LIST_STORE_BOXED) {
-        /* Before `out` exists: boxing allocates, and a fresh list nothing has
-         * rooted yet would not survive the collection that allocation can
-         * trigger. */
         (void)jaiListBox(a);
         (void)jaiListBox(b);
     }
     ObjList *out = jaiListNew(0);
     if (stg != LIST_STORE_BOXED) {
-        /* The element kind is a promise, not a storage: an untyped list can
-         * hold unboxed storage too (see shapeAtGrowthOn), and `list[int] +
-         * untyped` promised nothing about the result before that existed. */
         out->elemKind = a->elemKind == b->elemKind ? a->elemKind
                                                    : (uint8_t)FIELD_KIND_ANY;
         out->stg = stg;
@@ -504,10 +371,6 @@ bool jaiNormalizeIndex(int64_t raw, int length, int *out) {
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* Tuples                                                               */
-/* ------------------------------------------------------------------ */
-
 ObjTuple *jaiTupleNew(const Value *items, int count) {
     if (count < 0) count = 0;
 
@@ -528,22 +391,12 @@ ObjTuple *jaiTupleNew(const Value *items, int count) {
     return t;
 }
 
-/* ------------------------------------------------------------------ */
-/* Dicts and sets                                                       */
-/* ------------------------------------------------------------------ */
-
 ObjDict *jaiDictNew(void) {
     ObjDict *d = JAI_ALLOCATE_OBJ(ObjDict, OBJ_DICT);
     jaiTableInit(&d->table);
     return d;
 }
 
-/* Hash a key, refusing the ones spec §5.4 does not allow: `null`, and anything
- * that does not hash at all. The table layer cannot make that judgement itself,
- * because it is also the VM's own symbol table, where such a key is a bug and
- * not a program's mistake; it asserts. So the rejection lives here instead, on
- * the two functions every dict write and set insertion funnels through, and the
- * hash is carried down so a user `__hash__` is not run a second time. */
 static inline bool keyHash(Value key, const char *role, uint64_t *hash) {
     if (IS_NULL(key))
         return jaiThrow(vm.cTypeError, "a %s cannot be null", role);
@@ -562,8 +415,6 @@ bool jaiDictGet(ObjDict *d, Value key, Value *out) {
 }
 
 bool jaiDictSet(ObjDict *d, Value key, Value value) {
-    /* Same reasoning as jaiListPush: the lowest common point every writer
-     * reaches, so an `any` receiver cannot slip past. */
     if (JAI_UNLIKELY(d->keyKind != FIELD_KIND_ANY) &&
         !jaiCheckKind(d->keyKind, key, "a key")) {
         return false;
@@ -581,8 +432,6 @@ bool jaiDictDelete(ObjDict *d, Value key) {
     return jaiTableDelete(&d->table, key);
 }
 
-/* Collects one column of the dict into a fresh list. `wantValues` picks the
- * column; both are gathered in one pass so the table is walked once. */
 static ObjList *dictColumn(ObjDict *d, bool wantValues) {
     jaiGCPushRoot(OBJ_VAL(d));
     ObjList *out = jaiListNew(d->table.count);
@@ -616,7 +465,7 @@ ObjList *jaiDictItems(ObjDict *d) {
         Value pair[2] = {key, value};
         ObjTuple *tuple = jaiTupleNew(pair, 2);
         jaiListBox(out)[count++] = OBJ_VAL(tuple);
-        out->count = count;  /* tuple is reachable before the next allocation */
+        out->count = count;
     }
 
     jaiGCPopRoots(2);
@@ -644,10 +493,6 @@ bool jaiSetDelete(ObjSet *s, Value v) {
     return jaiTableDelete(&s->table, v);
 }
 
-/* ------------------------------------------------------------------ */
-/* Ranges                                                               */
-/* ------------------------------------------------------------------ */
-
 ObjRange *jaiRangeNew(int64_t start, int64_t stop, int64_t step,
                       bool inclusive) {
     ObjRange *r = JAI_ALLOCATE_OBJ(ObjRange, OBJ_RANGE);
@@ -674,7 +519,6 @@ int64_t jaiRangeLength(ObjRange *r) {
 
     if (span == 0) return r->inclusive ? 1 : 0;
 
-    /* Unit-stride ranges are by far the common case and need no division. */
     if (step == 1 || step == -1) {
         uint64_t n = span;
         if (r->inclusive) {
@@ -689,10 +533,8 @@ int64_t jaiRangeLength(ObjRange *r) {
 
     uint64_t n;
     if (r->inclusive) {
-        /* floor(span / stride) + 1 avoids span+1 overflow. */
         n = span / stride + 1u;
     } else {
-        /* ceil(span / stride), written overflow-free. */
         n = span / stride + (span % stride != 0);
     }
 

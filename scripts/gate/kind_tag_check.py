@@ -85,30 +85,13 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 JIT = ROOT / "src/vm/jit"
 MANIFEST = ROOT / "tests/vm/jit_kind_tag.manifest"
 
-#: `VAL_OBJ` is the tag itself; `OBJ_VAL` is the C constructor that writes it.
-#: Both count -- jitResultOut builds its Value with the constructors and is the
-#: same kind of site as the deopt stub that builds one out of the tags.
 TAG = re.compile(r"\bVAL_(?:INT|FLOAT|BOOL|NULL|OBJ)\b"
                  r"|\b(?:INT|FLOAT|BOOL|NULL|OBJ)_VAL\b")
 KIND = re.compile(r"\bSLOT_[A-Z_]+\b")
-#: A two-armed ladder names only ONE kind -- `k == SLOT_FLOAT ? VAL_FLOAT :
-#: VAL_INT` -- and the two-kinds rule below let jit_sink.c's pair through.
 BINARY = re.compile(r"[=!]=\s*SLOT_[A-Z_]+\s*\?")
-#: A definition opens at column 0 in this tree, which is what makes the
-#: enclosing function findable without parsing C. Naming the function rather
-#: than a line is deliberate: this file gets reshaped constantly, and a pin on a
-#: line number would be stale by the next commit.
 FNDEF = re.compile(r"^[A-Za-z_].*[A-Za-z0-9_]\s*\(")
 NAME = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\s*\(")
 
-#: The kinds whose tag the PAYLOAD decides. A ladder may route one elsewhere or
-#: refuse it; it may never map one to a constant.
-#:
-#: This was a single name until SLOT_MAYBE_OBJ arrived, and a single name is
-#: how the gate silently stops guarding: a second nullable kind that nothing
-#: here mentions is exactly the hazard the file exists for, wearing a name the
-#: check does not know. Any future kind that can hold a pointer OR a zero in
-#: one register belongs on this list on the same commit that introduces it.
 NULLABLE_KINDS = ("SLOT_MAYBE_INST", "SLOT_MAYBE_OBJ")
 
 JUSTIFICATIONS = ("guard", "refuses", "payload", "sampled")
@@ -335,8 +318,6 @@ def main(argv):
 
     problems = [fatal] if fatal else []
 
-    # Rule 2: never manifest-exempt. Mapping the payload-decided kind to a
-    # constant tag is the miscompile, whatever else the site does.
     for site in sites:
         text = site["text"]
         for kind in NULLABLE_KINDS:

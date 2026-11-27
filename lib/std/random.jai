@@ -25,19 +25,13 @@ pub const HEX_DIGITS: str = "0123456789abcdef"
 
 const _SIGN_BIT = -9223372036854775807 - 1
 
-# 2**-53: scales 53 random bits into a uniform value in [0, 1).
 const _TWO_POW_53_INVERSE = 1.1102230246251565e-16
 
-# Below this many trials, binomial draws by counting coin flips (exact, no
-# machinery needed); above it flipping gets too slow and beta-split takes over.
 const _BINOMIAL_FLIP_LIMIT = 40
 
-# Below this mean, Knuth's method draws a Poisson variate cheaply; above it
-# that costs too many uniforms and PTRS takes over.
 const _POISSON_KNUTH_LIMIT = 30.0
 
-# Split into 32-bit halves since the full values exceed INT_MAX and have no
-# signed literal; the shift moves `high` into bits 32-63 intact, sign bit included.
+# Each 64-bit constant is built from two 32-bit halves, since no signed literal fits it.
 let _SPLIT_MIX_GAMMA = 0x9E3779B9 << 32 | 0x7F4A7C15
 let _SPLIT_MIX_A = 0xBF58476D << 32 | 0x1CE4E5B9
 let _SPLIT_MIX_B = 0x94D049BB << 32 | 0x133111EB
@@ -49,7 +43,6 @@ let _JUMP: list[int] = [
     0x39ABDC45 << 32 | 0x29B1661C,
 ]
 
-# Lanczos g=7, n=9. Good to about 15 digits over the half-plane this uses.
 let _LANCZOS: list[float] = [
     0.99999999999980993,
     676.5203681218851,
@@ -144,8 +137,6 @@ pub class Random {
         self.spare = null
     }
 
-    # --- Primitive draws -----------------------------------------------------
-
     #: Return a uniformly distributed 64-bit int, negative values included.
     pub fn next_int(self) -> int {
         let result = _rotate_left(self.state1 *% 5, 7) *% 9
@@ -231,8 +222,6 @@ pub class Random {
         if probability == 1.0 { return true }
         return self.next_float() < probability
     }
-
-    # --- Sequences -----------------------------------------------------------
 
     #: Return one element of `items`, uniformly.
     #:
@@ -329,8 +318,6 @@ pub class Random {
         self.shuffle(copy)
         return copy
     }
-
-    # --- Continuous distributions --------------------------------------------
 
     #: Return a uniform float between `low` and `high` inclusive.
     #:
@@ -503,8 +490,6 @@ pub class Random {
         return high - sqrt((1.0 - u) * span * (high - peak))
     }
 
-    # --- Discrete distributions ----------------------------------------------
-
     #: Return a Poisson deviate with the given `mean`.
     #:
     #: Below a mean of 30, Knuth's method multiplies uniforms below
@@ -570,8 +555,6 @@ pub class Random {
         }
         return self._binomial(trials, probability)
     }
-
-    # --- Identifiers and text ------------------------------------------------
 
     #: Return a random version-4 UUID in the canonical 8-4-4-4-12 form.
     #:

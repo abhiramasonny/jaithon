@@ -1,3 +1,4 @@
+# Torch MPS scaled dot-product attention benchmark, the PyTorch peer for attn.jai.
 import os
 import time
 
@@ -19,10 +20,6 @@ def packed_mha(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, heads: int,
     return ctx.squeeze(0).permute(1, 0, 2).reshape(seq, dim)
 
 
-# How long each shape should be timed for, in seconds. See the note in
-# attn.jai: a fixed repeat count times the small shapes for almost no time and
-# their run-to-run spread reached 28%. Both sides calibrate to this same
-# target, so each measures itself for a sixth of a second.
 TARGET_SECONDS = 0.15
 MIN_REPEATS = 24
 MAX_REPEATS = 4096
@@ -61,9 +58,6 @@ def time_attn(seq: int, dim: int, heads: int, repeats: int, causal: bool):
     k = uniform(seq, dim)
     v = uniform(seq, dim)
     torch.mps.synchronize()
-    # See the note in gemm.jai: the GPU needs to have been busy for a while
-    # before it runs at its working speed, and both sides warm up by the same
-    # rule so the two are comparable.
     warm_seconds = float(os.environ.get("WARM_SECONDS", "2.0"))
     warm_started = time.perf_counter()
     warmed = 0
@@ -75,12 +69,6 @@ def time_attn(seq: int, dim: int, heads: int, repeats: int, causal: bool):
                 torch.mps.synchronize()
     torch.mps.synchronize()
     started = time.perf_counter()
-    # Exactly one result stays alive, which is what the jai side does and what
-    # the note there says this side does. It appended every one of them to a
-    # list instead: at attn-4096 that is twenty-four results of sixteen
-    # megabytes held at once, so this side was being timed with four hundred
-    # megabytes outstanding that the other side never had. Rebinding drops the
-    # previous one to torch's caching allocator, same as `free()` does here.
     output = None
     with torch.autocast(device_type="mps", dtype=torch.float16, cache_enabled=False):
         for _ in range(repeats):
@@ -123,8 +111,6 @@ def main() -> None:
         seconds, valid = time_attn(seq, dim, heads, counted, causal)
         if verbose:
             print(f"{name}: {seconds / counted:.6f}s")
-        # Reported as though it had run `repeats` times; see gemm.jai. The
-        # causal rows count half the products, as the jai side does.
         scaled = seconds / counted * repeats
         flops = 4 * seq * seq * dim * repeats
         if causal:

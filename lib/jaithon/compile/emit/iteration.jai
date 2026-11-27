@@ -86,8 +86,6 @@ pub fn _for_range(e: Emitter, node: Node, iterable: Node?) -> bool {
     e._close_iteration(capture_base, span)
     e._loop_back(start, span)
     e._set_depth(base)
-    # The displacement is measured from the end of the instruction, which is
-    # six bytes past its own operand rather than the usual zero.
     e._patch_from(exit, exit + 8)
     e._close_loop()
     e._free_temps(if wildcard { 3 } else { 2 })

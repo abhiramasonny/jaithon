@@ -24,7 +24,6 @@ fn _range_list(n: int) -> list[any] {
 fn test_parallel_map_small_and_large() -> void {
     assert_eq(parallel_map([1, 2, 3, 4], |x| x * x), [1, 4, 9, 16])
 
-    # Above the old split threshold, where this used to raise.
     let big = _range_list(5000)
     let doubled = parallel_map(big, |x| x * 2)
     assert_eq(doubled.len(), 5000)
@@ -41,7 +40,6 @@ fn test_parallel_reduce_small_and_large() -> void {
     assert_eq(parallel_reduce([1, 2, 3, 4], 0, |a, b| a + b), 10)
     assert_eq(parallel_reduce([1, 2, 3, 4], 1, |a, b| a * b), 24)
 
-    # n(n-1)/2 for 0..5000.
     assert_eq(parallel_reduce(_range_list(5000), 0, |a, b| a + b), 12497500)
 }
 

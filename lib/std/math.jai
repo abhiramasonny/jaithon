@@ -55,8 +55,6 @@ pub let INF: float = 1e308 * 10.0
 #: `NAN != NAN` is true, so test for it with `is_nan`, never with `==`.
 pub let NAN: float = INF - INF
 
-# --- Classification and comparison -------------------------------------------
-
 #: Report whether `x` is a not-a-number value.
 pub fn is_nan(x: float) -> bool { return x != x }
 
@@ -99,8 +97,6 @@ pub fn approx_eq(
     if difference <= absolute_tolerance { return true }
     return difference <= relative_tolerance * max(fabs(a), fabs(b))
 }
-
-# --- Sign and magnitude ------------------------------------------------------
 
 #: Return the absolute value of the float `x`.
 #:
@@ -150,8 +146,6 @@ pub fn copysign(magnitude: float, sign_source: float) -> float {
     return fabs(magnitude)
 }
 
-# --- Rounding ----------------------------------------------------------------
-
 #: Return the largest integral float not greater than `x`.
 #:
 #: Result is a float — `floor(1e30)` has no int representation. Write
@@ -190,8 +184,6 @@ pub fn round_to(x: float, digits: int) -> float {
     if digits == 0 { return round(x) }
     let scale = 10.0 ** digits
     let scaled = x * scale
-    # Out-of-range scaling can't change the answer: `x` already holds fewer
-    # significant digits than the request asks to keep.
     if not is_finite(scaled) { return x }
     return round(scaled) / scale
 }
@@ -209,8 +201,6 @@ pub fn fract(x: float) -> float {
     if is_inf(x) { return copysign(0.0, x) }
     return x - trunc(x)
 }
-
-# --- Powers, roots and exponentials ------------------------------------------
 
 #: Return the square root of `x`, raising `ValueError` when `x` is negative.
 pub fn sqrt(x: float) -> float {
@@ -285,7 +275,6 @@ pub fn expm1(x: float) -> float {
     let u = exp(x)
     if is_inf(u) { return u }
     if u == 1.0 { return x }
-    # exp underflowed to zero; the answer is -1.0 to every available bit.
     if u - 1.0 == -1.0 { return -1.0 }
     return (u - 1.0) * (x / ln(u))
 }
@@ -302,7 +291,6 @@ pub fn expm1(x: float) -> float {
 pub fn hypot(x: float, y: float) -> float {
     let a = fabs(x)
     let b = fabs(y)
-    # IEEE-754: an infinite side wins even when the other side is NaN.
     if is_inf(a) or is_inf(b) { return INF }
     if is_nan(a) or is_nan(b) { return NAN }
     let larger = max(a, b)
@@ -311,8 +299,6 @@ pub fn hypot(x: float, y: float) -> float {
     let ratio = smaller / larger
     return larger * sqrt(1.0 + ratio * ratio)
 }
-
-# --- Logarithms --------------------------------------------------------------
 
 #: Return the natural logarithm of `x`.
 #:
@@ -339,8 +325,7 @@ pub fn log2(x: float) -> float {
     if x < 0.0 { throw ValueError(f"log2 is undefined for a negative argument, got {x}") }
     if x == 0.0 { throw ValueError("log2(0.0) is undefined; the limit is -inf") }
     if is_inf(x) { return x }
-    # Near 1.0 the exponent path cancels catastrophically (frexp's mantissa is
-    # just under 1.0). On [0.5, 2.0], x - 1.0 is exact (Sterbenz), so log1p keeps every bit.
+    # Near 1.0 the frexp path cancels, but x - 1.0 is exact here, so log1p keeps every bit.
     if x > 0.5 and x < 2.0 { return log1p(x - 1.0) / LN_2 }
     let (mantissa, exponent) = frexp(x)
     return exponent + ln(mantissa) / LN_2
@@ -357,8 +342,7 @@ pub fn log10(x: float) -> float {
     if x == 0.0 { throw ValueError("log10(0.0) is undefined; the limit is -inf") }
     if is_inf(x) { return x }
     let approximate = ln(x) / LN_10
-    # Two roundings leave exact powers of ten just short of their integer;
-    # snap back, but only when the input really is that power of ten.
+    # Two roundings can leave exact powers of ten just short; snap back to the integer.
     let nearest = round(approximate)
     if fabs(approximate - nearest) < 1e-10 and _is_power_of_ten(x, nearest) {
         return nearest
@@ -395,13 +379,10 @@ pub fn log_base(x: float, base: float) -> float {
     if base == 1.0 {
         throw ValueError("log_base is undefined for base 1.0; every power of 1 is 1")
     }
-    # The dedicated routines are exact on their own powers; the ratio is not.
     if base == 2.0 { return log2(x) }
     if base == 10.0 { return log10(x) }
     return ln(x) / ln(base)
 }
-
-# --- Trigonometry ------------------------------------------------------------
 
 #: Return the sine of `x` radians.
 pub fn sin(x: float) -> float {
@@ -468,8 +449,6 @@ pub fn degrees(angle: float) -> float { return angle * (180.0 / PI) }
 #: Convert `angle` from degrees to radians.
 pub fn radians(angle: float) -> float { return angle * (PI / 180.0) }
 
-# --- Hyperbolic functions ----------------------------------------------------
-
 #: Return the hyperbolic sine of `x`.
 #:
 #: Built on `expm1`, so small arguments keep full precision where
@@ -495,7 +474,6 @@ pub fn cosh(x: float) -> float {
 pub fn tanh(x: float) -> float {
     if x == 0.0 or is_nan(x) { return x }
     let magnitude = fabs(x)
-    # Past 20 the distance from 1.0 is below one ulp; the exponential would only underflow.
     if magnitude > 20.0 { return copysign(1.0, x) }
     let u = expm1(-2.0 * magnitude)
     return copysign(-u / (u + 2.0), x)
@@ -505,7 +483,6 @@ pub fn tanh(x: float) -> float {
 pub fn asinh(x: float) -> float {
     if x == 0.0 or not is_finite(x) { return x }
     let magnitude = fabs(x)
-    # Beyond this the square would overflow; asinh has already collapsed into ln(2x) within a rounding.
     if magnitude > 1e150 { return copysign(ln(magnitude) + LN_2, x) }
     let square = magnitude * magnitude
     if magnitude < 1.0 {
@@ -523,7 +500,6 @@ pub fn acosh(x: float) -> float {
     if is_inf(x) { return x }
     if x > 1e150 { return ln(x) + LN_2 }
     let offset = x - 1.0
-    # Near x == 1 the log argument approaches 1 and cancels; written via the offset, the expression keeps its bits.
     if offset < 0.5 { return log1p(offset + sqrt(offset * offset + 2.0 * offset)) }
     return ln(x + sqrt(x * x - 1.0))
 }
@@ -540,8 +516,6 @@ pub fn atanh(x: float) -> float {
     let magnitude = fabs(x)
     return copysign(0.5 * log1p(2.0 * magnitude / (1.0 - magnitude)), x)
 }
-
-# --- Interpolation -----------------------------------------------------------
 
 #: Return `value` confined to `[low, high]`.
 #:
@@ -605,8 +579,6 @@ pub fn remap(
     return lerp(out_low, out_high, inverse_lerp(in_low, in_high, value))
 }
 
-# --- Floating-point decomposition --------------------------------------------
-
 #: Return the remainder of `x / y` with the sign of `x`.
 #:
 #: Exactly `x - trunc(x / y) * y`, with no rounding error of its own. Raises
@@ -647,8 +619,6 @@ pub fn ldexp(mantissa: float, exponent: int) -> float {
     return __prim__.f64_ldexp(mantissa, exponent)
 }
 
-# --- Integer mathematics -----------------------------------------------------
-
 #: Return the greatest common divisor of `a` and `b`, always non-negative.
 #:
 #: `gcd(0, 0)` is 0. Raises `OverflowError` only where the answer is `2 ** 63`,
@@ -659,8 +629,7 @@ pub fn ldexp(mantissa: float, exponent: int) -> float {
 #: gcd(-12, 18)   # 6
 #: ```
 pub fn gcd(a: int, b: int) -> int {
-    # Settled first so the loop never evaluates INT_MIN % -1, whose true value
-    # is 0 but which traps on two's-complement division hardware.
+    # Settled first: INT_MIN % -1 traps on two's-complement hardware.
     if a == 1 or a == -1 or b == 1 or b == -1 { return 1 }
     if a == 0 or b == 0 or a == INT_MIN and b == INT_MIN {
         let survivor = if a == 0 { b } else { a }
@@ -690,7 +659,6 @@ pub fn gcd(a: int, b: int) -> int {
 #: ```
 pub fn lcm(a: int, b: int) -> int {
     if a == 0 or b == 0 { return 0 }
-    # Divide before multiplying: a * b overflows for operands whose lcm fits.
     let quotient = a // gcd(a, b)
     if quotient == INT_MIN or b == INT_MIN {
         throw OverflowError(f"lcm({a}, {b}) does not fit in an int")
@@ -715,7 +683,6 @@ pub fn isqrt(n: int) -> int {
     if n == 0 { return 0 }
     var root = int(floor(sqrt(float(n))))
     if root < 1 { root = 1 }
-    # Divides rather than squares: root * root overflows near INT_MAX, and the float estimate can start on either side.
     while root > n // root { root -= 1 }
     while root + 1 <= n // (root + 1) { root += 1 }
     return root
@@ -784,8 +751,6 @@ pub fn combinations(n: int, k: int) -> int {
     var result = 1
     for i in 0..steps {
         let divisor = i + 1
-        # result * (n - i) divides evenly by divisor, but result alone need not;
-        # cancel the shared factor first to keep the step exact.
         let common = gcd(result, divisor)
         let reduced_result = result // common
         let factor = (n - i) // (divisor // common)
@@ -796,8 +761,6 @@ pub fn combinations(n: int, k: int) -> int {
     }
     return result
 }
-
-# --- Bit-level integer helpers -----------------------------------------------
 
 #: Return the smallest power of two not less than `n`.
 #:
@@ -827,7 +790,6 @@ pub fn next_power_of_two(n: int) -> int {
 #: bit_count(-1)    # 64
 #: ```
 pub fn bit_count(n: int) -> int {
-    # Sign bit counted separately: left in, the first subtraction below would overflow for INT_MIN.
     let sign_bit = if n < 0 { 1 } else { 0 }
     var x = n & INT_MAX
     x = x - (x >> 1 & 0x5555555555555555)
@@ -879,8 +841,6 @@ pub fn bit_length(n: int) -> int {
     return length + x
 }
 
-# --- Checked integer arithmetic ----------------------------------------------
-
 #: Return `a + b`, or null when the sum does not fit in an int.
 #:
 #: Plain `+` raises `OverflowError`; this is the form for when overflow is an
@@ -917,7 +877,6 @@ pub fn checked_sub(a: int, b: int) -> int? {
 pub fn checked_mul(a: int, b: int) -> int? {
     if a == 0 or b == 0 { return 0 }
     if a == INT_MIN or b == INT_MIN {
-        # 2**63 has no positive counterpart; the only surviving product is INT_MIN itself.
         if a == 1 or b == 1 { return INT_MIN }
         return null
     }
@@ -930,12 +889,9 @@ pub fn checked_mul(a: int, b: int) -> int? {
         if negative { return -magnitude }
         return magnitude
     }
-    # One magnitude overshoots INT_MAX yet is representable: exactly 2**63, i.e. INT_MIN when signs disagree.
     if negative and x == quotient + 1 and INT_MAX % y == y - 1 { return INT_MIN }
     return null
 }
-
-# --- Statistics --------------------------------------------------------------
 
 #: Return the arithmetic mean of `values`.
 #:
@@ -953,14 +909,11 @@ pub fn mean(values: list[float]) -> float {
     return _compensated_sum(values) / values.len()
 }
 
-# --- Private helpers ---------------------------------------------------------
-
 #: Return the sign bit of `x`, distinguishing -0.0 from 0.0.
 fn _signbit(x: float) -> bool {
     if x < 0.0 { return true }
     if x > 0.0 { return false }
     if is_nan(x) { return false }
-    # Zeros compare equal; IEEE-754 fixes atan2(0.0,-0.0) at PI, atan2(0.0,0.0) at 0.0, so it can distinguish them.
     return atan2(0.0, x) > 0.0
 }
 
@@ -983,7 +936,6 @@ fn _require_finite(x: float, function_name: str) -> void {
 
 #: Report whether `x` is exactly ten raised to the integral float `exponent`.
 fn _is_power_of_ten(x: float, exponent: float) -> bool {
-    # Past 1e22, powers of ten are no longer exactly representable, so no comparison against one can be trusted.
     if fabs(exponent) > 22.0 { return false }
     return 10.0 ** exponent == x
 }
@@ -994,7 +946,6 @@ fn _compensated_sum(values: list[float]) -> float {
     var compensation = 0.0
     for value in values {
         let partial = total + value
-        # Larger operand keeps its bits; the smaller is where rounding went, so the lost part is recovered from it.
         if fabs(total) >= fabs(value) {
             compensation += total - partial + value
         } else {

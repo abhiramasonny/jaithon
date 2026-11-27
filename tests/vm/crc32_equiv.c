@@ -1,14 +1,4 @@
-/* The hardware CRC32 path must be indistinguishable from the table path.
- *
- * Both are reflected 0xEDB88320. The hardware form consumes eight bytes at a
- * time, so its tail handling and its behaviour on unaligned starts are where a
- * divergence would hide -- this walks every length from 0 to 512 at sixteen
- * different alignments, which covers every tail residue and every alignment
- * case, then spot-checks long ranges.
- *
- * Every .jaic in the tree carries a CRC computed by the table path, so a
- * divergence here is not a slow path: it rejects every cached image in the
- * tree and silently turns a 33 ms warm load into a 3.5 s cold compile. */
+// Checks that the hardware CRC32 path matches the table path for every length and alignment.
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,7 +11,6 @@
 int main(void) {
     uint8_t *buf = malloc(BUF_BYTES);
     if (buf == NULL) return 2;
-    /* Deterministic, and every byte value appears. */
     for (size_t i = 0; i < BUF_BYTES; i++) buf[i] = (uint8_t)(i * 31u + (i >> 8));
 
     long checked = 0, bad = 0;
@@ -51,8 +40,6 @@ int main(void) {
         }
     }
 
-    /* A NULL buffer answers 0 on both paths rather than faulting: a truncated
-     * cache file reaches here. */
     if (jaiCrc32(NULL, 16) != 0u || jaiCrc32Table(NULL, 16) != 0u) {
         printf("MISMATCH null buffer\n");
         bad++;

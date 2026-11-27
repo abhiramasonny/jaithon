@@ -1,5 +1,4 @@
-/* gpu_mlp.m — the fused two-layer MLP: its graphs, its compiled executables,
- * its weight and accumulator ping-pong, and the entry points. */
+// The fused two-layer MLP: its graphs, compiled executables, weight and accumulator ping-pong, and entry points.
 
 #ifdef __APPLE__
 
@@ -32,17 +31,6 @@ bool commitMlpAccLocked(void) {
     return true;
 }
 
-/* Whether a fused epoch that counts right answers ping-pongs its loss and
- * correct-count accumulators the way it ping-pongs the weights.
- *
- * It used to write both to scratch every step and copy them back with a blit
- * encoder of their own, between one step's graph and the next: 31 us a step,
- * 239.5 against 210.8 ms for 936 steps of fashion at b512, and every fit()
- * paid it because fit() always counts. Now the step that reads the caller's
- * accumulators writes scratch and the next reads scratch and writes the
- * caller's, so the only copy left is one at the end of an epoch with an odd
- * number of steps. JAITENSOR_FUSED_ACC_BLIT=1 puts the per-step copy back,
- * for an A/B in one binary. Read once. Shared with gpu_mlp3.m. */
 bool mlpEpochAccPingPong(void) {
     static int on = -1;
     if (on < 0) {
@@ -52,10 +40,6 @@ bool mlpEpochAccPingPong(void) {
     return on == 1;
 }
 
-/* Point a ping-ponged epoch's accumulators at the right side for each weight
- * side. The first step reads the caller's buffers, whichever weight side the
- * last call left it on, so the side that comes first is decided by `firstIsA`
- * (side A reads the live weights). Shared with gpu_mlp3.m. */
 void mlpWireEpochAccs(NSMutableDictionary *feedsA, NSMutableDictionary *feedsB,
                       NSMutableDictionary *resultsA, NSMutableDictionary *resultsB,
                       bool firstIsA, MPSGraphTensor *accIn, MPSGraphTensor *corrIn,
@@ -76,17 +60,11 @@ void mlpWireEpochAccs(NSMutableDictionary *feedsA, NSMutableDictionary *feedsB,
     secondResults[corrOut] = liveCorr;
 }
 
-/* One step of a ping-ponged epoch has been encoded. The caller's buffers are
- * marked with the batch it went into, because that is what a fine-grained
- * wait on them reads: their tensor data was made, and marked, before the first
- * step, and the per-step copy that used to re-mark them is gone. */
 void mlpNoteEpochAccsLocked(JaiGpuBuffer *lossAcc, JaiGpuBuffer *correctAcc) {
     markLocked(lossAcc);
     markLocked(correctAcc);
 }
 
-/* The end of a ping-ponged epoch: an odd number of steps left the totals in
- * scratch, so copy them home once. */
 bool mlpSettleEpochAccsLocked(uint32_t steps, JaiGpuBuffer *lossAcc, size_t lossOff,
                               JaiGpuBuffer *correctAcc, size_t correctOff) {
     if ((steps & 1u) == 0) return true;
@@ -832,8 +810,6 @@ bool jaiGpuMlpSgdEpoch(JaiGpuBuffer *x, size_t xOff, JaiGpuBuffer *w1, size_t w1
             resultsB[cached[wBase + 2]] = liveW2;
             resultsB[cached[wBase + 3]] = liveB2;
             if (pingAcc) {
-                /* The running totals have to be in the caller's buffers
-                 * before the first step reads them there. */
                 if (!commitMlpAccLocked()) return false;
                 mlpWireEpochAccs(feedsA, feedsB, resultsA, resultsB, gMlpSide == 0,
                                  cached[7], cached[8], cached[wBase + 4], cached[wBase + 5],
@@ -919,18 +895,13 @@ bool jaiGpuMlpSgdEpoch(JaiGpuBuffer *x, size_t xOff, JaiGpuBuffer *w1, size_t w1
             }
         }
         @synchronized(gQueue) {
-            /* Keep weight and accumulator ping-pong state aligned across epoch
-             * calls.  Otherwise an odd number of batches leaves weights in the
-             * scratch set while commitMlpAccLocked resets only the accumulator
-             * to live, and the next epoch reads the previous scratch loss. */
+            // Keeps weight and accumulator ping-pong sides aligned across epoch calls.
             if (!trackCorrect && !commitMlpWeightsLocked()) return false;
             if (pingAcc &&
                 !mlpSettleEpochAccsLocked(steps, lossAcc, lossOff, correctAcc, correctOff)) {
                 return false;
             }
             if (!commitMlpAccLocked()) return false;
-            /* Committed and left on the books: a batch that leaves gInFlight
-             * without being waited for is one no buffer can ever wait for. */
             if (!flushAsyncLocked(NULL, NULL)) return false;
         }
     }
@@ -959,4 +930,4 @@ bool jaiGpuLabelsValid(JaiGpuBuffer *labels, size_t offset, uint32_t count,
     return true;
 }
 
-#endif /* __APPLE__ */
+#endif

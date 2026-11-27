@@ -1,4 +1,4 @@
-/* builtins_prim.c — the `__prim__` operator surface (spec Appendix C); reachable only through std, never by name from user code. */
+// builtins_prim.c: the `__prim__` operator surface, reachable only through std, never by name from user code.
 
 #include <math.h>
 #include <stdlib.h>
@@ -254,7 +254,7 @@ static bool nPrimShr(int argc, Value *args, Value *out) {
     if (a >= 0) {
         *out = INT_VAL((int64_t)((uint64_t)a >> (unsigned)n));
     } else {
-        uint64_t magnitude = ~(uint64_t)a;            /* -a - 1, no overflow */
+        uint64_t magnitude = ~(uint64_t)a;
         *out = INT_VAL(-(int64_t)(magnitude >> (unsigned)n) - 1);
     }
     return true;

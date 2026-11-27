@@ -69,7 +69,6 @@ fn test_a_store_to_the_last_element_after_a_push() -> void {
 fn test_a_push_through_another_local() -> void {
     for _round in 0..300 {
         let xs = [7, 1, 2, 3, 4, 5, 6, 9]
-        # 0 + 2 + 4 + 6 pushed, each read back as xs[-1], plus xs[0] each time.
         assert_eq(last_after_push_alias(xs, xs, 4), 12 + 4 * 7, "aliased")
         let fresh = [7, 1, 2, 3, 4, 5, 6, 9]
         let ys: list[int] = []
@@ -92,7 +91,6 @@ fn test_a_long_loop_that_pushes_then_reads_back() -> void {
         ys.push(float(i))
         f += ys[-2] + ys[0]
     }
-    # ys[-2] is 1.5 first, then the previous push: 0, 1, ..., n - 2.
     let want = 1.5 + float((n - 1) * (n - 2) // 2) + 0.5 * float(n)
     assert_eq(f, want, "float")
     var zs: list[int] = [0, 0]
@@ -101,7 +99,6 @@ fn test_a_long_loop_that_pushes_then_reads_back() -> void {
         zs[-1] = i
         zs[-2] += 1
     }
-    # Each push is set to i, then bumped once by the next round's zs[-2].
     assert_eq(zs[n + 1], n - 1, "store, newest")
     assert_eq(zs[n], n - 1, "store, one before")
     assert_eq(zs[2], 1, "store, first pushed")

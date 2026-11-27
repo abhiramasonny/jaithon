@@ -1,13 +1,11 @@
-/* builtins_seq.h — what the container method files (list/dict/set/tuple/
- * range/iterator) share; not a public interface. Everything here is defined
- * in builtins_seq.c. */
+// Shared declarations for the container method files (list, dict, set,
+// tuple, range, iterator). Defined in builtins_seq.c.
+
 #ifndef JAI_BUILTINS_SEQ_H
 #define JAI_BUILTINS_SEQ_H
 
 #include "runtime/methods.h"
 #include "runtime/runtime.h"
-
-/* --- method tables ------------------------------------------------- */
 
 typedef struct {
     const char *name;
@@ -30,8 +28,6 @@ bool jaiSeqBindFrom(const JaiSeqMethod *table, int count, Value receiver,
     jaiSeqBindFrom((table), (int)(sizeof(table) / sizeof((table)[0])),          \
                    (receiver), (name), (out))
 
-/* --- receivers and arguments --------------------------------------- */
-
 Value jaiSeqOptArg(int argc, Value *args, int index);
 
 bool jaiSeqReceiverError(const char *fnName, const char *expected, Value got);
@@ -39,12 +35,8 @@ bool jaiSeqReceiverError(const char *fnName, const char *expected, Value got);
 bool jaiSeqIndexArg(Value v, int index, const char *fnName, int count,
                     int *out);
 
-/* --- shared operations --------------------------------------------- */
-
 bool jaiSeqEqualsChecked(Value a, Value b, bool *equal);
 
-/* Stable merge sort of `idx` (a permutation of 0..n) by `keys`, in place.
- * `scratch` is n ints of working room the caller owns. */
 bool jaiSeqSortIndices(ObjList *keys, int *idx, int *scratch, int n,
                        bool reverse, const char *fnName);
 
@@ -69,4 +61,4 @@ ObjList *jaiSeqCollectIterable(Value v);
 
 bool jaiSeqValueIter(int argc, Value *args, Value *out);
 
-#endif /* JAI_BUILTINS_SEQ_H */
+#endif

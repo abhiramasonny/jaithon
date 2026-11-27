@@ -70,13 +70,6 @@ pub fn _parse_subscript(p: Parser, object: Node, open_index: int) -> Node {
 pub fn _parse_postfix(p: Parser) -> Node {
     var expr = _parse_primary(p)
 
-    # No two arms keep a local of their own. Written inline, the arms' locals
-    # shared frame slots -- `optional` a bool in one, `open_index` an int in
-    # the next -- and a compiled form of the loop was entered with whichever
-    # kind the last iteration left there and refused. The member arm moves
-    # out; the call arm stays inline, with its index declared out here, because
-    # it recurses through `_parse_args`: a helper around it would add a frame
-    # per nesting level and run a cold parser out of frames a few levels sooner.
     var open_index = 0
     loop {
         if p._check(TokenKind.Dot) or p._check(TokenKind.QuestionDot) {
@@ -115,7 +108,6 @@ pub fn _finish_call(args: list[dict[str, any]], p: Parser, expr: Node, open_inde
     return _call(_join(expr.span, p._span_since(open_index)), expr, args)
 }
 
-# --- the precedence ladder (§4.1) ------------------------------------
 pub fn _parse_power(p: Parser) -> Node {
     let left = _parse_postfix(p)
     if not p._match(TokenKind.StarStar) { return left }
@@ -141,10 +133,7 @@ pub fn _parse_unary(p: Parser) -> Node {
         p.expr_depth -= 1
         return p._error_expr(p._cur_span())
     }
-    # The depth comes back down by hand on every way out, not in a `defer`:
-    # the compiled tier has no arm for one, and a `defer` here kept this rung
-    # -- and with it every rung above, each of which calls the one below
-    # first -- interpreted. Nothing in the parser throws to unwind past it.
+    # Restore the depth by hand, not with defer: the compiled tier has no arm for defer.
     let kind = p._kind()
     if kind == TokenKind.Minus {
         let folded = _parse_neg_magnitude(p)
@@ -222,9 +211,6 @@ pub fn _parse_bit_xor(p: Parser) -> Node {
         let op_span = p._cur_span()
         p._advance()
         let right = _parse_bit_and(p)
-        # Nested rather than `and`-chained, as `_parse_ident_primary` explains:
-        # a call to a function the compiled tier has not compiled cannot be
-        # stepped over inside an `and`.
         if not p.trial_active {
             if _is_numeric_literal(left) {
                 if _is_numeric_literal(right) {
@@ -325,7 +311,6 @@ pub fn _parse_not(p: Parser) -> Node {
         p.expr_depth -= 1
         return p._error_expr(p._cur_span())
     }
-    # By hand rather than in a `defer`; see `_parse_unary`.
     let start_index = p.current
     p._advance()
     let operand = _parse_not(p)
@@ -371,7 +356,6 @@ pub fn _parse_expression(p: Parser) -> Node {
         p.expr_depth -= 1
         return p._error_expr(p._cur_span())
     }
-    # By hand rather than in a `defer`; see `_parse_unary`.
     let cond = _parse_coalesce(p)
     if not p._match(TokenKind.Question) {
         p.expr_depth -= 1

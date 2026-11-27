@@ -29,14 +29,10 @@ class Link {
     }
 }
 
-# Kept out of line: a body that names `__prim__` itself compiles only up to
-# that read, so the collect has to be reached through a call.
 fn collect_now() -> void {
     __prim__.gc_collect()
 }
 
-# Enough garbage that the collector also runs on its own, inside compiled
-# code, while the caller's roots are on the frame chain.
 fn churn(n: int) -> int {
     var total = 0
     for i in 0..n * 40 {
@@ -47,7 +43,6 @@ fn churn(n: int) -> int {
     return total
 }
 
-# Five boxes and a null: an odd count of real roots plus a zero payload.
 fn hold_five(seed: int) -> int {
     let a = Box(seed, f"a{seed}")
     let b = Box(seed + 1, f"b{seed}")
@@ -76,7 +71,6 @@ fn test_five_objects_survive_a_collecting_call() -> void {
     }
 }
 
-# Eight: an even count, so every root goes down in a pair.
 fn hold_eight(seed: int) -> int {
     let r0 = Box(seed, "r0")
     let r1 = Box(seed, "r1")
@@ -104,8 +98,6 @@ fn test_eight_objects_survive_a_native_collect() -> void {
     }
 }
 
-# A fresh allocation held on the operand stack across an allocating
-# self-call, the shape binary_trees builds its tree with.
 fn build(depth: int, value: int) -> Link? {
     if depth == 0 {
         if value % 64 == 1 { collect_now() }
@@ -137,9 +129,6 @@ fn test_a_list_built_across_self_calls_survives() -> void {
     }
 }
 
-# A callee whose only way to the collector is raising: the caller holds its
-# objects across the call with no roots at all (JAITHON_JIT_LEAF_CALL_ROOTS),
-# which is sound only because a raise leaves the caller without reading them.
 fn leaf_add(a: int, b: int) -> int {
     return a + b
 }

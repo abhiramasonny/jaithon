@@ -61,7 +61,7 @@ pub fn crc32(data: list[int], length: int = -1) -> int {
 #: source_hash("a") != source_hash("b")   # true
 #: ```
 pub fn source_hash(text: str) -> int {
-    var hash = -3750763034362895579  # 14695981039346656037 as i64
+    var hash = -3750763034362895579
     for byte in utf8_bytes(text) {
         hash = (hash ^ byte) *% 1099511628211
     }
@@ -95,7 +95,7 @@ pub fn utf8_text(data: list[int]) -> str {
 #: float_bits(2.0)       # 4611686018427387904
 #: ```
 pub fn float_bits(value: float) -> int {
-    if value != value { return 0x7FF8000000000000 }  # a quiet NaN
+    if value != value { return 0x7FF8000000000000 }
 
     var magnitude = value
     var sign = 0
@@ -104,14 +104,13 @@ pub fn float_bits(value: float) -> int {
         magnitude = -value
     }
     if magnitude > 1.7976931348623157e308 {
-        return _assemble(sign, 2047, 0)  # infinity
+        return _assemble(sign, 2047, 0)
     }
     if magnitude == 0.0 { return _assemble(sign, 0, 0) }
 
-    let split = __prim__.f64_frexp(magnitude)  # (m in [0.5,1), exp)
+    let split = __prim__.f64_frexp(magnitude)
     let exponent = split[1] + 1022
     if exponent <= 0 {
-        # Subnormal: the value is fraction * 2**-1074 exactly.
         return _assemble(sign, 0, int(__prim__.f64_ldexp(magnitude, 1074)))
     }
     return _assemble(sign, exponent, int((split[0] * 2.0 - 1.0) * 4503599627370496.0))
@@ -143,8 +142,6 @@ fn _nan() -> float {
     return infinity - infinity
 }
 
-# atan2 is the only primitive that distinguishes -0.0 from 0.0: atan2(-0, -1)
-# is -pi where atan2(+0, -1) is +pi.
 fn _is_negative(value: float) -> bool {
     if value < 0.0 { return true }
     if value > 0.0 { return false }

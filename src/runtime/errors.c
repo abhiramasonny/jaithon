@@ -1,7 +1,4 @@
-/* errors.c — the built-in exception hierarchy of spec §7.2.
- * Built in C because the runtime throws before any Jaithon source loads.
- * jaiClassInherit pins Error's two fields at the same slots in every
- * subclass: slot 0 message, slot 1 traceback (VM-written only, no setter). */
+// The built-in exception hierarchy, built in C because the runtime throws before any Jaithon source loads.
 
 #include "runtime/runtime.h"
 
@@ -9,10 +6,6 @@
 
 #define FIELD_MESSAGE   0
 #define FIELD_TRACEBACK 1
-
-/* ------------------------------------------------------------------ */
-/* Instance helpers                                                     */
-/* ------------------------------------------------------------------ */
 
 static Value fieldAt(ObjInstance *inst, uint16_t slot) {
     return slot < inst->fieldCount ? inst->fields[slot] : NULL_VAL;
@@ -28,8 +21,6 @@ static const char *classNameOf(const ObjInstance *inst) {
     return inst->klass->name->chars;
 }
 
-/* Receiver is args[0] (spec: frame slot 0 is callee/self), argc counts it;
- * everything below reads its arguments from args[1] onward. */
 static bool errorSelf(int argc, Value *args, const char *method,
                       ObjInstance **out) {
     if (argc >= 1 && args != NULL && IS_INSTANCE(args[0]) &&
@@ -61,10 +52,6 @@ static bool takeString(JaiBuf *buf, Value *out) {
     *out = OBJ_VAL(text);
     return true;
 }
-
-/* ------------------------------------------------------------------ */
-/* Natives on Error                                                     */
-/* ------------------------------------------------------------------ */
 
 static bool errorInit(int argc, Value *args, Value *out) {
     ObjInstance *self;
@@ -164,10 +151,6 @@ static bool errorTracebackString(int argc, Value *args, Value *out) {
     return takeString(&buf, out);
 }
 
-/* ------------------------------------------------------------------ */
-/* Building the hierarchy                                               */
-/* ------------------------------------------------------------------ */
-
 static void addNativeMethod(ObjClass *c, const char *name, JaiNativeFn fn,
                             int minArity, int maxArity, uint32_t flags) {
     ObjNative *native = jaiNativeNew(fn, name, minArity, maxArity, NULL);
@@ -216,7 +199,7 @@ static ObjClass *defineErrorClass(const char *name, ObjClass *super) {
 
 void jaiRegisterErrorClasses(void) {
     ObjClass *error = defineErrorClass("Error", NULL);
-    vm.cError = error;                    /* also makes it a GC root */
+    vm.cError = error;
     addErrorFields(error);
     addNativeMethod(error, "init", errorInit, 1, 2, FN_METHOD | FN_INIT);
     addNativeMethod(error, "__str__", errorStr, 1, 1, FN_METHOD);
@@ -248,10 +231,6 @@ void jaiRegisterErrorClasses(void) {
     vm.cImportError       = defineErrorClass("ImportError", error);
 }
 
-/* ------------------------------------------------------------------ */
-/* Constructing an exception from C                                     */
-/* ------------------------------------------------------------------ */
-
 Value jaiMakeException(ObjClass *klass, const char *message) {
     ObjClass *k = (klass != NULL) ? klass : vm.cError;
     if (k == NULL) {
@@ -265,8 +244,7 @@ Value jaiMakeException(ObjClass *klass, const char *message) {
     ObjString *text = jaiStringNew(message != NULL ? message : "",
                                    message != NULL ? strlen(message) : 0);
     if (text == NULL) {
-        /* Only a >4 GiB message gets here, and jaiStringNew already threw;
-         * that exception must not displace the one being constructed. */
+        // Keep the earlier exception: throwing again would displace the one being built.
         jaiClearException();
         text = jaiStringIntern("", 0);
     }

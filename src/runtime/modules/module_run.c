@@ -1,4 +1,4 @@
-/* module_run.c — the prelude and running an entry file (spec §8.4). */
+// The prelude, and running an entry file (spec §8.4).
 
 #include <stdlib.h>
 
@@ -7,10 +7,6 @@
 #include "runtime/modules/module_internal.h"
 
 #include "common/diag.h"
-
-/* ------------------------------------------------------------------ */
-/* Prelude                                                              */
-/* ------------------------------------------------------------------ */
 
 static bool sPreludeLoaded;
 static bool sPreludeTried;
@@ -22,7 +18,7 @@ static bool preludeDisabled(void) {
 
 bool jaiLoadPrelude(void) {
     if (sPreludeLoaded) return true;
-    if (sPreludeTried) return false;   /* one warning per process, not per import */
+    if (sPreludeTried) return false;
     sPreludeTried = true;
 
     if (vm.builtins == NULL) JAI_PANIC("jaiLoadPrelude before jaiVMInit");
@@ -30,11 +26,6 @@ bool jaiLoadPrelude(void) {
 
     ObjModule *prelude = jaiImportModule("std.prelude", NULL);
     if (prelude == NULL) {
-        /* A tree without lib/std is still usable: the prelude only re-exports
-         * names a program may never mention. Whatever went wrong is printed
-         * here — including the list of directories searched — and then dropped,
-         * because leaving an error in the bag or an exception pending would
-         * abort the next compile for a reason it had nothing to do with. */
         jaiClearException();
         (void)jaiDiagFlush(&gDiags, stderr);
         fprintf(stderr, "jaithon: warning: could not load std.prelude; the "
@@ -42,20 +33,15 @@ bool jaiLoadPrelude(void) {
         return false;
     }
 
-    /* The prelude is a list of re-exports (spec §9), so its export table is the
-     * exact set of names that belong in the implicit global scope. Going
-     * through jaiDefineGlobal also registers each with the resolver, which is
-     * what stops the front end reporting E0200 for them. */
     int slot = 0;
     Value key, unused;
     while (jaiTableNext(&prelude->exports, &slot, &key, &unused)) {
         if (!IS_STRING(key)) continue;
         ObjString *exported = AS_STRING(key);
-        /* Length-bounded: a string can be a view into a shared buffer. */
         if (memchr(exported->chars, '.', exported->length) != NULL) continue;
 
         Value value;
-        if (!jaiModuleGet(prelude, exported, &value)) continue;   /* already builtin */
+        if (!jaiModuleGet(prelude, exported, &value)) continue;
         jaiDefineGlobal(exported->chars, value);
     }
 
@@ -63,13 +49,6 @@ bool jaiLoadPrelude(void) {
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* Entry point                                                          */
-/* ------------------------------------------------------------------ */
-
-/* The program's argument vector, first entry the script itself — the list spec
- * §8.4 hands to main(). libc cannot hand argv back portably, so the builtin
- * global `__argv__` is where `__prim__.os_argv` reads it from. */
 static ObjList *installArgv(const char *scriptPath, int argc, char **argv) {
     int extra = argc > 0 ? argc : 0;
     ObjList *list = jaiListNew(extra + 1);
@@ -107,7 +86,6 @@ static bool isCallableValue(Value v) {
     }
 }
 
-/* How many arguments `main` wants: spec §8.4 allows main() and main(args). */
 static int calleeArity(Value v) {
     if (IS_CLOSURE(v)) return (int)AS_CLOSURE(v)->fn->arity;
     if (IS_FUNCTION(v)) return (int)AS_FUNCTION(v)->arity;
@@ -118,8 +96,6 @@ static int calleeArity(Value v) {
 
 static int exitCodeOf(Value result) {
     if (!IS_INT(result)) return 0;
-    /* A process status is eight bits; wrap the way exit() does rather than
-     * turning 256 into a silent success. */
     return (int)(AS_INT(result) & 0xFF);
 }
 
@@ -127,15 +103,12 @@ static int callMain(ObjModule *module, ObjList *args) {
     ObjString *name = vm.strMain != NULL ? vm.strMain : jaiStringInternC("main");
     Value entry;
     if (!jaiModuleGet(module, name, &entry)) return 0;
-    if (!isCallableValue(entry)) return 0;   /* a variable named main is not one */
+    if (!isCallableValue(entry)) return 0;
 
     Value argument = OBJ_VAL(args);
     Value result = NULL_VAL;
     int argc = calleeArity(entry) >= 1 ? 1 : 0;
 
-    /* Again here, not only before the module body: a top-level `env_or`
-     * scanning its argument took the early tick, and main's loops then
-     * waited out a whole interval. */
     jaiJitMainStarted();
     if (!jaiCallValue(entry, argc, &argument, &result)) {
         if (vm.hasException) {

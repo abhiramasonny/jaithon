@@ -500,7 +500,6 @@ fn _check_coalesce(c: Ctx, node: Node) -> Type {
 
     let present = narrow(u, left, u.t_null, false) ?? left
     if left.kind != TyKind.Null and not is_optional(left) {
-        # Not an error — `a ?? b` on a non-optional is merely dead code.
         let got = render(left)
         let d = c.warn(
             W0102_UNREACHABLE_CODE,
@@ -908,7 +907,6 @@ fn _check_arg_expr(c: Ctx, node: Node?, want: Type?, what: str) -> void {
     let _ok = c.require_assignable(c, node, got, want, E0400_TYPE_MISMATCH, what)
 }
 
-# Bind arguments to parameters and type-check each one, exactly once each.
 fn _check_args(c: Ctx, call: Node, info: CalleeInfo) -> void {
     let u = c.universe
     let args = call.records("args")

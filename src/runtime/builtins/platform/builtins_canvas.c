@@ -1,19 +1,11 @@
-/* builtins_canvas.c — __prim__.canvas_*, the bulk pixel operations behind
- * std.gui.canvas: scanline fills, blends and blits over its `list[int]` back
- * buffer. Compositing matches `blend` in lib/std/gui/canvas.jai byte for byte,
- * and every write is bounds- and type-checked before anything is written, so a
- * failed call leaves the buffer untouched rather than half drawn. */
+// Bulk pixel operations behind std.gui.canvas, over a list[int] back buffer.
+// Every write is bounds and type checked first, so a failed call leaves the buffer untouched.
 
 #include <math.h>
 
 #include "runtime/runtime.h"
 
-/* A pixel is a packed 0xAARRGGBB value: 32 bits, nothing above them. */
 #define CANVAS_PIXEL_MAX 0xFFFFFFFFLL
-
-/* ------------------------------------------------------------------ */
-/* Compositing                                                          */
-/* ------------------------------------------------------------------ */
 
 static uint32_t canvasOver(uint32_t source, uint32_t destination,
                            uint32_t alpha, uint32_t inverse) {
@@ -35,10 +27,6 @@ static uint32_t canvasBlend(uint32_t destination, uint32_t source) {
     if (outAlpha > 255u) outAlpha = 255u;
     return (outAlpha << 24) | (red << 16) | (green << 8) | blue;
 }
-
-/* ------------------------------------------------------------------ */
-/* Argument checking                                                    */
-/* ------------------------------------------------------------------ */
 
 static bool canvasArgColor(Value v, int index, const char *fnName, uint32_t *out) {
     int64_t raw;
@@ -130,10 +118,6 @@ static bool canvasCheckRectValues(const ObjList *pixels, int64_t bufferWidth,
 static uint32_t canvasPixelAt(const ObjList *pixels, int64_t index) {
     return (uint32_t)(uint64_t)AS_INT(jaiListGet(pixels, index));
 }
-
-/* ------------------------------------------------------------------ */
-/* Spans                                                                */
-/* ------------------------------------------------------------------ */
 
 static bool nCanvasFillSpan(int argc, Value *args, Value *out) {
     (void)argc;
@@ -435,7 +419,6 @@ static bool nCanvasBlendSpan(int argc, Value *args, Value *out) {
     for (int i = 0; i < coverage->count; i++) {
         uint32_t weight = (uint32_t)AS_INT(jaiListGet(coverage, i));
         if (weight == 0u) continue;
-        /* Rounded, like every channel op here; exact at weight 255. */
         uint32_t scaled = (alpha * weight + 127u) / 255u;
         if (scaled == 0u) continue;
         uint32_t source = (color & 0x00FFFFFFu) | (scaled << 24);
@@ -448,10 +431,6 @@ static bool nCanvasBlendSpan(int argc, Value *args, Value *out) {
     *out = NULL_VAL;
     return true;
 }
-
-/* ------------------------------------------------------------------ */
-/* Rectangles                                                           */
-/* ------------------------------------------------------------------ */
 
 static bool nCanvasBlitScaled(int argc, Value *args, Value *out) {
     (void)argc;

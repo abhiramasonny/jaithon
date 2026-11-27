@@ -106,8 +106,6 @@ pub fn function_type(c: Ctx, fn_node: Node?, is_method: bool) -> Type {
     return fn_of(u, params, returns, flags)
 }
 
-# The type a parameter's binding has inside the body, which is not the type in
-# the signature for `...xs` and `**opts`.
 fn _parameter_binding_type(c: Ctx, p: dict[str, any]) -> Type {
     let u = c.universe
     let written: TypeExpr? = p.get("type", null)
@@ -186,7 +184,6 @@ pub fn function(c: Ctx, fn_node: Node?, owner: TypeDecl?, is_method: bool) -> vo
         if body.kind == NodeKind.Block {
             block(c, body)
         } else {
-            # A lambda's body is its return value.
             if not is_any(returns) { c.apply_context(c, body, returns) }
             let got = value(c, body)
             if annotated {

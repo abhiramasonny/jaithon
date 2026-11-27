@@ -1,3 +1,4 @@
+# Torch MPS float16 matmul benchmark, the PyTorch peer for gemm.jai.
 import os
 import time
 
@@ -12,16 +13,9 @@ def gemm_batch(level: str) -> int:
     return 4096
 
 
-# Dispatches to run before the clock starts. See the note in gemm.jai: the
-# GPU needs to have been busy for a while before it runs at its working speed,
-# and both sides have to warm up by the same rule to be comparable.
 WARMUP = 24
 
 
-# How long each shape should be timed for, in seconds. See the note in
-# gemm.jai: a fixed repeat count left the small shapes measured over a few
-# milliseconds and the large ones over hundreds, and several swung 7-11%
-# between runs. Both sides calibrate to this same target.
 TARGET_SECONDS = 0.15
 MIN_REPEATS = 40
 MAX_REPEATS = 4096
@@ -76,9 +70,6 @@ def time_shape(rows: int, inner: int, columns: int, repeats: int, trans_a=False,
             outs[i % wave] = mul()
     torch.mps.synchronize()
     started = time.perf_counter()
-    # Jaithon's float32 buffers are cast for every graph dispatch. Disable
-    # PyTorch's cross-call autocast cache so repeated inputs have the same
-    # storage/compute contract instead of becoming cached half tensors.
     with torch.autocast(device_type="mps", dtype=torch.float16, cache_enabled=False):
         for i in range(repeats):
             outs[i % wave] = mul()
@@ -119,16 +110,9 @@ def main() -> None:
             rows, inner, columns, max(repeats, MIN_REPEATS), trans_a, trans_b
         )
         seconds, valid = time_shape(rows, inner, columns, counted, trans_a, trans_b)
-        # Reported as though it had run `repeats` times; see the note in
-        # gemm.jai. The suite needs the work figure to be a property of the
-        # shape so samples from different runs can be pooled.
         scaled = seconds / counted * repeats
         flops = 2 * rows * inner * columns * repeats
         check = "ok" if valid else "invalid"
-        # autocast(float16) is unconditional here, so unlike jaitensor -- whose
-        # tuner picks per shape and picks fp32 for most of them -- every row on
-        # this side really does run at half. Saying so is what lets the suite
-        # notice when the two sides are not answering the same question.
         print(f"jtb\t{name}\t{scaled:.9f}\t{flops}\t0\t{check}\tamp-f16-f32/mps-f16")
 
 

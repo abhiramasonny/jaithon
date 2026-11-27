@@ -1,6 +1,4 @@
-/* vm_except.c — raising, reporting, unwinding, and defer: everything between
- * the instruction that faults and the handler that catches it.
- */
+// Raising, reporting, unwinding and defer: everything between the faulting instruction and its handler.
 #include <inttypes.h>
 
 #include "vm/vm_internal.h"
@@ -8,8 +6,6 @@
 #include "common/diag.h"
 #include "runtime/runtime.h"
 
-/* Short rendering for diagnostics. Deliberately does not call __str__: an
- * error message must never be able to raise a second exception. */
 void describeValue(Value v, char *buf, size_t size) {
     switch (jaiValueType(v)) {
     case VAL_NULL:  snprintf(buf, size, "null"); return;
@@ -28,13 +24,6 @@ void describeValue(Value v, char *buf, size_t size) {
     snprintf(buf, size, "<%s>", jaiTypeNameStatic(v));
 }
 
-/* ------------------------------------------------------------------ */
-/* Tracebacks                                                           */
-/* ------------------------------------------------------------------ */
-
-/* A traceback captured at the moment an exception escaped, before the frames
- * that produced it were popped. The names are copied into `blob` because the
- * ObjStrings they came from may be collected before the report is printed. */
 typedef struct {
     JaiFrameInfo *frames;
     int           count;
@@ -53,9 +42,6 @@ void freeSavedTraceback(void) {
     sSavedTb.blobSize = 0;
 }
 
-/* Source span of the instruction a frame is currently executing. frame->ip
- * points just past the instruction, so step back one byte before looking the
- * span up. */
 static JaiSpan frameSpan(const CallFrame *frame) {
     const Chunk *chunk = &frame->closure->fn->chunk;
     JaiSpan span = JAI_SPAN_NONE;
@@ -107,8 +93,6 @@ JaiFrameInfo *jaiBuildTraceback(int *outCount) {
     return frames;
 }
 
-/* Snapshot the live frames with their names copied, so the report survives the
- * unwind that is about to discard them. */
 static void captureTraceback(void) {
     freeSavedTraceback();
     int n = vm.frameCount;
@@ -147,10 +131,6 @@ static void captureTraceback(void) {
     sSavedTb.blobSize = bytes;
 }
 
-/* ------------------------------------------------------------------ */
-/* Exceptions                                                           */
-/* ------------------------------------------------------------------ */
-
 bool jaiThrowValue(Value exception) {
     vm.pendingException = exception;
     vm.hasException = true;
@@ -165,15 +145,11 @@ bool jaiThrow(ObjClass *klass, const char *fmt, ...) {
     va_end(ap);
     if (written < 0) message[0] = '\0';
 
-    /* An exception raised while one is already unwinding replaces it: the new
-     * failure is the one closest to the fault. */
     ObjClass *target = klass;
     if (target == NULL) target = vm.cRuntimeError;
     if (target == NULL) target = vm.cError;
 
     if (target == NULL) {
-        /* Before jaiRegisterErrorClasses has run there is nothing to
-         * instantiate; carry the text itself so nothing is lost. */
         ObjString *text = jaiStringNew(message, strlen(message));
         return jaiThrowValue(text != NULL ? OBJ_VAL(text) : NULL_VAL);
     }
@@ -187,8 +163,6 @@ void jaiClearException(void) {
     freeSavedTraceback();
 }
 
-/* The `message` field of an exception instance, read without dispatching to
- * user code. */
 static const char *exceptionMessage(Value exception) {
     if (!IS_INSTANCE(exception)) return NULL;
     ObjInstance *inst = AS_INSTANCE(exception);
@@ -234,20 +208,7 @@ void jaiReportUncaught(Value exception) {
     freeSavedTraceback();
 }
 
-/* ------------------------------------------------------------------ */
-/* defer                                                                */
-/* ------------------------------------------------------------------ */
-
-/* Run one deferred block in the frame that registered it.
- *
- * A `defer` body is compiled as a thunk over the *defining* frame's slot
- * numbering and upvalue indices (see emitDefer), because spec §5.4 has it read
- * and write that function's locals. So it is entered with `slots` pointing at
- * the definer's window and `base` at the free stack above it: local reads land
- * in the definer, and the return rewinds only what the thunk itself pushed.
- *
- * A callable that came from somewhere else — a closure value handed to the
- * runtime — has its own window and goes through the ordinary call path. */
+// Runs on the definer's slot window, so defer bodies reach the locals of the frame that registered them.
 static bool callDeferred(CallFrame *definer, Value deferred) {
     if (!IS_CLOSURE(deferred) ||
         !jaiFunctionIsDeferThunk(AS_CLOSURE(deferred)->fn)) {
@@ -268,27 +229,19 @@ static bool callDeferred(CallFrame *definer, Value deferred) {
     return result == JAI_RUN_OK;
 }
 
-/* Run and clear this frame's deferred closures, in reverse registration order
- * (spec §5.4). Every exit path goes through here: normal return, a break out
- * of the function, and unwinding. */
 bool runFrameDefers(CallFrame *frame) {
     if (vm.defers.count <= frame->deferBase) return true;
 
     bool ok = true;
     bool hadException = vm.hasException;
     Value carried = vm.pendingException;
-    /* vm.pendingException is a root, but a defer that catches something of its
-     * own overwrites it — so the exception being carried needs its own. */
     jaiGCPushRoot(carried);
 
     while (vm.defers.count > frame->deferBase) {
         Value deferred = vm.defers.data[--vm.defers.count];
         if (!valueIsCallable(deferred)) continue;
-        /* Each defer runs with a clean exception state so that a failure in
-         * one does not look like the exception that is already unwinding. */
         vm.hasException = false;
         if (!callDeferred(frame, deferred)) {
-            /* The newest failure wins; the one being carried is replaced. */
             hadException = true;
             jaiGCPopRoot();
             carried = vm.pendingException;
@@ -303,12 +256,6 @@ bool runFrameDefers(CallFrame *frame) {
     return ok || !hadException;
 }
 
-/* ------------------------------------------------------------------ */
-/* Unwinding                                                            */
-/* ------------------------------------------------------------------ */
-
-/* Resolve a handler's type constant against the exception being thrown.
- * UINT32_MAX is the catch-all; the finally sentinel matches everything too. */
 static bool handlerMatches(ObjFunction *fn, uint32_t typeConst, Value exception) {
     if (typeConst == JAI_HANDLER_CATCH_ALL || typeConst == JAI_HANDLER_FINALLY) {
         return true;
@@ -332,11 +279,9 @@ static bool handlerMatches(ObjFunction *fn, uint32_t typeConst, Value exception)
     }
     if (IS_CLASS(expected)) return jaiClassIsSubclassOf(actual, AS_CLASS(expected));
     if (IS_STRING(expected)) {
-        /* The class was not resolvable at compile time; look it up now. */
         Value klass;
         ObjString *name = AS_STRING(expected);
-        /* An untyped `catch e` compiles to a handler on `any`, which is the
-         * u24-representable spelling of the catch-all sentinel. */
+        // An untyped catch compiles to a handler on `any`, the spelling of the catch-all.
         if (name->length == 3 && memcmp(name->chars, "any", 3) == 0) return true;
         CallFrame *frame = topFrame();
         if ((frame != NULL && frame->module != NULL &&
@@ -349,11 +294,9 @@ static bool handlerMatches(ObjFunction *fn, uint32_t typeConst, Value exception)
     return false;
 }
 
-/* Discard the innermost frame after its defers have run. */
 void popFrameForUnwind(void) {
     CallFrame *frame = &vm.frames[vm.frameCount - 1];
-    /* This call produced no value, and the chunk sResultSite points into is
-     * kept alive only by the frames being discarded here. */
+    // The result site's chunk is kept alive only by the frame being discarded.
     sResultSite.ic = NULL;
     (void)runFrameDefers(frame);
     closeUpvalues(frame->base);
@@ -364,8 +307,6 @@ void popFrameForUnwind(void) {
     vm.frameCount--;
 }
 
-/* Enter `handler` in the frame at `frameIndex`: restore the stack, publish the
- * exception, and leave the VM ready to resume at the handler's code offset. */
 static void enterHandler(int frameIndex, uint32_t handlerOffset, Value *restoreTop,
                          bool isFinally) {
     while (vm.frameCount > frameIndex + 1) popFrameForUnwind();
@@ -374,26 +315,14 @@ static void enterHandler(int frameIndex, uint32_t handlerOffset, Value *restoreT
     vm.stackTop = restoreTop;
     frame->ip = frameChunk(frame)->code + handlerOffset;
 
-    /* The exception stays in vm.pendingException so GET_EXC, MATCH_EXC and
-     * RERAISE can reach it — it is deliberately *not* pushed, because spec
-     * §3.8 keeps handlers off the value stack and the handler code codegen
-     * emits opens with its own GET_EXC. hasException goes false because the
-     * unwind has found its destination. */
     vm.hasException = false;
     if (isFinally) sFinallyPending++;
 }
 
-/* Walk handlers and frames until one matches, popping frames (and running
- * their defers) as it goes. Returns false when the exception escapes the
- * window owned by this run(), with the frames already unwound to `base`. */
 bool unwindToHandler(int base, uint32_t throwOffset) {
     Value exception = vm.pendingException;
     bool haveOffset = true;
 
-    /* Snapshot the call chain before any of it is discarded. Handlers are the
-     * common case, so this is thrown away more often than it is used — but an
-     * exception is already an exceptional cost, and a traceback assembled
-     * after the fact would be missing exactly the frames that matter. */
     captureTraceback();
 
     while (vm.frameCount > base) {
@@ -408,8 +337,6 @@ bool unwindToHandler(int base, uint32_t throwOffset) {
             offset = (uint32_t)(at < 0 ? 0 : at);
         }
 
-        /* Dynamic handlers first: they were pushed by the code actually
-         * executing and are strictly more precise than the static table. */
         for (int i = vm.handlers.count - 1; i >= frame->handlerBase; i--) {
             ExcHandler *h = &vm.handlers.data[i];
             if (h->frameIndex != frameIndex) continue;
@@ -417,14 +344,12 @@ bool unwindToHandler(int base, uint32_t throwOffset) {
             uint32_t handlerOffset = h->handlerOffset;
             Value *restore = h->stackTop;
             bool isFinally = (h->typeConst == JAI_HANDLER_FINALLY);
-            vm.handlers.count = i;   /* the handler consumes itself */
+            vm.handlers.count = i;
             enterHandler(frameIndex, handlerOffset, restore, isFinally);
             freeSavedTraceback();
             return true;
         }
 
-        /* Then the per-function exception table (spec §3.8): the narrowest
-         * region covering the faulting instruction wins. */
         const ExceptionEntry *best = NULL;
         for (uint16_t i = 0; i < fn->exceptionCount; i++) {
             const ExceptionEntry *e = &fn->exceptions[i];
@@ -435,8 +360,6 @@ bool unwindToHandler(int base, uint32_t throwOffset) {
             }
         }
         if (best != NULL) {
-            /* Temporaries are gone; locals survive. The handler code is
-             * generated against exactly this depth. */
             Value *restore = frame->slots + frameWindowSize(fn);
             vm.handlers.count = frame->handlerBase;
             enterHandler(frameIndex, best->handler, restore, false);
@@ -446,7 +369,7 @@ bool unwindToHandler(int base, uint32_t throwOffset) {
 
         popFrameForUnwind();
         haveOffset = false;
-        exception = vm.pendingException;   /* a defer may have replaced it */
+        exception = vm.pendingException;
     }
 
     vm.hasException = true;

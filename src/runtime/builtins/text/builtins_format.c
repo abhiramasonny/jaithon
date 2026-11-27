@@ -1,6 +1,4 @@
-/* builtins_format.c — the format-spec engine of spec §5.2, shared by f-string
- * holes (`value.__format__`, parser.c applyFormatSpec) and `str.format`;
- * std.fmt wraps both in Jaithon. */
+// The format-spec engine (spec section 5.2) behind f-string holes and str.format; std.fmt wraps it.
 
 #include "runtime/builtins/text/builtins_str.h"
 #include "runtime/methods.h"
@@ -9,24 +7,17 @@
 #include <math.h>
 #include <stdlib.h>
 
-/* ------------------------------------------------------------------ */
-/* Format specs (spec §5.2)                                             */
-/*                                                                      */
-/*   [[fill]align][sign][#][0][width][group][.precision][type]          */
-/*                                                                      */
-/* ------------------------------------------------------------------ */
-
 typedef struct {
     int32_t fill;
     bool    hasFill;
-    char    align;       /* 0 for "by type" */
+    char    align;
     char    sign;
     bool    alt;
-    bool    zero;        /* zeros pad between sign and digits, not before the sign */
+    bool    zero;
     int64_t width;
     char    group;
-    int64_t precision;   /* -1 when unset */
-    char    type;        /* 0 for "by type" */
+    int64_t precision;
+    char    type;
 } FormatSpec;
 
 static bool specError(const char *where, const char *spec, size_t specLen,
@@ -277,7 +268,7 @@ static bool renderText(JaiBuf *body, Value value, const FormatSpec *fs,
     } else {
         text = jaiValueToStr(value);
     }
-    if (text == NULL) return false;         /* a user __str__ raised */
+    if (text == NULL) return false;
 
     size_t length = text->length;
     if (fs->precision >= 0) {
@@ -321,7 +312,7 @@ static bool padInto(JaiBuf *out, const JaiBuf *body, size_t headLen,
         for (size_t i = 0; i < pad; i++) jaiBufAppend(out, fillBytes, (size_t)fillLen);
         jaiBufAppend(out, body->data + headLen, body->count - headLen);
         return true;
-    default:  left = pad; break;            /* '>' */
+    default:  left = pad; break;
     }
 
     for (size_t i = 0; i < left; i++)  jaiBufAppend(out, fillBytes, (size_t)fillLen);
@@ -384,10 +375,6 @@ bool jaiFormatValue(JaiBuf *out, Value value, const char *spec,
     jaiBufFree(&body);
     return ok;
 }
-
-/* ------------------------------------------------------------------ */
-/* str.format                                                          */
-/* ------------------------------------------------------------------ */
 
 static bool namedArgument(Value *args, int argc, const char *name, size_t len,
                           Value *out) {

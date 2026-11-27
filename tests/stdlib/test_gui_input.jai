@@ -32,7 +32,6 @@ from std.gui.input import Key, Keyboard
 from std.test import assert_eq, assert_true, assert_false
 
 let _PLATFORM_KEYS: list[tuple[int, Key]] = [
-    # Letters. AppKit numbers them by 1984 keyboard position, not alphabetically.
     (0, Key.A),
     (11, Key.B),
     (8, Key.C),
@@ -60,7 +59,6 @@ let _PLATFORM_KEYS: list[tuple[int, Key]] = [
     (16, Key.Y),
     (6, Key.Z),
 
-    # Digits, along the top row.
     (18, Key.Digit1),
     (19, Key.Digit2),
     (20, Key.Digit3),
@@ -72,7 +70,6 @@ let _PLATFORM_KEYS: list[tuple[int, Key]] = [
     (25, Key.Digit9),
     (29, Key.Digit0),
 
-    # Editing and punctuation. AppKit calls the backspace key Delete.
     (36, Key.Return),
     (53, Key.Escape),
     (51, Key.Backspace),
@@ -91,7 +88,6 @@ let _PLATFORM_KEYS: list[tuple[int, Key]] = [
     (44, Key.Slash),
     (57, Key.CapsLock),
 
-    # Function keys, and the three positions a Mac keyboard reaches through F13.
     (122, Key.F1),
     (120, Key.F2),
     (99, Key.F3),
@@ -108,7 +104,6 @@ let _PLATFORM_KEYS: list[tuple[int, Key]] = [
     (107, Key.ScrollLock),
     (113, Key.Pause),
 
-    # The navigation cluster. Insert is the Mac's Help key.
     (114, Key.Insert),
     (115, Key.Home),
     (116, Key.PageUp),
@@ -120,7 +115,6 @@ let _PLATFORM_KEYS: list[tuple[int, Key]] = [
     (125, Key.Down),
     (126, Key.Up),
 
-    # The keypad. NumLock is the Mac's Clear key.
     (71, Key.NumLock),
     (75, Key.KeypadDivide),
     (67, Key.KeypadMultiply),
@@ -140,7 +134,6 @@ let _PLATFORM_KEYS: list[tuple[int, Key]] = [
     (65, Key.KeypadPeriod),
     (110, Key.Menu),
 
-    # Modifiers, left and right distinct on both sides of the translation.
     (59, Key.LeftControl),
     (56, Key.LeftShift),
     (58, Key.LeftAlt),
@@ -151,13 +144,8 @@ let _PLATFORM_KEYS: list[tuple[int, Key]] = [
     (54, Key.RightSuper),
 ]
 
-# Escape's macOS keycode. `Key.Escape.code()` is 41, and the gap between the
-# two is the whole bug this file exists for.
 const _PLATFORM_ESCAPE = 53
 
-# The event tags `__prim__.gui_test_key_event` returns, which are the tags
-# `gui_drain_events` returns; `std.gui` keeps its own private copy for the same
-# reason this file does, since neither is worth making public API.
 const _EVENT_KEY_DOWN = 1
 const _EVENT_KEY_UP = 2
 
@@ -203,9 +191,9 @@ fn test_no_two_keys_share_a_platform_keycode() -> void {
 
 fn test_a_platform_keycode_naming_no_key_translates_to_nothing() -> void {
     assert_true(Key.from_code(0) is null)
-    assert_eq(__prim__.gui_key_from_platform(63), 0)  # fn
-    assert_eq(__prim__.gui_key_from_platform(72), 0)  # volume up
-    assert_eq(__prim__.gui_key_from_platform(93), 0)  # JIS yen
+    assert_eq(__prim__.gui_key_from_platform(63), 0)
+    assert_eq(__prim__.gui_key_from_platform(72), 0)
+    assert_eq(__prim__.gui_key_from_platform(93), 0)
     assert_eq(__prim__.gui_key_from_platform(-1), 0)
     assert_eq(__prim__.gui_key_from_platform(1000000), 0)
 }

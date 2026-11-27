@@ -1,8 +1,7 @@
+# Conway's Game of Life on a list-of-lists board, the Python peer of life.jai.
 import os
 
 _LEVEL = os.environ.get("BENCH_LEVEL", "hard")
-# The grid is a square dimension: work is n^2, so the level halves it rather
-# than dividing by 16 -- halving both sides is already 4x less work.
 DIM_DIV = 4 if _LEVEL == "easy" else 2 if _LEVEL == "medium" else 1
 SIZE = 500 // DIM_DIV
 

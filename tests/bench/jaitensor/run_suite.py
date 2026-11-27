@@ -69,12 +69,6 @@ class Samples:
         return 100.0 * statistics.stdev(self.seconds) / self.median
 
 
-
-#: Shared with tests/bench/run_suite.py, and kept in step with it deliberately:
-#: a jaitensor row taken on a contended machine is the one most likely to be
-#: quoted, because the GPU rows are the interesting ones. The same two rows
-#: spread 3.9% and 2.4% sampled inside one quiet process and 145% and 47% with
-#: eight competing processes.
 LOAD_CEILING = float(os.environ.get("BENCH_LOAD_CEILING", "2.5"))
 
 
@@ -230,14 +224,6 @@ def rate(work: int, seconds: float, scale: float = 1.0) -> str:
     return f"{work / seconds / scale:.1f}"
 
 
-
-#: A committed baseline, so "did my change move this row" is answerable.
-#:
-#: Without one the only figure with any history is the live `total_p / total_j`
-#: over the same run, which regresses against nothing. What is stored per row is
-#: the MINIMUM, not the median: on this machine the minimum reproduces to about
-#: 5% across sessions and the median does not, because a contended rep drags the
-#: median and leaves the floor alone.
 BASELINE = Path(__file__).with_name("baseline.tsv")
 
 
@@ -313,9 +299,6 @@ def render(
             )
         jtime = left.median
         ptime = right.median if right is not None else 0.0
-        #: Compared floor to floor, and only flagged outside a 10% band. A
-        #: smaller band would fire on the machine rather than on the code: the
-        #: floor reproduces to about 5% across sessions here.
         base = baseline.get(name)
         if base is None or base <= 0.0:
             delta = "—"
@@ -323,10 +306,6 @@ def render(
             moved = (min(left.seconds) - base) / base
             delta = f"{moved * 100:+.0f}%" if abs(moved) > 0.10 else "ok"
         speed = f"{ptime / jtime:.2f}x" if right is not None else "—"
-        # An em dash when the workload does not report one. It used to fall
-        # back to "fused-mlp", which is a real route the conv benchmarks do not
-        # take -- and reading that column as fact sent one investigation after
-        # the wrong kernel entirely.
         route = (
             left.detail.rsplit("/", 1)[-1] if "/" in left.detail
             else "attention" if name.startswith("attn-")
@@ -476,8 +455,6 @@ def main() -> int:
         contended = max(loads) > LOAD_CEILING or max(hogs) >= 40.0
         verdict = ("CONTENDED -- treat these numbers as indicative only"
                    if contended else "quiet")
-        #: The footer goes out before anything can fail, so a refused capture
-        #: still tells you what the machine was doing when it refused.
         print(f"load {min(loads):.1f}-{max(loads):.1f} during the run, "
               f"mediaanalysisd peak {max(hogs):.0f}% CPU; {verdict}")
         if args.capture_baseline:

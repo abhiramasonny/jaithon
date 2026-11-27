@@ -341,9 +341,6 @@ fn _module_member(c: Ctx, node: Node?, name: str) -> (Type, Node?) {
 
     let found = loader.find(sig, name)
     let decl = found[0]
-    # `sig` loaded, so its public surface is fully known here: a miss is the
-    # module genuinely not having `name`, not "defined at run time". Still
-    # answer `any` so the caller keeps checking the rest of the expression.
     if decl is null {
         if not loader.partial() {
             c.error(E0410_UNKNOWN_MEMBER, node.span, f"`{dotted}` has no member `{name}`")
@@ -360,8 +357,6 @@ fn _module_member(c: Ctx, node: Node?, name: str) -> (Type, Node?) {
     }
 }
 
-# `m.Thing` after `import m`. Registration happened when the import was seen; a
-# declaration reached any other way has none and is `any`.
 fn _module_type_member(c: Ctx, decl: Node) -> Type {
     let registered = c.decl_for_node(decl)
     if registered is null { return c.universe.t_any }
@@ -369,8 +364,6 @@ fn _module_type_member(c: Ctx, decl: Node) -> Type {
     return registered.ty ?? c.universe.t_any
 }
 
-# `jaiChkForeignFunctionType`: the `Fn` type of a declaration read out of
-# `origin`, resolved there. Without the scope every foreign annotation is `any`.
 fn _foreign_function_type(c: Ctx, origin: ModuleSig?, fn_node: Node) -> Type {
     let saved = c.enter_foreign(origin)
     let signature = signature_of(c, fn_node, false)
@@ -428,8 +421,6 @@ let _SITE_OF: dict[NodeKind, int] = {
 fn _collect_sites(sites: _DeclSites, node: any, in_record: bool) -> void {
     if node is Node {
         let kind = node.kind
-        # One lookup rather than seven `NodeKind` compares, which every node
-        # that declares nothing -- nearly all of them -- used to run in full.
         let site = _SITE_OF.get(kind, _SITE_NONE)
         if site != _SITE_NONE {
             if site == _SITE_TYPE {
@@ -479,8 +470,6 @@ pub fn check_program(
     let sites = _DeclSites()
     _collect_sites(sites, program, false)
 
-    # Register every class, trait and enum this file declares before anything
-    # is checked: a declaration may mention a sibling declared later.
     for node in sites.types { let _ = register_decl(c, node) }
     let loader = _loader_for(_search_roots(path))
     c.sig_loader = loader
@@ -653,8 +642,6 @@ fn _walk_imports(
 ) -> bool {
     if stack.len() >= MAX_IMPORT_DEPTH { return true }
     for edge in edges {
-        # Only `path` and `imports` are read below, so a kept signature
-        # answers without a parse: most of a closure is never asked for more.
         let sig = loader.load_edges(edge.dotted, from_dir)
         if sig is null {
             _report_missing(c, loader, edge, stack[stack.len() - 1])
@@ -813,10 +800,6 @@ fn _bind_imported(c: Ctx, loader: SigLoader, sig: ModuleSig, item: dict[str, any
     let found = loader.find(sig, remote)
     let decl = found[0]
     if decl is null {
-        # `sig` loaded (the caller only reaches `_bind_imported` once it has),
-        # so this is `remote` genuinely missing from its exports, not a
-        # signature that failed to load -- report it rather than leave the
-        # name silently unbound.
         if loader.partial() { return }
         let raw_span: any? = item.get("span", null)
         let span = if raw_span is Span { raw_span } else { Span(0, 0, 0) }

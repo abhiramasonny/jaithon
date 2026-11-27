@@ -537,9 +537,7 @@ fn _shifted(moment: datetime, span: timedelta) -> datetime {
 
 fn _timestamp_micros(timestamp: float) -> int {
     let (fraction, whole) = _split(timestamp)
-    # Checked before the multiply, not after: a timestamp of 1e18 seconds
-    # would overflow on the way to microseconds and raise about the integer
-    # rather than about the year, which is what CPython names.
+    # Range-checked before the multiply, so an overflow never reports the integer instead of the year.
     if whole < -62_200_000_000.0 or whole > 253_500_000_000.0 {
         throw ValueError(f"timestamp {timestamp} is out of range")
     }

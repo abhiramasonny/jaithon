@@ -1,34 +1,15 @@
-/* serialize_read.c — the .jaic reader: the bounds-checked cursor, the constant
- * and function records, and the container entry points. The format and the
- * rules the reader obeys are documented at the top of serialize.c. */
+// The .jaic reader: bounds-checked cursor, constant and function records, and entry points.
 
 #include "vm/bytecode/serialize_internal.h"
-
-/* ------------------------------------------------------------------ */
-/* Reading: bounds-checked cursor                                       */
-/* ------------------------------------------------------------------ */
 
 typedef struct Cursor_ {
     const uint8_t *data;
     size_t         size;
     size_t         pos;
-    bool           bad;   /* sticky: set by the first read that ran short */
-    /* The container version this image declares. Carried on the cursor rather
-     * than through every signature because only one section reads it -- the
-     * line table, whose encoding changed at JAIC_VERSION_LTV1 -- and threading
-     * it through readConstant/readTuple/readFunction would touch six
-     * signatures to reach one branch. */
+    bool           bad;
     uint16_t       version;
-    /* The module string table, from JAIC_VERSION_STRTAB on: every K_STRREF is
-     * an index into it. Interned once here rather than once per occurrence --
-     * across lib that is 2,327 interns instead of 9,988. Owned by deserialize,
-     * which frees the array (not the strings, which the intern table owns). */
     Value         *strings;
     uint32_t       stringCount;
-    /* The .jaid's line-table stream, when the image was written stripped. Read
-     * in lockstep with the records, because both were produced by the same
-     * traversal in the same order. NULL means the spans are inline (a debug
-     * image) or simply absent (a release install without its sidecar). */
     struct Cursor_ *sidecar;
 } Cursor;
 
@@ -37,8 +18,6 @@ static size_t curLeft(const Cursor *c) {
     return c->size - c->pos;
 }
 
-/* Hands back `n` bytes at the cursor and advances, or marks the cursor bad.
- * Every other read is built on this one, so no read can escape the buffer. */
 static bool curTake(Cursor *c, size_t n, const uint8_t **out) {
     if (c->bad || n > curLeft(c)) {
         c->bad = true;
@@ -51,8 +30,6 @@ static bool curTake(Cursor *c, size_t n, const uint8_t **out) {
 
 static bool curSkip(Cursor *c, size_t n) { return curTake(c, n, NULL); }
 
-/* True when `count` records of `each` bytes can still fit. Counts come from
- * the file, so this is what stops a corrupt length from sizing an allocation. */
 static bool curFits(const Cursor *c, uint64_t count, uint64_t each) {
     return !c->bad && count <= (uint64_t)curLeft(c) / (each > 0 ? each : 1);
 }
@@ -87,12 +64,10 @@ static uint64_t curU64(Cursor *c) {
 static double curF64(Cursor *c) {
     uint64_t bits = curU64(c);
     double d;
-    memcpy(&d, &bits, sizeof d);   /* IEEE-754 bit pattern, as written */
+    memcpy(&d, &bits, sizeof d);
     return d;
 }
 
-/* LEB128, bounded by the cursor. A malformed run refuses the image rather than
- * spinning: 10 bytes is the most a 64-bit value can occupy. */
 static bool curUleb(Cursor *c, uint64_t *out) {
     uint64_t v = 0;
     int shift = 0;
@@ -110,23 +85,12 @@ static bool curUleb(Cursor *c, uint64_t *out) {
     return false;
 }
 
-/* The module string table: count, then {uleb128 length, bytes} each. Interning
- * happens exactly once per distinct text, here.
- *
- * The array is a GC ROOT RANGE for the whole of the rest of the load. The
- * intern table's references are weak (spec §10), so an interned string reachable
- * only from this C array would be swept by the first collection the remaining
- * reads trigger -- and they allocate a function object per record. Pushing the
- * range up front, pre-filled with NULL_VAL so a collection mid-fill marks a
- * well-formed range, is what keeps them alive until the pools point at them.
- * The caller pops it. */
+// The intern table holds its strings weakly, so the array must stay a GC root until the pools reference them.
 static bool readStrTab(Cursor *c) {
     uint64_t count = 0;
     if (!curUleb(c, &count)) return false;
     if (count >= JAIC_CONST_MAX) return false;
     if (count == 0) return true;
-    /* One byte minimum per entry (a zero-length string is one length byte), so
-     * a corrupt count cannot size an allocation larger than the file. */
     if (!curFits(c, count, 1)) return false;
 
     c->strings = JAI_ALLOC(Value, (size_t)count);
@@ -152,10 +116,6 @@ uint32_t readU32At(const uint8_t *p) {
            ((uint32_t)p[3] << 24);
 }
 
-/* ------------------------------------------------------------------ */
-/* Reading: constants                                                   */
-/* ------------------------------------------------------------------ */
-
 static ObjFunction *readFunction(Cursor *c, ObjModule *module, int depth);
 
 static ObjString *poolString(const ValueArray *pool, uint32_t index) {
@@ -164,8 +124,6 @@ static ObjString *poolString(const ValueArray *pool, uint32_t index) {
     return IS_STRING(v) ? AS_STRING(v) : NULL;
 }
 
-/* Reads a length-prefixed byte run, capping the length against what is left in
- * the buffer before anything is allocated. */
 static bool readBlob(Cursor *c, const uint8_t **out, uint32_t *outLen) {
     uint32_t len = curU32(c);
     if (c->bad || len > curLeft(c)) {
@@ -197,7 +155,6 @@ static bool readTuple(Cursor *c, ObjModule *module, Value *out, int depth) {
         ok = readConstant(c, module, &v, depth + 1);
         if (!ok) break;
         items[i] = v;
-        /* Held only in `items`, which the collector cannot see. */
         jaiGCPushRoot(v);
         rooted++;
     }
@@ -246,7 +203,7 @@ static bool readConstant(Cursor *c, ObjModule *module, Value *out, int depth) {
         uint64_t index = 0;
         if (!curUleb(c, &index)) return false;
         if (c->strings == NULL || index >= c->stringCount) return false;
-        if (!IS_STRING(c->strings[index])) return false;   /* corrupt table */
+        if (!IS_STRING(c->strings[index])) return false;
         *out = c->strings[index];
         return true;
     }
@@ -272,12 +229,6 @@ static bool readConstant(Cursor *c, ObjModule *module, Value *out, int depth) {
     }
 }
 
-/* Reads `count` constants into `out`. Every tag §4 defines is self-contained,
- * so one forward pass is enough: no constant refers to a later one.
- *
- * When `pushedRoots` is non-NULL the caller has no other reference to `out`,
- * so every stored value is also pushed as a GC temp root and the count is
- * reported back for the caller to pop, on the failure path too. */
 static bool readConstantPool(Cursor *c, ObjModule *module, ValueArray *out,
                              uint32_t count, int depth, int *pushedRoots) {
     for (uint32_t i = 0; i < count; i++) {
@@ -295,14 +246,6 @@ static bool readConstantPool(Cursor *c, ObjModule *module, ValueArray *out,
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* Reading: function records                                            */
-/* ------------------------------------------------------------------ */
-
-/* Inline-cache slots are not serialised — they must start empty — so their
- * number is recovered by decoding the code and taking the highest cache
- * operand. Walking the stream also proves it decodes cleanly; a file whose
- * instructions do not tile the code array exactly is rejected. */
 static bool rebuildCaches(Chunk *chunk) {
     long maxIndex = -1;
 
@@ -330,16 +273,10 @@ static bool rebuildCaches(Chunk *chunk) {
         off += 1 + size;
     }
 
-    /* Exactly maxIndex + 1 slots, not JAI_GROW_CAP's next power of two: the
-     * count is known here, and the rounding cost 1.19 MB across the seed's
-     * images. maxIndex starts at -1, so a chunk with no cache operands reserves
-     * zero and allocates nothing. */
     return jaiChunkReserveCaches(chunk, (int)(maxIndex + 1)) &&
            chunk->cacheCount == (int)(maxIndex + 1);
 }
 
-/* §5. Returns an unrooted function; callers store it immediately, and no
- * allocation happens in between. */
 static ObjFunction *readFunction(Cursor *c, ObjModule *module, int depth) {
     if (depth > JAIC_MAX_DEPTH) {
         c->bad = true;
@@ -380,8 +317,6 @@ static ObjFunction *readFunction(Cursor *c, ObjModule *module, int depth) {
         if (c->bad || constCount >= JAIC_CONST_MAX || !curFits(c, constCount, 1)) {
             goto fail;
         }
-        /* The pool hangs off the rooted function, so its entries need no
-         * roots of their own. */
         if (!readConstantPool(c, module, &fn->chunk.constants, constCount,
                               depth + 1, NULL)) {
             goto fail;
@@ -393,14 +328,10 @@ static ObjFunction *readFunction(Cursor *c, ObjModule *module, int depth) {
         if (c->bad || lineBytes > curLeft(c) || lineBytes > (uint32_t)INT_MAX) {
             goto fail;
         }
-        /* A stripped image says zero here and the bytes live in the .jaid. The
-         * sidecar is advanced for EVERY record, including ones with no entries,
-         * so the two stay aligned. */
         Cursor *lineSrc = c;
         if (lineBytes == 0 && c->sidecar != NULL) {
             uint32_t sidecarBytes = curU32(c->sidecar);
             if (c->sidecar->bad || sidecarBytes > curLeft(c->sidecar)) {
-                /* A malformed sidecar costs spans, not the load. */
                 c->sidecar = NULL;
             } else {
                 lineBytes = sidecarBytes;
@@ -408,8 +339,6 @@ static ObjFunction *readFunction(Cursor *c, ObjModule *module, int depth) {
             }
         }
         if (lineBytes > 0) {
-            /* The on-disk bytes ARE the runtime form, so loading the table
-             * is one copy and no decode at all. */
             const uint8_t *p = NULL;
             if (!curTake(lineSrc, lineBytes, &p)) goto fail;
             fn->chunk.lineStream = JAI_ALLOC(uint8_t, lineBytes);
@@ -473,7 +402,7 @@ static ObjFunction *readFunction(Cursor *c, ObjModule *module, int depth) {
         ObjString *name = poolString(&fn->chunk.constants, nameIndex);
         if (name == NULL) goto fail;
         fn->name = name;
-        fn->qualifiedName = name;   /* §5 stores no qualified name */
+        fn->qualifiedName = name;
     }
 
     fn->arity = arity;
@@ -482,13 +411,9 @@ static ObjFunction *readFunction(Cursor *c, ObjModule *module, int depth) {
     fn->upvalueCount = upvalueCount;
     if ((flags & FN_METHOD) && fn->name != NULL && fn->name->length == 4 &&
         memcmp(fn->name->chars, "init", 4) == 0) {
-        fn->flags |= FN_INIT;   /* see initFlagIsRecoverable */
+        fn->flags |= FN_INIT;
     }
 
-    /* Offsets the VM will branch to must land inside this chunk. The checksum
-     * says the bytes are unaltered, but it says nothing about the compiler
-     * that produced them; a handler pointing past the code would become a wild
-     * jump. Full well-formedness is jaiVerifyChunk's job. */
     for (uint16_t i = 0; i < fn->exceptionCount; i++) {
         const ExceptionEntry *e = &fn->exceptions[i];
         if (e->start > e->end || e->end > (uint32_t)fn->chunk.count ||
@@ -520,34 +445,8 @@ fail:
     return NULL;
 }
 
-/* ------------------------------------------------------------------ */
-/* Reading: the container                                               */
-/* ------------------------------------------------------------------ */
-
-/* Smallest byte count that could hold a header plus a checksum; anything
- * shorter cannot even be probed. */
 #define JAIC_MIN_SIZE 32u
 
-/* The escape hatch, and the only way to raise JAI_COMPILER_VERSION.
- *
- * Raising the version wedges the tree in two places at once, and relaxing the
- * seed alone is not enough. The seed serves the PREVIOUS compiler, which stamps
- * the previous version on everything it writes; those fresh images are then read
- * back as cache and refused for declaring the old version. Bumping the C
- * constant first fails that way, and bumping the self-hosted constant first
- * fails the other way, because an image from the future is refused outright. So
- * there is no ordering of a two-constant bump that works while both checks are
- * strict.
- *
- * With this set, both version checks are relaxed for one run -- long enough for
- * `make reseed` to build a seed that stamps the new version, after which nothing
- * needs it again. It deliberately does NOT relax the build id or the source
- * hash: those are what stop a stale image being replayed, and they are still
- * exactly right during a bootstrap.
- *
- * Checked once and warned about once, because the seed is loaded per module and
- * a warning per module would bury the build output it is meant to be visible
- * in. */
 static bool jaiSeedAnyVersion(void) {
     static int state = -1;
     if (state < 0) {
@@ -564,47 +463,6 @@ static bool jaiSeedAnyVersion(void) {
     return state == 1;
 }
 
-/* The build id is a *cache* key: it exists so that a rebuilt compiler does not
- * reuse `__jaicache__` entries the previous one wrote. The seed is not a cache.
- * It is compiled into this binary and is regenerated by the *previous* one, so
- * its recorded id is always the previous id and a strict check rejects it
- * always.
- *
- * That is not a small inconvenience: with the C front end gone the seed is the
- * only bootstrap, so a strict check made every edit under `src/vm` unbuildable
- * -- the new binary could not load the seed, and regenerating the seed needed a
- * binary that could run.
- *
- * JAI_COMPILER_VERSION used to be checked strictly for the seed too, on the
- * reasoning that changing the bytecode format means bumping it. That reasoning
- * is self-defeating: bumping it rejected the seed, which left no compiler able
- * to regenerate the seed, so the version could never be bumped and the rule it
- * enforced could never be exercised. The bump this file asks for was impossible
- * to perform.
- *
- * The seed is asked a DIFFERENT question from the cache, because the two want
- * different things:
- *
- *   cache -- must match exactly. It is an optimisation, and replaying bytecode
- *            emitted by a different compiler would run code the source no
- *            longer describes.
- *   seed  -- must merely be RUNNABLE by this binary. Opcodes are append-only
- *            (see OP_COUNT in chunk.h), so every opcode an older compiler could
- *            emit still exists here with the same number and meaning. An older
- *            seed is therefore executable, and that is the whole property
- *            bootstrapping needs.
- *
- * So the seed is accepted from JAI_SEED_MIN_VERSION up to the current version,
- * and refused above it -- an image from the future may use opcodes this binary
- * does not have. JAI_SEED_MIN_VERSION moves only for a change that append-only
- * cannot express (renumbering an opcode, widening an operand), and such a change
- * has to ship a reader for both formats for one release so that the seed can be
- * regenerated across the break. That is the migration this check now permits and
- * previously forbade.
- *
- * JAITHON_SEED_ANY=1 relaxes the floor for one run. It exists so a tree that has
- * wedged itself can always reseed its way out rather than needing a checkout; it
- * warns, and it is never the default. */
 ObjFunction *deserializeWithSidecar(const uint8_t *data, size_t size,
                                     ObjModule *module,
                                     uint64_t expectedHash, bool fromSeed,
@@ -638,36 +496,22 @@ ObjFunction *deserializeWithSidecar(const uint8_t *data, size_t size,
     if (data == NULL || module == NULL || size < JAIC_MIN_SIZE) return NULL;
     if (memcmp(data, JAIC_MAGIC, 4) != 0) return NULL;
 
-    /* Integrity first: nothing below parses a byte the checksum has not
-     * already vouched for. */
     if (jaiCrc32(data, size - 4) != readU32At(data + size - 4)) return NULL;
 
-    /* The cursor stops short of the checksum, so no parse can wander into it. */
     Cursor c = { data, size - 4, 4, false, 0, NULL, 0, NULL };
     Cursor sidecarCursor = { sidecar, sidecarSize, sidecarOffset, false, 0,
                              NULL, 0, NULL };
     if (sidecar != NULL) c.sidecar = &sidecarCursor;
 
-    /* A RANGE, not an equality. A strict test here is evaluated before the
-     * fromSeed branch below, so bumping JAIC_VERSION with it in place refuses
-     * every image in boot/seed.bin -- written by the previous generation -- and
-     * the tree wedges with "no front end" and no way to build one. */
     uint16_t version = curU16(&c);
     if (version < JAIC_VERSION_MIN || version > JAIC_VERSION) return NULL;
     c.version = version;
-    (void)curU16(&c);                                  /* flags, informational */
+    (void)curU16(&c);
     uint32_t recordedCompiler = curU32(&c);
     if (jaiSeedAnyVersion()) {
-        /* Mid-bump: the running compiler is a generation behind this binary.
-         * Everything below still applies, so a stale image is still refused. */
     } else if (fromSeed) {
-        /* Runnable, not identical -- see the note above `deserialize`. */
         if (recordedCompiler > JAI_COMPILER_VERSION ||
             recordedCompiler < JAI_SEED_MIN_VERSION) {
-            /* Say so. Refusing the seed leaves the tree with no compiler at
-             * all, and the caller can only report that a front end is missing
-             * -- which describes the symptom and not one word of the cause or
-             * the way out. Once, not per module. */
             static bool told = false;
             if (!told) {
                 told = true;
@@ -690,26 +534,11 @@ ObjFunction *deserializeWithSidecar(const uint8_t *data, size_t size,
     uint32_t recordedBuildId = curU32(&c);
     if (!fromSeed && recordedBuildId != JAI_BUILD_ID) return NULL;
     uint64_t recordedHash = curU64(&c);
-    /* The seed is allowed to be out of date with the source beside it. The
-     * cache is not.
-     *
-     * A cache entry whose source has changed must be rejected: it is an
-     * optimisation, and running it would run code the file no longer contains.
-     * The seed is not an optimisation -- it is the only compiler a fresh tree
-     * has, and it is asked for one precisely when the sources HAVE moved.
-     * Editing the compiler changes its own source hash, so a hash-strict seed
-     * refuses to load exactly when the compiler is being worked on, leaving
-     * nothing able to rebuild it. That loop is what made lib/jaithon
-     * unmodifiable.
-     *
-     * A one-generation-old compiler building the new sources is what
-     * bootstrapping means, and `make fixpoint-check` is what proves the
-     * generation it produces agrees with itself. */
     if (!fromSeed && recordedHash != expectedHash) return NULL;
 
     uint16_t pathLen = curU16(&c);
-    if (!curSkip(&c, pathLen)) return NULL;            /* srcPath */
-    (void)curU64(&c);                                  /* mtime, informational */
+    if (!curSkip(&c, pathLen)) return NULL;
+    (void)curU64(&c);
     if (c.bad) return NULL;
 
     ValueArray modulePool;
@@ -718,9 +547,6 @@ ObjFunction *deserializeWithSidecar(const uint8_t *data, size_t size,
     ObjFunction *body = NULL;
     bool ok = true;
 
-    /* The string table comes before the pools, because every K_STRREF in them
-     * indexes it. Its root range stays pushed for the whole read and is popped
-     * on every exit below. */
     if (version >= JAIC_VERSION_STRTAB) {
         ok = readStrTab(&c);
     }
@@ -743,8 +569,6 @@ ObjFunction *deserializeWithSidecar(const uint8_t *data, size_t size,
         poolRoots++;
     }
 
-    /* Exports are collected before anything is written to `module`: a failure
-     * anywhere must leave it exactly as it was. */
     uint32_t exportCount = 0;
     uint32_t *exportIndices = NULL;
     if (ok) {
@@ -763,8 +587,6 @@ ObjFunction *deserializeWithSidecar(const uint8_t *data, size_t size,
 
     if (ok) {
         uint32_t importCount = curU32(&c);
-        /* Nothing consumes the import list yet, but it must be present and
-         * well-formed for the file to be considered whole. */
         if (c.bad || !curFits(&c, importCount, 2 * JAIC_U32_ENTRY)) {
             ok = false;
         } else {
@@ -781,8 +603,6 @@ ObjFunction *deserializeWithSidecar(const uint8_t *data, size_t size,
         }
     }
 
-    /* Trailing bytes between the last section and the checksum mean this is
-     * not the file this reader thinks it is. */
     if (ok && (c.bad || c.pos != c.size)) ok = false;
 
     if (ok) {
@@ -798,8 +618,6 @@ ObjFunction *deserializeWithSidecar(const uint8_t *data, size_t size,
     jaiValueArrayFree(&modulePool);
     jaiGCPopRoots(poolRoots);
     if (c.strings != NULL) {
-        /* Popped only here: every constant pool now holds its own reference to
-         * each string, so the range has done its job. */
         jaiGCPopRootRange();
         JAI_FREE_ARRAY(Value, c.strings, c.stringCount);
     }

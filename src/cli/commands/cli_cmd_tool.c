@@ -1,10 +1,4 @@
-/* cli_cmd_tool.c — fmt, test, doc and bench, which are written in Jaithon.
- *
- * There is deliberately no C implementation of these four here: the formatter
- * is canonical (spec §14) and having two of it is exactly the Jaithon 2
- * mistake. Instead runJaithonTool imports the `jaithon.tool.*` module and
- * calls its `main`, forwarding the command line the user actually wrote.
- */
+// fmt, test, doc and bench: written in Jaithon and run through runJaithonTool.
 #include "cli/cli_internal.h"
 
 static inline void toolPush(ObjList *args, const char *text) {
@@ -28,10 +22,10 @@ static ObjList *toolArguments(const JaiCliOptions *opts) {
         toolPush(args, opts->output);
     }
     for (int i = 0; i < opts->toolArgCount; i++) toolPush(args, opts->toolArgs[i]);
-    return args;   /* still rooted; the caller pops */
+    // args stays rooted for the caller, which pops it.
+    return args;
 }
 
-/* True when the tool's `main` should be called with no arguments at all. */
 static inline bool toolMainTakesNoArgs(Value entry) {
     const ObjFunction *fn = NULL;
     if (IS_CLOSURE(entry)) fn = AS_CLOSURE(entry)->fn;

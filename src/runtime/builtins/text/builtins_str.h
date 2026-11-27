@@ -1,6 +1,5 @@
-/* builtins_str.h — what the str, format and bytes translation units share;
- * not a public interface. Everything here is defined in builtins_str.c
- * unless noted. */
+// Types and plumbing shared by the str, format and bytes translation units.
+// Not a public interface.
 #ifndef JAI_BUILTINS_STR_H
 #define JAI_BUILTINS_STR_H
 
@@ -9,13 +8,11 @@
 
 #define JAI_COUNT_OF(a) (sizeof(a) / sizeof((a)[0]))
 
-/* --- method tables ------------------------------------------------- */
-
 typedef struct {
     const char *name;
     JaiNativeFn fn;
     int8_t      minArity;
-    int8_t      maxArity;    /* -1 = variadic */
+    int8_t      maxArity;
     const char *const *params;
 } JaiStrMethodEntry;
 
@@ -28,8 +25,6 @@ typedef struct {
 
 bool jaiStrLookupMethod(JaiStrMethodTable *table, Value receiver,
                         ObjString *name, Value *out);
-
-/* --- scalars, byte offsets and text plumbing ----------------------- */
 
 size_t jaiStrByteOffsetOf(ObjString *s, size_t index);
 
@@ -51,15 +46,11 @@ int jaiStrDigitValue(char c);
 
 bool jaiStrSliceBound(Value v, const char *name, int64_t fallback, int64_t *out);
 
-/* --- the format engine (builtins_format.c) ------------------------- */
-
 bool jaiFormatValue(JaiBuf *out, Value value, const char *spec, size_t specLen,
                     const char *where);
 
 bool jaiFormatTemplate(ObjString *tmpl, Value *args, int argc, Value *out,
                        const char *where);
-
-/* --- registration -------------------------------------------------- */
 
 void jaiStrDefinePrim(ObjModule *ns, const char *name, JaiNativeFn fn,
                       int minArity, int maxArity);
@@ -69,4 +60,4 @@ void jaiRasterRegisterPrimitives(ObjModule *ns);
 void jaiContoursRegisterPrimitives(ObjModule *ns);
 void jaiShapeRegisterPrimitives(ObjModule *ns);
 
-#endif /* JAI_BUILTINS_STR_H */
+#endif

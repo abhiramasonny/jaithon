@@ -1,9 +1,4 @@
-/* parallel.c — see parallel.h.
- *
- * Grand Central Dispatch does the scheduling on Apple, which is the platform
- * this matters on and the one that knows how many of its cores are the fast
- * kind. Everywhere else the loop stays on the calling thread; the callers are
- * all correct either way, so there is nothing to fall back to. */
+/* Runs a flat loop in parallel chunks through Grand Central Dispatch on Apple, inline elsewhere. */
 #include "runtime/parallel.h"
 
 #ifdef __APPLE__
@@ -11,9 +6,6 @@
 #include <sys/sysctl.h>
 #endif
 
-/* More chunks than cores, so that a core which finishes early takes more
- * rather than idling -- the efficiency cores run slower than the performance
- * ones and an even split would wait for them. */
 #define JAI_CHUNKS_PER_CORE 4
 
 void jaiParallelChunks(size_t count, size_t leastPerChunk,

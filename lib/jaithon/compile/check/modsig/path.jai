@@ -128,10 +128,10 @@ fn _add_package_dirs(dirs: list[str], packages_dir: str) -> void {
 fn _is_name_char(character: str) -> bool {
     let point = ord(character)
     if point >= 0x80 { return true }
-    if point >= 0x61 and point <= 0x7a { return true }  # a-z
-    if point >= 0x41 and point <= 0x5a { return true }  # A-Z
-    if point >= 0x30 and point <= 0x39 { return true }  # 0-9
-    return point == 0x5f                                # _
+    if point >= 0x61 and point <= 0x7a { return true }
+    if point >= 0x41 and point <= 0x5a { return true }
+    if point >= 0x30 and point <= 0x39 { return true }
+    return point == 0x5f
 }
 
 fn _join(left: str, right: str) -> str {

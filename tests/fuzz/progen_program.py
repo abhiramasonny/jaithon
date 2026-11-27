@@ -1,26 +1,18 @@
+# Shared constants, the Node statement tree, and the Probe and Program renderers for progen.
 import copy
 
 WARM_DEFAULT = 1500
 
-# Loop iterations one probe CALL may run, shared out between nested loops.
 TRIP_BUDGET = 2000
 
-# Share of programs that get a `try` around a raising call (Gen.try_call).
 TRY_CALL_RATE = 0.3
 
-# Share of programs that get a writing callee that deoptimises after its
-# write (Gen.deopt_call).
 DEOPT_CALL_RATE = 0.3
 
-# Share of programs that get a recursive callee whose effect is in a tail the
-# compiled walk never reaches (Gen.self_call).
 SELF_CALL_RATE = 0.3
 
-# Share of programs that get a labelled jump out of a nested `for x in <list>`
-# (Gen.labelled_iter).
 LABELLED_ITER_RATE = 0.3
 
-# Combined with `+% -% *%` only, so any of these is safe to reach.
 EDGE_INTS = [
     0, 1, -1, 2, 3, 7, 63, 64, 65, 255, 256, 1023, 65535, 65536,
     2147483647, -2147483648, 2147483648, 4294967295,
@@ -36,40 +28,13 @@ STR_LITS = ['""', '"a"', '"bc"', '"xyz"', '"jai"', '"0"', '"-"', '" "']
 
 CMPS = ["==", "!=", "<", "<=", ">", ">="]
 
-# EVERY generated class answers all four, so any two of them are legal at the
-# same call site whatever the run-time value turns out to be. That uniformity
-# is the whole point of the class family: a variable holding one class on one
-# branch and a different one on the next is the polymorphic-inline-cache path
-# (src/vm/jit/jit_call_pic.c), and a cache keyed on a compile-time kind is a
-# lie exactly there.
 CLASS_METHODS = ["kind", "geta", "twice", "bump", "step"]
 
-# `step` is the one method written for the polymorphic inline cache, and every
-# line of it is a constraint out of src/vm/jit/README.md rather than a taste:
-#
-#   - it is `pub`, because a way whose InlineCache::payload is set is dropped;
-#   - it returns `int`, because the arm admits only a result that carries no
-#     class shape;
-#   - its body is CHECKED arithmetic bounded by `%`, because the compiled tier
-#     walks no wrapping operator at all -- a callee whose walk stops at a `+%`
-#     never records a return kind, and the arm drops that way too;
-#   - and the `%` is what makes the checked arithmetic safe, so no generated
-#     program can raise on overflow reaching it.
-#
-# Both operands land in (-STEP_MOD, STEP_MOD) before they are added, so the sum
-# provably cannot overflow whatever the field holds.
 STEP_MOD = 1000003
 
 
-# Every int field of a sink class (gen_sink_class) stays inside
-# (-SINK_MOD, SINK_MOD): its methods reduce by it, and the loops that build one
-# only pass arguments reduced by it. That is what lets them use CHECKED
-# arithmetic, the only kind jit_sink.c's planner reads -- a `+%` anywhere in
-# the loop and nothing in it is sunk.
 SINK_MOD = 1000003
 
-# Programs that get a sink family at all. Drawn from a Random of its own, so
-# the rest of every program is the one the same seed always gave.
 SINK_RATE = 0.6
 
 
@@ -78,8 +43,6 @@ def step_method(term):
     return (f"    pub fn step(self, x: int) -> int {{"
             f" return (x % {STEP_MOD} + {term}) % {STEP_MOD} }}")
 
-# What is known about a receiver whose class is NOT known statically -- an
-# `any` that two branches filled differently. Only the shared contract.
 COMMON_API = {"ctor": None, "int_methods": list(CLASS_METHODS), "fields": [],
               "float_field": False, "opt_int": None, "inst_field": None,
               "ops": False, "static": None, "maybe": False, "me": False,
@@ -132,11 +95,9 @@ class Node:
                         kid.render(out, depth + 1)
 
 
-#: Return-value pairs whose SlotKinds differ. Written as source text because
-#: what matters is the kind the tier infers, not the Python value.
 MIX_RETURN_PAIRS = [
-    ("1.5", '"s"'),          # SLOT_FLOAT vs SLOT_OBJ -- the pair that collided
-    ("true", "null"),        # SLOT_BOOL vs SLOT_MAYBE_INST -- its sibling
+    ("1.5", '"s"'),
+    ("true", "null"),
     ("7", '"t"'),
     ("2.25", "null"),
     ("[1, 2]", "9"),
@@ -182,9 +143,6 @@ class Probe:
     def __init__(self, name):
         self.name = name
         self.body = []
-        # A dict stops that tier dead -- OP_GET_INDEX cannot index one and
-        # `.len()` on a predicted dict has no sample to probe -- so `d` exists
-        # only in probes that were chosen to use it.
         self.use_dict = False
 
     def render(self, out):
@@ -199,11 +157,6 @@ class Probe:
             out.append('    var d = {"k": 1}')
         for node in self.body:
             node.render(out, 1)
-        # Folded to ONE integer before it is formatted. An f-string is refused
-        # outright past JIT_MAX_ARGS_OUT (12) parts, counting the literal
-        # chunks between the holes, and the eight-hole version of this line was
-        # the single largest reason probes failed to compile -- 41 of 203, all
-        # of it self-inflicted by the harness rather than by the program.
         extra = " +% d.len()" if self.use_dict else ""
         out.append("    let z = acc *% 31 +% (a0 *% 7) +% a1 +% text.len()"
                    " +% sfold(text) +% lfold(xs)" + extra)
@@ -217,9 +170,9 @@ class Program:
     def __init__(self, seed, warm):
         self.seed = seed
         self.warm = warm
-        self.classes = []      # list of source blocks, each a str
-        self.helpers = []      # list of source blocks, each a str
-        self.probes = []       # list of Probe
+        self.classes = []
+        self.helpers = []
+        self.probes = []
 
     def clone(self):
         dup = Program(self.seed, self.warm)
@@ -236,8 +189,6 @@ class Program:
         for block in self.classes:
             out.append(block.rstrip())
             out.append("")
-        # Folds a string to an integer so `probe` can return full fidelity in a
-        # bounded amount of text: every character reaches the digest.
         out.append("fn sfold(s: str) -> int {")
         out.append("    var h = 0")
         out.append("    var j = 0")

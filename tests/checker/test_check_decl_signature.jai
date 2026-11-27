@@ -11,9 +11,6 @@ from jaithon.compile.check.union import optional_of, union_of
 from jaithon.compile.check.universe import Universe, dict_of, fn_of, instantiate, list_of, set_of, tuple_of
 from jaithon.compile.symbol import Symbol, SymbolKind
 
-# ------------------------------------------------------------------
-# Fixtures
-# ------------------------------------------------------------------
 fn _resolver(c: Ctx, written: TypeExpr?) -> Type? {
     if written is null { return null }
     let u = c.universe
@@ -168,9 +165,6 @@ fn _self() -> dict[str, any] {
     return param("self")
 }
 
-# ------------------------------------------------------------------
-# Signatures
-# ------------------------------------------------------------------
 fn test_a_method_signature_drops_the_receiver_and_a_function_does_not() -> void {
     let c = _ctx()
     let node = _method("scale", [_self(), param("by", TypeExpr.named("float"))])
@@ -237,9 +231,6 @@ fn test_a_written_return_type_wins_over_both() -> void {
     assert_true(declared_return_type(c, node, true) == c.universe.t_int)
 }
 
-# ------------------------------------------------------------------
-# Function bodies
-# ------------------------------------------------------------------
 fn test_a_parameter_default_is_checked_against_the_parameter() -> void {
     let c = _ctx()
     let node = _fn(

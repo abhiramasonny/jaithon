@@ -1,10 +1,4 @@
-/* The code arena must execute what it was written.
- *
- * A C test rather than a .jai one because there is nothing in the language that
- * can reach this yet, and because the failure being guarded against -- a stale
- * instruction cache on arm64 -- is invisible from above: the wrong code runs and
- * returns a plausible number.
- */
+// Checks that the JIT code arena executes what was written, including across a seal window.
 #include <stdio.h>
 #include <stdint.h>
 #include "vm/jit/jit.h"
@@ -19,15 +13,13 @@ int main(void) {
     }
 
 #if defined(__aarch64__) || defined(__arm64__)
-    /* mov w0, #42 ; ret */
     const uint32_t code[] = { 0x52800540u, 0xd65f03c0u };
 #elif defined(__x86_64__)
-    /* mov eax, 42 ; ret */
     const uint8_t code[] = { 0xb8, 0x2a, 0x00, 0x00, 0x00, 0xc3 };
 #else
     fprintf(stderr, "jit_arena: no stencil for this architecture\n");
     jaiCodeArenaFree(&arena);
-    return 77;   /* skip */
+    return 77;
 #endif
 
     uint8_t *entry = jaiCodeArenaWrite(&arena, code, sizeof code);
@@ -56,27 +48,13 @@ int main(void) {
 
     jaiCodeArenaFree(&arena);
 
-    /* A THEN B, across a page boundary.
-     *
-     * Sealing and unsealing are range-limited: unseal flips only
-     * [page_floor(used), capacity) and seal flips exactly that back, so that a
-     * four-mebibyte arena is not re-protected end to end on every compile. The
-     * property that has to hold is that A -- written and sealed BEFORE the
-     * window -- is still executable after B is written and sealed inside it.
-     *
-     * The stencils are deliberately put on different pages, because that is
-     * the case a whole-mapping mprotect cannot get wrong and a windowed one
-     * can: A is below `windowFrom`, B is above it, and only a correct seal
-     * leaves both executable with a coherent instruction cache. */
     if (!jaiCodeArenaInit(&arena, 3u * 4096u)) {
         fprintf(stderr, "jit_arena: second mmap failed\n");
         return 1;
     }
 #if defined(__aarch64__) || defined(__arm64__)
-    /* mov w0, #7 ; ret */
     const uint32_t codeB[] = { 0x528000e0u, 0xd65f03c0u };
 #else
-    /* mov eax, 7 ; ret */
     const uint8_t codeB[] = { 0xb8, 0x07, 0x00, 0x00, 0x00, 0xc3 };
 #endif
     uint8_t *a = jaiCodeArenaWrite(&arena, code, sizeof code);
@@ -92,7 +70,6 @@ int main(void) {
         fprintf(stderr, "jit_arena: unseal failed\n");
         return 1;
     }
-    /* Push past the page A sits in, so B lands above windowFrom. */
     {
         uint8_t pad[64];
         for (size_t i = 0; i < sizeof pad; i++) pad[i] = 0;

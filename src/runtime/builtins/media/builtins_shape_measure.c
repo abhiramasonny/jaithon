@@ -1,4 +1,4 @@
-/* builtins_shape_measure.c — area, moments, Hu invariants and shape matching. */
+// Area, moments, Hu invariants and shape matching over point lists.
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -13,11 +13,6 @@
 
 #pragma STDC FP_CONTRACT OFF
 
-/* --- measures over a contour ---------------------------------------- */
-
-/* `points_area(contour, oriented)` -- `contour_area` for two or more points:
- * the shoelace sum in doubles, halved, its magnitude unless `oriented`. Null
- * when a point is not an object with integer `x` and `y`. */
 bool primPointsArea(int argc, Value *args, Value *out) {
     (void)argc;
     ObjList *contour;
@@ -43,14 +38,6 @@ bool primPointsArea(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* `points_moments(contour, out)` -- the ten sums `moments_f` accumulates over
- * a polygon by Green's theorem, for a contour of one or more points, written
- * to `out` in its order: a00, a10, a01, a20, a11, a02, a30, a21, a12, a03.
- * Every product and sum is the one `moments_f` forms, in its order, over
- * `float(point.x)` and `float(point.y)`, so `moments` makes the same Moments
- * from them to the bit -- without the list of `Point2f` it used to build
- * first. False, writing nothing, when a point is not an object with integer
- * `x` and `y`. */
 bool primPointsMoments(int argc, Value *args, Value *out) {
     (void)argc;
     ObjList *contour, *sums;
@@ -104,17 +91,6 @@ bool primPointsMoments(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* `points_hu(points)` -- the seven Hu invariants of a contour of one or more
- * points, as `hu_moments(moments(points))` makes them: the ten Green's
- * theorem sums, signed and scaled as `moments_of_sums` scales them, the
- * central and normalised moments as `Moments.init` derives them, and the
- * seven combinations `hu_moments` takes -- each operation the Jaithon's, in
- * its order. `match_shapes` asks for two of these a comparison, and making
- * each through two objects and their twenty-four fields was most of its cost:
- * 3600 comparisons took 21.7 ms against OpenCV's 2.9.
- *
- * Returns a new list of seven floats, or null when a point is not an object
- * with integer `x` and `y`. */
 static bool contourHu(ObjList *contour, double hu[7]) {
     const int count = contour->count;
     if (count == 0) return false;
@@ -148,7 +124,6 @@ static bool contourHu(ObjList *contour, double hu[7]) {
         py2 = y2;
     }
 
-    /* `moments_of_sums`. */
     double m[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
     if (!(fabs(a00) <= 1e-12)) {
         const double sign = a00 > 0.0 ? 1.0 : -1.0;
@@ -166,7 +141,6 @@ static bool contourHu(ObjList *contour, double hu[7]) {
     const double m00 = m[0], m10 = m[1], m01 = m[2], m20 = m[3], m11 = m[4];
     const double m02 = m[5], m30 = m[6], m21 = m[7], m12 = m[8], m03 = m[9];
 
-    /* `Moments.init`. */
     double inverse = 0.0, cx = 0.0, cy = 0.0;
     if (fabs(m00) > 1e-12) {
         inverse = 1.0 / m00;
@@ -193,7 +167,6 @@ static bool contourHu(ObjList *contour, double hu[7]) {
     const double n12 = mu12 * s3;
     const double n03 = mu03 * s3;
 
-    /* `hu_moments`. */
     const double t0 = n30 + n12;
     const double t1 = n21 + n03;
     const double q0 = t0 * t0;
@@ -232,11 +205,7 @@ bool primPointsHu(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* `math.log10` as std.math writes it: the natural logarithm over LN_10,
- * snapped to the integer when that is within 1e-10 and ten to it is exactly
- * the argument, because two roundings leave exact powers of ten just short.
- * Only ever asked of a finite argument over 1e-30 here, or a NaN or an
- * infinity, which pass through as std.math passes them. */
+// Snaps exact powers of ten, which dividing the natural log by ln(10) leaves just short.
 static double shapeLog10(double x) {
     if (x != x) return x;
     if (isinf(x)) return x;
@@ -248,18 +217,12 @@ static double shapeLog10(double x) {
     return approximate;
 }
 
-/* `std.math.fabs`, which turns a negative zero positive and passes a NaN. */
 static double shapeFabs(double x) {
     if (x < 0.0) return -x;
     if (x == 0.0) return 0.0;
     return x;
 }
 
-/* `points_match(a, b, method)` -- `match_shapes`: the two contours' Hu
- * invariants compared through their signed log magnitudes, by reciprocals
- * (1), differences (2) or the largest relative difference (3), each step the
- * Jaithon's. Null when either contour is empty or has a point that is not an
- * object with integer `x` and `y`. */
 bool primPointsMatch(int argc, Value *args, Value *out) {
     (void)argc;
     ObjList *a, *b;

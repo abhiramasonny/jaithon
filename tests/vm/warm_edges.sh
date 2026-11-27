@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
-# The warm-up tick (JAITHON_JIT_MAIN_EDGES): once the program's module body and
-# then its main() start, the 4096th interpreted back edge is a tick, so the
-# first hot loop -- and, through it, the loops around it -- compiles without
-# waiting for the timer. The timer is slowed to 100ms here so that nothing
-# else could have compiled them.
+# Checks that the JAITHON_JIT_MAIN_EDGES warm-up tick compiles the first hot loops without waiting for the timer.
+# The timer is slowed to 100ms here so that nothing else can compile them first.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -13,9 +10,6 @@ JAITHON="${JAITHON:-$ROOT/jaithon}"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# Three nested loops, as mandelbrot has: the warm-up tick lands on the inner
-# one, and the two around it must follow at their next back edges rather
-# than a whole timer interval later.
 cat > "$work/nest.jai" <<'JAI'
 fn main() -> int {
     var inside = 0
@@ -42,7 +36,6 @@ fn main() -> int {
 }
 JAI
 
-# The same loops at module level: the warm-up starts with the module body too.
 cat > "$work/top.jai" <<'JAI'
 var total = 0
 var i = 0
@@ -71,8 +64,6 @@ for prog in nest top; do
     n_off=$(printf '%s\n' "$off" | sed -n 's/^vm: \([0-9]*\) instructions.*/\1/p')
     if [ -z "$a_on" ] || [ "$a_on" != "$a_off" ]; then
         note FAIL "$prog: answers differ ('$a_on' with the warm-up, '$a_off' without)"
-    # A ratio, not a bound: each run compiles its uncached file through the
-    # front end first, ~0.5M interpreted instructions of its own.
     elif [ -z "$n_on" ] || [ -z "$n_off" ] ||
          [ "$n_off" -lt $((n_on * 4)) ]; then
         note FAIL "$prog: warm-up left $n_on interpreted instructions (without it $n_off)"

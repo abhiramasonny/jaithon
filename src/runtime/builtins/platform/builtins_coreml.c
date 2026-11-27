@@ -1,9 +1,4 @@
-/* builtins_coreml.c — `__prim__.coreml_*`, running a model on the neural
- * accelerator.
- *
- * The accelerator is separate silicon from the GPU and the two overlap almost
- * perfectly, so the reason to reach it is to run a model at the same time as
- * GPU work rather than instead of it. See src/native/apple/coreml.m. */
+// __prim__.coreml_* primitives, running a model on the neural accelerator alongside GPU work.
 #include "runtime/runtime.h"
 #include "runtime/handles.h"
 #include <stdint.h>
@@ -33,12 +28,7 @@ static bool nCoreMLOpen(int argc, Value *args, Value *out) {
                         "coreml_open(): compute units must be 0 to 3, got %lld",
                         (long long)units);
 
-    /* Through jaiStringTerminated, not AS_CSTRING: the path reaches CoreML as a
-     * C string, and a string somebody has since appended to is a VIEW of a
-     * growing buffer whose NUL the append moved past (object_string.c). A path
-     * built by concatenation and then extended opened the wrong file, or none.
-     * Same bug and same fix as gpu_compile in this directory; rooted because
-     * jaiStringTerminated's copy is reachable from nothing. */
+    // A string someone appended to is a view with no NUL at its end, so copy it terminated.
     ObjString *pathStr = jaiStringTerminated(AS_STRING(args[0]));
     if (pathStr == NULL) return false;
     jaiGCPushRoot(OBJ_VAL((Obj *)pathStr));
@@ -64,8 +54,6 @@ static bool nCoreMLClose(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* `coreml_names(model, outputs)` -- what the model calls each of its inputs
- * or outputs, in the order every other call here expects them. */
 static bool nCoreMLNames(int argc, Value *args, Value *out) {
     (void)argc;
     JaiCoreMLModel *model;
@@ -92,8 +80,6 @@ static bool nCoreMLNames(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* `coreml_shape(model, outputs, index)` -- the declared shape, or an empty
- * list when the model leaves it open. */
 static bool nCoreMLShape(int argc, Value *args, Value *out) {
     (void)argc;
     JaiCoreMLModel *model;
@@ -116,7 +102,6 @@ static bool nCoreMLShape(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* Device buffers and the shapes to read them with, for one side of a run. */
 typedef struct {
     JaiGpuBuffer **buffers;
     size_t        *offsets;
@@ -137,7 +122,6 @@ static void releaseSide(CoreMLSide *side) {
     side->ranks = NULL;
 }
 
-/* `buffers` is a list of handles, `shapes` a list of dimension lists. */
 static bool readSide(Value handles, Value shapes, int index, const char *fnName,
                      CoreMLSide *side) {
     ObjList *held;
@@ -213,9 +197,6 @@ static bool nCoreMLRun(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* `coreml_start(...)` returns a ticket; `coreml_wait(ticket)` blocks on it.
- * Between the two the caller can queue GPU work, and the two pieces of silicon
- * run at once -- which is the only reason the accelerator is worth reaching. */
 static bool nCoreMLStart(int argc, Value *args, Value *out) {
     (void)argc;
     JaiCoreMLModel *model;

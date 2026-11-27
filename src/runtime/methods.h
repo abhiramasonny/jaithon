@@ -1,4 +1,4 @@
-/* methods.h — built-in method tables for the primitive types. */
+// Built-in method tables for the primitive types.
 #ifndef JAI_METHODS_H
 #define JAI_METHODS_H
 
@@ -27,4 +27,4 @@ void jaiMethodTablesInit(void);
 
 ObjList *jaiBuiltinMethodNames(Value receiver);
 
-#endif /* JAI_METHODS_H */
+#endif

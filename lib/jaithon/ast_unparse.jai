@@ -101,7 +101,6 @@ let _DECL_KEYWORDS: dict[DeclKind, str] = {
     DeclKind.Const: "const",
 }
 
-# Top-level declarations that read better with a blank line around them.
 let _BLOCK_DECLARATIONS: set[NodeKind] = {
     NodeKind.FnDecl,
     NodeKind.ClassDecl,
@@ -462,7 +461,6 @@ class _Printer {
         self.params(node.records("params"))
         let returns = node.type_field("returnType")
         if returns is not null { self.emit(" -> " + returns.to_source()) }
-        # A trait method without a default implementation is a signature alone.
         let body = node.child("body")
         if body is null { return }
         self.emit(" ")
@@ -914,8 +912,6 @@ class _Printer {
         self.emit(node.text("typeName"))
         let names = node.get("fieldNames")
         let subs = node.child_list("subPatterns")
-        # `Some(x)` encodes as a fieldNames array of nulls, one per sub-pattern,
-        # so emptiness is not the test for the positional form.
         if not _has_field_names(names) {
             self.emit("(")
             for (index, sub) in subs.enumerate() {
@@ -933,7 +929,6 @@ class _Printer {
                 self.pattern(sub)
                 continue
             }
-            # `Point{x}` is `Point{x: x}` written the short way.
             if _is_plain_bind(sub, name) {
                 self.emit(name)
             } else {
@@ -1002,7 +997,6 @@ fn _is_signed_literal(node: Node?) -> bool {
     }
 }
 
-# A float literal has to keep its point: `1` would parse back as an int.
 fn _float_source(value: float) -> str {
     let text = repr(value)
     if "." in text or "e" in text or "E" in text { return text }

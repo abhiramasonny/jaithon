@@ -1,30 +1,14 @@
-/* builtins_math.c — the __prim__.f64_* primitives.
- *
- * A domain error (sqrt of a negative, log of a non-positive, ...) raises
- * ValueError instead of returning NaN, which would corrupt a result silently
- * downstream; a NaN *argument*, though, passes through untouched. */
+// The __prim__.f64_* math primitives. Domain errors raise ValueError; NaN arguments pass through.
 
 #include <math.h>
 
 #include "runtime/builtins/numeric/builtins_math.h"
 
-/* ------------------------------------------------------------------ */
-/* Shared helpers                                                       */
-/* ------------------------------------------------------------------ */
-
-/* sin, cos and tan of an infinity have no value: libm answers NaN and sets a
- * domain error. A NaN argument is left alone (see the file comment). */
 static inline bool requireFinite(double x, const char *fnName) {
     if (!isinf(x)) return true;
     return domainError(fnName, "a finite argument", x);
 }
 
-/* ------------------------------------------------------------------ */
-/* __prim__.f64_*                                                       */
-/* ------------------------------------------------------------------ */
-
-/* Unrestricted-domain unaries share this body via macro; the ones with a
- * domain error are written out below so each can say what it expected. */
 #define F64_UNARY(cName, jaiName, expr)                                        \
     static bool cName(int argc, Value *args, Value *out) {                     \
         (void)argc;                                                            \
@@ -57,7 +41,6 @@ static bool nF64Sqrt(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* The three logarithms share their domain: zero is a pole, not a value. */
 static bool logOf(Value arg, const char *fnName, double (*compute)(double),
                   Value *out) {
     double x;
@@ -145,7 +128,6 @@ static bool nF64Atanh(int argc, Value *args, Value *out) {
     (void)argc;
     double x;
     if (!argNumberFast(args[0], 1, "f64_atanh", &x)) return false;
-    /* ±1 are poles, so the open interval is the whole domain. */
     if (x <= -1.0 || x >= 1.0)
         return domainError("f64_atanh", "an argument in (-1.0, 1.0)", x);
     *out = FLOAT_VAL(atanh(x));
@@ -178,8 +160,6 @@ static bool nF64Pow(int argc, Value *args, Value *out) {
     if (!argNumberFast(args[0], 1, "f64_pow", &base)) return false;
     if (!argNumberFast(args[1], 2, "f64_pow", &exponent)) return false;
 
-    /* Two cases where pow() would answer NaN/inf uninformatively: a negative
-     * base with a non-integral exponent, and zero to a negative power. */
     if (base < 0.0 && isfinite(exponent) && exponent != trunc(exponent))
         return jaiThrow(vm.cValueError,
                         "f64_pow() expects an integral exponent for a negative "
@@ -226,8 +206,6 @@ static bool nF64Ldexp(int argc, Value *args, Value *out) {
     int64_t exponent;
     if (!argNumberFast(args[0], 1, "f64_ldexp", &mantissa)) return false;
     if (!argIntFast(args[1], 2, "f64_ldexp", &exponent)) return false;
-    /* ldexp takes an int; an exponent past the format's range saturates to zero
-     * or infinity, which is what clamping to INT_MIN/INT_MAX also produces. */
     int clamped = exponent > 100000 ? 100000 : (exponent < -100000 ? -100000
                                                                    : (int)exponent);
     *out = FLOAT_VAL(ldexp(mantissa, clamped));
@@ -245,7 +223,6 @@ static bool nF64Modf(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* tgamma and lgamma have poles at zero and every negative integer. */
 static inline bool gammaDomain(double x, const char *fnName) {
     if (x > 0.0 || isnan(x)) return true;
 
@@ -302,10 +279,6 @@ static bool nF64IsFinite(int argc, Value *args, Value *out) {
     *out = BOOL_VAL(isfinite(x) != 0);
     return true;
 }
-
-/* ------------------------------------------------------------------ */
-/* Registration                                                         */
-/* ------------------------------------------------------------------ */
 
 void jaiRegisterMathPrimitives(void) {
     if (vm.builtins == NULL) return;

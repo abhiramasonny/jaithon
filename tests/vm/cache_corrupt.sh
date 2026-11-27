@@ -1,11 +1,5 @@
 #!/usr/bin/env bash
-# A corrupt or truncated .jaic must be an ordinary cache miss, never a crash
-# and never a load failure.
-#
-# The 8-byte header probe used to be what guaranteed this: it opened the file,
-# read the magic and version, and declined before the deserialiser ever saw the
-# bytes. Merging that probe into the single full read moved the guarantee into
-# the reader, so this pins the behaviour on both sides of that change.
+# Checks that a corrupt or truncated .jaic is treated as a cache miss, never a crash.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -16,8 +10,6 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp "$ROOT/tests/golden/cache_short_file.jai" "$work/prog.jai"
 
-# Warm the cache, then confirm an image was actually written -- without one
-# every case below would trivially "pass" by never reading a cache at all.
 "$JAITHON" run "$work/prog.jai" >/dev/null 2>&1 || { echo "FAIL: warm run errored"; exit 1; }
 cache=$(find "$work/__jaicache__" -name '*.jaic' 2>/dev/null | head -1)
 [ -n "$cache" ] || { echo "FAIL: no cache image was written"; exit 1; }

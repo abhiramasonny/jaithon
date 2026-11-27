@@ -108,7 +108,7 @@ pub fn _expr(e: Emitter, node: Node?) -> void {
             _expr(e, node.child("object"))
             let before = e._depth()
             e._op_u8(Op.GetSlice, _slice_parts(e, node), span)
-            e._set_depth(before)  # object out, one slice in
+            e._set_depth(before)
         }
         NodeKind.Member => {
             let object = node.require("object")
@@ -235,7 +235,7 @@ pub fn _chain(e: Emitter, node: Node) -> void {
     for (index, op) in ops.enumerate() {
         _expr(e, operands[index + 1])
         if index + 1 < ops.len() {
-            e._op_u16(Op.SetLocal, temp, span)  # peeks: keeps the operand
+            e._op_u16(Op.SetLocal, temp, span)
         }
         e._op(_binary_op(op), span)
         if index + 1 < ops.len() {

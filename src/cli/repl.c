@@ -1,4 +1,4 @@
-/* repl.c — the interactive read-eval-print loop.*/
+// repl.c, the interactive read-eval-print loop.
 
 #if !defined(_POSIX_C_SOURCE)
 #  define _POSIX_C_SOURCE 200809L
@@ -12,7 +12,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 
-/* The readline headers use FILE without including <stdio.h> themselves. */
+// The readline headers use FILE without including <stdio.h> themselves.
 #ifdef JAI_HAVE_READLINE
 #  include <readline/history.h>
 #  include <readline/readline.h>
@@ -37,7 +37,7 @@ typedef enum {
 } ReplAction;
 
 static struct {
-    ObjModule     *module;      /* kept alive by vm.modules, a GC root */
+    ObjModule     *module;
     JaiBuf         pending;
     CodegenOptions codegen;
     int            inputCount;
@@ -46,10 +46,6 @@ static struct {
     bool           quit;
     bool           failed;
 } gRepl;
-
-/* ------------------------------------------------------------------ */
-/* Small helpers                                                        */
-/* ------------------------------------------------------------------ */
 
 static inline void replNoteFailure(void) { gRepl.failed = true; }
 
@@ -68,7 +64,7 @@ static void replError(const char *fmt, ...) {
 
 static bool replFlushDiags(void) {
     bool hadErrors = jaiDiagHasErrors(&gDiags);
-    if (hadErrors) replNoteFailure();   /* an input with an error never runs */
+    if (hadErrors) replNoteFailure();
     bool first = true;
     for (int i = 0; i < gDiags.diags.count; i++) {
         const JaiDiag *d = &gDiags.diags.data[i];
@@ -87,7 +83,6 @@ static inline const char *skipSpace(const char *s) {
     return s;
 }
 
-/* Names the implementation owns are noise in :vars and in completion. */
 static inline bool isHiddenName(const char *name) {
     return name[0] == '_' && name[1] == '_';
 }
@@ -96,17 +91,13 @@ static void freeLine(char *line) {
     if (line != NULL) JAI_FREE_ARRAY(char, line, strlen(line) + 1);
 }
 
-/* ------------------------------------------------------------------ */
-/* The two natives the REPL injects                                     */
-/* ------------------------------------------------------------------ */
-
 static bool replEcho(int argc, Value *args, Value *out) {
     (void)argc;
     *out = NULL_VAL;
-    if (IS_NULL(args[0])) return true;   /* null is the absence of a result */
+    if (IS_NULL(args[0])) return true;
 
     ObjString *text = jaiValueToRepr(args[0]);
-    if (text == NULL) return false;      /* __repr__ threw; let it unwind */
+    if (text == NULL) return false;
     fwrite(text->chars, 1, text->length, stdout);
     fputc('\n', stdout);
     return true;
@@ -129,10 +120,6 @@ static void defineHelper(ObjModule *module, const char *name, JaiNativeFn fn) {
     jaiModuleSet(module, key, OBJ_VAL(native));
     jaiPopRoots(2);
 }
-
-/* ------------------------------------------------------------------ */
-/* The persistent module                                                */
-/* ------------------------------------------------------------------ */
 
 static bool replInit(void) {
     if (gRepl.module != NULL) return true;
@@ -183,10 +170,6 @@ static void replReset(void) {
     gRepl.strict = strict;
 }
 
-/* ------------------------------------------------------------------ */
-/* Deciding whether more input is needed                                */
-/* ------------------------------------------------------------------ */
-
 static void replScan(const char *source, size_t length, JaiReplScan *out) {
     (void)jaiFrontEndReplScan(source, length, out);
 }
@@ -229,9 +212,6 @@ static void replReportUnclosed(void) {
         break;
     }
 }
-
-/* ------------------------------------------------------------------ */
-/* Compiling and running one input                                      */
 
 static void disassembleTree(FILE *out, const ObjFunction *fn, int depth) {
     if (fn == NULL || depth > 32) return;
@@ -342,10 +322,6 @@ static const char *nextLabel(void) {
     return label;
 }
 
-/* ------------------------------------------------------------------ */
-/* Meta-commands                                                        */
-/* ------------------------------------------------------------------ */
-
 static const char *const kMetaCommands[] = {
     ":help", ":quit", ":clear", ":vars", ":type", ":ast",
     ":disasm", ":time", ":load", ":reset", ":cancel",
@@ -395,10 +371,7 @@ static void metaVars(void) {
             jaiClearException();
             printf("  %-16s <unprintable>\n", name->chars);
         } else if (text->length <= 57) {
-            /* text is a repr, which can be a view into a growing
-             * concatenation buffer whose NUL a later append moved past
-             * (object_string.c); take its length rather than trust %s to
-             * find the end. */
+            // text may not be NUL-terminated at its length, so print by length.
             printf("  %-16s %.*s\n", name->chars, (int)text->length, text->chars);
         } else {
             size_t cut = jaiUtf8Offset(text->chars, text->length, 57);
@@ -429,11 +402,9 @@ static void metaLoad(const char *path) {
         return;
     }
 
-    /* Transfer the exact file buffer directly to the source registry. */
     replExecuteOwned(source, length, REPL_QUIET, true, path);
 }
 
-/* Run one expression through the pipeline for :type / :ast / :disasm / :time. */
 static void metaExpression(const char *command, const char *text,
                            ReplAction action) {
     if (*text == '\0') {
@@ -466,7 +437,6 @@ static void metaExpression(const char *command, const char *text,
     replExecute(text, length, action, false, nextLabel());
 }
 
-/* Returns false when the command was `:quit`. */
 static bool replMeta(const char *line) {
     const char *command = skipSpace(line + 1);
     const char *end = command;
@@ -512,10 +482,6 @@ static bool replMeta(const char *line) {
     replError("unknown meta-command `:%.*s`; :help lists them all", (int)n, command);
     return true;
 }
-
-/* ------------------------------------------------------------------ */
-/* Feeding lines                                                        */
-/* ------------------------------------------------------------------ */
 
 static bool firstWordIs(const char *s, const char *word) {
     size_t n = strlen(word);
@@ -608,13 +574,8 @@ bool jaiReplFeed(const char *line, bool *outIncomplete) {
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* Line input                                                          */
-/* ------------------------------------------------------------------ */
-
 #ifdef JAI_HAVE_READLINE
 
-/* readline uses malloc/free, not jaiRealloc */
 static char *readlineOwnedCopy(const char *s) {
     size_t size = strlen(s) + 1;
     char *copy = (char *)malloc(size);
@@ -799,14 +760,10 @@ static char *readInputLine(const char *prompt) {
     return jaiBufTakeCString(&buf, &length);
 }
 
-/* ------------------------------------------------------------------ */
-/* The loop                                                             */
-/* ------------------------------------------------------------------ */
-
 void jaiReplConfigure(const JaiCliOptions *opts) {
     if (opts == NULL || !replInit()) return;
     gRepl.codegen = opts->run.codegen;
-    gRepl.codegen.debugInfo = true;   /* tracebacks are the point of a REPL */
+    gRepl.codegen.debugInfo = true;
 }
 
 bool jaiReplFailed(void) { return gRepl.failed; }

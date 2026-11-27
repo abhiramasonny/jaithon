@@ -1,22 +1,5 @@
-/* builtins_raster.c — the pixel loops behind jaicv's drawing.
- *
- * Spans, lines and convex fills. Each is one call from Jaithon for a whole
- * shape rather than one per pixel, because a pixel written from up there costs
- * about a hundred nanoseconds and a frame of detections is tens of thousands
- * of them.
- *
- * Every routine writes to one of two places. One is a host mirror, a Jaithon
- * list of boxed numbers, which is where a picture already on the host is
- * edited. The other is a device buffer's own memory: storage is shared with
- * the GPU, so scribbling on a few thousand pixels of a frame needs no copy
- * over, no copy back, and no dispatch. Being ordinary host work it also runs
- * while the GPU is busy with something else, which drawing encoded onto the
- * queue cannot do -- the queue runs in order, so a kernel that draws a frame
- * waits behind whatever network was queued before it.
- *
- * The arithmetic is OpenCV's throughout, matching what jaicv's drawing module
- * computed when these loops lived there. `tests/test_against_opencv.jai` is
- * what holds them to it. */
+// The pixel loops behind jaicv's drawing: spans, lines and convex fills.
+// Each runs as one call for a whole shape, writing a host list or a device buffer.
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -37,10 +20,6 @@
 
 #define JAI_MAX_CORNERS 4096
 
-/* Read the surface a drawing primitive writes to.
- *
- * `target` is a list when the picture is on the host and a device buffer when
- * it is not; the rest describes where in it the picture sits. */
 bool readSurface(Value *args, int first, const char *fnName, JaiSurface *s) {
     ObjList *colour;
     int64_t channels, origin, stride, cols, rows;
@@ -97,13 +76,6 @@ bool readSurface(Value *args, int first, const char *fnName, JaiSurface *s) {
     return true;
 }
 
-/* `fill_span(target, colour, cn, origin, stride, cols, rows, x, y, run)` --
- * one row of one colour.
- *
- * Every filled shape is rows of a single colour, and a row written a pixel at
- * a time in Jaithon cost about eleven nanoseconds a pixel: a filled rectangle
- * over a 720p frame took 8.2 ms, more than the rest of a camera frame put
- * together. */
 static bool primFillSpan(int argc, Value *args, Value *out) {
     (void)argc;
     JaiSurface surface;
@@ -147,14 +119,6 @@ void lineWalk(const JaiLineWalk *w, const JaiSurface *s) {
     }
 }
 
-/* Clip a segment to the picture and settle which axis leads, the way jaicv's
- * `clip_line` and `line_points` do between them.
- *
- * Cohen-Sutherland with OpenCV's exact arithmetic, including that the segment
- * is normalised left to right *after* clipping rather than before -- clipping
- * first is what makes a line come out the same whichever end the caller names,
- * and the other order rounds ties differently on any segment running right to
- * left. False when none of it shows. */
 bool clipAndOrient(int64_t cols, int64_t rows, int64_t x1, int64_t y1,
                           int64_t x2, int64_t y2, int connectivity, JaiLineWalk *w) {
     if (cols <= 0 || rows <= 0) return false;
@@ -194,6 +158,7 @@ bool clipAndOrient(int64_t cols, int64_t rows, int64_t x1, int64_t y1,
     }
     if ((c1 | c2) != 0) return false;
 
+    // Normalised after clipping: the other order rounds ties differently on right-to-left segments.
     int64_t ax = x1, ay = y1, bx = x2, by = y2;
     if (bx < ax || (bx == ax && by < ay)) {
         ax = x2; ay = y2; bx = x1; by = y1;
@@ -226,12 +191,6 @@ bool clipAndOrient(int64_t cols, int64_t rows, int64_t x1, int64_t y1,
     return true;
 }
 
-/* `draw_line(target, colour, cn, origin, stride, cols, rows, x1, y1, x2, y2,
- *  connectivity)` -- one pixel wide, clipped and walked here.
- *
- * Building a point object for each pixel and writing them one by one cost
- * about a hundred nanoseconds a pixel, and a line of text is a few dozen
- * strokes of them. */
 static bool primDrawLine(int argc, Value *args, Value *out) {
     (void)argc;
     JaiSurface surface;
@@ -255,13 +214,6 @@ static bool primDrawLine(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* `draw_lines(target, colour, cn, origin, stride, cols, rows, ends,
- *  connectivity)` -- a batch of one-wide segments, `ends` holding x1, y1, x2,
- *  y2 for each in turn.
- *
- * A letter is a dozen or so strokes and a line of text a few hundred, and each
- * one arriving on its own meant reading the surface again for every one of
- * them. Handing the whole batch over reads it once. */
 static bool primDrawLines(int argc, Value *args, Value *out) {
     (void)argc;
     JaiSurface surface;
@@ -301,14 +253,6 @@ static bool primDrawLines(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* The scanline fill of a convex polygon, in fixed point.
- *
- * Mirrors what jaicv's `fill_convex` computed: the same two edge chains walked
- * from the topmost vertex, the same truncating division for the slope, the
- * same rounding of each end of a row. A row of one cost about half a
- * microsecond written in Jaithon, and a rectangle two pixels thick over a 720p
- * frame is some six hundred rows -- most of what drawing a frame of detections
- * came to. */
 void convexFill(const JaiSurface *s, const int64_t *xs, const int64_t *ys,
                        int count, int shift, int64_t delta1, int64_t delta2) {
     if (count < 3) return;
@@ -354,8 +298,7 @@ void convexFill(const JaiSurface *s, const int64_t *xs, const int64_t *ys,
                 remaining--;
             }
             if (y >= ty) {
-                /* Both chains have reached the last vertex; this row is the
-                 * bottom of the polygon and still belongs to it. */
+                // Both chains are done: this row is the bottom of the polygon.
                 exhausted = true;
                 break;
             }
@@ -381,9 +324,6 @@ void convexFill(const JaiSurface *s, const int64_t *xs, const int64_t *ys,
     }
 }
 
-/* `fill_convex(target, colour, cn, origin, stride, cols, rows, corners, shift,
- *  delta1, delta2)` -- every row of a convex polygon. `corners` is the x and y
- *  of each in turn, in fixed point with `shift` fractional bits. */
 static bool primFillConvex(int argc, Value *args, Value *out) {
     (void)argc;
     JaiSurface surface;
@@ -403,9 +343,6 @@ static bool primFillConvex(int argc, Value *args, Value *out) {
         return jaiThrow(vm.cValueError, "fill_convex(): a shift of %lld is out of range",
                         (long long)shift);
     }
-    /* More corners than there is room for is the caller's arithmetic gone
-     * wrong, and drawing nothing would hide it. Fewer than three is a shape
-     * with no area, which is a thing a caller legitimately asks for. */
     if (count > JAI_MAX_CORNERS) {
         return jaiThrow(vm.cValueError, "fill_convex(): %d corners is more than %d",
                         count, JAI_MAX_CORNERS);

@@ -47,10 +47,6 @@ INT_MAX = 9223372036854775807
 def subscript(name, k, based=False, rng=None):
     idx = "j" if k == 0 else (f"j + {k}" if k > 0 else f"j - {-k}")
     if based:
-        # Every order of the three terms: the vectoriser folds them into one
-        # offset, but the scalar loop adds them left to right, each step
-        # overflow-checked, so `k + row + j` can raise where `row + j + k`
-        # does not. The constant stays signed by its operator.
         kt = "" if k == 0 else (f" + {k}" if k > 0 else f" - {-k}")
         forms = [f"row + {idx}", f"{idx} + row", f"row{kt} + j",
                  f"j + row{kt}"]
@@ -91,8 +87,6 @@ def expr(rng, depth, dst, s, sb, pb):
 def kernel(rng, i):
     dst = rng.choice(["a", "b"])
     s = rng.randint(-2, 2)
-    # Two kernels in five base every subscript: only those reach the
-    # vector run when the counter is near the end of int.
     pb = 1.0 if rng.random() < 0.4 else 0.33
     sb = rng.random() < pb
     typed = rng.random() < 0.5
@@ -142,18 +136,7 @@ def program(rng, kernels, warm):
         alias = rng.choice(["none", "none", "ab", "ac", "bc"])
         f = rng.choice(["0.5", "-0.0", "NAN", "3.25", "INF"])
         row = rng.choice([0, 0, 1, 2, 3, -1, -2, -3, 5, 40])
-        # Now and then the same indices with the counter near one end of int
-        # and the base near the other: `j + row` is unchanged, but a step like
-        # `j + 2` or `row + 1` on the way to it overflows.
-        # Only a kernel whose every subscript is based can take the vector
-        # run there; a plain `a[j]` is simply out of range.
-        # Three placements: the base just under the top (`row + 2 + j`
-        # overflows), the counter's end at the top (`j + 2 + row`), and its
-        # start at the bottom (`j - 2 + row`). The shift moves the counter and
-        # the base by opposite amounts, so each `j + row` stays the same index.
         if rng.random() < (0.7 if all_based[i] else 0.05):
-            # Mostly a window every offset -2..2 stays inside, so the only
-            # thing that can stop the vector run is the overflow itself.
             if n >= 6 and rng.random() < 0.8:
                 row = rng.choice([0, 1, 2])
                 lo = 2 - row
@@ -188,7 +171,6 @@ def program(rng, kernels, warm):
         src.append(f"        if loud {{ print(f\"k{i} {{round}} {{raised{i}}} \" + "
                    f"show(a{i}) + \"|\" + show(b{i})) }}")
         if not typed:
-            # Boxed storage now and then, on the same compiled kernel.
             src.append("        if round % 5 == 4 {")
             src.append(f"            var x{i} = boxed({n}, round)")
             src.append(f"            var y{i} = boxed({n}, round + 1)")

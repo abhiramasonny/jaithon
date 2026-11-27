@@ -1,46 +1,5 @@
-/* builtins_str.c — the `str` method table and the low-level __prim__.str_*
- * operator surface (spec Appendix C).
- *
- * Every operation here counts Unicode scalar values, never bytes: an index, a
- * length, a width, a slice bound and a padding count all mean the same thing
- * to a program whatever the encoding of the text underneath. Byte offsets
- * exist only inside this file and its siblings, derived from scalar indices
- * on demand, with an identity fast path for the ASCII strings that dominate
- * real programs.
- *
- * The ~40 str methods are near-independent Value* functions grouped by
- * sub-concern into four sibling files that share builtins_str_methods.h with
- * this one and with each other:
- *
- *   builtins_str_case.c    upper/lower/title/capitalize, the is_* predicates,
- *                          strip/lstrip/rstrip, pad_left/pad_right/center,
- *                          repeat, and the Unicode case/classification
- *                          tables they are all built from.
- *   builtins_str_search.c  find/rfind/index/count, starts_with/ends_with,
- *                          contains.
- *   builtins_str_split.c   split/rsplit/splitlines, join, replace, format.
- *   builtins_str_convert.c chars/bytes/code_points/to_bytes, parse_int/
- *                          parse_float/to_int/to_float/to_str, and the
- *                          codepoint/bytes __prim__ conversions.
- *
- * What stays here is what ties that split together and what does not belong
- * to any one sub-concern: the scalar/byte-offset plumbing and the argument
- * checks every method file calls through builtins_str_methods.h; the method
- * table itself (kStrMethods necessarily names every method regardless of
- * which file defines it); and the rest of the __prim__ surface — the direct
- * operator primitives (len, get, slice, concat, cmp, find) the compiler
- * lowers `s[i]`, `s[a:b]`, `s+s2` and comparisons to, plus the registration
- * entry point that ties in the four codepoint/bytes prims from
- * builtins_str_convert.c and, from builtins_bytes.c, the whole `bytes` prim
- * surface.
- *
- * The format engine that `str.format` and every f-string hole run through is
- * builtins_format.c; `bytes`, which shares the argument plumbing and none of
- * the Unicode, is builtins_bytes.c. builtins_str.h is what all of these
- * agree on with builtins_format.c and builtins_bytes.c; builtins_str_methods.h
- * is the narrower contract just among this file and its four method-table
- * siblings.
- */
+// The str method table and the __prim__.str_* operator surface.
+// Indices, lengths and slices count Unicode scalar values, never bytes.
 
 #include "runtime/builtins/collections/builtins_seq.h"
 #include "runtime/builtins/text/builtins_str_methods.h"
@@ -48,10 +7,6 @@
 #include "vm/gc.h"
 
 #include <string.h>
-
-/* ------------------------------------------------------------------ */
-/* Scalars and byte offsets                                             */
-/* ------------------------------------------------------------------ */
 
 size_t jaiStrByteOffsetOf(ObjString *s, size_t index) {
     const size_t length = (size_t)s->length;
@@ -137,10 +92,6 @@ const char *rfindBytes(const char *hay, size_t hayLen,
     return NULL;
 }
 
-/* ------------------------------------------------------------------ */
-/* Native plumbing                                                      */
-/* ------------------------------------------------------------------ */
-
 bool strReceiver(int argc, Value *args, const char *method, ObjString **out) {
     if (argc >= 1 && args != NULL) {
         const Value self = args[0];
@@ -165,7 +116,7 @@ bool jaiStrTakeBuf(JaiBuf *buf, Value *out) {
         return jaiThrow(vm.cRuntimeError, "out of memory building a string");
     }
     ObjString *s = jaiStringTake(chars, length);
-    if (s == NULL) return false;          /* over the length limit; it threw */
+    if (s == NULL) return false;
     *out = OBJ_VAL(s);
     return true;
 }
@@ -203,10 +154,6 @@ bool optStr(int argc, Value *args, int slot, const char *method,
 
 int jaiStrCapacityFor(size_t n) { return n > (size_t)INT32_MAX ? 0 : (int)n; }
 
-/* ------------------------------------------------------------------ */
-/* str methods with no sub-concern of their own                         */
-/* ------------------------------------------------------------------ */
-
 static bool strLen(int argc, Value *args, Value *out) {
     ObjString *s;
     if (!strReceiver(argc, args, "len", &s)) return false;
@@ -214,8 +161,6 @@ static bool strLen(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* A scalar count of zero implies a byte length of zero and back, so the byte
- * length answers this without the UTF-8 scan jaiStringScalarCount would do. */
 static bool strIsEmpty(int argc, Value *args, Value *out) {
     ObjString *s;
     if (!strReceiver(argc, args, "is_empty", &s)) return false;
@@ -223,14 +168,7 @@ static bool strIsEmpty(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* Forward-declared: defined below with the rest of the __prim__ surface, and
- * bound into kStrMethods as `slice` unchanged -- str_slice already takes the
- * receiver as args[0] the way a method call does. */
 static bool primStrSlice(int argc, Value *args, Value *out);
-
-/* ------------------------------------------------------------------ */
-/* Method table                                                         */
-/* ------------------------------------------------------------------ */
 
 static const JaiStrMethodEntry kStrMethods[] = {
     {"len",         strLen,          1,  1, NULL},
@@ -376,9 +314,6 @@ bool jaiStrMethod(Value receiver, ObjString *name, Value *out) {
     if (!IS_STRING(receiver)) return false;
     return jaiStrLookupMethod(&gStrTable, receiver, name, out);
 }
-/* ------------------------------------------------------------------ */
-/* The __prim__ string surface (spec Appendix C)                        */
-/* ------------------------------------------------------------------ */
 
 static bool primStrLen(int argc, Value *args, Value *out) {
     ObjString *s;
@@ -430,18 +365,7 @@ bool jaiStrSliceBound(Value v, const char *name, int64_t fallback,
     return jaiArgInt(v, 1, name, out);
 }
 
-/* Every optional argument is read behind its own `argc` test, because this body
- * now has TWO registrations with different minimum arities: `__prim__.str_slice`
- * is registered (3, 4) and always supplies start and stop, while the `slice`
- * METHOD is registered (1, 4) and need not. `callNativeAt` does not pad a
- * missing optional -- it hands the native the raw stack window and a count -- so
- * reading args[1] unconditionally read whatever the previous expression left
- * behind, and `"hello".slice(1)` answered "e" instead of "ello" when a
- * four-argument call happened to precede it.
- *
- * The siblings this was modelled on are already argc-aware for the same reason:
- * listSlice's optIntArgAt and bytesSlice's jaiStrOptInt. This was the one that
- * was not. Any native reused across two registrations has to be. */
+// Optional args are read behind argc: this native has two registrations with different arities.
 static bool primStrSlice(int argc, Value *args, Value *out) {
     ObjString *s;
     if (!jaiArgString(args[0], 0, "str.slice", &s)) return false;
@@ -520,7 +444,7 @@ static ObjModule *primNamespace(void) {
     ObjString *path = jaiStringInternC("<prim>");
     ObjModule *m = (path != NULL) ? jaiModuleNew(name, path) : NULL;
     if (m != NULL) {
-        m->state = MOD_LOADED;      /* nothing may try to load it from disk */
+        m->state = MOD_LOADED;
         jaiDefineGlobal("__prim__", OBJ_VAL(m));
     }
     jaiGCPopRoot();

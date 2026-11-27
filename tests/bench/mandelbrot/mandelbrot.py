@@ -1,8 +1,7 @@
+# Mandelbrot membership count over a grid, the Python peer of mandelbrot.jai.
 import os
 
 _LEVEL = os.environ.get("BENCH_LEVEL", "hard")
-# Width and height are image dimensions: work is their product, so the level
-# halves each rather than dividing by 16 -- halving both is already 4x less.
 DIM_DIV = 4 if _LEVEL == "easy" else 2 if _LEVEL == "medium" else 1
 
 width = 3200 // DIM_DIV

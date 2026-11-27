@@ -1,4 +1,4 @@
-/* String methods for splitting, joining, replacing, and formatting. */
+// str methods for splitting, joining, replacing and formatting.
 
 #include "runtime/builtins/text/builtins_str_methods.h"
 
@@ -18,10 +18,6 @@ bool pushSlice(ObjList *list, const char *chars, size_t length) {
     jaiListPush(list, OBJ_VAL(piece));
     return true;
 }
-
-/* ------------------------------------------------------------------ */
-/* split / rsplit                                                       */
-/* ------------------------------------------------------------------ */
 
 static bool splitWhitespace(ObjString *s, int64_t maxsplit, bool fromRight,
                             Value *out) {
@@ -159,8 +155,6 @@ static bool splitWhitespace(ObjString *s, int64_t maxsplit, bool fromRight,
     return true;
 }
 
-/* JAITHON_SPLIT_SIMD=0 sends a one-byte separator back through the general
- * search, one memchr call per piece. Read once. */
 static bool splitSimd(void) {
     static int cached = -1;
     if (cached < 0) {
@@ -170,13 +164,6 @@ static bool splitSimd(void) {
     return cached != 0;
 }
 
-/* `s.split(",")`: every piece of a one-byte split, found sixteen bytes at a
- * time. The general loop calls memchr once per piece, and for the short
- * fields a CSV line or a joined list is made of, the call and its set-up cost
- * more than the scan -- `string_build` splits two million ten-byte fields.
- * Here one compare per block yields every separator in it at once. Pieces come
- * out in order and the last one is whatever follows the last separator,
- * exactly as the general loop leaves them. */
 static bool splitOneByte(const char *base, size_t total, unsigned char c,
                          ObjList *list) {
     size_t pos = 0;
@@ -275,10 +262,6 @@ bool strRsplit(int argc, Value *args, Value *out) {
     return splitCommon(argc, args, out, "rsplit", true);
 }
 
-/* ------------------------------------------------------------------ */
-/* splitlines                                                           */
-/* ------------------------------------------------------------------ */
-
 static inline size_t lineBreakAt(const char *p, const char *end) {
     const unsigned char c = (unsigned char)*p;
 
@@ -336,10 +319,6 @@ bool strSplitlines(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* join                                                                 */
-/* ------------------------------------------------------------------ */
-
 static inline bool joinItem(JaiBuf *buf, Value item, int index) {
     if (!IS_STRING(item)) {
         return jaiThrow(vm.cTypeError,
@@ -352,8 +331,6 @@ static inline bool joinItem(JaiBuf *buf, Value item, int index) {
     return true;
 }
 
-/* JAITHON_JOIN_FAST=0 restores the plain join loops below: no prefetch, and
- * a memcpy call per item however short. Read once. */
 static bool joinFast(void) {
     static int cached = -1;
     if (cached < 0) {
@@ -363,17 +340,8 @@ static bool joinFast(void) {
     return cached != 0;
 }
 
-/* How far ahead the join loops touch the next items. Each item is its own
- * small heap object, so a long list of them is a pointer chase: two million
- * ten-byte strings joined are four million likely cache misses, once to read
- * every length and once to copy every body. Asking for the line a few items
- * early overlaps those misses instead of taking them one at a time. */
 enum { JOIN_AHEAD = 8 };
 
-/* Short copies without the call: a joined list of words is millions of
- * memcpy calls of a few bytes each, and at that size the call costs more than
- * the copy. Overlapping word moves cover every length up to sixteen while
- * reading and writing only the bytes in [0, n). */
 static inline void copyShort(char *dst, const char *src, size_t n) {
     if (n >= 8) {
         uint64_t a, b;
@@ -507,7 +475,7 @@ bool strJoin(int argc, Value *args, Value *out) {
             ok = joinItem(&buf, item, i);
             i++;
         }
-        if (ok && vm.hasException) ok = false;    /* the iterator itself failed */
+        if (ok && vm.hasException) ok = false;
         jaiGCPopRoot();
     }
 
@@ -517,10 +485,6 @@ bool strJoin(int argc, Value *args, Value *out) {
     }
     return jaiStrTakeBuf(&buf, out);
 }
-
-/* ------------------------------------------------------------------ */
-/* replace                                                              */
-/* ------------------------------------------------------------------ */
 
 bool strReplace(int argc, Value *args, Value *out) {
     ObjString *s, *old, *replacement;
@@ -569,10 +533,6 @@ bool strReplace(int argc, Value *args, Value *out) {
     }
     return jaiStrTakeBuf(&buf, out);
 }
-
-/* ------------------------------------------------------------------ */
-/* format                                                               */
-/* ------------------------------------------------------------------ */
 
 bool strFormat(int argc, Value *args, Value *out) {
     ObjString *tmpl;

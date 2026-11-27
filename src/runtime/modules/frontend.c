@@ -1,3 +1,5 @@
+// Runtime side of the self-hosted front end: the prompt compile path, diagnostics and dumps.
+
 #include "runtime/modules/frontend.h"
 
 #include <string.h>
@@ -120,10 +122,6 @@ bool jaiFrontEndReplScan(const char *source, size_t length, JaiReplScan *out) {
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* The prompt's compile path                                            */
-/* ------------------------------------------------------------------ */
-
 #define JAI_FRONT_END_MODULE "jaithon.compile"
 
 static ObjBytes *imageBytes(Value compiled) {
@@ -245,10 +243,6 @@ ObjFunction *jaiFrontEndReplCompile(const char *source, size_t length,
     return body;
 }
 
-/* ------------------------------------------------------------------ */
-/* Diagnostics                                                          */
-/* ------------------------------------------------------------------ */
-
 static JaiSpan spanFrom(Value v) {
     JaiSpan span = JAI_SPAN_NONE;
     if (!IS_INSTANCE(v)) return span;
@@ -314,8 +308,6 @@ static void transferOne(Value diagnostic) {
 }
 
 bool jaiFrontEndTransferDiagnostics(Value compiled) {
-    /* `Compiled` carries a bag; `import_cycles` answers one directly. Both are
-     * accepted so a caller need not know which shape its entry point returns. */
     Value bag;
     if (!jaiFrontEndField(compiled, "diagnostics", &bag)) bag = compiled;
     Value items;
@@ -327,10 +319,6 @@ bool jaiFrontEndTransferDiagnostics(Value compiled) {
     jaiPopRoot();
     return list->count > 0;
 }
-
-/* ------------------------------------------------------------------ */
-/* Dumps                                                                */
-/* ------------------------------------------------------------------ */
 
 static ObjString *dumpText(const char *module, const char *entry,
                            const char *source, size_t length, int fileId,

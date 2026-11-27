@@ -1,12 +1,4 @@
-/* camera.m — AVFoundation video capture behind the C ABI in native.h.
- *
- * A capture session runs on its own queue and the delegate keeps only the most
- * recent frame. That is the right trade for computer vision: a reader that
- * falls behind wants the newest frame, not a backlog, and dropping is what a
- * real-time pipeline does anyway.
- *
- * Frames are handed over as packed BGRA bytes, the layout Core Video gives us
- * and the layout jaicv's `Mat.from_bytes` expands in one native pass. */
+// AVFoundation camera capture behind the C ABI in native.h, keeping only the newest frame.
 
 #import <AVFoundation/AVFoundation.h>
 #import <CoreMedia/CoreMedia.h>
@@ -68,8 +60,7 @@
             }
         }
         if (self.frame != NULL && self.frameBytes == packed) {
-            /* Core Video pads each row out to its own alignment, so the copy
-             * is row by row rather than one memcpy. */
+            // Rows are copied one at a time because Core Video pads each row.
             for (size_t row = 0; row < height; row++) {
                 memcpy(self.frame + row * width * 4u, source + row * stride, width * 4u);
             }
@@ -94,8 +85,7 @@ struct JaiCamera {
 };
 
 static NSArray<AVCaptureDevice *> *cameraDevices(void) {
-    /* `AVCaptureDeviceTypeExternal` replaced `...ExternalUnknown` in macOS 14;
-     * both are listed so the same source builds either side of that. */
+    // Both device types are listed so this builds on macOS before and after 14.
     NSMutableArray<AVCaptureDeviceType> *types =
         [@[ AVCaptureDeviceTypeBuiltInWideAngleCamera ] mutableCopy];
     if (@available(macOS 14.0, *)) {
@@ -143,8 +133,6 @@ bool jaiCameraDeviceName(int index, char *buffer, size_t capacity) {
     }
 }
 
-/* Authorisation is asked for once and waited on: a capture session that starts
- * before the answer arrives delivers nothing and looks like a broken camera. */
 static bool cameraAuthorised(void) {
     AVAuthorizationStatus status =
         [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo];
@@ -195,8 +183,6 @@ JaiCamera *jaiCameraOpen(int index, int width, int height, double fps) {
         dispatch_queue_t queue = dispatch_queue_create("jaithon.camera", DISPATCH_QUEUE_SERIAL);
         [output setSampleBufferDelegate:sink queue:queue];
 
-        /* A requested size is honoured by choosing the device format that
-         * matches, since the session presets only offer a handful of shapes. */
         if (width > 0 && height > 0 && [device lockForConfiguration:&error]) {
             AVCaptureDeviceFormat *best = nil;
             for (AVCaptureDeviceFormat *format in device.formats) {
@@ -255,9 +241,6 @@ bool jaiCameraRead(JaiCamera *camera, uint8_t *destination, size_t capacity,
                    int *width, int *height, double timeoutSeconds) {
     if (camera == NULL || camera->sink == NULL) return false;
 
-    /* Wait for a frame newer than the last one handed out, so a read never
-     * returns the same picture twice and a caller polling in a loop sees the
-     * frame rate the camera is actually running at. */
     const useconds_t slice = 2000;
     double waited = 0.0;
     for (;;) {

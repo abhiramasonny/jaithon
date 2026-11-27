@@ -1,3 +1,4 @@
+// Source file registry, spans, error codes, and the diagnostic bag.
 #ifndef JAI_DIAG_H
 #define JAI_DIAG_H
 
@@ -10,8 +11,6 @@ typedef struct {
     size_t      length;
     uint32_t   *lineStarts;
     int         lineCount;
-    /* Registered without its text (jaiSourceAddLazy): `source` is NULL until
-     * the first jaiSourceGet reads the file. */
     bool        lazy;
 } JaiSourceFile;
 
@@ -26,8 +25,6 @@ typedef struct {
 JAI_INLINE bool jaiSpanValid(JaiSpan s) { return s.file >= 0 && s.end >= s.start; }
 
 int             jaiSourceAdd(const char *path, char *source, size_t length);
-/* Register `path` without reading it; jaiSourceGet reads it on first use.
- * For a file whose contents are already known not to be needed now. */
 int             jaiSourceAddLazy(const char *path, size_t length);
 JaiSourceFile  *jaiSourceGet(int id);
 void            jaiSourceFreeAll(void);
@@ -36,11 +33,9 @@ const char     *jaiSourceLineText(int fileId, uint32_t offset, size_t *outLen,
                                   int *outLine);
 
 
-// error codes
 typedef enum {
     JAI_OK = 0,
 
-    /* E00xx lexical */
     E0001_UNTERMINATED_STRING = 1,
     E0002_UNTERMINATED_COMMENT,
     E0003_INVALID_CHARACTER,
@@ -51,7 +46,6 @@ typedef enum {
     E0008_UNTERMINATED_INTERPOLATION,
     E0009_NESTED_INTERPOLATION_TOO_DEEP,
 
-    /* E01xx syntax */
     E0100_UNEXPECTED_TOKEN = 100,
     E0101_EXPECTED_TOKEN,
     E0102_EXPECTED_EXPRESSION,
@@ -69,7 +63,6 @@ typedef enum {
     E0114_RESERVED_IDENTIFIER,
     E0115_LABEL_NOT_ON_LOOP,
 
-    /* E02xx name resolution */
     E0200_UNDEFINED_NAME = 200,
     E0201_USE_BEFORE_DECLARATION,
     E0202_UNDEFINED_LABEL,
@@ -83,7 +76,6 @@ typedef enum {
     E0210_YIELD_OUTSIDE_GENERATOR,
     E0211_DEFER_OUTSIDE_FUNCTION,
 
-    /* E03xx bindings */
     E0300_UNDEFINED_VARIABLE = 300,
     E0301_ASSIGN_TO_IMMUTABLE,
     E0302_DUPLICATE_DECLARATION,
@@ -91,7 +83,6 @@ typedef enum {
     E0304_MISSING_INITIALIZER,
     E0305_ASSIGN_TO_CONST,
 
-    /* E04xx types */
     E0400_TYPE_MISMATCH = 400,
     E0401_CONDITION_NOT_BOOL,
     E0402_UNKNOWN_TYPE,
@@ -105,13 +96,11 @@ typedef enum {
     E0410_UNKNOWN_MEMBER,
     E0411_INT_FLOAT_MIX,
 
-    /* E05xx match */
     E0500_UNREACHABLE_ARM = 500,
     E0501_NON_EXHAUSTIVE_MATCH,
     E0502_PATTERN_ARITY,
     E0503_DUPLICATE_BINDING_IN_PATTERN,
 
-    /* E06xx functions */
     E0600_ARITY_MISMATCH = 600,
     E0601_MISSING_RETURN,
     E0602_BAD_CALL_ARITY,
@@ -119,7 +108,6 @@ typedef enum {
     E0604_DUPLICATE_ARGUMENT,
     E0605_POSITIONAL_AFTER_KEYWORD,
 
-    /* E07xx classes */
     E0700_UNKNOWN_CLASS = 700,
     E0701_PRIVATE_ACCESS,
     E0702_UNDECLARED_FIELD,
@@ -132,19 +120,16 @@ typedef enum {
     E0709_DUPLICATE_MEMBER,
     E0710_ABSTRACT_INSTANTIATION,
 
-    /* E08xx modules */
     E0800_MODULE_NOT_FOUND = 800,
     E0801_CIRCULAR_IMPORT,
     E0802_NOT_EXPORTED,
     E0803_DUPLICATE_IMPORT,
     E0804_INVALID_MODULE_PATH,
 
-    /* E09xx const evaluation and internal */
     E0900_CONST_OVERFLOW = 900,
     E0901_CONST_DIVIDE_BY_ZERO,
     E0902_INTERNAL_ERROR,
 
-    /* W01xx warnings */
     W0100_UNUSED_IMPORT = 10000,
     W0101_UNUSED_BINDING,
     W0102_UNREACHABLE_CODE,

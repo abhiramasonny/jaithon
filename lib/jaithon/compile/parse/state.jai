@@ -99,7 +99,7 @@ pub class Parser {
             let declaration = parse_declaration(self)
             if declaration != null { stmts.push(declaration) }
             if self.panic_mode { self._synchronize() }
-            if self.current == before { self._advance() }  # guarantee progress
+            if self.current == before { self._advance() }
             self._skip_newlines()
         }
 
@@ -125,8 +125,6 @@ pub class Parser {
         if self.had_error { return null }
         return expr
     }
-
-    # --- the REPL line ---------------------------------------------------
 
     #: Read one prompt input, choosing between the two readings a prompt has.
     #:
@@ -219,10 +217,9 @@ pub class Parser {
         )
     }
 
-    # --- token access ----------------------------------------------------
     pub fn _token_at(self, index: int) -> Token {
         if index < 0 or index >= self.tokens.len() {
-            return self.tokens[self.tokens.len() - 1]  # always the Eof token
+            return self.tokens[self.tokens.len() - 1]
         }
         return self.tokens[index]
     }
@@ -317,7 +314,6 @@ pub class Parser {
         return text
     }
 
-    # --- diagnostics -----------------------------------------------------
     pub fn _describe(self, token: Token) -> str {
         if token.kind == TokenKind.Eof { return "end of file" }
         if token.kind == TokenKind.Newline { return "a newline" }
@@ -427,13 +423,12 @@ pub class Parser {
         return true
     }
 
-    # --- statement termination and synchronisation -----------------------
     pub fn _synchronize(self) -> void {
         self.panic_mode = false
         if self._check(TokenKind.Eof) or self._check(TokenKind.RBrace) { return }
 
         var depth = 0
-        self._advance()  # always make progress past the offending token
+        self._advance()
 
         while not self._check(TokenKind.Eof) {
             let kind = self._kind()
@@ -522,7 +517,6 @@ pub class Parser {
     }
 }
 
-# --- the seams onto the production files -------------------------------
 #: Each default throws under its own name: a parser has no useful degraded
 #: mode, and answering a wrong tree would be found much later than a throw.
 fn _unwired_parse_declaration(p: Parser) -> Node? {

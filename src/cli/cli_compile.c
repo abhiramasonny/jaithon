@@ -1,4 +1,4 @@
-/* cli_compile.c — shared step to compile a source path into an ObjFunction. */
+// Compiles a source path into an ObjFunction, shared by the CLI commands.
 #include "cli/cli_internal.h"
 
 #include "vm/bytecode/serialize.h"

@@ -1,14 +1,5 @@
-/* builtins_enum.c -- the methods every enum value has, whatever its enum.
- *
- * One today: `ordinal`, the variant's position, which the VM already holds as
- * `ObjEnumVal::tag` and pushes for OP_ENUM_TAG. Exposed because a table
- * indexed by it is 27x cheaper than the `match` chain the front end uses for
- * every enum-to-value lookup (tests/bench/shapes/optable_*.jai), and nothing
- * in the language could read the tag before this.
- *
- * A method the enum itself declares wins: getPropertyInto consults the
- * variant's fields and the enum's own methods first and reaches this table
- * only when both miss. */
+// builtins_enum.c: the methods every enum value has, whatever its enum (currently `ordinal`).
+// Looked up only after a variant's fields and the enum's own methods miss.
 #include "runtime/builtins/collections/builtins_seq.h"
 #include "runtime/methods.h"
 #include "vm/vm.h"

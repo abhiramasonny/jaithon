@@ -23,8 +23,6 @@ from jaithon.compile.parse.node_build import _bool_lit, _sequence, _str_lit, _wr
 from jaithon.compile.parse.predicate import _starts_await_operand
 from jaithon.compile.parse.type_expr import _parse_type
 
-# Matches JAI_MAX_ARGS in src/common/common.h: the call instruction encodes the
-# argument count in one byte.
 const _MAX_ARGS = 255
 
 pub fn _parse_args(p: Parser, open_index: int) -> list[dict[str, any]] {
@@ -141,7 +139,6 @@ pub fn _parse_fstring(p: Parser) -> Node {
     return _node(NodeKind.FString, span, {"parts": parts})
 }
 
-# --- comprehensions and collection literals --------------------------
 pub fn _parse_comp_clauses(p: Parser) -> list[dict[str, any]] {
     var clauses: list[dict[str, any]] = []
     while p._check(TokenKind.KwFor) {
@@ -332,7 +329,6 @@ pub fn _parse_paren_expr(p: Parser) -> Node {
     return first
 }
 
-# --- lambdas ---------------------------------------------------------
 pub fn _parse_lambda(p: Parser) -> Node {
     let start_index = p.current
     p._advance()
@@ -378,7 +374,6 @@ pub fn _parse_lambda(p: Parser) -> Node {
     )
 }
 
-# --- primary ---------------------------------------------------------
 #: Record `literal` for `parse_spelled`, when it asked, and pass it through.
 pub fn _spelled(p: Parser, literal: Node) -> Node {
     let spelled = p.spelled
@@ -447,13 +442,6 @@ pub fn _parse_primary(p: Parser) -> Node {
     return _expected_expression(p, token)
 }
 
-# The `yield` operand and the not-an-expression error are their own functions,
-# not arms of `_parse_primary`, because neither runs in a clean parse of most
-# files: each makes a method call the compiled tier has never seen return, and
-# one such call refused the WHOLE dispatch -- and with it every rung of the
-# ladder above, each of which calls the one below first. A call to a global
-# function the tier has not compiled is a cold exit it already knows how to
-# take.
 pub fn _parse_yield(p: Parser, start_index: int) -> Node {
     p._advance()
     p.yield_count += 1
@@ -490,11 +478,7 @@ pub fn _parse_ident_primary(p: Parser, token: Token, start_index: int) -> Node {
         p._advance()
         return _parse_primary(p)
     }
-    # Nested rather than `and`-chained: the call is to a function the
-    # compiled tier has usually not compiled, and inside an `and` the walk
-    # cannot step over it -- the chain's jump lands with the operand still
-    # owed -- so it refused this whole function, which every identifier in an
-    # expression goes through.
+    # Nested, not and-chained: the compiled tier cannot step over an uncompiled call in an and.
     if token.word == "await" {
         if _starts_await_operand(p._kind_at(1)) {
             p._advance()

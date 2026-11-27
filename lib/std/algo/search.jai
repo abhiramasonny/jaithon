@@ -230,8 +230,7 @@ pub fn interpolation_search(xs: list[int], target: int) -> int? {
         if xs[hi] == xs[lo] {
             return xs[lo] == target ? lo : null
         }
-        # Interpolate in floats: the exact ratio can overflow an int for keys
-        # near the 64-bit limits, and only the probe's accuracy depends on it.
+        # Floats: an exact int ratio can overflow near the 64-bit limits.
         let ratio = (float(target) - float(xs[lo])) / (float(xs[hi]) - float(xs[lo]))
         var probe = lo + int(ratio * float(hi - lo))
         if probe < lo { probe = lo }

@@ -36,9 +36,6 @@ LIST_MUTATIONS = {
     "pop": "xs.pop()",
     "insert": "xs.insert(0, 99)",
     "remove": "xs.remove(0)",
-    # Assigning in place does NOT change the size. It still has to agree with
-    # the interpreter, which is the more interesting half: a version bump that
-    # is too eager is a spurious raise, and one that is missing is a stale read.
     "assign": "xs[0] = 99",
 }
 
@@ -170,8 +167,6 @@ def main():
     modes = MODES + [("gc", {}, [gc_flag()])]
     outdir = tempfile.mkdtemp(prefix="itermut-")
     cases = []
-    # Triggers: first element, mid-walk, and the last one -- the boundary where
-    # a stale limit and a fresh one disagree by exactly one.
     for trigger in (1, 30, 64):
         for name, mutation in LIST_MUTATIONS.items():
             cases.append((f"list-{name}-at{trigger}", LIST_PROGRAM, mutation, trigger))

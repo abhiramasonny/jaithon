@@ -1,5 +1,4 @@
-/* gpu_queue.m — the one open command buffer: batch numbering, in-flight
- * backpressure, flush and sync, and the kernels encoded into it. */
+// gpu_queue.m: the one open Metal command buffer, its batch numbers, in-flight backpressure, flush and sync, and the kernels encoded into it.
 
 #ifdef __APPLE__
 
@@ -16,78 +15,38 @@ static NSMutableDictionary<NSString *, id<MTLLibrary>> *gSourceLibraries;
 
 #define JAI_GPU_MAX_IN_FLIGHT 16
 #define JAI_GPU_AUTO_COMMIT 0
-/* See kernelCommitThreshold, batchCapUnits, batchCapSeconds and
- * waitTimeoutSeconds for what these bound and why. */
 #define JAI_GPU_KERNEL_COMMIT 64
 #define JAI_GPU_BATCH_UNITS 4096
 #define JAI_GPU_FIRST_BATCH_UNITS 512
 #define JAI_GPU_BATCH_MS 250
 #define JAI_GPU_WAIT_SECONDS 120.0
 
-/* Which queued work a given buffer is waiting on.
- *
- * Everything the backend queues goes into one command buffer at a time, and
- * that command buffer is a "batch" with a number. A buffer records the number
- * of the last batch that could have written it, so reading it back waits for
- * that batch rather than for the whole queue to drain.
- *
- * The distinction is the difference between a pipeline and a stall. A live
- * loop that queues frame N's network and then reads frame N-1's pixels would,
- * draining the queue, wait for the network it just started -- which is exactly
- * the work it was trying to overlap with. Waiting per buffer, it does not.
- *
- * Marking a buffer that is only read by a kernel costs nothing but an extra
- * wait later, so every path that hands a buffer to the GPU marks it. Missing
- * one would be the other kind of wrong, so `JAITHON_GPU_FINE_SYNC=0` restores
- * the old drain-everything behaviour for bisecting. */
-static uint64_t gBatchCounter;  /* last batch number handed out */
-static uint64_t gOpenBatch;     /* number of gAsyncCommands, 0 when none open */
-static unsigned gOpenEncoded;   /* dispatches encoded into it since it opened */
-static unsigned gOpenGraphs;    /* MPSGraph encodes into it since it opened */
-static bool gOpenHasGraph;      /* it holds at least one MPSGraph encode */
+static uint64_t gBatchCounter;
+static uint64_t gOpenBatch;
+static unsigned gOpenEncoded;
+static unsigned gOpenGraphs;
+static bool gOpenHasGraph;
 static int gAutoCommit = -1;
 static int gKernelCommit = -1;
 static int gBatchUnits = -1;
 static double gBatchSeconds = -1.0;
 static double gWaitSeconds = -1.0;
 static int gEncoderStatus = -1;
-/* GPU seconds per encoded unit (a dispatch or a graph encode), averaged over
- * finished batches. Written by Metal's completion thread, read by the
- * encoder, so it is an atomic; 0 until the first batch finishes. */
 static _Atomic double gUnitSeconds;
-/* When the GPU could first have started the open batch, and when the last
- * finished batch ended, on the clock Metal's GPUEndTime uses
- * (CLOCK_UPTIME_RAW). A batch's GPU time is taken as its end less the later of
- * those two, not as GPUEndTime less GPUStartTime: MPSGraph commits a batch
- * part way through (commitAndContinue) and the buffer that finally carries the
- * handler starts only at the last part, which read a 1.5 ms dispatch as a
- * fifth of that.
- *
- * The earliest start is the commit for a batch of kernels alone, and the
- * first graph encode for one with a graph in it -- the only place a part can
- * be committed early. Not the moment the batch opened: the host time spent
- * encoding into it, with the GPU idle, would count as GPU time, and after a
- * long host phase every batch would be cut at a fraction of the work the cap
- * means to allow. */
 static double gFirstGraphAt;
 static _Atomic double gLastEnd;
 
 static double uptimeNow(void) {
     return (double)clock_gettime_nsec_np(CLOCK_UPTIME_RAW) * 1e-9;
 }
-/* Every batch at or below this has finished. Written both by a thread that
- * waited for one and by Metal's own completion handler on a thread of its
- * own, so it is an atomic rather than something the queue lock covers -- the
- * handler must never have to take a lock a waiter might be holding. */
 static _Atomic uint64_t gDoneBatch;
 static NSMutableArray<NSNumber *> *gInFlightBatch;
-static int gFineSync;           /* 0 unknown, 1 on, 2 off */
+static int gFineSync;
 
 uint64_t doneBatch(void) {
     return atomic_load_explicit(&gDoneBatch, memory_order_acquire);
 }
 
-/* Raise the finished mark to `batch`, never lower it. */
 void noteDone(uint64_t batch) {
     uint64_t seen = atomic_load_explicit(&gDoneBatch, memory_order_relaxed);
     while (seen < batch) {
@@ -111,24 +70,6 @@ static void commitOpenLocked(void);
 static uint64_t takeFrontLocked(void);
 static void ensureInFlight(void);
 
-/* A failure no RuntimeError has carried yet, and why it happened.
- *
- * A wait used to come back false on any status but Completed and drop
- * `commands.error` on the floor, so five failures in one session said only
- * "did not complete" and nothing could be learned from any of them.
- *
- * The flag, not any one return value, is what decides whether an operation
- * raises: a batch that failed or timed out sets it, and every wait -- a
- * synchronize, a read, a host write that had to wait -- reports false while
- * it is set, so whichever of them comes first raises it. Raising takes it
- * (jaiGpuTakeError), so the same failure is not raised twice. A failure in a
- * batch nobody waits on individually, one retired by backpressure inside an
- * encode say, therefore still reaches the next wait.
- *
- * The first failure since the last take keeps the text: a later one is
- * usually its consequence. The text is written from Metal's completion thread
- * as well as from waiters, so it has a lock of its own -- never the queue's,
- * which a waiter may be holding. */
 static pthread_mutex_t gErrorLock = PTHREAD_MUTEX_INITIALIZER;
 static char gLastError[1024];
 static char gLastErrorCopy[1024];
@@ -164,9 +105,6 @@ const char *jaiGpuTakeError(void) {
     return gLastErrorCopy;
 }
 
-/* Per-encoder status in a failed buffer's error costs Metal some bookkeeping
- * on every command buffer, so it is asked for only on request:
- * JAITHON_GPU_ENCODER_STATUS=1. */
 static bool encoderStatusOn(void) {
     if (gEncoderStatus < 0) {
         const char *setting = getenv("JAITHON_GPU_ENCODER_STATUS");
@@ -214,8 +152,6 @@ static const char *utf8Or(NSString *text, const char *fallback) {
     return raw != NULL ? raw : fallback;
 }
 
-/* Domain, code, description and -- when JAITHON_GPU_ENCODER_STATUS was on as
- * the buffer was made -- which encoder faulted. */
 static void recordCommandError(id<MTLCommandBuffer> done, uint64_t batch) {
     @autoreleasepool {
         NSError *error = done.error;
@@ -248,13 +184,6 @@ static void recordCommandError(id<MTLCommandBuffer> done, uint64_t batch) {
     }
 }
 
-/* How long a wait may go without its batch finishing before it gives up.
- *
- * waitUntilCompleted has no bound, and one run sat in it at 0% CPU for over
- * five minutes. A batch that takes this long is lost either way; an error
- * says so where a hang says nothing. The clock restarts for each buffer, so a
- * long queue that is making progress never trips it.
- * JAITHON_GPU_WAIT_TIMEOUT is in seconds; 0 waits forever. */
 static double waitTimeoutSeconds(void) {
     if (gWaitSeconds < 0.0) {
         const char *setting = getenv("JAITHON_GPU_WAIT_TIMEOUT");
@@ -264,8 +193,6 @@ static double waitTimeoutSeconds(void) {
     return gWaitSeconds;
 }
 
-/* Every committed batch carries a completion handler that raises gDoneBatch
- * and then broadcasts here, so a waiter sleeps on a condition it can bound. */
 static pthread_mutex_t gDoneLock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t  gDoneCond = PTHREAD_COND_INITIALIZER;
 
@@ -275,10 +202,6 @@ static void signalDone(void) {
     pthread_mutex_unlock(&gDoneLock);
 }
 
-/* JAITHON_GPU_DEBUG_STALL=1 makes the first committed batch wait on an event
- * nobody signals, so a test can watch a wait time out and report instead of
- * hanging. The event is signalled once the wait has given up, so the queue
- * drains and the process exits normally. Test-only; read once. */
 static int gDebugStall = -1;
 static id<MTLSharedEvent> gStallEvent;
 
@@ -297,17 +220,6 @@ static void releaseStall(void) {
     if (gStallEvent != nil) gStallEvent.signaledValue = 1;
 }
 
-/* Wait for one committed batch, for at most waitTimeoutSeconds.
- *
- * True once the batch has finished, whether it worked or not -- a failed one
- * has set the pending failure from its completion handler, and the caller
- * reports that, not this. False when the wait gave up: the batch is still
- * queued, so the caller must put it back on the books it took it from, or a
- * later wait would not wait for it and a read would see the bytes from before
- * it. A timeout sets the pending failure itself.
- *
- * The deadline is on the uptime clock, which a system sleep or a clock step
- * does not move, so neither can end a wait on a GPU that is fine. */
 static bool waitBatch(id<MTLCommandBuffer> commands, uint64_t batch) {
     if (commands == nil) return true;
     if (doneBatch() < batch) {
@@ -343,15 +255,10 @@ static bool waitBatch(id<MTLCommandBuffer> commands, uint64_t batch) {
             return false;
         }
     }
-    /* The batch is known finished, by its own handler or a later one's. A
-     * later one's runs first only in principle, and then this returns at once;
-     * it is here so the batch really is final when the caller moves on. */
     [commands waitUntilCompleted];
     return true;
 }
 
-/* Put batches a wait took off the books, and did not see finish, back where
- * they were: at the front, since everything committed since is newer. */
 static void requeueLocked(NSArray<id<MTLCommandBuffer>> *commands,
                           NSArray<NSNumber *> *batches, NSUInteger from) {
     if (from >= commands.count) return;
@@ -368,9 +275,6 @@ static void requeueOneLocked(id<MTLCommandBuffer> commands, uint64_t batch) {
     [gInFlightBatch insertObject:@(batch) atIndex:0];
 }
 
-/* The backpressure wait for the oldest batch, which a caller took off the
- * books under the lock and waits for outside it. False when a failure is now
- * pending, whether this batch's or an earlier one's. */
 static bool waitOldest(id<MTLCommandBuffer> oldest, uint64_t batch) {
     if (oldest == nil) return !failurePending();
     if (!waitBatch(oldest, batch)) {
@@ -383,20 +287,6 @@ static bool waitOldest(id<MTLCommandBuffer> oldest, uint64_t batch) {
     return !failurePending();
 }
 
-/* How many dispatches may pile into one command buffer before it is sent.
- *
- * Nothing sends it until somebody waits, so the GPU sits idle for the whole
- * time the host spends encoding and only then starts -- the two never overlap.
- * Committing part way lets the card work on the front of a pipeline while the
- * host is still writing the back of it.
- *
- * Off by default, because it is only half a good idea. It is worth 5% on the
- * jaicv suite, where Jaithon interpreting between dispatches leaves the card
- * with nothing to do (2.72x to 2.85x against OpenCV at a threshold of eight).
- * It costs 26% on jaitensor, where the work is already back to back and a
- * graph split across command buffers loses the overlap MPSGraph arranges
- * inside one (1.76x to 1.31x against PyTorch MPS). The ML side is the one
- * that matters, so the default stays zero and the knob stays for tuning. */
 static int autoCommitThreshold(void) {
     if (gAutoCommit < 0) {
         const char *setting = getenv("JAITHON_GPU_AUTO_COMMIT");
@@ -406,19 +296,6 @@ static int autoCommitThreshold(void) {
     return gAutoCommit;
 }
 
-/* The half of auto-commit that is a good idea: split a batch that holds only
- * kernels.
- *
- * What cost jaitensor 26% was splitting MPSGraph work, which loses the
- * overlap MPSGraph arranges inside one buffer. A batch of plain kernels has no
- * such overlap to lose, and committing it every so many dispatches buys two
- * things: the GPU starts on the front of a chain while the host writes the
- * back, and the buffers the chain frees settle, so the pool hands them back
- * instead of allocating (10.4 us an op at N=1024 against 3.1 with a commit
- * every 64). So a batch is committed after this many kernel dispatches, but
- * only while no graph has been encoded into it -- noteGraphEncodeLocked turns
- * that off for the rest of the batch.
- * JAITHON_GPU_KERNEL_COMMIT sets the count; 0 turns it off. */
 static int kernelCommitThreshold(void) {
     if (gKernelCommit < 0) {
         const char *setting = getenv("JAITHON_GPU_KERNEL_COMMIT");
@@ -428,16 +305,6 @@ static int kernelCommitThreshold(void) {
     return gKernelCommit;
 }
 
-/* The most one command buffer may hold, whatever it holds.
- *
- * A loop that never reads queues everything into one buffer: one warm-up loop
- * put 36,947 dispatches and 10.8 s of GPU work into a single command buffer,
- * and that is the shape every "queued GPU work did not complete" in one
- * session had. So a batch is committed once it holds this many dispatches and
- * graph encodes (a training step is about 450), or once its estimated GPU time
- * passes batchCapSeconds, and backpressure then keeps at most
- * JAI_GPU_MAX_IN_FLIGHT of them queued. Only loops that never wait reach
- * either bound. JAITHON_GPU_BATCH_CAP sets the count; 0 turns the cap off. */
 static int batchCapUnits(void) {
     if (gBatchUnits < 0) {
         const char *setting = getenv("JAITHON_GPU_BATCH_CAP");
@@ -447,8 +314,6 @@ static int batchCapUnits(void) {
     return gBatchUnits;
 }
 
-/* Estimated from gUnitSeconds, the GPU time per unit of the batches that have
- * finished. JAITHON_GPU_BATCH_MS sets it in milliseconds; 0 turns it off. */
 static double batchCapSeconds(void) {
     if (gBatchSeconds < 0.0) {
         const char *setting = getenv("JAITHON_GPU_BATCH_MS");
@@ -458,8 +323,6 @@ static double batchCapSeconds(void) {
     return gBatchSeconds;
 }
 
-/* Whether the open batch should go now. `afterGraph` keeps the two kernel
- * thresholds to the dispatch site they apply at. */
 static bool shouldCommitLocked(bool afterGraph) {
     if (gAsyncCommands == nil) return false;
     if (!afterGraph) {
@@ -472,9 +335,6 @@ static bool shouldCommitLocked(bool afterGraph) {
     const int cap = batchCapUnits();
     if (cap <= 0) return false;
     const double perUnit = atomic_load_explicit(&gUnitSeconds, memory_order_relaxed);
-    /* Until one batch has finished there is no estimate, and a first batch
-     * of four thousand heavy units is seconds of work; the first one is cut
-     * short instead, which costs a loop that waits nothing. */
     const unsigned most = perUnit > 0.0 || cap < JAI_GPU_FIRST_BATCH_UNITS
         ? (unsigned)cap : JAI_GPU_FIRST_BATCH_UNITS;
     if (units >= most) return true;
@@ -488,18 +348,10 @@ static void ensureInFlight(void) {
     if (gInFlightBatch == nil) gInFlightBatch = [[NSMutableArray alloc] init];
 }
 
-/* Every site that opens gAsyncCommands calls this, so that a batch number
- * exists for the work about to be encoded into it. */
 void beginBatchLocked(void) {
     gOpenBatch = ++gBatchCounter;
 }
 
-/* Note that whatever is being encoded now may write `b`.
- *
- * When nothing is open yet the batch is opened here, so that the number a
- * buffer records always belongs to a command buffer that will really be
- * committed -- a number guessed ahead of one would come loose if the work went
- * somewhere else instead. */
 void markLocked(JaiGpuBuffer *b) {
     if (b == NULL || gQueue == nil) return;
     b->untouched = false;
@@ -522,8 +374,6 @@ void mark(JaiGpuBuffer *b) {
     }
 }
 
-/* For graphbuild.m and coreml.m, which reach past the JaiGpuBuffer for the
- * MTLBuffer inside it and encode against that directly. */
 void jaiGpuBufferMark(JaiGpuBuffer *b) { mark(b); }
 
 static void writeError(char *buf, size_t size, const char *fmt, ...) JAI_PRINTF(3, 4);
@@ -571,8 +421,6 @@ JaiGpuKernel *jaiGpuCompile(const char *source, const char *entryPoint,
             }
         }
         if (library == nil) {
-            /* The Metal front end packs its whole diagnostic listing — file,
-             * line, caret — into the localised description. */
             const char *text8 = error != nil ? [[error localizedDescription] UTF8String] : NULL;
             writeError(errBuf, errBufSize, "%s",
                        text8 != NULL ? text8 : "Metal shader compilation failed");
@@ -605,8 +453,6 @@ JaiGpuKernel *jaiGpuCompile(const char *source, const char *entryPoint,
     }
 }
 
-/* `groupSize` 0 means the widest group the pipeline supports; a kernel with
- * a fixed-width threadgroup array must pass that width explicitly instead. */
 void encodeDispatch(id<MTLComputeCommandEncoder> encoder,
                            id<MTLComputePipelineState> pipeline,
                            NSUInteger threads, NSUInteger groupSize) {
@@ -649,7 +495,6 @@ void encodeDispatch(id<MTLComputeCommandEncoder> encoder,
 void jaiGpuKernelFree(JaiGpuKernel *k) {
     if (k == NULL) return;
     @autoreleasepool {
-        /* Hand the +1 from jaiGpuCompile back to ARC. */
         CFBridgingRelease(k->pipeline);
         k->pipeline = NULL;
     }
@@ -718,16 +563,10 @@ static bool dispatchKernel(JaiGpuKernel *k, JaiGpuBuffer **buffers, int count,
                     }
                 }
             }
-            /* The wait for the oldest happens outside the lock: it is the
-             * backpressure that keeps the queue from growing without bound,
-             * and holding the lock through it would stop every other thread
-             * from encoding while this one sleeps. */
             if (oldest != nil) return waitOldest(oldest, oldestBatch);
             return true;
         }
 
-        /* A synchronous dispatch submitted after queued work must stay behind
-         * it. Flush first, then use the low-overhead unretained command path. */
         if (!jaiGpuSynchronize()) return false;
         id<MTLCommandBuffer> commands = [gQueue commandBufferWithUnretainedReferences];
         if (commands == nil) return false;
@@ -740,8 +579,6 @@ static bool dispatchKernel(JaiGpuKernel *k, JaiGpuBuffer **buffers, int count,
                         offset:byteOffsets != NULL ? byteOffsets[i] : 0
                        atIndex:(NSUInteger)i];
         }
-        /* setBytes is the cheap path for an argument this small; it is exactly
-         * what a `constant uint&` parameter binds against. */
         for (int i = 0; i < scalarCount; i++) {
             [encoder setBytes:&scalars[i]
                        length:sizeof scalars[i]
@@ -751,10 +588,6 @@ static bool dispatchKernel(JaiGpuKernel *k, JaiGpuBuffer **buffers, int count,
         encodeDispatch(encoder, pipeline, (NSUInteger)threads,
                        (NSUInteger)groupSize);
         [encoder endEncoding];
-        /* Off the batch books, so it is bounded by a semaphore of its own
-         * rather than by gDoneBatch. The command buffer does not retain what
-         * it reads, so the handler does: after a timeout the caller may free
-         * these buffers while the kernel is still running on them. */
         NSMutableArray<id<MTLBuffer>> *held = [NSMutableArray arrayWithCapacity:(NSUInteger)count];
         for (int i = 0; i < count; i++) [held addObject:(__bridge id<MTLBuffer>)buffers[i]->buffer];
         dispatch_semaphore_t finished = dispatch_semaphore_create(0);
@@ -795,11 +628,6 @@ bool jaiGpuDispatchAsync(JaiGpuKernel *k, JaiGpuBuffer **buffers, int count,
                           threads, groupSize, byteOffsets, false);
 }
 
-/* Commit whatever is open and file it under its batch number.
- *
- * The completion handler is what lets a batch be known finished without
- * anyone having waited for it: a buffer whose work is long done can then be
- * recycled and written to from the host with no wait at all. */
 static void commitOpenLocked(void) {
     if (gAsyncCommands == nil) return;
     [gAsyncEncoder endEncoding];
@@ -814,12 +642,8 @@ static void commitOpenLocked(void) {
         const double previous = atomic_load_explicit(&gLastEnd, memory_order_relaxed);
         if (ended > previous) atomic_store_explicit(&gLastEnd, ended, memory_order_relaxed);
         if ([done status] == MTLCommandBufferStatusError) {
-            recordCommandError(done, mine);   /* sets the pending failure */
+            recordCommandError(done, mine);
         } else if (units > 0 && ended > 0.0) {
-            /* From whichever came later, the earliest the batch could start
-             * or the one before it ending: anything else on the queue in
-             * between is counted too, which can only over-estimate and so
-             * only commit sooner. */
             const double took = ended - (previous > startedBy ? previous : startedBy);
             if (took > 0.0) {
                 const double perUnit = took / (double)units;
@@ -829,7 +653,6 @@ static void commitOpenLocked(void) {
                                       memory_order_relaxed);
             }
         }
-        /* Raised before the broadcast, so a woken waiter sees it. */
         noteDone(mine);
         signalDone();
     }];
@@ -851,10 +674,6 @@ void noteGraphEncodeLocked(void) {
     gOpenGraphs++;
 }
 
-/* Inside the queue lock and after the graph is in the batch, so every buffer
- * the caller marked for it names the batch that is committed here. The wait
- * for the oldest is taken inside the lock: there is no caller to hand a
- * failure to, so it stays pending for the next wait. */
 void afterGraphEncodeLocked(void) {
     if (!shouldCommitLocked(true)) return;
     commitOpenLocked();
@@ -869,9 +688,6 @@ void afterGraphEncodeLocked(void) {
     }
 }
 
-/* Take the front of the queue off the books, returning the batch it holds.
- * The caller waits for it and then says so with noteDone: batches run in the
- * order they were committed, so one finishing means every earlier one has. */
 static uint64_t takeFrontLocked(void) {
     const uint64_t batch = gInFlightBatch[0].unsignedLongLongValue;
     [gInFlight removeObjectAtIndex:0];
@@ -954,20 +770,8 @@ bool jaiGpuSynchronize(void) {
     }
 }
 
-/* Wait for the work that could have written `b`, and no more than that.
- *
- * Everything queued after it stays queued and keeps running while the caller
- * reads. That is what lets a loop hand the GPU the next frame's network before
- * reading this frame's result instead of after it.
- *
- * The staged MLP weights are the one thing a buffer number cannot describe --
- * they live in scratch that has to be committed as a set -- so a wait with any
- * of that outstanding falls back to draining the queue. */
 bool jaiGpuWaitFor(JaiGpuBuffer *b) {
     if (b == NULL) return true;
-    /* The other half of occupancy: an idle GPU and a blocked host are the two
-     * ways a pipeline loses time, and only one of them shows up in the span
-     * union above. */
     const double waitFrom = meterOn() ? meterNow() : 0.0;
     if (!fineSyncEnabled() || gQueue == nil) {
         const bool ok = jaiGpuSynchronize();
@@ -987,8 +791,6 @@ bool jaiGpuWaitFor(JaiGpuBuffer *b) {
         if (waitFrom != 0.0) meterHostWait((uint64_t)((meterNow() - waitFrom) * 1e9));
         return ok;
     }
-    /* Nothing pending on this buffer, so not a wait -- but a failure nobody
-     * has been told about still comes out here rather than be read past. */
     if (want == 0) return !failurePending();
 
     @autoreleasepool {
@@ -1012,9 +814,6 @@ bool jaiGpuWaitFor(JaiGpuBuffer *b) {
         }
         for (NSUInteger i = 0; i < pending.count; i++) {
             if (!waitBatch(pending[i], batches[i].unsignedLongLongValue)) {
-                /* Still queued, and still writing the buffer: back on the
-                 * books, so the next read or synchronize waits for it again
-                 * rather than read past it. */
                 @synchronized(gQueue) {
                     requeueLocked(pending, batches, i);
                 }
@@ -1031,14 +830,12 @@ bool jaiGpuWaitFor(JaiGpuBuffer *b) {
 }
 
 uint64_t encodeNanFillLocked(id<MTLBuffer> buffer, size_t bytes) {
-    /* fillBuffer wants a whole number of words; every float buffer is. */
     const size_t span = bytes & ~(size_t)3;
     if (buffer == nil || span == 0) return 0;
     if (!ensureAsyncCommandBuffer()) return 0;
     if (gOpenBatch == 0) beginBatchLocked();
     id<MTLBlitCommandEncoder> blit = [gAsyncCommands blitCommandEncoder];
     if (blit == nil) return 0;
-    /* All ones in every byte is a NaN in every float. */
     [blit fillBuffer:buffer range:NSMakeRange(0, span) value:0xFF];
     [blit endEncoding];
     return gOpenBatch;
@@ -1057,4 +854,4 @@ bool ensureAsyncCommandBuffer(void) {
     return true;
 }
 
-#endif /* __APPLE__ */
+#endif

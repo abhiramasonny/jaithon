@@ -94,7 +94,6 @@ pub class Resolver {
         return self.out
     }
 
-    # --- scopes and slots ---------------------------------------------
     pub fn _current(self) -> Scope { return self.scopes[self.scopes.len() - 1] }
 
     pub fn _current_fn(self) -> FunctionScope {
@@ -115,7 +114,7 @@ pub class Resolver {
         let owner = self.functions[scope.fn_index]
         if owner.next_slot > owner.local_count { owner.local_count = owner.next_slot }
         if scope.kind != ScopeKind.Function and scope.kind != ScopeKind.Module {
-            owner.next_slot = scope.saved_slot  # sibling blocks reuse the slots
+            owner.next_slot = scope.saved_slot
         }
     }
 
@@ -224,7 +223,6 @@ pub class Resolver {
         return SymbolKind.Local
     }
 
-    # --- name resolution and captures ---------------------------------
     fn _add_upvalue(
         self,
         owner: FunctionScope,
@@ -473,7 +471,6 @@ pub class Resolver {
     }
 }
 
-# --- the seams onto the two production files ---------------------------
 fn _unwired_resolve_node(r: Resolver, node: Node?) -> void {
     throw ValueError("the resolver seam `resolve_node` was never wired")
 }

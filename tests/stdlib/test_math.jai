@@ -26,7 +26,6 @@ fn test_nan_is_not_equal_to_itself() -> void {
 fn test_approx_eq_is_relative_not_absolute() -> void {
     assert_true(math.approx_eq(0.1 + 0.2, 0.3))
     assert_false(math.approx_eq(1.0, 1.1))
-    # Absolute tolerance is what saves a comparison against zero.
     assert_true(math.approx_eq(1e-20, 0.0))
 }
 
@@ -112,7 +111,6 @@ fn test_isqrt_is_the_exact_floor_of_the_square_root() -> void {
     assert_eq(math.isqrt(15), 3)
     assert_eq(math.isqrt(16), 4)
     assert_eq(math.isqrt(17), 4)
-    # A float sqrt rounds up here; an exact isqrt must not.
     assert_eq(math.isqrt(4503599761588224), 67108864)
     assert_throws(ValueError, || math.isqrt(-1))
 }

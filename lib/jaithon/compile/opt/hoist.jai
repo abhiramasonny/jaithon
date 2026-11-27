@@ -26,12 +26,6 @@ const HOIST_ROUNDS: int = 4
 #: twenty globals is not worth twenty slots.
 const MAX_HOIST_PER_LOOP: int = 8
 
-# One loop and the globals its pre-header will load. `names` holds constant-pool
-# indices and the three lists are parallel: `names[k]` is loaded into `slots[k]`
-# through inline cache `caches[k]`.
-#
-# A plan with nothing in it is still recorded, which is what stops the loop it
-# names from being picked again.
 class HoistPlan {
     pub let header: int
     pub let tail: int
@@ -61,8 +55,6 @@ pub fn hoist_globals(proto: FuncProto) -> int {
         let code = decode(proto)
         if code == null { break }
 
-        # `_hoist_round` widens the frame itself, so a failed rebuild has to put
-        # the old size back, or the function keeps slots nothing names.
         let slots_before = proto.max_slots
         var hoisted = _hoist_round(code, proto)
         if hoisted > 0 and not rebuild(code) {
@@ -92,9 +84,6 @@ pub fn hoist_globals_on(code: Code, proto: FuncProto) -> int {
     return total
 }
 
-# One round: pick a set of non-overlapping loops, rewrite their in-loop reads
-# and splice in the pre-header loads. Answers the number of globals hoisted,
-# with proto.max_slots already widened on success.
 fn _hoist_round(code: Code, proto: FuncProto) -> int {
     var plans: list[HoistPlan] = []
     var hoisted = 0
@@ -114,28 +103,18 @@ fn _hoist_round(code: Code, proto: FuncProto) -> int {
             hoisted += plan.count()
         }
 
-        # Recorded even when nothing was hoisted, so the loop is not
-        # reconsidered and any nested loop is left for the next round.
         plans.push(plan)
     }
 
     if hoisted == 0 { return 0 }
     if not _apply(code, plans) { return 0 }
 
-    # One slot per hoisted global, but never below the watermark the plans
-    # actually numbered from: `next_slot` already skips past a frame whose
-    # highest named slot sits above `max_slots`.
     var want = proto.max_slots + hoisted
     if next_slot > want { want = next_slot }
     proto.max_slots = if want > MAX_LOCALS { MAX_LOCALS } else { want }
     return hoisted
 }
 
-# The widest loop that overlaps nothing already planned, or null when there is
-# none left.
-#
-# Outermost first: taking an inner loop in the same round would put its
-# pre-header inside the outer body, running it every iteration.
 fn _pick_loop(code: Code, plans: list[HoistPlan]) -> HoistPlan? {
     var best_tail = NO_INDEX
     var best_header = 0
@@ -145,8 +124,6 @@ fn _pick_loop(code: Code, plans: list[HoistPlan]) -> HoistPlan? {
         if instruction.dead or instruction.target < 0 { continue }
         if not op_branch_is_edge(instruction.op) { continue }
 
-        # A loop is a backward edge and nothing else: no dominator tree is
-        # needed to recognise the shape the emitter actually produces.
         let header = live_at_or_after(code, instruction.target)
         if header >= index { continue }
 
@@ -165,8 +142,6 @@ fn _pick_loop(code: Code, plans: list[HoistPlan]) -> HoistPlan? {
     return HoistPlan(best_header, best_tail)
 }
 
-# Fill `plan` with the globals its loop reads, numbering their slots from
-# `next_slot`. Leaves the plan empty when the loop is not a candidate at all.
 fn _fill_plan(code: Code, plan: HoistPlan, next_slot: int) -> void {
     var usable = _header_is_private(code, plan.header, plan.tail)
     for index in plan.header..plan.tail + 1 {
@@ -180,8 +155,6 @@ fn _fill_plan(code: Code, plan: HoistPlan, next_slot: int) -> void {
         let instruction = code.data[index]
         if instruction.dead or instruction.op != opcode(Op.GetGlobal) { continue }
 
-        # The pool index names the global; two reads of one name share a slot
-        # and a cache, which is the whole point of the pass.
         let name = read_u24(instruction.operands, 0)
         if name in plan.names or plan.count() >= MAX_HOIST_PER_LOOP { continue }
         if next_slot + plan.count() >= MAX_LOCALS { break }
@@ -193,8 +166,6 @@ fn _fill_plan(code: Code, plan: HoistPlan, next_slot: int) -> void {
     }
 }
 
-# Rewrite every planned read in the loop body as a read of the slot the
-# pre-header will have filled.
 fn _rewrite_reads(code: Code, plan: HoistPlan) -> void {
     for index in plan.header..plan.tail + 1 {
         let instruction = code.data[index]
@@ -208,15 +179,10 @@ fn _rewrite_reads(code: Code, plan: HoistPlan) -> void {
     }
 }
 
-# Splice the pre-header of every non-empty plan into the list. False when
-# nothing was inserted, which the caller reports as zero changes.
 fn _apply(code: Code, plans: list[HoistPlan]) -> bool {
     var at: list[int] = []
     var runs: list[list[Instr]] = []
 
-    # `splice_before` wants ascending insertion points, so walk the code rather
-    # than the (widest-first) plan list; disjoint ranges mean at most one plan
-    # starts at any index.
     for index in 0..code.count() {
         for plan in plans {
             if plan.header != index or plan.count() == 0 { continue }
@@ -228,11 +194,6 @@ fn _apply(code: Code, plans: list[HoistPlan]) -> bool {
     return splice_before(code, at, runs)
 }
 
-# The load sequence a plan's loop is entered through: read the global, park it
-# in its slot, drop the copy the read left on the stack.
-#
-# The instructions carry the header's span so that the rebuilt line table still
-# attributes them to the loop they belong to rather than to offset zero.
 fn _preheader(header: Instr, plan: HoistPlan) -> list[Instr] {
     var run: list[Instr] = []
     for which in 0..plan.count() {
@@ -258,12 +219,6 @@ fn _preheader(header: Instr, plan: HoistPlan) -> list[Instr] {
     return run
 }
 
-# True when the loop header may only be entered by falling into it from outside
-# or by branching to it from inside the loop.
-#
-# Any other way in skips the pre-header, leaving the slot holding whatever the
-# frame left there. A `PUSH_HANDLER` counts even though it only registers the
-# header as a landing site, since control can still arrive without the load.
 fn _header_is_private(code: Code, header: int, tail: int) -> bool {
     for (index, instruction) in code.data.enumerate() {
         if instruction.dead or instruction.target != header { continue }
@@ -283,9 +238,6 @@ fn _header_is_private(code: Code, header: int, tail: int) -> bool {
         if entry == header { return false }
     }
 
-    # Falling in from the instruction before is the one entry the pre-header is
-    # guaranteed to sit on. Instruction 0 has no predecessor at all, so it is
-    # only ever entered at the top and needs no test.
     if header > 0 {
         let before = prev_live(code, header)
         if before < 0 or not op_falls_through(code.data[before].op) { return false }
@@ -293,18 +245,12 @@ fn _header_is_private(code: Code, header: int, tail: int) -> bool {
     return true
 }
 
-# True when `op` can reach the module table, directly or by transferring control
-# into code that might.
 fn _blocks_hoist(op: int) -> bool {
     return _BLOCKS_HOIST.get(op, false)
 }
 
 let _BLOCKS_HOIST: dict[int, bool] = _build_blocks_hoist()
 
-# The call family, the global writers and the importers, plus everything that
-# can run user code behind an operator. `opBlocksHoist` in
-# `src/codegen/optimize.c`; a global read is only invariant because none of
-# these appears between it and the top of the loop.
 fn _build_blocks_hoist() -> dict[int, bool] {
     var table: dict[int, bool] = {}
     let ops = [
@@ -323,7 +269,7 @@ fn _build_blocks_hoist() -> dict[int, bool] {
         Op.DefGlobal,
         Op.Export,
         Op.PushDefer,
-        Op.GetField,       # a property getter is user code
+        Op.GetField,
         Op.GetFieldLocal,
         Op.SetField,
         Op.GetIndex,
@@ -332,9 +278,9 @@ fn _build_blocks_hoist() -> dict[int, bool] {
         Op.SetSlice,
         Op.GetIter,
         Op.ForIter,
-        Op.ForIterBind,    # a user __next__ is user code
-        Op.ForIterPair,    # so is a user __next__ that yields pairs
-        Op.Format,         # a user __str__, or a rebound `str`, is too
+        Op.ForIterBind,
+        Op.ForIterPair,
+        Op.Format,
         Op.In,
         Op.NotIn,
         Op.GetSuper,

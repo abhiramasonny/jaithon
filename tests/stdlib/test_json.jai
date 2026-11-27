@@ -32,7 +32,7 @@ fn test_string_escapes_decode() -> void {
     assert_eq(json.parse("\"a\\nb\""), "a\nb")
     assert_eq(json.parse("\"\\t\\\\\\\"\""), "\t\\\"")
     assert_eq(json.parse("\"\\u00e9\""), "é")
-    assert_eq(json.parse("\"\\ud83d\\ude00\""), "😀")  # a surrogate pair
+    assert_eq(json.parse("\"\\ud83d\\ude00\""), "😀")
 }
 
 fn test_malformed_documents_raise() -> void {
@@ -40,10 +40,10 @@ fn test_malformed_documents_raise() -> void {
     assert_throws(Error, || json.parse("{"))
     assert_throws(Error, || json.parse("[1,]"))
     assert_throws(Error, || json.parse("{\"a\": 1,}"))
-    assert_throws(Error, || json.parse("{a: 1}"))  # unquoted name
+    assert_throws(Error, || json.parse("{a: 1}"))
     assert_throws(Error, || json.parse("'single'"))
-    assert_throws(Error, || json.parse("01"))   # leading zero
-    assert_throws(Error, || json.parse("1 2"))  # trailing content
+    assert_throws(Error, || json.parse("01"))
+    assert_throws(Error, || json.parse("1 2"))
     assert_throws(Error, || json.parse("NaN"))
     assert_throws(Error, || json.parse("[1"))
 }
@@ -123,7 +123,7 @@ fn test_get_path_probes_without_raising() -> void {
     assert_true(json.get_path(document, "a.missing") == null)
     assert_eq(json.get_path(document, "a.missing", 0), 0)
     assert_eq(json.get_path(document, "a.b[9]", "none"), "none")
-    assert_eq(json.get_path(document, "a.b.c", "none"), "none")  # wrong kind
+    assert_eq(json.get_path(document, "a.b.c", "none"), "none")
 }
 
 fn test_deeply_nested_input_is_bounded() -> void {

@@ -223,8 +223,7 @@ pub fn _parse_pattern(p: Parser) -> Node {
         p.expr_depth -= 1
         return _node(NodeKind.PatWildcard, p._cur_span())
     }
-    # By hand rather than in a `defer`, which the compiled tier has no arm
-    # for; nothing in the parser throws to unwind past it.
+    # Restore the depth by hand, not with defer: the compiled tier has no arm for defer.
     let start_index = p.current
     let first = _parse_pattern_primary(p)
     if not p._check(TokenKind.Pipe) {

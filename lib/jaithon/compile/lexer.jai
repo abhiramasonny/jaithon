@@ -44,7 +44,6 @@ const _BRK_F_SINGLE = 1
 const _BRK_F_TRIPLE = 2
 const _BRK_F_RAW = 4
 
-# The bytes the scanner compares against, by name.
 const _C_TAB = 9
 const _C_LF = 10
 const _C_VT = 11
@@ -225,7 +224,6 @@ pub class Lexer {
         return self._text(self._clamp(span.start), self._clamp(span.end))
     }
 
-    # --- cursor ----------------------------------------------------------
     fn _clamp(self, byte_offset: int) -> int {
         if byte_offset < 0 { return 0 }
         if byte_offset > self.length { return self.length }
@@ -346,7 +344,6 @@ pub class Lexer {
         self.at_line_start = false
     }
 
-    # --- newlines (§1.3) -------------------------------------------------
     fn _bracket_top(self) -> int {
         if self.brackets.len() == 0 { return 0 }
         return self.brackets[self.brackets.len() - 1]
@@ -396,7 +393,6 @@ pub class Lexer {
         }
     }
 
-    # --- comments --------------------------------------------------------
     fn _skip_comment(self) -> void {
         let start = self.pos
         let bytes = self.bytes
@@ -437,7 +433,6 @@ pub class Lexer {
         if depth > 1 { diag.with_note(f"{depth} nested `#*` comments are still open") }
     }
 
-    # --- numbers (§1.6) --------------------------------------------------
     #: The digits of a numeral, underscores removed; the text is only
     #: meaningful when the flag is true.
     fn _scan_digits(self, base: int) -> tuple[bool, str] {
@@ -555,10 +550,6 @@ pub class Lexer {
         self._push_value(TokenKind.Int, start, self.pos, value, flags)
     }
 
-    # Decimal literals must fit signed `int` (except the smallest int's
-    # magnitude under a prefix `-`); hex/octal/binary are bit patterns, so the
-    # full unsigned range is accepted and reinterpreted two's-complement, as
-    # the wrapping operators below produce.
     fn _parse_int_text(self, digits: str, base: int, start: int) -> int? {
         var first = 0
         while first < digits.len() and digits[first] == "0" { first += 1 }
@@ -614,7 +605,6 @@ pub class Lexer {
         return false
     }
 
-    # --- strings (§1.6, §1.7) --------------------------------------------
     fn _flush(self, out: StringBuilder, from_index: int, to_index: int) -> void {
         if to_index > from_index { out.push(self._text(from_index, to_index)) }
     }
@@ -724,7 +714,6 @@ pub class Lexer {
         var saw_escape = false
         var run_start = self.pos
         loop {
-            # Plain text runs up to the next byte that can mean something.
             var at = self.pos
             while at < length {
                 let byte = bytes[at]
@@ -815,7 +804,6 @@ pub class Lexer {
         }
     }
 
-    # The string scanner's error reports, out of its loop.
     fn _unterminated(self, flavor: _StrFlavor, open_start: int, at_end_of_line: bool) -> void {
         if at_end_of_line {
             self._error(
@@ -922,7 +910,6 @@ pub class Lexer {
         self._push_value(TokenKind.Str, start, self.pos, self._text(start, self.pos), 0)
     }
 
-    # --- identifiers and labels ------------------------------------------
     fn _ident_run_end(self, start: int) -> int {
         let bytes = self.bytes
         let length = self.length
@@ -1014,7 +1001,6 @@ pub class Lexer {
         self._scan_string_literal(start, false, false)
     }
 
-    # --- punctuation and operators ---------------------------------------
     fn _pop_bracket(self, expected: int) -> void {
         if self.brackets.len() > 0 and self._bracket_top() == expected {
             self.brackets.pop()
@@ -1223,7 +1209,6 @@ pub class Lexer {
         self._scan_identifier()
     }
 
-    # --- the main loop ---------------------------------------------------
     fn _scan_token(self) -> void {
         let character = self.bytes[self.pos]
 
@@ -1253,9 +1238,7 @@ pub class Lexer {
             return
         }
 
-        # Spelled out rather than `_is_digit` and `_is_ident_start`: a call to a
-        # function that has not compiled yet ends the compiled walk of this
-        # body there, and which one compiles first depends on the file.
+        # Not via _is_digit: a call to an uncompiled function ends the JIT walk of this body.
         if character >= _C_ZERO and character <= _C_NINE {
             self._scan_number()
             return
@@ -1473,7 +1456,6 @@ pub fn dump_tokens(source: str, file_id: int = 0) -> str {
     let lexer = Lexer(source, file_id, DiagnosticBag())
     let tokens = lexer.tokenize()
 
-    # Lines and columns count characters, so a continuation byte moves neither.
     let bytes = source.bytes()
     let out = StringBuilder()
     var index = 0

@@ -1,4 +1,4 @@
-/* handles.c — the one handle table, shared by std.thread, std.gui and std.gpu. */
+// The one handle table, shared by std.thread, std.gui and std.gpu.
 
 #include "runtime/handles.h"
 

@@ -318,8 +318,6 @@ fn _pattern_walk(c: Ctx, pat: Node?, raw_subject: Type?, binds: _BindSet?) -> vo
         }
 
         _ => {
-            # A destructuring target reuses expression nodes, which keep the
-            # type the expression checker gave them.
             if is_expression(pat.kind) {
                 expr(c, pat)
                 return

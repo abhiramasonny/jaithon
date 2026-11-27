@@ -253,7 +253,6 @@ fn test_long_signature_counts_its_return_type() -> void {
 fn test_short_conditional_expression_stays_on_one_line() -> void {
     assert_true(is_formatted("let normal = if front { outward } else { -outward }\n", "d.jai"))
     assert_true(is_formatted("push(if index < length { rank[index] } else { -1 })\n", "d.jai"))
-    # A `match` has one arm to a line however short it is, so it stays open.
     let source = "let word = match v {\n    0 => \"zero\",\n    _ => \"many\",\n}\n"
     assert_true(is_formatted(source, "d.jai"))
 }

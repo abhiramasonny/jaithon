@@ -1,9 +1,6 @@
-# What gets compiled. Sources are found by directory glob, so a new file in an
-# existing directory needs no edit here; a directory nested deeper than these
-# globs is silently not built.
+# What gets compiled. Sources come from directory globs, so a new file needs no edit here.
+# A directory nested deeper than these globs is silently not built.
 
-# boot/seed.c is generated (`make reseed`); a wildcard so a tree without a seed
-# still builds.
 SRCS_S  := $(wildcard boot/*.S)
 SRCS_C  := $(wildcard boot/*.c) \
            $(wildcard src/common/*.c) \
@@ -23,17 +20,6 @@ OBJS := $(patsubst %.c,$(BUILD)/%.o,$(SRCS_C)) \
         $(patsubst %.m,$(BUILD)/%.o,$(SRCS_M))
 DEPS := $(OBJS:.o=.d) $(BUILD)/verify_chunk.d
 
-# --- the split Apple images ---------------------------------------------------
-#
-# With NATIVE_SPLIT=1 the Objective-C objects leave OBJS and become three
-# dylibs, each linked against only its own frameworks:
-#
-#   gpu      every .m not named below, coreml.m included
-#   gui      gui.m: AppKit, MetalKit and QuartzCore
-#   camera   camera.m: AVFoundation, CoreMedia and CoreVideo
-#
-# The core gets a generated trampoline per native function in their place
-# (mk/native.mk). A new .m lands in gpu unless it is named here.
 ifeq ($(NATIVE_SPLIT),1)
   NATIVE_GEN        := $(BUILD_ROOT)/gen
   NATIVE_DIR        := $(BUILD)/native

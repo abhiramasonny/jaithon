@@ -1,12 +1,5 @@
-/* cli_cmd_run.c — run, check and --eval: the commands that execute or verify
- * source directly, without producing an artifact (build) or dumping a form
- * of it (disasm/ast/tokens).
- */
+// run, check and --eval: commands that execute or verify source directly.
 #include "cli/cli_internal.h"
-
-/* ------------------------------------------------------------------ */
-/* run / check                                                          */
-/* ------------------------------------------------------------------ */
 
 int cmdRun(const JaiCliOptions *opts) {
     return jaiRunFile(opts->inputs[0], &opts->run, opts->scriptArgc,
@@ -33,10 +26,6 @@ int cmdCheck(const JaiCliOptions *opts) {
     pathListFree(&files);
     return failed == 0 ? 0 : 1;
 }
-
-/* ------------------------------------------------------------------ */
-/* --eval                                                               */
-/* ------------------------------------------------------------------ */
 
 int cmdEval(const JaiCliOptions *opts) {
     bool incomplete = false;

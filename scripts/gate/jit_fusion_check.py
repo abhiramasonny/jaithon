@@ -48,15 +48,9 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 CHUNK_C = ROOT / "src/vm/bytecode/chunk.c"
-# Every translation unit of the tier, not one file: the opcode walk was split
-# across jit_body*.c and jit_global.c, and this gate reported five arms
-# missing that had simply moved.
 JIT_DIR = ROOT / "src/vm/jit"
 BASELINE = ROOT / "tests/vm/jit_unarmed.baseline"
 
-# Opcodes the PEEPHOLE synthesises. Listed explicitly rather than inferred:
-# "is this fused" is a judgement about intent, and a wrong guess would either
-# wave through a real gap or block a build for nothing.
 FUSED = [
     "OP_ADD_INT_CONST",
     "OP_SUB_INT_CONST",
@@ -122,7 +116,7 @@ def main():
     unarmed = [o for o in declared if o not in armed]
     for name in unarmed:
         if name in FUSED:
-            continue          # already reported above, with a sharper message
+            continue
         if name not in baseline:
             problems.append(
                 f"{name} has no arm in src/vm/jit and is not in "

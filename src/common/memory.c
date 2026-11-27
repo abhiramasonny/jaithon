@@ -1,14 +1,6 @@
-/* memory.c — the allocator chokepoint, arena, byte buffer, hashing, UTF-8,
- * and the file/path/clock helpers declared in common.h.
- *
- * This is the one translation unit allowed to call malloc/realloc/free: every
- * other module reaches the C allocator through jaiRealloc so the GC can see
- * the traffic.
- */
+// Allocator chokepoint, byte buffers, hashing, UTF-8, and file, path and clock helpers.
 
-/* Feature macros must precede every include. jaiReadFile needs fstat/fileno
- * and jaiPathAbsolute needs realpath, none of which -std=c11 exposes on its
- * own. */
+// Feature macros for fstat, fileno and realpath, which -std=c11 hides.
 #if !defined(_POSIX_C_SOURCE)
 #  define _POSIX_C_SOURCE 200809L
 #endif
@@ -30,14 +22,10 @@
 #  define PATH_MAX 4096
 #endif
 
-/* ------------------------------------------------------------------ */
-/* Panic                                                               */
-/* ------------------------------------------------------------------ */
-
 JAI_NORETURN void jaiPanic(const char *file, int line, const char *fmt, ...) {
     va_list args;
 
-    fflush(stdout);   /* order the panic after whatever the program printed */
+    fflush(stdout);
     fputs("jaithon: internal error: ", stderr);
     va_start(args, fmt);
     vfprintf(stderr, fmt, args);
@@ -47,10 +35,6 @@ JAI_NORETURN void jaiPanic(const char *file, int line, const char *fmt, ...) {
     abort();
 }
 
-/* ------------------------------------------------------------------ */
-/* Allocation                                                          */
-/* ------------------------------------------------------------------ */
-
 size_t jaiHeapBytes = 0;
 
 static inline void accountDelta(size_t oldSize, size_t newSize) {
@@ -58,21 +42,12 @@ static inline void accountDelta(size_t oldSize, size_t newSize) {
         jaiHeapBytes += newSize - oldSize;
     } else {
         size_t delta = oldSize - newSize;
-        /* A caller that misreports oldSize would otherwise wrap the counter to
-         * near SIZE_MAX and make the GC believe it can never free enough. */
         jaiHeapBytes = delta > jaiHeapBytes ? 0 : jaiHeapBytes - delta;
     }
 }
 
-/* ------------------------------------------------------------------ */
-/* Small-object recycling                                              */
-/* ------------------------------------------------------------------ */
-
-/* Bin 0 is unused (a zero-byte request never reaches here); bin c serves
- * requests of 16(c-1)+1 .. 16c bytes and holds blocks of exactly 16c. */
 void *jaiSmallBin[JAI_SMALL_CLASSES + 1];
 
-/* 0 for anything the bins do not serve. */
 static inline unsigned smallClass(size_t n) {
     if (n == 0 || n > JAI_SMALL_MAX) return 0u;
     return (unsigned)((n + (JAI_SMALL_GRAIN - 1u)) >> 4);
@@ -89,10 +64,7 @@ char  *jaiSlabNext;
 size_t jaiSlabLeft;
 
 void jaiSlabRefill(size_t need) {
-    /* The tail is too small for this request but not too small to be a
-     * block: hand it to the bin it exactly fits rather than leaking it.
-     * jaiSlabLeft < need <= JAI_SMALL_MAX, so the class is in range, and it
-     * is at least one grain, which is wider than the free-list pointer. */
+    // Hand the unused tail to the bin it exactly fits rather than leaking it.
     unsigned tail = (unsigned)(jaiSlabLeft / JAI_SMALL_GRAIN);
     if (tail != 0) smallFree(jaiSlabNext, tail);
 
@@ -102,7 +74,7 @@ void jaiSlabRefill(size_t need) {
                   JAI_SLAB_BYTES, jaiHeapBytes);
     }
     jaiSlabLeft = JAI_SLAB_BYTES;
-    (void)need;   /* every class fits in a fresh slab; see JAI_SMALL_MAX */
+    (void)need;
 }
 
 static void *slabCarve(size_t need) {
@@ -173,7 +145,7 @@ void *jaiRealloc(void *ptr, size_t oldSize, size_t newSize) {
         return result;
     }
 
-    /* Leaving the bins: a recycled block is not safe to hand to realloc(). */
+    // Recycled bin blocks cannot be handed to realloc().
     if (oldCls != 0) {
         void *result = malloc(newSize);
         if (JAI_UNLIKELY(result == NULL)) {
@@ -220,10 +192,6 @@ char *jaiMemdup(const char *s, size_t n) {
     copy[n] = '\0';
     return copy;
 }
-
-/* ------------------------------------------------------------------ */
-/* Byte buffer                                                         */
-/* ------------------------------------------------------------------ */
 
 #define JAI_BUF_MIN_CAP 16u
 
@@ -314,8 +282,6 @@ void jaiBufPrintf(JaiBuf *b, const char *fmt, ...) {
         JAI_PANIC("vsnprintf failed for format \"%s\"", fmt);
     }
 
-    /* vsnprintf always writes a NUL, so reserve one byte past the text; it is
-     * overwritten by the next append and never counted. */
     jaiBufReserve(b, (size_t)need + 1);
     vsnprintf((char *)b->data + b->count, (size_t)need + 1, fmt, args);
     va_end(args);
@@ -371,7 +337,7 @@ void jaiBufWriteU64(JaiBuf *b, uint64_t v) {
 
 void jaiBufWriteF64(JaiBuf *b, double v) {
     uint64_t bits;
-    memcpy(&bits, &v, sizeof bits);   /* IEEE-754 bit pattern, little-endian */
+    memcpy(&bits, &v, sizeof bits);
     jaiBufWriteU64(b, bits);
 }
 
@@ -391,10 +357,6 @@ char *jaiBufTakeCString(JaiBuf *b, size_t *outLen) {
     if (outLen != NULL) *outLen = len;
     return s;
 }
-
-/* ------------------------------------------------------------------ */
-/* Hashing                                                             */
-/* ------------------------------------------------------------------ */
 
 uint64_t jaiHashBytes(const void *data, size_t len) {
     return jaiHashBytesInline(data, len);
@@ -419,8 +381,6 @@ static void crcBuildTable(void) {
 }
 
 uint32_t jaiCrc32Table(const void *data, size_t len) {
-    /* The table is pure: a concurrent first use recomputes identical values,
-     * so no lock is needed. */
     if (!gCrcTableReady) crcBuildTable();
 
     const uint8_t *p = (const uint8_t *)data;
@@ -457,12 +417,6 @@ uint32_t jaiCrc32(const void *data, size_t len) {
 }
 #endif
 
-/* ------------------------------------------------------------------ */
-/* Substring search                                                    */
-/* ------------------------------------------------------------------ */
-
-/* JAITHON_MEMFIND_SIMD=0 restores the memchr-on-the-first-byte loop for every
- * needle. Read once. */
 static bool memFindSimd(void) {
     static int cached = -1;
     if (cached < 0) {
@@ -472,9 +426,6 @@ static bool memFindSimd(void) {
     return cached != 0;
 }
 
-/* The scalar search: memchr to the next copy of the first byte, then the last
- * byte, then the middle. Fine while the first byte is rare; quadratic in calls
- * when it is common, which is what text usually looks like. */
 static const char *memFindScalar(const char *hay, size_t hayLen,
                                  const char *needle, size_t needleLen) {
     const unsigned char first = (unsigned char)needle[0];
@@ -501,18 +452,6 @@ static const char *memFindScalar(const char *hay, size_t hayLen,
 #if defined(__ARM_NEON) || defined(__ARM_NEON__)
 #include <arm_neon.h>
 
-/* Sixteen candidate positions at a time, each kept only when BOTH its first
- * byte and its last byte match the needle's: two compares and an AND per
- * block, and the middle is compared only for the survivors. Requiring the
- * pair is what makes a common first byte cheap -- `count("w49")` over text
- * that is a `w` every five bytes calls memchr once per word in the scalar
- * loop, and here mostly reads two vectors per sixteen bytes.
- *
- * Every load stays inside the haystack: a block at `i` reads [i, i+16) and
- * [i+m-1, i+m+15), and the loop runs only while i + m - 1 + 16 <= hayLen. The
- * tail is the scalar search over what is left, so an answer never depends on
- * how the length divides by sixteen. Byte for byte, so embedded NULs and
- * UTF-8 alike are just bytes; the earliest match is returned. */
 static const char *memFindNeon(const char *hay, size_t hayLen,
                                const char *needle, size_t needleLen) {
     const uint8x16_t first = vdupq_n_u8((uint8_t)needle[0]);
@@ -524,7 +463,6 @@ static const char *memFindNeon(const char *hay, size_t hayLen,
         uint8x16_t a = vld1q_u8(h + i);
         uint8x16_t b = vld1q_u8(h + i + needleLen - 1);
         uint8x16_t eq = vandq_u8(vceqq_u8(a, first), vceqq_u8(b, last));
-        /* Four bits per lane: narrow each 16-bit pair by four. */
         uint64_t mask = vget_lane_u64(
             vreinterpret_u64_u8(vshrn_n_u16(vreinterpretq_u16_u8(eq), 4)), 0);
         while (mask != 0) {
@@ -554,10 +492,6 @@ const char *jaiMemFind(const char *hay, size_t hayLen,
     return memFindScalar(hay, hayLen, needle, needleLen);
 }
 
-/* ------------------------------------------------------------------ */
-/* UTF-8                                                               */
-/* ------------------------------------------------------------------ */
-
 #define UTF8_CONT(b) (((b) & 0xC0u) == 0x80u)
 
 int32_t jaiUtf8Decode(const char *s, const char *end, int *outLen) {
@@ -579,7 +513,6 @@ int32_t jaiUtf8Decode(const char *s, const char *end, int *outLen) {
     int32_t cp = -1;
 
     if (b0 < 0xC2u) {
-        /* continuation byte, or C0/C1 overlong */
     } else if (b0 < 0xE0u) {
         if (avail >= 2 && UTF8_CONT(p[1])) {
             cp = (int32_t)(((uint32_t)(b0 & 0x1Fu) << 6) |
@@ -766,10 +699,6 @@ bool jaiUtf8Validate(const char *s, size_t len) {
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* Files                                                               */
-/* ------------------------------------------------------------------ */
-
 char *jaiReadFile(const char *path, size_t *outLen) {
     if (outLen != NULL) *outLen = 0;
     if (path == NULL) return NULL;
@@ -780,7 +709,7 @@ char *jaiReadFile(const char *path, size_t *outLen) {
     struct stat st;
     if (fstat(fileno(f), &st) != 0 || !S_ISREG(st.st_mode)) {
         fclose(f);
-        return NULL;   /* directories and devices are not source files */
+        return NULL;
     }
     if ((uintmax_t)st.st_size > (uintmax_t)(SIZE_MAX - 64)) {
         fclose(f);
@@ -815,7 +744,7 @@ char *jaiReadFile(const char *path, size_t *outLen) {
     }
     fclose(f);
 
-    buf[total] = '\0';   /* binary-safe: callers use outLen, lexers use the NUL */
+    buf[total] = '\0';
     if (cap != total + 1) {
         buf = JAI_GROW_ARRAY(char, buf, cap, total + 1);
     }
@@ -831,7 +760,7 @@ bool jaiWriteFile(const char *path, const void *data, size_t len) {
     if (f == NULL) return false;
 
     bool ok = (len == 0) || (fwrite(data, 1, len, f) == len);
-    if (fclose(f) != 0) ok = false;   /* the final flush can still fail */
+    if (fclose(f) != 0) ok = false;
     return ok;
 }
 
@@ -873,16 +802,6 @@ bool jaiMakeDirs(const char *path) {
     return jaiPathIsDir(path);
 }
 
-/* ------------------------------------------------------------------ */
-/* Paths                                                               */
-/* ------------------------------------------------------------------ */
-
-/* These all return void or bool with no way to report truncation, and a
- * truncated path silently names a *different* file. On overflow they leave
- * `out` empty instead, which fails every subsequent operation loudly.
- *
- * memmove, not memcpy: `out` may alias `path`, since jaiPathDirname(p, n, p)
- * is the natural way to walk up a directory chain. */
 static bool pathStore(char *out, size_t outSize, const char *src, size_t len) {
     if (out == NULL || outSize == 0) return false;
     if (len + 1 > outSize) {
@@ -921,7 +840,7 @@ void jaiPathJoin(char *out, size_t outSize, const char *a, const char *b) {
     }
     if (haveB && !pathPushNorm(tmp, sizeof tmp, &pos, b)) { out[0] = '\0'; return; }
 
-    while (pos > 1 && tmp[pos - 1] == '/') pos--;   /* no trailing separator */
+    while (pos > 1 && tmp[pos - 1] == '/') pos--;
     pathStore(out, outSize, tmp, pos);
 }
 
@@ -937,9 +856,9 @@ void jaiPathDirname(char *out, size_t outSize, const char *path) {
         pathStore(out, outSize, original > 0 ? "/" : ".", 1);
         return;
     }
-    while (len > 0 && path[len - 1] != '/') len--;   /* drop last component */
+    while (len > 0 && path[len - 1] != '/') len--;
     if (len == 0) { pathStore(out, outSize, ".", 1); return; }
-    while (len > 1 && path[len - 1] == '/') len--;   /* and its separators */
+    while (len > 1 && path[len - 1] == '/') len--;
 
     pathStore(out, outSize, path, len);
 }
@@ -967,10 +886,6 @@ bool jaiPathAbsolute(char *out, size_t outSize, const char *path) {
     if (realpath(path, resolved) == NULL) return false;
     return pathStore(out, outSize, resolved, strlen(resolved));
 }
-
-/* ------------------------------------------------------------------ */
-/* Clock                                                               */
-/* ------------------------------------------------------------------ */
 
 double jaiClockMonotonic(void) {
     struct timespec ts;

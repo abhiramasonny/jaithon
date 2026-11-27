@@ -1,43 +1,13 @@
-/* native_loader.c — opens an Apple image the first time anything needs it.
- *
- * See native_image.h for why the images exist. This file owns the slots'
- * contents: the generated trampolines in build/gen/native_bridge.S jump
- * through jaiNativeSlots[i], every slot starts at a binder that calls
- * jaiNativeBind(i), and the first such call for a name opens the image that
- * exports it and points every slot of that image at its definition. Images
- * are opened independently -- a GPU program never loads the window or camera
- * image, nor the frameworks behind them.
- *
- * Where an image is looked for, in order:
- *
- *   $JAITHON_NATIVE_DIR             a directory, instead of the two below
- *   <dir of the real binary>        a build tree, and copies such as
- *                                   ./jaithon-base beside ./jaithon
- *   <dir>/../lib/jaithon            `make install`
- *
- * Each image's file name carries its own LC_UUID
- * (jaithon-native-gpu-<12 hex>.dylib), and the loaded image's UUID is compared
- * in full against the one this binary was linked next to. So two builds of
- * different native sources each find their own images, and a stale one is
- * refused rather than called with the wrong idea of a struct. A refused or
- * missing image is reported once on stderr and its functions run stubs.c's
- * definitions -- exactly what a machine with no GPU, window or camera runs.
- *
- * JAITHON_NATIVE=0 runs the stubs without looking for any image, which is how
- * the fallback can be tested on a Mac. JAITHON_NATIVE_LAZY=0 opens every image
- * at process start: the old cost, paid by dlopen rather than by the static
- * link, as a kill switch if lazy loading ever matters to some framework. */
+// Opens each Apple native image on first use and points the trampoline slots at its definitions.
 
 #include "native/native_image.h"
 
 #ifdef JAI_NATIVE_SPLIT
 
-/* Before native.h, so that its prototypes declare the renamed stub functions
- * (jaiNativeStub_jaiGpuAvailable and so on) that stubs.c defines here. */
 #include "gen/native_rename.h"
 
 #include "common/common.h"
-#include "jai_native_images.h"   /* build/<type>/native, from the linked images */
+#include "jai_native_images.h"
 #include "native/native.h"
 #include "runtime/parallel.h"
 
@@ -49,7 +19,6 @@
 #include <string.h>
 #include <unistd.h>
 
-/* Defined in the generated bridge, one per name below and in that order. */
 extern void *jaiNativeSlots[];
 
 static const char *const kNames[] = {
@@ -68,7 +37,6 @@ static void *const kStubs[] = {
 
 static const char *const kImageFiles[JAI_NATIVE_IMAGE_COUNT] = JAI_NATIVE_IMAGE_FILES;
 static const uint8_t kImageUuids[JAI_NATIVE_IMAGE_COUNT][16] = JAI_NATIVE_IMAGE_UUIDS;
-/* Per name: the image that exports it, or -1 when only the stub exists. */
 static const int8_t kImageOf[] = JAI_NATIVE_IMAGE_OF;
 
 _Static_assert(sizeof kImageOf == NATIVE_COUNT,
@@ -134,7 +102,6 @@ static bool tryDir(int image, const char *dir, void **handle, char *why, size_t 
 static void *openImage(int image) {
     const char *enabled = getenv("JAITHON_NATIVE");
     if (enabled != NULL && strcmp(enabled, "0") == 0) return NULL;
-    /* See jaiProcessIsForkedChild: nothing this child has printed is kept. */
     if (jaiProcessIsForkedChild) _exit(JAI_EXIT_NEEDS_EXEC);
 
     char why[JAI_MAX_PATH + 128];
@@ -167,7 +134,7 @@ static void *openImage(int image) {
     return handle;
 }
 
-/* Caller holds gBindLock. */
+// Caller holds gBindLock.
 static void bindImage(int image) {
     void *handle = openImage(image);
     for (size_t i = 0; i < NATIVE_COUNT; i++) {
@@ -202,7 +169,6 @@ static void bindEagerlyWhenAsked(void) {
 
 #else
 
-/* Keeps the translation unit non-empty where the images are not split out. */
 typedef int JaiNativeLoaderUnit;
 
-#endif /* JAI_NATIVE_SPLIT */
+#endif

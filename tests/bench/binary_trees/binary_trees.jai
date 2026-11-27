@@ -8,8 +8,6 @@
 from std.os import env_or
 
 let LEVEL = env_or("BENCH_LEVEL", "hard")
-# Work is exponential in the depth, so the level subtracts from it rather than
-# dividing: the repetition count stays at 8 so the shape is unchanged.
 let DEPTH_DROP = if LEVEL == "easy" { 4 } elif LEVEL == "medium" { 2 } else { 0 }
 let DEPTH = 18 - DEPTH_DROP
 

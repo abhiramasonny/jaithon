@@ -13,8 +13,6 @@ from std.os import env_or
 
 let LEVEL = env_or("BENCH_LEVEL", "hard")
 let SCALE = if LEVEL == "easy" { 16 } elif LEVEL == "medium" { 4 } else { 1 }
-# The level shrinks the document rather than the pass count, so every level
-# still parses the same shape and the answer changes with it.
 let RECORDS = max(2500 // SCALE, 1)
 let REPS = 6
 
@@ -137,7 +135,7 @@ class Parser {
             self.skip()
             let key = self.text()
             self.skip()
-            self.at += 1  # the ':'
+            self.at += 1
             node.fields[key] = self.value()
             self.skip()
             let c = self.src[self.at]

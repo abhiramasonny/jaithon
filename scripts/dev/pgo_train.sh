@@ -1,17 +1,5 @@
 #!/usr/bin/env bash
-# Regenerate boot/jaithon.profdata, the profile release builds optimise with.
-#
-# Builds an instrumented binary in a tree of its own (so ./jaithon and build/
-# are untouched), runs the training set below with every process writing its
-# own .profraw, and merges them. The set is what the binary spends its life
-# doing: the language benchmarks at medium size, the self-hosted compiler
-# checking and formatting lib/jaithon (interpreter, collector, tables), the
-# language suites, and the CPU package suites for the natives.
-#
-# Run it after any change that moves where the runtime spends its time, then
-# `make` -- a retrained profile changes CC_ID and rebuilds every object. The
-# profile is generated data belonging to its commit, like the seed: regenerate
-# it, never hand-edit or merge it.
+# Regenerates boot/jaithon.profdata, the PGO profile that release builds optimise with.
 
 set -euo pipefail
 
@@ -46,7 +34,6 @@ run fmt --check lib/jaithon
 run run --no-cache examples/hello.jai
 
 echo "  PGO     training: suites"
-# One process per file: forked test workers exit without writing a .profraw.
 JAITHON_TEST_FORK=0 run test tests/lang tests/stdlib tests/checker
 JAITHON_TEST_FORK=0 run test packages/jainum/tests packages/jaiframe/tests
 

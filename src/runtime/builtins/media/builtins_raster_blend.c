@@ -1,4 +1,4 @@
-/* builtins_raster_blend.c — anti-aliased lines and strokes for jaicv's drawing. */
+// builtins_raster_blend.c: anti-aliased lines and strokes for jaicv's drawing.
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -17,35 +17,20 @@
 
 #pragma STDC FP_CONTRACT OFF
 
-/* --- anti-aliased drawing -------------------------------------------- */
-
-/* Where anti-aliased drawing goes, and how far it has got.
- *
- * `Painter` draws on the device until the first blend that has to read a
- * pixel back, and only then brings the picture over to the host -- `on_host`
- * -- and draws there from then on. Which side a write lands on is visible
- * through a view of a larger picture, whose host copy is its own until it is
- * flushed, so the primitives keep to exactly that: on the device, every write
- * up to the first partial blend is made and the walk stops there, returning
- * how many steps it took; the caller moves the painter over and calls again
- * with that count, and the walk replays that far without writing and carries
- * on on the host. A step is one `blend`, or one quadrilateral fill. */
 typedef struct {
     JaiSurface surface;
     bool       onHost;
     bool       integral;
     double     low, high;
     double     colourF[4];
-    int64_t    step;      /* steps taken so far, written or replayed */
-    int64_t    skip;      /* steps the previous call already wrote */
-    int64_t    stopAt;    /* the step a device walk stopped at, or -1 */
-    bool       bad;       /* a mixed value that cannot be rounded to an int */
+    int64_t    step;
+    int64_t    skip;
+    int64_t    stopAt;
+    bool       bad;
 } BlendTarget;
 
 JAI_INLINE bool blendStopped(const BlendTarget *t) { return t->stopAt >= 0 || t->bad; }
 
-/* `cv_round` in drawing.jai: the floor, then up past a half, and to even on
- * exactly one. */
 static double blendRound(double value, bool *bad) {
     const double down = floor(value);
     if (!(down > -9.0e18 && down < 9.0e18)) {
@@ -59,8 +44,6 @@ static double blendRound(double value, bool *bad) {
     return (double)lower;
 }
 
-/* `Painter.blend`: `alpha` of the colour over the pixel at (x, y) -- a plain
- * write when it is all colour, nothing when it is none or off the picture. */
 static void blendPixel(BlendTarget *t, int64_t x, int64_t y, double alpha) {
     if (blendStopped(t)) return;
     const int64_t step = t->step++;
@@ -69,7 +52,7 @@ static void blendPixel(BlendTarget *t, int64_t x, int64_t y, double alpha) {
     if (x < 0 || y < 0 || x >= s->cols || y >= s->rows) return;
     if (alpha <= 0.0) return;
     if (alpha >= 1.0) {
-        surfaceRun(s, x, y, 1);   /* `plot`, on whichever side the painter is */
+        surfaceRun(s, x, y, 1);
         return;
     }
     if (!t->onHost) {
@@ -84,8 +67,6 @@ static void blendPixel(BlendTarget *t, int64_t x, int64_t y, double alpha) {
         double mixed = v * (1.0 - alpha) + t->colourF[c] * alpha;
         if (t->integral) {
             mixed = blendRound(mixed, &t->bad);
-            /* Jaithon's `int` refuses a NaN or an infinity where `cv_round`
-             * takes it, before the channel is written; so does this. */
             if (t->bad) return;
             if (mixed < t->low) mixed = t->low;
             if (mixed > t->high) mixed = t->high;
@@ -94,8 +75,6 @@ static void blendPixel(BlendTarget *t, int64_t x, int64_t y, double alpha) {
     }
 }
 
-/* `draw_line_aa`: a step a pixel along the longer axis, each landing spread
- * over the four pixels around it by how near it falls to each. */
 static void blendLine(BlendTarget *t, int64_t x1, int64_t y1, int64_t x2, int64_t y2) {
     const double dx = (double)(x2 - x1);
     const double dy = (double)(y2 - y1);
@@ -124,8 +103,6 @@ static void blendLine(BlendTarget *t, int64_t x1, int64_t y1, int64_t x2, int64_
     }
 }
 
-/* `draw_circle_aa` filled: every pixel within reach blended by how much of
- * it the disc covers. */
 static void blendDisc(BlendTarget *t, int64_t cx, int64_t cy, int64_t radius) {
     if (radius < 0) return;
     const double r = (double)radius;
@@ -141,11 +118,6 @@ static void blendDisc(BlendTarget *t, int64_t cx, int64_t cy, int64_t radius) {
     }
 }
 
-/* The arguments both anti-aliased primitives share: the surface, the runs,
- * whether they close, the depth's rounding and range, how many steps are
- * already written, and whether the surface is the host mirror. Returns -2,
- * the caller to draw the long way, when a point is not an object with integer
- * `x` and `y` or lies too far out to shift into fixed point exactly. */
 static bool blendSetup(Value *args, const char *fnName, BlendTarget *t, ObjList **contours,
                        bool *closed, int64_t *result) {
     *result = -1;
@@ -196,15 +168,6 @@ static bool blendSetup(Value *args, const char *fnName, BlendTarget *t, ObjList 
     return true;
 }
 
-/* `blend_outlines(target, colour, cn, origin, stride, cols, rows, contours,
- *  closed, integral, low, high, taken, on_host)` -- every run as an
- *  anti-aliased hairline: what `polylines` draws with LINE_AA one pixel wide,
- *  a `draw_line_aa` a segment and four `Painter.blend`s a step. As Jaithon
- *  calls that was 12.2 ms for 800 small contours against OpenCV's 0.24.
- *
- * Returns -1 when every run is drawn, -2 having drawn nothing when a point is
- * not one this takes, or the step a walk on the device stopped at -- see
- * `BlendTarget`. */
 bool primBlendOutlines(int argc, Value *args, Value *out) {
     (void)argc;
     BlendTarget t;
@@ -242,15 +205,6 @@ bool primBlendOutlines(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* `blend_strokes(target, colour, cn, origin, stride, cols, rows, contours,
- *  closed, integral, low, high, taken, on_host, thickness)` -- every run as
- *  an anti-aliased stroke `thickness` wide: what `polylines` draws with
- *  LINE_AA wider than a pixel, `draw_thick` a segment -- the quadrilateral
- *  with the anti-aliased roundings, then a blended disc at whichever ends the
- *  segment caps, segment by segment. A lone point is its two caps at the one
- *  place. At 800 small contours this was 40 ms against OpenCV's 2.1.
- *
- * Returns as `blend_outlines` does. */
 bool primBlendStrokes(int argc, Value *args, Value *out) {
     (void)argc;
     BlendTarget t;
@@ -291,15 +245,12 @@ bool primBlendStrokes(int argc, Value *args, Value *out) {
         for (int i = closed ? 0 : 1; i < count && !blendStopped(&t); i++) {
             int64_t cx, cy;
             jaiReadPoint(&reader, jaiListGet(contour, i), &cx, &cy);
-            /* `draw_thick` in fixed point. */
             const int64_t x0 = px << JAI_XY_SHIFT, y0 = py << JAI_XY_SHIFT;
             const int64_t x1 = cx << JAI_XY_SHIFT, y1 = cy << JAI_XY_SHIFT;
             const double dx = (double)(x0 - x1) / (double)JAI_XY_ONE;
             const double dy = (double)(y1 - y0) / (double)JAI_XY_ONE;
             const double squared = dx * dx + dy * dy;
             if (squared > 1e-12) {
-                /* A quadrilateral is one step, written on whichever side the
-                 * painter is when the walk reaches it. */
                 const int64_t step = t.step++;
                 if (step >= t.skip) {
                     const double reach = bias / sqrt(squared);

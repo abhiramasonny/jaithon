@@ -62,14 +62,10 @@ pub const WIDGET_HEIGHT = 22
 #: Side of a checkbox's box, in pixels.
 pub const CHECKBOX_SIZE = 16
 
-# Horizontal advance of one character of the built-in font.
 let _ADVANCE = GLYPH_WIDTH + GLYPH_SPACING
 
-# Text inset from the left edge of a field or a button.
 const _PADDING = 6
 
-# Frames the caret spends visible, and again hidden. At 60 fps this is a blink
-# a little under twice a second, which is the usual rate.
 const _CARET_PERIOD = 30
 
 #: The eight colours every widget draws itself from.

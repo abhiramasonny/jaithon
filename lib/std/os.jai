@@ -198,8 +198,7 @@ pub class Process: Printable {
     #: Render the process as `Process(<command>, pid=<pid>)`.
     pub fn to_str(self) -> str { return f"Process({_render(self.command)}, pid={self.pid})" }
 
-    # One buffered reader over standard output, shared by every read method, so
-    # that read-ahead in one of them is visible to the others.
+    # One shared buffered reader, so read-ahead in one read method is seen by the others.
     fn _reader(self) -> BufferedReader {
         let existing = self.reader
         if existing is not null { return existing }

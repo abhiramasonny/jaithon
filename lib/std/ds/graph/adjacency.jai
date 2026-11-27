@@ -575,8 +575,6 @@ pub class Graph {
             throw ValueError("minimum_spanning_tree requires an undirected graph")
         }
         let candidates = self.edges()
-        # Sorts positions, not (weight, position) tuples — `<` isn't defined
-        # between tuples. Stable sort keeps equal weights in insertion order, so the tree is reproducible.
         let positions: list[int] = []
         for position in 0..candidates.len() { positions.push(position) }
         let sets = UnionFind(self.order.len())
@@ -607,8 +605,7 @@ pub class Graph {
         self._offer(start, frontier, cheapest, inside)
         while not frontier.is_empty() {
             let (node, _priority) = frontier.pop()
-            # `decrease` may leave a stale duplicate entry in the heap;
-            # skipping settled nodes keeps this correct either way.
+            # Settled nodes can still sit in the heap after a decrease; skip them.
             if inside.has(node) { continue }
             inside.add(node)
             chosen.push(cheapest[node])

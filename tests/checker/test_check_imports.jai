@@ -54,9 +54,6 @@ fn _error_codes(source: str) -> list[str] {
     return codes
 }
 
-# ------------------------------------------------------------------
-# `from M import a, b` -- today's bug: `missing_thing` is silently unbound
-# ------------------------------------------------------------------
 fn test_importing_a_name_a_local_module_does_not_export_is_reported() -> void {
     let codes = _error_codes("from lib_one import real_thing, missing_thing\n")
     assert_true(E0410_UNKNOWN_MEMBER in codes, f"expected E0410, got {codes}")
@@ -68,9 +65,6 @@ fn test_importing_a_typo_d_stdlib_name_is_reported() -> void {
     assert_true(E0410_UNKNOWN_MEMBER in codes, f"expected E0410, got {codes}")
 }
 
-# ------------------------------------------------------------------
-# `M.name` -- the same miss, reached through member access instead of import
-# ------------------------------------------------------------------
 fn test_a_member_a_local_module_does_not_have_is_reported() -> void {
     let codes = _error_codes("import lib_one\nprint(lib_one.not_a_thing)\n")
     assert_true(E0410_UNKNOWN_MEMBER in codes, f"expected E0410, got {codes}")
@@ -81,9 +75,6 @@ fn test_a_member_the_stdlib_module_does_not_have_is_reported() -> void {
     assert_true(E0410_UNKNOWN_MEMBER in codes, f"expected E0410, got {codes}")
 }
 
-# ------------------------------------------------------------------
-# What must stay silent
-# ------------------------------------------------------------------
 fn test_importing_a_name_that_is_really_exported_is_not_reported() -> void {
     let codes = _error_codes("from lib_one import real_thing\nprint(real_thing(1))\n")
     assert_false(E0410_UNKNOWN_MEMBER in codes, f"got {codes}")

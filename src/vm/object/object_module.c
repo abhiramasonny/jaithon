@@ -1,23 +1,10 @@
-/* object_module.c — ObjModule: a loaded source file's global namespace and
- * export set, plus the version counter compiled code checks before trusting
- * a binding it baked in at JIT time.
- *
- * A one-kind file — nothing else in the object model depends on ObjModule's
- * internals, and it depends on nothing beyond JaiTable and pushObjRoot — but
- * jaiModuleSet's counter-bump logic is subtle enough (see the comment inline)
- * that it earns being read on its own rather than folded in beside a bigger,
- * busier group.
- */
+// ObjModule: a loaded source file's globals and exports, plus the version counter that retires JIT-compiled code.
 
 #include "vm/object/object.h"
-#include "vm/object/object_internal.h"   /* pushObjRoot */
+#include "vm/object/object_internal.h"
 
 #include "vm/gc.h"
 #include "vm/table.h"
-
-/* ------------------------------------------------------------------ */
-/* Modules                                                              */
-/* ------------------------------------------------------------------ */
 
 ObjModule *jaiModuleNew(ObjString *name, ObjString *path) {
     pushObjRoot(name);
@@ -45,19 +32,7 @@ void jaiModuleSet(ObjModule *m, ObjString *name, Value v) {
     const bool added = jaiTableSetInternedPrev(&m->globals, name, v, &prev);
     jaiGCPopRoots(2);
 
-    /* ObjModule::version retires compiled code, and compiled code resolves a
-     * global by VALUE exactly four ways -- globalClass, globalFunction,
-     * globalNative and globalIsSelf in jit_func.c -- each of which demands
-     * IS_CLASS, IS_CLOSURE or IS_NATIVE. Everything else it resolves by
-     * ADDRESS, re-loading the value behind a tag guard on every access, so an
-     * update to an inert value needs no invalidation at all.
-     *
-     * jaiValueIsInertGlobal is the test, and it is written the safe way round:
-     * it lists the types compiled code provably cannot bake and answers false
-     * for everything else, so a new ObjType falls into the conservative arm.
-     *
-     * The key set and the table layout are NOT tracked here -- JaiTable bumps
-     * keyVersion itself, so no writer can forget to. */
+    // Compiled code reads only class, closure and native globals by value, so other updates need no version bump.
     if (added || ((IS_OBJ(prev) || IS_OBJ(v)) &&
                   (!jaiValueIsInertGlobal(prev) || !jaiValueIsInertGlobal(v)))) {
         m->version++;

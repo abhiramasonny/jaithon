@@ -457,10 +457,6 @@ pub fn window_of(code: Code, index: int, want: int) -> list[int] {
 pub fn window_clean(code: Code, window: list[int], want: int = NO_INDEX) -> bool {
     let last = if want < 0 or want > window.len() { window.len() } else { want }
     for position in 1..last {
-        # A target on an instruction deleted by an earlier rewrite lands on
-        # the next live instruction. Check the dead gap as well as that live
-        # instruction, or a later fusion can accidentally consume a loop
-        # header whose target marker stayed on the deleted instruction.
         var at = window[position]
         while at > window[position - 1] {
             if code.data[at].is_target { return false }
@@ -674,12 +670,7 @@ pub fn compact(code: Code) -> void {
         if entry >= 0 and entry <= total { code.defaults[row] = mapping[entry] }
     }
 
-    # `is_target` is derived state. A branch aimed at a deleted instruction is
-    # remapped above to the next survivor, so carrying the old flags forward
-    # leaves that survivor looking like ordinary fall-through code. The next
-    # fixpoint round may then fuse across a live loop header. Rebuild every
-    # marker from the remapped edges before another pass sees the compacted
-    # list.
+    # Rebuild is_target from the remapped edges, or a stale flag hides a loop header.
     for instruction in code.data { instruction.is_target = false }
     for instruction in code.data {
         if instruction.target >= 0 and instruction.target < code.count() {
@@ -826,7 +817,6 @@ fn _build_branch_at() -> dict[int, int] {
     ]
     for op in leading { table[opcode(op)] = 0 }
     table[opcode(Op.JumpIfCmpFalse)] = 1
-    # After the u8 comparison, the u16 slot and the u24 constant index.
     table[opcode(Op.JumpIfCmpLocalK)] = 6
     for op in [Op.MatchSeq, Op.MatchSeqPop] { table[opcode(op)] = 2 }
     for op in [Op.MatchConst, Op.MatchConstPop, Op.MatchType, Op.MatchTypePop, Op.MatchFields] {
@@ -870,11 +860,11 @@ fn _build_slot_operands() -> dict[int, list[int]] {
         Op.MulIntConst,
     ]
     for op in leading { table[opcode(op)] = [0] }
-    table[opcode(Op.ForIterBind)] = [2]     # the slot follows the i16 jump
-    table[opcode(Op.ForIterPair)] = [2, 4]  # both slots follow the i16 jump
+    table[opcode(Op.ForIterBind)] = [2]
+    table[opcode(Op.ForIterPair)] = [2, 4]
     table[opcode(Op.IterRange)] = [1, 3]
     table[opcode(Op.ForRangeBind)] = [2, 4, 6]
-    table[opcode(Op.JumpIfCmpLocalK)] = [1]  # the slot follows the u8 comparison
+    table[opcode(Op.JumpIfCmpLocalK)] = [1]
     for op in [Op.GetLocal2, Op.AddLocals] { table[opcode(op)] = [0, 2] }
     return table
 }

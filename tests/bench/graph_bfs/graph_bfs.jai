@@ -9,8 +9,6 @@ from std.os import env_or
 
 let LEVEL = env_or("BENCH_LEVEL", "hard")
 let SCALE = if LEVEL == "easy" { 16 } elif LEVEL == "medium" { 4 } else { 1 }
-# Building the graph is a fixed cost the level cannot cut without changing the
-# shape being measured, so the level cuts the searches over it instead.
 let NODES = 80_000
 let DEGREE = 6
 let REPS = max(6 // SCALE, 1)

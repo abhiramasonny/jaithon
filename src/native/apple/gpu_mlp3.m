@@ -1,5 +1,4 @@
-/* gpu_mlp3.m — the fused three-layer MLP: gpu_mlp.m one layer deeper, and
- * the file that reads that one's shared loss and correct accumulator. */
+// gpu_mlp3.m: the fused three-layer MLP on Metal, one layer deeper than gpu_mlp.m, with its graph caches, weight staging and epoch loop.
 
 #ifdef __APPLE__
 
@@ -841,8 +840,7 @@ bool jaiGpuMlp3SgdEpoch(JaiGpuBuffer *x, size_t xOff, JaiGpuBuffer *w1, size_t w
                 return false;
             }
             if (!commitMlpAccLocked()) return false;
-            /* Committed and left on the books: a batch that leaves gInFlight
-             * without being waited for is one no buffer can ever wait for. */
+            // Batches left on gInFlight without a wait are ones no buffer can ever wait for.
             if (!flushAsyncLocked(NULL, NULL)) return false;
         }
     }
@@ -850,4 +848,4 @@ bool jaiGpuMlp3SgdEpoch(JaiGpuBuffer *x, size_t xOff, JaiGpuBuffer *w1, size_t w
     return true;
 }
 
-#endif /* __APPLE__ */
+#endif

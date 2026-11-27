@@ -1,4 +1,4 @@
-/* builtins_raster_poly.c — `fill_polygons`, the scanline fill of filled polygons. */
+// fill_polygons: the scanline fill of filled polygons, one pass over all of them.
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -17,26 +17,17 @@
 
 #pragma STDC FP_CONTRACT OFF
 
-/* --- filled polygons ------------------------------------------------- */
-
-/* One edge of a polygon in the active list the scanline fill walks: `PolyEdge`
- * in drawing.jai, with `next` an index into the edge array, -1 for none. */
 typedef struct {
     int64_t y0, y1, x, dx;
     int32_t next;
 } RasterEdge;
 
-/* `edge_precedes`: by the row it starts on, then by x, then by slope. */
 JAI_INLINE bool rasterEdgeBefore(const RasterEdge *a, const RasterEdge *b) {
     if (a->y0 != b->y0) return a->y0 < b->y0;
     if (a->x != b->x) return a->x < b->x;
     return a->dx < b->dx;
 }
 
-/* A stable merge sort -- an edge that ties stays after the ones it tied with,
- * which is the order `sort_edges`' insertion sort leaves -- in n log n where
- * that one was quadratic: a frame of 8239 contours is 33 thousand edges, and
- * inserting each into a list in order took seconds. */
 static void rasterSortEdges(RasterEdge *edges, RasterEdge *spare, size_t count) {
     for (size_t width = 1; width < count; width *= 2) {
         for (size_t left = 0; left < count; left += 2 * width) {
@@ -53,8 +44,6 @@ static void rasterSortEdges(RasterEdge *edges, RasterEdge *spare, size_t count) 
     }
 }
 
-/* `resort_active`: bubble passes over the active list until it is in x order,
- * swapping only where one is strictly greater, so ties keep their order. */
 static void rasterResortActive(RasterEdge *edges, int32_t head) {
     bool swapped = true;
     while (swapped) {
@@ -79,23 +68,6 @@ static void rasterResortActive(RasterEdge *edges, int32_t head) {
     }
 }
 
-/* `fill_polygons(target, colour, cn, origin, stride, cols, rows, polygons,
- *  offset_x, offset_y, shift, line_type)` -- jaicv's `fill_poly`: every
- *  polygon moved by the offset, its outline drawn one pixel wide unless the
- *  line is anti-aliased, and the whole set filled by one scanline pass with
- *  the even-odd rule. The edges, their fixed point, the slopes, the active
- *  list and the spans are `collect_edges` and `fill_edges` step for step,
- *  over the same arithmetic.
- *
- * What made it worth moving is the edge sort, an insertion into a list kept
- * in order: quadratic, and a frame of contours drawn filled is tens of
- * thousands of edges -- 8239 contours took 4.6 seconds against OpenCV's 4.5
- * milliseconds. The per-edge outline call and the per-span fill call were
- * the rest.
- *
- * Returns false, having drawn nothing, when a point is not an object with
- * integer `x` and `y`. Arithmetic Jaithon checks is checked here, in the same
- * order, and throws at the same polygon. */
 bool primFillPolygons(int argc, Value *args, Value *out) {
     (void)argc;
     ObjList *polygons;
@@ -110,8 +82,6 @@ bool primFillPolygons(int argc, Value *args, Value *out) {
                         (long long)shift);
     }
 
-    /* Every point readable, or nothing is drawn and the caller goes its own
-     * way. */
     JaiPointReader reader;
     jaiPointReaderInit(&reader);
     size_t total = 0;
@@ -134,8 +104,6 @@ bool primFillPolygons(int argc, Value *args, Value *out) {
 
     JaiSurface surface;
     if (!readSurface(args, 0, "fill_polygons", &surface)) return false;
-    /* The edges, the sort's spare and the sentinel head, and the moved points
-     * of the polygon at hand. */
     RasterEdge *edges = (RasterEdge *)malloc((total * 2 + 1) * sizeof(RasterEdge));
     int64_t *moved = (int64_t *)malloc((total > 0 ? total : 1) * 2 * sizeof(int64_t));
     if (edges == NULL || moved == NULL) {
@@ -146,7 +114,7 @@ bool primFillPolygons(int argc, Value *args, Value *out) {
     RasterEdge *spare = edges + total + 1;
     size_t count = 0;
     const int connectivity = lineType == 4 ? 4 : 8;
-    const bool outline = lineType != 16;   /* LINE_AA */
+    const bool outline = lineType != 16;
     const int64_t delta = ((int64_t)1 << shift) >> 1;
     const int up = (int)(JAI_XY_SHIFT - shift);
     bool overflow = false;
@@ -155,7 +123,6 @@ bool primFillPolygons(int argc, Value *args, Value *out) {
         ObjList *polygon = AS_LIST(jaiListGet(polygons, p));
         const int n = polygon->count;
         if (n == 0) continue;
-        /* The moved copy first, whole, as `fill_poly` builds it. */
         for (int i = 0; i < n; i++) {
             int64_t x, y;
             jaiReadPoint(&reader, jaiListGet(polygon, i), &x, &y);
@@ -166,7 +133,6 @@ bool primFillPolygons(int argc, Value *args, Value *out) {
             }
         }
         if (overflow) break;
-        /* `collect_edges`. */
         int64_t previousX = (int64_t)((uint64_t)moved[(n - 1) * 2] << up);
         int64_t previousY;
         if (__builtin_add_overflow(moved[(n - 1) * 2 + 1], delta, &previousY)) {
@@ -227,7 +193,6 @@ bool primFillPolygons(int argc, Value *args, Value *out) {
         return jaiThrow(vm.cOverflowError, "fill_polygons(): integer overflow");
     }
 
-    /* `fill_edges`. */
     bool ok = true;
     if (count >= 2) {
         rasterSortEdges(edges, spare, count);
@@ -277,7 +242,6 @@ bool primFillPolygons(int argc, Value *args, Value *out) {
                             const int64_t kx = edges[keep].x, px = edges[previous].x;
                             const int64_t low = kx > px ? px : kx;
                             const int64_t high = kx > px ? kx : px;
-                            /* `low + XY_ONE - 1`, the two steps Jaithon takes. */
                             if (__builtin_add_overflow(low, (int64_t)JAI_XY_ONE, &sum) ||
                                 __builtin_sub_overflow(sum, (int64_t)1, &sum)) {
                                 ok = false;
@@ -285,7 +249,6 @@ bool primFillPolygons(int argc, Value *args, Value *out) {
                             }
                             x1 = sum >> JAI_XY_SHIFT;
                             x2 = high >> JAI_XY_SHIFT;
-                            /* `Painter.span`. */
                             const int64_t start = x1 > 0 ? x1 : 0;
                             const int64_t end = x2 < surface.cols - 1 ? x2 : surface.cols - 1;
                             if (start <= end) surfaceRun(&surface, start, y, end - start + 1);

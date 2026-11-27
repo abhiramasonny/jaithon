@@ -65,7 +65,6 @@ plain_text() { printf '%s' "$1" | sed $'s/\033\\[[0-9;]*m//g'; }
 
 shopt -s nullglob
 
-# -------------------------------------------------------------- 1. verifier
 VERIFY=""
 for candidate in "$ROOT/$BUILD_ROOT/release/verify_chunk" "$ROOT/$BUILD_ROOT/debug/verify_chunk"; do
     [[ -x "$candidate" ]] && { VERIFY="$candidate"; break; }
@@ -176,13 +175,6 @@ if [[ -x "$ROOT/tests/vm/shrink_wrap.sh" ]]; then
 fi
 
 
-# ----------------------------------------------------- unit tests, started
-#
-# The unit run is started here and only READ in section 3. Its wall time is one
-# long test file (test_against_opencv, ~20s) with every other core idle for most
-# of it, and the goldens are hundreds of short processes: run side by side they
-# fill those cores. The report is unchanged -- section 3 still prints where it
-# always did. UNIT_OVERLAP=0 starts it in section 3 instead.
 unit_args=(test --verbose)
 [[ -n "$FILTER" ]] && unit_args+=("--filter=$FILTER")
 unit_args+=(
@@ -193,15 +185,6 @@ unit_args+=(
     "$ROOT/packages/jaiplot/tests"
     "$ROOT/packages/jaitensor/tests"
     "$ROOT/packages/jainum/tests"
-    # jaiframe sat out of this list for a while on the reading that its arith,
-    # groupby and reduce modules disagreed with pandas about nulls. They did
-    # not. All 72 failures were one defect in the tier: a bool returned by a
-    # function in another module was loaded eight bytes wide out of the call
-    # descriptor, and `BOOL_VAL` fills one. `Column.from_floats` asks
-    # `values.map(|v| is_nan(v))` which rows are missing, that came back
-    # all-true, and every column arrived fully null -- so the answers were
-    # `nan` and zero, which reads exactly like null semantics. See
-    # tests/lang/test_jit_bool_call_return.jai.
     "$ROOT/packages/jaiframe/tests"
     "$ROOT/packages/jailearn/tests"
     "$ROOT/packages/jaisci/tests"
@@ -218,8 +201,6 @@ start_unit_tests() {
     "$JAITHON" "${unit_args[@]}" > "$unit_file" 2>&1 &
     unit_pid=$!
 }
-# A job started with `&` in a script ignores SIGINT, so Ctrl-C on the gate left
-# the unit run going and its output file behind. Stop both on the way out.
 stop_unit_tests() {
     if [[ -n "$unit_pid" ]]; then
         pkill -TERM -P "$unit_pid" 2>/dev/null
@@ -237,29 +218,14 @@ trap 'stop_unit_tests; exit 130' INT
 trap 'stop_unit_tests; exit 143' TERM
 [[ "${UNIT_OVERLAP:-1}" != "0" ]] && start_unit_tests
 
-# ---------------------------------------------------------------- 2. golden
 printf '%sGolden tests%s\n' "$BOLD" "$RESET"
 
-# Every golden runs in up to eight configurations, ~500 `jaithon run`s in all,
-# and they used to run one after another: 74s of a 160s gate, on a machine with
-# a dozen cores idle. They are independent processes, so they now run
-# GOLDEN_JOBS at a time (default: one per core; GOLDEN_JOBS=1 is the old
-# serial order) and are RECORDED in the order they were listed, so the report
-# reads exactly as before. A job's stdout and stderr go to files, so no job can
-# stall on a full pipe. The REPL phase uses the same runner.
-#
-# A job is its fields joined by \x1f -- the working directory (empty: this
-# one), a file to read stdin from (empty: none), KEY=VALUE pairs separated by
-# spaces, then the command's own words -- and jobs are separated by \x1e, since
-# a word can hold a newline (`--eval=$'...\n...'`). JOB_MERGE_STDERR=1 among
-# the pairs sends stderr to the .out file too, as `2>&1` would.
 parallel_jobs=()
 queue_job() {
     local IFS=$'\x1f'
     parallel_jobs+=("$*")
 }
 
-# Run every queued job; job N leaves N.out, N.err and N.status ("code ms") in $1.
 run_parallel_jobs() {
     local dir="$1"
     [[ ${#parallel_jobs[@]} -eq 0 ]] && return 0
@@ -291,8 +257,6 @@ def run(index):
         finally:
             if source is not None:
                 source.close()
-    # A job killed by a signal: report it as the shell would (128 + N), as
-    # the serial loop did, rather than Python's -N.
     if status < 0:
         status = 128 - status
     elapsed = int((time.time() - started) * 1000)
@@ -305,7 +269,6 @@ with ThreadPoolExecutor(max_workers=workers) as pool:
 PY
 }
 
-# What each golden job is checked against, by job index.
 golden_names=()
 golden_expected=()
 queue_golden() {
@@ -362,22 +325,8 @@ for src in "$ROOT"/tests/golden/*.jai; do
     [[ $GC_STRESS -eq 1 ]] && queue_golden "$name (gc-stress)" "$src" "$expected" "$gc_flag"
     queue_golden "$name (deopt-stress)" "$src" "$expected" "" \
         JAITHON_JIT_DEOPT_STRESS=1
-    # Every body compiles on its FIRST call instead of its 64th, so the golden
-    # actually exercises the compiled tier. Without this 40 of the 61 goldens
-    # compile nothing at all, and a differential against JAITHON_NO_JIT=1 over
-    # them compares the interpreter with itself -- which is how an empty
-    # initializer that returned null instead of the new object shipped. Results
-    # must be UNCHANGED; a difference here is a miscompile. See jaiJitThreshold
-    # in src/vm/jit/jit.h.
     queue_golden "$name (jit-first-call)" "$src" "$expected" "" \
         JAITHON_JIT_THRESHOLD=1
-    # Opt-in, via `#: jit-cold-compile: yes` in the golden's own header, because
-    # --no-cache costs a full stdlib recompile per run and 61 of them is a
-    # minute of gate for nothing. A golden asks for it when what it checks
-    # depends on the COMPILER having run in-process: the tier's fallback paths
-    # (compileReturnNull, compileAccessor) are only reached once the shared code
-    # arena is full, and a warm cache never fills it. That is the difference
-    # between catching an empty initializer that returns null and not.
     if sed -n 's/^#: *jit-cold-compile: *\(yes\).*/\1/p' "$src" | head -1 | grep -q yes; then
         queue_golden "$name (cold-compile, jit-first-call)" "$src" "$expected" \
             "--no-cache" JAITHON_JIT_THRESHOLD=1
@@ -392,26 +341,7 @@ record_golden_jobs "$golden_dir"
 rm -rf "$golden_dir"
 parallel_jobs=()
 
-# ------------------------------------------------- 2b. fuzzer bug repros
-#
-# tests/fuzz/found/ holds the programs that caught real miscompiles. Nothing ran
-# them: they sat as artifacts, so a regression that reintroduced any of those
-# bugs would be caught only by a fuzz run that happened to reinvent the same
-# shape. Every one of them is a DIFFERENTIAL -- there is no expected output to
-# maintain, because the oracle is the tier's own contract (src/vm/jit/jit.h):
-# declining is always allowed, answering differently never is.
-#
-# The configurations are the fuzzer's, not the golden runner's, and that
-# matters: these bugs were found under TICK_US (the OSR loop tier) and
-# SPLIT_STRESS (the split operand bank), neither of which any golden runs.
-# DEOPT_STRESS and THRESHOLD=1 alone would not have caught them.
-#
-# A file opts OUT with `#: differential-exempt: yes`, which exactly one does --
-# recursion_depth_limit.jai, where the compiled tier deliberately does not
-# enforce the interpreter's frame limit. See "The one divergence that is
-# deliberate" in src/vm/jit/README.md.
 printf '%sFuzzer bug repros%s\n' "$BOLD" "$RESET"
-# Six runs per program, all independent: on the parallel job runner too.
 fuzz_configs=("" "JAITHON_JIT_TICK_US=50" "JAITHON_JIT_DEOPT_STRESS=1" \
               "JAITHON_JIT_THRESHOLD=1" "JAITHON_JIT_SPLIT_STRESS=1")
 fuzz_names=()
@@ -470,7 +400,6 @@ done
 rm -rf "$fuzz_dir"
 parallel_jobs=()
 
-# ------------------------------------------------------------------ 3. unit
 printf '%sUnit tests%s\n' "$BOLD" "$RESET"
 [[ -z "$unit_pid" ]] && start_unit_tests
 wait "$unit_pid"
@@ -484,10 +413,6 @@ unit_failed=0
 unit_suite=""
 in_failures=0
 
-# The duration is the last two-space-separated field of a result line. The
-# colour codes come off the whole output in one sed, and the duration by
-# parameter expansion: a sed and a subshell per result line, over ~3,000
-# lines, was seconds of the phase.
 unit_plain="$(plain_text "$unit_output")"
 while IFS= read -r plain; do
     [[ "$plain" == "FAILURES" ]] && { in_failures=1; continue; }
@@ -521,7 +446,6 @@ elif [[ $unit_status -ne 0 ]]; then
     printf '%s\n' "$unit_output" | sed -n '/FAILURES/,$p' | sed 's/^/       /'
 fi
 
-# ---------------------------------------------------------- 4. diagnostics
 printf '%sDiagnostic tests%s\n' "$BOLD" "$RESET"
 for src in "$ROOT"/tests/errors/*.jai; do
     name="$(basename "$src" .jai)"
@@ -540,7 +464,6 @@ $output"
     fi
 done
 
-# ------------------------------------------------------------------ 5. repl
 printf '%sREPL tests%s\n' "$BOLD" "$RESET"
 
 repl_normalise() { sed 's/^time: [0-9.]* ms$/time: <duration>/'; }
@@ -599,13 +522,6 @@ done
 rm -rf "$repl_dir"
 parallel_jobs=()
 
-# ------------------------------------------------- 5b. package importability
-#
-# Every package's own tests import its FILES -- `from jaisci.core import ...` --
-# so none of them ever exercised the facade a user reaches through
-# `import jaisci`. That facade named nineteen modules of which one existed, so
-# `import jaisci` raised for every caller while the suite stayed green and the
-# manifest check called the package valid. One line each, and it would not have.
 printf '%sPackage imports%s\n' "$BOLD" "$RESET"
 for manifest in "$ROOT"/packages/*/jaithon.package.json; do
     pkg="$(basename "$(dirname "$manifest")")"
@@ -625,7 +541,6 @@ for manifest in "$ROOT"/packages/*/jaithon.package.json; do
     fi
 done
 
-# ------------------------------------------------------------ 6. formatting
 if [[ $FORMAT -eq 1 ]]; then
     printf '%sFormat check%s\n' "$BOLD" "$RESET"
     start=$(now_ms)
@@ -638,7 +553,6 @@ if [[ $FORMAT -eq 1 ]]; then
     fi
 fi
 
-# --------------------------------------------------------------- 7. summary
 printf '\n%s' "$BOLD"
 printf '%s\n' "────────────────────────────────────────"
 printf '%s' "$RESET"

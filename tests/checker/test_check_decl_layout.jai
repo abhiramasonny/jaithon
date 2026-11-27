@@ -12,9 +12,6 @@ from jaithon.compile.check.union import optional_of, union_of
 from jaithon.compile.check.universe import Universe, dict_of, fn_of, instantiate, list_of, set_of, tuple_of
 from jaithon.compile.symbol import Symbol, SymbolKind
 
-# ------------------------------------------------------------------
-# Fixtures
-# ------------------------------------------------------------------
 fn _resolver(c: Ctx, written: TypeExpr?) -> Type? {
     if written is null { return null }
     let u = c.universe
@@ -187,9 +184,6 @@ fn _self() -> dict[str, any] {
     return param("self")
 }
 
-# ------------------------------------------------------------------
-# Registration
-# ------------------------------------------------------------------
 fn test_registering_a_class_interns_its_type_and_records_the_flags() -> void {
     let c = _ctx()
     let node = _class("Point")
@@ -250,9 +244,6 @@ fn test_registration_stamps_the_declarations_symbol() -> void {
     assert_true(c.symbol_type(symbol) == point.ty)
 }
 
-# ------------------------------------------------------------------
-# Generic parameters and `Self`
-# ------------------------------------------------------------------
 fn test_generic_parameters_are_bound_and_unwound() -> void {
     let c = _ctx()
     let mark = c.type_name_mark()
@@ -282,9 +273,6 @@ fn test_self_is_the_implementer_or_stays_abstract() -> void {
     assert_eq(render(c.scoped_type_name(SELF_NAME)), "int")
 }
 
-# ------------------------------------------------------------------
-# Fields and slots
-# ------------------------------------------------------------------
 fn test_fields_take_slots_in_declaration_order() -> void {
     let c = _ctx()
     let point = _laid(
@@ -405,9 +393,6 @@ fn test_redeclaring_a_parents_field_is_reported() -> void {
     assert_eq(_message(c, 0), "`a` is already declared in `Derived`")
 }
 
-# ------------------------------------------------------------------
-# Members
-# ------------------------------------------------------------------
 fn test_a_method_becomes_a_member_carrying_its_signature() -> void {
     let c = _ctx()
     let point = _laid(

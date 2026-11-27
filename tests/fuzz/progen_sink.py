@@ -1,25 +1,10 @@
+# Allocation-sinking program family for progen, drawn from its own random stream so older seeds stay the same.
 import random
 
 from progen_program import SINK_MOD, SINK_RATE, Node, line
 
 
 class SinkFamily:
-    # -- allocation sinking (src/vm/jit/jit_sink.c) --------------------------
-    #
-    # The planner sinks a local only when the loop around it holds nothing but
-    # opcodes it reads (no `+%`, no field store, no closure, no try), the local
-    # is bound from a construction of a class whose init just stores its
-    # arguments, every field is an int or a float, and every other use is a
-    # field read or the receiver or argument of a method the tier inlines. The
-    # random grammar above never draws all of that at once, so it is built here
-    # whole: a class, a factory, and helper functions that each run one such
-    # loop, called from the probes. Each helper also draws at most one way to
-    # break the plan (a push into a list, an `is`, a raise), so the refusals
-    # and the retry without sinking are exercised beside the sinks themselves.
-    #
-    # Everything is drawn from `sr`, never self.rng, and only after the rest of
-    # the program exists: the classes, helpers and probes a seed gave before
-    # this family existed are unchanged, and only gain what is appended.
 
     def gen_sink_family(self):
         sr = random.Random(self.prog.seed * 7919 + 104729)
@@ -46,10 +31,6 @@ class SinkFamily:
         sr.shuffle(names)
         fields = [(names[i], sr.choice(["int", "float"]))
                   for i in range(sr.randint(1, 4))]
-        # Declaration order and parameter order differ, so a field's slot and
-        # its argument are two numbers. The stores follow the parameters, which
-        # is what a simple init is (simpleInitFields, src/vm/jit/jit_call.c);
-        # one class in five stores them out of order and is never sunk.
         decl = list(fields)
         sr.shuffle(decl)
         stores = list(fields)
@@ -65,8 +46,6 @@ class SinkFamily:
             return [int_src(f) if k == "int" else float_src(f)
                     for f, k in fields]
 
-        # Each kind's fields rotated by one: a construction whose arguments
-        # are the receiver's own fields in another order.
         rot = {}
         for group in (ints, floats):
             for i, f in enumerate(group):
@@ -88,8 +67,6 @@ class SinkFamily:
                        lambda f: f"self.{f} * 0.5")) + " }")
         src.append(f"    pub fn sw(self) -> {name} {{ return "
                    + ctor([f"self.{rot[f]}" for f, _ in fields]) + " }")
-        # A temporary before the construction: the plan fires on the bind and
-        # the inlined body refuses it, which is the retry-without path.
         src.append(f"    pub fn shift(self, d: int) -> {name} {{")
         src.append(f"        let m = d % {SINK_MOD}")
         src.append("        return " + ctor(per_field(
@@ -114,7 +91,6 @@ class SinkFamily:
             f"}}")
         sub = None
         if sr.random() < 0.4:
-            # Entered holding a subclass: the loop's entry check must refuse.
             sub = self.fresh("SkSub")
             args = ", ".join(f for f, _ in fields)
             self.prog.classes.append(
@@ -192,7 +168,6 @@ class SinkFamily:
             elif step < 0.75:
                 body.append("v = v.scale(sk % 7 + 1)")
             elif step < 0.85 and sc["ints"]:
-                # Rebound from its own fields, read before the bind.
                 args = [f"(v.{f} + sk) % {SINK_MOD}" if k == "int"
                         else f"v.{f} * 0.5" for f, k in sc["fields"]]
                 body.append(f"v = {name}({', '.join(args)})")
@@ -200,7 +175,6 @@ class SinkFamily:
                 body.append(build("v"))
             if sr.random() < 0.3:
                 body.append(f"sa = (sa + v.isum()) % {SINK_MOD}")
-        # After every bind, so the binds still dominate the loop's reads.
         if sr.random() < 0.3:
             body.append(f"if sk % {sr.choice([3, 7, 37])} == 0 {{ continue }}")
         if sr.random() < 0.2:
@@ -234,8 +208,6 @@ class SinkFamily:
             out.append("    let keep = v")
         loop = [f"    while sk < {bound} {{"] + [f"        {b}" for b in body]
         if escape == "deep":
-            # The sinking loop is the inner one: its form is left and entered
-            # again on every outer iteration.
             out.append("    for _o in 0..3 {")
             out += ["    " + l for l in loop] + ["        }"]
             out.append("        sk = 0")
@@ -247,8 +219,6 @@ class SinkFamily:
             out.append(f"    sa = (sa + v.isum()) % {SINK_MOD}")
             out.append("    sf = sf + v.fsum()")
         if sr.random() < 0.5:
-            # The whole-function tier refuses a dict, so every call runs the
-            # loop through the OSR tier, which is the only one that sinks.
             out.append('    var d = {"k": 1}')
             out.append('    sa = sa + d["k"]')
         out.append('    return f"{sa}|{sf}|{kl.len()}"')

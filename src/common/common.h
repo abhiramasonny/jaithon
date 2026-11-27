@@ -1,8 +1,4 @@
-/* common.h — foundational types, macros, and allocator for Jaithon.
- *
- * Everything in Jaithon includes this header first. It must stay free of
- * dependencies on the language proper (no Value, no Obj).
- */
+// Foundational types, macros and allocator. Must not depend on Value or Obj.
 #ifndef JAI_COMMON_H
 #define JAI_COMMON_H
 
@@ -12,10 +8,6 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-
-/* ------------------------------------------------------------------ */
-/* Compiler feature detection                                          */
-/* ------------------------------------------------------------------ */
 
 #if defined(__GNUC__) || defined(__clang__)
 #  define JAI_LIKELY(x)     __builtin_expect(!!(x), 1)
@@ -49,20 +41,12 @@ _Static_assert(JAI_SEED_MIN_VERSION <= JAI_COMPILER_VERSION,
                "JAI_SEED_MIN_VERSION is above JAI_COMPILER_VERSION: no seed "
                "can satisfy that range, so nothing could ever bootstrap");
 
-/* ------------------------------------------------------------------ */
-/* Limits                                                              */
-/* ------------------------------------------------------------------ */
-
 #define JAI_FRAMES_MAX      1024
 #define JAI_STACK_MAX       (JAI_FRAMES_MAX * 64)
 #define JAI_MAX_LOCALS      65535
 #define JAI_MAX_UPVALUES    255
 #define JAI_MAX_ARGS        255
 #define JAI_MAX_PATH        4096
-
-/* ------------------------------------------------------------------ */
-/* Assertions and panics                                               */
-/* ------------------------------------------------------------------ */
 
 JAI_NORETURN void jaiPanic(const char *file, int line, const char *fmt, ...)
     JAI_PRINTF(3, 4);
@@ -84,10 +68,6 @@ JAI_NORETURN void jaiPanic(const char *file, int line, const char *fmt, ...)
 #  endif
 #endif
 
-/* ------------------------------------------------------------------ */
-/* Allocation                                                          */
-/* ------------------------------------------------------------------ */
-
 void *jaiRealloc(void *ptr, size_t oldSize, size_t newSize);
 
 #define JAI_ALLOC(type, count)                                                 \
@@ -107,10 +87,6 @@ char *jaiMemdup(const char *s, size_t n);
 
 extern size_t jaiHeapBytes;
 static inline size_t jaiAllocatedBytes(void) { return jaiHeapBytes; }
-
-/* ------------------------------------------------------------------ */
-/* The small-object fast path, exposed                                 */
-/* ------------------------------------------------------------------ */
 
 #define JAI_SMALL_GRAIN   16u
 #define JAI_SMALL_MAX     512u
@@ -161,10 +137,6 @@ JAI_INLINE void jaiHeapAccountFreed(size_t total) {
     jaiHeapBytes = total > jaiHeapBytes ? 0 : jaiHeapBytes - total;
 }
 
-/* ------------------------------------------------------------------ */
-/* Byte buffer — growable byte/char sequence                           */
-/* ------------------------------------------------------------------ */
-
 typedef struct {
     uint8_t *data;
     size_t   count;
@@ -178,15 +150,11 @@ void   jaiBufPush(JaiBuf *b, uint8_t byte);
 void   jaiBufAppend(JaiBuf *b, const void *bytes, size_t n);
 void   jaiBufAppendStr(JaiBuf *b, const char *s);
 void   jaiBufPrintf(JaiBuf *b, const char *fmt, ...) JAI_PRINTF(2, 3);
-void   jaiBufWriteU16(JaiBuf *b, uint16_t v);   /* little-endian */
+void   jaiBufWriteU16(JaiBuf *b, uint16_t v);
 void   jaiBufWriteU32(JaiBuf *b, uint32_t v);
 void   jaiBufWriteU64(JaiBuf *b, uint64_t v);
 void   jaiBufWriteF64(JaiBuf *b, double v);
 char  *jaiBufTakeCString(JaiBuf *b, size_t *outLen);
-
-/* ------------------------------------------------------------------ */
-/* Generic growable vector of a POD type                               */
-/* ------------------------------------------------------------------ */
 
 #define JAI_VEC(type)                                                          \
     struct {                                                                   \
@@ -221,15 +189,8 @@ char  *jaiBufTakeCString(JaiBuf *b, size_t *outLen);
 #define JAI_VEC_POP(v) ((v)->data[--(v)->count])
 #define JAI_VEC_LAST(v) ((v)->data[(v)->count - 1])
 
-/* ------------------------------------------------------------------ */
-/* Hashing                                                             */
-/* ------------------------------------------------------------------ */
+uint64_t jaiHashBytes(const void *data, size_t len);
 
-uint64_t jaiHashBytes(const void *data, size_t len);   /* FNV-1a 64 */
-
-/* jaiHashBytes itself (memory.c returns this), for the few hot paths that hash
- * a short string they have just built and want no call: the f-string
- * formatter's intern probe. One definition, so the two cannot drift. */
 static inline uint64_t jaiHashBytesInline(const void *data, size_t len) {
     uint64_t hash = UINT64_C(14695981039346656037);
     const uint8_t *p = (const uint8_t *)data;
@@ -256,9 +217,8 @@ static inline uint64_t jaiHashBytesInline(const void *data, size_t len) {
 
     return hash;
 }
-uint64_t jaiHashU64(uint64_t x);                       /* splitmix64 finaliser */
+uint64_t jaiHashU64(uint64_t x);
 
-/* jaiHashU64 itself (memory.c returns this), for the int-keyed dict leaves. */
 static inline uint64_t jaiHashU64Inline(uint64_t x) {
     x ^= x >> 30;
     x *= 0xBF58476D1CE4E5B9ULL;
@@ -270,28 +230,14 @@ static inline uint64_t jaiHashU64Inline(uint64_t x) {
 uint32_t jaiCrc32(const void *data, size_t len);
 uint32_t jaiCrc32Table(const void *data, size_t len);
 
-/* ------------------------------------------------------------------ */
-/* Substring search                                                    */
-/* ------------------------------------------------------------------ */
-
-/* The first occurrence of needle[0..needleLen) in hay[0..hayLen), byte for
- * byte, or NULL. An empty needle is found at `hay`. */
 const char *jaiMemFind(const char *hay, size_t hayLen,
                        const char *needle, size_t needleLen);
-
-/* ------------------------------------------------------------------ */
-/* UTF-8                                                               */
-/* ------------------------------------------------------------------ */
 
 int32_t jaiUtf8Decode(const char *s, const char *end, int *outLen);
 int     jaiUtf8Encode(int32_t cp, char *out);
 size_t  jaiUtf8Length(const char *s, size_t len);
 size_t  jaiUtf8Offset(const char *s, size_t len, size_t i);
 bool    jaiUtf8Validate(const char *s, size_t len);
-
-/* ------------------------------------------------------------------ */
-/* Files and paths                                                     */
-/* ------------------------------------------------------------------ */
 
 char *jaiReadFile(const char *path, size_t *outLen);
 bool  jaiWriteFile(const char *path, const void *data, size_t len);
@@ -301,7 +247,6 @@ void  jaiPathJoin(char *out, size_t outSize, const char *a, const char *b);
 void  jaiPathDirname(char *out, size_t outSize, const char *path);
 void  jaiPathBasename(char *out, size_t outSize, const char *path);
 bool  jaiPathAbsolute(char *out, size_t outSize, const char *path);
-/* Whether `path` can be opened for reading, without reading it. */
 bool  jaiPathReadable(const char *path);
 
 double jaiClockMonotonic(void);

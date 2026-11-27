@@ -113,9 +113,6 @@ fn _stripped_json(source: str) -> str {
     return to_json(program)
 }
 
-# ------------------------------------------------------------------
-# The kept text
-# ------------------------------------------------------------------
 fn test_the_fixture_parses() -> void {
     assert_true(parse(TRICKY, 7) is not null, "TRICKY does not parse")
 }
@@ -149,9 +146,6 @@ fn test_a_source_that_does_not_parse_has_no_kept_text() -> void {
     assert_true(signature_text("pub fn f() -> int {\n    let x =\n}\n") is null)
 }
 
-# ------------------------------------------------------------------
-# Across processes
-# ------------------------------------------------------------------
 fn test_the_cache_is_on_unless_switched_off() -> void {
     let front_end = __prim__.os_env("JAITHON_FRONT_END_ID") ?? ""
     let wanted = (__prim__.os_env("JAITHON_SIG_CACHE") ?? "1") != "0" and
@@ -162,8 +156,6 @@ fn test_the_cache_is_on_unless_switched_off() -> void {
 }
 
 fn test_the_running_front_end_has_an_identity() -> void {
-    # The test runner compiled this file, so the front end is loaded and the
-    # runtime has said which one it is: the seed's, in a tree that is seeded.
     let front_end = __prim__.os_env("JAITHON_FRONT_END_ID") ?? ""
     assert_true(front_end != "", "the runtime exported no front-end identity")
 }
@@ -238,26 +230,17 @@ fn test_a_damaged_kept_signature_is_ignored() -> void {
     let text = _read(kept)
     assert_true(text.starts_with("jsig "), "nothing was kept")
 
-    # An edge changed under a checksum that no longer matches.
     _write(kept, _edit_first_line(text, 0, false))
     assert_eq(_decl_text(_load_fresh(dir)), _decl_text(cold))
-    # A body range moved off its brace under a checksum made to match: the
-    # range is checked against the source, and the module is parsed in full.
     _write(kept, _edit_first_line(text, 1, true))
     let moved = _load_fresh(dir)
     assert_eq(_decl_text(moved), _decl_text(cold))
     assert_eq(_tree_text(moved), _tree_text(cold))
-    # Cut short.
     _write(kept, text[:text.len() // 2])
     assert_eq(_decl_text(_load_fresh(dir)), _decl_text(cold))
-    # Garbage.
     _write(kept, "jsig not a header\n")
     assert_eq(_decl_text(_load_fresh(dir)), _decl_text(cold))
 }
-
-# ------------------------------------------------------------------
-# Helpers
-# ------------------------------------------------------------------
 
 #: `text`, a kept signature, with the first digit of the first edge line
 #: (`section` 0) or body-range line (`section` 1) changed, and the header's

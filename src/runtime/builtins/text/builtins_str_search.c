@@ -1,5 +1,4 @@
-/* builtins_str_search.c — the search/match str methods: find, rfind, index,
- * count, starts_with, ends_with, contains. */
+// str search and match methods: find, rfind, index, count, starts_with, ends_with and contains.
 
 #include "runtime/builtins/text/builtins_str_methods.h"
 
@@ -69,9 +68,6 @@ bool strCount(int argc, Value *args, Value *out) {
         return true;
     }
 
-    /* One byte: every match counts and none can overlap another, so this is
-     * a plain tally -- written over locals so it vectorises. `text.count(" ")`
-     * otherwise made one memchr call per space. */
     if (sub->length == 1) {
         const unsigned char c = (unsigned char)sub->chars[0];
         const unsigned char *const p = (const unsigned char *)s->chars + from;

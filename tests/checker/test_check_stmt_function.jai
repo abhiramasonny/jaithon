@@ -11,9 +11,6 @@ from jaithon.compile.check.union import optional_of
 from jaithon.compile.check.universe import Universe, list_of, named
 from jaithon.compile.symbol import Symbol, SymbolKind
 
-# ------------------------------------------------------------------
-# Fixtures
-# ------------------------------------------------------------------
 fn _ctx() -> Ctx {
     let c = Ctx(Universe())
     install(c)
@@ -73,9 +70,6 @@ fn _help(c: Ctx, at: int) -> str? {
     return c.bag.items[at].help
 }
 
-# ------------------------------------------------------------------
-# Functions
-# ------------------------------------------------------------------
 fn test_is_init_method_names_only_the_constructor() -> void {
     assert_true(is_init_method(Node.fn_decl("init", [], Node.block([]))))
     assert_false(is_init_method(Node.fn_decl("area", [], Node.block([]))))
@@ -267,9 +261,6 @@ fn test_an_unannotated_lambda_body_is_checked_but_not_measured() -> void {
     assert_eq(c.bag.items.len(), 0)
 }
 
-# ------------------------------------------------------------------
-# The seam
-# ------------------------------------------------------------------
 fn test_install_lets_an_expression_reach_a_match() -> void {
     let c = _ctx()
     let arms = [match_arm(Node.bind("other"), Node.str_lit("x"))]

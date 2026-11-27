@@ -1,14 +1,6 @@
 #!/usr/bin/env bash
-# A loop form re-compiled in place must still be entered.
-#
-# JAITHON_JIT_PIC_UPGRADE re-compiles a loop whose polymorphic call site
-# gained ways after the loop was compiled, into the record slot another head's
-# form just vacated. That slot once kept the vacated form's `declines` count:
-# when it was an outer loop the back edge had already given up on, the new
-# inner-loop form was born given up and the loop ran interpreted for the rest
-# of the run -- 4.4M interpreted instructions here instead of ~54K, with the
-# right answer, so no output check could see it. A fast timer tick is what
-# makes the outer form compile early enough to be given up on.
+# A loop re-compiled in place must still be entered after its polymorphic call site gains ways.
+# Guards against a reused record slot keeping the old form's decline count.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -96,7 +88,6 @@ note() { echo "$1 $2"; [ "$1" = "FAIL" ] && fail=1; return 0; }
 expected=$'59334\n9017'
 "$JAITHON" run "$work/reshape.jai" >/dev/null 2>&1   # warm the cache
 
-# The answer holds in whatever mode the caller runs the suite in.
 answer=$("$JAITHON" run "$work/reshape.jai" 2>&1)
 if [ "$answer" != "$expected" ]; then
     note FAIL "inherited mode printed '$answer'"
@@ -104,8 +95,6 @@ else
     note ok "inherited mode prints the right answer"
 fi
 
-# The instruction bound is a property of the compiled tiers, so it is checked
-# with the modes that keep a loop interpreted by design cleared.
 for tick in 50 100; do
     out=$(env -u JAITHON_NO_JIT -u JAITHON_JIT_DEOPT_STRESS \
           JAITHON_JIT_TICK_US=$tick "$JAITHON" run --stats "$work/reshape.jai" 2>&1)

@@ -1,5 +1,4 @@
-/* builtins_thread.c — threads, mutexes, condition variables and atomics
- * (spec Appendix C), plus cpu_count. */
+// Threads, mutexes, condition variables, atomics (spec Appendix C) and cpu_count.
 
 #include "runtime/runtime.h"
 #include "runtime/handles.h"
@@ -29,7 +28,6 @@ static void reapDetached(void) {
     int kept = 0;
     for (int i = 0; i < gDetachedCount; i++) {
         ThreadTask *task = gDetached[i];
-        /* An atomic add of zero is an atomic read of the flag. */
         if (jaiAtomicAddI64(&task->finished, 0) != 0) {
             freeTask(task);
             continue;
@@ -147,10 +145,6 @@ static bool nThreadDetach(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* Mutexes and condition variables                                      */
-/* ------------------------------------------------------------------ */
-
 static bool nMutexNew(int argc, Value *args, Value *out) {
     (void)argc;
     (void)args;
@@ -187,9 +181,6 @@ static bool nMutexUnlock(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* Freeing a mutex another thread is waiting on is undefined, so the handle is
- * released first: a later use is then a clean "not a live handle" error rather
- * than a use-after-free. */
 static bool nMutexFree(int argc, Value *args, Value *out) {
     (void)argc;
     void *ptr;
@@ -248,10 +239,6 @@ static bool nCondFree(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* Atomics                                                              */
-/* ------------------------------------------------------------------ */
-
 static bool nAtomicNew(int argc, Value *args, Value *out) {
     int64_t initial = 0;
     if (argc >= 1 && !IS_NULL(args[0]) &&
@@ -279,8 +266,6 @@ static bool nAtomicLoad(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* A store is a compare-and-swap loop rather than a plain write, so that a
- * concurrent add can never be lost between the read and the write. */
 static bool exchangeCell(volatile int64_t *cell, int64_t value, int64_t *previous) {
     for (;;) {
         int64_t current = jaiAtomicAddI64(cell, 0);
@@ -345,10 +330,6 @@ static bool nAtomicFree(int argc, Value *args, Value *out) {
     *out = NULL_VAL;
     return true;
 }
-
-/* ------------------------------------------------------------------ */
-/* Host                                                                 */
-/* ------------------------------------------------------------------ */
 
 static bool nCpuCount(int argc, Value *args, Value *out) {
     (void)argc;

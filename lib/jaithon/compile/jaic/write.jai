@@ -20,8 +20,6 @@ from jaithon.compile.jaic.linetable import _ltv1_encode
 from jaithon.compile.jaic.model import Module, StrTab
 from jaithon.compile.jaic.stream import Writer
 
-# The pool a record writes: chunk constants plus whatever the record names by
-# index; appending never disturbs an existing u24 operand.
 class Pool {
     pub var entries: list[Const]
 
@@ -68,8 +66,6 @@ class Pool {
     }
 }
 
-# Strings compare by content, everything else by object identity — never
-# numeric, which would conflate int with float.
 fn _same_constant(left: Const, right: Const) -> bool {
     if left is right { return true }
     if left.tag != right.tag { return false }
@@ -96,15 +92,9 @@ pub fn write_module(mod: Module) -> list[int] {
     out.bytes(path)
     out.u64(mod.mtime)
 
-    # The body goes into its own buffer first: the string table has to be
-    # complete before it can be written, and it is only complete once every
-    # nested function record has been walked. The table then goes ahead of the
-    # body, so the reader has it before the first tag-10 constant.
     let strings = StrTab()
     let body = Writer()
 
-    # The mod-level pool holds export/import names; the body's own constants
-    # live in its function record.
     let pool = Pool([])
     var names: list[str] = []
     for name in mod.exports { names.push(name) }
@@ -114,7 +104,7 @@ pub fn write_module(mod: Module) -> list[int] {
     }
     body.u32(names.len())
     for name in names {
-        body.u8(10)  # K_STRREF
+        body.u8(10)
         body.uleb(strings.intern(name))
         pool.index_of(Const(ConstTag.Str, name))
     }
@@ -142,14 +132,10 @@ fn _write_function(out: Writer, strings: StrTab, proto: FuncProto, depth: int) -
     }
     let pool = Pool(_copy_constants(proto.chunk.constants))
 
-    # Every index this record names must resolve before the pool is written —
-    # resolving can append to it.
     let name_index = pool.index_of_name(proto.name)
     var param_indices: list[int] = []
     for name in proto.param_names { param_indices.push(pool.index_of_name(name)) }
 
-    # Writing a class spec appends the names it refers to, so the loop
-    # re-reads the length every time round.
     let body = Writer()
     var index = 0
     while index < pool.entries.len() {
@@ -225,8 +211,6 @@ fn _write_constant(
             out.f64(value.value)
         }
         ConstTag.Str => {
-            # Tag 10, an index into the module string table — not tag 4 and not
-            # the bytes. See `StrTab` in `src/vm/bytecode/serialize.c`.
             out.u8(10)
             out.uleb(strings.intern(value.value))
         }
@@ -240,8 +224,6 @@ fn _write_constant(
             _write_function(out, strings, value.value, depth)
         }
         ConstTag.ClassSpec => {
-            # A nested class spec's method indices would name a pool still
-            # being written, so it can't be rebuilt.
             if not top_level { throw ValueError("a class spec cannot nest inside a tuple") }
             out.u8(7)
             _write_class_spec(out, pool, value.value)

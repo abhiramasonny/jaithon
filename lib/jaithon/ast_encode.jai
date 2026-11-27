@@ -58,9 +58,6 @@ let _DECL_KIND_BY_NAME: dict[str, DeclKind] = {name: value for (value, name) in 
 let _COMP_KIND_BY_NAME: dict[str, CompKind] = {name: value for (value, name) in _COMP_KIND_NAMES.items()}
 let _TYPE_KIND_BY_NAME: dict[str, TypeKind] = {name: value for (value, name) in _TYPE_KIND_NAMES.items()}
 
-# ------------------------------------------------------------------
-# S-expression printing
-# ------------------------------------------------------------------
 fn _emit(out: StringBuilder, text: str) -> void {
     out.push(text)
 }
@@ -340,7 +337,7 @@ fn _print_body(out: StringBuilder, node: Node, child: int) -> void {
             let comp_kind = node.get("compKind")
             _emit(out, f" kind={_COMP_KIND_NAMES[comp_kind]}")
             _child(out, node.child("element"), child)
-            _child(out, node.child("keyExpr"), child)  # dict comprehensions only
+            _child(out, node.child("keyExpr"), child)
             for clause in node.records("clauses") {
                 _emit(out, "\n")
                 _indent(out, child)
@@ -635,10 +632,6 @@ pub fn to_sexp(node: Node) -> str {
     return out.build()
 }
 
-# ------------------------------------------------------------------
-# JSON
-# ------------------------------------------------------------------
-
 #: Encode `node` as the JSON `jaiAstToJson` writes.
 #:
 #: Keys appear in the C's order, so the two front ends' output can be diffed
@@ -669,9 +662,6 @@ pub fn from_json(text: str) -> Node {
 pub fn to_value(node: Node?) -> any {
     if node is null { return null }
     let out: dict[str, any] = {"kind": kind_name(node.kind), "span": _span_value(node.span)}
-    # `fields_of` lists a kind's fields in the order its slots hold them, so the
-    # position of the pair IS the slot. Every declared field has a slot, which
-    # is why there is no default to fall back to here.
     var slot = 0
     for (name, tag) in fields_of(node.kind) {
         out[name] = _value_of(node.fields[slot], tag)

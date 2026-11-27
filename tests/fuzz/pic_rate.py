@@ -38,7 +38,6 @@ import progen
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 JAITHON = os.environ.get("JAITHON", os.path.join(ROOT, "jaithon"))
 
-# The compiled half of differential.py's MODES, in its order.
 MODES = [
     ("default", {}),
     ("tick", {"JAITHON_JIT_TICK_US": "50"}),
@@ -48,7 +47,6 @@ MODES = [
 ]
 
 
-# What a site looks like on stderr; --sink swaps in jit_sink.c's line.
 MARKER = "[jit] pic "
 
 
@@ -70,8 +68,6 @@ def one(seed, warm, timeout):
         got = {}
         for name, extra in MODES:
             env = dict(os.environ)
-            # A stray one of these in the ambient environment would apply to
-            # every configuration and quietly cancel the experiment.
             for _, other in MODES:
                 for key in other:
                     env.pop(key, None)

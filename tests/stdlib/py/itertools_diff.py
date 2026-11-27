@@ -42,8 +42,6 @@ CPYTHON = ["uv", "run", "--python", "3.13", "python"]
 SEED = 20260902
 MINIMUM_CASES = 300
 
-# ------------------------------------------------------------------ rendering
-
 
 def jai(value):
     """Render a Python value as the Jaithon literal that denotes it."""
@@ -102,8 +100,6 @@ KEYS = [IDENTITY_KEY, MOD_THREE, HALVED]
 POWER = Fn("(lambda a, b: a ** b)", "|a, b| a ** b")
 JOINED = Fn("(lambda a, b: a + b)", "|a, b| a + b")
 
-# ------------------------------------------------------------------- corpus
-
 CASES: list[tuple[str, str]] = []
 
 
@@ -140,7 +136,6 @@ def pools(rng: random.Random) -> list:
 def build(rng: random.Random) -> None:
     small = pools(rng)
 
-    # --- count -------------------------------------------------------------
     for start in [0, 1, -3, 2.5]:
         for step in [1, 2, -1, 0, 0.5]:
             expr(
@@ -151,7 +146,6 @@ def build(rng: random.Random) -> None:
     expr("list(I.islice(I.count(7), 4))", "it.islice(it.count(7), 4).collect()")
     expr("I.count('a')", "it.count(\"a\")")
 
-    # --- cycle -------------------------------------------------------------
     for source in small:
         for take in [0, 1, 5]:
             expr(
@@ -159,7 +153,6 @@ def build(rng: random.Random) -> None:
                 "it.islice(it.cycle(%s), %d).collect()" % (jai(source), take),
             )
 
-    # --- repeat ------------------------------------------------------------
     for value in [0, 7, "x", [1, 2]]:
         for times in [-2, -1, 0, 1, 3]:
             expr(
@@ -168,7 +161,6 @@ def build(rng: random.Random) -> None:
             )
     expr("list(I.islice(I.repeat(4), 3))", "it.islice(it.repeat(4), 3).collect()")
 
-    # --- accumulate --------------------------------------------------------
     numeric = [source for source in small if not isinstance(source, str)]
     for source in numeric:
         for func in BINARY:
@@ -183,7 +175,6 @@ def build(rng: random.Random) -> None:
                 "it.accumulate(%s, null, %d).collect()" % (jai(source), initial),
             )
 
-    # --- chain -------------------------------------------------------------
     for left in small[:8]:
         for right in small[:8]:
             expr(
@@ -202,7 +193,6 @@ def build(rng: random.Random) -> None:
         "it.islice(it.chain.from_iterable(it.repeat([1, 2])), 5).collect()",
     )
 
-    # --- compress ----------------------------------------------------------
     selectors = [[], [1], [0], [1, 0, 1], [0, 0, 0], [1, 1, 1, 1, 1], ["", "x", []]]
     for data in small[:8]:
         for picks in selectors:
@@ -211,7 +201,6 @@ def build(rng: random.Random) -> None:
                 "it.compress(%s, %s).collect()" % (jai(data), jai(picks)),
             )
 
-    # --- dropwhile / takewhile / filterfalse -------------------------------
     for source in numeric:
         for pred in PREDICATES:
             expr(
@@ -230,7 +219,6 @@ def build(rng: random.Random) -> None:
                 "it.filterfalse(%s, %s).collect()" % (spelling[1], jai(source)),
             )
 
-    # --- groupby -----------------------------------------------------------
     runs = [
         [],
         [1],
@@ -283,7 +271,6 @@ def build(rng: random.Random) -> None:
                 "    out = rows" % (jai(source), key.jaithon),
             )
 
-    # --- islice ------------------------------------------------------------
     letters = "abcdefg"
     for stop in [None, 0, 1, 3, 7, 20]:
         expr(
@@ -315,14 +302,12 @@ def build(rng: random.Random) -> None:
         "    out = [first, second]",
     )
 
-    # --- pairwise ----------------------------------------------------------
     for source in small:
         expr(
             "list(I.pairwise(%s))" % py(source),
             "it.pairwise(%s).collect()" % jai(source),
         )
 
-    # --- batched -----------------------------------------------------------
     for source in small[:9]:
         for size in [1, 2, 3, 5]:
             expr(
@@ -336,7 +321,6 @@ def build(rng: random.Random) -> None:
     expr("I.batched('abc', 0)", "it.batched(\"abc\", 0)")
     expr("I.batched('abc', -1)", "it.batched(\"abc\", -1)")
 
-    # --- starmap -----------------------------------------------------------
     argument_lists = [
         [],
         [(2, 5)],
@@ -351,7 +335,6 @@ def build(rng: random.Random) -> None:
                 "it.starmap(%s, %s).collect()" % (func.jaithon, jai(arguments)),
             )
 
-    # --- tee ---------------------------------------------------------------
     for source in small[:9]:
         for branches in [0, 1, 2, 3]:
             case(
@@ -378,7 +361,6 @@ def build(rng: random.Random) -> None:
             )
     expr("I.tee([1], -1)", "it.tee([1], -1)")
 
-    # --- zip_longest -------------------------------------------------------
     for left in small[:8]:
         for right in small[:8]:
             expr(
@@ -401,7 +383,6 @@ def build(rng: random.Random) -> None:
         "it.zip_longest([1, 2], \"ab\", [7, 8, 9]).collect()",
     )
 
-    # --- product -----------------------------------------------------------
     for left in small[:8]:
         for right in small[:8]:
             expr(
@@ -424,7 +405,6 @@ def build(rng: random.Random) -> None:
     expr("list(I.product(repeat=2))", "it.product.repeated(2).collect()")
     expr("I.product('ab', repeat=-1)", "it.product.repeated(-1, \"ab\")")
 
-    # --- permutations / combinations / with replacement --------------------
     combinatoric = ["", "a", "ab", "abc", "abcd", [1, 1], [1, 1, 2], [0, 1, 2, 3]]
     for source in combinatoric:
         expr(
@@ -446,7 +426,6 @@ def build(rng: random.Random) -> None:
                 % (jai(source), r),
             )
 
-    # --- composed pipelines, on seeded inputs ------------------------------
     for _ in range(40):
         data = [rng.randrange(0, 9) for _ in range(rng.randrange(0, 9))]
         other = [rng.randrange(0, 9) for _ in range(rng.randrange(0, 9))]
@@ -495,8 +474,6 @@ def build(rng: random.Random) -> None:
                    jai(data), jai(other), take),
             )
 
-
-# ------------------------------------------------------------------- drivers
 
 PY_DRIVER_HEAD = '''\
 import itertools as I
@@ -582,9 +559,6 @@ def jaithon_driver() -> str:
                      % block)
     parts.append("]\n\nfor index in 0..cases.len() { run(index, cases[index]) }\n")
     return "".join(parts)
-
-
-# -------------------------------------------------------------------- driver
 
 
 def transcript(command: list[str], label: str) -> list[str]:

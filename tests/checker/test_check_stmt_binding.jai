@@ -12,9 +12,6 @@ from jaithon.compile.check.union import optional_of
 from jaithon.compile.check.universe import Universe, fn_of, list_of, named, tuple_of
 from jaithon.compile.symbol import Symbol, SymbolKind
 
-# ------------------------------------------------------------------
-# Fixtures
-# ------------------------------------------------------------------
 fn _ctx() -> Ctx {
     let c = Ctx(Universe())
     install(c)
@@ -92,9 +89,6 @@ fn _seq(kind: NodeKind, elems: list[Node], rest: int = -1) -> Node {
     return Node(kind, {"elems": elems, "restIndex": rest})
 }
 
-# ------------------------------------------------------------------
-# let, var and const
-# ------------------------------------------------------------------
 fn test_a_let_takes_the_type_of_its_initialiser() -> void {
     let c = _ctx()
     let pat = Node.bind("n")
@@ -199,9 +193,6 @@ fn test_an_overflowing_const_reports_rather_than_falling_silent() -> void {
     assert_eq(c.bag.items.len(), 1)
 }
 
-# ------------------------------------------------------------------
-# Assignment
-# ------------------------------------------------------------------
 fn test_a_store_is_checked_against_the_declaration_not_the_narrowing() -> void {
     let c = _ctx()
     let u = c.universe

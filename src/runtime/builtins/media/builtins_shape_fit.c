@@ -1,4 +1,4 @@
-/* builtins_shape_fit.c — the ellipse and line fits. */
+// Ellipse and line fits over point lists: points_fit_ellipse and points_fit_line.
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -13,11 +13,6 @@
 
 #pragma STDC FP_CONTRACT OFF
 
-/* --- the ellipse fit ------------------------------------------------- */
-
-/* `solve_dense` in geometric.jai: Gauss-Jordan elimination with partial
- * pivoting over an n by `width` system, `right` its last column, for the
- * small systems the fits make. `matrix` is n rows of width + 1. */
 static void denseSolve(double *matrix, int n, int width, double *solution) {
     const int span = width + 1;
     int column = 0, pivotRow = 0;
@@ -68,19 +63,6 @@ static void denseSolve(double *matrix, int n, int width, double *solution) {
     }
 }
 
-/* `points_fit_ellipse(points, out)` -- `fit_ellipse` in shape/fit.jai for
- * five or more points: a conic by least squares about the centroid, a two by
- * two solve for its true centre, a second conic about that, and the axes and
- * angle from its eigenvalues. Every sum, product and division is the one the
- * Jaithon makes, in its order -- the normal equations accumulated row by row,
- * the same elimination with the same pivoting -- so the ellipse is the same
- * to the bit. Written there it built a list of five floats a point and walked
- * lists of lists, 159 microseconds for a 50-point blob against OpenCV's 8.
- *
- * Writes the centre's x and y, the shorter and the longer axis and the angle
- * into `out` and returns true; false, writing nothing, when a point is not an
- * object with integer `x` and `y`. A set that does not determine an ellipse
- * throws as the Jaithon does. */
 bool primPointsFitEllipse(int argc, Value *args, Value *out) {
     (void)argc;
     ObjList *points, *fitted;
@@ -115,7 +97,6 @@ bool primPointsFitEllipse(int argc, Value *args, Value *out) {
     cx /= (double)count;
     cy /= (double)count;
 
-    /* `least_squares` over [-u*u, -v*v, -u*v, u, v]. */
     double normal[5 * 6];
     for (int k = 0; k < 30; k++) normal[k] = 0.0;
     for (int p = 0; p < count; p++) {
@@ -134,7 +115,6 @@ bool primPointsFitEllipse(int argc, Value *args, Value *out) {
     double offset[2];
     denseSolve(centre, 2, 2, offset);
 
-    /* `least_squares` over [u*u, v*v, u*v] about the true centre. */
     double second[3 * 4];
     for (int k = 0; k < 12; k++) second[k] = 0.0;
     for (int p = 0; p < count; p++) {
@@ -170,11 +150,6 @@ bool primPointsFitEllipse(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* --- the line fit ---------------------------------------------------- */
-
-/* `weighted_fit` in shape/fit.jai: the weighted centroid and the principal
- * direction of the weighted scatter about it. False when every weight came
- * to nothing, which the Jaithon reports as an error. */
 static bool lineWeightedFit(const double *xy, const double *weights, int count, double result[4]) {
     double total = 0.0, sx = 0.0, sy = 0.0;
     for (int i = 0; i < count; i++) {
@@ -204,7 +179,6 @@ static bool lineWeightedFit(const double *xy, const double *weights, int count, 
     return true;
 }
 
-/* `loss_weight`: how much a point this far from the line counts next pass. */
 static double lineLossWeight(int64_t distType, double r) {
     if (distType == 1) return 1.0 / (r >= 1e-6 ? r : 1e-6);
     if (distType == 5) return 1.0 / (1.0 + r / 1.3998);
@@ -219,12 +193,6 @@ static double lineLossWeight(int64_t distType, double r) {
     return 1.0;
 }
 
-/* `points_fit_line(points, dist_type, out)` -- `fit_line` in shape/fit.jai
- * for two or more points: the least-squares line, then for any loss but L2
- * ten more fits each reweighted by how far every point fell from the last.
- * The same sums in the same order, so the line is the same to the bit.
- * Writes vx, vy, x0, y0 into `out` and returns true; false, writing nothing,
- * when a point is not an object with integer `x` and `y`. */
 bool primPointsFitLine(int argc, Value *args, Value *out) {
     (void)argc;
     ObjList *points, *line;

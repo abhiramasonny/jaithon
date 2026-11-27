@@ -1,21 +1,4 @@
-/* module_path.c — turning a dotted module name into a file on disk.
- *
- * Split out of module.c (see that file's header comment for why the rest of
- * module loading stayed together as one unit). This piece has no opinion
- * about the bootstrap window, the .jaic cache, or the import stack: it only
- * knows about directories and spec §8's search rules. Two concerns, kept in
- * one file because the second is meaningless without the first:
- *
- *   - The search path itself: JAITHON_PATH, jaiModulePathAdd, and the
- *     library directories derived from wherever this executable lives.
- *   - The pure syntax of turning "std.math" plus a directory into
- *     "<dir>/std/math.jai" (or the package form "<dir>/std/math/mod.jai"),
- *     tried against each directory on the path in turn.
- *
- * importFailure, ensurePathReady, isRegularFile, storeResolved and
- * displayName cross the file boundary with module.c in both directions —
- * see module_internal.h for why each is where it is.
- */
+// Turns dotted module names into files and owns the module search path (spec §8).
 
 #include <stdlib.h>
 #include <sys/stat.h>
@@ -31,12 +14,7 @@
 
 #define JAI_PROJECT_MANIFEST "jaithon.package.json"
 
-/* Directories listed in an E0800 note before the list is elided. */
 #define JAI_MAX_SEARCH_REPORTED 8
-
-/* ------------------------------------------------------------------ */
-/* Search path                                                          */
-/* ------------------------------------------------------------------ */
 
 typedef JAI_VEC(char *) DirList;
 
@@ -44,17 +22,6 @@ static DirList sUserDirs;
 static DirList sLibDirs;
 static bool    sPathReady;
 
-/* Everything on the path after the binary's own lib/ -- every package's src/
- * and the system-wide defaults -- is added the first time something has to
- * look past what is already there: a module the earlier directories do not
- * hold, or a caller that wants the whole list. A program that imports only the
- * standard library never needs it, and building it cost every `run` 13
- * realpath calls, ~45 stats and two directory listings: 3.3M of the 26.5M
- * instructions a cached hello world retired. realpath alone is ~160K
- * instructions on macOS, one getattrlist per path component, and a package's
- * src/ is a dozen components deep. The order is unchanged -- the deferred
- * directories are appended exactly where they used to stand -- so a lookup
- * finds what it found before. JAITHON_LAZY_MODULE_PATH=0 builds it eagerly. */
 static bool    sPathComplete = true;
 static char    sDeferredExecDir[JAI_MAX_PATH];
 static bool    sDeferredDefaults;
@@ -158,33 +125,8 @@ static void addPackageDirsRelative(const char *base, const char *suffix) {
     addPackageSourceDirs(candidate);
 }
 
-/* ------------------------------------------------------------------ */
-/* Resolution memo                                                      */
-/* ------------------------------------------------------------------ */
-
-/* (importing directory, dotted name) -> the path a successful resolution
- * produced. Every `import` statement a module top level runs resolves its
- * name again, whether or not the module is already loaded -- the module table
- * is keyed by the canonical path, so the path has to be found first -- and a
- * resolution is a stat per candidate plus a realpath of the winner, which on
- * macOS is one getattrlist per path component: ~157K instructions for a file a
- * dozen directories deep. `import jaicv` ran 2,618 of them for 332 distinct
- * files, 5,007 stats beside them, and spent more than half of its 854M
- * instructions there.
- *
- * Only successes are kept, so a module that does not exist yet is looked for
- * again and every diagnostic is produced exactly as before. The search path
- * only ever grows at its end once built (completePath appends), which cannot
- * change where an earlier success was found; anything that rebuilds or
- * prepends to it clears the memo. What the memo does give up is noticing a
- * file that appears, mid-run, earlier on the path than one already found --
- * the same trade Python's sys.modules makes. A resolution that looked in a
- * directory named relative to the current one is not kept at all, nor is a
- * relative candidate's realpath: after an os.chdir the REPL's `import m` must
- * find the new directory's m, as it always did. JAITHON_RESOLVE_MEMO=0 turns
- * it off. */
 typedef struct {
-    char    *key;      /* NULL for an empty slot */
+    char    *key;
     size_t   keyLen;
     char    *path;
     uint32_t hash;
@@ -192,16 +134,11 @@ typedef struct {
 
 typedef struct {
     MemoEntry *slots;
-    size_t     cap;    /* zero or a power of two */
+    size_t     cap;
     size_t     count;
 } Memo;
 
-/* (fromDir NUL dottedName NUL) -> resolved path. */
 static Memo sResolved;
-/* A candidate path -> what realpath made of it. Different importers name the
- * same file through different (fromDir, name) keys, so this second table is
- * what keeps the 932 realpaths `import jaicv` still made with only the first
- * down to the 332 distinct files it has. */
 static Memo sCanonical;
 
 static bool memoEnabled(void) {
@@ -222,7 +159,6 @@ static uint32_t memoHash(const char *key, size_t len) {
     return h;
 }
 
-/* The resolution key, or 0 when it does not fit. */
 static size_t memoKey(char *buf, size_t size, const char *fromDir,
                       const char *dottedName) {
     const char *dir = fromDir != NULL ? fromDir : "";
@@ -279,7 +215,7 @@ static void memoClear(Memo *m) {
     for (size_t i = 0; i < m->cap; i++) {
         MemoEntry *e = &m->slots[i];
         if (e->key == NULL) continue;
-        JAI_FREE_ARRAY(char, e->key, e->keyLen + 1);   /* jaiMemdup adds a NUL */
+        JAI_FREE_ARRAY(char, e->key, e->keyLen + 1);
         JAI_FREE_ARRAY(char, e->path, strlen(e->path) + 1);
         e->key = NULL;
         e->path = NULL;
@@ -287,10 +223,6 @@ static void memoClear(Memo *m) {
     m->count = 0;
 }
 
-/* Directories known to be canonical: every search-path directory realpath
- * accepted, and the directory of every path realpath produced (each prefix of
- * a canonical path is canonical). Never cleared -- it records facts about the
- * filesystem, not about the search path. */
 static Memo sCanonicalDirs;
 
 static void noteCanonicalDir(const char *dir) {
@@ -319,18 +251,6 @@ static bool envOn(const char *name, bool fallback) {
 }
 
 #ifdef __APPLE__
-/* realpath of `dir`/`rest`, for a `dir` already canonical and a `rest` of
- * plain names, at one getattrlist per component of `rest` instead of one per
- * component of the whole path. macOS's realpath is exactly that loop run from
- * the root: ATTR_CMN_NAME is where it gets each component's case as stored.
- * A module file under lib/std is ~14 components deep and two of them are
- * `rest`, so this is ~2 calls where realpath makes ~14.
- *
- * It answers only when the answer cannot differ from realpath's. A symlink,
- * a name the filesystem spells with different bytes than ASCII case allows --
- * another Unicode normalisation, or a volume root reporting its volume name
- * -- or anything unexpected returns false, and the caller runs realpath.
- * JAITHON_RESOLVE_VERIFY=1 runs realpath anyway and reports any difference. */
 static bool canonicalUnder(const char *dir, const char *rest, char *out,
                            size_t outSize) {
     size_t at = strlen(dir);
@@ -368,7 +288,7 @@ static bool canonicalUnder(const char *dir, const char *rest, char *out,
             return false;
         size_t got = strnlen(name, reply.name.attr_length);
         if (got != n || strncasecmp(name, p, n) != 0) return false;
-        for (size_t i = 0; i < n; i++)   /* ASCII case only; other bytes must match */
+        for (size_t i = 0; i < n; i++)
             if ((unsigned char)name[i] >= 0x80 && name[i] != p[i]) return false;
         memcpy(out + at + 1, name, n);
         at += 1 + n;
@@ -378,7 +298,6 @@ static bool canonicalUnder(const char *dir, const char *rest, char *out,
 }
 #endif
 
-/* `candidate` is `dir`/`leaf` and names a file that exists. */
 static bool storeResolvedUnder(const char *dir, const char *leaf,
                                const char *candidate, char *out, size_t outSize) {
 #ifdef __APPLE__
@@ -492,9 +411,6 @@ void jaiModulePathComplete(void) {
     completePath();
 }
 
-/* A module failed to load. Whatever made it fail -- the file deleted or
- * renamed since it was found, say -- the next import of that name must search
- * again and report what it finds, as it did before there was a memo. */
 void resolveMemoForgetAll(void) {
     memoClear(&sResolved);
 }
@@ -509,10 +425,6 @@ void jaiModulePathAdd(const char *dir) {
 void ensurePathReady(void) {
     if (!sPathReady) jaiModulePathInit(NULL);
 }
-
-/* ------------------------------------------------------------------ */
-/* Dotted name -> file                                                  */
-/* ------------------------------------------------------------------ */
 
 static bool isNameByte(char c) {
     unsigned char u = (unsigned char)c;
@@ -577,16 +489,12 @@ const char *displayName(const char *dotted) {
     return *p != '\0' ? p : dotted;
 }
 
-/* One stat, not jaiPathExists and then jaiPathIsDir: the pair stat'd every
- * module a resolution found twice. */
 bool isRegularFile(const char *path) {
     struct stat st;
     return path[0] != '\0' && stat(path, &st) == 0 && !S_ISDIR(st.st_mode);
 }
 
 bool storeResolved(char *out, size_t outSize, const char *candidate) {
-    /* A relative candidate means something else after a chdir, so only an
-     * absolute one is remembered. */
     if (memoEnabled() && candidate[0] == '/') {
         size_t len = strlen(candidate);
         uint32_t hash = memoHash(candidate, len);
@@ -612,10 +520,6 @@ bool storeResolved(char *out, size_t outSize, const char *candidate) {
     return true;
 }
 
-/* Set when a resolution looked in a directory named relative to the current
- * one: what it found, or did not find, can change with a chdir, so it is not
- * remembered. The REPL imports from ".", and a module path with no directory
- * does the same. */
 static bool sSawRelativeDir;
 
 static bool tryDirectory(const char *dir, const char *relative, char *out,
@@ -730,7 +634,7 @@ static bool resolveUncached(const char *dottedName, const char *fromDir,
         for (int i = 0; !found; i++) {
             if (i == sLibDirs.count) {
                 if (sPathComplete) break;
-                completePath();   /* appends; entries before i are unchanged */
+                completePath();
                 if (i == sLibDirs.count) break;
             }
             found = tryDirectory(sLibDirs.data[i], relative, out, outSize);
@@ -743,7 +647,6 @@ static bool resolveUncached(const char *dottedName, const char *fromDir,
         return true;
     }
     if (found) {
-        /* The file exists but its path does not fit in the caller's buffer. */
         jaiBufFree(&searched);
         return importFailure(E0804_INVALID_MODULE_PATH, vm.cImportError,
                              "path of module '%s' is too long", dottedName);

@@ -6,12 +6,9 @@
 #: largest int rather than stopping at its square root, unlike a naive `a * b % m`.
 from std.math import gcd, isqrt
 
-# Products stay inside an int as long as both factors are below the square root
-# of the largest int, which is floor(sqrt(2**63 - 1)).
+# Both factors at or below this keep their product inside an int.
 const MULMOD_FAST_LIMIT = 3037000499
 
-# The twelve bases that make Miller-Rabin deterministic for every int; see
-# `is_prime`. They double as the trial-division wheel used by `factorize`.
 let SMALL_PRIMES: list[int] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37]
 
 #: Return true when `n` is prime.

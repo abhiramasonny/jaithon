@@ -1,26 +1,11 @@
 # Compiling and linking ./jaithon.
 
-# --- the .jaic cache key ------------------------------------------------------
-#
-# Every cached .jaic records JAI_BUILD_ID and is rejected when it differs. The
-# id is a hash of the files that define the bytecode contract (the opcode set,
-# the object model, the .jaic format), not of the whole VM: changing how an
-# opcode executes cannot make existing bytecode unloadable, and hashing all of
-# src/vm made the interpreter impossible to edit without reseeding.
-#
-# The id gates __jaicache__ only; the seed is loaded without the check, which
-# is what lets a new opcode land at all. boot/seed.c is excluded because it is
-# generated data, and including it made the seed part of its own identity.
-#
-# Changing what an existing opcode MEANS is caught by nothing here. Bump
-# JAIC_VERSION by hand when you redefine an instruction.
 ALL_SRCS := src/vm/bytecode/chunk.h src/vm/bytecode/serialize.h \
             src/vm/bytecode/serialize_internal.h \
             src/vm/bytecode/serialize.c src/vm/bytecode/serialize_read.c \
             src/vm/bytecode/serialize_write.c \
             src/vm/object/object.h src/vm/value.h
 SRC_FINGERPRINT := $(shell cat $(ALL_SRCS) 2>/dev/null | shasum -a 256 | cut -c1-8)
-# At BUILD_ROOT: the fingerprint does not depend on build type.
 BUILD_ID_H := $(BUILD_ROOT)/jai_build_id.h
 
 .PHONY: $(BUILD_ID_H).check
@@ -30,8 +15,6 @@ $(BUILD_ID_H).check:
 	@cmp -s $(BUILD_ID_H).tmp $(BUILD_ID_H) 2>/dev/null || mv $(BUILD_ID_H).tmp $(BUILD_ID_H)
 	@rm -f $(BUILD_ID_H).tmp
 
-# A real file target whose recipe never touches the file, so serialize*.o
-# rebuild only when the fingerprint actually changed.
 $(BUILD_ID_H): $(BUILD_ID_H).check
 	@:
 
@@ -39,26 +22,11 @@ $(BUILD)/src/vm/bytecode/serialize.o: $(BUILD_ID_H)
 $(BUILD)/src/vm/bytecode/serialize_read.o: $(BUILD_ID_H)
 $(BUILD)/src/vm/bytecode/serialize_write.o: $(BUILD_ID_H)
 
-# --- rebuild stamps -----------------------------------------------------------
-#
-# Debug and release compile into separate object trees but link the same
-# ./jaithon, so two stamps record what the existing output was built from:
-#
-#   $(BUILD_ROOT)/.link-id   what ./jaithon was linked from
-#   $(BUILD)/.cc-id          the compile line for this object tree
-#
-# The comparison runs while the makefile is read and deletes what it
-# invalidates. Apple's make 3.81 has whole-second mtimes and samples a target's
-# mtime before its prerequisites run, so timestamp-based stamps do not work.
-# A failed build then leaves no ./jaithon rather than the wrong one.
 LINK_STAMP := $(BUILD_ROOT)/.link-id
 CC_STAMP   := $(BUILD)/.cc-id
 LINK_ID    := $(BUILD_NAME) | $(CC) | $(LDFLAGS) | $(EXTRA_LDFLAGS) | $(LIBS) $(CORE_LDFLAGS)
 CC_ID      := $(CC) | $(CFLAGS) | $(EXTRA_CFLAGS)
 
-# Only for goals that build. `debug` and `release` re-enter make with
-# BUILD_TYPE set; judging in the outer pass would delete what the inner one
-# is about to find current.
 BUILD_GOAL := $(filter-out clean distclean help uninstall debug release,\
                            $(or $(MAKECMDGOALS),all))
 
@@ -79,13 +47,10 @@ release:
 debug:
 	@$(MAKE) --no-print-directory BUILD_TYPE=debug
 
-# Order-only prerequisite of every object, so it is written once even under -j.
 $(CC_STAMP):
 	@mkdir -p $(dir $@)
 	@printf '%s' '$(CC_ID)' >$@
 
-# The link writes its own stamp, so a failed link leaves the old one and the
-# next make retries.
 $(TARGET): $(OBJS)
 	@echo "  LINK    $@ ($(BUILD_NAME))"
 	@$(CC) $(LDFLAGS) $(EXTRA_LDFLAGS) $(CORE_LDFLAGS) -o $@ $(OBJS) $(LIBS)
@@ -100,7 +65,6 @@ $(BUILD)/%.o: %.c | $(CC_STAMP)
 	@echo "  CC      $<"
 	@$(CC) $(CFLAGS) $(EXTRA_CFLAGS) -c $< -o $@
 
-# seed_blob.S .incbin's boot/seed.bin, which make cannot see on its own.
 $(BUILD)/boot/seed_blob.o: boot/seed.bin
 
 $(BUILD)/%.o: %.S | $(CC_STAMP)

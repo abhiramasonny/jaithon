@@ -3,8 +3,8 @@ from .text import _leading_space, _strip_end, _utf8_length
 
 pub class _Source {
     pub let text: str
-    pub let offsets: list[int]  # byte offset of each scalar, plus one past the end
-    pub let starts: list[int]   # scalar index where each line begins
+    pub let offsets: list[int]
+    pub let starts: list[int]
 
     pub fn init(self, text: str) {
         var byte = 0

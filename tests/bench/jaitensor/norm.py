@@ -17,9 +17,6 @@ from torch import nn
 REPO = Path(__file__).resolve().parents[3]
 
 
-#: Warm to a wall-clock floor, not a count: one epoch of fashion is a few tens
-#: of milliseconds, which does not bring the GPU up to its working clock. Both
-#: sides use the same rule (see the .jai twin).
 WARM_SECONDS = 0.5
 WARM_EPOCH_CAP = 40
 
@@ -79,8 +76,6 @@ def load_cifar(samples: int):
     labels = torch.frombuffer(bytearray((root / "train-labels.bin").read_bytes()), dtype=torch.uint8)
     if images.numel() // PIXELS < samples:
         raise SystemExit("cifar-10 train split is too small")
-    # The file is planar, which is what NCHW wants; conv.jai permutes to NHWC
-    # because that is the layout its kernels take, and torch stays in NCHW.
     features = images[: samples * PIXELS].view(samples, CHANNELS, SIDE, SIDE).float().div_(255.0)
     return features, labels[:samples].long()
 

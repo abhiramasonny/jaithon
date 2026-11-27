@@ -208,8 +208,6 @@ fn test_lists_that_are_not_unboxed_floats_take_the_scalar_loop() -> void {
     }
 }
 
-# `row + x`: a subscript with an int local as its base. Each (list, base) pair
-# is a stream with its own bounds, checked at run time with the base's value.
 fn based(src: list[float], dst: list[float], row: int, w: int, k: float) -> void {
     for x in 0..w { dst[row + x] = src[row + x] * k + src[x + row + 1] }
 }
@@ -222,8 +220,6 @@ fn based_ref(src: list[float], dst: list[float], row: int, w: int, k: float) -> 
     }
 }
 
-# One list under two bases: a recurrence whenever the windows overlap, so it is
-# refused outright.
 fn smear(a: list[float], b0: int, b1: int, w: int) -> void {
     for x in 0..w { a[b0 + x] = a[b1 + x] * 0.5 + 1.0 }
 }
@@ -262,8 +258,6 @@ fn test_a_based_subscript_is_bit_identical_for_every_base() -> void {
     }
 }
 
-# A base whose sum with the counter would wrap: the run-time check refuses it,
-# and the scalar loop raises at its first element, as it always did.
 fn test_a_based_subscript_near_the_int_limit_still_raises() -> void {
     for _round in 0..100 {
         let src = specials(40)
@@ -297,11 +291,7 @@ fn test_one_list_under_two_bases_and_two_names_stays_scalar() -> void {
     }
 }
 
-# A subscript the vectoriser folds into one offset is still computed, scalar,
-# one overflow-checked step at a time: `x + 12 + row` adds 12 to x before row,
-# and raises when x is near the top of int even though the whole sum is a
-# small index. The folded stream must decline whenever any of those steps
-# could overflow, and leave the scalar loop to raise at the same element.
+# A fold is only taken where no intermediate step can overflow.
 fn var_k_base(src: list[float], dst: list[float], row: int, lo: int, hi: int) -> void {
     for x in lo..hi { dst[x + 12 + row] = src[x + row] * 2.0 }
 }
@@ -397,7 +387,6 @@ fn agree(kern, kern_ref, row: int, lo: int, hi: int, what: str) -> void {
 fn test_a_folded_subscript_still_overflows_where_the_scalar_one_does() -> void {
     let top = 9223372036854775807
     for _round in 0..300 {
-        # x near the top: x + 12 overflows partway through the range.
         agree(
             var_k_base,
             var_k_base_ref,
@@ -414,10 +403,8 @@ fn test_a_folded_subscript_still_overflows_where_the_scalar_one_does() -> void {
             9223372036854775806,
             "12 + x + row"
         )
-        # row near the top: row + 5 overflows at every element.
         agree(base_k_var, base_k_var_ref, top - 2, 2 - top, 18 - top, "row + 5 + x, row = max - 2")
         agree(base_k_var, base_k_var_ref, top, -top, 16 - top, "row + 5 + x, row = max")
-        # x near the bottom: x - 12 overflows at every element.
         agree(
             var_down_up_base,
             var_down_up_base_ref,
@@ -435,7 +422,6 @@ fn test_a_folded_subscript_still_overflows_where_the_scalar_one_does() -> void {
             "12 + row + x"
         )
         agree(far_constant, far_constant_ref, 0, 0, 16, "x - 2 - max")
-        # The same kernels well inside int, where they may vectorise.
         agree(var_k_base, var_k_base_ref, 3, 0, 16, "x + 12 + row, small")
         agree(base_k_var, base_k_var_ref, 2, 0, 20, "row + 5 + x, small")
         agree(var_down_up_base, var_down_up_base_ref, 9, 0, 24, "x - 12 + 7 + row, small")

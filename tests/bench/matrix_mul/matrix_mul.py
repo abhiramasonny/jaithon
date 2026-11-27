@@ -1,8 +1,7 @@
+# Dense matrix multiply over nested lists, the Python peer of matrix_mul.jai.
 import os
 
 _LEVEL = os.environ.get("BENCH_LEVEL", "hard")
-# n is a square dimension: work is n^3, so the level halves it rather than
-# dividing by 16.
 DIM_DIV = 4 if _LEVEL == "easy" else 2 if _LEVEL == "medium" else 1
 SIZE = 320 // DIM_DIV
 

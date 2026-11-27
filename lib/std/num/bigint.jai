@@ -58,7 +58,7 @@ pub class BigInt {
     #: ```
     pub fn init(self, value: int = 0) {
         if value == math.INT_MIN {
-            # abs(INT_MIN) is not representable, so spell 2**63 out directly.
+            # abs(INT_MIN) is not representable, so 2**63 is spelled out.
             self.signum = -1
             self.limbs = [0, 0, 2]
             return
@@ -640,7 +640,6 @@ fn _divmod_small(a: list[int], divisor: int) -> tuple[list[int], int] {
     var remainder = 0
     var index = a.len() - 1
     while index >= 0 {
-        # remainder < divisor <= MASK, so this stays below 2**62.
         let accumulator = remainder * BASE + a[index]
         quotient[index] = accumulator // divisor
         remainder = accumulator % divisor
@@ -675,7 +674,6 @@ fn _mul_school(a: list[int], b: list[int]) -> list[int] {
         if left == 0 { continue }
         var carry = 0
         for j in 0..b.len() {
-            # Peaks at (2**31-1)**2 + 2*(2**31-1) < 2**62: see the note on SHIFT.
             let accumulator = out[i + j] + left * b[j] + carry
             out[i + j] = accumulator & MASK
             carry = accumulator >> SHIFT

@@ -27,8 +27,6 @@ fn store_under_iterator(xs: list[float], n: int) -> int {
 }
 
 fn test_a_store_under_a_live_iterator_is_seen() -> void {
-    # Few calls over long lists reach the loop tier, which is where headers
-    # are hoisted; many calls over short ones reach the function tier.
     for size in [64, 64, 64, 30000, 30000] {
         var big: list[float] = []
         for k in 0..size { big.push(float(k)) }
@@ -43,7 +41,6 @@ fn test_a_store_under_a_live_iterator_is_seen() -> void {
         assert_eq(store_under_iterator(xs, 64), 101, "raised on the second step")
         var ys: list[float] = []
         for k in 0..64 { ys.push(float(k)) }
-        # Zero trips: nothing stored, so nothing to notice.
         assert_eq(store_under_iterator(ys, 0), 64, "no store, no raise")
     }
 }

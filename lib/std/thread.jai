@@ -51,8 +51,6 @@
 #: ```
 from std.core import Iterable, Iterator
 
-# Chosen so a hand-off between threads almost always completes before the
-# first sleep, keeping a saturated pool's throughput unaffected by back-off.
 const _SPIN_LIMIT = 40
 const _MIN_BACKOFF: float = 0.00002
 const _MAX_BACKOFF: float = 0.002
@@ -475,9 +473,6 @@ pub class ThreadPool {
 #: parallel_map([1, 2, 3, 4], |x| x * x)    # [1, 4, 9, 16]
 #: ```
 pub fn parallel_map(items: list[any], transform: fn(any) -> any, workers: int = 0) -> list[any] {
-    # Sequential, deliberately: see `the module note at the top of this file.
-    # `workers` is accepted and ignored so the signature stays stable for when
-    # the VM can run a Jaithon callback off-thread.
     let _ = workers
     return items.map(transform)
 }
@@ -493,7 +488,6 @@ pub fn parallel_map(items: list[any], transform: fn(any) -> any, workers: int = 
 #:         if not fetch(url) { failures.add(1) }
 #:     })
 pub fn parallel_for(items: list[any], body: fn(any) -> void, workers: int = 0) -> void {
-    # Sequential: see `the module note at the top of this file.
     let _ = workers
     for item in items { body(item) }
 }
@@ -517,10 +511,6 @@ pub fn parallel_reduce(
     combine: fn(any, any) -> any,
     workers: int = 0
 ) -> any {
-    # Sequential: see `the module note at the top of this file. This also makes
-    # the associativity caveat above moot for the moment -- a single left fold
-    # is what actually runs -- but the caveat is kept, because it becomes real
-    # again the day this chunks for real.
     let _ = workers
     var total = identity
     for item in items { total = combine(total, item) }

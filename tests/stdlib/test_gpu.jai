@@ -20,7 +20,7 @@ import std.gpu
 import std.math
 from std.test import assert_eq, assert_true, assert_len, assert_throws
 
-let N = 100_000  # comfortably past MIN_GPU_ELEMENTS
+let N = 100_000
 
 let ASYNC_SOURCE = """#include <metal_stdlib>
 using namespace metal;
@@ -72,7 +72,7 @@ fn test_vector_mul_matches_elementwise_multiplication() -> void {
 }
 
 fn test_the_vector_kernels_handle_a_ragged_tail() -> void {
-    let n = 4099  # not a multiple of the four-lane stride
+    let n = 4099
     let a = ramp(n, 1.0)
     let b = ramp(n, 2.0)
     let sum = gpu.vector_add(a, b)
@@ -105,7 +105,7 @@ fn test_dot_matches_the_sum_of_products() -> void {
 }
 
 fn test_matmul_matches_the_triple_loop_on_a_ragged_tile() -> void {
-    let n = 70  # deliberately not a multiple of the 16-wide tile
+    let n = 70
     let a = ramp(n * n, 0.5)
     let b = ramp(n * n, 0.25)
     let got = gpu.matmul(a, b, n, n, n)

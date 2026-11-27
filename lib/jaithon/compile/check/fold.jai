@@ -285,7 +285,6 @@ fn _fold_unary(node: Node, bag: DiagnosticBag?, consts: dict[str, Node], hops: i
     match node.op() {
         OpKind.Neg => {
             if v.kind == ConstKind.Int {
-                # `-INT_MIN` is the one negation with no `int` answer.
                 if v.as_int() == INT_MIN { return _overflow(bag, node.span, OpKind.Neg) }
                 return ConstValue.of_int(-v.as_int())
             }
@@ -325,7 +324,6 @@ fn _combine(
 ) -> ConstValue {
     if a.kind == ConstKind.Str { return _fold_str_binary(op, a, b) }
     if a.kind == ConstKind.Bool and b.kind == ConstKind.Bool {
-        # `and`/`or` are `Logical` nodes, so equality is all bools can be asked.
         if op == OpKind.Eq { return ConstValue.of_bool(a.as_bool() == b.as_bool()) }
         if op == OpKind.Ne { return ConstValue.of_bool(a.as_bool() != b.as_bool()) }
         return ConstValue.none()
@@ -375,7 +373,6 @@ fn _fold_int_binary(bag: DiagnosticBag?, op: OpKind, a: int, b: int, span: Span)
         OpKind.SubWrap => { return ConstValue.of_int(a -% b) }
         OpKind.MulWrap => { return ConstValue.of_int(a *% b) }
 
-        # `/` on two ints yields float (BYTECODE §3.3), so it folds as one.
         OpKind.Div => {
             if b == 0 { return _divide_by_zero(bag, span, op) }
             return ConstValue.of_float(float(a) / float(b))
@@ -403,7 +400,6 @@ fn _fold_int_binary(bag: DiagnosticBag?, op: OpKind, a: int, b: int, span: Span)
         OpKind.Bor => { return ConstValue.of_int(a | b) }
         OpKind.Bxor => { return ConstValue.of_int(a ^ b) }
 
-        # These must fold to exactly what `bitwise()` in the VM computes.
         OpKind.Shl => {
             if b < 0 { return _negative_shift(bag, span, op) }
             if b >= 64 { return ConstValue.of_int(0) }
@@ -446,7 +442,6 @@ fn _fold_float_binary(
         }
         OpKind.Mod => {
             if b == 0.0 { return _divide_by_zero(bag, span, op) }
-            # `fmod` takes the sign of the dividend, `%` that of the divisor.
             var r = fmod(a, b)
             if r != 0.0 and (r < 0.0) != (b < 0.0) { r += b }
             return ConstValue.of_float(r)
@@ -458,7 +453,6 @@ fn _fold_float_binary(
         OpKind.Le => { return ConstValue.of_bool(a <= b) }
         OpKind.Gt => { return ConstValue.of_bool(a > b) }
         OpKind.Ge => { return ConstValue.of_bool(a >= b) }
-        # No float overflow: IEEE 754 answers `inf`, which is a value.
         _ => { return ConstValue.none() }
     }
 }
@@ -471,8 +465,6 @@ fn _fold_str_binary(op: OpKind, a: ConstValue, b: ConstValue) -> ConstValue {
     return _compare_result(op, _compare_str(a.as_str(), b.as_str()))
 }
 
-# UTF-8 orders by code point exactly as it orders by byte, so this answers what
-# the C's `memcmp` plus byte-length tie-break answers.
 fn _compare_str(a: str, b: str) -> int {
     if a == b { return 0 }
     if a < b { return -1 }
@@ -491,8 +483,6 @@ fn _compare_result(op: OpKind, cmp: int) -> ConstValue {
     }
 }
 
-# Every test runs before the operation, so the folder never executes an
-# overflowing add. Both subtractions are in range for the `b` that reaches them.
 fn _add_overflow(a: int, b: int) -> (bool, int) {
     if b > 0 and a > INT_MAX - b { return (true, 0) }
     if b < 0 and a < INT_MIN - b { return (true, 0) }

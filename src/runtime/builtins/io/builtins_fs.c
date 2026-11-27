@@ -1,17 +1,5 @@
-/* builtins_fs.c — the process's own environment and the filesystem it can
- * see: os_env, os_argv, os_exit, os_cwd/chdir, io_listdir/mkdir/remove/
- * rename/stat, and os_platform (spec Appendix C).
- *
- * Split out of builtins_io.c, which explains what else moved and why. What
- * belongs together here is everything that names a path or an environment
- * variable but never touches a `file` handle -- io_open and its kin stayed
- * behind for exactly the opposite reason. The errno-to-exception helpers
- * (jaiIOThrowErrno and kin), the NUL-safe path helpers, and the dict-building
- * helper are still defined in builtins_io.c and shared through builtins_io.h;
- * every syscall here that can fail on a bad path goes through them, so one
- * errno still produces one exception class and every message still names the
- * path.
- */
+// Process environment and filesystem primitives: os_env, os_argv, os_exit,
+// os_cwd, os_chdir, directory listing, mkdir, remove, rename, stat and os_platform.
 
 #if !defined(_POSIX_C_SOURCE)
 #  define _POSIX_C_SOURCE 200809L
@@ -32,12 +20,7 @@
 #include "native/native.h"
 #include "vm/gc.h"
 
-/* POSIX guarantees the variable but not a declaration for it in <unistd.h>. */
 extern char **environ;
-
-/* ------------------------------------------------------------------ */
-/* Environment                                                          */
-/* ------------------------------------------------------------------ */
 
 static bool checkVariableName(ObjString *name) {
     if (name->length == 0)
@@ -87,12 +70,6 @@ static bool nOsEnv(int argc, Value *args, Value *out) {
     if (!jaiArgString(args[0], 1, "os_env", &name)) return false;
     if (!checkVariableName(name)) return false;
 
-    /* `name` (and `value` below) reach here as arguments, not necessarily
-     * interned literals: getenv/setenv/unsetenv all scan to a NUL, so an
-     * unterminated view needs the same malloc'd-copy treatment jaiIOPathCStr
-     * already gives a path. Malloc, not jaiStringTerminated: the copy has to
-     * outlive several further calls in this function, and a plain owned
-     * buffer sidesteps having to root it across all of them. */
     char *nameTmp = NULL;
     const char *cname = jaiIOPathCStr(name, &nameTmp);
 
@@ -200,10 +177,6 @@ static bool nOsExit(int argc, Value *args, Value *out) {
     exit((int)(code & 0xFF));
 }
 
-/* ------------------------------------------------------------------ */
-/* Filesystem                                                           */
-/* ------------------------------------------------------------------ */
-
 static bool nOsCwd(int argc, Value *args, Value *out) {
     (void)argc;
     (void)args;
@@ -239,17 +212,11 @@ static bool nOsChdir(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* jaiListDir hands back a jaiRealloc'd array of jaiStrdup'd names, which is
- * the tree-wide convention for an owned string: freeing each with its own
- * length keeps the allocator's accounting exact. */
 static void freeDirEntries(char **entries, int count) {
     for (int i = 0; i < count; i++) {
         if (entries[i] == NULL) continue;
         JAI_FREE_ARRAY(char, entries[i], strlen(entries[i]) + 1);
     }
-    /* count + 1: jaiListDir shrinks the array to exactly that, the extra slot
-     * holding the NULL terminator. Freeing by `count` under-reports oldSize by
-     * one pointer. */
     JAI_FREE_ARRAY(char *, entries, count + 1);
 }
 
@@ -311,9 +278,6 @@ static bool nIoMkdir(int argc, Value *args, Value *out) {
 
     errno = 0;
     if (parents) {
-        /* jaiMakeDirs walks and NUL-scans the path itself (splitting it on
-         * every '/'), unlike mkdirAt below, so it needs the same malloc'd
-         * copy jaiIOPathCStr already gives that one. */
         char *tmp = NULL;
         const char *cpath = jaiIOPathCStr(path, &tmp);
         bool made = jaiMakeDirs(cpath);
@@ -348,8 +312,6 @@ static bool nIoRemove(int argc, Value *args, Value *out) {
     int rmRc = remove(rmPath);
     int err = errno;
     if (rmRc != 0) {
-        /* rmPath, not path->chars: freeing rmTmp first would leave this read
-         * the same unterminated-view hazard jaiIOPathCStr exists to avoid. */
         bool thrown = jaiIOThrowErrno(err != 0 ? err : EIO, "cannot remove", rmPath);
         jaiIOPathDone(rmTmp);
         return thrown;
@@ -401,7 +363,6 @@ static bool nIoStat(int argc, Value *args, Value *out) {
     int stRc = follow ? stat(stPath, &info) : lstat(stPath, &info);
     int err = errno;
     if (stRc != 0) {
-        /* Only "nothing there" is an answer; a broken lookup is still an error. */
         if (err == ENOENT || err == ENOTDIR) {
             jaiIOPathDone(stTmp);
             *out = NULL_VAL;
@@ -438,10 +399,6 @@ static bool nIoStat(int argc, Value *args, Value *out) {
     *out = OBJ_VAL(result);
     return true;
 }
-
-/* ------------------------------------------------------------------ */
-/* Host                                                                 */
-/* ------------------------------------------------------------------ */
 
 static bool nOsPlatform(int argc, Value *args, Value *out) {
     (void)argc;

@@ -28,7 +28,6 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 MANIFEST = ROOT / "src" / "layers.manifest"
 
-# Longest first, so src/vm/jit wins over src/vm.
 SRC_DIRS = [
     "common",
     "vm/bytecode", "vm/jit", "vm/object", "vm/trace", "vm",

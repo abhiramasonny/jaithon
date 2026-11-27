@@ -1,5 +1,4 @@
-/* gpu_layers.m — the two layer primitives that are neither a plain matmul
- * nor the fused MLP: attention and convolution. */
+// Attention and convolution primitives, the GPU layers that are neither a plain matmul nor the fused MLP.
 
 #ifdef __APPLE__
 
@@ -10,7 +9,6 @@ static size_t gMhaHalfCap;
 static id<MTLBuffer> gMhaDecodeScratch;
 static size_t gMhaDecodeCap;
 
-/* Built beside the prefill kernels by ensureFlashAttn (gpu_device.m). */
 extern id<MTLComputePipelineState> gDecodePartial;
 extern id<MTLComputePipelineState> gDecodeReduce;
 
@@ -29,9 +27,6 @@ static bool ensureAsyncEncoder(void) {
     return true;
 }
 
-/* Below this many query rows the decode kernel runs instead of the prefill
- * one, whose 64-row tiles would sit mostly idle. JAITHON_GPU_MHA_DECODE=0
- * sends every shape to the prefill kernel, for an A/B in one binary. */
 static uint32_t decodeRowLimit(void) {
     static int limit = -1;
     if (limit < 0) {
@@ -81,14 +76,11 @@ static bool encodeFlashAttn(id<MTLBuffer> qBuf, size_t qOff,
     [gAsyncEncoder setBytes:&kseq length:sizeof(kseq) atIndex:7];
     [gAsyncEncoder setBytes:&causalFlag length:sizeof(causalFlag) atIndex:8];
     const uint32_t qTiles = (seq + 63u) / 64u;
-    /* Causal grids are heads by tiles, longest tile first; see the kernel. */
     const MTLSize grid = causal ? MTLSizeMake(heads, qTiles, 1) : MTLSizeMake(qTiles, heads, 1);
     [gAsyncEncoder dispatchThreadgroups:grid threadsPerThreadgroup:MTLSizeMake(32, 8, 1)];
     return true;
 }
 
-/* A few query rows against `kseq` keys: split the keys across threadgroups,
- * then merge. Reads fp32 Q/K/V in place. */
 static bool encodeFlashDecode(id<MTLBuffer> qBuf, size_t qOff,
                               id<MTLBuffer> kBuf, size_t kOff,
                               id<MTLBuffer> vBuf, size_t vOff,
@@ -97,9 +89,6 @@ static bool encodeFlashDecode(id<MTLBuffer> qBuf, size_t qOff,
                               float scale, bool causal) {
     if (gDecodePartial == nil || gDecodeReduce == nil) return false;
     if (hd == 0 || hd % 32u != 0 || hd > 128u) return false;
-    /* About 128 keys a threadgroup (32 for each of its four simdgroups), but
-     * never more than 32 splits: past that the merge costs more than the
-     * parallelism buys at these sizes. */
     uint32_t splits = (kseq + 127u) / 128u;
     if (splits > 32u) splits = 32u;
     if (splits == 0u) splits = 1u;
@@ -146,8 +135,6 @@ static bool encodeFlashDecode(id<MTLBuffer> qBuf, size_t qOff,
     return true;
 }
 
-/* The additive mask SDPA takes for a causal shape: 0 where query row i may
- * see key j (j <= i + kseq - seq), -inf elsewhere, broadcast over heads. */
 static MPSGraphTensor *causalMaskTensor(MPSGraph *graph, uint32_t seq, uint32_t kseq,
                                         MPSDataType type) {
     NSMutableData *data = [NSMutableData dataWithLength:(NSUInteger)seq * kseq * sizeof(float)];
@@ -325,8 +312,7 @@ bool jaiGpuConv2dBuffers(JaiGpuBuffer *input, size_t inputOffset,
         outOffset + outBytes > out->bytes) {
         return false;
     }
-    /* MPSNDArray rejects user buffers smaller than its internal alignment
-     * quantum; fall back to the Metal im2col path for tiny activations. */
+    // MPSNDArray rejects buffers below its alignment quantum, so tiny activations take the im2col path.
     if (input->bytes < 512 || weights->bytes < 512 || out->bytes < 512) return false;
     if (bias != NULL) {
         if (bias->buffer == NULL) return false;
@@ -372,14 +358,6 @@ bool jaiGpuConv2dBuffers(JaiGpuBuffer *input, size_t inputOffset,
                                                      : MPSGraphTensorNamedDataLayoutNHWC)
                                   weightsLayout:(chw ? MPSGraphTensorNamedDataLayoutOIHW
                                                      : MPSGraphTensorNamedDataLayoutHWIO)];
-                /* Half precision for the multiply-accumulate, single for
-                 * everything around it -- the same split the matmul and the
-                 * attention paths already take when mixed precision is on.
-                 * MPS accumulates a half-precision convolution into single
-                 * internally, so what this trades is the width of the operands
-                 * in memory, which is what a convolution of this size is
-                 * limited by. The cast pair is inside the compiled graph, so
-                 * it costs no dispatch of its own. */
                 MPSGraphTensor *srcIn = src;
                 MPSGraphTensor *filtIn = filt;
                 if (gMixedPrecision) {
@@ -399,8 +377,6 @@ bool jaiGpuConv2dBuffers(JaiGpuBuffer *input, size_t inputOffset,
                     biasT = [graph placeholderWithShape:@[ @(cout) ]
                                                dataType:MPSDataTypeFloat32
                                                    name:@"b"];
-                    /* The bias broadcasts along whichever axis holds the
-                     * channels, so its shape follows the data layout. */
                     NSArray *biasShape = chw ? @[ @1, @(cout), @1, @1 ]
                                              : @[ @1, @1, @1, @(cout) ];
                     product = [graph additionWithPrimaryTensor:conv
@@ -409,18 +385,9 @@ bool jaiGpuConv2dBuffers(JaiGpuBuffer *input, size_t inputOffset,
                                                                                name:@"br"]
                                                           name:@"convb"];
                 }
-                /* Folding the activation into the same compiled graph as the
-                 * convolution and its bias means the epilogue costs nothing
-                 * beyond what the graph compiler already fuses on its own --
-                 * one dispatch for conv+bias+activation instead of the
-                 * elementwise kernel jaitensor would otherwise launch
-                 * separately over the whole output. */
                 if (activation == 1) {
                     product = [graph reLUWithTensor:product name:@"convrelu"];
                 } else if (activation == 2) {
-                    /* SiLU: x * sigmoid(x). Every modern detector puts one
-                     * after every convolution, and as a separate jaitensor
-                     * kernel it reads and writes the whole output again. */
                     product = [graph multiplicationWithPrimaryTensor:product
                                                      secondaryTensor:[graph sigmoidWithTensor:product
                                                                                          name:@"convsig"]
@@ -444,9 +411,6 @@ bool jaiGpuConv2dBuffers(JaiGpuBuffer *input, size_t inputOffset,
             MPSGraphTensor *src = cached[1];
             MPSGraphTensor *filt = cached[2];
             MPSGraphTensor *product = cached[3];
-            /* The same shapes the placeholders were built from -- the
-             * buffers hold identical bytes either way, and only how the
-             * dimensions are read off them differs. */
             const bool feedChw = layout == 1;
             MPSGraphTensorData *dataX =
                 graphData(input, inputOffset,
@@ -481,20 +445,6 @@ bool jaiGpuConv2dBuffers(JaiGpuBuffer *input, size_t inputOffset,
     }
 }
 
-/* The two convolution gradients, from the same MPSGraph the forward pass uses.
- *
- * jaitensor's own backward is im2col plus two products, which rebuilds a
- * [batch * outH * outW, kh * kw * cin] matrix per step: for the second layer of
- * tests/bench/jaitensor's conv-wide that is a hundred and fifty megabytes
- * allocated, filled and thrown away on every batch, and it is why convolution
- * was the one part of the library an order of magnitude behind its peer. These
- * hand the work to the same primitives PyTorch reaches, and the im2col path
- * stays as the fallback for a shape MPS will not take.
- *
- * `mode` picks which gradient: 0 the one with respect to the input, 1 the one
- * with respect to the weights. They differ only in which tensor is the second
- * input and what shape comes out, so one graph builder covers both and there is
- * one place to keep the descriptor in step with the forward pass. */
 static bool convGradient(int mode,
                          JaiGpuBuffer *grad, size_t gradOffset,
                          JaiGpuBuffer *other, size_t otherOffset,
@@ -519,7 +469,6 @@ static bool convGradient(int mode,
     if (gradOffset + gradBytes > grad->bytes) return false;
     if (otherOffset + otherBytes > other->bytes) return false;
     if (outOffset + resultBytes > out->bytes) return false;
-    /* Same alignment quantum the forward pass respects. */
     if (grad->bytes < 512 || other->bytes < 512 || out->bytes < 512) return false;
 
     @autoreleasepool {
@@ -557,10 +506,6 @@ static bool convGradient(int mode,
                                    paddingStyle:MPSGraphPaddingStyleExplicit
                                      dataLayout:MPSGraphTensorNamedDataLayoutNHWC
                                   weightsLayout:MPSGraphTensorNamedDataLayoutHWIO];
-                /* Single precision, deliberately: narrowing the two gradient
-                 * convolutions the way the forward pass is narrowed measured
-                 * two to three per cent SLOWER on every shape tried, and a
-                 * gradient is the worse place to spend accuracy. */
                 MPSGraphTensor *dyIn = dy;
                 MPSGraphTensor *secondIn = second;
                 MPSGraphTensor *result = nil;
@@ -632,4 +577,4 @@ bool jaiGpuConv2dWeightsGradBuffers(JaiGpuBuffer *grad, size_t gradOffset,
                         n, h, w, cin, cout, kh, kw, sh, sw, ph, pw);
 }
 
-#endif /* __APPLE__ */
+#endif

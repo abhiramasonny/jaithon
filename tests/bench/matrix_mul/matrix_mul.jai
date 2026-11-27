@@ -6,8 +6,6 @@
 #: computed from two of them.
 from std.os import env_or
 
-# The matrix is n^3 work, so each level halves the side rather than dividing it
-# by the whole scale.
 let LEVEL = env_or("BENCH_LEVEL", "hard")
 let SHRINK = if LEVEL == "easy" { 4 } elif LEVEL == "medium" { 2 } else { 1 }
 

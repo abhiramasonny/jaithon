@@ -1,8 +1,7 @@
+# Binary tree build and walk benchmark, the Python side of binary_trees.jai.
 import os
 
 _LEVEL = os.environ.get("BENCH_LEVEL", "hard")
-# Work is exponential in the depth, so the level subtracts from it instead of
-# dividing it: -2 is 4x less tree, -4 is 16x less.
 DEPTH_DROP = 4 if _LEVEL == "easy" else 2 if _LEVEL == "medium" else 0
 DEPTH = 18 - DEPTH_DROP
 

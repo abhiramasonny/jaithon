@@ -86,11 +86,6 @@ def one(seed, warm, timeout):
         m = WALKED.match(ln)
         if m and bare(m.group(1)) in names:
             why.append("walked only to " + m.group(2))
-            # A compiled body is not a compiled BODY: the walk stops at the
-            # first opcode this tier does not model and everything after it is
-            # interpreted, so "compiled" alone overstates what the oracle
-            # actually covers. Which opcode did the cutting is the actionable
-            # part -- if it is one the generator chose, the generator can stop.
             cut.setdefault(m.group(1), m.group(2))
     return seed, names, fn, osr, why, cut
 

@@ -1032,9 +1032,7 @@ pub class Canvas {
         }
         if width <= 0 or height <= 0 { return }
 
-        # Straight to the native blitter: building a row of pixels as a Jaithon
-        # list and handing that over costs a push per pixel, which for a full
-        # window is most of a frame spent copying an image that has not changed.
+        # Blit straight to the native buffer; a per-pixel list costs a push per pixel.
         __prim__.canvas_blit_scaled(
             self.buffer,
             self.width,

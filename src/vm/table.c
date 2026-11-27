@@ -1,5 +1,4 @@
 // table.c is the hash table and string intern table for Jaithon
-
 #include "vm/table.h"
 #include "vm/table_inline.h"
 
@@ -34,8 +33,6 @@ JAI_INLINE JAI_UNUSED bool entryIsLive(const JaiEntry *e) {
 JAI_INLINE JAI_UNUSED bool keyIsUsable(Value key) {
     return !(IS_NULL(key) || (IS_OBJ(key) && AS_OBJ(key) == NULL));
 }
-
-//capacity management
 
 static void clearEntries(JaiEntry *entries, int capacity) {
     JaiEntry *e = entries;
@@ -134,7 +131,6 @@ static void adjustCapacity(JaiTable *t, int capacity) {
     JAI_FREE_ARRAY(int32_t, oldOrder, oldCapacity);
 }
 
-//rehashing stuff
 static inline void ensureRoom(JaiTable *t, Value key, Value value) {
     const int capacity = t->capacity;
     const int count = t->count;
@@ -276,8 +272,6 @@ static inline JaiEntry *findExistingInterned(JaiEntry *entries, int capacity,
     }
 }
 
-//mutation prims
-
 static inline bool insertAt(JaiTable *t, JaiEntry *e, Value key,
                             uint64_t hash, Value value) {
     const int state = e->order;
@@ -340,8 +334,6 @@ static bool tableSetHashed(JaiTable *t, Value key, uint64_t hash, Value value) {
                     findEntry(t->entries, t->capacity, key, hash),
                     key, hash, value);
 }
-
-// API
 
 void jaiTableInit(JaiTable *t) {
     t->entries = NULL;
@@ -487,17 +479,6 @@ bool jaiTableSetInterned(JaiTable *t, ObjString *key, Value value) {
     return jaiTableSetInternedPrev(t, key, value, NULL);
 }
 
-/* findExisting for a string key, answered without anything that can run user
- * code, allocate or raise -- which is what lets compiled code call it as a
- * leaf, with no roots pushed (see jitDictGetStr).
- *
- * keyMatches can reach jaiValuesEqual, and through it a user `__eq__`, only
- * when the stored key is not a string; a string against a string is the
- * pointer test and then jaiStringEquals, both pure. So a stored key that
- * matches the hash and is NOT a string is handed back as JAI_TABLE_SLOW for the
- * caller's general path to settle, rather than settled here. Forcing the
- * key's lazy hash writes the field it caches into, which every reader of it
- * would have done anyway. */
 JaiEntry *jaiTableFindStr(JaiTable *t, ObjString *key) {
     if (t->count == 0) return NULL;
 
@@ -600,8 +581,6 @@ void jaiTableRemoveWhite(JaiTable *t) {
     if (wanted < t->capacity) adjustCapacity(t, wanted);
 }
 
-// String Intern Table
-
 JaiTable jaiInternTableStorage;
 #define internTable jaiInternTableStorage
 
@@ -619,8 +598,6 @@ JaiTable *jaiInternTable(void) {
 
 #define INTERN_SHORT_COMPARE 64
 
-/* Names and other long strings, out of line so that the short probe stays a
- * leaf. */
 static JAI_NOINLINE ObjString *internFindLong(const char *chars, size_t length,
                                               uint64_t hash, uint64_t fp) {
     return jaiInternProbeInline(chars, length, hash, fp, true);
@@ -647,9 +624,6 @@ void jaiInternTableAdd(ObjString *s) {
     (void)jaiTableSetInterned(
         &internTable, s,
         INT_VAL((int64_t)jaiInternFingerprint(s->chars, s->length)));
-    /* At the soft cap the f-string leaf stops finding interned answers and
-     * builds a fresh string on every call; a memo entry filed before it would
-     * keep answering the old object. value.c, at jaiFmtMemoClear. */
     if (JAI_UNLIKELY(internTable.count >= JAI_INTERN_SOFT_CAP)) {
         jaiFmtMemoClear();
     }

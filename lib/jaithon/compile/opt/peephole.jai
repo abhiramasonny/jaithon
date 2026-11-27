@@ -76,7 +76,6 @@ fn _rewrite_at(code: Code, index: int) -> bool {
     return _rewrite_stack_ops(code, index)
 }
 
-# ---- control flow ----------------------------------------------------- #
 fn _rewrite_branch(code: Code, index: int) -> bool {
     let instruction = code.data[index]
     if instruction.target < 0 { return false }
@@ -142,7 +141,6 @@ fn _retarget_fits(code: Code, at: int, landing: int) -> bool {
     return fits_i16(code.data[landing].new_offset - here)
 }
 
-# ---- conditions ------------------------------------------------------- #
 fn _rewrite_const_condition(code: Code, index: int) -> bool {
     let window = window_of(code, index, 2)
     if window.len() < 2 or not window_clean(code, window) { return false }
@@ -206,7 +204,6 @@ fn _pushed_bool(code: Code, instruction: Instr) -> bool? {
     return bool(value.value)
 }
 
-# ---- stack traffic ---------------------------------------------------- #
 fn _rewrite_stack_ops(code: Code, index: int) -> bool {
     let head = code.data[index]
 
@@ -297,7 +294,6 @@ fn _rewrite_stack_ops(code: Code, index: int) -> bool {
     return true
 }
 
-# ---- opcode tables ---------------------------------------------------- #
 let _INVERTED: dict[int, int] = _build_inverted()
 
 let _PUSHES_BOOL: dict[int, bool] = _build_pushes_bool()

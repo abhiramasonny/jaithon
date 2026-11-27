@@ -1,4 +1,5 @@
-/* builtins_compress.c — __prim__.deflate/adler32/crc32: a native DEFLATE (RFC 1951 fixed Huffman) and checksums, since zlib is not guaranteed to be linked and PNG output needs it. */
+// Native DEFLATE (RFC 1951, fixed Huffman) and the adler32 and crc32
+// checksums behind __prim__.deflate, adler32 and crc32.
 
 #include "runtime/builtins/builtins.h"
 #include "runtime/runtime.h"
@@ -354,10 +355,6 @@ static bool nCrc32(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* The decoder is zlib's. Writing one here would mean a Huffman decoder, a
- * sliding window and a stored-block path in C for no gain: -lz is already on
- * the link line for the seed's images, so PNG input costs nothing but this
- * wrapper. */
 static bool nInflate(int argc, Value *args, Value *out) {
     ObjBytes *data;
     if (!compressArgBytes(args[0], 1, "inflate", &data)) return false;
@@ -377,8 +374,6 @@ static bool nInflate(int argc, Value *args, Value *out) {
     memset(&stream, 0, sizeof stream);
     stream.next_in = (Bytef *)data->data;
     stream.avail_in = (uInt)data->length;
-    /* 47 = 15 window bits plus the flag that accepts either a zlib or a gzip
-     * header, so a caller does not have to know which one it holds. */
     if (inflateInit2(&stream, 47) != Z_OK) {
         JAI_FREE_ARRAY(uint8_t, buffer, capacity);
         return jaiThrow(vm.cRuntimeError, "inflate(): the decoder would not start");

@@ -92,11 +92,6 @@ build_all() {
     fi
 }
 
-# The peer interpreter, which needs torch. Tried in order; the search matters
-# because a peer that is merely absent shows up as an em dash in every row
-# rather than as an error, and a whole session can be spent optimising against
-# nothing. `bench_peer_note` below says so out loud when none is found.
-# The peer for the jaicv suite, which needs cv2 rather than torch.
 jaicv_python() {
     if [[ -n "${JAICV_PYTHON:-}" ]]; then
         printf '%s' "$JAICV_PYTHON"
@@ -168,9 +163,6 @@ if [[ "$SUITE" == "jaicv" ]]; then
         --runs "$RUNS"
 fi
 
-# numpy is on the CPU like OpenCV is, so these rows read the same way the jaicv
-# ones do: a loss is a real loss, and a win under the command-buffer round trip
-# is not really a win.
 jainum_python() {
     if [[ -n "${JAINUM_PYTHON:-}" ]]; then printf '%s' "$JAINUM_PYTHON"; return; fi
     for candidate in "$HOME/.venvs/scratch/bin/python" python3; do
@@ -202,7 +194,6 @@ if [[ "$SUITE" == "jainum" ]]; then
         --footer "numpy runs on the CPU, jainum on the GPU; shapes scale with BENCH_LEVEL."
 fi
 
-# pandas, like numpy and OpenCV, runs on the CPU.
 jaiframe_python() {
     if [[ -n "${JAIFRAME_PYTHON:-}" ]]; then printf '%s' "$JAIFRAME_PYTHON"; return; fi
     for candidate in "$HOME/.venvs/scratch/bin/python" python3; do
@@ -241,19 +232,9 @@ if [[ "$SUITE" == "jaitensor" ]]; then
             "note: no python with torch was found, so the peer column will be empty." \
             "      Set JAITENSOR_PYTHON to one that has it to get a comparison." >&2
     fi
-    # CAPTURE_BASELINE=1 rewrites tests/bench/jaitensor/baseline.tsv from this
-    # run. It refuses on a contended machine, because a floor taken under load
-    # is the machine's floor and not the code's -- and this file is quoted as
-    # though it were the code's.
     capture=()
     [[ "${CAPTURE_BASELINE:-}" == "1" ]] && capture=(--capture-baseline)
-    # `"${capture[@]}"` on an EMPTY array is an unbound-variable error under
-    # `set -u` in bash 3.2, which is what macOS ships -- so `make bench
-    # jaitensor` died before running a single benchmark on the one platform
-    # this project targets, and only on the common path, since setting
-    # CAPTURE_BASELINE=1 makes the array non-empty and hides it. The
-    # `${a[@]+...}` form expands to nothing when the array is empty and to its
-    # elements otherwise, on every bash.
+    # Under set -u, bash 3.2 rejects an empty "${capture[@]}", so the ${capture[@]+...} form below is used.
     exec python3 "$ROOT/tests/bench/jaitensor/run_suite.py" \
         --root "$ROOT" \
         --jaithon "$JAITHON" \
@@ -273,10 +254,6 @@ print_header
 shopt -s nullglob
 for src in "$ROOT"/tests/bench/*/*.jai; do
     dir="$(basename "$(dirname "$src")")"
-    # The GPU suites answer to their own runners and their own peers, and
-    # neither prints the one-number-per-run output this table reads. jaicv was
-    # not excluded here, so every language bench run also ran the whole image
-    # suite -- five seconds of GPU work reported as a permanent MISMATCH.
     [[ "$dir" == "jaitensor" || "$dir" == "jaicv" || "$dir" == "jainum" || "$dir" == "jaiframe" ]] && continue
     name="$(basename "$src" .jai)"
     py="${src%.jai}.py"

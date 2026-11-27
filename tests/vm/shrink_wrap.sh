@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
-# The early-return arm compiled ahead of the frame (JAITHON_JIT_SHRINK_WRAP).
-#
-# The switch is off by default -- it wins on some recursions and loses on
-# others (see src/vm/jit/README.md) -- so tests/lang/test_jit_early_return.jai
-# no longer reaches the arm on its own. This runs that file with the arm on,
-# in the modes that compile the most and that deoptimise the most, and checks
-# that the arm is actually emitted.
+# Runs the early-return arm tests with JAITHON_JIT_SHRINK_WRAP on and checks the arm is emitted.
+# The switch defaults to off, so the early-return test file no longer reaches the arm on its own.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -35,9 +30,6 @@ else
     note FAIL "fib with the arm on: $(printf '%s\n' "$why" | tail -1)"
 fi
 
-# By default only where the bytecode after the arm says most calls take it
-# (earlyArmPays): fib, yes; the shapes that measured slower with the arm
-# forced on, no.
 why=$(env $clear -u JAITHON_JIT_SHRINK_WRAP JAI_JIT_WHY=1 "$JAITHON" run "$work/fib.jai" 2>&1)
 if printf '%s\n' "$why" | grep -q "fib returns early before its frame"; then
     note ok "fib gets the arm by default"

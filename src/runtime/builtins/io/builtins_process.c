@@ -1,18 +1,6 @@
-/* builtins_process.c — child processes: os_spawn and the record it builds
- * (spec Appendix C).
- *
- * Split out of builtins_io.c, which explains what else moved and why. This
- * piece is self-contained: os_spawn's own argument marshalling (CStrVec,
- * EnvVec), the wait/poll/signal callables bound to a pid, and the piped
- * stdin/stdout/stderr `file`s a streaming spawn hands back. The one thing it
- * borrows from elsewhere is jaiIODictPut (builtins_io.h), for the same reason
- * io_stat and gc_stats do: every primitive that answers with a record builds
- * it the same way.
- */
+// Child processes: os_spawn, os_fork_to, os_spawn_to and os_wait_any, and
+// the child-process record and its piped streams.
 
-/* Feature macros must precede every include: fdopen and close reach further
- * than C11, and _DARWIN_C_SOURCE puts back what asking for POSIX takes away
- * on macOS. */
 #if !defined(_POSIX_C_SOURCE)
 #  define _POSIX_C_SOURCE 200809L
 #endif
@@ -29,18 +17,10 @@
 #include "native/native.h"
 #include "vm/gc.h"
 
-/* --- os_spawn ------------------------------------------------------ */
-
 typedef struct {
     const char **items;
-    /* Parallel to `items`, one slot per entry (never the NULL terminator):
-     * jaiIOPathCStr(s, &owned[i]) leaves NULL there when `items[i]` could
-     * borrow `s->chars` directly, or a malloc'd copy that owns[i] then has to
-     * free. Freeing here, not the ObjStrings, is what lets `items` survive
-     * every allocation os_spawn() makes between building argv and actually
-     * calling execvp with it. */
     char       **owned;
-    int          count;      /* entries, not counting the NULL terminator */
+    int          count;
 } CStrVec;
 
 static void cstrVecFree(CStrVec *v) {
@@ -78,10 +58,6 @@ static bool argvFromList(ObjList *list, CStrVec *out) {
         }
         ObjString *s = AS_STRING(jaiListGet(list, i));
         if (!checkExecText(s, "an argument")) { cstrVecFree(out); return false; }
-        /* execvp() reads every argv element to a NUL. `s` reached here as a
-         * list element, not necessarily interned or a literal -- exactly the
-         * caller-supplied-string case jaiStringTerminated's header warns
-         * about -- so it may be an unterminated concatenation view. */
         out->items[i] = jaiIOPathCStr(s, &out->owned[i]);
     }
     out->items[list->count] = NULL;
@@ -112,7 +88,7 @@ static bool envFromDict(ObjDict *dict, EnvVec *out) {
     jaiGCPushRoot(OBJ_VAL(items));
 
     out->vec.items   = JAI_ALLOC(const char *, (size_t)items->count + 1);
-    out->vec.owned   = NULL;   /* every entry below is built by hand, not jaiIOPathCStr */
+    out->vec.owned   = NULL;
     out->vec.count   = items->count;
     out->owned       = JAI_ALLOC(char *, (size_t)items->count);
     out->ownedSizes  = JAI_ALLOC(size_t, (size_t)items->count);
@@ -132,11 +108,6 @@ static bool envFromDict(ObjDict *dict, EnvVec *out) {
         if (!checkExecText(key, "an environment name") ||
             !checkExecText(val, "an environment value")) { ok = false; break; }
         if (memchr(key->chars, '=', key->length) != NULL) {
-            /* jaiStringCStr, not key->chars: this is the one place in the loop
-             * that reads to a NUL rather than to an explicit length, and the
-             * result is consumed immediately by this one jaiThrow call, with
-             * no allocation between the two -- exactly what jaiStringCStr's
-             * header says it's for. */
             ok = jaiThrow(vm.cValueError,
                           "os_spawn(): the environment name '%s' contains '='",
                           jaiStringCStr(key));
@@ -280,10 +251,6 @@ static bool nOsSpawn(int argc, Value *args, Value *out) {
     CStrVec argv = { NULL, NULL, 0 };
     if (!argvFromList(command, &argv)) return false;
 
-    /* chdir()s in the child to a NUL-scanned pointer (process.c), so `cwd`
-     * needs the same treatment as each argv entry above; cwdTmp outlives
-     * every allocation between here and the jaiProcessSpawn() call below,
-     * which a plain malloc'd copy does for free. */
     char *cwdTmp = NULL;
     const char *cwd = NULL;
     Value option;
@@ -377,12 +344,6 @@ static bool nOsSpawn(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* os_fork_to(out_path, err_path) -> int: fork this process. The child gets
- * 0, its stdin from /dev/null and its stdout/stderr written to the two files;
- * the parent gets the child's pid. `jaithon test` forks one child per file
- * from a runner that has already loaded the front end, so a file gets a fresh
- * process without paying for a fresh start. The child carries on running the
- * caller's code and must leave through os_exit. */
 static bool nOsForkTo(int argc, Value *args, Value *out) {
     (void)argc;
     ObjString *outPath, *errPath;
@@ -405,11 +366,6 @@ static bool nOsForkTo(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* os_spawn_to(command, out_path, err_path) -> int: start `command` with its
- * stdin from /dev/null and its stdout/stderr written to the two files, and
- * return its pid. Nothing waits for it: reap it with os_wait_any. Output to
- * files rather than pipes means a parent that waits on several children at
- * once can never deadlock against one whose pipe is full. */
 static bool nOsSpawnTo(int argc, Value *args, Value *out) {
     (void)argc;
     ObjList *command;
@@ -438,8 +394,6 @@ static bool nOsSpawnTo(int argc, Value *args, Value *out) {
     return true;
 }
 
-/* os_wait_any() -> [pid, status]: wait for whichever child exits first. The
- * status is the exit code, or 128 + the signal that killed it. */
 static bool nOsWaitAny(int argc, Value *args, Value *out) {
     (void)argc;
     (void)args;
