@@ -4,6 +4,7 @@
 #include "vm/jit/jit_arm64.h"
 #include "vm/jit/jit_field_read.h"
 #include "vm/vm.h"
+#include "vm/bytecode/verify.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -70,6 +71,16 @@ static bool readsDynamicLocal(const Emit *e, const uint8_t *code, int off) {
     }
 }
 
+bool chunkTailCalls(const Chunk *c) {
+    for (int at = 0; at < c->count;) {
+        if (c->code[at] == OP_TAIL_CALL) return true;
+        int len = instructionLength(c, at);
+        if (len <= 0) return true;
+        at += len;
+    }
+    return false;
+}
+
 bool dynamicTouches(const Emit *e, const uint8_t *code, int off) {
     if (e->inlining) return false;
     if (readsDynamicLocal(e, code, off)) return true;
@@ -117,6 +128,12 @@ static bool callReady(Emit *e, unsigned first) {
     fpSyncAll(e);
     settleAll(e);
     return true;
+}
+
+static void storeAccessOwner(Emit *e, const ObjFunction *fn) {
+    emitConst64(e, JIT_SCRATCH_A, (int64_t)(uintptr_t)fn->owner);
+    emit(e, jaiA64StrX(JIT_SCRATCH_A, 31, e->descOffset +
+                       (unsigned)offsetof(JitCallDesc, aux)));
 }
 
 static bool dropN(Emit *e, unsigned n) {
@@ -237,7 +254,7 @@ static JitArmResult binaryDynamic(Emit *e, uint8_t op) {
                                                 : JIT_ARM_UNARMED;
     }
     unsigned rat = e->descOffset + (unsigned)offsetof(JitCallDesc, result);
-    if (isComparison(op)) {
+    if (isComparison(op) || op == OP_IN || op == OP_NOT_IN) {
         if (!pushValue(e, SLOT_BOOL, 0, NULL)) return JIT_ARM_REFUSED;
         emit(e, jaiA64LdrByte(pushReg(e) - 1, 31, rat + 8u));
         return JIT_ARM_OK;
@@ -282,12 +299,28 @@ static JitArmResult fieldDynamic(Emit *e, ObjFunction *fn, uint32_t nameIdx) {
     Value name = fn->chunk.constants.data[nameIdx];
     if (!IS_STRING(name)) return JIT_ARM_UNARMED;
     if (e->depth < 1 || !callReady(e, e->depth - 1)) return JIT_ARM_UNARMED;
+    storeAccessOwner(e, fn);
     if (!emitDescriptor(e, name, e->depth - 1, 1, (void *)&jitDynGetField)) {
         return JIT_ARM_REFUSED;
     }
     e->wroteHeap = true;
     if (!dropTop(e)) return JIT_ARM_REFUSED;
     return pushDynamicResult(e) ? JIT_ARM_OK : JIT_ARM_REFUSED;
+}
+
+static JitArmResult setFieldDynamic(Emit *e, ObjFunction *fn,
+                                    uint32_t nameIdx) {
+    if (nameIdx >= (uint32_t)fn->chunk.constants.count) return JIT_ARM_UNARMED;
+    Value name = fn->chunk.constants.data[nameIdx];
+    if (!IS_STRING(name)) return JIT_ARM_UNARMED;
+    if (e->depth < 2 || !callReady(e, e->depth - 2)) return JIT_ARM_UNARMED;
+    storeAccessOwner(e, fn);
+    if (!emitDescriptor(e, name, e->depth - 2, 2, (void *)&jitDynSetField)) {
+        return JIT_ARM_REFUSED;
+    }
+    e->wroteHeap = true;
+    forgetFieldKinds(e);
+    return dropN(e, 2) ? JIT_ARM_OK : JIT_ARM_REFUSED;
 }
 
 JitArmResult emitDynamicInvoke(Emit *e, ObjFunction *fn, uint32_t nameIdx,
@@ -299,8 +332,9 @@ JitArmResult emitDynamicInvoke(Emit *e, ObjFunction *fn, uint32_t nameIdx,
         return JIT_ARM_UNARMED;
     }
     if (!callReady(e, e->depth - argc - 1u)) return JIT_ARM_UNARMED;
+    storeAccessOwner(e, fn);
     if (!emitDescriptor(e, name, e->depth - argc - 1u, argc + 1u,
-                        (void *)&jitInvokeByName)) {
+                        (void *)&jitDynInvoke)) {
         return JIT_ARM_REFUSED;
     }
     e->wroteHeap = true;
@@ -357,8 +391,8 @@ static bool pushInstanceResult(Emit *e, ObjClass *cls, uint32_t after) {
     return !e->failed;
 }
 
-JitArmResult emitDynamicCall(Emit *e, ObjClosure *closure, unsigned argc,
-                             uint32_t after) {
+static JitArmResult emitDynamicCall(Emit *e, ObjClosure *closure,
+                                    unsigned argc, uint32_t after) {
     if (argc > JIT_MAX_ARGS_OUT || e->depth < argc + 1u) return JIT_ARM_UNARMED;
     unsigned cidx = e->depth - argc - 1u;
     SlotKind ck = e->stack[cidx];
@@ -470,11 +504,13 @@ static JitArmResult getLocal2(Emit *e, const uint8_t *code, int off, int stop) {
     return JIT_ARM_OK;
 }
 
-JitArmResult emitDynamicOp(Emit *e, ObjFunction *fn, ObjClosure *closure,
-                           const uint8_t *code, int *offp, int stop) {
+static JitArmResult dynamicOp(Emit *e, ObjFunction *fn, ObjClosure *closure,
+                              const uint8_t *code, int *offp, int stop,
+                              bool forced) {
     int off = *offp;
     uint8_t op = code[off];
     bool topDyn = e->depth > 0 && e->stack[e->depth - 1] == SLOT_DYNAMIC;
+    bool generic = topDyn || forced;
     const unsigned depth0 = e->depth;
     JitArmResult r = JIT_ARM_UNARMED;
     int len = 0;
@@ -530,7 +566,7 @@ JitArmResult emitDynamicOp(Emit *e, ObjFunction *fn, ObjClosure *closure,
         len = 1;
         break;
     case OP_GET_FIELD:
-        if (topDyn) r = fieldDynamic(e, fn, jaiReadU24(code + off + 1));
+        if (generic) r = fieldDynamic(e, fn, jaiReadU24(code + off + 1));
         len = 6;
         break;
     case OP_TYPE_GUARD:
@@ -540,9 +576,13 @@ JitArmResult emitDynamicOp(Emit *e, ObjFunction *fn, ObjClosure *closure,
     case OP_ADD: case OP_SUB: case OP_MUL: case OP_DIV: case OP_MOD:
     case OP_FLOORDIV: case OP_POW: case OP_BAND: case OP_BOR: case OP_BXOR:
     case OP_SHL: case OP_SHR: case OP_EQ: case OP_NE: case OP_LT: case OP_LE:
-    case OP_GT: case OP_GE:
+    case OP_GT: case OP_GE: case OP_GET_INDEX: case OP_IN: case OP_NOT_IN:
         r = binaryDynamic(e, op);
         len = 1;
+        break;
+    case OP_SET_FIELD:
+        r = setFieldDynamic(e, fn, jaiReadU24(code + off + 1));
+        len = 6;
         break;
     case OP_JUMP_IF_CMP_FALSE:
         r = compareBranchDynamic(e, code, off);
@@ -556,12 +596,80 @@ JitArmResult emitDynamicOp(Emit *e, ObjFunction *fn, ObjClosure *closure,
         r = emitDynamicCall(e, closure, code[off + 1], (uint32_t)(off + 2));
         len = 2;
         break;
+    case OP_TAIL_CALL:
+        e->whyNot = "a tail call over a dynamic value, which must keep its frame";
+        return JIT_ARM_REFUSED;
     default:
         break;
     }
     if (r == JIT_ARM_UNARMED && e->depth != depth0) r = JIT_ARM_REFUSED;
     if (r == JIT_ARM_OK) *offp = off + len;
     return r;
+}
+
+JitArmResult emitDynamicOp(Emit *e, ObjFunction *fn, ObjClosure *closure,
+                           const uint8_t *code, int *offp, int stop) {
+    return dynamicOp(e, fn, closure, code, offp, stop, false);
+}
+
+bool dynamicFallbackOp(uint8_t op) {
+    switch ((OpCode)op) {
+    case OP_EQ: case OP_NE: case OP_LT: case OP_LE: case OP_GT: case OP_GE:
+    case OP_JUMP_IF_CMP_FALSE: case OP_ADD: case OP_SUB: case OP_MUL:
+    case OP_DIV: case OP_MOD: case OP_FLOORDIV: case OP_BAND: case OP_BOR:
+    case OP_BXOR: case OP_SHL: case OP_SHR: case OP_GET_FIELD:
+    case OP_GET_INDEX: case OP_CALL: case OP_INVOKE:
+        return true;
+    default:
+        return false;
+    }
+}
+
+void armMark(const Emit *e, ArmMark *m) {
+    m->count = e->count;
+    m->depth = e->depth;
+    m->valueDepth = e->valueDepth;
+    m->fixups = e->fixupCount;
+    m->deopts = e->deoptCount;
+    m->deferred = e->kPend | e->xBorrow;
+    m->fp = e->fpLive | e->fpBorrow;
+    m->cold = e->coldCallee;
+    m->waited = sColdWaited;
+    m->retry = e->pendingRetry;
+    memcpy(m->stack, e->stack, sizeof m->stack);
+    memcpy(m->needDynamic, e->needDynamic, sizeof m->needDynamic);
+    memcpy(m->needNullable, e->needNullable, sizeof m->needNullable);
+}
+
+static bool armUntouched(const Emit *e, const ArmMark *m) {
+    return !e->failed && e->count == m->count && e->depth == m->depth &&
+           e->valueDepth == m->valueDepth && e->fixupCount == m->fixups &&
+           e->deoptCount == m->deopts &&
+           (e->kPend | e->xBorrow) == m->deferred &&
+           (e->fpLive | e->fpBorrow) == m->fp && e->coldCallee == m->cold &&
+           sColdWaited == m->waited && e->pendingRetry == m->retry &&
+           memcmp(m->stack, e->stack, sizeof m->stack) == 0 &&
+           memcmp(m->needDynamic, e->needDynamic, sizeof m->needDynamic) == 0 &&
+           memcmp(m->needNullable, e->needNullable,
+                  sizeof m->needNullable) == 0;
+}
+
+bool armFallback(Emit *e, const ArmMark *m, ObjFunction *fn,
+                 ObjClosure *closure, const uint8_t *code, int at, int *offp,
+                 int stop) {
+    if (e->inlining || e->mapKernel || e->dynBarred || !armUntouched(e, m)) {
+        return false;
+    }
+    const char *why = e->whyNot;
+    int off = at;
+    JitArmResult r = dynamicOp(e, fn, closure, code, &off, stop, true);
+    if (r != JIT_ARM_OK) {
+        if (r == JIT_ARM_UNARMED && armUntouched(e, m)) e->whyNot = why;
+        return false;
+    }
+    e->whyNot = NULL;
+    *offp = off;
+    return true;
 }
 
 #endif

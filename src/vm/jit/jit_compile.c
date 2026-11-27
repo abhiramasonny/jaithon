@@ -266,6 +266,8 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
     body.litPool      = jitLitPoolOn();
     body.descOffset   = 16u;
     body.dynOffset    = 16u;
+    body.dynBarred    = chunkTailCalls(&fn->chunk);
+    e.dynBarred       = body.dynBarred;
     body.offsetToInst = map;
     body.offsetToDepth = depths;
     body.chunkDepth = chunkDepth;

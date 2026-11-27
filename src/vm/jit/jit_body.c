@@ -218,6 +218,9 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             goto unarmedOpcode;
         }
 
+        ArmMark mark;
+        if (dynamicFallbackOp(op)) armMark(e, &mark);
+
         switch (op) {
         case OP_GET_LOCAL:
             if (!emitGetLocal(e, code, &off, stop)) return false;
@@ -299,7 +302,7 @@ bool compileBody(Emit *e, ObjClosure *closure) {
 
         case OP_EQ: case OP_NE:
         case OP_LT: case OP_LE: case OP_GT: case OP_GE:
-            if (!emitCompare(e, op, &off)) return false;
+            if (!emitCompare(e, op, &off) && !armFallback(e, &mark, fn, closure, code, thisOff, &off, stop)) return false;
             break;
 
         case OP_IS:
@@ -335,7 +338,9 @@ bool compileBody(Emit *e, ObjClosure *closure) {
         }
 
         case OP_JUMP_IF_CMP_FALSE:
-            if (!emitJumpIfCmpFalse(e, code, &off)) return false;
+            if (!emitJumpIfCmpFalse(e, code, &off) && !armFallback(e, &mark, fn, closure, code, thisOff, &off, stop)) {
+                return false;
+            }
             break;
 
         case OP_POP: {
@@ -522,7 +527,7 @@ bool compileBody(Emit *e, ObjClosure *closure) {
         }
 
         case OP_MUL:
-            if (!emitMul(e, fn, code, &off, stop)) return false;
+            if (!emitMul(e, fn, code, &off, stop) && !armFallback(e, &mark, fn, closure, code, thisOff, &off, stop)) return false;
             break;
 
         case OP_BAND:
@@ -530,13 +535,15 @@ bool compileBody(Emit *e, ObjClosure *closure) {
         case OP_BXOR:
         case OP_SHL:
         case OP_SHR:
-            if (!emitBitOp(e, fn, op, prevOff, &off)) return false;
+            if (!emitBitOp(e, fn, op, prevOff, &off) && !armFallback(e, &mark, fn, closure, code, thisOff, &off, stop)) return false;
             break;
 
         case OP_ADD:
         case OP_SUB:
         case OP_DIV:
-            if (!emitAddSubDiv(e, fn, op, code, &off, stop)) return false;
+            if (!emitAddSubDiv(e, fn, op, code, &off, stop) && !armFallback(e, &mark, fn, closure, code, thisOff, &off, stop)) {
+                return false;
+            }
             break;
 
         case OP_JUMP_IF_CMP_LOCAL_K:
@@ -575,7 +582,7 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             break;
 
         case OP_GET_FIELD:
-            if (!emitGetField(e, fn, code, &off, stop)) return false;
+            if (!emitGetField(e, fn, code, &off, stop) && !armFallback(e, &mark, fn, closure, code, thisOff, &off, stop)) return false;
             break;
 
         case OP_BUILD_LIST:
@@ -644,7 +651,7 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             break;
 
         case OP_MOD:
-            if (!emitMod(e, fn, prevOff, &off)) return false;
+            if (!emitMod(e, fn, prevOff, &off) && !armFallback(e, &mark, fn, closure, code, thisOff, &off, stop)) return false;
             break;
 
         case OP_MOD_INT_CONST:
@@ -652,7 +659,7 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             break;
 
         case OP_FLOORDIV:
-            if (!emitFloorDiv(e, fn, prevOff, &off)) return false;
+            if (!emitFloorDiv(e, fn, prevOff, &off) && !armFallback(e, &mark, fn, closure, code, thisOff, &off, stop)) return false;
             break;
 
         case OP_LIST_APPEND: {
@@ -702,7 +709,8 @@ bool compileBody(Emit *e, ObjClosure *closure) {
         case OP_INVOKE: {
             JitArmResult r = emitInvoke(e, fn, closure, code, &off, count,
                                         &afterUncond);
-            if (r == JIT_ARM_REFUSED) return false;
+            if (r == JIT_ARM_REFUSED && !armFallback(e, &mark, fn, closure, code, thisOff, &off, stop)) return false;
+            if (r == JIT_ARM_REFUSED) break;
             if (r == JIT_ARM_UNARMED) goto unarmedOpcode;
             break;
         }
@@ -763,7 +771,7 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             break;
 
         case OP_GET_INDEX:
-            if (!emitGetIndex(e, code, &off, stop)) return false;
+            if (!emitGetIndex(e, code, &off, stop) && !armFallback(e, &mark, fn, closure, code, thisOff, &off, stop)) return false;
             break;
 
         case OP_SET_INDEX:
@@ -783,7 +791,7 @@ bool compileBody(Emit *e, ObjClosure *closure) {
             break;
 
         case OP_CALL:
-            if (!emitCall(e, fn, code, &off)) return false;
+            if (!emitCall(e, fn, code, &off) && !armFallback(e, &mark, fn, closure, code, thisOff, &off, stop)) return false;
             break;
 
         case OP_TAIL_CALL:

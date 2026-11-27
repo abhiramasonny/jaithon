@@ -2,18 +2,36 @@
 #include "vm/vm_internal.h"
 #include "runtime/runtime.h"
 
+static JaiAccessScope sAccess;
+
+JaiAccessScope jaiAccessEnter(ObjClass *self) {
+    JaiAccessScope prev = sAccess;
+    sAccess.self = self;
+    sAccess.frames = vm.frameCount;
+    sAccess.on = true;
+    return prev;
+}
+
+void jaiAccessLeave(JaiAccessScope prev) {
+    sAccess = prev;
+}
+
 static bool accessPermitted(const ObjClass *owner, Visibility vis) {
     if (vis == VIS_PUBLIC) return true;
-    CallFrame *frame = topFrame();
-    if (frame == NULL || owner == NULL) return false;
-
     ObjClass *selfClass = NULL;
-    if (frame->closure != NULL && frame->closure->fn != NULL)
-        selfClass = frame->closure->fn->owner;
-    if (selfClass == NULL) {
-        Value self = frame->slots[0];
-        if (IS_INSTANCE(self))   selfClass = AS_INSTANCE(self)->klass;
-        else if (IS_CLASS(self)) selfClass = AS_CLASS(self);
+    if (sAccess.on && sAccess.frames == vm.frameCount) {
+        selfClass = sAccess.self;
+        if (owner == NULL) return false;
+    } else {
+        CallFrame *frame = topFrame();
+        if (frame == NULL || owner == NULL) return false;
+        if (frame->closure != NULL && frame->closure->fn != NULL)
+            selfClass = frame->closure->fn->owner;
+        if (selfClass == NULL) {
+            Value self = frame->slots[0];
+            if (IS_INSTANCE(self))   selfClass = AS_INSTANCE(self)->klass;
+            else if (IS_CLASS(self)) selfClass = AS_CLASS(self);
+        }
     }
     if (selfClass == NULL) return false;
 

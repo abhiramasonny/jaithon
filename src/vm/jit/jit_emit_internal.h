@@ -269,6 +269,7 @@ typedef struct {
     unsigned  dynOffset;
     bool      usesDyn;
     uint64_t  dynWritten;
+    bool      dynBarred;
     int       exceptionExit;
     bool      overflowUsed[3];
     int       overflowStub[3];
