@@ -49,8 +49,22 @@ from .array import OP_ADD, OP_DIV, OP_MUL, OP_SUB
 from .array import NDArray, binary_arith, broadcast_shapes
 from .array import dtype_is_complex, dtype_is_integer, dtype_max, dtype_min, dtype_name
 from .array import f32_bits, is_trailing, kernel_of, layout_buffer, promote, require_real
+from std.gpu import Buffer
+from .array.fuse import deferring, elementwise, set_fused_base
 from .ufunc.source import KIND_KEEP, KIND_FLOAT, KIND_BOOL, KIND_INT, SOURCE, KINDS
+from .ufunc.source import EXPRESSIONS, FUSED_BASE
 export { KIND_KEEP, KIND_FLOAT, KIND_BOOL, KIND_INT }
+
+set_fused_base(FUSED_BASE)
+
+let _VALUE = ["value"]
+let _AB = ["a", "b"]
+let _ABC = ["a", "b", "c"]
+let _DENSE = [1]
+let _ZERO = [0]
+let _ZEROS = [0, 0]
+let _ZEROS3 = [0, 0, 0]
+let _NONE: list[int] = []
 
 #: An infinity, which is what an open `clip` bound is.
 let _INF = 1.0e308 * 10.0
@@ -148,11 +162,19 @@ fn _unary(a: NDArray, entry: str, p0: float = 0.0, p1: float = 0.0, p2: float = 
     if count == 0 { return out }
     let (mode, low, high) = CONVERSIONS[dtype]
     if a.offset == 0 and a.is_contiguous() {
-        kernel_of(SOURCE, f"nfu_{entry}").dispatch_async(
-            [out.storage, a.storage],
-            (count + 3) // 4,
-            [count, mode, low, high, f32_bits(p0), f32_bits(p1), f32_bits(p2)]
-        )
+        let params = [f32_bits(p0), f32_bits(p1), f32_bits(p2)]
+        let kernel = kernel_of(SOURCE, f"nfu_{entry}")
+        let buffers = [out.storage, a.storage]
+        let scalars = [count, mode, low, high, params[0], params[1], params[2]]
+        let expr = EXPRESSIONS[entry]
+        if deferring(expr, count) {
+            elementwise(
+                out.storage, count, expr, _VALUE, [a.storage], _DENSE, _ZERO, params,
+                mode, low, high, kernel, buffers, (count + 3) // 4, scalars
+            )
+        } else {
+            kernel.dispatch_async(buffers, (count + 3) // 4, scalars)
+        }
         return out
     }
     let meta = layout_buffer([out, a])
@@ -178,8 +200,9 @@ fn _binary(
     }
     let (a, owns_a) = _operand(left)
     let (b, owns_b) = _operand(right)
-    defer { if owns_a { a.free() } }
-    defer { if owns_b { b.free() } }
+    var handed = false
+    defer { if owns_a and not handed { a.free() } }
+    defer { if owns_b and not handed { b.free() } }
     require_real(a, entry)
     require_real(b, entry)
     let dtype = _kind_dtype(a.dtype, b.dtype, entry)
@@ -191,11 +214,21 @@ fn _binary(
     let a_step = _dense_step(a, shape)
     let b_step = _dense_step(b, shape)
     if a_step >= 0 and b_step >= 0 {
-        kernel_of(SOURCE, f"nfb_{entry}").dispatch_async(
-            [out.storage, a.storage, b.storage],
-            (count + 3) // 4,
-            [count, a_step, b_step, mode, low, high, f32_bits(p0), f32_bits(p1), f32_bits(p2)]
-        )
+        let params = [f32_bits(p0), f32_bits(p1), f32_bits(p2)]
+        let kernel = kernel_of(SOURCE, f"nfb_{entry}")
+        let buffers = [out.storage, a.storage, b.storage]
+        let scalars = [count, a_step, b_step, mode, low, high, params[0], params[1], params[2]]
+        let expr = EXPRESSIONS[entry]
+        if deferring(expr, count) {
+            handed = true
+            elementwise(
+                out.storage, count, expr, _AB, [a.storage, b.storage], [a_step, b_step], _ZEROS,
+                params, mode, low, high, kernel, buffers, (count + 3) // 4, scalars,
+                _owned_storage(a, owns_a, b, owns_b)
+            )
+        } else {
+            kernel.dispatch_async(buffers, (count + 3) // 4, scalars)
+        }
         return out
     }
     let meta = layout_buffer([out, a.broadcast_to(shape), b.broadcast_to(shape)])
@@ -208,7 +241,23 @@ fn _binary(
     return out
 }
 
-fn _ternary(first: NDArray, second: NDArray, third: NDArray, entry: str, dtype: int) -> NDArray {
+fn _owned_storage(a: NDArray, owns_a: bool, b: NDArray, owns_b: bool) -> list[Buffer] {
+    var out: list[Buffer] = []
+    if owns_a { out.push(a.storage) }
+    if owns_b { out.push(b.storage) }
+    return out
+}
+
+fn _ternary(
+    first: NDArray,
+    second: NDArray,
+    third: NDArray,
+    entry: str,
+    dtype: int,
+    owned: list[Buffer] = []
+) -> NDArray {
+    var handed = false
+    defer { if not handed { for held in owned { held.free() } } }
     require_real(first, entry)
     require_real(second, entry)
     require_real(third, entry)
@@ -221,11 +270,20 @@ fn _ternary(first: NDArray, second: NDArray, third: NDArray, entry: str, dtype: 
     let two = _dense_step(second, shape)
     let three = _dense_step(third, shape)
     if one >= 0 and two >= 0 and three >= 0 {
-        kernel_of(SOURCE, f"nft_{entry}").dispatch_async(
-            [out.storage, first.storage, second.storage, third.storage],
-            (count + 3) // 4,
-            [count, one, two, three, mode, low, high]
-        )
+        let kernel = kernel_of(SOURCE, f"nft_{entry}")
+        let buffers = [out.storage, first.storage, second.storage, third.storage]
+        let scalars = [count, one, two, three, mode, low, high]
+        let expr = EXPRESSIONS[entry]
+        if deferring(expr, count) {
+            handed = true
+            elementwise(
+                out.storage, count, expr, _ABC,
+                [first.storage, second.storage, third.storage], [one, two, three], _ZEROS3,
+                _NONE, mode, low, high, kernel, buffers, (count + 3) // 4, scalars, owned
+            )
+        } else {
+            kernel.dispatch_async(buffers, (count + 3) // 4, scalars)
+        }
         return out
     }
     let meta = layout_buffer(
@@ -621,10 +679,9 @@ pub fn clip(a: NDArray, a_min: any = null, a_max: any = null) -> NDArray {
     }
     let (low, owns_low) = _bound(a_min, -_INF, a.dtype)
     let (high, owns_high) = _bound(a_max, _INF, a.dtype)
-    defer { if owns_low { low.free() } }
-    defer { if owns_high { high.free() } }
+    let owned = _owned_storage(low, owns_low, high, owns_high)
     let dtype = promote(promote(a.dtype, low.dtype), high.dtype)
-    return _ternary(a, low, high, "clip", dtype)
+    return _ternary(a, low, high, "clip", dtype, owned)
 }
 
 #: `x` where `condition` is non-zero and `y` where it is not.
@@ -637,7 +694,6 @@ pub fn clip(a: NDArray, a_min: any = null, a_max: any = null) -> NDArray {
 pub fn where(condition: NDArray, x: any, y: any) -> NDArray {
     let (chosen, owns_chosen) = _operand(x)
     let (other, owns_other) = _operand(y)
-    defer { if owns_chosen { chosen.free() } }
-    defer { if owns_other { other.free() } }
-    return _ternary(condition, chosen, other, "where", promote(chosen.dtype, other.dtype))
+    let owned = _owned_storage(chosen, owns_chosen, other, owns_other)
+    return _ternary(condition, chosen, other, "where", promote(chosen.dtype, other.dtype), owned)
 }
