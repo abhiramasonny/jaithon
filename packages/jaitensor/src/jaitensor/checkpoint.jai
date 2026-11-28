@@ -234,6 +234,7 @@ class Layout {
 fn unpack_into(staging: Buffer, target: Tensor, offset: int) -> void {
     let kernel = Kernel.compile(_BYTES_SOURCE, "bytes_to_f32")
     kernel.dispatch_async([staging, target.buffer()], target.size, [target.size, offset])
+    target.mark_written()
 }
 
 #: Read every tensor in the checkpoint at `path` into new tensors.

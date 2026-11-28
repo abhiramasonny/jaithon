@@ -395,7 +395,10 @@ fn step_all(parameters: list[Tensor], settings: list[float], kind: int) -> void 
     } else {
         setting_bits(settings)
     }
-    for parameter in parameters { apply_update(parameter, settings, bits, kind) }
+    for parameter in parameters {
+        apply_update(parameter, settings, bits, kind)
+        parameter.mark_written()
+    }
 }
 
 #: `step` on the CPU route (see `jaitensor.host`): the update kernel's
@@ -435,6 +438,7 @@ pub fn host_step(parameters: list[Tensor], settings: list[float], kind: int) -> 
             s3,
             decay
         )
+        parameter.mark_written()
     }
 }
 

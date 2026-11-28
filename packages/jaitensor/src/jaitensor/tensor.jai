@@ -75,6 +75,12 @@ pub class Tensor {
     #: allocation. Used to key state (e.g. per-parameter optimizer state)
     #: that must not silently attach to an unrelated tensor.
     pub let id: int
+    #: Bumped by every in-place write through jaitensor (`upload`, `zero_`,
+    #: `copy_into`, an optimizer step, a checkpoint restore), so whatever
+    #: froze this tensor's values -- an exported Core ML program -- can tell
+    #: they have moved. A kernel writing the buffer directly calls
+    #: `mark_written` itself.
+    pub var version: int
 
     #: Allocate a tensor, optionally initialized from host values.
     #:
@@ -97,6 +103,7 @@ pub class Tensor {
         self.backing = null
         self.topo_mark = false
         self.id = next_tensor_id()
+        self.version = 0
         self.borrowed = storage is not null
         if storage is not null {
             if values is not null {
@@ -178,7 +185,11 @@ pub class Tensor {
             throw ValueError(f"tensor upload has {values.len()} values, expected {self.size}")
         }
         self.storage.upload(values)
+        self.version += 1
     }
+
+    #: Record that this tensor's values were changed in place.
+    pub fn mark_written(self) -> void { self.version += 1 }
 
     #: Copy all values to the host.
     #:
@@ -208,6 +219,7 @@ pub class Tensor {
     pub fn zero_(self) -> void {
         self._check_live()
         fill_zero_buffer(self)
+        self.version += 1
     }
 
     #: Release this tensor's device memory. Freeing twice is harmless.

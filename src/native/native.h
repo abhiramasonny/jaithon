@@ -187,6 +187,7 @@ bool             jaiMilDigest(JaiMilProgram *program, int half, char *out, size_
 bool             jaiMilCompile(JaiMilProgram *program, int half, char *pathOut, size_t pathSize,
                                char *errBuf, size_t errSize);
 int              jaiMilCompileCount(void);
+int              jaiMilCachePruneNow(void);
 void             jaiMilFree(JaiMilProgram *program);
 bool             jaiCoreMLDevices(const char *path, int units, double *out,
                                   char *errBuf, size_t errSize);

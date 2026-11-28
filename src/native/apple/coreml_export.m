@@ -302,6 +302,7 @@ static uint16_t halfOf(float value) {
 @property(nonatomic, strong) NSMutableDictionary<NSNumber *, NSString *> *names;
 @property(nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *channelsFirst;
 @property(nonatomic, strong) NSMutableDictionary<NSString *, NSArray *> *shapes;
+@property(nonatomic, strong) NSMutableDictionary<NSNumber *, NSString *> *wide;
 @property(nonatomic, copy) NSString *trouble;
 @end
 
@@ -988,6 +989,10 @@ static NSString *binaryName(int code) {
                 }
                 indices = [self constant:immediateValue(DT_INT32, fixed.shape, 2, packed) dtype:DT_INT32
                                    shape:fixed.shape];
+            } else if (self.wide[ins[1]] != nil) {
+                indices = [self op:@"cast"
+                            inputs:@[ @[ @"x", self.wide[ins[1]] ], @[ @"dtype", [self text:@"int32"] ] ]
+                             dtype:DT_INT32 shape:[self shapeOf:ins[1].intValue] name:nil attrs:nil];
             } else {
                 if (self.dtype == DT_FP16 && dim > 2048) {
                     [self fail:@"a gather by computed indices past what half precision counts"];
@@ -1115,6 +1120,7 @@ static bool serialize(JaiMilProgram *program, int half, NSData **modelOut, NSDat
     w.names = [NSMutableDictionary new];
     w.channelsFirst = [NSMutableDictionary new];
     w.shapes = [NSMutableDictionary new];
+    w.wide = [NSMutableDictionary new];
 
     NSMutableData *function = [NSMutableData new];
     NSMutableData *description = [NSMutableData new];
@@ -1125,6 +1131,7 @@ static bool serialize(JaiMilProgram *program, int half, NSData **modelOut, NSDat
         pbLen(function, 1, namedValueType(name, DT_FP32, shape));
         pbLen(description, 1, featureDescription(name, shape));
         w.shapes[name] = shape;
+        if (half) w.wide[@(id)] = name;
         w.names[@(id)] = half ? [w op:@"cast" inputs:@[ @[ @"x", name ], @[ @"dtype", [w text:@"fp16"] ] ] shape:shape]
                               : name;
     }
@@ -1273,6 +1280,70 @@ static int compiled = 0;
 
 int jaiMilCompileCount(void) { return compiled; }
 
+static double cacheLimitBytes(void) {
+    const char *text = getenv("JAITHON_COREML_CACHE_MB");
+    double mb = text != NULL && text[0] != '\0' ? atof(text) : 2048.0;
+    return mb < 0.0 ? 0.0 : mb * 1024.0 * 1024.0;
+}
+
+static unsigned long long treeBytes(NSFileManager *files, NSString *path) {
+    unsigned long long total = 0;
+    NSDirectoryEnumerator *walk = [files enumeratorAtPath:path];
+    for (NSString *inner in walk) {
+        NSDictionary *attrs = walk.fileAttributes;
+        if ([attrs[NSFileType] isEqual:NSFileTypeRegular]) total += [attrs[NSFileSize] unsignedLongLongValue];
+        (void)inner;
+    }
+    return total;
+}
+
+static void touchEntry(NSString *path) {
+    [[NSFileManager defaultManager] setAttributes:@{NSFileModificationDate : [NSDate date]} ofItemAtPath:path
+                                            error:nil];
+}
+
+static int pruneCache(NSString *keep) {
+    @autoreleasepool {
+        NSFileManager *files = [NSFileManager defaultManager];
+        NSString *dir = cacheDirectory();
+        NSArray<NSString *> *names = [files contentsOfDirectoryAtPath:dir error:nil];
+        NSMutableArray<NSDictionary *> *entries = [NSMutableArray new];
+        double total = 0.0;
+        NSDate *stale = [NSDate dateWithTimeIntervalSinceNow:-3600.0];
+        int removed = 0;
+        for (NSString *name in names) {
+            NSString *path = [dir stringByAppendingPathComponent:name];
+            NSDate *used = [files attributesOfItemAtPath:path error:nil][NSFileModificationDate];
+            if (used == nil) continue;
+            BOOL partial = [name hasSuffix:@".mlpackage"] || [name hasSuffix:@".staged"];
+            if (partial && [used compare:stale] == NSOrderedAscending) {
+                if ([files removeItemAtPath:path error:nil]) removed += 1;
+                continue;
+            }
+            if (![name hasSuffix:@".mlmodelc"]) continue;
+            double bytes = (double)treeBytes(files, path);
+            total += bytes;
+            if (keep != nil && [path isEqualToString:keep]) continue;
+            [entries addObject:@{@"path" : path, @"used" : used, @"bytes" : @(bytes)}];
+        }
+        double limit = cacheLimitBytes();
+        if (total <= limit) return removed;
+        [entries sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+            return [a[@"used"] compare:b[@"used"]];
+        }];
+        for (NSDictionary *entry in entries) {
+            if (total <= limit) break;
+            if ([files removeItemAtPath:entry[@"path"] error:nil]) {
+                total -= [entry[@"bytes"] doubleValue];
+                removed += 1;
+            }
+        }
+        return removed;
+    }
+}
+
+int jaiMilCachePruneNow(void) { return pruneCache(nil); }
+
 static NSString *manifest(void) {
     NSString *spec = [[NSUUID UUID] UUIDString];
     NSString *weights = [[NSUUID UUID] UUIDString];
@@ -1311,6 +1382,7 @@ bool jaiMilCompile(JaiMilProgram *program, int half, char *pathOut, size_t pathS
         NSString *final = [dir stringByAppendingPathComponent:[digest stringByAppendingString:@".mlmodelc"]];
         NSString *marker = [final stringByAppendingPathComponent:@"coremldata.bin"];
         if ([files fileExistsAtPath:marker]) {
+            touchEntry(final);
             say(pathOut, pathSize, final);
             return true;
         }
@@ -1357,6 +1429,8 @@ bool jaiMilCompile(JaiMilProgram *program, int half, char *pathOut, size_t pathS
             }
         }
         compiled += 1;
+        touchEntry(final);
+        pruneCache(final);
         say(pathOut, pathSize, final);
         return true;
     }

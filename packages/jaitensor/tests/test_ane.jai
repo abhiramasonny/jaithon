@@ -13,8 +13,10 @@ from jaitensor.ane import CHECK_EVERY, compile_count, relative_error
 from std.time import Duration, sleep
 from jaitensor.infer import inference_program
 from jaitensor.layers import Activate, Activation, BatchNorm2d, Conv2d, Dense, Dropout, Flatten
-from jaitensor.layers import GroupNorm2d, LayerNorm, MaxPool2d, AvgPool2d
+from jaitensor.layers import LayerNorm, Layer, MaxPool2d, AvgPool2d
 from jaitensor.losses import SparseCategoricalCrossentropy
+from jaitensor.ops import add
+from std.random import Random
 
 fn here() -> bool {
     if not gpu.is_available() { return false }
@@ -86,11 +88,27 @@ fn test_channels_last_convolutions_pools_and_norms_export() -> void {
     model.free()
 }
 
+class Doubled: Layer {
+    var width: int
+
+    pub fn init(self) { self.width = 0 }
+
+    pub fn forward(self, x: Tensor) -> Tensor { return add(x, x) }
+
+    pub fn parameters(self) -> list[Tensor] { return [] }
+
+    pub fn build(self, input_units: int, rng: Random) -> void { self.width = input_units }
+
+    pub fn output_width(self) -> int { return self.width }
+
+    pub fn free(self) -> void { }
+}
+
 fn test_a_layer_core_ml_cannot_take_stays_on_the_gpu() -> void {
     if not here() { return }
-    let model = image_model([Conv2d(4, 3, padding: 1), GroupNorm2d(2), Flatten(), Dense(2)], 8, 3)
+    let model = image_model([Conv2d(4, 3, padding: 1), Flatten(), Doubled(), Dense(2)], 8, 3)
     let (program, why) = inference_program(model.layers, 2, [8, 8, 3], false)
-    assert_true(program is null, "a group normalisation is not one the exporter writes")
+    assert_true(program is null, "a layer of the caller's own is not one the exporter writes")
     assert_true(why is not null, "and it says why")
     let x = random([2, 8 * 8 * 3], 4)
     let want = model.predict(x, device: "gpu")
