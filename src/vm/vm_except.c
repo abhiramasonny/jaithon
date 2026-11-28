@@ -159,7 +159,6 @@ bool jaiThrow(ObjClass *klass, const char *fmt, ...) {
 void jaiClearException(void) {
     vm.hasException = false;
     vm.pendingException = NULL_VAL;
-    sFinallyPending = 0;
     freeSavedTraceback();
 }
 
@@ -302,13 +301,51 @@ void popFrameForUnwind(void) {
     closeUpvalues(frame->base);
     if (vm.handlers.count > frame->handlerBase) vm.handlers.count = frame->handlerBase;
     if (vm.defers.count > frame->deferBase) vm.defers.count = frame->deferBase;
+    dropFinallyFrom(vm.frameCount - 1);
     if (frame->closure->fn->flags & FN_TRACE) jaiTraceLeave(frame->closure->fn);
     vm.stackTop = frame->base;
     vm.frameCount--;
 }
 
+void dropFinallyFrom(int frameIndex) {
+    while (vm.finallyPending.count > 0 &&
+           vm.finallyPending.data[vm.finallyPending.count - 1].frameIndex >= frameIndex) {
+        vm.finallyPending.count--;
+    }
+}
+
+// A finally block that starts past `offset` cannot be the one running there.
+static PendingFinally *runningFinally(int frameIndex, uint32_t offset) {
+    dropFinallyFrom(frameIndex + 1);
+    while (vm.finallyPending.count > 0) {
+        PendingFinally *top = &vm.finallyPending.data[vm.finallyPending.count - 1];
+        if (top->frameIndex != frameIndex) return NULL;
+        if (top->handlerOffset <= offset) return top;
+        vm.finallyPending.count--;
+    }
+    return NULL;
+}
+
+void enterFinallyBlock(uint32_t pushOffset) {
+    PendingFinally *outer = runningFinally(vm.frameCount - 1, pushOffset);
+    if (outer != NULL) outer->innerOpen++;
+}
+
+PendingFinally *finallyEndedHere(void) {
+    CallFrame *frame = &vm.frames[vm.frameCount - 1];
+    uint32_t at = (uint32_t)(frame->ip - frameChunk(frame)->code) - 1;
+    PendingFinally *running = runningFinally(vm.frameCount - 1, at);
+    if (running == NULL) return NULL;
+    if (running->innerOpen > 0) {
+        running->innerOpen--;
+        return NULL;
+    }
+    vm.finallyPending.count--;
+    return running;
+}
+
 static void enterHandler(int frameIndex, uint32_t handlerOffset, Value *restoreTop,
-                         bool isFinally) {
+                         uint32_t finallyStart) {
     while (vm.frameCount > frameIndex + 1) popFrameForUnwind();
 
     CallFrame *frame = &vm.frames[frameIndex];
@@ -316,7 +353,11 @@ static void enterHandler(int frameIndex, uint32_t handlerOffset, Value *restoreT
     frame->ip = frameChunk(frame)->code + handlerOffset;
 
     vm.hasException = false;
-    if (isFinally) sFinallyPending++;
+    PendingFinally *outer = runningFinally(frameIndex, handlerOffset);
+    if (finallyStart == UINT32_MAX) return;
+    if (outer != NULL && outer->innerOpen > 0 && finallyStart > outer->handlerOffset) outer->innerOpen--;
+    PendingFinally pending = {vm.pendingException, handlerOffset, frameIndex, 0};
+    JAI_VEC_PUSH(PendingFinally, &vm.finallyPending, pending);
 }
 
 // A finally also has a table entry, for the same code; the handler is the one that rethrows at its end.
@@ -375,7 +416,7 @@ bool unwindToHandler(int base, uint32_t throwOffset) {
                 if (jaiHandlerGuards(&vm.handlers.data[i], best->handler)) keep = i + 1;
             }
             vm.handlers.count = keep;
-            enterHandler(frameIndex, best->handler, restore, false);
+            enterHandler(frameIndex, best->handler, restore, UINT32_MAX);
             freeSavedTraceback();
             return true;
         }
@@ -383,9 +424,9 @@ bool unwindToHandler(int base, uint32_t throwOffset) {
             ExcHandler *h = &vm.handlers.data[dynamic];
             uint32_t handlerOffset = h->handlerOffset;
             Value *restore = h->stackTop;
-            bool isFinally = (h->typeConst == JAI_HANDLER_FINALLY);
+            uint32_t finallyStart = h->typeConst == JAI_HANDLER_FINALLY ? h->start : UINT32_MAX;
             vm.handlers.count = dynamic;
-            enterHandler(frameIndex, handlerOffset, restore, isFinally);
+            enterHandler(frameIndex, handlerOffset, restore, finallyStart);
             freeSavedTraceback();
             return true;
         }
@@ -397,6 +438,5 @@ bool unwindToHandler(int base, uint32_t throwOffset) {
 
     vm.hasException = true;
     vm.pendingException = exception;
-    sFinallyPending = 0;
     return false;
 }

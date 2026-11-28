@@ -63,7 +63,7 @@ void jaiVMResetStack(void) {
     vm.openUpvalues = NULL;
     vm.handlers.count = 0;
     vm.defers.count = 0;
-    sFinallyPending = 0;
+    vm.finallyPending.count = 0;
     sRunDepth = 0;
 }
 
@@ -104,6 +104,7 @@ void jaiVMInit(void) {
     vm.openUpvalues = NULL;
 
     JAI_VEC_INIT(&vm.handlers);
+    JAI_VEC_INIT(&vm.finallyPending);
     JAI_VEC_INIT(&vm.defers);
     JAI_VEC_INIT(&vm.modulePath);
 
@@ -125,7 +126,7 @@ void jaiVMInit(void) {
     vm.jitPicRefusals = 0;
 
     sRunDepth = 0;
-    sFinallyPending = 0;
+    vm.finallyPending.count = 0;
     jaiInterrupted = 0;
 
     GCState *gc = JAI_ALLOC(GCState, 1);
@@ -169,6 +170,7 @@ void jaiVMFree(void) {
 
     jaiTableFree(&vm.modules);
     JAI_VEC_FREE(ExcHandler, &vm.handlers);
+    JAI_VEC_FREE(PendingFinally, &vm.finallyPending);
     JAI_VEC_FREE(Value, &vm.defers);
     JAI_VEC_FREE(ObjString *, &vm.modulePath);
 

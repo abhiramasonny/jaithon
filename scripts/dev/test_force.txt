@@ -26,3 +26,4 @@ unit:packages/jainum/tests/test_routing\.jai::.*
 unit:packages/jaitensor/tests/test_ane\.jai::test_a_model_retrained_every_few_calls_never_exports
 golden:try_handler_ranges::.*
 unit:tests/stdlib/test_tool_test_runner\.jai::test_files_that_compile_gpu_kernels_pass_on_a_first_run
+golden:finally_pending::.*

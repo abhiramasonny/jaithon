@@ -360,6 +360,7 @@
 
             vm.handlers.count = frame->handlerBase;
             vm.defers.count = frame->deferBase;
+            if (vm.finallyPending.count > 0) dropFinallyFrom(vm.frameCount - 1);
             frame->closure = target;
             frame->ip = target->fn->chunk.code;
             if (target->fn->module != NULL) frame->module = target->fn->module;
@@ -421,6 +422,7 @@
         closeUpvalues(frame->base);
         vm.handlers.count = frame->handlerBase;
         vm.defers.count = frame->deferBase;
+        if (vm.finallyPending.count > 0) dropFinallyFrom(vm.frameCount - 1);
         if (fn->flags & FN_TRACE) jaiTraceLeave(fn);
         vm.frameCount--;
         vm.stackTop = frame->base;

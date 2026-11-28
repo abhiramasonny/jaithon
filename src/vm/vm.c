@@ -22,8 +22,6 @@ VM vm;
 #define JAI_RUN_STACK_CHECK_DEPTH 8
 int sRunDepth;
 
-int sFinallyPending;
-
 int sThunkFrame = -1;
 
 volatile sig_atomic_t jaiInterrupted;

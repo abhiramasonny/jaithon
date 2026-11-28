@@ -50,18 +50,19 @@
         handler.stackTop = stackTop;
         SAVE_STATE();
         dropUnguardingHandlers(frame, handler.start - 1);
+        enterFinallyBlock(handler.start - 1);
         JAI_VEC_PUSH(ExcHandler, &vm.handlers, handler);
         VM_NEXT();
     }
 
-    VM_CASE(OP_END_FINALLY):
-        if (sFinallyPending > 0) {
-            sFinallyPending--;
-            SAVE_STATE();
-            (void)jaiThrowValue(vm.pendingException);
-            goto vmThrow;
-        }
-        VM_NEXT();
+    VM_CASE(OP_END_FINALLY): {
+        if (vm.finallyPending.count == 0) VM_NEXT();
+        SAVE_STATE();
+        PendingFinally *ended = finallyEndedHere();
+        if (ended == NULL) VM_NEXT();
+        (void)jaiThrowValue(ended->exception);
+        goto vmThrow;
+    }
 
     VM_CASE(OP_PUSH_DEFER): {
         Value deferred = READ_CONST();

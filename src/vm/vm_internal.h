@@ -71,7 +71,6 @@ static inline bool ensureRoom(const Value *from, int slots) {
 }
 
 extern int sRunDepth;
-extern int sFinallyPending;
 extern int sThunkFrame;
 extern volatile sig_atomic_t jaiInterrupted;
 JaiRunResult run(int baseFrameCount);
@@ -94,6 +93,9 @@ void freeSavedTraceback(void);
 bool runFrameDefers(CallFrame *frame);
 void popFrameForUnwind(void);
 bool unwindToHandler(int base, uint32_t throwOffset);
+void dropFinallyFrom(int frameIndex);
+void enterFinallyBlock(uint32_t pushOffset);
+PendingFinally *finallyEndedHere(void);
 
 bool methodPermitted(ObjClass *klass, ObjString *name, bool raise);
 bool findMethod(ObjClass *klass, ObjString *name, Value *out);

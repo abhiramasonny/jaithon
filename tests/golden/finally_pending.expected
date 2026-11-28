@@ -1,0 +1,19 @@
+inner body
+inner finally
+after the inner try
+caught outer
+callee body
+callee finally
+after the callee
+caught outer
+inside the finally caught second
+outside caught first
+inner finally
+inside caught second
+item 1
+item 2
+outside caught first
+5
+plain body
+plain finally
+after the plain try
