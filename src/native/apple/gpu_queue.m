@@ -373,7 +373,7 @@ void beginBatchLocked(void) {
 
 void markLocked(JaiGpuBuffer *b) {
     if (b == NULL || gQueue == nil) return;
-    if (gReplayRecording) replaySpoilLocked("work that is not a kernel dispatch");
+    if (replayCapturing()) replaySpoilLocked("work that is not a kernel dispatch");
     b->untouched = false;
     if (gOpenBatch == 0) {
         if (gAsyncCommands == nil) {
@@ -550,7 +550,7 @@ static bool dispatchKernel(JaiGpuKernel *k, JaiGpuBuffer **buffers, int count,
             id<MTLCommandBuffer> oldest = nil;
             uint64_t oldestBatch = 0;
             @synchronized(gQueue) {
-                if (gReplayRecording) {
+                if (replayCapturing()) {
                     return replayRecordLocked(pipeline, buffers, count, byteOffsets, scalars,
                                               scalarCount, threads, groupSize);
                 }
@@ -594,7 +594,7 @@ static bool dispatchKernel(JaiGpuKernel *k, JaiGpuBuffer **buffers, int count,
             return true;
         }
 
-        if (gReplayRecording) {
+        if (replayCapturing()) {
             @synchronized(gQueue) { replaySpoilLocked("a dispatch that waits for its result"); }
         }
         if (!jaiGpuSynchronize()) return false;
@@ -668,7 +668,7 @@ bool encodeKernelRun(JaiGpuBuffer **touched, int touchedCount, uint32_t dispatch
     id<MTLCommandBuffer> oldest = nil;
     uint64_t oldestBatch = 0;
     @synchronized(gQueue) {
-        if (gReplayRecording) return false;
+        if (replayCapturing()) return false;
         if (gAsyncCommands == nil) {
             gAsyncCommands = newAsyncCommandBuffer();
             if (gAsyncCommands == nil) return false;
@@ -939,7 +939,7 @@ uint64_t encodeNanFillLocked(id<MTLBuffer> buffer, size_t bytes) {
 }
 
 bool ensureAsyncCommandBuffer(void) {
-    if (gReplayRecording) replaySpoilLocked("work that is not a kernel dispatch");
+    if (replayCapturing()) replaySpoilLocked("work that is not a kernel dispatch");
     if (gAsyncEncoder != nil) {
         [gAsyncEncoder endEncoding];
         gAsyncEncoder = nil;

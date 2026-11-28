@@ -4,6 +4,8 @@
 
 #include "native/apple/gpu_internal.h"
 
+#include <pthread.h>
+
 #define REPLAY_MAX_BINDINGS 31
 
 typedef struct {
@@ -38,7 +40,8 @@ struct JaiGpuProgram {
     bool            overlaps;
 };
 
-bool gReplayRecording = false;
+static bool gReplayRecording = false;
+static pthread_t gReplayThread;
 static bool gRecOverlapNext;
 static const char *gReplaySpoiled;
 static ReplayDispatch *gRecDispatches;
@@ -71,6 +74,10 @@ static void clearRecording(void) {
     gRecScalarCount = 0;
     gRecOverlapNext = false;
     gReplaySpoiled = NULL;
+}
+
+bool replayCapturing(void) {
+    return gReplayRecording && pthread_equal(gReplayThread, pthread_self());
 }
 
 void replaySpoilLocked(const char *why) {
@@ -119,7 +126,7 @@ bool replayRecordLocked(id<MTLComputePipelineState> pipeline, JaiGpuBuffer **buf
 bool jaiGpuRecordOverlap(void) {
     if (gQueue == nil) return false;
     @synchronized(gQueue) {
-        if (!gReplayRecording) return false;
+        if (!replayCapturing()) return false;
         gRecOverlapNext = true;
     }
     return true;
@@ -131,6 +138,7 @@ bool jaiGpuRecordBegin(void) {
         if (gReplayRecording) return false;
         clearRecording();
         gReplayRecording = true;
+        gReplayThread = pthread_self();
     }
     return true;
 }
@@ -140,7 +148,7 @@ JaiGpuProgram *jaiGpuRecordEnd(JaiGpuBuffer **slots, const size_t *slotOffsets, 
     if (why != NULL) *why = NULL;
     if (gQueue == nil) return NULL;
     @synchronized(gQueue) {
-        if (!gReplayRecording) {
+        if (!replayCapturing()) {
             if (why != NULL) *why = "nothing was being recorded";
             return NULL;
         }

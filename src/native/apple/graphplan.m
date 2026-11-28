@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "native/apple/gpu_internal.h"
 #include "native/apple/graphbuild.h"
 
 struct JaiGraphPlan {
@@ -399,6 +400,8 @@ bool jaiGraphRun(JaiGraphPlan *plan, JaiGpuBuffer **ins, const size_t *inOffsets
         if (hit >= 0) {
             feeds = (__bridge NSArray *)plan->boundFeeds[hit];
             results = (__bridge NSArray *)plan->boundResults[hit];
+            for (int i = 0; i < plan->inputCount; i++) ins[i]->untouched = false;
+            for (int i = 0; i < plan->outputCount; i++) outs[i]->untouched = false;
         } else {
             feeds = boundFeedsFor(plan, ins, inOffsets);
             results = boundResultsFor(plan, outs, outOffsets);

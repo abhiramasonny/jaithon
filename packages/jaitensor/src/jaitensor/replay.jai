@@ -178,7 +178,7 @@ pub fn set_replay_step(on: bool) -> bool {
 #:
 #: Past it the device time of the products decides the step, and MPSGraph's
 #: are faster than these kernels. Measured 2026-11-27 under the GPU lock,
-#: [784-h1-h2-10], graph against replayed, us a step:
+#: [784-h1-h2-10], graph against replayed, us a step, at a load of 12:
 #:
 #:   SGD   128x64 b128 (13M)   157 against 110    512x512 b64 (42M)    161 against 155
 #:         128x64 b256 (27M)   160 against 167    512x512 b128 (85M)   175 against 240
@@ -186,13 +186,19 @@ pub fn set_replay_step(on: bool) -> bool {
 #:   Adam  128x64 b256 (27M)   268 against 168    512x512 b128 (85M)   313 against 253
 #:         256x128 b256 (60M)  297 against 247    512x512 b256 (171M)  291 against 394
 #:
-#: The graph's side of that is host time, which a quieter machine shortens
-#: (131 us for the 13M step on a quiet one), so the limits sit below the
-#: crossings: momentum's graph is a few dozen microseconds dearer than plain
-#: descent's, Adam's a hundred. `JAITENSOR_REPLAY_STEP=2` replays any size.
-pub let REPLAY_MAX_WORK_SGD = 24 * 1000 * 1000
-pub let REPLAY_MAX_WORK_MOMENTUM = 32 * 1000 * 1000
-pub let REPLAY_MAX_WORK_ADAM = 64 * 1000 * 1000
+#: and around the limits at a load of 9-11, the better of two passes:
+#:
+#:   SGD       128x64 b192 (20M)   116 against 137    256x128 b96 (22M)    121 against 127
+#:   momentum  128x64 b192 (20M)   162 against 136    128x64 b256 (27M)    153 against 156
+#:             256x128 b128 (30M)  154 against 144    256x128 b192 (45M)   162 against 193
+#:   Adam      512x512 b96 (64M)   215 against 210    512x512 b128 (85M)   220 against 240
+#:
+#: The graph's side is host time, which a quieter machine shortens, so the
+#: limits sit at or below the crossings. `JAITENSOR_REPLAY_STEP=2` replays
+#: any size.
+pub let REPLAY_MAX_WORK_SGD = 16 * 1000 * 1000
+pub let REPLAY_MAX_WORK_MOMENTUM = 28 * 1000 * 1000
+pub let REPLAY_MAX_WORK_ADAM = 56 * 1000 * 1000
 
 var _refusal: str? = null
 
@@ -220,8 +226,9 @@ let TIMING_REPEATS = 16
 #: under four million multiply-adds, so a recording took its static plans:
 #: 64x784x128 ran on two K splits over sixteen threadgroups and was half the
 #: step's device time. A recording runs each product for the rest of the fit,
-#: which always pays, so every kernel candidate is timed once per shape and
-#: process. The graph is never a candidate: a recording cannot hold one.
+#: which always pays, so every kernel candidate is timed, the better of two
+#: passes, once per shape and process. The graph is never a candidate: a
+#: recording cannot hold one.
 fn kernel_plan(
     a: Buffer,
     b: Buffer,
@@ -259,12 +266,16 @@ fn kernel_plan(
             dispatch_plan(plan, a, b, output, bias, rows, inner, columns, trans_a, trans_b, partials: partials)
         }
         gpu.synchronize()
-        let started = Instant.now()
-        for _repeat in 0..TIMING_REPEATS {
-            dispatch_plan(plan, a, b, output, bias, rows, inner, columns, trans_a, trans_b, partials: partials)
+        var took = 0
+        for pass in 0..2 {
+            let started = Instant.now()
+            for _repeat in 0..TIMING_REPEATS {
+                dispatch_plan(plan, a, b, output, bias, rows, inner, columns, trans_a, trans_b, partials: partials)
+            }
+            gpu.synchronize()
+            let spent = started.elapsed().to_nanos()
+            if pass == 0 or spent < took { took = spent }
         }
-        gpu.synchronize()
-        let took = started.elapsed().to_nanos()
         if best is null or took < best_time {
             best = plan
             best_time = took
