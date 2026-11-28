@@ -7,7 +7,7 @@ import std.math as math
 from std.random import Random
 from std.test import assert_eq, assert_near, assert_throws, assert_true
 from jaitensor import Dataset, LossScaler, Sequential, Tensor
-from jaitensor.compiled import compile_step, refusal
+from jaitensor.compiled import compile_step, refusal, set_compiled_step
 from jaitensor.layers import Activation, Conv2d, Dense, Flatten, Layer, MaxPool2d
 from jaitensor.optimizers import SGD, Adam, prepare_state, steps_taken
 
@@ -335,4 +335,57 @@ fn test_compile_without_mixed_precision_keeps_the_global_setting() -> void {
     assert_true(model.loss_scaler() is null, "bfloat16 needs no scaler")
     model.compile(mixed_precision: false)
     assert_eq(jt.matmul_precision(), "fp32")
+}
+
+fn test_an_eager_overflow_backs_the_scale_off_until_the_step_is_finite() -> void {
+    if not ready() { return }
+    jt.set_matmul_precision("fp16")
+    defer { jt.set_matmul_precision("fp32") }
+    let a = device_tensor([256, 320], 81)
+    let b = device_tensor([320, 288], 82)
+    defer { a.free() }
+    defer { b.free() }
+    a.requires_grad = true
+    let scaler = LossScaler()
+    defer { scaler.free() }
+    let optimizer = SGD(learning_rate: 1.0e-6)
+    var taken = false
+    var tries = 0
+    while not taken and tries < 20 {
+        let product = jt.matmul(a, b)
+        let total = jt.sum(product)
+        let held = scaler.backward(total)
+        taken = scaler.step(optimizer, [a])
+        for tensor in held { tensor.free() }
+        total.free()
+        product.free()
+        let grad = a.grad
+        if grad is not null { grad.free() }
+        a.grad = null
+        tries += 1
+    }
+    assert_true(taken, "the scale never came down far enough")
+    assert_true(scaler.skipped_steps >= 1, "65536 times a unit seed should overflow float16")
+    assert_eq(scaler.scale, 65536.0 * 0.5 ** float(scaler.skipped_steps))
+}
+
+fn test_mixed_precision_fit_scales_on_the_eager_routes() -> void {
+    if not ready() { return }
+    let data = rows(1000, 64)
+    defer { data.free() }
+    set_compiled_step(false)
+    defer { set_compiled_step(true) }
+    let model = Sequential([
+        Dense(256, activation: Activation.Relu),
+        Dense(256, activation: Activation.Relu),
+        Dense(4, activation: Activation.Softmax),
+    ])
+    defer { model.free() }
+    model.compile(optimizer: SGD(learning_rate: 0.05, momentum: 0.9), mixed_precision: true)
+    defer { jt.set_matmul_precision("fp32") }
+    let history = model.fit(data, epochs: 4, batch_size: 128, verbose: false, plot_path: null)
+    let route = model.training_route()
+    assert_true(route == "static" or route == "autograd", f"route {route}")
+    assert_true(model.loss_scaler() is not null, "no scaler")
+    assert_true(history.loss[3] < history.loss[0] * 0.5, f"loss {history.loss}")
 }
