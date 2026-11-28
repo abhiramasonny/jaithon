@@ -1,3 +1,4 @@
+#: Token and learned positional embedding layers.
 import std.gpu.host as accel
 from std.os import env
 from std.random import Random

@@ -1,3 +1,4 @@
+#: Tile plans for `jaitensor.gemm`: the candidates, the static rule and the tuning constants.
 import std.gpu as gpu
 from std.device import HOST_ASSUMED_FLOPS, HOST_ASSUMED_BYTES_PER_SECOND, HOST_CALL_SECONDS
 from std.device import HOST_CURVE_SECONDS, GPU_DISPATCH_SECONDS, GPU_ROUND_TRIP_SECONDS
@@ -779,3 +780,79 @@ pub fn batched_plan(
     if splits == tuned.splits { return tuned }
     return Plan(tuned.backend, tuned.config, splits)
 }
+
+pub let _LAZY_TUNE = env_or("JAITENSOR_GEMM_LAZY_TUNE", "1") != "0"
+
+#: How many times a bucket must be asked for before it may be tuned. A shape
+#: that is used once or twice can never earn back what measuring it costs.
+pub let TUNE_MIN_REQUESTS = 3
+
+#: Estimated seconds of GEMM work one shape must have run, on its static plan,
+#: before its bucket is tuned.
+#:
+#: Tuning every new shape on its first call stalled whole programs: a 128-token
+#: generation tuned 385 row counts at half a second each, 204 s against 0.93 s
+#: warm, and a first Ridge fit spent 8-19 s tuning a product it then ran in a
+#: few milliseconds. This is the ski-rental rule -- keep paying the static
+#: plan's price until what has been paid is comparable to what tuning costs,
+#: then tune -- so a shape is never tuned before it has cost a meaningful
+#: fraction of a tuning pass, and a program that is short never pays one at
+#: all. The work is estimated from the shape, never timed: timing it would
+#: need a wait on every call.
+pub let TUNE_PAYBACK_SECONDS = 0.15
+
+#: Tuning passes a bucket may lose to a queue that would not drain in time
+#: (see `tune_bucket`) before it settles on its static plan for the process.
+pub let TUNE_MAX_ATTEMPTS = 3
+
+#: Wall-clock ceiling on one tuning pass, warm-up included. Candidates still
+#: unmeasured when it runs out are not measured.
+pub let TUNE_BUDGET_SECONDS = 0.3
+
+#: A candidate whose best reading is this many times the best so far is not
+#: measured again.
+pub let TUNE_ABANDON = 2.0
+
+#: A kernel plan replaces MPSGraph only when it is at least this much faster.
+#: A plan is measured once and believed until the epoch moves, and in-tune
+#: readings of the graph have run high against every sustained measurement:
+#: `direct32x32:1` was cached for 1024x768x768 at 0.29 ms against 0.21 for the
+#: graph. The margin keeps a near-tie on the side that is sustained. The
+#: graph's two precisions are not held to it against each other: on the
+#: 784-deep bench products half precision is a steady 6-14% ahead, and a
+#: margin threw that away.
+pub let TUNE_MPS_MARGIN = 1.1
+
+#: A sample is timed over enough repeats to run for at least this long, so
+#: dispatch overhead cannot decide the winner for a short kernel.
+pub let TUNE_MIN_SECONDS = 0.004
+
+#: How many rounds the candidates are timed in, turn about; each keeps its
+#: fastest reading. Up to `TUNE_ROUNDS` run while the budget lasts -- a long
+#: candidate list can be cut short inside one, and then the winner is chosen
+#: among candidates holding unequal numbers of readings -- and more, up to
+#: `TUNE_MAX_ROUNDS`, only while a whole round still fits, which for a large
+#: shape down to two graph candidates is several more readings of a decision
+#: that is otherwise inside the device's drift.
+pub let TUNE_ROUNDS = 3
+pub let TUNE_MAX_ROUNDS = 8
+
+#: What a synchronised sample costs beyond its kernels, for budgeting rounds.
+pub let TUNE_SYNC_SECONDS = 0.0003
+
+#: Ceiling on those repeats, so tuning a slow candidate stays bounded.
+pub let TUNE_MAX_REPEATS = 128
+
+#: Dispatches fired before any candidate is timed, and the longest that may
+#: take.
+#:
+#: The device reaches its working clock after a few dozen dispatches, and the
+#: candidates are timed one after another -- so without this the first one is
+#: read on a cold clock and the rest on a warm one. That is a bias and not
+#: noise: `mpsgraph` is always first in the list, and one cold reading of it
+#: wrote `mpsgraph16` into the plan cache for 4096x784x8192, where it runs at
+#: 5400 GFLOPS against float32's 9200. A cached plan is never re-measured, so
+#: that stood until the epoch moved.
+pub let TUNE_WARMUP = 40
+pub let TUNE_WARM_SECONDS = 0.05
+pub let TUNE_WARM_STRIDE = 8

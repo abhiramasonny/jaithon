@@ -1,12 +1,10 @@
 #: Dynamic loss scaling, for training with float16 gradients.
 #:
-#: A float16 gradient underflows to zero below about 6e-8 and overflows past
-#: 65504. Scaling the loss by a large power of two before the backward pass
-#: lifts the small gradients clear of the floor; multiplying by the inverse
-#: before the update, in float32, gives the true gradient back. When the scale
-#: was too large a gradient comes out infinite or NaN: that step is skipped,
-#: weights and optimizer state untouched, and the scale halved. After
-#: `growth_interval` clean steps in a row it doubles again.
+#: The loss is scaled by a power of two before the backward pass so small
+#: gradients clear float16's floor, and unscaled in float32 before the update.
+#: A non-finite gradient skips the step and halves the scale; `growth_interval`
+#: clean steps double it. The skip is decided on the device, so a training
+#: loop never waits on it.
 #:
 #: ```
 #: jt.set_matmul_precision("fp16")
@@ -14,15 +12,6 @@
 #: let held = scaler.backward(loss)
 #: scaler.step(optimizer, params, max_norm: 1.0)
 #: ```
-#:
-#: The eager step is `fused_step`'s: unscaling, clipping, the finite check and
-#: the skip all happen on the device in one launch. The host learns whether
-#: the step was skipped only at the next `backward` (or `settle`), by which
-#: time the device has finished it, so a training loop never waits on it.
-#:
-#: `Sequential.compile(mixed_precision: true)` makes one and uses it on every
-#: route but the hand-fused MLP ones, including the compiled step, which
-#: carries the scale through its graph.
 from std.gpu import Kernel
 from .gemm.half import enter_scaled_backward, leave_scaled_backward, note_scaler
 from .optimizers import Optimizer, float32_bits, fused_step, undo_step

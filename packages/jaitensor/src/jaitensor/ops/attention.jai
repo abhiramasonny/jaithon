@@ -61,16 +61,11 @@ pub fn scaled_dot_product_attention(query: Tensor, key: Tensor, value: Tensor) -
 #: threadgroups instead. MPSGraph SDPA is the fallback when neither can run.
 #: Last resort is GEMM. Scale is `1 / sqrt(head_dim)`.
 #:
-#: `precision` "fp16" or "bf16" (or, when null, `set_matmul_precision`'s
-#: default) runs a gradient-recording pass at head width 32, 64 or 128 with
-#: narrowed operands and float32 accumulation and softmax, when the backward
-#: default is narrow too. Unmasked head-64 shapes in whole 64-row tiles may
-#: take half GEMMs around a float32 softmax, and every such shape may take
-#: fused flash-attention kernels that never write the score matrix and skip
-#: masked tiles, or stay on the float32 kernels; which one runs is measured
-#: per shape (see `attention_route`). Both half routes scale the upstream
-#: gradient by a power of two before narrowing it, so a small loss does not
-#: underflow in float16.
+#: `precision` "fp16" or "bf16" (null: `set_matmul_precision`'s default) runs a
+#: gradient-recording pass at head width 32, 64 or 128 with narrowed operands
+#: and float32 accumulation and softmax, on half GEMMs, fused flash kernels or
+#: the float32 kernels, measured per shape (see `attention_route`). Both half
+#: routes scale the upstream gradient before narrowing it.
 pub fn multi_head_attention(
     query: Tensor,
     key: Tensor,

@@ -1,3 +1,5 @@
+#: The Metal source of the GEMM kernel family and the tile configurations it is instantiated for.
+
 let TEMPLATE = """
 kernel void NAME(device const float* a [[buffer(0)]],
                  device const float* b [[buffer(1)]],

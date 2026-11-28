@@ -468,7 +468,6 @@ kernel void fill_zero(device float* output [[buffer(0)]],
 }
 """
 
-var _grad_add_kernel: Kernel? = null
 var _grad_add_into_kernel: Kernel? = null
 var _fill_zero_kernel: Kernel? = null
 var _grad_copy_kernel: Kernel? = null
@@ -483,20 +482,6 @@ fn raw_copy_into(dest: Tensor, source: Tensor) -> void {
         compiled
     }
     kernel.dispatch_async([source.buffer(), dest.buffer()], dest.size, [dest.size])
-}
-
-fn raw_grad_add(a: Tensor, b: Tensor) -> Tensor {
-    let output = Tensor(a.shape)
-    let existing = _grad_add_kernel
-    let kernel = if existing is not null {
-        existing
-    } else {
-        let compiled = Kernel.compile(_GRAD_ADD_SOURCE, "grad_add")
-        _grad_add_kernel = compiled
-        compiled
-    }
-    kernel.dispatch_async([a.buffer(), b.buffer(), output.buffer()], a.size, [a.size])
-    return output
 }
 
 fn raw_grad_add_into(dest: Tensor, source: Tensor) -> void {
