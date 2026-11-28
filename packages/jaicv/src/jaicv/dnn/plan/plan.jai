@@ -51,6 +51,18 @@ pub class Plan {
     #: program, half precision on the neural engine), or "auto", which
     #: measures them and keeps the fastest.
     pub fn run(self, feeds: dict[str, Tensor], device: str = "gpu") -> dict[str, Tensor] {
+        return self.routed(feeds, device, false)
+    }
+
+    #: `run`, returning as soon as the work is queued: on the engine or the
+    #: CPU the Core ML program runs off this thread (`InferenceRouter.submit`),
+    #: and reading an output waits for it. A detector that submits frame `n`
+    #: and then prepares frame `n + 1` on the GPU keeps both devices busy.
+    pub fn submit(self, feeds: dict[str, Tensor], device: str = "gpu") -> dict[str, Tensor] {
+        return self.routed(feeds, device, true)
+    }
+
+    fn routed(self, feeds: dict[str, Tensor], device: str, queued: bool) -> dict[str, Tensor] {
         if self.freed { throw RuntimeError("this Plan has already been freed") }
         if device == "gpu" { return self.run_gpu(feeds) }
         let router = self.router
@@ -66,12 +78,13 @@ pub class Plan {
         }
         let names = self.inputs
         let direct = self.run_gpu
-        let produced = router.run(ordered, fn(given: list[Tensor]) -> list[Tensor] {
+        let gpu_path = fn(given: list[Tensor]) -> list[Tensor] {
             var keyed: dict[str, Tensor] = {}
             for (index, name) in names.enumerate() { keyed[name] = given[index] }
             let made = direct(keyed)
             return [made[name] for name in self.outputs]
-        }, device)
+        }
+        let produced = if queued { router.submit(ordered, gpu_path, device) } else { router.run(ordered, gpu_path, device) }
         var out: dict[str, Tensor] = {}
         for (index, name) in self.outputs.enumerate() { out[name] = produced[index] }
         return out

@@ -215,6 +215,7 @@ static bool prepare(JaiCoreMLModel *model,
         walk += outRanks[i];
     }
     for (int i = 0; i < call->count; i++) {
+        externalWait(outs[i], JAI_EXTERNAL_WRITE);
         if (!jaiGpuWaitFor(outs[i])) return false;
     }
     return true;

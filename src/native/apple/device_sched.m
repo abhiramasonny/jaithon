@@ -120,7 +120,7 @@ bool deviceWorkReady(JaiDeviceWork *work) {
 void externalAttach(JaiDeviceWork *work, JaiGpuBuffer *b, bool writes) {
     if (work == NULL || b == NULL) return;
     if (b->external != NULL) {
-        waitDone(b->external);
+        if (b->external->lane != work->lane) waitDone(b->external);
         deviceWorkRelease(b->external);
     }
     deviceWorkRetain(work);
@@ -135,6 +135,7 @@ bool externalPending(JaiGpuBuffer *b) {
 
 bool externalWait(JaiGpuBuffer *b, int mode) {
     if (b == NULL || b->external == NULL) return true;
+    if (mode == JAI_EXTERNAL_READ && !b->externalWrites) return true;
     JaiDeviceWork *work = b->external;
     waitDone(work);
     const bool poisoned = !work->ok && b->externalWrites;

@@ -23,9 +23,10 @@
 #: let router = InferenceRouter(program, "jaicv-plan")
 #: let outputs = router.run([image], gpu_path, "auto")
 #: ```
+import std.device as sched
 import std.gpu as gpu
-from std.io import Path
-from std.os import env, home_dir
+from std.device import Pending
+from std.os import env
 from std.time import Instant
 from .tensor import Tensor
 
@@ -143,6 +144,15 @@ pub class CoreMLRunner {
     #: Wait for a run `start` began.
     pub fn wait(self, ticket: int) -> void { __prim__.coreml_wait(ticket) }
 
+    #: Start a run off the calling thread and return its outputs at once.
+    #: They are ordinary tensors whose reads, writes, frees and GPU uses wait
+    #: for the run (`std.device`), so GPU work queued meanwhile overlaps it;
+    #: the `Pending` handle reports when it is done and how it failed.
+    pub fn submit(self, inputs: list[Tensor]) -> tuple[Pending, list[Tensor]] {
+        let (ticket, outputs) = self.start(inputs)
+        return (Pending(ticket), outputs)
+    }
+
     fn prepare(self, inputs: list[Tensor]) -> tuple[list[int], list[Tensor], list[int]] {
         if self.freed { throw RuntimeError("this CoreMLRunner has already been closed") }
         if inputs.len() != self.input_shapes.len() {
@@ -235,58 +245,13 @@ pub let TOLERANCE = 0.02
 #: the model stays on the GPU.
 pub let CPU_TOLERANCE = 1.0e-3
 #: The neural engine must beat the GPU by this factor to be chosen.
-pub let MUST_BEAT = 0.9
+pub let MUST_BEAT = sched.MUST_BEAT
 #: Below this many milliseconds on the GPU, the CPU is measured too.
 let CPU_PROBE_MS = 1.0
 #: How often a router re-times the GPU to notice it has become busy.
 pub let CHECK_EVERY = 32
 #: A GPU call this many times slower than measured counts as a busy GPU.
 pub let BUSY_RATIO = 1.5
-
-fn cache_dir() -> Path {
-    let forced = env("JAITHON_COREML_CACHE")
-    if forced is not null and forced.len() > 0 { return Path(forced) }
-    return Path(home_dir()).join(".cache", "jaithon", "coreml")
-}
-
-fn routes_path() -> Path { return cache_dir().join("routes.tsv") }
-
-fn load_routes() -> dict[str, list[str]] {
-    var found: dict[str, list[str]] = {}
-    let path = routes_path()
-    if not path.exists() { return found }
-    try {
-        for line in path.read_text().split("\n") {
-            let parts = line.split("\t")
-            if parts.len() == 5 { found[parts[0]] = parts }
-        }
-    } catch _failure: Error {
-        return {}
-    }
-    return found
-}
-
-fn store_route(parts: list[str]) -> void {
-    var merged = load_routes()
-    merged[parts[0]] = parts
-    var text = ""
-    for (_key, row) in merged.items() { text = text + "\t".join(row) + "\n" }
-    try {
-        let path = routes_path()
-        path.parent().mkdir(parents: true, exist_ok: true)
-        path.write_text(text)
-    } catch _failure: Error {
-        return
-    }
-}
-
-fn number(text: str) -> float {
-    try {
-        return float(text)
-    } catch _failure: Error {
-        return -1.0
-    }
-}
 
 #: The device a call that names none gets, from `JAITHON_INFER_DEVICE`, else
 #: `fallback`.
@@ -330,6 +295,7 @@ pub class InferenceRouter {
     var rechecks: int
     var slow_checks: int
     var live_ms: float
+    var pending: Pending?
 
     #: `kind` names the GPU path being compared, so cached timings for one
     #: are never read as another's.
@@ -353,6 +319,7 @@ pub class InferenceRouter {
         self.rechecks = 0
         self.slow_checks = 0
         self.live_ms = -1.0
+        self.pending = null
     }
 
     #: Why "auto" stays on the GPU for this model, or null.
@@ -394,16 +361,7 @@ pub class InferenceRouter {
         self.live_ms = -1.0
     }
 
-    fn pick(self) -> str {
-        var best = "gpu"
-        var best_ms = self.gpu_ms
-        if self.ane_ms > 0.0 and (best_ms < 0.0 or self.ane_ms < best_ms * MUST_BEAT) {
-            best = "ane"
-            best_ms = self.ane_ms
-        }
-        if self.cpu_ms > 0.0 and (best_ms < 0.0 or self.cpu_ms < best_ms * MUST_BEAT) { best = "cpu" }
-        return best
-    }
+    fn pick(self) -> str { return sched.model_device(self.gpu_ms, self.ane_ms, self.cpu_ms) }
 
     fn path_for(self, device: str) -> str {
         let held = self.paths.get(device, null)
@@ -453,6 +411,98 @@ pub class InferenceRouter {
         return self.dispatch(inputs, gpu_run)
     }
 
+    #: `run`, returning as soon as the work is queued: the GPU path is queued
+    #: as it always is, and the engine and the CPU run the Core ML program off
+    #: this thread (`CoreMLRunner.submit`). Reading an output waits for it, so
+    #: a caller that reads results sees what `run` gives, and one that queues
+    #: GPU work first gets both devices at once. "auto" decides as `run` does,
+    #: counting the work already queued on each device; a background failure
+    #: surfaces when the output is read and sends later "auto" calls to the
+    #: GPU.
+    pub fn submit(self, inputs: list[Tensor], gpu_run: fn(list[Tensor]) -> list[Tensor], device: str) -> list[Tensor] {
+        if device == "gpu" { return gpu_run(inputs) }
+        if device == "ane" or device == "cpu" { return self.start_on(device, inputs) }
+        if device != "auto" { throw ValueError(f"device must be one of {DEVICES}, got {device}") }
+        self.collect()
+        if self.failed is not null or self.choice == "" or self.busy { return self.run(inputs, gpu_run, device) }
+        let target = self.live_route()
+        if target == "gpu" { return gpu_run(inputs) }
+        try {
+            return self.start_on(target, inputs)
+        } catch failure: RuntimeError {
+            self.failed = failure.message
+            return gpu_run(inputs)
+        }
+    }
+
+    #: Run each of `calls` (one input list per call) and return their outputs
+    #: in order, all queued before any is waited for. "auto" splits them
+    #: between the GPU and the engine by measured time per call
+    #: (`std.device.split`), so both finish together; the engine's share is
+    #: started first so it runs while the GPU's is encoded.
+    pub fn run_many(
+        self,
+        calls: list[list[Tensor]],
+        gpu_run: fn(list[Tensor]) -> list[Tensor],
+        device: str = "auto"
+    ) -> list[list[Tensor]] {
+        if calls.len() == 0 { return [] }
+        if device != "auto" { return [self.submit(call, gpu_run, device) for call in calls] }
+        var results: list[list[Tensor]] = [self.submit(calls[0], gpu_run, "auto")]
+        if calls.len() == 1 { return results }
+        self.collect()
+        let both = self.failed is null and self.choice != "" and not self.busy and self.gpu_ms > 0.0 and
+            self.ane_ms > 0.0 and (self.error < 0.0 or self.error <= TOLERANCE)
+        if not both {
+            for index in 1..calls.len() { results.push(self.submit(calls[index], gpu_run, "auto")) }
+            return results
+        }
+        let rest = calls.len() - 1
+        let on_engine = sched.split(rest, self.ane_ms, self.gpu_ms)
+        for index in 0..on_engine {
+            try {
+                results.push(self.start_on("ane", calls[1 + index]))
+            } catch failure: RuntimeError {
+                self.failed = failure.message
+                results.push(gpu_run(calls[1 + index]))
+            }
+        }
+        for index in on_engine..rest { results.push(gpu_run(calls[1 + index])) }
+        return results
+    }
+
+    fn start_on(self, device: str, inputs: list[Tensor]) -> list[Tensor] {
+        let (pending, outputs) = self.runner(device).submit(inputs)
+        let previous = self.pending
+        self.pending = pending
+        if previous is not null {
+            if previous.ready() {
+                self.settle(previous)
+            } else {
+                previous.drop()
+            }
+        }
+        return outputs
+    }
+
+    #: Look at the last background run without waiting: a finished one that
+    #: failed marks the router failed, so "auto" goes back to the GPU.
+    fn collect(self) -> void {
+        let held = self.pending
+        if held is null { return }
+        if not held.ready() { return }
+        self.pending = null
+        self.settle(held)
+    }
+
+    fn settle(self, held: Pending) -> void {
+        try {
+            held.wait()
+        } catch failure: RuntimeError {
+            self.failed = failure.message
+        }
+    }
+
     fn timed_gpu(self, inputs: list[Tensor], gpu_run: fn(list[Tensor]) -> list[Tensor]) -> tuple[list[Tensor], float] {
         let clock = Instant.now()
         let outputs = gpu_run(inputs)
@@ -466,7 +516,12 @@ pub class InferenceRouter {
         if checking { self.since_check = 0 }
         if self.choice == "gpu" and not self.busy {
             let rival = self.rival_ms()
-            if rival <= 0.0 or not checking { return gpu_run(inputs) }
+            if rival <= 0.0 { return gpu_run(inputs) }
+            if not checking {
+                let live = self.live_route()
+                if live == "gpu" { return gpu_run(inputs) }
+                return self.runner_or_gpu(live, inputs, gpu_run)
+            }
             let (outputs, took) = self.timed_gpu(inputs, gpu_run)
             self.slow_checks = if took > self.gpu_ms * BUSY_RATIO and took > rival { self.slow_checks + 1 } else { 0 }
             if self.slow_checks < 2 { return outputs }
@@ -507,7 +562,16 @@ pub class InferenceRouter {
                 return gpu_run(inputs)
             }
         }
-        return self.runner_or_gpu(device, inputs, gpu_run)
+        let live = if self.busy or checking { device } else { self.live_route() }
+        return self.runner_or_gpu(live, inputs, gpu_run)
+    }
+
+    #: The device this call should take once each device's queued work is
+    #: counted (`std.device.model_device`): the decided one while nothing is
+    #: queued, the other when the decided device's queue would finish later.
+    fn live_route(self) -> str {
+        let usable_ane = if self.ane_ms > 0.0 and (self.error < 0.0 or self.error <= TOLERANCE) { self.ane_ms } else { -1.0 }
+        return sched.model_device(self.gpu_ms, usable_ane, self.cpu_ms, queued: true)
     }
 
     fn runner_or_gpu(self, device: str, inputs: list[Tensor], gpu_run: fn(list[Tensor]) -> list[Tensor]) -> list[Tensor] {
@@ -526,7 +590,7 @@ pub class InferenceRouter {
 
     fn store(self) -> void {
         if self.key.len() == 0 { return }
-        store_route([self.key, f"{self.gpu_ms:.4f}", f"{self.ane_ms:.4f}", f"{self.cpu_ms:.4f}", self.choice])
+        sched.record(self.key, self.gpu_ms, self.ane_ms, self.cpu_ms, self.choice)
     }
 
     fn decide(self, inputs: list[Tensor], gpu_run: fn(list[Tensor]) -> list[Tensor]) -> void {
@@ -536,13 +600,12 @@ pub class InferenceRouter {
             self.failed = failure.message
             return
         }
-        let known = load_routes().get(self.key, null)
+        let known = sched.measured(self.key)
         if known is not null {
-            self.gpu_ms = number(known[1])
-            self.ane_ms = number(known[2])
-            self.cpu_ms = number(known[3])
-            self.choice = known[4]
-            if self.choice != "gpu" and self.choice != "ane" and self.choice != "cpu" { self.choice = "gpu" }
+            self.gpu_ms = known.gpu_ms
+            self.ane_ms = known.ane_ms
+            self.cpu_ms = known.cpu_ms
+            self.choice = known.choice
             return
         }
         var engine: CoreMLRunner? = null
@@ -587,6 +650,9 @@ pub class InferenceRouter {
     }
 
     pub fn free(self) -> void {
+        let waiting = self.pending
+        if waiting is not null { waiting.drop() }
+        self.pending = null
         for (_device, held) in self.runners.items() { held.close() }
         self.runners = {}
         if not self.released { self.program.free() }

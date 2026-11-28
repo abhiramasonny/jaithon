@@ -227,11 +227,23 @@ pub fn route_of(graph: Graph) -> str {
 #: or "auto". Left empty it is `JAITHON_INFER_DEVICE`, else `DEFAULT_DEVICE`.
 #: Until a plan exists every device runs on the interpreter.
 pub fn run_best(graph: Graph, feeds: dict[str, Tensor], device: str = "") -> dict[str, Tensor] {
+    return best_of(graph, feeds, device, false)
+}
+
+#: `run_best`, returning as soon as a plan's work is queued (`Plan.submit`):
+#: an output read later waits for it, so the caller can prepare the next
+#: input on the GPU meanwhile. Before there is a plan it interprets, which
+#: returns finished outputs.
+pub fn submit_best(graph: Graph, feeds: dict[str, Tensor], device: str = "") -> dict[str, Tensor] {
+    return best_of(graph, feeds, device, true)
+}
+
+fn best_of(graph: Graph, feeds: dict[str, Tensor], device: str, queued: bool) -> dict[str, Tensor] {
     let wanted = if device.len() == 0 { default_device(DEFAULT_DEVICE) } else { device }
     if env("JAICV_GRAPH_PLAN") == "0" { return run_graph(graph, feeds) }
     let held = _plans.get(graph.id, null)
     if held is not null {
-        if held.fits(feeds) { return held.run(feeds, wanted) }
+        if held.fits(feeds) { return if queued { held.submit(feeds, wanted) } else { held.run(feeds, wanted) } }
         #: The shapes moved, so the plan is no longer about this call.
         held.free()
         _plans.remove(graph.id)
