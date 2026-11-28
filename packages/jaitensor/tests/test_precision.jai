@@ -418,7 +418,8 @@ fn attention_run(
     forward: str,
     backward: str,
     hd: int = 64,
-    kv_seq: int = 0
+    kv_seq: int = 0,
+    weight: float = 1.0
 ) -> list[list[float]] {
     jt.set_matmul_precision("fp32", backward: backward)
     defer { jt.set_matmul_precision("fp32") }
@@ -427,7 +428,7 @@ fn attention_run(
     let q = device_tensor([seq, dim], 101)
     let k = device_tensor([keys, dim], 102)
     let v = device_tensor([keys, dim], 103)
-    let weights = device_tensor([seq, dim], 104)
+    let weights = device_tensor([seq, dim], 104, low: -weight, high: weight)
     q.requires_grad = true
     k.requires_grad = true
     v.requires_grad = true
@@ -463,11 +464,12 @@ fn assert_attention_close(
     precision: str,
     hd: int = 64,
     kv_seq: int = 0,
-    backward: str? = null
+    backward: str? = null,
+    weight: float = 1.0
 ) -> void {
     let label = f"seq {seq} kv {kv_seq} heads {heads} hd {hd} causal {causal} {precision}"
-    let wide = attention_run(seq, heads, causal, "fp32", "fp32", hd: hd, kv_seq: kv_seq)
-    let narrow = attention_run(seq, heads, causal, precision, backward ?? precision, hd: hd, kv_seq: kv_seq)
+    let wide = attention_run(seq, heads, causal, "fp32", "fp32", hd: hd, kv_seq: kv_seq, weight: weight)
+    let narrow = attention_run(seq, heads, causal, precision, backward ?? precision, hd: hd, kv_seq: kv_seq, weight: weight)
     let brain = precision == "bf16" or backward == "bf16"
     let forward_bound = if precision == "bf16" { 2.0e-2 } else { 3.0e-3 }
     let grad_bound = if brain { 5.0e-2 } else { 1.0e-2 }
@@ -499,11 +501,18 @@ fn test_half_attention_handles_ragged_and_offset_lengths() -> void {
     assert_attention_close(100, 3, true, "fp16")
     assert_attention_close(77, 2, false, "fp16", kv_seq: 130)
     assert_attention_close(77, 2, true, "fp16", kv_seq: 130)
+    assert_attention_close(130, 2, false, "fp16", kv_seq: 77)
 }
 
 fn test_half_attention_stays_close_on_a_long_causal_sequence() -> void {
     if not ready() { return }
     assert_attention_close(2048, 2, true, "fp16")
+}
+
+fn test_half_attention_gradients_survive_a_tiny_upstream() -> void {
+    if not ready() { return }
+    assert_attention_close(2048, 2, false, "fp16", weight: 1.0e-6)
+    assert_attention_close(1024, 2, true, "fp16", weight: 1.0e-6)
 }
 
 fn test_half_attention_keeps_float32_where_it_does_not_pay() -> void {

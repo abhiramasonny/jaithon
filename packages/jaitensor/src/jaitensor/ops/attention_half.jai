@@ -16,6 +16,25 @@ constant constexpr uint HD = _HD_;
 typedef _ET_ elem;
 typedef vec<_ET_, 4> elem4;
 
+inline float grad_scale(device const uint* peak) {
+    const float m = as_type<float>(*peak);
+    if (!(m > 0.0f) || !isfinite(m)) return 1.0f;
+    return ldexp(1.0f, clamp(-int(ceil(log2(m))), -100, 100));
+}
+
+kernel void fa_absmax(device const float4* src [[buffer(0)]],
+                      device atomic_uint* peak [[buffer(1)]],
+                      constant uint& count [[buffer(2)]],
+                      uint id [[thread_position_in_grid]]) {
+    float m = 0.0f;
+    if (id < count) {
+        const float4 x = abs(src[id]);
+        m = max(max(x.x, x.y), max(x.z, x.w));
+    }
+    m = simd_max(m);
+    if (simd_is_first()) atomic_fetch_max_explicit(peak, as_type<uint>(m), memory_order_relaxed);
+}
+
 kernel void fa_pack(device const float* Q [[buffer(0)]],
                      device const float* K [[buffer(1)]],
                      device const float* V [[buffer(2)]],
@@ -56,9 +75,10 @@ kernel void fa_prep(device const float* grad [[buffer(0)]],
                     device const float* out [[buffer(1)]],
                     device elem* grad_h [[buffer(2)]],
                     device float* delta [[buffer(3)]],
-                    constant uint& rows [[buffer(4)]],
-                    constant uint& padded [[buffer(5)]],
-                    constant uint& heads [[buffer(6)]],
+                    device const uint* peak [[buffer(4)]],
+                    constant uint& rows [[buffer(5)]],
+                    constant uint& padded [[buffer(6)]],
+                    constant uint& heads [[buffer(7)]],
                     uint id [[thread_position_in_grid]]) {
     if (id >= heads * padded) return;
     const uint s = id % padded;
@@ -70,14 +90,15 @@ kernel void fa_prep(device const float* grad [[buffer(0)]],
         return;
     }
     const uint base = s * heads * HD + h * HD;
+    const float sigma = grad_scale(peak);
     float total = 0.0f;
     for (uint d = 0; d < HD; d += 4u) {
         const float4 g = *reinterpret_cast<device const float4*>(grad + base + d);
         const float4 o = *reinterpret_cast<device const float4*>(out + base + d);
         total += dot(g, o);
-        *reinterpret_cast<device elem4*>(dst + d) = elem4(g);
+        *reinterpret_cast<device elem4*>(dst + d) = elem4(g * sigma);
     }
-    delta[id] = total;
+    delta[id] = total * sigma;
 }
 """
 
@@ -94,6 +115,12 @@ constant constexpr float LOG2E = 1.4426950408889634f;
 typedef _ET_ elem;
 typedef tensor<device elem, dextents<int32_t, 2>, tensor_inline> rows_t;
 
+inline float grad_unscale(device const uint* peak) {
+    const float m = as_type<float>(*peak);
+    if (!(m > 0.0f) || !isfinite(m)) return 1.0f;
+    return ldexp(1.0f, clamp(int(ceil(log2(m))), -100, 100));
+}
+
 inline rows_t rows_at(device const elem* base, int count) {
     return rows_t((device elem*)base, dextents<int32_t, 2>(HD, count), array<int32_t, 2>{1, HD});
 }
@@ -106,11 +133,12 @@ kernel void fa_grad_kv(device const elem* Q [[buffer(0)]],
                        device const float* Dl [[buffer(5)]],
                        device float* dK [[buffer(6)]],
                        device float* dV [[buffer(7)]],
-                       constant uint& seq [[buffer(8)]],
-                       constant uint& kseq [[buffer(9)]],
-                       constant uint& heads [[buffer(10)]],
-                       constant uint& causal [[buffer(11)]],
-                       constant uint& scale_bits [[buffer(12)]],
+                       device const uint* peak [[buffer(8)]],
+                       constant uint& seq [[buffer(9)]],
+                       constant uint& kseq [[buffer(10)]],
+                       constant uint& heads [[buffer(11)]],
+                       constant uint& causal [[buffer(12)]],
+                       constant uint& scale_bits [[buffer(13)]],
                        uint wid [[threadgroup_position_in_grid]]) {
     const uint seq_pad = (seq + 63u) & ~63u;
     const uint kv_pad = (kseq + 63u) & ~63u;
@@ -168,12 +196,14 @@ kernel void fa_grad_kv(device const elem* Q [[buffer(0)]],
         threadgroup_barrier(mem_flags::mem_threadgroup);
     }
     const uint stride = heads * HD;
+    const float unscale = grad_unscale(peak);
+    const float key_scale = scale * unscale;
     #pragma clang loop unroll(full)
     for (uint16_t i = 0; i < dv.get_capacity(); ++i) {
         if (dv.is_valid_element(i)) {
             auto idx = dv.get_multidimensional_index(i);
             const uint key = k0 + uint(idx[1]);
-            if (key < kseq) dV[key * stride + head * HD + uint(idx[0])] = dv[i];
+            if (key < kseq) dV[key * stride + head * HD + uint(idx[0])] = dv[i] * unscale;
         }
     }
     #pragma clang loop unroll(full)
@@ -181,7 +211,7 @@ kernel void fa_grad_kv(device const elem* Q [[buffer(0)]],
         if (dk.is_valid_element(i)) {
             auto idx = dk.get_multidimensional_index(i);
             const uint key = k0 + uint(idx[1]);
-            if (key < kseq) dK[key * stride + head * HD + uint(idx[0])] = dk[i] * scale;
+            if (key < kseq) dK[key * stride + head * HD + uint(idx[0])] = dk[i] * key_scale;
         }
     }
 }
@@ -193,11 +223,12 @@ kernel void fa_grad_q(device const elem* Q [[buffer(0)]],
                       device const float* L [[buffer(4)]],
                       device const float* Dl [[buffer(5)]],
                       device float* dQ [[buffer(6)]],
-                      constant uint& seq [[buffer(7)]],
-                      constant uint& kseq [[buffer(8)]],
-                      constant uint& heads [[buffer(9)]],
-                      constant uint& causal [[buffer(10)]],
-                      constant uint& scale_bits [[buffer(11)]],
+                      device const uint* peak [[buffer(7)]],
+                      constant uint& seq [[buffer(8)]],
+                      constant uint& kseq [[buffer(9)]],
+                      constant uint& heads [[buffer(10)]],
+                      constant uint& causal [[buffer(11)]],
+                      constant uint& scale_bits [[buffer(12)]],
                       uint wid [[threadgroup_position_in_grid]],
                       uint lid [[thread_index_in_threadgroup]]) {
     const uint seq_pad = (seq + 63u) & ~63u;
@@ -255,12 +286,13 @@ kernel void fa_grad_q(device const elem* Q [[buffer(0)]],
         threadgroup_barrier(mem_flags::mem_threadgroup);
     }
     const uint stride = heads * HD;
+    const float query_scale = scale * grad_unscale(peak);
     #pragma clang loop unroll(full)
     for (uint16_t i = 0; i < dq.get_capacity(); ++i) {
         if (dq.is_valid_element(i)) {
             auto idx = dq.get_multidimensional_index(i);
             const uint row = q0 + uint(idx[1]);
-            if (row < seq) dQ[row * stride + head * HD + uint(idx[0])] = dq[i] * scale;
+            if (row < seq) dQ[row * stride + head * HD + uint(idx[0])] = dq[i] * query_scale;
         }
     }
 }
@@ -377,7 +409,7 @@ fn flash_kernel(entry: str, element: str, hd: int) -> Kernel {
     let name = f"{entry}_{element}_{hd}"
     let existing = _kernels.get(name, null)
     if existing is not null { return existing }
-    let fused = entry != "fa_pack" and entry != "fa_prep"
+    let fused = entry == "fa_forward" or entry == "fa_grad_kv" or entry == "fa_grad_q"
     var source = if fused { TENSOR_SOURCE } else { FLASH_SOURCE }
     source = source.replace("_ET_", element).replace("_HD_", f"{hd}")
     source = source.replace("_TILE_", f"{tile_rows(hd)}").replace("_BLOCK_", "32")
@@ -527,15 +559,19 @@ fn flash_grads(
     let mask = if causal { 1 } else { 0 }
     let g = Tensor([(heads * pad * hd + 1) // 2])
     let delta = Tensor([heads * pad])
-    flash_kernel("fa_prep", element, hd).dispatch_async([upstream.buffer(), output.buffer(), g.buffer(), delta.buffer()], heads * pad, [seq, pad, heads])
+    let peak = Tensor([1])
+    peak.buffer().fill_zero()
+    flash_kernel("fa_absmax", element, hd).dispatch_async([upstream.buffer(), peak.buffer()], seq * dim // 4, [seq * dim // 4])
+    flash_kernel("fa_prep", element, hd).dispatch_async([upstream.buffer(), output.buffer(), g.buffer(), delta.buffer(), peak.buffer()], heads * pad, [seq, pad, heads])
     let grad_q = Tensor([seq, dim])
     let grad_k = Tensor([kv_seq, dim])
     let grad_v = Tensor([kv_seq, dim])
     let bits = f32_bits(factor)
     let tile = tile_rows(hd)
-    flash_kernel("fa_grad_kv", element, hd).dispatch_async([q.buffer(), k.buffer(), v.buffer(), g.buffer(), lse.buffer(), delta.buffer(), grad_k.buffer(), grad_v.buffer()], padded(kv_seq) // tile * heads * GROUP, [seq, kv_seq, heads, mask, bits], group_size: GROUP)
-    flash_kernel("fa_grad_q", element, hd).dispatch_async([q.buffer(), k.buffer(), v.buffer(), g.buffer(), lse.buffer(), delta.buffer(), grad_q.buffer()], pad // tile * heads * GROUP, [seq, kv_seq, heads, mask, bits], group_size: GROUP)
+    flash_kernel("fa_grad_kv", element, hd).dispatch_async([q.buffer(), k.buffer(), v.buffer(), g.buffer(), lse.buffer(), delta.buffer(), grad_k.buffer(), grad_v.buffer(), peak.buffer()], padded(kv_seq) // tile * heads * GROUP, [seq, kv_seq, heads, mask, bits], group_size: GROUP)
+    flash_kernel("fa_grad_q", element, hd).dispatch_async([q.buffer(), k.buffer(), v.buffer(), g.buffer(), lse.buffer(), delta.buffer(), grad_q.buffer(), peak.buffer()], pad // tile * heads * GROUP, [seq, kv_seq, heads, mask, bits], group_size: GROUP)
     g.free()
     delta.free()
+    peak.free()
     return [grad_q, grad_k, grad_v]
 }
