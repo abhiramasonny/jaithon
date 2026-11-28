@@ -312,14 +312,6 @@ pub fn highest_slot_used(code: Code) -> int {
     return highest
 }
 
-#: True when `proto` is a `defer` thunk.
-#:
-#: `jaiFunctionIsDeferThunk` in `src/vm/object/object.c` recognises one by name alone,
-#: and the emitter names every thunk it builds `defer` for exactly that reason.
-pub fn is_defer_thunk(proto: FuncProto) -> bool {
-    return proto.name == "defer"
-}
-
 #: Decode `proto`'s chunk, or null when it cannot be decoded.
 #:
 #: Null means "this pass does nothing": a chunk that is not decodable is the

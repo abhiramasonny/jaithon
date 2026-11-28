@@ -16,7 +16,7 @@ from jaithon.compile.emit.chunk import FuncProto
 from jaithon.compile.emit.state import Emitter, FnCtx
 from jaithon.compile.emit.exception import _finally_chain_for_return, _try
 from jaithon.compile.emit.expr import _call, _expr, _slice_parts
-from jaithon.compile.emit.function import _closure
+from jaithon.compile.emit.function import _closure, _emit_closure
 from jaithon.compile.emit.decl import _class_decl, _define, _enum_decl, _trait_decl
 from jaithon.compile.emit.pattern import _match
 from jaithon.compile.emit.iteration import _body_of_loop, _for, _jump
@@ -123,16 +123,17 @@ pub fn _stmt(e: Emitter, node: Node?) -> void {
         NodeKind.Try => { _try(e, node) }
         NodeKind.Defer => {
             let parent = e._ctx()
-            let proto = FuncProto("defer", 0, 0)
-            proto.upvalue_count = parent.proto.upvalue_count
-            e.stack.push(FnCtx(proto, parent.next_temp))
-            e._ctx().max_slot = parent.max_slot
-            e._ctx().protect_depth = 1
+            let scope = e.resolution.scope_of(node)
+            let proto = FuncProto("<defer>", 0, 0)
+            proto.upvalue_count = if scope == null { 0 } else { scope.upvalues.len() }
+            e.stack.push(FnCtx(proto, e.resolution.slot_count(node)))
             _stmt(e, node.child("body"))
+            e._run_defers(span)
             e._op(Op.ReturnNull, span)
-            parent.proto.chunk.raise_max_depth(proto.chunk.max_depth)
             e._finish()
-            e._op_k(Op.PushDefer, e._chunk().add_constant(Const(ConstTag.Func, proto)), span)
+            _emit_closure(e, node, e._chunk().add_constant(Const(ConstTag.Func, proto)))
+            e._op_k(Op.PushDefer, e._chunk().add_constant(Const(ConstTag.Null, null)), span)
+            e._op(Op.Pop, span)
             parent.has_defer = true
         }
         NodeKind.Assert => {

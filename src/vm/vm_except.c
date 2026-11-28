@@ -208,7 +208,7 @@ void jaiReportUncaught(Value exception) {
     freeSavedTraceback();
 }
 
-// Runs on the definer's slot window, so defer bodies reach the locals of the frame that registered them.
+// A thunk named `defer` comes from bytecode compiled before defer bodies became closures; it runs on the definer's slot window.
 static bool callDeferred(CallFrame *definer, Value deferred) {
     if (!IS_CLOSURE(deferred) ||
         !jaiFunctionIsDeferThunk(AS_CLOSURE(deferred)->fn)) {

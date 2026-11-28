@@ -13,7 +13,7 @@
 #: is deliberate: it's what the C driver does, and the two front ends must
 #: agree byte for byte.
 from jaithon.compile.emit import ConstTag, FuncProto
-from .chunk import compact, decode, is_defer_thunk, mark_unreachable, rebuild
+from .chunk import compact, decode, mark_unreachable, rebuild
 from .coalesce import coalesce_slots, coalesce_slots_on
 from .dead import dead_code
 from .fuse import superinstructions, superinstructions_on
@@ -80,7 +80,7 @@ fn _optimize_function(proto: FuncProto, level: int, depth: int) -> void {
             if round == 0 { break }
             changes += round
         }
-        if not is_defer_thunk(proto) and hoist_globals_on(code, proto) > 0 {
+        if hoist_globals_on(code, proto) > 0 {
             changes += 1
             compact(code)
             if peephole_on(code) > 0 {
@@ -93,7 +93,7 @@ fn _optimize_function(proto: FuncProto, level: int, depth: int) -> void {
             }
         }
 
-        if not is_defer_thunk(proto) { changes += coalesce_slots_on(code) }
+        changes += coalesce_slots_on(code)
     }
 
     if changes > 0 and not rebuild(code) { proto.max_slots = slots_before }

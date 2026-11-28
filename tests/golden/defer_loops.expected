@@ -1,0 +1,44 @@
+for body done, later has 2
+freed for 2
+freed for 1
+freed for 0
+for returned 0
+while body done
+while 12
+while 11
+while 10
+break body done
+freed break 2
+freed break 1
+freed break 0
+kept 0
+kept 4
+continue body done
+freed continue 4
+freed continue 2
+freed continue 0
+freed return 2
+freed return 1
+freed return 0
+early return gave 200
+caught stop
+throw body done, later has 1
+freed throw 1
+freed throw 0
+freed escape 1
+freed escape 0
+caller caught escape
+nested body done
+cell 1 1
+cell 1 0
+freed row 1
+cell 0 1
+cell 0 0
+freed row 0
+index body done
+index 2
+index 1
+index 0
+method body done
+owner 1
+owner 0

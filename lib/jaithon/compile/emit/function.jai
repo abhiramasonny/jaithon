@@ -5,8 +5,8 @@
 #:
 #: `_function_constant` pushes the new `FnCtx` and `_finish` pops it, which is
 #: where a nested function's frame window is decided. The one other place that
-#: pushes an `FnCtx` is `_stmt`'s `defer`, which builds a thunk rather than a
-#: function.
+#: pushes an `FnCtx` is `_stmt`'s `defer`, whose body becomes a parameterless
+#: closure over the locals it reads, built fresh each time the `defer` runs.
 #:
 #: The seam. A function body is a statement, so this file calls `lower_stmt`.
 from jaithon.ast import Node, NodeKind, Span
