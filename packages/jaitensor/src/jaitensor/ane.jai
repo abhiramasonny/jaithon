@@ -182,11 +182,7 @@ fn free_all(tensors: list[Tensor]) -> void {
     for tensor in tensors { tensor.free() }
 }
 
-#: The median of `TIMED_RUNS` calls, after `WARM_MS` of warm-up. The warm-up is
-#: by the clock rather than a count because the GPU comes back from a spell on
-#: the neural engine at half speed and takes about 25 ms of work to ramp up:
-#: a 128-token transformer block at a batch of 16 measured 1.27 ms a call
-#: just after, then 0.59 once ramped, which is a decision turned around.
+#: Warm-up is by the clock: after a spell on the engine the GPU needs ~25 ms of work to ramp back up (1.27 ms a call to 0.59).
 fn median_ms(call: fn() -> void) -> float {
     let warming = Instant.now()
     var warmed = 0
@@ -428,8 +424,6 @@ pub class InferenceRouter {
         return made
     }
 
-    #: Compile both programs and drop the weights the recording held, which
-    #: nothing needs once the compiled models are on disk.
     fn release(self) -> void {
         if self.released { return }
         try {
@@ -516,9 +510,6 @@ pub class InferenceRouter {
         return self.runner_or_gpu(device, inputs, gpu_run)
     }
 
-    #: Calls off the GPU wait for their answer anyway, so each is timed, and
-    #: what the GPU is held to is what the chosen device is doing now rather
-    #: than what it did when it was measured.
     fn runner_or_gpu(self, device: str, inputs: list[Tensor], gpu_run: fn(list[Tensor]) -> list[Tensor]) -> list[Tensor] {
         if device == "gpu" { return gpu_run(inputs) }
         try {
