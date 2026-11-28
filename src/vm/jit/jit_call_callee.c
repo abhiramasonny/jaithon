@@ -99,17 +99,23 @@ bool emitGlobalCall(Emit *e, ObjFunction *caller, unsigned argc,
         rshape = 0;
     }
     if (!haveKind) {
-        if (cfn->obsReturnKind == JAI_FB_NONE) {
-            e->coldCallee = true;
-            return subWhy(e, "a callee that has not returned yet");
+        if (cfn->obsReturnKind == JAI_FB_NONE) e->coldCallee = true;
+        if (!dynamicCallWanted(e, caller, cfn)) {
+            if (cfn->obsReturnKind == JAI_FB_NONE) {
+                return subWhy(e, "a callee that has not returned yet");
+            }
+            return subWhy(e, "a callee whose return kind is not on record");
         }
-        return subWhy(e, "a callee whose return kind is not on record");
+        rk = SLOT_DYNAMIC;
     }
     if (rk != SLOT_INT && rk != SLOT_FLOAT && rk != SLOT_BOOL &&
         rk != SLOT_INST && rk != SLOT_MAYBE_INST && rk != SLOT_LIST &&
         rk != SLOT_OBJ && rk != SLOT_NULL &&
         !(rk == SLOT_MAYBE_OBJ && jitMaybeObjStackOn())) {
-        return subWhy(e, "a callee returning %s", slotKindName(rk));
+        if (!dynamicCallWanted(e, caller, cfn)) {
+            return subWhy(e, "a callee returning %s", slotKindName(rk));
+        }
+        rk = SLOT_DYNAMIC;
     }
 
     if (!emitDescriptorAt(e, cv, e->depth - argc, argc, (void *)&jitCallOut,
@@ -122,6 +128,10 @@ bool emitGlobalCall(Emit *e, ObjFunction *caller, unsigned argc,
     }
     if (e->depth == 0 || e->stack[e->depth - 1] != SLOT_FUNC) return false;
     e->depth--;
+    if (rk == SLOT_DYNAMIC) {
+        e->wroteHeap = true;
+        return pushDynamicResult(e);
+    }
     return emitCallOutResult(e, rk, rshape, rcls, after, robj);
 }
 

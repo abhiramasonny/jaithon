@@ -42,7 +42,7 @@ const char *slotKindName(SlotKind k) {
 
 bool holdsRegister(SlotKind k) {
     return k != SLOT_SELF && k != SLOT_CLASS && k != SLOT_FUNC &&
-           k != SLOT_NATIVE && k != SLOT_VREF;
+           k != SLOT_NATIVE && k != SLOT_VREF && k != SLOT_DYNAMIC;
 }
 
 void emit(Emit *e, uint32_t word) {
@@ -89,6 +89,13 @@ bool localTagInFrame(const Emit *e, unsigned slot) {
     return e->dynamicLocal[slot];
 }
 
+bool localRootedByTag(const Emit *e, unsigned slot) {
+    if (e->osr || slot > JIT_MAX_SLOTS || !e->dynamicLocal[slot]) return false;
+    if (e->slotXReg[slot] != 0 || e->slotFpReg[slot] != 0) return false;
+    return e->localKind[slot] == SLOT_DYNAMIC ||
+           (slot < 64u && (e->dynWritten & (1ull << slot)) != 0);
+}
+
 void noteSlotCost(Emit *e, unsigned slot, unsigned saveX,
                   unsigned saveFp) {
     if (!e->measuring || (e->inlining && !e->inlHomes)) return;
@@ -105,6 +112,11 @@ void noteSlotCost(Emit *e, unsigned slot, unsigned saveX,
 
 void emitTagFor(Emit *e, SlotKind kind, unsigned payloadReg,
                        unsigned tagReg, unsigned spare) {
+    if (kind == SLOT_DYNAMIC) {
+        e->whyNot = "a dynamic value tagged as if its kind were known";
+        e->failed = true;
+        return;
+    }
     if (kind != SLOT_MAYBE_INST && kind != SLOT_MAYBE_OBJ) {
         unsigned tag = kind == SLOT_INT    ? VAL_INT
                      : kind == SLOT_FLOAT  ? VAL_FLOAT
@@ -143,6 +155,11 @@ static bool jitDynMemo(void) {
 static void localGuardDynamic(Emit *e, unsigned slot, unsigned scratch,
                               unsigned base, unsigned off) {
     if (slot < 64u && (e->dynGuarded & (1ull << slot)) != 0) return;
+    if (e->localKind[slot] == SLOT_DYNAMIC) {
+        e->whyNot = "a dynamic local read as if its kind were known";
+        e->failed = true;
+        return;
+    }
     for (unsigned i = 0; i < 32u; i++) {
         if (((e->kPend | e->xBorrow) & (1u << i)) == 0) continue;
         if (valueXReg(e, i) != scratch) continue;
@@ -381,6 +398,44 @@ void localOut(Emit *e, unsigned slot, unsigned src) {
         emit(e, jaiA64StrW(JIT_SCRATCH_D, 31, localFrameOff(e, slot)));
     }
     emit(e, jaiA64StrX(src, 31, localFrameOff(e, slot) + 8));
+}
+
+bool localValueHome(const Emit *e, unsigned slot, unsigned *base,
+                    unsigned *off) {
+    if (slot > JIT_MAX_SLOTS) return false;
+    if (e->measuring) {
+        *base = 31;
+        *off  = 16u;
+        return true;
+    }
+    if (!e->dynamicLocal[slot]) return false;
+    if (e->osr) {
+        if (e->slotXReg[slot] != 0 || e->slotFpReg[slot] != 0) return false;
+        *base = JIT_SLOTS_REG;
+        *off  = slot * 16u;
+        return true;
+    }
+    if (!e->spilled) return false;
+    if (e->slotXReg[slot] != 0 || e->slotFpReg[slot] != 0) return false;
+    *base = 31;
+    *off  = localFrameOff(e, slot);
+    return true;
+}
+
+void localOutValue(Emit *e, unsigned slot, unsigned srcBase, unsigned srcOff) {
+    unsigned base, off;
+    if (!localValueHome(e, slot, &base, &off)) {
+        e->whyNot = "a dynamic value bound to a local with no memory home";
+        e->failed = true;
+        return;
+    }
+    noteSlotWrite(e, slot);
+    noteSlotCost(e, slot, 2u, 0u);
+    if (slot < 64u) e->dynWritten |= 1ull << slot;
+    emit(e, jaiA64LdrX(JIT_SCRATCH_C, srcBase, srcOff));
+    emit(e, jaiA64LdrX(JIT_SCRATCH_D, srcBase, srcOff + 8u));
+    emit(e, jaiA64StrX(JIT_SCRATCH_C, base, off));
+    emit(e, jaiA64StrX(JIT_SCRATCH_D, base, off + 8u));
 }
 
 void localInFp(Emit *e, unsigned slot, unsigned dst) {
