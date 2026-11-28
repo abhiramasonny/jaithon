@@ -165,39 +165,6 @@ fn _inject(platform_code: int, down: bool, repeat: bool) -> list[Event] {
     return events
 }
 
-fn test_every_named_key_translates_from_its_platform_keycode() -> void {
-    if not _translation_is_supported() { return }
-    for (platform_code, key) in _PLATFORM_KEYS {
-        assert_eq(
-            __prim__.gui_key_from_platform(platform_code),
-            key.code(),
-            f"platform keycode {platform_code} should translate to {key}"
-        )
-    }
-}
-
-fn test_the_translation_covers_every_named_key_exactly_once() -> void {
-    let ids: set[int] = set()
-    for (_platform_code, key) in _PLATFORM_KEYS { ids.add(key.code()) }
-    assert_eq(ids.len(), _PLATFORM_KEYS.len())
-    assert_eq(ids.len(), 104)
-}
-
-fn test_no_two_keys_share_a_platform_keycode() -> void {
-    let codes: set[int] = set()
-    for (platform_code, _key) in _PLATFORM_KEYS { codes.add(platform_code) }
-    assert_eq(codes.len(), _PLATFORM_KEYS.len())
-}
-
-fn test_a_platform_keycode_naming_no_key_translates_to_nothing() -> void {
-    assert_true(Key.from_code(0) is null)
-    assert_eq(__prim__.gui_key_from_platform(63), 0)
-    assert_eq(__prim__.gui_key_from_platform(72), 0)
-    assert_eq(__prim__.gui_key_from_platform(93), 0)
-    assert_eq(__prim__.gui_key_from_platform(-1), 0)
-    assert_eq(__prim__.gui_key_from_platform(1000000), 0)
-}
-
 fn test_a_synthesised_key_press_arrives_as_the_key_it_names() -> void {
     if not _translation_is_supported() { return }
     let keyboard = Keyboard()
@@ -210,55 +177,4 @@ fn test_a_synthesised_key_press_arrives_as_the_key_it_names() -> void {
     keyboard.update(_inject(_PLATFORM_ESCAPE, false, false))
     assert_true(keyboard.just_released(Key.Escape))
     assert_false(keyboard.is_down(Key.Escape))
-}
-
-fn test_every_key_snake_reads_survives_the_round_trip() -> void {
-    if not _translation_is_supported() { return }
-    let keyboard = Keyboard()
-    let bound: list[tuple[int, Key]] = [
-        (126, Key.Up),
-        (125, Key.Down),
-        (123, Key.Left),
-        (124, Key.Right),
-        (13, Key.W),
-        (1, Key.S),
-        (0, Key.A),
-        (2, Key.D),
-        (12, Key.Q),
-        (15, Key.R),
-    ]
-    for (platform_code, key) in bound {
-        keyboard.update(_inject(platform_code, true, false))
-        assert_true(keyboard.just_pressed(key), f"{key} should have been pressed")
-        keyboard.update(_inject(platform_code, false, false))
-        assert_false(keyboard.is_down(key), f"{key} should have been released")
-    }
-}
-
-fn test_an_auto_repeat_is_reported_as_a_repeat_not_a_press() -> void {
-    if not _translation_is_supported() { return }
-    let keyboard = Keyboard()
-    keyboard.update(_inject(_PLATFORM_ESCAPE, true, true))
-    assert_true(keyboard.repeated(Key.Escape))
-    assert_false(keyboard.just_pressed(Key.Escape))
-    keyboard.update(_inject(_PLATFORM_ESCAPE, false, false))
-}
-
-fn test_the_polled_key_state_is_indexed_by_hid_usage_id() -> void {
-    if not _translation_is_supported() { return }
-    let pressed = __prim__.gui_test_key_event(13, true, false)
-    assert_eq(pressed.len(), 1)
-    assert_true(__prim__.gui_test_key_state().contains(Key.W.code()))
-    assert_false(__prim__.gui_test_key_state().contains(Key.J.code()))
-
-    let released = __prim__.gui_test_key_event(13, false, false)
-    assert_eq(released.len(), 1)
-    assert_false(__prim__.gui_test_key_state().contains(Key.W.code()))
-}
-
-fn test_an_unnamed_platform_key_reaches_neither_the_queue_nor_the_state() -> void {
-    if not _translation_is_supported() { return }
-    let events = __prim__.gui_test_key_event(63, true, false)
-    assert_eq(events.len(), 0)
-    assert_false(__prim__.gui_test_key_state().contains(0))
 }

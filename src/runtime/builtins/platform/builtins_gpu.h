@@ -21,6 +21,7 @@ bool nGpuCompile(int argc, Value *args, Value *out);
 bool nGpuMaxThreadsPerGroup(int argc, Value *args, Value *out);
 bool nGpuDispatch(int argc, Value *args, Value *out);
 bool nGpuDispatchAsync(int argc, Value *args, Value *out);
+bool nGpuDispatchTableAsync(int argc, Value *args, Value *out);
 bool nGpuFlush(int argc, Value *args, Value *out);
 bool nGpuSynchronize(int argc, Value *args, Value *out);
 bool nGpuKernelFree(int argc, Value *args, Value *out);

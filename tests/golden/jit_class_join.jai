@@ -251,3 +251,4 @@ fn main(args: list[str]) -> int {
     print(f"local-recv {localRecv(v, w)}")
     return 0
 }
+#: variants: plain deopt-stress jit-first-call

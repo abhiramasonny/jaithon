@@ -4,6 +4,7 @@
 import std.gpu as gpu
 import std.gpu.host as accel
 import std.math
+from std.os import env
 from std.gpu import Buffer, Kernel
 from .tensor import Tensor
 
@@ -133,6 +134,119 @@ kernel void grad_scale(device float* gradient [[buffer(0)]],
 }
 """
 
+#: Every parameter of a step in one launch: `parameter_update`'s arithmetic,
+#: element for element, reaching each tensor through a pointer table. Flags:
+#: 1 clip (scale by `coefficient`), 2 unscale (scale by `scale` first), 4 skip
+#: every update when the norm is not finite, 8 write that verdict to `found`.
+let FUSED_SOURCE = """#include <metal_stdlib>
+using namespace metal;
+
+struct Pointer { device float* at; };
+
+static uint owner(constant uint* starts, uint n, uint id) {
+    uint low = 0u;
+    uint high = n - 1u;
+    while (low < high) {
+        uint mid = (low + high + 1u) >> 1;
+        if (starts[mid] <= id) low = mid; else high = mid - 1u;
+    }
+    return low;
+}
+
+kernel void fused_update(device const float* norm [[buffer(0)]],
+                         device const float* coefficient [[buffer(1)]],
+                         device const float* scale [[buffer(2)]],
+                         device float* found [[buffer(3)]],
+                         constant Pointer* table [[buffer(4)]],
+                         constant uint* words [[buffer(5)]],
+                         uint id [[thread_position_in_grid]]) {
+    uint n = words[0];
+    uint total = words[1];
+    uint kind = words[2];
+    uint flags = words[3];
+    float rate = as_type<float>(words[4]);
+    float s1 = as_type<float>(words[5]);
+    float s2 = as_type<float>(words[6]);
+    float s3 = as_type<float>(words[7]);
+    float decay = as_type<float>(words[8]);
+    constant uint* starts = words + 9u;
+    constant uint* steps = words + 9u + n;
+    bool lost = (flags & 12u) != 0u && (as_type<uint>(norm[0]) & 0x7FFFFFFFu) >= 0x7F800000u;
+    if (id == 0u && (flags & 8u) != 0u) found[0] = lost ? 1.0f : 0.0f;
+    if (id >= total) return;
+    if (lost && (flags & 4u) != 0u) return;
+    uint t = owner(starts, n, id);
+    uint i = id - starts[t];
+    device float* value = table[4u * t].at;
+    device float* gradient = table[4u * t + 1u].at;
+    device float* first_moment = table[4u * t + 2u].at;
+    device float* second_moment = table[4u * t + 3u].at;
+    uint step = steps[t];
+    float g = gradient[i];
+    if ((flags & 3u) != 0u) {
+        if ((flags & 2u) != 0u) g = g * scale[0];
+        if ((flags & 1u) != 0u) g = g * coefficient[0];
+        gradient[i] = g;
+    }
+    if (kind == 0u || kind == 2u) {
+        if (kind == 2u) g += decay * value[i];
+        if (s1 == 0.0f) {
+            value[i] -= rate * g;
+            return;
+        }
+        float velocity = s1 * first_moment[i] + g;
+        first_moment[i] = velocity;
+        float update = s2 > 0.5f ? s1 * velocity + g : velocity;
+        value[i] -= rate * update;
+    } else {
+        if (kind == 3u) g += decay * value[i];
+        float first = s1 * first_moment[i] + (1.0f - s1) * g;
+        float second = s2 * second_moment[i] + (1.0f - s2) * g * g;
+        first_moment[i] = first;
+        second_moment[i] = second;
+        float corrected_first = first / (1.0f - pow(s1, float(step)));
+        float corrected_second = second / (1.0f - pow(s2, float(step)));
+        float w = value[i];
+        if (kind == 4u) w *= 1.0f - rate * decay;
+        value[i] = w - rate * corrected_first / (sqrt(corrected_second) + s3);
+    }
+}
+
+kernel void fused_square_partials(device float* partials [[buffer(0)]],
+                                  device const float* scale [[buffer(1)]],
+                                  constant Pointer* table [[buffer(2)]],
+                                  constant uint* words [[buffer(3)]],
+                                  uint group [[threadgroup_position_in_grid]],
+                                  uint lid [[thread_index_in_threadgroup]],
+                                  uint lane [[thread_index_in_simdgroup]],
+                                  uint warp [[simdgroup_index_in_threadgroup]]) {
+    threadgroup float lanes[8];
+    uint n = words[0];
+    uint flags = words[1];
+    uint base = words[2];
+    constant uint* firsts = words + 3u;
+    constant uint* counts = words + 4u + n;
+    uint t = owner(firsts, n, group);
+    uint local = group - firsts[t];
+    uint groups = firsts[t + 1u] - firsts[t];
+    uint count = counts[t];
+    device const float* gradient = table[t].at;
+    float total = 0.0f;
+    for (uint i = local * 256u + lid; i < count; i += groups * 256u) {
+        float v = gradient[i];
+        if ((flags & 2u) != 0u) v = v * scale[0];
+        total += v * v;
+    }
+    total = simd_sum(total);
+    if (lane == 0u) lanes[warp] = total;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (lid != 0u) return;
+    float joined = 0.0f;
+    for (uint w = 0u; w < 8u; ++w) joined += lanes[w];
+    partials[base + group] = joined;
+}
+"""
+
 class ParameterState {
     pub let first_moment: Buffer
     pub let second_moment: Buffer
@@ -209,6 +323,8 @@ pub fn warmup_kernels() -> void {
     let _kernel = kernel_for_update()
     let _sgd = kernel_for_sgd()
     let _sgd4 = kernel_for_sgd4()
+    let _fused = fused_kernels()
+    let _spare = spare()
 }
 
 #: Whether an optimizer of this kind reads the moment buffers.
@@ -382,11 +498,9 @@ fn apply_update(parameter: Tensor, settings: list[float], bits: list[int], kind:
     )
 }
 
-#: Step every parameter with one optimizer's numbers.
-fn step_all(parameters: list[Tensor], settings: list[float], kind: int) -> void {
-    #: Converted once a step, not once a parameter: they are the same numbers
-    #: for every one of them.
-    let bits = if kind == 0 or kind == 2 {
+#: The update kernels' five float arguments for this optimizer, as bits.
+fn kind_bits(settings: list[float], kind: int) -> list[int] {
+    return if kind == 0 or kind == 2 {
         setting_bits([settings[0], settings[1], settings[2], 0.0, if settings.len() > 3 {
             settings[3]
         } else {
@@ -395,7 +509,282 @@ fn step_all(parameters: list[Tensor], settings: list[float], kind: int) -> void 
     } else {
         setting_bits(settings)
     }
+}
+
+#: Step every parameter with one optimizer's numbers.
+fn step_all(parameters: list[Tensor], settings: list[float], kind: int) -> void {
+    #: Converted once a step, not once a parameter: they are the same numbers
+    #: for every one of them.
+    let bits = kind_bits(settings, kind)
+    if fused_wanted(parameters) {
+        fused_apply(parameters, settings, bits, kind, null, null, null, null, 0)
+        return
+    }
     for parameter in parameters { apply_update(parameter, settings, bits, kind) }
+}
+
+var _fused = -1
+var _fused_kernels: list[Kernel] = []
+var _spare: Buffer? = null
+
+#: Turn the one-launch update on or off, returning whether it was on. It is on
+#: unless `JAITENSOR_FUSED_OPTIMIZER=0`; off, every parameter gets its own
+#: kernel, as before.
+pub fn set_fused_updates(on: bool) -> bool {
+    let was = fused_updates()
+    _fused = if on { 1 } else { 0 }
+    return was
+}
+
+#: Whether `step` updates every parameter in one launch.
+pub fn fused_updates() -> bool {
+    if _fused < 0 { _fused = if (env("JAITENSOR_FUSED_OPTIMIZER") ?? "1") == "0" { 0 } else { 1 } }
+    return _fused == 1
+}
+
+fn fused_wanted(parameters: list[Tensor]) -> bool {
+    if parameters.len() < 2 or not fused_updates() { return false }
+    return distinct(parameters)
+}
+
+fn distinct(parameters: list[Tensor]) -> bool {
+    var seen: dict[int, bool] = {}
+    for parameter in parameters {
+        if seen.get(parameter.id, false) { return false }
+        seen[parameter.id] = true
+    }
+    return true
+}
+
+fn fused_kernels() -> list[Kernel] {
+    if _fused_kernels.len() == 0 {
+        _fused_kernels = [
+            Kernel.compile(FUSED_SOURCE, "fused_update"),
+            Kernel.compile(FUSED_SOURCE, "fused_square_partials"),
+        ]
+    }
+    return _fused_kernels
+}
+
+fn or_spare(tensor: Tensor?) -> Buffer {
+    if tensor is not null { return tensor.buffer() }
+    return spare()
+}
+
+fn spare() -> Buffer {
+    let existing = _spare
+    if existing is not null { return existing }
+    let made = Buffer(1)
+    made.fill_zero()
+    _spare = made
+    return made
+}
+
+let FUSED_TENSORS = 128
+let FUSED_ELEMENTS = 1 << 30
+
+fn gradients_of(parameters: list[Tensor]) -> list[Tensor] {
+    var gradients: list[Tensor] = []
+    for parameter in parameters {
+        let gradient = parameter.grad
+        if gradient is null {
+            throw RuntimeError("optimizer.step() needs every parameter to have a gradient")
+        }
+        gradients.push(gradient)
+    }
+    return gradients
+}
+
+#: Chunks of at most `FUSED_TENSORS` parameters and `FUSED_ELEMENTS` values,
+#: as `[first, end)` index pairs.
+fn chunks(parameters: list[Tensor]) -> list[list[int]] {
+    var found: list[list[int]] = []
+    var first = 0
+    var elements = 0
+    for (index, parameter) in parameters.enumerate() {
+        let full = index - first == FUSED_TENSORS or elements + parameter.size > FUSED_ELEMENTS
+        if index > first and full {
+            found.push([first, index])
+            first = index
+            elements = 0
+        }
+        elements += parameter.size
+    }
+    if parameters.len() > first { found.push([first, parameters.len()]) }
+    return found
+}
+
+#: `step_all`'s work in one launch a chunk, with the same state and step
+#: counts. `norm`, `coefficient`, `scale` and `found` are one-element tensors
+#: the flags name, or null.
+fn fused_apply(
+    parameters: list[Tensor],
+    settings: list[float],
+    bits: list[int],
+    kind: int,
+    norm: Tensor?,
+    coefficient: Tensor?,
+    scale: Tensor?,
+    found: Tensor?,
+    flags: int
+) -> void {
+    let gradients = gradients_of(parameters)
+    let moments = wants_moments(kind, settings)
+    let plain = kind == 0 and settings[1] == 0.0
+    var states: list[ParameterState] = []
+    var steps: list[int] = []
+    for parameter in parameters {
+        states.push(state_for(parameter, kind, moments))
+        steps.push(if plain { 0 } else { next_step(parameter) })
+    }
+    let direct = [or_spare(norm), or_spare(coefficient), or_spare(scale), or_spare(found)]
+    let kernel = fused_kernels()[0]
+    for span in chunks(parameters) {
+        var table: list[Buffer] = []
+        var starts: list[int] = []
+        var counts: list[int] = []
+        var total = 0
+        for index in span[0]..span[1] {
+            let state = states[index]
+            table.push(parameters[index].buffer())
+            table.push(gradients[index].buffer())
+            table.push(state.first_moment)
+            table.push(state.second_moment)
+            starts.push(total)
+            counts.push(steps[index])
+            total += parameters[index].size
+        }
+        let header = [
+            span[1] - span[0],
+            total,
+            kind,
+            flags,
+            bits[0],
+            bits[1],
+            bits[2],
+            bits[3],
+            bits[4],
+        ]
+        let words = header + starts + counts
+        if total > 0 or flags & 8 != 0 {
+            kernel.dispatch_table_async(direct, table, words, max(total, 1))
+        }
+    }
+}
+
+#: The global gradient norm into `norm` and the clip coefficient into
+#: `coefficient`, summed in `clip_grad_norm`'s order so both come out the same.
+fn fused_norm(
+    gradients: list[Tensor],
+    bound: int,
+    scale: Tensor?,
+    norm: Tensor,
+    coefficient: Tensor
+) -> void {
+    var live: list[Tensor] = []
+    for gradient in gradients {
+        if gradient.size > 0 { live.push(gradient) }
+    }
+    var groups: list[int] = []
+    var slots = 0
+    for gradient in live {
+        let count = min(64, max(1, (gradient.size + 4095) // 4096))
+        groups.push(count)
+        slots += count
+    }
+    let partials = Tensor([max(slots, 1)])
+    if slots == 0 { partials.buffer().fill_zero() }
+    let flags = if scale is not null { 2 } else { 0 }
+    let scaling = or_spare(scale)
+    let kernel = fused_kernels()[1]
+    var base = 0
+    for span in chunks(live) {
+        var table: list[Buffer] = []
+        var firsts: list[int] = []
+        var counts: list[int] = []
+        var within = 0
+        for index in span[0]..span[1] {
+            table.push(live[index].buffer())
+            firsts.push(within)
+            counts.push(live[index].size)
+            within += groups[index]
+        }
+        firsts.push(within)
+        let words = [span[1] - span[0], flags, base] + firsts + counts
+        kernel.dispatch_table_async(
+            [partials.buffer(), scaling],
+            table,
+            words,
+            within * 256,
+            group_size: 256
+        )
+        base += within
+    }
+    norm_kernels()[1].dispatch_async(
+        [partials.buffer(), norm.buffer(), coefficient.buffer()],
+        1,
+        [max(slots, 1), bound]
+    )
+    partials.free()
+}
+
+#: One optimizer step over every parameter in a single launch, with the
+#: gradient work a training step wants before it fused in.
+#:
+#: Each gradient is first multiplied by `grad_scale[0]` when it is given (a
+#: one-element device tensor; a loss scaler passes the inverse of its scale),
+#: then clipped to a global L2 norm of `max_norm` when that is given, exactly
+#: as `clip_grad_norm` followed by `optimizer.step` would: the gradients are
+#: left holding the unscaled, clipped values. Returns the norm of the unscaled
+#: gradients before clipping, a one-element tensor the caller frees.
+#:
+#: With `skip_nonfinite`, a norm that is infinite or NaN leaves every parameter
+#: and moment as it was, decided on the device. `found_inf`, when given, is
+#: set to 1.0 for such a norm and 0.0 otherwise. The step counts still
+#: advance on a skipped step; a caller that reads `found_inf` as 1.0 should
+#: call `undo_step` before the next step so Adam's bias correction stays
+#: where PyTorch's would.
+pub fn fused_step(
+    optimizer: Optimizer,
+    parameters: list[Tensor],
+    max_norm: float? = null,
+    grad_scale: Tensor? = null,
+    skip_nonfinite: bool = false,
+    found_inf: Tensor? = null
+) -> Tensor {
+    let kind = optimizer.kind()
+    if kind < 0 or kind > 4 {
+        throw ValueError(f"fused_step has no update for optimizer kind {kind}")
+    }
+    let limit = max_norm ?? math.INF
+    if limit != limit or limit <= 0.0 {
+        throw ValueError(f"max_norm must be positive, got {limit}")
+    }
+    if not distinct(parameters) { throw ValueError("fused_step needs each parameter once") }
+    let bound = float32_bits(limit)
+    let settings = optimizer.settings()
+    let bits = kind_bits(settings, kind)
+    let gradients = gradients_of(parameters)
+    let norm = Tensor([1])
+    let coefficient = Tensor([1])
+    fused_norm(gradients, bound, grad_scale, norm, coefficient)
+    var flags = 0
+    if max_norm is not null { flags |= 1 }
+    if grad_scale is not null { flags |= 2 }
+    if skip_nonfinite { flags |= 4 }
+    if found_inf is not null { flags |= 8 }
+    fused_apply(parameters, settings, bits, kind, norm, coefficient, grad_scale, found_inf, flags)
+    coefficient.free()
+    return norm
+}
+
+#: Take back one step count from each parameter, for a step that
+#: `fused_step` skipped on the device.
+pub fn undo_step(parameters: list[Tensor]) -> void {
+    for parameter in parameters {
+        let taken = steps_taken(parameter)
+        if taken > 0 { _steps[parameter.id] = taken - 1 }
+    }
 }
 
 #: `step` on the CPU route (see `jaitensor.host`): the update kernel's

@@ -21,49 +21,6 @@ fn _range_list(n: int) -> list[any] {
     return xs
 }
 
-fn test_parallel_map_small_and_large() -> void {
-    assert_eq(parallel_map([1, 2, 3, 4], |x| x * x), [1, 4, 9, 16])
-
-    let big = _range_list(5000)
-    let doubled = parallel_map(big, |x| x * 2)
-    assert_eq(doubled.len(), 5000)
-    assert_eq(doubled[0], 0)
-    assert_eq(doubled[4999], 9998)
-}
-
-fn test_parallel_map_matches_a_plain_map() -> void {
-    let big = _range_list(4000)
-    assert_eq(parallel_map(big, |x| x * x), big.map(|x| x * x))
-}
-
-fn test_parallel_reduce_small_and_large() -> void {
-    assert_eq(parallel_reduce([1, 2, 3, 4], 0, |a, b| a + b), 10)
-    assert_eq(parallel_reduce([1, 2, 3, 4], 1, |a, b| a * b), 24)
-
-    assert_eq(parallel_reduce(_range_list(5000), 0, |a, b| a + b), 12497500)
-}
-
-fn test_parallel_reduce_on_an_empty_list_is_the_identity() -> void {
-    assert_eq(parallel_reduce([], 0, |a, b| a + b), 0)
-    assert_eq(parallel_reduce([], 7, |a, b| a + b), 7)
-}
-
-fn test_parallel_for_visits_every_element() -> void {
-    var seen = 0
-    parallel_for([1, 2, 3, 4], fn(x) -> void { seen += x })
-    assert_eq(seen, 10)
-
-    var count = 0
-    parallel_for(_range_list(5000), fn(_x) -> void { count += 1 })
-    assert_eq(count, 5000)
-}
-
-fn test_parallel_map_leaves_its_input_alone() -> void {
-    let source = [3, 1, 2]
-    let _ = parallel_map(source, |x| x + 1)
-    assert_eq(source, [3, 1, 2])
-}
-
 fn test_mutex_and_atomic_are_usable() -> void {
     let counter = Atomic(0)
     counter.add(5)

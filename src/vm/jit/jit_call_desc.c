@@ -56,11 +56,35 @@ static unsigned rawScratch(const RawFill *f) {
     return f->pend == (int)JIT_SCRATCH_C ? JIT_SCRATCH_B : JIT_SCRATCH_C;
 }
 
+static void rawPutTagged(RawFill *f, unsigned base, unsigned off) {
+    rawFlush(f);
+    emit(f->e, jaiA64LdrW(JIT_SCRATCH_C, base, off));
+    emit(f->e, jaiA64LdrX(JIT_SCRATCH_D, base, off + 8u));
+    emit(f->e, jaiA64SubsXImm(31, JIT_SCRATCH_C, VAL_OBJ));
+    emit(f->e, jaiA64CselX(JIT_SCRATCH_D, JIT_SCRATCH_D, 31, JAI_A64_EQ));
+    emit(f->e, jaiA64StrX(JIT_SCRATCH_D, 31, f->at + 8u * f->n));
+    f->n++;
+}
+
+static void boxedPutValue(Emit *e, unsigned at, unsigned base, unsigned off) {
+    emit(e, jaiA64LdrX(JIT_SCRATCH_B, base, off));
+    emit(e, jaiA64LdrX(JIT_SCRATCH_C, base, off + 8u));
+    emit(e, jaiA64StrX(JIT_SCRATCH_B, 31, at));
+    emit(e, jaiA64StrX(JIT_SCRATCH_C, 31, at + 8u));
+}
+
 static bool emitRootFillRaw(Emit *e, unsigned d, unsigned *nrootsOut) {
     RawFill f = { e, d + (unsigned)offsetof(JitCallDesc, roots), 0u, -1 };
     for (unsigned slot = e->base; slot < e->base + e->locals; slot++) {
         if (e->inlHomeLo != 0 && slot >= e->inlHomeLo) continue;
         SlotKind k = e->localKind[slot];
+        if (localRootedByTag(e, slot)) {
+            if (f.n >= jitRootLimit()) {
+                e->whyNot = "too many roots"; return false;
+            }
+            rawPutTagged(&f, 31, localFrameOff(e, slot));
+            continue;
+        }
         if (k != SLOT_INST && k != SLOT_LIST && k != SLOT_OBJ &&
             k != SLOT_ITER && k != SLOT_MAYBE_INST) {
             continue;
@@ -74,6 +98,13 @@ static bool emitRootFillRaw(Emit *e, unsigned d, unsigned *nrootsOut) {
     unsigned seen = 0;
     for (unsigned idx = 0; idx < e->depth; idx++) {
         SlotKind k = e->stack[idx];
+        if (k == SLOT_DYNAMIC) {
+            if (f.n >= jitRootLimit()) {
+                e->whyNot = "too many roots"; return false;
+            }
+            rawPutTagged(&f, 31, dynHome(e, idx));
+            continue;
+        }
         if (!holdsRegister(k)) continue;
         unsigned reg = valueBankReg(e, seen);
         seen++;
@@ -96,6 +127,16 @@ bool emitRootFill(Emit *e, unsigned d, unsigned *nrootsOut) {
     unsigned nroots = 0;
     for (unsigned slot = e->base; slot < e->base + e->locals; slot++) {
         if (e->inlHomeLo != 0 && slot >= e->inlHomeLo) continue;
+        if (localRootedByTag(e, slot)) {
+            if (nroots >= jitRootLimit()) {
+                e->whyNot = "too many roots"; return false;
+            }
+            boxedPutValue(e, d + (unsigned)offsetof(JitCallDesc, roots) +
+                                 nroots * (unsigned)sizeof(Value),
+                          31, localFrameOff(e, slot));
+            nroots++;
+            continue;
+        }
         if (e->localKind[slot] != SLOT_INST &&
             e->localKind[slot] != SLOT_LIST &&
             e->localKind[slot] != SLOT_OBJ &&
@@ -118,6 +159,16 @@ bool emitRootFill(Emit *e, unsigned d, unsigned *nrootsOut) {
     unsigned seen = 0;
     for (unsigned idx = 0; idx < e->depth; idx++) {
         SlotKind k = e->stack[idx];
+        if (k == SLOT_DYNAMIC) {
+            if (nroots >= jitRootLimit()) {
+                e->whyNot = "too many roots"; return false;
+            }
+            boxedPutValue(e, d + (unsigned)offsetof(JitCallDesc, roots) +
+                                 nroots * (unsigned)sizeof(Value),
+                          31, dynHome(e, idx));
+            nroots++;
+            continue;
+        }
         if (!holdsRegister(k)) continue;
         unsigned reg = valueBankReg(e, seen);
         seen++;
@@ -272,6 +323,21 @@ bool emitDescriptorFull(Emit *e, Value calleeVal, unsigned first,
             emit(e, jaiA64StrW(JIT_SCRATCH_A, 31, at));
             emitConst64(e, JIT_SCRATCH_A, (int64_t)(uintptr_t)argCls);
             emit(e, jaiA64StrX(JIT_SCRATCH_A, 31, at + 8));
+            continue;
+        }
+        if (k == SLOT_NULL) {
+            vidx++;
+            emit(e, jaiA64MovzX(JIT_SCRATCH_B, VAL_NULL, 0));
+            emit(e, jaiA64StrW(JIT_SCRATCH_B, 31, at));
+            emit(e, jaiA64StrX(31, 31, at + 8u));
+            continue;
+        }
+        if (k == SLOT_DYNAMIC) {
+            unsigned h = dynHome(e, idx);
+            emit(e, jaiA64LdrX(JIT_SCRATCH_A, 31, h));
+            emit(e, jaiA64LdrX(JIT_SCRATCH_B, 31, h + 8u));
+            emit(e, jaiA64StrX(JIT_SCRATCH_A, 31, at));
+            emit(e, jaiA64StrX(JIT_SCRATCH_B, 31, at + 8u));
             continue;
         }
         if (k != SLOT_INT && k != SLOT_FLOAT && k != SLOT_BOOL &&

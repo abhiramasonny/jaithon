@@ -143,3 +143,4 @@ fn main() -> int {
     print(s[1:4])
     return 0
 }
+#: variants: gc-stress

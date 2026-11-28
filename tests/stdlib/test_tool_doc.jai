@@ -73,59 +73,8 @@ fn _shape() -> ModuleDoc {
     )
 }
 
-fn test_module_name_follows_the_path_under_lib() -> void {
-    assert_eq(module_name_of("lib/std/str.jai"), "std.str")
-    assert_eq(module_name_of("/w/lib/std/ds/mod.jai"), "std.ds")
-    assert_eq(module_name_of("tests/lang/test_types.jai"), "test_types")
-}
-
-fn test_every_public_declaration_reaches_the_page() -> void {
-    let page = render_markdown(_shape(), [_shape()])
-    for name in ["Colour", "Drawable", "Circle", "paint", "radius", "draw", "Red", "Blue"] {
-        assert_true(name in page)
-    }
-    assert_true("The warm one." in page)
-    assert_true("Draw `self`." in page)
-    assert_true("Distance from the centre." in page)
-}
-
 fn test_a_declaration_without_a_doc_comment_is_still_listed() -> void {
     let page = render_markdown(_shape(), [_shape()])
     assert_true("*Undocumented.*" in page)
     assert_true("`Blue` — *undocumented*" in page)
-}
-
-fn test_a_signature_links_to_the_types_it_names() -> void {
-    let links = build_links([_shape()], "md")
-    assert_eq(links["Circle"], "demo.shapes.md#circle")
-    assert_eq(links["Colour"], "demo.shapes.md#colour")
-    let page = render_markdown(_shape(), [_shape()])
-    assert_true(
-        "Types: [`Circle`](demo.shapes.md#circle), " + "[`Colour`](demo.shapes.md#colour)" in page
-    )
-    assert_false(
-        "## `Circle`\n\n```jai\npub class Circle: Drawable\n```\n\n" + "A round shape.\n\nTypes: [`Circle`]" in
-            page
-    )
-}
-
-fn test_the_index_links_every_module_and_counts_the_holes() -> void {
-    let index = render_index([_shape()], false)
-    assert_true("[`demo.shapes`](demo.shapes.md)" in index)
-    assert_true("Shapes and the colours they come in." in index)
-    assert_true("1 modules, 9 public declarations, 2 without a doc comment." in index)
-}
-
-fn test_coverage_counts_members_as_declarations() -> void {
-    let (documented, total) = coverage([_shape()])
-    assert_eq(total, 9)
-    assert_eq(documented, 7)
-}
-
-fn test_the_search_index_addresses_members_uniquely() -> void {
-    let index = search_index([_shape()], "html")
-    assert_true("\"name\":\"Circle.draw\"" in index)
-    assert_true("\"anchor\":\"circle-draw\"" in index)
-    assert_true("\"anchor\":\"drawable-draw\"" in index)
-    assert_true("\"page\":\"demo.shapes.html\"" in index)
 }

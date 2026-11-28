@@ -171,6 +171,34 @@ bool emitGetSlice(Emit *e, const uint8_t *code, int *offp);
 
 bool emitUnarmedDeopt(Emit *e, const Chunk *c, int *off, int stop);
 void reconcileAfterUncond(Emit *e, uint32_t off);
+bool builtinTypeNameShadowed(const ObjFunction *fn, const char *tn);
+typedef struct {
+    unsigned count, depth, valueDepth, fixups, deopts;
+    uint32_t deferred, fp;
+    bool     cold, waited, retry;
+    SlotKind stack[JIT_MAX_STACK];
+    bool     needDynamic[JIT_MAX_SLOTS + 1];
+    bool     needNullable[JIT_MAX_SLOTS + 1];
+} ArmMark;
+bool dynamicFallbackOp(uint8_t op);
+bool chunkTailCalls(const Chunk *c);
+JitArmResult emitToFloat(Emit *e, int *offp);
+void armMark(const Emit *e, ArmMark *m);
+bool armFallback(Emit *e, const ArmMark *m, ObjFunction *fn,
+                 ObjClosure *closure, const uint8_t *code, int at, int *offp,
+                 int stop);
+bool dynamicTouches(const Emit *e, const uint8_t *code, int off);
+JitArmResult emitDynamicOp(Emit *e, ObjFunction *fn, ObjClosure *closure,
+                           const uint8_t *code, int *offp, int stop);
+bool pushDynamicResult(Emit *e);
+JitArmResult emitDynamicInvoke(Emit *e, ObjFunction *fn, uint32_t nameIdx,
+                               unsigned argc);
+bool dynamicMethodWanted(const Emit *e, const ObjFunction *fn,
+                         const ObjFunction *mfn);
+bool dynamicCallWanted(const Emit *e, const ObjFunction *fn,
+                       const ObjFunction *cfn);
+JitArmResult emitDynamicMethod(Emit *e, Value method, unsigned ridx,
+                               unsigned argc);
 
 #endif
 

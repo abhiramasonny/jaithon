@@ -271,6 +271,9 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
     body.measuring    = true;
     body.litPool      = jitLitPoolOn();
     body.descOffset   = 16u;
+    body.dynOffset    = 16u;
+    body.tailCalls    = chunkTailCalls(&fn->chunk);
+    e.tailCalls       = body.tailCalls;
     body.offsetToInst = map;
     body.offsetToDepth = depths;
     body.chunkDepth = chunkDepth;
@@ -341,6 +344,7 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
     }
     e.base         = body.usesSlot0 ? 0u : 1u;
     e.dynamicReturn = body.returnKind == SLOT_DYNAMIC;
+    e.dynWritten    = body.dynWritten;
     unsigned highest = body.maxSlotUsed;
     if (highest < fn->arity) highest = fn->arity;
     e.locals       = highest + 1u - e.base;
@@ -406,6 +410,10 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
     if (e.fpLocals > 0) {
         e.fpSaveOffset = (frame + 7u) & ~7u;
         frame = e.fpSaveOffset + 8u * e.fpLocals;
+    }
+    if (body.usesDyn) {
+        e.dynOffset = (frame + 15u) & ~15u;
+        frame = e.dynOffset + 16u * JIT_MAX_STACK;
     }
     e.frameBytes = (frame + 15u) & ~15u;
     if (e.frameBytes > 4095u) {
@@ -620,6 +628,15 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
         jitFree(map, depths, chunkDepth, fn->chunk.count + 1);
         return false;
     }
+    if (e.tailCalls && e.usesDyn && e.unarmedOp != 0) {
+        if (getenv("JAI_JIT_WHY")) {
+            fprintf(stderr, "[jit] %s stopped: a partly compiled body with "
+                            "dynamic values and tail calls that must keep "
+                            "their frame\n", jitFnLabel(fn));
+        }
+        jitFree(map, depths, chunkDepth, fn->chunk.count + 1);
+        return false;
+    }
     if (gMapKernel &&
         (e.base != 1u || argCount != 1u || e.usesUpvalues ||
          e.clobbersScratch || e.callsOut || e.unarmedOp != 0 ||
@@ -766,6 +783,14 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
                 emit(&e, jaiA64StrW(JIT_SCRATCH_B, JIT_SCRATCH_A, at));
                 emitConst64(&e, JIT_SCRATCH_B, (int64_t)p);
                 emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, at + 8));
+                continue;
+            }
+            if (kind == SLOT_DYNAMIC) {
+                unsigned h = dynHome(&e, i);
+                emit(&e, jaiA64LdrX(JIT_SCRATCH_B, 31, h));
+                emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, at));
+                emit(&e, jaiA64LdrX(JIT_SCRATCH_B, 31, h + 8u));
+                emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, at + 8u));
                 continue;
             }
             bool fromDesc = e.deopt[k].lastFromDesc &&

@@ -171,6 +171,66 @@ bool nGpuDispatchAsync(int argc, Value *args, Value *out) {
     return dispatchKernel(args, out, true);
 }
 
+static bool tableBuffers(ObjList *handles, int index, const char *name,
+                         JaiGpuBuffer **buffers, size_t *offsets) {
+    for (int i = 0; i < handles->count; i++) {
+        void *ptr;
+        if (!jaiHandleGet(jaiListGet(handles, i), index, HANDLE_GPU_BUFFER, name, &ptr))
+            return false;
+        GpuBuffer *record = (GpuBuffer *)ptr;
+        buffers[i] = record->buffer;
+        offsets[i] = (size_t)record->origin * sizeof(float);
+    }
+    return true;
+}
+
+bool nGpuDispatchTableAsync(int argc, Value *args, Value *out) {
+    (void)argc;
+    const char *name = "gpu_dispatch_table_async";
+    JaiGpuKernel *kernel;
+    if (!requireKernel(args[0], 1, name, &kernel)) return false;
+    ObjList *handles, *tableList, *wordList;
+    int64_t threads, groupSize;
+    if (!jaiArgList(args[1], 2, name, &handles)) return false;
+    if (!jaiArgList(args[2], 3, name, &tableList)) return false;
+    if (!jaiArgList(args[3], 4, name, &wordList)) return false;
+    if (!jaiArgInt(args[4], 5, name, &threads)) return false;
+    if (!jaiArgInt(args[5], 6, name, &groupSize)) return false;
+    if (threads <= 0 || threads > INT32_MAX || groupSize < 0 || groupSize > INT32_MAX)
+        return jaiThrow(vm.cValueError, "%s(): threads or group_size out of range", name);
+    if (handles->count > 16 || tableList->count < 1 || tableList->count > 512 ||
+        wordList->count < 1 || wordList->count > 1024)
+        return jaiThrow(vm.cValueError,
+                        "%s(): needs at most 16 buffers, 1 to 512 table buffers and "
+                        "1 to 1024 words", name);
+
+    JaiGpuBuffer *buffers[16];
+    size_t offsets[16];
+    JaiGpuBuffer *table[512];
+    size_t tableOffsets[512];
+    uint32_t words[1024];
+    if (!tableBuffers(handles, 2, name, buffers, offsets)) return false;
+    if (!tableBuffers(tableList, 3, name, table, tableOffsets)) return false;
+    for (int i = 0; i < wordList->count; i++) {
+        int64_t word;
+        if (!jaiArgInt(jaiListGet(wordList, i), 4, name, &word)) return false;
+        if (word < 0 || word > UINT32_MAX)
+            return jaiThrow(vm.cValueError, "%s(): word %d does not fit in a uint", name, i);
+        words[i] = (uint32_t)word;
+    }
+    if (!jaiGpuDispatchTableAsync(kernel, buffers, offsets, handles->count, table,
+                                  tableOffsets, tableList->count, words, wordList->count,
+                                  (int)threads, (int)groupSize)) {
+        const char *why = jaiGpuTakeError();
+        if (why != NULL && why[0] != '\0')
+            return jaiThrow(vm.cRuntimeError, "%s(): queued GPU work did not complete: %s",
+                            name, why);
+        return jaiThrow(vm.cRuntimeError, "%s(): the device did not accept the kernel", name);
+    }
+    *out = NULL_VAL;
+    return true;
+}
+
 bool nGpuFlush(int argc, Value *args, Value *out) {
     (void)argc;
     (void)args;
