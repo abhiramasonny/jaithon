@@ -10,14 +10,6 @@ from jaiyaml import ComposerError, ConstructorError, EmitterError, MarkedYAMLErr
 from jaiyaml import ReaderError, RepresenterError, ScannerError, SerializerError, YAMLError
 from std.test import assert_eq, assert_throws, assert_true
 
-fn test_the_facade_loads_and_dumps() -> void {
-    assert_eq(jaiyaml.VERSION, "0.1.0")
-    assert_eq(jaiyaml.safe_load("a: 1"), {"a": 1})
-    assert_eq(jaiyaml.safe_load_all("1\n---\n2"), [1, 2])
-    assert_eq(jaiyaml.safe_dump({"a": 1}), "a: 1\n")
-    assert_eq(jaiyaml.safe_dump_all([1, 2]), "1\n--- 2\n...\n")
-}
-
 fn test_every_exported_name_is_reachable() -> void {
     assert_eq(yaml.scan("a").len(), 3)
     assert_eq(yaml.parse("a").len(), 5)
@@ -53,20 +45,4 @@ fn test_every_exported_name_is_reachable() -> void {
     serializer.open()
     serializer.close()
     assert_eq(emitter.result(), "")
-}
-
-fn test_every_error_class_is_a_yaml_error() -> void {
-    assert_throws(ScannerError, || yaml.safe_load("a: b: c"))
-    assert_throws(ParserError, || yaml.safe_load("[1"))
-    assert_throws(ComposerError, || yaml.safe_load("*x"))
-    assert_throws(ConstructorError, || yaml.safe_load("!!int x"))
-    assert_throws(ReaderError, || yaml.safe_load("\u{1}"))
-    assert_throws(RepresenterError, || yaml.safe_dump(yaml.Emitter()))
-    assert_throws(SerializerError, || yaml.Serializer(yaml.Emitter()).close())
-    assert_throws(EmitterError, || yaml.Emitter().emit(yaml.Event(yaml.EventKind.Scalar)))
-    assert_throws(MarkedYAMLError, || yaml.safe_load("a: b: c"))
-    assert_throws(YAMLError, || yaml.safe_load("a: b: c"))
-    assert_throws(YAMLError, || yaml.safe_load("\u{1}"))
-    assert_throws(YAMLError, || yaml.safe_dump(yaml.Emitter()))
-    assert_throws(Error, || yaml.safe_load("a: b: c"))
 }

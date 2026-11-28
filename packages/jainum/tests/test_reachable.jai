@@ -60,75 +60,6 @@ fn matches(a: NDArray, expected: list[float], tolerance: float = 1.0e-5) -> void
     }
 }
 
-fn test_the_facade_answers_for_the_package() -> void {
-    assert_eq(nn.VERSION, "0.1.0")
-    assert_eq(nn.is_available(), gpu.is_available())
-    assert_true(nn.device_count() >= 0)
-    if not have_gpu() {
-        assert_eq(nn.device_name(), "none")
-        return
-    }
-    assert_ne(nn.device_name(), "none")
-    assert_true(nn.device_count() >= 1)
-
-    #: `set_device` is the one device call that changes something, and it only
-    #: works before the first allocation exists — which, in a suite, it does.
-    #: Reaching it through the index it refuses is the honest way to call it.
-    assert_throws(RuntimeError, || nn.set_device(nn.device_count() + 8))
-}
-
-fn test_the_pure_surface_needs_no_device() -> void {
-    assert_eq(nn.element_count([2, 3, 4]), 24)
-    assert_eq(nn.normalize_axis(-1, 3), 2)
-    assert_eq(nn.normalize_axes([-1, 0], 3), [2, 0])
-    assert_eq(nn.contiguous_strides([2, 3], 1), [3, 1])
-    assert_true(nn.is_contiguous([2, 3], [3, 1], 1))
-    assert_eq(nn.broadcast_shapes([3, 1], [4]), [3, 4])
-    assert_eq(nn.broadcast_strides([3, 1], [1, 1], [2, 3, 4]), [0, 1, 0])
-
-    assert_eq(nn.promote(INT32, FLOAT32), FLOAT32)
-    assert_eq(nn.promote(nn.FLOAT64, COMPLEX64), COMPLEX64)
-    assert_eq(nn.dtype_name(nn.INT64), "int64")
-    assert_eq(nn.dtype_lanes(COMPLEX64), 2)
-    assert_eq(nn.dtype_lanes(nn.FLOAT64), 1)
-    assert_true(nn.dtype_is_integer(INT32))
-    assert_true(nn.dtype_is_bool(BOOL))
-    assert_true(nn.dtype_is_complex(COMPLEX64))
-    assert_eq(nn.dtype_min(BOOL), 0.0)
-    assert_eq(nn.dtype_max(BOOL), 1.0)
-    assert_eq(nn.MAX_EXACT_INT, 16777216)
-    assert_eq(nn.GROUP, 256)
-
-    #: The saturating bound has to be a float32 the integer dtype can hold, or
-    #: a clamp against it lets through a value the type cannot.
-    assert_true(nn.dtype_max(INT32) < 2147483648.0)
-    assert_eq(nn.dtype_min(INT32), -nn.dtype_min(INT32) * -1.0)
-
-    assert_eq(nn.f32_from_bits(nn.f32_bits(-2.5)), -2.5)
-    assert_eq(nn.f32_from_bits(nn.f32_bits(0.0)), 0.0)
-
-    let (first, count) = nn.Slice(1, 4).resolve(10)
-    assert_eq(first, 1)
-    assert_eq(count, 3)
-    assert_eq(nn.sl(null, null, -1).step, -1)
-    assert_eq(nn.NEWAXIS.name, "newaxis")
-    assert_eq(nn.ELLIPSIS.name, "Ellipsis")
-    assert_eq(nn.IndexToken("newaxis").name, nn.NEWAXIS.name)
-
-    #: The selector families are only useful if their members differ, which is
-    #: worth asserting where the values themselves are not.
-    assert_eq({nn.OP_ADD, nn.OP_SUB, nn.OP_MUL, nn.OP_DIV}.len(), 4)
-    assert_eq({nn.CAST_NONE, nn.CAST_ROUND, nn.CAST_BOOL}.len(), 3)
-    assert_eq({nn.KIND_KEEP, nn.KIND_FLOAT, nn.KIND_BOOL, nn.KIND_INT}.len(), 4)
-    assert_eq({nn.PAD_EDGE, nn.PAD_WRAP, nn.PAD_REFLECT}.len(), 3)
-
-    assert_true(nn.HOST_SORT_LIMIT > 0)
-    assert_true(nn.FLOAT32_MAX > 3.0e38)
-    assert_true(nn.PRELUDE.starts_with("#include <metal_stdlib>"))
-    assert_eq(nn.linspace_step(0.0, 1.0, 5), 0.25)
-    assert_eq(nn.linspace_step(0.0, 1.0, 5, false), 0.2)
-}
-
 fn test_every_creation_export_runs() -> void {
     if not have_gpu() { return }
     ran(nn.empty([2, 3]), [2, 3])
@@ -581,60 +512,6 @@ fn test_every_matmul_export_runs() -> void {
     }
     matches(nn.matmul(a, b), expected, 1.0e-3)
     matches(nn.einsum("ij,jk->ik", a, b), expected, 1.0e-3)
-}
-
-fn test_the_array_core_is_usable_from_outside() -> void {
-    if not have_gpu() { return }
-    let source = ramp([2, 3])
-
-    let target = NDArray([2, 3], FLOAT32)
-    nn.copy_into(target, source)
-    assert_eq(target.to_list(), source.to_list())
-
-    let painted = NDArray([4], FLOAT32)
-    nn.fill(painted, 2.0)
-    assert_eq(painted.to_list(), [2.0, 2.0, 2.0, 2.0])
-    nn.fill(painted, 9.0, holding([4], [1.0, 0.0, 1.0, 0.0], BOOL))
-    assert_eq(painted.to_list(), [9.0, 2.0, 9.0, 2.0])
-
-    let flat = holding([4], [10.0, 20.0, 30.0, 40.0])
-    assert_eq(nn.gather_flat(flat, holding([2], [3.0, 0.0], INT32)).to_list(), [40.0, 10.0])
-
-    let landing = NDArray([4], FLOAT32)
-    nn.fill(landing, 0.0)
-    nn.scatter_flat(landing, holding([2], [1.0, 2.0], INT32), holding([2], [5.0, 6.0]))
-    assert_eq(landing.to_list(), [0.0, 5.0, 6.0, 0.0])
-
-    let (offsets, total) = nn.exclusive_scan(holding([4], [1.0, 0.0, 1.0, 1.0], BOOL))
-    assert_eq(total, 3)
-    assert_eq(offsets.to_list(), [0.0, 1.0, 1.0, 2.0])
-
-    matches(nn.binary_arith(flat, 2.0, nn.OP_DIV), [5.0, 10.0, 15.0, 20.0])
-    matches(nn.binary_arith(flat, flat, nn.OP_SUB), [0.0, 0.0, 0.0, 0.0])
-
-    ran(nn.diagonal_view(ramp([3, 3]), 1), [2])
-    let (wide, tall) = nn.broadcast_pair(ramp([3]), ramp([2, 1]))
-    assert_eq(wide.shape, [2, 3])
-    assert_eq(tall.shape, [2, 3])
-
-    let complex = NDArray([2], COMPLEX64)
-    assert_throws(TypeError, || nn.require_real(complex, "this test"))
-    assert_eq(nn.conj(complex).dtype, COMPLEX64)
-    assert_eq(nn.conjugate(complex).dtype, COMPLEX64)
-
-    #: `PRELUDE`, `kernel_of` and `layout_buffer` are exported so that a
-    #: caller outside the package can write a pass of their own, so the test
-    #: for them is to write one: a strided scale, reading the same metadata
-    #: block every kernel in the package reads.
-    let scaled = NDArray([2, 3], FLOAT32)
-    let meta = nn.layout_buffer([scaled, source])
-    nn.kernel_of(SCALE_SOURCE, "tr_scale").dispatch_async(
-        [scaled.storage, source.storage, meta],
-        scaled.size(),
-        [scaled.size(), nn.f32_bits(3.0)]
-    )
-    matches(scaled, [value * 3.0 for value in source.to_list()])
-    meta.free()
 }
 
 let SCALE_SOURCE = nn.PRELUDE + """

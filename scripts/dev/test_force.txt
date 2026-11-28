@@ -1,0 +1,12 @@
+# Checks scripts/dev/test_select.py keeps before the greedy pass, one regex per line matched against whole unit ids; a leading ! never keeps it.
+fuzz:.*
+cunit:.*
+import:.*
+golden:jit_operator_methods::(plain|deopt-stress|jit-first-call)
+golden:jit_operator_compare::(plain|deopt-stress|jit-first-call)
+golden:jit_override_param::(plain|deopt-stress|jit-first-call)
+golden:jit_class_join::(plain|deopt-stress|jit-first-call)
+unit:tests/lang/test_jit_nullable_result\.jai::.*
+unit:packages/jaitensor/tests/test_autograd\.jai::test_backward_releases_what_only_one_op_saved_for_its_backward
+!unit:tests/stdlib/test_error_parity\.jai::.*
+!unit:packages/jaitensor/tests/test_matmul\.jai::test_a_tune_behind_a_queued_backlog_still_times_its_candidates

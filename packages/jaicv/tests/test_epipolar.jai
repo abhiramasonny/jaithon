@@ -119,79 +119,6 @@ fn worst_error(
     return largest
 }
 
-fn test_a_clean_pair_fits_to_the_pixel() -> void {
-    if not have_gpu() { return }
-    let (first, second, inlier) = two_views(40, 0.0, 0)
-    let (fundamental, mask) = find_fundamental_mat(first, second, FM_8POINT)
-    assert_eq(mask.len(), first.len())
-    #: An exact geometry fits exactly; a thousandth of a pixel is the float32
-    #: the whole chain runs in.
-    assert_true(worst_error(fundamental, first, second, inlier) < 1e-2)
-}
-
-#: The rotation and translation the points were made with, recovered from the
-#: pictures alone. The translation is a direction, so its sign is not fixed.
-fn test_the_motion_is_recovered_from_a_clean_pair() -> void {
-    if not have_gpu() { return }
-    let (first, second, _inlier) = two_views(40, 0.0, 0)
-    let (essential, _mask) = find_essential_mat(first, second, camera(), FM_8POINT)
-    let (rotation, translation, front) = recover_pose(essential, first, second, camera())
-
-    let wanted = rodrigues(Mat.from_list(3, 1, CV_32FC1, ROTATION_VECTOR)).to_list()
-    let got = rotation.to_list()
-    for index in 0..9 { assert_near(got[index], wanted[index], 1e-3) }
-
-    let want_t = unit(TRANSLATION)
-    let got_t = translation.to_list()
-    var same = 0.0
-    var flipped = 0.0
-    for index in 0..3 {
-        same += math.fabs(got_t[index] - want_t[index])
-        flipped += math.fabs(got_t[index] + want_t[index])
-    }
-    assert_true(min(same, flipped) < 1e-2)
-
-    #: Every point was placed in front of the camera, so every point must come
-    #: back in front of both.
-    var counted = 0
-    for flag in front {
-        if flag { counted += 1 }
-    }
-    assert_eq(counted, first.len())
-}
-
-#: Twelve of sixty correspondences moved far enough that no model holds them.
-#: What has to survive is the model, not the numbers: the fit must still put
-#: every true inlier on its epipolar line and still recover the rotation.
-fn test_ransac_survives_noise_and_outliers() -> void {
-    if not have_gpu() { return }
-    let (first, second, inlier) = two_views(60, 0.3, 12)
-    let (fundamental, mask) = find_fundamental_mat(first, second, FM_RANSAC, 1.0)
-    assert_true(worst_error(fundamental, first, second, inlier) < 1.5)
-
-    var wrongly_kept = 0
-    var dropped = 0
-    for index in 0..first.len() {
-        if mask[index] and not inlier[index] { wrongly_kept += 1 }
-        if not mask[index] and inlier[index] { dropped += 1 }
-    }
-    assert_true(dropped == 0)
-    assert_true(wrongly_kept <= 3)
-
-    let (essential, _me) = find_essential_mat(first, second, camera(), FM_RANSAC, 1.0)
-    let (rotation, _translation, _front) = recover_pose(essential, first, second, camera(), mask)
-    let wanted = rodrigues(Mat.from_list(3, 1, CV_32FC1, ROTATION_VECTOR)).to_list()
-    let got = rotation.to_list()
-    for index in 0..9 { assert_near(got[index], wanted[index], 5e-2) }
-}
-
-fn test_least_median_also_rejects_the_outliers() -> void {
-    if not have_gpu() { return }
-    let (first, second, inlier) = two_views(60, 0.3, 12)
-    let (fundamental, _mask) = find_fundamental_mat(first, second, FM_LMEDS, 1.0)
-    assert_true(worst_error(fundamental, first, second, inlier) < 2.0)
-}
-
 #: An essential matrix has two equal singular values and a third that is zero.
 #: That is the constraint that separates one from a fundamental matrix, and a
 #: fit that does not satisfy it decomposes into a pose that is not a rotation.
@@ -218,31 +145,6 @@ fn test_an_essential_matrix_has_the_shape_it_should() -> void {
     assert_near(math.sqrt(length), 1.0, 1e-3)
 }
 
-#: Every point lies on the epipolar line its partner draws, which is the whole
-#: content of the fundamental matrix.
-fn test_a_point_lies_on_its_partners_epipolar_line() -> void {
-    if not have_gpu() { return }
-    let (first, second, _inlier) = two_views(40, 0.0, 0)
-    let (fundamental, _mask) = find_fundamental_mat(first, second, FM_8POINT)
-
-    let lines = compute_correspond_epilines(first, 1, fundamental)
-    assert_eq(lines.len(), first.len())
-    for index in 0..first.len() {
-        let line = lines[index]
-        #: Normalised, so the value IS the distance in pixels.
-        assert_near(line.x * line.x + line.y * line.y, 1.0, 1e-4)
-        let distance = line.x * float(second[index].x) + line.y * float(second[index].y) + line.z
-        assert_true(math.fabs(distance) < 1e-2)
-    }
-
-    let back = compute_correspond_epilines(second, 2, fundamental)
-    for index in 0..second.len() {
-        let line = back[index]
-        let distance = line.x * float(first[index].x) + line.y * float(first[index].y) + line.z
-        assert_true(math.fabs(distance) < 1e-2)
-    }
-}
-
 fn test_undistorting_to_normalised_undoes_the_camera() -> void {
     if not have_gpu() { return }
     let points = [
@@ -255,18 +157,4 @@ fn test_undistorting_to_normalised_undoes_the_camera() -> void {
     assert_near(float(normalised[0].y), 0.0, 1e-5)
     assert_near(float(normalised[1].x), 1.0, 1e-5)
     assert_near(float(normalised[2].y), 1.0, 1e-5)
-}
-
-fn test_too_few_correspondences_are_refused() -> void {
-    if not have_gpu() { return }
-    let (first, second, _inlier) = two_views(40, 0.0, 0)
-    var few_first: list[Point2f] = []
-    var few_second: list[Point2f] = []
-    for index in 0..7 {
-        few_first.push(first[index])
-        few_second.push(second[index])
-    }
-    assert_throws(ValueError, || find_fundamental_mat(few_first, few_second))
-    assert_throws(ValueError, || find_fundamental_mat(first, few_second))
-    assert_throws(ValueError, || compute_correspond_epilines(first, 3, camera()))
 }

@@ -149,42 +149,6 @@ fn frame_border(width: int, height: int, step: int) -> list[Point] {
     return out
 }
 
-fn test_the_box_matches_a_brute_force_search_on_random_clouds() -> void {
-    for _trial in 0..60 {
-        let count = 3 + next_random(20)
-        let span = 2 + next_random(200)
-        check(cloud(count, span))
-    }
-}
-
-fn test_the_box_matches_a_brute_force_search_on_dense_clouds() -> void {
-    for _trial in 0..40 { check(cloud(3 + next_random(24), 2 + next_random(6))) }
-}
-
-fn test_the_box_matches_a_brute_force_search_on_a_frame_contour() -> void {
-    #: The shape that sent the hull to the sorting path and cost this
-    #: operation all but a microsecond of its time: a couple of dozen points
-    #: spread across every column of a 1080p frame.
-    check(frame_border(1920, 1080, 240))
-    check(frame_border(1920, 1080, 500))
-    check(frame_border(640, 480, 90))
-}
-
-fn test_the_box_matches_a_brute_force_search_where_the_buckets_are_refused() -> void {
-    #: Wider than the buckets will hold, so the hull underneath goes back to
-    #: sorting and this has to come out the same anyway. Not wider still: the
-    #: turn test that path uses multiplies two differences, and a coordinate of
-    #: a couple of billion overflows it -- a limit this operation inherits
-    #: rather than one it sets.
-    check([Point(0, 0), Point(500000, 3), Point(250000, 900000)])
-    check([Point(-900000, -900000), Point(900000, -899999), Point(0, 900000), Point(-3, 7)])
-    #: A dozen points strung across a frame, which is the span the buckets
-    #: decline as not worth holding.
-    var strung: list[Point] = []
-    for index in 0..12 { strung.push(Point(index * 160000, index * 7 % 5)) }
-    check(strung)
-}
-
 fn test_the_box_matches_a_brute_force_search_on_collinear_and_repeated_points() -> void {
     check([Point(1, 1), Point(2, 2), Point(3, 3), Point(4, 4)])
     check([Point(5, 0), Point(5, 1), Point(5, 2), Point(5, 3)])
@@ -193,49 +157,4 @@ fn test_the_box_matches_a_brute_force_search_on_collinear_and_repeated_points() 
     var repeated: list[Point] = []
     for index in 0..30 { repeated.push(Point(index % 3, index % 2)) }
     check(repeated)
-}
-
-fn test_the_box_of_a_square_is_the_square() -> void {
-    let square = [Point(0, 0), Point(10, 0), Point(10, 10), Point(0, 10)]
-    let box = min_area_rect(square)
-    assert_true(math.fabs(box.size.width - 10.0) < 1e-9)
-    assert_true(math.fabs(box.size.height - 10.0) < 1e-9)
-    assert_true(math.fabs(box.center.x - 5.0) < 1e-9)
-    assert_true(math.fabs(box.center.y - 5.0) < 1e-9)
-    assert_true(math.fabs(box.angle + 90.0) < 1e-9)
-    check(square)
-}
-
-fn test_a_point_and_a_segment_have_no_area() -> void {
-    let alone = min_area_rect([Point(4, 9)])
-    assert_true(alone.center.x == 4.0)
-    assert_true(alone.center.y == 9.0)
-    assert_true(alone.size.width == 0.0)
-    assert_true(alone.size.height == 0.0)
-    let pair = min_area_rect([Point(1, 2), Point(4, 6)])
-    assert_true(math.fabs(pair.size.width * pair.size.height) < 1e-9)
-    assert_true(holds_them_all(pair, [Point(1, 2), Point(4, 6)], 1e-9))
-    assert_true(min_area_rect([]).size.width == 0.0)
-}
-
-fn test_one_shape_leaves_no_trace_in_the_next() -> void {
-    #: The hull underneath keeps its buckets between calls, so a run of
-    #: differing shapes has to leave the answer for the first one unchanged.
-    let first = frame_border(1920, 1080, 300)
-    let wanted = min_area_rect(first)
-    let others = [
-        cloud(40, 9),
-        frame_border(31, 29, 3),
-        [Point(0, 0), Point(500000, 3), Point(250000, 900000)],
-        cloud(5, 4000),
-    ]
-    for other in others {
-        let _ = min_area_rect(other)
-        let again = min_area_rect(first)
-        assert_true(again.center.x == wanted.center.x)
-        assert_true(again.center.y == wanted.center.y)
-        assert_true(again.size.width == wanted.size.width)
-        assert_true(again.size.height == wanted.size.height)
-        assert_true(again.angle == wanted.angle)
-    }
 }

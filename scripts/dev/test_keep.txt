@@ -1,0 +1,213 @@
+# Checks kept by scripts/dev/test_select.py select (greedy set cover over C lines and Jaithon functions).
+# budget 220, run_tests.sh cost 220, jai function weight 5
+# {"label": "all tests", "src/": "51327/66725 76.9%", "src/vm/jit/": "19870/22086 90.0%", "src/vm/": "30677/36348 84.4%", "src/runtime/": "12215/18972 64.4%", "lib fns": "2169/3741 58.0%", "packages fns": "4030/4781 84.3%"}
+# {"label": "kept", "src/": "48274/66725 72.3%", "src/vm/jit/": "19144/22086 86.7%", "src/vm/": "29300/36348 80.6%", "src/runtime/": "11078/18972 58.4%", "lib fns": "1693/3741 45.3%", "packages fns": "3088/4781 64.6%"}
+cunit:chunk_caches	forced
+cunit:chunk_cfg	forced
+cunit:crc32_equiv	forced
+cunit:field_natives	forced
+cunit:fmt_memo	forced
+cunit:invoke_result_kind	forced
+cunit:jit_arena	forced
+cunit:jit_arm64	forced
+cunit:linetable_ltv1	forced
+cunit:verify_chunk	forced
+errors:non_exhaustive_match	smoke for errors
+fuzz:gc_roots_in_a_compiled_try	forced
+fuzz:gc_roots_in_a_compiled_try_small	forced
+fuzz:osr_dynamic_local_is_null	forced
+fuzz:osr_dynamic_local_loses_its_tag	forced
+fuzz:osr_dynamic_local_loses_its_tag_hot	forced
+fuzz:recursion_depth_limit	forced
+golden:control_flow::O0	greedy +140
+golden:enumerate_lazy::jit-first-call	greedy +264
+golden:iteration_mutation::O0	greedy +69
+golden:jit_class_join::deopt-stress	forced
+golden:jit_class_join::jit-first-call	forced
+golden:jit_class_join::plain	forced
+golden:jit_empty_init_scales::jit-first-call	greedy +186
+golden:jit_operator_compare::deopt-stress	forced
+golden:jit_operator_compare::jit-first-call	forced
+golden:jit_operator_compare::plain	forced
+golden:jit_operator_methods::deopt-stress	forced
+golden:jit_operator_methods::jit-first-call	forced
+golden:jit_operator_methods::plain	forced
+golden:jit_override_param::deopt-stress	forced
+golden:jit_override_param::jit-first-call	forced
+golden:jit_override_param::plain	forced
+golden:jit_tier_agreement::O1	greedy +103
+golden:jit_try_and_unarmed::gc-stress	greedy +69
+golden:list_run_tier_agreement::gc-stress	greedy +633
+import:jaicv	forced
+import:jaiframe	forced
+import:jailearn	forced
+import:jainum	forced
+import:jaiplot	forced
+import:jaisci	forced
+import:jaitensor	forced
+import:jaitoml	forced
+import:jaiyaml	forced
+repl:bindings_reset	greedy +132
+repl:eval_multiline	greedy +99
+repl:meta_ast	greedy +106
+repl:meta_disasm	greedy +62
+repl:meta_reset	smoke for repl
+repl:multiline_eof_string	greedy +60
+unit:packages/jaicv/tests/test_against_opencv.jai::test_every_recorded_case_matches_opencv	exports gate +106
+unit:packages/jaicv/tests/test_caffe.jai::test_opsnet_forward	exports gate +3
+unit:packages/jaicv/tests/test_dnn_graph.jai::test_a_resize_output_runs_compiled_from_the_second_frame	exports gate +2
+unit:packages/jaicv/tests/test_dnn_graph.jai::test_the_compiled_graph_matches_onnxruntime	greedy +1074
+unit:packages/jaicv/tests/test_emd.jai::test_every_recorded_case_matches_opencv	exports gate +1
+unit:packages/jaicv/tests/test_epipolar.jai::test_an_essential_matrix_has_the_shape_it_should	exports gate +3
+unit:packages/jaicv/tests/test_epipolar.jai::test_undistorting_to_normalised_undoes_the_camera	exports gate +1
+unit:packages/jaicv/tests/test_imgcodecs.jai::test_the_fast_jpeg_scan_matches_the_reference_byte_for_byte	greedy +73
+unit:packages/jaicv/tests/test_jaicv.jai::test_a_lookup_table_maps_every_element	exports gate +1
+unit:packages/jaicv/tests/test_jaicv.jai::test_a_motion_jpeg_video_round_trips_within_its_quantisation	exports gate +1
+unit:packages/jaicv/tests/test_jaicv.jai::test_a_perspective_transform_maps_its_own_corners	exports gate +1
+unit:packages/jaicv/tests/test_jaicv.jai::test_arithmetic_saturates_in_the_destination_depth	exports gate +8
+unit:packages/jaicv/tests/test_jaicv.jai::test_compare_and_in_range_produce_masks	exports gate +2
+unit:packages/jaicv/tests/test_jaicv.jai::test_flip_mirrors_each_axis	exports gate +1
+unit:packages/jaicv/tests/test_jaicv.jai::test_normalize_rescales_both_ways	exports gate +1
+unit:packages/jaicv/tests/test_jaicv.jai::test_split_and_merge_are_inverses	exports gate +1
+unit:packages/jaicv/tests/test_jaicv.jai::test_statistics_agree_with_the_definitions	exports gate +4
+unit:packages/jaicv/tests/test_jaicv.jai::test_the_reader_recognises_each_format_from_its_bytes	exports gate +1
+unit:packages/jaicv/tests/test_lsd.jai::test_compare_segments_counts_where_two_sets_disagree	exports gate +1
+unit:packages/jaicv/tests/test_min_area_rect.jai::test_the_box_matches_a_brute_force_search_on_collinear_and_repeated_points	greedy +73
+unit:packages/jaicv/tests/test_ml.jai::test_a_first_pca_of_a_new_size_is_never_tuned	greedy +70
+unit:packages/jaicv/tests/test_onnx.jai::test_a_model_carries_the_shapes_it_declared	exports gate +1
+unit:packages/jaicv/tests/test_onnx.jai::test_a_sidecar_from_bytes_is_refused	exports gate +1
+unit:packages/jaicv/tests/test_onnx.jai::test_the_engine_reports_the_declared_shape	exports gate +1
+unit:packages/jaicv/tests/test_onnx.jai::test_the_net_wrapper_runs_the_cnn	exports gate +2
+unit:packages/jaicv/tests/test_qr.jai::test_alignment_centres_match_the_standard	exports gate +1
+unit:packages/jaicv/tests/test_qr.jai::test_every_version_and_level_round_trips	exports gate +3
+unit:packages/jaicv/tests/test_qr.jai::test_the_smallest_version_is_the_smallest_that_fits	exports gate +1
+unit:packages/jaicv/tests/test_reachable.jai::test_calib3d_run	exports gate +4
+unit:packages/jaicv/tests/test_reachable.jai::test_camera_enumeration_answers_without_a_camera	exports gate +4
+unit:packages/jaicv/tests/test_reachable.jai::test_core_arithmetic_and_statistics_run	exports gate +39
+unit:packages/jaicv/tests/test_reachable.jai::test_core_linear_algebra_and_transforms_run	exports gate +16
+unit:packages/jaicv/tests/test_reachable.jai::test_dnn_helpers_run	exports gate +4
+unit:packages/jaicv/tests/test_reachable.jai::test_features2d_and_objdetect_run	exports gate +4
+unit:packages/jaicv/tests/test_reachable.jai::test_gpu_plumbing_runs	exports gate +3
+unit:packages/jaicv/tests/test_reachable.jai::test_imgcodecs_touch_the_filesystem	exports gate +4
+unit:packages/jaicv/tests/test_reachable.jai::test_imgproc_run	exports gate +29
+unit:packages/jaicv/tests/test_reachable.jai::test_ml_models_train_and_predict	exports gate +7
+unit:packages/jaicv/tests/test_reachable.jai::test_photo_run	exports gate +6
+unit:packages/jaicv/tests/test_reachable.jai::test_reed_solomon_corrects_up_to_its_limit_and_refuses_past_it	exports gate +1
+unit:packages/jaicv/tests/test_reachable.jai::test_the_galois_field_is_a_field	exports gate +4
+unit:packages/jaicv/tests/test_reachable.jai::test_the_last_two_exports_run	exports gate +2
+unit:packages/jaicv/tests/test_reachable.jai::test_video_run	exports gate +8
+unit:packages/jaicv/tests/test_releases.jai::test_detectors_flow_and_stereo_release_their_intermediates	exports gate +1
+unit:packages/jaicv/tests/test_repeatable.jai::test_the_iterative_operations_repeat	exports gate +2
+unit:packages/jaicv/tests/test_stereo.jai::test_a_disparity_reprojects_to_its_depth	exports gate +1
+unit:packages/jaicv/tests/test_tensorflow.jai::test_bytes_and_path_agree	exports gate +2
+unit:packages/jaicv/tests/test_text.jai::test_text_size_bounds_the_ink	exports gate +2
+unit:packages/jaicv/tests/test_torch_reader.jai::test_every_recorded_tensor_matches_torch	greedy +90
+unit:packages/jaicv/tests/test_torch_reader.jai::test_reading_from_bytes_matches_reading_from_a_path	exports gate +2
+unit:packages/jaiframe/tests/test_access.jai::test_a_series_selects_the_same_five_shapes	greedy +310
+unit:packages/jaiframe/tests/test_access.jai::test_filter_names_picks_columns_three_ways	greedy +130
+unit:packages/jaiframe/tests/test_arith.jai::test_arithmetic_refuses_what_it_cannot_mean	greedy +60
+unit:packages/jaiframe/tests/test_arith.jai::test_frames_align_on_rows_and_columns	greedy +165
+unit:packages/jaiframe/tests/test_construct.jai::test_a_one_column_frame_and_a_series_are_the_same_thing	greedy +90
+unit:packages/jaiframe/tests/test_groupby.jai::test_a_multi_key_grouping_indexes_by_the_tuple	greedy +566
+unit:packages/jaiframe/tests/test_index.jai::test_set_operations_are_set_algebra	greedy +105
+unit:packages/jaiframe/tests/test_join.jai::test_a_sorted_join_orders_by_key_and_keeps_ties_in_left_order	greedy +118
+unit:packages/jaiframe/tests/test_keys.jai::test_nlargest_decides_its_ties_by_keep	greedy +60
+unit:packages/jaiframe/tests/test_reduce.jai::test_a_seventy_thousand_row_column_reduces_to_the_closed_form	greedy +105
+unit:packages/jaiframe/tests/test_timeseries.jai::test_the_csv_reader_parses_dates_and_writes_them_back	greedy +226
+unit:packages/jailearn/tests/test_facade.jai::test_make_pipeline_takes_every_public_estimator_through_the_alias	greedy +398
+unit:packages/jailearn/tests/test_linear.jai::test_logistic_regression_keeps_the_contract	greedy +75
+unit:packages/jainum/tests/test_array.jai::test_the_contracts_the_other_modules_lean_on	greedy +130
+unit:packages/jainum/tests/test_linalg.jai::test_a_tall_matrix_loses_nothing_to_the_qr_first	greedy +415
+unit:packages/jainum/tests/test_linalg.jai::test_the_factorizations_loop_over_the_leading_axes	greedy +100
+unit:packages/jainum/tests/test_reachable.jai::test_every_binary_ufunc_export_runs	greedy +150
+unit:packages/jainum/tests/test_reachable.jai::test_every_creation_export_runs	greedy +215
+unit:packages/jainum/tests/test_reachable.jai::test_every_indexing_export_runs	greedy +612
+unit:packages/jainum/tests/test_reachable.jai::test_every_manipulation_export_runs	greedy +259
+unit:packages/jainum/tests/test_reachable.jai::test_every_matmul_export_runs	greedy +202
+unit:packages/jainum/tests/test_reachable.jai::test_every_reduction_export_runs	greedy +170
+unit:packages/jainum/tests/test_reachable.jai::test_every_sorting_export_runs	greedy +156
+unit:packages/jainum/tests/test_reachable.jai::test_every_unary_ufunc_export_runs	greedy +245
+unit:packages/jainum/tests/test_reachable.jai::test_the_three_namespaces_are_reachable	greedy +302
+unit:packages/jainum/tests/test_sorting.jai::test_unique_reports_index_inverse_and_counts	greedy +89
+unit:packages/jainum/tests/test_ufunc.jai::test_the_general_unaries_match_the_host_library	greedy +90
+unit:packages/jaiplot/tests/test_jaiplot.jai::test_a_marker_shape_renders_in_both_backends	greedy +501
+unit:packages/jaiplot/tests/test_jaiplot.jai::test_freezing_splits_the_layers	greedy +178
+unit:packages/jaisci/tests/test_linalg.jai::test_cholesky_picks_the_triangle_it_is_asked_for	greedy +65
+unit:packages/jaisci/tests/test_stats.jai::test_every_t_test_matches_scipy	greedy +60
+unit:packages/jaitensor/tests/test_ane.jai::test_channels_last_convolutions_pools_and_norms_export	greedy +2108
+unit:packages/jaitensor/tests/test_ane.jai::test_the_router_takes_the_faster_device_and_keeps_its_timing	greedy +172
+unit:packages/jaitensor/tests/test_attention.jai::test_attention_layer_takes_a_sequence_first_batch	greedy +272
+unit:packages/jaitensor/tests/test_autograd.jai::test_backward_releases_what_only_one_op_saved_for_its_backward	order dependency of test_no_grad_records_nothing_and_restores_the_previous_state
+unit:packages/jaitensor/tests/test_autograd.jai::test_gather_rows_scatters_embedding_grads	exports gate +1
+unit:packages/jaitensor/tests/test_autograd.jai::test_no_grad_frees_the_temporaries_of_composed_ops	exports gate +15
+unit:packages/jaitensor/tests/test_autograd.jai::test_no_grad_records_nothing_and_restores_the_previous_state	exports gate +5
+unit:packages/jaitensor/tests/test_data.jai::test_random_crop_flip_is_a_seeded_padded_crop	exports gate +2
+unit:packages/jaitensor/tests/test_fused.jai::test_the_device_epoch_counts_what_the_steps_count	greedy +1378
+unit:packages/jaitensor/tests/test_gradients.jai::test_binary_gradients	exports gate +2
+unit:packages/jaitensor/tests/test_gradients.jai::test_dropout_draws_a_fresh_mask_each_step	exports gate +1
+unit:packages/jaitensor/tests/test_gradients.jai::test_normalisation_gradients	exports gate +1
+unit:packages/jaitensor/tests/test_gradients.jai::test_scalar_parameter_gradients	exports gate +1
+unit:packages/jaitensor/tests/test_gradients.jai::test_shape_gradients	exports gate +10
+unit:packages/jaitensor/tests/test_gradients.jai::test_spatial_gradients	exports gate +4
+unit:packages/jaitensor/tests/test_host.jai::test_an_embedding_model_predicts_one_row_at_a_time_on_the_host	greedy +64
+unit:packages/jaitensor/tests/test_host.jai::test_the_host_route_trains_to_where_the_gpu_routes_do	greedy +778
+unit:packages/jaitensor/tests/test_jaitensor.jai::test_device_metric_kernels_accumulate_loss_and_correct_counts	exports gate +2
+unit:packages/jaitensor/tests/test_jaitensor.jai::test_eye_flip_upsample_and_split_heads	exports gate +1
+unit:packages/jaitensor/tests/test_jaitensor.jai::test_matrix_activation_and_classification_operations	exports gate +8
+unit:packages/jaitensor/tests/test_jaitensor.jai::test_ones_full_skip_host_lists_and_layouts	exports gate +3
+unit:packages/jaitensor/tests/test_jaitensor.jai::test_tensor_constructors_shape_helpers_and_round_trip	exports gate +1
+unit:packages/jaitensor/tests/test_jaitensor.jai::test_the_exports_no_test_reached	exports gate +4
+unit:packages/jaitensor/tests/test_jaitensor.jai::test_tril_and_bce_with_logits	exports gate +1
+unit:packages/jaitensor/tests/test_jaitensor.jai::test_unary_abs_neg_square_and_gelu	exports gate +3
+unit:packages/jaitensor/tests/test_jaitensor.jai::test_where_squeeze_stack_and_pow	exports gate +5
+unit:packages/jaitensor/tests/test_layers.jai::test_positions_at_several_lengths_share_one_backward	exports gate +4
+unit:packages/jaitensor/tests/test_layers.jai::test_resblock_grads_equal_the_composed_ops	greedy +193
+unit:packages/jaitensor/tests/test_optim.jai::test_clip_grad_norm_matches_torch	exports gate +1
+unit:packages/jaitensor/tests/test_optim.jai::test_fitting_epoch_by_epoch_keeps_the_optimiser_state	greedy +468
+unit:packages/jaitensor/tests/test_optim.jai::test_one_cycle_lr_matches_torch	exports gate +1
+unit:packages/jaitensor/tests/test_precision.jai::test_default_precision_is_set_per_pass	exports gate +2
+unit:packages/jaitensor/tests/test_precision.jai::test_half_precision_is_far_closer_to_float32_than_its_bound_on_a_deep_product	greedy +191
+unit:packages/jaitensor/tests/test_reachable.jai::test_a_history_plot_is_written	exports gate +1
+unit:packages/jaitensor/tests/test_reachable.jai::test_permute_moves_the_axes_and_differentiates	exports gate +1
+unit:packages/jaitensor/tests/test_reduce.jai::test_max_with_index_matches_amax_and_argmax	exports gate +2
+unit:packages/jaitensor/tests/test_serialize.jai::test_a_binary_checkpoint_round_trips_bit_for_bit	exports gate +3
+unit:packages/jaitensor/tests/test_serialize.jai::test_weights_round_trip_through_memory_and_json	greedy +132
+unit:packages/jaitoml/tests/test_decoder.jai::test_malformed_strings_report_their_position	greedy +97
+unit:packages/jaitoml/tests/test_encoder.jai::test_round_trip_survives_loads	greedy +360
+unit:packages/jaiyaml/tests/test_dump.jai::test_round_trips	greedy +1146
+unit:packages/jaiyaml/tests/test_facade.jai::test_every_exported_name_is_reachable	greedy +65
+unit:packages/jaiyaml/tests/test_load.jai::test_directives	greedy +95
+unit:tests/checker/test_check_sigcache.jai::test_a_damaged_kept_signature_is_ignored	smoke for tests/checker
+unit:tests/lang/test_jit_dict_count_fused.jai::test_values_and_keys_the_leaf_leaves_alone	greedy +203
+unit:tests/lang/test_jit_dict_int_leaf.jai::test_augmented_add	greedy +71
+unit:tests/lang/test_jit_inline_loops.jai::test_a_failed_loop_inline_keeps_the_other_inlines	greedy +106
+unit:tests/lang/test_jit_nullable_result.jai::test_a_builtin_whose_result_is_an_instance_or_null	forced
+unit:tests/lang/test_jit_nullable_result.jai::test_a_null_result_that_starts_returning_an_instance	forced
+unit:tests/lang/test_jit_nullable_result.jai::test_a_null_string_receiver_raises_rather_than_crashing	forced
+unit:tests/lang/test_jit_nullable_result.jai::test_a_nullable_string_result_compares_by_value_and_with_null	forced
+unit:tests/lang/test_jit_nullable_result.jai::test_a_result_that_flips_between_two_classes	forced
+unit:tests/lang/test_jit_nullable_result.jai::test_an_instance_result_that_starts_returning_null	forced
+unit:tests/stdlib/test_algo.jai::test_every_sort_agrees_on_the_same_input	greedy +60
+unit:tests/stdlib/test_collections.jai::test_counter_total_and_most_common	greedy +74
+unit:tests/stdlib/test_datetime.jai::test_datetime_construction_and_parts	greedy +85
+unit:tests/stdlib/test_datetime.jai::test_datetime_isoformat_and_fromisoformat	greedy +181
+unit:tests/stdlib/test_datetime.jai::test_time_zone_awareness_and_comparison	greedy +64
+unit:tests/stdlib/test_fmt.jai::test_formatting_is_idempotent	greedy +419
+unit:tests/stdlib/test_fmt.jai::test_the_every_position_file_is_already_canonical	greedy +80
+unit:tests/stdlib/test_gpu.jai::test_dot_matches_the_sum_of_products	greedy +82
+unit:tests/stdlib/test_gpu.jai::test_pack_argb_matches_narrowing_then_packing	greedy +117
+unit:tests/stdlib/test_gpu.jai::test_reduce_sum_matches_a_running_total	greedy +77
+unit:tests/stdlib/test_gpu.jai::test_the_vector_kernels_handle_a_ragged_tail	greedy +151
+unit:tests/stdlib/test_gpu_queue.jai::test_a_dispatch_whose_backpressure_wait_times_out_says_why	greedy +69
+unit:tests/stdlib/test_gpu_queue.jai::test_poison_fills_a_busy_recycled_buffer_on_the_queue	greedy +80
+unit:tests/stdlib/test_grid_nonzero.jai::test_every_source_kind_gives_the_same_grid	greedy +107
+unit:tests/stdlib/test_gui_input.jai::test_a_synthesised_key_press_arrives_as_the_key_it_names	greedy +162
+unit:tests/stdlib/test_itertools.jai::test_the_results_are_tuples_where_cpython_yields_tuples	greedy +111
+unit:tests/stdlib/test_method_tables.jai::test_the_eleven_implemented_names_are_directly_callable	greedy +106
+unit:tests/stdlib/test_os.jai::test_spawn_talks_to_a_running_child	greedy +94
+unit:tests/stdlib/test_prim_surface.jai::test_time_format_and_time_parse_are_inverses	greedy +84
+unit:tests/stdlib/test_str.jai::test_case_conversions_round_trip_through_words	greedy +60
+unit:tests/stdlib/test_thread.jai::test_mutex_and_atomic_are_usable	greedy +116
+unit:tests/stdlib/test_tool_doc.jai::test_a_declaration_without_a_doc_comment_is_still_listed	greedy +70
+unit:tests/stdlib/test_tool_test_runner.jai::test_doc_and_filter_reach_every_worker	smoke for tests/stdlib
+vmsh:hoist_rare_site	smoke for vmsh
