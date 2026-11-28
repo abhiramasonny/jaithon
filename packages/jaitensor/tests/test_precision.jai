@@ -6,7 +6,11 @@ import std.math as math
 from jaitensor.gemm import dispatch, dispatch_batched, planned_backend
 from jaitensor.ops import matmul_backend
 from jaitensor.ops.matmul import raw_matmul, raw_matmul_batched
+from jaitensor.ops.attention import planned_attention_route
+from jaitensor.ops.attention_route import reload_attention_routes
 from jaitensor.tensor import Tensor
+from std.io import Path
+from std.os import env, pid, set_env, temp_dir, unset_env
 from std.test import assert_eq, assert_throws, assert_true
 
 let FP16_UNIT = 0.00048828125
@@ -205,9 +209,35 @@ fn assert_attention_close(
     backward: str? = null,
     weight: float = 1.0
 ) -> void {
-    let label = f"seq {seq} kv {kv_seq} heads {heads} hd {hd} causal {causal} {precision}"
     let wide = attention_run(seq, heads, causal, "fp32", "fp32", hd: hd, kv_seq: kv_seq, weight: weight)
-    let narrow = attention_run(seq, heads, causal, precision, backward ?? precision, hd: hd, kv_seq: kv_seq, weight: weight)
+    let gemm_shape = not causal and kv_seq == 0 and hd == 64 and seq % 64 == 0
+    for route in if gemm_shape { ["gemm", "flash"] } else { ["flash"] } {
+        let label = f"seq {seq} kv {kv_seq} heads {heads} hd {hd} causal {causal} {precision} {route}"
+        with_route(route, fn() -> void {
+            let narrow = attention_run(seq, heads, causal, precision, backward ?? precision, hd: hd, kv_seq: kv_seq, weight: weight)
+            assert_narrow_close(narrow, wide, precision, backward, label)
+        })
+    }
+}
+
+#: Run `body` with every recorded attention forced onto `route`.
+fn with_route(route: str, body: fn() -> void) -> void {
+    set_env("JAITENSOR_ATTN_ROUTE", route)
+    reload_attention_routes()
+    defer {
+        unset_env("JAITENSOR_ATTN_ROUTE")
+        reload_attention_routes()
+    }
+    body()
+}
+
+fn assert_narrow_close(
+    narrow: list[list[float]],
+    wide: list[list[float]],
+    precision: str,
+    backward: str?,
+    label: str
+) -> void {
     let brain = precision == "bf16" or backward == "bf16"
     let forward_bound = if precision == "bf16" { 2.0e-2 } else { 3.0e-3 }
     let grad_bound = if brain { 5.0e-2 } else { 1.0e-2 }
@@ -256,6 +286,12 @@ fn test_half_attention_backward_in_another_precision_than_its_forward() -> void 
 
 fn test_batched_half_attention_matches_float32() -> void {
     if not ready() { return }
+    set_env("JAITENSOR_ATTN_ROUTE", "flash")
+    reload_attention_routes()
+    defer {
+        unset_env("JAITENSOR_ATTN_ROUTE")
+        reload_attention_routes()
+    }
     var runs: list[list[list[float]]] = []
     for precision in ["fp32", "fp16"] {
         jt.set_matmul_precision(precision, backward: precision)
@@ -316,4 +352,93 @@ fn test_half_attention_steps_hold_no_device_memory() -> void {
     gpu.synchronize()
     assert_eq(gpu.live_buffers(), live)
     for tensor in [q, k, v] { tensor.free() }
+}
+
+fn attention_grads(seq: int, heads: int, causal: bool) -> list[list[float]] {
+    let dim = heads * 64
+    let q = device_tensor([seq, dim], 401)
+    let k = device_tensor([seq, dim], 402)
+    let v = device_tensor([seq, dim], 403)
+    for tensor in [q, k, v] { tensor.requires_grad = true }
+    let out = jt.multi_head_attention(q, k, v, heads, causal: causal)
+    let total = jt.sum(out)
+    let held = total.backward()
+    var results = [out.download()]
+    for tensor in [q, k, v] {
+        let grad = tensor.grad
+        results.push(if grad is not null { grad.download() } else { [] })
+    }
+    for tensor in held { tensor.free() }
+    for tensor in [total, out, q, k, v] { tensor.free() }
+    return results
+}
+
+#: Point the route cache at a fresh file for `body`, and put everything back after.
+fn with_route_cache(name: str, body: fn(Path) -> void) -> void {
+    let path = Path(temp_dir()).join(f"jaitensor-{name}-{pid()}.tsv")
+    if path.exists() { path.remove() }
+    let previous = env("JAITENSOR_ATTN_CACHE")
+    set_env("JAITENSOR_ATTN_CACHE", path.to_str())
+    reload_attention_routes()
+    defer {
+        if previous is not null {
+            set_env("JAITENSOR_ATTN_CACHE", previous)
+        } else {
+            unset_env("JAITENSOR_ATTN_CACHE")
+        }
+        unset_env("JAITENSOR_ATTN_LAZY_TUNE")
+        reload_attention_routes()
+        if path.exists() { path.remove() }
+    }
+    body(path)
+}
+
+#: A first call of a shape runs the static route and times nothing; once tuning
+#: is due the pass writes one row naming a legal route, the shape runs that
+#: route bit for bit as forced, and a fresh read of the cache is believed.
+fn test_attention_routes_are_timed_cached_and_read_back() -> void {
+    if not ready() { return }
+    jt.set_matmul_precision("fp16", backward: "fp16")
+    defer { jt.set_matmul_precision("fp32") }
+    with_route_cache("attn-routes", fn(path: Path) -> void {
+        attention_grads(256, 4, false)
+        assert_true(not path.exists(), "a single call wrote the route cache")
+        assert_eq(planned_attention_route(256, 256, 4, 64), "gemm")
+        set_env("JAITENSOR_ATTN_LAZY_TUNE", "0")
+        reload_attention_routes()
+        let tuned = attention_grads(256, 4, false)
+        let chosen = planned_attention_route(256, 256, 4, 64)
+        assert_true(["fp32", "gemm", "flash"].contains(chosen), f"chose {chosen}")
+        var rows: list[str] = []
+        for line in path.read_text().split("\n") { if line.len() > 0 { rows.push(line) } }
+        assert_eq(rows.len(), 1)
+        assert_true(rows[0].ends_with(f"\t256\t256\t4\t64\t0\t{chosen}"), rows[0])
+        var forced: list[list[list[float]]] = []
+        with_route(chosen, fn() -> void { forced.push(attention_grads(256, 4, false)) })
+        assert_eq(tuned, forced[0])
+        let flipped = if chosen == "fp32" { "flash" } else { "fp32" }
+        path.write_text(rows[0].rsplit("\t", 1)[0] + "\t" + flipped + "\n")
+        reload_attention_routes()
+        attention_grads(256, 4, false)
+        assert_eq(planned_attention_route(256, 256, 4, 64), flipped)
+    })
+}
+
+#: A route the shape cannot take gives the static route, and a name that is no
+#: route at all is refused on every call.
+fn test_a_forced_attention_route_is_checked() -> void {
+    if not ready() { return }
+    jt.set_matmul_precision("fp16", backward: "fp16")
+    defer { jt.set_matmul_precision("fp32") }
+    with_route("gemm", fn() -> void {
+        attention_grads(128, 2, true)
+        assert_eq(planned_attention_route(128, 128, 2, 64, causal: true), "flash")
+    })
+    set_env("JAITENSOR_ATTN_ROUTE", "fastest")
+    reload_attention_routes()
+    defer {
+        unset_env("JAITENSOR_ATTN_ROUTE")
+        reload_attention_routes()
+    }
+    for _call in 0..2 { assert_throws(ValueError, || attention_grads(128, 2, false)) }
 }

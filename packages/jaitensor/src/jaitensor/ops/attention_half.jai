@@ -720,15 +720,14 @@ fn softmax_kernel(entry: str, element: str) -> Kernel {
 
 let GEMM_MAX_ROWS = 4096
 
-#: Whether `multi_head_attention_gemm` runs this shape in `precision`.
-#:
-#: Only where it measured faster than the fused kernels: equal lengths in
-#: whole 64-row tiles, heads 64 wide, no causal mask, at most
-#: `GEMM_MAX_ROWS` rows over all heads, and a backward default that is narrow
-#: too. Below that the fused kernels have too few 64-row tiles to fill the
-#: device and their recomputed products cost more than writing the scores;
-#: above it they win.
-pub fn gemm_attention_ok(
+#: Most scores `multi_head_attention_gemm` may write: it holds two float32
+#: `heads * seq * seq` matrices and two narrowed ones through the backward.
+let GEMM_MAX_SCORES = 67108864
+
+#: Whether `multi_head_attention_gemm` can run this shape in `precision` at
+#: all: equal lengths in whole 64-row tiles, heads 64 wide, no causal mask,
+#: at most `GEMM_MAX_SCORES` scores, and a backward default that is narrow too.
+pub fn gemm_attention_legal(
     seq: int,
     kv_seq: int,
     heads: int,
@@ -740,8 +739,30 @@ pub fn gemm_attention_ok(
         return false
     }
     if causal or seq != kv_seq or hd != 64 or seq % 64 != 0 { return false }
-    if heads * seq > GEMM_MAX_ROWS { return false }
+    if heads * seq * seq > GEMM_MAX_SCORES { return false }
     return half.supported(precision)
+}
+
+#: Whether `multi_head_attention_gemm` is the static choice for this shape,
+#: before any shape has been timed: legal, and at most `GEMM_MAX_ROWS` rows
+#: over all heads. Below that the fused kernels have too few 64-row tiles to
+#: fill the device; above it they usually win.
+pub fn gemm_attention_ok(
+    seq: int,
+    kv_seq: int,
+    heads: int,
+    hd: int,
+    causal: bool,
+    precision: str
+) -> bool {
+    if heads * seq > GEMM_MAX_ROWS { return false }
+    return gemm_attention_legal(seq, kv_seq, heads, hd, causal, precision)
+}
+
+#: A digest of every kernel source the half-precision routes compile, so a
+#: route measured against other kernels is never believed.
+pub fn route_sources_digest() -> int {
+    return hash(FLASH_SOURCE) ^ hash(TENSOR_SOURCE) ^ hash(SOFTMAX_SOURCE)
 }
 
 fn narrowed_tensor(values: int) -> Tensor { return Tensor([(values + 1) // 2]) }
