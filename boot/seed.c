@@ -6,7 +6,7 @@
  * boundary, and served in place from the binary's read-only data:
  * nothing is copied or inflated at run time.
  *
- * 113 modules, 888685 bytes of images, 889584 bytes with padding.
+ * 113 modules, 888676 bytes of images, 889584 bytes with padding.
  * Regenerate with `make reseed`.
  */
 
@@ -63,7 +63,7 @@ static const SeedSource kSources[] = {
     {"jaithon/compile/jaic.jai", 24, 314704, 1585},
     {"jaithon/compile/lexer.jai", 25, 316304, 39630},
     {"jaithon/compile/mod.jai", 23, 355936, 10878},
-    {"jaithon/compile/opt/chunk.jai", 29, 366816, 20747},
+    {"jaithon/compile/opt/chunk.jai", 29, 366816, 20746},
     {"jaithon/compile/opt/coalesce.jai", 32, 387568, 5119},
     {"jaithon/compile/opt/dead.jai", 28, 392688, 508},
     {"jaithon/compile/opt/fuse.jai", 28, 393200, 11927},
@@ -114,14 +114,14 @@ static const SeedSource kSources[] = {
     {"jaithon/compile/emit/assert_text.jai", 36, 710528, 1317},
     {"jaithon/compile/emit/decl.jai", 29, 711856, 6770},
     {"jaithon/compile/emit/exception.jai", 34, 718640, 5628},
-    {"jaithon/compile/emit/expr.jai", 29, 724272, 18471},
+    {"jaithon/compile/emit/expr.jai", 29, 724272, 18470},
     {"jaithon/compile/emit/field_kind.jai", 35, 742752, 1633},
     {"jaithon/compile/emit/function.jai", 33, 744400, 4659},
     {"jaithon/compile/emit/iteration.jai", 34, 749072, 4530},
     {"jaithon/compile/emit/operator.jai", 33, 753616, 2129},
     {"jaithon/compile/emit/pattern.jai", 32, 755760, 14135},
     {"jaithon/compile/emit/shape.jai", 30, 769904, 2191},
-    {"jaithon/compile/emit/state.jai", 30, 772096, 17562},
+    {"jaithon/compile/emit/state.jai", 30, 772096, 17555},
     {"jaithon/compile/emit/stmt.jai", 29, 789664, 9466},
     {"jaithon/compile/emit/wire.jai", 29, 799136, 1098},
     {"std/json/mapping.jai", 20, 800240, 4137},
