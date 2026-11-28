@@ -219,7 +219,7 @@ var _scaled_depth = 0
 #: This is the one precision switch. The compiled and fused training steps
 #: and the native convolution and attention graphs narrow to `forward` too;
 #: those differentiate their own casts, so their gradients are in `forward`
-#: whatever `backward` says, and a model trained through them scales its loss.
+#: whatever `backward` says; `Sequential` scales the loss of the compiled one.
 pub fn set_default_precision(forward: str, backward: str? = null) -> void {
     check_precision(forward)
     if backward is not null { check_precision(backward) }

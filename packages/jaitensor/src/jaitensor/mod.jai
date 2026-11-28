@@ -81,8 +81,8 @@ pub fn mixed_precision() -> bool { return default_precision() != "fp32" }
 #: `backward`. Half precision rounds the operands and accumulates in float32;
 #: storage, weights and optimizer state stay float32. A null `backward` is
 #: float32 unless the loss is scaled (`LossScaler`), and then follows
-#: `forward`. Compiled and fused training steps narrow to `forward` and scale
-#: their loss themselves.
+#: `forward`. Compiled training steps run in `forward` and scale their loss
+#: themselves; see `Sequential.loss_scaler` for the fused MLP steps.
 pub fn set_matmul_precision(forward: str, backward: str? = null) -> void {
     set_default_precision(forward, backward: backward)
 }
