@@ -873,6 +873,21 @@ bool jaiGraphRun(JaiGraphPlan *plan, JaiGpuBuffer **ins, const size_t *inOff,
 }
 void jaiGraphPlanFree(JaiGraphPlan *plan) { (void)plan; }
 
+bool jaiGpuRecordBegin(void) { return false; }
+bool jaiGpuRecordOverlap(void) { return false; }
+JaiGpuProgram *jaiGpuRecordEnd(JaiGpuBuffer **slots, const size_t *slotOffsets, int slotCount,
+                               const char **why) {
+    (void)slots; (void)slotOffsets; (void)slotCount;
+    if (why != NULL) *why = "there is no device to record for";
+    return NULL;
+}
+bool jaiGpuProgramRun(JaiGpuProgram *program, JaiGpuBuffer **slots, const size_t *slotOffsets,
+                      int slotCount) {
+    (void)program; (void)slots; (void)slotOffsets; (void)slotCount; return false;
+}
+int jaiGpuProgramLength(JaiGpuProgram *program) { (void)program; return 0; }
+void jaiGpuProgramFree(JaiGpuProgram *program) { (void)program; }
+
 JaiMilProgram *jaiMilTake(JaiGraphBuilder *b, const int *inputs, int inputCount,
                           const int *outputs, int outputCount) {
     (void)b; (void)inputs; (void)inputCount; (void)outputs; (void)outputCount;

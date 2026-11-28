@@ -21,7 +21,32 @@ struct JaiGraphPlan {
     int   outputCount;
     int   route;
     int   policy;
+    void *boundKeys[2];
+    void *boundFeeds[2];
+    void *boundResults[2];
+    int   boundNext;
 };
+
+typedef struct {
+    void  *buffer;
+    size_t offset;
+} BoundKey;
+
+// A step ping-pongs between two sets of buffers, so the last two sets of tensor data are kept.
+static int boundSlotFor(JaiGraphPlan *plan, const BoundKey *key, size_t bytes) {
+    for (int slot = 0; slot < 2; slot++) {
+        NSData *held = (__bridge NSData *)plan->boundKeys[slot];
+        if (held != nil && held.length == bytes && memcmp(held.bytes, key, bytes) == 0) return slot;
+    }
+    return -1;
+}
+
+static void forgetBound(JaiGraphPlan *plan, int slot) {
+    if (plan->boundKeys[slot] != NULL) CFBridgingRelease(plan->boundKeys[slot]);
+    if (plan->boundFeeds[slot] != NULL) CFBridgingRelease(plan->boundFeeds[slot]);
+    if (plan->boundResults[slot] != NULL) CFBridgingRelease(plan->boundResults[slot]);
+    plan->boundKeys[slot] = plan->boundFeeds[slot] = plan->boundResults[slot] = NULL;
+}
 
 enum { ROUTE_UNDECIDED = 0, ROUTE_ENCODE = 1, ROUTE_RUN = 2 };
 
@@ -166,7 +191,7 @@ JaiGraphPlan *jaiGraphCompile(JaiGraphBuilder *b, const int *inputs, int inputCo
             }
         }
 
-        JaiGraphPlan *plan = JAI_ALLOC(JaiGraphPlan, 1);
+        JaiGraphPlan *plan = JAI_ALLOC_ZEROED(JaiGraphPlan, 1);
         plan->executable = (__bridge_retained void *)executable;
         plan->inputShapes = (__bridge_retained void *)[inShapes copy];
         plan->outputShapes = (__bridge_retained void *)[outShapes copy];
@@ -299,6 +324,56 @@ static void chooseRoute(JaiGraphPlan *plan, NSArray *feeds, NSArray *results,
     }
 }
 
+// Bind the window at the caller's offset, not the start of the buffer.
+static NSArray<MPSGraphTensorData *> *boundFeedsFor(JaiGraphPlan *plan, JaiGpuBuffer **ins,
+                                                    const size_t *inOffsets) {
+    NSArray<NSArray<NSNumber *> *> *inShapes = (__bridge NSArray *)plan->inputShapes;
+    NSMutableArray<MPSGraphTensorData *> *feeds = [NSMutableArray new];
+    for (int i = 0; i < plan->inputCount; i++) {
+        MPSGraphTensorData *data = (__bridge_transfer MPSGraphTensorData *)
+            jaiGpuTensorDataAt(ins[i], inOffsets[i], (__bridge void *)inShapes[(NSUInteger)i]);
+        if (data == nil) return nil;
+        [feeds addObject:data];
+    }
+    if (plan->feedOrder == NULL) return feeds;
+    NSArray<NSNumber *> *order = (__bridge NSArray *)plan->feedOrder;
+    NSMutableArray<MPSGraphTensorData *> *ordered = [NSMutableArray arrayWithCapacity:feeds.count];
+    for (NSNumber *source in order) [ordered addObject:feeds[source.unsignedIntegerValue]];
+    return ordered;
+}
+
+static NSArray<MPSGraphTensorData *> *boundResultsFor(JaiGraphPlan *plan, JaiGpuBuffer **outs,
+                                                      const size_t *outOffsets) {
+    NSArray<NSArray<NSNumber *> *> *outShapes = (__bridge NSArray *)plan->outputShapes;
+    NSMutableArray<MPSGraphTensorData *> *results = [NSMutableArray new];
+    for (int i = 0; i < plan->outputCount; i++) {
+        MPSGraphTensorData *data = (__bridge_transfer MPSGraphTensorData *)
+            jaiGpuTensorDataAt(outs[i], outOffsets[i], (__bridge void *)outShapes[(NSUInteger)i]);
+        if (data == nil) return nil;
+        [results addObject:data];
+    }
+    return results;
+}
+
+static bool runBound(JaiGraphPlan *plan, JaiGpuBuffer **ins, JaiGpuBuffer **outs,
+                     NSArray<MPSGraphTensorData *> *feeds, NSArray<MPSGraphTensorData *> *results,
+                     id<MTLCommandQueue> queue) {
+    if (plan->route == ROUTE_UNDECIDED) chooseRoute(plan, feeds, results, queue);
+    MPSGraphExecutable *executable = (__bridge MPSGraphExecutable *)plan->executable;
+    if (plan->route == ROUTE_ENCODE) {
+        for (int i = 0; i < plan->inputCount; i++) jaiGpuBufferMark(ins[i]);
+        for (int i = 0; i < plan->outputCount; i++) jaiGpuBufferMark(outs[i]);
+        return jaiGpuEncodeExecutable((__bridge void *)executable, (__bridge void *)feeds,
+                                      (__bridge void *)results);
+    }
+    if (!jaiGpuFlush()) return false;
+    [executable runWithMTLCommandQueue:queue
+                          inputsArray:feeds
+                         resultsArray:results
+                  executionDescriptor:blockingRun()];
+    return true;
+}
+
 bool jaiGraphRun(JaiGraphPlan *plan, JaiGpuBuffer **ins, const size_t *inOffsets,
                  JaiGpuBuffer **outs, const size_t *outOffsets) {
     if (plan == NULL || outs == NULL || outOffsets == NULL) return false;
@@ -307,51 +382,39 @@ bool jaiGraphRun(JaiGraphPlan *plan, JaiGpuBuffer **ins, const size_t *inOffsets
     if (queue == nil) return false;
 
     @autoreleasepool {
-        NSArray<NSArray<NSNumber *> *> *inShapes = (__bridge NSArray *)plan->inputShapes;
-        NSArray<NSArray<NSNumber *> *> *outShapes = (__bridge NSArray *)plan->outputShapes;
-        // Bind the window at the caller's offset, not the start of the buffer.
-        NSMutableArray<MPSGraphTensorData *> *feeds = [NSMutableArray new];
+        const int bound = plan->inputCount + plan->outputCount;
+        BoundKey key[bound];
         for (int i = 0; i < plan->inputCount; i++) {
-            MPSGraphTensorData *data = (__bridge_transfer MPSGraphTensorData *)
-                jaiGpuTensorDataAt(ins[i], inOffsets[i],
-                                   (__bridge void *)inShapes[(NSUInteger)i]);
-            if (data == nil) return false;
-            [feeds addObject:data];
+            key[i].buffer = jaiGpuBufferHandle(ins[i]);
+            key[i].offset = inOffsets[i];
         }
-        if (plan->feedOrder != NULL) {
-            NSArray<NSNumber *> *order = (__bridge NSArray *)plan->feedOrder;
-            NSMutableArray<MPSGraphTensorData *> *ordered =
-                [NSMutableArray arrayWithCapacity:feeds.count];
-            for (NSNumber *source in order) [ordered addObject:feeds[source.unsignedIntegerValue]];
-            feeds = ordered;
-        }
-        NSMutableArray<MPSGraphTensorData *> *results = [NSMutableArray new];
         for (int i = 0; i < plan->outputCount; i++) {
-            MPSGraphTensorData *data = (__bridge_transfer MPSGraphTensorData *)
-                jaiGpuTensorDataAt(outs[i], outOffsets[i],
-                                   (__bridge void *)outShapes[(NSUInteger)i]);
-            if (data == nil) return false;
-            [results addObject:data];
+            key[plan->inputCount + i].buffer = jaiGpuBufferHandle(outs[i]);
+            key[plan->inputCount + i].offset = outOffsets[i];
         }
-
-        if (plan->route == ROUTE_UNDECIDED) chooseRoute(plan, feeds, results, queue);
-
-        MPSGraphExecutable *executable = (__bridge MPSGraphExecutable *)plan->executable;
-        if (plan->route == ROUTE_ENCODE) {
-            for (int i = 0; i < plan->inputCount; i++) jaiGpuBufferMark(ins[i]);
-            for (int i = 0; i < plan->outputCount; i++) jaiGpuBufferMark(outs[i]);
-            return jaiGpuEncodeExecutable((__bridge void *)executable,
-                                          (__bridge void *)feeds,
-                                          (__bridge void *)results);
+        const size_t keyBytes = sizeof(BoundKey) * (size_t)bound;
+        const int hit = boundSlotFor(plan, key, keyBytes);
+        NSArray<MPSGraphTensorData *> *feeds = nil;
+        NSArray<MPSGraphTensorData *> *results = nil;
+        if (hit >= 0) {
+            feeds = (__bridge NSArray *)plan->boundFeeds[hit];
+            results = (__bridge NSArray *)plan->boundResults[hit];
+        } else {
+            feeds = boundFeedsFor(plan, ins, inOffsets);
+            results = boundResultsFor(plan, outs, outOffsets);
+            if (feeds == nil || results == nil) return false;
+            const int slot = plan->boundNext;
+            plan->boundNext ^= 1;
+            forgetBound(plan, slot);
+            plan->boundKeys[slot] =
+                (__bridge_retained void *)[NSData dataWithBytes:key length:keyBytes];
+            plan->boundFeeds[slot] = (__bridge_retained void *)feeds;
+            plan->boundResults[slot] = (__bridge_retained void *)results;
         }
-        if (!jaiGpuFlush()) return false;
-        [executable runWithMTLCommandQueue:queue
-                              inputsArray:feeds
-                             resultsArray:results
-                      executionDescriptor:blockingRun()];
-        return true;
+        return runBound(plan, ins, outs, feeds, results, queue);
     }
 }
+
 
 void jaiGraphPlanFree(JaiGraphPlan *plan) {
     if (plan == NULL) return;
@@ -360,6 +423,8 @@ void jaiGraphPlanFree(JaiGraphPlan *plan) {
         CFBridgingRelease(plan->inputShapes);
         CFBridgingRelease(plan->outputShapes);
         if (plan->feedOrder != NULL) CFBridgingRelease(plan->feedOrder);
+        forgetBound(plan, 0);
+        forgetBound(plan, 1);
     }
     JAI_FREE(JaiGraphPlan, plan);
 }

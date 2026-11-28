@@ -505,7 +505,8 @@ fn encode(
     batch: int = 1,
     stride_a: int = 0,
     stride_b: int = 0,
-    stride_out: int = 0
+    stride_out: int = 0,
+    partials: Buffer? = null
 ) -> void {
     if plan.config < 0 {
         for item in 0..batch {
@@ -576,7 +577,12 @@ fn encode(
         return
     }
     let per_item = rows * columns * plan.splits
-    let partials = scratch_for(per_item * batch)
+    let given = partials
+    let staging = if given is not null and given.count >= per_item * batch {
+        given
+    } else {
+        scratch_for(per_item * batch)
+    }
     var uniforms = [
         rows,
         inner,
@@ -593,10 +599,10 @@ fn encode(
         uniforms.push(fw)
         uniforms.push(sg_slow)
     }
-    kernel.dispatch_async([a, b, partials, bias], groups * width, uniforms, group_size: width)
+    kernel.dispatch_async([a, b, staging, bias], groups * width, uniforms, group_size: width)
     let reduce = kernel_for(element, "split_reduce")
     reduce.dispatch_async(
-        [partials, output, bias],
+        [staging, output, bias],
         rows * columns * batch,
         [rows * columns, columns, plan.splits, epilogue, batch]
     )
@@ -1158,7 +1164,9 @@ pub fn dispatch(
 #: For tests and probes that need one particular route -- the padded MPS
 #: route on a ragged width, a deep split -- without going through the
 #: process-wide `JAITENSOR_GEMM_PLAN`. Raises `ValueError` when the plan
-#: cannot run the shape.
+#: cannot run the shape. `partials`, when large enough, holds a split plan's
+#: partial sums in place of the shared scratch, for a caller that must own
+#: every buffer the product binds.
 pub fn dispatch_plan(
     plan: Plan,
     a: Buffer,
@@ -1170,13 +1178,14 @@ pub fn dispatch_plan(
     columns: int,
     trans_a: bool = false,
     trans_b: bool = false,
-    epilogue: int = 0
+    epilogue: int = 0,
+    partials: Buffer? = null
 ) -> void {
     if rows <= 0 or columns <= 0 { return }
     if not plan_legal(plan, rows, inner, columns, trans_a, trans_b) {
         throw ValueError(f"plan {plan.to_str()} cannot run {rows}x{inner}x{columns}")
     }
-    encode(plan, a, b, output, bias, rows, inner, columns, trans_a, trans_b, epilogue)
+    encode(plan, a, b, output, bias, rows, inner, columns, trans_a, trans_b, epilogue, partials: partials)
 }
 
 #: Multiply `batch` pairs of equally shaped matrices in one dispatch.

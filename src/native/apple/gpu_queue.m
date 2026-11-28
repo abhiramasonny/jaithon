@@ -373,6 +373,7 @@ void beginBatchLocked(void) {
 
 void markLocked(JaiGpuBuffer *b) {
     if (b == NULL || gQueue == nil) return;
+    if (gReplayRecording) replaySpoilLocked("work that is not a kernel dispatch");
     b->untouched = false;
     if (gOpenBatch == 0) {
         if (gAsyncCommands == nil) {
@@ -549,6 +550,10 @@ static bool dispatchKernel(JaiGpuKernel *k, JaiGpuBuffer **buffers, int count,
             id<MTLCommandBuffer> oldest = nil;
             uint64_t oldestBatch = 0;
             @synchronized(gQueue) {
+                if (gReplayRecording) {
+                    return replayRecordLocked(pipeline, buffers, count, byteOffsets, scalars,
+                                              scalarCount, threads, groupSize);
+                }
                 if (gAsyncCommands == nil) {
                     gAsyncCommands = newAsyncCommandBuffer();
                     if (gAsyncCommands == nil) return false;
@@ -589,6 +594,9 @@ static bool dispatchKernel(JaiGpuKernel *k, JaiGpuBuffer **buffers, int count,
             return true;
         }
 
+        if (gReplayRecording) {
+            @synchronized(gQueue) { replaySpoilLocked("a dispatch that waits for its result"); }
+        }
         if (!jaiGpuSynchronize()) return false;
         id<MTLCommandBuffer> commands = [gQueue commandBufferWithUnretainedReferences];
         if (commands == nil) return false;
@@ -652,6 +660,55 @@ bool jaiGpuDispatchAsync(JaiGpuKernel *k, JaiGpuBuffer **buffers, int count,
                          int threads, int groupSize, const size_t *byteOffsets) {
     return dispatchKernel(k, buffers, count, scalars, scalarCount,
                           threads, groupSize, byteOffsets, false);
+}
+
+bool encodeKernelRun(JaiGpuBuffer **touched, int touchedCount, uint32_t dispatches,
+                     bool concurrent, void (^body)(id<MTLComputeCommandEncoder> encoder)) {
+    if (!ensureDevice()) return false;
+    id<MTLCommandBuffer> oldest = nil;
+    uint64_t oldestBatch = 0;
+    @synchronized(gQueue) {
+        if (gReplayRecording) return false;
+        if (gAsyncCommands == nil) {
+            gAsyncCommands = newAsyncCommandBuffer();
+            if (gAsyncCommands == nil) return false;
+            beginBatchLocked();
+        }
+        if (concurrent && gAsyncEncoder != nil) {
+            [gAsyncEncoder endEncoding];
+            gAsyncEncoder = nil;
+        }
+        if (gAsyncEncoder == nil) {
+            gAsyncEncoder = concurrent
+                ? [gAsyncCommands computeCommandEncoderWithDispatchType:MTLDispatchTypeConcurrent]
+                : [gAsyncCommands computeCommandEncoder];
+            if (gAsyncEncoder == nil) {
+                gAsyncCommands = nil;
+                return false;
+            }
+            meterCount(JAI_METER_COMPUTE_ENCODERS);
+        }
+        for (int i = 0; i < touchedCount; i++) markLocked(touched[i]);
+        body(gAsyncEncoder);
+        if (concurrent) {
+            [gAsyncEncoder endEncoding];
+            gAsyncEncoder = nil;
+        }
+        for (uint32_t i = 0; i < dispatches; i++) {
+            dispatchTraceTick(0);
+            meterCount(JAI_METER_KERNELS);
+        }
+        gOpenEncoded += dispatches;
+        if (shouldCommitLocked(false)) {
+            commitOpenLocked();
+            if (gInFlight != nil && gInFlight.count > JAI_GPU_MAX_IN_FLIGHT) {
+                oldest = gInFlight[0];
+                oldestBatch = takeFrontLocked();
+            }
+        }
+    }
+    if (oldest != nil) return waitOldest(oldest, oldestBatch);
+    return true;
 }
 
 static void commitOpenLocked(void) {
@@ -882,6 +939,7 @@ uint64_t encodeNanFillLocked(id<MTLBuffer> buffer, size_t bytes) {
 }
 
 bool ensureAsyncCommandBuffer(void) {
+    if (gReplayRecording) replaySpoilLocked("work that is not a kernel dispatch");
     if (gAsyncEncoder != nil) {
         [gAsyncEncoder endEncoding];
         gAsyncEncoder = nil;
