@@ -18,7 +18,7 @@ from .compiled import refusal as compile_refusal
 from .plan import ExecutionPlan
 from .plots import save_history_plot
 from .tensor import Tensor
-from .ane import DEVICES, InferenceRouter, WARM_CALLS, default_device, strict_default
+from .ane import CHECK_EVERY, DEVICES, InferenceRouter, WARM_CALLS, default_device, strict_default
 from .infer import inference_program
 
 #: How many input shapes a model keeps an exported program for; the least
@@ -127,6 +127,7 @@ pub class Sequential {
     var router_order: list[str]
     var route_calls: dict[str, int]
     var routed_stamp: int
+    var weights_moved: bool
 
     #: Create an uncompiled model from a non-empty layer list.
     pub fn init(self, layers: list[Layer]) {
@@ -152,6 +153,7 @@ pub class Sequential {
         self.router_order = []
         self.route_calls = {}
         self.routed_stamp = 0
+        self.weights_moved = false
     }
 
     #: Configure the optimizer and loss used by `fit`/`evaluate`.
@@ -313,7 +315,10 @@ pub class Sequential {
     #: neural engine in half precision, within `ane.TOLERANCE` of the GPU;
     #: `strict: true` (or `JAITHON_INFER_STRICT=1`) keeps the GPU's own
     #: full-precision answer. Anything but "gpu" exports the weights as they
-    #: stand, and the export is redone whenever a parameter's `version` moves.
+    #: stand, and the export is redone whenever a parameter's `version` moves;
+    #: once that has happened, "auto" waits `ane.CHECK_EVERY` calls of a shape
+    #: rather than `ane.WARM_CALLS` before exporting it again, so a model
+    #: still training is not recompiled after every step.
     pub fn predict(
         self,
         features: Tensor,
@@ -348,6 +353,7 @@ pub class Sequential {
 
     #: Drop every exported program, because the weights it froze have moved.
     fn _drop_routes(self) -> void {
+        if self.routers.len() > 0 { self.weights_moved = true }
         for (_key, router) in self.routers.items() { router.free() }
         self.routers = {}
         self.router_order = []
@@ -359,9 +365,7 @@ pub class Sequential {
     fn _parameter_stamp(self) -> int {
         if self.input_units == 0 { return 0 }
         var stamp = 0
-        for layer in self.layers {
-            for parameter in layer.parameters() { stamp += parameter.version * 1000003 + parameter.id }
-        }
+        for parameter in self._parameters() { stamp += parameter.version * 1000003 + parameter.id }
         return stamp
     }
 
@@ -381,7 +385,8 @@ pub class Sequential {
             if device == "auto" {
                 let seen = self.route_calls.get(key, 0) + 1
                 self.route_calls[key] = seen
-                if seen <= WARM_CALLS { return self._gpu_predict(features) }
+                let warm = if self.weights_moved { CHECK_EVERY } else { WARM_CALLS }
+                if seen <= warm { return self._gpu_predict(features) }
             }
             let last = self.layers[self.layers.len() - 1]
             let (program, why) = inference_program(self.layers, features.shape[0], self.input_shape, last.wants_softmax_output())
@@ -401,14 +406,15 @@ pub class Sequential {
                 if evicted is not null { evicted.free() }
                 self.routers.remove(oldest)
             }
-        } else {
+            self.router_order.push(key)
+        } elif self.router_order[self.router_order.len() - 1] != key {
             var kept: list[str] = []
             for held_key in self.router_order {
                 if held_key != key { kept.push(held_key) }
             }
+            kept.push(key)
             self.router_order = kept
         }
-        self.router_order.push(key)
         let held = router
         if held is null { return self._gpu_predict(features) }
         let direct = self._gpu_predict

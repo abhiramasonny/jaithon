@@ -9,7 +9,7 @@ from std.os import pid, set_env, temp_dir
 from std.test import assert_eq, assert_lt, assert_throws, assert_true
 from jaitensor import Dataset, Sequential, Tensor
 from jaitensor.ane import CoreMLProgram, CoreMLRunner, CPU_ONLY, InferenceRouter, TOLERANCE
-from jaitensor.ane import CHECK_EVERY, compile_count, prune_cache, relative_error
+from jaitensor.ane import CHECK_EVERY, WARM_CALLS, compile_count, prune_cache, relative_error
 from jaitensor.model import MAX_ROUTERS
 from jaitensor.ops import copy_into
 from jaitensor.optimizers import SGD
@@ -301,6 +301,21 @@ fn test_a_strict_call_answers_in_full_precision() -> void {
     assert_eq(relative_error([strict], [want]), 0.0, "strict is the GPU's own answer")
     want.free()
     strict.free()
+    model.free()
+}
+
+fn test_a_model_still_training_waits_longer_before_exporting_again() -> void {
+    if not here() { return }
+    let model = Sequential([Dense(512, activation: Activation.Relu), Dense(512), Dense(8)])
+    model.build(256)
+    let x = random([256, 256], 4)
+    for _call in 0..WARM_CALLS + 1 { model.predict(x).free() }
+    assert_eq(model.routed_shapes(), 1, "a third call exports the shape")
+    model.set_weights(model.get_weights())
+    for _call in 0..WARM_CALLS + 1 { model.predict(x).free() }
+    assert_eq(model.routed_shapes(), 0, "after the weights moved it waits")
+    for _call in 0..CHECK_EVERY { model.predict(x).free() }
+    assert_eq(model.routed_shapes(), 1, "and exports again once the calls keep coming")
     model.free()
 }
 
