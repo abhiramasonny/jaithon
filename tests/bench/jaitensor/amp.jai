@@ -71,8 +71,9 @@ fn reseed(model: Sequential, seed: int) -> void {
     let rng = Random.with_seed(seed)
     var fresh: list[list[float]] = []
     for values in model.get_weights() {
-        var limit = 0.0
-        for value in values { limit = max(limit, abs(value)) }
+        var squares = 0.0
+        for value in values { squares += value * value }
+        let limit = (3.0 * squares / float(values.len())) ** 0.5
         var made: list[float] = []
         for _value in values { made.push((rng.next_float() * 2.0 - 1.0) * limit) }
         fresh.push(made)
