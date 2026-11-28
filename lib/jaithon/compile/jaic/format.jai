@@ -1,16 +1,5 @@
-#: The numbers the `.jaic` container is made of: its magic, the version
-#: window the reader accepts, the header flags, and the fixed limits every
-#: record is checked against.
-#:
-#: Most of these must equal a constant in `src/vm/bytecode/serialize.h` or
-#: `src/common/common.h` -- one number split across two languages -- and each
-#: says which where it stands. They are gathered here so that a format bump
-#: is one edit to one file rather than a hunt through the reader and the
-#: writer, and because a constant is the one thing every other module of
-#: `jaic/` needs and none of them should have to import a codec to get.
-#:
-#: What is NOT here: anything that reads or writes a byte. This file has no
-#: imports at all, which is what lets it sit at the bottom of the directory.
+#: The `.jaic` container's constants: magic, version window, header flags and record
+#: limits, many mirrored from `src/vm/bytecode/serialize.h`.
 
 #: The four bytes every `.jaic` file starts with.
 pub let MAGIC: list[int] = [0x4A, 0x41, 0x49, 0x43]

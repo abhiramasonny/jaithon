@@ -46,10 +46,8 @@ let _TRIDIAGONAL = env_or("JAINUM_TRIDIAGONAL_EIGH", "1") != "0"
 #: `A = Q L Q^T` for a symmetric `A`, eigenvalues ascending: what `eigh` and
 #: `eigvalsh` run.
 #:
-#: LAPACK's `syevd` where `_lapack_on`; otherwise, or when it declines, the
-#: tridiagonal QL below, as LAPACK's `syev` does it, and cyclic Jacobi when
-#: that cannot answer (an entry that is not finite, or a value that will not
-#: converge) or when the switch turns it off.
+#: LAPACK's `syevd` where `_lapack_on`; otherwise the tridiagonal QL below, and
+#: cyclic Jacobi when that cannot answer or its switch turns it off.
 pub fn _symmetric_eigh(values: list[float], n: int, vectors: bool) -> (list[float], list[float]) {
     if _lapack_on() and n > 0 {
         let found = accel.eigh(values, n, vectors)

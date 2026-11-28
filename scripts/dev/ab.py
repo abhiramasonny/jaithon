@@ -1,40 +1,6 @@
 #!/usr/bin/env python3
-#: A/B two configurations of ONE binary, with the noise floor measured first.
-#:
-#: Every number this tier accepts comes from an A/B in a single build with the
-#: two forms interleaved -- a switch is what makes that possible, and
-#: src/vm/jit/README.md lists all fifty. What that discipline still left open is
-#: the question this script exists to force: IS THE MACHINE QUIET ENOUGH TO SEE
-#: THE EFFECT AT ALL?
-#:
-#: It usually is not. Six identical runs of `check --no-cache lib/std` spread
-#: 3.36% and did so MONOTONICALLY -- 293M, 294M, 294M, 301M, 302M, 302M -- which
-#: is drift, not noise, so averaging launders it rather than cancelling it. The
-#: cause is the OSR tier: it arms on a back-edge tick, so which loops it catches
-#: depends on the wall clock. --pin sets JAITHON_JIT_THRESHOLD=1 and
-#: JAITHON_JIT_TICK_EDGES=16777216, which took the same six runs to 0.017%.
-#:
-#: Pinning measures a different regime -- nothing stays cold -- so it is the
-#: right instrument for a change to the FUNCTION tier's decisions and the wrong
-#: one for anything about warm-up or the OSR tier itself.
-#:
-#: AND THE TWO CAN BE IN TENSION, which is the trap worth knowing about.
-#: JAITHON_JIT_NULLABLE_FB changes what a caller does when its callee has NO
-#: compiled form yet, so it is read out of the interpreter's observation record.
-#: Under --pin every callee compiles on its first call, so that record is barely
-#: consulted -- the refusals it governs fall from 563 to 166 on lib/std -- and
-#: the A/B comes back at EXACTLY 0.00% with a 0.000% floor. That is not "no
-#: effect"; it is "this instrument cannot see this switch". A dead-flat result
-#: under --pin is a reason to check that the switch is still reachable in the
-#: pinned regime, not a verdict.
-#:
-#: And it does not survive a busy machine. With agents building in worktrees
-#: (load ~3) the same pinned configuration read 426M in one measurement and 353M
-#: twenty minutes later, and interleaved pairs disagreed in SIGN. That is why
-#: the floor is measured every time rather than assumed.
-#:
-#:     scripts/dev/ab.py JAITHON_JIT_MAYBE_OBJ_STACK --pin
-#:     scripts/dev/ab.py JAITHON_JIT_JOIN --off 0 --on 1 --pairs 5
+#: A/B two configurations of one binary, measuring the noise floor first:
+#: `scripts/dev/ab.py JAITHON_JIT_JOIN --off 0 --on 1 --pairs 5` (`--pin` for the function tier).
 
 import argparse
 import os

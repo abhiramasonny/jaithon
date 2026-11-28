@@ -1,18 +1,5 @@
-#: GPU against the neural engine against the CPU, per model and batch, and
-#: the two accelerators run at once.
-#:
-#:     ./scripts/bench/gpu_lock.sh ./jaithon run examples/neural_engine/bench.jai \
-#:         jt:mlp:1 jt:cnn:64 zoo:resnet18 onnx:block.onnx:16,128,256
-#:
-#: `jt:mlp:B` and `jt:cnn:B` are jaitensor models run by `predict`;
-#: `jt:gpt:T` is a two-block causal transformer over T tokens of one sequence
-#: (`predict`), `jt:block:BxS` one block over B sequences of S tokens;
-#: `zoo:TAG` is an export from examples/onnx_zoo; `onnx:PATH:DIMS` is any ONNX
-#: file with one input. Each row is the median of seven samples in
-#: milliseconds: the GPU path, the exported program on the neural engine and
-#: on the CPU, the GPU and engine running one inference each at the same time,
-#: the share of the program's estimated cost Core ML puts on the engine, the
-#: engine's relative error against the GPU, and the device "auto" picks.
+#: Benchmarks the GPU, the neural engine and the CPU per model and batch, and both
+#: accelerators at once: `jaithon run examples/neural_engine/bench.jai jt:mlp:1 zoo:resnet18`.
 import std.gpu as gpu
 import std.io as io
 from std.os import argv, home_dir

@@ -1,13 +1,5 @@
-#: CPU kernels over device buffers, backed by Apple's Accelerate framework:
-#: BLAS GEMM on the matrix units, vDSP and vForce for the elementwise work,
-#: LAPACK for host factorizations.
-#:
-#: Device buffers are shared memory, so these read and write them in place
-#: with no copy. Each call waits for queued GPU work that touches a buffer it
-#: reads or writes, and then runs on the calling thread before returning: a
-#: GPU dispatch encoded afterwards sees its results. A chain of these never
-#: waits past the first call, which is what makes a small model cheaper on
-#: the CPU than a round trip through the queue.
+#: CPU kernels over device buffers through Accelerate (BLAS, vDSP, vForce, LAPACK),
+#: reading and writing shared memory in place after any queued GPU work on them.
 from std.gpu.kernel import Buffer
 
 fn _handle(buffer: Buffer?) -> int? {

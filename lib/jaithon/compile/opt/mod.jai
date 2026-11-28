@@ -1,17 +1,5 @@
-#: The optimiser: the pass pipeline of `spec/BYTECODE.md` §8, over a chunk the
-#: emitter has just finished.
-#:
-#: Facade: imports and re-exports every sibling module in this directory.
-#:
-#: The Jaithon half of `jaiOptimize` / `optimizeFunction`
-#: (`src/codegen/optimize.c:1808`). The order below is not a suggestion: the
-#: two front ends are compared instruction for instruction by `make bootstrap`,
-#: so it is part of the specification.
-#:
-#: `_optimize_nested` walks the constant pool and re-optimises every nested
-#: function once per enclosing function -- that repetition looks redundant but
-#: is deliberate: it's what the C driver does, and the two front ends must
-#: agree byte for byte.
+#: The optimiser's pass pipeline over a finished chunk, in the order the C front end
+#: uses. Facade over the modules in this directory.
 from jaithon.compile.emit import ConstTag, FuncProto
 from .chunk import compact, decode, mark_unreachable, rebuild
 from .coalesce import coalesce_slots, coalesce_slots_on

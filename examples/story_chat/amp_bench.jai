@@ -1,15 +1,5 @@
-#: Mixed-precision GPT training against float32, on a synthetic corpus so it
-#: needs no download.
-#:
-#:     jaithon run examples/story_chat/amp_bench.jai -- <fp32|fp16|bf16> <seed>
-#:
-#: The corpus is a random bigram chain over `VOCAB` tokens with four likely
-#: successors a token, so a model has about two bits a token to learn. Prints
-#: the median step time and the held-out loss, evaluated in float32, after
-#: `STEPS` steps; fp16 trains with a `LossScaler` and half-precision gradient
-#: products, bf16 with bfloat16 gradient products and no scaling. One AdamW
-#: over every parameter, stepped by `fused_step` with the gradient clipped
-#: to a norm of 1.
+#: Mixed-precision GPT training against float32 on a synthetic corpus:
+#: `jaithon run examples/story_chat/amp_bench.jai -- <fp32|fp16|bf16> <seed>`.
 import jaitensor as jt
 import std.gpu as gpu
 import std.os

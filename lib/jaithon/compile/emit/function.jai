@@ -1,14 +1,5 @@
-#: A function value: the `FuncProto` constant its body compiles into, the
-#: `OP_CLOSURE` that captures the upvalues the resolver recorded, the thunks a
-#: default argument is evaluated by, and the field initialisers a class's
-#: `init` runs ahead of its body.
-#:
-#: `_function_constant` pushes the new `FnCtx` and `_finish` pops it, which is
-#: where a nested function's frame window is decided. The one other place that
-#: pushes an `FnCtx` is `_stmt`'s `defer`, whose body becomes a parameterless
-#: closure over the locals it reads, built fresh each time the `defer` runs.
-#:
-#: The seam. A function body is a statement, so this file calls `lower_stmt`.
+#: A function value: its `FuncProto` constant, the `OP_CLOSURE` capturing its upvalues,
+#: default-argument thunks and a class's field initialisers.
 from jaithon.ast import Node, NodeKind, Span
 from jaithon.compile.emit.opcode import Op
 from jaithon.compile.emit.spec import Const, ConstTag, FN_ASYNC, FN_GENERATOR

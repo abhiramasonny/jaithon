@@ -1,32 +1,5 @@
-#: The `Emitter` class -- the function-context stack, the resolver's output,
-#: the enum table a pattern needs -- and every helper that writes a byte or
-#: moves the cursor without walking a production: the opcode writers, the
-#: constant and string pool, the operand-stack depth model, the temporary
-#: allocator, the jump-and-patch pair, the symbol load and store, the binding
-#: form of a pattern, the scope and loop bookkeeping, and the diagnostic for a
-#: construct the instruction set cannot express.
-#:
-#: Those helpers stayed methods on purpose. They are called from all seven
-#: production files, and a method call is what the moved code already wrote, so
-#: keeping them here turned `self._op(...)` into `e._op(...)` and left every
-#: call shape alone.
-#:
-#: The seams. Jaithon rejects a circular import and the productions are one
-#: knot of mutual recursion, so `emit/` is ordered `exception -> expr ->
-#: function -> decl -> pattern -> loop -> stmt` and each file imports only the
-#: files below it. Three calls run the other way -- a nested STATEMENT, which
-#: every one of them needs; a `match` in expression position, which `expr.jai`
-#: reaches before `pattern.jai` exists; and a CLOSURE for a lambda, which
-#: `expr.jai` reaches before `function.jai` exists. Each is a hook here behind
-#: a one-line function any file may call. The indirect call sits inside that
-#: one line rather than inside the hot body that made it, so a caller keeps
-#: whatever the JIT was already doing for it. `wire.jai` fills the hooks in as
-#: it is imported, which is why an `Emitter` built by hand needs no wiring call
-#: of its own, and why an unwired hook is a thrown error naming itself rather
-#: than a wrong chunk.
-#:
-#: What is NOT here: every production. They are free functions in the seven
-#: sibling files and reach this class through `e`.
+#: The `Emitter` class and every helper that writes bytes without walking a production,
+#: plus the hooks the production files call back through.
 from jaithon.ast import Node, NodeKind, Span, Visibility
 from jaithon.compile.diag import DiagnosticBag
 from jaithon.compile.symbol import Resolution, SemaCode, Symbol, SymbolKind

@@ -1,12 +1,5 @@
-#: The bytecode-rewriting substrate every optimisation pass sits on.
-#:
-#: A peephole that rewrites bytes in place can't fix up jumps that cross the
-#: edit -- precisely how these passes normally corrupt a chunk -- so passes
-#: here work on a decoded `Instr` list instead: `decode` resolves every branch
-#: to a target *index*, `set_instr`/`kill`/`splice_before` transform the list,
-#: and `rebuild` lays out the survivors and re-resolves everything against the
-#: new layout, refusing (leaving the chunk untouched) if a branch no longer
-#: fits `i16`.
+#: The substrate every optimisation pass rewrites: a decoded `Instr` list with branch
+#: targets as indices, rebuilt and re-resolved after the edit.
 from jaithon.compile.emit import Chunk, Const, ConstTag, ExceptionEntry, FN_KWREST
 from jaithon.compile.emit import FN_VARIADIC, FuncProto, LineEntry, MAX_CONSTANTS, Op
 from jaithon.compile.emit import op_count, op_operand_bytes, opcode

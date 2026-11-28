@@ -1,16 +1,5 @@
-#: Every expression form: the literals and the operators, f-strings, the
-#: short-circuiting pair, a comparison chain, calls in all four shapes
-#: (ordinary, invoke, keyword and spread), `super`, a block or an `if` used for
-#: its value, and comprehensions.
-#:
-#: `_items_iterable` is here rather than in `iteration.jai` because it EMITS an
-#: expression -- the receiver of `X.items()` -- and both callers that want it,
-#: a comprehension clause here and a `for` header there, are above it.
-#:
-#: The seams. Three calls run backwards out of this file: a block statement
-#: (`lower_stmt`), `match` in expression position (`lower_match`, which
-#: `pattern.jai` implements above), and the closure a lambda builds
-#: (`lower_closure`, which `function.jai` implements above).
+#: Lowers every expression form: literals, operators, f-strings, comparison chains,
+#: calls, `super`, value blocks and comprehensions.
 from jaithon.ast import CompKind, Node, NodeKind, OpKind, Span
 from jaithon.compile.emit.opcode import FMT_MAX_PARTS, Op
 from jaithon.compile.emit.spec import Const, ConstTag

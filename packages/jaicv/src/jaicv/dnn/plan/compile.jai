@@ -192,15 +192,8 @@ var _plans: dict[int, Plan] = {}
 var _seen: dict[int, int] = {}
 var _refused: dict[int, bool] = {}
 
-#: The device `run_best` uses when neither the call nor `JAITHON_INFER_DEVICE`
-#: names one.
-#:
-#: "auto", because here it is safe: an imported model's weights never change
-#: under it, the router holds the neural engine's half-precision answer to
-#: the GPU's before it uses it, and anything it cannot write or check stays on
-#: the GPU. Batch-one vision models are where it pays most -- ResNet-18 1.03
-#: ms on the GPU plan against 0.42 on the engine, a 128-token transformer
-#: block 0.78 against 0.23.
+#: The device `run_best` uses when neither the call nor `JAITHON_INFER_DEVICE` names
+#: one: "auto" is safe here because an imported model's weights never change.
 pub let DEFAULT_DEVICE = "auto"
 
 #: Where `run_best` currently sends `graph`: "interpreter" before it has a

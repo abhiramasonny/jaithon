@@ -1,20 +1,5 @@
-#: What a declaration binds: the hoisting pass that puts every mutually
-#: recursive name in the scope before any statement runs, the pattern walk that
-#: binds or resolves the names a pattern mentions, the function form -- its
-#: generics, its receiver, its parameters, its body -- and the three type
-#: bodies, `class`, `trait` and `enum`, together with the field-slot pass that
-#: numbers a class's fields after its superclass has been numbered.
-#:
-#: One file rather than four because these share the same two moves. Every one
-#: of them calls `r.declare` and then decorates the symbol it got back, and
-#: every one of them pushes a scope that something further in has to walk. A
-#: `class` is a scope full of methods, a method is a function, a function's
-#: parameters are patterns, and a pattern is what a `for` binds -- cutting
-#: anywhere along that chain buys a seam rather than an idea.
-#:
-#: What is NOT here: the walk that reaches these. `walk.jai` dispatches
-#: `NodeKind.ClassDecl` here and this file calls back through `resolve_node`
-#: for the bodies, which is the one direction the import order forbids.
+#: What a declaration binds: hoisting, pattern binding, the function form, and the
+#: `class`, `trait` and `enum` bodies with their field slots.
 from jaithon.ast import DeclKind, Node, NodeKind, Span, Visibility
 from jaithon.compile.symbol import FunctionScope, SemaCode, Symbol, SymbolKind
 from jaithon.compile.resolve.scope import ClassInfo, ScopeKind

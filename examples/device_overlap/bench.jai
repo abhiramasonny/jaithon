@@ -1,18 +1,5 @@
-#: The GPU and the neural engine working at once, through `std.device`.
-#:
-#:     ./scripts/bench/gpu_lock.sh ./jaithon run examples/device_overlap/bench.jai [resnet18]
-#:
-#: Three rows, each the median of interleaved samples in milliseconds:
-#: - overlap: a stack of GPU products and a run of engine predictions, one
-#:   after the other and then with the predictions submitted first;
-#: - pipeline: a jaicv detector loop, blurring and resizing each 1080p frame
-#:   on the GPU and running a classifier on the engine, frame by frame and
-#:   then with frames n + 1 and n + 2 queued on the GPU while frame n is on
-#:   the engine and frame n - 1's answer is read, as a detector drawing the
-#:   frame before does;
-#: - split: independent batch-one calls all on the GPU, all on the engine,
-#:   and divided between them by `InferenceRouter.run_many`.
-#: The overlapped column should sit near the slower device, not the sum.
+#: Benchmarks the GPU and the neural engine working at once through `std.device`:
+#: `jaithon run examples/device_overlap/bench.jai [resnet18]`.
 import jaicv as cv
 import std.device as sched
 import std.gpu as gpu

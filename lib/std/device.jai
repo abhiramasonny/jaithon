@@ -1,23 +1,5 @@
-#: One scheduler for the CPU (Accelerate), the GPU (Metal) and the neural
-#: engine (Core ML): what each device has queued, what work costs on each,
-#: and where a product, a chain of products or a whole model invocation runs.
-#:
-#: Every buffer carries the work queued on it on any device: GPU command
-#: buffers by batch number, Core ML predictions by a completion signal. A CPU
-#: read or write of a buffer waits for both, a GPU encode that touches a
-#: buffer waits for its Core ML work, so a prediction started with
-#: `CoreMLRunner.submit` overlaps GPU work and the caller sees synchronous
-#: results whenever it reads them.
-#:
-#: Decisions come from three places, all here:
-#: - sizes and residency, for single products (`product_device`): a buffer is
-#:   resident on the GPU while it has GPU work the host has not waited for,
-#:   which follows program order and never the clock;
-#: - the cost model below, for a chain of products run whole on one device
-#:   (`chain_device`);
-#: - measured timings by model and shape (`measured`, `record`, persisted in
-#:   `routes.tsv`) plus each device's live backlog, for model invocations
-#:   (`model_device`).
+#: One scheduler for the CPU (Accelerate), the GPU (Metal) and the neural engine
+#: (Core ML): what each device has queued, what work costs on each, and where it runs.
 #:
 #: ```
 #: product_device(16, 16, 16, false)              # "cpu"
@@ -31,48 +13,31 @@ from std.os import env, home_dir
 #: The devices a decision can name.
 pub let DEVICES = ["gpu", "ane", "cpu"]
 
-#: The GPU's sustained rate on the products the CPU route weighs itself
-#: against, and its memory bandwidth, as the GEMM tuner assumes them.
+#: The GPU's sustained rate and memory bandwidth, as the GEMM tuner assumes them.
 pub let GPU_ASSUMED_FLOPS = 2.0e12
 pub let GPU_ASSUMED_BYTES_PER_SECOND = 2.0e11
 
-#: What the CPU route (`std.gpu.host`, Accelerate on the matrix units) is
-#: charged, measured on an M5 Max with the products' operands already in
-#: memory: 400-670 GFLOPS from 256x64x64 up to 2048x784x256, a 1x4096x4096
-#: product bound by memory at 98 GB/s, and about two microseconds for a call
-#: from Jaithon around a product that does nothing (30x2x16 ran 0.7 us).
+#: What the CPU route (`std.gpu.host`) is charged: 400-670 GFLOPS, 98 GB/s and about
+#: two microseconds a call, measured on an M5 Max.
 pub let HOST_ASSUMED_FLOPS = 4.0e11
 pub let HOST_ASSUMED_BYTES_PER_SECOND = 1.0e11
 pub let HOST_CALL_SECONDS = 0.000002
 
-#: What a tanh, sigmoid or GELU epilogue adds on the CPU per output element,
-#: where the GPU folds it into the product for nothing: two 14400x64 tanh
-#: layers cost 1.3 ms more than the same layers with ReLU on one thread, and
-#: within noise of them (0.6 against 0.8 ms) spread over the cores, which is
-#: how the epilogue runs, so it is charged a seventh of the one-thread cost.
+#: What a tanh, sigmoid or GELU epilogue adds per output element on the CPU, where
+#: the GPU folds it into the product for nothing.
 pub let HOST_CURVE_SECONDS = 0.0000000001
 
-#: What the same product costs queued on the GPU: encoding one product behind
-#: others ran 7-9 us at every shape up to 300x64x64, and one product
-#: dispatched and waited for ran 170-210 us whatever its size below a few
-#: million multiply-adds. That wait is what the CPU route saves, and it is
-#: paid once per chain that ends on the host.
+#: A product encoded behind other GPU work (7-9 us measured), and one dispatched and
+#: waited for (170-210 us): that wait is what the CPU route saves, once per chain.
 pub let GPU_DISPATCH_SECONDS = 0.000008
 pub let GPU_ROUND_TRIP_SECONDS = 0.00018
 
-#: The longest a chain may be estimated to keep the CPU busy and still be
-#: sent there. Past it the two routes are near a tie and the CPU one is the
-#: one other work on the machine slows: 14400 rows through two 64-wide tanh
-#: layers (estimated 0.33 ms) ran 1.1-1.4 ms warm on the CPU against 1.0 on
-#: the GPU at a load average of 32, and 10 ms against 2 at 70.
+#: The longest a chain may be estimated to keep the CPU busy and still go there: past
+#: it the routes are near a tie and the CPU is the one other load on the machine slows.
 pub let HOST_MAX_CHAIN_SECONDS = 0.0002
 
-#: Multiplies at or below which one product runs on the CPU when its operands
-#: are not resident on the GPU. Measured on an M5 Max: 300x64x64 (1.2
-#: million) ran 6.2 us through Accelerate against 7.6 us only to encode on the
-#: GPU, and 128x384x256 (12.6 million) 37.7 against 28.5, so up to here the
-#: CPU is no slower even when nothing waits for the answer, and when
-#: something does it saves the round trip.
+#: Multiplies at or below which one product runs on the CPU when no operand is
+#: resident on the GPU: up to here the CPU is no slower even when nothing waits.
 pub let HOST_PRODUCT_WORK = 4 * 1024 * 1024
 
 #: A rival device must beat the GPU by this factor to take a model from it.
@@ -102,10 +67,8 @@ pub class Backlog {
     }
 }
 
-#: The work queued on `device` ("gpu", "ane" or "cpu", the last meaning Core
-#: ML predictions on the CPU; Accelerate runs on the calling thread and never
-#: queues). GPU completion comes from Metal's completion handlers and
-#: `GPUEndTime`, Core ML completion from each prediction's signal.
+#: The work queued on `device` ("gpu", "ane" or "cpu", the last meaning Core ML
+#: predictions on the CPU; Accelerate runs on the calling thread and never queues).
 pub fn backlog(device: str) -> Backlog {
     let found = __prim__.gpu_device_backlog(native_device(device))
     return Backlog(found[0], int(found[1]), found[2])
@@ -115,10 +78,8 @@ pub fn backlog(device: str) -> Backlog {
 #: waited for by `std.gpu.synchronize`.
 pub fn wait_all() -> void { __prim__.coreml_wait_all() }
 
-#: Whether `buffer` has GPU work queued that the host has not waited for
-#: since. It follows program order alone: the same program asks the same
-#: question at the same point and gets the same answer whatever the GPU's
-#: timing.
+#: Whether `buffer` has GPU work queued that the host has not waited for since. It
+#: follows program order alone, so the answer never depends on the GPU's timing.
 pub fn resident(buffer: Buffer) -> bool { return __prim__.gpu_buffer_pending(buffer.handle_of()) }
 
 fn product_bytes(rows: int, inner: int, columns: int) -> float {
@@ -213,12 +174,8 @@ pub fn chain_device(
     return if host < gpu { "cpu" } else { "gpu" }
 }
 
-#: What a replayed training step (`jaitensor.replay`) costs on the GPU: a
-#: fixed part, the recorded kernels' launch and barrier overhead on a device
-#: that is otherwise idle, and the step's arithmetic, three passes of two
-#: flops a forward multiply-add. Measured under the GPU lock on
-#: [784-128-64-10] at a batch of 64 (6.9 million forward multiply-adds):
-#: 71-85 us a step for SGD, momentum and Adam alike.
+#: What a replayed training step (`jaitensor.replay`) costs on the GPU: a fixed launch
+#: part plus three passes of two flops per forward multiply-add.
 pub let REPLAY_STEP_SECONDS = 0.00006
 pub let REPLAY_ASSUMED_FLOPS = 2.0e12
 
@@ -228,11 +185,7 @@ pub fn replay_step_seconds(forward_macs: int) -> float {
     return REPLAY_STEP_SECONDS + 6.0 * float(forward_macs) / REPLAY_ASSUMED_FLOPS
 }
 
-#: What an optimiser's update adds on the CPU route per parameter and step,
-#: beyond plain SGD: momentum keeps one moment, Adam two and a bias
-#: correction. Measured under the GPU lock on [784-128-64-10] at a batch of
-#: 64 (109 thousand parameters), median us a step on the CPU route: SGD 97,
-#: momentum 116, Adam 130.
+#: What momentum and Adam add per parameter and step on the CPU route, beyond plain SGD.
 pub let HOST_MOMENTUM_SECONDS_PER_PARAMETER = 0.00000000017
 pub let HOST_ADAM_SECONDS_PER_PARAMETER = 0.0000000003
 
@@ -373,10 +326,8 @@ pub fn measured(key: str) -> Timings? {
     return Timings(number(row[1]), number(row[2]), number(row[3]), row[4], prepare)
 }
 
-#: What an export is assumed to cost before one has been measured: a Core ML
-#: compile of each precision (about 30 ms apiece for a two-block
-#: transformer) and loading the half-precision one onto the engine, which is
-#: most of it (240 ms).
+#: What an export is assumed to cost before one is measured: a Core ML compile of
+#: each precision and loading the half-precision one onto the engine.
 pub let PREPARE_PRIOR_MS = 300.0
 
 #: The share of a call's GPU time another device is assumed to save before
@@ -400,11 +351,8 @@ pub fn export_pays(known: Timings?, gpu_ms: float, expected_calls: float) -> boo
     return saving > 0.0 and saving * expected_calls > cost
 }
 
-#: The calls to expect before the next weight change: the recent run length
-#: between changes (`per_version`, an average the owner keeps, negative when
-#: there is none), or the calls already made since the last one when that is
-#: longer, on the rule that a run of calls tends to go on about as long as it
-#: has lasted.
+#: The calls to expect before the next weight change: the recent run length between
+#: changes (`per_version`, negative when unknown) or the calls since the last, if longer.
 pub fn expected_calls(since_change: int, per_version: float) -> float {
     return max(float(since_change), per_version)
 }

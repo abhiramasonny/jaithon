@@ -1,48 +1,5 @@
-#: Elementwise ufuncs: the unary maths, the broadcasting binaries, the
-#: comparisons, and the three-operand selectors.
-#:
-#: Every kernel here is generated from a table of `(name, Metal expression,
-#: result kind)`, the way jaitensor's `elementwise_kernels` builds its own.
-#: Adding a ufunc is a table row: the generator folds the expression into two
-#: entry points and the host side looks its result rule up by name. The
-#: alternative (one kernel switching on an opcode) was measured in
-#: jaitensor and lost badly, because a shared body is register-allocated for
-#: the worst branch in it and the occupancy of every other branch collapses.
-#:
-#: Two dispatch paths per op, never one:
-#:
-#: - a contiguous same-shape fast path, which takes a flat `constant uint&
-#:   count` and no metadata at all. It moves a `float4` per thread and falls
-#:   back to a scalar tail for the last one to three elements, so a run that
-#:   does not divide by four costs one ragged thread rather than a second
-#:   kernel. This is what almost every call takes.
-#: - the general path through `layout_buffer`, which walks arbitrary strides
-#:   and therefore pays a division per axis. A slice, a transpose, a flip and
-#:   a broadcast all arrive here.
-#:
-#: The split exists because the walk is the whole cost. The device has no
-#: integer divide; `nf_walk2` and friends take one quotient per axis and
-#: recover the index by subtraction rather than issuing a division and a
-#: modulo apiece, and they walk every operand in a single pass so a binary
-#: dispatch divides once per axis instead of three times. Even so the fast
-#: path is worth having: it issues no divisions and reads four floats a
-#: thread.
-#:
-#: There is no threadgroup tiling anywhere in this file, and there should not
-#: be: an elementwise op reads each input slot exactly once, so neighbouring
-#: threads share nothing and a staging copy through threadgroup memory would
-#: be pure overhead. The tiling rule applies to windowed kernels, not these.
-#:
-#: Complex policy: this module is complex-aware for `absolute` and `angle`
-#: only, plus the four arithmetic ops, which are re-exported from `NDArray`'s
-#: operators rather than compiled a second time. Every other entry point
-#: calls `require_real` first: a lane count of two would double every
-#: generated kernel to serve a handful of operations that have no complex
-#: reading anyway.
-#:
-#: Reductions live in `reduce` (`allclose` and `array_equal` included, since
-#: both are folds over a comparison rather than comparisons themselves) and
-#: `nonzero` and the search form of `where` live in `index`.
+#: Elementwise ufuncs (unary maths, broadcasting binaries, comparisons, selectors),
+#: generated from a table of Metal expressions, with a contiguous fast path.
 from .array import BOOL, COMPLEX64, FLOAT32, INT32
 from .array import CAST_BOOL, CAST_NONE, CAST_ROUND
 from .array import OP_ADD, OP_DIV, OP_MUL, OP_SUB

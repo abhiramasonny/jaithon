@@ -1,12 +1,5 @@
-#: Random numbers: the xoshiro256** generator, the distributions built on it,
-#: and module-level shorthands that share one default instance.
-#:
-#: Not cryptographically secure: 256 bits of output reveal the xoshiro256**
-#: state, so never use it for keys, tokens or password salts.
-#:
-#: `Random.with_seed(n)` reproduces the same stream on every run; `Random()`
-#: and the default instance are seeded from system entropy and are not.
-#: **A reproducible run needs an explicit seed.**
+#: Random numbers: the xoshiro256** generator, its distributions and module-level
+#: shorthands. Not cryptographically secure; a reproducible run needs a seed.
 #:
 #: ```
 #: let generator = Random.with_seed(2026)

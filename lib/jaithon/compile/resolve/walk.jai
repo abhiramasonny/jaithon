@@ -1,22 +1,5 @@
-#: What a node uses: the statement forms that open a scope or check a
-#: context -- `let`, assignment, the three loops, `break`/`continue`, `try`,
-#: `match`, a comprehension and `export` -- and `_node`, the per-kind dispatch
-#: that every other module reaches the tree through.
-#:
-#: Last in the directory's import order, which is what lets it be the one
-#: module that needs no seam of its own: it may name everything in `decl.jai`
-#: directly, and the two functions the seams point back at, `_node` and
-#: `_block_contents`, are both here.
-#:
-#: The dispatch is one `match` over `NodeKind` and stays that way. It is the
-#: only place in the pass that knows the whole language at once, so a kind
-#: added to `jaithon.ast` and forgotten here falls into the final arm and is
-#: read as a pattern -- which is the behaviour the single file had, and worth
-#: keeping visible on one screen rather than spread over several files.
-#:
-#: What is NOT here: anything that declares. A form that binds a name calls
-#: into `decl.jai`, even when the statement that owns it is here: `_var_decl`
-#: is the `let` statement, but the names it binds are `_pattern`'s business.
+#: The resolver's statement forms that open a scope or check a context, and `_node`,
+#: the per-kind dispatch every other resolver module reaches the tree through.
 from jaithon.ast import DeclKind, Node, NodeKind, TypeExpr, Visibility
 from jaithon.compile.symbol import SemaCode, Symbol, SymbolKind
 from jaithon.compile.resolve.scope import ScopeKind

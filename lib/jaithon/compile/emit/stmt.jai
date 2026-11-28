@@ -1,14 +1,5 @@
-#: The statement dispatch: one arm per `NodeKind` that can stand as a
-#: statement, plus assignment in its five target shapes and `from ... import`.
-#:
-#: This is the top of `emit/`. Every other production file is below it, which
-#: is why it needs no seam of its own -- and why the seam the others use is
-#: `_stmt` from here.
-#:
-#: `while` and `loop` are lowered inline rather than in `iteration.jai`: both
-#: are a jump, a body and a jump back, and the frame they push is `Emitter`'s
-#: `_enter_loop`. `for` is not, because the range form rewrites the whole
-#: header.
+#: The statement dispatch, the top of `emit/`: one arm per statement `NodeKind`,
+#: assignment in its target shapes, `while`, `loop` and `from ... import`.
 from jaithon.ast import Node, NodeKind, Span, Visibility
 from jaithon.compile.emit.opcode import Op
 from jaithon.compile.emit.spec import Const, ConstTag
