@@ -50,12 +50,21 @@ from .array import NDArray, binary_arith, broadcast_shapes
 from .array import dtype_is_complex, dtype_is_integer, dtype_max, dtype_min, dtype_name
 from .array import f32_bits, is_trailing, kernel_of, layout_buffer, promote, require_real
 from std.gpu import Buffer
-from .array.fuse import elementwise, set_fused_base
+from .array.fuse import deferring, elementwise, set_fused_base
 from .ufunc.source import KIND_KEEP, KIND_FLOAT, KIND_BOOL, KIND_INT, SOURCE, KINDS
 from .ufunc.source import EXPRESSIONS, FUSED_BASE
 export { KIND_KEEP, KIND_FLOAT, KIND_BOOL, KIND_INT }
 
 set_fused_base(FUSED_BASE)
+
+let _VALUE = ["value"]
+let _AB = ["a", "b"]
+let _ABC = ["a", "b", "c"]
+let _DENSE = [1]
+let _ZERO = [0]
+let _ZEROS = [0, 0]
+let _ZEROS3 = [0, 0, 0]
+let _NONE: list[int] = []
 
 #: An infinity, which is what an open `clip` bound is.
 let _INF = 1.0e308 * 10.0
@@ -154,14 +163,18 @@ fn _unary(a: NDArray, entry: str, p0: float = 0.0, p1: float = 0.0, p2: float = 
     let (mode, low, high) = CONVERSIONS[dtype]
     if a.offset == 0 and a.is_contiguous() {
         let params = [f32_bits(p0), f32_bits(p1), f32_bits(p2)]
-        elementwise(
-            out.storage, count, EXPRESSIONS[entry], ["value"],
-            [a.storage], [1], [0], params, mode, low, high,
-            kernel_of(SOURCE, f"nfu_{entry}"),
-            [out.storage, a.storage],
-            (count + 3) // 4,
-            [count, mode, low, high, params[0], params[1], params[2]]
-        )
+        let kernel = kernel_of(SOURCE, f"nfu_{entry}")
+        let buffers = [out.storage, a.storage]
+        let scalars = [count, mode, low, high, params[0], params[1], params[2]]
+        let expr = EXPRESSIONS[entry]
+        if deferring(expr) {
+            elementwise(
+                out.storage, count, expr, _VALUE, [a.storage], _DENSE, _ZERO, params,
+                mode, low, high, kernel, buffers, (count + 3) // 4, scalars
+            )
+        } else {
+            kernel.dispatch_async(buffers, (count + 3) // 4, scalars)
+        }
         return out
     }
     let meta = layout_buffer([out, a])
@@ -202,16 +215,20 @@ fn _binary(
     let b_step = _dense_step(b, shape)
     if a_step >= 0 and b_step >= 0 {
         let params = [f32_bits(p0), f32_bits(p1), f32_bits(p2)]
-        handed = true
-        elementwise(
-            out.storage, count, EXPRESSIONS[entry], ["a", "b"],
-            [a.storage, b.storage], [a_step, b_step], [0, 0], params, mode, low, high,
-            kernel_of(SOURCE, f"nfb_{entry}"),
-            [out.storage, a.storage, b.storage],
-            (count + 3) // 4,
-            [count, a_step, b_step, mode, low, high, params[0], params[1], params[2]],
-            _owned_storage(a, owns_a, b, owns_b)
-        )
+        let kernel = kernel_of(SOURCE, f"nfb_{entry}")
+        let buffers = [out.storage, a.storage, b.storage]
+        let scalars = [count, a_step, b_step, mode, low, high, params[0], params[1], params[2]]
+        let expr = EXPRESSIONS[entry]
+        if deferring(expr) {
+            handed = true
+            elementwise(
+                out.storage, count, expr, _AB, [a.storage, b.storage], [a_step, b_step], _ZEROS,
+                params, mode, low, high, kernel, buffers, (count + 3) // 4, scalars,
+                _owned_storage(a, owns_a, b, owns_b)
+            )
+        } else {
+            kernel.dispatch_async(buffers, (count + 3) // 4, scalars)
+        }
         return out
     }
     let meta = layout_buffer([out, a.broadcast_to(shape), b.broadcast_to(shape)])
@@ -253,17 +270,20 @@ fn _ternary(
     let two = _dense_step(second, shape)
     let three = _dense_step(third, shape)
     if one >= 0 and two >= 0 and three >= 0 {
-        elementwise(
-            out.storage, count, EXPRESSIONS[entry], ["a", "b", "c"],
-            [first.storage, second.storage, third.storage], [one, two, three], [0, 0, 0], [],
-            mode, low, high,
-            kernel_of(SOURCE, f"nft_{entry}"),
-            [out.storage, first.storage, second.storage, third.storage],
-            (count + 3) // 4,
-            [count, one, two, three, mode, low, high],
-            owned
-        )
-        handed = true
+        let kernel = kernel_of(SOURCE, f"nft_{entry}")
+        let buffers = [out.storage, first.storage, second.storage, third.storage]
+        let scalars = [count, one, two, three, mode, low, high]
+        let expr = EXPRESSIONS[entry]
+        if deferring(expr) {
+            handed = true
+            elementwise(
+                out.storage, count, expr, _ABC,
+                [first.storage, second.storage, third.storage], [one, two, three], _ZEROS3,
+                _NONE, mode, low, high, kernel, buffers, (count + 3) // 4, scalars, owned
+            )
+        } else {
+            kernel.dispatch_async(buffers, (count + 3) // 4, scalars)
+        }
         return out
     }
     let meta = layout_buffer(

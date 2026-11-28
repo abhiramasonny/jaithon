@@ -33,31 +33,43 @@ const _CONST = -1
 #: chain met once replays its own kernels and only a chain met again, which is
 #: what a loop body is, earns one.
 const _COMPILE_AFTER = 2
+#: How many times an op that last flushed alone dispatches at once before it
+#: is queued again to see whether anything follows it now. Queuing an op that
+#: ends up alone is pure host cost, and in a loop the same op is alone every
+#: time.
+const _SOLO_SKIPS = 16
 
 class _Node {
     pub let out: Buffer
     pub let expr: str
     pub let names: list[str]
-    pub let args: list[int]
+    pub let inputs: list[Buffer?]
+    pub let steps: list[int]
     pub let consts: list[int]
     pub let params: list[int]
-    pub let convert: str
+    pub let mode: int
+    pub let low: int
+    pub let high: int
     pub let kernel: Kernel
     pub let buffers: list[Buffer]
     pub let threads: int
     pub let scalars: list[int]
     pub var live: bool
-    pub var consumers: int
+    pub var store: bool
+    pub var args: list[int]
 
     pub fn init(
         self,
         out: Buffer,
         expr: str,
         names: list[str],
-        args: list[int],
+        inputs: list[Buffer?],
+        steps: list[int],
         consts: list[int],
         params: list[int],
-        convert: str,
+        mode: int,
+        low: int,
+        high: int,
         kernel: Kernel,
         buffers: list[Buffer],
         threads: int,
@@ -66,16 +78,20 @@ class _Node {
         self.out = out
         self.expr = expr
         self.names = names
-        self.args = args
+        self.inputs = inputs
+        self.steps = steps
         self.consts = consts
         self.params = params
-        self.convert = convert
+        self.mode = mode
+        self.low = low
+        self.high = high
         self.kernel = kernel
         self.buffers = buffers
         self.threads = threads
         self.scalars = scalars
         self.live = true
-        self.consumers = 0
+        self.store = true
+        self.args = []
     }
 
     pub fn replay(self) -> void {
@@ -84,53 +100,55 @@ class _Node {
 }
 
 var _base = ""
+var _ready = false
 var _nodes: list[_Node] = []
-var _leaf_buffers: list[Buffer] = []
-var _leaf_steps: list[int] = []
 var _owned: list[Buffer] = []
 var _released: list[Buffer] = []
 var _count = 0
-var _bindings = 0
 var _flushing = false
 var _fused_kernels: dict[str, Kernel] = {}
 var _seen: dict[str, int] = {}
+var _param_counts: dict[str, int] = {}
+var _solo: dict[str, int] = {}
 var _stats = [0, 0, 0]
 
-#: Hand the fuser the Metal its kernels are built on: the prelude and the
-#: `nf_` helpers every table expression calls. Until it has them every op
-#: dispatches at once.
+#: Hand the fuser the Metal its kernels are built on: the `nf_` helpers every
+#: table expression calls. Until it has them every op dispatches at once.
 pub fn set_fused_base(source: str) -> void {
     _base = source
-    if _ENABLED { gpu.set_touch_hook(_on_touch) }
+    _ready = _ENABLED and source != ""
 }
 
 #: Whether elementwise ops are being deferred and fused.
-pub fn fusion_enabled() -> bool { return _ENABLED and _base != "" }
+pub fn fusion_enabled() -> bool { return _ready }
+
+#: Forget which ops were last seen alone, so the next one is queued whatever
+#: came before. For tests that compare a fused run against a stepwise one.
+pub fn forget_lone_ops() -> void { _solo = {} }
 
 #: Ops recorded, fused kernels dispatched, and ops those kernels covered,
 #: since the process started.
 pub fn fusion_stats() -> list[int] { return [count for count in _stats] }
 
-fn _node_of(buffer: Buffer) -> int {
-    var at = _nodes.len() - 1
-    while at >= 0 {
-        if _nodes[at].out == buffer { return at }
-        at -= 1
+fn _contains(buffers: list[Buffer], buffer: Buffer) -> bool {
+    for held in buffers {
+        if held == buffer { return true }
     }
-    return -1
+    return false
+}
+
+fn _reads(node: _Node, buffer: Buffer) -> bool {
+    for input in node.inputs {
+        if input == buffer { return true }
+    }
+    return false
 }
 
 fn _referenced(buffer: Buffer) -> bool {
     for node in _nodes {
-        if node.out == buffer { return true }
+        if node.out == buffer or _reads(node, buffer) { return true }
     }
-    for leaf in _leaf_buffers {
-        if leaf == buffer { return true }
-    }
-    for held in _owned {
-        if held == buffer { return true }
-    }
-    return false
+    return _contains(_owned, buffer)
 }
 
 fn _on_touch(subject: any, kind: int) -> void {
@@ -139,30 +157,50 @@ fn _on_touch(subject: any, kind: int) -> void {
 }
 
 #: Whether freeing `buffer` can wait for the flush: it is a pending result
-#: some later pending op reads in-register. The caller must then not free it;
-#: the fuser does, after the flush, and skips writing it at all.
+#: that a later pending op reads. The caller must then not free it; the fuser
+#: does, after the flush, and skips writing it when nothing needs it in
+#: memory.
 pub fn release_pending(buffer: Buffer) -> bool {
     if _flushing or _nodes.len() == 0 { return false }
-    let at = _node_of(buffer)
-    if at < 0 or _nodes[at].consumers == 0 or not _nodes[at].live { return false }
-    _nodes[at].live = false
-    _released.push(buffer)
-    return true
-}
-
-fn _released_already(buffer: Buffer) -> bool {
-    for gone in _released {
-        if gone == buffer { return true }
+    var at = -1
+    for index in 0.._nodes.len() {
+        if _nodes[index].out == buffer { at = index }
+    }
+    if at < 0 or not _nodes[at].live { return false }
+    for later in at + 1.._nodes.len() {
+        if _reads(_nodes[later], buffer) {
+            _nodes[at].live = false
+            _released.push(buffer)
+            return true
+        }
     }
     return false
 }
 
 fn _used_params(expr: str, params: list[int]) -> list[int] {
-    var most = 0
-    for index in 0..params.len() {
-        if expr.contains(f"p{index}") { most = index + 1 }
+    if params.len() == 0 { return params }
+    var most = _param_counts.get(expr, -1)
+    if most < 0 {
+        most = 0
+        for index in 0..params.len() {
+            if expr.contains(f"p{index}") { most = index + 1 }
+        }
+        _param_counts[expr] = most
     }
+    if most == params.len() { return params }
     return [params[index] for index in 0..most]
+}
+
+#: Whether an elementwise op over `expr` should be queued with `elementwise`
+#: rather than dispatched at once. False while fusion is off, during a flush,
+#: and for an op that would start a queue and was last seen flushing alone.
+pub fn deferring(expr: str) -> bool {
+    if not _ready or _flushing { return false }
+    if _nodes.len() > 0 { return true }
+    let skips = _solo.get(expr, 0)
+    if skips == 0 { return true }
+    _solo[expr] = skips - 1
+    return false
 }
 
 #: Queue one elementwise op, or dispatch it now when it cannot be queued.
@@ -192,86 +230,36 @@ pub fn elementwise(
     scalars: list[int],
     owned: list[Buffer] = []
 ) -> void {
-    if not _ENABLED or _base == "" or _flushing or count <= 0 {
+    if not _ready or _flushing {
         kernel.dispatch_async(buffers, threads, scalars)
         for held in owned { held.free() }
         return
     }
     for input in inputs {
-        if input is not null and (input.is_freed() or _released_already(input)) {
+        if input is not null and input.is_freed() {
             throw RuntimeError("this Buffer has already been freed")
         }
     }
     if _nodes.len() > 0 {
-        var must = count != _count or _nodes.len() >= _MOST_NODES
-        for index in 0..inputs.len() {
-            let input = inputs[index]
-            if input is null { continue }
-            let at = _node_of(input)
-            if at >= 0 and steps[index] != 1 { must = true }
-        }
-        if must { flush_pending() }
-    }
-    var args: list[int] = []
-    var fresh: list[int] = []
-    var added = 1
-    for index in 0..inputs.len() {
-        let input = inputs[index]
-        if input is null {
-            args.push(_CONST)
-            added += 1
-            continue
-        }
-        let at = _node_of(input)
-        if at >= 0 {
-            args.push(at)
-            continue
-        }
-        var leaf = -1
-        for slot in 0.._leaf_buffers.len() {
-            if _leaf_buffers[slot] == input and _leaf_steps[slot] == steps[index] { leaf = slot }
-        }
-        if leaf < 0 {
-            for slot in 0..fresh.len() {
-                let pending = fresh[slot]
-                if inputs[pending] == input and steps[pending] == steps[index] {
-                    leaf = _leaf_buffers.len() + slot
+        if _released.len() > 0 {
+            for input in inputs {
+                if input is not null and _contains(_released, input) {
+                    throw RuntimeError("this Buffer has already been freed")
                 }
             }
         }
-        if leaf < 0 {
-            leaf = _leaf_buffers.len() + fresh.len()
-            fresh.push(index)
-            added += if steps[index] > 1 { 2 } else { 1 }
-        }
-        args.push(-2 - leaf)
-    }
-    let used = _used_params(expr, params)
-    added += used.len()
-    if _nodes.len() > 0 and _bindings + added > _MOST_BINDINGS {
-        flush_pending()
-        elementwise(
-            out, count, expr, names, inputs, steps, consts, params, mode, low, high,
-            kernel, buffers, threads, scalars, owned
-        )
-        return
+        if count != _count or _nodes.len() >= _MOST_NODES { flush_pending() }
     }
     if _nodes.len() == 0 {
         _count = count
-        _bindings = 2
-    }
-    for index in fresh {
-        _leaf_buffers.push(inputs[index] ?? out)
-        _leaf_steps.push(steps[index])
-    }
-    for arg in args {
-        if arg >= 0 { _nodes[arg].consumers += 1 }
+        gpu.set_touch_hook(_on_touch)
     }
     for held in owned { _owned.push(held) }
-    _bindings += added
-    let convert = f"{mode}u, as_type<float>({low}u), as_type<float>({high}u)"
     _nodes.push(
-        _Node(out, expr, names, args, consts, used, convert, kernel, buffers, threads, scalars)
+        _Node(
+            out, expr, names, inputs, steps, consts, _used_params(expr, params), mode, low, high,
+            kernel, buffers, threads, scalars
+        )
     )
     _stats[0] += 1
 }
@@ -281,36 +269,122 @@ pub fn elementwise(
 pub fn flush_pending() -> void {
     if _flushing or _nodes.len() == 0 { return }
     _flushing = true
+    gpu.set_touch_hook(null)
     let nodes = _nodes
-    let leaves = _leaf_buffers
-    let steps = _leaf_steps
     let owned = _owned
     let released = _released
-    let count = _count
     _nodes = []
-    _leaf_buffers = []
-    _leaf_steps = []
-    _owned = []
-    _released = []
-    _count = 0
-    _bindings = 0
+    if owned.len() > 0 { _owned = [] }
+    if released.len() > 0 { _released = [] }
     if nodes.len() == 1 {
+        _solo[nodes[0].expr] = _SOLO_SKIPS
         nodes[0].replay()
     } else {
-        _dispatch_fused(nodes, leaves, steps, count)
+        _plan(nodes, _count)
     }
     for held in owned { held.free() }
     for held in released { held.free() }
     _flushing = false
 }
 
-fn _dispatch_fused(nodes: list[_Node], leaves: list[Buffer], steps: list[int], count: int) {
+#: Split the pending ops into runs one kernel can compute, and dispatch them
+#: in order. A run ends where an op reads an earlier result other than at its
+#: own element, or where the kernel would run out of argument slots; a result
+#: a later run reads is stored even if its array was freed.
+fn _plan(nodes: list[_Node], count: int) -> void {
+    var first = 0
+    var leaves: list[Buffer] = []
+    var steps: list[int] = []
+    var bindings = 2
+    var index = 0
+    while index < nodes.len() {
+        let node = nodes[index]
+        var args: list[int] = []
+        var added = 1 + node.params.len()
+        var split = false
+        var fresh: list[Buffer] = []
+        var fresh_steps: list[int] = []
+        for operand in 0..node.inputs.len() {
+            let input = node.inputs[operand]
+            if input is null {
+                args.push(_CONST)
+                added += 1
+                continue
+            }
+            let step = node.steps[operand]
+            var producer = -1
+            var back = index - 1
+            while back >= first {
+                if nodes[back].out == input {
+                    producer = back
+                    break
+                }
+                back -= 1
+            }
+            if producer >= 0 {
+                if step != 1 { split = true }
+                args.push(producer - first)
+                continue
+            }
+            var leaf = -1
+            for slot in 0..leaves.len() {
+                if leaves[slot] == input and steps[slot] == step { leaf = slot }
+            }
+            for slot in 0..fresh.len() {
+                if fresh[slot] == input and fresh_steps[slot] == step { leaf = leaves.len() + slot }
+            }
+            if leaf < 0 {
+                leaf = leaves.len() + fresh.len()
+                fresh.push(input)
+                fresh_steps.push(step)
+                added += if step > 1 { 2 } else { 1 }
+            }
+            args.push(-2 - leaf)
+        }
+        if index > first and (split or bindings + added > _MOST_BINDINGS) {
+            _run(nodes, first, index, leaves, steps, count)
+            first = index
+            leaves = []
+            steps = []
+            bindings = 2
+            continue
+        }
+        node.args = args
+        for slot in 0..fresh.len() {
+            leaves.push(fresh[slot])
+            steps.push(fresh_steps[slot])
+        }
+        bindings += added
+        index += 1
+    }
+    _run(nodes, first, nodes.len(), leaves, steps, count)
+}
+
+fn _run(
+    nodes: list[_Node],
+    first: int,
+    end: int,
+    leaves: list[Buffer],
+    steps: list[int],
+    count: int
+) -> void {
+    if end - first == 1 {
+        nodes[first].replay()
+        return
+    }
+    let group = [nodes[at] for at in first..end]
     var key = ""
     for step in steps { key += if step == 0 { "s" } elif step == 1 { "d" } else { "r" } }
     var bound: list[Buffer] = []
-    for node in nodes {
-        key += f"|{node.expr}#{node.convert}#{node.args}#{node.params.len()}"
-        if node.live {
+    for node in group {
+        node.store = node.live
+        if not node.store {
+            for later in end..nodes.len() {
+                if _reads(nodes[later], node.out) { node.store = true }
+            }
+        }
+        key += f"|{node.expr}#{node.mode},{node.low},{node.high}#{node.args}#{node.params.len()}"
+        if node.store {
             key += "!"
             bound.push(node.out)
         }
@@ -320,13 +394,13 @@ fn _dispatch_fused(nodes: list[_Node], leaves: list[Buffer], steps: list[int], c
         let seen = _seen.get(key, 0) + 1
         _seen[key] = seen
         if seen < _COMPILE_AFTER {
-            for node in nodes { node.replay() }
+            for node in group { node.replay() }
             return
         }
         try {
-            kernel = Kernel.compile(_source(nodes, steps), "nfz_fused")
+            kernel = Kernel.compile(_source(group, steps), "nfz_fused")
         } catch _error: Error {
-            for node in nodes { node.replay() }
+            for node in group { node.replay() }
             return
         }
         _fused_kernels[key] = kernel
@@ -336,22 +410,22 @@ fn _dispatch_fused(nodes: list[_Node], leaves: list[Buffer], steps: list[int], c
     for step in steps {
         if step > 1 { scalars.push(step) }
     }
-    for node in nodes {
-        for index in 0..node.args.len() {
-            if node.args[index] == _CONST { scalars.push(node.consts[index]) }
+    for node in group {
+        for operand in 0..node.args.len() {
+            if node.args[operand] == _CONST { scalars.push(node.consts[operand]) }
         }
         for bits in node.params { scalars.push(bits) }
     }
     kernel.dispatch_async(bound, (count + 3) // 4, scalars)
     _stats[1] += 1
-    _stats[2] += nodes.len()
+    _stats[2] += group.len()
 }
 
 fn _source(nodes: list[_Node], steps: list[int]) -> str {
     var head: list[str] = []
     var slot = 0
     for index in 0..nodes.len() {
-        if nodes[index].live {
+        if nodes[index].store {
             head.push(f"device float* o{index} [[buffer({slot})]]")
             slot += 1
         }
@@ -401,7 +475,7 @@ fn _source(nodes: list[_Node], steps: list[int]) -> str {
     var store4 = ""
     var store1 = ""
     for index in 0..nodes.len() {
-        if nodes[index].live {
+        if nodes[index].store {
             store4 += f"        *((device float4*)(o{index} + at)) = v{index};\n"
             store1 += f"        o{index}[k] = v{index};\n"
         }
@@ -460,7 +534,8 @@ fn _body(
                 text += f"            float p{which} = as_type<float>({bits});\n"
             }
         }
-        text += f"            v{index} = nf_convert({node.expr}, {node.convert});\n"
+        let convert = f"{node.mode}u, as_type<float>({node.low}u), as_type<float>({node.high}u)"
+        text += f"            v{index} = nf_convert({node.expr}, {convert});\n"
         text += "        }\n"
     }
     return text

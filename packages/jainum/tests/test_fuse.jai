@@ -8,13 +8,16 @@ import std.gpu as gpu
 import std.math as math
 from std.test import assert_eq, assert_throws, assert_true
 from jainum.array import BOOL, FLOAT32, INT32, NDArray, f32_bits
-from jainum.array.fuse import flush_pending, fusion_enabled, fusion_stats
+from jainum.array.fuse import flush_pending, forget_lone_ops, fusion_enabled, fusion_stats
 from jainum.manipulate import reshape, transpose
 from jainum.reduce import sum
 from jainum.ufunc import absolute, clip, equal, exp, greater, isnan, logical_and
 from jainum.ufunc import maximum, minimum, not_equal, sqrt, subtract, where
 
-fn ready() -> bool { return gpu.is_available() and fusion_enabled() }
+fn ready() -> bool {
+    forget_lone_ops()
+    return gpu.is_available() and fusion_enabled()
+}
 
 #: A chain is compiled the second time it is flushed, so each test runs its
 #: fused side once to warm it before the run it checks.
@@ -45,6 +48,12 @@ fn bits(a: NDArray) -> list[int] {
 
 fn pause(stepwise: bool) -> void {
     if stepwise { flush_pending() }
+}
+
+fn fused_run() -> list[int] {
+    flush_pending()
+    forget_lone_ops()
+    return fusion_stats()
 }
 
 fn arithmetic(stepwise: bool, a: NDArray, b: NDArray, c: NDArray) -> NDArray {
@@ -119,7 +128,7 @@ fn test_arithmetic_chain_matches_the_eager_ops_bit_for_bit() -> void {
     let c = holding([1027], spread(1027, 3))
     arithmetic(false, a, b, c)
     flush_pending()
-    let before = fusion_stats()
+    let before = fused_run()
     let fused = arithmetic(false, a, b, c)
     flush_pending()
     let after = fusion_stats()
@@ -137,7 +146,7 @@ fn test_special_values_survive_fusion() -> void {
     let b = holding([12], right)
     special(false, a, b)
     flush_pending()
-    let before = fusion_stats()
+    let before = fused_run()
     let fused = special(false, a, b)
     assert_fused_since(before, "the special chain")
     assert_same(fused, special(true, a, b), "NaN, inf and -0")
@@ -148,7 +157,7 @@ fn test_integer_saturation_and_bools_survive_fusion() -> void {
     let a = holding([9], [-3.0, -2.0, -1.0, 0.0, 0.4, 0.5, 1.0, 2.0, 3.0], INT32)
     saturating(false, a)
     flush_pending()
-    let before = fusion_stats()
+    let before = fused_run()
     let fused = saturating(false, a)
     assert_fused_since(before, "the saturating chain")
     let eager = saturating(true, a)
@@ -162,7 +171,7 @@ fn test_broadcast_rows_and_scalars_survive_fusion() -> void {
     let row = holding([8], spread(8, 5))
     broadcasting(false, wide, row)
     flush_pending()
-    let before = fusion_stats()
+    let before = fused_run()
     let fused = broadcasting(false, wide, row)
     assert_fused_since(before, "the broadcast chain")
     assert_same(fused, broadcasting(true, wide, row), "a row per row")
