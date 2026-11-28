@@ -1,30 +1,14 @@
 #: A dense training step as a recorded run of kernels, replayed per batch.
 #:
-#: The compiled step hands its whole step to MPSGraph, and on a small model
-#: most of that step is the platform encoding it: about 111 of 131 us on
-#: [784-128-64-10] at a batch of 64, roughly 8 us a call plus 3 us for every
-#: matrix product, whatever the device then does with them. Binding fewer
-#: tensors or encoding several steps at once only trims the fixed part.
-#:
-#: Here the step is jaitensor's own kernels -- the tiled products the eager
-#: path runs, then the loss, the bias gradients and the update -- dispatched
-#: once into a recording. Each batch replays that recording in one native call
-#: that rebinds the batch's buffers, so encoding a step is a few dozen
-#: `setBuffer`s rather than the framework's walk over its graph. Kernels that
-#: only read what the one before them read are recorded as free to overlap,
-#: and the replay encodes them concurrently with a barrier only where one
-#: waits for another: on the step above that took the device time from about
-#: 105 us to 79.
-#:
-#: Measured 2026-11-27 under the GPU lock on [784-128-64-10] at a batch of
-#: 64, us a step, graph against replayed: SGD 121-128 against 79-81,
-#: momentum 165-170 against 79, Adam 219 against 81-85. Encoding went from
-#: 105-190 us to 11-12, and the step is now bound by the device.
+#: The step is jaitensor's own kernels (the tiled products, the loss, the bias
+#: gradients and the update) dispatched once into a recording; each batch
+#: replays it in one native call that rebinds the batch's buffers, encoding
+#: independent kernels concurrently. That replaces MPSGraph's per-call encoding,
+#: which dominates a small model's step.
 #:
 #: Only dense stacks are recorded: `Flatten`, then `Dense` layers whose
-#: activation the product's epilogue applies (linear, ReLU, sigmoid, tanh;
-#: softmax as linear on the last), trained by sparse cross-entropy with SGD,
-#: momentum or Adam. Anything else, or mixed precision, keeps the graph.
+#: activation the product's epilogue applies, trained by sparse cross-entropy
+#: with SGD, momentum or Adam in full precision. Anything else keeps the graph.
 #: `JAITENSOR_REPLAY_STEP=0` keeps every model on the graph.
 import std.gpu as gpu
 from std.gpu import Buffer, Kernel
@@ -178,27 +162,8 @@ pub fn set_replay_step(on: bool) -> bool {
 
 #: The most work a step may carry and still be replayed, in multiply-adds of
 #: one forward pass (batch times the sum of each layer's inputs times
-#: outputs), by optimiser.
-#:
-#: Past it the device time of the products decides the step, and MPSGraph's
-#: are faster than these kernels. Measured 2026-11-27 under the GPU lock,
-#: [784-h1-h2-10], graph against replayed, us a step, at a load of 12:
-#:
-#:   SGD   128x64 b128 (13M)   157 against 110    512x512 b64 (42M)    161 against 155
-#:         128x64 b256 (27M)   160 against 167    512x512 b128 (85M)   175 against 240
-#:         128x64 b512 (55M)   161 against 276    512x512 b256 (171M)  168 against 387
-#:   Adam  128x64 b256 (27M)   268 against 168    512x512 b128 (85M)   313 against 253
-#:         256x128 b256 (60M)  297 against 247    512x512 b256 (171M)  291 against 394
-#:
-#: and around the limits at a load of 9-11, the better of two passes:
-#:
-#:   SGD       128x64 b192 (20M)   116 against 137    256x128 b96 (22M)    121 against 127
-#:   momentum  128x64 b192 (20M)   162 against 136    128x64 b256 (27M)    153 against 156
-#:             256x128 b128 (30M)  154 against 144    256x128 b192 (45M)   162 against 193
-#:   Adam      512x512 b96 (64M)   215 against 210    512x512 b128 (85M)   220 against 240
-#:
-#: The graph's side is host time, which a quieter machine shortens, so the
-#: limits sit at or below the crossings. `JAITENSOR_REPLAY_STEP=2` replays
+#: outputs), by optimiser. Past it MPSGraph's products are faster; the limits
+#: sit at or below the measured crossings. `JAITENSOR_REPLAY_STEP=2` replays
 #: any size.
 pub let REPLAY_MAX_WORK_SGD = 16 * 1000 * 1000
 pub let REPLAY_MAX_WORK_MOMENTUM = 28 * 1000 * 1000
@@ -224,15 +189,9 @@ var _timed: dict[str, Plan] = {}
 
 let TIMING_REPEATS = 16
 
-#: The fastest plan on jaitensor's own kernels, timed here.
-#:
-#: The planner only tunes a shape once it has paid for the pass, and never one
-#: under four million multiply-adds, so a recording took its static plans:
-#: 64x784x128 ran on two K splits over sixteen threadgroups and was half the
-#: step's device time. A recording runs each product for the rest of the fit,
-#: which always pays, so every kernel candidate is timed, the better of two
-#: passes, once per shape and process. The graph is never a candidate: a
-#: recording cannot hold one.
+#: The fastest plan on jaitensor's own kernels for a recorded product, timed
+#: once per shape and process: a recording runs it for the rest of the fit,
+#: so tuning always pays. The graph is never a candidate.
 fn kernel_plan(
     a: Buffer,
     b: Buffer,

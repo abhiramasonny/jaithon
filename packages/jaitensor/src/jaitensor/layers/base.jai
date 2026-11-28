@@ -1,3 +1,4 @@
+#: The `Layer` trait every layer implements, and the activations dense layers apply.
 from std.random import Random
 from ..ops import gelu, leaky_relu
 from ..ops import relu, sigmoid, softmax, tanh

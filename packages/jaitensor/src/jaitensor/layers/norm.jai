@@ -1,3 +1,4 @@
+#: Batch, group and layer normalisation layers.
 from std.random import Random
 from ..ops import layer_norm
 from ..ops import relu

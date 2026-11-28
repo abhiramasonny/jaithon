@@ -1,25 +1,13 @@
 #: Running inference on the neural engine when it is the faster place for it.
 #:
 #: Any graph built with `__prim__.graph_*` is also recorded as a Core ML
-#: program, so the same model a plan runs on the GPU can be written out,
-#: compiled by Core ML and placed on the neural engine without anyone writing
-#: Core ML code. A compiled program is cached on disk under a digest of its
-#: operations, shapes and weights (`JAITHON_COREML_CACHE`, else
-#: `~/.cache/jaithon/coreml`), so the compile is paid once per model and shape.
-#: The cache is held to `JAITHON_COREML_CACHE_MB` (2048), least recently used
-#: entries going first.
-#:
-#: On this M5 Max the neural engine wins most batch-one inference outright,
-#: per synchronised call: ResNet-18 0.39 ms against 1.00 on the GPU plan,
-#: YOLOv8n 1.10 against 1.84, a 256-wide transformer block over 128 tokens
-#: 0.15 against 0.60, a small jaitensor CNN 0.06 against 0.54. At a batch of
-#: 16 the same block is 1.05 there against 0.60 on the GPU, and a ViT-Tiny or
-#: an EfficientNet stays on the GPU too, so the answer depends on the model
-#: and the shape, and `InferenceRouter` measures it rather than guessing. With
-#: the GPU loaded by other work the block took 8.8 ms a call there and 1.1 on
-#: the engine the router moved it to. The engine computes in half precision;
-#: results agree with the GPU to a few parts in a thousand, and the router
-#: checks that before it trusts a model there.
+#: program, so a model a plan runs on the GPU can be compiled by Core ML and
+#: placed on the neural engine. Compiled programs are cached on disk under a
+#: digest of their operations, shapes and weights (`JAITHON_COREML_CACHE`, else
+#: `~/.cache/jaithon/coreml`), held to `JAITHON_COREML_CACHE_MB` (2048) least
+#: recently used first. Which device wins depends on the model and the shape,
+#: so `InferenceRouter` measures it. The engine computes in half precision and
+#: the router checks its answers against the GPU's before trusting it.
 #:
 #: ```
 #: let router = InferenceRouter(program, "jaicv-plan")
@@ -338,16 +326,11 @@ pub fn strict_default() -> bool {
 #: neural engine or the CPU, and runs it there.
 #:
 #: "auto" leaves the first `WARM_CALLS` calls on the GPU, then compiles the
-#: Core ML program, checks both of its answers against the GPU's, times all
-#: three and keeps the fastest; a rival has to win by `MUST_BEAT`. The timings
-#: are kept on disk by digest, so a later process decides without measuring.
-#: Every `CHECK_EVERY` calls the GPU is timed again: on the GPU, a call slowed
-#: past `BUSY_RATIO` -- other work queued on it, here or in another process --
-#: sends the calls to the engine until it recovers; off it, at most every
-#: `RECHECK_SECONDS`, a warmed-up GPU that has become the faster again takes
-#: them back. A program Core ML cannot express, or that will not compile,
-#: stays on the GPU. Once decided, the program's own
-#: copy of the weights is released and only the compiled models are kept.
+#: Core ML program, checks its answers against the GPU's, times all three and
+#: keeps the fastest (a rival has to win by `MUST_BEAT`), with the timings kept
+#: on disk. Every `CHECK_EVERY` calls the GPU is timed again, so a GPU slowed
+#: past `BUSY_RATIO` hands its calls to the engine and takes them back when it
+#: recovers. A program Core ML cannot express stays on the GPU.
 pub class InferenceRouter {
     pub let program: CoreMLProgram
     let kind: str
@@ -675,14 +658,10 @@ pub class InferenceRouter {
         return outputs
     }
 
-    #: `run`, returning as soon as the work is queued: the GPU path is queued
-    #: as it always is, and the engine and the CPU run the Core ML program off
-    #: this thread (`CoreMLRunner.submit`). Reading an output waits for it, so
-    #: a caller that reads results sees what `run` gives, and one that queues
-    #: GPU work first gets both devices at once. "auto" decides as `run` does,
-    #: counting the work already queued on each device; a background failure
-    #: surfaces when the output is read and sends later "auto" calls to the
-    #: GPU.
+    #: `run`, returning as soon as the work is queued; the engine and the CPU run
+    #: the Core ML program off this thread (`CoreMLRunner.submit`) and reading an
+    #: output waits for it. A background failure surfaces when the output is read
+    #: and sends later "auto" calls to the GPU.
     pub fn submit(self, inputs: list[Tensor], gpu_run: fn(list[Tensor]) -> list[Tensor], device: str) -> list[Tensor] {
         if device == "gpu" { return gpu_run(inputs) }
         if device == "ane" or device == "cpu" { return self.start_on(device, inputs) }

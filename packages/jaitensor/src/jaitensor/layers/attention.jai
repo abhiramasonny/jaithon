@@ -1,3 +1,4 @@
+#: The multi-head self-attention layer.
 import std.math
 from std.random import Random
 from ..ops import reshape

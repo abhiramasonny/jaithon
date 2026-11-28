@@ -546,14 +546,9 @@ pub class CompiledStep {
     #: Whether this step replays recorded kernels rather than a graph.
     pub fn is_replayed(self) -> bool { return self.replay is not null }
 
-    #: How many steps an epoch queues before committing them to the device.
-    #:
-    #: A replayed step encodes in about 12 us against the device's 75, so
-    #: committing four at a time keeps the queue fed and pays the commit a
-    #: quarter as often: 78-80 us a step to 71-74 on [784-128-64-10] at a
-    #: batch of 64, SGD and Adam alike. The graph's steps gained nothing
-    #: steady from one to eight (Adam 197-206 us throughout, conv 265-271), so
-    #: they keep committing every step.
+    #: How many steps an epoch queues before committing them to the device: four
+    #: for a replayed step, which encodes far faster than the device runs it, and
+    #: one for a graph, which gained nothing from batching commits.
     pub fn flush_every(self) -> int { return if self.replay is not null { 4 } else { 1 } }
 
     #: Take up Adam's step count where the optimizer's table has it, before
