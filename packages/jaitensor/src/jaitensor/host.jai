@@ -1,21 +1,11 @@
 #: The CPU route: a small model runs whole on the CPU through Accelerate
 #: (`std.gpu.host`) instead of through the GPU queue.
 #:
-#: Below a few million multiply-adds a product costs the CPU a few
-#: microseconds and the GPU 170-210 us dispatched and waited for, so a model
-#: whose result is wanted on the host -- a batch-one prediction, an epoch's
-#: metrics -- spends nearly all its time waiting on the queue. The route is
-#: all or nothing per chain: a chain that started on the CPU and handed one
-#: op to the GPU would wait on it before the next CPU op could read its
-#: result, which costs more than either side alone. So `Sequential` asks
-#: once per `predict`, `evaluate` or `fit`, from the shapes, and keeps the
-#: whole chain wherever the answer puts it. Weights and activations stay in
-#: the same shared buffers either way, so nothing is copied when a model
-#: moves between the two.
-#:
-#: `JAITENSOR_HOST=0` keeps every model on the GPU, `JAITENSOR_HOST=2` sends
-#: every model the route can run to the CPU, and the default asks the device
-#: scheduler (`std.device.chain_device`). `set_host_route` overrides it
+#: The route is all or nothing per chain, decided once per `predict`,
+#: `evaluate` or `fit` from the shapes; weights and activations stay in the
+#: same shared buffers either way. `JAITENSOR_HOST=0` keeps every model on the
+#: GPU, `JAITENSOR_HOST=2` sends every model the route can run to the CPU, and
+#: the default asks `std.device.chain_device`. `set_host_route` overrides it
 #: in-process.
 import std.gpu.host as accel
 from std.device import chain_device
@@ -44,23 +34,13 @@ pub fn set_host_route(policy: int) -> int {
     return was
 }
 
-#: The CPU route's current policy; see `set_host_route`.
-pub fn host_route_policy() -> int { return mode() }
-
 #: Whether a chain of `products` (each `[inner, columns, curved]`, see
-#: `Layer.host_product`) over `rows` rows,
-#: run `passes` times (three a training step: forward, the input gradient,
-#: the weight gradient), is cheaper on the CPU than queued on the GPU with
-#: `round_trips` waits at the end.
-#:
-#: `extra_kernels` counts the elementwise work the GPU would queue beside the
-#: products -- an activation's backward, a loss, an optimizer update, a
-#: lookup -- each one an encode that the CPU route does inline. `capped`
-#: holds the CPU to `HOST_MAX_CHAIN_SECONDS`; a model that already lives on
-#: the CPU drops it, since its GPU kernels have never been compiled.
-#: `host_extra_seconds` is what the CPU alone pays a step (an optimiser's
-#: update) and `gpu_step_seconds`, when positive, a cheaper GPU way to run
-#: the step (a replayed one; see `std.device.chain_device`).
+#: `Layer.host_product`) over `rows` rows, run `passes` times, is cheaper on
+#: the CPU than queued on the GPU with `round_trips` waits. `extra_kernels`
+#: counts the elementwise work the GPU would queue beside the products,
+#: `capped` holds the CPU to `HOST_MAX_CHAIN_SECONDS`, `host_extra_seconds` is
+#: what the CPU alone pays a step and a positive `gpu_step_seconds` is a
+#: cheaper GPU way to run the step (see `std.device.chain_device`).
 pub fn host_chain_wins(
     products: list[list[int]],
     rows: int,
