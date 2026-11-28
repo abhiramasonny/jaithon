@@ -232,6 +232,11 @@ void jaiJitWantEnclosing(const ObjFunction *fn, uint32_t top) {
     gOsrWantTop = outer;
 }
 
+void jaiJitWantLoop(const ObjFunction *fn, uint32_t top) {
+    gOsrWantFn  = fn;
+    gOsrWantTop = top;
+}
+
 bool jaiJitOsrWanted(const ObjFunction *fn, uint32_t top) {
     if (gOsrWantFn == NULL || fn != gOsrWantFn || top != gOsrWantTop) {
         return false;

@@ -713,6 +713,12 @@ int jaiJitEnterOsr(ObjClosure *closure, uint32_t top, uint32_t *resumeAt) {
             return 2;
         }
     }
+    if (JAI_UNLIKELY(jitRepinNoteDeopt(fn, at))) {
+        unsigned idx = (unsigned)(form - fn->osrForms);
+        fn->osrForms[idx] = fn->osrForms[fn->osrCount - 1];
+        fn->osrCount--;
+        jaiJitWantLoop(fn, top);
+    }
     if (gDeopt.base != 0) vm.stackTop--;
     Value *pushed = vm.stackTop;
     for (int64_t i = 0; i < gDeopt.nstack; i++) *vm.stackTop++ = gDeopt.stack[i];

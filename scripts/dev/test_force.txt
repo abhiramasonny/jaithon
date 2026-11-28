@@ -6,6 +6,7 @@ golden:jit_operator_methods::(plain|deopt-stress|jit-first-call)
 golden:jit_operator_compare::(plain|deopt-stress|jit-first-call)
 golden:jit_override_param::(plain|deopt-stress|jit-first-call)
 golden:jit_class_join::(plain|deopt-stress|jit-first-call)
+golden:jit_class_repin::(plain|deopt-stress|jit-first-call)
 golden:jit_dynamic_values::(plain|deopt-stress|jit-first-call)
 golden:defer_loops::(plain|deopt-stress|jit-first-call)
 unit:tests/lang/test_jit_nullable_result\.jai::.*

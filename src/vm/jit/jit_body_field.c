@@ -2,6 +2,7 @@
 
 #include "vm/jit/jit_arm64.h"
 #include "vm/jit/jit_field_read.h"
+#include "vm/vm.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -31,22 +32,90 @@ bool builtinTypeNameShadowed(const ObjFunction *fn, const char *tn) {
     return IS_CLASS(bound) || IS_TRAIT(bound) || IS_ENUM(bound);
 }
 
-static bool unionGuardHolds(const Emit *e, ObjFunction *fn, const ObjTuple *names) {
-    SlotKind k = e->stack[e->depth - 1];
-    const ObjClass *cls = e->stackClass[e->depth - 1];
-    bool takesNull = false, takesClass = false;
+static bool guardTypeBound(const ObjFunction *fn, const char *tn, Value *out) {
+    ObjString *iname = jaiStringIntern(tn, strlen(tn));
+    if (iname == NULL) return false;
+    if (!((fn->module != NULL && jaiModuleGet(fn->module, iname, out)) ||
+          (vm.builtins != NULL && jaiModuleGet(vm.builtins, iname, out)))) {
+        return false;
+    }
+    return true;
+}
+
+static bool classFitsGuard(const ObjClass *cls, Value want) {
+    if (IS_CLASS(want)) return jaiClassIsSubclassOf(cls, AS_CLASS(want));
+    if (IS_TRAIT(want)) return jaiClassImplements(cls, AS_TRAIT(want));
+    return false;
+}
+
+static bool unionGuardHolds(Emit *e, ObjFunction *fn, const ObjTuple *names) {
+    unsigned sd = e->depth - 1;
+    SlotKind k = e->stack[sd];
+    const ObjClass *cls = e->stackClass[sd];
+    bool takesNull = false, takesClass = false, allBound = true;
+    bool fitsBound = false;
+    ObjClass *classes[JIT_MAX_GUARD_CLASSES];
+    unsigned nclasses = 0;
     for (uint32_t i = 0; i < names->count; i++) {
         if (!IS_STRING(names->items[i])) return false;
         const char *tn = AS_STRING(names->items[i])->chars;
         if (builtinTypeNameShadowed(fn, tn)) return false;
-        if (strcmp(tn, "null") == 0) takesNull = true;
-        else if (cls != NULL && cls->name != NULL &&
-                 strcmp(cls->name->chars, tn) == 0) takesClass = true;
+        if (strcmp(tn, "null") == 0) {
+            takesNull = true;
+            continue;
+        }
+        if (cls != NULL && cls->name != NULL &&
+            strcmp(cls->name->chars, tn) == 0) takesClass = true;
+        Value want;
+        if (!guardTypeBound(fn, tn, &want) ||
+            (!IS_CLASS(want) && !IS_TRAIT(want))) {
+            allBound = false;
+            continue;
+        }
+        if (cls != NULL && classFitsGuard(cls, want)) fitsBound = true;
+        if (IS_CLASS(want) && nclasses < JIT_MAX_GUARD_CLASSES) {
+            classes[nclasses++] = AS_CLASS(want);
+        } else {
+            allBound = false;
+        }
     }
     if (k == SLOT_NULL) return takesNull;
-    if (k == SLOT_INST) return takesClass;
-    if (k == SLOT_MAYBE_INST) return takesClass && takesNull;
-    return false;
+    if (k != SLOT_INST && k != SLOT_MAYBE_INST) return false;
+    if (cls != NULL) {
+        bool fits = allBound ? fitsBound : takesClass;
+        if (!fits) return false;
+        return k == SLOT_INST || takesNull;
+    }
+    if (!allBound || nclasses == 0) return false;
+    return guardInstanceClasses(e, sd, classes, nclasses, takesNull);
+}
+
+static bool instanceGuardHolds(Emit *e, const ObjFunction *fn, const char *tn) {
+    unsigned sd = e->depth - 1;
+    ObjClass *have = e->stackClass[sd];
+    Value want;
+    bool bound = guardTypeBound(fn, tn, &want);
+    if (bound && !IS_CLASS(want) && !IS_TRAIT(want)) return false;
+    if (have != NULL) {
+        bool fits = bound ? classFitsGuard(have, want)
+                          : have->name != NULL &&
+                            strcmp(have->name->chars, tn) == 0;
+        if (!fits) return false;
+        if (e->stack[sd] == SLOT_INST) return true;
+        e->stackClass[sd] = NULL;
+        if (repinInstanceAt(e, sd, have)) return true;
+        e->stackClass[sd] = have;
+        return false;
+    }
+    if (!bound) return false;
+    ObjClass *pin = exemplarClassAt(e, sd);
+    if (pin == NULL || !classFitsGuard(pin, want)) {
+        pin = IS_CLASS(want) ? AS_CLASS(want) : NULL;
+    }
+    if (repinInstanceAt(e, sd, pin)) return true;
+    if (e->failed || !IS_CLASS(want)) return false;
+    ObjClass *only = AS_CLASS(want);
+    return guardInstanceClasses(e, sd, &only, 1, false);
 }
 
 bool emitTypeGuard(Emit *e, ObjFunction *fn, const uint8_t *code, int *offp)
@@ -104,10 +173,9 @@ bool emitTypeGuard(Emit *e, ObjFunction *fn, const uint8_t *code, int *offp)
             e->stack[e->depth - 1] = SLOT_LIST;
         } else if (jitAnyGuard() && strcmp(tn, "list") == 0 &&
                    k == SLOT_LIST) {
-        } else if (jitAnyGuard() && k == SLOT_INST &&
-                   e->stackClass[e->depth - 1] != NULL &&
-                   e->stackClass[e->depth - 1]->name != NULL &&
-                   strcmp(e->stackClass[e->depth - 1]->name->chars, tn) == 0) {
+        } else if (jitAnyGuard() &&
+                   (k == SLOT_INST || k == SLOT_MAYBE_INST) &&
+                   instanceGuardHolds(e, fn, tn)) {
         } else if (jitStrGuard() && k == SLOT_OBJ &&
                    (strcmp(tn, "str") == 0 || strcmp(tn, "dict") == 0)) {
             const bool isStr = tn[0] == 's';

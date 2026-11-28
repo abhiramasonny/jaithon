@@ -55,6 +55,13 @@ bool preferLeafEquality(const Emit *e, unsigned da, unsigned db);
 void emitStringOrder(Emit *e);
 bool emitProtectedThrew(Emit *e, unsigned skipCond, uint32_t callOff);
 int deoptRecordNow(Emit *e);
+bool deoptResumeIp(Emit *e, uint32_t *ip);
+void jitRepinRoot(const ObjFunction *fn);
+bool jitRepinNoteDeopt(const ObjFunction *fn, int64_t ip);
+bool repinInstanceAt(Emit *e, unsigned idx, ObjClass *cls);
+ObjClass *exemplarClassAt(const Emit *e, unsigned idx);
+bool guardInstanceClasses(Emit *e, unsigned idx, ObjClass *const *want,
+                          unsigned n, bool takesNull);
 bool jitDeoptStressOn(void);
 
 uint8_t *arenaEmit(JaiCodeArena *arena, const uint32_t *code,

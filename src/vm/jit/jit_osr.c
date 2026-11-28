@@ -175,6 +175,7 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
     bool hasIter = iterKind != 0;
     ObjFunction *fn = closure->fn;
     jitBranchTargetsReset();
+    jitRepinRoot(fn);
     sPendingCount = 0;
     gVectorUsed = false;
     if (!isInstructionStart(&fn->chunk, top))
