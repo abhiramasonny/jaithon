@@ -399,6 +399,11 @@ static bool deoptSite(Emit *e, uint32_t ip, uint32_t *ipOut,
     return true;
 }
 
+bool deoptResumeIp(Emit *e, uint32_t *ip) {
+    unsigned depth, valueDepth;
+    return deoptSite(e, e->curOffset, ip, &depth, &valueDepth);
+}
+
 bool modelAgreesWithChunk(const Emit *e, uint32_t off) {
     if (e->osr || e->inlining || e->chunkDepth == NULL) return true;
     if (off >= (uint32_t)e->chunkDepthCount) return true;

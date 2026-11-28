@@ -221,6 +221,7 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
                      bool noInline) {
     ObjFunction *fn = closure->fn;
     jitBranchTargetsReset();
+    jitRepinRoot(gMapKernel ? NULL : fn);
     gInlineFailed   = false;
     gLoopInlineFailed = false;
     gMatchUsed      = false;

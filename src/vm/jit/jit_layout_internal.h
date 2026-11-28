@@ -26,6 +26,7 @@ typedef struct { int64_t value; int64_t bailed; } JitResult;
 #define JIT_MAX_LIT_USES 256u
 #define JIT_MAX_FIXUPS 6000u
 #define JIT_JOIN_FACTS 4u
+#define JIT_MAX_GUARD_CLASSES 4u
 #define JIT_MAX_CHAIN 8u
 #define JIT_SCRATCH_A    9u
 #define JIT_SCRATCH_B   10u

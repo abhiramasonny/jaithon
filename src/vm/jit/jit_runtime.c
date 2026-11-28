@@ -136,7 +136,8 @@ bool jaiJitApplyDeopt(ObjClosure *closure, Value *slotBase) {
     }
     CallFrame *frame = &vm.frames[vm.frameCount - 1];
     frame->ip = fn->chunk.code + gDeopt.ip;
-    if (JAI_UNLIKELY(jitLoopInlineNoteDeopt(fn, gDeopt.ip)) &&
+    if ((JAI_UNLIKELY(jitLoopInlineNoteDeopt(fn, gDeopt.ip)) ||
+         JAI_UNLIKELY(jitRepinNoteDeopt(fn, gDeopt.ip))) &&
         fn->jitFunc != NULL) {
         fn->jitFunc = NULL;
         fn->jitBlockedOn = NULL;

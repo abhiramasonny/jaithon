@@ -64,6 +64,7 @@ bool jaiJitSample(ObjClosure *closure, uint32_t offset);
 
 bool jaiJitOsrWanted(const ObjFunction *fn, uint32_t top);
 void jaiJitWantEnclosing(const ObjFunction *fn, uint32_t top);
+void jaiJitWantLoop(const ObjFunction *fn, uint32_t top);
 
 bool jaiJitEnterLoop(ObjClosure *closure, uint32_t targetOffset);
 

@@ -155,6 +155,18 @@ bool emitGetLocal2(Emit *e, const uint8_t *code, int *offp, int stop) {
     return true;
 }
 
+static void repinForLocal(Emit *e, unsigned slot) {
+    unsigned top = e->depth - 1;
+    if (e->stack[top] != SLOT_INST || e->stackClass[top] != NULL) return;
+    if (slot > JIT_MAX_SLOTS || !e->localTyped[slot] || e->dynamicLocal[slot]) {
+        return;
+    }
+    SlotKind lk = e->localKind[slot];
+    if (lk != SLOT_INST && lk != SLOT_MAYBE_INST) return;
+    if (e->localShape[slot] == 0 || e->localClass[slot] == NULL) return;
+    (void)repinInstanceAt(e, top, e->localClass[slot]);
+}
+
 bool emitSetLocal(Emit *e, const uint8_t *code, int *offp) {
     int off = *offp;
     do {
@@ -162,6 +174,7 @@ bool emitSetLocal(Emit *e, const uint8_t *code, int *offp) {
         if (!localInRange(e, slot)) return false;
         if (slot == 0) e->usesSlot0 = true;
         if (e->depth == 0 || !holdsRegister(e->stack[e->depth - 1])) return false;
+        repinForLocal(e, slot);
         if (!adoptLocalKind(e, slot, e->stack[e->depth - 1],
                             e->stackShape[e->depth - 1],
                             e->stackClass[e->depth - 1])) {
@@ -194,6 +207,7 @@ bool emitBind(Emit *e, const uint8_t *code, int *offp) {
         if (!localInRange(e, slot)) return false;
         if (slot == 0) e->usesSlot0 = true;
         if (e->depth == 0 || !holdsRegister(e->stack[e->depth - 1])) return false;
+        repinForLocal(e, slot);
         if (!adoptLocalKindSeen(e, slot, e->stack[e->depth - 1],
                                 e->stackShape[e->depth - 1],
                                 e->stackClass[e->depth - 1],

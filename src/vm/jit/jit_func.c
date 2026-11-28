@@ -187,11 +187,15 @@ static void localGuardDynamic(Emit *e, unsigned slot, unsigned scratch,
         emit(e, jaiA64LdrW(JIT_SCRATCH_D, scratch, (unsigned)offsetof(Obj, type)));
         emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_D, OBJ_INSTANCE));
         branchOnDeopt(e, JAI_A64_NE);
-        emit(e, jaiA64LdrX(scratch, scratch, (unsigned)offsetof(ObjInstance, klass)));
-        emit(e, jaiA64LdrW(scratch, scratch, (unsigned)offsetof(ObjClass, shapeId)));
-        emitConst64(e, JIT_SCRATCH_D, (int64_t)e->localShape[slot]);
-        emit(e, jaiA64SubsXReg(31, scratch, JIT_SCRATCH_D));
-        branchOnDeopt(e, JAI_A64_NE);
+        if (e->localShape[slot] != 0) {
+            emit(e, jaiA64LdrX(scratch, scratch,
+                               (unsigned)offsetof(ObjInstance, klass)));
+            emit(e, jaiA64LdrW(scratch, scratch,
+                               (unsigned)offsetof(ObjClass, shapeId)));
+            emitConst64(e, JIT_SCRATCH_D, (int64_t)e->localShape[slot]);
+            emit(e, jaiA64SubsXReg(31, scratch, JIT_SCRATCH_D));
+            branchOnDeopt(e, JAI_A64_NE);
+        }
     }
     if (slot < 64u && !e->failed && jitDynMemo()) {
         e->dynGuarded |= 1ull << slot;
