@@ -127,7 +127,7 @@ pub fn is_ascii(text: str) -> bool {
 #:
 #: ```
 #: to_ascii("Crème brûlée")   # "Creme brulee"
-#: to_ascii("naïve: ok")     # "naive - ok"
+#: to_ascii("naïve — ok")     # "naive - ok"
 #: ```
 pub fn to_ascii(text: str, replacement: str = "?") -> str {
     let out = StringBuilder()
