@@ -2,6 +2,8 @@
 #
 #     jaithon run tests/bench/jaitensor/amp.jai -- <workload> <arm> <seed>
 #
+# With no arguments it trains one mixed epoch of mlp-compiled, as a smoke run.
+#
 # Workloads: mlp-compiled, mlp-fused, cnn. Arms: fp32, mixed.
 # DATA_ROOT points at the directory holding fashion-mnist/ and cifar-10/.
 import jaitensor as jt
@@ -88,10 +90,15 @@ fn median(values: list[float]) -> float {
 
 fn main() -> int {
     let args = argv()
-    let workload = args[1]
-    let arm = args[2]
-    let seed = int(args[3])
+    let smoke = args.len() < 4
+    let workload = if smoke { "mlp-compiled" } else { args[1] }
+    let arm = if smoke { "mixed" } else { args[2] }
+    let seed = if smoke { 0 } else { int(args[3]) }
     let root = Path(env_or("DATA_ROOT", "data"))
+    if smoke and not root.join("fashion-mnist").join("t10k-images-idx3-ubyte").exists() {
+        print("amp\tskipped: no fashion-mnist under DATA_ROOT")
+        return 0
+    }
     let cnn = workload == "cnn"
     let train = if cnn {
         load_cifar(root.join("cifar-10"), "train", 50000)
@@ -115,7 +122,7 @@ fn main() -> int {
         SGD(learning_rate: 0.02, momentum: 0.9)
     }
     let batch = if cnn { 128 } else { 256 }
-    let epochs = int(env_or("EPOCHS", if cnn { "6" } else { "8" }))
+    let epochs = if smoke { 1 } else { int(env_or("EPOCHS", if cnn { "6" } else { "8" })) }
     model.compile(
         optimizer: optimizer,
         loss: SparseCategoricalCrossentropy(),
