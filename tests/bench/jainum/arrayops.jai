@@ -106,6 +106,39 @@ fn run(name: str, bytes_moved: int, work: fn() -> NDArray) -> void {
     print(f"jtb\t{name}\t{scaled:.9f}\t{moved}\t0\t{check}\tbytes/elementwise")
 }
 
+#: `sqrt(a*a + b*b)` spelled as numpy code spells it, four ops with every
+#: temporary freed, which is what a chain costs.
+fn hypot_chain(a: NDArray, b: NDArray) -> NDArray {
+    let first = nb.multiply(a, a)
+    let second = nb.multiply(b, b)
+    let total = nb.add(first, second)
+    first.free()
+    second.free()
+    let out = nb.sqrt(total)
+    total.free()
+    return out
+}
+
+#: A scale, a bias per column and a ReLU: three ops over one matrix.
+fn affine_relu(a: NDArray, bias: NDArray) -> NDArray {
+    let scaled = nb.multiply(a, 0.5)
+    let shifted = nb.add(scaled, bias)
+    scaled.free()
+    let out = nb.maximum(shifted, 0.0)
+    shifted.free()
+    return out
+}
+
+#: Two elementwise ops feeding a full reduction.
+fn sum_of_product(a: NDArray, b: NDArray) -> NDArray {
+    let grown = nb.exp(a)
+    let product = nb.multiply(grown, b)
+    grown.free()
+    let out = nb.sum(product)
+    product.free()
+    return out
+}
+
 fn main() -> int {
     let given = argv()
     if given.len() > 1 {
@@ -161,6 +194,11 @@ fn main() -> int {
     let mask = nb.greater(wide, other)
     run("greater", pair_bytes, || nb.greater(wide, other))
     run("where", pair_bytes + reduce_bytes, || nb.where(mask, wide, other))
+    #: Chains of elementwise ops, counted as the bytes the chain must move at
+    #: the least: its inputs once and its result once.
+    run("hypot-chain", pair_bytes, || hypot_chain(wide, other))
+    run("affine-relu", unary_bytes, || affine_relu(wide, row))
+    run("sum-of-product", reduce_bytes * 2, || sum_of_product(wide, other))
 
     mask.free()
     for held in [wide, other, row, left, right, stack_a, stack_b, table, picks, tall] {

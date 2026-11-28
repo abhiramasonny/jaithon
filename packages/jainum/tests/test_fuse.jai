@@ -16,6 +16,9 @@ from jainum.ufunc import maximum, minimum, not_equal, sqrt, subtract, where
 
 fn ready() -> bool { return gpu.is_available() and fusion_enabled() }
 
+#: A chain is compiled the second time it is flushed, so each test runs its
+#: fused side once to warm it before the run it checks.
+
 fn holding(shape: list[int], values: list[float], dtype: int = FLOAT32) -> NDArray {
     let a = NDArray(shape, dtype)
     a.upload(values)
@@ -98,6 +101,11 @@ fn broadcasting(stepwise: bool, wide: NDArray, row: NDArray) -> NDArray {
     return sqrt(absolute(z - 2.0))
 }
 
+fn assert_fused_since(before: list[int], what: str) -> void {
+    flush_pending()
+    assert_true(fusion_stats()[1] > before[1], f"{what} ran as a fused kernel")
+}
+
 fn assert_same(fused: NDArray, eager: NDArray, what: str) -> void {
     assert_eq(fused.shape, eager.shape, what)
     assert_eq(fused.dtype, eager.dtype, what)
@@ -109,6 +117,8 @@ fn test_arithmetic_chain_matches_the_eager_ops_bit_for_bit() -> void {
     let a = holding([1027], spread(1027, 1))
     let b = holding([1027], spread(1027, 2))
     let c = holding([1027], spread(1027, 3))
+    arithmetic(false, a, b, c)
+    flush_pending()
     let before = fusion_stats()
     let fused = arithmetic(false, a, b, c)
     flush_pending()
@@ -125,13 +135,22 @@ fn test_special_values_survive_fusion() -> void {
     right.reverse()
     let a = holding([12], left)
     let b = holding([12], right)
-    assert_same(special(false, a, b), special(true, a, b), "NaN, inf and -0")
+    special(false, a, b)
+    flush_pending()
+    let before = fusion_stats()
+    let fused = special(false, a, b)
+    assert_fused_since(before, "the special chain")
+    assert_same(fused, special(true, a, b), "NaN, inf and -0")
 }
 
 fn test_integer_saturation_and_bools_survive_fusion() -> void {
     if not ready() { return }
     let a = holding([9], [-3.0, -2.0, -1.0, 0.0, 0.4, 0.5, 1.0, 2.0, 3.0], INT32)
+    saturating(false, a)
+    flush_pending()
+    let before = fusion_stats()
     let fused = saturating(false, a)
+    assert_fused_since(before, "the saturating chain")
     let eager = saturating(true, a)
     assert_same(fused, eager, "int32 saturation")
     assert_eq(fused.dtype, INT32)
@@ -141,7 +160,12 @@ fn test_broadcast_rows_and_scalars_survive_fusion() -> void {
     if not ready() { return }
     let wide = holding([6, 8], spread(48, 4))
     let row = holding([8], spread(8, 5))
-    assert_same(broadcasting(false, wide, row), broadcasting(true, wide, row), "a row per row")
+    broadcasting(false, wide, row)
+    flush_pending()
+    let before = fusion_stats()
+    let fused = broadcasting(false, wide, row)
+    assert_fused_since(before, "the broadcast chain")
+    assert_same(fused, broadcasting(true, wide, row), "a row per row")
 }
 
 fn test_a_freed_intermediate_is_skipped_and_not_leaked() -> void {
@@ -149,16 +173,21 @@ fn test_a_freed_intermediate_is_skipped_and_not_leaked() -> void {
     let a = holding([64], spread(64, 6))
     let b = holding([64], spread(64, 7))
     let before = gpu.live_buffers()
-    let x = a * b
-    let y = x + a
-    x.free()
-    let z = exp(y)
-    y.free()
-    let expected = exp(a * b + a)
-    assert_eq(bits(z), bits(expected))
-    z.free()
-    expected.free()
-    assert_true(gpu.live_buffers() <= before + 2, "only the two leaked temporaries remain")
+    for _round in 0..2 {
+        let x = a * b
+        let y = x + a
+        x.free()
+        let z = exp(y)
+        y.free()
+        let product = a * b
+        flush_pending()
+        let total = product + a
+        flush_pending()
+        let expected = exp(total)
+        assert_eq(bits(z), bits(expected))
+        for held in [z, product, total, expected] { held.free() }
+    }
+    assert_eq(gpu.live_buffers(), before, "nothing leaks")
 }
 
 fn test_a_freed_input_raises_at_the_call() -> void {

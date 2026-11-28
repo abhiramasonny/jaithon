@@ -28,6 +28,11 @@ let _ENABLED = env_or("JAINUM_FUSE", "1") != "0"
 const _MOST_NODES = 16
 const _MOST_BINDINGS = 30
 const _CONST = -1
+#: How many times a chain must be flushed before it is compiled. Building a
+#: library costs tens of milliseconds, a thousand dispatches' worth, so a
+#: chain met once replays its own kernels and only a chain met again, which is
+#: what a loop body is, earns one.
+const _COMPILE_AFTER = 2
 
 class _Node {
     pub let out: Buffer
@@ -88,6 +93,7 @@ var _count = 0
 var _bindings = 0
 var _flushing = false
 var _fused_kernels: dict[str, Kernel] = {}
+var _seen: dict[str, int] = {}
 var _stats = [0, 0, 0]
 
 #: Hand the fuser the Metal its kernels are built on: the prelude and the
@@ -311,6 +317,12 @@ fn _dispatch_fused(nodes: list[_Node], leaves: list[Buffer], steps: list[int], c
     }
     var kernel = _fused_kernels.get(key, null)
     if kernel is null {
+        let seen = _seen.get(key, 0) + 1
+        _seen[key] = seen
+        if seen < _COMPILE_AFTER {
+            for node in nodes { node.replay() }
+            return
+        }
         try {
             kernel = Kernel.compile(_source(nodes, steps), "nfz_fused")
         } catch _error: Error {
