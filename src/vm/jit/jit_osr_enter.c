@@ -329,22 +329,15 @@ static bool osrCompileDeadCleared(ObjClosure *closure, uint32_t top,
     ObjFunction *fn = closure->fn;
     uint64_t dead = osrDeadAtTop(fn, top);
     unsigned n = fn->maxSlots < 64 ? (unsigned)fn->maxSlots : 64u;
-    Value saved[64];
     bool any = false;
     for (unsigned i = 0; i < n; i++) {
-        saved[i] = slots[i];
         if ((dead & ((uint64_t)1 << i)) != 0 && !IS_NULL(slots[i])) {
             slots[i] = NULL_VAL;
             any = true;
         }
     }
-    if (!any) return false;
-    if (compileOsrAny(closure, top, slots, iterKind, elemSample, elemMixed,
-                      elemStg)) {
-        return true;
-    }
-    for (unsigned i = 0; i < n; i++) slots[i] = saved[i];
-    return false;
+    return any && compileOsrAny(closure, top, slots, iterKind, elemSample,
+                                elemMixed, elemStg);
 }
 
 static bool osrFormStorageFits(const JaiOsrForm *form, const Value *slots,
