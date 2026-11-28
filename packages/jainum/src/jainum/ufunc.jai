@@ -167,7 +167,7 @@ fn _unary(a: NDArray, entry: str, p0: float = 0.0, p1: float = 0.0, p2: float = 
         let buffers = [out.storage, a.storage]
         let scalars = [count, mode, low, high, params[0], params[1], params[2]]
         let expr = EXPRESSIONS[entry]
-        if deferring(expr) {
+        if deferring(expr, count) {
             elementwise(
                 out.storage, count, expr, _VALUE, [a.storage], _DENSE, _ZERO, params,
                 mode, low, high, kernel, buffers, (count + 3) // 4, scalars
@@ -219,7 +219,7 @@ fn _binary(
         let buffers = [out.storage, a.storage, b.storage]
         let scalars = [count, a_step, b_step, mode, low, high, params[0], params[1], params[2]]
         let expr = EXPRESSIONS[entry]
-        if deferring(expr) {
+        if deferring(expr, count) {
             handed = true
             elementwise(
                 out.storage, count, expr, _AB, [a.storage, b.storage], [a_step, b_step], _ZEROS,
@@ -274,7 +274,7 @@ fn _ternary(
         let buffers = [out.storage, first.storage, second.storage, third.storage]
         let scalars = [count, one, two, three, mode, low, high]
         let expr = EXPRESSIONS[entry]
-        if deferring(expr) {
+        if deferring(expr, count) {
             handed = true
             elementwise(
                 out.storage, count, expr, _ABC,

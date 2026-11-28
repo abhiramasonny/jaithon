@@ -83,11 +83,7 @@ pub fn live_floats() -> int {
 var _touch_hook: (fn(any, int) -> void)? = null
 
 #: Install the function every device access calls first, or null to remove it.
-#:
-#: A library that defers its own dispatches uses it to encode them before
-#: anything that could observe them. `kind` is 0 for a use that must see all
-#: earlier work (binding, reading back, flushing), 1 for a host write into the
-#: buffer `subject`, and 2 for its release.
+#: `kind` is 0 for a bind, read or flush, 1 for a host write, 2 for a free.
 pub fn set_touch_hook(hook: (fn(any, int) -> void)?) -> void { _touch_hook = hook }
 
 #: Report a device access to the installed hook, if any.

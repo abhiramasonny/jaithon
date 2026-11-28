@@ -813,7 +813,7 @@ fn _binary_arrays(left: NDArray, right: NDArray, op: int) -> NDArray {
     let quarters = lanes == 1 and count % 4 == 0 and a_wrap % 4 == 0 and b_wrap % 4 == 0
     let fusable = lanes == 1 and a_wrap >= 0 and b_wrap >= 0 and a_wrap % 4 == 0 and b_wrap % 4 == 0
     let quad = _BINARY4 and quarters and a_wrap >= 0 and b_wrap >= 0
-    if fusable and deferring(_ARITH[op]) {
+    if fusable and deferring(_ARITH[op], count) {
         let kernel = if quad { kernel_of(_LOCAL, "nd_binary4") } else { kernel_of(SOURCE, "nd_binary") }
         let threads = if quad { count // 4 } else { count }
         let scalars = if quad {
@@ -865,7 +865,7 @@ fn _binary_scalar(a: NDArray, value: float, scalar_dtype: int, op: int) -> NDArr
     let low = f32_bits(dtype_min(dtype))
     let high = f32_bits(dtype_max(dtype))
     if a.offset == 0 and a.is_contiguous() and lanes == a.lanes() {
-        if lanes == 1 and deferring(_ARITH[op]) {
+        if lanes == 1 and deferring(_ARITH[op], count) {
             elementwise(
                 out.storage, count, _ARITH[op], _AB,
                 [a.storage, null], [1, 0], [0, bits], _NONE,

@@ -1,25 +1,5 @@
-#: Deferred elementwise dispatches, encoded as one fused kernel when anything
-#: else touches the device.
-#:
-#: An elementwise op that would take a dense fast path records itself here
-#: instead of dispatching: its output is allocated and every check has run, so
-#: shapes, dtypes and errors are settled at the call exactly as before. Only
-#: the encoding waits. `std.gpu` reports every bind, read-back, flush and
-#: synchronise to `_on_touch`, which encodes what is pending first, so nothing
-#: can observe a pending output early or overwrite a pending input late.
-#:
-#: The pending ops share one element count, and each reads its operands either
-#: from a buffer (dense, one value, or a row that repeats) or straight from an
-#: earlier pending op's result at the same element. A flush of one op replays
-#: its own eager kernel; a flush of several compiles one kernel that computes
-#: them all per element and stores every result whose array is still live, so
-#: an intermediate freed before the flush is never written. Each result goes
-#: through the same `nf_convert` its own kernel applies, and every operand read
-#: goes through an integer XOR with a runtime zero, salted per operand, so fast
-#: math can neither contract nor reorder across an op boundary nor fold `x == x`
-#: the way it cannot when the two sides arrive through separate pointers.
-#:
-#: `JAINUM_FUSE=0` turns the whole thing off and every op dispatches at once.
+#: Deferred elementwise dispatches, fused into one Metal kernel per chain when
+#: anything else touches the device. `JAINUM_FUSE=0` turns it off.
 import std.gpu as gpu
 from std.gpu import Buffer, Kernel
 from std.os import env_or
@@ -28,15 +8,7 @@ let _ENABLED = env_or("JAINUM_FUSE", "1") != "0"
 const _MOST_NODES = 16
 const _MOST_BINDINGS = 30
 const _CONST = -1
-#: How many times a chain must be flushed before it is compiled. Building a
-#: library costs tens of milliseconds, a thousand dispatches' worth, so a
-#: chain met once replays its own kernels and only a chain met again, which is
-#: what a loop body is, earns one.
 const _COMPILE_AFTER = 2
-#: How many times an op that last flushed alone dispatches at once before it
-#: is queued again to see whether anything follows it now. Queuing an op that
-#: ends up alone is pure host cost, and in a loop the same op is alone every
-#: time.
 const _SOLO_SKIPS = 16
 
 class _Node {
@@ -111,9 +83,9 @@ var _seen: dict[str, int] = {}
 var _param_counts: dict[str, int] = {}
 var _solo: dict[str, int] = {}
 var _stats = [0, 0, 0]
+var _floor = 262144
 
-#: Hand the fuser the Metal its kernels are built on: the `nf_` helpers every
-#: table expression calls. Until it has them every op dispatches at once.
+#: Set the Metal source fused kernels are built on, which turns fusion on.
 pub fn set_fused_base(source: str) -> void {
     _base = source
     _ready = _ENABLED and source != ""
@@ -122,12 +94,17 @@ pub fn set_fused_base(source: str) -> void {
 #: Whether elementwise ops are being deferred and fused.
 pub fn fusion_enabled() -> bool { return _ready }
 
-#: Forget which ops were last seen alone, so the next one is queued whatever
-#: came before. For tests that compare a fused run against a stepwise one.
+#: Forget which ops were last seen alone, so the next one is queued.
 pub fn forget_lone_ops() -> void { _solo = {} }
 
-#: Ops recorded, fused kernels dispatched, and ops those kernels covered,
-#: since the process started.
+#: Set the smallest element count that is deferred, returning the old one.
+pub fn set_fusion_floor(elements: int) -> int {
+    let old = _floor
+    _floor = elements
+    return old
+}
+
+#: Ops recorded, fused kernels dispatched, and ops those kernels covered.
 pub fn fusion_stats() -> list[int] { return [count for count in _stats] }
 
 fn _contains(buffers: list[Buffer], buffer: Buffer) -> bool {
@@ -156,10 +133,7 @@ fn _on_touch(subject: any, kind: int) -> void {
     if kind == 0 or subject is null or _referenced(subject) { flush_pending() }
 }
 
-#: Whether freeing `buffer` can wait for the flush: it is a pending result
-#: that a later pending op reads. The caller must then not free it; the fuser
-#: does, after the flush, and skips writing it when nothing needs it in
-#: memory.
+#: Take over freeing `buffer` if a later pending op reads it; true if taken.
 pub fn release_pending(buffer: Buffer) -> bool {
     if _flushing or _nodes.len() == 0 { return false }
     var at = -1
@@ -191,11 +165,9 @@ fn _used_params(expr: str, params: list[int]) -> list[int] {
     return [params[index] for index in 0..most]
 }
 
-#: Whether an elementwise op over `expr` should be queued with `elementwise`
-#: rather than dispatched at once. False while fusion is off, during a flush,
-#: and for an op that would start a queue and was last seen flushing alone.
-pub fn deferring(expr: str) -> bool {
-    if not _ready or _flushing { return false }
+#: Whether an op over `expr` and `count` elements should go to `elementwise`.
+pub fn deferring(expr: str, count: int) -> bool {
+    if not _ready or _flushing or count < _floor { return false }
     if _nodes.len() > 0 { return true }
     let skips = _solo.get(expr, 0)
     if skips == 0 { return true }
@@ -203,15 +175,8 @@ pub fn deferring(expr: str) -> bool {
     return false
 }
 
-#: Queue one elementwise op, or dispatch it now when it cannot be queued.
-#:
-#: `kernel`, `buffers`, `threads` and `scalars` are the op's own eager
-#: dispatch, replayed unchanged when it ends up alone. `expr` is its Metal
-#: expression over `names`; operand `i` reads `inputs[i]` at `steps[i]` (0 one
-#: value, 1 dense, `n` a run of `n` that repeats, a multiple of four), or the
-#: float bits `consts[i]` when `inputs[i]` is null. `params` are the bits of
-#: `p0` upward. `owned` are temporaries the op held only for this dispatch,
-#: freed once it is encoded.
+#: Queue one op: its eager dispatch, its expression over `names`, and each
+#: operand's buffer and step (null for the float bits in `consts`).
 pub fn elementwise(
     out: Buffer,
     count: int,
@@ -264,8 +229,7 @@ pub fn elementwise(
     _stats[0] += 1
 }
 
-#: Encode everything pending. Every device access does this first, so a
-#: caller only needs it to put queued work in front of the GPU sooner.
+#: Encode everything pending.
 pub fn flush_pending() -> void {
     if _flushing or _nodes.len() == 0 { return }
     _flushing = true
@@ -276,21 +240,19 @@ pub fn flush_pending() -> void {
     _nodes = []
     if owned.len() > 0 { _owned = [] }
     if released.len() > 0 { _released = [] }
+    defer {
+        _flushing = false
+        for held in owned { held.free() }
+        for held in released { held.free() }
+    }
     if nodes.len() == 1 {
         _solo[nodes[0].expr] = _SOLO_SKIPS
         nodes[0].replay()
     } else {
         _plan(nodes, _count)
     }
-    for held in owned { held.free() }
-    for held in released { held.free() }
-    _flushing = false
 }
 
-#: Split the pending ops into runs one kernel can compute, and dispatch them
-#: in order. A run ends where an op reads an earlier result other than at its
-#: own element, or where the kernel would run out of argument slots; a result
-#: a later run reads is stored even if its array was freed.
 fn _plan(nodes: list[_Node], count: int) -> void {
     var first = 0
     var leaves: list[Buffer] = []

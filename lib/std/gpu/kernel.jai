@@ -89,8 +89,8 @@ pub class Buffer {
 
     #: A window into this buffer. Freeing the view does not free the parent.
     pub fn view(self, offset: int, count: int) -> Buffer {
-        self._check_live()
         touch(self, 0)
+        self._check_live()
         if offset < 0 or count <= 0 or offset + count > self.count {
             throw ValueError(f"view of {count} values at {offset} exceeds capacity {self.count}")
         }
@@ -109,8 +109,8 @@ pub class Buffer {
     #: Each value is rounded to the nearest 32-bit float. Raises `ValueError`
     #: when the values would run past the end of the buffer.
     pub fn upload(self, values: list[float], offset: int = 0) -> void {
-        self._check_live()
         touch(self, 1)
+        self._check_live()
         if offset < 0 { throw ValueError(f"offset must be non-negative, got {offset}") }
         if offset + values.len() > self.count {
             throw ValueError(
@@ -133,8 +133,8 @@ pub class Buffer {
         offset: int = 0,
         scale: float = 1.0
     ) -> void {
-        self._check_live()
         touch(self, 1)
+        self._check_live()
         let wanted = count ?? data.len() - source_offset
         __prim__.gpu_buffer_upload_u8(self.handle, data, source_offset, wanted, offset, scale)
     }
@@ -147,8 +147,8 @@ pub class Buffer {
     #: image data, where the values are bytes anyway, this moves a 720p frame
     #: in a fraction of a millisecond against eight for the list.
     pub fn download_u8(self, offset: int = 0, count: int? = null, scale: float = 1.0) -> bytes {
-        self._check_live()
         touch(self, 0)
+        self._check_live()
         if scale == 0.0 { throw ValueError("download_u8 scale must not be zero") }
         let wanted = count ?? self.count - offset
         return __prim__.gpu_buffer_download_u8(self.handle, offset, wanted, scale)
@@ -166,8 +166,8 @@ pub class Buffer {
         channels: int = 3,
         scale: float = 1.0
     ) -> list[int] {
-        self._check_live()
         touch(self, 0)
+        self._check_live()
         if scale == 0.0 { throw ValueError("pack_argb scale must not be zero") }
         let wanted = count ?? self.count - offset
         return __prim__.gpu_buffer_pack_argb(self.handle, offset, wanted, channels, scale)
@@ -211,8 +211,8 @@ pub class Buffer {
     #:
     #: A null `count` reads to the end of the buffer.
     pub fn download(self, offset: int = 0, count: int? = null) -> list[float] {
-        self._check_live()
         touch(self, 0)
+        self._check_live()
         if offset < 0 { throw ValueError(f"offset must be non-negative, got {offset}") }
         let wanted = count ?? self.count - offset
         if wanted < 0 or offset + wanted > self.count {
@@ -225,6 +225,7 @@ pub class Buffer {
     pub fn free(self) -> void {
         if self.freed { return }
         touch(self, 2)
+        if self.freed { return }
         __prim__.gpu_buffer_free(self.handle)
         self.freed = true
     }
@@ -236,8 +237,14 @@ pub class Buffer {
     #:
     #: `Kernel.dispatch` binds it; nothing else has a use for it.
     pub fn handle_of(self) -> int {
-        self._check_live()
         touch(self, 0)
+        self._check_live()
+        return self.handle
+    }
+
+    #: The native handle, for a dispatch that has already called `touch`.
+    pub fn _bound_handle(self) -> int {
+        self._check_live()
         return self.handle
     }
 
@@ -311,7 +318,8 @@ pub class Kernel {
         self._check_live()
         if threads <= 0 { throw ValueError(f"threads must be positive, got {threads}") }
         if group_size < 0 { throw ValueError(f"group_size must be non-negative, got {group_size}") }
-        let handles = buffers.map(|buffer| buffer.handle_of())
+        touch(null, 0)
+        let handles = buffers.map(|buffer| buffer._bound_handle())
         let width = if group_size > 0 { group_size } else { self.max_group_size() }
         __prim__.gpu_dispatch(self.handle, handles, scalars, threads, width)
     }
@@ -335,7 +343,8 @@ pub class Kernel {
         #: Nothing to run over is not an error, it is nothing to run: an empty
         #: tensor reaches the same code an occupied one does.
         if threads == 0 { return }
-        let handles = buffers.map(|buffer| buffer.handle_of())
+        touch(null, 0)
+        let handles = buffers.map(|buffer| buffer._bound_handle())
         let width = if group_size > 0 { group_size } else { self.max_group_size() }
         __prim__.gpu_dispatch_async(self.handle, handles, scalars, threads, width)
     }

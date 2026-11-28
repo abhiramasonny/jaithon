@@ -754,9 +754,7 @@ pub let SOURCE = PRELUDE + HELPERS + ufunc_kernels()
 #: handed a dtype outright.
 pub let KINDS = _kinds(BINARY_FORMS, _kinds(UNARY_FORMS, {}))
 
-#: The helpers alone, which is what a fused kernel is compiled on top of. The
-#: prelude's kernels are left out: a fused library is built once per chain
-#: shape, and compiling fourteen unused entry points into each one is time.
+#: The helpers without any kernels, which fused kernels are compiled on.
 pub let FUSED_BASE = "#include <metal_stdlib>\nusing namespace metal;\n" + HELPERS
 
 fn _expressions() -> dict[str, str] {

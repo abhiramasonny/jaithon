@@ -1,14 +1,10 @@
-#: Tests for the deferred, fused elementwise path.
-#:
-#: Each chain runs twice in one process: once left to fuse, and once with a
-#: flush after every op, which replays each op's own eager kernel. The two
-#: must agree to the bit, NaN payload aside, on NaN, the infinities, negative
-#: zero, integer saturation, booleans, broadcasting and scalars.
+#: Fused chains against the same ops flushed one at a time, to the bit.
 import std.gpu as gpu
 import std.math as math
 from std.test import assert_eq, assert_throws, assert_true
 from jainum.array import BOOL, FLOAT32, INT32, NDArray, f32_bits
 from jainum.array.fuse import flush_pending, forget_lone_ops, fusion_enabled, fusion_stats
+from jainum.array.fuse import set_fusion_floor
 from jainum.manipulate import reshape, transpose
 from jainum.reduce import sum
 from jainum.ufunc import absolute, clip, equal, exp, greater, isnan, logical_and
@@ -16,11 +12,10 @@ from jainum.ufunc import maximum, minimum, not_equal, sqrt, subtract, where
 
 fn ready() -> bool {
     forget_lone_ops()
+    set_fusion_floor(0)
     return gpu.is_available() and fusion_enabled()
 }
 
-#: A chain is compiled the second time it is flushed, so each test runs its
-#: fused side once to warm it before the run it checks.
 
 fn holding(shape: list[int], values: list[float], dtype: int = FLOAT32) -> NDArray {
     let a = NDArray(shape, dtype)
@@ -261,4 +256,50 @@ fn test_a_reduction_reads_the_fused_chain() -> void {
     flush_pending()
     for value in product.to_list() { expected += value }
     assert_true(math.fabs(total - expected) <= 1.0e-3 * (1.0 + math.fabs(expected)), "sum of a chain")
+}
+
+fn dividing(stepwise: bool, a: NDArray, b: NDArray) -> NDArray {
+    let x = a / 3.0
+    pause(stepwise)
+    let y = x / b
+    pause(stepwise)
+    return y * 7.0
+}
+
+fn test_division_by_a_scalar_survives_fusion() -> void {
+    if not ready() { return }
+    let a = holding([515], spread(515, 14))
+    let b = holding([515], spread(515, 15))
+    let ints = holding([515], spread(515, 16), INT32)
+    dividing(false, a, b)
+    dividing(false, ints, b)
+    flush_pending()
+    let before = fused_run()
+    let fused = dividing(false, a, b)
+    let fused_ints = dividing(false, ints, b)
+    assert_fused_since(before, "the division chain")
+    assert_same(fused, dividing(true, a, b), "float / 3.0")
+    assert_same(fused_ints, dividing(true, ints, b), "int32 / 3")
+}
+
+fn test_a_transposed_view_of_pending_work_reads_it() -> void {
+    if not ready() { return }
+    let a = holding([3, 4], spread(12, 17))
+    let x = a * a
+    let column = transpose(x) + 0.5
+    let square = a * a
+    flush_pending()
+    let expected = transpose(square) + 0.5
+    assert_eq(bits(column), bits(expected))
+}
+
+fn test_a_view_of_a_freed_pending_result_raises() -> void {
+    if not ready() { return }
+    let a = holding([8], spread(8, 18))
+    let x = a * 2.0
+    let view = reshape(x, [2, 4])
+    let y = x + 1.0
+    x.free()
+    assert_throws(RuntimeError, || view.to_list(), "the storage went with x")
+    assert_eq(y.shape, [8])
 }
