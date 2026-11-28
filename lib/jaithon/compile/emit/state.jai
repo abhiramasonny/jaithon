@@ -89,7 +89,7 @@ pub class FnCtx {
     #: Number of loop frames open when each `finally` was entered, so that a
     #: `break` knows which of them it is leaving.
     pub var finally_loop_depth: list[int]
-    #: Above zero inside a `try`, `catch`, `finally` or deferred block. A
+    #: Above zero inside a `try`, `catch` or `finally` block. A
     #: `return` there may not reuse the frame: see `_can_tail_call`.
     pub var protect_depth: int
     #: True once this frame has registered a `defer`. Set where PUSH_DEFER is

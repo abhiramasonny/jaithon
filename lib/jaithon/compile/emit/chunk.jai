@@ -51,12 +51,6 @@ pub class Chunk {
         if value > self.max_depth { self.max_depth = value }
     }
 
-    #: Raise the high-water mark without touching the cursor. A `defer` thunk
-    #: runs on its defining frame, so whatever it needs the frame must reserve.
-    pub fn raise_max_depth(self, value: int) -> void {
-        if value > self.max_depth { self.max_depth = value }
-    }
-
     #: Offset the next byte will be written at.
     pub fn here(self) -> int { return self.code.len() }
 

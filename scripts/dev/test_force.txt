@@ -7,6 +7,7 @@ golden:jit_operator_compare::(plain|deopt-stress|jit-first-call)
 golden:jit_override_param::(plain|deopt-stress|jit-first-call)
 golden:jit_class_join::(plain|deopt-stress|jit-first-call)
 golden:jit_dynamic_values::(plain|deopt-stress|jit-first-call)
+golden:defer_loops::(plain|deopt-stress|jit-first-call)
 unit:tests/lang/test_jit_nullable_result\.jai::.*
 unit:packages/jaitensor/tests/test_autograd\.jai::test_backward_releases_what_only_one_op_saved_for_its_backward
 unit:packages/jaitensor/tests/test_data\.jai::test_an_image_batch_away_from_the_start_trains_as_at_the_start

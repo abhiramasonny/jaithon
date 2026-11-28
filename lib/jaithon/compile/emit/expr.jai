@@ -113,7 +113,7 @@ pub fn _expr(e: Emitter, node: Node?) -> void {
         NodeKind.Member => {
             let object = node.require("object")
             if object.kind == NodeKind.Super {
-                e._op_u16(Op.GetLocal, 0, span)
+                _expr(e, object)
                 e._op_k(Op.GetSuper, e._string(node.text("name")), span)
             } else {
                 _expr(e, object)
@@ -293,11 +293,11 @@ pub fn _call(e: Emitter, node: Node, tail: bool = false) -> void {
     }
 
     if callee.kind == NodeKind.Super {
-        _super_call(e, node, "init", positional, span)
+        _super_call(e, callee, "init", positional, span)
         return
     }
     if callee.kind == NodeKind.Member and callee.require("object").kind == NodeKind.Super {
-        _super_call(e, node, callee.text("name"), positional, span)
+        _super_call(e, callee.require("object"), callee.text("name"), positional, span)
         return
     }
 
@@ -399,12 +399,12 @@ pub fn _call(e: Emitter, node: Node, tail: bool = false) -> void {
 
 pub fn _super_call(
     e: Emitter,
-    node: Node,
+    receiver: Node,
     method: str,
     positional: list[Node],
     span: Span
 ) -> void {
-    e._op_u16(Op.GetLocal, 0, span)
+    _expr(e, receiver)
     _each_expr(e, positional)
     e._chunk().write_op(Op.SuperInvoke, span)
     e._chunk().write_u24(e._string(method))

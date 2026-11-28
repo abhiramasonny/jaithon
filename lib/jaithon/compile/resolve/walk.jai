@@ -21,7 +21,7 @@ from jaithon.ast import DeclKind, Node, NodeKind, TypeExpr, Visibility
 from jaithon.compile.symbol import SemaCode, Symbol, SymbolKind
 from jaithon.compile.resolve.scope import ScopeKind
 from jaithon.compile.resolve.resolver import Resolver
-from jaithon.compile.resolve.decl import _class_decl, _enum_decl, _function, _hoist
+from jaithon.compile.resolve.decl import _class_decl, _defer_body, _enum_decl, _function, _hoist
 from jaithon.compile.resolve.decl import _hoist_named, _pattern, _pattern_names, _trait_decl
 
 pub fn _block_contents(r: Resolver, stmts: list[Node]) -> void {
@@ -240,6 +240,9 @@ pub fn _node(r: Resolver, node: Node?) -> void {
                     node.span,
                     "`super` is only valid inside a method of a class " + "that has a superclass"
                 )
+            } elif not r.self_ok {
+                let receiver = r.resolve_name("self", node.span, true)
+                if receiver != null { r.out.bind(node, receiver) }
             }
         }
         NodeKind.ListLit | NodeKind.SetLit | NodeKind.TupleLit => {
@@ -341,10 +344,11 @@ pub fn _node(r: Resolver, node: Node?) -> void {
                     node.span,
                     "`defer` is only valid inside a function"
                 )
+                _node(r, node.child("body"))
             } else {
                 r._current_fn().has_defer = true
+                _defer_body(r, node)
             }
-            _node(r, node.child("body"))
         }
         NodeKind.Assert => {
             _node(r, node.child("cond"))

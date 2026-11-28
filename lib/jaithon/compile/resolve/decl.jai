@@ -313,6 +313,30 @@ pub fn _function(
     r.super_ok = saved_super
 }
 
+pub fn _defer_body(r: Resolver, node: Node) -> void {
+    let scope_fn = FunctionScope(node)
+    r.functions.push(scope_fn)
+    r.out.set_scope(node, scope_fn)
+
+    let saved_loops = r.loop_labels
+    let saved_self = r.self_ok
+    let saved_super = r.super_ok
+    r.loop_labels = []
+    r.self_ok = false
+
+    r._push(ScopeKind.Function)
+    resolve_block_contents(r, node.child("body").child_list("stmts"))
+    if scope_fn.next_slot > scope_fn.local_count {
+        scope_fn.local_count = scope_fn.next_slot
+    }
+    r._pop()
+    r.functions.pop()
+
+    r.loop_labels = saved_loops
+    r.self_ok = saved_self
+    r.super_ok = saved_super
+}
+
 fn _declare_member(r: Resolver, method: Node, reuse_existing: bool) -> void {
     let name = method.opt_text("name")
     if name == null { return }

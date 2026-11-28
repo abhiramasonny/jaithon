@@ -6,9 +6,9 @@
 #: by exactly the slots that disappeared.
 #:
 #: Anything the scan cannot see through is left alone rather than guessed at: a
-#: captured slot is aliased by an open upvalue, a `defer` closure reads slots in
-#: an order that has no relation to this scan's linear one, and a handler may be
-#: entered from the middle of a protected region with definitions skipped.
+#: captured slot is aliased by an open upvalue, a function that registers a
+#: `defer` is skipped whole, and a handler may be entered from the middle of a
+#: protected region with definitions skipped.
 from jaithon.compile.emit import FuncProto, Op, opcode
 from .chunk import Code, NO_INDEX, closure_descriptor_count, closure_descriptor_flags
 from .chunk import closure_descriptor_slot, decode, live_at_or_after, op_branch_is_edge

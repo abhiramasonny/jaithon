@@ -574,7 +574,8 @@ try {
 ```
 
 `defer` runs a block when the enclosing function leaves, whether it returns
-normally or throws. Deferred blocks run in reverse order.
+normally or throws. Deferred blocks run in reverse order. A `defer` inside a
+loop registers once per iteration, and each one sees that iteration's locals.
 
 ```jai
 fn with_cleanup() {
