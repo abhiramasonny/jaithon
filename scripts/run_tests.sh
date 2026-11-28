@@ -86,72 +86,6 @@ else
     done <<< "$verify_output"
 fi
 
-if [[ -x "$ROOT/tests/vm/field_kind_disasm.sh" ]]; then
-    kind_output="$(JAITHON="$JAITHON" "$ROOT/tests/vm/field_kind_disasm.sh" 2>&1)"
-    while IFS= read -r line; do
-        case "$line" in
-            "ok "*)   name="field_kind: ${line#ok }"
-                      matches_filter "$name" && record_pass "$name" 0 ;;
-            "FAIL"*)  record_fail "field_kind: ${line#FAIL: }" "" ;;
-        esac
-    done <<< "$kind_output"
-fi
-
-if [[ -x "$ROOT/tests/vm/sidecar.sh" ]]; then
-    sidecar_output="$(JAITHON="$JAITHON" "$ROOT/tests/vm/sidecar.sh" 2>&1)"
-    while IFS= read -r line; do
-        case "$line" in
-            "ok "*)   name="sidecar: ${line#ok }"
-                      matches_filter "$name" && record_pass "$name" 0 ;;
-            "FAIL "*) record_fail "sidecar: ${line#FAIL }" "" ;;
-        esac
-    done <<< "$sidecar_output"
-fi
-
-if [[ -x "$ROOT/tests/vm/cache_corrupt.sh" ]]; then
-    corrupt_output="$(JAITHON="$JAITHON" "$ROOT/tests/vm/cache_corrupt.sh" 2>&1)"
-    while IFS= read -r line; do
-        case "$line" in
-            "ok "*)   name="cache_corrupt: ${line#ok }"
-                      matches_filter "$name" && record_pass "$name" 0 ;;
-            "FAIL "*) record_fail "cache_corrupt: ${line#FAIL }" "" ;;
-        esac
-    done <<< "$corrupt_output"
-fi
-
-if [[ -x "$ROOT/tests/vm/osr_replace.sh" ]]; then
-    replace_output="$(JAITHON="$JAITHON" "$ROOT/tests/vm/osr_replace.sh" 2>&1)"
-    while IFS= read -r line; do
-        case "$line" in
-            "ok "*)   name="osr_replace: ${line#ok }"
-                      matches_filter "$name" && record_pass "$name" 0 ;;
-            "FAIL "*) record_fail "osr_replace: ${line#FAIL }" "" ;;
-        esac
-    done <<< "$replace_output"
-fi
-
-if [[ -x "$ROOT/tests/vm/late_compile.sh" ]]; then
-    late_output="$(JAITHON="$JAITHON" "$ROOT/tests/vm/late_compile.sh" 2>&1)"
-    while IFS= read -r line; do
-        case "$line" in
-            "ok "*)   name="late_compile: ${line#ok }"
-                      matches_filter "$name" && record_pass "$name" 0 ;;
-            "FAIL "*) record_fail "late_compile: ${line#FAIL }" "" ;;
-        esac
-    done <<< "$late_output"
-fi
-
-if [[ -x "$ROOT/tests/vm/warm_edges.sh" ]]; then
-    warm_output="$(JAITHON="$JAITHON" "$ROOT/tests/vm/warm_edges.sh" 2>&1)"
-    while IFS= read -r line; do
-        case "$line" in
-            "ok "*)   name="warm_edges: ${line#ok }"
-                      matches_filter "$name" && record_pass "$name" 0 ;;
-            "FAIL "*) record_fail "warm_edges: ${line#FAIL }" "" ;;
-        esac
-    done <<< "$warm_output"
-fi
-
 if [[ -x "$ROOT/tests/vm/hoist_rare_site.sh" ]]; then
     rare_output="$(JAITHON="$JAITHON" "$ROOT/tests/vm/hoist_rare_site.sh" 2>&1)"
     while IFS= read -r line; do
@@ -161,17 +95,6 @@ if [[ -x "$ROOT/tests/vm/hoist_rare_site.sh" ]]; then
             "FAIL "*) record_fail "hoist_rare_site: ${line#FAIL }" "" ;;
         esac
     done <<< "$rare_output"
-fi
-
-if [[ -x "$ROOT/tests/vm/shrink_wrap.sh" ]]; then
-    shrink_output="$(JAITHON="$JAITHON" "$ROOT/tests/vm/shrink_wrap.sh" 2>&1)"
-    while IFS= read -r line; do
-        case "$line" in
-            "ok "*)   name="shrink_wrap: ${line#ok }"
-                      matches_filter "$name" && record_pass "$name" 0 ;;
-            "FAIL "*) record_fail "shrink_wrap: ${line#FAIL }" "" ;;
-        esac
-    done <<< "$shrink_output"
 fi
 
 

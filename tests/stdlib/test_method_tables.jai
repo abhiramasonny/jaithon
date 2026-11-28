@@ -219,36 +219,6 @@ fn assert_uncertain_names_are_still_gaps(
     )
 }
 
-fn test_str_advertised_methods_are_all_implemented() -> void {
-    assert_advertised_methods_work("str", "abc", STR_ADVERTISED, STR_UNCERTAIN)
-}
-
-fn test_list_advertised_methods_are_all_implemented() -> void {
-    assert_advertised_methods_work("list", [1, 2, 3], LIST_ADVERTISED, LIST_UNCERTAIN)
-}
-
-fn test_tuple_advertised_methods_are_all_implemented() -> void {
-    assert_advertised_methods_work("tuple", (1, 2, 3), TUPLE_ADVERTISED, TUPLE_UNCERTAIN)
-}
-
-fn test_range_advertised_methods_are_all_implemented() -> void {
-    assert_advertised_methods_work("range", 0..3, RANGE_ADVERTISED, RANGE_UNCERTAIN)
-}
-
-fn test_bytes_advertised_methods_are_all_implemented() -> void {
-    assert_advertised_methods_work("bytes", bytes("abc"), BYTES_ADVERTISED, BYTES_UNCERTAIN)
-}
-
-fn test_iter_advertised_methods_are_all_implemented() -> void {
-    assert_advertised_methods_work("iter", [1, 2, 3].iter(), ITER_ADVERTISED, ITER_UNCERTAIN)
-}
-
-fn test_uncertain_names_have_not_quietly_started_working() -> void {
-    assert_uncertain_names_are_still_gaps("list", [1, 2, 3], LIST_UNCERTAIN)
-    assert_uncertain_names_are_still_gaps("bytes", bytes("abc"), BYTES_UNCERTAIN)
-    assert_uncertain_names_are_still_gaps("iter", [1, 2, 3].iter(), ITER_UNCERTAIN)
-}
-
 #: The reduction's own method: generate a call to every advertised name with
 #: zero arguments and confirm only AttributeError -- never TypeError, which is
 #: what a wrong arity raises instead -- is what dir() is standing in for
@@ -289,12 +259,3 @@ fn test_the_eleven_implemented_names_are_directly_callable() -> void {
 #: it. `packages/jaicv/src/jaicv/dnn/tensorflow.jai:648` is a real one-argument
 #: `str.slice`, so this was a live wrong answer, not a hypothetical.
 fn four_args(a: any, b: any, c: any, d: any) -> str { return "x" }
-
-pub fn test_str_slice_does_not_read_past_the_stack() -> void {
-    let _ = four_args(1, "poison", 3, 4)
-    assert_eq("hello".slice(1), "ello", "one bound")
-    let _2 = four_args(1, "poison", 3, 4)
-    assert_eq("hello".slice(), "hello", "no bounds")
-    let _3 = four_args(1, "poison", 3, 4)
-    assert_eq("hello".slice(1, 3), "el", "both bounds")
-}

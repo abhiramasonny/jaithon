@@ -34,3 +34,4 @@ fn main() {
     }
 }
 main()
+#: variants: jit-first-call

@@ -376,3 +376,4 @@ var top: list[str] = ["p", "q", "r"]
 var tacc = 0
 for (i, s) in top.enumerate() { tacc += i + s.len() }
 print(tacc)
+#: variants: jit-first-call

@@ -89,3 +89,4 @@ fn main() {
     try { print(f"s99 {f_sidx(abc, 99)}") } catch _e: IndexError { print("s99 IndexError") }
     print(f"s-1 {f_sidx(abc, n1)}")
 }
+#: variants: O1

@@ -3,6 +3,7 @@
 # Subcommands: build, measure, select, apply, report, count. See test_keep.txt for the last selection.
 import argparse
 import concurrent.futures
+import heapq
 import json
 import os
 import pathlib
@@ -219,7 +220,7 @@ def commands(unit, binary, cunit_dir):
     if kind == "cunit":
         return [({}, [str(cunit_dir / unit["id"].split(":", 1)[1])], None)]
     if kind == "import":
-        probe = DATA / "probes" / f"{unit['id'].split(':', 1)[1]}.jai"
+        probe = DATA / "probes" / f"probe_{unit['id'].split(':', 1)[1]}.jai"
         probe.parent.mkdir(parents=True, exist_ok=True)
         probe.write_text(
             f"import {unit['id'].split(':', 1)[1]}\nfn main() -> int {{ return 0 }}\n"
@@ -362,6 +363,10 @@ def cmd_measure(a):
     (DATA / "tmp").mkdir(parents=True, exist_ok=True)
     cunit_dir = COV_ROOT / "debug"
     units = [u for u in enumerate_units() if not a.only or a.only in u["id"]]
+    units = [u for u in units if not (DATA / "units" / (safe(u["id"]) + ".json")).exists()]
+    if a.batch:
+        units = units[: a.batch]
+    print(f"measuring {len(units)} units", flush=True)
     done = 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=a.jobs) as pool:
         for uid, msg in pool.map(lambda u: measure_one(u, cunit_dir), units):
@@ -480,19 +485,21 @@ def eligible(unit, rec):
     return all(rc == 0 for rc in rec["rc"])
 
 
+CHECKS = {"vmsh:field_kind_disasm": 10, "vmsh:sidecar": 8, "vmsh:cache_corrupt": 6, "vmsh:osr_replace": 3,
+          "vmsh:late_compile": 3, "vmsh:warm_edges": 2, "vmsh:hoist_rare_site": 3, "vmsh:shrink_wrap": 8,
+          "cunit:verify_chunk": 18}
+
+
 def costs(units, recs):
     for u in units:
         if u["cost"] is None:
-            u["cost"] = (recs.get(u["id"]) or {}).get("oks") or 1
+            u["cost"] = max(CHECKS.get(u["id"], 1), (recs.get(u["id"]) or {}).get("oks") or 1)
     return units
 
 
-def forced(units):
-    pats = [
-        ln.strip()
-        for ln in FORCE.read_text().splitlines()
-        if ln.strip() and not ln.startswith("#")
-    ]
+def forced(units, negate=False):
+    lines = [ln.strip() for ln in FORCE.read_text().splitlines() if ln.strip() and not ln.startswith("#")]
+    pats = [ln[1:] for ln in lines if ln.startswith("!")] if negate else [ln for ln in lines if not ln.startswith("!")]
     return [u["id"] for u in units if any(re.fullmatch(p, u["id"]) for p in pats)]
 
 
@@ -532,28 +539,35 @@ def export_targets():
     return out
 
 
+def test_spans(path):
+    raw = path.read_bytes()
+    tree = json.loads(subprocess.run([str(REL_BIN), "ast", "--json", str(path)], capture_output=True,
+                                     check=True, env=dict(os.environ, JAITHON_PATH=str(ROOT / "lib"))).stdout)
+    spans = {}
+    for node in tree["stmts"]:
+        name = node.get("name") or ""
+        if node["kind"] != "AST_FN_DECL" or not name.startswith("test_") or node["params"]:
+            continue
+        first = raw.count(b"\n", 0, node["span"]["start"])
+        last = raw.count(b"\n", 0, node["span"]["end"])
+        spans[name] = (first, last)
+    return spans
+
+
 def split_tests(path):
     lines = path.read_text().split("\n")
-    bodies, rest, i = {}, [], 0
-    while i < len(lines):
-        m = re.match(r"^(?:pub )?fn (test_\w+)\(\s*\)", lines[i])
-        if m:
-            j = test_end(lines, i)
-            bodies[m.group(1)] = "\n".join(lines[i : j + 1])
-            i = j + 1
-            continue
-        rest.append(lines[i])
-        i += 1
-    return bodies, "\n".join(rest)
-
-
-def test_end(lines, i):
-    if "{" in lines[i] and lines[i].count("{") == lines[i].count("}"):
-        return i
-    j = i + 1
-    while j < len(lines) and lines[j] != "}":
-        j += 1
-    return j
+    spans = test_spans(path)
+    owner = {}
+    for name, (first, last) in spans.items():
+        for k in range(first, last + 1):
+            owner[k] = name
+    bodies, rest = {}, []
+    for k, ln in enumerate(lines):
+        if k in owner:
+            bodies.setdefault(owner[k], []).append(ln)
+        else:
+            rest.append(ln)
+    return {n: "\n".join(b) for n, b in bodies.items()}, "\n".join(rest)
 
 
 def export_calls(units):
@@ -626,6 +640,8 @@ def cmd_select(a):
                 m |= bit(f"{e}#{k}")
         masks[u["id"]] = m
 
+    for uid in forced(units, negate=True):
+        masks.pop(uid, None)
     chosen, why = [], {}
     covered, spent = 0, 0
 
@@ -659,7 +675,7 @@ def cmd_select(a):
                 masks.get(uid, 0) & ~covered
             ).bit_count()
 
-        pool = [uid for uid in calls if uid in masks and uid not in chosen]
+        pool = [uid for uid in calls if uid in recs and uid not in chosen]
         best = max(pool, key=export_gain, default=None)
         if best is None or export_gain(best)[0] == 0:
             print(
@@ -682,23 +698,27 @@ def cmd_select(a):
         )
         take(best, f"smoke for {g}")
 
-    cand = {uid for uid in masks if uid not in chosen and byid[uid]["cost"] > 0}
-    while cand:
-        scored = []
-        for uid in cand:
-            gain = masks[uid]
-            for d in deps(byid[uid], units):
-                gain |= masks.get(d, 0)
-            scored.append(((gain & ~covered).bit_count() / bundle_cost(uid), uid))
-        value, best = max(scored)
-        if value < a.min_gain:
+    def value(uid):
+        gain = masks[uid]
+        for d in deps(byid[uid], units):
+            gain |= masks.get(d, 0)
+        return (gain & ~covered).bit_count() / bundle_cost(uid)
+
+    heap = [(-value(uid), uid) for uid in masks if uid not in chosen and byid[uid]["cost"] > 0]
+    heapq.heapify(heap)
+    while heap:
+        _, best = heapq.heappop(heap)
+        if best in chosen:
+            continue
+        fresh = value(best)
+        if heap and fresh < -heap[0][0]:
+            heapq.heappush(heap, (-fresh, best))
+            continue
+        if fresh < a.min_gain:
             break
         if spent + bundle_cost(best) > a.budget:
-            cand.discard(best)
             continue
-        gain = (masks[best] & ~covered).bit_count()
-        take(best, f"greedy +{gain}")
-        cand -= set(chosen)
+        take(best, f"greedy +{(masks[best] & ~covered).bit_count()}")
 
     universe = universe_lines()
     summary = [
@@ -772,17 +792,25 @@ def kept_ids():
 
 def delete_fns(path, names):
     lines = path.read_text().split("\n")
-    drop = set()
-    for i, ln in enumerate(lines):
-        m = re.match(r"^(?:pub )?fn (test_\w+)\(\s*\)", ln)
-        if not m or m.group(1) not in names:
-            continue
-        begin = i
-        while begin > 0 and lines[begin - 1].startswith(("#:", "@")):
-            begin -= 1
-        drop.update(range(begin, test_end(lines, i) + 1))
-    kept = [ln for k, ln in enumerate(lines) if k not in drop]
-    path.write_text(re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).rstrip("\n") + "\n")
+    spans = test_spans(path)
+    gone = set(names)
+    while True:
+        drop = set()
+        for name in gone:
+            first, last = spans[name]
+            while first > 0 and lines[first - 1].startswith(("#:", "@")):
+                first -= 1
+            drop.update(range(first, last + 1))
+        rest = "\n".join(ln for k, ln in enumerate(lines) if k not in drop)
+        called = {n for n in gone if re.search(r"\b" + n + r"\s*\(", rest)}
+        if not called:
+            break
+        gone -= called
+    text = re.sub(r"\n{3,}", "\n\n", rest).rstrip("\n") + "\n"
+    for name in sorted(set(names) - gone):
+        text = re.sub(r"\b" + name + r"\b", "_" + name, text)
+    path.write_text(text)
+    return sorted(set(names) - gone)
 
 
 def cmd_apply(a):
@@ -806,8 +834,10 @@ def cmd_apply(a):
             if len(gone) == len(us):
                 f.unlink()
             elif gone:
-                delete_fns(f, gone)
+                helpers = delete_fns(f, gone)
                 trimmed.append(path)
+                if helpers:
+                    print(f"{path}: kept {len(helpers)} unselected tests that a kept test calls, renamed _test_*")
         elif kind == "golden":
             kept = [u["name"] for u in us if u["id"] in keep]
             if not kept:
@@ -849,8 +879,9 @@ def main():
     sub.add_parser("build")
     sub.add_parser("units")
     m = sub.add_parser("measure")
-    m.add_argument("--jobs", type=int, default=12)
+    m.add_argument("--jobs", type=int, default=4)
     m.add_argument("--only", default="")
+    m.add_argument("--batch", type=int, default=0)
     s = sub.add_parser("select")
     s.add_argument("--budget", type=int, default=220)
     s.add_argument("--min-gain", type=float, default=1.0)

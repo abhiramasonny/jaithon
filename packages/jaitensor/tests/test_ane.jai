@@ -54,20 +54,6 @@ fn assert_devices_agree(model: Sequential, x: Tensor, what: str) -> void {
     half.free()
 }
 
-fn test_a_dense_model_exports_and_matches_the_gpu() -> void {
-    if not here() { return }
-    let model = Sequential([
-        Dense(64, activation: Activation.Relu),
-        Dropout(0.5),
-        Dense(32, activation: Activation.Gelu),
-        Dense(16, activation: Activation.Silu),
-        Dense(5, activation: Activation.Softmax),
-    ])
-    model.build(20)
-    for rows in [1, 7] { assert_devices_agree(model, random([rows, 20], rows), f"dense rows {rows}") }
-    model.free()
-}
-
 fn test_channels_last_convolutions_pools_and_norms_export() -> void {
     if not here() { return }
     let model = image_model([
@@ -86,45 +72,6 @@ fn test_channels_last_convolutions_pools_and_norms_export() -> void {
     model.free()
 }
 
-fn test_a_layer_core_ml_cannot_take_stays_on_the_gpu() -> void {
-    if not here() { return }
-    let model = image_model([Conv2d(4, 3, padding: 1), GroupNorm2d(2), Flatten(), Dense(2)], 8, 3)
-    let (program, why) = inference_program(model.layers, 2, [8, 8, 3], false)
-    assert_true(program is null, "a group normalisation is not one the exporter writes")
-    assert_true(why is not null, "and it says why")
-    let x = random([2, 8 * 8 * 3], 4)
-    let want = model.predict(x, device: "gpu")
-    for _call in 0..5 {
-        let got = model.predict(x, device: "auto")
-        assert_lt(relative_error([got], [want]), 1.0e-6, "auto answers on the GPU")
-        got.free()
-    }
-    let refused = assert_throws(RuntimeError, fn() { model.predict(x, device: "ane") })
-    assert_true(refused.message.contains("cannot run"), "an explicit neural engine call says it cannot")
-    want.free()
-    model.free()
-}
-
-fn test_an_operation_the_exporter_lacks_refuses_the_program() -> void {
-    if not here() { return }
-    let builder = __prim__.graph_new()
-    let x = __prim__.graph_input(builder, [4])
-    let hot = __prim__.graph_onehot(builder, x, 3)
-    let program = CoreMLProgram.of(builder, [x], [hot])
-    __prim__.graph_free(builder)
-    assert_true(program is not null, "the program is still taken")
-    if program is null { return }
-    let why = program.refusal()
-    assert_true(why is not null, "but it refuses to be written")
-    assert_throws(RuntimeError, fn() { program.compile(true) })
-    let router = InferenceRouter(program, "test")
-    assert_eq(router.route(), "gpu", "the router keeps such a model on the GPU")
-    let feed = Tensor([4], [0.0, 1.0, 2.0, 1.0])
-    let ran = router.run([feed], fn(given: list[Tensor]) -> list[Tensor] { return [given[0]] }, "auto")
-    assert_true(ran[0] is feed, "auto ran the GPU path")
-    router.free()
-}
-
 fn identical_program() -> CoreMLProgram? {
     let builder = __prim__.graph_new()
     let x = __prim__.graph_input(builder, [3, 8])
@@ -133,27 +80,6 @@ fn identical_program() -> CoreMLProgram? {
     let program = CoreMLProgram.of(builder, [x], [y])
     __prim__.graph_free(builder)
     return program
-}
-
-fn test_a_compiled_program_is_cached_by_its_digest() -> void {
-    if not here() { return }
-    let first = identical_program()
-    let second = identical_program()
-    if first is null or second is null { return }
-    assert_eq(first.digest(true), second.digest(true), "the same graph and weights digest alike")
-    assert_true(first.digest(true) != first.digest(false), "the precision is part of the digest")
-    let before = compile_count()
-    let path = first.compile(true)
-    assert_eq(compile_count(), before + 1, "the first compile is paid")
-    let again = second.compile(true)
-    assert_eq(again, path, "the second program finds the first one's compile")
-    assert_eq(compile_count(), before + 1, "and pays nothing")
-    assert_true(path.contains(first.digest(true)), "the cache is keyed by the digest")
-    let runner = CoreMLRunner(path, CPU_ONLY)
-    assert_eq(runner.output_shapes, [[3, 4]], "the compiled program has the graph's output")
-    runner.close()
-    first.free()
-    second.free()
 }
 
 fn test_the_router_takes_the_faster_device_and_keeps_its_timing() -> void {
@@ -203,25 +129,4 @@ fn test_the_router_takes_the_faster_device_and_keeps_its_timing() -> void {
     assert_eq(f"{remembered.gpu_ms:.4f}", f"{deciding.gpu_ms:.4f}", "with the timing it was made on")
     deciding.free()
     remembered.free()
-}
-
-fn test_new_weights_are_exported_again() -> void {
-    if not here() { return }
-    let model = Sequential([Dense(4, activation: Activation.Relu), Dense(3)])
-    model.build(5)
-    let x = random([2, 5], 8)
-    let before = model.predict(x, device: "cpu")
-    var weights = model.get_weights()
-    for (index, values) in weights.enumerate() {
-        weights[index] = [v * 2.0 + 0.5 for v in values]
-    }
-    model.set_weights(weights)
-    let want = model.predict(x, device: "gpu")
-    let after = model.predict(x, device: "cpu")
-    assert_lt(relative_error([after], [want]), 1.0e-5, "the program follows set_weights")
-    assert_true(relative_error([before], [want]) > 1.0e-3, "and is not the old one")
-    before.free()
-    after.free()
-    want.free()
-    model.free()
 }

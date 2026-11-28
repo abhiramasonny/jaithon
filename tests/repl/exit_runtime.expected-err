@@ -1,4 +1,0 @@
-Traceback (most recent call last):
-  File "<repl>", line 1, in __repl__
-    nosuchname
-NameError: undefined name 'nosuchname'

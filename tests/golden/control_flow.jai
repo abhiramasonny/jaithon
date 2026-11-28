@@ -115,3 +115,4 @@ print([[r, c] for r in 0..2 for c in 0..2])
 print({x: x * x for x in 1..4})
 let uniq = {x % 3 for x in 0..10}
 print(uniq.to_list().sorted())
+#: variants: O0
