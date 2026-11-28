@@ -1,40 +1,5 @@
-#: Axis reductions and scans: the folds, the arg-folds, the cumulative passes,
-#: and the two whole-array predicates that are reductions rather than ufuncs.
-#:
-#: The kernel shape is the point of this module. A reduction has two extents
-#: that pull in opposite directions (how many answers it produces
-#: (`segments`) and how many elements each answer folds (`n`)) and a grid
-#: sized off the wrong one starves. Giving every output a thread is what this
-#: repo has been bitten by: reducing `[1000000, 8]` down axis 0 leaves eight
-#: threads holding eight million elements. So the general path permutes the
-#: reduced axes to the fast side, hands each segment a *slice of a
-#: threadgroup*, and picks that slice's width from `n`:
-#:
-#: | `n` | width | one group covers | why |
-#: | --- | --- | --- | --- |
-#: | 3 | 4 | 64 segments | a short axis must not cost 252 idle lanes |
-#: | 1000 | 256 | 1 segment | the group strides the axis, as `group_total` does |
-#: | 10^7, one segment | 256 | 1 chunk of 1 | a second pass joins the chunks |
-#:
-#: which is one kernel: width 256 is jaitensor's `group_total` pattern, width 1
-#: is a thread per output, and both are right in their own regime. The
-#: fallback for a single huge segment is the two-stage partial/finish pass,
-#: capped at 1024 groups so the finish stays one dispatch.
-#:
-#: `axis` is `null` for everything, an int, or a list or tuple of them.
-#: `keepdims` leaves the reduced axes as length one, and `dtype` names the
-#: accumulator, which is also the result: numpy's rule, and the reason
-#: `sum` of an integer array comes back `INT64`.
-#:
-#: The nan-aware family is a flag on the same kernels rather than a second set
-#: of them. It is not a substitution of the identity: `nanmin`'s identity is
-#: NaN and its combine drops a NaN operand, which is what makes an all-NaN
-#: slice come back NaN the way numpy's does.
-#:
-#: Axis permutation is done here, on `shape` and `strides` directly, rather
-#: than through `manipulate`: a reduction needs the two halves as separate
-#: extent lists for the kernel to walk, which is not what a transpose returns,
-#: and taking the dependency would buy nothing.
+#: Axis reductions and scans: folds, arg-folds, cumulative passes and the whole-array
+#: predicates, each segment given a slice of a threadgroup sized from its length.
 import std.math
 import std.gpu.host as accel
 from std.gpu import Buffer
@@ -484,15 +449,11 @@ fn _reduce(
     return out
 }
 
-#: Elements at or below which a whole-array sum, min or max of float32
-#: values the device is not still producing runs on the CPU (`accel.reduce`).
-#: The fold is one dispatch, and its answer is nearly always read straight
-#: back, which costs the queue's round trip; 65536 floats is a few
-#: microseconds through vDSP.
+#: Elements at or below which a whole-array float32 sum, min or max the device is not
+#: still producing runs on the CPU (`accel.reduce`), saving the queue's round trip.
 const _HOST_FOLD = 65536
 
-#: `JAINUM_HOST_FOLD=0` keeps every fold on the GPU. Read once.
-var _HOST_FOLDS = env_or("JAINUM_HOST_FOLD", "1") != "0"
+var _HOST_FOLDS = true
 
 #: Turn the CPU route for small folds on or off in-process, returning whether
 #: it was on, so a test can reach the GPU fold at any size.

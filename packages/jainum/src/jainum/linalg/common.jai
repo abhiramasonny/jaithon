@@ -1,12 +1,9 @@
 #: The tolerances every factorization here is tuned against, and the small
 #: host helpers they all reach for.
 import std.gpu.host as accel
-from std.os import env_or
 from ..array import FLOAT32, NDArray, require_real
 
-#: `JAINUM_LAPACK=0` sends `svd`, `qr`, `eigh` and `eig` through the
-#: interpreted loops instead of Accelerate's LAPACK. Read once.
-var _LAPACK = env_or("JAINUM_LAPACK", "1") != "0"
+var _LAPACK = true
 
 #: Turn LAPACK for SVD, QR and the eigenproblems on or off in-process,
 #: returning whether it was on, so a test can reach the interpreted loops.

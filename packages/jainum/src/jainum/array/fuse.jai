@@ -1,10 +1,8 @@
 #: Deferred elementwise dispatches, fused into one Metal kernel per chain when
-#: anything else touches the device. `JAINUM_FUSE=0` turns it off.
+#: anything else touches the device.
 import std.gpu as gpu
 from std.gpu import Buffer, Kernel
-from std.os import env_or
 
-let _ENABLED = env_or("JAINUM_FUSE", "1") != "0"
 const _MOST_NODES = 16
 const _MOST_BINDINGS = 30
 const _CONST = -1
@@ -88,7 +86,7 @@ var _floor = 262144
 #: Set the Metal source fused kernels are built on, which turns fusion on.
 pub fn set_fused_base(source: str) -> void {
     _base = source
-    _ready = _ENABLED and source != ""
+    _ready = source != ""
 }
 
 #: Whether elementwise ops are being deferred and fused.

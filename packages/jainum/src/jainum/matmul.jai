@@ -1,53 +1,5 @@
-#: Products: `matmul`, `dot`, `vdot`, `inner`, `outer`, `tensordot`, `kron`,
-#: `cross`, `matrix_power`, and a two-operand `einsum`.
-#:
-#: Everything here is one GEMM, or a short list of them, or an elementwise pass
-#: that would only be a GEMM out of habit. `tensordot` is a transpose, a
-#: reshape and one product; `dot` and `inner` are `tensordot` with the axes
-#: numpy's rules pick; `outer` and `kron` are broadcast multiplies, because an
-#: inner dimension of one gives every output a single multiply and nothing for
-#: a tile to accumulate.
-#:
-#: **`einsum` is transpose plus reshape plus matmul, honestly and only that.**
-#: Two operands, explicit subscripts, no ellipsis. The labels sort into batch,
-#: free and contracted; the operands are permuted into `[batch, free,
-#: contracted]` and `[batch, contracted, free]`, collapsed to three dimensions
-#: and multiplied; the result is permuted into the order the arrow asked for.
-#: A label in one operand and nowhere else is summed away first by contracting
-#: it against a vector of ones, which is a matrix product too. There is no
-#: contraction-order optimiser and no n-operand path (with two operands there
-#: is no order to choose) so nobody should expect `np.einsum`'s planning.
-#:
-#: **The GEMM goes to Metal Performance Shaders when the operands allow it.**
-#: `std.gpu.matmul_async` needs every physical matrix to have a row that is a
-#: multiple of 16 bytes: the columns of `a` as stored, the columns of `b` as
-#: stored, and the columns of the result, each divisible by four. MPS describes
-#: a matrix by its row bytes and an `MPSNDArray` pads its innermost dimension
-#: out to sixteen, so a row that does not divide is read wrong rather than
-#: slowly. When the rule holds this dispatches MPSGraph; when it does not, the
-#: kernels below run. Unlike jaitensor there is no autotuner and no plan cache:
-#: a jainum call is not a training step repeated ten thousand times on one
-#: shape, and measuring the candidates would cost more than the call.
-#:
-#: **A non-contiguous operand is materialised first, never read in place.** A
-#: GEMM addresses an operand with one leading dimension, so the only layouts it
-#: can honour are row-major and column-major, and column-major is free,
-#: because it is what the transpose flags mean, which is why `transpose(a)` on
-#: either side costs nothing. Anything else (a column block, a flip, a
-#: broadcast inside the plane) is copied dense. A strided GEMM is the wrong
-#: place to be clever: it would carry an index walk into the innermost loop,
-#: and the copy that avoids it touches the operand exactly once.
-#:
-#: **A batched product loops over the batch encoding async dispatches**, one
-#: per plane, and flushes once at the end rather than synchronising per matrix
-#: the point of a batch is that the queue stays full while the host walks it.
-#: The leading axes broadcast as numpy's do, and a broadcast batch axis has
-#: stride zero, so one plane is fed to several dispatches instead of copied.
-#:
-#: Complex operands are refused at the door: a complex product is four real
-#: ones and belongs with the rest of the complex support, so `vdot`'s
-#: conjugation is a no-op it never has to perform. Factorizations, solvers and
-#: `norm` are `linalg.jai`; `trace` is `reduce.jai`.
+#: Products: `matmul`, `dot`, `vdot`, `inner`, `outer`, `tensordot`, `kron`, `cross`,
+#: `matrix_power` and a two-operand `einsum`, each one GEMM or a short list of them.
 #:
 #: ```
 #: let c = matmul(a, b)                    #: 2-d, batched, or broadcast
@@ -112,9 +64,7 @@ const _PAD_TILE_FLOOR = 32
 #: times over. A 50-wide gram is 50 times, `X^T y` under twice.
 const _FOLD_REREADS = 4
 
-#: `JAINUM_MATMUL_HOST=0` keeps every product on the GPU instead of running a
-#: small one on the CPU through Accelerate (`_host_takes`).
-var _HOST = env_or("JAINUM_MATMUL_HOST", "1") != "0"
+var _HOST = true
 
 #: Turn the CPU route for small products on or off in-process, returning
 #: whether it was on, so a test can reach the GPU kernels at any shape.
@@ -256,10 +206,8 @@ fn _padding_pays(rows: int, inner: int, columns: int, trans_a: bool, trans_b: bo
         _PAD_MPS_RATIO * _padded_elements(rows, inner, columns, trans_a, trans_b)
 }
 
-#: Which route one `rows x inner x columns` product takes: `"host"` (the
-#: CPU, when no GPU work is pending on its operands), `"dot"`, `"mps"`, `"padded"` (MPS on
-#: zero-padded copies), `"fold"` or `"tile"`. What `_encode` does, without
-#: doing it.
+#: Which route one `rows x inner x columns` product takes, as `_encode` would: `"host"`,
+#: `"dot"`, `"mps"`, `"padded"` (MPS on zero-padded copies), `"fold"` or `"tile"`.
 pub fn matmul_route(
     rows: int,
     inner: int,
@@ -394,17 +342,9 @@ fn _encode_dot(
     partials.free()
 }
 
-#: Whether this product runs on the CPU, as `std.device.product_device` puts
-#: it: small enough (`std.device.HOST_PRODUCT_WORK`) and
-#: neither operand has GPU work encoded on it since the host last waited for
-#: it (`accel.pending`). An operand the device is still producing keeps the
-#: product there, behind it, rather than waiting a round trip for it.
-#:
-#: The test follows only the order of the program, so a given program routes
-#: and rounds the same way on every run. It used to ask whether the device
-#: had finished with the buffers yet, which changed with the load: a chain of
-#: 64-wide products came out on the CPU on one run and the GPU on the next.
-#: Only routing reads it: the CPU path still waits for whatever it touches.
+#: Whether this product runs on the CPU, as `std.device.product_device` puts it:
+#: small enough and neither operand has GPU work pending (`accel.pending`), a test
+#: that follows program order only, so a program routes the same way every run.
 fn _host_takes(out: NDArray, a: NDArray, b: NDArray, rows: int, inner: int, columns: int) -> bool {
     let _ = out
     if not _HOST { return false }
