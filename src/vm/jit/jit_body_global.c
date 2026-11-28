@@ -53,7 +53,9 @@ bool emitGetGlobal(Emit *e, ObjFunction *fn, ObjClosure *closure,
 
         Value gv;
         ObjFunction *gfn = globalFunction(closure, nameIdx, &gv);
-        if (gfn == NULL || gfn->jitFunc == NULL) {
+        bool callOut = gfn != NULL && gfn != fn && gfn->jitFunc == NULL &&
+                       gfn->jitRefused && gfn->obsReturnKind != JAI_FB_NONE;
+        if ((gfn == NULL || gfn->jitFunc == NULL) && !callOut) {
             Value nv;
             ObjNative *nat = globalNative(closure, nameIdx, &nv);
             if (nat == NULL) {
