@@ -61,7 +61,7 @@ const UNARY_SILU = 9
 #: The parameters are collected as they are consumed rather than asked of the
 #: layer, because the platform's differentiation takes the process down when
 #: handed a tensor the loss does not actually depend on.
-class Built {
+pub class Built {
     pub var value: int
     pub var shape: list[int]
 
@@ -72,17 +72,21 @@ class Built {
 }
 
 #: The state a step is built up in.
-class Build {
+pub class Build {
     pub let builder: int
     pub var params: list[Tensor]
     pub var param_ids: list[int]
     pub var refused: str?
+    #: Parameters become constants rather than inputs, for a graph that only
+    #: ever runs forward.
+    pub var frozen: bool
 
-    pub fn init(self, builder: int) {
+    pub fn init(self, builder: int, frozen: bool = false) {
         self.builder = builder
         self.params = []
         self.param_ids = []
         self.refused = null
+        self.frozen = frozen
     }
 
     #: Feed a parameter in as a graph input and remember it, so the gradient
@@ -91,7 +95,11 @@ class Build {
         for (index, held) in self.params.enumerate() {
             if held is tensor { return self.param_ids[index] }
         }
-        let id = __prim__.graph_input(self.builder, tensor.shape)
+        let id = if self.frozen {
+            __prim__.graph_constant(self.builder, tensor.buffer().handle_of(), tensor.shape)
+        } else {
+            __prim__.graph_input(self.builder, tensor.shape)
+        }
         self.params.push(tensor)
         self.param_ids.push(id)
         return id
@@ -139,7 +147,7 @@ fn widen(state: Build, value: int) -> int {
     return __prim__.graph_cast(state.builder, value, 0)
 }
 
-fn emit_activation(state: Build, value: int, activation: Activation) -> int {
+pub fn emit_activation(state: Build, value: int, activation: Activation) -> int {
     let b = state.builder
     if activation == Activation.Linear or activation == Activation.Softmax { return value }
     if activation == Activation.Relu { return __prim__.graph_unary(b, value, UNARY_RELU) }
@@ -327,7 +335,7 @@ fn batch_norm_route() -> int {
 #: graph to carry forward and the forward pass is the whole of it.
 fn emit_batch_norm(state: Build, layer: any, input: Built) -> Built? {
     if not layer is BatchNorm2d { return null }
-    let route = batch_norm_route()
+    let route = if state.frozen { 1 } else { batch_norm_route() }
     if route == 0 {
         state.refuse("a batch normalisation, which is faster left to its kernels")
         return null
@@ -435,7 +443,7 @@ fn batch_norm_relu(state: Build, layer: any, normed: Built) -> Built {
 #: they cost is dear, 0.190 and 0.183. So an expression of it has to come in
 #: under about three and a half times what the kernels cost to be worth
 #: having, and both of the ones tried came in far above that.
-fn emit_layer(state: Build, layer: Layer, input: Built) -> Built? {
+pub fn emit_layer(state: Build, layer: Layer, input: Built) -> Built? {
     if layer is Dense { return emit_dense(state, layer, input) }
     if layer is Flatten { return emit_flatten(state, layer, input) }
     if layer is Conv2d { return emit_conv(state, layer, input) }

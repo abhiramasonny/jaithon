@@ -49,8 +49,14 @@ JaiCoreMLModel *jaiCoreMLOpen(const char *path, int units, char *errBuf, size_t 
 
         MLModelConfiguration *configuration = [MLModelConfiguration new];
         configuration.computeUnits = (MLComputeUnits)units;
-        MLModel *model = [MLModel modelWithContentsOfURL:compiled configuration:configuration
-                                                   error:&error];
+        MLModel *model = nil;
+        @try {
+            model = [MLModel modelWithContentsOfURL:compiled configuration:configuration error:&error];
+        } @catch (NSException *exception) {
+            model = nil;
+            error = [NSError errorWithDomain:@"jaithon.coreml" code:1
+                                    userInfo:@{NSLocalizedDescriptionKey : exception.reason ?: exception.name}];
+        }
         if (model == nil) {
             if (errBuf != NULL && errSize > 0) {
                 snprintf(errBuf, errSize, "%s",
@@ -215,9 +221,53 @@ static void releaseCall(JaiCoreMLCall *call) {
     call->counts = NULL;
 }
 
+static float elementAt(const void *source, size_t at, MLMultiArrayDataType type) {
+    if (type == MLMultiArrayDataTypeFloat16) {
+        _Float16 h;
+        memcpy(&h, (const uint8_t *)source + at * 2, 2);
+        return (float)h;
+    }
+    if (type == MLMultiArrayDataTypeDouble) return (float)((const double *)source)[at];
+    return ((const float *)source)[at];
+}
+
+static void unpack(float *destination, const void *source, NSArray<NSNumber *> *shape,
+                   NSArray<NSNumber *> *strides, MLMultiArrayDataType type) {
+    const NSUInteger rank = shape.count;
+    if (rank == 0) {
+        destination[0] = elementAt(source, 0, type);
+        return;
+    }
+    size_t index[16] = {0};
+    if (rank > 16) return;
+    size_t written = 0;
+    const size_t inner = (size_t)shape[rank - 1].integerValue;
+    const size_t innerStride = (size_t)strides[rank - 1].integerValue;
+    for (;;) {
+        size_t base = 0;
+        for (NSUInteger d = 0; d + 1 < rank; d++) base += index[d] * (size_t)strides[d].integerValue;
+        for (size_t k = 0; k < inner; k++) destination[written++] = elementAt(source, base + k * innerStride, type);
+        NSInteger d = (NSInteger)rank - 2;
+        while (d >= 0) {
+            if (++index[d] < (size_t)shape[(NSUInteger)d].integerValue) break;
+            index[d] = 0;
+            d--;
+        }
+        if (d < 0) return;
+    }
+}
+
 static bool finish(MLModel *held, JaiCoreMLCall *call, char *errBuf, size_t errSize) {
     NSError *error = nil;
-    id<MLFeatureProvider> produced = [held predictionFromFeatures:call->provider error:&error];
+    id<MLFeatureProvider> produced = nil;
+    @try {
+        produced = [held predictionFromFeatures:call->provider error:&error];
+    } @catch (NSException *exception) {
+        if (errBuf != NULL && errSize > 0) {
+            snprintf(errBuf, errSize, "%s", exception.reason != nil ? exception.reason.UTF8String : "Core ML raised");
+        }
+        return false;
+    }
     if (produced == nil) {
         if (errBuf != NULL && errSize > 0) {
             snprintf(errBuf, errSize, "%s",
@@ -233,9 +283,29 @@ static bool finish(MLModel *held, JaiCoreMLCall *call, char *errBuf, size_t errS
         if ((size_t)array.count != call->counts[i]) return false;
         float *destination = call->destinations[i];
         const size_t bytes = call->counts[i] * sizeof(float);
-        [array getBytesWithHandler:^(const void *source, NSInteger length) {
-            memcpy(destination, source, (size_t)length < bytes ? (size_t)length : bytes);
-        }];
+        NSArray<NSNumber *> *shape = array.shape;
+        NSArray<NSNumber *> *strides = array.strides;
+        const MLMultiArrayDataType type = array.dataType;
+        bool packed = type == MLMultiArrayDataTypeFloat32;
+        NSInteger step = 1;
+        for (NSUInteger d = shape.count; packed && d > 0; d--) {
+            if (shape[d - 1].integerValue > 1 && strides[d - 1].integerValue != step) packed = false;
+            step *= shape[d - 1].integerValue;
+        }
+        if (packed) {
+            [array getBytesWithHandler:^(const void *source, NSInteger length) {
+                memcpy(destination, source, (size_t)length < bytes ? (size_t)length : bytes);
+            }];
+        } else {
+            if (type != MLMultiArrayDataTypeFloat32 && type != MLMultiArrayDataTypeFloat16 &&
+                type != MLMultiArrayDataTypeDouble) {
+                return false;
+            }
+            [array getBytesWithHandler:^(const void *source, NSInteger length) {
+                (void)length;
+                unpack(destination, source, shape, strides, type);
+            }];
+        }
     }
     return true;
 }

@@ -18,6 +18,8 @@ from .compiled import refusal as compile_refusal
 from .plan import ExecutionPlan
 from .plots import save_history_plot
 from .tensor import Tensor
+from .ane import DEVICES, InferenceRouter, default_device
+from .infer import inference_program
 
 #: Aggregate loss and accuracy for one pass over a dataset.
 pub class Metrics {
@@ -112,6 +114,8 @@ pub class Sequential {
     #: How many epochs have been run, which is what makes the next one shuffle
     #: differently from the last.
     var epochs_run: int
+    var routers: dict[str, InferenceRouter]
+    var unroutable: dict[str, str]
 
     #: Create an uncompiled model from a non-empty layer list.
     pub fn init(self, layers: list[Layer]) {
@@ -132,6 +136,8 @@ pub class Sequential {
         self.shuffle_batches = false
         self.host_route = false
         self.epochs_run = 0
+        self.routers = {}
+        self.unroutable = {}
     }
 
     #: Configure the optimizer and loss used by `fit`/`evaluate`.
@@ -154,6 +160,7 @@ pub class Sequential {
         self._check_live()
         if not gpu.is_available() { throw RuntimeError("jaitensor needs a GPU") }
         self._drop_compiled_step()
+        self._drop_routes()
         if self.input_units != 0 { reset_state(self._parameters()) }
         self.optimizer_value = optimizer
         self.loss_value = loss
@@ -210,6 +217,7 @@ pub class Sequential {
         shuffle: bool = false
     ) -> History {
         self.shuffle_batches = shuffle
+        self._drop_routes()
         self._prepare(dataset, epochs, batch_size)
         if not self.fused_sgd { self._ensure_grads() }
         let history = History()
@@ -283,7 +291,14 @@ pub class Sequential {
     #: detached (see `Tensor.detach`): it never carries a live gradient
     #: graph, since this method already freed that graph's intermediates
     #: before returning.
-    pub fn predict(self, features: Tensor, batch_size: int = 2048) -> Tensor {
+    #:
+    #: `device` is "gpu", "ane" (the neural engine, in half precision), "cpu"
+    #: or "auto", which measures them per input shape and keeps the fastest
+    #: (see `ane.InferenceRouter`). The default is "gpu" unless
+    #: `JAITHON_INFER_DEVICE` names another. Anything but "gpu" exports the
+    #: weights as they stand, and only `fit`, `set_weights`, `load_weights`
+    #: and `compile` are noticed changing them.
+    pub fn predict(self, features: Tensor, batch_size: int = 2048, device: str = "") -> Tensor {
         self._check_live()
         if batch_size <= 0 { throw ValueError(f"batch_size must be positive, got {batch_size}") }
         if features.rank() != 2 {
@@ -292,21 +307,74 @@ pub class Sequential {
             )
         }
         self._build(features.shape[1])
-        let last = self.layers[self.layers.len() - 1]
-        if self._host_infer_wins(features.shape[0]) {
-            let raw = self._host_infer(features)
-            if not last.wants_softmax_output() { return raw }
-            let probabilities = Tensor(raw.shape)
-            accel.softmax_rows(raw.buffer(), probabilities.buffer(), raw.shape[0], raw.shape[1])
-            raw.free()
-            return probabilities
+        let wanted = if device.len() == 0 { default_device() } else { device }
+        if wanted == "gpu" {
+            let last = self.layers[self.layers.len() - 1]
+            if self._host_infer_wins(features.shape[0]) {
+                let raw = self._host_infer(features)
+                if not last.wants_softmax_output() { return raw }
+                let probabilities = Tensor(raw.shape)
+                accel.softmax_rows(raw.buffer(), probabilities.buffer(), raw.shape[0], raw.shape[1])
+                raw.free()
+                return probabilities
+            }
+            return self._gpu_predict(features)
         }
+        return self._routed_predict(features, wanted)
+    }
+
+    #: Drop every exported program, because the weights it froze have moved.
+    fn _drop_routes(self) -> void {
+        for (_key, router) in self.routers.items() { router.free() }
+        self.routers = {}
+        self.unroutable = {}
+    }
+
+    fn _routed_predict(self, features: Tensor, device: str) -> Tensor {
+        if not DEVICES.contains(device) {
+            throw ValueError(f"device must be one of {DEVICES}, got {device}")
+        }
+        let key = f"{features.shape}"
+        let refused = self.unroutable.get(key, null)
+        if refused is not null {
+            if device == "auto" { return self._gpu_predict(features) }
+            throw RuntimeError(f"this model cannot run on {device}: {refused}")
+        }
+        var router = self.routers.get(key, null)
+        if router is null {
+            let last = self.layers[self.layers.len() - 1]
+            let (program, why) = inference_program(self.layers, features.shape[0], self.input_shape, last.wants_softmax_output())
+            if program is null or why is not null {
+                if program is not null { program.free() }
+                self.unroutable[key] = why ?? "no Core ML program"
+                return self._routed_predict(features, device)
+            }
+            router = InferenceRouter(program, "jaitensor-predict")
+            self.routers[key] = router
+        }
+        let held = router
+        if held is null { return self._gpu_predict(features) }
+        let direct = self._gpu_predict
+        let outputs = held.run([features], fn(inputs: list[Tensor]) -> list[Tensor] { return [direct(inputs[0])] }, device)
+        return outputs[0]
+    }
+
+    #: Which device the last "auto" router for `rows` input rows settled on,
+    #: or "" when there is none yet.
+    pub fn inference_route(self, rows: int) -> str {
+        let router = self.routers.get(f"{[rows, self.input_units]}", null)
+        if router is null { return "" }
+        return router.route()
+    }
+
+    fn _gpu_predict(self, features: Tensor) -> Tensor {
         let raw = self._infer(features)
         let intermediates = raw.discard_graph()
         #: Freeing parks the buffer for reuse and carries what is queued
         #: against it along, so the next owner waits rather than this one.
         for tensor in intermediates { tensor.free() }
         raw.detach()
+        let last = self.layers[self.layers.len() - 1]
         if not last.wants_softmax_output() { return raw }
         let probabilities = softmax(raw)
         raw.free()
@@ -314,8 +382,8 @@ pub class Sequential {
     }
 
     #: Predict the highest-scoring class for each feature row.
-    pub fn predict_classes(self, features: Tensor, batch_size: int = 2048) -> list[int] {
-        let probabilities = self.predict(features, batch_size: batch_size)
+    pub fn predict_classes(self, features: Tensor, batch_size: int = 2048, device: str = "") -> list[int] {
+        let probabilities = self.predict(features, batch_size: batch_size, device: device)
         defer { probabilities.free() }
         if probabilities.rank() == 2 and self._host_infer_wins(features.shape[0]) {
             return accel.argmax_rows(
@@ -349,6 +417,7 @@ pub class Sequential {
         if values.len() != expected {
             throw ValueError(f"got {values.len()} weight arrays, expected {expected}")
         }
+        self._drop_routes()
         var index = 0
         for layer in self.layers {
             for parameter in layer.parameters() {
@@ -437,6 +506,7 @@ pub class Sequential {
         #: the parameters' current values back into the layers' own buffers,
         #: and the state it carries back into the table's.
         self._drop_compiled_step()
+        self._drop_routes()
         if self.input_units != 0 { reset_state(self._parameters()) }
         for layer in self.layers { layer.free() }
         self.cached_parameters = null

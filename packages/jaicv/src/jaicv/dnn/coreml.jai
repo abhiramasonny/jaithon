@@ -14,6 +14,14 @@
 #: while training continues. Used that way a pipeline costs the slower of its
 #: two halves instead of their sum.
 #:
+#: The M5 Max changes the first half of that. Its accelerator beats a compiled
+#: plan at batch one on most models measured -- ResNet-18 0.42 ms against
+#: 1.03, SqueezeNet 0.20 against 0.52, a UNet 1.33 against 2.26 -- while the
+#: GPU still wins a ViT and a batch-16 transformer block. `jaicv.dnn.plan`
+#: now writes every plan out as a Core ML program and `run_best` measures
+#: which side to use (see `jaitensor.ane`), so this class is for models that
+#: arrive as Core ML files.
+#:
 #: Only CoreML can reach the accelerator, so the model has to be one of its
 #: own: a `.mlmodel`, a `.mlpackage`, or an already-compiled `.mlmodelc`. The
 #: first two are compiled on open, which takes a noticeable fraction of a
