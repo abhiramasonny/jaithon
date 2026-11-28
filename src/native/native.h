@@ -212,7 +212,6 @@ JaiCoreMLModel  *jaiCoreMLJobTake(JaiCoreMLJob *job, char *pathOut, size_t pathS
                                   double *seconds, char *errBuf, size_t errSize);
 void             jaiCoreMLJobDrop(JaiCoreMLJob *job);
 void             jaiCoreMLProgramRelease(JaiMilProgram *program);
-void             jaiCoreMLDrainPrograms(void);
 bool             jaiCoreMLDevices(const char *path, int units, double *out,
                                   char *errBuf, size_t errSize);
 

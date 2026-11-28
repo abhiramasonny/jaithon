@@ -467,7 +467,7 @@ static JaiHeldProgram *heldLocked(JaiMilProgram *program, bool make) {
     return empty;
 }
 
-void jaiCoreMLDrainPrograms(void) {
+static void drainPrograms(void) {
     JaiMilProgram *ready[JAI_HELD_PROGRAMS];
     int count = 0;
     pthread_mutex_lock(&gJobLock);
@@ -491,7 +491,7 @@ void jaiCoreMLProgramRelease(JaiMilProgram *program) {
     if (busy) held->freeing = true;
     pthread_mutex_unlock(&gJobLock);
     if (!busy) jaiMilFree(program);
-    jaiCoreMLDrainPrograms();
+    drainPrograms();
 }
 
 static void warmModel(JaiCoreMLModel *model) {
@@ -581,7 +581,7 @@ bool jaiCoreMLJobReady(JaiCoreMLJob *job) {
     pthread_mutex_lock(&gJobLock);
     const bool done = job->done;
     pthread_mutex_unlock(&gJobLock);
-    if (done) jaiCoreMLDrainPrograms();
+    if (done) drainPrograms();
     return done;
 }
 
@@ -603,12 +603,12 @@ JaiCoreMLModel *jaiCoreMLJobTake(JaiCoreMLJob *job, char *pathOut, size_t pathSi
     if (!ok && errBuf != NULL && errSize > 0) snprintf(errBuf, errSize, "%s", job->trouble);
     pthread_mutex_unlock(&gJobLock);
     jobRelease(job);
-    jaiCoreMLDrainPrograms();
+    drainPrograms();
     return ok ? model : NULL;
 }
 
 void jaiCoreMLJobDrop(JaiCoreMLJob *job) {
     if (job == NULL) return;
     jobRelease(job);
-    jaiCoreMLDrainPrograms();
+    drainPrograms();
 }

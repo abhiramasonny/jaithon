@@ -984,7 +984,6 @@ JaiCoreMLModel *jaiCoreMLJobTake(JaiCoreMLJob *job, char *pathOut, size_t pathSi
 }
 void jaiCoreMLJobDrop(JaiCoreMLJob *job) { (void)job; }
 void jaiCoreMLProgramRelease(JaiMilProgram *program) { (void)program; }
-void jaiCoreMLDrainPrograms(void) {}
 bool jaiCoreMLDevices(const char *path, int units, double *out, char *errBuf, size_t errSize) {
     (void)path; (void)units; (void)out;
     if (errBuf != NULL && errSize > 0) errBuf[0] = '\0';
