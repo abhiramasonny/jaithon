@@ -1,0 +1,9 @@
+# Checks scripts/dev/test_select.py keeps before the greedy pass, one regex per line, matched against whole unit ids.
+fuzz:.*
+cunit:.*
+import:.*
+golden:jit_operator_methods::(plain|deopt-stress|jit-first-call)
+golden:jit_operator_compare::(plain|deopt-stress|jit-first-call)
+golden:jit_override_param::(plain|deopt-stress|jit-first-call)
+golden:jit_class_join::(plain|deopt-stress|jit-first-call)
+unit:tests/lang/test_jit_nullable_result\.jai::.*

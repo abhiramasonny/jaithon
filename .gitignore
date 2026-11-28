@@ -66,3 +66,6 @@ __pycache__/
 # Agent research and working notes. Local only -- GitHub stays free of them,
 # same rule spec/ follows.
 docs/
+
+# Coverage profiles from scripts/dev/test_select.py
+*.profraw

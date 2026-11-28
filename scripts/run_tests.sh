@@ -319,20 +319,23 @@ for src in "$ROOT"/tests/golden/*.jai; do
         queue_golden "@skip" "" "$name"
         continue
     fi
-    queue_golden "$name" "$src" "$expected"
+    variants=" $(sed -n 's/^#: *variants: *//p' "$src" | head -1) "
+    [[ "$variants" == "  " ]] && variants=" plain gc-stress deopt-stress jit-first-call cold-compile O0 O1 O3 "
+    wants() { [[ "$variants" == *" $1 "* ]]; }
+    wants plain && queue_golden "$name" "$src" "$expected"
     gc_every="$(sed -n 's/^#: *gc-stress-every: *\([0-9][0-9]*\).*/\1/p' "$src" | head -1)"
     gc_flag="--gc-stress=${gc_every:-$DEFAULT_GC_STRESS_EVERY}"
-    [[ $GC_STRESS -eq 1 ]] && queue_golden "$name (gc-stress)" "$src" "$expected" "$gc_flag"
-    queue_golden "$name (deopt-stress)" "$src" "$expected" "" \
+    [[ $GC_STRESS -eq 1 ]] && wants gc-stress && queue_golden "$name (gc-stress)" "$src" "$expected" "$gc_flag"
+    wants deopt-stress && queue_golden "$name (deopt-stress)" "$src" "$expected" "" \
         JAITHON_JIT_DEOPT_STRESS=1
-    queue_golden "$name (jit-first-call)" "$src" "$expected" "" \
+    wants jit-first-call && queue_golden "$name (jit-first-call)" "$src" "$expected" "" \
         JAITHON_JIT_THRESHOLD=1
-    if sed -n 's/^#: *jit-cold-compile: *\(yes\).*/\1/p' "$src" | head -1 | grep -q yes; then
+    if wants cold-compile && sed -n 's/^#: *jit-cold-compile: *\(yes\).*/\1/p' "$src" | head -1 | grep -q yes; then
         queue_golden "$name (cold-compile, jit-first-call)" "$src" "$expected" \
             "--no-cache" JAITHON_JIT_THRESHOLD=1
     fi
-    for level in -O0 -O1 -O3; do
-        queue_golden "$name ($level)" "$src" "$expected" "$level"
+    for level in O0 O1 O3; do
+        wants "$level" && queue_golden "$name (-$level)" "$src" "$expected" "-$level"
     done
 done
 golden_dir="$(mktemp -d "${TMPDIR:-/tmp}/jai_golden.XXXXXX")"
