@@ -16,6 +16,8 @@ typedef JitResult (*Fn5)(int64_t, int64_t, int64_t, int64_t, int64_t);
 typedef JitResult (*Fn6)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t);
 typedef JitResult (*Fn7)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t);
 typedef JitResult (*Fn8)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t);
+typedef JitResult (*FnWide)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t,
+                            int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t);
 
 JAI_INLINE bool jitArgIn(ObjClosure *closure, const Value *slotBase,
                             unsigned i, int64_t *out) {

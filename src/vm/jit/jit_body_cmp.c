@@ -228,10 +228,35 @@ bool emitCompare(Emit *e, uint8_t op, int *offp) {
     return true;
 }
 
+static bool identityKind(SlotKind k) {
+    return k == SLOT_INST || k == SLOT_MAYBE_INST || k == SLOT_LIST;
+}
+
+static bool emitIdentityTest(Emit *e, uint8_t op) {
+    SlotKind tk = e->stack[e->depth - 1], sk = e->stack[e->depth - 2];
+    if (!identityKind(tk) || e->stackNullLit[e->depth - 1]) return false;
+    if (!identityKind(sk) && sk != SLOT_OBJ && sk != SLOT_MAYBE_OBJ) {
+        return false;
+    }
+    unsigned rt = xHeldIn(e, e->valueDepth - 1);
+    unsigned rs = xHeldIn(e, e->valueDepth - 2);
+    emit(e, jaiA64SubsXReg(31, rs, rt));
+    unsigned dropTarget, dropSubject;
+    if (!popValueRaw(e, &dropTarget, NULL)) return false;
+    if (!popValueRaw(e, &dropSubject, NULL)) return false;
+    if (!pushValue(e, SLOT_BOOL, 0, NULL)) return false;
+    emit(e, jaiA64CsetX(pushReg(e) - 1, op == OP_IS ? JAI_A64_EQ : JAI_A64_NE));
+    return true;
+}
+
 bool emitIsTest(Emit *e, uint8_t op, int *offp) {
     int off = *offp;
     do {
         if (e->depth < 2) return false;
+        if (emitIdentityTest(e, op)) {
+            off += 1;
+            break;
+        }
         if (e->stack[e->depth - 1] != SLOT_NULL &&
             !(e->stack[e->depth - 1] == SLOT_MAYBE_INST &&
               e->stackNullLit[e->depth - 1])) {

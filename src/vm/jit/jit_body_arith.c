@@ -3,6 +3,7 @@
 #include "vm/jit/jit_arm64.h"
 #include "vm/jit/jit_field_read.h"
 
+#include <math.h>
 #include <stddef.h>
 #include <stdint.h>
 #include "vm/jit/jit_internal.h"
@@ -266,6 +267,28 @@ bool emitNegate(Emit *e, int *offp) {
     return true;
 }
 
+static bool emitPowCall(Emit *e) {
+    unsigned ia = e->valueDepth - 2, ib = e->valueDepth - 1;
+    if (e->inlining || !leafRegOk(valueXReg(e, ia)) ||
+        !leafRegOk(valueXReg(e, ib))) {
+        e->whyNot = "an exponent other than 0.5 outside the saved registers";
+        return false;
+    }
+    fpSyncAll(e);
+    settleAll(e);
+    emit(e, jaiA64FmovDX(0, valueXReg(e, ia)));
+    emit(e, jaiA64FmovDX(1, valueXReg(e, ib)));
+    emitConst64(e, JIT_SCRATCH_A, (int64_t)(uintptr_t)&pow);
+    noteScratchClobber(e);
+    emit(e, jaiA64Blr(JIT_SCRATCH_A));
+    unsigned dp1, dp2;
+    if (!popValueRaw(e, &dp1, NULL)) return false;
+    if (!popValueRaw(e, &dp2, NULL)) return false;
+    if (!pushValue(e, SLOT_FLOAT, 0, NULL)) return false;
+    emit(e, jaiA64FmovXD(pushReg(e) - 1, 0));
+    return true;
+}
+
 bool emitPow(Emit *e, int *offp) {
     int off = *offp;
     do {
@@ -274,8 +297,9 @@ bool emitPow(Emit *e, int *offp) {
         if (e->stack[e->depth - 2] != SLOT_FLOAT) return false;
         Value expv = e->stackSeen[e->depth - 1];
         if (!IS_FLOAT(expv) || AS_FLOAT(expv) != 0.5) {
-            e->whyNot = "an exponent other than 0.5";
-            return false;
+            if (!emitPowCall(e)) return false;
+            off += 1;
+            break;
         }
         unsigned ia = e->valueDepth - 2;
         unsigned da = fpOperand(e, ia);

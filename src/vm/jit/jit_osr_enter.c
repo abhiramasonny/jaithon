@@ -4,6 +4,7 @@
 
 #include "vm/jit/jit_arm64.h"
 #include "vm/jit/jit_field_read.h"
+#include "vm/bytecode/verify.h"
 #include "vm/vm.h"
 
 #include <stdio.h>
@@ -213,6 +214,130 @@ static OsrShortForm *osrShortReady(const ObjFunction *fn, const JaiOsrForm *form
     if (gained && (settled || s->entries >= OSR_UPGRADE_PATIENCE)) return s;
     if (s->entries >= OSR_UPGRADE_GIVE_UP) osrShortDrop(s);
     return NULL;
+}
+
+static uint64_t slotBit(uint16_t s) {
+    return s < 64u ? (uint64_t)1 << s : 0;
+}
+
+static bool osrOpSlots(const uint8_t *code, uint32_t at, uint64_t *use,
+                       uint64_t *def, uint64_t *edgeDef) {
+    const uint8_t *a = code + at + 1;
+    *use = *def = *edgeDef = 0;
+    switch (code[at]) {
+    case OP_CLOSURE:
+    case OP_PUSH_DEFER:
+        return false;
+    case OP_SET_LOCAL:
+    case OP_BIND:
+        *def = slotBit(jaiReadU16(a));
+        return true;
+    case OP_FOR_ITER_BIND:
+        *edgeDef = slotBit(jaiReadU16(a + 2));
+        return true;
+    case OP_FOR_ITER_PAIR:
+        *edgeDef = slotBit(jaiReadU16(a + 2)) | slotBit(jaiReadU16(a + 4));
+        return true;
+    case OP_FOR_RANGE_BIND:
+        *use = slotBit(jaiReadU16(a + 4)) | slotBit(jaiReadU16(a + 6));
+        *edgeDef = slotBit(jaiReadU16(a + 2));
+        return true;
+    default: {
+        int at2[3];
+        int n = jaiOpSlotOperands(code[at], at2);
+        for (int i = 0; i < n; i++) *use |= slotBit(jaiReadU16(a + at2[i]));
+        return true;
+    }
+    }
+}
+
+static uint64_t osrDeadAtTop(const ObjFunction *fn, uint32_t top) {
+    const Chunk *c = &fn->chunk;
+    if (fn->exceptionCount != 0 || top >= (uint32_t)c->count) return 0;
+    JaiChunkCfg *cfg = jaiChunkCfg(fn);
+    if (cfg == NULL) return 0;
+    uint32_t nb = cfg->blockCount;
+    if (nb == 0) { jaiChunkCfgFree(cfg); return 0; }
+    size_t cells = (size_t)nb * 5u;
+    uint64_t *gen  = JAI_ALLOC(uint64_t, cells);
+    uint64_t *kill = gen + nb, *edge = kill + nb, *in = edge + nb,
+             *ftBlock = in + nb;
+    bool ok = true;
+    for (uint32_t b = 0; b < nb && ok; b++) {
+        gen[b] = kill[b] = edge[b] = in[b] = 0;
+        ftBlock[b] = UINT32_MAX;
+        uint32_t at = cfg->blocks[b].start;
+        while (at < cfg->blocks[b].end) {
+            uint64_t u, d, ed;
+            if (!osrOpSlots(c->code, at, &u, &d, &ed)) { ok = false; break; }
+            gen[b] |= u & ~kill[b];
+            kill[b] |= d;
+            int len = instructionLength(c, (int)at);
+            if (len <= 0) { ok = false; break; }
+            uint32_t next = at + (uint32_t)len;
+            if (next >= cfg->blocks[b].end) {
+                edge[b] = ed;
+                if (next < (uint32_t)c->count) ftBlock[b] = cfg->blockAt[next];
+            } else if (ed != 0) {
+                ok = false;
+                break;
+            }
+            at = next;
+        }
+    }
+    uint64_t live = ~(uint64_t)0;
+    if (ok) {
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            for (uint32_t r = nb; r-- > 0;) {
+                const JaiBlock *blk = &cfg->blocks[r];
+                uint64_t out = 0;
+                for (uint8_t k = 0; k < blk->nsucc; k++) {
+                    uint64_t sIn = in[blk->succ[k]];
+                    if (blk->nsucc == 2 && blk->succ[k] == ftBlock[r]) {
+                        sIn &= ~edge[r];
+                    }
+                    out |= sIn;
+                }
+                uint64_t now = gen[r] | (out & ~kill[r]);
+                if (now != in[r]) { in[r] = now; changed = true; }
+            }
+        }
+        uint32_t b = cfg->blockAt[top];
+        if (cfg->blocks[b].start == top) live = in[b];
+    }
+    JAI_FREE_ARRAY(uint64_t, gen, cells);
+    jaiChunkCfgFree(cfg);
+    return ~live & ~(uint64_t)1;
+}
+
+static bool osrDeadSlotFits(Value *slot, SlotKind want) {
+    switch (want) {
+    case SLOT_INT:   *slot = INT_VAL(0);      return true;
+    case SLOT_FLOAT: *slot = FLOAT_VAL(0.0);  return true;
+    case SLOT_BOOL:  *slot = BOOL_VAL(false); return true;
+    default:
+        return false;
+    }
+}
+
+static bool osrCompileDeadCleared(ObjClosure *closure, uint32_t top,
+                                  Value *slots, uint8_t iterKind,
+                                  Value elemSample, bool elemMixed,
+                                  uint8_t elemStg) {
+    ObjFunction *fn = closure->fn;
+    uint64_t dead = osrDeadAtTop(fn, top);
+    unsigned n = fn->maxSlots < 64 ? (unsigned)fn->maxSlots : 64u;
+    bool any = false;
+    for (unsigned i = 0; i < n; i++) {
+        if ((dead & ((uint64_t)1 << i)) != 0 && !IS_NULL(slots[i])) {
+            slots[i] = NULL_VAL;
+            any = true;
+        }
+    }
+    return any && compileOsrAny(closure, top, slots, iterKind, elemSample,
+                                elemMixed, elemStg);
 }
 
 static bool osrFormStorageFits(const JaiOsrForm *form, const Value *slots,
@@ -456,6 +581,11 @@ int jaiJitEnterOsr(ObjClosure *closure, uint32_t top, uint32_t *resumeAt) {
             sColdMayWait = false;
             sColdCur = NULL;
             sColdWaited = false;
+            if (!built && !waited) {
+                built = osrCompileDeadCleared(closure, top, frame->slots,
+                                              iterKind, elemSample, elemMixed,
+                                              elemStg);
+            }
             if (waited) {
                 cold->waits++;
                 return osrNo(fn, top, "waiting for a callee to compile");
@@ -522,38 +652,45 @@ int jaiJitEnterOsr(ObjClosure *closure, uint32_t top, uint32_t *resumeAt) {
     if (fn->module == NULL || fn->module->version != fn->jitOsrModuleVersion)
         return osrNo(fn, top, "the form was compiled against an older module");
 
+    if (!form->deadKnown) {
+        form->deadAtTop = osrDeadAtTop(fn, top);
+        form->deadKnown = true;
+    }
     for (unsigned i = 0; i < form->slots; i++) {
         Value v = frame->slots[i];
         SlotKind want = (SlotKind)(form->kinds[i] & 0x0Fu);
-        if (want == SLOT_MAYBE_INST) {
-            if (!IS_NULL(v) && !IS_INSTANCE(v))
-                return osrNoSlot(fn, top, i, want, v);
-            continue;
-        }
-        if (want == SLOT_MAYBE_OBJ) {
-            if (!IS_NULL(v) && !IS_OBJ(v))
-                return osrNoSlot(fn, top, i, want, v);
-            continue;
-        }
+        bool fits;
         switch (want) {
-        case SLOT_INT:   if (!IS_INT(v))   return osrNoSlot(fn, top, i, want, v); break;
-        case SLOT_FLOAT: if (!IS_FLOAT(v)) return osrNoSlot(fn, top, i, want, v); break;
-        case SLOT_BOOL:  if (!IS_BOOL(v))  return osrNoSlot(fn, top, i, want, v); break;
-        case SLOT_LIST:  if (!IS_LIST(v))  return osrNoSlot(fn, top, i, want, v); break;
-        case SLOT_INST:  if (!IS_INSTANCE(v)) return osrNoSlot(fn, top, i, want, v); break;
-        case SLOT_OBJ:   if (!IS_OBJ(v))   return osrNoSlot(fn, top, i, want, v); break;
-        default: break;
+        case SLOT_MAYBE_INST: fits = IS_NULL(v) || IS_INSTANCE(v); break;
+        case SLOT_MAYBE_OBJ:  fits = IS_NULL(v) || IS_OBJ(v); break;
+        case SLOT_INT:        fits = IS_INT(v); break;
+        case SLOT_FLOAT:      fits = IS_FLOAT(v); break;
+        case SLOT_BOOL:       fits = IS_BOOL(v); break;
+        case SLOT_LIST:       fits = IS_LIST(v); break;
+        case SLOT_INST:       fits = IS_INSTANCE(v); break;
+        case SLOT_OBJ:        fits = IS_OBJ(v); break;
+        default:              fits = true; break;
         }
+        if (fits) continue;
+        if (i < 64u && (form->deadAtTop & ((uint64_t)1 << i)) != 0 &&
+            osrDeadSlotFits(&frame->slots[i], want)) {
+            continue;
+        }
+        return osrNoSlot(fn, top, i, want, v);
     }
 
     for (unsigned i = 0; i < form->shapeCount; i++) {
-        Value v = frame->slots[form->shapeSlot[i]];
+        unsigned slot = form->shapeSlot[i];
+        Value v = frame->slots[slot];
         if (IS_NULL(v)) continue;
         if (!IS_INSTANCE(v))
             return osrNo(fn, top, "a slot pinned to a class no longer holds an instance");
         ObjClass *klass = AS_INSTANCE(v)->klass;
-        if (klass == NULL || klass->shapeId != form->shapeId[i])
-            return osrNo(fn, top, "a slot pinned to a class now holds a different one");
+        if (klass != NULL && klass->shapeId == form->shapeId[i]) continue;
+        if (slot < 64u && (form->deadAtTop & ((uint64_t)1 << slot)) != 0) {
+            continue;
+        }
+        return osrNo(fn, top, "a slot pinned to a class now holds a different one");
     }
 
     gDeopt.nstack = 0;

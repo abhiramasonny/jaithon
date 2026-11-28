@@ -342,6 +342,9 @@ bool emitCall(Emit *e, ObjFunction *fn, const uint8_t *code, int *offp) {
         }
 
         if (argc != e->arity) return false;
+        if (argc > JIT_MAX_ARITY) {
+            return subWhy(e, "a self-call with arguments past the registers");
+        }
         e->hasSelfCall = true;
         if (e->dynamicReturn || e->returnKind == SLOT_DYNAMIC) {
             return subWhy(e, "a self-call in a body returning dynamic");

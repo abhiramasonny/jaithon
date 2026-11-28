@@ -31,7 +31,7 @@ static uintptr_t stackLimit(void) {
 
 bool eligible(ObjFunction *fn) {
     const char *why = NULL;
-    if (fn->arity > JIT_MAX_ARITY) why = "arity";
+    if (fn->arity >= JIT_MAX_PARAMS) why = "arity";
     else if (fn->maxSlots < 1 || (unsigned)fn->maxSlots > JIT_MAX_SLOTS) why = "maxSlots";
     else if (fn->flags & (FN_VARIADIC | FN_KWREST)) why = "flags";
 
@@ -46,6 +46,10 @@ bool eligible(ObjFunction *fn) {
         return false;
     }
     return true;
+}
+
+static unsigned incomingStackArg(const Emit *e, unsigned i) {
+    return e->frameBytes + 8u * (i - JIT_MAX_ARITY);
 }
 
 static bool jitFnFpHomes(void) {
@@ -353,8 +357,8 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
     unsigned argCount = fn->arity + 1u - e.base;
     unsigned closureArg = argCount;
     if (e.usesUpvalues) argCount++;
-    if (argCount > JIT_MAX_ARITY) {
-        e.whyNot = "more incoming arguments than argument registers";
+    if (argCount > JIT_MAX_PARAMS) {
+        e.whyNot = "more incoming arguments than the entry passes";
     }
 
     unsigned extra = e.usesUpvalues ? 1u : 0u;
@@ -427,6 +431,7 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
 
     {
         unsigned early = e.usesUpvalues ? argCount - 1u : argCount;
+        if (early > JIT_MAX_ARITY) early = JIT_MAX_ARITY;
         if (emitEarlyReturnArm(&e, &body, fn, early) && getenv("JAI_JIT_WHY")) {
             fprintf(stderr, "[jit] %s returns early before its frame\n",
                     jitFnLabel(fn));
@@ -469,6 +474,29 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
     unsigned realArgs = e.usesUpvalues ? argCount - 1u : argCount;
     for (unsigned i = 0; i < realArgs; i++) {
         unsigned slot = e.base + i;
+        if (i >= JIT_MAX_ARITY) {
+            unsigned to = !e.spilled ? JIT_FIRST_SAVED + i
+                        : e.slotXReg[slot] != 0 ? e.slotXReg[slot]
+                                                : JIT_SCRATCH_A;
+            emit(&e, jaiA64LdrX(to, 31, incomingStackArg(&e, i)));
+            if (to != JIT_SCRATCH_A) continue;
+            if (e.slotFpReg[slot] != 0) {
+                emit(&e, jaiA64FmovDX(e.slotFpReg[slot], JIT_SCRATCH_A));
+                continue;
+            }
+            if (localTagInFrame(&e, slot)) {
+                unsigned tag = localTagFor(&body, slot);
+                if (tag == VAL_OBJ) {
+                    emitTagFor(&e, SLOT_MAYBE_INST, JIT_SCRATCH_A,
+                               JIT_SCRATCH_D, JIT_SCRATCH_C);
+                } else {
+                    emit(&e, jaiA64MovzX(JIT_SCRATCH_D, tag, 0));
+                }
+                emit(&e, jaiA64StrW(JIT_SCRATCH_D, 31, localFrameOff(&e, slot)));
+            }
+            emit(&e, jaiA64StrX(JIT_SCRATCH_A, 31, localFrameOff(&e, slot) + 8));
+            continue;
+        }
         if (!e.spilled) {
             emit(&e, jaiA64MovX(JIT_FIRST_SAVED + i, i));
         } else if (e.slotXReg[slot] != 0) {
@@ -489,7 +517,9 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
             emit(&e, jaiA64StrX(i, 31, localFrameOff(&e, slot) + 8));
         }
     }
-    if (e.usesUpvalues) {
+    if (e.usesUpvalues && realArgs >= JIT_MAX_ARITY) {
+        emit(&e, jaiA64LdrX(closureReg(&e), 31, incomingStackArg(&e, realArgs)));
+    } else if (e.usesUpvalues) {
         emit(&e, jaiA64MovX(closureReg(&e), realArgs));
     }
     for (unsigned i = realArgs; i < e.locals; i++) {
@@ -701,11 +731,23 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
         for (unsigned i = 0; i < (e.osr ? 0u : e.locals); i++) {
             unsigned slot = e.base + i;
             SlotKind kind = e.localKind[slot];
-            if (kind == SLOT_OPAQUE) {
+            if (e.inlHomeLo != 0 && slot >= e.inlHomeLo) {
                 skipLocals |= (uint64_t)1 << i;
                 continue;
             }
-            if (e.inlHomeLo != 0 && slot >= e.inlHomeLo) {
+            unsigned at = (unsigned)offsetof(JitDeoptRecord, locals) +
+                          i * (unsigned)sizeof(Value);
+            // a frame-tagged home holds the whole Value, whatever kind the walk ended on
+            if (e.spilled && e.slotXReg[slot] == 0 && e.slotFpReg[slot] == 0 &&
+                localTagInFrame(&e, slot)) {
+                emit(&e, jaiA64LdrW(JIT_SCRATCH_C, 31, localFrameOff(&e, slot)));
+                emit(&e, jaiA64StrW(JIT_SCRATCH_C, JIT_SCRATCH_A, at));
+                emit(&e, jaiA64LdrX(JIT_SCRATCH_C, 31,
+                                    localFrameOff(&e, slot) + 8));
+                emit(&e, jaiA64StrX(JIT_SCRATCH_C, JIT_SCRATCH_A, at + 8));
+                continue;
+            }
+            if (kind == SLOT_OPAQUE) {
                 skipLocals |= (uint64_t)1 << i;
                 continue;
             }
@@ -715,24 +757,12 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
                          : kind == SLOT_OPAQUE ? VAL_NULL
                          : kind == SLOT_NULL   ? VAL_NULL
                                                : VAL_OBJ;
-            unsigned at = (unsigned)offsetof(JitDeoptRecord, locals) +
-                          i * (unsigned)sizeof(Value);
 
             if (tag == VAL_NULL) {
                 emit(&e, jaiA64MovzX(JIT_SCRATCH_B, tag, 0));
                 emit(&e, jaiA64StrW(JIT_SCRATCH_B, JIT_SCRATCH_A, at));
                 emit(&e, jaiA64MovzX(JIT_SCRATCH_B, 0, 0));
                 emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, at + 8));
-                continue;
-            }
-
-            if (e.spilled && e.slotXReg[slot] == 0 && e.slotFpReg[slot] == 0 &&
-                localTagInFrame(&e, slot)) {
-                emit(&e, jaiA64LdrW(JIT_SCRATCH_C, 31, localFrameOff(&e, slot)));
-                emit(&e, jaiA64StrW(JIT_SCRATCH_C, JIT_SCRATCH_A, at));
-                emit(&e, jaiA64LdrX(JIT_SCRATCH_C, 31,
-                                    localFrameOff(&e, slot) + 8));
-                emit(&e, jaiA64StrX(JIT_SCRATCH_C, JIT_SCRATCH_A, at + 8));
                 continue;
             }
 

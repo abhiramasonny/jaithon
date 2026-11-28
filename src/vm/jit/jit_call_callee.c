@@ -244,6 +244,33 @@ static bool primNativeResultKind(const char *nm, unsigned argc, SlotKind *k) {
     return false;
 }
 
+static bool primTrailingResultKind(const Chunk *chunk, uint32_t after,
+                                   SlotKind *k) {
+    if (after >= (uint32_t)chunk->count) return false;
+    uint8_t op = chunk->code[after];
+    if (op == OP_POP || op == OP_POP_RETURN_NULL) {
+        *k = SLOT_OPAQUE;
+        return true;
+    }
+    if (op != OP_TYPE_GUARD || after + 4 > (uint32_t)chunk->count) return false;
+    uint32_t idx = jaiReadU24(chunk->code + after + 1);
+    if (idx >= (uint32_t)chunk->constants.count) return false;
+    Value t = chunk->constants.data[idx];
+    if (!IS_STRING(t)) return false;
+    const char *tn = AS_STRING(t)->chars;
+    if (strcmp(tn, "bool") == 0) *k = SLOT_BOOL;
+    else if (strcmp(tn, "int") == 0) *k = SLOT_INT;
+    else if (strcmp(tn, "float") == 0) *k = SLOT_FLOAT;
+    else return false;
+    return true;
+}
+
+static bool primResultKind(const Chunk *chunk, const char *nm, unsigned argc,
+                           uint32_t after, SlotKind *k) {
+    return primNativeResultKind(nm, argc, k) ||
+           primTrailingResultKind(chunk, after, k);
+}
+
 bool primInvokePairFits(const Emit *e, const Chunk *chunk, uint32_t off) {
     if (e->chunkDepth == NULL || e->osr || e->inlining) return false;
     if (off >= (uint32_t)e->chunkDepthCount) return false;
@@ -261,7 +288,8 @@ bool primInvokePairFits(const Emit *e, const Chunk *chunk, uint32_t off) {
                 Value nm = chunk->constants.data[nameIdx];
                 if (!IS_STRING(nm)) return false;
                 SlotKind rk;
-                return primNativeResultKind(AS_STRING(nm)->chars, argc, &rk);
+                return primResultKind(chunk, AS_STRING(nm)->chars, argc,
+                                      p + 7, &rk);
             }
         }
         unsigned len = instructionLength(chunk, p);
@@ -271,12 +299,13 @@ bool primInvokePairFits(const Emit *e, const Chunk *chunk, uint32_t off) {
     return false;
 }
 
-bool emitModuleNativeCall(Emit *e, ObjModule *m, Value calleeVal,
-                                 unsigned ridx, unsigned argc, uint32_t after) {
+bool emitModuleNativeCall(Emit *e, const Chunk *chunk, ObjModule *m,
+                          Value calleeVal, unsigned ridx, unsigned argc,
+                          uint32_t after) {
     ObjNative *nat = AS_NATIVE(calleeVal);
     SlotKind rk;
-    if (!primNativeResultKind(nat->name != NULL ? nat->name->chars : "",
-                              argc, &rk)) {
+    if (!primResultKind(chunk, nat->name != NULL ? nat->name->chars : "",
+                        argc, after, &rk)) {
         return subWhy(e, "`%s.%s`'s result kind is not on record",
                       m->name != NULL ? m->name->chars : "?",
                       nat->name != NULL ? nat->name->chars : "?");
@@ -303,6 +332,12 @@ bool emitModuleNativeCall(Emit *e, ObjModule *m, Value calleeVal,
     for (unsigned i = 0; i <= argc; i++) {
         unsigned r;
         if (!popValue(e, &r, NULL)) return false;
+    }
+    if (rk == SLOT_OPAQUE) {
+        if (!pushValue(e, SLOT_NULL, 0, NULL)) return false;
+        emit(e, jaiA64MovzX(pushReg(e) - 1, 0, 0));
+        e->wroteHeap = true;
+        return true;
     }
     return emitCallOutResult(e, rk, 0, NULL, after, 0);
 }

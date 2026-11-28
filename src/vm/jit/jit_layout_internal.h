@@ -20,6 +20,7 @@ typedef struct { int64_t value; int64_t bailed; } JitResult;
 #define JIT_MAX_STACK   20u
 #define JIT_MAX_SLOTS   64u
 #define JIT_MAX_ARITY    8u
+#define JIT_MAX_PARAMS  16u
 #define JIT_MAX_INSTS 20000u
 #define JIT_MAX_LITS     64u
 #define JIT_MAX_LIT_USES 256u

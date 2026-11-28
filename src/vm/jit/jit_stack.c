@@ -573,6 +573,11 @@ void recordJoinFacts(const Emit *e, Fixup *f) {
 }
 
 static void forgetJoinFacts(Emit *e, unsigned i) {
+    if (e->stack[i] == SLOT_CLASS) {
+        e->whyNot = "a class on the stack that the paths into a join may not share";
+        e->failed = true;
+        return;
+    }
     if (pinsClass(e->stack[i])) {
         e->stackShape[i] = 0;
         e->stackClass[i] = NULL;

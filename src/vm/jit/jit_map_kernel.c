@@ -79,8 +79,8 @@ uint8_t *jaiJitCompileMapKernel(ObjClosure *closure, Value *slotBase,
     uint32_t oldRetS   = fn->jitReturnShape;
     bool     oldNoWr   = fn->jitFuncNoWrite;
     ObjFunction *oldBlk = fn->jitBlockedOn;
-    uint8_t  oldKind[8];
-    uint32_t oldShape[8];
+    uint8_t  oldKind[JIT_MAX_PARAMS];
+    uint32_t oldShape[JIT_MAX_PARAMS];
     memcpy(oldKind,  fn->jitParamKind,  sizeof oldKind);
     memcpy(oldShape, fn->jitParamShape, sizeof oldShape);
 

@@ -84,8 +84,9 @@ bool emitGlobalCall(Emit *e, ObjFunction *caller, unsigned argc,
 bool emitModuleCall(Emit *e, ObjModule *m, Value calleeVal,
                            unsigned ridx, unsigned argc, uint32_t after);
 bool primInvokePairFits(const Emit *e, const Chunk *chunk, uint32_t off);
-bool emitModuleNativeCall(Emit *e, ObjModule *m, Value calleeVal,
-                                 unsigned ridx, unsigned argc, uint32_t after);
+bool emitModuleNativeCall(Emit *e, const Chunk *chunk, ObjModule *m,
+                          Value calleeVal, unsigned ridx, unsigned argc,
+                          uint32_t after);
 bool emitClassCall(Emit *e, ObjClass *klass, JaiEntry *slot,
                           Value calleeVal, unsigned ridx, unsigned argc,
                           uint32_t after);
