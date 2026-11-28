@@ -1,5 +1,8 @@
 #: `Dataset` and the loader: how a batch is built and what shuffling has to keep.
 import jaitensor as jt
+import std.gpu as gpu
+from jaitensor import Sequential
+from jaitensor.host import set_host_route
 from std.gpu import Buffer
 from std.test import assert_eq, assert_near, assert_throws
 
@@ -107,4 +110,111 @@ fn handle_frontier() -> int {
     }
     for probe in probes { probe.free() }
     return top
+}
+
+#: A convolution and batch norm, which `fit` trains by the generic path.
+fn picture_model(learning_rate: float) -> Sequential {
+    let model = jt.Sequential(
+        [
+            jt.Conv2d(16, 3, padding: 1, in_channels: 3),
+            jt.BatchNorm2d(relu: true),
+            jt.MaxPool2d(2),
+            jt.Flatten(),
+            jt.Dense(3, activation: jt.Activation.Softmax),
+        ]
+    )
+    model.compile(optimizer: jt.SGD(learning_rate: learning_rate), loss: jt.SparseCategoricalCrossentropy())
+    return model
+}
+
+fn picture_values(count: int) -> list[float] {
+    var values: list[float] = []
+    var seed = 9
+    for _index in 0..count * 32 * 32 * 3 {
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        values.push(float(seed % 1000) / 1000.0)
+    }
+    return values
+}
+
+#: A batch read from the middle of an image dataset trains exactly as the
+#: same pictures do at its start. With a step too small to move a weight, the
+#: second copy of a batch has to score what the first did.
+fn test_an_image_batch_away_from_the_start_trains_as_at_the_start() -> void {
+    if not jt.is_available() { return }
+    let pictures = picture_values(128)
+    let answers = [float(i % 3) for i in 0..128]
+    let alone = jt.Dataset(jt.Tensor([128, 32, 32, 3], pictures), jt.Tensor([128], answers))
+    defer { alone.free() }
+    var twice_pictures = pictures.copy()
+    twice_pictures.extend(pictures)
+    var twice_answers = answers.copy()
+    twice_answers.extend(answers)
+    let twice = jt.Dataset(jt.Tensor([256, 32, 32, 3], twice_pictures), jt.Tensor([256], twice_answers))
+    defer { twice.free() }
+    let first = picture_model(1.0e-30)
+    defer { first.free() }
+    let second = picture_model(1.0e-30)
+    defer { second.free() }
+    let once = first.fit(alone, epochs: 1, batch_size: 128, verbose: false, plot_path: null)
+    let doubled = second.fit(twice, epochs: 1, batch_size: 128, verbose: false, plot_path: null)
+    assert_eq(second.training_route(), "autograd")
+    assert_eq(doubled.loss[0], once.loss[0])
+    assert_eq(doubled.accuracy[0], once.accuracy[0])
+}
+
+#: Fitting and evaluating images in order keeps no device buffer behind.
+fn test_an_image_fit_in_order_leaves_no_buffers() -> void {
+    if not jt.is_available() { return }
+    let data = jt.Dataset(jt.Tensor([32, 32, 32, 3], picture_values(32)), jt.Tensor([32], [float(i % 3) for i in 0..32]))
+    defer { data.free() }
+    let model = picture_model(0.01)
+    defer { model.free() }
+    model.fit(data, epochs: 1, batch_size: 8, verbose: false, plot_path: null)
+    let _warm = model.evaluate(data, batch_size: 8)
+    gpu.synchronize()
+    let before = gpu.live_buffers()
+    model.fit(data, epochs: 2, batch_size: 8, verbose: false, plot_path: null)
+    let _score = model.evaluate(data, batch_size: 8)
+    gpu.synchronize()
+    assert_eq(model.training_route(), "autograd")
+    assert_eq(gpu.live_buffers(), before)
+}
+
+fn fused_fit_losses(adam: bool, shuffle: bool) -> tuple[list[float], str] {
+    var features: list[float] = []
+    var labels: list[float] = []
+    var seed = 5
+    for index in 0..2048 {
+        for _slot in 0..64 {
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            features.push(float(seed % 1000) / 1000.0)
+        }
+        labels.push(float(index % 3))
+    }
+    let data = jt.Dataset(jt.Tensor([2048, 64], features), jt.Tensor([2048], labels))
+    defer { data.free() }
+    let model = jt.Sequential([jt.Dense(512, activation: jt.Activation.Relu), jt.Dense(3, activation: jt.Activation.Softmax)])
+    defer { model.free() }
+    let optimizer = if adam { jt.Adam(learning_rate: 0.01) } else { jt.SGD(learning_rate: 0.1) }
+    model.compile(optimizer: optimizer, loss: jt.SparseCategoricalCrossentropy())
+    let history = model.fit(data, epochs: 2, batch_size: 128, verbose: false, plot_path: null, shuffle: shuffle)
+    return (history.loss, model.training_route())
+}
+
+#: The fused MLP routes shuffle when asked, and the same seed shuffles the same way.
+fn test_the_fused_routes_shuffle() -> void {
+    if not jt.is_available() { return }
+    let was = set_host_route(0)
+    defer { set_host_route(was) }
+    for (adam, route) in [(false, "fused-sgd"), (true, "fused-mlp")] {
+        let (plain, plain_route) = fused_fit_losses(adam, false)
+        let (shuffled, shuffled_route) = fused_fit_losses(adam, true)
+        let (again, _again_route) = fused_fit_losses(adam, true)
+        assert_eq(plain_route, route)
+        assert_eq(shuffled_route, route)
+        assert_eq(again, shuffled)
+        assert shuffled[0] != plain[0]
+        assert shuffled[1] != plain[1]
+    }
 }
