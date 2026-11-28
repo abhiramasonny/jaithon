@@ -97,6 +97,17 @@ if [[ -x "$ROOT/tests/vm/hoist_rare_site.sh" ]]; then
     done <<< "$rare_output"
 fi
 
+if [[ -x "$ROOT/tests/vm/wide_calls.sh" ]]; then
+    wide_output="$(JAITHON="$JAITHON" "$ROOT/tests/vm/wide_calls.sh" 2>&1)"
+    while IFS= read -r line; do
+        case "$line" in
+            "ok "*)   name="wide_calls: ${line#ok }"
+                      matches_filter "$name" && record_pass "$name" 0 ;;
+            "FAIL "*) record_fail "wide_calls: ${line#FAIL }" "" ;;
+        esac
+    done <<< "$wide_output"
+fi
+
 
 unit_args=(test --verbose)
 [[ -n "$FILTER" ]] && unit_args+=("--filter=$FILTER")
