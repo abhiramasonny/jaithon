@@ -201,6 +201,11 @@ bool          jaiGpuDispatch(JaiGpuKernel *k, JaiGpuBuffer **buffers, int count,
 bool          jaiGpuDispatchAsync(JaiGpuKernel *k, JaiGpuBuffer **buffers, int count,
                                   const uint32_t *scalars, int scalarCount,
                                   int threads, int groupSize, const size_t *byteOffsets);
+bool          jaiGpuDispatchTableAsync(JaiGpuKernel *k, JaiGpuBuffer **buffers,
+                                       const size_t *byteOffsets, int count,
+                                       JaiGpuBuffer **table, const size_t *tableOffsets,
+                                       int tableCount, const uint32_t *words,
+                                       int wordCount, int threads, int groupSize);
 bool          jaiGpuFlush(void);
 bool          jaiGpuSynchronize(void);
 const char   *jaiGpuTakeError(void);
