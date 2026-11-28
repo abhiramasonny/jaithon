@@ -1,29 +1,17 @@
 #: Which route a recorded multi-head attention trains on, measured per shape.
 #:
-#: A half-precision training pass has up to three routes: the float32 MMA
-#: kernels (`fp32`, always legal, and always permitted since half precision is
-#: only a permission), half GEMMs around a float32 softmax (`gemm`) and the
-#: fused flash kernels (`flash`). Which is fastest depends on the shape, and
-#: no fixed bound held: a 4096-row bound on the GEMM route kept 1024 rows over
-#: 16 heads on flash, which measured 15% slower, and at head width 128 float32
-#: beat both half routes. So each shape runs the
-#: static rule (`gemm_attention_ok`, then `half_attention_ok`) until it has
-#: earned a timing pass, and from then on the route that pass chose.
-#:
-#: A shape earns its pass the way a GEMM bucket does (see `gemm.jai`): after
-#: `TUNE_MIN_REQUESTS` calls and an estimated amount of attention work that
-#: pays back the pass. The pass times a forward and backward of every legal
-#: route on filled inputs of the shape, in alternating order, within
-#: `TUNE_BUDGET_SECONDS`, and a route replaces the static one only when it is
-#: `TUNE_MARGIN` faster. The answer is cached per device, kernel digest,
-#: precision pair and exact shape in `~/.cache/jaithon/attention-routes.tsv`.
+#: Half-precision training has up to three routes: float32 MMA kernels
+#: (`fp32`), half GEMMs around a float32 softmax (`gemm`) and fused flash
+#: kernels (`flash`). A shape runs the static rule until it has earned a timing
+#: pass the way a GEMM bucket does (see `gemm.jai`); a route replaces the
+#: static one only when it is `TUNE_MARGIN` faster. Answers are cached per
+#: device, kernel digest, precision pair and shape in
+#: `~/.cache/jaithon/attention-routes.tsv`.
 #:
 #: `JAITENSOR_ATTN_CACHE` overrides the cache path, `JAITENSOR_ATTN_ROUTE`
-#: forces one route (`fp32`, `gemm` or `flash`; a shape that cannot take it
-#: gets the static route), `JAITENSOR_ATTN_LAZY_TUNE=0` tunes a shape on its
-#: first call, and `JAITENSOR_AUTOTUNE=0` keeps the static rule.
-#: `JAITENSOR_AUTOTUNE_VERBOSE=1` prints every pass. `reload_attention_routes`
-#: rereads all of them.
+#: forces one route (`fp32`, `gemm` or `flash`), `JAITENSOR_ATTN_LAZY_TUNE=0`
+#: tunes a shape on its first call and `JAITENSOR_AUTOTUNE_VERBOSE=1` prints
+#: every pass. `reload_attention_routes` rereads them.
 import std.gpu as gpu
 from std.io import Path
 from std.os import env, home_dir
@@ -143,7 +131,6 @@ var _cache: dict[str, str] = {}
 var _cache_loaded = false
 var _settings_read = false
 var _forced = -1
-var _autotune = true
 var _lazy = true
 var _verbose = false
 var _epoch = ""
@@ -158,7 +145,6 @@ fn read_settings() -> void {
         }
         _forced = named
     }
-    _autotune = (env("JAITENSOR_AUTOTUNE") ?? "1") != "0"
     _lazy = (env("JAITENSOR_ATTN_LAZY_TUNE") ?? "1") != "0"
     _verbose = (env("JAITENSOR_AUTOTUNE_VERBOSE") ?? "0") != "0"
     _settings_read = true
@@ -297,7 +283,6 @@ pub fn new_shape(
         if legal.contains(route) { shape.route = route }
         shape.settled = true
     }
-    if not _autotune { shape.settled = true }
     if _forced >= 0 {
         shape.route = if legal.contains(_forced) { _forced } else { static_route }
         shape.settled = true

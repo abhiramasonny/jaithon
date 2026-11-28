@@ -1,33 +1,26 @@
 #: Matrix multiplication: one general simdgroup kernel family, measured routing.
 #:
-#: A single templated Metal kernel covers every shape, both transposes, a fused
-#: bias/activation epilogue and split-K. It is instantiated once per tile
-#: configuration; `plan_for` decides which instantiation (or MPSGraph) runs a
-#: given shape by timing the candidates on the device the program is actually
-#: using, and caches the answer on disk.
+#: One templated Metal kernel covers every shape, both transposes, a fused
+#: bias/activation epilogue and split-K, instantiated once per tile
+#: configuration. `plan_for` picks the instantiation (or MPSGraph) for a shape
+#: by timing candidates on the device and caching the answer on disk. Plans are
+#: kept per bucket of shapes (rows and inner dimension rounded up to a quarter
+#: octave, columns exact); a bucket is tuned once one of its shapes has been
+#: asked for `TUNE_MIN_REQUESTS` times and the work is estimated to have cost
+#: `TUNE_PAYBACK_SECONDS`.
 #:
-#: A shape runs the static plan until it has earned a tuning pass: plans are
-#: kept per BUCKET of shapes (rows and inner dimension rounded up to a quarter
-#: octave, columns exact), and a bucket is tuned only once one of its exact
-#: shapes has been asked for `TUNE_MIN_REQUESTS` times and the work it did is
-#: estimated to have cost `TUNE_PAYBACK_SECONDS`. `JAITENSOR_AUTOTUNE=0` keeps the static
-#: heuristic instead, `JAITENSOR_AUTOTUNE_VERBOSE=1` prints every candidate it
-#: timed, `JAITENSOR_GEMM_CACHE` overrides the cache path, and
-#: `JAITENSOR_GEMM_PLAN` forces one plan for every shape (`name` or
-#: `name:splits`; anything else is a `ValueError`).
-#:
-#: Switches, each read once and on by default, so every one of them is an A/B
-#: in one binary:
+#: `JAITENSOR_AUTOTUNE_VERBOSE=1` prints every candidate timed,
+#: `JAITENSOR_GEMM_CACHE` overrides the cache path and `JAITENSOR_GEMM_PLAN`
+#: forces one plan for every shape (`name` or `name:splits`). Each of these is
+#: read once and on by default:
 #: - `JAITENSOR_GEMM_LAZY_TUNE=0` keys plans on the exact shape and tunes on
-#:   the first call, as before buckets existed.
+#:   the first call.
 #: - `JAITENSOR_GEMM_PAD=0` keeps MPSGraph off any shape whose stored rows are
 #:   not a multiple of four floats, instead of zero-padding a copy.
-#: - `JAITENSOR_GEMM_STATIC_DIRECT=0` keeps the old static plan, which only
-#:   ever chose a staged kernel.
+#: - `JAITENSOR_GEMM_STATIC_DIRECT=0` keeps the static plan on staged kernels.
 #: - `JAITENSOR_GEMM_DEEP_SPLITS=0` stops splitting K past sixteen.
-#: - `JAITENSOR_GEMM_THIN=0` keeps thin and short-K products (a row or a
-#:   column under 32, or fewer than 8 steps of K) on the staged kernel
-#:   instead of the thin ones, and keeps the thin ones out of tuning.
+#: - `JAITENSOR_GEMM_THIN=0` keeps thin and short-K products on the staged
+#:   kernel and the thin kernels out of tuning.
 import std.gpu as gpu
 from std.gpu import Buffer, Kernel
 from std.io import Path
@@ -43,84 +36,10 @@ from .gemm.plan import THIN_NARROW_WIDTH, THIN_NARROW_TILES, THIN_EDGE_TILES, TH
 from .gemm.plan import THIN_K_LANES, THIN_K_INNER, thin_layout, thin_lanes, split_counts
 from .gemm.plan import config_allowed, default_plan, plan_legal, bucket_extent, plan_from_text
 from .gemm.plan import round_up_4, candidates, estimated_seconds, batched_plan
+from .gemm.plan import _LAZY_TUNE, TUNE_MIN_REQUESTS, TUNE_PAYBACK_SECONDS, TUNE_MAX_ATTEMPTS, TUNE_BUDGET_SECONDS, TUNE_ABANDON, TUNE_MPS_MARGIN, TUNE_MIN_SECONDS
+from .gemm.plan import TUNE_ROUNDS, TUNE_MAX_ROUNDS, TUNE_SYNC_SECONDS, TUNE_MAX_REPEATS, TUNE_WARMUP, TUNE_WARM_SECONDS, TUNE_WARM_STRIDE
 export { Plan, thin_lanes, default_plan, bucket_extent, plan_from_text, candidates, batched_plan }
 export { Config }
-
-let _LAZY_TUNE = env_or("JAITENSOR_GEMM_LAZY_TUNE", "1") != "0"
-
-#: How many times a bucket must be asked for before it may be tuned. A shape
-#: that is used once or twice can never earn back what measuring it costs.
-let TUNE_MIN_REQUESTS = 3
-
-#: Estimated seconds of GEMM work one shape must have run, on its static plan,
-#: before its bucket is tuned.
-#:
-#: Tuning every new shape on its first call stalled whole programs: a 128-token
-#: generation tuned 385 row counts at half a second each, 204 s against 0.93 s
-#: warm, and a first Ridge fit spent 8-19 s tuning a product it then ran in a
-#: few milliseconds. This is the ski-rental rule -- keep paying the static
-#: plan's price until what has been paid is comparable to what tuning costs,
-#: then tune -- so a shape is never tuned before it has cost a meaningful
-#: fraction of a tuning pass, and a program that is short never pays one at
-#: all. The work is estimated from the shape, never timed: timing it would
-#: need a wait on every call.
-let TUNE_PAYBACK_SECONDS = 0.15
-
-#: Tuning passes a bucket may lose to a queue that would not drain in time
-#: (see `tune_bucket`) before it settles on its static plan for the process.
-let TUNE_MAX_ATTEMPTS = 3
-
-#: Wall-clock ceiling on one tuning pass, warm-up included. Candidates still
-#: unmeasured when it runs out are not measured.
-let TUNE_BUDGET_SECONDS = 0.3
-
-#: A candidate whose best reading is this many times the best so far is not
-#: measured again.
-let TUNE_ABANDON = 2.0
-
-#: A kernel plan replaces MPSGraph only when it is at least this much faster.
-#: A plan is measured once and believed until the epoch moves, and in-tune
-#: readings of the graph have run high against every sustained measurement:
-#: `direct32x32:1` was cached for 1024x768x768 at 0.29 ms against 0.21 for the
-#: graph. The margin keeps a near-tie on the side that is sustained. The
-#: graph's two precisions are not held to it against each other: on the
-#: 784-deep bench products half precision is a steady 6-14% ahead, and a
-#: margin threw that away.
-let TUNE_MPS_MARGIN = 1.1
-
-#: A sample is timed over enough repeats to run for at least this long, so
-#: dispatch overhead cannot decide the winner for a short kernel.
-let TUNE_MIN_SECONDS = 0.004
-
-#: How many rounds the candidates are timed in, turn about; each keeps its
-#: fastest reading. Up to `TUNE_ROUNDS` run while the budget lasts -- a long
-#: candidate list can be cut short inside one, and then the winner is chosen
-#: among candidates holding unequal numbers of readings -- and more, up to
-#: `TUNE_MAX_ROUNDS`, only while a whole round still fits, which for a large
-#: shape down to two graph candidates is several more readings of a decision
-#: that is otherwise inside the device's drift.
-let TUNE_ROUNDS = 3
-let TUNE_MAX_ROUNDS = 8
-
-#: What a synchronised sample costs beyond its kernels, for budgeting rounds.
-let TUNE_SYNC_SECONDS = 0.0003
-
-#: Ceiling on those repeats, so tuning a slow candidate stays bounded.
-let TUNE_MAX_REPEATS = 128
-
-#: Dispatches fired before any candidate is timed, and the longest that may
-#: take.
-#:
-#: The device reaches its working clock after a few dozen dispatches, and the
-#: candidates are timed one after another -- so without this the first one is
-#: read on a cold clock and the rest on a warm one. That is a bias and not
-#: noise: `mpsgraph` is always first in the list, and one cold reading of it
-#: wrote `mpsgraph16` into the plan cache for 4096x784x8192, where it runs at
-#: 5400 GFLOPS against float32's 9200. A cached plan is never re-measured, so
-#: that stood until the epoch moved.
-let TUNE_WARMUP = 40
-let TUNE_WARM_SECONDS = 0.05
-let TUNE_WARM_STRIDE = 8
 
 var _sources: dict[str, str] = {}
 
@@ -175,13 +94,6 @@ fn forced_plan() -> Plan? {
     }
     _forced_read = true
     return _forced
-}
-
-var _autotune = -1
-
-fn autotune_enabled() -> bool {
-    if _autotune < 0 { _autotune = if (env("JAITENSOR_AUTOTUNE") ?? "1") != "0" { 1 } else { 0 } }
-    return _autotune == 1
 }
 
 var _verbose = -1
@@ -958,7 +870,7 @@ fn route_for(rows: int, inner: int, columns: int, trans_a: bool, trans_b: bool) 
         _buckets[key] = made
         bucket = made
     }
-    let fixed = not autotune_enabled() or rows * inner * columns < TUNE_MIN_WORK
+    let fixed = rows * inner * columns < TUNE_MIN_WORK
     let fallback = default_plan(rows, inner, columns, trans_a, trans_b)
     let staged = fallback.config >= 0 and CONFIGS[fallback.config].staged
     let route = Route(

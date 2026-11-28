@@ -527,24 +527,20 @@ fn step_all(parameters: list[Tensor], settings: list[float], kind: int) -> void 
     }
 }
 
-var _fused = -1
+var _fused = true
 var _fused_kernels: list[Kernel] = []
 var _spare: Buffer? = null
 
-#: Turn the one-launch update on or off, returning whether it was on. It is on
-#: unless `JAITENSOR_FUSED_OPTIMIZER=0`; off, every parameter gets its own
-#: kernel, as before.
+#: Turn the one-launch update on (the default) or off, returning whether it
+#: was on. Off, every parameter gets its own kernel.
 pub fn set_fused_updates(on: bool) -> bool {
-    let was = fused_updates()
-    _fused = if on { 1 } else { 0 }
+    let was = _fused
+    _fused = on
     return was
 }
 
 #: Whether `step` updates every parameter in one launch.
-pub fn fused_updates() -> bool {
-    if _fused < 0 { _fused = if (env("JAITENSOR_FUSED_OPTIMIZER") ?? "1") == "0" { 0 } else { 1 } }
-    return _fused == 1
-}
+pub fn fused_updates() -> bool { return _fused }
 
 fn fused_wanted(parameters: list[Tensor]) -> bool {
     if parameters.len() < 2 or not fused_updates() { return false }
@@ -735,19 +731,13 @@ fn fused_norm(
 #: One optimizer step over every parameter in a single launch, with the
 #: gradient work a training step wants before it fused in.
 #:
-#: Each gradient is first multiplied by `grad_scale[0]` when it is given (a
-#: one-element device tensor; a loss scaler passes the inverse of its scale),
-#: then clipped to a global L2 norm of `max_norm` when that is given, exactly
-#: as `clip_grad_norm` followed by `optimizer.step` would: the gradients are
-#: left holding the unscaled, clipped values. Returns the norm of the unscaled
-#: gradients before clipping, a one-element tensor the caller frees.
-#:
-#: With `skip_nonfinite`, a norm that is infinite or NaN leaves every parameter
-#: and moment as it was, decided on the device. `found_inf`, when given, is
-#: set to 1.0 for such a norm and 0.0 otherwise. The step counts still
-#: advance on a skipped step; a caller that reads `found_inf` as 1.0 should
-#: call `undo_step` before the next step so Adam's bias correction stays
-#: where PyTorch's would.
+#: Each gradient is first multiplied by `grad_scale[0]` when given (a loss
+#: scaler passes the inverse of its scale), then clipped to a global L2 norm of
+#: `max_norm` as `clip_grad_norm` would; the gradients are left unscaled and
+#: clipped. Returns the unscaled norm before clipping, which the caller frees.
+#: With `skip_nonfinite`, a non-finite norm leaves every parameter and moment
+#: as it was, and `found_inf` (when given) is set to 1.0; the step counts still
+#: advance, so the caller should `undo_step` before the next step.
 pub fn fused_step(
     optimizer: Optimizer,
     parameters: list[Tensor],
