@@ -465,7 +465,8 @@ JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
                 IS_NATIVE(onative) && jitModuleNativeCalls()) {
                 unsigned mnCount = e->count;
                 unsigned mnDepth = e->depth;
-                if (!emitModuleNativeCall(e, AS_MODULE(oseen), onative,
+                if (!emitModuleNativeCall(e, &fn->chunk, AS_MODULE(oseen),
+                                          onative,
                                           ridx, argc,
                                           (uint32_t)(off + 7))) {
                     if (!e->failed && e->count == mnCount &&
