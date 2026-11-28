@@ -1,6 +1,6 @@
 #: The two device resources: a block of device memory and a compiled Metal
 #: pipeline.
-from std.gpu.device import _require_device
+from std.gpu.device import _require_device, touch
 
 let _FILL_SOURCE = """#include <metal_stdlib>
 using namespace metal;
@@ -90,6 +90,7 @@ pub class Buffer {
     #: A window into this buffer. Freeing the view does not free the parent.
     pub fn view(self, offset: int, count: int) -> Buffer {
         self._check_live()
+        touch(self, 0)
         if offset < 0 or count <= 0 or offset + count > self.count {
             throw ValueError(f"view of {count} values at {offset} exceeds capacity {self.count}")
         }
@@ -109,6 +110,7 @@ pub class Buffer {
     #: when the values would run past the end of the buffer.
     pub fn upload(self, values: list[float], offset: int = 0) -> void {
         self._check_live()
+        touch(self, 1)
         if offset < 0 { throw ValueError(f"offset must be non-negative, got {offset}") }
         if offset + values.len() > self.count {
             throw ValueError(
@@ -132,6 +134,7 @@ pub class Buffer {
         scale: float = 1.0
     ) -> void {
         self._check_live()
+        touch(self, 1)
         let wanted = count ?? data.len() - source_offset
         __prim__.gpu_buffer_upload_u8(self.handle, data, source_offset, wanted, offset, scale)
     }
@@ -145,6 +148,7 @@ pub class Buffer {
     #: in a fraction of a millisecond against eight for the list.
     pub fn download_u8(self, offset: int = 0, count: int? = null, scale: float = 1.0) -> bytes {
         self._check_live()
+        touch(self, 0)
         if scale == 0.0 { throw ValueError("download_u8 scale must not be zero") }
         let wanted = count ?? self.count - offset
         return __prim__.gpu_buffer_download_u8(self.handle, offset, wanted, scale)
@@ -163,6 +167,7 @@ pub class Buffer {
         scale: float = 1.0
     ) -> list[int] {
         self._check_live()
+        touch(self, 0)
         if scale == 0.0 { throw ValueError("pack_argb scale must not be zero") }
         let wanted = count ?? self.count - offset
         return __prim__.gpu_buffer_pack_argb(self.handle, offset, wanted, channels, scale)
@@ -207,6 +212,7 @@ pub class Buffer {
     #: A null `count` reads to the end of the buffer.
     pub fn download(self, offset: int = 0, count: int? = null) -> list[float] {
         self._check_live()
+        touch(self, 0)
         if offset < 0 { throw ValueError(f"offset must be non-negative, got {offset}") }
         let wanted = count ?? self.count - offset
         if wanted < 0 or offset + wanted > self.count {
@@ -218,6 +224,7 @@ pub class Buffer {
     #: Release the device memory. Freeing twice is harmless.
     pub fn free(self) -> void {
         if self.freed { return }
+        touch(self, 2)
         __prim__.gpu_buffer_free(self.handle)
         self.freed = true
     }
@@ -230,6 +237,7 @@ pub class Buffer {
     #: `Kernel.dispatch` binds it; nothing else has a use for it.
     pub fn handle_of(self) -> int {
         self._check_live()
+        touch(self, 0)
         return self.handle
     }
 

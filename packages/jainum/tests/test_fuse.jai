@@ -1,0 +1,226 @@
+#: Tests for the deferred, fused elementwise path.
+#:
+#: Each chain runs twice in one process: once left to fuse, and once with a
+#: flush after every op, which replays each op's own eager kernel. The two
+#: must agree to the bit, NaN payload aside, on NaN, the infinities, negative
+#: zero, integer saturation, booleans, broadcasting and scalars.
+import std.gpu as gpu
+import std.math as math
+from std.test import assert_eq, assert_throws, assert_true
+from jainum.array import BOOL, FLOAT32, INT32, NDArray, f32_bits
+from jainum.array.fuse import flush_pending, fusion_enabled, fusion_stats
+from jainum.manipulate import reshape, transpose
+from jainum.reduce import sum
+from jainum.ufunc import absolute, clip, equal, exp, greater, isnan, logical_and
+from jainum.ufunc import maximum, minimum, not_equal, sqrt, subtract, where
+
+fn ready() -> bool { return gpu.is_available() and fusion_enabled() }
+
+fn holding(shape: list[int], values: list[float], dtype: int = FLOAT32) -> NDArray {
+    let a = NDArray(shape, dtype)
+    a.upload(values)
+    return a
+}
+
+fn spread(count: int, seed: int) -> list[float] {
+    var out: list[float] = []
+    var state = seed
+    for _index in 0..count {
+        state = (state * 1103515245 + 12345) % 2147483648
+        out.push(float(state % 20001 - 10000) / 997.0)
+    }
+    return out
+}
+
+fn edges() -> list[float] {
+    return [math.NAN, math.INF, -math.INF, -0.0, 0.0, 1.0, -1.0, 3.5, -2.5, 1.0e30, -1.0e-30, 7.0]
+}
+
+fn bits(a: NDArray) -> list[int] {
+    return [f32_bits(value) for value in a.to_list()]
+}
+
+fn pause(stepwise: bool) -> void {
+    if stepwise { flush_pending() }
+}
+
+fn arithmetic(stepwise: bool, a: NDArray, b: NDArray, c: NDArray) -> NDArray {
+    let x = a * b
+    pause(stepwise)
+    let y = x + c
+    pause(stepwise)
+    let half = x * 0.5
+    pause(stepwise)
+    let z = y - half
+    pause(stepwise)
+    let w = z / b
+    pause(stepwise)
+    return subtract(w, 1.25)
+}
+
+fn special(stepwise: bool, a: NDArray, b: NDArray) -> NDArray {
+    let x = a * b
+    pause(stepwise)
+    let same = equal(x, x)
+    pause(stepwise)
+    let differ = not_equal(x, x)
+    pause(stepwise)
+    let gone = x - x
+    pause(stepwise)
+    let top = maximum(x, gone)
+    pause(stepwise)
+    let low = minimum(top, a)
+    pause(stepwise)
+    let picked = where(isnan(low), same, low)
+    pause(stepwise)
+    let bounded = clip(picked, -5.0, null)
+    pause(stepwise)
+    return bounded + differ
+}
+
+fn saturating(stepwise: bool, a: NDArray) -> NDArray {
+    let x = a * 1.0e9
+    pause(stepwise)
+    let y = x + 2000000000
+    pause(stepwise)
+    let truth = logical_and(greater(y, 0), y)
+    pause(stepwise)
+    return truth * 3
+}
+
+fn broadcasting(stepwise: bool, wide: NDArray, row: NDArray) -> NDArray {
+    let x = wide + row
+    pause(stepwise)
+    let y = exp(x * 0.1)
+    pause(stepwise)
+    let z = maximum(y, row)
+    pause(stepwise)
+    return sqrt(absolute(z - 2.0))
+}
+
+fn assert_same(fused: NDArray, eager: NDArray, what: str) -> void {
+    assert_eq(fused.shape, eager.shape, what)
+    assert_eq(fused.dtype, eager.dtype, what)
+    assert_eq(bits(fused), bits(eager), what)
+}
+
+fn test_arithmetic_chain_matches_the_eager_ops_bit_for_bit() -> void {
+    if not ready() { return }
+    let a = holding([1027], spread(1027, 1))
+    let b = holding([1027], spread(1027, 2))
+    let c = holding([1027], spread(1027, 3))
+    let before = fusion_stats()
+    let fused = arithmetic(false, a, b, c)
+    flush_pending()
+    let after = fusion_stats()
+    let eager = arithmetic(true, a, b, c)
+    assert_same(fused, eager, "a * b + c and friends")
+    assert_eq([after[1] - before[1], after[2] - before[2]], [1, 6], "the fused run is one kernel")
+}
+
+fn test_special_values_survive_fusion() -> void {
+    if not ready() { return }
+    var left = edges()
+    var right = edges()
+    right.reverse()
+    let a = holding([12], left)
+    let b = holding([12], right)
+    assert_same(special(false, a, b), special(true, a, b), "NaN, inf and -0")
+}
+
+fn test_integer_saturation_and_bools_survive_fusion() -> void {
+    if not ready() { return }
+    let a = holding([9], [-3.0, -2.0, -1.0, 0.0, 0.4, 0.5, 1.0, 2.0, 3.0], INT32)
+    let fused = saturating(false, a)
+    let eager = saturating(true, a)
+    assert_same(fused, eager, "int32 saturation")
+    assert_eq(fused.dtype, INT32)
+}
+
+fn test_broadcast_rows_and_scalars_survive_fusion() -> void {
+    if not ready() { return }
+    let wide = holding([6, 8], spread(48, 4))
+    let row = holding([8], spread(8, 5))
+    assert_same(broadcasting(false, wide, row), broadcasting(true, wide, row), "a row per row")
+}
+
+fn test_a_freed_intermediate_is_skipped_and_not_leaked() -> void {
+    if not ready() { return }
+    let a = holding([64], spread(64, 6))
+    let b = holding([64], spread(64, 7))
+    let before = gpu.live_buffers()
+    let x = a * b
+    let y = x + a
+    x.free()
+    let z = exp(y)
+    y.free()
+    let expected = exp(a * b + a)
+    assert_eq(bits(z), bits(expected))
+    z.free()
+    expected.free()
+    assert_true(gpu.live_buffers() <= before + 2, "only the two leaked temporaries remain")
+}
+
+fn test_a_freed_input_raises_at_the_call() -> void {
+    if not ready() { return }
+    let a = holding([8], spread(8, 8))
+    let x = a * 2.0
+    let y = x + 1.0
+    x.free()
+    assert_throws(RuntimeError, || y + x, "x was freed")
+    a.free()
+    assert_throws(RuntimeError, || exp(a), "a was freed")
+}
+
+fn test_errors_raise_at_the_call_with_work_pending() -> void {
+    if not ready() { return }
+    let a = holding([8], spread(8, 9))
+    let b = holding([5], spread(5, 10))
+    let x = a * 3.0
+    assert_throws(ValueError, || x + b, "8 against 5")
+    let y = x + 1.0
+    flush_pending()
+    let z = a * 3.0
+    flush_pending()
+    let expected = z + 1.0
+    assert_eq(bits(y), bits(expected))
+}
+
+fn test_raw_reads_and_writes_see_pending_work() -> void {
+    if not ready() { return }
+    let a = holding([4], [1.0, 2.0, 3.0, 4.0])
+    let x = a + 1.0
+    let y = x * 2.0
+    assert_eq(y.storage.download(0, 4), [4.0, 6.0, 8.0, 10.0])
+    let z = a * 10.0
+    a.upload([0.0, 0.0, 0.0, 0.0])
+    assert_eq(z.to_list(), [10.0, 20.0, 30.0, 40.0])
+}
+
+fn test_a_view_of_pending_work_reads_it() -> void {
+    if not ready() { return }
+    let a = holding([2, 4], spread(8, 11))
+    let x = a * a
+    let flat = reshape(x, [8])
+    let y = flat + 1.0
+    let square = a * a
+    flush_pending()
+    let expected = reshape(square, [8]) + 1.0
+    assert_eq(bits(y), bits(expected))
+    let column = transpose(x) + 0.0
+    assert_eq(column.shape, [4, 2])
+}
+
+fn test_a_reduction_reads_the_fused_chain() -> void {
+    if not ready() { return }
+    let a = holding([1000], spread(1000, 12))
+    let b = holding([1000], spread(1000, 13))
+    let total = sum(exp(a * 0.01) * b).item()
+    var expected = 0.0
+    let left = exp(a * 0.01)
+    flush_pending()
+    let product = left * b
+    flush_pending()
+    for value in product.to_list() { expected += value }
+    assert_true(math.fabs(total - expected) <= 1.0e-3 * (1.0 + math.fabs(expected)), "sum of a chain")
+}

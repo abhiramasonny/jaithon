@@ -51,6 +51,7 @@ pub fn _require_device(action: str) -> void {
 #: and only for the oldest already-running buffer.
 pub fn flush() -> void {
     _require_device("flush")
+    touch(null, 0)
     __prim__.gpu_flush()
 }
 
@@ -60,6 +61,7 @@ pub fn flush() -> void {
 #: `RuntimeError`; after this returns, its output buffers are safe to read.
 pub fn synchronize() -> void {
     _require_device("synchronize")
+    touch(null, 0)
     __prim__.gpu_synchronize()
 }
 
@@ -67,7 +69,29 @@ pub fn synchronize() -> void {
 #:
 #: Device memory is not garbage collected, so this is the number a leak test
 #: compares before and after a call. Views onto another buffer are not counted.
-pub fn live_buffers() -> int { return __prim__.gpu_live_buffers() }
+pub fn live_buffers() -> int {
+    touch(null, 0)
+    return __prim__.gpu_live_buffers()
+}
 
 #: How many float slots the buffers `live_buffers` counts hold between them.
-pub fn live_floats() -> int { return __prim__.gpu_live_floats() }
+pub fn live_floats() -> int {
+    touch(null, 0)
+    return __prim__.gpu_live_floats()
+}
+
+var _touch_hook: (fn(any, int) -> void)? = null
+
+#: Install the function every device access calls first, or null to remove it.
+#:
+#: A library that defers its own dispatches uses it to encode them before
+#: anything that could observe them. `kind` is 0 for a use that must see all
+#: earlier work (binding, reading back, flushing), 1 for a host write into the
+#: buffer `subject`, and 2 for its release.
+pub fn set_touch_hook(hook: (fn(any, int) -> void)?) -> void { _touch_hook = hook }
+
+#: Report a device access to the installed hook, if any.
+pub fn touch(subject: any, kind: int) -> void {
+    let hook = _touch_hook
+    if hook is not null { hook(subject, kind) }
+}
