@@ -31,6 +31,24 @@ bool builtinTypeNameShadowed(const ObjFunction *fn, const char *tn) {
     return IS_CLASS(bound) || IS_TRAIT(bound) || IS_ENUM(bound);
 }
 
+static bool unionGuardHolds(const Emit *e, ObjFunction *fn, const ObjTuple *names) {
+    SlotKind k = e->stack[e->depth - 1];
+    const ObjClass *cls = e->stackClass[e->depth - 1];
+    bool takesNull = false, takesClass = false;
+    for (uint32_t i = 0; i < names->count; i++) {
+        if (!IS_STRING(names->items[i])) return false;
+        const char *tn = AS_STRING(names->items[i])->chars;
+        if (builtinTypeNameShadowed(fn, tn)) return false;
+        if (strcmp(tn, "null") == 0) takesNull = true;
+        else if (cls != NULL && cls->name != NULL &&
+                 strcmp(cls->name->chars, tn) == 0) takesClass = true;
+    }
+    if (k == SLOT_NULL) return takesNull;
+    if (k == SLOT_INST) return takesClass;
+    if (k == SLOT_MAYBE_INST) return takesClass && takesNull;
+    return false;
+}
+
 bool emitTypeGuard(Emit *e, ObjFunction *fn, const uint8_t *code, int *offp)
 {
     int off = *offp;
@@ -38,8 +56,16 @@ bool emitTypeGuard(Emit *e, ObjFunction *fn, const uint8_t *code, int *offp)
         uint32_t idx = jaiReadU24(code + off + 1);
         if (idx >= (uint32_t)fn->chunk.constants.count) return false;
         Value t = fn->chunk.constants.data[idx];
-        if (!IS_STRING(t)) return false;
         if (e->depth == 0) return false;
+        if (IS_TUPLE(t) && jitAnyGuard()) {
+            if (!unionGuardHolds(e, fn, AS_TUPLE(t))) {
+                return subWhy(e, "a union type guard on a %s",
+                              slotKindName(e->stack[e->depth - 1]));
+            }
+            off += 4;
+            break;
+        }
+        if (!IS_STRING(t)) return false;
         const char *tn = AS_STRING(t)->chars;
         SlotKind k = e->stack[e->depth - 1];
         if (builtinTypeNameShadowed(fn, tn)) {
@@ -332,6 +358,11 @@ bool emitSetField(Emit *e, ObjFunction *fn, const uint8_t *code, int *offp) {
             recvLocal = -1;
         }
 
+        if (e->stack[e->depth - 2] == SLOT_MAYBE_INST && klass != NULL &&
+            e->valueDepth >= 2) {
+            emit(e, jaiA64SubsXImm(31, xHeldIn(e, e->valueDepth - 2), 0));
+            branchOnDeopt(e, JAI_A64_EQ);
+        }
         unsigned rv, rr;
         SlotKind kv, kr;
         bool vIsFp = e->depth >= 1 && e->valueDepth >= 1 &&
@@ -344,10 +375,13 @@ bool emitSetField(Emit *e, ObjFunction *fn, const uint8_t *code, int *offp) {
             return false;
         }
         if (!popValue(e, &rr, &kr)) return false;
-        if (kr != SLOT_INST) return false;
+        if (kr != SLOT_INST && !(kr == SLOT_MAYBE_INST && klass != NULL)) {
+            return subWhy(e, "a field store into a %s", slotKindName(kr));
+        }
         if (kv != SLOT_INT && kv != SLOT_FLOAT && kv != SLOT_BOOL &&
             kv != SLOT_OBJ && kv != SLOT_LIST && kv != SLOT_INST &&
-            kv != SLOT_MAYBE_INST) {
+            kv != SLOT_MAYBE_INST && kv != SLOT_MAYBE_OBJ &&
+            kv != SLOT_NULL) {
             e->whyNot = "storing a field kind this tier cannot write";
             return false;
         }
@@ -355,9 +389,13 @@ bool emitSetField(Emit *e, ObjFunction *fn, const uint8_t *code, int *offp) {
         Value nameVal = fn->chunk.constants.data[nameIdx];
         if (!IS_STRING(nameVal)) return false;
 
-        if (klass == NULL) return false;
+        if (klass == NULL) return subWhy(e, "a field store with no pinned class");
         const FieldInfo *info = jaiClassFieldInfo(klass, AS_STRING(nameVal));
-        if (info == NULL || info->isStatic) return false;
+        if (info == NULL || info->isStatic) {
+            return subWhy(e, "`%s` is not an instance field of %s",
+                          AS_STRING(nameVal)->chars,
+                          klass->name != NULL ? klass->name->chars : "?");
+        }
 
         unsigned base = (unsigned)offsetof(ObjInstance, fields) +
                         (unsigned)info->slot * (unsigned)sizeof(Value);
@@ -369,7 +407,7 @@ bool emitSetField(Emit *e, ObjFunction *fn, const uint8_t *code, int *offp) {
             emit(e, jaiA64StrW(JIT_SCRATCH_A, rr, base));
         }
         if (vIsFp) emit(e, jaiA64StrD(dv, rr, base + 8));
-        else       emit(e, jaiA64StrX(rv, rr, base + 8));
+        else       emit(e, jaiA64StrX(kv == SLOT_NULL ? 31u : rv, rr, base + 8));
         bool replayable = kv == SLOT_INT || kv == SLOT_FLOAT ||
                           kv == SLOT_BOOL || kv == SLOT_OBJ;
         recordFieldStore(e, replayable ? recvLocal : -1, info->slot, kv);
