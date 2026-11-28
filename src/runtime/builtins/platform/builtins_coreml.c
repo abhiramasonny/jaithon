@@ -238,6 +238,55 @@ static bool nCoreMLWait(int argc, Value *args, Value *out) {
     return true;
 }
 
+static bool nCoreMLReady(int argc, Value *args, Value *out) {
+    (void)argc;
+    void *ptr = NULL;
+    if (!jaiHandleGet(args[0], 1, HANDLE_COREML_TICKET, "coreml_ready", &ptr)) return false;
+    *out = BOOL_VAL(jaiCoreMLTicketReady((JaiCoreMLTicket *)ptr));
+    return true;
+}
+
+static bool nCoreMLDrop(int argc, Value *args, Value *out) {
+    (void)argc;
+    void *ptr = NULL;
+    if (!jaiHandleGet(args[0], 1, HANDLE_COREML_TICKET, "coreml_drop", &ptr)) return false;
+    jaiHandleRelease(AS_INT(args[0]));
+    jaiCoreMLTicketDrop((JaiCoreMLTicket *)ptr);
+    *out = NULL_VAL;
+    return true;
+}
+
+static bool nCoreMLDebugFail(int argc, Value *args, Value *out) {
+    (void)argc;
+    int64_t count;
+    if (!jaiArgInt(args[0], 1, "coreml_debug_fail", &count)) return false;
+    jaiCoreMLDebugFail((int)count);
+    *out = NULL_VAL;
+    return true;
+}
+
+static bool nDeviceBacklog(int argc, Value *args, Value *out) {
+    (void)argc;
+    int64_t device;
+    if (!jaiArgInt(args[0], 1, "device_backlog", &device)) return false;
+    double found[4];
+    if (!jaiDeviceBacklog((int)device, found, 4))
+        return jaiThrow(vm.cValueError, "device_backlog(): no device %lld", (long long)device);
+    ObjList *list = jaiListNew(4);
+    if (list == NULL) return false;
+    for (int i = 0; i < 4; i++) jaiListPush(list, FLOAT_VAL(found[i]));
+    *out = OBJ_VAL(list);
+    return true;
+}
+
+static bool nDeviceWaitAll(int argc, Value *args, Value *out) {
+    (void)argc;
+    (void)args;
+    jaiDeviceWaitAll();
+    *out = NULL_VAL;
+    return true;
+}
+
 static bool requireProgram(Value v, int index, const char *fnName, JaiMilProgram **out) {
     void *ptr = NULL;
     if (!jaiHandleGet(v, index, HANDLE_COREML_PROGRAM, fnName, &ptr)) return false;
@@ -388,4 +437,9 @@ void jaiRegisterCoreMLPrimitives(void) {
     jaiDefineNative("__prim__.coreml_run",   nCoreMLRun,   5, 5);
     jaiDefineNative("__prim__.coreml_start", nCoreMLStart, 5, 5);
     jaiDefineNative("__prim__.coreml_wait",  nCoreMLWait,  1, 1);
+    jaiDefineNative("__prim__.coreml_ready", nCoreMLReady, 1, 1);
+    jaiDefineNative("__prim__.coreml_drop",  nCoreMLDrop,  1, 1);
+    jaiDefineNative("__prim__.coreml_debug_fail", nCoreMLDebugFail, 1, 1);
+    jaiDefineNative("__prim__.device_backlog",  nDeviceBacklog, 1, 1);
+    jaiDefineNative("__prim__.device_wait_all", nDeviceWaitAll, 0, 0);
 }

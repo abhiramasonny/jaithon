@@ -58,6 +58,14 @@ static bool nGpuBufferSettled(int argc, Value *args, Value *out) {
     return true;
 }
 
+static bool nGpuBufferResident(int argc, Value *args, Value *out) {
+    (void)argc;
+    GpuBuffer *held;
+    if (!requireBuffer(args[0], 1, "gpu_buffer_resident", &held)) return false;
+    *out = BOOL_VAL(jaiGpuBufferResident(held->buffer));
+    return true;
+}
+
 static bool nHostGemm(int argc, Value *args, Value *out) {
     (void)argc;
     const char *name = "gpu_host_gemm";
@@ -390,6 +398,7 @@ static bool nHostCholesky(int argc, Value *args, Value *out) {
 void jaiRegisterHostPrimitives(void) {
     jaiDefineNative("__prim__.gpu_host_available",      nHostAvailable,     0, 0);
     jaiDefineNative("__prim__.gpu_buffer_settled",  nGpuBufferSettled,  1, 1);
+    jaiDefineNative("__prim__.gpu_buffer_resident", nGpuBufferResident, 1, 1);
     jaiDefineNative("__prim__.gpu_host_gemm",           nHostGemm,          11, 11);
     jaiDefineNative("__prim__.gpu_host_dense_backward", nHostDenseBackward, 11, 11);
     jaiDefineNative("__prim__.gpu_host_sparse_ce",      nHostSparseCe,      5, 5);

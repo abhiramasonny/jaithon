@@ -29,12 +29,17 @@
 #define JAI_VECTOR_LANES 4
 #define JAI_DEFAULT_GROUP 256
 
+typedef struct JaiDeviceWork JaiDeviceWork;
+
 struct JaiGpuBuffer {
     void  *buffer;
     size_t bytes;
     bool   recycled;
     uint64_t lastBatch;
     bool   untouched;
+    bool   externalWrites;
+    uint64_t hostSeen;
+    JaiDeviceWork *external;
 };
 
 struct JaiGpuKernel {
@@ -74,6 +79,23 @@ bool   ensureFlashAttn(void);
 
 extern id<MTLCommandBuffer>         gAsyncCommands;
 extern id<MTLComputeCommandEncoder> gAsyncEncoder;
+
+enum { JAI_EXTERNAL_READ, JAI_EXTERNAL_WRITE, JAI_EXTERNAL_ENCODE };
+extern uint64_t gSyncedBatch;
+void             recordGpuFailure(const char *message);
+bool             gpuBacklog(double *out);
+dispatch_queue_t deviceLaneQueue(int lane);
+JaiDeviceWork   *deviceWorkNew(int lane);
+void             deviceWorkRetain(JaiDeviceWork *work);
+void             deviceWorkRelease(JaiDeviceWork *work);
+void             deviceWorkBegin(JaiDeviceWork *work);
+void             deviceWorkFinish(JaiDeviceWork *work, bool ok, const char *trouble);
+bool             deviceWorkWait(JaiDeviceWork *work, char *errBuf, size_t errSize);
+bool             deviceWorkReady(JaiDeviceWork *work);
+bool             deviceWaitAll(void);
+void             externalAttach(JaiDeviceWork *work, JaiGpuBuffer *b, bool writes);
+bool             externalPending(JaiGpuBuffer *b);
+bool             externalWait(JaiGpuBuffer *b, int mode);
 
 uint64_t doneBatch(void);
 void     noteDone(uint64_t batch);

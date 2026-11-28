@@ -6,18 +6,24 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "native/native.h"
-
-const float *jaiGpuMapRead(JaiGpuBuffer *b, size_t elementOffset, size_t count);
-void        *jaiGpuBufferHandle(JaiGpuBuffer *b);
-bool         jaiGpuSynchronize(void);
-bool         jaiGpuWaitFor(JaiGpuBuffer *b);
+#include "native/apple/gpu_internal.h"
 
 struct JaiCoreMLModel {
     void *model;
     void *inputs;
     void *outputs;
+    int   units;
 };
+
+static _Atomic int gFailNext;
+
+void jaiCoreMLDebugFail(int count) { atomic_store(&gFailNext, count); }
+
+static int laneFor(int units) {
+    if (units == 0) return 1;
+    if (units == 1) return 2;
+    return 0;
+}
 
 static NSArray<NSString *> *sortedNames(NSDictionary *descriptions) {
     return [[descriptions allKeys] sortedArrayUsingSelector:@selector(compare:)];
@@ -70,6 +76,7 @@ JaiCoreMLModel *jaiCoreMLOpen(const char *path, int units, char *errBuf, size_t 
         held->model = (__bridge_retained void *)model;
         held->inputs = (__bridge_retained void *)sortedNames(model.modelDescription.inputDescriptionsByName);
         held->outputs = (__bridge_retained void *)sortedNames(model.modelDescription.outputDescriptionsByName);
+        held->units = units;
         return held;
     }
 }
@@ -153,9 +160,7 @@ static NSArray<NSNumber *> *shapeFrom(const int64_t *dims, int rank) {
 }
 
 struct JaiCoreMLTicket {
-    void *done;
-    bool  ok;
-    char  trouble[512];
+    JaiDeviceWork *work;
 };
 
 typedef struct {
@@ -196,8 +201,9 @@ static bool prepare(JaiCoreMLModel *model,
 
     call->names = outNames;
     call->count = (int)outNames.count;
-    call->destinations = call->count > 0 ? JAI_ALLOC(float *, (size_t)call->count) : NULL;
-    call->counts = call->count > 0 ? JAI_ALLOC(size_t, (size_t)call->count) : NULL;
+    call->destinations = call->count > 0 ? calloc((size_t)call->count, sizeof(float *)) : NULL;
+    call->counts = call->count > 0 ? calloc((size_t)call->count, sizeof(size_t)) : NULL;
+    if (call->count > 0 && (call->destinations == NULL || call->counts == NULL)) return false;
     walk = outShapes;
     for (int i = 0; i < call->count; i++) {
         id<MTLBuffer> target = (__bridge id<MTLBuffer>)jaiGpuBufferHandle(outs[i]);
@@ -215,8 +221,8 @@ static bool prepare(JaiCoreMLModel *model,
 }
 
 static void releaseCall(JaiCoreMLCall *call) {
-    if (call->destinations != NULL) JAI_FREE_ARRAY(float *, call->destinations, (size_t)call->count);
-    if (call->counts != NULL) JAI_FREE_ARRAY(size_t, call->counts, (size_t)call->count);
+    free(call->destinations);
+    free(call->counts);
     call->destinations = NULL;
     call->counts = NULL;
 }
@@ -325,18 +331,39 @@ JaiCoreMLTicket *jaiCoreMLStart(JaiCoreMLModel *model,
             releaseCall(&call);
             return NULL;
         }
-        JaiCoreMLTicket *ticket = JAI_ALLOC(JaiCoreMLTicket, 1);
-        ticket->done = (__bridge_retained void *)dispatch_semaphore_create(0);
-        ticket->ok = false;
-        ticket->trouble[0] = '\0';
+        const int lane = laneFor(model->units);
+        JaiDeviceWork *work = deviceWorkNew(lane);
+        JaiCoreMLTicket *ticket = calloc(1, sizeof *ticket);
+        if (work == NULL || ticket == NULL) {
+            if (work != NULL) deviceWorkFinish(work, false, "out of memory");
+            deviceWorkRelease(work);
+            free(ticket);
+            releaseCall(&call);
+            if (errBuf != NULL && errSize > 0) snprintf(errBuf, errSize, "out of memory");
+            return NULL;
+        }
+        ticket->work = work;
+        NSArray<NSString *> *inNames = (__bridge NSArray *)model->inputs;
+        for (NSUInteger i = 0; i < inNames.count; i++) externalAttach(work, ins[i], false);
+        for (int i = 0; i < call.count; i++) externalAttach(work, outs[i], true);
 
+        const bool failing = atomic_load(&gFailNext) > 0 && atomic_fetch_sub(&gFailNext, 1) > 0;
         MLModel *held = (__bridge MLModel *)model->model;
         __block JaiCoreMLCall running = call;
-        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        deviceWorkRetain(work);
+        dispatch_async(deviceLaneQueue(lane), ^{
             @autoreleasepool {
-                ticket->ok = finish(held, &running, ticket->trouble, sizeof(ticket->trouble));
+                char trouble[512] = "";
+                deviceWorkBegin(work);
+                bool ok = false;
+                if (failing) {
+                    snprintf(trouble, sizeof trouble, "a failure injected for testing");
+                } else {
+                    ok = finish(held, &running, trouble, sizeof trouble);
+                }
                 releaseCall(&running);
-                dispatch_semaphore_signal((__bridge dispatch_semaphore_t)ticket->done);
+                deviceWorkFinish(work, ok, trouble);
+                deviceWorkRelease(work);
             }
         });
         return ticket;
@@ -346,12 +373,20 @@ JaiCoreMLTicket *jaiCoreMLStart(JaiCoreMLModel *model,
 bool jaiCoreMLWait(JaiCoreMLTicket *ticket, char *errBuf, size_t errSize) {
     if (errBuf != NULL && errSize > 0) errBuf[0] = '\0';
     if (ticket == NULL) return false;
-    dispatch_semaphore_wait((__bridge dispatch_semaphore_t)ticket->done, DISPATCH_TIME_FOREVER);
-    const bool ok = ticket->ok;
-    if (!ok && errBuf != NULL && errSize > 0) snprintf(errBuf, errSize, "%s", ticket->trouble);
-    CFBridgingRelease(ticket->done);
-    JAI_FREE(JaiCoreMLTicket, ticket);
+    const bool ok = deviceWorkWait(ticket->work, errBuf, errSize);
+    deviceWorkRelease(ticket->work);
+    free(ticket);
     return ok;
+}
+
+bool jaiCoreMLTicketReady(JaiCoreMLTicket *ticket) {
+    return ticket == NULL || deviceWorkReady(ticket->work);
+}
+
+void jaiCoreMLTicketDrop(JaiCoreMLTicket *ticket) {
+    if (ticket == NULL) return;
+    deviceWorkRelease(ticket->work);
+    free(ticket);
 }
 
 bool jaiCoreMLRun(JaiCoreMLModel *model,

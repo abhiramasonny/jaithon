@@ -14,12 +14,12 @@
 #: moves between the two.
 #:
 #: `JAITENSOR_HOST=0` keeps every model on the GPU, `JAITENSOR_HOST=2` sends
-#: every model the route can run to the CPU, and the default weighs the two
-#: with the costs in `gemm.plan`. `set_host_route` overrides it in-process.
+#: every model the route can run to the CPU, and the default asks the device
+#: scheduler (`std.device.chain_device`). `set_host_route` overrides it
+#: in-process.
 import std.gpu.host as accel
+from std.device import chain_device
 from std.os import env_or
-from .gemm.plan import GPU_ROUND_TRIP_SECONDS, HOST_CURVE_SECONDS, estimated_host_seconds
-from .gemm.plan import HOST_MAX_CHAIN_SECONDS, estimated_queued_seconds
 
 var _mode = -1
 
@@ -69,18 +69,5 @@ pub fn host_chain_wins(
     let policy = mode()
     if policy == 0 or rows <= 0 { return false }
     if policy == 2 { return true }
-    var host = 0.0
-    var queued = 0.0
-    for product in products {
-        host += estimated_host_seconds(rows, product[0], product[1])
-        if product[2] != 0 { host += float(rows * product[1]) * HOST_CURVE_SECONDS }
-        queued += estimated_queued_seconds(rows, product[0], product[1])
-    }
-    let kernels = float(extra_kernels)
-    let host_total = host * float(passes) + kernels * estimated_host_seconds(1, 1, 1)
-    let queued_total = queued * float(passes) +
-        kernels * estimated_queued_seconds(1, 1, 1) +
-        round_trips * GPU_ROUND_TRIP_SECONDS
-    if capped and host_total > HOST_MAX_CHAIN_SECONDS { return false }
-    return host_total < queued_total
+    return chain_device(products, rows, passes, round_trips, extra_kernels, capped) == "cpu"
 }

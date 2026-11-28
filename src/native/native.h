@@ -109,6 +109,11 @@ JaiCoreMLTicket *jaiCoreMLStart(JaiCoreMLModel *model,
                                 const int64_t *outShapes, const int *outRanks,
                                 char *errBuf, size_t errSize);
 bool            jaiCoreMLWait(JaiCoreMLTicket *ticket, char *errBuf, size_t errSize);
+bool            jaiCoreMLTicketReady(JaiCoreMLTicket *ticket);
+void            jaiCoreMLTicketDrop(JaiCoreMLTicket *ticket);
+void            jaiCoreMLDebugFail(int count);
+bool            jaiDeviceBacklog(int device, double *out, int count);
+bool            jaiDeviceWaitAll(void);
 bool            jaiCoreMLRun(JaiCoreMLModel *model,
                              JaiGpuBuffer **ins, const size_t *inOffsets,
                              const int64_t *inShapes, const int *inRanks,
@@ -330,6 +335,7 @@ bool          jaiGpuLabelsValid(JaiGpuBuffer *labels, size_t offset,
                                 uint32_t count, uint32_t classes);
 bool          jaiHostAvailable(void);
 bool          jaiGpuBufferSettled(JaiGpuBuffer *b);
+bool          jaiGpuBufferResident(JaiGpuBuffer *b);
 bool          jaiHostGemm(JaiGpuBuffer *a, size_t aOff, JaiGpuBuffer *b, size_t bOff,
                           JaiGpuBuffer *out, size_t outOff, JaiGpuBuffer *bias, size_t biasOff,
                           uint32_t m, uint32_t k, uint32_t n, bool transA, bool transB,

@@ -556,6 +556,11 @@ bool jaiGpuBufferSettled(JaiGpuBuffer *b) {
     return true;
 }
 
+bool jaiGpuBufferResident(JaiGpuBuffer *b) {
+    (void)b;
+    return false;
+}
+
 bool jaiHostGemm(JaiGpuBuffer *a, size_t aOff, JaiGpuBuffer *b, size_t bOff,
                  JaiGpuBuffer *out, size_t outOff, JaiGpuBuffer *bias, size_t biasOff,
                  uint32_t m, uint32_t k, uint32_t n, bool transA, bool transB,
@@ -745,6 +750,16 @@ bool jaiCoreMLWait(JaiCoreMLTicket *ticket, char *errBuf, size_t errSize) {
     if (errBuf != NULL && errSize > 0) errBuf[0] = '\0';
     return false;
 }
+bool jaiCoreMLTicketReady(JaiCoreMLTicket *ticket) { (void)ticket; return true; }
+void jaiCoreMLTicketDrop(JaiCoreMLTicket *ticket) { (void)ticket; }
+void jaiCoreMLDebugFail(int count) { (void)count; }
+bool jaiDeviceBacklog(int device, double *out, int count) {
+    (void)device;
+    if (out == NULL) return false;
+    for (int i = 0; i < count; i++) out[i] = 0.0;
+    return count >= 4;
+}
+bool jaiDeviceWaitAll(void) { return true; }
 bool jaiCoreMLRun(JaiCoreMLModel *model,
                   JaiGpuBuffer **ins, const size_t *inOffsets,
                   const int64_t *inShapes, const int *inRanks,
