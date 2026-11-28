@@ -1,101 +1,31 @@
-#: Keras-style sequential models trained by general autograd.
+#: Keras-style sequential models; the routes they train and predict on live in `model/`.
 import std.gpu as gpu
-import std.device as sched
-from std.device import Timings
 import std.gpu.host as accel
 import std.json as json
-from std.gpu import Buffer
 from std.io import read_file, write_file
 from std.random import Random
 from std.time import Instant
 from .data import DataLoader, Dataset
 from .layers import Dense, Flatten, Layer
 from .ops import add_correct_into, add_scaled_into, argmax, copy_into, softmax, warmup_kernels as warmup_ops
-from .optimizers import Optimizer, SGD, host_step, reset_state, prepare_state
+from .optimizers import Optimizer, SGD, reset_state, prepare_state
 from .optimizers import warmup_kernels as warmup_opt
-from .host import host_chain_wins
 from .losses import Loss, SparseCategoricalCrossentropy, sparse_ce_with_delta, warmup_kernels as warmup_loss
 from .compiled import CompiledStep, compile_step, flat_step_wanted, prefer_fused_mlp_step
-from .compiled import refusal as compile_refusal, compiled_step_allowed
+from .compiled import compiled_step_allowed
 from .replay import REPLAY_MAX_WORK_ADAM, REPLAY_MAX_WORK_MOMENTUM, REPLAY_MAX_WORK_SGD, replay_policy
 from .plan import ExecutionPlan
-from .plots import save_history_plot
 from .tensor import Tensor, enter_backward, leave_backward
 from .amp import LossScaler
 import .gemm.half as half
-from .ane import DEVICES, InferenceRouter, WARM_CALLS, default_device, strict_default
-from .infer import inference_program
-
-#: How many input shapes a model keeps an exported program for; the least
-#: recently used goes first.
-pub let MAX_ROUTERS = 8
-#: The weight bytes all of a model's held programs may share between them,
-#: each holding a full- and a half-precision copy: fewer shapes are kept for
-#: a model too large for `MAX_ROUTERS` of them.
-pub let ROUTER_BYTES = 1024 * 1024 * 1024
-
-#: Aggregate loss and accuracy for one pass over a dataset.
-pub class Metrics {
-    #: Mean sparse cross-entropy per sample.
-    pub let loss: float
-    #: Percentage of samples classified correctly.
-    pub let accuracy: float
-
-    #: Store aggregate loss and percentage accuracy.
-    pub fn init(self, loss: float, accuracy: float) {
-        self.loss = loss
-        self.accuracy = accuracy
-    }
-
-    fn __str__(self) -> str { return f"loss={self.loss:.4f}, accuracy={self.accuracy:.2f}%" }
-}
-
-#: Per-epoch measurements returned by `Sequential.fit`.
-pub class History {
-    #: Mean loss after each training epoch.
-    pub let loss: list[float]
-    #: Percentage accuracy after each training epoch.
-    pub let accuracy: list[float]
-    #: Wall-clock training duration of each epoch. Fully asynchronous fused
-    #: fits report the synchronized total amortized across their epochs.
-    pub let seconds: list[float]
-    #: Validation loss after each epoch, empty when no validation data was given.
-    pub let val_loss: list[float]
-    #: Validation accuracy after each epoch, empty without validation data.
-    pub let val_accuracy: list[float]
-    #: Final test loss, or null when `fit` received no test dataset.
-    pub var test_loss: float?
-    #: Final test accuracy, or null when `fit` received no test dataset.
-    pub var test_accuracy: float?
-    #: The report written by `fit`, or null when plotting was disabled.
-    pub var plot_path: str?
-
-    #: Create an empty training history.
-    pub fn init(self) {
-        self.loss = []
-        self.accuracy = []
-        self.seconds = []
-        self.val_loss = []
-        self.val_accuracy = []
-        self.test_loss = null
-        self.test_accuracy = null
-        self.plot_path = null
-    }
-
-    #: Save this history through jaitensor's jaiplot dependency.
-    pub fn plot(self, path: str) -> void {
-        save_history_plot(
-            path,
-            self.loss,
-            self.accuracy,
-            self.val_loss,
-            self.val_accuracy,
-            self.test_loss,
-            self.test_accuracy
-        )
-        self.plot_path = path
-    }
-}
+from .ane import default_device, strict_default
+import std.device as sched
+from .model.history import History, Metrics
+from .model.routing import MAX_ROUTERS, ROUTER_BYTES, PredictRoutes
+from .model.host_route import host_epoch_wins, host_infer_wins, host_predict, release_consumed, run_host_epoch
+from .model.fused import can_fuse_mlp_step, can_fuse_sgd, fused_bwd_train, fused_sgd_train, slice_features, slice_labels
+export { History, Metrics }
+export { MAX_ROUTERS, ROUTER_BYTES }
 
 #: A stack of layers trained by general reverse-mode autodiff.
 #:
@@ -128,19 +58,7 @@ pub class Sequential {
     #: How many epochs have been run, which is what makes the next one shuffle
     #: differently from the last.
     var epochs_run: int
-    var routers: dict[str, InferenceRouter]
-    var unroutable: dict[str, str]
-    var router_order: list[str]
-    var route_calls: dict[str, int]
-    var routed_stamp: int
-    var weights_moved: bool
-    var calls_since_change: int
-    var calls_per_version: float
-    var structures: dict[str, str]
-    var probes: dict[str, float]
-    var known_timings: dict[str, Timings]
-    var looked_up: dict[str, bool]
-
+    var routes: PredictRoutes
     #: Create an uncompiled model from a non-empty layer list.
     pub fn init(self, layers: list[Layer]) {
         if layers.len() == 0 { throw ValueError("Sequential needs at least one layer") }
@@ -161,29 +79,13 @@ pub class Sequential {
         self.shuffle_batches = false
         self.host_route = false
         self.epochs_run = 0
-        self.routers = {}
-        self.unroutable = {}
-        self.router_order = []
-        self.route_calls = {}
-        self.routed_stamp = 0
-        self.weights_moved = false
-        self.calls_since_change = 0
-        self.calls_per_version = -1.0
-        self.structures = {}
-        self.probes = {}
-        self.known_timings = {}
-        self.looked_up = {}
+        self.routes = PredictRoutes()
     }
 
     #: Configure the optimizer and loss used by `fit`/`evaluate`.
     #:
-    #: Recompiling a model that has already been built resets that
-    #: optimizer's per-parameter state (momentum, second moment, step
-    #: count), otherwise a later `compile()` with a different optimizer
-    #: would silently reinterpret the previous optimizer's state as its
-    #: own. That includes the state a compiled step carries in its graph,
-    #: so the step goes too, and with it anything it was built for, such as
-    #: the precision.
+    #: Recompiling a built model resets the optimizer state of its parameters
+    #: and drops any compiled step, which carries that state in its graph.
     pub fn compile(
         self,
         optimizer: Optimizer = SGD(),
@@ -218,14 +120,8 @@ pub class Sequential {
     }
 
     #: The loss scaler training uses while products run in float16: the one
-    #: `compile` was given, or else one made on the first `fit`. Null when
-    #: products run in float32 or bfloat16, which need no scaling.
-    #:
-    #: The compiled, static and autograd routes scale. The hand-fused MLP
-    #: routes ("fused-sgd", "fused-mlp") run their products in float16 without
-    #: it: their gradients start from a softmax cross-entropy mean, at most
-    #: 1/batch an element, so they cannot overflow, and rerouting those models
-    #: to a scaled compiled step measured slower than the fused float32 path.
+    #: `compile` was given, or else one made on the first `fit`. Null in
+    #: float32 or bfloat16. The hand-fused MLP routes run float16 unscaled.
     pub fn loss_scaler(self) -> LossScaler? {
         if half.default_precision() != half.FP16 { return null }
         let scaler = self.scaler
@@ -269,8 +165,7 @@ pub class Sequential {
     #: `shuffle: true` it is the same four every time. A batch size that
     #: divides the sample count avoids it altogether. The compiled path trains
     #: that batch through the ordinary one, so it keeps all four, and so does
-    #: the CPU route (`jaitensor.host`), which takes a small model the fused
-    #: paths would otherwise have had.
+    #: the CPU route (`jaitensor.host`).
     pub fn fit(
         self,
         dataset: Dataset,
@@ -360,19 +255,11 @@ pub class Sequential {
     #:
     #: `device` is "gpu", "ane" (the neural engine, in half precision), "cpu"
     #: or "auto", which measures them per input shape and keeps the fastest
-    #: (see `ane.InferenceRouter`). The default is "auto" unless
-    #: `JAITHON_INFER_DEVICE` names another. "auto" may answer from the
-    #: neural engine in half precision, within `ane.TOLERANCE` of the GPU;
-    #: `strict: true` (or `JAITHON_INFER_STRICT=1`) keeps the GPU's own
-    #: full-precision answer. Anything but "gpu" exports the weights as they
-    #: stand, and the export is redone whenever a parameter's `version` moves.
-    #: "auto" exports only when it pays (`std.device.export_pays`): the time
-    #: another device saves a call, from timings kept by the model's
-    #: structure rather than its weights, times the calls expected before the
-    #: weights next move, learned from how many came between earlier changes,
-    #: has to beat what the compile and load cost. The compile and load run in
-    #: the background while the GPU keeps answering, so no call waits for
-    #: them.
+    #: (see `ane.InferenceRouter`); the default is "auto" unless
+    #: `JAITHON_INFER_DEVICE` names another. `strict: true` (or
+    #: `JAITHON_INFER_STRICT=1`) keeps the GPU's full-precision answer. "auto"
+    #: exports the weights only when `std.device.export_pays`, compiling in the
+    #: background, and any export is redone when a parameter's `version` moves.
     pub fn predict(
         self,
         features: Tensor,
@@ -390,54 +277,14 @@ pub class Sequential {
         self._build(features.shape[1])
         let wanted = if device.len() == 0 { default_device("auto") } else { device }
         if wanted == "gpu" or wanted == "auto" {
-            if self._host_infer_wins(features.shape[0]) { return self._host_predict(features) }
+            if host_infer_wins(self.layers, features.shape[0], self.host_route) { return host_predict(self.layers, features) }
             if wanted == "gpu" or strict or strict_default() { return self._gpu_predict(features) }
         }
         return self._routed_predict(features, wanted)
     }
 
-    fn _host_predict(self, features: Tensor) -> Tensor {
-        let raw = self._host_infer(features)
-        if not self.layers[self.layers.len() - 1].wants_softmax_output() { return raw }
-        let probabilities = Tensor(raw.shape)
-        accel.softmax_rows(raw.buffer(), probabilities.buffer(), raw.shape[0], raw.shape[1])
-        raw.free()
-        return probabilities
-    }
-
     #: Drop every exported program, because the weights it froze have moved.
-    fn _drop_routes(self) -> void {
-        if self.routers.len() > 0 { self.weights_moved = true }
-        if self.calls_since_change > 0 {
-            let run = float(self.calls_since_change)
-            self.calls_per_version = if self.calls_per_version < 0.0 { run } else { 0.5 * self.calls_per_version + 0.5 * run }
-        }
-        self.calls_since_change = 0
-        self.looked_up = {}
-        for (_key, router) in self.routers.items() { router.free() }
-        self.routers = {}
-        self.router_order = []
-        self.unroutable = {}
-        self.route_calls = {}
-        self.routed_stamp = self._parameter_stamp()
-    }
-
-    #: The model's architecture, parameter shapes, input shape and precision
-    #: for inputs shaped like `features`, without its weights: what routing
-    #: timings are kept under, so new weights keep them.
-    fn _structure(self, key: str, features: Tensor) -> str {
-        let held = self.structures.get(key, null)
-        if held is not null { return held }
-        var parts: list[str] = [f"{features.shape}", f"{self.input_shape}", f"{self.mixed_precision}"]
-        for layer in self.layers {
-            var shapes: list[str] = []
-            for parameter in layer.parameters() { shapes.push(f"{parameter.shape}") }
-            parts.push(f"{layer}{shapes}")
-        }
-        let made = "|".join(parts)
-        self.structures[key] = made
-        return made
-    }
+    fn _drop_routes(self) -> void { self.routes.drop(self._parameter_stamp()) }
 
     fn _parameter_stamp(self) -> int {
         if self.input_units == 0 { return 0 }
@@ -449,90 +296,24 @@ pub class Sequential {
     }
 
     fn _routed_predict(self, features: Tensor, device: str) -> Tensor {
-        if not DEVICES.contains(device) {
-            throw ValueError(f"device must be one of {DEVICES}, got {device}")
-        }
-        if self._parameter_stamp() != self.routed_stamp { self._drop_routes() }
-        if device == "auto" { self.calls_since_change += 1 }
-        let key = f"{features.shape}"
-        let refused = self.unroutable.get(key, null)
-        if refused is not null {
-            if device == "auto" { return self._gpu_predict(features) }
-            throw RuntimeError(f"this model cannot run on {device}: {refused}")
-        }
-        var router = self.routers.get(key, null)
-        if router is null {
-            var expected = 0.0
-            let structure = self._structure(key, features)
-            if device == "auto" {
-                let seen = self.route_calls.get(key, 0) + 1
-                self.route_calls[key] = seen
-                if seen <= WARM_CALLS { return self._gpu_predict(features) }
-                if not self.looked_up.get(key, false) {
-                    self.looked_up[key] = true
-                    let found = sched.measured(f"jaitensor-predict:{__prim__.jaic_build_id()}:{structure}")
-                    if found is not null { self.known_timings[key] = found }
-                }
-                let known = self.known_timings.get(key, null)
-                if known is null and not self.probes.contains(key) {
-                    let clock = Instant.now()
-                    let probed = self._gpu_predict(features)
-                    gpu.synchronize()
-                    self.probes[key] = clock.elapsed().to_seconds() * 1000.0
-                    return probed
-                }
-                expected = sched.expected_calls(seen, self.calls_per_version)
-                if not sched.export_pays(known, self.probes.get(key, 0.0), expected) {
-                    return self._gpu_predict(features)
-                }
-            }
-            let last = self.layers[self.layers.len() - 1]
-            let (program, why) = inference_program(self.layers, features.shape[0], self.input_shape, last.wants_softmax_output())
-            if program is null or why is not null {
-                if program is not null { program.free() }
-                self.unroutable[key] = why ?? "no Core ML program"
-                return self._routed_predict(features, device)
-            }
-            let made = InferenceRouter(program, "jaitensor-predict", warm: 0, structure: structure)
-            made.expected_calls = int(expected)
-            made.probe_ms = self.probes.get(key, -1.0)
-            router = made
-            self.routers[key] = made
-            self.route_calls.remove(key)
-            let each = max(1, self.parameter_count() * 6)
-            if self.router_order.len() >= max(1, min(MAX_ROUTERS, ROUTER_BYTES // each)) {
-                let oldest = self.router_order[0]
-                self.router_order = self.router_order[1:self.router_order.len()]
-                let evicted = self.routers.get(oldest, null)
-                if evicted is not null { evicted.free() }
-                self.routers.remove(oldest)
-            }
-            self.router_order.push(key)
-        } elif self.router_order[self.router_order.len() - 1] != key {
-            var kept: list[str] = []
-            for held_key in self.router_order {
-                if held_key != key { kept.push(held_key) }
-            }
-            kept.push(key)
-            self.router_order = kept
-        }
-        let held = router
-        if held is null { return self._gpu_predict(features) }
-        let direct = self._gpu_predict
-        let outputs = held.run([features], fn(inputs: list[Tensor]) -> list[Tensor] { return [direct(inputs[0])] }, device)
-        return outputs[0]
+        return self.routes.predict(
+            features,
+            device,
+            self.layers,
+            self.input_shape,
+            self.mixed_precision,
+            self._parameter_stamp(),
+            self.parameter_count,
+            self._gpu_predict
+        )
     }
 
     #: How many input shapes hold an exported program at once.
-    pub fn routed_shapes(self) -> int { return self.routers.len() }
+    pub fn routed_shapes(self) -> int { return self.routes.count() }
 
     #: Which device the last "auto" router for `rows` input rows settled on,
     #: or "" when there is none yet.
-    pub fn inference_route(self, rows: int) -> str {
-        let router = self.routers.get(f"{[rows, self.input_units]}", null)
-        if router is null { return "" }
-        return router.route()
-    }
+    pub fn inference_route(self, rows: int) -> str { return self.routes.route([rows, self.input_units]) }
 
     fn _gpu_predict(self, features: Tensor) -> Tensor {
         let raw = self._infer(features)
@@ -558,7 +339,7 @@ pub class Sequential {
     ) -> list[int] {
         let probabilities = self.predict(features, batch_size: batch_size, device: device, strict: strict)
         defer { probabilities.free() }
-        if probabilities.rank() == 2 and self._host_infer_wins(features.shape[0]) {
+        if probabilities.rank() == 2 and host_infer_wins(self.layers, features.shape[0], self.host_route) {
             return accel.argmax_rows(
                 probabilities.buffer(),
                 probabilities.shape[0],
@@ -730,8 +511,8 @@ pub class Sequential {
         if not gpu.labels_valid(dataset.labels.buffer(), dataset.samples, classes) {
             throw ValueError(f"a label is outside the model's {classes} classes")
         }
-        self.fused_sgd = self._can_fuse_sgd()
-        self.fused_mlp_step = self._can_fuse_mlp_step()
+        self.fused_sgd = can_fuse_sgd(self.layers, self.input_units, self.loss_value, self.optimizer_value)
+        self.fused_mlp_step = can_fuse_mlp_step(self.layers, self.input_units, self.loss_value, self.optimizer_value)
         if training {
             self.host_route = self._host_epoch_wins(dataset, batch_size, true)
             if self.host_route {
@@ -987,8 +768,8 @@ pub class Sequential {
                 batch_labels = labels
                 count = batch_features.shape[0]
             } else {
-                batch_features = self._packed_images(self._slice_features(dataset, start, count))
-                batch_labels = self._slice_labels(dataset, start, count)
+                batch_features = self._packed_images(slice_features(dataset, start, count))
+                batch_labels = slice_labels(dataset, start, count)
             }
 
             let prediction = if training {
@@ -1028,113 +809,25 @@ pub class Sequential {
         )
     }
 
-    #: Whether `predict` on `rows` rows runs on the CPU route: every layer
-    #: can, and the products cost less there than queued and waited for.
-    fn _host_infer_wins(self, rows: int) -> bool {
-        var products: list[list[int]] = []
-        var others = 0
-        for layer in self.layers {
-            if not layer.host_eval_ready() { return false }
-            let product = layer.host_product()
-            if product.len() == 3 { products.push(product) } else { others += 1 }
-        }
-        if products.len() == 0 { return false }
-        return host_chain_wins(
-            products,
-            rows,
-            1,
-            1.0,
-            extra_kernels: others + 1,
-            capped: not self.host_route
-        )
-    }
-
-    #: `_infer` on the CPU route. Nothing is recorded, so each layer's input
-    #: is released as soon as the next layer has consumed it.
-    fn _host_infer(self, x: Tensor) -> Tensor {
-        var current = x
-        for layer in self.layers {
-            let next = layer.host_eval_forward(current)
-            if current is not x and next is not current { release_consumed(current, next) }
-            current = next
-        }
-        return current
-    }
-
-    #: Whether an epoch of `dataset` in batches of `batch_size` runs on the
-    #: CPU route (`_run_host_epoch`).
-    #:
-    #: Only dense layers with an activation the CPU route differentiates,
-    #: optionally behind an embedding as the first layer, flat rows, sparse
-    #: cross-entropy and one of the built-in update rules, and
-    #: never with shuffling, whose batches are gathered on the GPU. Then it is
-    #: the cost: a GPU epoch encodes the products three times a step beside an
-    #: activation backward, a bias reduction and two updates a layer and the
-    #: loss, and waits once at the end for the metrics.
     fn _host_epoch_wins(self, dataset: Dataset, batch_size: int, training: bool) -> bool {
-        if training and self.shuffle_batches { return false }
-        let loss = self.loss_value
-        let optimizer = self.optimizer_value
-        if loss is null or optimizer is null or not loss.is_sparse_categorical() { return false }
-        let kind = optimizer.kind()
-        if training and (kind < 0 or kind > 4) { return false }
-        if dataset.image_shape is not null or dataset.features.rank() != 2 { return false }
-        if dataset.samples <= 0 { return false }
-        let rows = min(batch_size, dataset.samples)
-        var products: list[list[int]] = []
-        var table_floats = 0
-        for (index, layer) in self.layers.enumerate() {
-            let lookup = layer.host_lookup()
-            if lookup.len() == 3 {
-                if index != 0 or lookup[2] != dataset.feature_count { return false }
-                let gathered = rows * lookup[1] * lookup[2]
-                table_floats += if training { 7 * lookup[0] * lookup[1] + 2 * gathered } else { gathered }
-            } elif layer.host_dense() < 0 {
-                return false
-            } else {
-                products.push(layer.host_product())
+        let replay = self._replay_step_seconds
+        return host_epoch_wins(
+            self.layers,
+            self._parameters(),
+            self.loss_value,
+            self.optimizer_value,
+            dataset,
+            batch_size,
+            training,
+            self.shuffle_batches,
+            fn(products: list[list[int]], moments: int) -> float {
+                return replay(dataset, batch_size, products, moments)
             }
-            if training {
-                for parameter in layer.parameters() {
-                    if not parameter.requires_grad { return false }
-                }
-            }
-        }
-        if products.len() == 0 { return false }
-        let steps = (dataset.samples + rows - 1) // rows
-        let passes = if training { 3 } else { 1 }
-        let extra = if training { 4 * self.layers.len() + 3 } else { 2 }
-        var update = 0.0
-        var replayed = -1.0
-        if training {
-            var parameters = 0
-            for parameter in self._parameters() { parameters += parameter.size }
-            let moments = if optimizer.kind() == 1 or optimizer.kind() >= 3 {
-                2
-            } elif optimizer.settings().len() > 1 and optimizer.settings()[1] != 0.0 {
-                1
-            } else {
-                0
-            }
-            update = sched.host_update_seconds(parameters, moments)
-            replayed = self._replay_step_seconds(dataset, batch_size, products, moments)
-        }
-        return host_chain_wins(
-            products,
-            rows,
-            passes,
-            1.0 / float(steps),
-            extra_kernels: extra,
-            host_floats: table_floats,
-            host_extra_seconds: update,
-            gpu_step_seconds: replayed
         )
     }
 
     #: What a replayed step (`replay`) would cost this fit a batch, or -1 when
-    #: the GPU route would not replay it: replaying switched off, compiled
-    #: steps off, a precision other than full, a fused route that comes
-    #: first, or a step past the replay's size limit for its optimiser.
+    #: the GPU route would not replay it.
     fn _replay_step_seconds(self, dataset: Dataset, batch_size: int, products: list[list[int]], moments: int) -> float {
         let wanted = replay_policy()
         if wanted == 0 or not compiled_step_allowed() { return -1.0 }
@@ -1158,213 +851,11 @@ pub class Sequential {
         return sched.replay_step_seconds(work)
     }
 
-    #: One epoch of a dense model on the CPU route: forward, loss, backward
-    #: and update for each batch, every one an Accelerate call on the shared
-    #: buffers the GPU route uses too, into activations held for the epoch.
     fn _run_host_epoch(self, dataset: Dataset, batch_size: int, training: bool) -> Metrics {
         let optimizer = self.optimizer_value
         if optimizer is null { throw RuntimeError("model is not compiled") }
-        #: The GPU evaluation draws a shuffled loader too; keep the epoch count in step.
         if self.shuffle_batches { self.epochs_run += 1 }
-        let samples = dataset.samples
-        let width = dataset.feature_count
-        let rows = min(batch_size, samples)
-        let last = self.layers.len() - 1
-        let classes = self.layers[last].output_width()
-        var outputs: list[Buffer] = []
-        var input_grads: list[Buffer] = []
-        let lookup = self.layers[0].host_lookup()
-        for (index, layer) in self.layers.enumerate() {
-            outputs.push(Buffer(rows * layer.output_width()))
-            if training and index > 0 { input_grads.push(Buffer(rows * layer.host_product()[0])) }
-        }
-        let logits_grad = if training { Buffer(rows * classes) } else { null }
-        defer {
-            for buffer in outputs { buffer.free() }
-            for buffer in input_grads { buffer.free() }
-            if logits_grad is not null { logits_grad.free() }
-        }
-        let parameters = self._parameters()
-        let settings = optimizer.settings()
-        let kind = optimizer.kind()
-        let features = dataset.features.buffer()
-        let labels = dataset.labels.buffer()
-        var loss_total = 0.0
-        var correct = 0
-        var start = 0
-        while start < samples {
-            let count = min(rows, samples - start)
-            let x = features.view(start * width, count * width)
-            let y = labels.view(start, count)
-            var current = x
-            for (index, layer) in self.layers.enumerate() {
-                let owned = layer.parameters()
-                if index == 0 and lookup.len() == 3 {
-                    accel.gather_rows(
-                        owned[0].buffer(),
-                        x,
-                        outputs[0],
-                        count * lookup[2],
-                        lookup[1],
-                        lookup[0]
-                    )
-                    current = outputs[0]
-                    continue
-                }
-                let product = layer.host_product()
-                accel.gemm(
-                    current,
-                    owned[0].buffer(),
-                    outputs[index],
-                    owned[1].buffer(),
-                    count,
-                    product[0],
-                    product[1],
-                    epilogue: layer.host_dense() + 1
-                )
-                current = outputs[index]
-            }
-            let (batch_loss, hits) = accel.sparse_ce(current, y, logits_grad, count, classes)
-            loss_total += batch_loss
-            correct += hits
-            if training and logits_grad is not null {
-                var upstream = logits_grad
-                var index = last
-                while index >= 0 {
-                    let layer = self.layers[index]
-                    let owned = layer.parameters()
-                    if index == 0 and lookup.len() == 3 {
-                        let table_grad = owned[0].grad
-                        if table_grad is null {
-                            throw RuntimeError("the CPU route needs every parameter to have a gradient")
-                        }
-                        accel.scatter_add_rows(
-                            upstream,
-                            x,
-                            table_grad.buffer(),
-                            count * lookup[2],
-                            lookup[1],
-                            lookup[0]
-                        )
-                        break
-                    }
-                    let weight_grad = owned[0].grad
-                    let bias_grad = owned[1].grad
-                    if weight_grad is null or bias_grad is null {
-                        throw RuntimeError("the CPU route needs every parameter to have a gradient")
-                    }
-                    let product = layer.host_product()
-                    let input = if index == 0 { x } else { outputs[index - 1] }
-                    let input_grad = if index == 0 { null } else { input_grads[index - 1] }
-                    accel.dense_backward(
-                        input,
-                        owned[0].buffer(),
-                        outputs[index],
-                        upstream,
-                        weight_grad.buffer(),
-                        bias_grad.buffer(),
-                        input_grad,
-                        count,
-                        product[0],
-                        product[1],
-                        layer.host_dense()
-                    )
-                    if input_grad is not null { upstream = input_grad }
-                    index -= 1
-                }
-                host_step(parameters, settings, kind)
-            }
-            x.free()
-            y.free()
-            start += count
-        }
-        return Metrics(loss_total / float(samples), 100.0 * float(correct) / float(samples))
-    }
-
-    fn _flush_every(self) -> int {
-        let widths = self._fused_hidden_widths()
-        var widest = 0
-        for width in widths {
-            if width > widest { widest = width }
-        }
-        if widest >= 4096 { return 1 }
-        if widest >= 1024 { return 2 }
-        return 4
-    }
-
-    fn _fused_relu_layers(self) -> int {
-        if self.layers.len() < 2 { return 0 }
-        if not self.layers[self.layers.len() - 1].is_classification_head() { return 0 }
-        let hidden = self.layers.len() - 1
-        if hidden != 1 and hidden != 3 { return 0 }
-        for index in 0..hidden {
-            if not self.layers[index].is_relu_dense() { return 0 }
-        }
-        return hidden
-    }
-
-    fn _fused_hidden_widths(self) -> list[int] {
-        let hidden = self._fused_relu_layers()
-        if hidden == 0 { return [] }
-        var widths: list[int] = []
-        for index in 0..hidden {
-            let width = self.layers[index].output_width()
-            if width < 256 { return [] }
-            widths.push(width)
-        }
-        return widths
-    }
-
-    fn _fused_uniform_hidden(self) -> int {
-        let widths = self._fused_hidden_widths()
-        if widths.len() == 0 { return 0 }
-        let width = widths[0]
-        for index in 1..widths.len() {
-            if widths[index] != width { return 0 }
-        }
-        return width
-    }
-
-    #: Whether a batch can be handed to the fused kernels as a window into
-    #: the dataset rather than copied out of it.
-    #:
-    #: The framework's array view pads its innermost dimension out to sixteen
-    #: bytes, so a window that starts part way into a buffer and whose rows
-    #: are not a multiple of four floats reads the wrong pixels -- and the
-    #: platform refuses to build one rather than doing that. The fused path
-    #: takes windows, so it cannot have such a dataset: five, six, seven or
-    #: nine features and `fit` threw outright, which is most of the widths a
-    #: table of measurements has. The first batch starts at offset zero and
-    #: is exempt, so a run shorter than two batches appeared to work and
-    #: trained on the first batch only.
-    fn _fused_rows_are_windowable(self) -> bool { return self.input_units % 4 == 0 }
-
-    fn _can_fuse_sgd(self) -> bool {
-        if not self._fused_rows_are_windowable() { return false }
-        let hidden_layers = self._fused_relu_layers()
-        if hidden_layers != 1 and hidden_layers != 3 { return false }
-        if self._fused_hidden_widths().len() != hidden_layers { return false }
-        let loss = self.loss_value
-        if loss is null or not loss.is_sparse_categorical() { return false }
-        let optimizer = self.optimizer_value
-        if optimizer is null or optimizer.kind() != 0 { return false }
-        let settings = optimizer.settings()
-        return settings.len() >= 2 and settings[1] == 0.0
-    }
-
-    fn _can_fuse_mlp_step(self) -> bool {
-        if self._can_fuse_sgd() { return false }
-        if not self._fused_rows_are_windowable() { return false }
-        let hidden_layers = self._fused_relu_layers()
-        if hidden_layers != 1 and hidden_layers != 3 { return false }
-        if self._fused_hidden_widths().len() != hidden_layers { return false }
-        let loss = self.loss_value
-        if loss is null or not loss.is_sparse_categorical() { return false }
-        let optimizer = self.optimizer_value
-        if optimizer is null { return false }
-        let kind = optimizer.kind()
-        if kind != 0 and kind != 1 { return false }
-        return true
+        return run_host_epoch(self.layers, self._parameters(), optimizer, dataset, batch_size, training)
     }
 
     fn _fit_fused_async(
@@ -1449,134 +940,22 @@ pub class Sequential {
         total_correct: Tensor? = null,
         flush_each_epoch: bool = false
     ) -> int {
-        let hidden_layers = self._fused_relu_layers()
-        let head = self.layers[self.layers.len() - 1]
-        let inputs = self.input_units
-        let widths = self._fused_hidden_widths()
-        let classes = head.output_width()
-        let parameters = self._parameters()
-        let expected = (hidden_layers + 1) * 2
-        if parameters.len() != expected {
-            throw RuntimeError(
-                f"fused SGD needs {hidden_layers + 1} dense layers with weights and bias"
-            )
-        }
-        if widths.len() != hidden_layers {
-            throw RuntimeError("fused SGD missing hidden widths")
-        }
-        let flush_every = if flush_each_epoch { 0x7fffffff } else { self._flush_every() }
-        let correct = if total_correct is null { null } else { total_correct.buffer() }
         let loader = self._epoch_loader(dataset, batch_size)
         defer {
             if loader is not null { loader.free() }
         }
-        if dataset.features.rank() == 2 and loader is null {
-            if hidden_layers == 1 {
-                return gpu.mlp_sgd_epoch(
-                    dataset.features.buffer(),
-                    parameters[0].buffer(),
-                    parameters[1].buffer(),
-                    parameters[2].buffer(),
-                    parameters[3].buffer(),
-                    dataset.labels.buffer(),
-                    total_loss.buffer(),
-                    dataset.samples,
-                    batch_size,
-                    inputs,
-                    widths[0],
-                    classes,
-                    learning_rate,
-                    flush_every: flush_every,
-                    correct_acc: correct
-                )
-            }
-            return gpu.mlp3_sgd_epoch(
-                dataset.features.buffer(),
-                parameters[0].buffer(),
-                parameters[1].buffer(),
-                parameters[2].buffer(),
-                parameters[3].buffer(),
-                parameters[4].buffer(),
-                parameters[5].buffer(),
-                parameters[6].buffer(),
-                parameters[7].buffer(),
-                dataset.labels.buffer(),
-                total_loss.buffer(),
-                dataset.samples,
-                batch_size,
-                inputs,
-                widths[0],
-                classes,
-                learning_rate,
-                flush_every: flush_every,
-                correct_acc: correct,
-                hidden2: widths[1],
-                hidden3: widths[2]
-            )
-        }
-        var start = 0
-        var batches = 0
-        var processed = 0
-        while start < dataset.samples {
-            let (batch_features, batch_labels) = self._fused_batch(loader, dataset, start, batch_size)
-            let count = batch_features.shape[0]
-            if count != batch_size and processed > 0 {
-                batch_features.free()
-                batch_labels.free()
-                break
-            }
-            let correct = if total_correct is null { null } else { total_correct.buffer() }
-            if hidden_layers == 1 {
-                gpu.mlp_sgd_step(
-                    batch_features.buffer(),
-                    parameters[0].buffer(),
-                    parameters[1].buffer(),
-                    parameters[2].buffer(),
-                    parameters[3].buffer(),
-                    batch_labels.buffer(),
-                    total_loss.buffer(),
-                    count,
-                    inputs,
-                    widths[0],
-                    classes,
-                    learning_rate,
-                    correct_acc: correct
-                )
-            } else {
-                gpu.mlp3_sgd_step(
-                    batch_features.buffer(),
-                    parameters[0].buffer(),
-                    parameters[1].buffer(),
-                    parameters[2].buffer(),
-                    parameters[3].buffer(),
-                    parameters[4].buffer(),
-                    parameters[5].buffer(),
-                    parameters[6].buffer(),
-                    parameters[7].buffer(),
-                    batch_labels.buffer(),
-                    total_loss.buffer(),
-                    count,
-                    inputs,
-                    widths[0],
-                    classes,
-                    learning_rate,
-                    correct_acc: correct,
-                    hidden2: widths[1],
-                    hidden3: widths[2]
-                )
-            }
-            batch_features.free()
-            batch_labels.free()
-            start += count
-            processed += count
-            batches += 1
-            if flush_each_epoch {
-                if start >= dataset.samples { gpu.flush() }
-            } elif batches % flush_every == 0 or start >= dataset.samples {
-                gpu.flush()
-            }
-        }
-        return processed
+        return fused_sgd_train(
+            self.layers,
+            self._parameters(),
+            self.input_units,
+            loader,
+            dataset,
+            batch_size,
+            learning_rate,
+            total_loss,
+            total_correct,
+            flush_each_epoch
+        )
     }
 
     fn _run_fused_bwd_epoch(self, dataset: Dataset, batch_size: int) -> Metrics {
@@ -1609,103 +988,21 @@ pub class Sequential {
         total_loss: Tensor,
         total_correct: Tensor? = null
     ) -> int {
-        let hidden_layers = self._fused_relu_layers()
-        let head = self.layers[self.layers.len() - 1]
-        let inputs = self.input_units
-        let widths = self._fused_hidden_widths()
-        let classes = head.output_width()
-        let parameters = self._parameters()
-        let expected = (hidden_layers + 1) * 2
-        if parameters.len() != expected {
-            throw RuntimeError(
-                f"fused MLP step needs {hidden_layers + 1} dense layers with weights and bias"
-            )
-        }
-        if widths.len() != hidden_layers {
-            throw RuntimeError("fused MLP step missing hidden widths")
-        }
-        let flush_every = self._flush_every()
         let loader = self._epoch_loader(dataset, batch_size)
         defer {
             if loader is not null { loader.free() }
         }
-        var start = 0
-        var batches = 0
-        var processed = 0
-        while start < dataset.samples {
-            let (batch_features, batch_labels) = self._fused_batch(loader, dataset, start, batch_size)
-            let count = batch_features.shape[0]
-            if count != batch_size and processed > 0 {
-                batch_features.free()
-                batch_labels.free()
-                break
-            }
-            let correct = if total_correct is null { null } else { total_correct.buffer() }
-            if hidden_layers == 1 {
-                gpu.mlp_bwd_step(
-                    batch_features.buffer(),
-                    parameters[0].buffer(),
-                    parameters[1].buffer(),
-                    parameters[2].buffer(),
-                    parameters[3].buffer(),
-                    batch_labels.buffer(),
-                    parameters[0].grad.buffer(),
-                    parameters[1].grad.buffer(),
-                    parameters[2].grad.buffer(),
-                    parameters[3].grad.buffer(),
-                    total_loss.buffer(),
-                    count,
-                    inputs,
-                    widths[0],
-                    classes,
-                    correct_acc: correct
-                )
-            } else {
-                gpu.mlp3_bwd_step(
-                    batch_features.buffer(),
-                    parameters[0].buffer(),
-                    parameters[1].buffer(),
-                    parameters[2].buffer(),
-                    parameters[3].buffer(),
-                    parameters[4].buffer(),
-                    parameters[5].buffer(),
-                    parameters[6].buffer(),
-                    parameters[7].buffer(),
-                    batch_labels.buffer(),
-                    parameters[0].grad.buffer(),
-                    parameters[1].grad.buffer(),
-                    parameters[2].grad.buffer(),
-                    parameters[3].grad.buffer(),
-                    parameters[4].grad.buffer(),
-                    parameters[5].grad.buffer(),
-                    parameters[6].grad.buffer(),
-                    parameters[7].grad.buffer(),
-                    total_loss.buffer(),
-                    count,
-                    inputs,
-                    widths[0],
-                    classes,
-                    correct_acc: correct,
-                    hidden2: widths[1],
-                    hidden3: widths[2]
-                )
-            }
-            optimizer.step(parameters)
-            batch_features.free()
-            batch_labels.free()
-            start += count
-            processed += count
-            batches += 1
-            if batches % flush_every == 0 or start >= dataset.samples { gpu.flush() }
-        }
-        return processed
-    }
-
-    #: The next batch for a fused step: drawn from the shuffled `loader` when there is one, else the window at `start`.
-    fn _fused_batch(self, loader: DataLoader?, dataset: Dataset, start: int, batch_size: int) -> tuple[Tensor, Tensor] {
-        if loader is not null { return loader.next_batch() }
-        let count = min(batch_size, dataset.samples - start)
-        return (self._slice_features(dataset, start, count), self._slice_labels(dataset, start, count))
+        return fused_bwd_train(
+            self.layers,
+            self._parameters(),
+            self.input_units,
+            loader,
+            dataset,
+            batch_size,
+            optimizer,
+            total_loss,
+            total_correct
+        )
     }
 
     #: The shape one batch of `dataset` arrives in.
@@ -1718,16 +1015,6 @@ pub class Sequential {
         return [count, dataset.feature_count]
     }
 
-    fn _slice_features(self, dataset: Dataset, start: int, count: int) -> Tensor {
-        let width = dataset.feature_count
-        if dataset.features.rank() == 4 {
-            let shape = dataset.image_shape
-            if shape is null { throw RuntimeError("NHWC dataset missing image_shape") }
-            return dataset.features.view(start * width, [count, shape[0], shape[1], shape[2]])
-        }
-        return dataset.features.view(start * width, [count, width])
-    }
-
     #: MPS convolutions run a third slower on a window into the dataset than on a buffer of its own.
     fn _packed_images(self, window: Tensor) -> Tensor {
         if window.rank() != 4 { return window }
@@ -1735,10 +1022,6 @@ pub class Sequential {
         copy_into(window, packed)
         window.free()
         return packed
-    }
-
-    fn _slice_labels(self, dataset: Dataset, start: int, count: int) -> Tensor {
-        return dataset.labels.view(start, [count])
     }
 
     fn _parameters(self) -> list[Tensor] {
@@ -1937,8 +1220,8 @@ pub class Sequential {
                 batch_labels = labels
                 count = batch_features.shape[0]
             } else {
-                batch_features = self._slice_features(dataset, start, count)
-                batch_labels = self._slice_labels(dataset, start, count)
+                batch_features = slice_features(dataset, start, count)
+                batch_labels = slice_labels(dataset, start, count)
             }
             if count != batch_size {
                 #: Settled, the parameters and the optimiser's state are where
@@ -2007,8 +1290,8 @@ pub class Sequential {
                 batch_labels = labels
                 count = batch_features.shape[0]
             } else {
-                batch_features = self._slice_features(dataset, start, count)
-                batch_labels = self._slice_labels(dataset, start, count)
+                batch_features = slice_features(dataset, start, count)
+                batch_labels = slice_labels(dataset, start, count)
             }
             let activations = if training {
                 self._static_train_batch(batch_features, batch_labels, total_loss, count)
@@ -2053,15 +1336,4 @@ pub class Sequential {
     fn _check_live(self) -> void {
         if self.freed { throw RuntimeError("this Sequential model has already been freed") }
     }
-}
-
-#: Free `consumed`, a layer's input no graph recorded, now that the layer has
-#: produced `produced` from it. A view (`Flatten` reshapes) may share its
-#: memory, so then it is tied to the view's lifetime instead.
-fn release_consumed(consumed: Tensor, produced: Tensor) -> void {
-    if not produced.borrowed {
-        consumed.free()
-        return
-    }
-    if produced.backing is null { produced.backing = consumed }
 }
