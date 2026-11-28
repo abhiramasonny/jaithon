@@ -150,7 +150,7 @@ bool externalWait(JaiGpuBuffer *b, int mode) {
     return true;
 }
 
-bool deviceWaitAll(void) {
+bool jaiDeviceWaitAll(void) {
     pthread_mutex_lock(&gWorkLock);
     while (gOutstanding > 0) pthread_cond_wait(&gWorkCond, &gWorkLock);
     pthread_mutex_unlock(&gWorkLock);
@@ -181,7 +181,6 @@ bool jaiDeviceBacklog(int device, double *out, int count) {
     return true;
 }
 
-bool jaiDeviceWaitAll(void) { return deviceWaitAll(); }
 
 bool jaiGpuBufferResident(JaiGpuBuffer *b) {
     if (b == NULL || gQueue == nil) return false;

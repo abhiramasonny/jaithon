@@ -92,7 +92,6 @@ void             deviceWorkBegin(JaiDeviceWork *work);
 void             deviceWorkFinish(JaiDeviceWork *work, bool ok, const char *trouble);
 bool             deviceWorkWait(JaiDeviceWork *work, char *errBuf, size_t errSize);
 bool             deviceWorkReady(JaiDeviceWork *work);
-bool             deviceWaitAll(void);
 void             externalAttach(JaiDeviceWork *work, JaiGpuBuffer *b, bool writes);
 bool             externalPending(JaiGpuBuffer *b);
 bool             externalWait(JaiGpuBuffer *b, int mode);
