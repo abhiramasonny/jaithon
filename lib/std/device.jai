@@ -343,3 +343,7 @@ pub fn record(key: str, gpu_ms: float, ane_ms: float, cpu_ms: float, choice: str
 #: Make the next `count` predictions started with `submit` fail in the
 #: background, for tests of how a failure reaches the caller.
 pub fn fail_next_predictions(count: int) -> void { __prim__.coreml_debug_fail(count) }
+
+#: Hold the next prediction started with `submit` for `ms` milliseconds before
+#: it runs, for tests that need it still running when they look.
+pub fn hold_next_prediction(ms: int) -> void { __prim__.coreml_debug_hold(ms) }

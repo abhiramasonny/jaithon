@@ -265,6 +265,15 @@ static bool nCoreMLDebugFail(int argc, Value *args, Value *out) {
     return true;
 }
 
+static bool nCoreMLDebugHold(int argc, Value *args, Value *out) {
+    (void)argc;
+    int64_t ms;
+    if (!jaiArgInt(args[0], 1, "coreml_debug_hold", &ms)) return false;
+    jaiCoreMLDebugHold((int)ms);
+    *out = NULL_VAL;
+    return true;
+}
+
 static bool nDeviceBacklog(int argc, Value *args, Value *out) {
     (void)argc;
     int64_t device;
@@ -440,6 +449,7 @@ void jaiRegisterCoreMLPrimitives(void) {
     jaiDefineNative("__prim__.coreml_ready", nCoreMLReady, 1, 1);
     jaiDefineNative("__prim__.coreml_drop",  nCoreMLDrop,  1, 1);
     jaiDefineNative("__prim__.coreml_debug_fail", nCoreMLDebugFail, 1, 1);
+    jaiDefineNative("__prim__.coreml_debug_hold", nCoreMLDebugHold, 1, 1);
     jaiDefineNative("__prim__.device_backlog",  nDeviceBacklog, 1, 1);
     jaiDefineNative("__prim__.device_wait_all", nDeviceWaitAll, 0, 0);
 }

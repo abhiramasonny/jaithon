@@ -5,6 +5,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "native/apple/gpu_internal.h"
 
@@ -17,7 +18,10 @@ struct JaiCoreMLModel {
 
 static _Atomic int gFailNext;
 
+static _Atomic int gHoldNextMs;
+
 void jaiCoreMLDebugFail(int count) { atomic_store(&gFailNext, count); }
+void jaiCoreMLDebugHold(int ms) { atomic_store(&gHoldNextMs, ms); }
 
 static int laneFor(int units) {
     if (units == 0) return 1;
@@ -131,6 +135,7 @@ static MLMultiArray *wrap(JaiGpuBuffer *buffer, size_t elementOffset, NSArray<NS
     if (writing) {
         id<MTLBuffer> held = (__bridge id<MTLBuffer>)jaiGpuBufferHandle(buffer);
         if (held == nil) return nil;
+        externalWait(buffer, JAI_EXTERNAL_WRITE);
         if (!jaiGpuWaitFor(buffer)) return nil;
         base = (float *)[held contents] + elementOffset;
     } else {
@@ -349,6 +354,7 @@ JaiCoreMLTicket *jaiCoreMLStart(JaiCoreMLModel *model,
         for (int i = 0; i < call.count; i++) externalAttach(work, outs[i], true);
 
         const bool failing = atomic_load(&gFailNext) > 0 && atomic_fetch_sub(&gFailNext, 1) > 0;
+        const int holdMs = atomic_exchange(&gHoldNextMs, 0);
         MLModel *held = (__bridge MLModel *)model->model;
         __block JaiCoreMLCall running = call;
         deviceWorkRetain(work);
@@ -356,6 +362,7 @@ JaiCoreMLTicket *jaiCoreMLStart(JaiCoreMLModel *model,
             @autoreleasepool {
                 char trouble[512] = "";
                 deviceWorkBegin(work);
+                if (holdMs > 0) usleep((useconds_t)holdMs * 1000u);
                 bool ok = false;
                 if (failing) {
                     snprintf(trouble, sizeof trouble, "a failure injected for testing");

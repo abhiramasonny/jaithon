@@ -72,6 +72,7 @@ fn test_products_route_by_size_and_residency_alone() -> void {
 }
 
 fn test_chains_and_models_are_weighed_in_one_place() -> void {
+    set_env("JAITHON_COREML_CACHE", f"{temp_dir()}/jaithon-device-test-{pid()}")
     let small = [[4, 16, 1], [16, 3, 0]]
     assert_eq(sched.chain_device(small, 30, 3, 0.33, extra_kernels: 15), "cpu", "an iris step")
     assert_eq(sched.chain_device([[4096, 4096, 0]], 64, 1, 1.0), "gpu", "a wide product")
@@ -153,28 +154,98 @@ fn test_a_background_failure_reaches_the_reader() -> void {
     runner.close()
 }
 
-fn test_a_submit_returns_before_the_engine_finishes() -> void {
+fn test_gpu_work_runs_while_a_prediction_is_held() -> void {
     if not here() { return }
-    let program = product_program(512, 1024, 1024)
+    let program = product_program(16, 32, 16)
     if program is null { return }
-    let runner = CoreMLRunner(program.compile(true), NEURAL_ENGINE)
-    let x = random([512, 1024], 4)
-    for t in runner.run([x]) { t.free() }
+    let runner = CoreMLRunner(program.compile(false), CPU_ONLY)
+    let x = random([16, 32], 4)
+    let want = runner.run([x])
+    let a = random([128, 128], 5)
+    let b = random([128, 128], 6)
+    let c = Tensor([128, 128])
+    sched.hold_next_prediction(300)
     let clock = Instant.now()
-    for t in runner.run([x]) { t.free() }
-    let synchronous = clock.elapsed().to_seconds()
-    var early = 0
-    for _attempt in 0..5 {
-        let (pending, outs) = runner.submit([x])
-        let busy = sched.backlog("ane").pending
-        if not pending.ready() and busy >= 1 { early += 1 }
-        pending.wait()
-        for t in outs { t.free() }
-    }
-    assert_true(early >= 3 or synchronous < 0.0005, f"submit returned while the engine ran ({early} of 5)")
+    let (pending, outs) = runner.submit([x])
+    assert_lt(clock.elapsed().to_seconds(), 0.2, "submit returns without waiting for the prediction")
+    assert_true(not pending.ready(), "which is still held")
+    assert_eq(sched.backlog("cpu").pending, 1, "and counted as queued")
+    gpu.matmul_async(a.buffer(), b.buffer(), c.buffer(), 128, 128, 128)
+    gpu.synchronize()
+    assert_true(not pending.ready(), "unrelated GPU work finished while it ran")
+    assert_lt(relative_error(outs, want), 1.0e-6, "reading the output waits for it")
+    assert_true(pending.ready(), "and it is done after")
+    pending.wait()
     sched.wait_all()
-    assert_eq(sched.backlog("ane").pending, 0, "nothing is left queued")
-    x.free()
+    assert_eq(sched.backlog("cpu").pending, 0, "nothing is left queued")
+    for t in want + outs + [x, a, b, c] { t.free() }
+    runner.close()
+    program.free()
+}
+
+let COPY = """
+#include <metal_stdlib>
+using namespace metal;
+kernel void copy_twice(device const float* src [[buffer(0)]], device float* dst [[buffer(1)]],
+                       constant uint& count [[buffer(2)]], uint id [[thread_position_in_grid]]) {
+    if (id < count) dst[id] = 2.0f * src[id];
+}
+"""
+
+fn test_every_gpu_entry_point_waits_for_a_held_output() -> void {
+    if not here() { return }
+    let program = product_program(16, 32, 16)
+    if program is null { return }
+    let runner = CoreMLRunner(program.compile(false), CPU_ONLY)
+    let x = random([16, 32], 8)
+    let want = runner.run([x])
+    let expected = want[0].download()
+
+    sched.hold_next_prediction(150)
+    let (first, held) = runner.submit([x])
+    let doubled = Tensor([16, 16])
+    let kernel = gpu.Kernel.compile(COPY, "copy_twice")
+    kernel.dispatch_async([held[0].buffer(), doubled.buffer()], 256, [256])
+    let got = doubled.download()
+    var worst = 0.0
+    for i in 0..256 { worst = max(worst, (got[i] - 2.0 * expected[i]) ** 2.0) }
+    assert_lt(worst, 1.0e-8, "a kernel dispatch reads the finished output")
+    first.wait()
+
+    sched.hold_next_prediction(150)
+    let (second, again) = runner.submit([x])
+    let through = Tensor([16, 16])
+    let eye = identity(16)
+    gpu.matmul_async(again[0].buffer(), eye.buffer(), through.buffer(), 16, 16, 16)
+    assert_lt(relative_error([through], want), 1.0e-5, "so does an MPS product")
+    second.wait()
+
+    let builder = __prim__.graph_new()
+    let input = __prim__.graph_input(builder, [16, 16])
+    let negated = __prim__.graph_unary(builder, input, 0)
+    let plan = __prim__.graph_compile(builder, [input], [negated], "latency")
+    __prim__.graph_free(builder)
+    if plan is not null {
+        sched.hold_next_prediction(150)
+        let (third, last) = runner.submit([x])
+        let graphed = Tensor([16, 16])
+        __prim__.graph_run(plan, [last[0].buffer().handle_of()], [graphed.buffer().handle_of()])
+        let ran = graphed.download()
+        var worst_graph = 0.0
+        for i in 0..256 { worst_graph = max(worst_graph, (ran[i] - expected[i]) ** 2.0) }
+        assert_lt(worst_graph, 1.0e-8, "a graph plan reads the finished output (ReLU of a sigmoid)")
+        third.wait()
+        __prim__.graph_plan_free(plan)
+        for t in last + [graphed] { t.free() }
+    }
+
+    sched.hold_next_prediction(150)
+    let (fourth, before) = runner.submit([x])
+    x.buffer().upload([0.0 for _i in 0..512])
+    assert_lt(relative_error(before, want), 1.0e-6, "a host write to an input waits for the prediction reading it")
+    fourth.wait()
+    for t in want + held + again + before + [x, doubled, through, eye] { t.free() }
+    kernel.free()
     runner.close()
     program.free()
 }

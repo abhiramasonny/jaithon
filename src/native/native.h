@@ -112,6 +112,7 @@ bool            jaiCoreMLWait(JaiCoreMLTicket *ticket, char *errBuf, size_t errS
 bool            jaiCoreMLTicketReady(JaiCoreMLTicket *ticket);
 void            jaiCoreMLTicketDrop(JaiCoreMLTicket *ticket);
 void            jaiCoreMLDebugFail(int count);
+void            jaiCoreMLDebugHold(int ms);
 bool            jaiDeviceBacklog(int device, double *out, int count);
 bool            jaiDeviceWaitAll(void);
 bool            jaiCoreMLRun(JaiCoreMLModel *model,

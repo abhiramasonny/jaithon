@@ -516,12 +516,7 @@ pub class InferenceRouter {
         if checking { self.since_check = 0 }
         if self.choice == "gpu" and not self.busy {
             let rival = self.rival_ms()
-            if rival <= 0.0 { return gpu_run(inputs) }
-            if not checking {
-                let live = self.live_route()
-                if live == "gpu" { return gpu_run(inputs) }
-                return self.runner_or_gpu(live, inputs, gpu_run)
-            }
+            if rival <= 0.0 or not checking { return gpu_run(inputs) }
             let (outputs, took) = self.timed_gpu(inputs, gpu_run)
             self.slow_checks = if took > self.gpu_ms * BUSY_RATIO and took > rival { self.slow_checks + 1 } else { 0 }
             if self.slow_checks < 2 { return outputs }
@@ -562,11 +557,10 @@ pub class InferenceRouter {
                 return gpu_run(inputs)
             }
         }
-        let live = if self.busy or checking { device } else { self.live_route() }
-        return self.runner_or_gpu(live, inputs, gpu_run)
+        return self.runner_or_gpu(device, inputs, gpu_run)
     }
 
-    #: The device this call should take once each device's queued work is
+    #: The device a submitted call takes once each device's queued work is
     #: counted (`std.device.model_device`): the decided one while nothing is
     #: queued, the other when the decided device's queue would finish later.
     fn live_route(self) -> str {
