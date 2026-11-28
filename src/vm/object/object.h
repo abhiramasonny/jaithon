@@ -243,6 +243,8 @@ typedef struct {
     uint32_t  shapeId[JAI_OSR_SHAPES];
     uint8_t   shapeCount;
     uint8_t   declines;
+    bool      deadKnown;
+    uint64_t  deadAtTop;
 } JaiOsrForm;
 
 struct ObjFunction {
