@@ -317,10 +317,6 @@ static bool osrDeadSlotFits(Value *slot, SlotKind want) {
     case SLOT_INT:   *slot = INT_VAL(0);      return true;
     case SLOT_FLOAT: *slot = FLOAT_VAL(0.0);  return true;
     case SLOT_BOOL:  *slot = BOOL_VAL(false); return true;
-    case SLOT_MAYBE_INST:
-    case SLOT_MAYBE_OBJ:
-        *slot = NULL_VAL;
-        return true;
     default:
         return false;
     }
