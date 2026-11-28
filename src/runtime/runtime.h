@@ -46,6 +46,7 @@ void jaiRegisterCameraPrimitives(void);
 void jaiRegisterGpuPrimitives(void);
 void jaiRegisterHostPrimitives(void);
 void jaiRegisterGraphPrimitives(void);
+void jaiRegisterGpuReplayPrimitives(void);
 void jaiRegisterCoreMLPrimitives(void);
 struct JaiGpuBuffer;
 bool jaiGpuBufferOf(Value v, int index, const char *fnName,

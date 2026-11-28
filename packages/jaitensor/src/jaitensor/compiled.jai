@@ -35,6 +35,7 @@ from .amp import GraphScaling, LossScaler
 import .gemm.half as half
 from .ops import cached_kernel
 from .optimizers import moment_buffers, set_steps_taken, steps_taken
+from .replay import ReplayedStep, replay_step
 from .tensor import Tensor
 
 #: Reduction kinds the graph builder takes.
@@ -502,6 +503,8 @@ pub class CompiledStep {
     #: carries at `scaler_slot` of `carried`, or null for an unscaled step.
     let scaler: LossScaler?
     let scaler_slot: int
+    #: The recorded run of kernels this step replays instead of a graph.
+    var replay: ReplayedStep?
 
     pub fn init(
         self,
@@ -530,12 +533,35 @@ pub class CompiledStep {
         self.batch_size = batch_size
         self.classes = classes
         self.freed = false
+        self.replay = null
     }
+
+    #: A step that replays `recorded` rather than running a graph.
+    pub static fn replaying(recorded: ReplayedStep) -> CompiledStep {
+        let made = CompiledStep(-1, recorded.params, [], [], [], [], false, recorded.batch_size, recorded.classes)
+        made.replay = recorded
+        return made
+    }
+
+    #: Whether this step replays recorded kernels rather than a graph.
+    pub fn is_replayed(self) -> bool { return self.replay is not null }
+
+    #: How many steps an epoch queues before committing them to the device.
+    #:
+    #: A replayed step encodes in about 12 us against the device's 75, so
+    #: committing four at a time keeps the queue fed and pays the commit a
+    #: quarter as often: 78-80 us a step to 71-74 on [784-128-64-10] at a
+    #: batch of 64, SGD and Adam alike. The graph's steps gained nothing
+    #: steady from one to eight (Adam 197-206 us throughout, conv 265-271), so
+    #: they keep committing every step.
+    pub fn flush_every(self) -> int { return if self.replay is not null { 4 } else { 1 } }
 
     #: Take up Adam's step count where the optimizer's table has it, before
     #: the first step of a run. Another path may have stepped the parameters
     #: since this step last did, and the bias correction reads the count.
     pub fn resume(self) -> void {
+        let recorded = self.replay
+        if recorded is not null { return recorded.resume() }
         let scaler = self.scaler
         if not self.shares_count and scaler is null { return }
         self.settle_values()
@@ -556,6 +582,8 @@ pub class CompiledStep {
     #: would wait for the device every step, which costs more than the step.
     pub fn step_into(self, features: Tensor, labels: Tensor, scores: Tensor, into: Tensor) -> void {
         if self.freed { throw RuntimeError("this CompiledStep has been released") }
+        let recorded = self.replay
+        if recorded is not null { return recorded.step_into(features, labels, scores, into) }
         var feeds: list[int] = [features.buffer().handle_of(), labels.buffer().handle_of()]
         var results: list[int] = [into.buffer().handle_of(), scores.buffer().handle_of()]
         for (index, param) in self.params.enumerate() {
@@ -596,6 +624,8 @@ pub class CompiledStep {
     #: Adam's step count goes back to the optimizer's table too, when this
     #: step shares it.
     pub fn settle(self) -> void {
+        let recorded = self.replay
+        if recorded is not null { return recorded.settle() }
         self.settle_values()
         if self.shares_count {
             set_steps_taken(self.params, int(self.carried[0].download()[0]))
@@ -632,6 +662,8 @@ pub class CompiledStep {
     pub fn free(self) -> void {
         if self.freed { return }
         self.freed = true
+        let recorded = self.replay
+        if recorded is not null { return recorded.free() }
         self.settle()
         for buffer in self.shadow { buffer.free() }
         for (index, buffer) in self.carried.enumerate() {
@@ -877,6 +909,15 @@ pub fn compile_step(
     if not gpu.is_available() {
         _refusal = "there is no device to compile for"
         return null
+    }
+    let recorded = if scaler is null {
+        replay_step(layers, input_shape, classes, learning_rate, momentum, nesterov, adam, beta1, beta2, epsilon, shared_state)
+    } else {
+        null
+    }
+    if recorded is not null {
+        _refusal = null
+        return CompiledStep.replaying(recorded)
     }
     let builder = __prim__.graph_new()
     let state = Build(builder)

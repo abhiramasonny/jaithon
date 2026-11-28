@@ -92,6 +92,14 @@ void     encodeDispatch(id<MTLComputeCommandEncoder> encoder,
                         id<MTLComputePipelineState> pipeline,
                         NSUInteger threads, NSUInteger groupSize);
 
+bool replayCapturing(void);
+bool replayRecordLocked(id<MTLComputePipelineState> pipeline, JaiGpuBuffer **buffers, int count,
+                        const size_t *offsets, const uint32_t *scalars, int scalarCount,
+                        int threads, int groupSize);
+void replaySpoilLocked(const char *why);
+bool encodeKernelRun(JaiGpuBuffer **touched, int touchedCount, uint32_t dispatches, bool concurrent,
+                     void (^body)(id<MTLComputeCommandEncoder> encoder));
+
 MPSGraphTensorData *graphData(JaiGpuBuffer *b, size_t offset,
                               NSArray<NSNumber *> *shape);
 MPSGraphTensorData *graphDataMTL(id<MTLBuffer> buf, NSArray<NSNumber *> *shape);

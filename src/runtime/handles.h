@@ -19,6 +19,7 @@ typedef enum {
     HANDLE_COREML_MODEL,
     HANDLE_COREML_TICKET,
     HANDLE_COREML_PROGRAM,
+    HANDLE_GPU_PROGRAM,
 } HandleKind;
 
 int64_t jaiHandleAdd(HandleKind kind, void *ptr);
