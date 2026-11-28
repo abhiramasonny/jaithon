@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Bodies the function tier used to refuse must compile and agree with the interpreter:
-# parameters past the argument registers, natives whose result kind comes from the signature,
-# calls into callees the tier gave up on, any float exponent, and OSR heads whose dead slots changed.
+# Bodies the function tier used to refuse must compile and agree with the interpreter.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -31,9 +29,26 @@ fn wider(a: int, b: float, c: Box, d: int, e: int, f: bool, g: int, h: int,
     return b * j + float(a + c.v + d - g + h + i - k.v + m)
 }
 
+class Wide {
+    pub var base: int
+    pub fn init(self, base: int) { self.base = base }
+    pub fn mix(self, a: int, b: int, c: int, d: int, e: int, f: int, g: int,
+               h: int, i: int) -> int {
+        return self.base + a - b + c * 2 - d + e * 3 - f + g - h * 5 + i
+    }
+}
+
 fn run() -> int {
     let x = Box(3)
     let y = Box(5)
+    let w = Wide(9)
+    var bias = 4
+    let spread = fn(a: int, b: int, c: int, d: int, e: int, f: int, g: int,
+                    h: int, i: int, j: int) -> int {
+        return a + b * 2 + c + d * 3 + e + f + g * 7 + h + i + j * 11 + bias
+    }
+    bias = 6
+    var v = 0
     var t = 0
     var u = 0.0
     var q = 0
@@ -41,10 +56,13 @@ fn run() -> int {
         t = t + wide(q, 1.5, x, q + 1, q + 2, q % 2 == 0, q + 3, q + 4,
                      q + 5, 2.0, y, q % 3 == 0, q + 6)
         u = u + wider(q, 0.5, y, q, 1, true, 2, 3, 4, 3.0, x, false, q % 7)
+        v = v + w.mix(q, 1, 2, 3, 4, 5, 6, 7, q % 11)
+        v = v + spread(q, 1, 2, 3, 4, 5, 6, 7, 8, q % 13)
         q = q + 1
     }
     print(t)
     print(u)
+    print(v)
     return 0
 }
 
@@ -114,6 +132,10 @@ class Grad {
 class Item {
     pub var id: int
     pub var creator: Grad?
+    pub var pad0: int = 0
+    pub var pad1: int = 0
+    pub var pad2: int = 0
+    pub var pad3: int = 0
     pub fn init(self, id: int, creator: Grad?) {
         self.id = id
         self.creator = creator
@@ -240,7 +262,7 @@ why_says() {
     esac
 }
 
-check wide 10000000 "a body with parameters past the argument registers" \
+check wide 20000000 "a body with parameters past the argument registers" \
     "+compiled __main__.wider"
 check refused 6000000 "a caller of a callee the tier refused" \
     "+compiled __main__.around"
