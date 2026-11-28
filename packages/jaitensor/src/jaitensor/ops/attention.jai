@@ -59,9 +59,11 @@ pub fn scaled_dot_product_attention(query: Tensor, key: Tensor, value: Tensor) -
 #: Last resort is GEMM. Scale is `1 / sqrt(head_dim)`.
 #:
 #: `precision` "fp16" or "bf16" (or, when null, `set_matmul_precision`'s
-#: default) runs a gradient-recording pass's QK^T and PV with narrowed
-#: operands and float32 accumulation, the softmax staying float32; its
-#: backward follows the backward default.
+#: default) runs a gradient-recording pass at head width 32, 64 or 128 as a
+#: fused flash-attention kernel with narrowed operands and float32
+#: accumulation and softmax, which never writes the score matrix; its
+#: backward is fused too and narrows to the backward default, which has to
+#: be narrow as well for the fused path to be taken.
 pub fn multi_head_attention(
     query: Tensor,
     key: Tensor,
@@ -105,21 +107,18 @@ pub fn multi_head_attention(
         let chosen = precision_for(precision)
         if half_attention_ok(seq, kv_seq, heads, hd, causal, chosen) {
             let backward = fn() -> str { return precision_for(null) }
-            let wide_grads = fn(upstream: Tensor, probs: Tensor) -> list[Tensor] {
-                return mha_mma_grads(upstream, query, key, value, probs, heads, seq, hd, factor, causal)
-            }
             return multi_head_attention_half(
                 query,
                 key,
                 value,
                 heads,
                 seq,
+                kv_seq,
                 hd,
                 factor,
                 causal,
                 chosen,
-                backward,
-                wide_grads
+                backward
             )
         }
         if seq == kv_seq and mha_mma_ok(seq, hd) {
