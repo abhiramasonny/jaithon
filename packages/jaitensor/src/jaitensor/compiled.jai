@@ -31,6 +31,8 @@ from std.os import env
 from std.gpu import Buffer
 from .layers import Activation, AvgPool2d, BatchNorm2d, Conv2d, Dense, Flatten, Layer, LayerNorm
 from .layers import MaxPool2d
+from .amp import GraphScaling, LossScaler
+import .gemm.half as half
 from .ops import cached_kernel
 from .optimizers import moment_buffers, set_steps_taken, steps_taken
 from .tensor import Tensor
@@ -138,12 +140,13 @@ fn product(shape: list[int]) -> int {
 #: run with it off, which is why they can hold the step to 1e-5 of the eager
 #: path.
 fn narrow(state: Build, value: int) -> int {
-    if not gpu.mixed_precision() { return value }
-    return __prim__.graph_cast(state.builder, value, 1)
+    let code = half.graph_cast_code(half.graph_precision())
+    if code == 0 { return value }
+    return __prim__.graph_cast(state.builder, value, code)
 }
 
 fn widen(state: Build, value: int) -> int {
-    if not gpu.mixed_precision() { return value }
+    if half.graph_precision() == half.FP32 { return value }
     return __prim__.graph_cast(state.builder, value, 0)
 }
 
@@ -495,6 +498,10 @@ pub class CompiledStep {
     pub let batch_size: int
     pub let classes: int
     var freed: bool
+    #: The loss scaler whose scale, clean count and skip count this step
+    #: carries at `scaler_slot` of `carried`, or null for an unscaled step.
+    let scaler: LossScaler?
+    let scaler_slot: int
 
     pub fn init(
         self,
@@ -506,8 +513,12 @@ pub class CompiledStep {
         borrowed: list[bool],
         shares_count: bool,
         batch_size: int,
-        classes: int
+        classes: int,
+        scaler: LossScaler? = null,
+        scaler_slot: int = 0
     ) {
+        self.scaler = scaler
+        self.scaler_slot = scaler_slot
         self.handle = handle
         self.params = params
         self.shadow = shadow
@@ -525,9 +536,16 @@ pub class CompiledStep {
     #: the first step of a run. Another path may have stepped the parameters
     #: since this step last did, and the bias correction reads the count.
     pub fn resume(self) -> void {
-        if not self.shares_count { return }
+        let scaler = self.scaler
+        if not self.shares_count and scaler is null { return }
         self.settle_values()
-        self.carried[0].upload([float(steps_taken(self.params[0]))])
+        let scaling = if scaler is null { [] } else { scaler.state() }
+        if self.shares_count { self.carried[0].upload([float(steps_taken(self.params[0]))]) }
+        if scaler is not null {
+            for (index, value) in scaling.enumerate() {
+                self.carried[self.scaler_slot + index].upload([value])
+            }
+        }
     }
 
     #: One step, leaving the loss on the device.
@@ -581,6 +599,12 @@ pub class CompiledStep {
         self.settle_values()
         if self.shares_count {
             set_steps_taken(self.params, int(self.carried[0].download()[0]))
+        }
+        let scaler = self.scaler
+        if scaler is not null {
+            var values: list[float] = []
+            for index in 0..3 { values.push(self.carried[self.scaler_slot + index].download()[0]) }
+            scaler.set_state(values)
         }
     }
 
@@ -810,6 +834,16 @@ pub fn set_flat_policy(policy: int) -> int {
     return was
 }
 
+fn gate(state: Build, scaling: GraphScaling?, taken: float, skipped: float) -> int {
+    if scaling is null { return scalar(state, taken) }
+    return scaling.choose(scalar(state, taken), scalar(state, skipped))
+}
+
+fn gate_rate(scaling: GraphScaling?, rate: int) -> int {
+    if scaling is null { return rate }
+    return scaling.only_if_finite(rate)
+}
+
 #: Build a compiled step for `layers`, or null when they cannot be expressed.
 #:
 #: `input_shape` is one batch's worth including the batch dimension. SGD with
@@ -833,7 +867,8 @@ pub fn compile_step(
     beta1: float = 0.9,
     beta2: float = 0.999,
     epsilon: float = 1.0e-7,
-    shared_state: bool = false
+    shared_state: bool = false,
+    scaler: LossScaler? = null
 ) -> CompiledStep? {
     if not allowed() {
         _refusal = "compiled steps are switched off"
@@ -875,7 +910,19 @@ pub fn compile_step(
         __prim__.graph_free(builder)
         return null
     }
-    let grads = __prim__.graph_gradients(builder, loss, state.param_ids)
+    let scaling = if scaler is null { null } else { GraphScaling(builder) }
+    let target = if scaling is null { loss } else { scaling.scaled(loss) }
+    var grads = __prim__.graph_gradients(builder, target, state.param_ids)
+    for (index, grad) in grads.enumerate() {
+        if grad < 0 {
+            _refusal = f"parameter {index} got no gradient"
+            __prim__.graph_free(builder)
+            return null
+        }
+    }
+    if scaling is not null {
+        grads = scaling.unscale(grads, [param.shape.len() for param in state.params])
+    }
 
     #: The update, in the graph, so it is part of the same compiled thing as
     #: the pass that produced the gradient.
@@ -889,7 +936,11 @@ pub fn compile_step(
     var carried_ids: list[int] = []
     var carried_out: list[int] = []
     var carried_sizes: list[list[int]] = []
-    let rate = __prim__.graph_constant(b, [learning_rate], [1])
+    let rate = gate_rate(scaling, __prim__.graph_constant(b, [learning_rate], [1]))
+    let first_keep = gate(state, scaling, beta1, 1.0)
+    let first_take = gate(state, scaling, 1.0 - beta1, 0.0)
+    let second_keep = gate(state, scaling, beta2, 1.0)
+    let second_take = gate(state, scaling, 1.0 - beta2, 0.0)
 
     #: Adam counts its steps, and the count is the same for every parameter, so
     #: one counter serves them all. Kept in the graph rather than fed each step:
@@ -901,7 +952,7 @@ pub fn compile_step(
         carried_ids.push(beat)
         carried_sizes.push([1])
         beat_next = __prim__.graph_binary(b, beat, scalar(state, 1.0), OP_ADD)
-        carried_out.push(beat_next)
+        carried_out.push(if scaling is null { beat_next } else { scaling.counted(beat) })
     }
 
     for (index, id) in state.param_ids.enumerate() {
@@ -927,30 +978,15 @@ pub fn compile_step(
 
             let fresh_first = __prim__.graph_binary(
                 b,
-                __prim__.graph_binary(b, held_first, scalar(state, beta1), OP_MUL),
-                __prim__.graph_binary(
-                    b,
-                    gradient,
-                    scalar(state, 1.0 - beta1),
-                    OP_MUL
-                ),
+                __prim__.graph_binary(b, held_first, first_keep, OP_MUL),
+                __prim__.graph_binary(b, gradient, first_take, OP_MUL),
                 OP_ADD
             )
             let squared = __prim__.graph_binary(b, gradient, gradient, OP_MUL)
             let fresh_second = __prim__.graph_binary(
                 b,
-                __prim__.graph_binary(
-                    b,
-                    held_second,
-                    scalar(state, beta2),
-                    OP_MUL
-                ),
-                __prim__.graph_binary(
-                    b,
-                    squared,
-                    scalar(state, 1.0 - beta2),
-                    OP_MUL
-                ),
+                __prim__.graph_binary(b, held_second, second_keep, OP_MUL),
+                __prim__.graph_binary(b, squared, second_take, OP_MUL),
                 OP_ADD
             )
             carried_out.push(fresh_first)
@@ -977,7 +1013,7 @@ pub fn compile_step(
             let previous = __prim__.graph_input(b, shape)
             carried_ids.push(previous)
             carried_sizes.push(shape)
-            let decay = scalar(state, momentum)
+            let decay = gate(state, scaling, momentum, 1.0)
             let kept = __prim__.graph_binary(b, previous, decay, OP_MUL)
             let fresh = __prim__.graph_binary(b, kept, gradient, OP_ADD)
             carried_out.push(fresh)
@@ -990,6 +1026,13 @@ pub fn compile_step(
 
         let scaled = __prim__.graph_binary(b, move, rate, OP_MUL)
         updated.push(__prim__.graph_binary(b, id, scaled, OP_SUB))
+    }
+
+    let scaler_slot = carried_ids.len()
+    if scaling is not null and scaler is not null {
+        carried_ids.extend([scaling.scale, scaling.clean, scaling.skipped])
+        carried_sizes.extend([[1], [1], [1]])
+        carried_out.extend(scaling.moved(scaler))
     }
 
     var inputs: list[int] = [features, labels]
@@ -1045,6 +1088,8 @@ pub fn compile_step(
         borrowed,
         shared_state and adam,
         input_shape[0],
-        classes
+        classes,
+        scaler: scaler,
+        scaler_slot: scaler_slot
     )
 }

@@ -659,9 +659,10 @@ if gpu.is_available() {
 }
 ```
 
-`gpu.device_count()` is how many Metal devices the process can see. Mixed
-precision runs GEMM and fused MLP graphs in float16 and writes float32.
-Storage stays float32.
+`gpu.device_count()` is how many Metal devices the process can see.
+`gpu.set_mixed_precision` is the device-level float16 flag the native graphs
+read; jaitensor sets it for you from `jt.set_matmul_precision`, its one
+precision switch. Storage stays float32.
 
 `Kernel.compile` interns by source and entry name. Freeing an interned kernel
 and compiling the same source again recompiles it.
@@ -699,6 +700,17 @@ upsample, `tril`, and `binary_cross_entropy_with_logits`. `Embedding` gathers
 rows and scatters gradients back into the table. `MultiHeadAttention` with
 `heads > 1` uses a tiled flash kernel on long sequences (`head_dim <= 64`)
 so the score matrix never hits device memory; other shapes use MMA/MPS GEMM.
+
+`compile(..., mixed_precision: true)` trains with float16 products, float32
+weights, optimizer state and accumulation, and dynamic loss scaling on the
+compiled, static and autograd routes (`model.loss_scaler()` reports the scale
+and skipped steps); the hand-fused MLP routes run float16 unscaled. The
+setting is process-wide and later `compile()` calls without the argument
+keep it. In a hand-written loop, `jt.set_matmul_precision("fp16")` and a
+`jt.LossScaler` (`scaler.backward(loss)`, then `scaler.step(optimizer,
+params, max_norm: 1.0)` once a step, which unscales, clips and skips on the
+device through `fused_step`) do the same; `set_matmul_precision("bf16",
+backward: "bf16")` keeps float32's range and needs no scaling.
 
 A tensor that you allocate yourself needs `free`. Models and datasets free the
 tensors they own.

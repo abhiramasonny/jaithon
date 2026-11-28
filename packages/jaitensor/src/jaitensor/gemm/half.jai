@@ -208,20 +208,58 @@ pub fn takes(rows: int, inner: int, columns: int, batch: int, precision: str) ->
 }
 
 var _forward = FP32
-var _backward = FP32
+var _backward: str? = null
+var _scaled_depth = 0
 
 #: Set the precision products run in when their caller names none: `forward`
-#: everywhere except inside `Tensor.backward`, where `backward` applies.
-pub fn set_default_precision(forward: str, backward: str = FP32) -> void {
+#: everywhere except inside a backward pass, where `backward` applies. A null
+#: `backward` is float32, except inside a loss-scaled backward pass
+#: (`LossScaler.backward`) or while a `LossScaler` is live, where it follows
+#: `forward`.
+#:
+#: This is the one precision switch. The compiled and fused training steps
+#: and the native convolution and attention graphs narrow to `forward` too;
+#: those differentiate their own casts, so their gradients are in `forward`
+#: whatever `backward` says; `Sequential` scales the loss of the compiled one.
+pub fn set_default_precision(forward: str, backward: str? = null) -> void {
     check_precision(forward)
-    check_precision(backward)
+    if backward is not null { check_precision(backward) }
     _forward = forward
     _backward = backward
+    gpu.set_mixed_precision(forward == FP16)
 }
 
 #: The precision a product with no precision of its own runs in.
 pub fn default_precision(backward: bool = false) -> str {
-    return if backward { _backward } else { _forward }
+    if not backward { return _forward }
+    let chosen = _backward
+    if chosen is not null { return chosen }
+    return if _scaled_depth > 0 or _live_scalers > 0 { _forward } else { FP32 }
+}
+
+var _live_scalers = 0
+
+#: Count a loss scaler in or out. While one is live a null backward precision
+#: follows `forward` at forward time too, for ops that choose their gradient
+#: path when they record.
+pub fn note_scaler(live: bool) -> void {
+    _live_scalers = max(0, _live_scalers + (if live { 1 } else { -1 }))
+}
+
+#: Mark the start and end of a backward pass whose loss was scaled.
+pub fn enter_scaled_backward() -> void { _scaled_depth += 1 }
+
+pub fn leave_scaled_backward() -> void { _scaled_depth = max(0, _scaled_depth - 1) }
+
+#: The precision graph-built training steps narrow their products to.
+pub fn graph_precision() -> str { return _forward }
+
+#: The cast code `graph_cast` takes for `precision`: 0 float32, 1 float16,
+#: 2 bfloat16.
+pub fn graph_cast_code(precision: str) -> int {
+    if precision == FP16 { return 1 }
+    if precision == BF16 { return 2 }
+    return 0
 }
 
 #: The name `planned_backend` reports for a product that runs here.

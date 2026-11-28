@@ -143,8 +143,13 @@ fn kernel_for(element: str, entry: str) -> Kernel {
     return kernel
 }
 
+#: Whether the product being planned may run in float16 (its caller asked
+#: for "fp16"): only then are the graph's half route and the staged half
+#: kernels candidates.
+var _amp = false
+
 fn element_type() -> str {
-    return if gpu.mixed_precision() { "half" } else { "float" }
+    return if _amp { "half" } else { "float" }
 }
 
 var _forced_read = false
@@ -697,7 +702,7 @@ fn autotune(
     gpu.synchronize()
     let opening = Instant.now()
     let fallback = default_plan(rows, inner, columns, trans_a, trans_b)
-    let plans = candidates(rows, inner, columns, trans_a, trans_b)
+    let plans = candidates(rows, inner, columns, trans_a, trans_b, amp: _amp)
     _last_candidates = plans.len()
     _last_measured = 0
     if plans.len() <= 1 {
@@ -917,6 +922,7 @@ fn resolve(route: Route) -> Plan {
     route.version = route.bucket.version
     let tuned = route.bucket.plan
     if tuned is not null and
+        (route.amp or tuned.config != -2) and
         plan_legal(tuned, route.rows, route.inner, route.columns, route.trans_a, route.trans_b) {
         return tuned
     }
@@ -924,7 +930,7 @@ fn resolve(route: Route) -> Plan {
 }
 
 fn route_for(rows: int, inner: int, columns: int, trans_a: bool, trans_b: bool) -> Route {
-    let amp = gpu.mixed_precision()
+    let amp = _amp
     let key_bits = memo_key(rows, inner, columns, trans_a, trans_b) * 2 + (if amp { 1 } else { 0 })
     let remembered = _memo
     if remembered is not null and
@@ -1138,10 +1144,11 @@ pub fn dispatch(
     precision: str = half.FP32
 ) -> void {
     if rows <= 0 or columns <= 0 { return }
+    _amp = precision == half.FP16
     if half.takes(rows, inner, columns, 1, precision) {
         half.encode(a, b, output, rows, inner, columns, trans_a, trans_b, precision)
         if epilogue != 0 {
-            kernel_for(element_type(), "split_reduce").dispatch_async(
+            kernel_for("float", "split_reduce").dispatch_async(
                 [output, output, bias],
                 rows * columns,
                 [rows * columns, columns, 1, epilogue, 1]
@@ -1176,6 +1183,7 @@ pub fn dispatch_plan(
     if not plan_legal(plan, rows, inner, columns, trans_a, trans_b) {
         throw ValueError(f"plan {plan.to_str()} cannot run {rows}x{inner}x{columns}")
     }
+    _amp = half.default_precision() == half.FP16
     encode(plan, a, b, output, bias, rows, inner, columns, trans_a, trans_b, epilogue)
 }
 
@@ -1209,6 +1217,7 @@ pub fn dispatch_batched(
     precision: str = half.FP32
 ) -> void {
     if rows <= 0 or columns <= 0 or batch <= 0 { return }
+    _amp = precision == half.FP16
     if batch == 1 {
         dispatch(a, b, output, bias, rows, inner, columns, trans_a, trans_b, precision: precision)
         return
