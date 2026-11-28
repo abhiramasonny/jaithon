@@ -230,11 +230,11 @@ pub fn replay_step_seconds(forward_macs: int) -> float {
 
 #: What an optimiser's update adds on the CPU route per parameter and step,
 #: beyond plain SGD: momentum keeps one moment, Adam two and a bias
-#: correction. Measured on [784-128-64-10] at a batch of 64 (109 thousand
-#: parameters), us a step on the CPU route: SGD 83-136, momentum 108-123,
-#: Adam 209-381.
-pub let HOST_MOMENTUM_SECONDS_PER_PARAMETER = 0.00000000015
-pub let HOST_ADAM_SECONDS_PER_PARAMETER = 0.0000000015
+#: correction. Measured under the GPU lock on [784-128-64-10] at a batch of
+#: 64 (109 thousand parameters), median us a step on the CPU route: SGD 97,
+#: momentum 116, Adam 130.
+pub let HOST_MOMENTUM_SECONDS_PER_PARAMETER = 0.00000000017
+pub let HOST_ADAM_SECONDS_PER_PARAMETER = 0.0000000003
 
 #: Seconds the CPU route's update of `parameters` adds to a step for the
 #: optimiser that keeps `moments` moments per parameter (0 SGD, 1 momentum,
@@ -400,10 +400,11 @@ pub fn export_pays(known: Timings?, gpu_ms: float, expected_calls: float) -> boo
     return saving > 0.0 and saving * expected_calls > cost
 }
 
-#: The calls to expect before the next weight change: the longest run
-#: between changes seen so far (`per_version`, negative when there is none),
-#: or the calls already made since the last one when that is longer, on the
-#: rule that a run of calls tends to go on about as long as it has lasted.
+#: The calls to expect before the next weight change: the recent run length
+#: between changes (`per_version`, an average the owner keeps, negative when
+#: there is none), or the calls already made since the last one when that is
+#: longer, on the rule that a run of calls tends to go on about as long as it
+#: has lasted.
 pub fn expected_calls(since_change: int, per_version: float) -> float {
     return max(float(since_change), per_version)
 }

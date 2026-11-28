@@ -472,6 +472,7 @@ pub class InferenceRouter {
     }
 
     fn runner(self, device: str) -> CoreMLRunner {
+        if self.preparing.len() > 0 { self.collect_prepared(true) }
         let held = self.runners.get(device, null)
         if held is not null { return held }
         let units = if device == "ane" { NEURAL_ENGINE } else { CPU_ONLY }
