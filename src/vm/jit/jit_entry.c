@@ -27,8 +27,8 @@ static JAI_NOINLINE void jitRecompileBlocked(ObjClosure *closure,
     uint32_t oldRetS   = fn->jitReturnShape;
     bool     oldNoWr   = fn->jitFuncNoWrite;
     uint32_t oldVer    = fn->jitFuncModuleVersion;
-    uint8_t  oldKind[8];
-    uint32_t oldShape[8];
+    uint8_t  oldKind[JIT_MAX_PARAMS];
+    uint32_t oldShape[JIT_MAX_PARAMS];
     memcpy(oldKind,  fn->jitParamKind,  sizeof oldKind);
     memcpy(oldShape, fn->jitParamShape, sizeof oldShape);
 
@@ -126,8 +126,8 @@ static JAI_NOINLINE void polyParamDecline(ObjClosure *closure, ObjFunction *fn,
     bool     oldNoWr   = fn->jitFuncNoWrite;
     uint32_t oldVer    = fn->jitFuncModuleVersion;
     ObjFunction *oldBlk = fn->jitBlockedOn;
-    uint8_t  oldKind[8];
-    uint32_t oldShape[8];
+    uint8_t  oldKind[JIT_MAX_PARAMS];
+    uint32_t oldShape[JIT_MAX_PARAMS];
     memcpy(oldKind,  fn->jitParamKind,  sizeof oldKind);
     memcpy(oldShape, fn->jitParamShape, sizeof oldShape);
 
@@ -194,6 +194,24 @@ JaiJitOutcome jaiJitEnterFunc(ObjClosure *closure, Value *slotBase) {
     return jitResultOut(fn, r, slotBase);
 }
 
+static JAI_NOINLINE JaiJitOutcome jitEnterWide(ObjClosure *closure,
+                                               ObjFunction *fn,
+                                               Value *slotBase) {
+    unsigned arity = fn->jitArgCount;
+    if (arity > JIT_MAX_PARAMS) return JAI_JIT_DECLINED;
+    int64_t a[JIT_MAX_PARAMS] = {0};
+    for (unsigned i = 0; i < arity; i++) {
+        if (!jitArgIn(closure, slotBase, i, &a[i])) {
+            polyParamDecline(closure, fn, i, slotBase);
+            return JAI_JIT_DECLINED;
+        }
+    }
+    JitResult r = ((FnWide)(uintptr_t)fn->jitFunc)(
+        a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7],
+        a[8], a[9], a[10], a[11], a[12], a[13], a[14], a[15]);
+    return jitResultOut(fn, r, slotBase);
+}
+
 static JAI_NOINLINE JaiJitOutcome jitEnterFuncFull(ObjClosure *closure,
                                                    Value *slotBase) {
     ObjFunction *fn = closure->fn;
@@ -214,7 +232,7 @@ static JAI_NOINLINE JaiJitOutcome jitEnterFuncFull(ObjClosure *closure,
 
     unsigned arity = fn->jitArgCount;
     int64_t a0 = 0, a1 = 0, a2 = 0, a3 = 0, a4 = 0, a5 = 0, a6 = 0, a7 = 0;
-    if (arity > JIT_MAX_ARITY) return JAI_JIT_DECLINED;
+    if (arity > JIT_MAX_ARITY) return jitEnterWide(closure, fn, slotBase);
     if (arity > 0 && !jitArgIn(closure, slotBase, 0, &a0)) goto declined0;
     if (arity > 1 && !jitArgIn(closure, slotBase, 1, &a1)) goto declined1;
     if (arity > 2 && !jitArgIn(closure, slotBase, 2, &a2)) goto declined2;

@@ -268,8 +268,8 @@ struct ObjFunction {
     uint32_t    jitFuncModuleVersion;
     uint32_t    jitOsrModuleVersion;
     uint32_t    jitBuiltinsVersion;
-    uint8_t     jitParamKind[8];
-    uint32_t    jitParamShape[8];
+    uint8_t     jitParamKind[16];
+    uint32_t    jitParamShape[16];
     uint64_t    interpCount;
     uint8_t     jitReturnKind;
     bool        jitReturnKnown;
