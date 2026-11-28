@@ -35,7 +35,7 @@ pub const VERSION_STRTAB: int = 13
 #: `JAI_COMPILER_VERSION`, recorded so that a new compiler ignores old caches.
 #:
 #: Must equal `JAI_COMPILER_VERSION` in `src/common/common.h`.
-pub const COMPILER_VERSION: int = 27
+pub const COMPILER_VERSION: int = 28
 
 #: The `buildId` the running binary stamps into a `.jaic` and demands back.
 #:

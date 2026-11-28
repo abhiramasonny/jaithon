@@ -20,10 +20,24 @@ typedef struct {
 
 typedef struct {
     uint32_t handlerOffset;
+    uint32_t start;
     uint32_t typeConst;
     int      frameIndex;
     Value   *stackTop;
 } ExcHandler;
+
+typedef struct {
+    Value    exception;
+    uint32_t handlerOffset;
+    int      frameIndex;
+    int      innerOpen;
+} PendingFinally;
+
+// A handler guards the code from its push to its handler, so one left behind by a jump out guards nothing.
+static inline bool jaiHandlerGuards(const ExcHandler *h, uint32_t offset) {
+    return h->handlerOffset <= h->start ||
+           (offset >= h->start && offset < h->handlerOffset);
+}
 
 typedef struct VM {
     Value      *stack;
@@ -33,6 +47,7 @@ typedef struct VM {
     int         frameCapacity;
 
     JAI_VEC(ExcHandler) handlers;
+    JAI_VEC(PendingFinally) finallyPending;
     JAI_VEC(Value)      defers;
 
     ObjUpvalue *openUpvalues;

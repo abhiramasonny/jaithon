@@ -452,6 +452,7 @@ static void markRoots(GCState *g) {
     jaiJitMarkFrames();
 
     markValues(vm.defers.data, vm.defers.count);
+    for (int i = 0; i < vm.finallyPending.count; i++) jaiGCMarkVal(vm.finallyPending.data[i].exception);
     markStrings(vm.modulePath.data, vm.modulePath.count);
 
     jaiTableMark(&vm.modules);

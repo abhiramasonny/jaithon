@@ -1,0 +1,18 @@
+caught inner inside a try with a finally
+its finally ran once
+caught 3 rounds before the finally
+caught second inside a catch
+and the finally after it
+body
+caught in finally
+body
+caught from the finally after 1 run
+first try
+first finally
+the later try caught later
+5000050001
+inner body
+inner finally
+inner body
+inner finally
+caught after the loop

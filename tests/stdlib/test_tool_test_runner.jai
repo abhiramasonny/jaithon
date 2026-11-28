@@ -96,3 +96,16 @@ fn _write_times(root: str, text: str) -> void {
     cache.mkdir(false, true)
     cache.join("test_times").write_text(text)
 }
+
+let DEVICE_COMPILE = "import std.gpu as gpu\nfrom std.gpu.kernel import Kernel\nfrom std.test import assert_eq\nfn test_compiles_on_the_device() -> void {\n    if not gpu.is_available() { return }\n    for index in 0..24 {\n        let source = f\"kernel void k{index}(device float* v [[buffer(0)]], uint i [[thread_position_in_grid]]) {{ v[i] += {index}.0f; }}\"\n        Kernel.compile(source, f\"k{index}\").free()\n    }\n}\n"
+
+#: A file the runner has never timed is forked first, and a build with Metal
+#: linked in used to run its GPU work in that forked child, where Metal's
+#: shader compiler cannot be reached.
+fn test_files_that_compile_gpu_kernels_pass_on_a_first_run() -> void {
+    let suite = _suite("gpu", {"test_a.jai": DEVICE_COMPILE, "test_b.jai": DEVICE_COMPILE})
+    let result = _run_with({"JAITHON_TEST_FORK": "1"}, ["--jobs=2", suite])
+    _drop(suite)
+    assert_eq(result["exit_code"], 0, result["stdout"])
+    assert_true(result["stdout"].contains("2 passed, 0 failed, 2 total"), result["stdout"])
+}

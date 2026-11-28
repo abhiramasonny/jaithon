@@ -91,7 +91,7 @@ e36a6d97df6dc55171d381477d90f175491f6f88b36b3028d178ce80debf0c49  114  lib/jaith
 db03752613a2f728d6c6bbf9c056759c5a49ed13faa855cf6bd4e26f080b38f6  466  lib/jaithon/compile/emit/chunk.jai
 efc4b4dbcedb6254b6f6db9888eef877b0d9ea1e4af0f11b0e6be5871a092437  772  lib/jaithon/compile/emit/decl.jai
 22f84458492a111fd9e09ea1aa3f1b8ed4926fe5b71dea9afed068f60f65b4ea  11  lib/jaithon/compile/emit/emitter.jai
-fe736fb3353c4d42a4924db42b6d353ae02ce21f4363fc28c4b518c2cdf718ef  612  lib/jaithon/compile/emit/exception.jai
+0634f7bc9de498f7c64ebc21dfcd3e03fc4e3a51533d3a71d0ae64aa968d0b7f  612  lib/jaithon/compile/emit/exception.jai
 d3381c65357c1e7e2a3e170fe4ef94f161f40c26fbc5d9b742fe52b9e459e2d3  2110  lib/jaithon/compile/emit/expr.jai
 f3e913d43e5f9f659c7218d7c6d1a603bdceb2f0fecc92edb2405820b48ac6ed  164  lib/jaithon/compile/emit/field_kind.jai
 77062ad0fec0bd6952c1fa814aa785202ac9e6ed422f4d34bc36686cf0ba7d3a  466  lib/jaithon/compile/emit/function.jai
@@ -108,7 +108,7 @@ d61876d9831e371a81dfa7a2acd657a2ef9f8141c94cf6bac6f6e6dd01a0ab53  194  lib/jaith
 c9f500b130776a5c2e67d54c2fa730bd0dc2fda4d31546479982d62d52bfe93b  306  lib/jaithon/compile/jaic/bits.jai
 bfa2e24313188108f7dae4065d5c1529e74f85c20ded919533a63f46c7af29c6  188  lib/jaithon/compile/jaic/code.jai
 c267f7aaacf83687ce933b80be580347e1707ef14017a4fcddd6cbeb894d98de  616  lib/jaithon/compile/jaic/disassemble.jai
-7b3070d24cfcb32ec908809a88c55a2bd4711391cb512bb1afd06ac1ba9fd8a4  86  lib/jaithon/compile/jaic/format.jai
+e47ad220ff294a6ded47f9936d4530df8945ad19bbb783682a2e00085b844cc2  86  lib/jaithon/compile/jaic/format.jai
 3444b756cbc3e11fd972b5c960aeca6f9d48634de218e4c1cec7bd3d695602d5  198  lib/jaithon/compile/jaic/linetable.jai
 b75d4f8d50cfcc56bc63f0b632c787509fbd24b908e27e23f5837de6f78d671d  135  lib/jaithon/compile/jaic/model.jai
 148d41722e2a49d09f1d5d5fc789ab5abf7f40211aaf8eb16113320c74e5b3cb  1242  lib/jaithon/compile/jaic/read.jai
@@ -173,7 +173,7 @@ e70a4fbda0fa7c973933bb90e62b3011d0a6c332ea3154527854e93891f8ec8f  835  lib/jaith
 36d98a609f4a4b6760009781511292cb470410ee75a385768d42c322d266058f  165  lib/jaithon/tool/test/options.jai
 ecc50fd3eccd9725176fa7e4d77f353e862dd666f0a89940e8650ddfe21aa4c6  271  lib/jaithon/tool/test/run.jai
 b015d5260d767794d33a5e82fd3161c7d22b136d5626e0663ea49558ea3e15ac  221  lib/jaithon/tool/test/shard.jai
-953c119d868354c58de38f29fc8ed086d219a97c70f0592b370ac72aaa1f541f  860  lib/jaithon/tool/test/workers.jai
+7b8330ea5a05f489baad2932ff866ea04a5f312f8de5c9eac7dd40e6f3d06650  878  lib/jaithon/tool/test/workers.jai
 6b83842fbbb761f222d55882f56427b8daad899dbf640f415d159d9334a0031a  445  lib/std/algo/bwt.jai
 7618cce3add18b1fccb98b6247ca71790fcac294579a9137d62154a09eb44c21  821  lib/std/algo/codecs.jai
 b6a0f8d53eff633eb14694cbca242383d70b96646058ff9c584803dfea7686c7  2620  lib/std/algo/dp.jai
@@ -289,6 +289,8 @@ a98c4dae4e6dbd05681760bdc952d8eab9987e016cf692b043fddfdcb8c915a7  41  lib/std/tr
 8d32eea637649cd8056b3ea665f02442b7de3c0d86273109e3867e04175b16f5  415  tests/golden/control_flow.jai
 c95315fff1851695aa24631302738bb55ca7bdcd3e28f8480c0c036376a9c1c5  556  tests/golden/defer_loops.jai
 e668cd82cd32b561b6331bac9c8e31f9a0d80eb7b72fc92a8e16f353962b7104  1122  tests/golden/enumerate_lazy.jai
+131eb09235f6f85524f328ef1a53dec6a06b39b712ce0e6550efab7e5ffbb180  178  tests/golden/finally_on_jumps.jai
+d5acba2a167d30805c825cbe44356af46965c6d8482e495b979c35bf3c064bef  207  tests/golden/finally_pending.jai
 bf89fcbd17008cd69d60ad6ccb5b5c6fc49f59989b012a5f9e9c3624e8ec4c2d  340  tests/golden/iteration_mutation.jai
 2ffc5fd3782867b6e2d7497dd50f0d21f93230c1bc4fcd05628e5f32e41c7d50  852  tests/golden/jit_class_join.jai
 02d62b331fb189680b9bef22e6d60bfc4511160f3a01701c797361e0432358cf  556  tests/golden/jit_class_repin.jai
@@ -300,4 +302,5 @@ cd9dc30bb1d50b4f22e9301317169398e8a14340ab842c43bb9842383424dd16  39  tests/gold
 afc24bf1211e2b05017ee76d11b2b9e0a99d0e2e0f1bf71b76bb6926a000e9a2  528  tests/golden/jit_tier_agreement.jai
 c948ee1dcfaff6825c71cf0350bcec80e8139d0683986c40f2fb48d8cf5f9cbf  544  tests/golden/jit_try_and_unarmed.jai
 cf79b7c93675069380fda298f4b5f3bdc71f4b6cb0a93cdd3cf29e560aab01b4  508  tests/golden/list_run_tier_agreement.jai
-# 302 files, 227673 instructions probed
+bcb17f808615b56889b15f395e5f4d37174e278a8f0d82908b267c90be0a289f  266  tests/golden/try_handler_ranges.jai
+# 305 files, 228342 instructions probed
