@@ -196,6 +196,18 @@ pub class Buffer {
         kernel.dispatch_async([self], self.count, [self.count, 0])
     }
 
+    #: Fill the buffer with a shuffled `0, 1, ..., count - 1`, natively.
+    #:
+    #: The shuffle is Fisher-Yates from the last slot down, slot `i` swapping
+    #: with `int(u * (i + 1))` for `u` the next `Random.next_float` of the
+    #: xoshiro256** generator whose `state` (`Random.state`) is given. Returns
+    #: the state after those draws, for `Random.set_state`.
+    pub fn fill_permutation(self, state: list[int]) -> list[int] {
+        touch(self, 1)
+        self._check_live()
+        return __prim__.gpu_buffer_fill_permutation(self.handle, state)
+    }
+
     #: Fill every slot with `value` on the device, without a host list.
     pub fn fill(self, value: float) -> void {
         self._check_live()

@@ -4,6 +4,7 @@ import std.gpu as gpu
 from jaitensor import Sequential
 from jaitensor.host import set_host_route
 from std.gpu import Buffer
+from std.random import Random
 from std.test import assert_eq, assert_near, assert_throws
 
 #: The shift (dx, dy) and flip that turn `source` image `n` into `output`
@@ -216,5 +217,48 @@ fn test_the_fused_routes_shuffle() -> void {
         assert_eq(again, shuffled)
         assert shuffled[0] != plain[0]
         assert shuffled[1] != plain[1]
+    }
+}
+
+#: The shuffle `DataLoader.reset` drew before it was native, kept as the reference.
+fn interpreted_order(rng: Random, samples: int) -> list[float] {
+    var perm: list[float] = []
+    for index in 0..samples { perm.push(float(index)) }
+    var i = perm.len() - 1
+    while i > 0 {
+        let j = int(rng.next_float() * float(i + 1))
+        let bound = if j < 0 { 0 } elif j > i { i } else { j }
+        let tmp = perm[i]
+        perm[i] = perm[bound]
+        perm[bound] = tmp
+        i -= 1
+    }
+    return perm
+}
+
+#: The native shuffle is the interpreted one bit for bit, epoch after epoch.
+fn test_the_native_shuffle_matches_the_interpreted_one() -> void {
+    if not jt.is_available() { return }
+    for samples in [0, 1, 2, 3, 1000, 60000] {
+        for seed in [0, 1, 7, 123456789] {
+            var ids: list[float] = []
+            for index in 0..samples { ids.push(float(index)) }
+            let data = jt.Dataset(jt.Tensor([samples, 1], ids), jt.Tensor([samples], ids))
+            let loader = jt.DataLoader(data, max(samples, 1), shuffle: true, seed: seed)
+            let reference = Random.with_seed(seed)
+            for _epoch in 0..2 {
+                let want = interpreted_order(reference, samples)
+                if samples > 0 {
+                    let (features, labels) = loader.next_batch()
+                    assert_eq(labels.download(), want)
+                    assert_eq(features.download(), want)
+                    features.free()
+                    labels.free()
+                }
+                loader.reset()
+            }
+            loader.free()
+            data.free()
+        }
     }
 }
