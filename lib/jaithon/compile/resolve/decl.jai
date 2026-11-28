@@ -323,7 +323,6 @@ pub fn _defer_body(r: Resolver, node: Node) -> void {
     let saved_super = r.super_ok
     r.loop_labels = []
     r.self_ok = false
-    r.super_ok = false
 
     r._push(ScopeKind.Function)
     resolve_block_contents(r, node.child("body").child_list("stmts"))

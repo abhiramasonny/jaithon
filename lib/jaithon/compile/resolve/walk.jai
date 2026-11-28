@@ -240,6 +240,9 @@ pub fn _node(r: Resolver, node: Node?) -> void {
                     node.span,
                     "`super` is only valid inside a method of a class " + "that has a superclass"
                 )
+            } elif not r.self_ok {
+                let receiver = r.resolve_name("self", node.span, true)
+                if receiver != null { r.out.bind(node, receiver) }
             }
         }
         NodeKind.ListLit | NodeKind.SetLit | NodeKind.TupleLit => {

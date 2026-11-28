@@ -1,5 +1,4 @@
-# `defer` inside loops: each iteration's defer keeps that iteration's values,
-# and every registered defer runs once, in reverse order, when the function leaves.
+# A defer in a loop keeps its iteration's values and runs once, in reverse order, at function exit.
 class Box {
     pub let name: str
     pub var freed: bool
@@ -69,7 +68,6 @@ fn early_return() -> int {
         if i == 2 { return i * 100 }
         i += 1
     }
-    return -1
 }
 
 fn throw_caught_outside() -> void {
@@ -125,6 +123,46 @@ class Owner {
     }
 }
 
+class Child extends Owner {
+    pub fn init(self, tag: str) { super.init(tag) }
+
+    pub fn run(self) -> void {
+        for _index in 0..2 {
+            defer { super.run() }
+        }
+        print("child body done")
+    }
+}
+
+fn writes_outer_var() -> int {
+    var total = 0
+    let add_all = fn() -> void {
+        for index in 1..4 {
+            defer {
+                total += index
+            }
+        }
+        print(f"inside lambda {total}")
+    }
+    add_all()
+    print(f"after lambda {total}")
+    defer { print(f"total at exit {total}") }
+    total += 100
+    return total
+}
+
+fn nested_defer() -> void {
+    for index in 0..2 {
+        defer {
+            for inner in 0..2 {
+                defer { report(f"inner of {index}", inner) }
+            }
+            print(f"outer {index}")
+        }
+    }
+    print("nested defer body done")
+}
+
 print(f"for returned {for_loop()}")
 while_loop()
 with_break()
@@ -139,3 +177,6 @@ try {
 nested_loops()
 reads_loop_variable()
 Owner("owner").run()
+Child("child").run()
+print(f"writes returned {writes_outer_var()}")
+nested_defer()
