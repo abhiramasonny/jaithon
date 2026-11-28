@@ -165,6 +165,9 @@ fn policy() -> int {
     return _wanted
 }
 
+#: Whether replayed steps are on, and whether their size limits are ignored.
+pub fn replay_policy() -> int { return policy() }
+
 #: Turn the replayed step on or off from inside the process; returns whether
 #: it was on. `JAITENSOR_REPLAY_STEP` is read once and kept otherwise.
 pub fn set_replay_step(on: bool) -> bool {

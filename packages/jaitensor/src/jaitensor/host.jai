@@ -58,6 +58,9 @@ pub fn host_route_policy() -> int { return mode() }
 #: lookup -- each one an encode that the CPU route does inline. `capped`
 #: holds the CPU to `HOST_MAX_CHAIN_SECONDS`; a model that already lives on
 #: the CPU drops it, since its GPU kernels have never been compiled.
+#: `host_extra_seconds` is what the CPU alone pays a step (an optimiser's
+#: update) and `gpu_step_seconds`, when positive, a cheaper GPU way to run
+#: the step (a replayed one; see `std.device.chain_device`).
 pub fn host_chain_wins(
     products: list[list[int]],
     rows: int,
@@ -65,10 +68,23 @@ pub fn host_chain_wins(
     round_trips: float,
     extra_kernels: int = 0,
     capped: bool = true,
-    host_floats: int = 0
+    host_floats: int = 0,
+    host_extra_seconds: float = 0.0,
+    gpu_step_seconds: float = -1.0
 ) -> bool {
     let policy = mode()
     if policy == 0 or rows <= 0 { return false }
     if policy == 2 { return true }
-    return chain_device(products, rows, passes, round_trips, extra_kernels, capped, host_floats) == "cpu"
+    let found = chain_device(
+        products,
+        rows,
+        passes,
+        round_trips,
+        extra_kernels,
+        capped,
+        host_floats,
+        host_extra_seconds,
+        gpu_step_seconds
+    )
+    return found == "cpu"
 }

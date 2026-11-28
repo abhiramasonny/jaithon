@@ -188,8 +188,11 @@ pub fn chain_seconds(
     return (host_total, queued_total)
 }
 
-#: Where a chain runs whole: "cpu" when `chain_seconds` puts it below the GPU
-#: and, when `capped`, under `HOST_MAX_CHAIN_SECONDS`; else "gpu".
+#: Where a chain runs whole: "cpu" when `chain_seconds`, plus
+#: `host_extra_seconds` the CPU alone pays (an optimiser's update), puts it
+#: below the GPU and, when `capped`, under `HOST_MAX_CHAIN_SECONDS`; else
+#: "gpu". `gpu_step_seconds`, when positive, is another GPU way to run the
+#: same step (a replayed one) that the GPU side takes when it is cheaper.
 pub fn chain_device(
     products: list[list[int]],
     rows: int,
@@ -197,12 +200,49 @@ pub fn chain_device(
     round_trips: float,
     extra_kernels: int = 0,
     capped: bool = true,
-    host_floats: int = 0
+    host_floats: int = 0,
+    host_extra_seconds: float = 0.0,
+    gpu_step_seconds: float = -1.0
 ) -> str {
     if rows <= 0 { return "gpu" }
-    let (host, queued) = chain_seconds(products, rows, passes, round_trips, extra_kernels, host_floats)
+    let (chain, queued) = chain_seconds(products, rows, passes, round_trips, extra_kernels, host_floats)
+    let host = chain + host_extra_seconds
     if capped and host > HOST_MAX_CHAIN_SECONDS { return "gpu" }
-    return if host < queued { "cpu" } else { "gpu" }
+    var gpu = queued
+    if gpu_step_seconds > 0.0 { gpu = min(gpu, gpu_step_seconds + round_trips * GPU_ROUND_TRIP_SECONDS) }
+    return if host < gpu { "cpu" } else { "gpu" }
+}
+
+#: What a replayed training step (`jaitensor.replay`) costs on the GPU: a
+#: fixed part, the recorded kernels' launch and barrier overhead on a device
+#: that is otherwise idle, and the step's arithmetic, three passes of two
+#: flops a forward multiply-add. Measured under the GPU lock on
+#: [784-128-64-10] at a batch of 64 (6.9 million forward multiply-adds):
+#: 71-85 us a step for SGD, momentum and Adam alike.
+pub let REPLAY_STEP_SECONDS = 0.00006
+pub let REPLAY_ASSUMED_FLOPS = 2.0e12
+
+#: Estimated seconds of one replayed training step of `forward_macs`
+#: multiply-adds.
+pub fn replay_step_seconds(forward_macs: int) -> float {
+    return REPLAY_STEP_SECONDS + 6.0 * float(forward_macs) / REPLAY_ASSUMED_FLOPS
+}
+
+#: What an optimiser's update adds on the CPU route per parameter and step,
+#: beyond plain SGD: momentum keeps one moment, Adam two and a bias
+#: correction. Measured on [784-128-64-10] at a batch of 64 (109 thousand
+#: parameters), us a step on the CPU route: SGD 83-136, momentum 108-123,
+#: Adam 209-381.
+pub let HOST_MOMENTUM_SECONDS_PER_PARAMETER = 0.00000000015
+pub let HOST_ADAM_SECONDS_PER_PARAMETER = 0.0000000015
+
+#: Seconds the CPU route's update of `parameters` adds to a step for the
+#: optimiser that keeps `moments` moments per parameter (0 SGD, 1 momentum,
+#: 2 Adam).
+pub fn host_update_seconds(parameters: int, moments: int) -> float {
+    if moments >= 2 { return float(parameters) * HOST_ADAM_SECONDS_PER_PARAMETER }
+    if moments == 1 { return float(parameters) * HOST_MOMENTUM_SECONDS_PER_PARAMETER }
+    return 0.0
 }
 
 #: Where a model invocation runs given its measured milliseconds on each

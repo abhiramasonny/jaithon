@@ -381,12 +381,8 @@ void beginBatchLocked(void) {
 
 void markLocked(JaiGpuBuffer *b) {
     if (b == NULL || gQueue == nil) return;
-<<<<<<< HEAD
     if (b->external != NULL) externalWait(b, JAI_EXTERNAL_ENCODE);
-||||||| adc48475
-=======
     if (replayCapturing()) replaySpoilLocked("work that is not a kernel dispatch");
->>>>>>> main
     b->untouched = false;
     b->markSeq = ++gMarkSeq;
     if (gOpenBatch == 0) {

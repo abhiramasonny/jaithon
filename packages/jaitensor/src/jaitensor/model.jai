@@ -9,14 +9,15 @@ from std.io import read_file, write_file
 from std.random import Random
 from std.time import Instant
 from .data import DataLoader, Dataset
-from .layers import Layer
+from .layers import Dense, Flatten, Layer
 from .ops import add_correct_into, add_scaled_into, argmax, copy_into, softmax, warmup_kernels as warmup_ops
 from .optimizers import Optimizer, SGD, host_step, reset_state, prepare_state
 from .optimizers import warmup_kernels as warmup_opt
 from .host import host_chain_wins
 from .losses import Loss, SparseCategoricalCrossentropy, sparse_ce_with_delta, warmup_kernels as warmup_loss
 from .compiled import CompiledStep, compile_step, flat_step_wanted, prefer_fused_mlp_step
-from .compiled import refusal as compile_refusal
+from .compiled import refusal as compile_refusal, compiled_step_allowed
+from .replay import REPLAY_MAX_WORK_ADAM, REPLAY_MAX_WORK_MOMENTUM, REPLAY_MAX_WORK_SGD, replay_policy
 from .plan import ExecutionPlan
 from .plots import save_history_plot
 from .tensor import Tensor, enter_backward, leave_backward
@@ -1103,14 +1104,58 @@ pub class Sequential {
         let steps = (dataset.samples + rows - 1) // rows
         let passes = if training { 3 } else { 1 }
         let extra = if training { 4 * self.layers.len() + 3 } else { 2 }
+        var update = 0.0
+        var replayed = -1.0
+        if training {
+            var parameters = 0
+            for parameter in self._parameters() { parameters += parameter.size }
+            let moments = if optimizer.kind() == 1 or optimizer.kind() >= 3 {
+                2
+            } elif optimizer.settings().len() > 1 and optimizer.settings()[1] != 0.0 {
+                1
+            } else {
+                0
+            }
+            update = sched.host_update_seconds(parameters, moments)
+            replayed = self._replay_step_seconds(dataset, batch_size, products, moments)
+        }
         return host_chain_wins(
             products,
             rows,
             passes,
             1.0 / float(steps),
             extra_kernels: extra,
-            host_floats: table_floats
+            host_floats: table_floats,
+            host_extra_seconds: update,
+            gpu_step_seconds: replayed
         )
+    }
+
+    #: What a replayed step (`replay`) would cost this fit a batch, or -1 when
+    #: the GPU route would not replay it: replaying switched off, compiled
+    #: steps off, a precision other than full, a fused route that comes
+    #: first, or a step past the replay's size limit for its optimiser.
+    fn _replay_step_seconds(self, dataset: Dataset, batch_size: int, products: list[list[int]], moments: int) -> float {
+        let wanted = replay_policy()
+        if wanted == 0 or not compiled_step_allowed() { return -1.0 }
+        if half.default_precision() != half.FP32 or half.default_precision(backward: true) != half.FP32 { return -1.0 }
+        if self.fused_sgd or (self.fused_mlp_step and prefer_fused_mlp_step()) { return -1.0 }
+        if self._compiled_shape(dataset, batch_size) is null { return -1.0 }
+        for layer in self.layers {
+            if not layer is Dense and not layer is Flatten { return -1.0 }
+        }
+        let rows = min(batch_size, dataset.samples)
+        var work = 0
+        for product in products { work += rows * product[0] * product[1] }
+        let most = if moments >= 2 {
+            REPLAY_MAX_WORK_ADAM
+        } elif moments == 1 {
+            REPLAY_MAX_WORK_MOMENTUM
+        } else {
+            REPLAY_MAX_WORK_SGD
+        }
+        if wanted != 2 and work > most { return -1.0 }
+        return sched.replay_step_seconds(work)
     }
 
     #: One epoch of a dense model on the CPU route: forward, loss, backward
