@@ -27,6 +27,13 @@ static inline CallFrame *topFrame(void) {
 
 static inline Chunk *frameChunk(CallFrame *frame) { return &frame->closure->fn->chunk; }
 
+static inline void dropUnguardingHandlers(const CallFrame *frame, uint32_t offset) {
+    while (vm.handlers.count > frame->handlerBase &&
+           !jaiHandlerGuards(&vm.handlers.data[vm.handlers.count - 1], offset)) {
+        vm.handlers.count--;
+    }
+}
+
 // Deserialised chunks allocate their cache array on first use.
 InlineCache *jaiCacheAtSlow(Chunk *chunk, uint16_t index);
 

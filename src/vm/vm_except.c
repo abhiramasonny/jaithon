@@ -319,6 +319,13 @@ static void enterHandler(int frameIndex, uint32_t handlerOffset, Value *restoreT
     if (isFinally) sFinallyPending++;
 }
 
+// A finally also has a table entry, for the same code; the handler is the one that rethrows at its end.
+static bool staticIsInside(const ExceptionEntry *e, const ExcHandler *h) {
+    if (e->handler == h->handlerOffset) return false;
+    if (h->handlerOffset <= h->start) return false;
+    return e->start > h->start || (e->start == h->start && e->end <= h->handlerOffset);
+}
+
 bool unwindToHandler(int base, uint32_t throwOffset) {
     Value exception = vm.pendingException;
     bool haveOffset = true;
@@ -337,17 +344,14 @@ bool unwindToHandler(int base, uint32_t throwOffset) {
             offset = (uint32_t)(at < 0 ? 0 : at);
         }
 
+        int dynamic = -1;
         for (int i = vm.handlers.count - 1; i >= frame->handlerBase; i--) {
             ExcHandler *h = &vm.handlers.data[i];
             if (h->frameIndex != frameIndex) continue;
+            if (!jaiHandlerGuards(h, offset)) continue;
             if (!handlerMatches(fn, h->typeConst, exception)) continue;
-            uint32_t handlerOffset = h->handlerOffset;
-            Value *restore = h->stackTop;
-            bool isFinally = (h->typeConst == JAI_HANDLER_FINALLY);
-            vm.handlers.count = i;
-            enterHandler(frameIndex, handlerOffset, restore, isFinally);
-            freeSavedTraceback();
-            return true;
+            dynamic = i;
+            break;
         }
 
         const ExceptionEntry *best = NULL;
@@ -359,10 +363,29 @@ bool unwindToHandler(int base, uint32_t throwOffset) {
                 best = e;
             }
         }
+        if (best != NULL && dynamic >= 0 &&
+            !staticIsInside(best, &vm.handlers.data[dynamic])) {
+            best = NULL;
+        }
+
         if (best != NULL) {
             Value *restore = frame->slots + frameWindowSize(fn);
-            vm.handlers.count = frame->handlerBase;
+            int keep = frame->handlerBase;
+            for (int i = frame->handlerBase; i < vm.handlers.count; i++) {
+                if (jaiHandlerGuards(&vm.handlers.data[i], best->handler)) keep = i + 1;
+            }
+            vm.handlers.count = keep;
             enterHandler(frameIndex, best->handler, restore, false);
+            freeSavedTraceback();
+            return true;
+        }
+        if (dynamic >= 0) {
+            ExcHandler *h = &vm.handlers.data[dynamic];
+            uint32_t handlerOffset = h->handlerOffset;
+            Value *restore = h->stackTop;
+            bool isFinally = (h->typeConst == JAI_HANDLER_FINALLY);
+            vm.handlers.count = dynamic;
+            enterHandler(frameIndex, handlerOffset, restore, isFinally);
             freeSavedTraceback();
             return true;
         }

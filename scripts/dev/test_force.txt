@@ -24,3 +24,4 @@ unit:packages/jaitensor/tests/test_replay\.jai::.*
 unit:packages/jaitensor/tests/test_device\.jai::.*
 unit:packages/jainum/tests/test_routing\.jai::.*
 unit:packages/jaitensor/tests/test_ane\.jai::test_a_model_retrained_every_few_calls_never_exports
+golden:try_handler_ranges::.*
