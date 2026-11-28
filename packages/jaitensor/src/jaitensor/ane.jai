@@ -6,6 +6,8 @@
 #: Core ML code. A compiled program is cached on disk under a digest of its
 #: operations, shapes and weights (`JAITHON_COREML_CACHE`, else
 #: `~/.cache/jaithon/coreml`), so the compile is paid once per model and shape.
+#: The cache is held to `JAITHON_COREML_CACHE_MB` (2048), least recently used
+#: entries going first.
 #:
 #: On this M5 Max the neural engine wins most batch-one inference outright,
 #: per synchronised call: ResNet-18 0.39 ms against 1.00 on the GPU plan,
@@ -82,6 +84,11 @@ pub class CoreMLProgram {
 
 #: How many programs this process has compiled rather than found in the cache.
 pub fn compile_count() -> int { return __prim__.coreml_compile_count() }
+
+#: Trim the compiled-program cache to `JAITHON_COREML_CACHE_MB` (2048 by
+#: default), least recently used first, returning how many entries went.
+#: Every compile does this on its own; a hit marks its entry as used.
+pub fn prune_cache() -> int { return __prim__.coreml_cache_prune() }
 
 #: Where Core ML would put each operation of a compiled model: operation
 #: counts on the CPU, GPU and neural engine, then their estimated costs.
@@ -266,11 +273,19 @@ fn load_routes() -> dict[str, list[str]] {
     return found
 }
 
+#: How many decisions `routes.tsv` keeps; the oldest written go first.
+pub let MAX_ROUTES = 512
+
 fn store_route(parts: list[str]) -> void {
-    var merged = load_routes()
-    merged[parts[0]] = parts
+    let known = load_routes()
+    var rows: list[list[str]] = []
+    for (key, row) in known.items() {
+        if key != parts[0] { rows.push(row) }
+    }
+    rows.push(parts)
+    let start = if rows.len() > MAX_ROUTES { rows.len() - MAX_ROUTES } else { 0 }
     var text = ""
-    for (_key, row) in merged.items() { text = text + "\t".join(row) + "\n" }
+    for index in start..rows.len() { text = text + "\t".join(rows[index]) + "\n" }
     try {
         let path = routes_path()
         path.parent().mkdir(parents: true, exist_ok: true)
@@ -294,6 +309,13 @@ pub fn default_device(fallback: str = "gpu") -> str {
     let named = env("JAITHON_INFER_DEVICE")
     if named is not null and DEVICES.contains(named) { return named }
     return fallback
+}
+
+#: Whether `JAITHON_INFER_STRICT=1` asks every "auto" call for the GPU's own
+#: full-precision answer, as a call passing `strict: true` does.
+pub fn strict_default() -> bool {
+    let named = env("JAITHON_INFER_STRICT")
+    return named is not null and named == "1"
 }
 
 #: Decides, per model and shape, whether an inference runs on the GPU, the
@@ -330,10 +352,13 @@ pub class InferenceRouter {
     var rechecks: int
     var slow_checks: int
     var live_ms: float
+    let warm: int
 
     #: `kind` names the GPU path being compared, so cached timings for one
-    #: are never read as another's.
-    pub fn init(self, program: CoreMLProgram, kind: str) {
+    #: are never read as another's. `warm` is how many "auto" calls stay on
+    #: the GPU before measuring, for a caller that has already counted some.
+    pub fn init(self, program: CoreMLProgram, kind: str, warm: int = WARM_CALLS) {
+        self.warm = warm
         self.program = program
         self.kind = kind
         self.released = false
@@ -419,9 +444,19 @@ pub class InferenceRouter {
     fn runner(self, device: str) -> CoreMLRunner {
         let held = self.runners.get(device, null)
         if held is not null { return held }
-        let made = CoreMLRunner(self.path_for(device), if device == "ane" { NEURAL_ENGINE } else { CPU_ONLY })
-        self.runners[device] = made
-        return made
+        let units = if device == "ane" { NEURAL_ENGINE } else { CPU_ONLY }
+        var made: CoreMLRunner? = null
+        try {
+            made = CoreMLRunner(self.path_for(device), units)
+        } catch failure: RuntimeError {
+            if self.released or not self.paths.contains(device) { throw failure }
+            self.paths.remove(device)
+            made = CoreMLRunner(self.path_for(device), units)
+        }
+        let opened = made
+        if opened is null { throw RuntimeError("the compiled program could not be opened") }
+        self.runners[device] = opened
+        return opened
     }
 
     fn release(self) -> void {
@@ -444,7 +479,7 @@ pub class InferenceRouter {
         if device != "auto" { throw ValueError(f"device must be one of {DEVICES}, got {device}") }
         if self.failed is not null { return gpu_run(inputs) }
         self.calls += 1
-        if self.calls <= WARM_CALLS and self.choice == "" { return gpu_run(inputs) }
+        if self.calls <= self.warm and self.choice == "" { return gpu_run(inputs) }
         if self.choice == "" {
             self.decide(inputs, gpu_run)
             if self.failed is not null { return gpu_run(inputs) }

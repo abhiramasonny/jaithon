@@ -518,9 +518,13 @@ fn step_all(parameters: list[Tensor], settings: list[float], kind: int) -> void 
     let bits = kind_bits(settings, kind)
     if fused_wanted(parameters) {
         fused_apply(parameters, settings, bits, kind, null, null, null, null, 0)
+        for parameter in parameters { parameter.mark_written() }
         return
     }
-    for parameter in parameters { apply_update(parameter, settings, bits, kind) }
+    for parameter in parameters {
+        apply_update(parameter, settings, bits, kind)
+        parameter.mark_written()
+    }
 }
 
 var _fused = -1
@@ -774,6 +778,7 @@ pub fn fused_step(
     if skip_nonfinite { flags |= 4 }
     if found_inf is not null { flags |= 8 }
     fused_apply(parameters, settings, bits, kind, norm, coefficient, grad_scale, found_inf, flags)
+    for parameter in parameters { parameter.mark_written() }
     coefficient.free()
     return norm
 }
@@ -824,6 +829,7 @@ pub fn host_step(parameters: list[Tensor], settings: list[float], kind: int) -> 
             s3,
             decay
         )
+        parameter.mark_written()
     }
 }
 

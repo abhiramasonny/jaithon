@@ -62,6 +62,7 @@ pub fn raw_matmul(
         if out.shape != [rows, columns] {
             throw ValueError(f"matmul out shape {out.shape} does not match [{rows}, {columns}]")
         }
+        out.mark_written()
         out
     } else {
         Tensor([rows, columns])

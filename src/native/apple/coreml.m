@@ -153,9 +153,12 @@ static NSArray<NSNumber *> *shapeFrom(const int64_t *dims, int rank) {
 }
 
 struct JaiCoreMLTicket {
-    void *done;
-    bool  ok;
-    char  trouble[512];
+    void   *done;
+    bool    ok;
+    char    trouble[512];
+    float **destinations;
+    size_t *counts;
+    int     count;
 };
 
 typedef struct {
@@ -329,13 +332,15 @@ JaiCoreMLTicket *jaiCoreMLStart(JaiCoreMLModel *model,
         ticket->done = (__bridge_retained void *)dispatch_semaphore_create(0);
         ticket->ok = false;
         ticket->trouble[0] = '\0';
+        ticket->destinations = call.destinations;
+        ticket->counts = call.counts;
+        ticket->count = call.count;
 
         MLModel *held = (__bridge MLModel *)model->model;
         __block JaiCoreMLCall running = call;
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
             @autoreleasepool {
                 ticket->ok = finish(held, &running, ticket->trouble, sizeof(ticket->trouble));
-                releaseCall(&running);
                 dispatch_semaphore_signal((__bridge dispatch_semaphore_t)ticket->done);
             }
         });
@@ -349,6 +354,8 @@ bool jaiCoreMLWait(JaiCoreMLTicket *ticket, char *errBuf, size_t errSize) {
     dispatch_semaphore_wait((__bridge dispatch_semaphore_t)ticket->done, DISPATCH_TIME_FOREVER);
     const bool ok = ticket->ok;
     if (!ok && errBuf != NULL && errSize > 0) snprintf(errBuf, errSize, "%s", ticket->trouble);
+    JaiCoreMLCall arrays = {.destinations = ticket->destinations, .counts = ticket->counts, .count = ticket->count};
+    releaseCall(&arrays);
     CFBridgingRelease(ticket->done);
     JAI_FREE(JaiCoreMLTicket, ticket);
     return ok;

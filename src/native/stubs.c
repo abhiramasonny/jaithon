@@ -903,6 +903,7 @@ bool jaiMilCompile(JaiMilProgram *program, int half, char *pathOut, size_t pathS
     return false;
 }
 int jaiMilCompileCount(void) { return 0; }
+int jaiMilCachePruneNow(void) { return 0; }
 void jaiMilFree(JaiMilProgram *program) { (void)program; }
 bool jaiCoreMLDevices(const char *path, int units, double *out, char *errBuf, size_t errSize) {
     (void)path; (void)units; (void)out;

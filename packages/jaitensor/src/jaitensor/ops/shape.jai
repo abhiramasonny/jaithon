@@ -498,6 +498,7 @@ pub fn copy_into(source: Tensor, dest: Tensor) -> void {
     }
     let kernel = cached_kernel("copy_offset")
     kernel.dispatch_async([source.buffer(), dest.buffer()], dest.size, [0, dest.size])
+    dest.mark_written()
 }
 
 #: Gather `indices.len()` rows from a rank-two source.
