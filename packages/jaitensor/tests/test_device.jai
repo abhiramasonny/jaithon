@@ -7,10 +7,12 @@ import std.gpu.host as accel
 from std.os import pid, set_env, temp_dir
 from std.test import assert_eq, assert_lt, assert_throws, assert_true
 from std.time import Duration, Instant, sleep
-from jaitensor import Tensor
+from jaitensor import Activation, Dataset, Dense, Sequential, SparseCategoricalCrossentropy, Tensor
+from jaitensor.optimizers import SGD
+from jaitensor.replay import replay_policy
 from jaitensor.ane import CoreMLProgram, CoreMLRunner, CPU_ONLY, InferenceRouter, NEURAL_ENGINE
 from jaitensor.ane import relative_error
-from jaitensor.host import host_chain_wins
+from jaitensor.host import host_chain_wins, set_host_route
 
 fn here() -> bool {
     if not gpu.is_available() { return false }
@@ -279,6 +281,33 @@ fn test_an_auto_router_compiles_in_the_background_and_switches_when_ready() -> v
     router.free()
     exact.close()
     program.free()
+}
+
+fn test_a_replayed_step_is_weighed_against_the_cpu_route() -> void {
+    let products = [[784, 128, 0], [128, 64, 0], [64, 10, 0]]
+    let work = 64 * (784 * 128 + 128 * 64 + 64 * 10)
+    let adam = sched.host_update_seconds(109386, 2)
+    let plain = sched.chain_device(products, 64, 3, 0.005, extra_kernels: 15, capped: false, host_extra_seconds: adam)
+    let slow_replay = sched.chain_device(products, 64, 3, 0.005, extra_kernels: 15, capped: false, host_extra_seconds: adam, gpu_step_seconds: 1.0)
+    assert_eq(slow_replay, plain, "a replay slower than both changes nothing")
+    let replayed = sched.chain_device(products, 64, 3, 0.005, extra_kernels: 15, capped: false, host_extra_seconds: adam, gpu_step_seconds: sched.replay_step_seconds(work))
+    assert_eq(replayed, "gpu", "an Adam step replayed on the GPU beats the CPU route")
+    assert_lt(sched.replay_step_seconds(work), 0.0001, "and is modelled near the 71-85 us it measured")
+}
+
+fn test_a_small_dense_fit_trains_where_replay_wins() -> void {
+    if not here() or replay_policy() == 0 { return }
+    let was = set_host_route(1)
+    defer { set_host_route(was) }
+    let x = random([640, 784], 7)
+    var labels: list[float] = []
+    for i in 0..640 { labels.push(float(i % 10)) }
+    let y = Tensor([640], labels)
+    let model = Sequential([Dense(128, activation: Activation.Relu), Dense(64, activation: Activation.Relu), Dense(10)])
+    model.compile(optimizer: SGD(learning_rate: 0.01, momentum: 0.9), loss: SparseCategoricalCrossentropy(from_logits: true))
+    model.fit(Dataset(x, y), epochs: 1, batch_size: 64, verbose: false, plot_path: null)
+    assert_eq(model.training_route(), "compiled", "momentum at [784-128-64-10] by 64 replays on the GPU rather than the CPU route")
+    model.free()
 }
 
 fn test_export_pays_only_for_enough_calls() -> void {

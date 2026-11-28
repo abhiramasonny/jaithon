@@ -359,6 +359,8 @@ static NSArray<MPSGraphTensorData *> *boundResultsFor(JaiGraphPlan *plan, JaiGpu
 static bool runBound(JaiGraphPlan *plan, JaiGpuBuffer **ins, JaiGpuBuffer **outs,
                      NSArray<MPSGraphTensorData *> *feeds, NSArray<MPSGraphTensorData *> *results,
                      id<MTLCommandQueue> queue) {
+    for (int i = 0; i < plan->inputCount; i++) externalWait(ins[i], JAI_EXTERNAL_ENCODE);
+    for (int i = 0; i < plan->outputCount; i++) externalWait(outs[i], JAI_EXTERNAL_ENCODE);
     if (plan->route == ROUTE_UNDECIDED) chooseRoute(plan, feeds, results, queue);
     MPSGraphExecutable *executable = (__bridge MPSGraphExecutable *)plan->executable;
     if (plan->route == ROUTE_ENCODE) {
