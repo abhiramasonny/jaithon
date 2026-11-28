@@ -24,6 +24,10 @@ from .infer import inference_program
 #: How many input shapes a model keeps an exported program for; the least
 #: recently used goes first.
 pub let MAX_ROUTERS = 8
+#: The weight bytes all of a model's held programs may share between them,
+#: each holding a full- and a half-precision copy: fewer shapes are kept for
+#: a model too large for `MAX_ROUTERS` of them.
+pub let ROUTER_BYTES = 1024 * 1024 * 1024
 
 #: Aggregate loss and accuracy for one pass over a dataset.
 pub class Metrics {
@@ -389,7 +393,8 @@ pub class Sequential {
             router = InferenceRouter(program, "jaitensor-predict", warm: 0)
             self.routers[key] = router
             self.route_calls.remove(key)
-            if self.router_order.len() >= MAX_ROUTERS {
+            let each = max(1, self.parameter_count() * 6)
+            if self.router_order.len() >= max(1, min(MAX_ROUTERS, ROUTER_BYTES // each)) {
                 let oldest = self.router_order[0]
                 self.router_order = self.router_order[1:self.router_order.len()]
                 let evicted = self.routers.get(oldest, null)

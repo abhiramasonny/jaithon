@@ -5,6 +5,8 @@
 #:         jt:mlp:1 jt:cnn:64 zoo:resnet18 onnx:block.onnx:16,128,256
 #:
 #: `jt:mlp:B` and `jt:cnn:B` are jaitensor models run by `predict`;
+#: `jt:gpt:T` is a two-block causal transformer over T tokens of one sequence
+#: (`predict`), `jt:block:BxS` one block over B sequences of S tokens;
 #: `zoo:TAG` is an export from examples/onnx_zoo; `onnx:PATH:DIMS` is any ONNX
 #: file with one input. Each row is the median of seven samples in
 #: milliseconds: the GPU path, the exported program on the neural engine and
@@ -16,7 +18,10 @@ import std.io as io
 from std.os import argv, home_dir
 from std.time import Instant
 from jaitensor import Activation, Conv2d, Dataset, Dense, MaxPool2d, Flatten, Sequential
+from jaitensor import Embedding, LayerNorm, MultiHeadAttention, PositionalEmbedding, no_grad
 from jaitensor import SparseCategoricalCrossentropy, Tensor
+from jaitensor.layers import Layer
+from std.random import Random
 from jaitensor.ane import CoreMLProgram, CoreMLRunner, CPU_ONLY, NEURAL_ENGINE, engine_share
 from jaitensor.ane import relative_error
 from jaitensor.infer import inference_program
@@ -41,6 +46,26 @@ fn time_ms(call: fn() -> void) -> float {
         times.push(clock.elapsed().to_seconds() * 1000.0 / float(reps))
     }
     return median(times)
+}
+
+fn interleaved_ms(calls: list[fn() -> void]) -> list[float] {
+    var reps: list[int] = []
+    for call in calls {
+        for _i in 0..3 { call() }
+        let probe = Instant.now()
+        call()
+        reps.push(max(1, int(30.0 / max(probe.elapsed().to_seconds() * 1000.0, 0.01))))
+    }
+    var samples: list[list[float]] = [[] for _c in calls]
+    for _s in 0..7 {
+        for (index, call) in calls.enumerate() {
+            for _w in 0..2 { call() }
+            let clock = Instant.now()
+            for _r in 0..reps[index] { call() }
+            samples[index].push(clock.elapsed().to_seconds() * 1000.0 / float(reps[index]))
+        }
+    }
+    return [median(times) for times in samples]
 }
 
 fn random(shape: list[int]) -> Tensor {
@@ -94,6 +119,69 @@ fn jaitensor_case(kind: str, batch: int) -> Case? {
     }
     return Case(f"jt:{kind}:{batch}", [x], fn(given: list[Tensor]) -> list[Tensor] {
         return [model.predict(given[0], device: "gpu")]
+    }, program)
+}
+
+fn gpt_layers(vocab: int, dim: int) -> list[Layer] {
+    var layers: list[Layer] = [Embedding(vocab, dim), PositionalEmbedding(1024, dim)]
+    for _block in 0..2 {
+        layers.extend([
+            LayerNorm(), MultiHeadAttention(dim, heads: 8, causal: true), LayerNorm(),
+            Dense(dim * 4, activation: Activation.Gelu), Dense(dim)])
+    }
+    layers.push(Dense(vocab))
+    return layers
+}
+
+fn gpt_case(tokens: int) -> Case? {
+    let model = Sequential(gpt_layers(512, 256))
+    model.build(1)
+    let x = Tensor([tokens, 1], [float((i * 37) % 512) for i in 0..tokens])
+    let (program, why) = inference_program(model.layers, tokens, [1], false)
+    if program is null or why is not null {
+        print(f"jt:gpt:{tokens}: no program ({why})")
+        return null
+    }
+    return Case(f"jt:gpt:{tokens}", [x], fn(given: list[Tensor]) -> list[Tensor] {
+        return [model.predict(given[0], device: "gpu")]
+    }, program)
+}
+
+fn block_case(batch: int, seq: int) -> Case? {
+    let dim = 256
+    let norm1 = LayerNorm()
+    let attention = MultiHeadAttention(dim, heads: 8, causal: true)
+    let norm2 = LayerNorm()
+    let up = Dense(dim * 4, activation: Activation.Gelu)
+    let down = Dense(dim)
+    let rng = Random.with_seed(3)
+    norm1.build(dim, rng)
+    attention.build(dim, rng)
+    norm2.build(dim, rng)
+    up.build(dim, rng)
+    down.build(dim * 4, rng)
+    let layers: list[Layer] = [norm1, attention, norm2, up, down]
+    let x = random([batch, seq * dim])
+    let (program, why) = inference_program(layers, batch, [seq, dim], false)
+    if program is null or why is not null {
+        print(f"jt:block:{batch}x{seq}: no program ({why})")
+        return null
+    }
+    return Case(f"jt:block:{batch}x{seq}", [x], fn(given: list[Tensor]) -> list[Tensor] {
+        var out: Tensor? = null
+        no_grad(fn() -> void {
+            let shaped = given[0].view(0, [batch, seq, dim])
+            let a = norm1.forward(shaped)
+            let b = attention.forward(a)
+            let rows = b.view(0, [batch * seq, dim])
+            let c = norm2.forward(rows)
+            let d = up.forward(c)
+            out = down.forward(d)
+            for t in [shaped, a, rows, b, c, d] { t.free() }
+        })
+        let held = out
+        if held is null { return [] }
+        return [held]
     }, program)
 }
 
@@ -151,13 +239,18 @@ fn measure(work: Case) -> void {
     free_all(answer)
     free_all(reference)
 
-    let gpu_ms = time_ms(fn() {
-        let outs = work.gpu_run(work.inputs)
-        gpu.synchronize()
-        free_all(outs)
-    })
-    let ane_ms = time_ms(fn() { free_all(engine.run(work.inputs)) })
-    let cpu_ms = time_ms(fn() { free_all(cpu.run(work.inputs)) })
+    let timed = interleaved_ms([
+        fn() {
+            let outs = work.gpu_run(work.inputs)
+            gpu.synchronize()
+            free_all(outs)
+        },
+        fn() { free_all(engine.run(work.inputs)) },
+        fn() { free_all(cpu.run(work.inputs)) },
+    ])
+    let gpu_ms = timed[0]
+    let ane_ms = timed[1]
+    let cpu_ms = timed[2]
     let both_ms = time_ms(fn() {
         let (ticket, pending) = engine.start(work.inputs)
         let outs = work.gpu_run(work.inputs)
@@ -179,7 +272,12 @@ fn main() -> void {
         if index == 0 { continue }
         let parts = arg.split(":")
         var work: Case? = null
-        if parts[0] == "jt" {
+        if parts[0] == "jt" and parts[1] == "gpt" {
+            work = gpt_case(int(parts[2]))
+        } elif parts[0] == "jt" and parts[1] == "block" {
+            let dims = parts[2].split("x")
+            work = block_case(int(dims[0]), int(dims[1]))
+        } elif parts[0] == "jt" {
             work = jaitensor_case(parts[1], int(parts[2]))
         } elif parts[0] == "zoo" {
             let (model, dims) = zoo_dims(parts[1])

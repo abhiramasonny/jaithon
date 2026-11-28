@@ -6,6 +6,8 @@
 #: Core ML code. A compiled program is cached on disk under a digest of its
 #: operations, shapes and weights (`JAITHON_COREML_CACHE`, else
 #: `~/.cache/jaithon/coreml`), so the compile is paid once per model and shape.
+#: The cache is held to `JAITHON_COREML_CACHE_MB` (2048), least recently used
+#: entries going first.
 #:
 #: On this M5 Max the neural engine wins most batch-one inference outright,
 #: per synchronised call: ResNet-18 0.39 ms against 1.00 on the GPU plan,
