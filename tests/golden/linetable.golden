@@ -287,6 +287,7 @@ a98c4dae4e6dbd05681760bdc952d8eab9987e016cf692b043fddfdcb8c915a7  41  lib/std/tr
 e668cd82cd32b561b6331bac9c8e31f9a0d80eb7b72fc92a8e16f353962b7104  1122  tests/golden/enumerate_lazy.jai
 bf89fcbd17008cd69d60ad6ccb5b5c6fc49f59989b012a5f9e9c3624e8ec4c2d  340  tests/golden/iteration_mutation.jai
 2ffc5fd3782867b6e2d7497dd50f0d21f93230c1bc4fcd05628e5f32e41c7d50  852  tests/golden/jit_class_join.jai
+badb08a55ed2ea64b48a0bbc68f7a14d94f2646605d4707e61f87835eb25749c  807  tests/golden/jit_dynamic_values.jai
 cd9dc30bb1d50b4f22e9301317169398e8a14340ab842c43bb9842383424dd16  39  tests/golden/jit_empty_init_scales.jai
 916cb8aac1f1694700cb502889ca8d78110dc54777ca68c5a4c8fa9939d9b906  362  tests/golden/jit_operator_compare.jai
 1236321b8668adbcef5e886b19db8417f2ff1b37e01d6697e61145e35ca27157  810  tests/golden/jit_operator_methods.jai
@@ -294,4 +295,4 @@ cd9dc30bb1d50b4f22e9301317169398e8a14340ab842c43bb9842383424dd16  39  tests/gold
 afc24bf1211e2b05017ee76d11b2b9e0a99d0e2e0f1bf71b76bb6926a000e9a2  528  tests/golden/jit_tier_agreement.jai
 c948ee1dcfaff6825c71cf0350bcec80e8139d0683986c40f2fb48d8cf5f9cbf  544  tests/golden/jit_try_and_unarmed.jai
 cf79b7c93675069380fda298f4b5f3bdc71f4b6cb0a93cdd3cf29e560aab01b4  508  tests/golden/list_run_tier_agreement.jai
-# 296 files, 222140 instructions probed
+# 297 files, 222947 instructions probed
