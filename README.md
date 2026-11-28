@@ -713,6 +713,35 @@ params, max_norm: 1.0)` once a step, which unscales, clips and skips on the
 device through `fused_step`) do the same; `set_matmul_precision("bf16",
 backward: "bf16")` keeps float32's range and needs no scaling.
 
+In half precision, attention trains on one of three routes per shape: the
+float32 kernels, half GEMMs around a float32 softmax, or fused flash kernels.
+A static rule picks until the shape has run often enough to pay for a timing
+pass, and the measured winner is cached in
+`~/.cache/jaithon/attention-routes.tsv`.
+
+`optimizer.step` updates every parameter in one kernel launch. A dense stack
+(`Flatten` then `Dense` layers, sparse cross-entropy, SGD, momentum or Adam)
+trained by `fit` is recorded once as a run of jaitensor's own kernels and
+replayed per batch, which takes most of the encoding cost off a small step.
+
+A model runs where it is fastest. `std.device` is the one scheduler for the
+CPU (Accelerate), the GPU (Metal) and the neural engine (Core ML): it knows
+what each device has queued and what a product or a chain costs on each.
+`fit`, `evaluate` and `predict` ask it once per call, so a small model whose
+answer the host wants runs whole on the CPU through `std.gpu.host` (BLAS on
+the matrix units) instead of waiting on the GPU queue. `predict(x, device:)`
+takes `"gpu"`, `"ane"`, `"cpu"` or `"auto"` (the default, or whatever
+`JAITHON_INFER_DEVICE` names). `"auto"` exports the model as a Core ML program
+when it pays, times it on each device, and keeps the fastest; the neural
+engine answers in half precision, so `strict: true` keeps the GPU's float32
+result. Compiled programs are cached in `~/.cache/jaithon/coreml`.
+`jaicv.dnn` plans route the same way.
+
+`jainum` defers elementwise ops and fuses a chain of them into one Metal
+kernel the next time anything else touches the device. Small products, folds
+and the LAPACK factorizations (`svd`, `qr`, `eigh`, `eig`, `solve`) run on the
+CPU through Accelerate.
+
 A tensor that you allocate yourself needs `free`. Models and datasets free the
 tensors they own.
 
@@ -741,7 +770,7 @@ packages/name/
 
 | Package | What it is |
 | --- | --- |
-| `jaitensor` | GPU-first training: Metal-resident tensors, autograd, a Keras-style `Sequential` API, dense, conv, norm and attention layers, mixed precision, a GPU `DataLoader`, SGD and Adam, JSON weight files |
+| `jaitensor` | GPU-first training: Metal-resident tensors, autograd, a Keras-style `Sequential` API, dense, conv, norm and attention layers, fp16 and bf16 mixed precision, a GPU `DataLoader`, SGD and Adam, JSON weight files, inference routed to the CPU or the neural engine when they are faster |
 | `jainum` | n-dimensional arrays with numpy's API on the GPU: strided `NDArray` over a Metal buffer, broadcasting, ufuncs, reductions, sorting, linear algebra, FFTs, random numbers, statistics. Indexing takes an int, a `range`, a `Slice` or a sentinel rather than slice syntax |
 | `jaiframe` | columnar data frames with pandas' API on the GPU: nullable `Column` lanes, one `Index` class, group-by, joins, reshaping, timeseries, CSV and JSON. Integers and timestamps are exact to 48 bits; text is dictionary-encoded |
 | `jaicv` | computer vision with OpenCV's API on the GPU: `Mat`, imgproc, codecs, camera capture, contours, features, optical flow, calibration, classical ML, an ONNX importer. About seven hundred recorded cases are replayed against real OpenCV |
@@ -838,6 +867,8 @@ make check            # type-check the whole tree
 make test             # every gate, unit binary and suite
 make fmt              # format lib, tests, examples and packages
 make bench            # language benches against python3, c++ and java
+make asan             # the suite on an AddressSanitizer build (make ubsan for UBSan)
+make jit-census       # how much of a fixed corpus still runs interpreted, and why
 make help             # the rest
 ```
 
@@ -845,6 +876,12 @@ make help             # the rest
 `tests/vm/`, `scripts/run_tests.sh` (bytecode verifier, golden output diffs at
 every `-O` level, unit tests, expected diagnostics, REPL transcripts, format
 check), a smoke run of every benchmark, and the unit suites under GC stress.
+
+The suite is chosen, not accumulated. `scripts/dev/test_select.py` measures
+what each check covers (C lines and Jaithon functions) on a coverage build,
+keeps a small set by greedy set cover, and deletes the rest.
+`scripts/dev/test_keep.txt` is the last selection and
+`scripts/dev/test_force.txt` lists the checks it always keeps.
 Concurrent builds must not share a build tree: pass both
 `BUILD_ROOT=build-x TARGET=jaithon-x`.
 
