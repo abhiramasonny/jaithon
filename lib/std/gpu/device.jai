@@ -82,9 +82,15 @@ pub fn live_floats() -> int {
 
 var _touch_hook: (fn(any, int) -> void)? = null
 
+#: Whether a touch hook is installed, shared by reference so callers can skip `touch` inline.
+pub let touch_on: list[bool] = [false]
+
 #: Install the function every device access calls first, or null to remove it.
 #: `kind` is 0 for a bind, read or flush, 1 for a host write, 2 for a free.
-pub fn set_touch_hook(hook: (fn(any, int) -> void)?) -> void { _touch_hook = hook }
+pub fn set_touch_hook(hook: (fn(any, int) -> void)?) -> void {
+    _touch_hook = hook
+    touch_on[0] = hook is not null
+}
 
 #: Report a device access to the installed hook, if any.
 pub fn touch(subject: any, kind: int) -> void {

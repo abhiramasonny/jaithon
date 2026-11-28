@@ -1,6 +1,6 @@
 #: The two device resources: a block of device memory and a compiled Metal
 #: pipeline.
-from std.gpu.device import _require_device, touch
+from std.gpu.device import _require_device, touch, touch_on
 
 let _FILL_SOURCE = """#include <metal_stdlib>
 using namespace metal;
@@ -89,7 +89,7 @@ pub class Buffer {
 
     #: A window into this buffer. Freeing the view does not free the parent.
     pub fn view(self, offset: int, count: int) -> Buffer {
-        touch(self, 0)
+        if touch_on[0] { touch(self, 0) }
         self._check_live()
         if offset < 0 or count <= 0 or offset + count > self.count {
             throw ValueError(f"view of {count} values at {offset} exceeds capacity {self.count}")
@@ -109,7 +109,7 @@ pub class Buffer {
     #: Each value is rounded to the nearest 32-bit float. Raises `ValueError`
     #: when the values would run past the end of the buffer.
     pub fn upload(self, values: list[float], offset: int = 0) -> void {
-        touch(self, 1)
+        if touch_on[0] { touch(self, 1) }
         self._check_live()
         if offset < 0 { throw ValueError(f"offset must be non-negative, got {offset}") }
         if offset + values.len() > self.count {
@@ -133,7 +133,7 @@ pub class Buffer {
         offset: int = 0,
         scale: float = 1.0
     ) -> void {
-        touch(self, 1)
+        if touch_on[0] { touch(self, 1) }
         self._check_live()
         let wanted = count ?? data.len() - source_offset
         __prim__.gpu_buffer_upload_u8(self.handle, data, source_offset, wanted, offset, scale)
@@ -147,7 +147,7 @@ pub class Buffer {
     #: image data, where the values are bytes anyway, this moves a 720p frame
     #: in a fraction of a millisecond against eight for the list.
     pub fn download_u8(self, offset: int = 0, count: int? = null, scale: float = 1.0) -> bytes {
-        touch(self, 0)
+        if touch_on[0] { touch(self, 0) }
         self._check_live()
         if scale == 0.0 { throw ValueError("download_u8 scale must not be zero") }
         let wanted = count ?? self.count - offset
@@ -166,7 +166,7 @@ pub class Buffer {
         channels: int = 3,
         scale: float = 1.0
     ) -> list[int] {
-        touch(self, 0)
+        if touch_on[0] { touch(self, 0) }
         self._check_live()
         if scale == 0.0 { throw ValueError("pack_argb scale must not be zero") }
         let wanted = count ?? self.count - offset
@@ -203,7 +203,7 @@ pub class Buffer {
     #: xoshiro256** generator whose `state` (`Random.state`) is given. Returns
     #: the state after those draws, for `Random.set_state`.
     pub fn fill_permutation(self, state: list[int]) -> list[int] {
-        touch(self, 1)
+        if touch_on[0] { touch(self, 1) }
         self._check_live()
         return __prim__.gpu_buffer_fill_permutation(self.handle, state)
     }
@@ -223,7 +223,7 @@ pub class Buffer {
     #:
     #: A null `count` reads to the end of the buffer.
     pub fn download(self, offset: int = 0, count: int? = null) -> list[float] {
-        touch(self, 0)
+        if touch_on[0] { touch(self, 0) }
         self._check_live()
         if offset < 0 { throw ValueError(f"offset must be non-negative, got {offset}") }
         let wanted = count ?? self.count - offset
@@ -236,7 +236,7 @@ pub class Buffer {
     #: Release the device memory. Freeing twice is harmless.
     pub fn free(self) -> void {
         if self.freed { return }
-        touch(self, 2)
+        if touch_on[0] { touch(self, 2) }
         if self.freed { return }
         __prim__.gpu_buffer_free(self.handle)
         self.freed = true
@@ -249,7 +249,7 @@ pub class Buffer {
     #:
     #: `Kernel.dispatch` binds it; nothing else has a use for it.
     pub fn handle_of(self) -> int {
-        touch(self, 0)
+        if touch_on[0] { touch(self, 0) }
         self._check_live()
         return self.handle
     }
@@ -330,7 +330,7 @@ pub class Kernel {
         self._check_live()
         if threads <= 0 { throw ValueError(f"threads must be positive, got {threads}") }
         if group_size < 0 { throw ValueError(f"group_size must be non-negative, got {group_size}") }
-        touch(null, 0)
+        if touch_on[0] { touch(null, 0) }
         let handles = buffers.map(|buffer| buffer._bound_handle())
         let width = if group_size > 0 { group_size } else { self.max_group_size() }
         __prim__.gpu_dispatch(self.handle, handles, scalars, threads, width)
@@ -355,7 +355,7 @@ pub class Kernel {
         #: Nothing to run over is not an error, it is nothing to run: an empty
         #: tensor reaches the same code an occupied one does.
         if threads == 0 { return }
-        touch(null, 0)
+        if touch_on[0] { touch(null, 0) }
         let handles = buffers.map(|buffer| buffer._bound_handle())
         let width = if group_size > 0 { group_size } else { self.max_group_size() }
         __prim__.gpu_dispatch_async(self.handle, handles, scalars, threads, width)
