@@ -702,11 +702,14 @@ rows and scatters gradients back into the table. `MultiHeadAttention` with
 so the score matrix never hits device memory; other shapes use MMA/MPS GEMM.
 
 `compile(..., mixed_precision: true)` trains with float16 products, float32
-weights, optimizer state and accumulation, and dynamic loss scaling on every
-route (`model.loss_scaler()` reports the scale and skipped steps). In a
-hand-written loop, `jt.set_matmul_precision("fp16")` and a `jt.LossScaler`
-(`scaler.backward(loss)`, `scaler.unscale(params)` before clipping,
-`scaler.step(optimizer, params)`) do the same; `set_matmul_precision("bf16",
+weights, optimizer state and accumulation, and dynamic loss scaling on the
+compiled, static and autograd routes (`model.loss_scaler()` reports the scale
+and skipped steps); the hand-fused MLP routes run float16 unscaled. The
+setting is process-wide and later `compile()` calls without the argument
+keep it. In a hand-written loop, `jt.set_matmul_precision("fp16")` and a
+`jt.LossScaler` (`scaler.backward(loss)`, then `scaler.step(optimizer,
+params, max_norm: 1.0)` once a step, which unscales, clips and skips on the
+device through `fused_step`) do the same; `set_matmul_precision("bf16",
 backward: "bf16")` keeps float32's range and needs no scaling.
 
 A tensor that you allocate yourself needs `free`. Models and datasets free the

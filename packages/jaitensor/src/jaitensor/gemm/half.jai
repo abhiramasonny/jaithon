@@ -214,7 +214,8 @@ var _scaled_depth = 0
 #: Set the precision products run in when their caller names none: `forward`
 #: everywhere except inside a backward pass, where `backward` applies. A null
 #: `backward` is float32, except inside a loss-scaled backward pass
-#: (`LossScaler.backward`), where it follows `forward`.
+#: (`LossScaler.backward`) or while a `LossScaler` is live, where it follows
+#: `forward`.
 #:
 #: This is the one precision switch. The compiled and fused training steps
 #: and the native convolution and attention graphs narrow to `forward` too;
@@ -233,7 +234,16 @@ pub fn default_precision(backward: bool = false) -> str {
     if not backward { return _forward }
     let chosen = _backward
     if chosen is not null { return chosen }
-    return if _scaled_depth > 0 { _forward } else { FP32 }
+    return if _scaled_depth > 0 or _live_scalers > 0 { _forward } else { FP32 }
+}
+
+var _live_scalers = 0
+
+#: Count a loss scaler in or out. While one is live a null backward precision
+#: follows `forward` at forward time too, for ops that choose their gradient
+#: path when they record.
+pub fn note_scaler(live: bool) -> void {
+    _live_scalers = max(0, _live_scalers + (if live { 1 } else { -1 }))
 }
 
 #: Mark the start and end of a backward pass whose loss was scaled.

@@ -539,9 +539,10 @@ pub class CompiledStep {
         let scaler = self.scaler
         if not self.shares_count and scaler is null { return }
         self.settle_values()
+        let scaling = if scaler is null { [] } else { scaler.state() }
         if self.shares_count { self.carried[0].upload([float(steps_taken(self.params[0]))]) }
         if scaler is not null {
-            for (index, value) in scaler.state().enumerate() {
+            for (index, value) in scaling.enumerate() {
                 self.carried[self.scaler_slot + index].upload([value])
             }
         }

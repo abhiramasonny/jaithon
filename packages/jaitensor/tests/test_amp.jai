@@ -9,6 +9,7 @@ from std.test import assert_eq, assert_near, assert_throws, assert_true
 from jaitensor import Dataset, LossScaler, Sequential, Tensor
 from jaitensor.compiled import compile_step, refusal, set_compiled_step
 from jaitensor.host import set_host_route
+from jaitensor.ops.attention_half import half_attention_ok
 from jaitensor.layers import Activation, Conv2d, Dense, Flatten, Layer, MaxPool2d
 from jaitensor.optimizers import Adam, Optimizer, SGD, prepare_state, steps_taken
 
@@ -22,6 +23,7 @@ fn device_tensor(shape: list[int], seed: int) -> Tensor {
 
 fn test_the_scale_backs_off_on_overflow_and_grows_after_clean_steps() -> void {
     let scaler = LossScaler(init_scale: 1024.0, growth_interval: 3)
+    defer { scaler.free() }
     scaler.update(true)
     scaler.update(true)
     assert_eq(scaler.scale, 1024.0)
@@ -68,6 +70,20 @@ fn test_a_scaled_backward_runs_its_products_in_the_forward_precision() -> void {
     half.leave_scaled_backward()
 }
 
+fn test_a_live_scaler_lets_ops_that_choose_at_forward_time_go_half() -> void {
+    jt.set_matmul_precision("fp16")
+    defer { jt.set_matmul_precision("fp32") }
+    let ok_before = half_attention_ok(256, 256, 4, 64, false, "fp16")
+    let scaler = LossScaler()
+    assert_eq(half.default_precision(backward: true), "fp16")
+    let ok_with = half_attention_ok(256, 256, 4, 64, false, "fp16")
+    scaler.free()
+    scaler.free()
+    assert_eq(half.default_precision(backward: true), "fp32")
+    assert_true(not ok_before, "half attention without a scaler or a half backward")
+    assert_eq(ok_with, half.supported("fp16"))
+}
+
 fn stepped(scaler: LossScaler, optimizer: Optimizer, params: list[Tensor]) -> bool {
     let before = scaler.skipped_steps
     scaler.step(optimizer, params).free()
@@ -102,10 +118,10 @@ fn test_scaling_and_unscaling_a_float32_backward_changes_nothing() -> void {
 
 fn test_a_scaled_backward_gives_half_precision_gradients_close_to_float32() -> void {
     if not ready() { return }
-    let scaler = LossScaler(init_scale: 1024.0)
-    defer { scaler.free() }
     let wide = product_grads(null, "fp32")
     let kept = product_grads(null, "fp16")
+    let scaler = LossScaler(init_scale: 1024.0)
+    defer { scaler.free() }
     let narrow = product_grads(scaler, "fp16")
     assert_eq(kept, wide)
     assert_true(narrow != wide, "the scaled backward stayed float32")

@@ -24,7 +24,7 @@
 #: route but the hand-fused MLP ones, including the compiled step, which
 #: carries the scale through its graph.
 from std.gpu import Kernel
-from .gemm.half import enter_scaled_backward, leave_scaled_backward
+from .gemm.half import enter_scaled_backward, leave_scaled_backward, note_scaler
 from .optimizers import Optimizer, float32_bits, fused_step, undo_step
 from .tensor import Tensor
 
@@ -50,7 +50,8 @@ fn scale_kernel() -> Kernel {
 }
 
 #: Scales the loss, skips steps whose gradients were not finite and adjusts
-#: the scale.
+#: the scale. While one is live, gradient products with no backward precision
+#: of their own run in the forward precision (see `set_matmul_precision`).
 pub class LossScaler {
     #: The factor the next backward pass multiplies the loss by.
     pub var scale: float
@@ -64,6 +65,7 @@ pub class LossScaler {
     var inverse: Tensor?
     var found: Tensor?
     var pending: list[Tensor]?
+    var live: bool
 
     #: A scaler starting at `init_scale`, multiplied by `backoff_factor` on an
     #: overflow and by `growth_factor` after `growth_interval` clean steps.
@@ -93,6 +95,8 @@ pub class LossScaler {
         self.inverse = null
         self.found = null
         self.pending = null
+        self.live = true
+        note_scaler(true)
     }
 
     #: Backpropagate `loss` times the scale, with gradient products in the
@@ -212,6 +216,10 @@ pub class LossScaler {
     }
 
     pub fn free(self) -> void {
+        if self.live {
+            self.live = false
+            note_scaler(false)
+        }
         for held in [self.inverse, self.found] {
             if held is not null { held.free() }
         }
