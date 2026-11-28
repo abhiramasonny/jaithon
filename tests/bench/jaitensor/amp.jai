@@ -146,17 +146,19 @@ fn main() -> int {
         last_loss = history.loss[0]
     }
     let steps = train.samples // batch
-    let scored = model.evaluate(test, batch_size: 1000)
     let route = model.training_route()
     let step_ms = median(times) / float(steps) * 1000.0
     let scaler = model.loss_scaler()
+    let narrow_scored = model.evaluate(test, batch_size: 1000)
+    jt.set_matmul_precision("fp32")
+    let scored = model.evaluate(test, batch_size: 1000)
     let scaling = if scaler is null {
         "-"
     } else {
         f"scale={scaler.scale} skipped={scaler.skipped_steps}"
     }
     print(
-        f"amp\t{workload}\t{arm}\t{seed}\t{route}\t{step_ms:.4f}\t{last_loss:.5f}\t{scored.loss:.5f}\t{scored.accuracy:.2f}\t{scaling}"
+        f"amp\t{workload}\t{arm}\t{seed}\t{route}\t{step_ms:.4f}\t{last_loss:.5f}\t{scored.loss:.5f}\t{scored.accuracy:.2f}\t{narrow_scored.accuracy:.2f}\t{scaling}"
     )
     return 0
 }
