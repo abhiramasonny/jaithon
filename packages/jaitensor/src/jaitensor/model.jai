@@ -365,7 +365,9 @@ pub class Sequential {
     fn _parameter_stamp(self) -> int {
         if self.input_units == 0 { return 0 }
         var stamp = 0
-        for parameter in self._parameters() { stamp += parameter.version * 1000003 + parameter.id }
+        for layer in self.layers {
+            for parameter in layer.parameters() { stamp += parameter.version * 1000003 + parameter.id }
+        }
         return stamp
     }
 
