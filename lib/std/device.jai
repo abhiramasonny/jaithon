@@ -325,12 +325,19 @@ pub fn measured(key: str) -> Timings? {
     return Timings(number(row[1]), number(row[2]), number(row[3]), row[4])
 }
 
+#: How many keys `routes.tsv` keeps; the oldest written go first.
+pub let MAX_TIMINGS = 512
+
 #: Record timings for `key`, merged into what is kept on disk.
 pub fn record(key: str, gpu_ms: float, ane_ms: float, cpu_ms: float, choice: str) -> void {
-    var merged = load_timings()
-    merged[key] = [key, f"{gpu_ms:.4f}", f"{ane_ms:.4f}", f"{cpu_ms:.4f}", choice]
+    var rows: list[list[str]] = []
+    for (known, row) in load_timings().items() {
+        if known != key { rows.push(row) }
+    }
+    rows.push([key, f"{gpu_ms:.4f}", f"{ane_ms:.4f}", f"{cpu_ms:.4f}", choice])
+    let start = if rows.len() > MAX_TIMINGS { rows.len() - MAX_TIMINGS } else { 0 }
     var text = ""
-    for (_key, row) in merged.items() { text = text + "\t".join(row) + "\n" }
+    for index in start..rows.len() { text = text + "\t".join(rows[index]) + "\n" }
     try {
         let path = timings_path()
         path.parent().mkdir(parents: true, exist_ok: true)

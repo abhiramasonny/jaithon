@@ -193,6 +193,7 @@ bool             jaiMilDigest(JaiMilProgram *program, int half, char *out, size_
 bool             jaiMilCompile(JaiMilProgram *program, int half, char *pathOut, size_t pathSize,
                                char *errBuf, size_t errSize);
 int              jaiMilCompileCount(void);
+int              jaiMilCachePruneNow(void);
 void             jaiMilFree(JaiMilProgram *program);
 bool             jaiCoreMLDevices(const char *path, int units, double *out,
                                   char *errBuf, size_t errSize);
@@ -207,6 +208,11 @@ bool          jaiGpuDispatch(JaiGpuKernel *k, JaiGpuBuffer **buffers, int count,
 bool          jaiGpuDispatchAsync(JaiGpuKernel *k, JaiGpuBuffer **buffers, int count,
                                   const uint32_t *scalars, int scalarCount,
                                   int threads, int groupSize, const size_t *byteOffsets);
+bool          jaiGpuDispatchTableAsync(JaiGpuKernel *k, JaiGpuBuffer **buffers,
+                                       const size_t *byteOffsets, int count,
+                                       JaiGpuBuffer **table, const size_t *tableOffsets,
+                                       int tableCount, const uint32_t *words,
+                                       int wordCount, int threads, int groupSize);
 bool          jaiGpuFlush(void);
 bool          jaiGpuSynchronize(void);
 const char   *jaiGpuTakeError(void);

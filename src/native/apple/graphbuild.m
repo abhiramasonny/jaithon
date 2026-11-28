@@ -309,8 +309,8 @@ int jaiGraphConvTranspose(JaiGraphBuilder *b, int x, int w, int bias,
             }
             out = [g additionWithPrimaryTensor:out secondaryTensor:shift name:nil];
         }
-        int32_t settings[15];
-        for (int i = 0; i < 11; i++) settings[i] = p[i];
+        int32_t settings[15] = {0};
+        for (int i = 0; i < 9; i++) settings[i] = p[i];
         for (int i = 0; i < 4; i++) settings[11 + i] = (int32_t)shape[i];
         milPending32(b, MIL_CONVT, 0, (const int[]){x, w, bias}, 3, settings, 15, NULL, 0);
         return record(b, out);

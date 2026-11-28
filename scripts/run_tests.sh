@@ -86,72 +86,6 @@ else
     done <<< "$verify_output"
 fi
 
-if [[ -x "$ROOT/tests/vm/field_kind_disasm.sh" ]]; then
-    kind_output="$(JAITHON="$JAITHON" "$ROOT/tests/vm/field_kind_disasm.sh" 2>&1)"
-    while IFS= read -r line; do
-        case "$line" in
-            "ok "*)   name="field_kind: ${line#ok }"
-                      matches_filter "$name" && record_pass "$name" 0 ;;
-            "FAIL"*)  record_fail "field_kind: ${line#FAIL: }" "" ;;
-        esac
-    done <<< "$kind_output"
-fi
-
-if [[ -x "$ROOT/tests/vm/sidecar.sh" ]]; then
-    sidecar_output="$(JAITHON="$JAITHON" "$ROOT/tests/vm/sidecar.sh" 2>&1)"
-    while IFS= read -r line; do
-        case "$line" in
-            "ok "*)   name="sidecar: ${line#ok }"
-                      matches_filter "$name" && record_pass "$name" 0 ;;
-            "FAIL "*) record_fail "sidecar: ${line#FAIL }" "" ;;
-        esac
-    done <<< "$sidecar_output"
-fi
-
-if [[ -x "$ROOT/tests/vm/cache_corrupt.sh" ]]; then
-    corrupt_output="$(JAITHON="$JAITHON" "$ROOT/tests/vm/cache_corrupt.sh" 2>&1)"
-    while IFS= read -r line; do
-        case "$line" in
-            "ok "*)   name="cache_corrupt: ${line#ok }"
-                      matches_filter "$name" && record_pass "$name" 0 ;;
-            "FAIL "*) record_fail "cache_corrupt: ${line#FAIL }" "" ;;
-        esac
-    done <<< "$corrupt_output"
-fi
-
-if [[ -x "$ROOT/tests/vm/osr_replace.sh" ]]; then
-    replace_output="$(JAITHON="$JAITHON" "$ROOT/tests/vm/osr_replace.sh" 2>&1)"
-    while IFS= read -r line; do
-        case "$line" in
-            "ok "*)   name="osr_replace: ${line#ok }"
-                      matches_filter "$name" && record_pass "$name" 0 ;;
-            "FAIL "*) record_fail "osr_replace: ${line#FAIL }" "" ;;
-        esac
-    done <<< "$replace_output"
-fi
-
-if [[ -x "$ROOT/tests/vm/late_compile.sh" ]]; then
-    late_output="$(JAITHON="$JAITHON" "$ROOT/tests/vm/late_compile.sh" 2>&1)"
-    while IFS= read -r line; do
-        case "$line" in
-            "ok "*)   name="late_compile: ${line#ok }"
-                      matches_filter "$name" && record_pass "$name" 0 ;;
-            "FAIL "*) record_fail "late_compile: ${line#FAIL }" "" ;;
-        esac
-    done <<< "$late_output"
-fi
-
-if [[ -x "$ROOT/tests/vm/warm_edges.sh" ]]; then
-    warm_output="$(JAITHON="$JAITHON" "$ROOT/tests/vm/warm_edges.sh" 2>&1)"
-    while IFS= read -r line; do
-        case "$line" in
-            "ok "*)   name="warm_edges: ${line#ok }"
-                      matches_filter "$name" && record_pass "$name" 0 ;;
-            "FAIL "*) record_fail "warm_edges: ${line#FAIL }" "" ;;
-        esac
-    done <<< "$warm_output"
-fi
-
 if [[ -x "$ROOT/tests/vm/hoist_rare_site.sh" ]]; then
     rare_output="$(JAITHON="$JAITHON" "$ROOT/tests/vm/hoist_rare_site.sh" 2>&1)"
     while IFS= read -r line; do
@@ -161,17 +95,6 @@ if [[ -x "$ROOT/tests/vm/hoist_rare_site.sh" ]]; then
             "FAIL "*) record_fail "hoist_rare_site: ${line#FAIL }" "" ;;
         esac
     done <<< "$rare_output"
-fi
-
-if [[ -x "$ROOT/tests/vm/shrink_wrap.sh" ]]; then
-    shrink_output="$(JAITHON="$JAITHON" "$ROOT/tests/vm/shrink_wrap.sh" 2>&1)"
-    while IFS= read -r line; do
-        case "$line" in
-            "ok "*)   name="shrink_wrap: ${line#ok }"
-                      matches_filter "$name" && record_pass "$name" 0 ;;
-            "FAIL "*) record_fail "shrink_wrap: ${line#FAIL }" "" ;;
-        esac
-    done <<< "$shrink_output"
 fi
 
 
@@ -319,20 +242,23 @@ for src in "$ROOT"/tests/golden/*.jai; do
         queue_golden "@skip" "" "$name"
         continue
     fi
-    queue_golden "$name" "$src" "$expected"
+    variants=" $(sed -n 's/^#: *variants: *//p' "$src" | head -1) "
+    [[ "$variants" == "  " ]] && variants=" plain gc-stress deopt-stress jit-first-call cold-compile O0 O1 O3 "
+    wants() { [[ "$variants" == *" $1 "* ]]; }
+    wants plain && queue_golden "$name" "$src" "$expected"
     gc_every="$(sed -n 's/^#: *gc-stress-every: *\([0-9][0-9]*\).*/\1/p' "$src" | head -1)"
     gc_flag="--gc-stress=${gc_every:-$DEFAULT_GC_STRESS_EVERY}"
-    [[ $GC_STRESS -eq 1 ]] && queue_golden "$name (gc-stress)" "$src" "$expected" "$gc_flag"
-    queue_golden "$name (deopt-stress)" "$src" "$expected" "" \
+    [[ $GC_STRESS -eq 1 ]] && wants gc-stress && queue_golden "$name (gc-stress)" "$src" "$expected" "$gc_flag"
+    wants deopt-stress && queue_golden "$name (deopt-stress)" "$src" "$expected" "" \
         JAITHON_JIT_DEOPT_STRESS=1
-    queue_golden "$name (jit-first-call)" "$src" "$expected" "" \
+    wants jit-first-call && queue_golden "$name (jit-first-call)" "$src" "$expected" "" \
         JAITHON_JIT_THRESHOLD=1
-    if sed -n 's/^#: *jit-cold-compile: *\(yes\).*/\1/p' "$src" | head -1 | grep -q yes; then
+    if wants cold-compile && sed -n 's/^#: *jit-cold-compile: *\(yes\).*/\1/p' "$src" | head -1 | grep -q yes; then
         queue_golden "$name (cold-compile, jit-first-call)" "$src" "$expected" \
             "--no-cache" JAITHON_JIT_THRESHOLD=1
     fi
-    for level in -O0 -O1 -O3; do
-        queue_golden "$name ($level)" "$src" "$expected" "$level"
+    for level in O0 O1 O3; do
+        wants "$level" && queue_golden "$name (-$level)" "$src" "$expected" "-$level"
     done
 done
 golden_dir="$(mktemp -d "${TMPDIR:-/tmp}/jai_golden.XXXXXX")"

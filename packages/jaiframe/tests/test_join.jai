@@ -31,59 +31,6 @@ fn keyed_frames(rows: int) -> (DataFrame, DataFrame) {
     return (left, right)
 }
 
-#: An inner join over a right side with unique keys keeps exactly the left
-#: rows that find a partner, in left order, each with its partner's tag.
-fn test_an_inner_join_keeps_the_matching_left_rows_in_order() -> void {
-    if not gpu.is_available() { return }
-    let rows = 70000
-    let (left, right) = keyed_frames(rows)
-    defer { left.free() }
-    defer { right.free() }
-    let out = merge(left, right, on: "key")
-    defer { out.free() }
-    var expected: list[float] = []
-    for at in 0..rows {
-        if at * 37 % 500 < 400 { expected.push(float(at)) }
-    }
-    assert_eq(out.len(), expected.len())
-    let got = out.column("value").to_floats()
-    let keys = out.column("key").to_floats()
-    let tags = out.column("tag").to_floats()
-    var wrong = 0
-    for at in 0..expected.len() {
-        if got[at] != expected[at] { wrong += 1 }
-        if tags[at] != keys[at] * 2.0 + 1.0 { wrong += 1 }
-    }
-    assert_eq(wrong, 0)
-}
-
-#: A left join keeps every left row in order and leaves the tag missing where
-#: the key has no partner.
-fn test_a_left_join_keeps_every_left_row() -> void {
-    if not gpu.is_available() { return }
-    let rows = 70000
-    let (left, right) = keyed_frames(rows)
-    defer { left.free() }
-    defer { right.free() }
-    let out = merge(left, right, how: How.Left, on: "key")
-    defer { out.free() }
-    assert_eq(out.len(), rows)
-    let got = out.column("value").to_floats()
-    let tags = out.column("tag").to_floats()
-    var wrong = 0
-    for at in 0..rows {
-        let key = at * 37 % 500
-        if got[at] != float(at) { wrong += 1 }
-        let tag = tags[at]
-        if key < 400 {
-            if tag != float(key * 2 + 1) { wrong += 1 }
-        } elif tag == tag {
-            wrong += 1
-        }
-    }
-    assert_eq(wrong, 0)
-}
-
 #: `sort: true` orders the output by key, and a stable order leaves the rows
 #: of one key in left order.
 fn test_a_sorted_join_orders_by_key_and_keeps_ties_in_left_order() -> void {

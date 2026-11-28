@@ -162,3 +162,4 @@ fn main(args: list[str]) -> int {
     print(f"fused {total} calls {calls.n}")
     return 0
 }
+#: variants: plain deopt-stress jit-first-call

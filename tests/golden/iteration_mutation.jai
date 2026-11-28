@@ -103,3 +103,4 @@ for x in t { total = total + x }
 for _c in "abc" { total = total + 1 }
 for i in 0..3 { total = total + i }
 print(f"immutable: {total}")
+#: variants: O0

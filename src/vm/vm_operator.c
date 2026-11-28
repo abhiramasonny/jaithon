@@ -346,6 +346,23 @@ bool compareOp(OpCode op, Value a, Value b, Value *out) {
     }
 }
 
+bool jaiBinaryOp(OpCode op, Value a, Value b, Value *out) {
+    switch (op) {
+    case OP_EQ: case OP_NE: {
+        bool equal = jaiValuesEqual(a, b);
+        if (vm.hasException) return false;
+        *out = BOOL_VAL(equal == (op == OP_EQ));
+        return true;
+    }
+    case OP_LT: case OP_LE: case OP_GT: case OP_GE:
+        return compareOp(op, a, b, out);
+    case OP_BAND: case OP_BOR: case OP_BXOR: case OP_SHL: case OP_SHR:
+        return bitwise(op, a, b, out);
+    default:
+        return arithmetic(op, a, b, out);
+    }
+}
+
 bool jaiContainsOp(Value container, Value element, bool *out) {
     if (IS_STRING(container)) {
         if (!IS_STRING(element)) {

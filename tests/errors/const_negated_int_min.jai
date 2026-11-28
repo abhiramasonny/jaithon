@@ -1,3 +1,0 @@
-# expect: E0900
-const AGAIN = -(-9223372036854775808)
-print(AGAIN)

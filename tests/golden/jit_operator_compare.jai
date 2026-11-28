@@ -129,3 +129,4 @@ fn main(args: list[str]) -> int {
     print(f"bad order {caught}")
     return 0
 }
+#: variants: plain deopt-stress jit-first-call

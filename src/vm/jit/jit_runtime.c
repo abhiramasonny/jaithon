@@ -858,6 +858,51 @@ int64_t jitDictHasStr(Obj *container, Obj *needle, Value *result,
     return 0;
 }
 
+int jitDynBinary(JitCallDesc *d) {
+    jitRootsIn(d);
+    OpCode op = (OpCode)d->aux;
+    bool ok;
+    if (op == OP_GET_INDEX) {
+        ok = jaiIndexGet(d->args[0], d->args[1], &d->result);
+    } else if (op == OP_IN || op == OP_NOT_IN) {
+        bool contains = false;
+        ok = jaiContainsOp(d->args[1], d->args[0], &contains);
+        if (ok) d->result = BOOL_VAL(contains == (op == OP_IN));
+    } else {
+        ok = jaiBinaryOp(op, d->args[0], d->args[1], &d->result);
+    }
+    jitRootsOut(d);
+    return ok ? 0 : 1;
+}
+
+int jitDynSetField(JitCallDesc *d) {
+    jitRootsIn(d);
+    JaiAccessScope scope = jaiAccessEnter((ObjClass *)(uintptr_t)d->aux);
+    bool ok = jaiSetProperty(d->args[0], AS_STRING(d->callee), d->args[1]);
+    jaiAccessLeave(scope);
+    jitRootsOut(d);
+    return ok ? 0 : 1;
+}
+
+int jitDynGetField(JitCallDesc *d) {
+    jitRootsIn(d);
+    JaiAccessScope scope = jaiAccessEnter((ObjClass *)(uintptr_t)d->aux);
+    bool ok = jaiGetProperty(d->args[0], AS_STRING(d->callee), &d->result);
+    jaiAccessLeave(scope);
+    jitRootsOut(d);
+    return ok ? 0 : 1;
+}
+
+int jitDynInvoke(JitCallDesc *d) {
+    jitRootsIn(d);
+    JaiAccessScope scope = jaiAccessEnter((ObjClass *)(uintptr_t)d->aux);
+    bool ok = jaiInvokeMethodByName(AS_STRING(d->callee), d->args,
+                                    (int)d->argc, &d->result);
+    jaiAccessLeave(scope);
+    jitRootsOut(d);
+    return ok ? 0 : 1;
+}
+
 int jitCallOut(JitCallDesc *d) {
     jitRootsIn(d);
     bool ok = jaiCallValue(d->callee, (int)d->argc, d->args, &d->result);

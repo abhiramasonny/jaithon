@@ -16,6 +16,7 @@ void emitTagFor(Emit *e, SlotKind kind, unsigned payloadReg,
 uint8_t localStgOf(const Emit *e, unsigned slot);
 unsigned localFrameOff(const Emit *e, unsigned slot);
 bool localTagInFrame(const Emit *e, unsigned slot);
+bool localRootedByTag(const Emit *e, unsigned slot);
 unsigned localTagFor(const Emit *e, unsigned slot);
 unsigned closureReg(const Emit *e);
 bool elemDeclOn(void);
@@ -77,6 +78,12 @@ void recordFieldRead(Emit *e, int local, uint16_t field, SlotKind kind);
 bool stackLocalCurrent(const Emit *e, unsigned depthIdx);
 bool jitFieldReadMemoOn(void);
 bool pushSelf(Emit *e);
+unsigned dynHome(const Emit *e, unsigned idx);
+bool pushDynamic(Emit *e);
+bool dropTop(Emit *e);
+bool localValueHome(const Emit *e, unsigned slot, unsigned *base,
+                    unsigned *off);
+void localOutValue(Emit *e, unsigned slot, unsigned srcBase, unsigned srcOff);
 void clearStackProofs(Emit *e);
 bool anyStackProof(const Emit *e);
 bool popValueRaw(Emit *e, unsigned *reg, SlotKind *kind);

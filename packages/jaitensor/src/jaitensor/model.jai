@@ -18,8 +18,16 @@ from .compiled import refusal as compile_refusal
 from .plan import ExecutionPlan
 from .plots import save_history_plot
 from .tensor import Tensor
-from .ane import DEVICES, InferenceRouter, default_device
+from .ane import CHECK_EVERY, DEVICES, InferenceRouter, WARM_CALLS, default_device, strict_default
 from .infer import inference_program
+
+#: How many input shapes a model keeps an exported program for; the least
+#: recently used goes first.
+pub let MAX_ROUTERS = 8
+#: The weight bytes all of a model's held programs may share between them,
+#: each holding a full- and a half-precision copy: fewer shapes are kept for
+#: a model too large for `MAX_ROUTERS` of them.
+pub let ROUTER_BYTES = 1024 * 1024 * 1024
 
 #: Aggregate loss and accuracy for one pass over a dataset.
 pub class Metrics {
@@ -116,6 +124,10 @@ pub class Sequential {
     var epochs_run: int
     var routers: dict[str, InferenceRouter]
     var unroutable: dict[str, str]
+    var router_order: list[str]
+    var route_calls: dict[str, int]
+    var routed_stamp: int
+    var weights_moved: bool
 
     #: Create an uncompiled model from a non-empty layer list.
     pub fn init(self, layers: list[Layer]) {
@@ -138,6 +150,10 @@ pub class Sequential {
         self.epochs_run = 0
         self.routers = {}
         self.unroutable = {}
+        self.router_order = []
+        self.route_calls = {}
+        self.routed_stamp = 0
+        self.weights_moved = false
     }
 
     #: Configure the optimizer and loss used by `fit`/`evaluate`.
@@ -294,11 +310,22 @@ pub class Sequential {
     #:
     #: `device` is "gpu", "ane" (the neural engine, in half precision), "cpu"
     #: or "auto", which measures them per input shape and keeps the fastest
-    #: (see `ane.InferenceRouter`). The default is "gpu" unless
-    #: `JAITHON_INFER_DEVICE` names another. Anything but "gpu" exports the
-    #: weights as they stand, and only `fit`, `set_weights`, `load_weights`
-    #: and `compile` are noticed changing them.
-    pub fn predict(self, features: Tensor, batch_size: int = 2048, device: str = "") -> Tensor {
+    #: (see `ane.InferenceRouter`). The default is "auto" unless
+    #: `JAITHON_INFER_DEVICE` names another. "auto" may answer from the
+    #: neural engine in half precision, within `ane.TOLERANCE` of the GPU;
+    #: `strict: true` (or `JAITHON_INFER_STRICT=1`) keeps the GPU's own
+    #: full-precision answer. Anything but "gpu" exports the weights as they
+    #: stand, and the export is redone whenever a parameter's `version` moves;
+    #: once that has happened, "auto" waits `ane.CHECK_EVERY` calls of a shape
+    #: rather than `ane.WARM_CALLS` before exporting it again, so a model
+    #: still training is not recompiled after every step.
+    pub fn predict(
+        self,
+        features: Tensor,
+        batch_size: int = 2048,
+        device: str = "",
+        strict: bool = false
+    ) -> Tensor {
         self._check_live()
         if batch_size <= 0 { throw ValueError(f"batch_size must be positive, got {batch_size}") }
         if features.rank() != 2 {
@@ -307,33 +334,48 @@ pub class Sequential {
             )
         }
         self._build(features.shape[1])
-        let wanted = if device.len() == 0 { default_device() } else { device }
-        if wanted == "gpu" {
-            let last = self.layers[self.layers.len() - 1]
-            if self._host_infer_wins(features.shape[0]) {
-                let raw = self._host_infer(features)
-                if not last.wants_softmax_output() { return raw }
-                let probabilities = Tensor(raw.shape)
-                accel.softmax_rows(raw.buffer(), probabilities.buffer(), raw.shape[0], raw.shape[1])
-                raw.free()
-                return probabilities
-            }
-            return self._gpu_predict(features)
+        let wanted = if device.len() == 0 { default_device("auto") } else { device }
+        if wanted == "gpu" or wanted == "auto" {
+            if self._host_infer_wins(features.shape[0]) { return self._host_predict(features) }
+            if wanted == "gpu" or strict or strict_default() { return self._gpu_predict(features) }
         }
         return self._routed_predict(features, wanted)
     }
 
+    fn _host_predict(self, features: Tensor) -> Tensor {
+        let raw = self._host_infer(features)
+        if not self.layers[self.layers.len() - 1].wants_softmax_output() { return raw }
+        let probabilities = Tensor(raw.shape)
+        accel.softmax_rows(raw.buffer(), probabilities.buffer(), raw.shape[0], raw.shape[1])
+        raw.free()
+        return probabilities
+    }
+
     #: Drop every exported program, because the weights it froze have moved.
     fn _drop_routes(self) -> void {
+        if self.routers.len() > 0 { self.weights_moved = true }
         for (_key, router) in self.routers.items() { router.free() }
         self.routers = {}
+        self.router_order = []
         self.unroutable = {}
+        self.route_calls = {}
+        self.routed_stamp = self._parameter_stamp()
+    }
+
+    fn _parameter_stamp(self) -> int {
+        if self.input_units == 0 { return 0 }
+        var stamp = 0
+        for layer in self.layers {
+            for parameter in layer.parameters() { stamp += parameter.version * 1000003 + parameter.id }
+        }
+        return stamp
     }
 
     fn _routed_predict(self, features: Tensor, device: str) -> Tensor {
         if not DEVICES.contains(device) {
             throw ValueError(f"device must be one of {DEVICES}, got {device}")
         }
+        if self._parameter_stamp() != self.routed_stamp { self._drop_routes() }
         let key = f"{features.shape}"
         let refused = self.unroutable.get(key, null)
         if refused is not null {
@@ -342,6 +384,12 @@ pub class Sequential {
         }
         var router = self.routers.get(key, null)
         if router is null {
+            if device == "auto" {
+                let seen = self.route_calls.get(key, 0) + 1
+                self.route_calls[key] = seen
+                let warm = if self.weights_moved { CHECK_EVERY } else { WARM_CALLS }
+                if seen <= warm { return self._gpu_predict(features) }
+            }
             let last = self.layers[self.layers.len() - 1]
             let (program, why) = inference_program(self.layers, features.shape[0], self.input_shape, last.wants_softmax_output())
             if program is null or why is not null {
@@ -349,8 +397,25 @@ pub class Sequential {
                 self.unroutable[key] = why ?? "no Core ML program"
                 return self._routed_predict(features, device)
             }
-            router = InferenceRouter(program, "jaitensor-predict")
+            router = InferenceRouter(program, "jaitensor-predict", warm: 0)
             self.routers[key] = router
+            self.route_calls.remove(key)
+            let each = max(1, self.parameter_count() * 6)
+            if self.router_order.len() >= max(1, min(MAX_ROUTERS, ROUTER_BYTES // each)) {
+                let oldest = self.router_order[0]
+                self.router_order = self.router_order[1:self.router_order.len()]
+                let evicted = self.routers.get(oldest, null)
+                if evicted is not null { evicted.free() }
+                self.routers.remove(oldest)
+            }
+            self.router_order.push(key)
+        } elif self.router_order[self.router_order.len() - 1] != key {
+            var kept: list[str] = []
+            for held_key in self.router_order {
+                if held_key != key { kept.push(held_key) }
+            }
+            kept.push(key)
+            self.router_order = kept
         }
         let held = router
         if held is null { return self._gpu_predict(features) }
@@ -358,6 +423,9 @@ pub class Sequential {
         let outputs = held.run([features], fn(inputs: list[Tensor]) -> list[Tensor] { return [direct(inputs[0])] }, device)
         return outputs[0]
     }
+
+    #: How many input shapes hold an exported program at once.
+    pub fn routed_shapes(self) -> int { return self.routers.len() }
 
     #: Which device the last "auto" router for `rows` input rows settled on,
     #: or "" when there is none yet.
@@ -382,8 +450,14 @@ pub class Sequential {
     }
 
     #: Predict the highest-scoring class for each feature row.
-    pub fn predict_classes(self, features: Tensor, batch_size: int = 2048, device: str = "") -> list[int] {
-        let probabilities = self.predict(features, batch_size: batch_size, device: device)
+    pub fn predict_classes(
+        self,
+        features: Tensor,
+        batch_size: int = 2048,
+        device: str = "",
+        strict: bool = false
+    ) -> list[int] {
+        let probabilities = self.predict(features, batch_size: batch_size, device: device, strict: strict)
         defer { probabilities.free() }
         if probabilities.rank() == 2 and self._host_infer_wins(features.shape[0]) {
             return accel.argmax_rows(
@@ -811,7 +885,7 @@ pub class Sequential {
                 batch_labels = labels
                 count = batch_features.shape[0]
             } else {
-                batch_features = self._slice_features(dataset, start, count)
+                batch_features = self._packed_images(self._slice_features(dataset, start, count))
                 batch_labels = self._slice_labels(dataset, start, count)
             }
 
@@ -1200,7 +1274,11 @@ pub class Sequential {
         }
         let flush_every = if flush_each_epoch { 0x7fffffff } else { self._flush_every() }
         let correct = if total_correct is null { null } else { total_correct.buffer() }
-        if dataset.features.rank() == 2 {
+        let loader = self._epoch_loader(dataset, batch_size)
+        defer {
+            if loader is not null { loader.free() }
+        }
+        if dataset.features.rank() == 2 and loader is null {
             if hidden_layers == 1 {
                 return gpu.mlp_sgd_epoch(
                     dataset.features.buffer(),
@@ -1248,10 +1326,13 @@ pub class Sequential {
         var batches = 0
         var processed = 0
         while start < dataset.samples {
-            let count = min(batch_size, dataset.samples - start)
-            if count != batch_size and processed > 0 { break }
-            let batch_features = self._slice_features(dataset, start, count)
-            let batch_labels = self._slice_labels(dataset, start, count)
+            let (batch_features, batch_labels) = self._fused_batch(loader, dataset, start, batch_size)
+            let count = batch_features.shape[0]
+            if count != batch_size and processed > 0 {
+                batch_features.free()
+                batch_labels.free()
+                break
+            }
             let correct = if total_correct is null { null } else { total_correct.buffer() }
             if hidden_layers == 1 {
                 gpu.mlp_sgd_step(
@@ -1352,14 +1433,21 @@ pub class Sequential {
             throw RuntimeError("fused MLP step missing hidden widths")
         }
         let flush_every = self._flush_every()
+        let loader = self._epoch_loader(dataset, batch_size)
+        defer {
+            if loader is not null { loader.free() }
+        }
         var start = 0
         var batches = 0
         var processed = 0
         while start < dataset.samples {
-            let count = min(batch_size, dataset.samples - start)
-            if count != batch_size and processed > 0 { break }
-            let batch_features = self._slice_features(dataset, start, count)
-            let batch_labels = self._slice_labels(dataset, start, count)
+            let (batch_features, batch_labels) = self._fused_batch(loader, dataset, start, batch_size)
+            let count = batch_features.shape[0]
+            if count != batch_size and processed > 0 {
+                batch_features.free()
+                batch_labels.free()
+                break
+            }
             let correct = if total_correct is null { null } else { total_correct.buffer() }
             if hidden_layers == 1 {
                 gpu.mlp_bwd_step(
@@ -1421,6 +1509,13 @@ pub class Sequential {
         return processed
     }
 
+    #: The next batch for a fused step: drawn from the shuffled `loader` when there is one, else the window at `start`.
+    fn _fused_batch(self, loader: DataLoader?, dataset: Dataset, start: int, batch_size: int) -> tuple[Tensor, Tensor] {
+        if loader is not null { return loader.next_batch() }
+        let count = min(batch_size, dataset.samples - start)
+        return (self._slice_features(dataset, start, count), self._slice_labels(dataset, start, count))
+    }
+
     #: The shape one batch of `dataset` arrives in.
     fn _batch_shape(self, dataset: Dataset, count: int) -> list[int] {
         if dataset.features.rank() == 4 {
@@ -1439,6 +1534,15 @@ pub class Sequential {
             return dataset.features.view(start * width, [count, shape[0], shape[1], shape[2]])
         }
         return dataset.features.view(start * width, [count, width])
+    }
+
+    #: MPS convolutions run a third slower on a window into the dataset than on a buffer of its own.
+    fn _packed_images(self, window: Tensor) -> Tensor {
+        if window.rank() != 4 { return window }
+        let packed = Tensor(window.shape)
+        copy_into(window, packed)
+        window.free()
+        return packed
     }
 
     fn _slice_labels(self, dataset: Dataset, start: int, count: int) -> Tensor {

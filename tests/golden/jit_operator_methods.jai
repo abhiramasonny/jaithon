@@ -259,3 +259,4 @@ fn main(args: list[str]) -> int {
     print(f"flip {flips} calls {calls.n}")
     return 0
 }
+#: variants: plain deopt-stress jit-first-call

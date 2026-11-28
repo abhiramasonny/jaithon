@@ -15,7 +15,7 @@ static bool jitStrGuard(void) {
     return true;
 }
 
-static bool builtinTypeNameShadowed(const ObjFunction *fn, const char *tn) {
+bool builtinTypeNameShadowed(const ObjFunction *fn, const char *tn) {
     static const char *const names[] = {"int", "float", "bool",
                                         "str", "list", "dict"};
     bool builtin = false;

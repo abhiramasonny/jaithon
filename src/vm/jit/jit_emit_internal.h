@@ -266,6 +266,10 @@ typedef struct {
     char        whySub[80];
     uint8_t     lastOp;
     unsigned  descOffset;
+    unsigned  dynOffset;
+    bool      usesDyn;
+    uint64_t  dynWritten;
+    bool      tailCalls;
     int       exceptionExit;
     bool      overflowUsed[3];
     int       overflowStub[3];

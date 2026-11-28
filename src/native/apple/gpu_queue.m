@@ -14,6 +14,7 @@ static NSMutableArray<id<MTLCommandBuffer>> *gInFlight;
 static NSMutableDictionary<NSString *, id<MTLLibrary>> *gSourceLibraries;
 
 #define JAI_GPU_MAX_IN_FLIGHT 16
+#define JAI_GPU_TABLE_BYTES 4096
 #define JAI_GPU_AUTO_COMMIT 0
 #define JAI_GPU_KERNEL_COMMIT 64
 #define JAI_GPU_IDLE_KICK 8
@@ -659,6 +660,93 @@ bool jaiGpuDispatchAsync(JaiGpuKernel *k, JaiGpuBuffer **buffers, int count,
                          int threads, int groupSize, const size_t *byteOffsets) {
     return dispatchKernel(k, buffers, count, scalars, scalarCount,
                           threads, groupSize, byteOffsets, false);
+}
+
+bool jaiGpuDispatchTableAsync(JaiGpuKernel *k, JaiGpuBuffer **buffers,
+                              const size_t *byteOffsets, int count,
+                              JaiGpuBuffer **table, const size_t *tableOffsets,
+                              int tableCount, const uint32_t *words, int wordCount,
+                              int threads, int groupSize) {
+    if (k == NULL || k->pipeline == NULL || threads <= 0 || groupSize < 0) return false;
+    if (count < 0 || (count > 0 && buffers == NULL)) return false;
+    if (tableCount <= 0 || table == NULL || tableOffsets == NULL) return false;
+    if ((size_t)tableCount * sizeof(uint64_t) > JAI_GPU_TABLE_BYTES) return false;
+    if (wordCount <= 0 || words == NULL) return false;
+    if ((size_t)wordCount * sizeof(uint32_t) > JAI_GPU_TABLE_BYTES) return false;
+    dispatchTraceTick(0);
+    if (!ensureDevice()) return false;
+    for (int i = 0; i < count; i++) {
+        if (buffers[i] == NULL || buffers[i]->buffer == NULL) return false;
+    }
+    for (int i = 0; i < tableCount; i++) {
+        if (table[i] == NULL || table[i]->buffer == NULL) return false;
+    }
+
+    @autoreleasepool {
+        id<MTLComputePipelineState> pipeline =
+            (__bridge id<MTLComputePipelineState>)k->pipeline;
+        uint64_t addresses[JAI_GPU_TABLE_BYTES / sizeof(uint64_t)];
+        __unsafe_unretained id<MTLResource> used[JAI_GPU_TABLE_BYTES / sizeof(uint64_t)];
+        NSMutableArray<id<MTLBuffer>> *held =
+            [NSMutableArray arrayWithCapacity:(NSUInteger)tableCount];
+        id<MTLCommandBuffer> oldest = nil;
+        uint64_t oldestBatch = 0;
+        @synchronized(gQueue) {
+            if (gAsyncCommands == nil) {
+                gAsyncCommands = newAsyncCommandBuffer();
+                if (gAsyncCommands == nil) return false;
+                beginBatchLocked();
+            }
+            if (gAsyncEncoder == nil) {
+                gAsyncEncoder = [gAsyncCommands computeCommandEncoder];
+                if (gAsyncEncoder == nil) {
+                    gAsyncCommands = nil;
+                    return false;
+                }
+                meterCount(JAI_METER_COMPUTE_ENCODERS);
+            }
+            meterCount(JAI_METER_KERNELS);
+
+            for (int i = 0; i < tableCount; i++) {
+                id<MTLBuffer> buffer = (__bridge id<MTLBuffer>)table[i]->buffer;
+                addresses[i] = buffer.gpuAddress + (uint64_t)tableOffsets[i];
+                used[i] = buffer;
+                [held addObject:buffer];
+                markLocked(table[i]);
+            }
+            for (int i = 0; i < count; i++) markLocked(buffers[i]);
+            [gAsyncEncoder setComputePipelineState:pipeline];
+            for (int i = 0; i < count; i++)
+                [gAsyncEncoder setBuffer:(__bridge id<MTLBuffer>)buffers[i]->buffer
+                                  offset:byteOffsets != NULL ? byteOffsets[i] : 0
+                                 atIndex:(NSUInteger)i];
+            [gAsyncEncoder setBytes:addresses
+                             length:(NSUInteger)tableCount * sizeof(uint64_t)
+                            atIndex:(NSUInteger)count];
+            [gAsyncEncoder setBytes:words
+                             length:(NSUInteger)wordCount * sizeof(uint32_t)
+                            atIndex:(NSUInteger)count + 1];
+            [gAsyncEncoder useResources:used
+                                  count:(NSUInteger)tableCount
+                                  usage:MTLResourceUsageRead | MTLResourceUsageWrite];
+            [gAsyncCommands addCompletedHandler:^(id<MTLCommandBuffer> done) {
+                (void)done;
+                (void)held;
+            }];
+            encodeDispatch(gAsyncEncoder, pipeline, (NSUInteger)threads,
+                           (NSUInteger)groupSize);
+            gOpenEncoded++;
+            if (shouldCommitLocked(false)) {
+                commitOpenLocked();
+                if (gInFlight != nil && gInFlight.count > JAI_GPU_MAX_IN_FLIGHT) {
+                    oldest = gInFlight[0];
+                    oldestBatch = takeFrontLocked();
+                }
+            }
+        }
+        if (oldest != nil) return waitOldest(oldest, oldestBatch);
+        return true;
+    }
 }
 
 static void commitOpenLocked(void) {

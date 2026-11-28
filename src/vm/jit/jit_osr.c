@@ -118,6 +118,7 @@ static bool compileOsr(ObjClosure *closure, uint32_t top, Value *slots,
                            needNullable, dynamic, needDynamic)) {
             return true;
         }
+        if (sColdWaited) return false;
         if (gVectorUsed && !gNoVector) {
             bool keepNull[JIT_MAX_SLOTS + 1], keepDyn[JIT_MAX_SLOTS + 1];
             memcpy(keepNull, needNullable, sizeof keepNull);
@@ -303,6 +304,7 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
         probe.offsetToInst = map; probe.offsetToDepth = depths;
         probe.chunkDepth = chunkDepth; probe.chunkDepthCount = fn->chunk.count + 1;
         probe.limitLiteral = -1; probe.bailBlock = -1; probe.exceptionExit = -1;
+        probe.dynOffset = 16u;
         probe.loopDepth = gLoopDepth;
         probe.loopDepthCount = e.loopDepthCount;
         for (unsigned i = 0; i <= JIT_MAX_SLOTS; i++) {
@@ -456,6 +458,8 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
         e.sink[j].homeOff = frame;
         frame += 8u * (e.sink[j].nfields + 1u);
     }
+    e.dynOffset = (frame + 15u) & ~15u;
+    frame = e.dynOffset + 16u * JIT_MAX_STACK;
     e.frameBytes = (frame + 15u) & ~15u;
 
     emitFrameEnter(&e);
@@ -709,6 +713,14 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
                 emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, at + 8));
                 continue;
             }
+            if (kind == SLOT_DYNAMIC) {
+                unsigned h = dynHome(&e, i);
+                emit(&e, jaiA64LdrX(JIT_SCRATCH_B, 31, h));
+                emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, at));
+                emit(&e, jaiA64LdrX(JIT_SCRATCH_B, 31, h + 8u));
+                emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, at + 8u));
+                continue;
+            }
             if (e.deopt[k].lastFromDesc && i + 1 == e.deopt[k].depth) {
                 unsigned rat = e.descOffset +
                                (unsigned)offsetof(JitCallDesc, result);
@@ -830,7 +842,9 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
         uint8_t stg = e.localKind[i] == SLOT_LIST && e.localStgPin[i]
                           ? localStgOf(&e, i)
                           : (uint8_t)LIST_STG_ANY;
-        form->kinds[i] = (uint8_t)((unsigned)e.localKind[i] | ((unsigned)stg << 4));
+        SlotKind fk = e.localKind[i] == SLOT_DYNAMIC ? SLOT_OPAQUE
+                                                     : e.localKind[i];
+        form->kinds[i] = (uint8_t)((unsigned)fk | ((unsigned)stg << 4));
     }
     form->iterStg = e.elemStgPin ? e.elemStg : (uint8_t)LIST_STG_ANY;
 

@@ -350,3 +350,4 @@ fn main() -> int {
     print(try_with_call(300000))
     return 0
 }
+#: variants: gc-stress

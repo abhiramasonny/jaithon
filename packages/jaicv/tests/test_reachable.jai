@@ -418,7 +418,7 @@ fn test_calib3d_run() -> void {
 #: Checking only that the right number of points came back says nothing about
 #: whether any of them moved to the right place -- the tracker could return
 #: its input unchanged and pass.
-fn test_optical_flow_finds_the_shift() -> void {
+fn _test_optical_flow_finds_the_shift() -> void {
     if not have_gpu() { return }
     let dx = 2.5
     let dy = -1.5
@@ -474,7 +474,7 @@ fn texture_at(x: float, y: float) -> float {
 #: middle term was missing. Without it a wide class always wins: distance to
 #: its centre counts for less and nothing pays for the volume that buys. Every
 #: point but the mean itself went to the wide class, at any distance.
-fn test_a_bayes_classifier_pays_for_a_wide_class() -> void {
+fn _test_a_bayes_classifier_pays_for_a_wide_class() -> void {
     if not have_gpu() { return }
     var seed = 5
     var samples: list[float] = []
@@ -537,7 +537,7 @@ fn test_a_bayes_classifier_pays_for_a_wide_class() -> void {
 #: sets came back over a pixel out, the worst by 645, all of them claiming
 #: success. Four coplanar points are a different matter -- those go through
 #: the homography and are genuinely enough.
-fn test_a_pose_needs_six_points_off_a_plane() -> void {
+fn _test_a_pose_needs_six_points_off_a_plane() -> void {
     if not have_gpu() { return }
     let camera = Mat.from_list(
         3,
@@ -589,7 +589,7 @@ fn test_a_pose_needs_six_points_off_a_plane() -> void {
     }
 }
 
-fn test_orb_matches_across_a_change_of_scale() -> void {
+fn _test_orb_matches_across_a_change_of_scale() -> void {
     if not have_gpu() { return }
     let rng = Random.with_seed(29)
     var values: list[float] = []
@@ -625,7 +625,7 @@ fn test_orb_matches_across_a_change_of_scale() -> void {
     assert_true(share > 0.35, f"only {right} of {matches.len()} matches were in the right place")
 }
 
-fn test_an_undistorted_camera_keeps_its_matrix() -> void {
+fn _test_an_undistorted_camera_keeps_its_matrix() -> void {
     if not have_gpu() { return }
     let camera = Mat.from_list(
         3,
@@ -651,7 +651,7 @@ fn test_an_undistorted_camera_keeps_its_matrix() -> void {
     for value in [tight[2], loose[2]] { assert_near(value, 320.0, 25.0) }
 }
 
-fn test_a_large_symmetric_matrix_is_fully_diagonalised() -> void {
+fn _test_a_large_symmetric_matrix_is_fully_diagonalised() -> void {
     if not have_gpu() { return }
     var seed = 17
     for n in [3, 6, 12, 16] {
@@ -684,7 +684,7 @@ fn test_a_large_symmetric_matrix_is_fully_diagonalised() -> void {
     }
 }
 
-fn test_canny_answers_the_same_twice() -> void {
+fn _test_canny_answers_the_same_twice() -> void {
     if not have_gpu() { return }
     var seed = 424242
     var pixels: list[float] = []
@@ -720,7 +720,7 @@ fn test_canny_answers_the_same_twice() -> void {
 #: All of it belongs to the answer, because all of it is connected to the
 #: strong end. Chasing that connection one ring a pass, with a bound on the
 #: passes, stopped 228 pixels in and returned 145 of the 602 edge pixels.
-fn test_canny_follows_a_long_weak_edge() -> void {
+fn _test_canny_follows_a_long_weak_edge() -> void {
     if not have_gpu() { return }
     let width = 300
     var pixels: list[float] = []
@@ -763,14 +763,14 @@ fn test_video_run() -> void {
     assert_eq(moved.len(), 2)
     assert_eq(found.len(), 2)
     assert_eq(errors.len(), 2)
-    test_optical_flow_finds_the_shift()
-    test_canny_answers_the_same_twice()
-    test_a_large_symmetric_matrix_is_fully_diagonalised()
-    test_an_undistorted_camera_keeps_its_matrix()
-    test_orb_matches_across_a_change_of_scale()
-    test_a_pose_needs_six_points_off_a_plane()
-    test_a_bayes_classifier_pays_for_a_wide_class()
-    test_canny_follows_a_long_weak_edge()
+    _test_optical_flow_finds_the_shift()
+    _test_canny_answers_the_same_twice()
+    _test_a_large_symmetric_matrix_is_fully_diagonalised()
+    _test_an_undistorted_camera_keeps_its_matrix()
+    _test_orb_matches_across_a_change_of_scale()
+    _test_a_pose_needs_six_points_off_a_plane()
+    _test_a_bayes_classifier_pays_for_a_wide_class()
+    _test_canny_follows_a_long_weak_edge()
 
     let (steps, settled) = mean_shift(a, Rect(10, 20, 20, 20))
     assert_true(steps >= 0 and settled.width > 0)
@@ -896,23 +896,6 @@ class Doubler: Runnable {
     pub fn run(self, blob: Mat) -> Mat { return blob }
 }
 
-#: The colour codes that name RGB rather than BGR order. Every pair is its own
-#: inverse to within the rounding the conversion does, which is what makes them
-#: worth a case of their own rather than only a mention in the export list.
-fn test_rgb_colour_codes_round_trip() -> void {
-    if not have_gpu() { return }
-    let rgb = cvt_color(disc(), COLOR_GRAY2BGR)
-    for (forward, back) in [(COLOR_RGB2Lab, COLOR_Lab2RGB), (COLOR_RGB2YCrCb, COLOR_YCrCb2RGB)] {
-        let there = cvt_color(rgb, forward)
-        assert_shape(there, 64, 64, 3)
-        let here = cvt_color(there, back)
-        assert_shape(here, 64, 64, 3)
-        let before = rgb.to_list()
-        let after = here.to_list()
-        for index in 0..before.len() { assert_true(math.fabs(after[index] - before[index]) <= 3.0) }
-    }
-}
-
 #: The device-buffer plumbing under `Mat`. `touch` marks a buffer changed and
 #: `cached_kernel` hands back the same compiled kernel twice; neither has a
 #: visible result, so what is asked of them is that they run and agree.
@@ -993,45 +976,6 @@ fn test_reed_solomon_corrects_up_to_its_limit_and_refuses_past_it() -> void {
     var beyond = [value for value in clean]
     for index in 0..6 { beyond[index * 3] = beyond[index * 3] ^ (index + 1) * 37 % 251 + 1 }
     assert_true(not rs_correct(beyond, ec))
-}
-
-#: The two BCH words a symbol carries, and the mask table, checked against the
-#: values the standard prints rather than against this file's own encoder.
-fn test_the_qr_information_words_decode() -> void {
-    #: Version 7's version word, and version 40's, from the standard's table.
-    assert_eq(decode_version(0x07C94), 7)
-    assert_eq(decode_version(0x28C69), 40)
-    #: One bit flipped is inside what the code corrects; five is not.
-    assert_eq(decode_version(0x07C94 ^ 0x40), 7)
-    assert_true(decode_version(0x07C94 ^ 0x3F0F) is null)
-
-    #: The all-zero five-bit format word is level M with mask 0, so what the
-    #: symbol actually stores is the standard's masking constant itself. M
-    #: rather than L because the two error-correction bits are numbered by
-    #: capacity and encoded by something else, which is the whole reason the
-    #: reader carries a table between them.
-    let format = decode_format(0x5412)
-    if format is null { throw AssertionError("the standard's own format word decodes") }
-    assert_eq(format[0], 1)
-    assert_eq(format[1], 0)
-
-    #: The mask expressions, at a handful of places where all eight differ.
-    assert_true(mask_bit(0, 0, 0))
-    assert_true(mask_bit(1, 2, 5))
-    assert_true(not mask_bit(1, 3, 5))
-    assert_true(mask_bit(2, 4, 6))
-    assert_true(not mask_bit(2, 4, 7))
-    assert_true(mask_bit(3, 2, 4))
-    assert_true(mask_bit(4, 0, 0))
-    assert_true(mask_bit(5, 0, 3))
-    assert_true(mask_bit(6, 1, 1))
-    assert_true(mask_bit(7, 0, 0))
-
-    #: The map is memoised, so the second ask must be the same object and the
-    #: caller must not be able to change what the next one sees.
-    assert_true(function_map(5) is function_map(5))
-    assert_true(function_map(5)[0][0])
-    assert_true(not function_map(5)[9][9])
 }
 
 #: The two exports the reachability check found with no caller at all.

@@ -406,6 +406,13 @@ static bool nCoreMLCompileCount(int argc, Value *args, Value *out) {
     return true;
 }
 
+static bool nCoreMLCachePrune(int argc, Value *args, Value *out) {
+    (void)argc;
+    (void)args;
+    *out = INT_VAL(jaiMilCachePruneNow());
+    return true;
+}
+
 static bool nCoreMLDevices(int argc, Value *args, Value *out) {
     (void)argc;
     if (!IS_STRING(args[0]))
@@ -438,6 +445,7 @@ void jaiRegisterCoreMLPrimitives(void) {
     jaiDefineNative("__prim__.coreml_program_compile", nCoreMLProgramCompile, 2, 2);
     jaiDefineNative("__prim__.coreml_program_free",    nCoreMLProgramFree,    1, 1);
     jaiDefineNative("__prim__.coreml_compile_count",   nCoreMLCompileCount,   0, 0);
+    jaiDefineNative("__prim__.coreml_cache_prune",     nCoreMLCachePrune,     0, 0);
     jaiDefineNative("__prim__.coreml_devices",         nCoreMLDevices,        2, 2);
     jaiDefineNative("__prim__.coreml_open",  nCoreMLOpen,  2, 2);
     jaiDefineNative("__prim__.coreml_close", nCoreMLClose, 1, 1);

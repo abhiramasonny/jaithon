@@ -547,6 +547,7 @@ pub class CompiledStep {
             let writes = if self.live_is_shadow { own } else { other }
             feeds.push(reads.handle_of())
             results.push(writes.handle_of())
+            param.mark_written()
         }
         for index in 0..self.carried.len() {
             let own = self.carried[index]

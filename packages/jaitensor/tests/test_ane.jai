@@ -9,12 +9,18 @@ from std.os import pid, set_env, temp_dir
 from std.test import assert_eq, assert_lt, assert_throws, assert_true
 from jaitensor import Dataset, Sequential, Tensor
 from jaitensor.ane import CoreMLProgram, CoreMLRunner, CPU_ONLY, InferenceRouter, TOLERANCE
-from jaitensor.ane import CHECK_EVERY, compile_count, relative_error
+from jaitensor.ane import CHECK_EVERY, WARM_CALLS, compile_count, prune_cache, relative_error
+from jaitensor.model import MAX_ROUTERS
+from jaitensor.ops import copy_into
+from jaitensor.optimizers import SGD
+from std.io import Path
 from std.time import Duration, sleep
 from jaitensor.infer import inference_program
 from jaitensor.layers import Activate, Activation, BatchNorm2d, Conv2d, Dense, Dropout, Flatten
-from jaitensor.layers import GroupNorm2d, LayerNorm, MaxPool2d, AvgPool2d
+from jaitensor.layers import LayerNorm, Layer, MaxPool2d, AvgPool2d
 from jaitensor.losses import SparseCategoricalCrossentropy
+from jaitensor.ops import add
+from std.random import Random
 
 fn here() -> bool {
     if not gpu.is_available() { return false }
@@ -86,11 +92,27 @@ fn test_channels_last_convolutions_pools_and_norms_export() -> void {
     model.free()
 }
 
+class Doubled: Layer {
+    var width: int
+
+    pub fn init(self) { self.width = 0 }
+
+    pub fn forward(self, x: Tensor) -> Tensor { return add(x, x) }
+
+    pub fn parameters(self) -> list[Tensor] { return [] }
+
+    pub fn build(self, input_units: int, rng: Random) -> void { self.width = input_units }
+
+    pub fn output_width(self) -> int { return self.width }
+
+    pub fn free(self) -> void { }
+}
+
 fn test_a_layer_core_ml_cannot_take_stays_on_the_gpu() -> void {
     if not here() { return }
-    let model = image_model([Conv2d(4, 3, padding: 1), GroupNorm2d(2), Flatten(), Dense(2)], 8, 3)
+    let model = image_model([Conv2d(4, 3, padding: 1), Flatten(), Doubled(), Dense(2)], 8, 3)
     let (program, why) = inference_program(model.layers, 2, [8, 8, 3], false)
-    assert_true(program is null, "a group normalisation is not one the exporter writes")
+    assert_true(program is null, "a layer of the caller's own is not one the exporter writes")
     assert_true(why is not null, "and it says why")
     let x = random([2, 8 * 8 * 3], 4)
     let want = model.predict(x, device: "gpu")
@@ -224,4 +246,113 @@ fn test_new_weights_are_exported_again() -> void {
     after.free()
     want.free()
     model.free()
+}
+
+fn assert_export_follows(model: Sequential, x: Tensor, before: Tensor, what: str) -> void {
+    let after = model.predict(x, device: "cpu")
+    let want = model.predict(x, device: "gpu")
+    assert_lt(relative_error([after], [want]), 1.0e-5, f"the export follows {what}")
+    assert_true(relative_error([before], [want]) > 1.0e-3, f"and is not the one from before {what}")
+    after.free()
+    want.free()
+}
+
+fn test_every_parameter_write_is_exported_again() -> void {
+    if not here() { return }
+    let model = Sequential([Dense(4), Dense(3)])
+    model.build(5)
+    let x = random([2, 5], 8)
+    let params = model.layers[0].parameters()
+    let weight = params[0]
+
+    var before = model.predict(x, device: "cpu")
+    for param in params { param.grad = Tensor.full(param.shape, 0.5) }
+    SGD(learning_rate: 0.3).step(params)
+    assert_export_follows(model, x, before, "an optimizer step")
+    before.free()
+
+    before = model.predict(x, device: "cpu")
+    weight.upload([v * 3.0 for v in weight.download()])
+    assert_export_follows(model, x, before, "an upload")
+    before.free()
+
+    before = model.predict(x, device: "cpu")
+    let row = weight.view(4, [4])
+    copy_into(Tensor.full([4], 2.0), row)
+    row.free()
+    assert_export_follows(model, x, before, "a copy into a view")
+    before.free()
+
+    before = model.predict(x, device: "cpu")
+    weight.zero_()
+    assert_export_follows(model, x, before, "zeroing")
+    before.free()
+    model.free()
+}
+
+fn test_a_strict_call_answers_in_full_precision() -> void {
+    if not here() { return }
+    let model = Sequential([Dense(64, activation: Activation.Gelu), Dense(64), Dense(8)])
+    model.build(32)
+    let x = random([16, 32], 5)
+    for _call in 0..4 { model.predict(x).free() }
+    let want = model.predict(x, device: "gpu")
+    let strict = model.predict(x, strict: true)
+    assert_eq(relative_error([strict], [want]), 0.0, "strict is the GPU's own answer")
+    want.free()
+    strict.free()
+    model.free()
+}
+
+fn test_a_model_still_training_waits_longer_before_exporting_again() -> void {
+    if not here() { return }
+    let model = Sequential([Dense(512, activation: Activation.Relu), Dense(512), Dense(8)])
+    model.build(256)
+    let x = random([256, 256], 4)
+    for _call in 0..WARM_CALLS + 1 { model.predict(x).free() }
+    assert_eq(model.routed_shapes(), 1, "a third call exports the shape")
+    model.set_weights(model.get_weights())
+    for _call in 0..WARM_CALLS + 1 { model.predict(x).free() }
+    assert_eq(model.routed_shapes(), 0, "after the weights moved it waits")
+    for _call in 0..CHECK_EVERY { model.predict(x).free() }
+    assert_eq(model.routed_shapes(), 1, "and exports again once the calls keep coming")
+    model.free()
+}
+
+fn test_routers_are_kept_for_a_bounded_number_of_shapes() -> void {
+    if not here() { return }
+    let model = Sequential([Dense(6), Dense(2)])
+    model.build(3)
+    for rows in 1..MAX_ROUTERS + 4 {
+        let x = random([rows, 3], rows)
+        model.predict(x, device: "cpu").free()
+        x.free()
+    }
+    assert_eq(model.routed_shapes(), MAX_ROUTERS, "the least recently used shapes are let go")
+    model.free()
+}
+
+fn test_the_compiled_cache_is_trimmed_least_recently_used_first() -> void {
+    if not here() { return }
+    let dir = f"{temp_dir()}/jaithon-ane-prune-test-{pid()}"
+    set_env("JAITHON_COREML_CACHE", dir)
+    let first = identical_program()
+    if first is null { return }
+    let kept = first.compile(true)
+    let builder = __prim__.graph_new()
+    let x = __prim__.graph_input(builder, [2, 3])
+    let other = CoreMLProgram.of(builder, [x], [__prim__.graph_unary(builder, x, 2)])
+    __prim__.graph_free(builder)
+    if other is null { return }
+    assert_eq(prune_cache(), 0, "nothing goes while the cache is under its limit")
+    set_env("JAITHON_COREML_CACHE_MB", "0")
+    let newest = other.compile(true)
+    set_env("JAITHON_COREML_CACHE_MB", "")
+    assert_true(Path(newest).exists(), "the program just compiled stays")
+    assert_true(not Path(kept).exists(), "the older one is evicted past the limit")
+    let again = first.compile(true)
+    assert_eq(again, kept, "an evicted program compiles again to the same place")
+    first.free()
+    other.free()
+    set_env("JAITHON_COREML_CACHE", f"{temp_dir()}/jaithon-ane-test-{pid()}")
 }
