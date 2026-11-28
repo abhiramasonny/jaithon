@@ -14,3 +14,4 @@ unit:packages/jaitensor/tests/test_data\.jai::test_an_image_fit_in_order_leaves_
 unit:packages/jaitensor/tests/test_data\.jai::test_the_fused_routes_shuffle
 !unit:tests/stdlib/test_error_parity\.jai::.*
 !unit:packages/jaitensor/tests/test_matmul\.jai::test_a_tune_behind_a_queued_backlog_still_times_its_candidates
+unit:packages/jaitensor/tests/test_amp\.jai::.*

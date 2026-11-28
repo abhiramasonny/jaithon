@@ -625,12 +625,13 @@ pub fn candidates(
     inner: int,
     columns: int,
     trans_a: bool = false,
-    trans_b: bool = false
+    trans_b: bool = false,
+    amp: bool = false
 ) -> list[Plan] {
     var found: list[Plan] = []
     if mps_possible(rows, inner, columns, trans_a, trans_b) {
         found.push(MPS_PLAN)
-        if gpu.mixed_precision() { found.push(MPS16_PLAN) }
+        if amp { found.push(MPS16_PLAN) }
     }
     let fallback = default_plan(rows, inner, columns, trans_a, trans_b)
     #: Where the static plan is the graph on a large output, only the graph's
@@ -682,7 +683,7 @@ pub fn candidates(
             found.push(Plan(config.entry, index, splits))
         }
     }
-    if gpu.mixed_precision() or not direct_legal {
+    if amp or not direct_legal {
         for (index, config) in CONFIGS.enumerate() {
             if not config.staged { continue }
             for splits in split_counts() {

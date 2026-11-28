@@ -3,6 +3,7 @@
 from std.core import Printable
 from std.gpu import Buffer
 from .bits import f32_bits
+from .fuse import deferring, elementwise, release_pending
 from .dtype import BOOL, CAST_BOOL, CAST_NONE, CAST_ROUND, COMPLEX64, FLOAT32
 from .dtype import GROUP, INT32, OP_ADD, OP_DIV, OP_MUL, OP_SUB
 from .dtype import dtype_is_bool, dtype_is_complex, dtype_is_integer, dtype_lanes
@@ -362,7 +363,7 @@ pub class NDArray: Printable {
     pub fn free(self) -> void {
         if self.freed { return }
         self.freed = true
-        if self.base is null { self.storage.free() }
+        if self.base is null and not release_pending(self.storage) { self.storage.free() }
     }
 
     #: Whether `free` has been called on this array.
@@ -777,6 +778,13 @@ fn _wrap_of(a: NDArray, shape: list[int]) -> int {
     return -1
 }
 
+let _ARITH = ["a + b", "a - b", "a * b", "a / b"]
+let _AB = ["a", "b"]
+let _ZEROS = [0, 0]
+let _NONE: list[int] = []
+
+fn _step_of(wrap: int) -> int { return if wrap == 0 { 1 } else { wrap } }
+
 fn _binary_arrays(left: NDArray, right: NDArray, op: int) -> NDArray {
     let dtype = _result_dtype(left.dtype, right.dtype, op)
     let (a, b) = broadcast_pair(left, right)
@@ -803,7 +811,24 @@ fn _binary_arrays(left: NDArray, right: NDArray, op: int) -> NDArray {
     let a_wrap = _wrap_of(left, a.shape)
     let b_wrap = _wrap_of(right, a.shape)
     let quarters = lanes == 1 and count % 4 == 0 and a_wrap % 4 == 0 and b_wrap % 4 == 0
-    if _BINARY4 and quarters and a_wrap >= 0 and b_wrap >= 0 {
+    let fusable = lanes == 1 and a_wrap >= 0 and b_wrap >= 0 and a_wrap % 4 == 0 and b_wrap % 4 == 0
+    let quad = _BINARY4 and quarters and a_wrap >= 0 and b_wrap >= 0
+    if fusable and deferring(_ARITH[op], count) {
+        let kernel = if quad { kernel_of(_LOCAL, "nd_binary4") } else { kernel_of(SOURCE, "nd_binary") }
+        let threads = if quad { count // 4 } else { count }
+        let scalars = if quad {
+            [count // 4, op, mode, low, high, a_wrap, b_wrap]
+        } else {
+            [count, lanes, op, mode, low, high, a_wrap, b_wrap]
+        }
+        elementwise(
+            out.storage, count, _ARITH[op], _AB,
+            [left.storage, right.storage], [_step_of(a_wrap), _step_of(b_wrap)], _ZEROS, _NONE,
+            mode, low, high, kernel, [out.storage, left.storage, right.storage], threads, scalars
+        )
+        return out
+    }
+    if quad {
         kernel_of(_LOCAL, "nd_binary4").dispatch_async(
             [out.storage, left.storage, right.storage],
             count // 4,
@@ -840,6 +865,18 @@ fn _binary_scalar(a: NDArray, value: float, scalar_dtype: int, op: int) -> NDArr
     let low = f32_bits(dtype_min(dtype))
     let high = f32_bits(dtype_max(dtype))
     if a.offset == 0 and a.is_contiguous() and lanes == a.lanes() {
+        if lanes == 1 and deferring(_ARITH[op], count) {
+            elementwise(
+                out.storage, count, _ARITH[op], _AB,
+                [a.storage, null], [1, 0], [0, bits], _NONE,
+                mode, low, high,
+                kernel_of(SOURCE, "nd_binary_scalar"),
+                [out.storage, a.storage],
+                count,
+                [count, lanes, op, bits, mode, low, high]
+            )
+            return out
+        }
         kernel_of(SOURCE, "nd_binary_scalar").dispatch_async(
             [out.storage, a.storage],
             count,

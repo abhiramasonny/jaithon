@@ -257,7 +257,7 @@ fn _padding_pays(rows: int, inner: int, columns: int, trans_a: bool, trans_b: bo
 }
 
 #: Which route one `rows x inner x columns` product takes: `"host"` (the
-#: CPU, when its operands are not resident on the GPU), `"dot"`, `"mps"`, `"padded"` (MPS on
+#: CPU, when no GPU work is pending on its operands), `"dot"`, `"mps"`, `"padded"` (MPS on
 #: zero-padded copies), `"fold"` or `"tile"`. What `_encode` does, without
 #: doing it.
 pub fn matmul_route(
@@ -394,17 +394,21 @@ fn _encode_dot(
     partials.free()
 }
 
-#: Whether this product runs on the CPU, as the device scheduler decides it
-#: from sizes and residency (`std.device.product_device`): small enough, and
-#: none of the three buffers has GPU work the host has not waited for since.
-#: That follows program order, so the same program routes the same way
-#: however fast the GPU drains; operands written on the device keep the
-#: product there, behind them, and a CPU product waits for whatever else it
-#: needs to.
+#: Whether this product runs on the CPU, as `std.device.product_device` puts
+#: it: small enough (`std.device.HOST_PRODUCT_WORK`) and
+#: neither operand has GPU work encoded on it since the host last waited for
+#: it (`accel.pending`). An operand the device is still producing keeps the
+#: product there, behind it, rather than waiting a round trip for it.
+#:
+#: The test follows only the order of the program, so a given program routes
+#: and rounds the same way on every run. It used to ask whether the device
+#: had finished with the buffers yet, which changed with the load: a chain of
+#: 64-wide products came out on the CPU on one run and the GPU on the next.
+#: Only routing reads it: the CPU path still waits for whatever it touches.
 fn _host_takes(out: NDArray, a: NDArray, b: NDArray, rows: int, inner: int, columns: int) -> bool {
+    let _ = out
     if not _HOST { return false }
-    if not device.product_fits_host(rows, inner, columns) { return false }
-    let tied = device.resident(a.storage) or device.resident(b.storage) or device.resident(out.storage)
+    let tied = accel.pending(a.storage) or accel.pending(b.storage)
     return device.product_device(rows, inner, columns, tied) == "cpu"
 }
 

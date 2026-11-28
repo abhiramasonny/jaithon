@@ -562,14 +562,14 @@ bool jaiHostAvailable(void) {
     return false;
 }
 
+bool jaiGpuBufferPending(JaiGpuBuffer *b) {
+    (void)b;
+    return false;
+}
+
 bool jaiGpuBufferSettled(JaiGpuBuffer *b) {
     (void)b;
     return true;
-}
-
-bool jaiGpuBufferResident(JaiGpuBuffer *b) {
-    (void)b;
-    return false;
 }
 
 bool jaiHostGemm(JaiGpuBuffer *a, size_t aOff, JaiGpuBuffer *b, size_t bOff,
@@ -630,6 +630,41 @@ bool jaiHostArgmaxRows(JaiGpuBuffer *x, size_t xOff, uint32_t rows, uint32_t col
                        int64_t *out) {
     (void)x; (void)xOff; (void)rows; (void)columns; (void)out;
     return false;
+}
+
+bool jaiHostScatterAddRows(JaiGpuBuffer *upstream, size_t upstreamOff, JaiGpuBuffer *indices,
+                           size_t indicesOff, JaiGpuBuffer *grad, size_t gradOff,
+                           uint32_t count, uint32_t dim, uint32_t vocab) {
+    (void)upstream; (void)upstreamOff; (void)indices; (void)indicesOff; (void)grad;
+    (void)gradOff; (void)count; (void)dim; (void)vocab;
+    return false;
+}
+
+bool jaiHostReduce(JaiGpuBuffer *x, size_t xOff, uint32_t count, uint32_t op,
+                   JaiGpuBuffer *out, size_t outOff) {
+    (void)x; (void)xOff; (void)count; (void)op; (void)out; (void)outOff;
+    return false;
+}
+
+int jaiHostSvd(const double *a, int m, int n, bool full, bool vectors, double *u, double *s,
+               double *vt) {
+    (void)a; (void)m; (void)n; (void)full; (void)vectors; (void)u; (void)s; (void)vt;
+    return -1;
+}
+
+int jaiHostQr(const double *a, int m, int n, bool complete, double *q, double *r) {
+    (void)a; (void)m; (void)n; (void)complete; (void)q; (void)r;
+    return -1;
+}
+
+int jaiHostEigh(const double *a, int n, bool vectors, double *w, double *v) {
+    (void)a; (void)n; (void)vectors; (void)w; (void)v;
+    return -1;
+}
+
+int jaiHostEig(const double *a, int n, bool vectors, double *w, double *v) {
+    (void)a; (void)n; (void)vectors; (void)w; (void)v;
+    return -1;
 }
 
 int jaiHostLuFactor(double *a, int n, int *pivots) {

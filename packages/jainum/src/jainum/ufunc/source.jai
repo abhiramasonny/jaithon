@@ -753,3 +753,17 @@ pub let SOURCE = PRELUDE + HELPERS + ufunc_kernels()
 #: `where` must not promote against its condition, so both of them are
 #: handed a dtype outright.
 pub let KINDS = _kinds(BINARY_FORMS, _kinds(UNARY_FORMS, {}))
+
+#: The helpers without any kernels, which fused kernels are compiled on.
+pub let FUSED_BASE = "#include <metal_stdlib>\nusing namespace metal;\n" + HELPERS
+
+fn _expressions() -> dict[str, str] {
+    var out: dict[str, str] = {}
+    for forms in [UNARY_FORMS, BINARY_FORMS, TERNARY_FORMS] {
+        for (name, expression, _kind) in forms { out[name] = expression }
+    }
+    return out
+}
+
+#: The Metal expression of every real table row, by entry name.
+pub let EXPRESSIONS = _expressions()

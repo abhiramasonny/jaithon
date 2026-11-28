@@ -64,10 +64,11 @@ pub fn host_chain_wins(
     passes: int,
     round_trips: float,
     extra_kernels: int = 0,
-    capped: bool = true
+    capped: bool = true,
+    host_floats: int = 0
 ) -> bool {
     let policy = mode()
     if policy == 0 or rows <= 0 { return false }
     if policy == 2 { return true }
-    return chain_device(products, rows, passes, round_trips, extra_kernels, capped) == "cpu"
+    return chain_device(products, rows, passes, round_trips, extra_kernels, capped, host_floats) == "cpu"
 }

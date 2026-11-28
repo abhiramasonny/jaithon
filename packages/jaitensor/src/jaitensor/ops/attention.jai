@@ -6,7 +6,7 @@ from std.os import env
 from ..tensor import GradNode, Tensor, is_grad_enabled
 from .elementwise import scale
 from .kernels import cached_attn_kernel, f32_bits
-from .attention_half import half_attention_ok, multi_head_attention_half
+from .attention_half import gemm_attention_ok, half_attention_ok, multi_head_attention_gemm, multi_head_attention_half
 from .matmul import matmul, precision_for, raw_matmul, raw_matmul_batched
 from .reduce import softmax
 from .shape import cat, merge_heads, reshape, split_heads
@@ -59,9 +59,13 @@ pub fn scaled_dot_product_attention(query: Tensor, key: Tensor, value: Tensor) -
 #: Last resort is GEMM. Scale is `1 / sqrt(head_dim)`.
 #:
 #: `precision` "fp16" or "bf16" (or, when null, `set_matmul_precision`'s
-#: default) runs a gradient-recording pass's QK^T and PV with narrowed
-#: operands and float32 accumulation, the softmax staying float32; its
-#: backward follows the backward default.
+#: default) runs a gradient-recording pass at head width 32, 64 or 128 with
+#: narrowed operands and float32 accumulation and softmax, when the backward
+#: default is narrow too. Small unmasked head-64 shapes (at most 4096 rows
+#: over all heads) take half GEMMs around a float32 softmax; everything else
+#: takes fused flash-attention kernels that never write the score matrix and
+#: skip masked tiles. Both scale the upstream gradient by a power of two
+#: before narrowing it, so a small loss does not underflow in float16.
 pub fn multi_head_attention(
     query: Tensor,
     key: Tensor,
@@ -103,12 +107,12 @@ pub fn multi_head_attention(
     let records = query.requires_grad or key.requires_grad or value.requires_grad
     if records and is_grad_enabled() {
         let chosen = precision_for(precision)
-        if half_attention_ok(seq, kv_seq, heads, hd, causal, chosen) {
+        if gemm_attention_ok(seq, kv_seq, heads, hd, causal, chosen) {
             let backward = fn() -> str { return precision_for(null) }
             let wide_grads = fn(upstream: Tensor, probs: Tensor) -> list[Tensor] {
                 return mha_mma_grads(upstream, query, key, value, probs, heads, seq, hd, factor, causal)
             }
-            return multi_head_attention_half(
+            return multi_head_attention_gemm(
                 query,
                 key,
                 value,
@@ -120,6 +124,22 @@ pub fn multi_head_attention(
                 chosen,
                 backward,
                 wide_grads
+            )
+        }
+        if half_attention_ok(seq, kv_seq, heads, hd, causal, chosen) {
+            let backward = fn() -> str { return precision_for(null) }
+            return multi_head_attention_half(
+                query,
+                key,
+                value,
+                heads,
+                seq,
+                kv_seq,
+                hd,
+                factor,
+                causal,
+                chosen,
+                backward
             )
         }
         if seq == kv_seq and mha_mma_ok(seq, hd) {

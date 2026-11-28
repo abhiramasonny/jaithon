@@ -217,6 +217,33 @@ bool jaiHostSparseCe(JaiGpuBuffer *logits, size_t logitsOff, JaiGpuBuffer *label
     return true;
 }
 
+typedef struct {
+    float       *w;
+    const float *g;
+    float       *m, *v;
+    uint32_t     kind;
+    float        rate, s1, s2, s3, decay, firstCorrection, secondCorrection;
+} JaiAdamWork;
+
+static void adamChunk(void *context, size_t start, size_t end) {
+    const JaiAdamWork *work = (const JaiAdamWork *)context;
+    float *w = work->w, *m = work->m, *v = work->v;
+    const float *g = work->g;
+    const float s1 = work->s1, s2 = work->s2, rate = work->rate, decay = work->decay;
+    for (size_t i = start; i < end; i++) {
+        float gi = g[i];
+        if (work->kind == 3) gi += decay * w[i];
+        const float mi = s1 * m[i] + (1.0f - s1) * gi;
+        const float vi = s2 * v[i] + (1.0f - s2) * gi * gi;
+        m[i] = mi;
+        v[i] = vi;
+        float wi = w[i];
+        if (work->kind == 4) wi *= 1.0f - rate * decay;
+        w[i] = wi - rate * (mi / work->firstCorrection) /
+                        (sqrtf(vi / work->secondCorrection) + work->s3);
+    }
+}
+
 bool jaiHostParamUpdate(JaiGpuBuffer *value, size_t valueOff, JaiGpuBuffer *grad,
                         size_t gradOff, JaiGpuBuffer *first, size_t firstOff,
                         JaiGpuBuffer *second, size_t secondOff, uint32_t count,
@@ -252,19 +279,9 @@ bool jaiHostParamUpdate(JaiGpuBuffer *value, size_t valueOff, JaiGpuBuffer *grad
     }
     float *v = writable(second, secondOff, count);
     if (v == NULL) return false;
-    const float firstCorrection = 1.0f - powf(s1, (float)step);
-    const float secondCorrection = 1.0f - powf(s2, (float)step);
-    for (uint32_t i = 0; i < count; i++) {
-        float gi = g[i];
-        if (kind == 3) gi += decay * w[i];
-        const float mi = s1 * m[i] + (1.0f - s1) * gi;
-        const float vi = s2 * v[i] + (1.0f - s2) * gi * gi;
-        m[i] = mi;
-        v[i] = vi;
-        float wi = w[i];
-        if (kind == 4) wi *= 1.0f - rate * decay;
-        w[i] = wi - rate * (mi / firstCorrection) / (sqrtf(vi / secondCorrection) + s3);
-    }
+    JaiAdamWork work = {w, g, m, v, kind, rate, s1, s2, s3, decay,
+                        1.0f - powf(s1, (float)step), 1.0f - powf(s2, (float)step)};
+    jaiParallelChunks(count, 16384, adamChunk, &work);
     return true;
 }
 
@@ -282,6 +299,49 @@ bool jaiHostGatherRows(JaiGpuBuffer *table, size_t tableOff, JaiGpuBuffer *indic
         if (!(pick >= 0.0f) || pick >= (float)vocab) return false;
         memcpy(dest + (size_t)i * dim, rows + (size_t)(uint32_t)pick * dim, dim * sizeof(float));
     }
+    return true;
+}
+
+bool jaiHostScatterAddRows(JaiGpuBuffer *upstream, size_t upstreamOff, JaiGpuBuffer *indices,
+                           size_t indicesOff, JaiGpuBuffer *grad, size_t gradOff,
+                           uint32_t count, uint32_t dim, uint32_t vocab) {
+    if (dim == 0 || vocab == 0) return true;
+    const float *rows = count == 0 ? NULL : readable(upstream, upstreamOff, (size_t)count * dim);
+    const float *picks = count == 0 ? NULL : readable(indices, indicesOff, count);
+    if (count != 0 && (rows == NULL || picks == NULL)) return false;
+    float *dest = writable(grad, gradOff, (size_t)vocab * dim);
+    if (dest == NULL) return false;
+    memset(dest, 0, (size_t)vocab * dim * sizeof(float));
+    for (uint32_t i = 0; i < count; i++) {
+        const float pick = picks[i];
+        if (!(pick >= 0.0f) || pick >= (float)vocab) return false;
+        float *target = dest + (size_t)(uint32_t)pick * dim;
+        vDSP_vadd(target, 1, rows + (size_t)i * dim, 1, target, 1, dim);
+    }
+    return true;
+}
+
+bool jaiHostReduce(JaiGpuBuffer *x, size_t xOff, uint32_t count, uint32_t op,
+                   JaiGpuBuffer *out, size_t outOff) {
+    if (count == 0 || op > 2) return false;
+    const float *values = readable(x, xOff, count);
+    if (values == NULL) return false;
+    float *dest = writable(out, outOff, 1);
+    if (dest == NULL) return false;
+    if (op == 0) {
+        vDSP_sve(values, 1, dest, count);
+        return true;
+    }
+    float best = values[0];
+    for (uint32_t i = 0; i < count; i++) {
+        const float value = values[i];
+        if (value != value) {
+            best = value;
+            break;
+        }
+        if (op == 1 ? value < best : value > best) best = value;
+    }
+    *dest = best;
     return true;
 }
 
@@ -336,6 +396,187 @@ static void toRowMajor(const double *columnMajor, double *rowMajor, int n) {
     for (int r = 0; r < n; r++) {
         for (int c = 0; c < n; c++) rowMajor[(size_t)r * n + c] = columnMajor[(size_t)c * n + r];
     }
+}
+
+static void rowsToColumns(const double *rowMajor, double *columnMajor, int rows, int columns,
+                          int lead) {
+    for (int r = 0; r < rows; r++) {
+        for (int c = 0; c < columns; c++) {
+            columnMajor[(size_t)c * lead + r] = rowMajor[(size_t)r * columns + c];
+        }
+    }
+}
+
+static void columnsToRows(const double *columnMajor, double *rowMajor, int rows, int columns,
+                          int lead) {
+    for (int r = 0; r < rows; r++) {
+        for (int c = 0; c < columns; c++) {
+            rowMajor[(size_t)r * columns + c] = columnMajor[(size_t)c * lead + r];
+        }
+    }
+}
+
+static bool allFinite(const double *values, size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        if (!isfinite(values[i])) return false;
+    }
+    return true;
+}
+
+int jaiHostSvd(const double *a, int m, int n, bool full, bool vectors, double *u, double *s,
+               double *vt) {
+    if (m <= 0 || n <= 0) return -1;
+    if (!allFinite(a, (size_t)m * n)) return -1;
+    const int k = m < n ? m : n;
+    const int ucols = full ? m : k, vrows = full ? n : k;
+    double *work = malloc((size_t)m * n * sizeof(double));
+    double *uc = vectors ? malloc((size_t)m * ucols * sizeof(double)) : NULL;
+    double *vc = vectors ? malloc((size_t)vrows * n * sizeof(double)) : NULL;
+    __LAPACK_int *iwork = malloc((size_t)8 * k * sizeof(__LAPACK_int));
+    int result = -1;
+    if (work == NULL || iwork == NULL || (vectors && (uc == NULL || vc == NULL))) goto done;
+    rowsToColumns(a, work, m, n, m);
+    char job = !vectors ? 'N' : (full ? 'A' : 'S');
+    __LAPACK_int rows = m, cols = n, lda = m, ldu = vectors ? m : 1, ldvt = vectors ? vrows : 1;
+    __LAPACK_int lwork = -1, info = 0;
+    double query = 0.0, dummy = 0.0;
+    dgesdd_(&job, &rows, &cols, work, &lda, s, vectors ? uc : &dummy, &ldu,
+            vectors ? vc : &dummy, &ldvt, &query, &lwork, iwork, &info);
+    if (info != 0) goto done;
+    lwork = (__LAPACK_int)query;
+    double *scratch = malloc((size_t)(lwork > 1 ? lwork : 1) * sizeof(double));
+    if (scratch == NULL) goto done;
+    dgesdd_(&job, &rows, &cols, work, &lda, s, vectors ? uc : &dummy, &ldu,
+            vectors ? vc : &dummy, &ldvt, scratch, &lwork, iwork, &info);
+    free(scratch);
+    if (info != 0) goto done;
+    const double noise = s[0] * DBL_EPSILON * (double)(m > n ? m : n);
+    for (int i = 0; i < k; i++) {
+        if (s[i] < noise) s[i] = 0.0;
+    }
+    if (vectors) {
+        columnsToRows(uc, u, m, ucols, m);
+        columnsToRows(vc, vt, vrows, n, vrows);
+    }
+    result = 0;
+done:
+    free(work);
+    free(uc);
+    free(vc);
+    free(iwork);
+    return result;
+}
+
+int jaiHostQr(const double *a, int m, int n, bool complete, double *q, double *r) {
+    if (m <= 0 || n <= 0) return -1;
+    if (!allFinite(a, (size_t)m * n)) return -1;
+    const int k = m < n ? m : n;
+    const int wide = complete ? m : k;
+    const int held = n > wide ? n : wide;
+    double *work = calloc((size_t)m * held, sizeof(double));
+    double *tau = malloc((size_t)k * sizeof(double));
+    int result = -1;
+    double *scratch = NULL;
+    if (work == NULL || tau == NULL) goto done;
+    rowsToColumns(a, work, m, n, m);
+    __LAPACK_int rows = m, cols = n, lda = m, lwork = -1, info = 0, steps = k, qcols = wide;
+    double query = 0.0, query2 = 0.0;
+    dgeqrf_(&rows, &cols, work, &lda, tau, &query, &lwork, &info);
+    if (info != 0) goto done;
+    dorgqr_(&rows, &qcols, &steps, work, &lda, tau, &query2, &lwork, &info);
+    if (info != 0) goto done;
+    lwork = (__LAPACK_int)(query > query2 ? query : query2);
+    if (lwork < 1) lwork = 1;
+    scratch = malloc((size_t)lwork * sizeof(double));
+    if (scratch == NULL) goto done;
+    dgeqrf_(&rows, &cols, work, &lda, tau, scratch, &lwork, &info);
+    if (info != 0) goto done;
+    for (int row = 0; row < wide; row++) {
+        for (int column = 0; column < n; column++) {
+            r[(size_t)row * n + column] =
+                column >= row && row < k ? work[(size_t)column * m + row] : 0.0;
+        }
+    }
+    dorgqr_(&rows, &qcols, &steps, work, &lda, tau, scratch, &lwork, &info);
+    if (info != 0) goto done;
+    columnsToRows(work, q, m, wide, m);
+    result = 0;
+done:
+    free(work);
+    free(tau);
+    free(scratch);
+    return result;
+}
+
+int jaiHostEigh(const double *a, int n, bool vectors, double *w, double *v) {
+    if (n <= 0) return -1;
+    if (!allFinite(a, (size_t)n * n)) return -1;
+    double *work = malloc((size_t)n * n * sizeof(double));
+    int result = -1;
+    double *scratch = NULL;
+    __LAPACK_int *iscratch = NULL;
+    if (work == NULL) goto done;
+    memcpy(work, a, (size_t)n * n * sizeof(double));
+    char job = vectors ? 'V' : 'N', uplo = 'U';
+    __LAPACK_int size = n, lda = n, lwork = -1, liwork = -1, info = 0, iquery = 0;
+    double query = 0.0;
+    dsyevd_(&job, &uplo, &size, work, &lda, w, &query, &lwork, &iquery, &liwork, &info);
+    if (info != 0) goto done;
+    lwork = (__LAPACK_int)query;
+    liwork = iquery;
+    if (lwork < 1) lwork = 1;
+    if (liwork < 1) liwork = 1;
+    scratch = malloc((size_t)lwork * sizeof(double));
+    iscratch = malloc((size_t)liwork * sizeof(__LAPACK_int));
+    if (scratch == NULL || iscratch == NULL) goto done;
+    dsyevd_(&job, &uplo, &size, work, &lda, w, scratch, &lwork, iscratch, &liwork, &info);
+    if (info != 0) goto done;
+    if (vectors) columnsToRows(work, v, n, n, n);
+    result = 0;
+done:
+    free(work);
+    free(scratch);
+    free(iscratch);
+    return result;
+}
+
+int jaiHostEig(const double *a, int n, bool vectors, double *w, double *v) {
+    if (n <= 0) return -1;
+    if (!allFinite(a, (size_t)n * n)) return -1;
+    double *work = malloc((size_t)n * n * sizeof(double));
+    double *imaginary = malloc((size_t)n * sizeof(double));
+    double *right = vectors ? malloc((size_t)n * n * sizeof(double)) : NULL;
+    int result = -1;
+    double *scratch = NULL;
+    if (work == NULL || imaginary == NULL || (vectors && right == NULL)) goto done;
+    rowsToColumns(a, work, n, n, n);
+    char left = 'N', job = vectors ? 'V' : 'N';
+    __LAPACK_int size = n, lda = n, one = 1, ldvr = vectors ? n : 1, lwork = -1, info = 0;
+    double query = 0.0, dummy = 0.0;
+    dgeev_(&left, &job, &size, work, &lda, w, imaginary, &dummy, &one,
+           vectors ? right : &dummy, &ldvr, &query, &lwork, &info);
+    if (info != 0) goto done;
+    lwork = (__LAPACK_int)query;
+    if (lwork < 1) lwork = 1;
+    scratch = malloc((size_t)lwork * sizeof(double));
+    if (scratch == NULL) goto done;
+    dgeev_(&left, &job, &size, work, &lda, w, imaginary, &dummy, &one,
+           vectors ? right : &dummy, &ldvr, scratch, &lwork, &info);
+    if (info != 0) goto done;
+    for (int i = 0; i < n; i++) {
+        if (imaginary[i] != 0.0) {
+            result = 1;
+            goto done;
+        }
+    }
+    if (vectors) columnsToRows(right, v, n, n, n);
+    result = 0;
+done:
+    free(work);
+    free(imaginary);
+    free(right);
+    free(scratch);
+    return result;
 }
 
 int jaiHostLuFactor(double *a, int n, int *pivots) {

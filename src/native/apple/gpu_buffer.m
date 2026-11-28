@@ -238,9 +238,9 @@ JaiGpuBuffer *jaiGpuAlloc(size_t bytes) {
         b->recycled = reused;
         b->lastBatch = reused ? carried : 0;
         b->untouched = reused;
-        b->hostSeen = b->lastBatch;
         b->external = NULL;
         b->externalWrites = false;
+        b->markSeq = 0;
         return b;
     }
 }
@@ -267,6 +267,8 @@ static bool swapForFresh(JaiGpuBuffer *b) {
 static bool hostWriteBarrier(JaiGpuBuffer *b) {
     if (b == NULL) return true;
     if (b->external != NULL) externalWait(b, JAI_EXTERNAL_WRITE);
+    noteHostSync(b);
+    b->markSeq = 0;
     if (!b->recycled && b->lastBatch == 0) return true;
     const bool tradable = b->recycled && b->untouched;
     if (tradable && b->bytes < JAI_POOL_WAIT_RATHER_THAN_ALLOCATE && poolSwaps() &&

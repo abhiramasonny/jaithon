@@ -1,7 +1,8 @@
 #: `A = U S V^T`: bidiagonalize, then chase the superdiagonal to zero.
 import std.math
+import std.gpu.host as accel
 from std.os import env_or
-from .common import FLOAT32_EPS, QR_ITERATIONS, _identity_block, _transpose_host
+from .common import FLOAT32_EPS, QR_ITERATIONS, _identity_block, _lapack_on, _transpose_host
 from .qr import _column_reflector, _reflect_across, _reflect_from, _row_reflector
 from .rotate import _givens, _rotate_columns, _swap_columns
 
@@ -460,6 +461,9 @@ fn _zero_run(target: list[float], at: int, count: int) -> void {
 #:
 #: A wide matrix is turned round rather than special-cased: the transpose's
 #: factorization is this one's with the two bases exchanged.
+#:
+#: LAPACK's `gesdd` answers first where `_lapack_on`; the loops below are what
+#: runs when it is off or declines the matrix.
 pub fn _svd_host(
     values: list[float],
     m: int,
@@ -467,6 +471,10 @@ pub fn _svd_host(
     full: bool,
     vectors: bool
 ) -> (list[float], list[float], list[float]) {
+    if _lapack_on() and m > 0 and n > 0 {
+        let found = accel.svd(values, m, n, full, vectors)
+        if found is not null { return found }
+    }
     if m < n {
         let (ut, s, vt) = _svd_host(_transpose_host(values, m, n), n, m, full, vectors)
         if not vectors { return ([], s, []) }

@@ -25,6 +25,8 @@ static NSMutableDictionary<NSString *, id<MTLLibrary>> *gSourceLibraries;
 #define JAI_GPU_WAIT_SECONDS 120.0
 
 static uint64_t gBatchCounter;
+static uint64_t gMarkSeq;
+static uint64_t gSyncedSeq;
 static uint64_t gOpenBatch;
 static unsigned gOpenEncoded;
 static unsigned gOpenGraphs;
@@ -41,7 +43,6 @@ static _Atomic double gUnitSeconds;
 static double gFirstGraphAt;
 static _Atomic double gLastEnd;
 static _Atomic int64_t gQueuedUnits;
-uint64_t gSyncedBatch;
 
 static double uptimeNow(void) {
     return (double)clock_gettime_nsec_np(CLOCK_UPTIME_RAW) * 1e-9;
@@ -382,6 +383,7 @@ void markLocked(JaiGpuBuffer *b) {
     if (b == NULL || gQueue == nil) return;
     if (b->external != NULL) externalWait(b, JAI_EXTERNAL_ENCODE);
     b->untouched = false;
+    b->markSeq = ++gMarkSeq;
     if (gOpenBatch == 0) {
         if (gAsyncCommands == nil) {
             gAsyncCommands = newAsyncCommandBuffer();
@@ -884,9 +886,7 @@ bool jaiGpuSynchronize(void) {
     @autoreleasepool {
         NSArray<id<MTLCommandBuffer>> *pending = nil;
         NSArray<NSNumber *> *batches = nil;
-        uint64_t reaching = 0;
         @synchronized(gQueue) {
-            reaching = gOpenBatch != 0 ? gOpenBatch - 1 : gBatchCounter;
             if (gInFlight != nil && gInFlight.count > 0) {
                 pending = [gInFlight copy];
                 batches = [gInFlightBatch copy];
@@ -904,8 +904,21 @@ bool jaiGpuSynchronize(void) {
             }
             noteDone(batch);
         }
-        if (reaching > gSyncedBatch) gSyncedBatch = reaching;
         return !failurePending();
+    }
+}
+
+void noteHostSync(JaiGpuBuffer *b) {
+    if (b == NULL || gQueue == nil) return;
+    @synchronized(gQueue) {
+        if (b->markSeq > gSyncedSeq) gSyncedSeq = b->markSeq;
+    }
+}
+
+bool jaiGpuBufferPending(JaiGpuBuffer *b) {
+    if (b == NULL || gQueue == nil) return false;
+    @synchronized(gQueue) {
+        return b->markSeq > gSyncedSeq;
     }
 }
 
@@ -970,9 +983,8 @@ static bool waitForQueue(JaiGpuBuffer *b) {
 bool jaiGpuWaitFor(JaiGpuBuffer *b) {
     if (b == NULL) return true;
     if (b->external != NULL && !externalWait(b, JAI_EXTERNAL_READ)) return false;
-    if (!waitForQueue(b)) return false;
-    b->hostSeen = b->lastBatch;
-    return true;
+    noteHostSync(b);
+    return waitForQueue(b);
 }
 
 bool gpuBacklog(double *out) {

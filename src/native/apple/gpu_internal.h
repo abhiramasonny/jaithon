@@ -38,8 +38,8 @@ struct JaiGpuBuffer {
     uint64_t lastBatch;
     bool   untouched;
     bool   externalWrites;
-    uint64_t hostSeen;
     JaiDeviceWork *external;
+    uint64_t markSeq;
 };
 
 struct JaiGpuKernel {
@@ -81,7 +81,6 @@ extern id<MTLCommandBuffer>         gAsyncCommands;
 extern id<MTLComputeCommandEncoder> gAsyncEncoder;
 
 enum { JAI_EXTERNAL_READ, JAI_EXTERNAL_WRITE, JAI_EXTERNAL_ENCODE };
-extern uint64_t gSyncedBatch;
 void             recordGpuFailure(const char *message);
 bool             gpuBacklog(double *out);
 dispatch_queue_t deviceLaneQueue(int lane);
@@ -97,6 +96,7 @@ bool             externalPending(JaiGpuBuffer *b);
 bool             externalWait(JaiGpuBuffer *b, int mode);
 
 uint64_t doneBatch(void);
+void     noteHostSync(JaiGpuBuffer *b);
 void     noteDone(uint64_t batch);
 void     beginBatchLocked(void);
 void     markLocked(JaiGpuBuffer *b);

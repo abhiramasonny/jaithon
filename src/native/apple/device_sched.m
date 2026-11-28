@@ -182,12 +182,4 @@ bool jaiDeviceBacklog(int device, double *out, int count) {
 }
 
 
-bool jaiGpuBufferResident(JaiGpuBuffer *b) {
-    if (b == NULL || gQueue == nil) return false;
-    @synchronized(gQueue) {
-        if (gMlpSide != 0 || gMlpAccSide != 0 || gMlp3Side != 0) return true;
-        return b->lastBatch > b->hostSeen && b->lastBatch > gSyncedBatch;
-    }
-}
-
 #endif

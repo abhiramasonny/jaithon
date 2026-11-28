@@ -119,7 +119,7 @@ pub fn wait_all() -> void { __prim__.coreml_wait_all() }
 #: since. It follows program order alone: the same program asks the same
 #: question at the same point and gets the same answer whatever the GPU's
 #: timing.
-pub fn resident(buffer: Buffer) -> bool { return __prim__.gpu_buffer_resident(buffer.handle_of()) }
+pub fn resident(buffer: Buffer) -> bool { return __prim__.gpu_buffer_pending(buffer.handle_of()) }
 
 fn product_bytes(rows: int, inner: int, columns: int) -> float {
     return 4.0 *
@@ -162,13 +162,15 @@ pub fn product_device(rows: int, inner: int, columns: int, resident: bool, dtype
 #: Estimated seconds of a chain of `products` (each `[inner, columns,
 #: curved]`) over `rows` rows run `passes` times on the CPU, then queued on
 #: the GPU with `round_trips` waits at the end, with `extra_kernels`
-#: elementwise encodes beside the products.
+#: elementwise encodes beside the products and `host_floats` floats the CPU
+#: alone has to move.
 pub fn chain_seconds(
     products: list[list[int]],
     rows: int,
     passes: int,
     round_trips: float,
-    extra_kernels: int = 0
+    extra_kernels: int = 0,
+    host_floats: int = 0
 ) -> tuple[float, float] {
     var host = 0.0
     var queued = 0.0
@@ -178,7 +180,8 @@ pub fn chain_seconds(
         queued += estimated_queued_seconds(rows, product[0], product[1])
     }
     let kernels = float(extra_kernels)
-    let host_total = host * float(passes) + kernels * estimated_host_seconds(1, 1, 1)
+    let host_total = host * float(passes) + kernels * estimated_host_seconds(1, 1, 1) +
+        4.0 * float(host_floats) / HOST_ASSUMED_BYTES_PER_SECOND
     let queued_total = queued * float(passes) +
         kernels * estimated_queued_seconds(1, 1, 1) +
         round_trips * GPU_ROUND_TRIP_SECONDS
@@ -193,10 +196,11 @@ pub fn chain_device(
     passes: int,
     round_trips: float,
     extra_kernels: int = 0,
-    capped: bool = true
+    capped: bool = true,
+    host_floats: int = 0
 ) -> str {
     if rows <= 0 { return "gpu" }
-    let (host, queued) = chain_seconds(products, rows, passes, round_trips, extra_kernels)
+    let (host, queued) = chain_seconds(products, rows, passes, round_trips, extra_kernels, host_floats)
     if capped and host > HOST_MAX_CHAIN_SECONDS { return "gpu" }
     return if host < queued { "cpu" } else { "gpu" }
 }

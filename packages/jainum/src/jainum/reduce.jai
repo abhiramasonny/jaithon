@@ -36,6 +36,7 @@
 #: extent lists for the kernel to walk, which is not what a transpose returns,
 #: and taking the dependency would buy nothing.
 import std.math
+import std.gpu.host as accel
 from std.gpu import Buffer
 from std.os import env_or
 from .array import BOOL, FLOAT32, INT64, GROUP, NDArray, OP_DIV, OP_SUB
@@ -467,10 +468,49 @@ fn _reduce(
         fill(out, _identity_of(op))
         return out
     }
+    if _host_folds(a, axes, result_dtype, op, skip_nan, n) {
+        let (source, owned) = if a.offset == 0 {
+            (a.storage, false)
+        } else {
+            (a.storage.view(a.offset, n), true)
+        }
+        accel.reduce(source, out.storage, n, if op == OP_SUM { 0 } elif op == OP_MIN { 1 } else { 2 })
+        if owned { source.free() }
+        return out
+    }
     let work = _as_accumulator(a, dtype)
     defer { if not work == a { work.free() } }
     _fold_into(out.storage, work, axes, op, skip_nan, null)
     return out
+}
+
+#: Elements at or below which a whole-array sum, min or max of float32
+#: values the device is not still producing runs on the CPU (`accel.reduce`).
+#: The fold is one dispatch, and its answer is nearly always read straight
+#: back, which costs the queue's round trip; 65536 floats is a few
+#: microseconds through vDSP.
+const _HOST_FOLD = 65536
+
+#: `JAINUM_HOST_FOLD=0` keeps every fold on the GPU. Read once.
+var _HOST_FOLDS = env_or("JAINUM_HOST_FOLD", "1") != "0"
+
+#: Turn the CPU route for small folds on or off in-process, returning whether
+#: it was on, so a test can reach the GPU fold at any size.
+pub fn set_host_folds(on: bool) -> bool {
+    let was = _HOST_FOLDS
+    _HOST_FOLDS = on
+    return was
+}
+
+#: Whether a plain reduction runs on the CPU: all of a contiguous float32
+#: array, a sum, min or max, small, and no GPU work pending on it, the same
+#: program-order test `matmul` routes by.
+fn _host_folds(a: NDArray, axes: list[int], dtype: int, op: int, skip_nan: int, n: int) -> bool {
+    if not _HOST_FOLDS or n > _HOST_FOLD or skip_nan != 0 { return false }
+    if op != OP_SUM and op != OP_MIN and op != OP_MAX { return false }
+    if a.dtype != FLOAT32 or dtype != FLOAT32 or axes.len() != a.ndim() { return false }
+    if not is_contiguous(a.shape, a.strides, 1) or not accel.available() { return false }
+    return not accel.pending(a.storage)
 }
 
 #: Total along `axis`, or over everything when it is null.

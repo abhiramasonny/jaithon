@@ -113,6 +113,9 @@ def main() -> int:
     mask = wide > other
     run("greater", pair_bytes, lambda: wide > other)
     run("where", pair_bytes + reduce_bytes, lambda: np.where(mask, wide, other))
+    run("hypot-chain", pair_bytes, lambda: np.sqrt(wide * wide + other * other))
+    run("affine-relu", unary_bytes, lambda: np.maximum(wide * 0.5 + row, 0.0))
+    run("sum-of-product", reduce_bytes * 2, lambda: np.sum(np.exp(wide) * other))
     return 0
 
 

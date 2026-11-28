@@ -19,7 +19,9 @@ from .compiled import CompiledStep, compile_step, flat_step_wanted, prefer_fused
 from .compiled import refusal as compile_refusal
 from .plan import ExecutionPlan
 from .plots import save_history_plot
-from .tensor import Tensor
+from .tensor import Tensor, enter_backward, leave_backward
+from .amp import LossScaler
+import .gemm.half as half
 from .ane import DEVICES, InferenceRouter, WARM_CALLS, default_device, strict_default
 from .infer import inference_program
 
@@ -118,6 +120,7 @@ pub class Sequential {
     var fused_mlp_step: bool
     var plan_value: ExecutionPlan?
     var mixed_precision: bool
+    var scaler: LossScaler?
     var shuffle_batches: bool
     #: Whether the last `fit` trains on the CPU route (see `jaitensor.host`).
     var host_route: bool
@@ -153,6 +156,7 @@ pub class Sequential {
         self.fused_mlp_step = false
         self.plan_value = null
         self.mixed_precision = false
+        self.scaler = null
         self.shuffle_batches = false
         self.host_route = false
         self.epochs_run = 0
@@ -185,7 +189,8 @@ pub class Sequential {
         loss: Loss = SparseCategoricalCrossentropy(),
         input_units: int = 0,
         batch_size: int = 0,
-        mixed_precision: bool = false
+        mixed_precision: bool? = null,
+        loss_scaler: LossScaler? = null
     ) -> void {
         self._check_live()
         if not gpu.is_available() { throw RuntimeError("jaitensor needs a GPU") }
@@ -194,8 +199,13 @@ pub class Sequential {
         if self.input_units != 0 { reset_state(self._parameters()) }
         self.optimizer_value = optimizer
         self.loss_value = loss
-        self.mixed_precision = mixed_precision
-        gpu.set_mixed_precision(mixed_precision)
+        if mixed_precision is not null {
+            half.set_default_precision(if mixed_precision { half.FP16 } else { half.FP32 })
+        }
+        self.mixed_precision = half.default_precision() != half.FP32
+        let previous = self.scaler
+        if previous is not null and previous is not loss_scaler { previous.free() }
+        self.scaler = loss_scaler
         if input_units > 0 {
             self._build(input_units)
             if batch_size > 0 {
@@ -204,6 +214,31 @@ pub class Sequential {
                 self.plan_value = null
             }
         }
+    }
+
+    #: The loss scaler training uses while products run in float16: the one
+    #: `compile` was given, or else one made on the first `fit`. Null when
+    #: products run in float32 or bfloat16, which need no scaling.
+    #:
+    #: The compiled, static and autograd routes scale. The hand-fused MLP
+    #: routes ("fused-sgd", "fused-mlp") run their products in float16 without
+    #: it: their gradients start from a softmax cross-entropy mean, at most
+    #: 1/batch an element, so they cannot overflow, and rerouting those models
+    #: to a scaled compiled step measured slower than the fused float32 path.
+    pub fn loss_scaler(self) -> LossScaler? {
+        if half.default_precision() != half.FP16 { return null }
+        let scaler = self.scaler
+        if scaler is not null { scaler.settle() }
+        return scaler
+    }
+
+    fn _active_scaler(self) -> LossScaler? {
+        if half.default_precision() != half.FP16 { return null }
+        let existing = self.scaler
+        if existing is not null { return existing }
+        let made = LossScaler()
+        self.scaler = made
+        return made
     }
 
     #: Return the shape-specialized execution plan, if `compile` traced one.
@@ -329,10 +364,14 @@ pub class Sequential {
     #: neural engine in half precision, within `ane.TOLERANCE` of the GPU;
     #: `strict: true` (or `JAITHON_INFER_STRICT=1`) keeps the GPU's own
     #: full-precision answer. Anything but "gpu" exports the weights as they
-    #: stand, and the export is redone whenever a parameter's `version` moves;
-    #: once that has happened, "auto" waits `ane.CHECK_EVERY` calls of a shape
-    #: rather than `ane.WARM_CALLS` before exporting it again, so a model
-    #: still training is not recompiled after every step.
+    #: stand, and the export is redone whenever a parameter's `version` moves.
+    #: "auto" exports only when it pays (`std.device.export_pays`): the time
+    #: another device saves a call, from timings kept by the model's
+    #: structure rather than its weights, times the calls expected before the
+    #: weights next move, learned from how many came between earlier changes,
+    #: has to beat what the compile and load cost. The compile and load run in
+    #: the background while the GPU keeps answering, so no call waits for
+    #: them.
     pub fn predict(
         self,
         features: Tensor,
@@ -642,6 +681,8 @@ pub class Sequential {
         self._drop_routes()
         if self.input_units != 0 { reset_state(self._parameters()) }
         for layer in self.layers { layer.free() }
+        let scaler = self.scaler
+        if scaler is not null { scaler.free() }
         self.cached_parameters = null
         self.freed = true
     }
@@ -746,14 +787,15 @@ pub class Sequential {
         #: forward, backward and update together -- and an epoch of a small
         #: dataset is only a few dozen batches to spread that over. Fitting
         #: twice used to pay for it twice.
-        let wanted = f"{shape} {classes} {kind} {settings}"
+        let scaler = self._active_scaler()
+        let wanted = f"{shape} {classes} {kind} {settings} {half.graph_precision()} {scaler is not null}"
         if self.compiled_step is not null and self.compiled_for == wanted { return }
         let existing = self.compiled_step
         if existing is not null { existing.free() }
         self.compiled_step = if kind == 1 {
-            compile_step(self.layers, shape, classes, settings[0], adam: true, beta1: settings[1], beta2: settings[2], epsilon: settings[3], shared_state: true)
+            compile_step(self.layers, shape, classes, settings[0], adam: true, beta1: settings[1], beta2: settings[2], epsilon: settings[3], shared_state: true, scaler: scaler)
         } else {
-            compile_step(self.layers, shape, classes, settings[0], settings[1], settings[2] > 0.5, shared_state: true)
+            compile_step(self.layers, shape, classes, settings[0], settings[1], settings[2] > 0.5, shared_state: true, scaler: scaler)
         }
         self.compiled_for = if self.compiled_step is null { "" } else { wanted }
     }
@@ -1021,8 +1063,9 @@ pub class Sequential {
     #: Whether an epoch of `dataset` in batches of `batch_size` runs on the
     #: CPU route (`_run_host_epoch`).
     #:
-    #: Only dense layers with an activation the CPU route differentiates, flat
-    #: rows, sparse cross-entropy and one of the built-in update rules, and
+    #: Only dense layers with an activation the CPU route differentiates,
+    #: optionally behind an embedding as the first layer, flat rows, sparse
+    #: cross-entropy and one of the built-in update rules, and
     #: never with shuffling, whose batches are gathered on the GPU. Then it is
     #: the cost: a GPU epoch encodes the products three times a step beside an
     #: activation backward, a bias reduction and two updates a layer and the
@@ -1036,21 +1079,38 @@ pub class Sequential {
         if training and (kind < 0 or kind > 4) { return false }
         if dataset.image_shape is not null or dataset.features.rank() != 2 { return false }
         if dataset.samples <= 0 { return false }
+        let rows = min(batch_size, dataset.samples)
         var products: list[list[int]] = []
-        for layer in self.layers {
-            if layer.host_dense() < 0 { return false }
+        var table_floats = 0
+        for (index, layer) in self.layers.enumerate() {
+            let lookup = layer.host_lookup()
+            if lookup.len() == 3 {
+                if index != 0 or lookup[2] != dataset.feature_count { return false }
+                let gathered = rows * lookup[1] * lookup[2]
+                table_floats += if training { 7 * lookup[0] * lookup[1] + 2 * gathered } else { gathered }
+            } elif layer.host_dense() < 0 {
+                return false
+            } else {
+                products.push(layer.host_product())
+            }
             if training {
                 for parameter in layer.parameters() {
                     if not parameter.requires_grad { return false }
                 }
             }
-            products.push(layer.host_product())
         }
-        let rows = min(batch_size, dataset.samples)
+        if products.len() == 0 { return false }
         let steps = (dataset.samples + rows - 1) // rows
         let passes = if training { 3 } else { 1 }
         let extra = if training { 4 * self.layers.len() + 3 } else { 2 }
-        return host_chain_wins(products, rows, passes, 1.0 / float(steps), extra_kernels: extra)
+        return host_chain_wins(
+            products,
+            rows,
+            passes,
+            1.0 / float(steps),
+            extra_kernels: extra,
+            host_floats: table_floats
+        )
     }
 
     #: One epoch of a dense model on the CPU route: forward, loss, backward
@@ -1068,6 +1128,7 @@ pub class Sequential {
         let classes = self.layers[last].output_width()
         var outputs: list[Buffer] = []
         var input_grads: list[Buffer] = []
+        let lookup = self.layers[0].host_lookup()
         for (index, layer) in self.layers.enumerate() {
             outputs.push(Buffer(rows * layer.output_width()))
             if training and index > 0 { input_grads.push(Buffer(rows * layer.host_product()[0])) }
@@ -1093,6 +1154,18 @@ pub class Sequential {
             var current = x
             for (index, layer) in self.layers.enumerate() {
                 let owned = layer.parameters()
+                if index == 0 and lookup.len() == 3 {
+                    accel.gather_rows(
+                        owned[0].buffer(),
+                        x,
+                        outputs[0],
+                        count * lookup[2],
+                        lookup[1],
+                        lookup[0]
+                    )
+                    current = outputs[0]
+                    continue
+                }
                 let product = layer.host_product()
                 accel.gemm(
                     current,
@@ -1115,6 +1188,21 @@ pub class Sequential {
                 while index >= 0 {
                     let layer = self.layers[index]
                     let owned = layer.parameters()
+                    if index == 0 and lookup.len() == 3 {
+                        let table_grad = owned[0].grad
+                        if table_grad is null {
+                            throw RuntimeError("the CPU route needs every parameter to have a gradient")
+                        }
+                        accel.scatter_add_rows(
+                            upstream,
+                            x,
+                            table_grad.buffer(),
+                            count * lookup[2],
+                            lookup[1],
+                            lookup[0]
+                        )
+                        break
+                    }
                     let weight_grad = owned[0].grad
                     let bias_grad = owned[1].grad
                     if weight_grad is null or bias_grad is null {
@@ -1713,8 +1801,20 @@ pub class Sequential {
         let prediction = activations[activations.len() - 1]
         self._zero_grad()
         let (loss, delta) = sparse_ce_with_delta(prediction, batch_labels, total_loss, count)
+        let scaler = self._active_scaler()
+        if scaler is not null { scaler.scale_seed(delta) }
+        enter_backward()
+        if scaler is not null { half.enter_scaled_backward() }
+        defer {
+            leave_backward()
+            if scaler is not null { half.leave_scaled_backward() }
+        }
         self._static_backward(batch_features, activations, delta)
-        optimizer.step(self._parameters())
+        if scaler is not null {
+            scaler.step(optimizer, self._parameters()).free()
+        } else {
+            optimizer.step(self._parameters())
+        }
         loss.free()
         return activations
     }
@@ -1741,8 +1841,13 @@ pub class Sequential {
         let prediction = self._forward(features, training: true)
         let loss = loss_fn.forward(prediction, labels, total_loss, count)
         self._zero_grad()
-        let graph = loss.backward()
-        optimizer.step(self._parameters())
+        let scaler = self._active_scaler()
+        let graph = if scaler is not null { scaler.backward(loss) } else { loss.backward() }
+        if scaler is not null {
+            scaler.step(optimizer, self._parameters()).free()
+        } else {
+            optimizer.step(self._parameters())
+        }
         add_correct_into(prediction, labels, total_correct)
         loss.free()
         for tensor in graph { tensor.free() }

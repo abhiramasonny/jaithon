@@ -72,6 +72,11 @@ pub class Embedding: Layer {
 
     pub fn host_eval_ready(self) -> bool { return self.table is not null }
 
+    pub fn host_lookup(self) -> list[int] {
+        if self.table is null { return [] }
+        return [self.vocab, self.dim, self.span]
+    }
+
     pub fn host_eval_forward(self, x: Tensor) -> Tensor {
         let table = self.table
         if table is null { throw RuntimeError("Embedding has not been built") }
