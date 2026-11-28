@@ -13,6 +13,7 @@ bool jaiHostAvailable(void) { return true; }
 
 bool jaiGpuBufferSettled(JaiGpuBuffer *b) {
     if (b == NULL || gQueue == nil) return true;
+    if (externalPending(b)) return false;
     @synchronized(gQueue) {
         if (gMlpSide != 0 || gMlpAccSide != 0 || gMlp3Side != 0) return false;
         return b->lastBatch <= doneBatch();

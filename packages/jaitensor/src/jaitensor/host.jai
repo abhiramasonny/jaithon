@@ -14,13 +14,12 @@
 #: moves between the two.
 #:
 #: `JAITENSOR_HOST=0` keeps every model on the GPU, `JAITENSOR_HOST=2` sends
-#: every model the route can run to the CPU, and the default weighs the two
-#: with the costs in `gemm.plan`. `set_host_route` overrides it in-process.
+#: every model the route can run to the CPU, and the default asks the device
+#: scheduler (`std.device.chain_device`). `set_host_route` overrides it
+#: in-process.
 import std.gpu.host as accel
+from std.device import chain_device
 from std.os import env_or
-from .gemm.plan import GPU_ROUND_TRIP_SECONDS, HOST_CURVE_SECONDS, estimated_host_seconds
-from .gemm.plan import HOST_ASSUMED_BYTES_PER_SECOND, HOST_MAX_CHAIN_SECONDS
-from .gemm.plan import estimated_queued_seconds
 
 var _mode = -1
 
@@ -59,6 +58,9 @@ pub fn host_route_policy() -> int { return mode() }
 #: lookup -- each one an encode that the CPU route does inline. `capped`
 #: holds the CPU to `HOST_MAX_CHAIN_SECONDS`; a model that already lives on
 #: the CPU drops it, since its GPU kernels have never been compiled.
+#: `host_extra_seconds` is what the CPU alone pays a step (an optimiser's
+#: update) and `gpu_step_seconds`, when positive, a cheaper GPU way to run
+#: the step (a replayed one; see `std.device.chain_device`).
 pub fn host_chain_wins(
     products: list[list[int]],
     rows: int,
@@ -66,24 +68,23 @@ pub fn host_chain_wins(
     round_trips: float,
     extra_kernels: int = 0,
     capped: bool = true,
-    host_floats: int = 0
+    host_floats: int = 0,
+    host_extra_seconds: float = 0.0,
+    gpu_step_seconds: float = -1.0
 ) -> bool {
     let policy = mode()
     if policy == 0 or rows <= 0 { return false }
     if policy == 2 { return true }
-    var host = 0.0
-    var queued = 0.0
-    for product in products {
-        host += estimated_host_seconds(rows, product[0], product[1])
-        if product[2] != 0 { host += float(rows * product[1]) * HOST_CURVE_SECONDS }
-        queued += estimated_queued_seconds(rows, product[0], product[1])
-    }
-    let kernels = float(extra_kernels)
-    let host_total = host * float(passes) + kernels * estimated_host_seconds(1, 1, 1) +
-        4.0 * float(host_floats) / HOST_ASSUMED_BYTES_PER_SECOND
-    let queued_total = queued * float(passes) +
-        kernels * estimated_queued_seconds(1, 1, 1) +
-        round_trips * GPU_ROUND_TRIP_SECONDS
-    if capped and host_total > HOST_MAX_CHAIN_SECONDS { return false }
-    return host_total < queued_total
+    let found = chain_device(
+        products,
+        rows,
+        passes,
+        round_trips,
+        extra_kernels,
+        capped,
+        host_floats,
+        host_extra_seconds,
+        gpu_step_seconds
+    )
+    return found == "cpu"
 }

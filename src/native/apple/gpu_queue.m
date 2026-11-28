@@ -42,6 +42,7 @@ static int gEncoderStatus = -1;
 static _Atomic double gUnitSeconds;
 static double gFirstGraphAt;
 static _Atomic double gLastEnd;
+static _Atomic int64_t gQueuedUnits;
 
 static double uptimeNow(void) {
     return (double)clock_gettime_nsec_np(CLOCK_UPTIME_RAW) * 1e-9;
@@ -93,6 +94,10 @@ static void recordGpuError(const char *fmt, ...) {
         atomic_store(&gErrorPending, true);
     }
     pthread_mutex_unlock(&gErrorLock);
+}
+
+void recordGpuFailure(const char *message) {
+    recordGpuError("%s", message != NULL ? message : "work on another device failed");
 }
 
 static bool failurePending(void) {
@@ -376,6 +381,7 @@ void beginBatchLocked(void) {
 
 void markLocked(JaiGpuBuffer *b) {
     if (b == NULL || gQueue == nil) return;
+    if (b->external != NULL) externalWait(b, JAI_EXTERNAL_ENCODE);
     if (replayCapturing()) replaySpoilLocked("work that is not a kernel dispatch");
     b->untouched = false;
     b->markSeq = ++gMarkSeq;
@@ -813,6 +819,7 @@ static void commitOpenLocked(void) {
     const double startedBy = gOpenHasGraph ? gFirstGraphAt : uptimeNow();
     [gAsyncCommands addCompletedHandler:^(id<MTLCommandBuffer> done) {
         meterNote(done, encoded);
+        atomic_fetch_sub_explicit(&gQueuedUnits, (int64_t)units, memory_order_relaxed);
         const double ended = done.GPUEndTime;
         const double previous = atomic_load_explicit(&gLastEnd, memory_order_relaxed);
         if (ended > previous) atomic_store_explicit(&gLastEnd, ended, memory_order_relaxed);
@@ -831,6 +838,7 @@ static void commitOpenLocked(void) {
         noteDone(mine);
         signalDone();
     }];
+    atomic_fetch_add_explicit(&gQueuedUnits, (int64_t)units, memory_order_relaxed);
     [gAsyncCommands commit];
     meterCount(JAI_METER_COMMITS);
     gLastCommitted = mine;
@@ -972,9 +980,7 @@ bool jaiGpuBufferPending(JaiGpuBuffer *b) {
     }
 }
 
-bool jaiGpuWaitFor(JaiGpuBuffer *b) {
-    if (b == NULL) return true;
-    noteHostSync(b);
+static bool waitForQueue(JaiGpuBuffer *b) {
     const double waitFrom = meterOn() ? meterNow() : 0.0;
     if (!fineSyncEnabled() || gQueue == nil) {
         const bool ok = jaiGpuSynchronize();
@@ -1030,6 +1036,33 @@ bool jaiGpuWaitFor(JaiGpuBuffer *b) {
     }
     if (waitFrom != 0.0) meterHostWait((uint64_t)((meterNow() - waitFrom) * 1e9));
     return !failurePending();
+}
+
+bool jaiGpuWaitFor(JaiGpuBuffer *b) {
+    if (b == NULL) return true;
+    if (b->external != NULL && !externalWait(b, JAI_EXTERNAL_READ)) return false;
+    noteHostSync(b);
+    return waitForQueue(b);
+}
+
+bool gpuBacklog(double *out) {
+    const double perUnit = atomic_load_explicit(&gUnitSeconds, memory_order_relaxed);
+    int64_t units = atomic_load_explicit(&gQueuedUnits, memory_order_relaxed);
+    if (units < 0) units = 0;
+    uint64_t committed = 0;
+    unsigned open = 0;
+    if (gQueue != nil) {
+        @synchronized(gQueue) {
+            committed = gLastCommitted;
+            open = gOpenEncoded + gOpenGraphs;
+        }
+    }
+    const uint64_t done = doneBatch();
+    out[0] = perUnit * (double)((uint64_t)units + open);
+    out[1] = committed > done ? (double)(committed - done) : 0.0;
+    out[2] = perUnit;
+    out[3] = (double)((uint64_t)units + open);
+    return true;
 }
 
 uint64_t encodeNanFillLocked(id<MTLBuffer> buffer, size_t bytes) {

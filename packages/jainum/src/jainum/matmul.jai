@@ -55,6 +55,7 @@
 #: let t = tensordot(a, b, [[1, 2], [0, 1]])
 #: let e = einsum("bij,bjk->bik", a, b)
 #: ```
+import std.device as device
 import std.gpu as gpu
 import std.gpu.host as accel
 from std.gpu import Buffer
@@ -122,14 +123,6 @@ pub fn set_host_products(on: bool) -> bool {
     _HOST = on
     return was
 }
-
-#: Multiplies at or below which a product whose operands have no GPU work
-#: pending on them runs on the CPU. Measured on an M5 Max: 300x64x64 (1.2 million) ran
-#: 6.2 us through Accelerate against 7.6 us only to encode on the GPU, and
-#: 128x384x256 (12.6 million) 37.7 against 28.5, so up to here the CPU is no
-#: slower even when nothing waits for the answer, and when something does it
-#: saves the 170-210 us the queue takes to hand one back.
-const _HOST_WORK = 4 * 1024 * 1024
 
 #: Threadgroups the two-pass dot product runs over at most, so that the second
 #: pass folds what one group can hold: 1024 partials is four per thread.
@@ -274,9 +267,7 @@ pub fn matmul_route(
     trans_a: bool = false,
     trans_b: bool = false
 ) -> str {
-    if _HOST and inner > 0 and rows * inner * columns <= _HOST_WORK and accel.available() {
-        return "host"
-    }
+    if _HOST and device.product_fits_host(rows, inner, columns) { return "host" }
     if rows == 1 and columns == 1 { return "dot" }
     if _mps_ready(rows, inner, columns, trans_a, trans_b) { return "mps" }
     if _padding_pays(rows, inner, columns, trans_a, trans_b) { return "padded" }
@@ -403,7 +394,8 @@ fn _encode_dot(
     partials.free()
 }
 
-#: Whether this product runs on the CPU: it is small (`_HOST_WORK`) and
+#: Whether this product runs on the CPU, as `std.device.product_device` puts
+#: it: small enough (`std.device.HOST_PRODUCT_WORK`) and
 #: neither operand has GPU work encoded on it since the host last waited for
 #: it (`accel.pending`). An operand the device is still producing keeps the
 #: product there, behind it, rather than waiting a round trip for it.
@@ -415,9 +407,9 @@ fn _encode_dot(
 #: Only routing reads it: the CPU path still waits for whatever it touches.
 fn _host_takes(out: NDArray, a: NDArray, b: NDArray, rows: int, inner: int, columns: int) -> bool {
     let _ = out
-    if not _HOST or inner <= 0 or rows * inner * columns > _HOST_WORK { return false }
-    if not accel.available() { return false }
-    return not accel.pending(a.storage) and not accel.pending(b.storage)
+    if not _HOST { return false }
+    let tied = accel.pending(a.storage) or accel.pending(b.storage)
+    return device.product_device(rows, inner, columns, tied) == "cpu"
 }
 
 #: One `rows` by `columns` product, encoded and not waited on.

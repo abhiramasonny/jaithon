@@ -796,6 +796,17 @@ bool jaiCoreMLWait(JaiCoreMLTicket *ticket, char *errBuf, size_t errSize) {
     if (errBuf != NULL && errSize > 0) errBuf[0] = '\0';
     return false;
 }
+bool jaiCoreMLTicketReady(JaiCoreMLTicket *ticket) { (void)ticket; return true; }
+void jaiCoreMLTicketDrop(JaiCoreMLTicket *ticket) { (void)ticket; }
+void jaiCoreMLDebugFail(int count) { (void)count; }
+void jaiCoreMLDebugHold(int ms) { (void)ms; }
+bool jaiDeviceBacklog(int device, double *out, int count) {
+    (void)device;
+    if (out == NULL) return false;
+    for (int i = 0; i < count; i++) out[i] = 0.0;
+    return count >= 4;
+}
+bool jaiDeviceWaitAll(void) { return true; }
 bool jaiCoreMLRun(JaiCoreMLModel *model,
                   JaiGpuBuffer **ins, const size_t *inOffsets,
                   const int64_t *inShapes, const int *inRanks,
@@ -960,6 +971,19 @@ bool jaiMilCompile(JaiMilProgram *program, int half, char *pathOut, size_t pathS
 int jaiMilCompileCount(void) { return 0; }
 int jaiMilCachePruneNow(void) { return 0; }
 void jaiMilFree(JaiMilProgram *program) { (void)program; }
+JaiCoreMLJob *jaiCoreMLPrepare(JaiMilProgram *program, int half, int units) {
+    (void)program; (void)half; (void)units; return NULL;
+}
+bool jaiCoreMLJobReady(JaiCoreMLJob *job) { (void)job; return true; }
+JaiCoreMLModel *jaiCoreMLJobTake(JaiCoreMLJob *job, char *pathOut, size_t pathSize,
+                                 double *seconds, char *errBuf, size_t errSize) {
+    (void)job; (void)seconds;
+    if (pathOut != NULL && pathSize > 0) pathOut[0] = '\0';
+    if (errBuf != NULL && errSize > 0) errBuf[0] = '\0';
+    return NULL;
+}
+void jaiCoreMLJobDrop(JaiCoreMLJob *job) { (void)job; }
+void jaiCoreMLProgramRelease(JaiMilProgram *program) { (void)program; }
 bool jaiCoreMLDevices(const char *path, int units, double *out, char *errBuf, size_t errSize) {
     (void)path; (void)units; (void)out;
     if (errBuf != NULL && errSize > 0) errBuf[0] = '\0';

@@ -109,6 +109,13 @@ JaiCoreMLTicket *jaiCoreMLStart(JaiCoreMLModel *model,
                                 const int64_t *outShapes, const int *outRanks,
                                 char *errBuf, size_t errSize);
 bool            jaiCoreMLWait(JaiCoreMLTicket *ticket, char *errBuf, size_t errSize);
+bool            jaiCoreMLTicketReady(JaiCoreMLTicket *ticket);
+void            jaiCoreMLTicketDrop(JaiCoreMLTicket *ticket);
+void            jaiCoreMLDebugFail(int count);
+void            jaiCoreMLDebugHold(int ms);
+typedef struct JaiCoreMLJob JaiCoreMLJob;
+bool            jaiDeviceBacklog(int device, double *out, int count);
+bool            jaiDeviceWaitAll(void);
 bool            jaiCoreMLRun(JaiCoreMLModel *model,
                              JaiGpuBuffer **ins, const size_t *inOffsets,
                              const int64_t *inShapes, const int *inRanks,
@@ -199,6 +206,12 @@ bool             jaiMilCompile(JaiMilProgram *program, int half, char *pathOut, 
 int              jaiMilCompileCount(void);
 int              jaiMilCachePruneNow(void);
 void             jaiMilFree(JaiMilProgram *program);
+JaiCoreMLJob    *jaiCoreMLPrepare(JaiMilProgram *program, int half, int units);
+bool             jaiCoreMLJobReady(JaiCoreMLJob *job);
+JaiCoreMLModel  *jaiCoreMLJobTake(JaiCoreMLJob *job, char *pathOut, size_t pathSize,
+                                  double *seconds, char *errBuf, size_t errSize);
+void             jaiCoreMLJobDrop(JaiCoreMLJob *job);
+void             jaiCoreMLProgramRelease(JaiMilProgram *program);
 bool             jaiCoreMLDevices(const char *path, int units, double *out,
                                   char *errBuf, size_t errSize);
 
