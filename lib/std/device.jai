@@ -107,13 +107,13 @@ pub class Backlog {
 #: queues). GPU completion comes from Metal's completion handlers and
 #: `GPUEndTime`, Core ML completion from each prediction's signal.
 pub fn backlog(device: str) -> Backlog {
-    let found = __prim__.device_backlog(native_device(device))
+    let found = __prim__.gpu_device_backlog(native_device(device))
     return Backlog(found[0], int(found[1]), found[2])
 }
 
 #: Wait for every Core ML prediction started with `submit`. GPU work is
 #: waited for by `std.gpu.synchronize`.
-pub fn wait_all() -> void { __prim__.device_wait_all() }
+pub fn wait_all() -> void { __prim__.coreml_wait_all() }
 
 #: Whether `buffer` has GPU work queued that the host has not waited for
 #: since. It follows program order alone: the same program asks the same

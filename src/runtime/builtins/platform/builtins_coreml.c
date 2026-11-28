@@ -277,10 +277,10 @@ static bool nCoreMLDebugHold(int argc, Value *args, Value *out) {
 static bool nDeviceBacklog(int argc, Value *args, Value *out) {
     (void)argc;
     int64_t device;
-    if (!jaiArgInt(args[0], 1, "device_backlog", &device)) return false;
+    if (!jaiArgInt(args[0], 1, "gpu_device_backlog", &device)) return false;
     double found[4];
     if (!jaiDeviceBacklog((int)device, found, 4))
-        return jaiThrow(vm.cValueError, "device_backlog(): no device %lld", (long long)device);
+        return jaiThrow(vm.cValueError, "gpu_device_backlog(): no device %lld", (long long)device);
     ObjList *list = jaiListNew(4);
     if (list == NULL) return false;
     for (int i = 0; i < 4; i++) jaiListPush(list, FLOAT_VAL(found[i]));
@@ -450,6 +450,6 @@ void jaiRegisterCoreMLPrimitives(void) {
     jaiDefineNative("__prim__.coreml_drop",  nCoreMLDrop,  1, 1);
     jaiDefineNative("__prim__.coreml_debug_fail", nCoreMLDebugFail, 1, 1);
     jaiDefineNative("__prim__.coreml_debug_hold", nCoreMLDebugHold, 1, 1);
-    jaiDefineNative("__prim__.device_backlog",  nDeviceBacklog, 1, 1);
-    jaiDefineNative("__prim__.device_wait_all", nDeviceWaitAll, 0, 0);
+    jaiDefineNative("__prim__.gpu_device_backlog",  nDeviceBacklog, 1, 1);
+    jaiDefineNative("__prim__.coreml_wait_all", nDeviceWaitAll, 0, 0);
 }
