@@ -323,6 +323,8 @@ pub fn warmup_kernels() -> void {
     let _kernel = kernel_for_update()
     let _sgd = kernel_for_sgd()
     let _sgd4 = kernel_for_sgd4()
+    let _fused = fused_kernels()
+    let _spare = spare()
 }
 
 #: Whether an optimizer of this kind reads the moment buffers.
@@ -564,6 +566,11 @@ fn fused_kernels() -> list[Kernel] {
     return _fused_kernels
 }
 
+fn or_spare(tensor: Tensor?) -> Buffer {
+    if tensor is not null { return tensor.buffer() }
+    return spare()
+}
+
 fn spare() -> Buffer {
     let existing = _spare
     if existing is not null { return existing }
@@ -630,13 +637,7 @@ fn fused_apply(
         states.push(state_for(parameter, kind, moments))
         steps.push(if plain { 0 } else { next_step(parameter) })
     }
-    let fallback = spare()
-    let direct = [
-        if norm is not null { norm.buffer() } else { fallback },
-        if coefficient is not null { coefficient.buffer() } else { fallback },
-        if scale is not null { scale.buffer() } else { fallback },
-        if found is not null { found.buffer() } else { fallback },
-    ]
+    let direct = [or_spare(norm), or_spare(coefficient), or_spare(scale), or_spare(found)]
     let kernel = fused_kernels()[0]
     for span in chunks(parameters) {
         var table: list[Buffer] = []
@@ -653,7 +654,17 @@ fn fused_apply(
             counts.push(steps[index])
             total += parameters[index].size
         }
-        let header = [span[1] - span[0], total, kind, flags, bits[0], bits[1], bits[2], bits[3], bits[4]]
+        let header = [
+            span[1] - span[0],
+            total,
+            kind,
+            flags,
+            bits[0],
+            bits[1],
+            bits[2],
+            bits[3],
+            bits[4],
+        ]
         let words = header + starts + counts
         if total > 0 or flags & 8 != 0 {
             kernel.dispatch_table_async(direct, table, words, max(total, 1))
@@ -663,7 +674,13 @@ fn fused_apply(
 
 #: The global gradient norm into `norm` and the clip coefficient into
 #: `coefficient`, summed in `clip_grad_norm`'s order so both come out the same.
-fn fused_norm(gradients: list[Tensor], bound: int, scale: Tensor?, norm: Tensor, coefficient: Tensor) -> void {
+fn fused_norm(
+    gradients: list[Tensor],
+    bound: int,
+    scale: Tensor?,
+    norm: Tensor,
+    coefficient: Tensor
+) -> void {
     var live: list[Tensor] = []
     for gradient in gradients {
         if gradient.size > 0 { live.push(gradient) }
@@ -678,7 +695,7 @@ fn fused_norm(gradients: list[Tensor], bound: int, scale: Tensor?, norm: Tensor,
     let partials = Tensor([max(slots, 1)])
     if slots == 0 { partials.buffer().fill_zero() }
     let flags = if scale is not null { 2 } else { 0 }
-    let scaling = if scale is not null { scale.buffer() } else { spare() }
+    let scaling = or_spare(scale)
     let kernel = fused_kernels()[1]
     var base = 0
     for span in chunks(live) {
@@ -694,7 +711,13 @@ fn fused_norm(gradients: list[Tensor], bound: int, scale: Tensor?, norm: Tensor,
         }
         firsts.push(within)
         let words = [span[1] - span[0], flags, base] + firsts + counts
-        kernel.dispatch_table_async([partials.buffer(), scaling], table, words, within * 256, group_size: 256)
+        kernel.dispatch_table_async(
+            [partials.buffer(), scaling],
+            table,
+            words,
+            within * 256,
+            group_size: 256
+        )
         base += within
     }
     norm_kernels()[1].dispatch_async(
@@ -730,7 +753,9 @@ pub fn fused_step(
     found_inf: Tensor? = null
 ) -> Tensor {
     let kind = optimizer.kind()
-    if kind < 0 or kind > 4 { throw ValueError(f"fused_step has no update for optimizer kind {kind}") }
+    if kind < 0 or kind > 4 {
+        throw ValueError(f"fused_step has no update for optimizer kind {kind}")
+    }
     let limit = max_norm ?? math.INF
     if limit != limit or limit <= 0.0 {
         throw ValueError(f"max_norm must be positive, got {limit}")

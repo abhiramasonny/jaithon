@@ -12,7 +12,7 @@ fn noise(seed: int, count: int, spread: float) -> list[float] {
     var state = (seed * 7919 + 12345) % 2147483648
     var values: list[float] = []
     for _index in 0..count {
-        state = (state * 48271) % 2147483647
+        state = state * 48271 % 2147483647
         values.push((float(state) / 2147483648.0 - 0.5) * spread)
     }
     return values
@@ -148,11 +148,10 @@ fn test_parameters_that_are_views_into_one_buffer() -> void {
     right.free()
 }
 
-fn test_fused_clipping_matches_clip_grad_norm_then_step() -> void {
-    if not jt.is_available() { return }
+fn clipped_against_reference(sizes: list[int]) -> void {
     for optimizer in [jt.Adam(learning_rate: 0.01), jt.SGD(learning_rate: 0.1, momentum: 0.9)] {
-        let reference = make_params(SIZES, 21)
-        let fused = make_params(SIZES, 21)
+        let reference = make_params(sizes, 21)
+        let fused = make_params(sizes, 21)
         let was = set_fused_updates(false)
         for step in 0..3 {
             give_grads(reference, step + 7, 4.0)
@@ -171,12 +170,24 @@ fn test_fused_clipping_matches_clip_grad_norm_then_step() -> void {
     }
 }
 
+fn test_fused_clipping_matches_clip_grad_norm_then_step() -> void {
+    if not jt.is_available() { return }
+    clipped_against_reference(SIZES)
+}
+
+fn test_fused_clipping_over_several_tables() -> void {
+    if not jt.is_available() { return }
+    var sizes: list[int] = []
+    for index in 0..300 { sizes.push(if index % 50 == 0 { 9000 } else { 1 + index % 13 }) }
+    clipped_against_reference(sizes)
+}
+
 fn test_fused_unscaling_matches_scaled_gradients() -> void {
     if not jt.is_available() { return }
     let optimizer = jt.AdamW(learning_rate: 0.01, weight_decay: 0.1)
     let reference = make_params(SIZES, 41)
     let fused = make_params(SIZES, 41)
-    let scale = Tensor([1], [0.125])
+    let scale = Tensor([1], [0.6875])
     let found = Tensor([1], [5.0])
     let was = set_fused_updates(false)
     for step in 0..2 {
@@ -184,11 +195,17 @@ fn test_fused_unscaling_matches_scaled_gradients() -> void {
         give_grads(reference, step + 3, 1024.0)
         for param in reference {
             let gradient = param.grad
-            if gradient is not null { gradient.upload(gradient.download().map(|g| g * 0.125)) }
+            if gradient is not null { gradient.upload(gradient.download().map(|g| g * 0.6875)) }
         }
         let expected = jt.clip_grad_norm(reference, 2.0)
         optimizer.step(reference)
-        let norm = jt.fused_step(optimizer, fused, max_norm: 2.0, grad_scale: scale, found_inf: found)
+        let norm = jt.fused_step(
+            optimizer,
+            fused,
+            max_norm: 2.0,
+            grad_scale: scale,
+            found_inf: found
+        )
         same_bits(expected.download(), norm.download(), "unscaled norm")
         assert_eq(found.download()[0], 0.0)
         expected.free()
@@ -273,4 +290,24 @@ fn test_a_repeated_parameter_falls_back_to_one_kernel_each() -> void {
     same_bits(reference[0].download(), fused[0].download(), "twice")
     free_params(reference)
     free_params(fused)
+}
+
+fn test_a_nan_gradient_skips_the_step_too() -> void {
+    if not jt.is_available() { return }
+    let optimizer = jt.AdamW(learning_rate: 0.01)
+    let params = make_params(SIZES, 81)
+    let found = Tensor([1], [0.0])
+    give_grads(params, 1, 1.0)
+    let poisoned = params[4].grad
+    if poisoned is not null {
+        var values = poisoned.download()
+        values[4000] = math.NAN
+        poisoned.upload(values)
+    }
+    let before = params[0].download()
+    jt.fused_step(optimizer, params, max_norm: 1.0, skip_nonfinite: true, found_inf: found).free()
+    assert_eq(found.download()[0], 1.0)
+    same_bits(before, params[0].download(), "nan skipped")
+    found.free()
+    free_params(params)
 }
