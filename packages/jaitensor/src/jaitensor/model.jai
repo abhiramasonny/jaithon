@@ -1200,7 +1200,11 @@ pub class Sequential {
         }
         let flush_every = if flush_each_epoch { 0x7fffffff } else { self._flush_every() }
         let correct = if total_correct is null { null } else { total_correct.buffer() }
-        if dataset.features.rank() == 2 {
+        let loader = self._epoch_loader(dataset, batch_size)
+        defer {
+            if loader is not null { loader.free() }
+        }
+        if dataset.features.rank() == 2 and loader is null {
             if hidden_layers == 1 {
                 return gpu.mlp_sgd_epoch(
                     dataset.features.buffer(),
@@ -1248,10 +1252,13 @@ pub class Sequential {
         var batches = 0
         var processed = 0
         while start < dataset.samples {
-            let count = min(batch_size, dataset.samples - start)
-            if count != batch_size and processed > 0 { break }
-            let batch_features = self._slice_features(dataset, start, count)
-            let batch_labels = self._slice_labels(dataset, start, count)
+            let (batch_features, batch_labels) = self._fused_batch(loader, dataset, start, batch_size)
+            let count = batch_features.shape[0]
+            if count != batch_size and processed > 0 {
+                batch_features.free()
+                batch_labels.free()
+                break
+            }
             let correct = if total_correct is null { null } else { total_correct.buffer() }
             if hidden_layers == 1 {
                 gpu.mlp_sgd_step(
@@ -1352,14 +1359,21 @@ pub class Sequential {
             throw RuntimeError("fused MLP step missing hidden widths")
         }
         let flush_every = self._flush_every()
+        let loader = self._epoch_loader(dataset, batch_size)
+        defer {
+            if loader is not null { loader.free() }
+        }
         var start = 0
         var batches = 0
         var processed = 0
         while start < dataset.samples {
-            let count = min(batch_size, dataset.samples - start)
-            if count != batch_size and processed > 0 { break }
-            let batch_features = self._slice_features(dataset, start, count)
-            let batch_labels = self._slice_labels(dataset, start, count)
+            let (batch_features, batch_labels) = self._fused_batch(loader, dataset, start, batch_size)
+            let count = batch_features.shape[0]
+            if count != batch_size and processed > 0 {
+                batch_features.free()
+                batch_labels.free()
+                break
+            }
             let correct = if total_correct is null { null } else { total_correct.buffer() }
             if hidden_layers == 1 {
                 gpu.mlp_bwd_step(
@@ -1419,6 +1433,13 @@ pub class Sequential {
             if batches % flush_every == 0 or start >= dataset.samples { gpu.flush() }
         }
         return processed
+    }
+
+    #: The next batch for a fused step: drawn from the shuffled `loader` when there is one, else the window at `start`.
+    fn _fused_batch(self, loader: DataLoader?, dataset: Dataset, start: int, batch_size: int) -> tuple[Tensor, Tensor] {
+        if loader is not null { return loader.next_batch() }
+        let count = min(batch_size, dataset.samples - start)
+        return (self._slice_features(dataset, start, count), self._slice_labels(dataset, start, count))
     }
 
     #: The shape one batch of `dataset` arrives in.

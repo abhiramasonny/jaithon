@@ -2,6 +2,7 @@
 import jaitensor as jt
 import std.gpu as gpu
 from jaitensor import Sequential
+from jaitensor.host import set_host_route
 from std.gpu import Buffer
 from std.test import assert_eq, assert_near, assert_throws
 
@@ -178,4 +179,42 @@ fn test_an_image_fit_in_order_leaves_no_buffers() -> void {
     gpu.synchronize()
     assert_eq(model.training_route(), "autograd")
     assert_eq(gpu.live_buffers(), before)
+}
+
+fn fused_fit_losses(adam: bool, shuffle: bool) -> tuple[list[float], str] {
+    var features: list[float] = []
+    var labels: list[float] = []
+    var seed = 5
+    for index in 0..2048 {
+        for _slot in 0..64 {
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            features.push(float(seed % 1000) / 1000.0)
+        }
+        labels.push(float(index % 3))
+    }
+    let data = jt.Dataset(jt.Tensor([2048, 64], features), jt.Tensor([2048], labels))
+    defer { data.free() }
+    let model = jt.Sequential([jt.Dense(512, activation: jt.Activation.Relu), jt.Dense(3, activation: jt.Activation.Softmax)])
+    defer { model.free() }
+    let optimizer = if adam { jt.Adam(learning_rate: 0.01) } else { jt.SGD(learning_rate: 0.1) }
+    model.compile(optimizer: optimizer, loss: jt.SparseCategoricalCrossentropy())
+    let history = model.fit(data, epochs: 2, batch_size: 128, verbose: false, plot_path: null, shuffle: shuffle)
+    return (history.loss, model.training_route())
+}
+
+#: The fused MLP routes shuffle when asked, and the same seed shuffles the same way.
+fn test_the_fused_routes_shuffle() -> void {
+    if not jt.is_available() { return }
+    let was = set_host_route(0)
+    defer { set_host_route(was) }
+    for (adam, route) in [(false, "fused-sgd"), (true, "fused-mlp")] {
+        let (plain, plain_route) = fused_fit_losses(adam, false)
+        let (shuffled, shuffled_route) = fused_fit_losses(adam, true)
+        let (again, _again_route) = fused_fit_losses(adam, true)
+        assert_eq(plain_route, route)
+        assert_eq(shuffled_route, route)
+        assert_eq(again, shuffled)
+        assert shuffled[0] != plain[0]
+        assert shuffled[1] != plain[1]
+    }
 }
