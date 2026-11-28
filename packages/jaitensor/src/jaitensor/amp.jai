@@ -77,7 +77,9 @@ pub class LossScaler {
         growth_interval: int = 2000
     ) {
         if init_scale <= 0.0 { throw ValueError(f"init_scale must be positive, got {init_scale}") }
-        if growth_factor < 1.0 { throw ValueError(f"growth_factor must be at least 1, got {growth_factor}") }
+        if growth_factor < 1.0 {
+            throw ValueError(f"growth_factor must be at least 1, got {growth_factor}")
+        }
         if backoff_factor <= 0.0 or backoff_factor >= 1.0 {
             throw ValueError(f"backoff_factor must be in (0, 1), got {backoff_factor}")
         }
@@ -239,7 +241,11 @@ pub class GraphScaling {
             let magnitude = __prim__.graph_unary(b, true_grad, UNARY_ABS)
             var axes: list[int] = []
             for axis in 0..ranks[index] { axes.push(axis) }
-            let summed = __prim__.graph_reshape(b, __prim__.graph_reduce(b, magnitude, axes, 0), [1])
+            let summed = __prim__.graph_reshape(
+                b,
+                __prim__.graph_reduce(b, magnitude, axes, 0),
+                [1]
+            )
             total = __prim__.graph_binary(b, total, summed, OP_ADD)
         }
         self.finite = __prim__.graph_binary(b, total, constant(b, GRAPH_FINITE_BOUND), OP_LT)
@@ -255,9 +261,19 @@ pub class GraphScaling {
     pub fn moved(self, scaler: LossScaler) -> list[int] {
         let b = self.builder
         let counted = __prim__.graph_binary(b, self.clean, constant(b, 1.0), OP_ADD)
-        let grow = __prim__.graph_binary(b, counted, constant(b, float(scaler.growth_interval) - 0.5), OP_GT)
+        let grow = __prim__.graph_binary(
+            b,
+            counted,
+            constant(b, float(scaler.growth_interval) - 0.5),
+            OP_GT
+        )
         let grown = __prim__.graph_binary(b, self.scale, constant(b, scaler.growth_factor), OP_MUL)
-        let backed = __prim__.graph_binary(b, self.scale, constant(b, scaler.backoff_factor), OP_MUL)
+        let backed = __prim__.graph_binary(
+            b,
+            self.scale,
+            constant(b, scaler.backoff_factor),
+            OP_MUL
+        )
         let zero = constant(b, 0.0)
         let scale_next = self.keep(__prim__.graph_select(b, grow, grown, self.scale), backed)
         let clean_next = self.keep(__prim__.graph_select(b, grow, zero, counted), zero)

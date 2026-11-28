@@ -102,7 +102,10 @@ fn test_a_scaled_backward_gives_half_precision_gradients_close_to_float32() -> v
     assert_eq(kept, wide)
     assert_true(narrow != wide, "the scaled backward stayed float32")
     for i in 0..wide.len() {
-        assert_true(math.fabs(narrow[i] - wide[i]) < 0.05, f"grad {i}: {narrow[i]} against {wide[i]}")
+        assert_true(
+            math.fabs(narrow[i] - wide[i]) < 0.05,
+            f"grad {i}: {narrow[i]} against {wide[i]}"
+        )
     }
 }
 
@@ -142,7 +145,13 @@ let CLASSES = 5
 fn convolutional(seed: int) -> list[Layer] {
     let rng = Random.with_seed(seed)
     let layers: list[Layer] = [
-        Conv2d(16, 3, padding: 1, in_channels: CHANNELS, activation: Activation.Relu),
+        Conv2d(
+            16,
+            3,
+            padding: 1,
+            in_channels: CHANNELS,
+            activation: Activation.Relu
+        ),
         MaxPool2d(2),
         Flatten(),
         Dense(64, activation: Activation.Relu),
@@ -237,7 +246,14 @@ fn test_a_scaled_float32_compiled_step_matches_the_unscaled_one() -> void {
     fn run(scaler: LossScaler?) -> list[list[float]] {
         let layers = convolutional(9)
         defer { free_layers(layers) }
-        let step = compile_step(layers, [BATCH, SIDE, SIDE, CHANNELS], CLASSES, 0.05, momentum: 0.9, scaler: scaler)
+        let step = compile_step(
+            layers,
+            [BATCH, SIDE, SIDE, CHANNELS],
+            CLASSES,
+            0.05,
+            momentum: 0.9,
+            scaler: scaler
+        )
         if step is null { throw RuntimeError(f"would not compile: {refusal()}") }
         step.resume()
         for _ in 0..5 { step.run(x, y) }
@@ -250,7 +266,12 @@ fn test_a_scaled_float32_compiled_step_matches_the_unscaled_one() -> void {
     let scaled = run(scaler)
     for (index, values) in plain.enumerate() {
         for i in 0..values.len() {
-            assert_near(scaled[index][i], values[i], 1e-5 + 1e-5 * math.fabs(values[i]), f"param {index}[{i}]")
+            assert_near(
+                scaled[index][i],
+                values[i],
+                1e-5 + 1e-5 * math.fabs(values[i]),
+                f"param {index}[{i}]"
+            )
         }
     }
 }
@@ -293,11 +314,13 @@ fn test_mixed_precision_fit_uses_a_scaler_on_the_compiled_route() -> void {
     if not ready() { return }
     let data = rows(1000, 64)
     defer { data.free() }
-    let model = Sequential([
-        Dense(256, activation: Activation.Relu),
-        Dense(256, activation: Activation.Relu),
-        Dense(4, activation: Activation.Softmax),
-    ])
+    let model = Sequential(
+        [
+            Dense(256, activation: Activation.Relu),
+            Dense(256, activation: Activation.Relu),
+            Dense(4, activation: Activation.Softmax),
+        ]
+    )
     defer { model.free() }
     model.compile(optimizer: SGD(learning_rate: 0.05, momentum: 0.9), mixed_precision: true)
     defer { jt.set_matmul_precision("fp32") }
@@ -314,12 +337,20 @@ fn test_mixed_precision_fit_on_the_fused_shapes_scales_too() -> void {
     if not ready() { return }
     let data = rows(1024, 64)
     defer { data.free() }
-    let model = Sequential([Dense(128, activation: Activation.Relu), Dense(4, activation: Activation.Softmax)])
+    let model = Sequential(
+        [
+            Dense(128, activation: Activation.Relu),
+            Dense(4, activation: Activation.Softmax),
+        ]
+    )
     defer { model.free() }
     model.compile(optimizer: SGD(learning_rate: 0.1), mixed_precision: true)
     defer { jt.set_matmul_precision("fp32") }
     let history = model.fit(data, epochs: 3, batch_size: 128, verbose: false, plot_path: null)
-    assert_true(model.training_route() != "fused-sgd", "a float16 fit kept the unscaled fused route")
+    assert_true(
+        model.training_route() != "fused-sgd",
+        "a float16 fit kept the unscaled fused route"
+    )
     assert_true(model.loss_scaler() is not null, "no scaler")
     assert_true(history.loss[2] < history.loss[0], f"loss {history.loss}")
 }
@@ -375,11 +406,13 @@ fn test_mixed_precision_fit_scales_on_the_eager_routes() -> void {
     defer { data.free() }
     set_compiled_step(false)
     defer { set_compiled_step(true) }
-    let model = Sequential([
-        Dense(256, activation: Activation.Relu),
-        Dense(256, activation: Activation.Relu),
-        Dense(4, activation: Activation.Softmax),
-    ])
+    let model = Sequential(
+        [
+            Dense(256, activation: Activation.Relu),
+            Dense(256, activation: Activation.Relu),
+            Dense(4, activation: Activation.Softmax),
+        ]
+    )
     defer { model.free() }
     model.compile(optimizer: SGD(learning_rate: 0.05, momentum: 0.9), mixed_precision: true)
     defer { jt.set_matmul_precision("fp32") }

@@ -115,16 +115,31 @@ fn main() -> int {
     }
     let batch = if cnn { 128 } else { 256 }
     let epochs = int(env_or("EPOCHS", if cnn { "6" } else { "8" }))
-    model.compile(optimizer: optimizer, loss: SparseCategoricalCrossentropy(), mixed_precision: arm == "mixed")
+    model.compile(
+        optimizer: optimizer,
+        loss: SparseCategoricalCrossentropy(),
+        mixed_precision: arm == "mixed"
+    )
     model.fit(train, epochs: 1, batch_size: batch, verbose: false, plot_path: null, shuffle: true)
     reseed(model, seed)
-    model.compile(optimizer: optimizer, loss: SparseCategoricalCrossentropy(), mixed_precision: arm == "mixed")
+    model.compile(
+        optimizer: optimizer,
+        loss: SparseCategoricalCrossentropy(),
+        mixed_precision: arm == "mixed"
+    )
     var times: list[float] = []
     var last_loss = 0.0
     for _epoch in 0..epochs {
         gpu.synchronize()
         let started = Instant.now()
-        let history = model.fit(train, epochs: 1, batch_size: batch, verbose: false, plot_path: null, shuffle: true)
+        let history = model.fit(
+            train,
+            epochs: 1,
+            batch_size: batch,
+            verbose: false,
+            plot_path: null,
+            shuffle: true
+        )
         gpu.synchronize()
         times.push(started.elapsed().to_seconds())
         last_loss = history.loss[0]
@@ -134,7 +149,13 @@ fn main() -> int {
     let route = model.training_route()
     let step_ms = median(times) / float(steps) * 1000.0
     let scaler = model.loss_scaler()
-    let scaling = if scaler is null { "-" } else { f"scale={scaler.scale} skipped={scaler.skipped_steps}" }
-    print(f"amp\t{workload}\t{arm}\t{seed}\t{route}\t{step_ms:.4f}\t{last_loss:.5f}\t{scored.loss:.5f}\t{scored.accuracy:.2f}\t{scaling}")
+    let scaling = if scaler is null {
+        "-"
+    } else {
+        f"scale={scaler.scale} skipped={scaler.skipped_steps}"
+    }
+    print(
+        f"amp\t{workload}\t{arm}\t{seed}\t{route}\t{step_ms:.4f}\t{last_loss:.5f}\t{scored.loss:.5f}\t{scored.accuracy:.2f}\t{scaling}"
+    )
     return 0
 }

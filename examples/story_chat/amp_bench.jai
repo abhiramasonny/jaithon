@@ -51,7 +51,14 @@ fn main() -> int {
     let arm = args[1]
     let seed = int(args[2])
     let vocab = env_int("VOCAB", 1024)
-    let cfg = Config(env_int("GPT_LAYERS", 4), env_int("GPT_DIM", 384), env_int("GPT_HEADS", 6), env_int("GPT_SEQ", 128), env_int("GPT_BATCH", 16), vocab)
+    let cfg = Config(
+        env_int("GPT_LAYERS", 4),
+        env_int("GPT_DIM", 384),
+        env_int("GPT_HEADS", 6),
+        env_int("GPT_SEQ", 128),
+        env_int("GPT_BATCH", 16),
+        vocab
+    )
     let steps = env_int("STEPS", 400)
     let train = corpus(1 << 20, vocab, 1)
     let valid = corpus(1 << 16, vocab, 2)
@@ -94,8 +101,14 @@ fn main() -> int {
     gpu.synchronize()
     jt.set_matmul_precision("fp32")
     let held_out = held_out_loss(model, valid, held_out_starts(valid, cfg.seq, 8 * cfg.batch))
-    let scaling = if scaler is null { "-" } else { f"scale={scaler.scale} skipped={scaler.skipped_steps}" }
-    print(f"amp\tgpt\t{arm}\t{seed}\teager\t{median(times) * 1000.0:.3f}\t{last:.5f}\t{held_out:.5f}\t-\t{scaling}")
+    let scaling = if scaler is null {
+        "-"
+    } else {
+        f"scale={scaler.scale} skipped={scaler.skipped_steps}"
+    }
+    print(
+        f"amp\tgpt\t{arm}\t{seed}\teager\t{median(times) * 1000.0:.3f}\t{last:.5f}\t{held_out:.5f}\t-\t{scaling}"
+    )
     model.free()
     return 0
 }
