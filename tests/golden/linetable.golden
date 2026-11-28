@@ -3,6 +3,7 @@
 e2873487d639c9f50a0078a6d52c705e40a91d9afdaf2f2ee0c97833c6659124  134  examples/cifar_resnet/check.jai
 0635e6cb0b10a2942959c3bc6515bbc23bda3dedcc02bbb0a3f18081ce5523cc  849  examples/cifar_resnet/resnet.jai
 c0d1b125370c49df95f1a2cf321e07fbc0758c3cb63227951912c4f969e5d9e0  241  examples/cifar_resnet/train.jai
+f729e58bf34a31010d719512c3e96e8d19f0249b393062d9952e8989f96aa8da  996  examples/device_overlap/bench.jai
 361cd45ba8140947415e80b9f6925cf60d32451be19000e99f203e9b7ae9d34d  671  examples/digit_trainer/train.jai
 18ef44e19391e3933d0d680affedb9b7a54dae21c68064baeffc8d8578e30897  572  examples/doc_scanner/scan.jai
 2fedbded8992703dd10a55e8b705c2ef5322588fac02630f7bf033bee000aa25  635  examples/fashion_mnist.jai
@@ -90,7 +91,7 @@ e36a6d97df6dc55171d381477d90f175491f6f88b36b3028d178ce80debf0c49  114  lib/jaith
 db03752613a2f728d6c6bbf9c056759c5a49ed13faa855cf6bd4e26f080b38f6  466  lib/jaithon/compile/emit/chunk.jai
 efc4b4dbcedb6254b6f6db9888eef877b0d9ea1e4af0f11b0e6be5871a092437  772  lib/jaithon/compile/emit/decl.jai
 22f84458492a111fd9e09ea1aa3f1b8ed4926fe5b71dea9afed068f60f65b4ea  11  lib/jaithon/compile/emit/emitter.jai
-fe736fb3353c4d42a4924db42b6d353ae02ce21f4363fc28c4b518c2cdf718ef  612  lib/jaithon/compile/emit/exception.jai
+0634f7bc9de498f7c64ebc21dfcd3e03fc4e3a51533d3a71d0ae64aa968d0b7f  612  lib/jaithon/compile/emit/exception.jai
 bb4242c70ef644a00f76d85ac791bc6e1e64a36a05a6af36513742161d089ad3  2110  lib/jaithon/compile/emit/expr.jai
 f3e913d43e5f9f659c7218d7c6d1a603bdceb2f0fecc92edb2405820b48ac6ed  164  lib/jaithon/compile/emit/field_kind.jai
 2c3f456acdd7afe59db093351feb52b47930bc8809d29deb874d8b9483fa2717  466  lib/jaithon/compile/emit/function.jai
@@ -107,7 +108,7 @@ ed8a203a9a57a9b6e276709c6718fa2dffbe4440ee211446d0acff15f7cd50df  118  lib/jaith
 e87084e0ff1e20be7213256e313cd8f66d3b1ed7f10e716e7c1e6aa61cfebf2c  306  lib/jaithon/compile/jaic/bits.jai
 bfa2e24313188108f7dae4065d5c1529e74f85c20ded919533a63f46c7af29c6  188  lib/jaithon/compile/jaic/code.jai
 c267f7aaacf83687ce933b80be580347e1707ef14017a4fcddd6cbeb894d98de  616  lib/jaithon/compile/jaic/disassemble.jai
-9d7ac888f79b36d60f4b6e0916e67e2688b4310b15a0d6d3a14c26324d62f81e  86  lib/jaithon/compile/jaic/format.jai
+d0c166e495dac551cc03a03614dce8ac3a2d5d3f85dcefba3707f6bb87fe7740  86  lib/jaithon/compile/jaic/format.jai
 37c167572dbe1c23629e676ac4f7b5edb56180d2ad0d4148fe97d1fcfcf0bc60  198  lib/jaithon/compile/jaic/linetable.jai
 f5b08e15f31ab5e7f8526160a99399b9e7f82705a439fbbcefc1853a1e2b1d68  135  lib/jaithon/compile/jaic/model.jai
 e96928cd5738e05f16f32c21a45416c50b0e6f2cb30b1512758d03c700053ac1  1242  lib/jaithon/compile/jaic/read.jai
@@ -172,7 +173,7 @@ d1459d6421510b7c42637991f7c260faa1dd971619cbc439bb8b403c256cbb07  287  lib/jaith
 36d98a609f4a4b6760009781511292cb470410ee75a385768d42c322d266058f  165  lib/jaithon/tool/test/options.jai
 3e9bc4ec7e0601a8dfe3aa165b14c1da513af53c31baa9464622f21d782cc444  271  lib/jaithon/tool/test/run.jai
 b015d5260d767794d33a5e82fd3161c7d22b136d5626e0663ea49558ea3e15ac  221  lib/jaithon/tool/test/shard.jai
-953c119d868354c58de38f29fc8ed086d219a97c70f0592b370ac72aaa1f541f  860  lib/jaithon/tool/test/workers.jai
+7b8330ea5a05f489baad2932ff866ea04a5f312f8de5c9eac7dd40e6f3d06650  878  lib/jaithon/tool/test/workers.jai
 0440c55a10a4f5c8537f277f88da9211abbb50ddc3dda1b0a6154fcb5cc1407a  445  lib/std/algo/bwt.jai
 39ee8d9dcfbb91a9b6b9a348ae01c9fa28290bd35e4e9d5d43de64aa86debfa9  821  lib/std/algo/codecs.jai
 76655b207930188b2fb6673897a2a400739e2c3543051f9b88eeca4330ae2df8  2620  lib/std/algo/dp.jai
@@ -212,6 +213,7 @@ cd14cba32e75a66863255fabeae2b0842bef09a7f7918b72993a2e0ca9214089  436  lib/std/d
 ec982f43d17aaa205f57f835f86d64618e256923c340c3027bb0edc763f947c9  1217  lib/std/datetime/parse.jai
 76558c591cb25b295eb4b47ae1b9159a6d8354eaec31308d3615c80213db40b8  911  lib/std/datetime/times.jai
 c61ab257be024b63eb3a9379bcc3fb95b86a4b19794b216091e85a83172e9750  373  lib/std/datetime/tz.jai
+6796d1771a0f947cd9b5d7e0600d76fa75a5cb07b361876967df1e7da64b6ec1  997  lib/std/device.jai
 48cde7fc24c514563a38801170f07fd2d5f50411fc85e7a1f1d72b46a7a7a34d  391  lib/std/dict_ops.jai
 bb836ae5352662f8279b29debccbbbe0a35039dba925e8792a227492f9c7791f  20  lib/std/ds/graph.jai
 fafe61d9c0e20851c475d2c6954e696d6da06420c8d4544fcad203ddae5c2a4e  2090  lib/std/ds/graph/adjacency.jai
@@ -223,9 +225,9 @@ c1584449ce90ade0926eda3702eb5527ff760d4a429f81691356efa295b8180a  275  lib/std/d
 d1d28e59775968fc2cfc9f9a9f745f6226a1c1a49c3342293cc902e07fa68adb  1983  lib/std/fmt.jai
 f29d7bf62e0ec1d7384ab1e2c3bf3777a3c878f2c6551dade8556eae06a79c00  1094  lib/std/func.jai
 b62bbb7a1b8c546786d0852b2478ec3820b7a6b803ee6e314c86a21eb58efac6  121  lib/std/gpu.jai
-cc6c82a30ff657df52bb8670ce143e4291eba45965176e527fb8d34ab6394e15  152  lib/std/gpu/device.jai
+39ef4f264006787545ff122cfc7f0b09633dfe91ebe686aec41ce47948df4750  164  lib/std/gpu/device.jai
 800e57800681bfd14ced421373eca98c7b5d7d3fc9f06fadc683cf1f57aa7a5f  337  lib/std/gpu/host.jai
-a2224bdade4384880c6e64939cb1607ea69bc9c4895798d5cbe34790f06dcf0a  801  lib/std/gpu/kernel.jai
+769014a52316ca1dcfbb38b219ccc3f6ab9990550e2beea2c0635fb8c95ddbe8  863  lib/std/gpu/kernel.jai
 93fc1fe1f49e2da8e9bf8145e98f63778791d1c8f7b0855158ba76cb23dc33da  1040  lib/std/gpu/ops.jai
 221ed2a923541496587db5879b6477b18f15cd34e254cfd1cd6c54becf257c8f  612  lib/std/gpu/vector.jai
 0a29030fcf7f4744f79758a5dd2d20eb87d84433c219053e0191f28ef6a199c9  3708  lib/std/gui/canvas.jai
@@ -258,7 +260,7 @@ de006454fa239944b233bcfb2ab410062a1623d8aac9c7f13ca05f3b2f7b2b47  1603  lib/std/
 5b7d70fd438edefb59a17828d585d304a763d4f0e2087833e82d1688a3f22707  9  lib/std/num/mod.jai
 339cdab30d026bc3f3a1a11aeb73e1f92466fc9e95a1623ac8f792f9b37c19d9  958  lib/std/os.jai
 80974ba6f66ea32bf0080929fdfadf92c48f16dc8475331e80089bf4a7810d2a  35  lib/std/prelude.jai
-9799d6dac3ffb11fcbbaf5e0e3ce6217137e5817383cfb5d8625beb5aac9610b  1836  lib/std/random.jai
+5613b30d361b15f205930faef963e3807cae5c005e688b546f1ec07405d1dee4  1905  lib/std/random.jai
 8d71850d8fb4801ac9161a6dfa70fddb63b0a1acd0d86321751c2de9d9ffc18c  9  lib/std/re.jai
 3615ed99a18db1178e09c995cce73abbb84375447a9b30b9ce1187ec1b7fcc75  908  lib/std/re/matcher.jai
 432c32f24fc8a151d4ae1dd87dd9bbfce4f8b0e2aa155cf7e0ee8a862e336cff  1255  lib/std/re/parse.jai
@@ -287,8 +289,11 @@ a98c4dae4e6dbd05681760bdc952d8eab9987e016cf692b043fddfdcb8c915a7  41  lib/std/tr
 8d32eea637649cd8056b3ea665f02442b7de3c0d86273109e3867e04175b16f5  415  tests/golden/control_flow.jai
 c95315fff1851695aa24631302738bb55ca7bdcd3e28f8480c0c036376a9c1c5  556  tests/golden/defer_loops.jai
 e668cd82cd32b561b6331bac9c8e31f9a0d80eb7b72fc92a8e16f353962b7104  1122  tests/golden/enumerate_lazy.jai
+131eb09235f6f85524f328ef1a53dec6a06b39b712ce0e6550efab7e5ffbb180  178  tests/golden/finally_on_jumps.jai
+d5acba2a167d30805c825cbe44356af46965c6d8482e495b979c35bf3c064bef  207  tests/golden/finally_pending.jai
 bf89fcbd17008cd69d60ad6ccb5b5c6fc49f59989b012a5f9e9c3624e8ec4c2d  340  tests/golden/iteration_mutation.jai
 2ffc5fd3782867b6e2d7497dd50f0d21f93230c1bc4fcd05628e5f32e41c7d50  852  tests/golden/jit_class_join.jai
+02d62b331fb189680b9bef22e6d60bfc4511160f3a01701c797361e0432358cf  556  tests/golden/jit_class_repin.jai
 badb08a55ed2ea64b48a0bbc68f7a14d94f2646605d4707e61f87835eb25749c  807  tests/golden/jit_dynamic_values.jai
 cd9dc30bb1d50b4f22e9301317169398e8a14340ab842c43bb9842383424dd16  39  tests/golden/jit_empty_init_scales.jai
 916cb8aac1f1694700cb502889ca8d78110dc54777ca68c5a4c8fa9939d9b906  362  tests/golden/jit_operator_compare.jai
@@ -297,4 +302,5 @@ cd9dc30bb1d50b4f22e9301317169398e8a14340ab842c43bb9842383424dd16  39  tests/gold
 afc24bf1211e2b05017ee76d11b2b9e0a99d0e2e0f1bf71b76bb6926a000e9a2  528  tests/golden/jit_tier_agreement.jai
 c948ee1dcfaff6825c71cf0350bcec80e8139d0683986c40f2fb48d8cf5f9cbf  544  tests/golden/jit_try_and_unarmed.jai
 cf79b7c93675069380fda298f4b5f3bdc71f4b6cb0a93cdd3cf29e560aab01b4  508  tests/golden/list_run_tier_agreement.jai
-# 299 files, 224981 instructions probed
+bcb17f808615b56889b15f395e5f4d37174e278a8f0d82908b267c90be0a289f  266  tests/golden/try_handler_ranges.jai
+# 305 files, 228342 instructions probed

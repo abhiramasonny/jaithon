@@ -19,7 +19,7 @@ from jaithon.compile.emit.state import Emitter, lower_stmt
 pub fn _finally_chain_for_loop(e: Emitter, index: int) -> void {
     let ctx = e._ctx()
     var position = ctx.finallys.len() - 1
-    while position >= 0 and ctx.finally_loop_depth[position] > index + 1 {
+    while position >= 0 and ctx.finally_loop_depth[position] > index {
         lower_stmt(e, ctx.finallys[position])
         position -= 1
     }
