@@ -551,6 +551,11 @@ bool jaiHostAvailable(void) {
     return false;
 }
 
+bool jaiGpuBufferPending(JaiGpuBuffer *b) {
+    (void)b;
+    return false;
+}
+
 bool jaiGpuBufferSettled(JaiGpuBuffer *b) {
     (void)b;
     return true;
@@ -621,6 +626,12 @@ bool jaiHostScatterAddRows(JaiGpuBuffer *upstream, size_t upstreamOff, JaiGpuBuf
                            uint32_t count, uint32_t dim, uint32_t vocab) {
     (void)upstream; (void)upstreamOff; (void)indices; (void)indicesOff; (void)grad;
     (void)gradOff; (void)count; (void)dim; (void)vocab;
+    return false;
+}
+
+bool jaiHostReduce(JaiGpuBuffer *x, size_t xOff, uint32_t count, uint32_t op,
+                   JaiGpuBuffer *out, size_t outOff) {
+    (void)x; (void)xOff; (void)count; (void)op; (void)out; (void)outOff;
     return false;
 }
 

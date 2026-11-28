@@ -320,6 +320,30 @@ bool jaiHostScatterAddRows(JaiGpuBuffer *upstream, size_t upstreamOff, JaiGpuBuf
     return true;
 }
 
+bool jaiHostReduce(JaiGpuBuffer *x, size_t xOff, uint32_t count, uint32_t op,
+                   JaiGpuBuffer *out, size_t outOff) {
+    if (count == 0 || op > 2) return false;
+    const float *values = readable(x, xOff, count);
+    if (values == NULL) return false;
+    float *dest = writable(out, outOff, 1);
+    if (dest == NULL) return false;
+    if (op == 0) {
+        vDSP_sve(values, 1, dest, count);
+        return true;
+    }
+    float best = values[0];
+    for (uint32_t i = 0; i < count; i++) {
+        const float value = values[i];
+        if (value != value) {
+            best = value;
+            break;
+        }
+        if (op == 1 ? value < best : value > best) best = value;
+    }
+    *dest = best;
+    return true;
+}
+
 bool jaiHostSoftmaxRows(JaiGpuBuffer *x, size_t xOff, JaiGpuBuffer *out, size_t outOff,
                         uint32_t rows, uint32_t columns) {
     if (rows == 0 || columns == 0) return true;

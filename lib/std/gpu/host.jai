@@ -22,6 +22,12 @@ pub fn available() -> bool { return __prim__.gpu_host_available() }
 #: could touch it without waiting.
 pub fn settled(buffer: Buffer) -> bool { return __prim__.gpu_buffer_settled(buffer.handle_of()) }
 
+#: Whether GPU work was encoded on `buffer` after the host last waited for
+#: it, or for anything encoded later. Unlike `settled` this follows only the
+#: order of the program, never how far the device has got, so a choice made
+#: from it comes out the same on every run.
+pub fn pending(buffer: Buffer) -> bool { return __prim__.gpu_buffer_pending(buffer.handle_of()) }
+
 #: `output = op(a) @ op(b)` on the CPU with the same epilogues as the GPU
 #: GEMM: 0 none, 1 bias, 2 bias and ReLU, 3 bias and sigmoid, 4 bias and
 #: tanh, 5 bias and GELU, 6 add a full `rows x columns` residual. With
@@ -176,6 +182,12 @@ pub fn scatter_add_rows(
         dim,
         vocab
     )
+}
+
+#: Fold the first `count` floats of `x` into `output[0]`: `op` 0 sums them, 1
+#: takes the smallest and 2 the largest, a NaN winning either of those.
+pub fn reduce(x: Buffer, output: Buffer, count: int, op: int) -> void {
+    __prim__.gpu_host_reduce(x.handle_of(), output.handle_of(), count, op)
 }
 
 #: Softmax of each row of a `rows x columns` matrix into `output`.

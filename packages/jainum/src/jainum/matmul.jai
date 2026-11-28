@@ -123,8 +123,8 @@ pub fn set_host_products(on: bool) -> bool {
     return was
 }
 
-#: Multiplies at or below which a product whose operands no queued GPU work
-#: touches runs on the CPU. Measured on an M5 Max: 300x64x64 (1.2 million) ran
+#: Multiplies at or below which a product whose operands have no GPU work
+#: pending on them runs on the CPU. Measured on an M5 Max: 300x64x64 (1.2 million) ran
 #: 6.2 us through Accelerate against 7.6 us only to encode on the GPU, and
 #: 128x384x256 (12.6 million) 37.7 against 28.5, so up to here the CPU is no
 #: slower even when nothing waits for the answer, and when something does it
@@ -264,7 +264,7 @@ fn _padding_pays(rows: int, inner: int, columns: int, trans_a: bool, trans_b: bo
 }
 
 #: Which route one `rows x inner x columns` product takes: `"host"` (the
-#: CPU, when its operands are settled), `"dot"`, `"mps"`, `"padded"` (MPS on
+#: CPU, when no GPU work is pending on its operands), `"dot"`, `"mps"`, `"padded"` (MPS on
 #: zero-padded copies), `"fold"` or `"tile"`. What `_encode` does, without
 #: doing it.
 pub fn matmul_route(
@@ -403,14 +403,21 @@ fn _encode_dot(
     partials.free()
 }
 
-#: Whether this product runs on the CPU: it is small (`_HOST_WORK`) and no
-#: queued GPU work reads or writes any of the three buffers, so it neither
-#: waits for the queue nor makes the queue wait for it. Operands still being
-#: written on the device keep the product there, behind them.
+#: Whether this product runs on the CPU: it is small (`_HOST_WORK`) and
+#: neither operand has GPU work encoded on it since the host last waited for
+#: it (`accel.pending`). An operand the device is still producing keeps the
+#: product there, behind it, rather than waiting a round trip for it.
+#:
+#: The test follows only the order of the program, so a given program routes
+#: and rounds the same way on every run. It used to ask whether the device
+#: had finished with the buffers yet, which changed with the load: a chain of
+#: 64-wide products came out on the CPU on one run and the GPU on the next.
+#: Only routing reads it: the CPU path still waits for whatever it touches.
 fn _host_takes(out: NDArray, a: NDArray, b: NDArray, rows: int, inner: int, columns: int) -> bool {
+    let _ = out
     if not _HOST or inner <= 0 or rows * inner * columns > _HOST_WORK { return false }
     if not accel.available() { return false }
-    return accel.settled(a.storage) and accel.settled(b.storage) and accel.settled(out.storage)
+    return not accel.pending(a.storage) and not accel.pending(b.storage)
 }
 
 #: One `rows` by `columns` product, encoded and not waited on.

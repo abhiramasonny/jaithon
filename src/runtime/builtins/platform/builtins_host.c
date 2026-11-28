@@ -58,6 +58,14 @@ static bool nGpuBufferSettled(int argc, Value *args, Value *out) {
     return true;
 }
 
+static bool nGpuBufferPending(int argc, Value *args, Value *out) {
+    (void)argc;
+    GpuBuffer *held;
+    if (!requireBuffer(args[0], 1, "gpu_buffer_pending", &held)) return false;
+    *out = BOOL_VAL(jaiGpuBufferPending(held->buffer));
+    return true;
+}
+
 static bool nHostGemm(int argc, Value *args, Value *out) {
     (void)argc;
     const char *name = "gpu_host_gemm";
@@ -213,6 +221,22 @@ static bool nHostScatterAddRows(int argc, Value *args, Value *out) {
         return jaiThrow(vm.cValueError,
                         "gpu_host_scatter_add_rows(): an index is outside the %u rows, or the "
                         "buffers could not be read", vocab);
+    *out = NULL_VAL;
+    return true;
+}
+
+static bool nHostReduce(int argc, Value *args, Value *out) {
+    (void)argc;
+    const char *name = "gpu_host_reduce";
+    uint32_t count, op;
+    if (!extent(args[2], 3, name, &count) || !extent(args[3], 4, name, &op)) return false;
+    if (count == 0 || op > 2)
+        return jaiThrow(vm.cValueError, "gpu_host_reduce(): needs values and an op of 0..2");
+    JaiGpuBuffer *x, *dest;
+    size_t xo, oo;
+    if (!sized(args[0], 1, name, count, false, &x, &xo)) return false;
+    if (!sized(args[1], 2, name, 1, false, &dest, &oo)) return false;
+    if (!jaiHostReduce(x, xo, count, op, dest, oo)) return failed(name);
     *out = NULL_VAL;
     return true;
 }
@@ -528,12 +552,14 @@ static bool nHostEig(int argc, Value *args, Value *out) {
 void jaiRegisterHostPrimitives(void) {
     jaiDefineNative("__prim__.gpu_host_available",      nHostAvailable,     0, 0);
     jaiDefineNative("__prim__.gpu_buffer_settled",  nGpuBufferSettled,  1, 1);
+    jaiDefineNative("__prim__.gpu_buffer_pending",  nGpuBufferPending,  1, 1);
     jaiDefineNative("__prim__.gpu_host_gemm",           nHostGemm,          11, 11);
     jaiDefineNative("__prim__.gpu_host_dense_backward", nHostDenseBackward, 11, 11);
     jaiDefineNative("__prim__.gpu_host_sparse_ce",      nHostSparseCe,      5, 5);
     jaiDefineNative("__prim__.gpu_host_param_update",   nHostParamUpdate,   12, 12);
     jaiDefineNative("__prim__.gpu_host_gather_rows",    nHostGatherRows,    6, 6);
     jaiDefineNative("__prim__.gpu_host_scatter_add_rows", nHostScatterAddRows, 6, 6);
+    jaiDefineNative("__prim__.gpu_host_reduce",         nHostReduce,        4, 4);
     jaiDefineNative("__prim__.gpu_host_svd",            nHostSvd,           5, 5);
     jaiDefineNative("__prim__.gpu_host_qr",             nHostQr,            4, 4);
     jaiDefineNative("__prim__.gpu_host_eigh",           nHostEigh,          3, 3);

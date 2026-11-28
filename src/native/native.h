@@ -330,6 +330,7 @@ bool          jaiGpuLabelsValid(JaiGpuBuffer *labels, size_t offset,
                                 uint32_t count, uint32_t classes);
 bool          jaiHostAvailable(void);
 bool          jaiGpuBufferSettled(JaiGpuBuffer *b);
+bool          jaiGpuBufferPending(JaiGpuBuffer *b);
 bool          jaiHostGemm(JaiGpuBuffer *a, size_t aOff, JaiGpuBuffer *b, size_t bOff,
                           JaiGpuBuffer *out, size_t outOff, JaiGpuBuffer *bias, size_t biasOff,
                           uint32_t m, uint32_t k, uint32_t n, bool transA, bool transB,
@@ -359,6 +360,8 @@ bool          jaiHostScatterAddRows(JaiGpuBuffer *upstream, size_t upstreamOff,
                                     JaiGpuBuffer *indices, size_t indicesOff,
                                     JaiGpuBuffer *grad, size_t gradOff, uint32_t count,
                                     uint32_t dim, uint32_t vocab);
+bool          jaiHostReduce(JaiGpuBuffer *x, size_t xOff, uint32_t count, uint32_t op,
+                            JaiGpuBuffer *out, size_t outOff);
 int           jaiHostSvd(const double *a, int m, int n, bool full, bool vectors, double *u,
                          double *s, double *vt);
 int           jaiHostQr(const double *a, int m, int n, bool complete, double *q, double *r);
