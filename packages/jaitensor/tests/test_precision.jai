@@ -485,6 +485,7 @@ fn test_half_attention_matches_float32_forward_and_backward() -> void {
     if not ready() { return }
     assert_attention_close(256, 4, false, "fp16")
     assert_attention_close(256, 4, true, "fp16")
+    assert_attention_close(256, 24, false, "fp16")
 }
 
 fn test_half_attention_covers_head_widths_32_64_and_128() -> void {
@@ -511,8 +512,9 @@ fn test_half_attention_stays_close_on_a_long_causal_sequence() -> void {
 
 fn test_half_attention_gradients_survive_a_tiny_upstream() -> void {
     if not ready() { return }
-    assert_attention_close(2048, 2, false, "fp16", weight: 1.0e-6)
+    assert_attention_close(2048, 2, false, "fp16", hd: 32, weight: 1.0e-6)
     assert_attention_close(1024, 2, true, "fp16", weight: 1.0e-6)
+    assert_attention_close(1024, 4, false, "fp16", weight: 1.0e-6)
 }
 
 fn test_half_attention_keeps_float32_where_it_does_not_pay() -> void {
