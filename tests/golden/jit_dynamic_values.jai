@@ -275,3 +275,72 @@ try {
 } catch e {
     print("missing key")
 }
+
+fn shape(i: int) -> any {
+    if i % 4 == 0 {
+        return [i, f"n{i}"]
+    }
+    if i % 4 == 1 {
+        return f"s{i}"
+    }
+    if i % 4 == 2 {
+        return Leaf(i)
+    }
+    return i
+}
+
+fn work(i: int) -> any {
+    let v = shape(i)
+    var junk = [i, i]
+    junk.push(f"{i}")
+    junk.push([i])
+    let w = Leaf(i)
+    if v == i {
+        return w
+    }
+    return v
+}
+
+fn measure(i: int) -> int {
+    let r = work(i)
+    if r == null {
+        return 0
+    }
+    let other = shape(i + 1)
+    var extra = []
+    extra.push(f"{i}{i}")
+    if other == r {
+        return 1
+    }
+    return len(extra)
+}
+
+var wtotal = 0
+var wtexts = 0
+j = 0
+while j < 4000 {
+    let r = work(j)
+    if j % 4 == 1 {
+        wtexts = wtexts + len(r)
+    }
+    if j % 4 >= 2 {
+        wtotal = wtotal + r.w
+    }
+    wtotal = wtotal + measure(j)
+    j = j + 1
+}
+print(wtotal)
+print(wtexts)
+
+fn decs(n: int) -> int {
+    var acc = 0
+    var i = 0
+    while i < n {
+        let v = pick(i * 4)
+        acc = acc + (v - 1) + (v * 3) + (v + 2)
+        i = i + 1
+    }
+    return acc
+}
+
+print(decs(3000))

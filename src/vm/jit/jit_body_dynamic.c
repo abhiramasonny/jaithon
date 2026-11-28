@@ -20,14 +20,13 @@ static int consumedTop(const Emit *e, const uint8_t *code, int off) {
     case OP_GET_GLOBAL: case OP_JUMP: case OP_LOOP: case OP_RETURN_NULL:
     case OP_GET_FIELD_LOCAL: case OP_INC_LOCAL: case OP_ADD_LOCALS:
     case OP_CMP_LOCAL_CONST_LT: case OP_JUMP_IF_CMP_LOCAL_K:
-    case OP_ADD_INT_CONST:
+    case OP_ADD_INT_CONST: case OP_SUB_INT_CONST: case OP_MUL_INT_CONST:
         return 0;
     case OP_POP: case OP_SET_LOCAL: case OP_BIND: case OP_JUMP_IF_FALSE:
     case OP_JUMP_IF_TRUE: case OP_JUMP_IF_FALSE_KEEP:
     case OP_JUMP_IF_TRUE_KEEP: case OP_RETURN: case OP_POP_RETURN_NULL:
     case OP_NOT: case OP_NEG: case OP_POS: case OP_BNOT: case OP_GET_FIELD:
-    case OP_TYPE_GUARD: case OP_SUB_INT_CONST: case OP_MUL_INT_CONST:
-    case OP_MOD_INT_CONST: case OP_DUP: case OP_GET_ITER: case OP_ELEM_KIND:
+    case OP_TYPE_GUARD: case OP_MOD_INT_CONST: case OP_DUP: case OP_GET_ITER: case OP_ELEM_KIND:
     case OP_TO_FLOAT:
         return 1;
     case OP_ADD: case OP_SUB: case OP_MUL: case OP_DIV: case OP_MOD:
@@ -60,7 +59,8 @@ static bool dynamicLocalAt(const Emit *e, unsigned slot) {
 static bool readsDynamicLocal(const Emit *e, const uint8_t *code, int off) {
     switch ((OpCode)code[off]) {
     case OP_GET_LOCAL: case OP_GET_FIELD_LOCAL: case OP_INC_LOCAL:
-    case OP_CMP_LOCAL_CONST_LT: case OP_ADD_INT_CONST:
+    case OP_CMP_LOCAL_CONST_LT: case OP_ADD_INT_CONST: case OP_SUB_INT_CONST:
+    case OP_MUL_INT_CONST:
         return dynamicLocalAt(e, jaiReadU16(code + off + 1));
     case OP_GET_LOCAL2: case OP_ADD_LOCALS:
         return dynamicLocalAt(e, jaiReadU16(code + off + 1)) ||
@@ -129,6 +129,13 @@ static bool callReady(Emit *e, unsigned first) {
     fpSyncAll(e);
     settleAll(e);
     return true;
+}
+
+static bool accessContextKnown(const Emit *e, const ObjFunction *fn) {
+    if (fn->owner != NULL) return true;
+    if (e->observed == NULL) return false;
+    Value self = e->observed[0];
+    return !IS_INSTANCE(self) && !IS_CLASS(self);
 }
 
 static void storeAccessOwner(Emit *e, const ObjFunction *fn) {
@@ -299,6 +306,7 @@ static JitArmResult fieldDynamic(Emit *e, ObjFunction *fn, uint32_t nameIdx) {
     if (nameIdx >= (uint32_t)fn->chunk.constants.count) return JIT_ARM_UNARMED;
     Value name = fn->chunk.constants.data[nameIdx];
     if (!IS_STRING(name)) return JIT_ARM_UNARMED;
+    if (!accessContextKnown(e, fn)) return JIT_ARM_UNARMED;
     if (e->depth < 1 || !callReady(e, e->depth - 1)) return JIT_ARM_UNARMED;
     storeAccessOwner(e, fn);
     if (!emitDescriptor(e, name, e->depth - 1, 1, (void *)&jitDynGetField)) {
@@ -314,6 +322,7 @@ static JitArmResult setFieldDynamic(Emit *e, ObjFunction *fn,
     if (nameIdx >= (uint32_t)fn->chunk.constants.count) return JIT_ARM_UNARMED;
     Value name = fn->chunk.constants.data[nameIdx];
     if (!IS_STRING(name)) return JIT_ARM_UNARMED;
+    if (!accessContextKnown(e, fn)) return JIT_ARM_UNARMED;
     if (e->depth < 2 || !callReady(e, e->depth - 2)) return JIT_ARM_UNARMED;
     storeAccessOwner(e, fn);
     if (!emitDescriptor(e, name, e->depth - 2, 2, (void *)&jitDynSetField)) {
@@ -332,6 +341,7 @@ JitArmResult emitDynamicInvoke(Emit *e, ObjFunction *fn, uint32_t nameIdx,
     if (argc + 1u > JIT_MAX_ARGS_OUT || e->depth < argc + 1u) {
         return JIT_ARM_UNARMED;
     }
+    if (!accessContextKnown(e, fn)) return JIT_ARM_UNARMED;
     if (!callReady(e, e->depth - argc - 1u)) return JIT_ARM_UNARMED;
     storeAccessOwner(e, fn);
     if (!emitDescriptor(e, name, e->depth - argc - 1u, argc + 1u,
@@ -587,6 +597,19 @@ static JitArmResult dynamicOp(Emit *e, ObjFunction *fn, ObjClosure *closure,
             r = JIT_ARM_REFUSED;
         }
         len = 8;
+        break;
+    }
+    case OP_ADD_INT_CONST: case OP_SUB_INT_CONST: case OP_MUL_INT_CONST: {
+        unsigned slot = jaiReadU16(code + off + 1);
+        if (!dynamicLocalAt(e, slot)) break;
+        r = pushLocalDynamic(e, slot);
+        if (r != JIT_ARM_OK) break;
+        if (!pushValue(e, SLOT_INT, 0, NULL)) return JIT_ARM_REFUSED;
+        emitConst64(e, pushReg(e) - 1, jaiReadI16(code + off + 3));
+        r = binaryDynamic(e, op == OP_ADD_INT_CONST ? OP_ADD
+                           : op == OP_SUB_INT_CONST ? OP_SUB : OP_MUL);
+        if (r == JIT_ARM_UNARMED) r = JIT_ARM_REFUSED;
+        len = 5;
         break;
     }
     case OP_POP:
