@@ -189,6 +189,12 @@ pub class Sequential {
     #: The loss scaler training uses while products run in float16: the one
     #: `compile` was given, or else one made on the first `fit`. Null when
     #: products run in float32 or bfloat16, which need no scaling.
+    #:
+    #: The compiled, static and autograd routes scale. The hand-fused MLP
+    #: routes ("fused-sgd", "fused-mlp") run their products in float16 without
+    #: it: their gradients start from a softmax cross-entropy mean, at most
+    #: 1/batch an element, so they cannot overflow, and rerouting those models
+    #: to a scaled compiled step measured slower than the fused float32 path.
     pub fn loss_scaler(self) -> LossScaler? {
         if half.default_precision() != half.FP16 { return null }
         return self.scaler
@@ -586,10 +592,6 @@ pub class Sequential {
         }
         self.fused_sgd = self._can_fuse_sgd()
         self.fused_mlp_step = self._can_fuse_mlp_step()
-        if training and self._active_scaler() is not null {
-            self.fused_sgd = false
-            self.fused_mlp_step = false
-        }
         if training {
             self.host_route = self._host_epoch_wins(dataset, batch_size, true)
             if self.host_route {

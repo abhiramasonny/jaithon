@@ -832,9 +832,14 @@ pub fn set_flat_policy(policy: int) -> int {
     return was
 }
 
-fn keep_if(scaling: GraphScaling?, fresh: int, held: int) -> int {
-    if scaling is null { return fresh }
-    return scaling.keep(fresh, held)
+fn gate(state: Build, scaling: GraphScaling?, taken: float, skipped: float) -> int {
+    if scaling is null { return scalar(state, taken) }
+    return scaling.choose(scalar(state, taken), scalar(state, skipped))
+}
+
+fn gate_rate(scaling: GraphScaling?, rate: int) -> int {
+    if scaling is null { return rate }
+    return scaling.only_if_finite(rate)
 }
 
 #: Build a compiled step for `layers`, or null when they cannot be expressed.
@@ -929,7 +934,11 @@ pub fn compile_step(
     var carried_ids: list[int] = []
     var carried_out: list[int] = []
     var carried_sizes: list[list[int]] = []
-    let rate = __prim__.graph_constant(b, [learning_rate], [1])
+    let rate = gate_rate(scaling, __prim__.graph_constant(b, [learning_rate], [1]))
+    let first_keep = gate(state, scaling, beta1, 1.0)
+    let first_take = gate(state, scaling, 1.0 - beta1, 0.0)
+    let second_keep = gate(state, scaling, beta2, 1.0)
+    let second_take = gate(state, scaling, 1.0 - beta2, 0.0)
 
     #: Adam counts its steps, and the count is the same for every parameter, so
     #: one counter serves them all. Kept in the graph rather than fed each step:
@@ -941,7 +950,7 @@ pub fn compile_step(
         carried_ids.push(beat)
         carried_sizes.push([1])
         beat_next = __prim__.graph_binary(b, beat, scalar(state, 1.0), OP_ADD)
-        carried_out.push(keep_if(scaling, beat_next, beat))
+        carried_out.push(if scaling is null { beat_next } else { scaling.counted(beat) })
     }
 
     for (index, id) in state.param_ids.enumerate() {
@@ -967,11 +976,11 @@ pub fn compile_step(
 
             let fresh_first = __prim__.graph_binary(
                 b,
-                __prim__.graph_binary(b, held_first, scalar(state, beta1), OP_MUL),
+                __prim__.graph_binary(b, held_first, first_keep, OP_MUL),
                 __prim__.graph_binary(
                     b,
                     gradient,
-                    scalar(state, 1.0 - beta1),
+                    first_take,
                     OP_MUL
                 ),
                 OP_ADD
@@ -982,19 +991,19 @@ pub fn compile_step(
                 __prim__.graph_binary(
                     b,
                     held_second,
-                    scalar(state, beta2),
+                    second_keep,
                     OP_MUL
                 ),
                 __prim__.graph_binary(
                     b,
                     squared,
-                    scalar(state, 1.0 - beta2),
+                    second_take,
                     OP_MUL
                 ),
                 OP_ADD
             )
-            carried_out.push(keep_if(scaling, fresh_first, held_first))
-            carried_out.push(keep_if(scaling, fresh_second, held_second))
+            carried_out.push(fresh_first)
+            carried_out.push(fresh_second)
 
             let left1 = __prim__.graph_binary(
                 b,
@@ -1017,10 +1026,10 @@ pub fn compile_step(
             let previous = __prim__.graph_input(b, shape)
             carried_ids.push(previous)
             carried_sizes.push(shape)
-            let decay = scalar(state, momentum)
+            let decay = gate(state, scaling, momentum, 1.0)
             let kept = __prim__.graph_binary(b, previous, decay, OP_MUL)
             let fresh = __prim__.graph_binary(b, kept, gradient, OP_ADD)
-            carried_out.push(keep_if(scaling, fresh, previous))
+            carried_out.push(fresh)
             move = if nesterov {
                 __prim__.graph_binary(b, __prim__.graph_binary(b, fresh, decay, OP_MUL), gradient, OP_ADD)
             } else {
@@ -1029,7 +1038,7 @@ pub fn compile_step(
         }
 
         let scaled = __prim__.graph_binary(b, move, rate, OP_MUL)
-        updated.push(keep_if(scaling, __prim__.graph_binary(b, id, scaled, OP_SUB), id))
+        updated.push(__prim__.graph_binary(b, id, scaled, OP_SUB))
     }
 
     let scaler_slot = carried_ids.len()

@@ -50,9 +50,6 @@ fn unscale_kernel() -> Kernel {
     return made
 }
 
-#: The largest sum of absolute gradients a compiled step treats as finite.
-let GRAPH_FINITE_BOUND = 1.0e30
-
 #: Scales the loss, checks the gradients and adjusts the scale.
 pub class LossScaler {
     #: The factor the next backward pass multiplies the loss by.
@@ -199,9 +196,8 @@ const OP_ADD = 0
 const OP_SUB = 1
 const OP_MUL = 2
 const OP_DIV = 3
+const OP_EQ = 7
 const OP_GT = 8
-const OP_LT = 9
-const UNARY_ABS = 7
 
 fn constant(builder: int, value: float) -> int {
     return __prim__.graph_constant(builder, [value], [1])
@@ -230,31 +226,47 @@ pub class GraphScaling {
         return __prim__.graph_binary(self.builder, loss, self.scale, OP_MUL)
     }
 
-    #: The gradients divided by the scale, and whether all of them are finite.
+    #: The gradients divided by the scale, or zeros when any of them is not
+    #: finite. A sum is infinite or NaN when one of its terms is, and times
+    #: zero it is then NaN, which equals nothing.
     pub fn unscale(self, grads: list[int], ranks: list[int]) -> list[int] {
         let b = self.builder
-        var out: list[int] = []
         var total = constant(b, 0.0)
         for (index, grad) in grads.enumerate() {
-            let true_grad = __prim__.graph_binary(b, grad, self.scale, OP_DIV)
-            out.push(true_grad)
-            let magnitude = __prim__.graph_unary(b, true_grad, UNARY_ABS)
             var axes: list[int] = []
             for axis in 0..ranks[index] { axes.push(axis) }
-            let summed = __prim__.graph_reshape(
-                b,
-                __prim__.graph_reduce(b, magnitude, axes, 0),
-                [1]
-            )
+            let summed = __prim__.graph_reshape(b, __prim__.graph_reduce(b, grad, axes, 0), [1])
             total = __prim__.graph_binary(b, total, summed, OP_ADD)
         }
-        self.finite = __prim__.graph_binary(b, total, constant(b, GRAPH_FINITE_BOUND), OP_LT)
+        let zero = constant(b, 0.0)
+        let nothing = __prim__.graph_binary(b, total, zero, OP_MUL)
+        self.finite = __prim__.graph_binary(b, nothing, zero, OP_EQ)
+        let inverse = __prim__.graph_binary(b, constant(b, 1.0), self.scale, OP_DIV)
+        var out: list[int] = []
+        for grad in grads {
+            let true_grad = __prim__.graph_binary(b, grad, inverse, OP_MUL)
+            out.push(__prim__.graph_select(b, self.finite, true_grad, zero))
+        }
         return out
     }
 
     #: `fresh` when the step's gradients were finite, else `held`.
     pub fn keep(self, fresh: int, held: int) -> int {
         return __prim__.graph_select(self.builder, self.finite, fresh, held)
+    }
+
+    #: `taken` on a finite step, `skipped` on a skipped one; for the scalars an
+    #: update is built from, so a skipped step moves nothing.
+    pub fn choose(self, taken: int, skipped: int) -> int { return self.keep(taken, skipped) }
+
+    #: `value` on a finite step, zero on a skipped one.
+    pub fn only_if_finite(self, value: int) -> int {
+        return __prim__.graph_binary(self.builder, value, self.finite, OP_MUL)
+    }
+
+    #: A step count that only counts finite steps.
+    pub fn counted(self, count: int) -> int {
+        return __prim__.graph_binary(self.builder, count, self.finite, OP_ADD)
     }
 
     #: The scale, clean count and skip count after this step, in input order.

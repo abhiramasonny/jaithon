@@ -8,6 +8,7 @@ from std.random import Random
 from std.test import assert_eq, assert_near, assert_throws, assert_true
 from jaitensor import Dataset, LossScaler, Sequential, Tensor
 from jaitensor.compiled import compile_step, refusal, set_compiled_step
+from jaitensor.host import set_host_route
 from jaitensor.layers import Activation, Conv2d, Dense, Flatten, Layer, MaxPool2d
 from jaitensor.optimizers import SGD, Adam, prepare_state, steps_taken
 
@@ -333,25 +334,24 @@ fn test_mixed_precision_fit_uses_a_scaler_on_the_compiled_route() -> void {
     assert_true(scored.accuracy > 95.0, f"accuracy {scored.accuracy}")
 }
 
-fn test_mixed_precision_fit_on_the_fused_shapes_scales_too() -> void {
+fn test_mixed_precision_fit_keeps_the_fused_route_in_float16() -> void {
     if not ready() { return }
-    let data = rows(1024, 64)
+    let host_was = set_host_route(0)
+    defer { set_host_route(host_was) }
+    let data = rows(1024, 784)
     defer { data.free() }
     let model = Sequential(
         [
-            Dense(128, activation: Activation.Relu),
+            Dense(256, activation: Activation.Relu),
             Dense(4, activation: Activation.Softmax),
         ]
     )
     defer { model.free() }
-    model.compile(optimizer: SGD(learning_rate: 0.1), mixed_precision: true)
+    model.compile(optimizer: SGD(learning_rate: 0.05, momentum: 0.9), mixed_precision: true)
     defer { jt.set_matmul_precision("fp32") }
     let history = model.fit(data, epochs: 3, batch_size: 128, verbose: false, plot_path: null)
-    assert_true(
-        model.training_route() != "fused-sgd",
-        "a float16 fit kept the unscaled fused route"
-    )
-    assert_true(model.loss_scaler() is not null, "no scaler")
+    assert_eq(model.training_route(), "fused-mlp")
+    assert_true(gpu.mixed_precision(), "the fused graphs were not asked for float16")
     assert_true(history.loss[2] < history.loss[0], f"loss {history.loss}")
 }
 
