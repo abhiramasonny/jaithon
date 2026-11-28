@@ -2,7 +2,7 @@
 #: known alphabet.
 #:
 #: The code lengths come from the two-queue construction, which is O(k log k)
-#: for the initial sort and O(k) after it — no heap, because merged weights
+#: for the initial sort and O(k) after it: no heap, because merged weights
 #: come out in non-decreasing order and so stay ordered in a plain queue. The
 #: codes themselves are then assigned canonically: shortest first, and
 #: alphabetically within one length. That makes the table reproducible across
@@ -128,7 +128,7 @@ fn _by_length_then_symbol(lengths: dict[str, int], a: str, b: str) -> int {
 #: merged nodes in the other. A merge always produces a weight at least as
 #: large as the last one, so merged nodes stay ordered without a heap and the
 #: two smallest nodes are always at one head or the other. Every merge deepens
-#: both groups by one, which yields the lengths — all a canonical code needs.
+#: both groups by one, which yields the lengths, all a canonical code needs.
 #:
 #: `alphabet` must be sorted and `sort_by` is stable, so equal frequencies keep
 #: alphabetical order and the code is the same on every run.

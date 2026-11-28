@@ -20,7 +20,7 @@ let _MODES = ["r", "w", "a", "r+", "w+", "a+"]
 
 #: One open operating-system handle, unbuffered.
 #:
-#: Each `read` and `write` is one system call — fine for whole-file transfers,
+#: Each `read` and `write` is one system call: fine for whole-file transfers,
 #: wasteful for a line-by-line loop (use `BufferedReader` instead). Nothing
 #: closes a file for you, so pair `open` with `defer { file.close() }`:
 #:

@@ -168,7 +168,7 @@ fn run_scalar(name: str, repeats: int, work: fn() -> float) -> void {
     gpu.synchronize()
     let seconds = started.elapsed().to_seconds()
     let check = if math.is_finite(last) { "ok" } else { "invalid" }
-    print(f"jtb\t{name}\t{seconds:.9f}\t0\t{repeats * WIDTH * HEIGHT}\t{check}\t—")
+    print(f"jtb\t{name}\t{seconds:.9f}\t0\t{repeats * WIDTH * HEIGHT}\t{check}\t-")
 }
 
 #: Enough dispatches to bring the clock up, and no more.
@@ -223,7 +223,7 @@ fn run(name: str, repeats: int, work: fn() -> Mat) -> void {
     if sample.len() == 0 or not math.is_finite(sample[0]) { check = "invalid" }
     last.release()
     let pixels = repeats * WIDTH * HEIGHT
-    print(f"jtb\t{name}\t{seconds:.9f}\t0\t{pixels}\t{check}\t—")
+    print(f"jtb\t{name}\t{seconds:.9f}\t0\t{pixels}\t{check}\t-")
 }
 
 fn main() -> int {

@@ -94,7 +94,7 @@ pub class datetime {
     #: Read the wall clock, in `zone` when one is given.
     #:
     #: CPython reads the local zone for a naive result. There is no zone
-    #: database here, so a naive result is UTC — the same reading `utcnow`
+    #: database here, so a naive result is UTC: the same reading `utcnow`
     #: gives.
     pub static fn now(zone: timezone? = null) -> datetime {
         let wall = DateTime.now()

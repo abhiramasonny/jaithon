@@ -9,7 +9,7 @@ from .migrate import migrate2
 #:
 #: A file argument is taken as given (not filtered by `keep`); a directory
 #: argument is walked and filtered. Raises `FileNotFoundError` for a missing
-#: argument — silently processing nothing is how a misspelled path passes CI.
+#: argument: silently processing nothing is how a misspelled path passes CI.
 pub fn expand_paths(inputs: list[str], keep: fn(Path) -> bool = _every_file) -> list[str] {
     let found: list[str] = []
     let seen: set[str] = set()

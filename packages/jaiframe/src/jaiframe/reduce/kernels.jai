@@ -10,7 +10,7 @@ from .shader import SOURCE
 #: Threads in a reduction group, and groups in the fixed reduction grid.
 #:
 #: 65536 threads walk a column in strides. 256 groups rather than jaicv's 1024
-#: because the join here is one thread folding them serially — 256 dependent
+#: because the join here is one thread folding them serially: 256 dependent
 #: adds is microseconds, and it keeps the join a dozen lines instead of a
 #: second simd tree.
 pub const RGROUP = 256

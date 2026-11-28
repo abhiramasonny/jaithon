@@ -244,7 +244,7 @@ pub class Column {
     #: The validity lane, creating a lane of ones when there was none.
     #:
     #: Call it when a kernel is about to write nulls into a column that has not
-    #: had any. Reading validity does not need it — a `null` lane already means
+    #: had any. Reading validity does not need it: a `null` lane already means
     #: every row is present.
     pub fn materialize_validity(self) -> Buffer {
         self.check_live()
@@ -552,7 +552,7 @@ pub class Column {
 
     #: One float32 lane holding every row's numeric value, freshly allocated.
     #:
-    #: Wide columns are flattened here, and that is lossy past 2^24 — which is
+    #: Wide columns are flattened here, and that is lossy past 2^24, which is
     #: the honest precision of a mean or a standard deviation over int64
     #: anyway. An exact reduction reads both lanes instead. Dictionary columns
     #: give their codes.
@@ -610,7 +610,7 @@ pub class Column {
     #:
     #: `left[i]` indexes this column and `right[i]` indexes `other`. `out` must
     #: start at 1.0 and is only ever cleared, so chaining one call per key
-    #: column leaves the pairs that agree on all of them — which is how a hash
+    #: column leaves the pairs that agree on all of them, which is how a hash
     #: join confirms a bucket collision is a real match.
     #:
     #: Nulls compare equal to each other by default, matching what pandas'

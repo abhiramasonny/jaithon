@@ -72,7 +72,7 @@ pub fn parse_csv(text: str, delimiter: str = ",") -> list[list[str]] {
 #: Render `rows` as delimited values, quoting the fields that need it.
 #:
 #: A field is quoted when it contains the delimiter, a double quote, a newline
-#: or a carriage return, or when it begins or ends with a space — the cases
+#: or a carriage return, or when it begins or ends with a space: the cases
 #: where an unquoted field would not read back as itself. Every record,
 #: including the last, ends with `\n`.
 #:

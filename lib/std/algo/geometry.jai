@@ -15,13 +15,13 @@
 #: polygon from one edge and outside from the next, and the loop never
 #: terminates.
 #:
-#: There are two honest responses. The first is exact arithmetic — Shewchuk's
+#: There are two honest responses. The first is exact arithmetic: Shewchuk's
 #: adaptive predicates evaluate the determinant to as many bits as the sign
 #: needs and no more. The second is to decide in advance how close is too close
 #: to call, and answer "collinear" inside that band. This module takes the
 #: second. `orientation` compares the determinant against
-#: `EPSILON * (1 + |x1*y2| + |y1*x2|)` — an absolute floor of `EPSILON` plus a
-#: term that grows with the magnitude of the operands — and every other
+#: `EPSILON * (1 + |x1*y2| + |y1*x2|)` (an absolute floor of `EPSILON` plus a
+#: term that grows with the magnitude of the operands) and every other
 #: predicate is expressed through `orientation` so that they cannot contradict
 #: one another.
 #:
@@ -36,8 +36,8 @@
 #:     single ulp already exceeds `EPSILON` and no tolerance can rescue the
 #:     predicate; translate to a local origin before calling.
 #:   - Every routine that can subtract a local origin before multiplying does
-#:     so — `orientation`, the shoelace sum, the circumcentre, the closest-pair
-#:     strip — because that removes the leading cancellation instead of
+#:     so (`orientation`, the shoelace sum, the circumcentre, the closest-pair
+#:     strip) because that removes the leading cancellation instead of
 #:     tolerating it.
 #:   - Never compare coordinates with `==`. `Point2.approx_eq` is the test.
 #:
@@ -46,28 +46,28 @@
 #: This file used to be all of the above in one 1857-line module. It is now
 #: split by concern, five files deep:
 #:
-#:   - `vectors.jai` — `Point2`, `Vec3`, and `EPSILON`. The two value types
+#:   - `vectors.jai`: `Point2`, `Vec3`, and `EPSILON`. The two value types
 #:     have no dependency on anything else in the module, which is what makes
 #:     them the leaf of the split; `EPSILON` moved with them because their
 #:     `approx_eq` methods default to it.
-#:   - `geometry.jai` (here) — `orientation`, the predicate the module doc
+#:   - `geometry.jai` (here): `orientation`, the predicate the module doc
 #:     comment above is about, plus its two tolerant-comparison siblings,
 #:     `sign_within` and `within_bounds`. Both were private (`_sign_within`,
 #:     `_within_bounds`) in the original file; they are `pub` now because
 #:     `shapes.jai`'s `Segment` and `polygon.jai`'s `point_in_polygon` both
 #:     need the exact same tolerant checks `orientation` is built from, and
 #:     jaithon has no visibility tier between "this file only" and "the whole
-#:     module" — the same move `jaithon.compile.check` already made for
+#:     module": the same move `jaithon.compile.check` already made for
 #:     `is_any`/`decl_type` and their kin. This file imports nothing from the
 #:     three below it, so it stays the dependency-free centre they all import
 #:     from.
-#:   - `shapes.jai` — `Line`, `Segment`, `Rect`, `Circle`, and the free
+#:   - `shapes.jai`: `Line`, `Segment`, `Rect`, `Circle`, and the free
 #:     functions that build or cut a circle (`circle_from_points`,
 #:     `line_circle_intersection`).
-#:   - `polygon.jai` — `Polygon` and every ring algorithm: `winding_number`,
+#:   - `polygon.jai`: `Polygon` and every ring algorithm: `winding_number`,
 #:     `point_in_polygon[_crossing]`, the `polygon_*` measurements,
 #:     `polygon_clip`, `triangulate`.
-#:   - `point_cloud.jai` — the algorithms over a bare `list[Point2]`:
+#:   - `point_cloud.jai`: the algorithms over a bare `list[Point2]`:
 #:     `convex_hull`, `closest_pair`, `diameter`, `minimum_enclosing_circle`,
 #:     `centroid`, `bounding_box`.
 #:
@@ -102,7 +102,7 @@ pub fn orientation(a: Point2, b: Point2, c: Point2) -> int {
 #:
 #: `orientation` above is the predicate every caller outside this file wants.
 #: These two are the smaller pieces it (and `shapes.jai`'s `Segment`, and
-#: `polygon.jai`'s ring algorithms) are built from — see "Where the pieces
+#: `polygon.jai`'s ring algorithms) are built from: see "Where the pieces
 #: live" in the module doc comment for why they are `pub` rather than private.
 
 #: Return the sign of `value`, treating anything near enough to zero as zero.

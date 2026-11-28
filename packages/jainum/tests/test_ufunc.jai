@@ -1,8 +1,8 @@
 #: Tests for jainum's elementwise ufuncs.
 #:
 #: Every device answer is checked against the definition of the operation
-#: computed a second time on the host — `std.math` for the transcendentals,
-#: plain arithmetic for the rest — and never against a number this module once
+#: computed a second time on the host (`std.math` for the transcendentals,
+#: plain arithmetic for the rest) and never against a number this module once
 #: printed. A golden number would pass whichever of the two dispatch paths
 #: happened to produce it, and the two paths are the whole risk here: a
 #: contiguous call and a strided one run different kernels over different
@@ -167,7 +167,7 @@ fn test_the_general_unaries_match_the_host_library() -> void {
 #: A transpose, a reversed slice and a broadcast all leave the contiguous fast
 #: path and go through `layout_buffer` and the divmod walk. Their answers must
 #: be the answers the fast path gives for the same values, element for
-#: element and bit for bit — an approximate agreement would hide an index that
+#: element and bit for bit: an approximate agreement would hide an index that
 #: is off by a stride.
 #: A transposed view, built from `view` rather than borrowed from
 #: `manipulate`: this file may only lean on `array`, and a swapped pair of

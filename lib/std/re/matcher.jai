@@ -8,7 +8,7 @@ from .program import OP_ASSERT, OP_CHAR, OP_JUMP, OP_MATCH, OP_SAVE, OP_SPLIT
 #: One match of a pattern against a text, with the span of every group.
 #:
 #: Group 0 is the whole match and is always present. A group that took no
-#: part in the match reports null, not an empty string — that's how you tell
+#: part in the match reports null, not an empty string: that's how you tell
 #: "matched nothing" from "did not match".
 #:
 #: ```
@@ -90,7 +90,7 @@ pub class Match {
 #:
 #: Compilation parses the pattern and builds the NFA program once; matching
 #: after that only allocates the thread lists it needs. Hoist the `Regex` out
-#: of loops — compiling inside one is the most common way to make regular
+#: of loops: compiling inside one is the most common way to make regular
 #: expressions look slow.
 #:
 #: ```
@@ -256,7 +256,7 @@ pub class Regex {
     #:
     #: Two thread lists are kept: `current` holds states alive at this
     #: position, `next` those reached by consuming one character, both in
-    #: priority order. A state is added at most once per position — that cap
+    #: priority order. A state is added at most once per position: that cap
     #: is what bounds the work to O(program size) per character.
     fn _search(self, codes: list[int], start: int) -> list[int] {
         let length = codes.len()
@@ -326,7 +326,7 @@ pub class Regex {
     #: do to `threads`.
     #:
     #: The stack makes this a depth-first walk with the preferred branch of
-    #: each `Split` on top, so threads land in priority order — the order a
+    #: each `Split` on top, so threads land in priority order: the order a
     #: backtracking engine would try them. `seen` stamps each program counter
     #: with the current generation, which prevents duplicates and stops an
     #: empty loop body from spinning forever.

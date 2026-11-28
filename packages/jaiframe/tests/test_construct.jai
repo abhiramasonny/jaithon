@@ -3,7 +3,7 @@
 #: The interesting claims here are not the shapes, which a reader can check by
 #: eye, but the two that need arithmetic. The first is that the bulk upload
 #: path puts the right number in the right slot at a size where a mistake in
-#: the lane building would not show in the first few rows — the 70000-row case
+#: the lane building would not show in the first few rows: the 70000-row case
 #: checks a host-built column against the same ramp built on the device, which
 #: is a second, independent answer. That size also strides the fixed grid
 #: `equals` reduces over, whose stride is 65536 threads.

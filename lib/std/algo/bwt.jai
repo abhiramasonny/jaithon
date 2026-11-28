@@ -2,7 +2,7 @@
 #:
 #: `bwt_encode` sorts equal characters next to each other; `rle_encode` then
 #: shortens the runs that creates. Pair the result with `std.algo.huffman` for
-#: the rest of the pipeline — that is bzip2.
+#: the rest of the pipeline: that is bzip2.
 from std.algo.sort import sort_by, natural_order
 
 #: Collapse `text` into (character, run length) pairs.
@@ -54,7 +54,7 @@ pub fn rle_decode(runs: list[tuple[str, int]]) -> str {
 #:
 #: The last column of the sorted table of all rotations of `text`. Characters
 #: that share a following context end up next to each other, which is what
-#: makes `rle_encode` and then `HuffmanCode` pay off — this is the front of the
+#: makes `rle_encode` and then `HuffmanCode` pay off: this is the front of the
 #: bzip2 pipeline. The transform is reversible from the returned row index
 #: alone, so no sentinel character has to be reserved.
 #:

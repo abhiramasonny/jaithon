@@ -6,7 +6,7 @@
 #: Unreachability is *absence*, never a sentinel: a node missing from a
 #: distance map cannot be reached from the source.
 #:
-#: Every traversal is iterative — a graph is not a balanced tree, and a
+#: Every traversal is iterative: a graph is not a balanced tree, and a
 #: million-node path graph would blow a recursive walk's stack.
 #:
 #: Facade: imports and re-exports every sibling module in `ds/graph/`.

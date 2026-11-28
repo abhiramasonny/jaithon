@@ -59,7 +59,7 @@ class Alignment {
 
 #: Whether two indexes label the same rows without anything being compared.
 #:
-#: The same object is the common case — `frame["a"] + frame["b"]` share one —
+#: The same object is the common case (`frame["a"] + frame["b"]` share one) 
 #: and two default range indexes are the next. Anything else goes through the
 #: label pass, which will discover an equality it could not have assumed.
 fn indexes_agree(a: Index, b: Index) -> bool {
@@ -79,8 +79,8 @@ fn shared_names(a: Index, b: Index) -> list[str?] {
 
 #: Two indexes put on the union of their labels.
 #:
-#: The union is in first-appearance order — the left index, then the labels
-#: only the right has — which is the order `unify_levels` and `concat_columns`
+#: The union is in first-appearance order (the left index, then the labels
+#: only the right has) which is the order `unify_levels` and `concat_columns`
 #: already use. pandas sorts it, and would then need the labels to be
 #: orderable, which a multi-index of mixed dtypes is not.
 #:

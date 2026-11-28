@@ -71,7 +71,7 @@ pub class Instant: Comparable, Printable {
 
 #: An accumulating timer that can be stopped, resumed, and split into laps.
 #:
-#: Unlike `Instant.elapsed` (one span), sums a total across several spans —
+#: Unlike `Instant.elapsed` (one span), sums a total across several spans:
 #: e.g. profiling a function called in a loop.
 #:
 #: ```

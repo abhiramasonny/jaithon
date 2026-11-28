@@ -3,7 +3,7 @@
 #: derivatives.
 #:
 #: Kernels are `CV_32F` matrices, anchored at their centre unless told
-#: otherwise, and correlate rather than convolve — the same choice OpenCV made,
+#: otherwise, and correlate rather than convolve: the same choice OpenCV made,
 #: so a kernel written for one works in the other.
 #:
 #: ```

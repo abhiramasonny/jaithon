@@ -1,4 +1,4 @@
-// cli_usage.c — the `--help` and `--version` text.
+// cli_usage.c: the `--help` and `--version` text.
 #include "cli/cli_internal.h"
 
 #include "native/native.h"
@@ -7,7 +7,7 @@
 void jaiCliPrintUsage(FILE *out) {
     if (out == NULL) return;
     fputs(
-        "jaithon " JAI_VERSION_STRING " — the Jaithon programming language\n"
+        "jaithon " JAI_VERSION_STRING ": the Jaithon programming language\n"
         "\n"
         "usage:\n"
         "  jaithon                        start the REPL\n"

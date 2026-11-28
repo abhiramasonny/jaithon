@@ -109,7 +109,7 @@ pub class Suite {
 
     #: Run `hook` once, before the suite's first test.
     #:
-    #: Paid once, so put an expensive fixture here — but it's shared, and a
+    #: Paid once, so put an expensive fixture here, but it's shared, and a
     #: test that mutates it affects every test after it.
     pub fn setup_all(self, hook: fn() -> any) -> void { self.before_all = hook }
 

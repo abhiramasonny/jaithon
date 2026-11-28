@@ -2,8 +2,8 @@
 #: the whole form answers.
 #:
 #: Coverage is a running summary rather than a decision procedure. `_Coverage`
-#: remembers what earlier arms took — a catch-all, the two `bool` values, enum
-#: variant ordinals, literal values, sequence lengths — so a later arm can be
+#: remembers what earlier arms took (a catch-all, the two `bool` values, enum
+#: variant ordinals, literal values, sequence lengths) so a later arm can be
 #: called unreachable (`E0500`) and a missing one can be named (`E0501`). Every
 #: tally is capped, because the C's are stack arrays and the cap is observable:
 #: past it the C stops reporting and so must this.
@@ -12,7 +12,7 @@
 #: for it while `_pattern_covered` still runs against what came before.
 #:
 #: The result type. In statement position it is `void`. Otherwise the arm bodies
-#: are joined, and the join is wrapped in `T?` unless the match is total —
+#: are joined, and the join is wrapped in `T?` unless the match is total:
 #: a catch-all, an enum whose variants are all taken, a subject this module
 #: cannot see into, or a sequence whose lengths are all accounted for. An
 #: unknown subject counts as total on purpose: `any` is not evidence of a
@@ -233,7 +233,7 @@ fn _sequence_coverage_complete(subject: Type?, cov: _Coverage) -> bool {
 #: statement position the answer is `void`; in expression position the arms are
 #: joined, and a match that may fall through yields `T?` on the missing arm.
 #:
-#: A statically unknown subject — `any`, or an enum this module only imported —
+#: A statically unknown subject (`any`, or an enum this module only imported) 
 #: is not evidence of a missing arm, so the arms are taken at their word rather
 #: than infecting every result with `| null`.
 pub fn match_expr(c: Ctx, node: Node?, is_statement_position: bool) -> Type {

@@ -282,7 +282,7 @@ var _sgd4_kernel: Kernel? = null
 #:
 #: `Sequential.compile` calls this so recompiling an already-built model
 #: with a different optimizer starts clean, instead of silently
-#: reinterpreting the previous optimizer's state as its own — `_states`/
+#: reinterpreting the previous optimizer's state as its own: `_states`/
 #: `_steps` are keyed by `Tensor.id`, which doesn't change across a
 #: recompile, so nothing else would ever reset them.
 pub fn reset_state(parameters: list[Tensor]) -> void {
@@ -404,7 +404,7 @@ pub fn prepare_state(parameters: list[Tensor], settings: list[float], kind: int 
 #: Clear every parameter's accumulated gradient, in place.
 #:
 #: `Optimizer.step` reads `.grad` and leaves it alone, so a training loop has
-#: to reset it between batches — otherwise the batches sum and the effective
+#: to reset it between batches, otherwise the batches sum and the effective
 #: step grows without bound. Zeroing rather than dropping keeps the buffer, so
 #: the backward pass that follows writes into memory it already has.
 pub fn zero_grad(parameters: list[Tensor]) -> void {

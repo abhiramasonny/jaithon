@@ -1,4 +1,4 @@
-#: Floating-point heavy simulation — the classic n-body benchmark.
+#: Floating-point heavy simulation: the classic n-body benchmark.
 from std.os import env_or
 
 let LEVEL = env_or("BENCH_LEVEL", "hard")

@@ -1,7 +1,7 @@
 #: General-purpose collections: the `Counter` and `Bag` multisets, plus every
 #: other collection in the package re-exported.
 #:
-#: Submodules — `heap`, `linked`, `ring`, `dicts`, `lru` — stay split so a
+#: Submodules (`heap`, `linked`, `ring`, `dicts`, `lru`) stay split so a
 #: program wanting only a heap doesn't compile the rest, and no file holds more
 #: than one family of structures.
 from std.core import Iterable, Iterator
@@ -258,8 +258,8 @@ pub class Bag[T]: Iterable[T] {
     #: Remove `count` copies of `value`. O(1).
     #:
     #: Raises `KeyError` when the bag holds fewer than `count` copies, so that
-    #: a bag can never reach a negative multiplicity — use `discard` when a
-    #: shortfall is ordinary — and `ValueError` when `count` is negative.
+    #: a bag can never reach a negative multiplicity (use `discard` when a
+    #: shortfall is ordinary) and `ValueError` when `count` is negative.
     pub fn remove(self, value: T, count: int = 1) -> void {
         if count < 0 { throw ValueError(f"count must not be negative, got {count}") }
         let held = self.count_of(value)

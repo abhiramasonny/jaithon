@@ -4,7 +4,7 @@
 #: neighbours around a moving centre, so three rows are live at once and every
 #: cell is nine bounds-checked loads and a handful of adds. The board carries a
 #: ring of dead cells that is never updated, which keeps the neighbour sum free
-#: of edge tests — what is left is the indexing, not the branching.
+#: of edge tests: what is left is the indexing, not the branching.
 from std.os import env_or
 
 let LEVEL = env_or("BENCH_LEVEL", "hard")

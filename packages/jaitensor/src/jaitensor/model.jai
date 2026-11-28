@@ -179,7 +179,7 @@ pub class Sequential {
     #:
     #: Recompiling a model that has already been built resets that
     #: optimizer's per-parameter state (momentum, second moment, step
-    #: count) — otherwise a later `compile()` with a different optimizer
+    #: count), otherwise a later `compile()` with a different optimizer
     #: would silently reinterpret the previous optimizer's state as its
     #: own. That includes the state a compiled step carries in its graph,
     #: so the step goes too, and with it anything it was built for, such as
@@ -350,7 +350,7 @@ pub class Sequential {
     #: Run a feature matrix through the model and return device predictions.
     #:
     #: Runs `features` through in one pass rather than chunking by
-    #: `batch_size` — chunking would need a device-side slice view this
+    #: `batch_size`: chunking would need a device-side slice view this
     #: package doesn't have yet, so the whole input is processed at once.
     #: `batch_size` is still validated for call-site compatibility with
     #: code written against a chunked version. The returned tensor is

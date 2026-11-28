@@ -19,7 +19,7 @@ pub fn _symbol_is_global_like(symbol: Symbol) -> bool {
 #:
 #: `for … in X.items()` gets `OP_GET_ITER_ITEMS` applied to X rather than a call
 #: to `items()` followed by `OP_GET_ITER`. On a dict that iterates the table
-#: lazily instead of building the whole list of pairs first — `jaiDictItems`
+#: lazily instead of building the whole list of pairs first: `jaiDictItems`
 #: allocates an N-element list of N fresh 2-tuples per call and keeps all N
 #: alive at once, so every collection during the loop marks the lot.
 #:

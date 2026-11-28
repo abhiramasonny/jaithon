@@ -1,7 +1,7 @@
 #: Resampling: `resize`, the affine and perspective warps, `remap`, the image
 #: pyramid, and border padding.
 #:
-#: Coordinates follow OpenCV exactly — a destination pixel centre maps to
+#: Coordinates follow OpenCV exactly: a destination pixel centre maps to
 #: `(x + 0.5) * scale - 0.5` in the source, so a two-times upsample lines up
 #: with what OpenCV produces rather than being half a pixel out.
 #:

@@ -1,4 +1,4 @@
-#: Fancy indexing, gather and scatter — the selection numpy spells with an
+#: Fancy indexing, gather and scatter: the selection numpy spells with an
 #: index array rather than a slice, and the searches that produce one.
 #:
 #: `array.jai`'s `__getitem__` covers basic slicing and the two flat fancy
@@ -10,7 +10,7 @@
 #: The rule the whole module is built around: **no index array is ever
 #: downloaded**. An index array lives on the device, and a host loop that
 #: reads one back to drive a copy per element is the single most expensive
-#: thing this file could do — a million-element gather would cost seconds
+#: thing this file could do: a million-element gather would cost seconds
 #: instead of microseconds. So bool-mask selection is `exclusive_scan` and a
 #: scatter, both already in the prelude, and integer selection is one gather
 #: dispatch with the keys resident.
@@ -151,7 +151,7 @@ fn _as_axis(axis: any, name: str = "axis") -> int {
 #:
 #: One max reduction and one download, not a per-thread flag buffer nobody
 #: reads on the happy path. `max(i, -i - 1)` is how far an index reaches past
-#: either end — -limit lands on limit - 1 and -limit - 1 on limit — so a
+#: either end (-limit lands on limit - 1 and -limit - 1 on limit) so a
 #: single extreme decides both sides at once.
 #:
 #: The download is a synchronise, and it is the price of the `"raise"` mode
@@ -296,7 +296,7 @@ fn _along_axis(a: NDArray, indices: NDArray, axis: int, who: str) -> (NDArray, N
 #: `axis` is null.
 #:
 #: The index array keeps its own shape and is spliced into `a`'s in place of
-#: `axis`, so a 2-d key on a 3-d array gives a 4-d result — numpy's rule. A
+#: `axis`, so a 2-d key on a 3-d array gives a 4-d result: numpy's rule. A
 #: negative index counts from the end under `"raise"` and `"wrap"`, and does
 #: not under `"clip"`, which is numpy's inconsistency and not one to fix here.
 pub fn take(a: NDArray, indices: NDArray, axis: any = null, mode: str = "raise") -> NDArray {
@@ -404,7 +404,7 @@ fn _masked_write(a: NDArray, mask: NDArray, values: NDArray, by_rank: bool, who:
 }
 
 #: Each element's rank among the survivors, or the mask itself when nobody
-#: asked for one — an unused buffer still has to be bound, and the mask is the
+#: asked for one: an unused buffer still has to be bound, and the mask is the
 #: read-only allocation already resident.
 #:
 #: `exclusive_scan` also hands back a total, and reading it is a synchronise
@@ -458,7 +458,7 @@ pub fn mask_select(a: NDArray, mask: NDArray) -> NDArray {
 
 #: Where `mask` is non-zero, as one row of coordinates per survivor.
 #:
-#: `flat` asks for the rank-1 reading, `[total]` rather than `[total, 1]` —
+#: `flat` asks for the rank-1 reading, `[total]` rather than `[total, 1]`:
 #: the same block of memory named two ways rather than a second pass over it.
 fn _positions(mask: NDArray, flat: bool) -> NDArray {
     require_real(mask, "nonzero")
@@ -488,13 +488,13 @@ pub fn flatnonzero(a: NDArray) -> NDArray {
 }
 
 #: The coordinates of the non-zeros, one row per survivor and one column per
-#: axis — numpy's `argwhere`, and `transpose(nonzero(a))`.
+#: axis: numpy's `argwhere`, and `transpose(nonzero(a))`.
 pub fn argwhere(a: NDArray) -> NDArray {
     if a.ndim() == 0 { throw ValueError("argwhere() has no reading for a 0-d array") }
     return _positions(a, false)
 }
 
-#: One index array per axis, together naming every non-zero — the tuple numpy
+#: One index array per axis, together naming every non-zero: the tuple numpy
 #: returns and the key its own fancy indexing consumes.
 #:
 #: Each array is its own allocation rather than a strided column of one, so
@@ -515,7 +515,7 @@ pub fn nonzero(a: NDArray) -> list[NDArray] {
     return out
 }
 
-#: `a`'s elements where `condition` is non-zero, both read flat — numpy's
+#: `a`'s elements where `condition` is non-zero, both read flat: numpy's
 #: `extract`, which is `a[condition]` for a mask of the same size.
 pub fn extract(condition: NDArray, a: NDArray) -> NDArray {
     if condition.size() != a.size() {
@@ -595,7 +595,7 @@ pub fn choose(a: NDArray, choices: list[NDArray], mode: str = "raise") -> NDArra
 #: none does.
 #:
 #: Folded from the last condition to the first so the earliest true one is the
-#: one still standing — one `where` dispatch per pair, and no host branch over
+#: one still standing: one `where` dispatch per pair, and no host branch over
 #: a condition it would have to download to read.
 pub fn select(
     condlist: list[NDArray],
@@ -625,7 +625,7 @@ pub fn select(
     return out
 }
 
-#: `a` with element `k` of `axis` repeated `counts[k]` times — numpy's
+#: `a` with element `k` of `axis` repeated `counts[k]` times: numpy's
 #: `repeat` with a per-element count rather than a single one.
 #:
 #: The index array is built on the device out of two running totals and a
@@ -683,7 +683,7 @@ fn _repeat_axis(a: NDArray, counts: NDArray, axis: int) -> NDArray {
 #: The output length and the smallest count, read back together.
 #:
 #: One synchronise and not two. Both are single values the host needs before
-#: it can allocate, and a download waits on the batch that wrote its buffer —
+#: it can allocate, and a download waits on the batch that wrote its buffer:
 #: so staging them side by side costs two strided copies and saves a stall.
 fn _probe(ends: NDArray, smallest: NDArray, extent: int) -> (int, float) {
     if extent == 0 { return (0, 0.0) }
@@ -700,8 +700,8 @@ fn _probe(ends: NDArray, smallest: NDArray, extent: int) -> (int, float) {
 
 #: Set the diagonal of `a` to `value`, in place.
 #:
-#: A diagonal is a view — an axis whose stride is the sum of the ones it
-#: replaces — so this is one fill and no gather at all. `wrap` continues the
+#: A diagonal is a view (an axis whose stride is the sum of the ones it
+#: replaces) so this is one fill and no gather at all. `wrap` continues the
 #: diagonal past the bottom of a tall 2-d array the way numpy's does, which
 #: needs the elements laid out flat and therefore a contiguous array; numpy
 #: ignores `wrap` above two dimensions, and so does this.
@@ -736,8 +736,8 @@ pub fn fill_diagonal(a: NDArray, value: float, wrap: bool = false) -> void {
 #: A key checked once and handed back in the list form `fancy_index` takes.
 #:
 #: numpy's `np.index_exp[...]` exists because slice syntax cannot be passed
-#: around as a value. Here the problem is the other way up — a key is already
-#: an ordinary tuple — so this normalises a bare index into a one-entry key
+#: around as a value. Here the problem is the other way up (a key is already
+#: an ordinary tuple) so this normalises a bare index into a one-entry key
 #: and rejects the entries that are not indices at all, which is what a caller
 #: assembling a key in a loop actually needs.
 pub fn index_exp(key: any) -> list[any] {
@@ -754,7 +754,7 @@ pub fn index_exp(key: any) -> list[any] {
 #: that axis k of the selection comes from vector k, and the key they form
 #: picks out their cross product.
 #:
-#: Pure view work — each vector keeps its storage and gains length-one axes —
+#: Pure view work (each vector keeps its storage and gains length-one axes) 
 #: so nothing is copied until `fancy_index` broadcasts them in the kernel. A
 #: `BOOL` vector becomes its own non-zero positions first, as numpy's does.
 pub fn ix_(vectors: list[NDArray]) -> list[NDArray] {
@@ -825,8 +825,8 @@ fn _covers(item: any, extent: int) -> bool {
 #: others into one slot offset.
 #:
 #: `remainder` does the negative-from-the-end fold and the `"wrap"` mode in a
-#: single dispatch — numpy's remainder takes the sign of the divisor, which is
-#: exactly the resolution both modes want — so a validated `"raise"` key costs
+#: single dispatch (numpy's remainder takes the sign of the divisor, which is
+#: exactly the resolution both modes want) so a validated `"raise"` key costs
 #: the same as a wrapped one from here on.
 fn _folded(keys: NDArray, extent: int, stride: int, mode: int) -> NDArray {
     let resolved = if mode == MODE_CLIP {
@@ -856,21 +856,21 @@ fn _adjacent(positions: list[int]) -> bool {
 #: A key entry is an integer `NDArray`, a plain int, a full slice or `range`,
 #: or `ELLIPSIS`; fewer entries than axes leaves the trailing ones whole. The
 #: index arrays broadcast into a shape `B`. Where the entries they occupy are
-#: adjacent — counting a plain int as one of them, as numpy does — `B` lands
+#: adjacent (counting a plain int as one of them, as numpy does) `B` lands
 #: in the result at that position; where a carried axis separates them, numpy
 #: puts `B` first instead, and so does this. `a[i, j]`, `a[:, i]`, `a[0, i]`
 #: and `a[i, :, :]` are all the first case.
 #:
 #: Refused, because a subtly wrong answer is worse than none: a partial or
-#: stepped slice, and `NEWAXIS`. Basic slicing is free — it is a view — so
+#: stepped slice, and `NEWAXIS`. Basic slicing is free (it is a view) so
 #: `fancy_index(a[2..6], [rows, columns])` is the spelling, and it copies
 #: nothing the general form would not have. A `BOOL` array is refused too:
 #: `mask_select` and `nonzero` are what a mask means, and reading one as
 #: integers would quietly select rows 0 and 1.
 #:
 #: One dispatch whatever the rank of the key. The index arrays are folded into
-#: a single signed slot offset per position first — a remainder and a multiply
-#: each, over `B` and not over the output — because a kernel cannot bind one
+#: a single signed slot offset per position first (a remainder and a multiply
+#: each, over `B` and not over the output) because a kernel cannot bind one
 #: buffer per axis when the axis count is a runtime value.
 pub fn fancy_index(a: NDArray, key: any, mode: str = "raise") -> NDArray {
     let rule = _mode_of(mode)

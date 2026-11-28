@@ -5,7 +5,7 @@ from ..style import Color
 #:
 #: Decoding is 1,536 hex digits a map, which is nothing once but is not nothing
 #: when a redrawn field asks for viridis on every frame. The cached lists are
-#: never handed out — `Colormap` copies on the way in — so nobody can mutate
+#: never handed out (`Colormap` copies on the way in) so nobody can mutate
 #: the copy everyone else is sharing.
 var _decoded: dict[str, list[Color]] = {}
 
@@ -43,7 +43,7 @@ pub fn _reverse(stops: list[Color]) -> list[Color] {
 #:
 #: Written out rather than computed: matplotlib builds viridis and its
 #: siblings from a table of 256 measured colours in the first place, and the
-#: maps that do have a formula behind them — `hot`, `coolwarm` — are
+#: maps that do have a formula behind them (`hot`, `coolwarm`) are
 #: resampled from control points, so re-deriving the formula lands a level
 #: away nearly everywhere. Recorded from matplotlib 3.11.1.
 #:
@@ -145,8 +145,8 @@ const _CIVIDIS = "00224e00234f00245100255300255400265600275800285900285b00295d00
     "dec958dfca57e0cb56e1cc55e2cd54e4ce53e5cf52e6d051e7d150e8d24fe9d34eead34cebd44bedd54aeed649efd748" +
     "f0d846f1d945f2da44f3db42f5dc41f6dd3ff7de3ef8df3cf9e03afbe138fce236fde334fee434fee535fee636fee838"
 
-#: Google's replacement for jet. Still a rainbow — it is not monotone in
-#: lightness, so it invents boundaries that are not in the data — but it
+#: Google's replacement for jet. Still a rainbow (it is not monotone in
+#: lightness, so it invents boundaries that are not in the data) but it
 #: has none of jet's cyan and yellow flares.
 const _TURBO = "30123b32154333184a341b51351e5836215f37246638276d392a733a2d793b2f803c32863d358b3e38913f3b973f3e9c" +
     "4040a24143a74146ac4249b1424bb5434eba4451bf4454c34456c74559cb455ccf455ed34661d64664da4666dd4669e0" +

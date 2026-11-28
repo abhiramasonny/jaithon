@@ -144,8 +144,8 @@ pub fn read_torch_state_dict_bytes(data: bytes) -> dict[str, TorchTensor] {
 #: Every tensor in a checkpoint on disk, by its dotted path.
 #:
 #: A `torch.save(model.state_dict(), path)` arrives with the keys torch used.
-#: A checkpoint holding more than the weights — the usual
-#: `{"model": ..., "optimizer": ..., "epoch": 12}` — arrives with the nesting
+#: A checkpoint holding more than the weights (the usual
+#: `{"model": ..., "optimizer": ..., "epoch": 12}`) arrives with the nesting
 #: flattened onto those keys, and the epoch dropped. A bare
 #: `torch.save(tensor, path)` has no path to build, so its one tensor arrives
 #: under the empty key.

@@ -2,7 +2,7 @@
 #: cascade files.
 #:
 #: `CascadeClassifier` loads the XML OpenCV writes, so the cascades that ship
-#: with OpenCV — the frontal-face one and its siblings — work here unchanged.
+#: with OpenCV (the frontal-face one and its siblings) work here unchanged.
 #: The evaluation follows OpenCV's: a window is rejected as soon as any stage's
 #: weighted vote falls short, features are read out of an integral image, and
 #: the response is divided by the window's own standard deviation so that

@@ -24,7 +24,7 @@ fn main(args: list[str]) -> int {
     if args.contains("--show") {
         let single = Figure(width: 900, height: 600)
         _waves(single.axes())
-        show(single, "jaiplot — drag to pan, wheel to zoom, r resets")
+        show(single, "jaiplot: drag to pan, wheel to zoom, r resets")
         return 0
     }
 
@@ -116,5 +116,5 @@ fn _animation() -> void {
         wave.set_data(x, x.map(|v| math.sin(v - phase)))
         envelope.set_data(x, x.map(|v| math.sin(v * 0.25 - phase * 0.5) * 1.2))
         return true
-    }, title: "jaiplot — escape to close")
+    }, title: "jaiplot: escape to close")
 }

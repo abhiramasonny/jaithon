@@ -1,4 +1,4 @@
-#: Shape manipulation, joining and splitting — numpy's `reshape`, `transpose`,
+#: Shape manipulation, joining and splitting: numpy's `reshape`, `transpose`,
 #: `concatenate`, `split`, `flip`, `tile`, `roll` and `pad`.
 #:
 #: Almost everything here is free. A transpose, a flip, a diagonal, a squeeze
@@ -7,7 +7,7 @@
 #: `array.jai` counts strides in signed float slots: a flip is a negated
 #: stride and a walk from the far end, not a pass over the data.
 #:
-#: The ones that cannot be a view — joining, tiling, padding, rolling — go
+#: The ones that cannot be a view (joining, tiling, padding, rolling) go
 #: through `copy_into`, which is `array.jai`'s strided copy kernel. One
 #: dispatch writes one whole part into a slice of the destination; nothing here
 #: builds a host-side list of values and uploads it, because a host loop over a
@@ -148,7 +148,7 @@ fn _window(a: NDArray, axis: int, first: int, count: int) -> NDArray {
     return a.view(shape, strides, a.offset + first * a.strides[axis])
 }
 
-#: A view of slot `at` along `axis`, that axis dropped — what an int index
+#: A view of slot `at` along `axis`, that axis dropped: what an int index
 #: gives, spelled without going through a key tuple.
 fn _slot(a: NDArray, axis: int, at: int) -> NDArray {
     var shape: list[int] = []
@@ -303,7 +303,7 @@ fn _reshape_strides(
     return out
 }
 
-#: `a` read as `shape` — a view when the strides allow it, a fresh copy when
+#: `a` read as `shape`: a view when the strides allow it, a fresh copy when
 #: they do not.
 #:
 #: Which of the two you get is observable: a write through a view lands in the
@@ -322,7 +322,7 @@ pub fn reshape(a: NDArray, shape: list[int]) -> NDArray {
 #: `a` as one long axis, a view where the strides allow it.
 pub fn ravel(a: NDArray) -> NDArray { return reshape(a, [a.size()]) }
 
-#: `a` as one long axis, always a fresh copy — numpy's `flatten`, and the
+#: `a` as one long axis, always a fresh copy: numpy's `flatten`, and the
 #: spelling to reach for when the result must not alias the input.
 pub fn flatten(a: NDArray) -> NDArray { return _materialise(a, [a.size()]) }
 
@@ -429,7 +429,7 @@ pub fn expand_dims(a: NDArray, axis: int) -> NDArray {
     return a.view(shape, strides, a.offset)
 }
 
-#: A view with the length-one axes dropped — all of them, or the named ones.
+#: A view with the length-one axes dropped, all of them, or the named ones.
 pub fn squeeze(a: NDArray, axis: any = null) -> NDArray {
     let rank = a.ndim()
     var drop: dict[int, bool] = {}
@@ -470,7 +470,7 @@ pub fn atleast_2d(a: NDArray) -> NDArray {
 }
 
 #: A view of at least three dimensions, the new axis trailing rather than
-#: leading — a 1-d array of n becomes `[1, n, 1]`, as numpy's does, so that
+#: leading: a 1-d array of n becomes `[1, n, 1]`, as numpy's does, so that
 #: `dstack` lays vectors along the depth axis.
 pub fn atleast_3d(a: NDArray) -> NDArray {
     let rank = a.ndim()
@@ -680,8 +680,8 @@ pub fn dsplit(a: NDArray, sections: any) -> list[NDArray] {
 #: `a` repeated `reps` times along each axis.
 #:
 #: One dispatch, whatever the repeat counts. The destination is viewed with
-#: every axis split into (repeat, extent) — a contiguous split is always a
-#: view — and the source is read with a length-one axis in each repeat slot,
+#: every axis split into (repeat, extent) (a contiguous split is always a
+#: view) and the source is read with a length-one axis in each repeat slot,
 #: which broadcasts to stride 0. The copy kernel then writes every tile from
 #: the same source elements without any of them being materialised twice.
 pub fn tile(a: NDArray, reps: list[int]) -> NDArray {
@@ -717,7 +717,7 @@ pub fn tile(a: NDArray, reps: list[int]) -> NDArray {
 }
 
 #: Each element repeated along an axis, or along the flattened array when
-#: `axis` is absent — numpy's `repeat`.
+#: `axis` is absent: numpy's `repeat`.
 #:
 #: A single count is one dispatch and no kernel: split the destination axis
 #: into (extent, count), give the source a length-one axis to broadcast over,
@@ -807,7 +807,7 @@ fn _repeat_uniform(source: NDArray, at: int, count: int) -> NDArray {
     return out
 }
 
-#: `a`'s elements cycled to fill `shape` — numpy's `resize`, which repeats
+#: `a`'s elements cycled to fill `shape`: numpy's `resize`, which repeats
 #: rather than zero-filling.
 #:
 #: Filled by doubling: the first copy lays the source down once, and each
@@ -837,7 +837,7 @@ pub fn resize(a: NDArray, shape: list[int]) -> NDArray {
     return out
 }
 
-#: A view of `a` with the named axes reversed — every axis by default.
+#: A view of `a` with the named axes reversed: every axis by default.
 #:
 #: Free: a flip negates a stride and walks from the far end. Nothing is copied,
 #: and a write through the result lands in the parent, reversed.
@@ -849,7 +849,7 @@ pub fn resize(a: NDArray, shape: list[int]) -> NDArray {
 #: element a pass, as numpy's does.
 #:
 #: `histogramdd` and `digitize` both call this, and neither worked before it
-#: existed — they raised `undefined name` at the line that used it. `make check`
+#: existed: they raised `undefined name` at the line that used it. `make check`
 #: had been reporting that and nothing read the output.
 pub fn diff(a: NDArray, n: int = 1, axis: int = -1) -> NDArray {
     if n < 0 { throw ValueError(f"diff needs a non-negative order, got {n}") }
@@ -928,7 +928,7 @@ fn _shift_list(shift: any, wanted: int) -> list[int] {
 
 #: The elements moved along, wrapping round the end.
 #:
-#: Two dispatches per axis — the part that stays and the part that wraps — each
+#: Two dispatches per axis (the part that stays and the part that wraps) each
 #: a slice of the source written into a slice of the destination. Several axes
 #: roll one after another because rolls along different axes commute; that
 #: costs an intermediate allocation per axis after the first, which is cheaper
@@ -1000,7 +1000,7 @@ fn _pad_meta(out: NDArray, a: NDArray, before: list[int]) -> Buffer {
 
 #: A border added around `a`, one `[before, after]` pair per axis.
 #:
-#: `constant` is a fill and one strided copy of the interior — two dispatches
+#: `constant` is a fill and one strided copy of the interior: two dispatches
 #: of kernels `array.jai` already owns, and no reason to compile another.
 #: `edge`, `wrap` and `reflect` go through this module's one kernel, which maps
 #: each destination position back onto a source one; `reflect` folds about the

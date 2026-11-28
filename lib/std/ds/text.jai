@@ -56,7 +56,7 @@ pub class Trie {
 
     #: Report whether the trie holds no keys. O(1).
     #:
-    #: Counts keys, not nodes — a trie holding only `""` is not empty.
+    #: Counts keys, not nodes: a trie holding only `""` is not empty.
     pub fn is_empty(self) -> bool {
         return self.size == 0
     }

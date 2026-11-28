@@ -3,7 +3,7 @@ import std.gpu as gpu
 from std.gpu import Kernel
 
 #: Digits of a radix pass. Eight bits is four passes over a 32-bit lane, and
-#: the local rank in `key_radix_scatter` costs the tile width per element — so
+#: the local rank in `key_radix_scatter` costs the tile width per element, so
 #: a narrower digit buys more passes than it saves scanning, and a wider one
 #: needs a bucket array bigger than a threadgroup.
 pub const RADIX_BITS = 8

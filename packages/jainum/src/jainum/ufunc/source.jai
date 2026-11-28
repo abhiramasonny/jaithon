@@ -3,7 +3,7 @@ from ..array import PRELUDE
 #: Result rule: the promotion of the operands, unchanged.
 pub const KIND_KEEP = 0
 #: Result rule: the promotion, lifted out of the integer dtypes. Every
-#: transcendental takes this — `sqrt` of an int array is not an int array.
+#: transcendental takes this: `sqrt` of an int array is not an int array.
 pub const KIND_FLOAT = 1
 #: Result rule: `BOOL`, whatever went in. The comparisons and the predicates.
 pub const KIND_BOOL = 2
@@ -17,8 +17,8 @@ pub const KIND_INT = 3
 #: `value` is a `float` in the scalar tail and a `float4` in the vector body;
 #: the same text is folded into both, which is why an expression may only use
 #: operators and the overloaded helpers below. A bare `atan2(0.0f, value)`
-#: would not compile in the vector body — MSL will not mix a scalar and a
-#: vector inside a maths call, only inside an operator — so anything shaped
+#: would not compile in the vector body (MSL will not mix a scalar and a
+#: vector inside a maths call, only inside an operator) so anything shaped
 #: like that becomes a helper.
 #:
 #: `p0`, `p1` and `p2` are the float scalars a row may ask for, decoded from

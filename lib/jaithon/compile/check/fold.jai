@@ -7,7 +7,7 @@
 #:
 #: Arithmetic is overflow-checked rather than wrapping: `2 ** 70` reports
 #: `E0900`, `1 // 0` reports `E0901`, and neither folds. Overflow is an error
-#: only where a constant is required — the C reads `gJaiCheck.constRequired`,
+#: only where a constant is required: the C reads `gJaiCheck.constRequired`,
 #: here a `bag` passed in is that flag.
 #:
 #: A Jaithon `Ident` holds a name and no symbol, so a `const`'s folded
@@ -94,7 +94,7 @@ pub class ConstValue {
         return out
     }
 
-    #: The float held here, widening an `int` — the C's `constAsFloat`. The
+    #: The float held here, widening an `int`: the C's `constAsFloat`. The
     #: widening is what makes a mixed pair fold as two floats (§2.5).
     pub fn as_float(self) -> float {
         if self.kind == ConstKind.Int { return float(self.as_int()) }
@@ -174,7 +174,7 @@ pub fn const_replace(u: Universe, node: Node, value: ConstValue) -> Type? {
 #:
 #: Answers `(folded, ty)`. `checked` is kept whenever the literal fits it for
 #: free, because a union or an alias is more informative than the literal's own
-#: type — `1` folded in an `int | str` slot stays an `int | str`. A fit needing
+#: type: `1` folded in an `int | str` slot stays an `int | str`. A fit needing
 #: a guard means the literal is the more precise answer.
 pub fn try_fold(
     u: Universe,

@@ -8,7 +8,7 @@ from .model import ModuleDoc, _by_name, _entry_summary, _member_anchor, coverage
 #: Render the navigation index over every module.
 #:
 #: The HTML index inlines the search records instead of fetching
-#: `search.json` — a browser reading the site off disk refuses that fetch.
+#: `search.json`: a browser reading the site off disk refuses that fetch.
 pub fn render_index(modules: list[ModuleDoc], html: bool) -> str {
     let extension = if html { "html" } else { "md" }
     let ordered = _by_name(modules)

@@ -494,7 +494,7 @@ kernel void gemm_unpad(device const float* src [[buffer(0)]],
 #: kernels read simdgroup fragments straight out of device memory: no barriers
 #: and no conversion, which wins once a shape is large enough to be compute
 #: bound, at the cost of requiring the tile to divide the matrix exactly. They
-#: hold two fragments down and four across — device loads have far longer
+#: hold two fragments down and four across: device loads have far longer
 #: latency than threadgroup loads, and sixteen accumulators alongside them
 #: spilled, costing a factor of ten.
 pub class Config {
@@ -552,7 +552,7 @@ pub let CONFIGS = [
     Config("gemm32x32", true, 32, 32, 16, 1, 1),
     #: The same tiles again over a deeper step. A staged kernel pays two
     #: barriers per step whatever the step is, so doubling `BK` halves what
-    #: the barriers cost — at the price of twice the threadgroup memory, which
+    #: the barriers cost: at the price of twice the threadgroup memory, which
     #: is what keeps this from simply replacing the family above it.
     Config("gemm128x128k32", true, 128, 128, 32, 4, 4),
     Config("direct128x64", false, 128, 64, 8, 8, 2),

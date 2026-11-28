@@ -5,7 +5,7 @@
 #: the user did to it. A button call returns whether it was clicked this frame;
 #: a slider call takes the current value and returns the new one. The only
 #: state `UI` keeps between frames is which widget the pointer is over, which
-#: one is being dragged, and which text field has focus — three strings.
+#: one is being dragged, and which text field has focus: three strings.
 #:
 #: Every widget takes an `id` that must be unique among the widgets alive in
 #: the same frame. Two controls sharing an id drag together.
@@ -203,7 +203,7 @@ pub class UI {
     #: Draw a button and report whether it was clicked this frame.
     #:
     #: A click is a press and a release both inside the button, so dragging off
-    #: it cancels — the behaviour every desktop toolkit has.
+    #: it cancels: the behaviour every desktop toolkit has.
     pub fn button(self, id: str, x: int, y: int, width: int, height: int, label: str) -> bool {
         let hovering = self._hover(id, x, y, width, height)
         var clicked = false
@@ -303,7 +303,7 @@ pub class UI {
     #:
     #: Clicking gives it focus and puts the caret where the click landed;
     #: clicking anywhere else takes focus away. Typing inserts what the
-    #: platform composed — the user's real layout, dead keys and all — and
+    #: platform composed (the user's real layout, dead keys and all) and
     #: Backspace, Delete, Left, Right, Home and End move and edit, with
     #: auto-repeat while held. Text longer than the field scrolls to keep the
     #: caret in view.

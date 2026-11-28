@@ -11,7 +11,7 @@ from .table import kept_rows
 
 #: The permutation that sorts the rows by several key columns at once.
 #:
-#: Stable, and least significant key first — which is not an implementation
+#: Stable, and least significant key first, which is not an implementation
 #: detail but the reason the sort is simple. Because each pass leaves rows that
 #: tie on its own key in the order the previous pass left them, sorting by the
 #: last key and then by the first gives exactly the order a comparator over the
@@ -100,7 +100,7 @@ pub fn nsmallest(target: any, n: int, columns: any = null, keep: str = "first") 
 #: the tied rows occupy, `"min"` the first of them, `"max"` the last, `"first"`
 #: the position each row actually landed in, and `"dense"` the run's number
 #: among distinct values with no gaps after it. `pct` divides through by the
-#: number of ranked rows — by the number of distinct values for `"dense"`,
+#: number of ranked rows: by the number of distinct values for `"dense"`,
 #: which is what makes a dense percentile reach 1.0.
 #:
 #: `na_option` is `"keep"` for a missing rank on a missing value, `"top"` to
@@ -237,7 +237,7 @@ fn tie_boundary(keys: KeyEncoding, order: Buffer, length: int, limit: int, prese
 #:
 #: Ranking and a `keep: all` cutoff both need the ties, and both take them off
 #: the encoding the order came from rather than comparing the values a second
-#: way — two answers read from one sort cannot disagree. The caller owns both
+#: way: two answers read from one sort cannot disagree. The caller owns both
 #: lanes.
 fn dense_runs(keys: KeyEncoding, positions: Buffer, length: int) -> (Buffer, Buffer, int) {
     let flags = keys.run_flags(positions)

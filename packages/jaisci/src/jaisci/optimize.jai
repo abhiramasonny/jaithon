@@ -1,10 +1,10 @@
-#: Root finding and minimisation under scipy's names — `scipy.optimize`.
+#: Root finding and minimisation under scipy's names: `scipy.optimize`.
 #:
 #: Everything here works in host f64 on `list[float]`, which is the convention
 #: `core.jai` states for parameter vectors: an optimiser's vector is short, its
 #: arithmetic is sequential and conditioning-sensitive, and a round trip to the
 #: device per step would cost far more than the step. The OBJECTIVE may be as
-#: expensive as it likes and may itself be a device pass — what these routines
+#: expensive as it likes and may itself be a device pass: what these routines
 #: promise is a bounded number of calls to it, not that they are cheap
 #: themselves.
 #:
@@ -45,7 +45,7 @@ fn opposite_signs(fa: float, fb: float) -> bool {
 #: The slowest of the three and the only one that cannot fail on a continuous
 #: function, so it is what a pathological objective should be given. Each step
 #: halves the bracket, so `maxiter` halvings reach float64's resolution on any
-#: bracket narrower than `2^100` — the default is never the binding constraint.
+#: bracket narrower than `2^100`: the default is never the binding constraint.
 pub fn bisect(
     f: fn(float) -> float,
     a: float,
@@ -203,7 +203,7 @@ pub fn brentq(
 #:
 #: Neither is bracketed, so neither is guaranteed: a flat derivative or a bad
 #: start diverges, and the result says so rather than throwing. Use `brentq`
-#: whenever a sign-change bracket is available — this is for the case where it
+#: whenever a sign-change bracket is available: this is for the case where it
 #: is not, or where the derivative is analytic and cheap.
 pub fn newton(
     f: fn(float) -> float,
@@ -774,7 +774,7 @@ pub fn least_squares(
 #:
 #: Returns the parameters alone. The covariance scipy also returns needs
 #: `(JᵀJ)⁻¹` scaled by the residual variance, which is a second factorisation
-#: of a matrix this routine has already thrown away — it belongs here when
+#: of a matrix this routine has already thrown away: it belongs here when
 #: something needs it, not before.
 pub fn curve_fit(
     f: fn(list[float], list[float]) -> list[float],

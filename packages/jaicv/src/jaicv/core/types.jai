@@ -205,7 +205,7 @@ pub class Point3f: Printable {
     fn __str__(self) -> str { return self.to_str() }
 }
 
-#: Width and height, in that order — the opposite order from `Mat`'s rows and
+#: Width and height, in that order: the opposite order from `Mat`'s rows and
 #: columns, exactly as in OpenCV.
 pub class Size: Printable {
     pub var width: int

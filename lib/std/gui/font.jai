@@ -3,7 +3,7 @@
 #: Split out of `std.gui.canvas` because it is pure lookup data: a bitmap
 #: table and the arithmetic to index into it, none of it touching a `Canvas`
 #: or anything else with state. `_GLYPHS` and `_glyph_index` are exported only
-#: so `Canvas`'s text-drawing methods can reach them from the sibling file —
+#: so `Canvas`'s text-drawing methods can reach them from the sibling file:
 #: they are wiring for `std.gui.canvas`, not a public text-layout API in their
 #: own right.
 

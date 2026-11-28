@@ -5,7 +5,7 @@
 #:
 #: - Two passes per block: mutually-recursive declarations (`fn`, `class`,
 #:   `trait`, `enum`, `type`, `import`) hoist first, then statements walk in
-#:   order, so `let`/`var`/`const` bind at their declaration point — legal
+#:   order, so `let`/`var`/`const` bind at their declaration point: legal
 #:   `fn a() { b() } fn b() { a() }`, but `E0201` for `print(x)` above `let x = 1`.
 #: - Slot 0 is the callee/receiver; declared parameters are slots 1..arity,
 #:   and sibling blocks reuse slots.
@@ -28,8 +28,8 @@
 #: output model: `scope.jai` holds `ScopeKind`, `Scope` and `ClassInfo`, the
 #: scaffolding the pass drops on the way out; `predicate.jai` holds the
 #: questions about a symbol or a name that need no scope to answer. On top of
-#: those, `resolver.jai` holds the `Resolver` class itself — scopes, slots,
-#: declaration, capture and name lookup — and the three seams, since the
+#: those, `resolver.jai` holds the `Resolver` class itself (scopes, slots,
+#: declaration, capture and name lookup) and the three seams, since the
 #: productions above it are one knot of mutual recursion and a seam exists
 #: exactly where an import may not go. `decl.jai` is what a declaration binds:
 #: hoisting, patterns, functions, and the three type bodies. `walk.jai` is

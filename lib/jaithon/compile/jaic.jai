@@ -10,18 +10,18 @@
 #:   already in the code keeps pointing at the same value.
 #: - A class spec's `superNameIndex` of 0 means "no superclass" (`OP_INHERIT`
 #:   links the subclass).
-#: - The line table is a *byte* length followed by an LTV1 stream — delta and
+#: - The line table is a *byte* length followed by an LTV1 stream: delta and
 #:   LEB128 per entry, see `VERSION_LTV1`; it is debug data, ignored when
 #:   comparing. A zero length means the spans were stripped into a `.jaid`
 #:   beside the image.
 #: - String constants are tag-10 indices into one module string table, not
 #:   inline bytes; see `VERSION_STRTAB` and `StrTab`.
 #: - Nothing is trusted: a short read, an out-of-range index or a bad CRC all
-#:   mean "recompile" — `read_module` returns null, never a half-built mod.
+#:   mean "recompile": `read_module` returns null, never a half-built mod.
 #:
 #: Facade: imports and re-exports every module of the `jaic/` directory. The
-#: surface is what it was before the split, and the two importers — `mod.jai`
-#: and `tests/checker/test_opt_dead.jai` — were not touched.
+#: surface is what it was before the split, and the two importers (`mod.jai`
+#: and `tests/checker/test_opt_dead.jai`) were not touched.
 from jaithon.compile.jaic.format import COMPILER_VERSION, FLAG_DEBUG, FLAG_OPT_MASK
 from jaithon.compile.jaic.format import FLAG_OPT_SHIFT, FLAG_RELEASE, MAGIC, MAX_DEPTH
 from jaithon.compile.jaic.format import MIN_SIZE, NO_NAME, VERSION, VERSION_FNFLAGS16

@@ -1,4 +1,4 @@
-#: `cvt_color` — the colour-space conversions, with OpenCV's code numbers.
+#: `cvt_color`: the colour-space conversions, with OpenCV's code numbers.
 #:
 #: Every conversion assumes the source range its depth implies: `CV_8U` inputs
 #: run 0..255, `CV_32F` inputs run 0..1. HSV hue is 0..179 for `CV_8U` and

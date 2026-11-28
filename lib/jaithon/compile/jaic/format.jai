@@ -17,7 +17,7 @@ pub let MAGIC: list[int] = [0x4A, 0x41, 0x49, 0x43]
 
 #: Container format version; a mismatch means recompile.
 #:
-#: Must equal `JAIC_VERSION` in `src/vm/bytecode/serialize.h` — one number split across
+#: Must equal `JAIC_VERSION` in `src/vm/bytecode/serialize.h`: one number split across
 #: two languages.
 pub const VERSION: int = 14
 
@@ -29,7 +29,7 @@ pub const VERSION_FNFLAGS16: int = 14
 #:
 #: A range, not an equality: across a format bump the seed's images were written
 #: by the previous generation, and refusing them leaves the tree with no front
-#: end and no way to build one. `make reseed` twice closes the gap — generation
+#: end and no way to build one. `make reseed` twice closes the gap: generation
 #: one still runs the old compiler out of the old seed.
 pub const VERSION_MIN: int = 13
 

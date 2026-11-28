@@ -1,4 +1,4 @@
-#: Dates, times and the arithmetic between them — CPython's `datetime`.
+#: Dates, times and the arithmetic between them: CPython's `datetime`.
 #:
 #: Five types, with CPython's names, fields and semantics: `timedelta` for a
 #: span, `date` for a calendar day, `time` for a time of day, `datetime` for a

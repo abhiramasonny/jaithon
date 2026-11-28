@@ -2,8 +2,8 @@
 #:
 #: One `Agg` and one summary become one cell here: what an aggregation means
 #: over a dtype, what dtype its answer is stored as, and the two axes a frame
-#: can be reduced along. The label-valued reductions — `idxmin`, `idxmax` and
-#: the two edges — are the same passes read for where rather than what.
+#: can be reduced along. The label-valued reductions (`idxmin`, `idxmax` and
+#: the two edges) are the same passes read for where rather than what.
 import std.math
 from std.math import NAN, is_nan
 from std.os import env_or
@@ -22,7 +22,7 @@ from .stats import extreme_row, pack_frame, release_lanes, select_order_stats, z
 #:
 #: The rules are pandas': a count counts anything, an extreme or an edge picks
 #: one of the inputs and so works over text, and arithmetic needs numbers. A
-#: timestamp is the awkward one — its middle is a timestamp and its spread is a
+#: timestamp is the awkward one: its middle is a timestamp and its spread is a
 #: duration, and durations are the timeseries module's business, not this one's.
 fn check_agg(dtype: Dtype, agg: Agg) -> void {
     if agg == Agg.Nunique {
@@ -59,7 +59,7 @@ fn agg_accepts(dtype: Dtype, agg: Agg) -> bool {
 #:
 #: Counts are exact integers and say so. An extreme or an edge is one of the
 #: inputs and keeps their dtype. Everything else is a `Float64`, even over an
-#: `Int64` column where pandas would hand back an int64 — the sums are
+#: `Int64` column where pandas would hand back an int64: the sums are
 #: accumulated in float32 lanes and past 2^24 they are not that integer, and a
 #: dtype that admits it is better than one that is quietly wrong.
 fn result_dtype(dtype: Dtype, agg: Agg) -> Dtype {
@@ -417,7 +417,7 @@ pub fn product(target: any, axis: int = 0, skipna: bool = true) -> any {
     return dispatch_reduce(target, Agg.Prod, axis, skipna, 1, 0.5)
 }
 
-#: How many rows hold a value. Never missing, and never affected by `skipna` —
+#: How many rows hold a value. Never missing, and never affected by `skipna`:
 #: counting the present ones is what it is for.
 pub fn count(target: any, axis: int = 0) -> any {
     return dispatch_reduce(target, Agg.Count, axis, true, 1, 0.5)
@@ -562,7 +562,7 @@ fn frame_edge(frame: DataFrame, want_last: bool) -> int {
 #: The label of the first row that holds a value, NA when none does.
 #:
 #: Over a frame this is the first row where any column holds one, which is
-#: pandas' meaning and is the smallest of the per-column answers — so it comes
+#: pandas' meaning and is the smallest of the per-column answers, so it comes
 #: out of the same single pass that summarises the columns.
 pub fn first_valid_index(target: any) -> Value {
     if target is Column {

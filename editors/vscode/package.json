@@ -1,7 +1,7 @@
 {
   "name": "jaithon",
   "displayName": "Jaithon",
-  "description": "Language support for Jaithon 3: live diagnostics, go to definition, find references, rename, hover types, completion, inlay hints and the canonical formatter — all driven by the real compiler.",
+  "description": "Language support for Jaithon 3: live diagnostics, go to definition, find references, rename, hover types, completion, inlay hints and the canonical formatter, all driven by the real compiler.",
   "version": "3.1.0",
   "publisher": "jaithon",
   "icon": "icon.png",

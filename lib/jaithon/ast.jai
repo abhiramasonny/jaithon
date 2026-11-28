@@ -29,7 +29,7 @@
 #: | `"vis"`, `"vdk"`, `"compk"` | `Visibility`, `DeclKind`, `CompKind` |
 #: | `"param[]"` and its eight siblings | `list[dict[str, any]]` |
 #:
-#: The bracketed tags are the C sub-structures — `AstParam`, `AstArg`,
+#: The bracketed tags are the C sub-structures: `AstParam`, `AstArg`,
 #: `AstMatchArm` and the rest. They are dicts rather than classes because they
 #: carry no behaviour; build them with `param()`, `arg()`, `match_arm()` and
 #: their siblings so that every key is present, and read their shapes back with
@@ -53,7 +53,7 @@
 #: operator; `span.jai` holds `Span`, which the lexer and the diagnostics want
 #: without wanting a tree. On top of those, `types.jai` holds `TypeExpr` and
 #: its `TypeKind`, and `schema.jai` holds the per-kind field table. `node.jai`
-#: holds `Node`, the sub-structure builders and `children_of` — one file
+#: holds `Node`, the sub-structure builders and `children_of`: one file
 #: because `Node.call` calls `arg()` and `Node.children()` calls
 #: `children_of`, and separating them would need an import cycle. `tree.jai`
 #: sits last and consumes a finished tree: the walk, and the assignability and
@@ -68,7 +68,7 @@
 #: per-kind dispatch base class lives in `ast_visitor.jai` (`Visitor`), which
 #: nothing in this tree currently imports. What lets `ast_encode` reach the
 #: schema is that `_ELEMENT_TAG`, `_RECORDS` and `_default_field` are `pub` and
-#: re-exported below — it needs the same field tags `Node.init` and
+#: re-exported below: it needs the same field tags `Node.init` and
 #: `children_of` already rely on.
 #:
 #: `kinds.jai` marks `_KINDS` and `_KIND_INDEX` `pub` for the same kind of

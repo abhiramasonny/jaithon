@@ -1,4 +1,4 @@
-#: `imread`, `imwrite`, `imencode`, `imdecode` — the front door for image files.
+#: `imread`, `imwrite`, `imencode`, `imdecode`: the front door for image files.
 #:
 #: The format is chosen from the data when reading and from the extension when
 #: writing, exactly as OpenCV does, and the read flags mean what they mean
@@ -90,7 +90,7 @@ pub fn imdecode(data: bytes, flags: int = IMREAD_COLOR) -> Mat {
 }
 
 #: Read an image from disk. Throws when the file is missing or unreadable,
-#: where OpenCV returns an empty `Mat` — a silent empty image costs more
+#: where OpenCV returns an empty `Mat`: a silent empty image costs more
 #: debugging than it saves.
 pub fn imread(path: str, flags: int = IMREAD_COLOR) -> Mat {
     let file = Path(path)

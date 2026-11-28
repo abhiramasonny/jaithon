@@ -3,14 +3,14 @@
 #:
 #: All four buffer their input, because all four replay it: an arrangement is
 #: an index vector over a pool that has to be there in full before the first
-#: result exists. What they do not buffer is their *output* — the index vector
+#: result exists. What they do not buffer is their *output*: the index vector
 #: advances one step per `next`, so `product` over four ten-element pools
 #: costs ten thousand results only if ten thousand are asked for.
 #:
 #: The emission order is CPython's, which is the order the index vector counts
 #: in: rightmost position varying fastest for `product` and
 #: `combinations_with_replacement`, and lexicographic in the *positions* of the
-#: input — not in the values — for `permutations` and `combinations`. An input
+#: input (not in the values) for `permutations` and `combinations`. An input
 #: that repeats a value therefore produces results that repeat, exactly as in
 #: CPython.
 #:
@@ -110,8 +110,8 @@ class _WithReplacement extends Iter[any] {
 #:
 #: A class rather than a function because CPython's `repeat` is keyword-only
 #: behind `*iterables`, and Jaithon refuses a parameter after a rest parameter
-#: (E0112); `product.repeated` carries it instead. With no iterables — or with
-#: `repeat` zero — the product is the empty tuple, once, which is the identity
+#: (E0112); `product.repeated` carries it instead. With no iterables (or with
+#: `repeat` zero) the product is the empty tuple, once, which is the identity
 #: the recursive definition wants; with any empty iterable it is nothing.
 #:
 #: ```
@@ -142,7 +142,7 @@ pub class product extends Iter[any] {
 #: The ordered arrangements of `r` of an iterable's elements.
 #:
 #: `r` defaults to null, meaning all of them. An `r` above the pool's size
-#: yields nothing, and an `r` of zero yields the empty tuple once — both
+#: yields nothing, and an `r` of zero yields the empty tuple once, both
 #: CPython's answers.
 #:
 #: ```
@@ -171,7 +171,7 @@ pub fn combinations(iterable: any, r: int) -> Iter[any] {
 
 #: The selections of `r` elements that may repeat, in index order.
 #:
-#: Unlike `combinations`, an `r` above the pool's size is perfectly ordinary —
+#: Unlike `combinations`, an `r` above the pool's size is perfectly ordinary:
 #: only an empty pool with a positive `r` yields nothing.
 #:
 #: ```

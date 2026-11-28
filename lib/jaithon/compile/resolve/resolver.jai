@@ -259,7 +259,7 @@ pub class Resolver {
     }
 
     #: Spec §6: `var` is captured by reference, `let` and `const` by value. A
-    #: nested `fn` declaration is neither — it names the closure being built,
+    #: nested `fn` declaration is neither: it names the closure being built,
     #: and snapshotting it would capture the null that is there a moment before
     #: the assignment, breaking recursion.
     fn _captures_by_value(self, symbol: Symbol) -> bool {

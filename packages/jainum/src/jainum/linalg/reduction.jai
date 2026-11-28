@@ -222,7 +222,7 @@ pub fn _reduce_axes(
     let packed = is_contiguous(view.shape, view.strides, 1)
     #: A float4 load must be sixteen-byte aligned. The run's length divides by
     #: four so every row starts a multiple of four along, and the base has to
-    #: as well — a view sliced to an odd column would otherwise fault.
+    #: as well: a view sliced to an odd column would otherwise fault.
     let vectored = packed and inner % 4 == 0 and view.offset % 4 == 0
     let quads = if vectored { inner // 4 } else { 0 }
     let chunks = max(1, min(NORM_CHUNKS, (inner + GROUP * 4 - 1) // (GROUP * 4)))

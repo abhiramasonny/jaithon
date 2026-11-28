@@ -6,7 +6,7 @@
 #:
 #: **This does not reproduce OpenCV's glyphs.** OpenCV renders from its own
 #: re-derived tables, not the public-domain ones: measured against every font
-#: in the distribution, no face matches on glyph widths — the closest fit is
+#: in the distribution, no face matches on glyph widths: the closest fit is
 #: out by about one and a half units a glyph, with no exact matches at all. So
 #: `put_text` here draws the authentic Hershey letterforms at the same visual
 #: size OpenCV draws its own, which is what layout code ported from OpenCV

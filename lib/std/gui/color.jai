@@ -2,7 +2,7 @@
 #: compositing them.
 #:
 #: Split out of `std.gui.canvas` because none of it touches a `Canvas` or any
-#: other state — every function here takes colours in and returns colours out.
+#: other state: every function here takes colours in and returns colours out.
 #: `Canvas.put_pixel` is the one place the rest of `std.gui.canvas` still
 #: reaches back in, for `blend`.
 #:

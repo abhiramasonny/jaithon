@@ -9,7 +9,7 @@
 #: # [1, 9]
 #: ```
 #:
-#: That chain allocates exactly one list — the result — and pulls three of the
+#: That chain allocates exactly one list (the result) and pulls three of the
 #: five source elements. `iter(xs).map(f).filter(p).take(10).collect()` touches
 #: at most enough of `xs` to produce ten results, however long `xs` is, which is
 #: also why `count`, `repeat` and `cycle` can be infinite. Bound an infinite
@@ -21,13 +21,13 @@
 #: adapters that buffer: they need random access to their source, and each says
 #: so.
 #:
-#: `count`, `repeat`, `once`, `empty`, `successors` and `range_step` — the
-#: generators that build a sequence from scratch rather than adapting one —
+#: `count`, `repeat`, `once`, `empty`, `successors` and `range_step` (the
+#: generators that build a sequence from scratch rather than adapting one)
 #: live in `std.iter.generators`, imported separately. Everything else stays
 #: here, in one file, because it has to: `Iter`'s own methods (`map`, `filter`,
 #: `chain`, `cycle`, ...) construct and return every adapter class below by
 #: name, and every adapter class extends `Iter`, so `Iter` and its adapters
-#: import each other no matter how the file is cut — the only boundary the
+#: import each other no matter how the file is cut: the only boundary the
 #: compiler's import-cycle check (`E0801`) allows is one where the far side
 #: needs nothing back. `iter`, `cycle` and `from_fn` look like generators but
 #: fail that test too: `iter` is called from inside `chain`/`zip`/`interleave`/
@@ -1459,7 +1459,7 @@ class _SeqIter extends Iter[any] {
     let limit: int
     var index: int = 0
 
-    #: Walk `source` — a list, tuple or string — by index.
+    #: Walk `source` (a list, tuple or string) by index.
     pub fn init(self, source: any) {
         self.source = source
         self.limit = source.len()
@@ -1530,8 +1530,8 @@ class _Cycle extends Iter[any] {
 #:
 #: An `Iter` is returned unchanged, and lists, tuples and strings are walked by
 #: index without being copied. Anything else that is an `Iterator` or an
-#: `Iterable` is pulled through its own `next`. Every other iterable — a dict, a
-#: set, a range — is materialised into a list once, because the VM's built-in
+#: `Iterable` is pulled through its own `next`. Every other iterable (a dict, a
+#: set, a range) is materialised into a list once, because the VM's built-in
 #: iterator objects cannot be stepped from Jaithon; use `range_step` when you
 #: want a lazy arithmetic sequence.
 #:

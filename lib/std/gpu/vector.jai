@@ -136,7 +136,7 @@ pub fn vector_mul(a: list[float], b: list[float]) -> list[float] {
 #: Return the dot product of `a` and `b`.
 #:
 #: The CPU path uses Neumaier-compensated summation; the device path sums a
-#: threadgroup-partial tree — a different but equally accurate order, so the
+#: threadgroup-partial tree: a different but equally accurate order, so the
 #: two agree only to a tolerance.
 #:
 #: ```
@@ -169,7 +169,7 @@ pub fn reduce_sum(values: list[float]) -> float {
 #: `ValueError` when a length does not match its declared shape.
 #:
 #: The CPU path iterates row, inner, column so that both `b` and the output row
-#: are walked forwards — the same arithmetic as the textbook triple loop, but
+#: are walked forwards: the same arithmetic as the textbook triple loop, but
 #: several times faster for anything that does not fit in cache.
 #:
 #: ```
@@ -202,8 +202,8 @@ pub fn matmul(a: list[float], b: list[float], rows: int, inner: int, columns: in
 #:
 #: `expression` is a Metal Shading Language expression in the element `x`, of
 #: type `float`; `fallback` is the same function written in Jaithon, used when
-#: there is no device. **The two must agree** — the whole point is that a
-#: caller gets the same answer either way — so keep them on adjacent lines and
+#: there is no device. **The two must agree** (the whole point is that a
+#: caller gets the same answer either way) so keep them on adjacent lines and
 #: change them together.
 #:
 #: The compiled pipeline is cached, so calling this in a loop with the same

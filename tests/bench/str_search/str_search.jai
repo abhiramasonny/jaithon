@@ -3,7 +3,7 @@
 #: `string_build` and `word_freq` both spend most of their time making strings.
 #: This one makes its text once, out of eight fixed chunks so the build stays a
 #: rounding error, and after that only reads it. What is left is indexing a
-#: string and comparing a character at a time — the reading half of string
+#: string and comparing a character at a time: the reading half of string
 #: work, which nothing else in the suite measures on its own.
 from std.os import env_or
 

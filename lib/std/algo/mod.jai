@@ -2,7 +2,7 @@
 #: searching, dynamic programming, number theory, computational geometry,
 #: string and text algorithms, statistics, and the codec/compression pair.
 #:
-#: Each sibling file groups one family and stays independently importable —
+#: Each sibling file groups one family and stays independently importable:
 #: `from std.algo.sort import sort_by` keeps working exactly as before. This
 #: facade exists for the times a caller wants the family, not the file.
 #:

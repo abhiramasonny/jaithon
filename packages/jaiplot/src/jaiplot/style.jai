@@ -3,7 +3,7 @@
 #:
 #: `std` packs three bytes into an int and stops there: no hex parsing, no HSL,
 #: no luminance, no contrast, no palette. Worse, `std.gui.color.mix`
-#: interpolates the sRGB bytes directly, and sRGB bytes are not light — mixing
+#: interpolates the sRGB bytes directly, and sRGB bytes are not light: mixing
 #: black and white that way gives 128, a colour that carries a fifth of white's
 #: light rather than half of it, so every ramp built on it sags and bands
 #: through the midtones. `Color.lerp` decodes to linear light, interpolates
@@ -129,7 +129,7 @@ pub class Color {
     #: The hue wraps, so -30 and 330 are the same red-magenta; saturation and
     #: lightness are clamped to 0-1. This is CSS `hsl()`, which is defined on
     #: the gamma-encoded sRGB channels, so the result is what a browser would
-    #: show for the same three numbers — it is not a perceptual space, and
+    #: show for the same three numbers: it is not a perceptual space, and
     #: sweeping the hue at fixed lightness still passes through a bright yellow
     #: and a dark blue.
     #:
@@ -237,7 +237,7 @@ pub class Color {
     #:
     #: Gamma-correct: each channel is decoded to linear light before the
     #: Rec. 709 weights are applied, which is why mid grey lands near 0.21 and
-    #: not at 0.5. Alpha is ignored — luminance is only defined for what
+    #: not at 0.5. Alpha is ignored: luminance is only defined for what
     #: actually reaches the eye, so composite first if the colour is
     #: translucent.
     #:
@@ -254,7 +254,7 @@ pub class Color {
 
     #: The WCAG contrast ratio between this colour and `other`, 1.0 to 21.0.
     #:
-    #: Symmetric — the lighter of the two always goes on top. WCAG 2.1 asks for
+    #: Symmetric: the lighter of the two always goes on top. WCAG 2.1 asks for
     #: 4.5 for body text and 3.0 for large text, so a legend picks its label
     #: colour by taking whichever candidate scores higher against the swatch it
     #: sits on.
@@ -272,7 +272,7 @@ pub class Color {
     #: Interpolate towards `other` in linear light, `t` 0.0 here and 1.0 there.
     #:
     #: This is the gamma-correct mix `std.gui.color.mix` does not do. That one
-    #: averages the sRGB bytes, so black-to-white at the midpoint gives 128 — a
+    #: averages the sRGB bytes, so black-to-white at the midpoint gives 128: a
     #: colour carrying 21% of white's light, visibly too dark, and the same
     #: error bends every ramp towards its darker end. Here both colours are
     #: decoded to linear light, mixed there, and re-encoded, which puts the same
@@ -331,10 +331,10 @@ pub class Color {
 #: The categorical palette a chart draws each new series from, cycling on
 #: demand.
 #:
-#: The ten defaults are Paul Tol's *muted* qualitative scheme — rose, indigo,
+#: The ten defaults are Paul Tol's *muted* qualitative scheme: rose, indigo,
 #: sand, green, cyan, wine, teal, olive and purple, in that order, from the SRON
 #: technical note *Colour Schemes* (EPS-TN-09-002), chosen so no two collapse
-#: together under deuteranopia, protanopia or tritanopia — followed by Okabe and
+#: together under deuteranopia, protanopia or tritanopia: followed by Okabe and
 #: Ito's orange `#e69f00` from the Color Universal Design set, because *muted*
 #: has no orange and ten is the length a plotting default wants. Tol's pale grey
 #: `#dddddd` is left out on purpose: he reserves it for data that should not
@@ -507,7 +507,7 @@ pub class Stroke {
     #: Create a stroke, solid and one pixel wide unless told otherwise.
     #:
     #: Raises `ValueError` on a negative width, on a negative dash length, or
-    #: on a dash pattern that sums to zero — the last would leave a dashing
+    #: on a dash pattern that sums to zero: the last would leave a dashing
     #: walker stepping nowhere for ever.
     pub fn init(
         self,
@@ -615,7 +615,7 @@ pub class TextStyle {
 
 #: The colours a figure draws itself in, plus the palette its series come from.
 #:
-#: `foreground` is the ink for anything that is not a series and not a word —
+#: `foreground` is the ink for anything that is not a series and not a word:
 #: tick marks, legend frames, the default marker. `text` is separate from it so
 #: a theme can quieten its labels without dulling its rules.
 #:

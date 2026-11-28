@@ -7,17 +7,17 @@
 #: A float32 slot is exact only to 2^24, and a pandas clone has to carry exact
 #: int64 and exact millisecond timestamps. So a column is up to three lanes:
 #:
-#: - `values` — the payload for `Float64` and `Bool`, and the dictionary code
+#: - `values`: the payload for `Float64` and `Bool`, and the dictionary code
 #:   for `Str` and `Category`.
-#: - `wide` — present only for `Int64` and `Datetime`, where the value is
+#: - `wide`: present only for `Int64` and `Datetime`, where the value is
 #:   `wide * 2^24 + values`. Both halves are integral and below 2^24, so both
 #:   are exact in float32 and the pair is exact to 48 bits. Metal reconstructs
 #:   it in `long`, never in `float`.
-#: - `valid` — 1.0 where a row holds a value, 0.0 where it is missing. `null`
+#: - `valid`: 1.0 where a row holds a value, 0.0 where it is missing. `null`
 #:   means the column has no missing values at all, which is what lets a kernel
 #:   skip the mask instead of reading a lane of ones.
 #:
-#: `Datetime` is milliseconds since the Unix epoch — datetime64[ms]. 48 bits of
+#: `Datetime` is milliseconds since the Unix epoch: datetime64[ms]. 48 bits of
 #: milliseconds is +/-8900 years; 48 bits of nanoseconds would be +/-3 days,
 #: which is not a calendar. `Float64` is a single float32 lane and is named for
 #: source compatibility, the same compromise jaicv makes with `CV_64F`.

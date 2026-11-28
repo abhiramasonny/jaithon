@@ -233,7 +233,7 @@ pub class FunctionScope {
 #:
 #: A `jaithon.ast` node carries only the fields the C AST serialises, so there is
 #: nowhere on it to hang a symbol. Identity is the key because two structurally
-#: equal nodes — `x` in two different scopes — must not share a binding.
+#: equal nodes (`x` in two different scopes) must not share a binding.
 pub class Resolution {
     var symbols: dict[int, Symbol]
     var scopes: dict[int, FunctionScope]

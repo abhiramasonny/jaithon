@@ -28,7 +28,7 @@ fn duplicate_positions(lane: Buffer, rows: int, extent: int) -> int {
 #: Refuse a pairing that breaks the promise `rule` made.
 #:
 #: A right row paired with two left rows is a duplicate key on the *left*, and
-#: the other way round — so the multiplicity the build side's chains produced
+#: the other way round, so the multiplicity the build side's chains produced
 #: is read straight off the finished pairing rather than counted again.
 fn check_validate(pairing: Pairing, n_left: int, n_right: int, rule: Validate) -> void {
     if rule.left_unique() and duplicate_positions(pairing.right, pairing.rows, n_right) > 0 {

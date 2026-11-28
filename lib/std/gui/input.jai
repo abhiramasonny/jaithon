@@ -21,7 +21,7 @@ from std.gui import Window, Event
 #: table at the bottom of this module.
 #:
 #: Letters are physical positions on a US layout (`Key.W` is above `Key.S`
-#: everywhere, even AZERTY). Never build text from key codes — use
+#: everywhere, even AZERTY). Never build text from key codes: use
 #: `Keyboard.text`, composed from the user's real layout.
 pub enum Key {
     #: The key at the `A` position on a US layout.
@@ -348,7 +348,7 @@ pub class Keyboard {
 
     #: Text composed during the frame just polled, "" when none.
     #:
-    #: The only correct source of characters — dead keys and input method
+    #: The only correct source of characters: dead keys and input method
     #: composition make key codes insufficient.
     pub fn text(self) -> str { return self.typed }
 

@@ -1,4 +1,4 @@
-#: Row identity and row order — the substrate group-by, join, reshape and
+#: Row identity and row order: the substrate group-by, join, reshape and
 #: sorting all stand on.
 #:
 #: Two questions come up in every one of those modules: *which rows carry the

@@ -1,4 +1,4 @@
-#: `VideoCapture` — frames from a camera or a video file, with OpenCV's method
+#: `VideoCapture`: frames from a camera or a video file, with OpenCV's method
 #: names.
 #:
 #: ```

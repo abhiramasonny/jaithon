@@ -1,7 +1,7 @@
 #: The `GroupBy` handle and the `group_by` that builds one.
 #:
 #: One class, because everything it does hangs off the same three cached
-#: things — the codes lane, the group sizes and starts, and the stable layout —
+#: things (the codes lane, the group sizes and starts, and the stable layout) 
 #: and the choice between the scatter and the segmented path in `use_scatter`
 #: reads all three.
 from std.gpu import Buffer
@@ -24,7 +24,7 @@ from .results import as_agg, as_bool, stack_frames, supports
 #: The handle `group_by` returns: a codes lane, the distinct keys, and the
 #: frame the rows came from.
 #:
-#: Every aggregation is the same three steps — reduce the codes lane into one
+#: Every aggregation is the same three steps: reduce the codes lane into one
 #: value per group, wrap the result lane in a `Column`, hang the distinct keys
 #: off it as an index. What differs between `sum` and `median` is only which
 #: kernel does the middle step.
@@ -57,7 +57,7 @@ pub class GroupBy {
     #: Build a handle over an existing factorisation.
     #:
     #: `group_by` is the constructor to reach for. This one is here because a
-    #: module that already has a codes lane — a resample, a cut — should not
+    #: module that already has a codes lane (a resample, a cut) should not
     #: have to hash its keys a second time to get an aggregator over them.
     pub fn init(
         self,
@@ -199,7 +199,7 @@ pub class GroupBy {
     #:
     #: A single aggregation keeps the source column's name. A list of them
     #: makes two-level columns, which a frame here cannot hold, so they come
-    #: out flattened as `sales_sum` — the same string pandas' own
+    #: out flattened as `sales_sum`: the same string pandas' own
     #: `columns.map("_".join)` produces.
     #:
     #: ```
@@ -284,7 +284,7 @@ pub class GroupBy {
     #: code `NO_GROUP` and comes out null.
     #:
     #: `how` is an aggregation, or a callback handed one group as a `Series`
-    #: and returning the `Value` that group broadcasts — the escape hatch,
+    #: and returning the `Value` that group broadcasts: the escape hatch,
     #: which walks the groups on the host.
     pub fn transform(self, how: any) -> DataFrame {
         self.check_live()
@@ -312,8 +312,8 @@ pub class GroupBy {
 
     #: Every row of the groups `pred` keeps.
     #:
-    #: `pred` is a `Bool` column of `ngroups` rows — the per-group answer, from
-    #: wherever it came — or a callback handed one group as a frame. The
+    #: `pred` is a `Bool` column of `ngroups` rows (the per-group answer, from
+    #: wherever it came) or a callback handed one group as a frame. The
     #: column form is one kernel and one compaction whatever the group count;
     #: the callback form builds each group on the host, which is what makes it
     #: the slow path and the general one.
@@ -341,7 +341,7 @@ pub class GroupBy {
         return taken
     }
 
-    #: Run `fn_` once per group on the host — the documented escape hatch.
+    #: Run `fn_` once per group on the host: the documented escape hatch.
     #:
     #: Every other method here is one dispatch over the codes lane. This one is
     #: a loop over the groups, and each turn of it materialises a frame, so it
@@ -724,7 +724,7 @@ pub class GroupBy {
     #:
     #: Selecting the k-th smallest by radix is eight rounds of "how many of the
     #: values still in the running have each of sixteen leading digits", and
-    #: every round is one pass over the rows keyed by code — the same segmented
+    #: every round is one pass over the rows keyed by code: the same segmented
     #: shape as every other reduction here. Sorting the segments instead would
     #: cost a sort per group, and a sort of one enormous group is the case that
     #: has no good answer.
@@ -978,7 +978,7 @@ pub class GroupBy {
         )
     }
 
-    #: One group's rows as a frame — the per-group materialisation `apply` and
+    #: One group's rows as a frame: the per-group materialisation `apply` and
     #: the callback form of `filter` are built on, and the reason both are slow.
     fn group_frame(self, group: int, bounds: list[float]) -> DataFrame {
         let begin = int(bounds[group])

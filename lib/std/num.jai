@@ -446,7 +446,7 @@ pub class Rational {
     #: `max_denominator`.
     #:
     #: Expands `value` as a continued fraction, keeping the best convergent or
-    #: semiconvergent that fits — exact integer arithmetic throughout, except
+    #: semiconvergent that fits: exact integer arithmetic throughout, except
     #: that below `abs(value) < 2**-10` low mantissa bits are dropped, which can
     #: shift the last digit when `max_denominator` exceeds about 10**9.
     #:

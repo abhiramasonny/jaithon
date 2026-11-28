@@ -1,9 +1,9 @@
-#: Breadth-first search over an adjacency list — pointer chasing, not arithmetic.
+#: Breadth-first search over an adjacency list: pointer chasing, not arithmetic.
 #:
 #: Holdout. Every other benchmark in this suite walks memory in order: a range,
 #: a row, a buffer. This one reads `dist[nb]` at an index the data picked, so no
 #: prefetcher helps and the loop is bound by dependent loads. The list it walks
-#: is a list *of lists*, and the inner loop is `for nb in g[node]` — a container
+#: is a list *of lists*, and the inner loop is `for nb in g[node]`: a container
 #: element that is itself a container, iterated.
 from std.os import env_or
 

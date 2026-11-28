@@ -1,6 +1,6 @@
 #: Writing an image out as a PNG.
 #:
-#: The format is four chunks — signature, IHDR, IDAT, IEND — each length-prefixed
+#: The format is four chunks (signature, IHDR, IDAT, IEND) each length-prefixed
 #: and CRC-checked. Only the compression is native: `deflate` produces the zlib
 #: stream IDAT carries, because writing a Huffman coder in interpreted Jaithon to
 #: run over a megabyte of scanlines would not be worth the cycles. Everything

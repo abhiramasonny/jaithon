@@ -1,4 +1,4 @@
-#: Quadrature and initial-value problems under scipy's names —
+#: Quadrature and initial-value problems under scipy's names:
 #: `scipy.integrate`.
 #:
 #: Host f64 throughout, for the reason `core.jai` states: an adaptive
@@ -102,7 +102,7 @@ fn qk15(f: fn(float) -> float, a: float, b: float) -> tuple[float, float, float]
 #: split, both halves are re-estimated, and the loop stops when the total
 #: estimate falls under `max(epsabs, epsrel * |value|)`. That is QUADPACK's
 #: QAGS without its epsilon-algorithm extrapolation, which is the part that
-#: handles endpoint singularities — a `1/sqrt(x)` on `[0, 1]` converges here
+#: handles endpoint singularities: a `1/sqrt(x)` on `[0, 1]` converges here
 #: but takes far more subdivisions than scipy needs.
 #:
 #: Returns the value and the error estimate, which is scipy's `(y, abserr)`.
@@ -172,7 +172,7 @@ pub fn quad(
 #: Only the orders whose nodes are tabulated here, which are the ones worth
 #: having: 2 through 5 for a cheap smooth integrand and 7 for the rule `quad`
 #: is built on. Anything else should use `quad`, which chooses its own
-#: subdivision — a high fixed order is almost never the right answer.
+#: subdivision: a high fixed order is almost never the right answer.
 pub fn fixed_quad(f: fn(float) -> float, a: float, b: float, n: int = 5) -> float {
     var nodes: list[float] = []
     var weights: list[float] = []

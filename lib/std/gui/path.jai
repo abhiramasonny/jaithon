@@ -2,7 +2,7 @@
 #: scanline machinery that turns it into per-pixel coverage.
 #:
 #: Split out of `std.gui.canvas` because `Path` shares no state with `Canvas`
-#: — it is built and read on its own, independent of any drawing surface —
+#: (it is built and read on its own, independent of any drawing surface) 
 #: and the functions around it (`_edges_of`, `_crossings`, `_spans`,
 #: `_outline_run` and the rest) are pure: they take a `Path` or a flat list of
 #: coordinates in and hand geometry back, never touching a pixel buffer or a

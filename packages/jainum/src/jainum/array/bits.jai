@@ -4,7 +4,7 @@
 #: Reinterpret a float's bits as an integer, so a kernel can take it as a
 #: `constant uint&` and read it back with `as_type<float>`.
 #:
-#: A float scalar that carries no layout — a fill value, a divisor — travels
+#: A float scalar that carries no layout (a fill value, a divisor) travels
 #: this way. Shapes and strides cannot: they are signed and there are many of
 #: them, which is what `layout_buffer` is for.
 pub fn f32_bits(value: float) -> int {

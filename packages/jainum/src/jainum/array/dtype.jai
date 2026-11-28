@@ -16,7 +16,7 @@ pub const BOOL = 0
 #: dtype: whole numbers, exact to `MAX_EXACT_INT`.
 pub const INT32 = 1
 #: dtype: whole numbers. Storage is float32, so this is exact to
-#: `MAX_EXACT_INT` too — an alias that keeps source compatible, not a wider
+#: `MAX_EXACT_INT` too: an alias that keeps source compatible, not a wider
 #: element.
 pub const INT64 = 2
 #: dtype: 32-bit float, the storage everything actually is.
@@ -38,7 +38,7 @@ pub const OP_DIV = 3
 
 #: Conversion mode for the copy kernels: take the value as it stands.
 pub const CAST_NONE = 0
-#: Conversion mode: round to nearest even, then clamp — what an integer dtype
+#: Conversion mode: round to nearest even, then clamp: what an integer dtype
 #: means.
 pub const CAST_ROUND = 1
 #: Conversion mode: anything non-zero becomes 1.0.
@@ -86,7 +86,7 @@ pub fn dtype_max(dtype: int) -> float {
 
 #: The dtype an operation on `a` and `b` produces.
 #:
-#: A plain lattice — `BOOL < INT32 < INT64 < FLOAT32 < FLOAT64 < COMPLEX64` —
+#: A plain lattice (`BOOL < INT32 < INT64 < FLOAT32 < FLOAT64 < COMPLEX64`) 
 #: because the constants are ordered to make it one. numpy's value-based
 #: promotion is not reproduced: with float32 storage underneath, the only
 #: distinctions this can honour are integer-versus-float and real-versus-

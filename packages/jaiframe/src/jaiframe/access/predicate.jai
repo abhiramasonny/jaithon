@@ -13,8 +13,8 @@ from .select import filter_rows, narrow_columns
 #: A `Bool` column saying, per row, what a per-level verdict says.
 #:
 #: The host decides once per distinct level and the device gathers the verdict
-#: per row. That is what keeps every text predicate here — `isin`, `between`,
-#: `filter_names` on the index — off a host walk over the rows: a dictionary
+#: per row. That is what keeps every text predicate here (`isin`, `between`,
+#: `filter_names` on the index) off a host walk over the rows: a dictionary
 #: column has as many distinct values as it has levels, however tall it is.
 fn codes_mask(level: Column, verdict: list[float], want_missing: bool) -> Column {
     let out = Column.allocate(Dtype.Bool, level.len())
@@ -109,7 +109,7 @@ fn wants_missing(dtype: Dtype, value: Value) -> bool {
 #: thread in a group reads the same wanted lane, so reading it from device
 #: memory once per row would be the whole cost of the kernel.
 #:
-#: `NA` in `values` matches the missing rows, and so does a NaN — pandas
+#: `NA` in `values` matches the missing rows, and so does a NaN: pandas
 #: treats `isin([nan])` as a null test, which is the only reading that is ever
 #: useful, since NaN is not equal to itself.
 pub fn isin(column: Column, values: list[Value]) -> Column {
@@ -181,7 +181,7 @@ pub fn isin(column: Column, values: list[Value]) -> Column {
 #: `values`.
 #:
 #: The index is the frame's own, not a copy, which is what `_replace` does
-#: with anything an operation did not change — so freeing the answer frees the
+#: with anything an operation did not change, so freeing the answer frees the
 #: index out from under the frame it came from.
 pub fn frame_isin(frame: DataFrame, values: list[Value]) -> DataFrame {
     return frame._replace(columns: frame.columns.map(|column| isin(column, values)))
@@ -199,7 +199,7 @@ fn closed_bits(inclusive: str) -> int {
 
 #: True where a row falls between `low` and `high`.
 #:
-#: `inclusive` is pandas' — `both`, `left`, `right` or `neither`. A missing row
+#: `inclusive` is pandas': `both`, `left`, `right` or `neither`. A missing row
 #: is false, whichever end it would have fallen on.
 #:
 #: Text compares by its spelling, resolved level by level on the host: the
@@ -309,7 +309,7 @@ pub fn where(column: Column, cond: Column, other: Value = NA) -> Column {
     return blend(column, cond, other, false)
 }
 
-#: `other` where `cond` is true, the column's own value everywhere else — the
+#: `other` where `cond` is true, the column's own value everywhere else: the
 #: complement of `where`.
 pub fn mask(column: Column, cond: Column, other: Value = NA) -> Column {
     return blend(column, cond, other, true)

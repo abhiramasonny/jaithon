@@ -1,5 +1,5 @@
-#: Compute on the GPU — device buffers, Metal kernels, and the handful of
-#: vector operations most programs actually want — with a correct CPU
+#: Compute on the GPU (device buffers, Metal kernels, and the handful of
+#: vector operations most programs actually want) with a correct CPU
 #: implementation of every operation for when there is no device.
 #:
 #: `is_available` reports whether a device was found; `Buffer` and `Kernel`
@@ -10,7 +10,7 @@
 #: runs GEMM and fused MLP graphs in float16 and writes float32; storage is
 #: still float32. `upload` and `download` round through float32. The CPU path
 #: computes in double precision with Neumaier compensation and is *more*
-#: accurate, not just different — never compare the two paths for exact
+#: accurate, not just different: never compare the two paths for exact
 #: equality, only with a tolerance such as `math.approx_eq`.
 #:
 #: Call `set_device` before the first buffer or kernel. Device memory is not

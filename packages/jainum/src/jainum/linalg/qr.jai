@@ -6,7 +6,7 @@ from .common import _identity_block
 #: `target <- (I - 2 v v^T / v^T v) target` over rows `step..rows` and columns
 #: `first..cols`, with `v` living in `vs[base + step .. base + rows]`.
 #:
-#: Call-free, and the cube-order loop of every Householder pass in the file —
+#: Call-free, and the cube-order loop of every Householder pass in the file:
 #: QR, the bidiagonalization and the Hessenberg reduction all spend their time
 #: here rather than in the reflector that feeds it.
 pub fn _reflect_from(
@@ -82,7 +82,7 @@ fn _segment_vector(
 #:
 #: Returns `(alpha, v^T v)` and writes `v` into `vs[base + step ..]`. The sign
 #: of `alpha` is taken away from the leading entry so that the subtraction
-#: that forms `v` adds magnitudes instead of cancelling them — the one place
+#: that forms `v` adds magnitudes instead of cancelling them: the one place
 #: in a Householder pass where a naive sign loses digits.
 #:
 #: The two passes over the segment live in the helpers above rather than here

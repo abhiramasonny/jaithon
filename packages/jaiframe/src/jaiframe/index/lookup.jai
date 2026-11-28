@@ -32,8 +32,8 @@ pub const PLAN_HASHED = 2
 #: How each adjacent pair of labels is ordered, and what that says about the
 #: index as a whole.
 #:
-#: Returns the comparison lane — which `PLAN_SORTED` keeps, because the runs of
-#: equal labels it marks are also the answer to `unique` — together with
+#: Returns the comparison lane (which `PLAN_SORTED` keeps, because the runs of
+#: equal labels it marks are also the answer to `unique`) together with
 #: whether every pair rises, whether every pair falls, and how many tie. The
 #: caller owns the lane.
 fn index_order(index: Index) -> (Buffer, bool, bool, int) {
@@ -96,7 +96,7 @@ pub fn is_monotonic_decreasing(index: Index) -> bool {
 
 #: Whether no label is repeated.
 #:
-#: Costs whatever the lookup for this index costs — nothing for a range index,
+#: Costs whatever the lookup for this index costs: nothing for a range index,
 #: one pass over the comparison lane for a monotonic one, and the hash table
 #: for anything else. Hold an `IndexLookup` when the answer is wanted beside
 #: other lookups over the same index.
@@ -177,7 +177,7 @@ pub class IndexLookup {
         if index.levels.len() == 1 {
             let ordered = index_order(index)
             #: A null makes a pair unorderable, so an index with one is never
-            #: reported as rising — except an index of a single row, which has
+            #: reported as rising: except an index of a single row, which has
             #: no pair at all. The bisect reads the value lane without a mask,
             #: so that one row has to be ruled out here.
             if ordered[1] and index.levels[0].null_count() == 0 {
@@ -444,7 +444,7 @@ pub class IndexLookup {
 #: Where one label sits, raising `KeyError` when the index has no such row.
 #:
 #: Builds a lookup, asks it one question and throws it away. A loop over labels
-#: should not be written at all — that is what `get_indexer` is — but if one
+#: should not be written at all (that is what `get_indexer` is) but if one
 #: is, hold the `IndexLookup` across it.
 pub fn get_loc(index: Index, label: Value) -> int {
     return get_loc_tuple(index, [label])
@@ -485,7 +485,7 @@ pub fn get_indexer_for_index(index: Index, target: Index) -> Buffer {
 #: anything else is a wrong number rather than a slow one.
 #:
 #: Text compares by dictionary code, so a value the index has never seen sorts
-#: past everything — its code is assigned after the index's.
+#: past everything: its code is assigned after the index's.
 pub fn searchsorted(index: Index, values: Column, side: str = SIDE_LEFT) -> Buffer {
     let mode = match side {
         "left" => 0,

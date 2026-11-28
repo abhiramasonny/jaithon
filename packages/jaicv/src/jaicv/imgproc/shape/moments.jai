@@ -311,7 +311,7 @@ pub fn hu_moments(source: Moments) -> list[float] {
 #: The area a contour encloses.
 #:
 #: This is the shoelace sum over the corners, so a shape drawn on pixels comes
-#: out smaller than the number of pixels in it — the corners sit at pixel
+#: out smaller than the number of pixels in it: the corners sit at pixel
 #: centres and half the boundary falls outside. `oriented` keeps the sign,
 #: which says which way the contour is wound.
 pub fn contour_area(contour: list[Point], oriented: bool = false) -> float {
@@ -350,7 +350,7 @@ fn area_by_loop(contour: list[Point], count: int, oriented: bool) -> float {
 #: the starting neighbour come in already worked out; nothing in here calls
 #: out.
 #:
-#: `** 0.5` rather than `math.sqrt` for the same reason — reading `sqrt` off
+#: `** 0.5` rather than `math.sqrt` for the same reason: reading `sqrt` off
 #: the module is an OP_GET_FIELD, and calling the imported one is a call the
 #: tier will not put in a loop; either spelling costs 74 ns a point where this
 #: one costs 1.6. Compiled it is a bare `fsqrt`, which is the correctly

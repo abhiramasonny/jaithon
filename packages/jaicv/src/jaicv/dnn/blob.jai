@@ -492,8 +492,8 @@ pub trait Runnable {
 #:
 #: This does not read a model file. Reading ONNX or Caffe is a project of its
 #: own and jaitensor is where a network lives in this workspace; what `Net`
-#: gives is the shape of OpenCV's detector code — set an input, take a forward
-#: pass, suppress the overlapping boxes — around a model that already exists.
+#: gives is the shape of OpenCV's detector code (set an input, take a forward
+#: pass, suppress the overlapping boxes) around a model that already exists.
 pub class Net {
     var engine: Runnable?
     var input: Mat?

@@ -2,7 +2,7 @@
 #:
 #: All three share one shape: a pair of equal-length coordinate lists, walked
 #: into device space and emitted as polylines. They differ only in what they put
-#: between two consecutive samples — a straight segment, a pair of right angles,
+#: between two consecutive samples: a straight segment, a pair of right angles,
 #: or a filled region down to a second series.
 import std.math
 
@@ -48,7 +48,7 @@ fn _default_cap(dash: list[float]) -> LineCap {
 #: The opacity a series should draw at, given what the caller supplied.
 #:
 #: An explicit `opacity` wins. Otherwise a colour that already carries an alpha
-#: keeps it — four series used to force their own figure over it, so a colour
+#: keeps it: four series used to force their own figure over it, so a colour
 #: the caller had made 25% transparent came out fully opaque and the
 #: overplotting they were trying to see through stayed hidden. A colour with no
 #: alpha of its own, and the opaque colours the cycle hands out, fall back to
@@ -64,7 +64,7 @@ pub fn carried_opacity(color: Color?, opacity: float?, fallback: float) -> float
 
 #: A series drawn as straight segments between consecutive samples.
 #:
-#: A sample either scale cannot place — a NaN, or a zero on a log axis — breaks
+#: A sample either scale cannot place (a NaN, or a zero on a log axis) breaks
 #: the line rather than being drawn through, so a gap in the data reads as a gap
 #: in the picture.
 #:
@@ -90,7 +90,7 @@ pub class Line: Series {
     #: `dash` is alternating on and off lengths in device pixels, and `cap`
     #: says how each of those ends. Leaving `cap` null butts a dashed stroke
     #: and rounds a solid one, which is the only pair of defaults under which
-    #: the pattern you asked for is the pattern you get — see `_default_cap`.
+    #: the pattern you asked for is the pattern you get: see `_default_cap`.
     #:
     #: `marker_edge_color` and `marker_edge_width` outline the markers, which
     #: is how a marker stays legible over a fill of its own colour. Giving a
@@ -256,7 +256,7 @@ pub class Line: Series {
     #:
     #: The marker is drawn as well as the rule because two series that differ
     #: only in their marker had identical legend entries otherwise, and because
-    #: a series drawn at zero width is *only* its markers — the swatch was
+    #: a series drawn at zero width is *only* its markers: the swatch was
     #: blank for it.
     pub fn swatch(self, box: Rect) -> list[Primitive] {
         let middle = box.center().y
@@ -284,8 +284,8 @@ pub class Line: Series {
 
 #: A series held constant between samples, stepping at each one.
 #:
-#: Use it where the value genuinely does not change between measurements — a
-#: counter, a piecewise rate, a histogram outline — so a straight interpolation
+#: Use it where the value genuinely does not change between measurements (a
+#: counter, a piecewise rate, a histogram outline) so a straight interpolation
 #: would claim something the data does not say.
 #:
 #: ```
@@ -417,8 +417,8 @@ pub class FillBetween: Series {
     #: Fill between `lower` and `upper` over `xs`.
     #:
     #: A null `opacity` means "whatever the colour says": a colour handed in
-    #: with an alpha of its own keeps it, and anything else — an opaque colour,
-    #: or the one the cycle will hand over later — takes
+    #: with an alpha of its own keeps it, and anything else (an opaque colour,
+    #: or the one the cycle will hand over later) takes
     #: `DEFAULT_FILL_OPACITY`. Passing a number overrides both.
     #:
     #: Raises `ValueError` unless all three lists are the same length.

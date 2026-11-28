@@ -1,8 +1,8 @@
 #: The calendar side of a column: the host parse that turns text into
 #: timestamps, and the frequency aliases that name a period.
 #:
-#: What is worth checking about `to_datetime` is not that it reads a date —
-#: `std.time` is tested for that — but the three things this module adds. The
+#: What is worth checking about `to_datetime` is not that it reads a date
+#: (`std.time` is tested for that) but the three things this module adds. The
 #: first is the split: a millisecond count is a floored second plus a positive
 #: remainder, so a moment before the epoch has to land below it rather than
 #: being truncated towards zero. The second is that a repeated spelling is a

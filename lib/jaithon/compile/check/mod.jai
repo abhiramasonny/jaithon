@@ -8,7 +8,7 @@
 #: Two properties are load-bearing. **Identity is interning**: two structurally
 #: equal types must be the same object, so build types through `Universe`, not
 #: `Type` directly. **The rendered string is a wire format**: the union sort
-#: order — and therefore `kinds.ORDINAL` — decides whether a program diffs clean.
+#: order (and therefore `kinds.ORDINAL`) decides whether a program diffs clean.
 
 #: There is deliberately nothing else in this file: Jaithon does not re-export
 #: a name a module merely imported, so importing each name here would only

@@ -16,7 +16,7 @@
 #: or circle comes out pixel for pixel identical to OpenCV. Two cases do not
 #: quite: a stroke wider than one pixel and a filled ellipse, both of which go
 #: through the fixed-point convex fill, land in the same place and at the same
-#: width but disagree on a boundary pixel here and there — OpenCV's span
+#: width but disagree on a boundary pixel here and there: OpenCV's span
 #: rounding along the two long edges does not follow from its algorithm as
 #: published. `tests/test_against_opencv.jai` measures how far, and holds the
 #: gap where it is.

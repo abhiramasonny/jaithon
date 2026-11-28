@@ -1,7 +1,7 @@
 #: `jaitoml.encoder` against `tomli_w` 1.2, which wrote every expected
 #: document here. The comparisons are whole strings, newlines included,
-#: because the layout — where the blank lines fall, which tables go inline,
-#: how arrays indent — is the thing being ported.
+#: because the layout (where the blank lines fall, which tables go inline,
+#: how arrays indent) is the thing being ported.
 import std.math as math
 
 from std.io import open, read_file

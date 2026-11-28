@@ -1,5 +1,5 @@
 #: `StandardScaler` and `Ridge` against scikit-learn, which is where every
-#: expected value below came from — `sklearn 1.9.0` run on the same inputs.
+#: expected value below came from: `sklearn 1.9.0` run on the same inputs.
 #:
 #: These are the first estimators the package has had. The trait, the pipeline
 #: and the primitives had all been here since it was created and nothing had

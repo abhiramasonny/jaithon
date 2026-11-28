@@ -46,7 +46,7 @@ pub fn code_of(line: str) -> str {
 #: The lines run inside an immediately-called anonymous function, so one
 #: example's `let` bindings can't collide with the next one's.
 #:
-#: The module surface is imported by listing names, not `from m import *` —
+#: The module surface is imported by listing names, not `from m import *`:
 #: the wildcard has no bytecode form (`E0902`), so examples built on it never
 #: compiled and `--doc` found nothing. Only names the example actually uses
 #: are imported, to dodge an unused-import warning (`W0100`) and a duplicate

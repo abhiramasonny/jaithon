@@ -165,8 +165,8 @@ kernel void acc_codes_in_set(device const float* codes [[buffer(0)]],
 
 /* Every thread in the group compares against the same wanted values, so they
  * are staged in threadgroup memory a tile at a time rather than re-read from
- * device memory once per row. The tile loop is uniform across the group —
- * `wanted_count` is a scalar — which is what makes the barriers legal; the
+ * device memory once per row. The tile loop is uniform across the group
+ * (`wanted_count` is a scalar) which is what makes the barriers legal; the
  * out-of-range threads are held with a flag instead of returning early for
  * the same reason. */
 kernel void acc_isin_values(device const float* values [[buffer(0)]],
@@ -328,7 +328,7 @@ kernel void acc_assign(device float* values [[buffer(0)]],
 }
 
 /* Narrows a flag lane to the rows whose level equals one label, and only ever
- * clears — so chaining one call per level leaves the rows that agree on all
+ * clears, so chaining one call per level leaves the rows that agree on all
  * of them, which is how a multi-index label is matched without a join. */
 kernel void acc_label_match(device const float* values [[buffer(0)]],
                             device const float* wide [[buffer(1)]],

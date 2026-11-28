@@ -1,8 +1,8 @@
-#: `std.itertools` — the port is only worth having if the order and the edge
+#: `std.itertools`: the port is only worth having if the order and the edge
 #: cases are CPython's, so most of what is checked here is the awkward end of
 #: the surface: `r > n`, `r == 0`, an empty pool, an exhausted `tee` branch,
 #: and a `groupby` group read after the walk has moved past it. Laziness is
-#: checked the same way `test_iter.jai` checks it — by counting how far into an
+#: checked the same way `test_iter.jai` checks it: by counting how far into an
 #: infinite source a bounded consumer actually reaches.
 #:
 #: The exhaustive comparison against CPython lives beside this file in

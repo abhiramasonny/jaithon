@@ -2,14 +2,14 @@
 #:
 #: The tracer is Suzuki and Abe's, which is the one OpenCV uses, and it is
 #: reproduced closely enough that the contours come out in the same order, with
-#: the same points in the same rotation, and with the same hierarchy — for
+#: the same points in the same rotation, and with the same hierarchy: for
 #: every retrieval mode and both chain approximations.
 #:
 #: Two details of that algorithm are easy to get wrong and are worth naming,
 #: because both are load-bearing here. The border is walked anticlockwise in
 #: image coordinates, not clockwise. And a border pixel is marked as closing a
 #: border only when the pixel to its right was actually one of the neighbours
-#: examined on the way round, not merely because that pixel is zero — mark on
+#: examined on the way round, not merely because that pixel is zero: mark on
 #: the weaker rule and every hole inside a shape goes missing.
 #:
 #: This runs on the host: border following is inherently sequential, and the
@@ -111,8 +111,8 @@ class Border {
 #: declared before the anticlockwise search below even though nothing fills
 #: it until afterwards, and "no first neighbour" is a negative `first_step`
 #: rather than a flag beside it. Both keep a slot from holding two kinds of
-#: value across the function — a list where a bool was, an int where a bool
-#: was — which is the one thing that stops the tier taking it at all.
+#: value across the function (a list where a bool was, an int where a bool
+#: was) which is the one thing that stops the tier taking it at all.
 #: Declined, the walk runs interpreted, and it is most of the call.
 fn follow(grid: list[int], offsets: list[int], start_cell: int, entry: int, nbd: int) -> list[int] {
     var cells: list[int] = []
@@ -183,7 +183,7 @@ fn follow(grid: list[int], offsets: list[int], start_cell: int, entry: int, nbd:
 #:
 #: `state` carries the walk across the calls, as four numbers: the row and the
 #: column to resume at, the number of the last border this row has run into,
-#: and — on the way back — which kind of border starts at the cell it stopped
+#: and (on the way back) which kind of border starts at the cell it stopped
 #: on, as the direction the walk is entered from. Four for an outer border,
 #: nought for a hole, and minus one when the picture is exhausted.
 #:
@@ -192,7 +192,7 @@ fn follow(grid: list[int], offsets: list[int], start_cell: int, entry: int, nbd:
 #: has to run between one border start and the next, a call in the loop body
 #: makes the tier decline the whole body, and declined, two million pixels are
 #: scanned interpreted. The same 1080p frame took 197 ms with the call in the
-#: loop and 17 ms with it lifted out — and the walk itself is not the
+#: loop and 17 ms with it lifted out, and the walk itself is not the
 #: difference, because a frame with one contour in it and a frame with eight
 #: thousand both took 197 ms before and both take about the same now.
 #:
@@ -200,14 +200,14 @@ fn follow(grid: list[int], offsets: list[int], start_cell: int, entry: int, nbd:
 #: neighbours, and consecutive pixels share two of the three, so the row is
 #: read once rather than three times: what was the cell ahead becomes the cell
 #: under the scan and then the cell behind. Nothing writes to the grid between
-#: one pixel and the next inside this function — `follow` runs only after it
-#: has returned — so the two carried values cannot go stale.
+#: one pixel and the next inside this function (`follow` runs only after it
+#: has returned) so the two carried values cannot go stale.
 #:
 #: Which of the two kinds of border starts here used to read as three lines of
 #: `outer`, `hole` and `not outer and not hole`, which says what it means far
 #: better than the branches do. It cost eight times the whole rest of the scan.
 #: `not` applied to a bool the loop is holding, inside an `and`, is a shape the
-#: tier will not take — the same decision written as a chain of comparisons ran
+#: tier will not take: the same decision written as a chain of comparisons ran
 #: a two megapixel frame in 3.4 ms and written with that one `not` in it took
 #: 28 ms. There is nothing else in the difference; measure before tidying this
 #: back into the readable form.
@@ -273,7 +273,7 @@ fn next_start(grid: list[int], rows: int, cols: int, state: list[int]) -> void {
 #: and then writing them costs two passes over sixteen megabytes; at 1080p the
 #: allocation alone measured 4.4 ms of a 18.7 ms call, which is more than the
 #: raster scan and the whole of the border following put together. So the write
-#: below is unconditional — every picture cell gets a nought or a one — and
+#: below is unconditional (every picture cell gets a nought or a one) and
 #: that is what makes reuse sound: nothing a previous picture left behind
 #: survives it. The ring is written by neither the fill nor the walk, so it
 #: stays as the allocation left it.
@@ -381,8 +381,8 @@ fn compress(cells: list[int]) -> list[int] {
 
 #: Which contour encloses each one, as an index into `borders`.
 #:
-#: Suzuki's scan already knows the answer — it assigns a border's parent by
-#: its number as it starts the walk — so all this has to do is turn a border
+#: Suzuki's scan already knows the answer (it assigns a border's parent by
+#: its number as it starts the walk) so all this has to do is turn a border
 #: number into a position. That used to be a search of the whole list once per
 #: contour, which is quadratic and, at the eight thousand contours a frame of
 #: rings has, was two thirds of the entire call.

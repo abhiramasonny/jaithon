@@ -1,4 +1,4 @@
-#: Exception machinery — entering handlers that never fire, and raising through
+#: Exception machinery: entering handlers that never fire, and raising through
 #: them when they do.
 #:
 #: Holdout. Nothing else in the suite enters a `try`, so nothing else prices

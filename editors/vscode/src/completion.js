@@ -1,6 +1,6 @@
 // Completion and signature help.
 //
-// Both fire on text that does not parse — `xs.` and `f(` are syntax errors, so
+// Both fire on text that does not parse: `xs.` and `f(` are syntax errors, so
 // the tree they need does not exist yet. The analyser keeps the last tree that
 // did parse, and every byte before the cursor still has the offset it had then,
 // so the receiver's type and the callee's identity are both still answerable.

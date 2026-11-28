@@ -1,8 +1,8 @@
 #: Reductions, scans, lags and windows.
 #:
 #: Every case here computes its answer a second way and compares. The second
-#: way is a plain host loop over the same numbers — the definition of the
-#: statistic, written out — so a kernel that is fast and wrong fails. Where two
+#: way is a plain host loop over the same numbers (the definition of the
+#: statistic, written out) so a kernel that is fast and wrong fails. Where two
 #: kernels answer the same question, both are checked against that loop rather
 #: than against each other: the rolling tests run either side of the window
 #: where the module switches from the direct path to the prefix one, and the
@@ -11,7 +11,7 @@
 #:
 #: The 70000-row cases are built by `Index.range().materialize()`, on the
 #: device, so they cost a dispatch rather than a host loop over seventy
-#: thousand boxed floats — and they are the only ones that reach the second and
+#: thousand boxed floats, and they are the only ones that reach the second and
 #: third levels of the scan and the strided reduction grid, where every bug in
 #: a carry lives. The one exception is the `Datetime` case, which has to be
 #: uploaded because no device path builds a stamp ramp; seventy thousand

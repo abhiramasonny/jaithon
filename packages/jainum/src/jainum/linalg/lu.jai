@@ -5,15 +5,15 @@ from .common import SINGULAR_RATIO, blocked_panel
 
 #: One panel of columns factored in place with partial pivoting.
 #:
-#: A swap moves the whole row — the finished `L` on its left and the untouched
-#: trailing columns on its right — which is what LAPACK's separate `laswp`
+#: A swap moves the whole row (the finished `L` on its left and the untouched
+#: trailing columns on its right) which is what LAPACK's separate `laswp`
 #: pass does after the fact. It is the same memory traffic and it keeps the
 #: pivoting in one place. The eliminations stop at the panel's right edge; the
 #: trailing block belongs to the blocked driver, and for the unblocked sweep
 #: the panel is the whole matrix and the two coincide.
 #:
 #: Deliberately call-free. This is the cube-order loop of the unblocked path,
-#: and the JIT declines a whole body that contains any call — one `math.fabs`
+#: and the JIT declines a whole body that contains any call: one `math.fabs`
 #: here would cost the factorization a factor of two.
 fn _lu_panel(work: list[float], n: int, piv: list[int], first: int, width: int) -> int {
     var swaps = 0
@@ -74,7 +74,7 @@ fn _panel_forward(work: list[float], n: int, first: int, width: int, start: int)
 #: what belongs here: three strided views onto a device copy of `work` and one
 #: dispatch replace this entire function, and nothing else about the
 #: factorization changes. That is the whole reason the split is written now
-#: rather than later — and it is also why it is not wired yet, since the
+#: rather than later, and it is also why it is not wired yet, since the
 #: factorization holds `work` as a host list and a panel-by-panel round trip
 #: would cost more than the triple loop at every size the unblocked path
 #: still covers.
@@ -186,8 +186,8 @@ pub fn _lu_solve_host(
     var x = [value for value in b]
     _permute_rows(x, piv, n, wide)
     #: The packed factors are two triangles in one array, so the solve is the
-    #: general triangular pass twice — down the unit lower one, then back up
-    #: the upper one — and not a substitution written out again here.
+    #: general triangular pass twice (down the unit lower one, then back up
+    #: the upper one) and not a substitution written out again here.
     _triangular_host(lu, n, x, wide, true, true, false)
     _triangular_host(lu, n, x, wide, false, false, false)
     return x
@@ -195,8 +195,8 @@ pub fn _lu_solve_host(
 
 #: One triangular solve, in place on `x`.
 #:
-#: `forward` says which end to start from — a lower triangle read normally and
-#: an upper one read transposed both start at the top — and `transposed` is
+#: `forward` says which end to start from (a lower triangle read normally and
+#: an upper one read transposed both start at the top) and `transposed` is
 #: whether the coefficient comes from `a[step, row]` instead of `a[row, step]`,
 #: which is how `a^T x = b` is solved without forming the transpose.
 pub fn _triangular_host(

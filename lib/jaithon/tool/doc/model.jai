@@ -166,7 +166,7 @@ pub fn build_links(modules: list[ModuleDoc], extension: str) -> dict[str, str] {
 #: How many documented and how many undocumented `pub` declarations there
 #: are, as `(documented, total)`.
 #:
-#: Members count too — a class whose methods carry no `#:` is as
+#: Members count too: a class whose methods carry no `#:` is as
 #: undocumented as a bare function, and hiding them would flatter the figure.
 pub fn coverage(modules: list[ModuleDoc]) -> tuple[int, int] {
     var documented = 0

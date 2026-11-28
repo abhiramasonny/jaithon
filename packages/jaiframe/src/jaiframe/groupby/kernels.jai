@@ -2,7 +2,7 @@
 #:
 #: Everything the rest of the module needs before it can dispatch: the sizes
 #: and codes that mirror the ones in `shader`, `kernel_for`, which is where the
-#: Metal source is compiled, and the lane plumbing — a result lane wrapped in a
+#: Metal source is compiled, and the lane plumbing: a result lane wrapped in a
 #: `Column` without a copy, and a copy when one really is wanted.
 import std.gpu as gpu
 from std.gpu import Buffer, Kernel
@@ -20,7 +20,7 @@ pub const SEGMENT_GROUP = 256
 #: matrix and scans it, so the matrix width is the parallelism and its area is
 #: the scan's cost. Eight million slots is 32 MB: a thousand groups get 4096
 #: chunks, a hundred thousand get 83, and a million get 8. Past that the layout
-#: pass runs on very few threads — the documented limit of `cumcount`, `head`,
+#: pass runs on very few threads: the documented limit of `cumcount`, `head`,
 #: `tail` and `nth`, which are the calls a user reaches for when the groups are
 #: few anyway.
 pub const LAYOUT_SLOTS = 8388608

@@ -23,7 +23,7 @@ fi
 BUILD_KIND="$(cut -d'|' -f1 "$ROOT/$BUILD_ROOT/.link-id" 2>/dev/null | tr -d '[:space:]')"
 if [[ -z "$BUILD_KIND" ]]; then
     BUILD_KIND="unattributed"
-    echo "warning: no build/.link-id — cannot tell a release binary from a" \
+    echo "warning: no build/.link-id: cannot tell a release binary from a" \
          "debug one." >&2
 elif [[ "$BUILD_KIND" != release && "${BENCH_ANY_BUILD:-0}" != 1 ]]; then
     echo "error: ./jaithon is a $BUILD_KIND build. -O0 is 3-4x slower and the" >&2
@@ -267,13 +267,13 @@ for src in "$ROOT"/tests/bench/*/*.jai; do
     jms=$(best_ms "$JAITHON" run "$src")
     total_j=$((total_j + jms))
 
-    cms="—"; cpp="${src%.jai}.cpp"
+    cms="-"; cpp="${src%.jai}.cpp"
     if [[ $HAVE_CXX -eq 1 && -f "$cpp" && -x "$BENCH_BUILD/$name" ]]; then
         cms="$(best_ms "$BENCH_BUILD/$name")ms"
         [[ "$(cat "$BENCH_CAP")" != "$jout" ]] && cms="MISMATCH"
     fi
 
-    jms_java="—"
+    jms_java="-"
     cls="$(python3 -c "import sys; print(''.join(w.capitalize() for w in sys.argv[1].split('_')))" "$name")"
     jsrc="$ROOT/tests/bench/$name/$cls.java"
     if [[ $HAVE_JAVA -eq 1 && -f "$jsrc" && -f "$BENCH_BUILD/classes/$cls.class" ]]; then
@@ -295,7 +295,7 @@ for src in "$ROOT"/tests/bench/*/*.jai; do
             "$name" "$jms" "$pms" "$cms" "$jms_java" "$speed" "$verdict"
     else
         printf '%-22s %9sms %10s %10s %10s %10s   %s\n' \
-            "$name" "$jms" "—" "$cms" "$jms_java" "—" "${DIM}no python peer${RESET}"
+            "$name" "$jms" "-" "$cms" "$jms_java" "-" "${DIM}no python peer${RESET}"
     fi
 done
 

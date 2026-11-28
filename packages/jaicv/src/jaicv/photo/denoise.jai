@@ -2,7 +2,7 @@
 #: that keeps edges.
 #:
 #: `fast_nl_means_denoising` is the non-local means filter, which averages a
-#: pixel with the other pixels nearby whose surroundings look like its own —
+#: pixel with the other pixels nearby whose surroundings look like its own:
 #: that is what lets it remove noise without also removing texture.
 #: `inpaint` fills a masked region from what borders it. The last three are the
 #: domain transform of Gastal and Oliveira, which smooths along an edge but not
@@ -541,7 +541,7 @@ pub fn stylization(src: Mat, sigma_s: float = 60.0, sigma_r: float = 0.45) -> Ma
 #:
 #: Every non-zero pixel of `mask` is treated as missing. The hole is filled by
 #: marching inward from its boundary a ring at a time, each new pixel taken as
-#: a weighted average of the filled pixels around it — which is Telea's method
+#: a weighted average of the filled pixels around it, which is Telea's method
 #: and is what `INPAINT_TELEA` selects in OpenCV.
 #:
 #: The rings run on the device, one thread to a pixel, which is exact because

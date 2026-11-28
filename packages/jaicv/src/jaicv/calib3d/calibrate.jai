@@ -327,8 +327,8 @@ fn constraint(a: list[float], b: list[float]) -> list[float] {
 #: Work out a camera's intrinsics and distortion from several views of a known
 #: planar pattern.
 #:
-#: Zhang's method for the first guess, then everything — the intrinsics, the
-#: distortion, and every view's pose — refined together against the
+#: Zhang's method for the first guess, then everything (the intrinsics, the
+#: distortion, and every view's pose) refined together against the
 #: reprojection error. Returns that error along with the parameters.
 pub fn calibrate_camera(
     object_points: list[list[Point3f]],
@@ -423,7 +423,7 @@ fn quad_centre(corners: list[Point]) -> Point2f {
 #: whole board was found and the corners in row-major order.
 #:
 #: The board is found the way OpenCV finds it. The picture is thresholded, and
-#: the squares are taken as quadrilaterals — but a chessboard's squares touch
+#: the squares are taken as quadrilaterals, but a chessboard's squares touch
 #: at their corners, so as one region they are a single blob and no
 #: quadrilateral comes out of them. Eroding pulls them apart; how much it takes
 #: depends on how large the squares are in the picture, so this tries

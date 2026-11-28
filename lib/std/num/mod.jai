@@ -1,7 +1,7 @@
 #: Arbitrary-precision arithmetic: `BigInt` and the one free function built
 #: on it.
 #:
-#: `bigint.jai` stays independently importable — `from std.num.bigint import
+#: `bigint.jai` stays independently importable: `from std.num.bigint import
 #: BigInt` keeps working exactly as before. This facade exists for the times
 #: a caller wants the family, not the file.
 #:

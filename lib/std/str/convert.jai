@@ -54,7 +54,7 @@ let _SYMBOL_MAP: dict[str, str] = {
 #: Parse `text` as an integer, or return null when it is not one.
 #:
 #: Whitespace is trimmed and a sign may precede the digits. Digit-group
-#: separators are rejected — input from a user isn't source code — and an
+#: separators are rejected (input from a user isn't source code) and an
 #: out-of-range value returns null rather than wrapping. Failure here is
 #: ordinary, so this returns an optional and `??` supplies the fallback.
 #:
@@ -123,11 +123,11 @@ pub fn is_ascii(text: str) -> bool {
 #:
 #: Accented letters lose their accents, ligatures expand, and anything with
 #: no sensible ASCII spelling becomes `replacement`. For filenames, slugs and
-#: identifiers — never for display, since the fold is lossy.
+#: identifiers: never for display, since the fold is lossy.
 #:
 #: ```
 #: to_ascii("Crème brûlée")   # "Creme brulee"
-#: to_ascii("naïve — ok")     # "naive - ok"
+#: to_ascii("naïve: ok")     # "naive - ok"
 #: ```
 pub fn to_ascii(text: str, replacement: str = "?") -> str {
     let out = StringBuilder()

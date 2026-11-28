@@ -34,7 +34,7 @@ let MONTH_NAMES = [
 #: bucket by month index. A month is not 30 days, and a library that treats it
 #: as one loses a day every February and two every leap year.
 pub enum FreqUnit {
-    #: Milliseconds — the resolution the store itself has.
+    #: Milliseconds: the resolution the store itself has.
     Milli,
     Second,
     Minute,
@@ -102,7 +102,7 @@ pub enum FreqUnit {
 #: to Sunday; for `Month`, `Quarter` and `Year` it is the month a period ends
 #: in, so `Q` is `Q-DEC` and `A-JUN` is a fiscal year closing in June.
 #:
-#: `at_end` records which edge the alias named — `M` is a month end and `MS` a
+#: `at_end` records which edge the alias named: `M` is a month end and `MS` a
 #: month start. It changes no bin, only which instant the bin is labelled with,
 #: which is the one thing about resampling that surprises people.
 pub class Freq {
@@ -156,7 +156,7 @@ pub class Freq {
     #: The instant a fixed frequency's grid is phased from.
     #:
     #: Zero for everything but a week, whose bins are anchored to a weekday and
-    #: not to the epoch — which is what makes `W` mean the same seven days in
+    #: not to the epoch, which is what makes `W` mean the same seven days in
     #: two frames that start on different days. 1970-01-01 was a Thursday, so
     #: the phase is the first day of 1970 whose weekday opens the bin.
     pub fn phase(self) -> int {
@@ -182,7 +182,7 @@ pub class Freq {
     }
 }
 
-#: A pandas frequency alias — `5min`, `H`, `2W-MON`, `QS`, `A-JUN`.
+#: A pandas frequency alias: `5min`, `H`, `2W-MON`, `QS`, `A-JUN`.
 #:
 #: A leading integer multiplies, an alias names the unit, and a `-` suffix
 #: anchors it. The alias table is case-sensitive where pandas' is: `ms` is
@@ -215,7 +215,7 @@ pub fn parse_freq(text: str) -> Freq {
     return Freq(unit, count: count, anchor: month_of_name(suffix, text), at_end: at_end)
 }
 
-#: A frequency however it was spelled — an alias or an already-parsed `Freq`.
+#: A frequency however it was spelled: an alias or an already-parsed `Freq`.
 pub fn to_freq(spec: any) -> Freq {
     if isinstance(spec, Freq) { return spec }
     if isinstance(spec, str) { return parse_freq(spec) }

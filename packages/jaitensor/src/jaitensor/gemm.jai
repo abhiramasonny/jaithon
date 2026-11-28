@@ -1206,7 +1206,7 @@ pub fn dispatch_plan(
 #: products times a split reduction was eighty-five dispatches for six
 #: gigaflops of work, which the device finishes in under a millisecond.
 #:
-#: The output must be contiguous — `stride_out` is only honoured by the single
+#: The output must be contiguous: `stride_out` is only honoured by the single
 #: dispatch, while the split reduction assumes matrices `rows * columns` apart.
 #: `epilogue` is not supported here: a bias would have to say whether it is
 #: shared across the batch or one per matrix, and no caller needs either yet.

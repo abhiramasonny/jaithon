@@ -109,7 +109,7 @@ const JAI_PACKAGE_MANIFEST = 'jaithon.package.json';
 
 /**
  * The `src` dir of every subdirectory of `packagesDir` that has a package
- * manifest — e.g. `packages/jaicv/jaithon.package.json` makes `jaicv` a
+ * manifest: e.g. `packages/jaicv/jaithon.package.json` makes `jaicv` a
  * module root at `packages/jaicv/src`. Mirrors addPackageSourceDirs() in
  * src/runtime/modules/module_path.c, which is how `import jaicv` actually
  * resolves at runtime.

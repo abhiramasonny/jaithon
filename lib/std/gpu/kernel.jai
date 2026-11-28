@@ -268,7 +268,7 @@ pub class Buffer {
 #: One compute kernel, compiled from Metal Shading Language source.
 #:
 #: A kernel's arguments bind in fixed order: buffers occupy `buffer(0)` upward
-#: in the order passed to `dispatch`, then scalars as `constant uint&` — a
+#: in the order passed to `dispatch`, then scalars as `constant uint&`: a
 #: kernel expecting its element count last must declare it after every buffer.
 pub class Kernel {
     #: The entry-point function name this kernel was compiled from.

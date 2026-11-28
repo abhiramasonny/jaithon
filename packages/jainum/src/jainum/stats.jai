@@ -5,7 +5,7 @@
 #:
 #: An order statistic is a *sort* plus a couple of gathers. `sorting`'s
 #: bitonic network does the expensive half, and the quantile kernel that
-#: follows it is one thread per (probability, segment) doing two loads — the
+#: follows it is one thread per (probability, segment) doing two loads: the
 #: grid looks starved and is not, because the elements were all touched by the
 #: sort.
 #:
@@ -15,7 +15,7 @@
 #: magnitude, and `matmul` already tiles it.
 #:
 #: A histogram is a *scatter with collisions*. One thread per sample, an
-#: atomic into the bin it lands in, and — when the bins fit — a threadgroup
+#: atomic into the bin it lands in, and (when the bins fit) a threadgroup
 #: tally merged once at the end, so a million samples contend on 256 slots of
 #: threadgroup memory instead of on device memory. That staging is the whole
 #: difference: `jaicv`'s `hist_count` found the same thing on pictures.
@@ -55,7 +55,7 @@ const METHOD_LOWER = 1
 const METHOD_HIGHER = 2
 #: Quantile rule: the average of those two.
 const METHOD_MIDPOINT = 3
-#: Quantile rule: the nearer of those two, ties to the even index — which is
+#: Quantile rule: the nearer of those two, ties to the even index, which is
 #: what `rint` does and what numpy's `around` does.
 const METHOD_NEAREST = 4
 #: Quantile rule: Hyndman and Fan's plotting position 5, alpha = beta = 1/2.
@@ -227,7 +227,7 @@ fn _method_code(name: str) -> int {
 }
 
 #: The probabilities as a device array in `[0, 1]`, and whether the caller
-#: asked for one rather than a list of them — which decides whether the result
+#: asked for one rather than a list of them, which decides whether the result
 #: grows a leading axis.
 fn _probabilities(q: any, scale: float, what: str) -> (NDArray, bool) {
     if q is NDArray {
@@ -452,7 +452,7 @@ fn _as_variables(m: NDArray, rowvar: bool, what: str) -> NDArray {
 #: built for and the reason `matmul` is a dependency of this module.
 #:
 #: `rowvar` false reads the columns as variables. `ddof` of -1 means "unset",
-#: which is 0 when `bias` is set and 1 otherwise — numpy's default of the
+#: which is 0 when `bias` is set and 1 otherwise: numpy's default of the
 #: sample covariance.
 pub fn cov(
     m: NDArray,
@@ -579,7 +579,7 @@ fn _bounds_specs(bounds: any, dims: int, what: str) -> list[any] {
     return items
 }
 
-#: The edges for one dimension, and whether they are evenly spaced — which is
+#: The edges for one dimension, and whether they are evenly spaced, which is
 #: what lets the kernel find a bin with a multiply instead of a bisection.
 fn _edges_for(column: NDArray, spec: any, bound: any, what: str) -> (NDArray, bool) {
     if spec is NDArray or spec is list or spec is tuple {
@@ -627,7 +627,7 @@ fn _edges_for(column: NDArray, spec: any, bound: any, what: str) -> (NDArray, bo
 #: One thread per sample and an atomic into the bin it lands in. When the bins
 #: fit in threadgroup memory the tally is staged there and merged once per
 #: group, which is what keeps a million samples from serialising on a handful
-#: of device slots — `jaicv`'s picture histograms found the same cliff.
+#: of device slots: `jaicv`'s picture histograms found the same cliff.
 #:
 #: `bounds` is numpy's `range`, renamed because `range` is a type in this
 #: language. `density` divides by the cell volume and by the total that landed
@@ -777,7 +777,7 @@ pub fn histogram2d(
 
 #: How many times each whole number from zero appears in `x`.
 #:
-#: One thread per sample and an atomic into its slot — the bin *is* the value,
+#: One thread per sample and an atomic into its slot: the bin *is* the value,
 #: so there is no search at all. `minlength` pads the result; the length is
 #: otherwise one past the largest value, which costs a reduction and a
 #: synchronise to learn, as it does in numpy.
@@ -855,7 +855,7 @@ pub fn bincount(x: NDArray, weights: NDArray? = null, minlength: int = 0) -> NDA
 
 #: Which bin of `bins` each element of `x` belongs to.
 #:
-#: A bisection per query, which is `searchsorted` — the whole of this function
+#: A bisection per query, which is `searchsorted`: the whole of this function
 #: is picking the side and turning a falling sequence over. `bins` may rise or
 #: fall but must do one of them; the check is two reductions and is what stops
 #: an unsorted array from returning quiet nonsense.

@@ -108,7 +108,7 @@ pub class Summary: Printable {
 
     #: Return the summary of both sets of observations, without revisiting them.
     #:
-    #: Chan-Golub-LeVeque's pairwise combination — stable for the same reason as
+    #: Chan-Golub-LeVeque's pairwise combination: stable for the same reason as
     #: the running update: the correction term is a difference of means, not
     #: sums, so parallel chunks can be merged safely.
     #:
@@ -189,7 +189,7 @@ pub fn multimode(values: list[float]) -> list[float] {
 
 #: Return the value below which a fraction `q` of the data falls.
 #:
-#: Linear interpolation at position `q * (n - 1)` — R's type 7, the default of
+#: Linear interpolation at position `q * (n - 1)`: R's type 7, the default of
 #: NumPy, pandas and most spreadsheets, but not the only convention: matching
 #: another tool's percentile output needs that tool's definition, not this one.
 #:
@@ -205,7 +205,7 @@ pub fn quantile(values: list[float], q: float) -> float {
 
 #: Return the sample variance, dividing by `n - 1`.
 #:
-#: Computed with Welford's recurrence — see `Summary` for why the textbook
+#: Computed with Welford's recurrence: see `Summary` for why the textbook
 #: formula is not used. Raises `ValueError` below two values.
 #:
 #: ```

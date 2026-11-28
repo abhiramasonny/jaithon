@@ -3,7 +3,7 @@
 #:
 #: `variance`/`stdev` are the **sample** estimators (divide by `n - 1`); the
 #: `population_*` forms divide by `n` and are correct only when the list *is*
-#: the whole population — picking the wrong one is the most common statistical
+#: the whole population: picking the wrong one is the most common statistical
 #: bug in a program. A NaN anywhere in the input makes every result NaN.
 from std.math import mean
 from std.algo.stat.describe import Summary, iqr, median, min_max, mode, multimode, normalize

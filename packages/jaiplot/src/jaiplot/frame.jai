@@ -55,7 +55,7 @@ pub class Frame {
 
     #: The device point for `(x, y)`, or null when either scale rejects it.
     #:
-    #: A rejected point is one the axes cannot show — a zero on a log axis, a
+    #: A rejected point is one the axes cannot show: a zero on a log axis, a
     #: NaN from a gap in the data. Returning null rather than raising lets a
     #: series break its line there and carry on, which is what a reader expects
     #: to see.

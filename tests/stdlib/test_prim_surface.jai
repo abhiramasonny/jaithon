@@ -66,7 +66,7 @@ let WILDCARDS = [
 #: `time_sleep` is the same native as `sleep` under a second name, kept only
 #: because `lib/std/time.jai` still calls it. It is the one name the runtime
 #: publishes that Appendix C does not, and it goes when that call is repointed
-#: — which is why this is a subset test and not an equality test.
+#: which is why this is a subset test and not an equality test.
 let TOLERATED = [
     "time_sleep",
     "function_flags",

@@ -170,7 +170,7 @@ pub class Random {
 
     #: Return a uniform float in `[0.0, 1.0)`.
     #:
-    #: Built from the top 53 bits of a draw — exactly a mantissa's width — so
+    #: Built from the top 53 bits of a draw (exactly a mantissa's width) so
     #: every multiple of 2**-53 in the interval is equally likely and 1.0
     #: never occurs.
     #:
@@ -287,7 +287,7 @@ pub class Random {
     #: Draw `count` distinct elements of `items`, without replacement.
     #:
     #: The result is in random order, and an element repeated in `items` can be
-    #: drawn twice — distinctness is by position, not by value. Runs in O(n)
+    #: drawn twice: distinctness is by position, not by value. Runs in O(n)
     #: with one copy of the list, so it stays correct and fast even when `count`
     #: is the whole length. Raises `ValueError` unless `0 <= count <= len`.
     #:
@@ -312,7 +312,7 @@ pub class Random {
 
     #: Shuffle `items` in place, uniformly over all its permutations.
     #:
-    #: Fisher-Yates, drawing each position only from elements not yet placed —
+    #: Fisher-Yates, drawing each position only from elements not yet placed:
     #: drawing from the whole list each time is the classic biased-shuffle
     #: bug, since n! never divides n**n for n > 2.
     pub fn shuffle[T](self, items: list[T]) -> void {
@@ -384,7 +384,7 @@ pub class Random {
     #: Return a normal deviate parameterised as `N(mean, variance)`.
     #:
     #: Takes **variance** (sigma squared) where `gauss` takes standard
-    #: deviation sigma — named apart since confusing the two silently
+    #: deviation sigma: named apart since confusing the two silently
     #: mis-scales the noise.
     #:
     #: Raises `ValueError` for a negative `variance`.
@@ -398,7 +398,7 @@ pub class Random {
     #: Return an exponential deviate with the given `rate`.
     #:
     #: The mean is `1.0 / rate`, drawn as `-ln(1 - u) / rate`. The `1 - u`
-    #: isn't idle — `next_float` can return 0.0 but never 1.0, so `ln(u)`
+    #: isn't idle: `next_float` can return 0.0 but never 1.0, so `ln(u)`
     #: would occasionally hit `ln(0.0)`.
     #:
     #: Raises `ValueError` for a rate that is not positive.
@@ -452,8 +452,8 @@ pub class Random {
     #:
     #: The result lies in `[0.0, 1.0]`. Normally the ratio of two gamma
     #: deviates, but that's numerically hopeless when both shapes are below
-    #: 1.0 — both underflow toward zero and the ratio loses every significant
-    #: bit — so Johnk's method is used there instead.
+    #: 1.0 (both underflow toward zero and the ratio loses every significant
+    #: bit) so Johnk's method is used there instead.
     #:
     #: Raises `ValueError` unless both shapes are positive.
     #:
@@ -556,7 +556,7 @@ pub class Random {
     #: Return the number of successes in `trials` independent trials.
     #:
     #: Up to 40 trials the coins are simply flipped. Beyond that, Devroye's
-    #: identity — the a-th smallest of n uniforms is Beta(a, n+1-a) — splits
+    #: identity (the a-th smallest of n uniforms is Beta(a, n+1-a)) splits
     #: off half the trials each step, so a billion trials cost dozens of beta
     #: draws and the result stays exact, not a normal approximation.
     #:
@@ -578,7 +578,7 @@ pub class Random {
     #:
     #: 122 of the 128 bits are random; the rest are the RFC 4122
     #: version/variant fields. A seeded instance repeats identifiers every
-    #: run — good for tests, never rely on it for production keys.
+    #: run: good for tests, never rely on it for production keys.
     #:
     #: ```
     #: let identifier = Random.with_seed(21).uuid4()

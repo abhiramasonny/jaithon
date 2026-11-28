@@ -18,7 +18,7 @@ from .workers import _FORK_WORKERS, _run_forked, _run_sharded
 #: ```
 #:
 #: With no path, `tests` is searched (or `lib` when `--doc` is given). Exits
-#: 1 when anything failed — what the CI gate reads.
+#: 1 when anything failed: what the CI gate reads.
 pub fn main(args: list[str]) -> int {
     let options = _Options.parse(tail_arguments(args, "test"))
     if options.usage_error is not null {

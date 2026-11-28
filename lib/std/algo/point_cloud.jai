@@ -24,7 +24,7 @@ from std.algo.shapes import Rect, Circle, circle_from_points
 #: sort. Duplicate points are removed and collinear points are dropped, so the
 #: result is the minimal strictly convex ring. Fewer than three distinct
 #: points, or all of them collinear, gives the one or two extreme points back
-#: — a hull, just not a polygon.
+#: a hull, just not a polygon.
 #:
 #: ```
 #: let cloud = [Point2(0.0, 0.0), Point2(2.0, 0.0), Point2(1.0, 1.0), Point2(1.0, 0.2)]
@@ -57,7 +57,7 @@ pub fn convex_hull(points: list[Point2]) -> list[Point2] {
 #: both halves, then check only the points within the better of the two
 #: distances of the dividing line. That strip is scanned in y order, where a
 #: geometric packing argument caps the work at a constant number of comparisons
-#: per point — no pair further than seven positions apart in y can beat the
+#: per point: no pair further than seven positions apart in y can beat the
 #: distance already found. The brute-force alternative is O(n^2).
 #:
 #: Both index lists are sorted once up front and partitioned on the way down,
@@ -121,7 +121,7 @@ pub fn bounding_box(points: list[Point2]) -> Rect { return bounds_of(points) }
 #: Return the two furthest-apart points and the distance between them.
 #:
 #: Rotating calipers over the convex hull. The diameter is always realised by
-#: two hull vertices, and specifically by an antipodal pair — two vertices
+#: two hull vertices, and specifically by an antipodal pair: two vertices
 #: with parallel supporting lines. Walking one edge of the hull forward while
 #: advancing the opposite vertex only as far as the triangle area keeps growing
 #: enumerates every antipodal pair in a single loop, so the whole search after
@@ -179,7 +179,7 @@ pub fn diameter(points: list[Point2]) -> tuple[Point2, Point2, float] {
 #: Welzl's algorithm in its incremental form. The key fact is that the answer
 #: is fixed by at most three of the points, so the circle is grown one point at
 #: a time and, whenever a point falls outside, rebuilt with that point pinned
-#: to the boundary — recursively, to a depth of three. A point processed after
+#: to the boundary: recursively, to a depth of three. A point processed after
 #: the circle already contains it costs one distance test, and a random order
 #: makes the expensive rebuild rare enough that the whole thing is O(n)
 #: expected. Processing the points in their given order is what would make it
@@ -405,8 +405,8 @@ fn _enclosing_pinning_two(
 #: Return the points in a fixed pseudo-random order.
 #:
 #: Fisher-Yates driven by a 31-bit linear congruential generator with the
-#: constants from the C standard. The seed is fixed, so the permutation — and
-#: therefore every circle `minimum_enclosing_circle` returns — is reproducible.
+#: constants from the C standard. The seed is fixed, so the permutation (and
+#: therefore every circle `minimum_enclosing_circle` returns) is reproducible.
 #: The generator's low bits are notoriously correlated, so the index comes from
 #: the high half of the state.
 fn _pseudo_shuffled(points: list[Point2]) -> list[Point2] {

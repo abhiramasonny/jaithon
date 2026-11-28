@@ -1,4 +1,4 @@
-#: Discrete Fourier transforms — numpy's `fft` namespace, on the device.
+#: Discrete Fourier transforms: numpy's `fft` namespace, on the device.
 #:
 #: Complex arrays are `COMPLEX64` from `array.jai`: interleaved re/im, two
 #: float slots per element, which is the layout jaicv's `CV_32FC2` spectra
@@ -47,7 +47,7 @@
 #:
 #: Accuracy is float32's, and the transform is the good kind of float32: the
 #: error grows like sqrt(log n) rather than like n, because a stage chain sums
-#: in a tree. Bluestein is the exception — its chirp angles are computed from
+#: in a tree. Bluestein is the exception: its chirp angles are computed from
 #: `t^2` folded modulo `2n`, which keeps the argument small, but the three
 #: transforms and two pointwise products it stacks still cost it a digit
 #: against a direct length.
@@ -476,7 +476,7 @@ pub fn radix_plan(n: int) -> list[int]? {
 pub fn is_fast_length(n: int) -> bool { return radix_plan(n) is not null }
 
 #: The smallest length at or above `n` that the stage chain transforms
-#: directly — numpy's `next_fast_len`, and the length to pad to when the data
+#: directly: numpy's `next_fast_len`, and the length to pad to when the data
 #: does not care about its exact duration.
 pub fn next_fast_length(n: int) -> int {
     var size = max(1, n)
@@ -487,8 +487,8 @@ pub fn next_fast_length(n: int) -> int {
 #: Run one stage chain over a packed `[lines, n]` block, ping-ponging between
 #: `work` and `scratch`, and report whether the answer landed in `scratch`.
 #:
-#: Neither array's shape is read — the stages address a packed line and take
-#: their geometry as scalars — so a caller is free to hand in arrays shaped
+#: Neither array's shape is read (the stages address a packed line and take
+#: their geometry as scalars) so a caller is free to hand in arrays shaped
 #: like the array it means to return.
 fn run_plan(
     work: NDArray,
@@ -665,7 +665,7 @@ fn head_of(a: NDArray, take: int) -> NDArray {
 #: order wants it.
 #:
 #: Free when the axis was already last, which is the default and most of the
-#: traffic. Otherwise one strided copy — and not a returned view, because the
+#: traffic. Otherwise one strided copy, and not a returned view, because the
 #: caller has to own what it frees and a view owns nothing.
 fn restore_axis(result: NDArray, source_shape: list[int], at: int, n: int) -> NDArray {
     let last = source_shape.len() - 1
@@ -737,7 +737,7 @@ pub fn ifft(a: NDArray, n: int? = null, axis: int = -1, norm: str? = null) -> ND
 #:
 #: Each axis is a full pass: a transposing copy in, a stage chain, and a
 #: transposing copy back. Doing it that way rather than teaching the stages an
-#: axis stride is what keeps every dispatch reading a packed line — a column
+#: axis stride is what keeps every dispatch reading a packed line: a column
 #: transform addressed in place would have every thread of a warp reading a
 #: row apart, and the bandwidth that costs is more than the two copies.
 pub fn fftn(
@@ -793,7 +793,7 @@ fn transform_many(
     return current
 }
 
-#: Every axis, or the trailing ones a list of lengths names — numpy's rule
+#: Every axis, or the trailing ones a list of lengths names: numpy's rule
 #: when `axes` is left out.
 fn default_axes(rank: int, s: list[int]?) -> list[int] {
     if s is null { return [axis for axis in 0..rank] }
@@ -830,8 +830,8 @@ fn plane_axes(a: NDArray) -> list[int] {
 #: mirror of another: `n // 2 + 1` of them.
 #:
 #: The full complex transform runs first and the redundant half is dropped.
-#: The alternative — packing the `n` real samples into `n/2` complex ones,
-#: transforming at half the length and untangling — would save about half the
+#: The alternative (packing the `n` real samples into `n/2` complex ones,
+#: transforming at half the length and untangling) would save about half the
 #: stage work, and it is not taken here because the untangle is its own kernel
 #: and its own class of off-by-one at the Nyquist bin. If a real-heavy
 #: workload ever makes that half matter, this is the function to change and
@@ -898,7 +898,7 @@ pub fn irfft2(
 #: The transform of a signal that is Hermitian in the time domain, which
 #: therefore has a real spectrum.
 #:
-#: `hfft(a, n)` is `irfft(conj(a), n)` under the opposite scaling convention —
+#: `hfft(a, n)` is `irfft(conj(a), n)` under the opposite scaling convention:
 #: the same identity numpy is defined by, and the reason both of these are
 #: three lines rather than a fourth transform path.
 pub fn hfft(a: NDArray, n: int? = null, axis: int = -1, norm: str? = null) -> NDArray {
@@ -922,7 +922,7 @@ pub fn ihfft(a: NDArray, n: int? = null, axis: int = -1, norm: str? = null) -> N
 #: The bins of a full spectrum that are not the mirror of another: 0 through
 #: `n // 2`.
 #:
-#: Free, and a view of its argument — one narrowed axis is a shape and a
+#: Free, and a view of its argument: one narrowed axis is a shape and a
 #: stride, so this is not a kernel and must not become one. `full_spectrum` is
 #: the direction that needs one.
 pub fn half_spectrum(spectrum: NDArray, n: int? = null, axis: int = -1) -> NDArray {
@@ -1038,7 +1038,7 @@ pub fn fftshift(a: NDArray, axes: any = null) -> NDArray {
 }
 
 #: The inverse of `fftshift`, which is not the same roll back for an odd
-#: length — hence two functions rather than a sign.
+#: length: hence two functions rather than a sign.
 pub fn ifftshift(a: NDArray, axes: any = null) -> NDArray {
     let order = shift_axes(a, axes)
     return roll(a, [-(a.shape[at] // 2) for at in order], order)

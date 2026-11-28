@@ -8,7 +8,7 @@
 #: strings being compared, and `suggest_member` only on the declaration and the
 #: diagnostic it is attaching to. `check/expr.jai` also runs this same search
 #: over parameter names for an unknown keyword argument, inline, rather than
-#: importing `suggest_member` itself — a parameter list is not a `TypeDecl`.
+#: importing `suggest_member` itself: a parameter list is not a `TypeDecl`.
 from jaithon.compile.check.ty import TypeDecl
 from jaithon.compile.diag import Diagnostic
 

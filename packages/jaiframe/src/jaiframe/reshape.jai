@@ -12,7 +12,7 @@
 #: So the vocabulary here is small:
 #:
 #: - factorize a key into dense codes `0 .. distinct - 1`, on the device, in
-#:   first-appearance order — the order `Column.from_strs` already numbers its
+#:   first-appearance order: the order `Column.from_strs` already numbers its
 #:   levels in. A caller that wants the labels sorted sorts them; sorting is
 #:   not this module's business.
 #: - turn a `(row code, column code)` pair into one cell index, and scatter.
@@ -127,7 +127,7 @@ fn next_power_of_two(value: int) -> int {
 #:
 #: Output column names and margin labels are host strings, so a reshape has to
 #: cross back at some point. It crosses here, once per label column, over the
-#: distinct labels rather than over the rows — a pivot with a million rows and
+#: distinct labels rather than over the rows: a pivot with a million rows and
 #: twelve columns formats twelve strings.
 fn label_strings(column: Column) -> list[str] {
     if column.dtype.is_dictionary() { return column.to_strs().map(|text| text ?? "NA") }
@@ -240,9 +240,9 @@ fn present_mask(keys: list[Column], length: int) -> Column? {
 #: This is the half of a reshape that decides how big the result is. `codes` is
 #: one float slot per input row naming its cell along one axis, `count` is how
 #: many cells that axis has, and `labels` is one column per key column holding
-#: the label of each code — the thing the output index or the output column
+#: the label of each code: the thing the output index or the output column
 #: names are made of.
-#: The fields are `pub` because the free functions below read them —
+#: The fields are `pub` because the free functions below read them:
 #: `scatter_positions` and its callers take two of these and ask for `count`,
 #: `codes` and `length`. `pub` on a field means "outside this class", not
 #: "outside this module", and `Factorized` itself is module-private and
@@ -331,7 +331,7 @@ fn factorize_one(keys: Column) -> (Buffer, int, Buffer) {
 #: Whether every key is a `Category` with no missing rows.
 #:
 #: The unobserved code space is the level table, and a missing row has no code
-#: in it — its slot holds a zero that would be read as the first level. So a
+#: in it: its slot holds a zero that would be read as the first level. So a
 #: nullable key falls back to being factorized, where a null is a key like any
 #: other.
 fn all_dense_categories(keys: list[Column]) -> bool {
@@ -346,8 +346,8 @@ fn all_dense_categories(keys: list[Column]) -> bool {
 #: The cartesian product of the keys' level tables, in level order.
 #:
 #: This is what `observed: false` means: a `Category` declares its domain, so a
-#: level no row uses still gets a cell. Codes are already dense — a category's
-#: code lane is its level index — so there is no hash table here at all, only
+#: level no row uses still gets a cell. Codes are already dense (a category's
+#: code lane is its level index) so there is no hash table here at all, only
 #: the mixed-radix combination.
 fn dense_category_keys(keys: list[Column], names: list[str?], length: int) -> Factorized {
     var cardinalities: list[int] = []
@@ -453,7 +453,7 @@ fn factorize_keys(keys: list[Column], names: list[str?], observed: bool) -> Fact
 
 #: One source row per output cell, `MISSING_POSITION` where no row landed.
 #:
-#: The cells run column-major — cell `c * rows + r` — so that each output
+#: The cells run column-major (cell `c * rows + r`) so that each output
 #: column is one contiguous run and `slice_grid` can lift it out with a copy
 #: instead of a strided gather.
 #:
@@ -520,7 +520,7 @@ fn selects_a_row(op: int) -> bool {
 #: A reduction that picks a row keeps the input's dtype exactly, because the
 #: answer is gathered from the row that won rather than recomputed. Everything
 #: else reads the column's float lane, which is float32, so a sum or a mean
-#: comes back as `Float64` whatever it was summing — the same compromise
+#: comes back as `Float64` whatever it was summing: the same compromise
 #: `as_float_lane` makes and for the same reason.
 fn agg_result_dtype(agg: Agg, source: Dtype) -> Dtype {
     if agg.picks_a_row() { return source }
@@ -534,7 +534,7 @@ fn agg_result_dtype(agg: Agg, source: Dtype) -> Dtype {
 #: The whole `rows` by `columns` grid of one aggregation, as one flat column.
 #:
 #: One dispatch over the input rows, each row folding itself into its cell with
-#: an atomic. The alternative — a pass per cell — reads the data once per
+#: an atomic. The alternative (a pass per cell) reads the data once per
 #: output cell, which for a wide pivot is the same rows a hundred times over.
 #:
 #: `margins` widens the grid by one row and one column and has every input row
@@ -623,7 +623,7 @@ fn aggregate_grid(
 #: The winning row of every cell, gathered back through `take`.
 #:
 #: A minimum computed in the value lane is a float32 minimum, but the answer
-#: this hands back is the input cell itself — so an `Int64` keeps all 48 of its
+#: this hands back is the input cell itself, so an `Int64` keeps all 48 of its
 #: bits and a `Str` keeps its text, neither of which survives a trip through
 #: the float lane the comparison ran in.
 fn gather_selected(

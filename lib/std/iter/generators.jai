@@ -1,8 +1,8 @@
 #: Sequence generators: iterators built from scratch rather than by adapting
 #: one that already exists.
 #:
-#: Everything here answers "start me a sequence" — `count`, `repeat`, `once`,
-#: `empty`, `successors` and `range_step` — as opposed to `std.iter`'s adapters,
+#: Everything here answers "start me a sequence" (`count`, `repeat`, `once`,
+#: `empty`, `successors` and `range_step`) as opposed to `std.iter`'s adapters,
 #: which all take an existing `Iter` and wrap it.
 #:
 #: `std.iter`'s own `iter`, `cycle` and `from_fn` look like generators too, but
@@ -11,7 +11,7 @@
 #: inside `Iter.chain`, `zip`, `interleave` and `cross`. Moving any of the three
 #: out would force `std.iter` to import them back from here to keep serving
 #: those methods, and `std.iter` is exactly what this module already imports
-#: `Iter` from — a two-file cycle the compiler refuses as `E0801`.
+#: `Iter` from: a two-file cycle the compiler refuses as `E0801`.
 #:
 #: ```
 #: from std.iter.generators import count, range_step

@@ -1,6 +1,6 @@
 #: Read and write JSON, strictly, with positions on every error.
 #:
-#: The reader implements RFC 8259 and nothing more — extensions like trailing
+#: The reader implements RFC 8259 and nothing more: extensions like trailing
 #: commas or unquoted names are rejected rather than silently accepted, since
 #: that would turn a malformed document into a silently different one.
 #:

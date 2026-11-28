@@ -1,7 +1,7 @@
 #: Classic dynamic-programming algorithms, solved bottom-up.
 #:
-#: Every routine whose answer has a witness — a subsequence, a set of items, a
-#: list of cuts — returns that witness beside the optimum, not the optimal
+#: Every routine whose answer has a witness (a subsequence, a set of items, a
+#: list of cuts) returns that witness beside the optimum, not the optimal
 #: value alone.
 from std.func import memoize
 
@@ -97,7 +97,7 @@ pub fn fibonacci(n: int) -> int {
 #: Return the `n`-th Fibonacci number by raising `[[1, 1], [1, 0]]` to a power.
 #:
 #: Same domain as `fibonacci` (`n <= 92`, since `M**(n-1)` puts F(n) in the
-#: top-left corner). The point isn't speed here — it's the squaring skeleton,
+#: top-left corner). The point isn't speed here: it's the squaring skeleton,
 #: which carries any linear recurrence to exponents no linear scan could reach.
 #:
 #: ```
@@ -187,7 +187,7 @@ pub fn longest_increasing_subsequence(xs: list[int], strict: bool = true) -> lis
 
 #: Return the Levenshtein distance between `source` and `target`.
 #:
-#: O(min(n, m)) space — only two rows of the table are ever live. Use
+#: O(min(n, m)) space: only two rows of the table are ever live. Use
 #: `edit_script` when the operations themselves are wanted.
 #:
 #: ```
@@ -260,7 +260,7 @@ pub fn edit_script(source: str, target: str) -> list[EditOp] {
 #: Apply `script` to `source` and return the resulting string.
 #:
 #: Raises `ValueError` when an operation names a character that doesn't match
-#: `source` at its index — a checked inverse of `edit_script`, not a blind replay.
+#: `source` at its index: a checked inverse of `edit_script`, not a blind replay.
 #:
 #: ```
 #: apply_edit_script("cat", edit_script("cat", "cart"))    # "cart"
@@ -413,7 +413,7 @@ pub fn coin_change_ways(coins: list[int], amount: int) -> int {
 
 #: Return the indices of a sublist of `xs` summing to `target`, or null.
 #:
-#: Elements must be non-negative — that's what bounds the O(n*target) table.
+#: Elements must be non-negative: that's what bounds the O(n*target) table.
 #:
 #: ```
 #: subset_sum([2, 3, 7, 8, 10], 11)          # [1, 3]
@@ -601,7 +601,7 @@ pub fn house_robber(values: list[int]) -> tuple[int, list[int]] {
 #: Return the indices of a shortest jump path from the first cell to the last.
 #:
 #: `steps[i]` is the furthest distance forward that may be jumped from cell
-#: `i`. The greedy scan only needs the furthest-reaching cell at each layer —
+#: `i`. The greedy scan only needs the furthest-reaching cell at each layer:
 #: it's always at least as good as any other reachable cell.
 #:
 #: ```
@@ -751,7 +751,7 @@ pub fn palindrome_partitioning(text: str) -> list[str] {
 #: Return the `n`-th Catalan number, counting from `catalan(0) == 1`.
 #:
 #: Uses the convolution `C(n) = sum C(i) * C(n-1-i)`, which never forms a value
-#: larger than the answer — the closed form `binomial(2n,n)/(n+1)` overflows
+#: larger than the answer: the closed form `binomial(2n,n)/(n+1)` overflows
 #: long before the result does. `C(35)` is the last one that fits a 64-bit int.
 #:
 #: ```
@@ -774,7 +774,7 @@ pub fn catalan(n: int) -> int {
 #:
 #: `body` is called with the memoised function itself as its first argument, so
 #: a recursive rule can be written without naming the function it defines. The
-#: argument must be hashable — it's the cache key.
+#: argument must be hashable: it's the cache key.
 #:
 #: ```
 #: let fib = memoize_recursive(fn(recurse, n) {

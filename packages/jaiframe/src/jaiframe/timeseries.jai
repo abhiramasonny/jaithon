@@ -2,8 +2,8 @@
 #:
 #: The storage is `column.jai`'s two-lane `Datetime`: milliseconds since the
 #: Unix epoch, exact to 48 bits, recombined in `long` and never in `float`.
-#: This module is what turns that integer into a calendar — fields, periods,
-#: frequencies, bins — and back again.
+#: This module is what turns that integer into a calendar (fields, periods,
+#: frequencies, bins) and back again.
 #:
 #: Three ideas carry the whole file.
 #:
@@ -19,8 +19,8 @@
 #: The second is that a frequency is a period numbering. `bucket_of` maps each
 #: timestamp to the index of the period it falls in, and that lane of codes is
 #: what makes a resample a group-by: the same bins, the same aggregations, the
-#: same result shape. Fixed frequencies — ms, s, min, H, D, W — divide by a
-#: constant span; calendar ones — M, Q, A — divide a month index, because a
+#: same result shape. Fixed frequencies (ms, s, min, H, D, W) divide by a
+#: constant span; calendar ones (M, Q, A) divide a month index, because a
 #: month is not a number of milliseconds and pretending otherwise is how a
 #: monthly total quietly loses a day every February.
 #:
@@ -31,7 +31,7 @@
 #:
 #: Parsing and formatting are the exception. A string lives on the host and
 #: there is no device path to one, so `to_datetime` and `dt_strftime` are host
-#: loops — but they are host loops over the *distinct* strings, not over the
+#: loops, but they are host loops over the *distinct* strings, not over the
 #: rows: a `Str` column is dictionary-encoded, so parsing one costs a parse per
 #: level and a kernel over the codes.
 #:

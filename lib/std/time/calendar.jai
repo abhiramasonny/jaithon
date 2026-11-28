@@ -73,7 +73,7 @@ pub class DateTime: Comparable, Printable {
     #: Create the moment `unix_second` seconds and `nanosecond` nanoseconds
     #: after the epoch, rendered at `offset_minutes` east of UTC.
     #:
-    #: A `nanosecond` outside 0..999999999 is carried into the seconds —
+    #: A `nanosecond` outside 0..999999999 is carried into the seconds:
     #: arithmetic can hand over an unnormalised pair.
     #:
     #: ```
@@ -106,7 +106,7 @@ pub class DateTime: Comparable, Printable {
 
     #: Read the wall clock.
     #:
-    #: Result is UTC — there's no time-zone database to find a local offset;
+    #: Result is UTC: there's no time-zone database to find a local offset;
     #: pass one to `with_offset` for local rendering.
     pub static fn now() -> DateTime {
         let nanos = _wall_nanos()
@@ -282,7 +282,7 @@ pub class DateTime: Comparable, Printable {
     #: | `%%` | a literal `%` | | |
     #:
     #: An unknown specifier raises `ValueError` instead of passing through
-    #: silently — a silent `%q` typo would otherwise reach production.
+    #: silently: a silent `%q` typo would otherwise reach production.
     #:
     #: ```
     #: let moment = DateTime.of(2024, 2, 29, 13, 5, 9)

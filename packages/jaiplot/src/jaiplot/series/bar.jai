@@ -32,7 +32,7 @@ pub fn axis_of(frame: Frame, vertical: bool) -> tuple[Scale, float] {
 #: dropped the lot: `ax.bar([0, 1, 2, 3], [3, 50, 200, 9])` followed by
 #: `ax.set_yscale("log")` produced a white panel with tick labels on it and no
 #: complaint. matplotlib runs the rectangle off the bottom of the axes instead,
-#: which is the only honest picture — the bottom of a log panel is not zero and
+#: which is the only honest picture: the bottom of a log panel is not zero and
 #: pretending otherwise is what the clipping says. The clip rectangle `Axes`
 #: pushes around the series trims the overhang.
 pub fn clamp_to_axis(scale: Scale, value: float, low: float) -> float {
@@ -136,7 +136,7 @@ pub class Bar: Series {
     #:
     #: Stacking is the reason this exists. A layer of a stack knows its own
     #: height and the layer beneath it, never the sum, so building the second
-    #: layer means adding the two — and doing that at the call site is exactly
+    #: layer means adding the two, and doing that at the call site is exactly
     #: the arithmetic that gets skipped, leaving a `Bar` whose baseline is above
     #: its values and which therefore draws downward through the layer below.
     #:
@@ -245,7 +245,7 @@ pub class Bar: Series {
     #:
     #: A bar whose *top* the value axis rejects is dropped: there is no height
     #: to show and matplotlib draws nothing for it either. A baseline the axis
-    #: rejects is clamped instead — see `clamp_to_axis`, which is the difference
+    #: rejects is clamped instead: see `clamp_to_axis`, which is the difference
     #: between a log bar chart and a blank panel.
     pub fn draw(self, frame: Frame) -> list[Primitive] {
         var out = []

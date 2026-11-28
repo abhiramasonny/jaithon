@@ -41,7 +41,7 @@ fn ramp_frame(length: int) -> DataFrame {
 #: that a wrong count and a wrong stride cannot agree with each other. Every
 #: case fed to it keeps both ends inside the frame, since the walk knows
 #: nothing about the negative-index and clamping rules a bound goes through
-#: first — those are checked separately.
+#: first: those are checked separately.
 fn walked_span(start: int, stop: int, step: int) -> list[int] {
     var out: list[int] = []
     var at = start

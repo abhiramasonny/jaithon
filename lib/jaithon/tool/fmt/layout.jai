@@ -6,7 +6,7 @@ from .text import _INDENT, _skip_string
 
 #: The column the formatter tries to keep every line inside.
 #:
-#: A soft limit — a long string literal or operator chain may exceed it. Only
+#: A soft limit: a long string literal or operator chain may exceed it. Only
 #: argument and element lists are broken to obey it.
 pub const LINE_WIDTH: int = 100
 

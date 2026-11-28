@@ -1,8 +1,8 @@
 #: Counter-based random sampling: whole arrays in one dispatch, and the same
 #: numbers whatever the machine does with the grid.
 #:
-#: Every generator here is Philox 4x32-10 — the Random123 one, verified
-#: against its published vectors — keyed on `(seed, stream, call)` with the
+#: Every generator here is Philox 4x32-10 (the Random123 one, verified
+#: against its published vectors) keyed on `(seed, stream, call)` with the
 #: element's own index as the counter. Sample `i` is therefore a pure
 #: function of `i`: it does not move when the threadgroup width changes, when
 #: the same count is asked for as `[1000]` instead of `[4, 250]`, or when
@@ -12,15 +12,15 @@
 #:
 #: Why this and not the two generators already in the tree. `std.random`'s
 #: `Random` is a host object: every draw is an interpreted xoshiro step and a
-#: boxed float, and a million of them is seconds — which is the exact failure
+#: boxed float, and a million of them is seconds, which is the exact failure
 #: this module exists to prevent, and the reason nothing below ever loops on
 #: the host over samples. `std.gpu`'s `Buffer.fill_uniform` has the right
-#: shape — one dispatch, one thread per value — but gives thread `id` the
+#: shape (one dispatch, one thread per value) but gives thread `id` the
 #: state `seed + (id + 1) * K` and runs one xorshift64 over it. Two problems.
 #: Neighbouring states differ by a constant, and a single three-shift round
 #: does not decorrelate that. And xorshift64 is a GF(2)-linear map with no
 #: output scramble, so every bit of the stream is a linear function of the
-#: seed's bits — which is what MatrixRank and LinearComp in TestU01 are built
+#: seed's bits, which is what MatrixRank and LinearComp in TestU01 are built
 #: to catch, and why xoshiro puts a multiply on the way out. It is fine for
 #: scratch data and not fine for anything whose moments are looked at. Philox
 #: is the cheapest thing that is: ten rounds of two 32x32->64 multiplies, no
@@ -35,8 +35,8 @@
 #:
 #: The closed-form distributions run four samples per thread, because one
 #: Philox call produces four 32-bit words and Box-Muller turns four words into
-#: four normals. The ones with a rejection loop — gamma, and the two discrete
-#: ones — run one sample per thread and spend counters privately: the
+#: four normals. The ones with a rejection loop (gamma, and the two discrete
+#: ones) run one sample per thread and spend counters privately: the
 #: element's coordinates are folded into a key of its own first, so a thread
 #: that retries twenty times cannot walk into its neighbour's numbers.
 #:
@@ -46,7 +46,7 @@
 #: a mask compose the same thing.
 #:
 #: Not here: reordering an array along an axis by sort keys, which is
-#: `sorting.jai`'s `argsort` — `permutation`, `shuffle` and `permuted` all
+#: `sorting.jai`'s `argsort`: `permutation`, `shuffle` and `permuted` all
 #: call it rather than carrying a second sort network.
 import std.random as host_random
 from .array import FLOAT32, GROUP, INT32, MAX_EXACT_INT, NDArray
@@ -64,7 +64,7 @@ from .random.shader import SOURCE
 pub const PHILOX_ROUNDS = 10
 
 #: Largest population `choice` and `permutation` will order. Beyond this the
-#: bitonic network's dispatch count, not the sampling, is the bill — and the
+#: bitonic network's dispatch count, not the sampling, is the bill, and the
 #: INT32 index it hands back stops being exact at `MAX_EXACT_INT` regardless.
 pub let MAX_POPULATION = MAX_EXACT_INT
 
@@ -98,7 +98,7 @@ const _BINOMIAL = 5
 #: exposed as a stream rather than hidden in a state vector.
 #:
 #: Three numbers key every draw. `seed` is the 64-bit Philox key. `stream` is
-#: a 32-bit label that selects an independent sequence — two generators with
+#: a 32-bit label that selects an independent sequence: two generators with
 #: the same seed and different streams share nothing, which is how a worker
 #: gets its own randomness without a hand-off. `call` is a counter this object
 #: bumps once per draw, so consecutive calls do not repeat; it is the only
@@ -298,7 +298,7 @@ pub class Generator {
     #: Draws from `0..n` when `a` is an int, or from the 1-d array `a`.
     #:
     #: `replace: false` orders the whole population once and takes the front
-    #: of it, which is `argsort` on a key array — the same trick with the keys
+    #: of it, which is `argsort` on a key array: the same trick with the keys
     #: weighted by `-log(u)/w` when `p` is given, which is the
     #: Efraimidis-Spirakis reservoir. Both are one sort, not `size` passes.
     pub fn choice(self, a: any, size: any = null, replace: bool = true, p: any = null) -> NDArray {

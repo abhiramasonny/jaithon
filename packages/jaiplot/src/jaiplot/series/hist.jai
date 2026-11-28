@@ -45,14 +45,14 @@ pub class Hist: Series {
     #: `bins` defaults to the count `std.algo.stat.freedman_diaconis_bins`
     #: chooses, takes an integer count, or takes the edges themselves as a list
     #: of at least two increasing numbers. `span` confines the bins to a range
-    #: and, unlike the default, discards the samples outside it — which is the
+    #: and, unlike the default, discards the samples outside it, which is the
     #: point of asking for one.
     #:
     #: `weights` gives each sample a size other than one, so a histogram can
     #: total money or exposure rather than occurrences. `density` scales the
     #: bars so their total area is one, which is what makes two samples of
     #: different sizes comparable, and `cumulative` accumulates them left to
-    #: right — with `density` as well, the last bar reaches exactly 1.0.
+    #: right, with `density` as well, the last bar reaches exactly 1.0.
     #:
     #: `baseline` lifts the bars off zero, as one number or one per bin, and is
     #: how a stack is built: give the second histogram the first's `edges_of()`
@@ -133,7 +133,7 @@ pub class Hist: Series {
         if self.cumulative {
             #: A cumulative density is the distribution function, so the bars
             #: accumulate the share of the sample in each bin and the last one
-            #: reaches 1.0 — dividing by the bin width first, as the
+            #: reaches 1.0: dividing by the bin width first, as the
             #: non-cumulative case does, would make the total depend on how
             #: wide the bins happen to be.
             var running = 0.0
@@ -341,9 +341,9 @@ pub class Hist: Series {
 #: `std.algo.stat.histogram` is not called even though it bins: it takes neither
 #: a range nor weights nor explicit edges, so the options would have arrived as
 #: a second binner alongside it and two rules for where an edge falls is how
-#: `extent` and `draw` come to disagree. The rule here is that one — the same
+#: `extent` and `draw` come to disagree. The rule here is that one: the same
 #: uniform edges over the sample's own extent, and the same unit-wide bin for a
-#: sample of identical values — and a test pins the two together. The default
+#: sample of identical values, and a test pins the two together. The default
 #: count still comes from `freedman_diaconis_bins`, which is the part worth
 #: sharing.
 fn _edges_for(values: list[float], bins: any?, span: tuple[float, float]?) -> list[float] {

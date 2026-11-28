@@ -4,7 +4,7 @@ from std.json.writer import JsonSerializable, stringify
 
 #: Build an instance of `cls` from `data`, checking each field as it goes.
 #:
-#: A member naming no declared field raises `ValueError` — a typo in a config
+#: A member naming no declared field raises `ValueError`: a typo in a config
 #: file should be reported, not ignored. The instance is built via `cls()`
 #: rather than raw allocation so a field absent from `data` keeps its declared
 #: default instead of going null; a class whose `init` demands arguments is

@@ -21,7 +21,7 @@ pub class Labels {
     pub let keys: list[list[Value]]
     #: First label of a `Span`; `null` is the start of the index.
     pub let start: Value?
-    #: Last label of a `Span` — included, as pandas' label slices are.
+    #: Last label of a `Span`: included, as pandas' label slices are.
     pub let stop: Value?
     #: The flags, for `Mask`.
     pub let flags: Column?
@@ -67,7 +67,7 @@ pub class Labels {
         return picked
     }
 
-    #: The rows a `Bool` column marks — the same selection `Pick.masked` makes,
+    #: The rows a `Bool` column marks: the same selection `Pick.masked` makes,
     #: spelled for a `loc` call site.
     pub static fn masked(flags: Column) -> Labels {
         let picked = Labels()
@@ -286,7 +286,7 @@ fn key_index(index: Index, keys: list[list[Value]]) -> Index {
 #: label in a single probe, so asking for `k` labels out of `n` rows is
 #: `n + k` rather than the `k * n` a flag scan per label would be. The lookup
 #: reports one row per label, which is the whole answer only while no label
-#: repeats — `label_positions` checks that before coming here.
+#: repeats: `label_positions` checks that before coming here.
 #:
 #: The misses come back on the host because the caller wrote the labels down
 #: on the host to begin with, and because naming the first absent one in the
@@ -309,7 +309,7 @@ fn probe_positions(lookup: IndexLookup, index: Index, keys: list[list[Value]]) -
 #: The rows the listed labels sit at when the index repeats a label.
 #:
 #: One flag scan per label, stacked. A repeat has to expand to every row it
-#: names — that is what separates `loc` from a lookup — and a table that
+#: names (that is what separates `loc` from a lookup) and a table that
 #: reports one representative row cannot say how many rows a label covers.
 fn scanned_positions(index: Index, keys: list[list[Value]]) -> (Buffer, int) {
     var parts: list[Buffer] = []

@@ -1,4 +1,4 @@
-#: `NDArray` — the strided n-dimensional array every other jainum module reads
+#: `NDArray`: the strided n-dimensional array every other jainum module reads
 #: and writes, and the Metal prelude they all compile against.
 #:
 #: Storage is one float32 device buffer per allocation. An `NDArray` is a window
@@ -8,7 +8,7 @@
 #: which is what lets `a[::-1]` be a view rather than a copy.
 #:
 #: The declared dtype (`BOOL`, `INT32`, `COMPLEX64`, ...) governs rounding,
-#: saturation and result type, not the width of the storage — jaicv's `Mat`
+#: saturation and result type, not the width of the storage: jaicv's `Mat`
 #: depth model, for the same reason. Every integer up to 2^24 is exact in
 #: float32, `FLOAT64` is a source-compatible alias for float32 rather than a
 #: wider element, and `COMPLEX64` is interleaved re/im with two float slots per
@@ -19,7 +19,7 @@
 #: for anything that is not a list, str or tuple; the checker's "a user type
 #: needs `__getitem__`" is not backed by the runtime. So an index is an int, a
 #: `Slice`, a first-class `range`, `NEWAXIS`, `ELLIPSIS`, or several of those
-#: separated by commas — which the VM hands over as one tuple.
+#: separated by commas, which the VM hands over as one tuple.
 #:
 #: ```
 #: let a = NDArray([4, 5])

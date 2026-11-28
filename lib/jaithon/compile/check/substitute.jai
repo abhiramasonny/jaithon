@@ -8,7 +8,7 @@ from jaithon.compile.check.universe import Universe, dict_of, fn_of, instantiate
 from jaithon.compile.check.universe import list_of, set_of, tuple_of
 
 #: `t` with every generic parameter named in `bindings` replaced. Answers `t`
-#: itself — the same object, not an equal one — when nothing was replaced.
+#: itself (the same object, not an equal one) when nothing was replaced.
 pub fn substitute(u: Universe, t: Type?, bindings: dict[str, Type]) -> Type? {
     if t is null or bindings.len() == 0 { return t }
     return _substitute(u, t, bindings)

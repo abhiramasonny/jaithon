@@ -12,7 +12,7 @@
 #: What is left on the host after that is the formatting itself, and it stays
 #: there: the output of a writer is a host string, so turning ten million
 #: values into ten million pieces of text is work no dispatch can take away.
-#: The device does the two things that are reductions rather than renderings —
+#: The device does the two things that are reductions rather than renderings:
 #: folding a validity lane into its payload so the writer makes one pass
 #: instead of two, and counting the bytes a dictionary column's strings occupy
 #: for `memory_usage(deep: true)`.

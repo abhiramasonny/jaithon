@@ -33,7 +33,7 @@ pub fn f32_bits(value: float) -> int {
 #:
 #: Keyed by the entry name alone: there is exactly one `SOURCE`, and building a
 #: key that included it meant concatenating and hashing 36 KB on every single
-#: dispatch — 88 microseconds of host time per elementwise op, against 6 for
+#: dispatch: 88 microseconds of host time per elementwise op, against 6 for
 #: the dispatch itself.
 #: The threadgroup width every kernel in this module that reduces an axis
 #: assumes it will get.

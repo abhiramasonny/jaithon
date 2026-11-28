@@ -24,8 +24,8 @@ ROW = re.compile(
     r"^(?P<name>[A-Za-z][\w.-]*)\s+"
     r"(?P<ours>[\d.]+)(?P<ourUnit>ms|s|us)\s+"
     r"(?P<peer>[\d.]+)(?P<peerUnit>ms|s|us)\s+"
-    r"(?:[\d.]+%\s+[\d.—-]+%?\s+)?"
-    r"(?:[\d.]+\s+[\d.—-]+\s+[\d.—-]+\s+[\d.—-]+\s+)?"
+    r"(?:[\d.]+%\s+[\d.-]+%?\s+)?"
+    r"(?:[\d.]+\s+[\d.-]+\s+[\d.-]+\s+[\d.-]+\s+)?"
     r"(?P<ratio>[\d.]+)x"
 )
 
@@ -94,7 +94,7 @@ def main() -> int:
     for name in sorted(names, key=lambda n: after[n]["ratio"]):
         now = after[name]
         if name not in before:
-            print(f"{name:<26}{'—':>9}{now['ours']:>8.1f}m{'new':>9}   {'—':>7} {now['ratio']:>6.2f}x")
+            print(f"{name:<26}{'-':>9}{now['ours']:>8.1f}m{'new':>9}   {'-':>7} {now['ratio']:>6.2f}x")
             continue
         was = before[name]
         change = (was["ours"] - now["ours"]) / was["ours"] if was["ours"] else 0.0

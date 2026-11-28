@@ -1,4 +1,4 @@
-#: Dense linear algebra under scipy's names — `scipy.linalg`.
+#: Dense linear algebra under scipy's names: `scipy.linalg`.
 #:
 #: Every routine here is a thin crossing over the factorisations in `core.jai`:
 #: an `NDArray` comes in, `host_matrix` hands its values to a `dense_*` kernel
@@ -145,7 +145,7 @@ pub fn cho_solve(factored: (NDArray, bool), b: any) -> NDArray {
     return shaped(dense_triangular(upper, forward, n, false, false), n, 1, flat)
 }
 
-#: `Q` and `R` for a tall or square matrix — scipy's `qr(a, mode="economic")`.
+#: `Q` and `R` for a tall or square matrix: scipy's `qr(a, mode="economic")`.
 #:
 #: Thin, not full: `Q` is `rows x cols` and `R` is `cols x cols`, because
 #: `dense_qr` never forms the columns of `Q` that span the orthogonal
@@ -189,7 +189,7 @@ pub fn inv(a: NDArray) -> NDArray {
 #: Least squares by QR: solve `R x = Q^T b`.
 #:
 #: `dense_qr` is thin, so `Q^T b` is `cols` values and the residual cannot be
-#: read off the rows below them — those rows of `Q` were never formed. It comes
+#: read off the rows below them: those rows of `Q` were never formed. It comes
 #: from Pythagoras instead: `b` splits into the part `Q` spans and the part it
 #: does not, so the residual sum of squares is `|b|^2 - |Q^T b|^2`. Clamped at
 #: zero because that subtraction of two nearly equal sums can land just below

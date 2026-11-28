@@ -9,7 +9,7 @@ from jaithon.compile.check.universe import Universe
 
 #: Order two types the way the C's `typeCompare` does. Named types are compared
 #: by kind and name before their arguments are reached, which is what stops a
-#: recursive class — `class Node { next: Node }` — from recursing forever here.
+#: recursive class (`class Node { next: Node }`) from recursing forever here.
 pub fn compare_types(a: Type?, b: Type?) -> int {
     if a == null and b == null { return 0 }
     if a == null { return -1 }

@@ -10,7 +10,7 @@
 #: The detector is a plane through that descriptor. OpenCV ships the
 #: coefficients of a people detector trained offline; those are data rather
 #: than algorithm and are not here, so `set_svm_detector` takes coefficients
-#: the caller has — from OpenCV, or from `svm_create` in `ml` trained on
+#: the caller has: from OpenCV, or from `svm_create` in `ml` trained on
 #: descriptors this computed.
 #:
 #: ```

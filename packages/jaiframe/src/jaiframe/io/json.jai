@@ -168,7 +168,7 @@ fn schema_of(frame: DataFrame) -> dict[str, any] {
 #: trip exact: `read_json(to_json(frame, orient: "split"), orient: "split")`
 #: has the same dtypes, the same nulls, the same index and the same labels.
 #: The other four orientations write values without types, so what comes back
-#: is what inference makes of them — a `Datetime` column returns as `Int64`,
+#: is what inference makes of them: a `Datetime` column returns as `Int64`,
 #: and an all-null column as `Float64`.
 #:
 #: `indent` at 0 is compact; a positive value puts every element on its own
@@ -263,8 +263,8 @@ fn json_columns(rows: list[any], width: int) -> list[list[any]] {
 
 #: One column from JSON values, under the dtype the document recorded.
 #:
-#: The conversion from host values to lanes is `construct.jai`'s — it is the
-#: same bulk upload every other constructor goes through — so all this does is
+#: The conversion from host values to lanes is `construct.jai`'s (it is the
+#: same bulk upload every other constructor goes through) so all this does is
 #: settle what each entry means before handing the lane over.
 fn column_from_json(cells: list[any], dtype: Dtype?) -> Column {
     var values: list[any] = []
@@ -281,7 +281,7 @@ fn level_from_json(labels: list[any], dtype: Dtype?) -> Column {
 #:
 #: JSON member names are text, so an index of integers writes as `"0"`, `"1"`
 #: and would read back as an index of text. The same classification the CSV
-#: reader uses puts them back — which is pandas' `convert_axes`, and the reason
+#: reader uses puts them back, which is pandas' `convert_axes`, and the reason
 #: a frame written with `orient: "index"` comes back with the index it had.
 fn labels_from_names(names: list[str]) -> list[any] {
     var out: list[any] = []

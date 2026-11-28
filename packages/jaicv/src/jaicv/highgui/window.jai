@@ -186,7 +186,7 @@ pub fn imshow(name: str, image: Mat) -> void {
 
 fn key_from(code: int, text: str) -> int {
     #: A composed character is what OpenCV reports, so it wins; a key with no
-    #: character — an arrow, escape — falls back to its usage id offset out of
+    #: character (an arrow, escape) falls back to its usage id offset out of
     #: the way of the printable range, which is what `wait_key_ex` returns.
     if text.len() > 0 { return ord(text[0]) }
     if code == 41 { return 27 }

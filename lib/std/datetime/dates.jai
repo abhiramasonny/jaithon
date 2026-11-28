@@ -53,7 +53,7 @@ pub class date {
     #: Return today's date, read from the wall clock as UTC.
     #:
     #: CPython reads the local zone here. There is no zone database to consult
-    #: — `std.time.DateTime.now()` is UTC and so is this.
+    #: `std.time.DateTime.now()` is UTC and so is this.
     pub static fn today() -> date {
         let now = DateTime.now()
         return date(now.year, now.month, now.day)

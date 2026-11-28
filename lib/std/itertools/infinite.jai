@@ -1,7 +1,7 @@
 #: CPython's three infinite iterators: `count`, `cycle` and `repeat`.
 #:
-#: None of the three ever answers null on its own — `count` and `cycle` never
-#: at all, `repeat` only once a finite `times` runs out — so every one of them
+#: None of the three ever answers null on its own (`count` and `cycle` never
+#: at all, `repeat` only once a finite `times` runs out) so every one of them
 #: has to be bounded by `take`, `takewhile` or `islice` before a consumer such
 #: as `collect` is allowed near it.
 #:
@@ -86,7 +86,7 @@ pub fn cycle(iterable: any) -> Iter[any] {
 
 #: Yield `value` `times` times, or forever when `times` is null.
 #:
-#: A negative `times` yields nothing, as CPython's does — that is the one
+#: A negative `times` yields nothing, as CPython's does: that is the one
 #: difference from `std.iter.generators`' `repeat`, which raises on it.
 #:
 #: ```

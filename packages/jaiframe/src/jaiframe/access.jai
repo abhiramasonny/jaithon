@@ -1,8 +1,8 @@
 #: Every way of reading or writing a subset of a frame: `iloc` by position,
 #: `loc` by label, boolean masks, the scalar fast paths, and item assignment.
 #:
-#: All five selection shapes — one row, a list, a slice with a step, a boolean
-#: mask, everything — are one class, `Pick` for positions and `Labels` for
+#: All five selection shapes (one row, a list, a slice with a step, a boolean
+#: mask, everything) are one class, `Pick` for positions and `Labels` for
 #: labels, rather than one function apiece. pandas spells them all `df.iloc[]`
 #: and dispatches on the Python type of the subscript; a named constructor per
 #: shape says the same thing without the guessing, and it is what lets `iloc`,

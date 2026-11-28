@@ -1,5 +1,5 @@
 #: Breaking text into countable units: word tokens, their frequencies, and
-#: character/word n-grams — the standard features for language detection and
+#: character/word n-grams: the standard features for language detection and
 #: fuzzy matching.
 from std.algo.sort import sort_by, natural_order
 

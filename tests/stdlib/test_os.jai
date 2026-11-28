@@ -1,7 +1,7 @@
 #: `std.os`'s process surface, over the `os_spawn` primitive (spec §10).
 #:
 #: The primitive was specified and never implemented, so `run`, `run_checked`,
-#: `shell`, `spawn` and every `Process` method raised `NameError` — and so did
+#: `shell`, `spawn` and every `Process` method raised `NameError`, and so did
 #: `hostname`, `username` and `pid`, which all derive their answer from a child
 #: process. These pin the contract the module documents: PATH lookup, the exit
 #: status, the two output streams captured separately, `cwd` and `environment`,

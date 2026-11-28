@@ -6,7 +6,7 @@
  * boundary, and served in place from the binary's read-only data:
  * nothing is copied or inflated at run time.
  *
- * 113 modules, 888688 bytes of images, 889584 bytes with padding.
+ * 113 modules, 888685 bytes of images, 889584 bytes with padding.
  * Regenerate with `make reseed`.
  */
 
@@ -76,7 +76,7 @@ static const SeedSource kSources[] = {
     {"jaithon/compile/parse/pattern.jai", 33, 465232, 7186},
     {"jaithon/compile/parse/predicate.jai", 35, 472432, 4186},
     {"jaithon/compile/parse/primary.jai", 33, 476624, 14913},
-    {"jaithon/compile/parse/state.jai", 31, 491552, 16092},
+    {"jaithon/compile/parse/state.jai", 31, 491552, 16090},
     {"jaithon/compile/parse/stmt.jai", 30, 507648, 14382},
     {"jaithon/compile/parse/token_class.jai", 37, 522032, 3067},
     {"jaithon/compile/parse/type_expr.jai", 35, 525104, 5196},
@@ -87,7 +87,7 @@ static const SeedSource kSources[] = {
     {"jaithon/compile/symbol.jai", 26, 538672, 6448},
     {"jaithon/compile/token.jai", 25, 545120, 15268},
     {"std/json.jai", 12, 560400, 566},
-    {"std/math.jai", 12, 560976, 20015},
+    {"std/math.jai", 12, 560976, 20014},
     {"std/str.jai", 11, 580992, 1570},
     {"jaithon/compile/jaic/bits.jai", 29, 582576, 3050},
     {"jaithon/compile/jaic/code.jai", 29, 585632, 1977},

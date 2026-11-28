@@ -1,9 +1,9 @@
 #: Histograms: counting them, comparing them, projecting them back onto an
 #: image, and the two equalisations built on them.
 #:
-#: `calc_hist` takes the same shape of arguments OpenCV's does — a list of
+#: `calc_hist` takes the same shape of arguments OpenCV's does: a list of
 #: images, the channels to read from each, the bin counts, and the value range
-#: per dimension — so a two-dimensional hue-saturation histogram is written the
+#: per dimension, so a two-dimensional hue-saturation histogram is written the
 #: same way here as there.
 #:
 #: The counting itself runs on the device for the common case of one
@@ -98,7 +98,7 @@ pub fn calc_hist(
         for _index in 0..total { counts.push(0.0) }
     }
 
-    #: The common case — one eight-bit channel over the whole range — is
+    #: The common case (one eight-bit channel over the whole range) is
     #: already a device kernel, so it does not come back to the host at all.
     if mask is null and accumulate is null and plain_8u(images, channels, bin_counts, ranges) {
         var from_device: list[float] = []

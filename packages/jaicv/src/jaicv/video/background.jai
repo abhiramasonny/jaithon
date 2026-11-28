@@ -236,7 +236,7 @@ fn kernel_for(entry: str) -> Kernel {
 #: Each pixel keeps a few Gaussians describing what it has looked like. A new
 #: value that one of the heavier ones explains is background; anything else is
 #: foreground. Because the components are learned rather than fixed, a pixel
-#: that flickers between two states — a leaf moving, a screen refreshing —
+#: that flickers between two states (a leaf moving, a screen refreshing) 
 #: settles into two components and stops being reported as motion.
 pub class BackgroundSubtractorMOG2 {
     pub var history: int

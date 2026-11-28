@@ -12,7 +12,7 @@ from .kernels import flag, kernel_for, require_device, u32
 #: An inclusive or exclusive scan of a lane, into a buffer the caller owns.
 #:
 #: Blocks of 256 swept in threadgroup memory, then the block totals scanned by
-#: the same kernel and combined back — so 2^24 rows is three levels of dispatch
+#: the same kernel and combined back, so 2^24 rows is three levels of dispatch
 #: rather than a host loop over sixty-five thousand block totals. Asking each
 #: level for its total would put a device wait between the levels, which is why
 #: nothing here downloads anything.
@@ -81,7 +81,7 @@ pub fn scan_column(column: Column, agg: Agg, skipna: bool = true) -> Column {
 #: How many rows up to and including each one hold nothing.
 #:
 #: An inclusive sum-scan of the missing flags, which are exact integers under
-#: 2^24 and so exact in a float32 lane. Never missing itself — every row has an
+#: 2^24 and so exact in a float32 lane. Never missing itself: every row has an
 #: answer, including the missing ones.
 pub fn cumcount_na_column(column: Column) -> Column {
     let rows = column.len()
@@ -107,7 +107,7 @@ pub fn cumcount_na_column(column: Column) -> Column {
 
 #: A column-wise transform lifted to whatever the caller handed in.
 #:
-#: A frame keeps only the columns the transform is defined over — pandas
+#: A frame keeps only the columns the transform is defined over: pandas
 #: concatenates text under `cumsum` and raises under `cummax`, and neither is
 #: a shape a later join can rely on.
 pub fn dispatch_column_wise(target: any, body: fn(Column) -> Column, numeric_only: bool) -> any {

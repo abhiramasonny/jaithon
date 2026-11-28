@@ -41,14 +41,14 @@ fn _overlay(node: Node, kind: NodeKind, fields: dict[str, any]) -> void {
 #:
 #: The constructor fills every field the kind declares with its default and then
 #: overlays `fields`, so a node is always complete and `to_json` never has to
-#: guess. A name the kind does not declare raises `KeyError` — that is how a
+#: guess. A name the kind does not declare raises `KeyError`: that is how a
 #: typo in a tree-building pass is caught at the point of the mistake.
 #:
 #: The fields live in a slot list positioned by `_FIELD_INDEX[kind]`, not in a
 #: dict of their own: a dict per node was 401k of the run's allocations and the
 #: one dict behind most of the tier's "the live dict is empty or holds more
 #: than one kind of value" refusals. Nothing outside this class needs to know
-#: that — the seven accessors below take the same names and raise the same
+#: that: the seven accessors below take the same names and raise the same
 #: errors, and the slot list is in the order `fields_of(kind)` lists, which is
 #: the order the C emits and the order `ast_encode` writes.
 #:

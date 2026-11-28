@@ -91,7 +91,7 @@ pub class Line: Printable {
 
     #: Return the single point the two lines share, or null.
     #:
-    #: Null covers both parallel and coincident lines — neither has one
+    #: Null covers both parallel and coincident lines: neither has one
     #: intersection point.
     #:
     #: ```
@@ -114,7 +114,7 @@ pub class Line: Printable {
 
 #: A straight segment between two endpoints.
 #:
-#: Degenerate segments — both endpoints equal — are allowed and behave as the
+#: Degenerate segments (both endpoints equal) are allowed and behave as the
 #: single point they are.
 pub class Segment: Printable {
     #: The first endpoint.
@@ -392,7 +392,7 @@ pub class Circle: Printable {
     #: Return the points the two boundaries share: two, one, or none.
     #:
     #: One point means tangency. Two identical circles share their whole
-    #: boundary and so return the empty list — there is no finite answer.
+    #: boundary and so return the empty list: there is no finite answer.
     #:
     #: ```
     #: let left = Circle(Point2(0.0, 0.0), 1.0)
@@ -432,8 +432,8 @@ pub class Circle: Printable {
 #: squares of differences and so removes the cancellation that dominates it
 #: for points far from the origin.
 #:
-#: Raises `ValueError` when the three points are collinear — including when
-#: two coincide — since no finite circle passes through them.
+#: Raises `ValueError` when the three points are collinear (including when
+#: two coincide) since no finite circle passes through them.
 #:
 #: ```
 #: let unit = circle_from_points(Point2(1.0, 0.0), Point2(0.0, 1.0), Point2(-1.0, 0.0))

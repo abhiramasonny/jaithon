@@ -1,4 +1,4 @@
-#: Columnar data frames for Jaithon — this language's answer to pandas.
+#: Columnar data frames for Jaithon: this language's answer to pandas.
 #:
 #: The names, argument order and defaults follow pandas, so a program reads the
 #: same in both. Everything is re-exported here, which is the

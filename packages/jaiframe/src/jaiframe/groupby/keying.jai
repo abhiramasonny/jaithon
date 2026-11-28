@@ -1,7 +1,7 @@
 #: How a grouping is asked for, and how it becomes a lane of codes.
 #:
 #: `by` and `level` are unpacked here, a callback over the labels is run here,
-#: and `factorize_keys` is the single door onto `keys.jai` — nothing past this
+#: and `factorize_keys` is the single door onto `keys.jai`: nothing past this
 #: file knows how a key is hashed. `category_product` is the other door, the
 #: one `observed: false` goes through.
 from std.gpu import Buffer
@@ -23,8 +23,8 @@ pub fn as_frame(source: any) -> (DataFrame, str?) {
 #: The cells of one index level or one key level, as host values.
 #:
 #: A download per lane rather than a `get` per row: this is the boundary where
-#: a label stops being a device allocation, and the callers — `groups`,
-#: `get_group`, the `by` callback — are the calls that already cost one.
+#: a label stops being a device allocation, and the callers (`groups`,
+#: `get_group`, the `by` callback) are the calls that already cost one.
 pub fn level_values(column: Column) -> list[Value] {
     let missing = column.null_mask()
     var out: list[Value] = []
@@ -159,7 +159,7 @@ pub fn key_specs(by: any) -> list[any] {
 
 #: A key column from a callback over the index labels.
 #:
-#: The callback is Jaithon, so it runs once per row on the host — the same
+#: The callback is Jaithon, so it runs once per row on the host: the same
 #: bargain `access.jai:query` makes. Hand `by` a `Column` instead when the key
 #: can be computed on the device.
 pub fn labelled_keys(index: Index, callback: any) -> Column {
@@ -204,7 +204,7 @@ pub fn factorize_keys(
 #: `factorize` numbers the key tuples that rows actually carry, which is
 #: `observed: true`. pandas' `observed: false` asks for a group per level
 #: combination whether or not a row landed in it, and that is only a question a
-#: `Category` can answer — its level table *is* the domain, where a `Str`
+#: `Category` can answer: its level table *is* the domain, where a `Str`
 #: column's is just what turned up. So a mixed set of keys is refused rather
 #: than half-expanded.
 pub fn category_product(

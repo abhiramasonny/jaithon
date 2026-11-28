@@ -4,7 +4,7 @@
 #: reads the format and the data together, left to right. The two agree on
 #: every format whose directives are separated by literal text, which is the
 #: shape a real format has. Where they can differ is a format that runs two
-#: variable-width directives together — `"%d%m"` against `"1234"` — since a
+#: variable-width directives together (`"%d%m"` against `"1234"`) since a
 #: regex can backtrack across the pair and this cannot. Each directive does
 #: try its widest reading first and falls back to a narrower one when the
 #: value is out of range, which is what reproduces CPython on `"%H"` against

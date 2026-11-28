@@ -14,9 +14,9 @@ const _MICROS_PER_DAY = 86_400_000_000
 
 #: The stand-in for an argument the caller left out.
 #:
-#: `timezone(offset)` and `timezone(offset, null)` mean different things —
+#: `timezone(offset)` and `timezone(offset, null)` mean different things:
 #: the first invents a name from the offset, the second is a request for no
-#: name at all — so the default cannot itself be null.
+#: name at all, so the default cannot itself be null.
 pub class Omitted {
     #: Create the marker. There is never a reason to hold more than one.
     pub fn init(self) { }

@@ -70,7 +70,7 @@ inline bool forward_is_closer(
 }
 
 /* pandas' tolerance is inclusive. A wide key's is counted in whole units of the
- * column — milliseconds for a timestamp — so it arrives as the same (low, high)
+ * column (milliseconds for a timestamp) so it arrives as the same (low, high)
  * pair the lanes hold rather than as a float that stopped being exact at 2^24. */
 inline bool within_tolerance(
     device const float* values,
@@ -431,7 +431,7 @@ kernel void jn_key_breaks(device const float* values [[buffer(0)]],
 
 /* One binary search per left row over a sorted stretch of the right key lane.
  * `log2(n)` reads against the whole-lane walk a hash would have replaced it
- * with — and the right side is already sorted, which is what asof means, so
+ * with, and the right side is already sorted, which is what asof means, so
  * there is nothing to pay for the ordering. */
 kernel void jn_asof_search(device const float* l_values [[buffer(0)]],
                            device const float* l_wide [[buffer(1)]],
@@ -589,8 +589,8 @@ kernel void jn_code_lane(device const float* codes [[buffer(0)]],
 }
 
 /* The stretch of the group-ordered right side one left row may search. The
- * code indexes the bounds directly — dense codes are the whole reason the
- * groups come from a factorization rather than from a hash — so a group the
+ * code indexes the bounds directly (dense codes are the whole reason the
+ * groups come from a factorization rather than from a hash) so a group the
  * right side never had reads back as the empty span [0, 0). */
 kernel void jn_group_span(device const uint* codes [[buffer(0)]],
                           device const uint* starts [[buffer(1)]],
@@ -625,7 +625,7 @@ kernel void jn_compact_positions(device const float* flags [[buffer(0)]],
 
 /* A forward fill as a positions lane: a present row takes itself, a missing
  * one takes the last present row before it, which the scan already counted.
- * No new scan kernel and no serial walk — `take` finishes the job. */
+ * No new scan kernel and no serial walk: `take` finishes the job. */
 kernel void jn_fill_positions(device const float* flags [[buffer(0)]],
                               device const float* offsets [[buffer(1)]],
                               device const float* compact [[buffer(2)]],

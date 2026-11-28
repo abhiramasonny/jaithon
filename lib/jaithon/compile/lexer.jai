@@ -7,7 +7,7 @@
 #:
 #: Token vocabulary (`TokenKind`, `TokenFlags`, `Token`) lives in `token.jai`,
 #: and shared diagnostics (`Code`, `Severity`, `Diagnostic`, `DiagnosticBag`)
-#: in `diag.jai` — neither carries lexer state, so both are free-standing.
+#: in `diag.jai`: neither carries lexer state, so both are free-standing.
 #: This file keeps only the scanner: the `Lexer` state machine that walks
 #: `position`/`line`/the bracket stack and turns characters into tokens.
 #:

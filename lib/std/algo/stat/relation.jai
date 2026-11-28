@@ -57,7 +57,7 @@ pub fn covariance(xs: list[float], ys: list[float]) -> float {
 
 #: Return the Pearson correlation of two paired series, in `[-1, 1]`.
 #:
-#: Measures *linear* association only — points on a parabola through the
+#: Measures *linear* association only: points on a parabola through the
 #: origin correlate at zero despite being perfectly determined by x.
 #:
 #: Raises `ValueError` when either series is constant, where the correlation
@@ -106,7 +106,7 @@ pub fn spearman(xs: list[float], ys: list[float]) -> float {
 #: Fit `y = intercept + slope * x` by least squares.
 #:
 #: Sums are accumulated from deviations about the means, not raw values, which
-#: keeps the slope accurate far from the origin — the textbook
+#: keeps the slope accurate far from the origin: the textbook
 #: `n*sum(xy) - sum(x)*sum(y)` form loses most of its digits there.
 #:
 #: A high `r_squared` is not evidence the model is right; it says the line
@@ -158,7 +158,7 @@ pub fn linear_regression(xs: list[float], ys: list[float]) -> LinearFit {
 #: Two real hazards: the normal equations square the condition number of an
 #: already badly-conditioned Vandermonde matrix, so past degree five or so (or
 #: with x values far from zero and clustered) the coefficients can have few
-#: correct digits despite a small residual — centre and scale x first, or use
+#: correct digits despite a small residual: centre and scale x first, or use
 #: QR/orthogonal polynomials instead. And a high-degree fit through few points
 #: interpolates noise rather than signal.
 #:

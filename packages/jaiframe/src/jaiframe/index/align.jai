@@ -44,7 +44,7 @@ pub fn joint_index(left: Index, right: Index, how: str = "outer") -> Index {
 #: `fill_value` when one is given. `method` fills those holes from a
 #: neighbouring label instead: `METHOD_PAD` from the last label at or before,
 #: `METHOD_BACKFILL` from the first at or after, `METHOD_NEAREST` from
-#: whichever is closer — all three need a monotonic increasing index, since
+#: whichever is closer, all three need a monotonic increasing index, since
 #: that is what "before" means.
 #:
 #: The index has to be unique, as pandas' does: with a label on two rows there

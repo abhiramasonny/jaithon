@@ -1,7 +1,7 @@
 #: The classifiers and regressors OpenCV's `ml` module offers.
 #:
-#: Every model here takes the same shape of data OpenCV's does — one sample per
-#: row, one feature per column, and responses as a column — and every one has
+#: Every model here takes the same shape of data OpenCV's does (one sample per
+#: row, one feature per column, and responses as a column) and every one has
 #: `train` and `predict`. The factory functions are named the way OpenCV names
 #: them, so `k_nearest_create()` stands where `cv2.ml.KNearest_create()` would.
 #:
@@ -63,7 +63,7 @@ pub class KNearest {
     #: The `k` nearest neighbours of each sample, and what they say.
     #:
     #: Returns the prediction for each sample, the responses of the neighbours
-    #: that decided it, and how far away each of those was — which is what
+    #: that decided it, and how far away each of those was, which is what
     #: OpenCV's `findNearest` returns.
     pub fn find_nearest(self, samples: Mat, k: int = 0) -> tuple[Mat, Mat, Mat] {
         let wanted = if k > 0 { k } else { self.default_k }

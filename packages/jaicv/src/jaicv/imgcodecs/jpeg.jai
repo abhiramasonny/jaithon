@@ -1,7 +1,7 @@
 #: Baseline JPEG, both directions.
 #:
-#: Decoding covers baseline sequential DCT with Huffman coding — the encoding
-#: every camera and every web image uses — at any chroma subsampling, with
+#: Decoding covers baseline sequential DCT with Huffman coding (the encoding
+#: every camera and every web image uses) at any chroma subsampling, with
 #: restart markers. Progressive JPEG is refused rather than half-decoded.
 #:
 #: Encoding writes baseline 4:2:0 for colour and 4:4:4 for greyscale, with the

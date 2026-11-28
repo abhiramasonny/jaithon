@@ -11,7 +11,7 @@
 #: CPython reaches part of their surface through a name the Jaithon signature
 #: cannot carry: `chain.from_iterable` is an attribute of the callable, and
 #: `zip_longest`'s `fillvalue` is keyword-only *after* `*iterables`, which
-#: Jaithon rejects as E0112 — a parameter may not follow a rest parameter.
+#: Jaithon rejects as E0112: a parameter may not follow a rest parameter.
 #: Both keep the CPython spelling for the common call and move the rest onto a
 #: static method.
 #:
@@ -229,7 +229,7 @@ class _Grouper extends Iter[any] {
 #: Several iterables end to end, as one iterator.
 #:
 #: A class rather than a function so that `from_iterable` keeps its CPython
-#: spelling — in CPython `chain` is a class too, and `chain.from_iterable` an
+#: spelling: in CPython `chain` is a class too, and `chain.from_iterable` an
 #: alternate constructor on it. Both forms are lazy in both dimensions: the
 #: outer sequence of iterables is pulled one at a time, so
 #: `chain.from_iterable` accepts an infinite outer iterable.
@@ -294,7 +294,7 @@ pub class zip_longest extends Iter[any] {
 #: The runs of consecutive elements that share a key.
 #:
 #: Each `next` answers a `(key, group)` pair whose `group` is itself an
-#: iterator, and — as in CPython — the group is a view on the one underlying
+#: iterator, and (as in CPython) the group is a view on the one underlying
 #: source rather than a copy of the run. Advancing the `groupby` invalidates
 #: the group it handed out last, so a group that was not read is silently
 #: skipped and a group read after the next `next` is empty. Materialise as you
@@ -355,7 +355,7 @@ pub class groupby extends Iter[any] {
 
     #: Yield one more element of the group identified by `target` and `id`.
     #:
-    #: Answers null once that group is over — because its key changed, its
+    #: Answers null once that group is over, because its key changed, its
     #: source ran out, or the `groupby` has moved on to a later group. Public
     #: for the same reason `key_of` is.
     pub fn advance(self, target: any, id: int) -> any {
@@ -377,7 +377,7 @@ pub class groupby extends Iter[any] {
 #: The running totals of `iterable` under `func`.
 #:
 #: `func` defaults to null, which adds. `initial`, when it is not null, is
-#: yielded first and every element folds into it — so the result is one longer
+#: yielded first and every element folds into it, so the result is one longer
 #: than the input, and an empty input still yields `initial`. That null is the
 #: absent case is CPython's own convention, since its default is `None` too.
 #:
@@ -394,7 +394,7 @@ pub fn accumulate(iterable: any, func: any = null, initial: any = null) -> Iter[
 #: The elements of `data` whose matching selector is truthy.
 #:
 #: Stops with whichever of the two runs out first, and truthiness is
-#: `bool`'s — `0`, `""`, `[]` and null all deselect.
+#: `bool`'s: `0`, `""`, `[]` and null all deselect.
 #:
 #: ```
 #: compress("abcdef", [1, 0, 1, 0, 1, 1]).collect()   # ["a", "c", "e", "f"]
@@ -508,8 +508,8 @@ pub fn batched(iterable: any, n: int, strict: bool = false) -> Iter[any] {
 
 #: Call `function` with each element of `iterable` spread as its arguments.
 #:
-#: Every element has to be a list, tuple, string or range — something `list`
-#: accepts — because a spread call needs a list.
+#: Every element has to be a list, tuple, string or range (something `list`
+#: accepts) because a spread call needs a list.
 #:
 #: ```
 #: starmap(|a, b| a ** b, [(2, 5), (3, 2)]).collect()   # [32, 9]

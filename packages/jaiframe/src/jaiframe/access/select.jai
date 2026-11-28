@@ -34,7 +34,7 @@ pub fn narrow_columns(frame: DataFrame, at: list[int]) -> DataFrame {
 #: The rows and columns a position selection names.
 #:
 #: One `take` per selected column and one for the index, whatever shape the
-#: selection was — a scalar, a list, a strided slice and a mask all arrive at
+#: selection was: a scalar, a list, a strided slice and a mask all arrive at
 #: the same positions lane. A scalar row still gives a one-row frame, as
 #: `df.iloc[[3]]` does rather than `df.iloc[3]`; `iat` is the call that
 #: returns a cell.
@@ -241,7 +241,7 @@ fn sample_count(length: int, n: int?, frac: float?) -> int {
 #: so a million-row sample costs two dispatches and no host work at all.
 #: Without replacement there is no such shortcut short of a sort: distinctness
 #: is a property of the whole draw. What there is instead is a choice of which
-#: side to draw — the kept rows, or the dropped ones — so the host does
+#: side to draw (the kept rows, or the dropped ones) so the host does
 #: `min(count, length - count)` draws and never more than half the frame.
 fn sample_positions(
     length: int,

@@ -13,7 +13,7 @@ from .kernels import flag, kernel_for, require_device
 #: Everything one pass over a column learns about it.
 #:
 #: Every reduction here is arithmetic on one of these, which is why `describe`
-#: — six statistics of every column — costs the same single round trip that
+#: (six statistics of every column) costs the same single round trip that
 #: `mean` of one column does. The power sums are central about `center`; the
 #: first pass leaves that at zero, so `total` is the sum and the rest are raw.
 #:
@@ -97,7 +97,7 @@ pub class ColumnStats {
 
 #: Whether a lane can be read four floats at a time.
 #:
-#: Needs no validity lane — the quad path has no place to put a mask test —
+#: Needs no validity lane (the quad path has no place to put a mask test) 
 #: and a row count that divides by four. A frame straight out of a reader with
 #: no missing data is the case this is for.
 fn packed_run(length: int, valid: Buffer?) -> bool {
@@ -337,7 +337,7 @@ fn wide_extreme_row(column: Column, want_high: bool) -> int {
 #: The row an extreme sits at, exact whatever the column stores.
 #:
 #: An `Int64` or a `Datetime` column is two float32 lanes, and the summary was
-#: folded from the one lane they flatten to — which past 2^24 is not the
+#: folded from the one lane they flatten to, which past 2^24 is not the
 #: number, so the rows that share a float32 all tie and the summary reports the
 #: first of them. Those columns pay one more pass to be told which row it
 #: really was; every other column already knows.

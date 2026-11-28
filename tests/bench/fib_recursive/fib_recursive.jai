@@ -1,4 +1,4 @@
-#: Deep recursion — measures call-frame setup and teardown.
+#: Deep recursion: measures call-frame setup and teardown.
 from std.os import env_or
 
 let LEVEL = env_or("BENCH_LEVEL", "hard")

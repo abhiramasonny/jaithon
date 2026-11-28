@@ -1,7 +1,7 @@
 #: `jaisci.linalg` against scipy, which is where every expected value came from.
 #:
-#: The module is a crossing rather than an algorithm — the factorisations live
-#: in `core.jai` and have their own tests — so what is checked here is the
+#: The module is a crossing rather than an algorithm (the factorisations live
+#: in `core.jai` and have their own tests) so what is checked here is the
 #: shape of the scipy surface over them: argument order, what comes back, which
 #: triangle, and the two places the thin QR makes this differ from scipy's
 #: default.

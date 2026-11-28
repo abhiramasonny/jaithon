@@ -1,8 +1,8 @@
 #: The platform-keycode translation in the native layer.
 #:
 #: `std.gui.Event` carries USB HID usage ids and `std.gui.input.Key` decodes
-#: them; the window system underneath has its own numbering — on macOS a
-#: virtual keycode, where Escape is 53 rather than 41 — and `src/native/apple/gui.m`
+#: them; the window system underneath has its own numbering (on macOS a
+#: virtual keycode, where Escape is 53 rather than 41) and `src/native/apple/gui.m`
 #: translates between the two at the boundary. Nothing above the native layer
 #: ever sees a platform code, which is exactly why the translation needs
 #: pinning: when it was missing, `Key.from_code` returned null for every key
@@ -12,7 +12,7 @@
 #: Two things are checked, because either alone would pass while the keyboard
 #: stayed dead:
 #:
-#:   1. the table, row by row, against `Key.code()` — so the native table and
+#:   1. the table, row by row, against `Key.code()`, so the native table and
 #:      `_KEY_TABLE` in `lib/std/gui/input.jai` cannot drift apart; and
 #:   2. the whole path, by synthesising a key transition through the same
 #:      native code a real key event runs and asserting the `Keyboard` on this

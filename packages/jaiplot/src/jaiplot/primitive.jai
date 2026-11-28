@@ -3,7 +3,7 @@
 #: `Figure` and `Axes` do not draw. They produce a `DisplayList` of `Primitive`
 #: values in device pixels, and a backend turns that list into an SVG document
 #: or into pixels on a canvas. Every backend sees the same list, so two backends
-#: cannot disagree about what a figure contains — only about how to draw it.
+#: cannot disagree about what a figure contains: only about how to draw it.
 #:
 #: The list is also where regression tests bite. `DisplayList.render()` prints
 #: it deterministically, at fixed precision, so a snapshot of a figure is a

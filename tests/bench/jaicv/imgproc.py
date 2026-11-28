@@ -54,7 +54,7 @@ def run(name: str, repeats: int, work) -> None:
     first = flat[0] if len(flat) else None
     check = "ok" if first is not None and np.isfinite(np.asarray(first, dtype=np.float64)) else "invalid"
     pixels = repeats * WIDTH * HEIGHT
-    print(f"jtb\t{name}\t{total:.9f}\t0\t{pixels}\t{check}\t—")
+    print(f"jtb\t{name}\t{total:.9f}\t0\t{pixels}\t{check}\t-")
 
 
 def byte_picture(rows: int, cols: int):

@@ -7,8 +7,8 @@ from ..tensor import Tensor
 #: Something `Sequential` can stack: turns an input tensor into an output
 #: tensor, and reports the tensors it owns that training should update.
 #:
-#: `Sequential` only ever calls trait methods on a `Layer` — never
-#: downcasts to a concrete type — so a future layer kind (Conv2d, etc.)
+#: `Sequential` only ever calls trait methods on a `Layer` (never
+#: downcasts to a concrete type) so a future layer kind (Conv2d, etc.)
 #: plugs in by implementing this trait, nothing in `model.jai` changes.
 pub trait Layer {
     #: Turn one batch's input into this layer's output.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Jaithon test driver — the whole gate behind `make test`.
+# Jaithon test driver: the whole gate behind `make test`.
 
 set -uo pipefail
 
@@ -55,7 +55,7 @@ declare -a failures=()
 
 record_pass() { pass=$((pass + 1)); [[ $VERBOSE -eq 1 ]] && printf '  %sPASS%s %s %s(%sms)%s\n' "$GREEN" "$RESET" "$1" "$DIM" "$2" "$RESET"; return 0; }
 record_fail() { fail=$((fail + 1)); failures+=("$1"); printf '  %sFAIL%s %s\n' "$RED" "$RESET" "$1"; [[ -n "${2:-}" ]] && printf '%s\n' "$2" | sed 's/^/       /'; return 0; }
-record_skip() { skip=$((skip + 1)); [[ $VERBOSE -eq 1 ]] && printf '  %sSKIP%s %s — %s\n' "$YELLOW" "$RESET" "$1" "$2"; return 0; }
+record_skip() { skip=$((skip + 1)); [[ $VERBOSE -eq 1 ]] && printf '  %sSKIP%s %s (%s)\n' "$YELLOW" "$RESET" "$1" "$2"; return 0; }
 
 now_ms() { python3 -c 'import time; print(int(time.time()*1000))'; }
 

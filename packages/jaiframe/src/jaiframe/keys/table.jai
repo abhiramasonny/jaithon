@@ -82,7 +82,7 @@ pub fn kept_rows(keys: KeyEncoding, dropna: bool) -> int {
 }
 
 #: Sum, smallest or largest over a lane, finished on the host over 256
-#: partials rather than in a second dispatch — one download of 256 floats
+#: partials rather than in a second dispatch: one download of 256 floats
 #: against a kernel launch and a device wait.
 pub fn reduce_lane(values: Buffer, valid: Buffer?, count: int, mode: int) -> float {
     if count == 0 { return 0.0 }

@@ -153,7 +153,7 @@ pub fn diagonal_view(a: NDArray, offset: int = 0, axis1: int = 0, axis2: int = 1
 #: The metadata block a strided dispatch reads: rank, iteration shape, then
 #: each operand's offset and strides. Operand 0 is the destination.
 #:
-#: Every array must already have the iteration rank — call `broadcast_to`
+#: Every array must already have the iteration rank: call `broadcast_to`
 #: first. Allocated fresh for each dispatch and freed straight after encoding:
 #: an in-flight command buffer retains it, and a recycled pool of these would
 #: need a host-write fence that this repo has been bitten by before.
@@ -274,7 +274,7 @@ pub class NDArray: Printable {
     }
 
     #: A view of the imaginary parts of a complex array, or zeros for a real
-    #: one — which, being an allocation, is not a view.
+    #: one, which, being an allocation, is not a view.
     pub fn imag(self) -> NDArray {
         if not dtype_is_complex(self.dtype) {
             let zeros = NDArray(self.shape, self.dtype)
@@ -406,7 +406,7 @@ pub class NDArray: Printable {
     #: Basic keys are an int, a `Slice`, a `range`, `NEWAXIS`, `ELLIPSIS`, or
     #: several of those comma-separated -- which arrives as one tuple -- and
     #: always produce a view. An int drops its axis, so
-    #: `a[0]` on a 1-d array is a 0-d array rather than a float — `.item()`
+    #: `a[0]` on a 1-d array is a 0-d array rather than a float: `.item()`
     #: turns it into one, and keeping it an array is what stops every index
     #: expression from being a device sync.
     #:
@@ -435,7 +435,7 @@ pub class NDArray: Printable {
     #:
     #: There is deliberately no `__eq__`. An elementwise `==` returning an
     #: array breaks `assert_eq`, every `is not null` guard that follows it, and
-    #: membership in a dict or a set — all of which need a bool. `equal` and
+    #: membership in a dict or a set, all of which need a bool. `equal` and
     #: `array_equal` in `ufunc` are the spellings that work; do not "fix" this.
     #:
     #: A scalar only reads on the right: the VM has no reflected dunder, so
@@ -897,7 +897,7 @@ fn _binary_scalar(a: NDArray, value: float, scalar_dtype: int, op: int) -> NDArr
 #: `source` read at each flat index in `indices`, shaped like `indices`.
 #:
 #: A negative index counts from the end. One outside the array is clamped
-#: rather than raised on — a kernel cannot throw — so a caller that owes numpy
+#: rather than raised on (a kernel cannot throw) so a caller that owes numpy
 #: an `IndexError` checks the extremes first.
 pub fn gather_flat(source: NDArray, indices: NDArray) -> NDArray {
     require_real(indices, "gather_flat")
@@ -920,9 +920,9 @@ pub fn gather_flat(source: NDArray, indices: NDArray) -> NDArray {
 #:
 #: `values` is either as long as `indices` or a single element broadcast over
 #: all of them. Two indices naming the same slot race, and which one lands is
-#: undefined — numpy's "the last one wins" is a promise a thread grid cannot
+#: undefined: numpy's "the last one wins" is a promise a thread grid cannot
 #: keep. A non-null `mask`, as long as `indices`, drops the writes where
-#: it is zero — which is what makes a compaction out of `exclusive_scan`:
+#: it is zero, which is what makes a compaction out of `exclusive_scan`:
 #: scan a mask into offsets, then scatter through those offsets under the same
 #: mask, and the survivors land packed. `index`, `sorting` and `stats` all
 #: build on that pair.
@@ -971,7 +971,7 @@ pub fn scatter_flat(
 #: order.
 #:
 #: The returned count is the one host-visible value, and reading it costs a
-#: synchronise — compaction cannot size its output without it.
+#: synchronise: compaction cannot size its output without it.
 pub fn exclusive_scan(mask: NDArray) -> (NDArray, int) {
     require_real(mask, "exclusive_scan")
     let (dense, owned) = _dense(mask)

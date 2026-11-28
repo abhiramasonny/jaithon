@@ -25,7 +25,7 @@
 #:
 #: The back buffer keeps the size it was created with for the window's whole
 #: life. Resizing the window scales the presented image instead of reallocating,
-#: so a pointer into `pixels` — and every cached width in the drawing code —
+#: so a pointer into `pixels` (and every cached width in the drawing code) 
 #: stays valid. `Event.Resize` still reports the new on-screen size for a
 #: program that wants to letterbox or re-lay out by hand.
 #:
@@ -75,7 +75,7 @@ pub trait PixelTarget {
 #: Something that happened between two calls to `Window.poll`.
 #:
 #: Key codes are the platform's USB HID usage ids and button codes are 0 left,
-#: 1 middle, 2 right — `std.gui.input` names both. `Text` carries the composed
+#: 1 middle, 2 right: `std.gui.input` names both. `Text` carries the composed
 #: characters an editor should insert, which is not derivable from key codes
 #: once dead keys, IMEs and keyboard layouts are involved, so a text field must
 #: use `Text` and never assemble characters out of `KeyDown`.

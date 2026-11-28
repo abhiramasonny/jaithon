@@ -7,7 +7,7 @@ from ..column import wide_pack
 
 #: The code `bucket_of` gives a row whose timestamp is missing.
 #:
-#: Negative, so it can never collide with a bucket of a resample — those are
+#: Negative, so it can never collide with a bucket of a resample: those are
 #: numbered from zero by construction.
 pub const NO_BUCKET = -1
 
@@ -24,8 +24,8 @@ const WIN_TILE = 1024
 #:
 #: The thin kernel's parallelism is its output count; the group kernel's is
 #: 256 times that but it pays eight barriers per fold. A monthly resample of
-#: ten million rows is twelve outputs — twelve threads would leave the machine
-#: idle — while a daily one is thousands and wants the tile. 512 rows an output
+#: ten million rows is twelve outputs (twelve threads would leave the machine
+#: idle) while a daily one is thousands and wants the tile. 512 rows an output
 #: is the side of the crossover that keeps both cases off the wrong kernel.
 const GROUP_PER_OUTPUT_ROWS = 512
 
@@ -155,7 +155,7 @@ inline long wide_scalar(int low, int high) {
 
 /* Floor division, not the truncating kind. Every timestamp before 1970 is
  * negative, and a quotient that rounded toward zero would put each of them one
- * period late — a bug that never shows on modern data and is always wrong. */
+ * period late: a bug that never shows on modern data and is always wrong. */
 inline long floor_div(long a, long b) {
     long q = a / b;
     return (a - q * b < 0) ? q - 1 : q;
@@ -172,8 +172,8 @@ inline int floor_mod_i(int a, int b) {
 
 /* Howard Hinnant's civil-from-days, in int rather than long.
  *
- * Each level takes one division and recovers its remainder by subtraction —
- * `doe` from `era`, `doy` from `yoe`, the day from the month — so the whole
+ * Each level takes one division and recovers its remainder by subtraction
+ * (`doe` from `era`, `doy` from `yoe`, the day from the month) so the whole
  * calendar costs six divides and no modulo at all, which matters on a device
  * that has neither instruction and synthesises both. */
 inline void civil_from_days(int z, thread int& y, thread int& m, thread int& d) {
@@ -364,7 +364,7 @@ kernel void ts_bucket(device const float* values [[buffer(0)]],
 }
 
 /* The instant a period is stamped with: its start, its right edge, or the
- * midnight of its last day — which is where pandas puts an `M` label. */
+ * midnight of its last day, which is where pandas puts an `M` label. */
 kernel void ts_period_stamp(device float* out_values [[buffer(0)]],
                             device float* out_wide [[buffer(1)]],
                             constant uint& count [[buffer(2)]],
@@ -584,8 +584,8 @@ kernel void ts_map_levels(device const float* codes [[buffer(0)]],
 /* Where each bucket's rows begin and end, by binary search over the monotone
  * code lane.
  *
- * The two searches nest — every row of bucket `b` precedes every row of `b+1`
- * — so the second starts where the first stopped rather than at zero. That is
+ * The two searches nest (every row of bucket `b` precedes every row of `b+1`
+ *) so the second starts where the first stopped rather than at zero. That is
  * also why an empty bucket falls out for free: its two bounds coincide. */
 kernel void ts_code_bounds(device const float* codes [[buffer(0)]],
                            device float* starts [[buffer(1)]],
@@ -617,7 +617,7 @@ kernel void ts_code_bounds(device const float* codes [[buffer(0)]],
 /* The row range a time-offset window covers, one thread per row.
  *
  * The bounds are monotone, so a single host merge would find all of them in
- * O(n) against this kernel's O(n log n) — but a merge is one thread, and a
+ * O(n) against this kernel's O(n log n), but a merge is one thread, and a
  * host loop over more than a few thousand rows costs seconds in this language.
  * The searches of neighbouring threads share their first several levels, which
  * is exactly the part of the tree that stays in cache. */
@@ -722,7 +722,7 @@ kernel void ts_monotone(device const float* values [[buffer(0)]],
 /* The first and last present instant, folded in long.
  *
  * The float lane a numeric reduction would use is exact only to 2^24
- * milliseconds — under five hours — and a resample has to know the true ends
+ * milliseconds (under five hours) and a resample has to know the true ends
  * of its data to number its bins from zero. So this reads both lanes and folds
  * 64-bit, on the same fixed striding grid `column.jai` counts nulls with. */
 kernel void ts_minmax(device const float* values [[buffer(0)]],
@@ -766,7 +766,7 @@ kernel void ts_minmax(device const float* values [[buffer(0)]],
 }
 
 /* Rows whose time of day falls in a window, with the window allowed to wrap
- * past midnight — `between_time(22:00, 02:00)` is a night shift, not an empty
+ * past midnight: `between_time(22:00, 02:00)` is a night shift, not an empty
  * answer. */
 kernel void ts_time_mask(device const float* values [[buffer(0)]],
                          device const float* wide [[buffer(1)]],
@@ -912,8 +912,8 @@ inline float fold_best(threadgroup long* keys, threadgroup float* slots,
 /* One output per thread, 256 of them a group, over a tile of the values they
  * share.
  *
- * A resample bucket and a time-offset window are the same shape — a row range
- * per output — so one kernel serves both, and `resample(1D).mean()` cannot
+ * A resample bucket and a time-offset window are the same shape (a row range
+ * per output) so one kernel serves both, and `resample(1D).mean()` cannot
  * drift from `rolling(7D).mean()`. Consecutive outputs read overlapping runs,
  * heavily so for a rolling window, so the group stages the union of its 256
  * ranges once and every thread then reads threadgroup memory. The bounds are
@@ -1028,7 +1028,7 @@ kernel void ts_reduce_tiled(device const float* values [[buffer(0)]],
 }
 
 /* One threadgroup per output, for when there are few outputs and each covers a
- * great many rows — a yearly resample of a decade of ticks. One thread per
+ * great many rows: a yearly resample of a decade of ticks. One thread per
  * output would run that on twelve threads; this runs it on all of them and
  * pays eight barriers a fold for the privilege. */
 kernel void ts_reduce_group(device const float* values [[buffer(0)]],

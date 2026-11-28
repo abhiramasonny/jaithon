@@ -2,11 +2,11 @@
 #:
 #: The bottom of `stmt/`: it imports nothing, so any file of the directory may
 #: name it. The codes are gathered here rather than declared beside the check
-#: that raises them because they are the surface of the whole directory —
+#: that raises them because they are the surface of the whole directory:
 #: `stmt.jai` re-exports this list unchanged, and a reader comparing it against
 #: `src/common/diag.h` wants one file rather than five.
 #:
-#: What is NOT here: the codes `expr.jai` and `ctx.jai` own — `E0400`, `E0404`,
+#: What is NOT here: the codes `expr.jai` and `ctx.jai` own: `E0400`, `E0404`,
 #: `E0406`, `E0410`, `E0411`, `E0701` and `W0102`. Statements raise all of them
 #: and import each from the module that declared it.
 

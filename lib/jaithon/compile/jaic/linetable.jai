@@ -15,7 +15,7 @@ from jaithon.compile.jaic.stream import Reader
 #: LTV1: the line table's encoding from `VERSION_LTV1` on.
 #:
 #: Must stay byte-identical to `jaiLtv1EncodeEntry` in `src/vm/bytecode/chunk.c`
-#: — the C runtime reads what this writes, and nothing in the tree compares the
+#: the C runtime reads what this writes, and nothing in the tree compares the
 #: two implementations, so a disagreement surfaces as a wrong source span in a
 #: diagnostic and nowhere else. `tests/vm/linetable_ltv1.c` pins the C side and
 #: `scripts/linetable_golden.sh` pins the pair end to end.
@@ -36,8 +36,8 @@ fn _uleb(out: list[int], value: int) -> void {
 }
 
 #: Zigzag, so a small negative delta costs one byte like a small positive one.
-#: Spans move backwards often — an operand is emitted after the expression that
-#: owns it — so this is not a theoretical case.
+#: Spans move backwards often (an operand is emitted after the expression that
+#: owns it) so this is not a theoretical case.
 fn _sleb(out: list[int], value: int) -> void {
     _uleb(out, value << 1 ^ value >> 63)
 }

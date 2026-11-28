@@ -390,7 +390,7 @@ pub class Graph {
 
     #: Report whether the nodes can be two-coloured with no edge inside a colour.
     #:
-    #: Bipartiteness is a property of the underlying undirected graph — colouring
+    #: Bipartiteness is a property of the underlying undirected graph: colouring
     #: crosses edges both directions even when directed. A self-loop is non-bipartite.
     #:
     #: ```
@@ -424,7 +424,7 @@ pub class Graph {
     #: The cost and node sequence of a cheapest path, or null when unreachable.
     #:
     #: Dijkstra's algorithm with an indexed heap, O((V + E) log V). Raises
-    #: `ValueError` on a negative weight — use `bellman_ford` for those.
+    #: `ValueError` on a negative weight: use `bellman_ford` for those.
     pub fn shortest_path(self, source: any, target: any) -> tuple[float, list[any]]? {
         self._require_node(target)
         let search = self._dijkstra(source)

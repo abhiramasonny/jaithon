@@ -25,7 +25,7 @@ class Pool {
 
     #: Content index over the string constants.
     #:
-    #: Only strings can be content-indexed this way — `_same_constant`
+    #: Only strings can be content-indexed this way: `_same_constant`
     #: compares every other tag by object identity, which a content-keyed map
     #: can't express.
     var _strings: dict[str, int]

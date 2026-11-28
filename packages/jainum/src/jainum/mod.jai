@@ -1,9 +1,9 @@
-#: N-dimensional arrays on the GPU — this language's answer to numpy.
+#: N-dimensional arrays on the GPU: this language's answer to numpy.
 #:
 #: An `NDArray` is a strided window onto one float32 device buffer, so a slice,
 #: a transpose and a flip alias their parent instead of copying it. The dtype
-#: is a semantic tag over that storage — it governs rounding, saturation and
-#: result type, not element width — which is jaicv's depth model applied to
+#: is a semantic tag over that storage (it governs rounding, saturation and
+#: result type, not element width) which is jaicv's depth model applied to
 #: n dimensions.
 #:
 #: ```
@@ -24,7 +24,7 @@
 #: print(x.to_list())                                #: [2.0, 3.0]
 #: ```
 #:
-#: Indexing takes an int, a `Slice`, a `range`, `NEWAXIS` or `ELLIPSIS` —
+#: Indexing takes an int, a `Slice`, a `range`, `NEWAXIS` or `ELLIPSIS`:
 #: never `a[1:3]`, which the VM reserves for lists, strings and tuples. See
 #: `array.jai` for why.
 #:
@@ -34,8 +34,8 @@
 #: the name of a function inside its own module, which a flat surface has no
 #: room for. Everything else is flat.
 #:
-#: Every module stays independently importable — `from jainum.reduce import
-#: argmax` keeps working — so this facade is for callers who want the package
+#: Every module stays independently importable (`from jainum.reduce import
+#: argmax` keeps working) so this facade is for callers who want the package
 #: rather than one file. It is also the contract each module owes the package:
 #: the names below are what a caller reaches through `import jainum`, and a
 #: module that renames one of them breaks it.

@@ -493,7 +493,7 @@ pub class Matrix {
 
     #: The eigenvalues of a symmetric matrix, ascending, by cyclic Jacobi.
     #:
-    #: Raises `ValueError` on a non-symmetric matrix — its eigenvalues may be
+    #: Raises `ValueError` on a non-symmetric matrix: its eigenvalues may be
     #: complex, which is out of scope here.
     #:
     #: ```

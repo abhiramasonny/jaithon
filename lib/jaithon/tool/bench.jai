@@ -1,7 +1,7 @@
 #: The benchmark harness behind `jaithon bench`.
 #:
 #: A file with top-level `bench_` functions is measured one function at a
-#: time; a file with only `main` is run as a whole program instead — what
+#: time; a file with only `main` is run as a whole program instead: what
 #: every `tests/bench` pair is, so it stays comparable to its Python peer.
 #:
 #: Discovery is `tests/bench` only: the rest of `tests` holds files (like
@@ -10,7 +10,7 @@
 #:
 #: Calibration lifts a sample above the clock's resolution before timing it.
 #: Both mean and median are reported since a timing distribution is always
-#: skewed — an interrupted run inflates the mean, so the median, not the
+#: skewed: an interrupted run inflates the mean, so the median, not the
 #: mean, is what a regression is measured against.
 #:
 #: With a baseline present, any benchmark slower than its recorded median by
@@ -82,7 +82,7 @@ pub fn bench_functions(source: str, path: str) -> list[str] {
 #: Report whether `source` declares a program entry point.
 #:
 #: A file with no `bench_` function but a `main` is still a benchmark, run
-#: as a whole program — what `tests/bench` pairs need to stay comparable
+#: as a whole program: what `tests/bench` pairs need to stay comparable
 #: with their Python peer.
 #:
 #: ```
@@ -148,7 +148,7 @@ pub fn measure(name: str, body: fn() -> any, budget: float = DEFAULT_BUDGET) -> 
 #:
 #: Each sample is one process, so the budget only buys sample count (floor
 #: five, so a median and spread exist). The first run is an unrecorded
-#: warm-up — it pays for the page and bytecode cache, and charging that to
+#: warm-up: it pays for the page and bytecode cache, and charging that to
 #: every sample would overstate them all by the same wrong amount.
 #:
 #: Raises `OSError` when the program fails, since a benchmark that computes
@@ -306,7 +306,7 @@ pub class Baseline {
 #: Run every benchmark in one file and return the results.
 #:
 #: `bench_` functions win when present; a file with only `main` runs as a
-#: whole program instead. A file that's neither is silently skipped —
+#: whole program instead. A file that's neither is silently skipped:
 #: walking a directory turns up plenty of files that were never meant to be
 #: benchmarks.
 pub fn run_file(path: str, filter: str?, budget: float) -> list[BenchmarkResult] {
@@ -399,7 +399,7 @@ pub fn render_report(results: list[BenchmarkResult], baseline: Baseline, thresho
 #:
 #: With no path, `tests/bench` is measured. `--budget`, not `--time`: the
 #: driver owns that flag for timing a whole run. Exits 1 when any benchmark
-#: is slower than its baseline by more than the threshold — what makes a
+#: is slower than its baseline by more than the threshold: what makes a
 #: regression fail a build instead of surfacing six months later.
 pub fn main(args: list[str]) -> int {
     let options = _Options.parse(tail_arguments(args, "bench"))

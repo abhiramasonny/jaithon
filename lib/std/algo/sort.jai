@@ -69,7 +69,7 @@ pub fn sort_by[T](xs: list[T], cmp: Comparator[T]) -> list[T] {
 #: The naive `sort_by(xs, |a, b| natural_order(key(a), key(b)))` evaluates
 #: `key` about 2n log n times; this pairs each key with its position, sorts the
 #: pairs, then projects back (the Schwartzian transform), running `key`
-#: exactly n times — worth it once `key` costs more than a field read.
+#: exactly n times: worth it once `key` costs more than a field read.
 #:
 #: Only keys are compared, so `T` itself need not be ordered, and ties keep
 #: their original order.
@@ -112,7 +112,7 @@ pub fn merge_sort[T](xs: list[T], cmp: Comparator[T] = natural_order) -> list[T]
 #: already-sorted input the best case rather than the worst. Recursion
 #: descends into the smaller partition only (O(log n) stack), and a depth
 #: budget of 2*log2(n) + 8 hands the range to `heap_sort` if partitioning goes
-#: badly — so the worst case is O(n log n), not O(n^2).
+#: badly, so the worst case is O(n log n), not O(n^2).
 #:
 #: ```
 #: quick_sort([3, 1, 2])   # [1, 2, 3]
@@ -126,7 +126,7 @@ pub fn quick_sort[T](xs: list[T], cmp: Comparator[T] = natural_order) -> list[T]
 
 #: Sort `xs` with a binary max-heap.
 #:
-#: No recursion and O(1) extra memory — why it's the fallback for `quick_sort`
+#: No recursion and O(1) extra memory: why it's the fallback for `quick_sort`
 #: and `nth_element`.
 #:
 #: ```
@@ -140,7 +140,7 @@ pub fn heap_sort[T](xs: list[T], cmp: Comparator[T] = natural_order) -> list[T] 
 
 #: Sort `xs` by repeatedly inserting into a sorted prefix.
 #:
-#: The fastest option below roughly 16 elements — it touches only adjacent
+#: The fastest option below roughly 16 elements: it touches only adjacent
 #: memory. `merge_sort`, `quick_sort`, and `tim_sort` all finish on it.
 #:
 #: ```
@@ -154,7 +154,7 @@ pub fn insertion_sort[T](xs: list[T], cmp: Comparator[T] = natural_order) -> lis
 
 #: Sort `xs` with TimSort: natural run detection plus balanced merging.
 #:
-#: The list is scanned for maximal ascending or *strictly* descending runs —
+#: The list is scanned for maximal ascending or *strictly* descending runs:
 #: strictness is what keeps reversing them in place stable. Short runs are
 #: grown by binary insertion, and runs are merged under the invariants
 #: `len[i-2] > len[i-1] + len[i]` and `len[i-1] > len[i]`, keeping every merge
@@ -298,7 +298,7 @@ pub fn radix_sort[T](items: list[T], key: fn(T) -> int = _int_key) -> list[T] {
 #: Sort floats by scattering them into evenly spaced buckets.
 #:
 #: O(n) expected when values are spread uniformly; degrades to O(n^2) when
-#: skewed enough to pile everything into one bucket — use `tim_sort` for
+#: skewed enough to pile everything into one bucket: use `tim_sort` for
 #: unknown distributions.
 #:
 #: Raises `ValueError` on NaN or an infinity, neither of which can be placed
@@ -350,7 +350,7 @@ pub fn bucket_sort(xs: list[float], bucket_count: int = 0) -> list[float] {
 #:
 #: Among all valid orderings this returns the one closest to the input: the
 #: ready item with the smallest input position wins at every step, so an
-#: already-ordered input comes back unchanged — useful for a build order or
+#: already-ordered input comes back unchanged: useful for a build order or
 #: module initialisation order.
 #:
 #: Raises `ValueError` on a duplicate key, an unknown dependency, or a cycle.
@@ -413,7 +413,7 @@ pub fn topological_sort[T, K](
 #:
 #: Keeps a max-heap of the best `count` elements seen so far; each later
 #: element either loses to the root in one comparison or replaces it in
-#: O(log count) — much cheaper than sorting everything and slicing. Not stable.
+#: O(log count): much cheaper than sorting everything and slicing. Not stable.
 #:
 #: ```
 #: partial_sort([5, 1, 4, 2, 3], 3)   # [1, 2, 3]
@@ -452,7 +452,7 @@ pub fn partial_sort[T](xs: list[T], count: int, cmp: Comparator[T] = natural_ord
 #: Return the element that would sit at index `n` if `xs` were sorted.
 #:
 #: Quickselect: partition as in `quick_sort`, then recurse into the one side
-#: that can contain index `n` — O(n) expected, since the work halves each
+#: that can contain index `n`: O(n) expected, since the work halves each
 #: round. A depth budget hands the range to `heap_sort` on bad partitioning,
 #: so this is introselect: worst case O(n log n), not O(n^2).
 #:

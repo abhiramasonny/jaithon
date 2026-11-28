@@ -62,8 +62,8 @@ pub fn apply(frame: DataFrame, f: fn(list[Value]) -> Value, axis: int = 0) -> Se
 #: `f` over every cell of a frame, keeping its shape.
 #:
 #: A callback costs a host pass, one per column: down, loop, up. An elementwise
-#: transform that this module already spells — `absolute`, `clip`, `log`, a
-#: comparison — stays on the device and is the alternative.
+#: transform that this module already spells (`absolute`, `clip`, `log`, a
+#: comparison) stays on the device and is the alternative.
 pub fn applymap(frame: DataFrame, f: fn(Value) -> Value) -> DataFrame {
     var columns: list[Column] = []
     for column in frame.columns {
@@ -78,7 +78,7 @@ pub fn applymap(frame: DataFrame, f: fn(Value) -> Value) -> DataFrame {
 #:
 #: The one callback here that costs no host pass: nothing is downloaded, the
 #: object is handed over whole, and whatever `f` does is what it costs. It is
-#: in this file because it is the same escape hatch as the others — a place for
+#: in this file because it is the same escape hatch as the others: a place for
 #: what the vectorised operations cannot say.
 #:
 #: ```
@@ -90,7 +90,7 @@ pub fn pipe(target: any, f: fn(any) -> any) -> any { return f(target) }
 #:
 #: A callback costs a host pass: both columns come down, the loop runs on boxed
 #: `Value`s, and the result goes back up. Any pairing this module already
-#: spells — `add`, `power`, a comparison — is one dispatch instead, and a
+#: spells (`add`, `power`, a comparison) is one dispatch instead, and a
 #: two-argument callback that only picks a side is `where` in `missing.jai`.
 pub fn combine(a: Series, b: Series, f: fn(Value, Value) -> Value) -> Series {
     let plan = align_indexes(a.index, b.index)

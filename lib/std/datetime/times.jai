@@ -3,7 +3,7 @@
 #:
 #: A `time` may carry a `timezone`, as CPython's may. Comparing a naive one
 #: with an aware one raises `TypeError` for an ordering and answers false for
-#: equality — CPython's rule, and the reason is that there is no moment the
+#: equality: CPython's rule, and the reason is that there is no moment the
 #: naive one is known to name.
 from .common import MICROS_PER_SECOND, check_time, digits_at, is_digit, pad
 from .delta import timedelta

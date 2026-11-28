@@ -40,8 +40,8 @@ pub const BLOCKED_FROM = 256
 #: the unblocked sweep.
 #:
 #: This is the hook and the only place the decision is made. The blocked LU it
-#: selects is written — `_lu_factor_host` panels, solves `L11 U12 = A12`, and
-#: subtracts `L21 U12` from the trailing block — but that subtraction is still
+#: selects is written (`_lu_factor_host` panels, solves `L11 U12 = A12`, and
+#: subtracts `L21 U12` from the trailing block) but that subtraction is still
 #: `_gemm_subtract`, a host triple loop. Replacing that one call with
 #: `matmul`'s GEMM is what moves the cube-order work onto the device; nothing
 #: else about the factorization changes, which is the point of writing the
@@ -137,7 +137,7 @@ pub fn _extend(dst: list[float], src: list[float]) -> void {
     for value in src { dst.push(value) }
 }
 
-#: `shape` with its last `drop` axes taken off — the batch a stack sits in.
+#: `shape` with its last `drop` axes taken off: the batch a stack sits in.
 pub fn _lead(shape: list[int], drop: int) -> list[int] {
     var out: list[int] = []
     for axis in 0..shape.len() - drop { out.push(shape[axis]) }

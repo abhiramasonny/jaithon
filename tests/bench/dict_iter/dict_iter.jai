@@ -1,4 +1,4 @@
-#: Iterating a dict by key and value at once — `for (k, v) in d.items()`.
+#: Iterating a dict by key and value at once: `for (k, v) in d.items()`.
 #:
 #: The shape is everywhere in real code (counting, summing by key, filtering a
 #: map) and it is the one iteration form that could not reach the compiled
@@ -7,7 +7,7 @@
 #: matched and the whole enclosing function declined.
 #:
 #: `dict_ops` covers dict insert/lookup; this covers iteration, which is a
-#: different path — the iterator builds a tuple per entry.
+#: different path: the iterator builds a tuple per entry.
 from std.os import env_or
 
 let LEVEL = env_or("BENCH_LEVEL", "hard")

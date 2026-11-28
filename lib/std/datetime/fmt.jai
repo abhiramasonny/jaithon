@@ -8,7 +8,7 @@
 #:
 #: The C locale is the only locale. `%a`, `%A`, `%b`, `%B` and `%p` are
 #: English and nothing reads a locale database, so a formatted string is the
-#: same on every machine — which is the behaviour a log or a wire format
+#: same on every machine, which is the behaviour a log or a wire format
 #: wants anyway.
 from .common import DAY_NAMES, MONTH_NAMES, days_before_month, iso_week1_monday, pad
 from .common import weekday_of, ymd_to_ordinal

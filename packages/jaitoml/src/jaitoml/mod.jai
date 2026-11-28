@@ -2,10 +2,10 @@
 #: writes it.
 #:
 #: The four names are the four Python gives you: `loads` and `load` return a
-#: `dict[str, any]`, `dumps` and `dump` take one. Every rule of the format —
+#: `dict[str, any]`, `dumps` and `dump` take one. Every rule of the format:
 #: the string forms and their escapes, the integer and float spellings, the
 #: four date-time shapes, dotted keys, tables, arrays of tables, inline
-#: tables, comments — parses to the same value, and every malformed document
+#: tables, comments: parses to the same value, and every malformed document
 #: raises `TOMLDecodeError` with the same message and the same line and
 #: column `tomllib` reports.
 #:
@@ -29,8 +29,8 @@
 #: the `lineno` and `colno` Python only added in 3.14.
 #:
 #: This facade is the contract each module owes the package. Each file stays
-#: independently importable too — `from jaitoml.decoder import loads` keeps
-#: working — so the facade is for callers who want the package rather than
+#: independently importable too (`from jaitoml.decoder import loads` keeps
+#: working) so the facade is for callers who want the package rather than
 #: the file.
 from .datetime import MAX_YEAR, MIN_YEAR, Date, DateTime, Time
 from .decoder import TOMLDecodeError, load, loads

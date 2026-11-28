@@ -35,7 +35,7 @@ pub const E0407_GENERIC_ARITY: str = "E0407"
 #:
 #: The runtime raises this when the import actually runs. `check` walked the
 #: same graph and said nothing, so a broken import passed `make check` over the
-#: whole tree — which is how `jaisci` shipped a facade naming eighteen modules
+#: whole tree, which is how `jaisci` shipped a facade naming eighteen modules
 #: that were never written.
 pub const E0800_MODULE_NOT_FOUND: str = "E0800"
 
@@ -688,7 +688,7 @@ fn _walk_imports(
 #: `SigLoader.load` answers null for three different things: the empty name, a
 #: name that resolves to a file it cannot read, and a name that resolves to
 #: nothing at all. Only the last is a missing module, so the resolver is asked
-#: again directly rather than reading the null as an answer — otherwise a
+#: again directly rather than reading the null as an answer, otherwise a
 #: module whose file is momentarily unreadable would be reported as absent.
 #:
 #: Carried in the MESSAGE rather than a span. `check_import_cycles` parses the

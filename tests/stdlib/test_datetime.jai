@@ -1,4 +1,4 @@
-#: `std.datetime` — the calendar is only worth anything if it agrees with the
+#: `std.datetime`: the calendar is only worth anything if it agrees with the
 #: one everyone else uses, so most of what is checked here is a value CPython
 #: 3.13 prints for the same call: an ordinal, a `repr`, a `strftime` string.
 #: The cases below are the named edges and the whole public surface; the

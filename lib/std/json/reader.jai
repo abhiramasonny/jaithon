@@ -13,7 +13,7 @@ let _HEX = "0123456789abcdef"
 
 #: What a `Parser` event announces.
 #:
-#: There is no event for the end of the document — the parser returns null
+#: There is no event for the end of the document: the parser returns null
 #: instead.
 pub enum EventKind {
     #: An object opened. Every following `Key` belongs to it until the
@@ -152,7 +152,7 @@ pub class Parser {
     #: Step over the value the parser is positioned at, building nothing.
     #:
     #: Accepts the same positions as `read_value`. The value is still scanned in
-    #: full — a malformed subtree is an error whether or not you wanted it — but
+    #: full (a malformed subtree is an error whether or not you wanted it) but
     #: no list or dict is allocated for it.
     pub fn skip_value(self) -> void {
         self._prepare_value()

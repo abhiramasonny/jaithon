@@ -1,9 +1,9 @@
-#: `jaithon.tool.doc` — the pages `jaithon doc` writes.
+#: `jaithon.tool.doc`: the pages `jaithon doc` writes.
 #:
 #: The tree is built by hand rather than read off disk: a renderer's job is to
 #: turn a `ModuleDoc` into a page, and a test that first has to parse a file is
 #: testing the parser. The one thing every case here is really checking is that
-#: nothing public disappears — a member, a variant or a requirement that the
+#: nothing public disappears: a member, a variant or a requirement that the
 #: page leaves out is a lie about the API.
 from std.test import assert_eq, assert_true, assert_false
 from jaithon.tool.doc import DocComment, Entry, ModuleDoc, build_links, coverage

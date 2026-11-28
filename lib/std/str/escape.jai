@@ -131,7 +131,7 @@ pub fn escape_html(text: str) -> str {
 #:
 #: Text built only from characters no shell treats specially comes back as
 #: is; anything else is single-quoted, with embedded quotes spliced out and
-#: back in. The result carries its own quotes — never add more around it.
+#: back in. The result carries its own quotes: never add more around it.
 #:
 #: ```
 #: escape_shell("simple")   # "simple"

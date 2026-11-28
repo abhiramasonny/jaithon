@@ -2,7 +2,7 @@
 #: tree over any associative operation, and a Fenwick tree.
 #:
 #: BST walks are iterative to avoid `RecursionError` on chains from sorted
-#: inserts; AVLTree recurses safely — its depth is bounded by 1.44 * log2(n).
+#: inserts; AVLTree recurses safely: its depth is bounded by 1.44 * log2(n).
 
 #: Compare `a` and `b` with `<` and `>`, returning -1, 0, or 1.
 #:
@@ -32,7 +32,7 @@ class _BstNode[K, V] {
 
 #: An unbalanced binary search tree mapping keys to values.
 #:
-#: Operations are O(h) — O(log n) for random insertion order, O(n) if sorted;
+#: Operations are O(h): O(log n) for random insertion order, O(n) if sorted;
 #: use `AVLTree` when order is adversarial or unknown.
 #:
 #: ```
@@ -370,7 +370,7 @@ pub class AVLTree[K, V] {
 
     #: Report whether the tree holds no keys. O(1).
     #:
-    #: `height()` is -1 when empty and 0 for one key — use this, not `height() == 0`.
+    #: `height()` is -1 when empty and 0 for one key: use this, not `height() == 0`.
     pub fn is_empty(self) -> bool {
         return self.count == 0
     }
@@ -502,7 +502,7 @@ pub class AVLTree[K, V] {
     }
 
     #: A field can't be narrowed (spec §2.1), so each rotation restates via a
-    #: local — and throws loudly instead of silently rotating around null.
+    #: local, and throws loudly instead of silently rotating around null.
     fn _rotate_right(self, node: _AvlNode[K, V]) -> _AvlNode[K, V] {
         let pivot = node.left ?? (throw RuntimeError("avl: left-heavy node has no left child"))
         node.left = pivot.right
@@ -709,7 +709,7 @@ pub class SegmentTree[T] {
 #: update and prefix sum.
 #:
 #: Smaller and faster than a segment tree, at the cost of only supporting
-#: invertible operations — here, addition.
+#: invertible operations: here, addition.
 #:
 #: ```
 #: let sums = FenwickTree.from_list([3, 1, 4, 1, 5])

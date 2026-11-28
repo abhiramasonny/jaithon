@@ -64,7 +64,7 @@ pub class Import {
 #: text repeated across nested function pools (73.8% in the seed), and interning
 #: at load drops from one call per occurrence to one per distinct text.
 #:
-#: Must stay byte-compatible with `StrTab` in `src/vm/bytecode/serialize.c` —
+#: Must stay byte-compatible with `StrTab` in `src/vm/bytecode/serialize.c`:
 #: the C runtime reads what this writes.
 pub class StrTab {
     #: The distinct texts, in the order they were first seen.

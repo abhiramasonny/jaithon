@@ -7,7 +7,7 @@ from .select import filter_rows
 #: One row of a frame, as a predicate sees it.
 #:
 #: The lanes are downloaded once, when the view is built, and the view is then
-#: pointed at each row in turn rather than rebuilt — a frame of a million rows
+#: pointed at each row in turn rather than rebuilt: a frame of a million rows
 #: allocates one of these, not a million. That still leaves a boxed `Value`
 #: per cell the predicate touches, which is why `query` is the slow path.
 pub class Row {
@@ -145,7 +145,7 @@ pub fn query(frame: DataFrame, predicate: fn(Row) -> bool) -> DataFrame {
     return filter_rows(frame, mask)
 }
 
-#: The rows a `Bool` column marks — the vectorised counterpart of `query`.
+#: The rows a `Bool` column marks: the vectorised counterpart of `query`.
 #:
 #: Named so that the fast path is findable from the slow one; it is
 #: `filter_rows`, which is what a mask selection has been all along.

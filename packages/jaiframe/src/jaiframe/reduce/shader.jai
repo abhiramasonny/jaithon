@@ -189,7 +189,7 @@ inline uint count_at_or_below(device const float* data, device const float* mask
  * and a per-thread insertion sort is quadratic in that width; this is 32w for
  * every width and the answer is one of the values, not an interpolation of
  * two. The whole-column path uses a batched radix histogram instead, which is
- * four passes rather than thirty-two — worth the extra kernel there, because
+ * four passes rather than thirty-two: worth the extra kernel there, because
  * there the run is the whole column, and not worth it here, where every thread
  * would need its own histogram. */
 inline uint kth_key_of_run(device const float* data, device const float* mask,
@@ -209,7 +209,7 @@ inline uint kth_key_of_run(device const float* data, device const float* mask,
  *
  * `q` lands between two order statistics. The lower one is bisected for; the
  * upper is the smallest value strictly above it, which one further walk finds
- * — a second bisection would double the cost for a neighbour that is one pass
+ * a second bisection would double the cost for a neighbour that is one pass
  * away. `present` comes back so the caller can apply its min_periods. */
 inline float run_quantile(device const float* data, device const float* mask,
                           uint has_mask, uint base, uint stride, uint length,
@@ -244,7 +244,7 @@ inline float run_quantile(device const float* data, device const float* mask,
 
 /* Stage one of a column reduction: count, power sums, product and truth.
  *
- * A fixed grid rather than a thread per row, for jaicv's reason — a thread
+ * A fixed grid rather than a thread per row, for jaicv's reason: a thread
  * that reads one float and then spends eight barriers folding it spends more
  * time in threadgroup memory than in the column. 256 groups walk the column in
  * strides accumulating in registers, and the fold happens once per group.
@@ -256,7 +256,7 @@ inline float run_quantile(device const float* data, device const float* mask,
  * makes the sum in slot one the sum.
  *
  * The quad path reads four rows at a time. It needs a column with no validity
- * lane and a row count that divides by four — a frame straight out of a reader,
+ * lane and a row count that divides by four: a frame straight out of a reader,
  * which is the case worth widening. NaN still has to be excluded inside the
  * quad, which `select` does without branching. */
 kernel void red_moments(device const float* values [[buffer(0)]],
@@ -483,7 +483,7 @@ kernel void red_extrema(device const float* values [[buffer(0)]],
  * which is what every aggregation that picks a row already does.
  *
  * The same fixed grid as the float pass, folded through a `long` scratch, with
- * the winner handed back split across the two slots it is stored in — a float
+ * the winner handed back split across the two slots it is stored in: a float
  * partial cannot carry it whole, which is the whole reason this kernel is
  * here. */
 kernel void red_wide_extreme(device const float* values [[buffer(0)]],
@@ -792,7 +792,7 @@ kernel void red_axis(device const float* matrix [[buffer(0)]],
 /* Every column pair's co-moments in one pass over the packed matrix.
  *
  * One group per (pair, chunk): the pairs are independent, and a dispatch each
- * would pay the launch and the fold once per pair — a frame of twenty columns
+ * would pay the launch and the fold once per pair: a frame of twenty columns
  * is two hundred and ten of them. The pair and the chunk come out of the group
  * index with one division and a subtraction, because the device has no integer
  * divide to spend twice.
@@ -885,7 +885,7 @@ kernel void win_gate(device float* values [[buffer(0)]],
  * already fixed.
  *
  * Four of these narrow the answer from 32 bits to none, so a whole-column
- * median is four dispatches and four downloads of 256 counts a target —
+ * median is four dispatches and four downloads of 256 counts a target:
  * against a sort of the column, which nothing here needs for anything else.
  * Targets are batched because `describe` wants three quantiles of every
  * column and the pass over the rows is the same pass for all of them.
@@ -1079,7 +1079,7 @@ kernel void red_split_wide(device const float* src [[buffer(0)]],
  * carries them together. With `adjust` the weights are 1 and the ratio is the
  * weighted mean pandas defines; without it the recurrence is
  * `y = (1 - alpha) y_before + alpha x`, which is the same ratio once the first
- * present row is given weight 1 instead of alpha — that seed is the only
+ * present row is given weight 1 instead of alpha: that seed is the only
  * difference between the two conventions, and it is why the first present row
  * has to be known before the scan starts. */
 kernel void ewm_prepare(device const float* values [[buffer(0)]],
@@ -1183,8 +1183,8 @@ kernel void ewm_finish(device const float* nums [[buffer(0)]],
 
 /* One thread per output row, each walking its own window.
  *
- * Neighbouring threads read overlapping rows — a window of w shares w-1 of
- * them with its neighbour — so the group stages the union of its threads'
+ * Neighbouring threads read overlapping rows (a window of w shares w-1 of
+ * them with its neighbour) so the group stages the union of its threads'
  * windows in threadgroup memory first and every row is read from device memory
  * once instead of w times. The tile is 1024 wide, which covers a group of 256
  * and any window up to 769; past that the kernel reads through, and past that
@@ -1318,7 +1318,7 @@ kernel void roll_direct(device const float* values [[buffer(0)]],
  * is, so this costs one read per output against the direct path's w. It is not
  * free and it is not always better: the three scans are three more passes over
  * the column and three more allocations, and a difference of two running
- * totals cancels — a window whose own sum is small, taken from prefixes that
+ * totals cancels: a window whose own sum is small, taken from prefixes that
  * have grown to a million, has lost most of its digits. So the host takes the
  * direct path for narrow windows and this one for wide, and an expanding
  * window always comes here because its width is the whole column. */

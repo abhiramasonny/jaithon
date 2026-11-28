@@ -2,7 +2,7 @@
 #:
 #: OpenCV stores a trained cascade as XML through its own `FileStorage`, which
 #: emits a small, regular subset: elements, attributes, text, and nothing else
-#: — no namespaces, no entities beyond the five named ones, no processing
+#: no namespaces, no entities beyond the five named ones, no processing
 #: instructions past the declaration. This reads that subset and refuses
 #: anything outside it rather than guessing.
 #:

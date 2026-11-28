@@ -57,7 +57,7 @@ fn _parse_error(path: str, bag: DiagnosticBag) -> ParseError {
 #:
 #: The tree remembers a literal's value, not its spelling (`0xFF` would
 #: re-render as `255`), so each literal node is rewritten into an identifier
-#: holding the original source slice. The result is for printing only — never
+#: holding the original source slice. The result is for printing only: never
 #: feed it to a later compiler pass.
 pub fn freeze_literals(program: Node, source: str) -> Node {
     let text = _Source(source)
@@ -80,7 +80,7 @@ pub fn freeze_literals(program: Node, source: str) -> Node {
 #: Format one source file and return the canonical form of it.
 #:
 #: Raises `ParseError` when the source does not parse. Returns `source`
-#: unchanged when the printer found no place for a comment — declining to
+#: unchanged when the printer found no place for a comment: declining to
 #: format always beats losing text.
 #:
 #: ```
@@ -96,7 +96,7 @@ pub fn format_source(source: str, path: str) -> str {
 #: Return the comments in `source` the printer found no place for.
 #:
 #: Empty for every file the formatter can rewrite. A non-empty answer is a bug
-#: in this module, not the file — `jaithon fmt` reports it rather than silently
+#: in this module, not the file: `jaithon fmt` reports it rather than silently
 #: absorbing it.
 #:
 #: ```

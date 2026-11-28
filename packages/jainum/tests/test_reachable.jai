@@ -4,7 +4,7 @@
 #: cheaper question first, and of the surface rather than the implementation:
 #: is the name exported at all, and does it survive being called with
 #: arguments it should accept. `mod.jai` is the only file in the package with
-#: no logic in it, so its bugs are all of one shape — the export list and the
+#: no logic in it, so its bugs are all of one shape: the export list and the
 #: module it re-exports from have drifted apart. A name that moved, a
 #: signature that grew a required argument, a re-export nobody ever reached.
 #: `jaithon check` catches the first of those and neither of the other two,
@@ -13,9 +13,9 @@
 #: The contract is deliberately weak and deliberately wide, the way jaicv's
 #: file of the same name is: every export is reached, and what is asserted is
 #: usually only that the result carries the shape and the dtype it promised.
-#: Where a second, independent computation is cheap — a host fold over the
+#: Where a second, independent computation is cheap: a host fold over the
 #: same values, a solution substituted back into its own equation, a direct
-#: DFT sum — it is written out and compared against, because a smoke test that
+#: DFT sum: it is written out and compared against, because a smoke test that
 #: a kernel returning its own input would pass is not worth the seconds it
 #: costs.
 #:
@@ -549,7 +549,7 @@ fn test_the_three_namespaces_are_reachable() -> void {
     assert_near(nn.linalg.norm(holding([2], [3.0, 4.0])).item(), 5.0, 1.0e-5)
     assert_true(nn.linalg.FLOAT32_EPS > 0.0)
 
-    #: Two generators given the same seed have to draw the same numbers —
+    #: Two generators given the same seed have to draw the same numbers:
     #: which is the property a counter-based generator exists for, and the one
     #: an accidental global would break.
     let first = nn.random.default_rng(20260824).random([8]).to_list()

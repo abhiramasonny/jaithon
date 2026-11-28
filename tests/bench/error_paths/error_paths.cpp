@@ -2,7 +2,7 @@
 // and Java rows are here and what they are not.
 //
 // C++ exceptions are table-driven: a `try` that never fires is free at run
-// time, and a throw costs an unwinder walk. Read the column with that in mind —
+// time, and a throw costs an unwinder walk. Read the column with that in mind:
 // the two phases of this benchmark are priced very differently here than in a
 // bytecode VM that pushes a handler record.
 #include <cstdint>

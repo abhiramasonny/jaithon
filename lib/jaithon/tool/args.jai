@@ -1,7 +1,7 @@
 #: The command-line convention every `jaithon` subcommand obeys.
 #:
-#: The C driver forwards every argument verbatim — it doesn't own a tool's
-#: option table and can't tell which flags take a value — and the tool pairs
+#: The C driver forwards every argument verbatim (it doesn't own a tool's
+#: option table and can't tell which flags take a value) and the tool pairs
 #: flags with values here. (Previously the driver rewrote `--out DIR` to
 #: `--out=DIR`, breaking `jaithon.tool.doc`'s documented spelling.)
 #:
@@ -101,7 +101,7 @@ pub class Arguments {
     #: The value belonging to `argument`: its `=` part, or the next word.
     #:
     #: A following option-looking word counts as a missing value, not a value
-    #: — use `--filter=--verbose` to search for that literal text.
+    #: use `--filter=--verbose` to search for that literal text.
     #:
     #: ```
     #: let reader = Arguments(["--out", "docs"])

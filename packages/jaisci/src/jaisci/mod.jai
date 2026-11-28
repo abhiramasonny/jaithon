@@ -1,4 +1,4 @@
-#: Scientific computing — this language's answer to scipy.
+#: Scientific computing: this language's answer to scipy.
 #:
 #: Names, argument order and result fields follow scipy in snake case, so a
 #: program written against it translates line for line. `minimize` returns an
@@ -18,7 +18,7 @@
 #: signal module owes when it is written.
 #:
 #: **The array is `jainum.NDArray`, and jaisci does not define one.** Bulk data
-#: — signals, samples, matrices, point sets — is an `NDArray`; parameter
+#: (signals, samples, matrices, point sets) is an `NDArray`; parameter
 #: vectors, filter coefficients and small results are `list[float]`, because
 #: they are short and host arithmetic is f64. `core.jai` states that convention
 #: in full, along with the two policies the package obeys, and `as_array`,
@@ -34,8 +34,8 @@
 #:
 #: This facade is the contract each module owes the package: the names below
 #: are what a caller reaches through `import jaisci`, and a module that renames
-#: one of them breaks it. Each file stays independently importable too —
-#: `from jaisci.core import matmul` keeps working — so the facade is for
+#: one of them breaks it. Each file stays independently importable too
+#: (`from jaisci.core import matmul` keeps working) so the facade is for
 #: callers who want the package rather than the file.
 #:
 #: **`core`, `linalg`, `optimize`, `integrate`, `interpolate` and `stats`

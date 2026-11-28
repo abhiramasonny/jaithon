@@ -1,7 +1,7 @@
 #: What a contour is: its moments, its area and perimeter, the shapes that
 #: bound it, and the tests that describe it.
 #:
-#: These take a contour as a list of points — what `find_contours` returns —
+#: These take a contour as a list of points (what `find_contours` returns) 
 #: and they follow OpenCV's formulas rather than the textbook ones wherever the
 #: two differ, because the differences are visible. A contour's moments come
 #: from Green's theorem over the polygon, not from summing pixels; the area is

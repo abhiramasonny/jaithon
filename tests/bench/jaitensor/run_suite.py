@@ -220,7 +220,7 @@ def duration(seconds: float) -> str:
 
 def rate(work: int, seconds: float, scale: float = 1.0) -> str:
     if work <= 0 or seconds <= 0.0:
-        return "—"
+        return "-"
     return f"{work / seconds / scale:.1f}"
 
 
@@ -301,11 +301,11 @@ def render(
         ptime = right.median if right is not None else 0.0
         base = baseline.get(name)
         if base is None or base <= 0.0:
-            delta = "—"
+            delta = "-"
         else:
             moved = (min(left.seconds) - base) / base
             delta = f"{moved * 100:+.0f}%" if abs(moved) > 0.10 else "ok"
-        speed = f"{ptime / jtime:.2f}x" if right is not None else "—"
+        speed = f"{ptime / jtime:.2f}x" if right is not None else "-"
         route = (
             left.detail.rsplit("/", 1)[-1] if "/" in left.detail
             else "attention" if name.startswith("attn-")
@@ -314,13 +314,13 @@ def render(
         )
         print(
             f"{name:<24} {duration(jtime):>9} "
-            f"{(duration(ptime) if right is not None else '—'):>9} "
-            f"{(f'{left.cv:.1f}%' if left.cv is not None else '—'):>7}"
-            f"{(f'{right.cv:.1f}%' if right is not None and right.cv is not None else '—'):>7} "
+            f"{(duration(ptime) if right is not None else '-'):>9} "
+            f"{(f'{left.cv:.1f}%' if left.cv is not None else '-'):>7}"
+            f"{(f'{right.cv:.1f}%' if right is not None and right.cv is not None else '-'):>7} "
             f"{rate(left.flops, jtime, 1e9):>10} "
-            f"{(rate(right.flops, ptime, 1e9) if right is not None else '—'):>10} "
+            f"{(rate(right.flops, ptime, 1e9) if right is not None else '-'):>10} "
             f"{rate(left.samples, jtime):>10} "
-            f"{(rate(right.samples, ptime) if right is not None else '—'):>10} "
+            f"{(rate(right.samples, ptime) if right is not None else '-'):>10} "
             f"{speed:>9} {delta:>8}   ok      {route}"
         )
         total_j += jtime
@@ -334,15 +334,15 @@ def render(
                 mlp_p += ptime
 
     print("─" * 150)
-    speed = f"{total_p / total_j:.2f}x" if peer is not None else "—"
+    speed = f"{total_p / total_j:.2f}x" if peer is not None else "-"
     print(
         f"{'total':<24} {duration(total_j):>9} "
-        f"{(duration(total_p) if peer is not None else '—'):>9} "
-        f"{'—':>7} {'—':>7} "
+        f"{(duration(total_p) if peer is not None else '-'):>9} "
+        f"{'-':>7} {'-':>7} "
         f"{rate(total_flops, total_j, 1e9):>10} "
-        f"{(rate(total_flops, total_p, 1e9) if peer is not None else '—'):>10} "
+        f"{(rate(total_flops, total_p, 1e9) if peer is not None else '-'):>10} "
         f"{rate(total_samples, mlp_j):>10} "
-        f"{(rate(total_samples, mlp_p) if peer is not None else '—'):>10} "
+        f"{(rate(total_samples, mlp_p) if peer is not None else '-'):>10} "
         f"{speed:>9}"
     )
 

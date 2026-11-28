@@ -27,7 +27,7 @@ let PARALLEL_OFFSETS_BLOCKS = 128
 #: level of the key, most significant first.
 #:
 #: The encoding is the point of this module. Unsigned integer order over a lane
-#: is the value's order, and equality on every lane is row equality — so a
+#: is the value's order, and equality on every lane is row equality, so a
 #: radix sort and a hash table both stop caring what dtype went in. What it
 #: costs is a second copy of the key columns as uints: `lane_count * rows`
 #: words, which for a three-column key over a million rows is about 25 MB.
@@ -99,7 +99,7 @@ pub class KeyEncoding {
     #: sort into a sequence of single-key ones: sort by the last key, then by
     #: the one before it, and the second pass leaves rows that tie on it in the
     #: order the first pass left them. So there is no comparator that has to
-    #: know about all the keys at once — the lanes are walked from least to
+    #: know about all the keys at once: the lanes are walked from least to
     #: most significant and each pass only ever looks at eight bits.
     #:
     #: `ascending` is one flag per key column, or a single flag for all of
@@ -332,8 +332,8 @@ pub class RadixSort {
 #:
 #: Text is ranked by its level string, not by its dictionary code, because
 #: codes are in first-appearance order and nobody sorts by that. The rank table
-#: is a host sort over the distinct values — not over the rows, which one
-#: dispatch remaps — so a column of a million rows over twenty cities costs
+#: is a host sort over the distinct values (not over the rows, which one
+#: dispatch remaps) so a column of a million rows over twenty cities costs
 #: twenty comparisons on the host.
 #:
 #: Two dictionary columns only encode alike once `unify_levels` has put them on
@@ -454,7 +454,7 @@ pub fn hash_keys(columns: list[Column], seed: int = 0) -> Buffer {
 #: Whether a column can hold a missing value at all, and so needs a null lane.
 #:
 #: A `Float64` column always gets one even with no validity lane, because a
-#: NaN written by a kernel — a zero divide, a mean over an empty group — is
+#: NaN written by a kernel (a zero divide, a mean over an empty group) is
 #: missing to everything downstream and has to sort and group as one. The lane
 #: is one bit, so the cost of being wrong the safe way is a single radix pass.
 fn nullable(column: Column) -> bool {

@@ -1,4 +1,4 @@
-#: `canny` — gradient, non-maximum suppression, and hysteresis.
+#: `canny`: gradient, non-maximum suppression, and hysteresis.
 #:
 #: The gradient magnitude is the L1 sum of the Sobel derivatives by default,
 #: which is what OpenCV computes unless `l2_gradient` asks for the Euclidean

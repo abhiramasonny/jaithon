@@ -124,7 +124,7 @@ fn _parameter_binding_type(c: Ctx, p: dict[str, any]) -> Type {
 #: leaves nothing behind. `owner` is the class whose body this method is in, and
 #: `is_method` is what makes the first parameter a receiver.
 #:
-#: E0601 — an annotated non-`void` function must not fall off the end — is the
+#: E0601 (an annotated non-`void` function must not fall off the end) is the
 #: one diagnostic here about the body as a whole. A generator returns through
 #: `yield`, so it is exempt.
 pub fn function(c: Ctx, fn_node: Node?, owner: TypeDecl?, is_method: bool) -> void {
@@ -234,7 +234,7 @@ pub fn function(c: Ctx, fn_node: Node?, owner: TypeDecl?, is_method: bool) -> vo
 #:
 #: Without this call a comprehension's loop variable stays unbound, a `match` in
 #: expression position answers `any`, a block or statement in expression position
-#: is not walked, and a lambda body is not checked — each silently.
+#: is not walked, and a lambda body is not checked, each silently.
 #:
 #: `checker.jai` will call this and then install `Ctx.check_decl`,
 #: `Ctx.resolve_ast_type`, `Ctx.layout_decl`, `Ctx.is_module` and

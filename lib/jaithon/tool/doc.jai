@@ -2,7 +2,7 @@
 #:
 #: Facade: imports and re-exports every sibling module in `doc/`.
 #:
-#: Documentation is the `#:` comments and the declarations they sit above —
+#: Documentation is the `#:` comments and the declarations they sit above:
 #: there is no separate manual to fall out of date. Only `pub` declarations
 #: are documented; an undocumented one is still listed,
 #: since hiding it would hide the hole. Fenced examples are executed by

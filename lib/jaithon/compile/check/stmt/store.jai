@@ -2,7 +2,7 @@
 #: a new name, and an assignment that overwrites an existing place.
 #:
 #: A store is checked against the **declaration**, not against whatever the
-#: narrowing stack currently believes — `Ctx.declared_type` — and the caller in
+#: narrowing stack currently believes (`Ctx.declared_type`) and the caller in
 #: `flow.jai` then ends the fact with `Ctx.narrow_invalidate`. Widening a store
 #: to the narrowed type instead would let `x` hold a value its declaration
 #: forbids.

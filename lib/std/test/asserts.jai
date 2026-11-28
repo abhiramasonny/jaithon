@@ -77,7 +77,7 @@ pub fn assert_gt(larger: any, smaller: any, message: str = "") -> void {
 #: Fail unless `actual` is within `tolerance` of `expected`.
 #:
 #: The tolerance is absolute. Computed floats rarely match bit-for-bit, so
-#: `assert_eq` fails on them for no real reason — this is the assertion for
+#: `assert_eq` fails on them for no real reason: this is the assertion for
 #: those cases.
 #:
 #: ```
@@ -110,7 +110,7 @@ pub fn assert_near(
 #: Fail unless `body` raises an exception of class `expected`, and return it.
 #:
 #: A subclass counts: `assert_throws(LookupError, body)` accepts a `KeyError`.
-#: The exception is returned so its message can be checked too — asserting
+#: The exception is returned so its message can be checked too: asserting
 #: only the class lets a test pass when the code raised for the wrong reason.
 #:
 #: ```

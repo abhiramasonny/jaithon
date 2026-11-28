@@ -369,7 +369,7 @@ pub fn chinese_remainder(residues: list[int], moduli: list[int]) -> tuple[int, i
 #: Return the least `x` with `base ** x == target (mod modulus)`, or null.
 #:
 #: Baby-step giant-step, O(sqrt(modulus)) time and memory. `base` must be
-#: coprime to `modulus` — that's what makes the giant steps invertible.
+#: coprime to `modulus`: that's what makes the giant steps invertible.
 #:
 #: ```
 #: discrete_log(3, 13, 17)    # 4
@@ -433,7 +433,7 @@ pub fn primitive_root(modulus: int) -> int? {
 #: Return the Legendre symbol of `a` over the odd prime `p`: 0, 1 or -1.
 #:
 #: 1 when `a` is a non-zero quadratic residue mod `p`, -1 when it isn't, 0 when
-#: `p` divides `a` — via Euler's criterion, O(log p) modular multiplications.
+#: `p` divides `a`: via Euler's criterion, O(log p) modular multiplications.
 #:
 #: ```
 #: legendre_symbol(2, 7)    # 1
@@ -585,7 +585,7 @@ pub fn convergents(terms: list[int]) -> list[tuple[int, int]] {
 #:
 #: Walks the float's exact continued fraction until the denominator would
 #: exceed the bound, then takes the better of the last convergent and the
-#: furthest semiconvergent — why 311/99 beats 22/7 for pi below 100. Built in
+#: furthest semiconvergent: why 311/99 beats 22/7 for pi below 100. Built in
 #: exact integer arithmetic; only the final comparison is done in float, and can
 #: differ from the exact answer only when the two candidates are exactly
 #: equidistant (then the smaller denominator wins).
@@ -672,7 +672,7 @@ pub fn nth_prime(k: int) -> int {
 #:
 #: Lucy_Hedgehog's method, not a sieve: keeps only the O(sqrt(limit)) distinct
 #: values of `limit // i`, removing each prime's multiples from the counts, in
-#: O(limit**0.75) time — a sieve would need a billion flags to count primes below 10**9.
+#: O(limit**0.75) time: a sieve would need a billion flags to count primes below 10**9.
 #:
 #: ```
 #: prime_count(100)        # 25

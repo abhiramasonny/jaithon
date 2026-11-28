@@ -6,8 +6,8 @@ pub const DIFF_CONTEXT: int = 3
 
 #: Return a unified diff from `before` to `after`, or the empty string.
 #:
-#: Standard format — `---`/`+++` headers, `@@` hunks, `DIFF_CONTEXT` lines of
-#: context — so the output pipes into `patch`.
+#: Standard format (`---`/`+++` headers, `@@` hunks, `DIFF_CONTEXT` lines of
+#: context) so the output pipes into `patch`.
 #:
 #: ```
 #: unified_diff("a\n", "a\n", "f.jai")                   # ""
@@ -25,7 +25,7 @@ pub fn unified_diff(before: str, after: str, path: str) -> str {
 #: Return the 1-based number of the first line where `before` and `after`
 #: differ, or 0 when they hold the same text.
 #:
-#: A shared line counts as the same only in full — trailing whitespace or a
+#: A shared line counts as the same only in full: trailing whitespace or a
 #: changed indent counts as a difference too.
 #:
 #: ```
@@ -46,7 +46,7 @@ pub fn first_difference(before: str, after: str) -> int {
 #: Report where `path` stops being canonical, as one `file:line:` message and
 #: the two spellings of the line beneath it.
 #:
-#: What `--check` prints — naming the line and both spellings means the log
+#: What `--check` prints: naming the line and both spellings means the log
 #: alone is enough to see the change coming.
 pub fn check_report(before: str, after: str, path: str) -> str {
     let line = first_difference(before, after)

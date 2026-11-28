@@ -25,7 +25,7 @@ pub fn is_assignable(u: Universe, source: Type?, target: Type?) -> bool {
     return accepted
 }
 
-#: Whether `sub` is a subtype of `base` — `assignable` with the guarded answers
+#: Whether `sub` is a subtype of `base`: `assignable` with the guarded answers
 #: rejected, since `any` converts into a concrete type but is not one.
 pub fn is_subtype(u: Universe, sub: Type?, base: Type?) -> bool {
     let (accepted, guard) = assignable(u, sub, base)

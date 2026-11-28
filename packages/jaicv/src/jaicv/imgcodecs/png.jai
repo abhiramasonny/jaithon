@@ -1,11 +1,11 @@
 #: PNG, both directions.
 #:
 #: Decoding covers every colour type and both bit depths the format defines,
-#: including a palette and a transparency chunk, but not interlacing — Adam7 is
+#: including a palette and a transparency chunk, but not interlacing: Adam7 is
 #: rare enough that refusing it is better than half-supporting it.
 #:
 #: The deflate stream itself is zlib's, through `__prim__.inflate`; everything
-#: above it — chunk walk, filter reversal, bit unpacking — is here.
+#: above it (chunk walk, filter reversal, bit unpacking) is here.
 import std.math
 from std.os import env_or
 from ..core.mat import Mat
@@ -151,7 +151,7 @@ fn gather_chunks(data: bytes) -> tuple[Header, list[int], list[int], list[int]] 
 #: Decode a PNG into a `Mat`.
 #:
 #: The result is `CV_8U` or `CV_16U` to match the file, with channels in BGR or
-#: BGRA order — the order the rest of jaicv works in, as OpenCV's `imread`
+#: BGRA order: the order the rest of jaicv works in, as OpenCV's `imread`
 #: also produces.
 pub fn decode(data: bytes) -> Mat { return decode_with(data, _FAST_PNG) }
 

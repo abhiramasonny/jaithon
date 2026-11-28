@@ -1,4 +1,4 @@
-#: `jaithon.tool.fmt` — the canonical formatter.
+#: `jaithon.tool.fmt`: the canonical formatter.
 #:
 #: Two properties matter here more than any particular choice of layout, and
 #: they are what most of this file is about.
@@ -12,8 +12,8 @@
 #: The second is idempotence: formatting formatted text must change nothing.
 #: Without it `fmt --check` is not a gate but a coin toss, since the tree can be
 #: formatted and still fail the check. Every shape below that the printer treats
-#: specially — a broken argument list, a broken operator chain, a collapsed
-#: one-line block — is run through `format_source` twice.
+#: specially (a broken argument list, a broken operator chain, a collapsed
+#: one-line block) is run through `format_source` twice.
 #:
 #: The rest are regressions, each one a case where the formatter used to emit
 #: something that was not the program it was given.

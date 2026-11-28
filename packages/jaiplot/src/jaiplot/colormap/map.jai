@@ -86,8 +86,8 @@ pub class Colormap {
 
     #: A map that is exactly the colours given, one level each.
     #:
-    #: matplotlib's `ListedColormap`. Use it for a categorical field — eight
-    #: land-cover classes, say — where interpolating between two of the colours
+    #: matplotlib's `ListedColormap`. Use it for a categorical field (eight
+    #: land-cover classes, say) where interpolating between two of the colours
     #: would invent a class that does not exist.
     #:
     #: ```
@@ -139,8 +139,8 @@ pub class Colormap {
     #:
     #: Out-of-range values clamp rather than raise: a norm hands over whatever
     #: the data said, and a cell above the upper limit should paint as the top
-    #: of the ramp, not stop the render. A non-finite `unit` — which is how a
-    #: norm reports a value it cannot carry, such as a zero under `LogNorm` —
+    #: of the ramp, not stop the render. A non-finite `unit` (which is how a
+    #: norm reports a value it cannot carry, such as a zero under `LogNorm`)
     #: takes the missing colour.
     pub fn at(self, unit: float) -> Color {
         if not math.is_finite(unit) { return self.missing }

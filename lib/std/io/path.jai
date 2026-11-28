@@ -10,7 +10,7 @@ pub const SEPARATOR = "/"
 #:
 #: A `Path` is immutable and holds nothing but its text, so building one never
 #: touches the filesystem and never fails. The methods that do touch the
-#: filesystem — `exists`, `list`, `glob`, `walk`, `mkdir` and the rest — say so.
+#: filesystem (`exists`, `list`, `glob`, `walk`, `mkdir` and the rest) say so.
 #:
 #: Every path operation is lexical: `normalize` resolves `.` and `..` by text,
 #: without asking whether the components exist and without following symbolic
@@ -236,7 +236,7 @@ pub class Path: Comparable, Hashable, Printable {
     #: Within one component, `*` matches any run of characters and `?` matches
     #: exactly one; neither crosses a `/`. A whole component of `**` matches any
     #: number of directories, including none. Hidden entries are matched like
-    #: any other. The pattern must be relative — it is always interpreted
+    #: any other. The pattern must be relative: it is always interpreted
     #: against this directory.
     #:
     #: ```

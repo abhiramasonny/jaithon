@@ -1,4 +1,4 @@
-#: Factorizations, solvers and norms — the decompositions everything else in
+#: Factorizations, solvers and norms: the decompositions everything else in
 #: numerical work is written on top of.
 #:
 #: ```
@@ -19,7 +19,7 @@
 #:
 #: **Past that the trailing-matrix update is the whole cost**, and it is a
 #: GEMM: an `n` by `n` LU is `n^3/3` operations of which all but `O(n^2)` live
-#: in that one update. `blocked_panel` is the hook that switches to it — see
+#: in that one update. `blocked_panel` is the hook that switches to it: see
 #: its note for the crossover and what still has to be wired.
 #:
 #: **`norm` is the exception and is a kernel**, because it is the one entry
@@ -36,7 +36,7 @@
 #: and there is no `COMPLEX64` answer this can give without carrying complex
 #: arithmetic through the whole Schur iteration, so it raises with the pair
 #: named rather than returning the real part and calling it an eigenvalue.
-#: `eigh` has no such case — a symmetric matrix's spectrum is real.
+#: `eigh` has no such case: a symmetric matrix's spectrum is real.
 #:
 #: A singular matrix raises `ValueError`, as `jaicv`'s `inverse` does; numpy's
 #: `LinAlgError` has no counterpart in this language's error hierarchy.

@@ -46,7 +46,7 @@ fn is_ascending(column: Column) -> bool {
 fn require_searchable(column: Column, side: str, name: str) -> void {
     if column.dtype.is_dictionary() {
         throw TypeError(
-            f"an ordered merge bisects the key lane, and {name} is {column.dtype.name()}, whose codes are in first-appearance order rather than the text's — merge(sort: true) is the call that joins text keys"
+            f"an ordered merge bisects the key lane, and {name} is {column.dtype.name()}, whose codes are in first-appearance order rather than the text's; merge(sort: true) is the call that joins text keys"
         )
     }
     if column.null_count() > 0 {
@@ -114,7 +114,7 @@ fn whole_side_spans(n_left: int, n_right: int) -> (Buffer, Buffer, Buffer) {
 #: carrying its `by` group, and the ordering that made those stretches.
 #:
 #: The two sides are factorized together, over one stacked column per `by`
-#: level, so a code means the same thing on both — which two independent hashes
+#: level, so a code means the same thing on both, which two independent hashes
 #: would only manage probabilistically, and a wrong group is a wrong number
 #: rather than a slow one. Dense codes then index the bounds table directly, so
 #: there is no probe to write, and the sort that gathers the right side into
@@ -180,14 +180,14 @@ fn group_spans(left: DataFrame, right: DataFrame, names: list[str]) -> (Buffer, 
 #:
 #: An asof merge is a left join on an inequality, which no hash table can
 #: answer: two keys being close is not two keys being equal, and a bucket says
-#: nothing at all about a neighbour. Both sides being sorted on the key — what
-#: "asof" means, and what pandas requires — makes it one bisection per left row
+#: nothing at all about a neighbour. Both sides being sorted on the key (what
+#: "asof" means, and what pandas requires) makes it one bisection per left row
 #: over the right key lane instead, `log2(n)` reads where a nested loop would
 #: have walked the whole side.
 #:
 #: `by` restricts each search to the rows sharing a group. `tolerance` drops a
 #: match further than that from the left key, counted in whole units of a wide
-#: column — milliseconds for a `Datetime` — and inclusive at the limit, as
+#: column (milliseconds for a `Datetime`) and inclusive at the limit, as
 #: pandas' is.
 #:
 #: The result carries the left frame's rows and labels unchanged, because every
@@ -363,7 +363,7 @@ fn carried(column: Column, fill: bool) -> Column {
 #: each left row's matches are the half-open stretch of the right side holding
 #: its key, which two binary searches find. That is `log2(n)` reads a row
 #: against a bucket read, and it is worth taking because the sides are usually
-#: already sorted — an ordered merge is a time series call — so the ordering
+#: already sorted (an ordered merge is a time series call) so the ordering
 #: costs a scan that finds nothing to do.
 #:
 #: `fill_method: "ffill"` carries the last present value down every result
@@ -505,7 +505,7 @@ pub fn merge_ordered(
     }
 
     #: Both lanes hold positions into the sorted sides, so both are put back
-    #: into frame coordinates by the same pass — which is why the pair kernels
+    #: into frame coordinates by the same pass, which is why the pair kernels
     #: above do not take a mapping of their own.
     let left_lane = Buffer(rows)
     kernel_for("jn_map_positions").dispatch_async(

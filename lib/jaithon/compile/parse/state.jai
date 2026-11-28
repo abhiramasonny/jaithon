@@ -458,7 +458,7 @@ pub class Parser {
                 self._cur_span(),
                 Code.E0100_UNEXPECTED_TOKEN,
                 "Jaithon has no statement separators",
-                help: "delete the `;` — a newline ends a statement"
+                help: "delete the `;` (a newline ends a statement)"
             )
             self._advance()
         }

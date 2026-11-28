@@ -1,7 +1,7 @@
 #: Read TOML 1.0 documents, following Python's `tomllib` statement for statement.
 #:
-#: `loads` walks the source one statement at a time — a key/value pair, a
-#: `[table]` header, an `[[array]]` header, a comment or a blank line — and
+#: `loads` walks the source one statement at a time (a key/value pair, a
+#: `[table]` header, an `[[array]]` header, a comment or a blank line) and
 #: fills a nested dict. The rules that make TOML strict are the ones that are
 #: easy to get wrong, so they are kept in the same shape `tomllib` keeps them:
 #: a `_Flags` tree remembers which tables were declared explicitly and which

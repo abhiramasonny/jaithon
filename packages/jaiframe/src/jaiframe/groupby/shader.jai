@@ -52,7 +52,7 @@ inline float row_value(device const float* values,
     return (has_wide != 0u) ? (float)wide_value(values[row], wide[row]) : values[row];
 }
 
-/* A NaN in a lane with no validity is still a missing value — a column that
+/* A NaN in a lane with no validity is still a missing value: a column that
  * came out of arithmetic rather than out of a reader has no mask to say so.
  * Every reduction here skips both, which is pandas' `skipna=True`. */
 inline bool row_present(device const float* valid, uint has_valid, uint row, float value) {
@@ -133,7 +133,7 @@ kernel void gb_group_counts(device const float* codes [[buffer(0)]],
 
 /* Pass one of the stable layout: how many rows of each group live in each
  * chunk. The matrix is group-major, so the exclusive scan of the whole thing
- * is at once the group's start and its running offset within the group — the
+ * is at once the group's start and its running offset within the group: the
  * previous groups' totals sit ahead of it by construction. That is why no
  * separate `starts` lane is needed here and why the layout comes out stable:
  * a chunk is a contiguous run of rows, and one thread walks it in order. */
@@ -183,8 +183,8 @@ kernel void gb_chunk_place(device const float* codes [[buffer(0)]],
 /* The scatter path: one thread per row, one atomic per row.
  *
  * The quad path is taken when the payload is a single lane and the row count
- * divides by four. The four rows still need four atomics — their codes are
- * unrelated — but the value, mask and code loads become one transaction
+ * divides by four. The four rows still need four atomics (their codes are
+ * unrelated) but the value, mask and code loads become one transaction
  * apiece instead of twelve. */
 inline void scatter_one(device float* out,
                         device const float* centres,
@@ -235,7 +235,7 @@ kernel void gb_scatter_add(device const float* values [[buffer(0)]],
 /* The segmented path.
  *
  * A threadgroup covers 256 consecutive groups of one slice, so the order
- * entries its threads want are one contiguous stretch — neighbouring threads
+ * entries its threads want are one contiguous stretch: neighbouring threads
  * read overlapping cache lines and nothing else in the dispatch touches them.
  * Staging that stretch through threadgroup memory turns 256 independent
  * scattered walks into cooperative coalesced loads.
@@ -338,7 +338,7 @@ kernel void gb_pick_fold(device const float* values [[buffer(0)]],
 /* One key column folded into a mixed-radix code, for `observed: false`.
  *
  * Called once per key over the same lane, so a row's code ends up the position
- * of its level tuple in the product of the level tables — which is a slot per
+ * of its level tuple in the product of the level tables, which is a slot per
  * combination, whether or not any row landed there. That is exactly what an
  * unobserved category is. */
 kernel void gb_product_codes(device const float* codes [[buffer(0)]],
@@ -445,7 +445,7 @@ kernel void gb_select_init(device const float* targets [[buffer(0)]],
 
 /* One radix round of the per-group order statistic: how many of the values
  * still in the running fall in each of sixteen buckets. Eight rounds of four
- * bits cover the whole key, which is sixteen dispatches for a median — far
+ * bits cover the whole key, which is sixteen dispatches for a median: far
  * less than sorting every segment, and it needs no layout at all. */
 kernel void gb_select_count(device const float* values [[buffer(0)]],
                             device const float* wide [[buffer(1)]],

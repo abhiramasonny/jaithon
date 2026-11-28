@@ -7,8 +7,8 @@
 #:
 #: What is NOT here: the pure, `Ctx`-free material that used to live in this
 #: file has moved out, each to the sibling it fits rather than to a new file
-#: invented just to hold it. `is_arithmetic` and `widens_operands` — OpKind
-#: classification with no operand types in sight — joined `binary_result` and
+#: invented just to hold it. `is_arithmetic` and `widens_operands` (OpKind
+#: classification with no operand types in sight) joined `binary_result` and
 #: `unary_result` in `operator.jai`, which already tables "what an operator
 #: does". The plain `dict[str, any]` field accessors for argument, parameter
 #: and comprehension-clause records joined `arg_value`/`param_type`/
@@ -18,7 +18,7 @@
 #: charter, and are shared as-is with `stmt.jai`'s own "did you mean"s.
 #: Everything that stayed is the dispatch in `expr` and the per-node-kind
 #: checks it calls, which constantly recurse through `value`/`expr`/`member`
-#: and thread `Ctx` for narrowing and diagnostics — one checking pass, not
+#: and thread `Ctx` for narrowing and diagnostics: one checking pass, not
 #: independent pieces.
 from jaithon.ast import CompKind, DeclKind, Node, NodeKind, OpKind, Span
 from jaithon.ast import is_statement, op_is_comparison, op_text
@@ -92,7 +92,7 @@ pub const E0701_PRIVATE_ACCESS: str = "E0701"
 #: A trait or an abstract class used as a constructor.
 pub const E0710_ABSTRACT_INSTANTIATION: str = "E0710"
 
-#: Code that cannot run — here, the right operand of a pointless `??`.
+#: Code that cannot run: here, the right operand of a pointless `??`.
 pub const W0102_UNREACHABLE_CODE: str = "W0102"
 
 #: A member or field declared with no modifier.
@@ -667,7 +667,7 @@ fn _check_fstring(c: Ctx, node: Node) -> Type {
 
 #: Whether a member declared with `vis` on `owner` is reachable from here.
 #: `protected` reaches subclasses and `private` only the declaring class, which
-#: is `Ctx.current_class` — outside a class body only the public surface shows.
+#: is `Ctx.current_class`: outside a class body only the public surface shows.
 pub fn visible_from(c: Ctx, owner: TypeDecl?, vis: int) -> bool {
     if vis == VIS_PUBLIC or owner is null { return true }
     let source = c.current_class
@@ -753,7 +753,7 @@ fn _lookup_member(
 }
 
 #: The type of `object.name`, and the declaration node behind it when there is
-#: one — the C's `AstNode **outDecl`, which is what lets a call through a method
+#: one: the C's `AstNode **outDecl`, which is what lets a call through a method
 #: be bound against a real parameter list. Null for a field or a dynamic load.
 #: `?.` narrows `null` off the receiver and puts it back on the result.
 fn _substitute_self(c: Ctx, ty: Type?, decl: TypeDecl?) -> Type? {

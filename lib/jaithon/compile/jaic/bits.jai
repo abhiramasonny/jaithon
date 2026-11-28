@@ -34,7 +34,7 @@ fn _build_crc_table() -> list[int] {
     return table
 }
 
-#: CRC-32 (IEEE 802.3, reflected, polynomial `0xEDB88320`) of `data` — the
+#: CRC-32 (IEEE 802.3, reflected, polynomial `0xEDB88320`) of `data`: the
 #: checksum held in the container's last four bytes, computed over everything
 #: before them.
 #:

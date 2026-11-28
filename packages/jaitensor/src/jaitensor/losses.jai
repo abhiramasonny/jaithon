@@ -500,7 +500,7 @@ pub class SparseCategoricalCrossentropy: Loss {
 
     #: Mean sparse softmax cross-entropy over the batch, differentiable
     #: back into `prediction`. `prediction` is treated as raw logits either
-    #: way — the fused kernel computes softmax internally either way, for
+    #: way: the fused kernel computes softmax internally either way, for
     #: the same numerically-stable log-sum-exp reason today's kernel does.
     pub fn forward(
         self,
@@ -554,7 +554,7 @@ pub class SparseCategoricalCrossentropy: Loss {
         return mean
     }
 
-    #: Whether this loss was configured for raw logits — see `from_logits`.
+    #: Whether this loss was configured for raw logits: see `from_logits`.
     pub fn is_from_logits(self) -> bool { return self.from_logits }
 
     #: Sparse softmax cross-entropy, which the fused two-layer SGD path can run.

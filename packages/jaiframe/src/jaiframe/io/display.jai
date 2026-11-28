@@ -19,7 +19,7 @@ pub let ELLIPSIS = "..."
 #:
 #: Both renderings build one of these and neither builds the other's. The
 #: cells are already strings and already windowed, so nothing downstream of
-#: here knows how tall the frame was — which is what keeps printing a
+#: here knows how tall the frame was, which is what keeps printing a
 #: ten-million-row frame the same cost as printing a sixty-row one.
 class Sheet {
     #: One title per lane, the leading `gutter` of them naming index levels.

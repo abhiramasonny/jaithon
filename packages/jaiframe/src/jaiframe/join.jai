@@ -13,7 +13,7 @@
 #: past that it is not worth the second code path.
 #:
 #: The table is built over whichever side has fewer rows and the other side
-#: probes it. The table costs a bucket per build row — three lanes of it — so
+#: probes it. The table costs a bucket per build row (three lanes of it) so
 #: building the smaller side is what keeps a join against a small dimension
 #: table cheap in memory, and it leaves the long side streaming through the
 #: probe, one bucket read per row, which is the access pattern a GPU wants.

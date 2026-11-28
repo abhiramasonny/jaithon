@@ -573,7 +573,7 @@ pub fn _comprehension(e: Emitter, node: Node) -> void {
 #: `X.items()` as a loop iterable: take the lazy path when X turns out to
 #: be a dict, and otherwise fall through to the ordinary call so a user
 #: class's own `items()` still runs. The branch is the opcode's, because
-#: this file cannot know X's type — see `_is_items_call`.
+#: this file cannot know X's type: see `_is_items_call`.
 pub fn _items_iterable(e: Emitter, iterable: Node?, span: Span) -> void {
     _expr(e, _items_receiver(iterable))
     let skip = e._emit_jump(Op.GetIterItems, span)

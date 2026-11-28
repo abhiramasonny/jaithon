@@ -3,7 +3,7 @@
 #: Built by Blumer's online construction, one character at a time, in O(n) for
 #: a fixed alphabet. A walk from the start state spells a substring, so
 #: `contains` costs the length of the pattern with no preprocessing of the
-#: pattern at all — the mirror image of KMP, and the right structure when one
+#: pattern at all: the mirror image of KMP, and the right structure when one
 #: text is searched for many patterns.
 #:
 #: The suffix links form a tree whose subtree sizes are occurrence counts,
@@ -155,7 +155,7 @@ pub class SuffixAutomaton {
     #: A state occurs wherever its children in that tree do, and a child is
     #: always longer than its parent. Ordering the states by length with a
     #: counting sort therefore puts every child before its parent, which is all
-    #: the ordering the sum needs — no recursion over the tree.
+    #: the ordering the sum needs: no recursion over the tree.
     #:
     #: The sum starts from `owned` rather than from the previous totals, so
     #: extending the text after counting stays correct.

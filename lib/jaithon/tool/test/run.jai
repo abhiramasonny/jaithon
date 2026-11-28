@@ -23,7 +23,7 @@ fn _unless_unparseable(source: str, path: str, suite: str) -> list[TestResult] {
 #:
 #: Each file runs in a namespace of its own: run in the runner's namespace, a
 #: test file's `import std.str as str` would rebind the runner's own `str`
-#: and break the next report — and files could no longer be run in any order.
+#: and break the next report, and files could no longer be run in any order.
 pub fn run_file(path: str, filter: str?, verbose: bool) -> list[TestResult] {
     let source = read_file(path)
     let suite = module_name_of(path)

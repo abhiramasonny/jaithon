@@ -122,7 +122,7 @@ pub class Polygon: Printable {
 #:
 #: Zero means outside. Any other value means inside, and its magnitude counts
 #: the loops: a doubly wound ring reports 2, a ring wound the other way -1.
-#: Points on the boundary are unspecified — ask `point_in_polygon`, which
+#: Points on the boundary are unspecified: ask `point_in_polygon`, which
 #: settles them first.
 #:
 #: ```
@@ -153,7 +153,7 @@ pub fn winding_number(ring: list[Point2], point: Point2) -> int {
 #: intersecting ring, a region covered twice counts as inside, where the
 #: even-odd rule of `point_in_polygon_crossing` punches it out again. It also
 #: costs the same, and unlike the crossing test it answers boundary points
-#: definitely — they are inside — instead of leaving them to the rounding.
+#: definitely (they are inside) instead of leaving them to the rounding.
 #: On a simple polygon the two rules agree everywhere except the boundary.
 #:
 #: ```
@@ -176,7 +176,7 @@ pub fn point_in_polygon(ring: list[Point2], point: Point2) -> bool {
 #: Report whether `point` is inside the polygon by the even-odd rule.
 #:
 #: Ray casting: shoot a ray to the right and count boundary crossings, odd
-#: meaning inside. Use it when even-odd is the semantics you want — it is what
+#: meaning inside. Use it when even-odd is the semantics you want: it is what
 #: SVG's `fill-rule: evenodd` and most CAD formats mean by a hole cut into a
 #: ring drawn the same way round. Otherwise prefer `point_in_polygon`, whose
 #: winding rule handles self-intersection more intuitively and does not leave
@@ -208,7 +208,7 @@ pub fn point_in_polygon_crossing(ring: list[Point2], point: Point2) -> bool {
 #: The shoelace formula, evaluated as a triangle fan from the first vertex so
 #: that every coordinate is a local offset. Summing `x_i * y_(i+1)` on the raw
 #: coordinates instead would, for a small polygon far from the origin, form
-#: huge products and then subtract them — the classic cancellation, and the
+#: huge products and then subtract them: the classic cancellation, and the
 #: reason a survey polygon in metres-from-the-equator can come out with the
 #: wrong area entirely.
 #:
@@ -253,7 +253,7 @@ pub fn polygon_perimeter(ring: list[Point2]) -> float {
 #: Return the area-weighted centroid of the region the ring encloses.
 #:
 #: This is the centre of mass of the filled polygon, which is not the mean of
-#: the vertices — see `centroid`. Subdividing an edge changes the vertex mean
+#: the vertices: see `centroid`. Subdividing an edge changes the vertex mean
 #: and leaves this unmoved, which is the property that makes it the right
 #: answer for a shape.
 #:
@@ -291,8 +291,8 @@ pub fn polygon_centroid(ring: list[Point2]) -> Point2 {
 #: window edge at a time, keeping the vertices on the inside and adding a new
 #: vertex wherever the ring crosses. n passes over the ring, so O(n * m).
 #:
-#: `window` must be convex — that is the algorithm's premise, and it is checked
-#: — but `subject` need not be. A concave subject clipped by a window that cuts
+#: `window` must be convex (that is the algorithm's premise, and it is checked
+#:) but `subject` need not be. A concave subject clipped by a window that cuts
 #: it into two pieces comes back as one ring joined by a degenerate edge along
 #: the window boundary; that is the known artefact of the method, and the price
 #: of its simplicity. Greiner-Hormann is the algorithm to reach for when the
@@ -350,7 +350,7 @@ pub fn polygon_clip(subject: list[Point2], window: list[Point2]) -> list[Point2]
 #: Collinear vertices are dropped rather than turned into zero-area triangles,
 #: both the ones present at the start and the ones that only become collinear
 #: as their neighbours are clipped away, so the count is `m - 2` for the `m`
-#: vertices that survive that pruning — at most `n - 2`, and fewer for a ring
+#: vertices that survive that pruning: at most `n - 2`, and fewer for a ring
 #: with straight runs in it.
 #:
 #: Raises `ValueError` when the ring encloses no area, and when no ear can be

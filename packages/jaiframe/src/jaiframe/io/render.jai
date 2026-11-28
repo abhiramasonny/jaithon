@@ -27,7 +27,7 @@ fn float_template(spec: str) -> str {
 #: is a float64 holding a float32: 0.1 downloads as 0.10000000149011612 and
 #: printing that is neither what the writer put in nor what a reader wants.
 #: Nine significant digits always round-trip a float32 and six sometimes do, so
-#: the answer is found rather than assumed — the first precision whose text
+#: the answer is found rather than assumed: the first precision whose text
 #: parses back to the same bit pattern wins, which is one attempt for the
 #: values a data file is actually full of and eight for a third.
 #:
@@ -61,7 +61,7 @@ fn decimalize(rendered: str) -> str {
 #: A timestamp as ISO 8601, which is the only spelling every reader agrees on.
 #:
 #: Floor division, not truncation, so a moment before the epoch lands on the
-#: second below it and its millisecond remainder stays positive — the same
+#: second below it and its millisecond remainder stays positive: the same
 #: split `wide_pack` makes, for the same reason.
 fn iso_stamp(millis: int) -> str {
     let second = millis // 1000
@@ -109,7 +109,7 @@ fn safe_without_quotes(dtype: Dtype, delimiter: str) -> bool {
 #: the device.
 #:
 #: `quote_for` names the delimiter when the text is going into a CSV. Quoting
-#: then happens once per dictionary level rather than once per row — a text
+#: then happens once per dictionary level rather than once per row: a text
 #: column has as many distinct strings as it has levels however tall it is, and
 #: whether a string needs a quote is a property of the string.
 pub fn rendered_column(

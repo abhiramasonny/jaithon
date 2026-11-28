@@ -1,7 +1,7 @@
 #: Diagnostics shared by the whole front end: a severity, one `Diagnostic`,
 #: the `DiagnosticBag` that collects them, and the stable `Code` registry.
 #:
-#: Split out of `lexer.jai`: none of this carries lexer (or parser) state —
+#: Split out of `lexer.jai`: none of this carries lexer (or parser) state:
 #: it's the vocabulary both halves of the front end report through. `Code` in
 #: particular is raised by the lexer (`E00xx`), the parser (`E01xx`), and
 #: later stages alike (`E0304`, `E0804`, `W0105`), so it lives here rather

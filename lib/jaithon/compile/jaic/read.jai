@@ -30,7 +30,7 @@ from jaithon.compile.jaic.stream import Reader
 #: Parse the bytes of a `.jaic` file, or return null when they cannot be used.
 #:
 #: Null means "recompile": bad magic, version/compiler mismatch, a source hash
-#: other than `expected_hash`, a bad CRC, or a truncated/trailing byte — never
+#: other than `expected_hash`, a bad CRC, or a truncated/trailing byte: never
 #: reported, since a stale cache is normal, not an error.
 pub fn read_module(data: list[int], expected_hash: int? = null) -> Module? {
     if data.len() < MIN_SIZE { return null }

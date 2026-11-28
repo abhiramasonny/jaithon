@@ -3,7 +3,7 @@
 #: Facade: imports and re-exports every sibling module in `fmt/`.
 #:
 #: There is one way to lay out Jaithon and this module is it. There are no
-#: options — no width flag, no brace style, no tabs-versus-spaces — because a
+#: options (no width flag, no brace style, no tabs-versus-spaces) because a
 #: formatter with options is a formatter you argue about. The layout is
 #: fixed: four spaces, the opening brace on the same line,
 #: one blank line between top-level declarations, never two blank lines in a

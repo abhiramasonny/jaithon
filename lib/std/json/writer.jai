@@ -31,7 +31,7 @@ pub trait JsonSerializable {
 #:
 #: `indent` at 0 is compact; a positive value puts every element on its own
 #: line, indented that many spaces per level. `sort_keys` orders members by
-#: name — the only way two renderings of equal data come out byte-identical,
+#: name: the only way two renderings of equal data come out byte-identical,
 #: since insertion order is stable per dict but not across two dicts built
 #: differently. `ascii_only` escapes non-ASCII as `\u`, using a surrogate pair
 #: above U+FFFF.

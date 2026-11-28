@@ -12,8 +12,8 @@ from .svd import _svd_host
 #:
 #: `"reduced"` gives `Q` as `m` by `k` and `R` as `k` by `n` for
 #: `k = min(m, n)`; `"complete"` widens `Q` to `m` by `m` and `R` to `m` by
-#: `n`. numpy's `"r"` and `"raw"` have no spelling here — a tuple return
-#: cannot change its arity — so take the second element of `"reduced"`.
+#: `n`. numpy's `"r"` and `"raw"` have no spelling here (a tuple return
+#: cannot change its arity) so take the second element of `"reduced"`.
 pub fn qr(a: NDArray, mode: str = "reduced") -> (NDArray, NDArray) {
     let (values, batch, m, n) = _stacked(a, "qr")
     if mode != "reduced" and mode != "complete" {
@@ -72,8 +72,8 @@ pub fn svd(a: NDArray, full_matrices: bool = true) -> (NDArray, NDArray, NDArray
 #:
 #: Worth its own entry point rather than dropping two of `svd`'s three: the
 #: bases are the quadratic-by-linear part of the work, and every caller here
-#: that only needs the values — `matrix_rank`, `cond`, the 2 and nuclear
-#: norms — skips accumulating them.
+#: that only needs the values (`matrix_rank`, `cond`, the 2 and nuclear
+#: norms) skips accumulating them.
 pub fn svdvals(a: NDArray) -> NDArray {
     let (values, batch, m, n) = _stacked(a, "svdvals")
     var out: list[float] = []
@@ -124,7 +124,7 @@ pub fn eigvalsh(a: NDArray, uplo: str = "L") -> NDArray {
     return _emit(out, batch + [n])
 }
 
-#: Eigenvalues and right eigenvectors of a general matrix — real ones only.
+#: Eigenvalues and right eigenvectors of a general matrix: real ones only.
 #:
 #: Hessenberg reduction, then shifted QR to the real Schur form, then back
 #: substitution for the vectors. A real matrix can have complex conjugate

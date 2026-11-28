@@ -27,7 +27,7 @@ let _HEADS_SURVIVE = env_or("JAIFRAME_HEADS_SURVIVE", "1") != "0"
 #:
 #: A hash table on the device: one probe sequence per row, a compare-and-
 #: exchange to claim an empty slot, and a second pass that replaces whichever
-#: thread happened to win with the lowest row in the group — because pandas
+#: thread happened to win with the lowest row in the group, because pandas
 #: numbers groups by where they first appear and the device's scheduling is
 #: not that order. The table is sized at least 1.5x the rows so a probe is a
 #: step or two, which costs 8 MB per million rows and is the trade this makes
@@ -74,7 +74,7 @@ pub fn factorize(
 
 #: The distinct key rows, in order of first appearance.
 #:
-#: pandas' `Series.unique`, which does not sort — `factorize(sort: true)` is
+#: pandas' `Series.unique`, which does not sort: `factorize(sort: true)` is
 #: the call that does.
 pub fn unique(target: any) -> Column {
     let columns = columns_of(target)
@@ -98,7 +98,7 @@ pub fn nunique(target: any, dropna: bool = true) -> int {
 #: How often each distinct key row occurs.
 #:
 #: The result is a `Series` of counts labelled by the values counted, named
-#: `count` — or `proportion` when `normalize` divides through by the total, as
+#: `count`, or `proportion` when `normalize` divides through by the total, as
 #: pandas names it. `bins` instead cuts a numeric column into that many
 #: equal-width right-closed intervals and counts those, including the empty
 #: ones; the first edge is nudged down by a thousandth of the range so the

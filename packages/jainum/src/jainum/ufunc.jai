@@ -5,7 +5,7 @@
 #: result kind)`, the way jaitensor's `elementwise_kernels` builds its own.
 #: Adding a ufunc is a table row: the generator folds the expression into two
 #: entry points and the host side looks its result rule up by name. The
-#: alternative — one kernel switching on an opcode — was measured in
+#: alternative (one kernel switching on an opcode) was measured in
 #: jaitensor and lost badly, because a shared body is register-allocated for
 #: the worst branch in it and the occupancy of every other branch collapses.
 #:
@@ -36,12 +36,12 @@
 #: Complex policy: this module is complex-aware for `absolute` and `angle`
 #: only, plus the four arithmetic ops, which are re-exported from `NDArray`'s
 #: operators rather than compiled a second time. Every other entry point
-#: calls `require_real` first — a lane count of two would double every
+#: calls `require_real` first: a lane count of two would double every
 #: generated kernel to serve a handful of operations that have no complex
 #: reading anyway.
 #:
-#: Reductions live in `reduce` — `allclose` and `array_equal` included, since
-#: both are folds over a comparison rather than comparisons themselves — and
+#: Reductions live in `reduce` (`allclose` and `array_equal` included, since
+#: both are folds over a comparison rather than comparisons themselves) and
 #: `nonzero` and the search form of `where` live in `index`.
 from .array import BOOL, COMPLEX64, FLOAT32, INT32
 from .array import CAST_BOOL, CAST_NONE, CAST_ROUND
@@ -118,7 +118,7 @@ fn _as_float(value: any) -> float {
 }
 
 #: The dtype a bare Jaithon number contributes, from its own type and not its
-#: value — the same rule `array` applies to the operators.
+#: value: the same rule `array` applies to the operators.
 fn _scalar_dtype(value: any) -> int {
     if value is bool { return BOOL }
     if value is int { return INT32 }
@@ -354,7 +354,7 @@ pub fn true_divide(a: any, b: any) -> NDArray { return _arith(a, b, OP_DIV) }
 #: `-a`.
 pub fn negative(a: NDArray) -> NDArray { return _unary(a, "negative") }
 
-#: `+a`, which is a copy and not a view — numpy's `positive` is a ufunc too.
+#: `+a`, which is a copy and not a view: numpy's `positive` is a ufunc too.
 pub fn positive(a: NDArray) -> NDArray { return a.copy() }
 
 #: Magnitude. The one real-and-complex entry point apart from `angle`: a
@@ -563,7 +563,7 @@ pub fn floor_divide(a: any, b: any) -> NDArray { return _binary(a, b, "floor_div
 #: way.
 pub fn hypot(a: any, b: any) -> NDArray { return _binary(a, b, "hypot") }
 
-#: The angle of the point `(b, a)`, in radians — `arctan(a / b)` told which
+#: The angle of the point `(b, a)`, in radians: `arctan(a / b)` told which
 #: quadrant it is in. Arguments in numpy's order, y first.
 pub fn arctan2(a: any, b: any) -> NDArray { return _binary(a, b, "arctan2") }
 
@@ -619,7 +619,7 @@ pub fn logical_or(a: any, b: any) -> NDArray { return _binary(a, b, "logical_or"
 pub fn logical_xor(a: any, b: any) -> NDArray { return _binary(a, b, "logical_xor") }
 
 #: Bitwise and. Integer dtypes only, and exact while the operands stay under
-#: 2^24 — past that the float32 storage no longer holds every whole number and
+#: 2^24: past that the float32 storage no longer holds every whole number and
 #: the bits being anded are not the bits the caller meant.
 pub fn bitwise_and(a: any, b: any) -> NDArray { return _binary(a, b, "bitwise_and") }
 
@@ -638,7 +638,7 @@ pub fn right_shift(a: any, b: any) -> NDArray { return _binary(a, b, "right_shif
 #: Where `a` and `b` agree to within `atol + rtol * |b|`, as a `BOOL` array.
 #:
 #: Asymmetric in `a` and `b`, as numpy's is. Two infinities of the same sign
-#: are close — the tolerance test on them is `|inf - inf|`, which is NaN and
+#: are close: the tolerance test on them is `|inf - inf|`, which is NaN and
 #: would otherwise call every pair of infinities far apart. `allclose`, which
 #: folds this to one bool, lives in `reduce`.
 pub fn isclose(

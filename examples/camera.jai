@@ -18,7 +18,7 @@ fn main() {
         last = time.Instant.now()
         let fps = if elapsed > 0.0 { 1.0 / elapsed } else { 0.0 }
 
-        cv.set_window_title("camera", f"camera — {fps:.1f} fps")
+        cv.set_window_title("camera", f"camera ({fps:.1f} fps)")
         cv.imshow("camera", frame)
 
         if cv.wait_key(1) == 27 { break }

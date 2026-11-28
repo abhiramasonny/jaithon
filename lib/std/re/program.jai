@@ -129,7 +129,7 @@ fn _compile_repeat(program: list[Instruction], node: Node) -> void {
 #:
 #: A star tests before the body and jumps back after it; a plus falls into the
 #: body and tests after it. Either way the `Split` prefers the body when greedy
-#: and the exit when lazy — that one bit is the whole difference between `.*`
+#: and the exit when lazy: that one bit is the whole difference between `.*`
 #: and `.*?`.
 fn _compile_loop(program: list[Instruction], body: Node, lazy: bool, optional: bool) -> void {
     if optional {

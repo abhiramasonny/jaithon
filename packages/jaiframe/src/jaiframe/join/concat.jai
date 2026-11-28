@@ -244,7 +244,7 @@ fn concat_columns_axis(
 
 #: The parts combined, pandas' `concat`.
 #:
-#: `axis: 0` stacks rows, matching columns by name — `join: How.Outer` keeps
+#: `axis: 0` stacks rows, matching columns by name: `join: How.Outer` keeps
 #: every name and fills the gaps with nulls, `How.Inner` keeps only the names
 #: every part has. `axis: 1` puts the parts side by side, aligning them on
 #: their row labels, which is the same pairing a merge does with the index as
@@ -313,13 +313,13 @@ fn compared_rows(all_same: Buffer, rows: int, keep_shape: bool) -> (Buffer, int)
 #: hold pandas' second column level.
 #:
 #: By default only the differing rows and columns come back and an agreeing
-#: cell inside a surviving row reads as null — the shape of the answer is what
+#: cell inside a surviving row reads as null: the shape of the answer is what
 #: makes it readable. `keep_shape` keeps every row and column, `keep_equal`
 #: keeps the agreeing values instead of nulling them.
 #:
 #: Equality is `Column.equal_rows`, the same test a join confirms a bucket
 #: with, so two frames compare equal exactly when a merge on every column would
-#: have paired their rows — nulls included, which agree with each other.
+#: have paired their rows: nulls included, which agree with each other.
 pub fn compare(
     a: DataFrame,
     b: DataFrame,

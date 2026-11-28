@@ -4,7 +4,7 @@
 #: Non-primitive functions (`expm1`, `log1p`, `hypot`, `cbrt`, ...) are derived
 #: in a form chosen to stay accurate where the naive algebra cancels.
 #:
-#: Domain errors raise `ValueError` rather than return NaN — a NaN return is a
+#: Domain errors raise `ValueError` rather than return NaN: a NaN return is a
 #: silent wrong answer that surfaces untraceably far from its cause. NaN
 #: *propagation* is still preserved: a NaN in still yields a NaN out.
 
@@ -31,7 +31,7 @@ pub const LN_10: float = 2.302585092994046
 
 #: The difference between 1.0 and the next larger float, `2 ** -52`.
 #:
-#: Resolution near 1.0 only — near 1e9 the float gap is already 1.2e-7. Use
+#: Resolution near 1.0 only: near 1e9 the float gap is already 1.2e-7. Use
 #: `approx_eq`, not a bare `EPSILON`, as a general tolerance.
 pub const EPSILON: float = 2.220446049250313e-16
 
@@ -134,7 +134,7 @@ pub fn sign(x: float) -> float {
 
 #: Return `magnitude` carrying the sign of `sign_source`.
 #:
-#: The sign of a zero is respected — the reason this exists, since `-0.0 < 0.0`
+#: The sign of a zero is respected: the reason this exists, since `-0.0 < 0.0`
 #: is false and no comparison can recover it. A NaN source counts as positive.
 #:
 #: ```
@@ -148,7 +148,7 @@ pub fn copysign(magnitude: float, sign_source: float) -> float {
 
 #: Return the largest integral float not greater than `x`.
 #:
-#: Result is a float — `floor(1e30)` has no int representation. Write
+#: Result is a float: `floor(1e30)` has no int representation. Write
 #: `int(floor(x))` when it's known to fit.
 pub fn floor(x: float) -> float { return __prim__.f64_floor(x) }
 
@@ -169,7 +169,7 @@ pub fn round(x: float) -> float { return __prim__.f64_round(x) }
 #: Return `x` rounded to `digits` places after the decimal point.
 #:
 #: Negative `digits` rounds left of the point. Follows the value actually
-#: stored, not the literal typed — `1.005` is held as `1.00499999999999989`.
+#: stored, not the literal typed: `1.005` is held as `1.00499999999999989`.
 #:
 #: ```
 #: round_to(3.14159, 2)   # 3.14
@@ -896,7 +896,7 @@ pub fn checked_mul(a: int, b: int) -> int? {
 #: Return the arithmetic mean of `values`.
 #:
 #: Summed with Neumaier compensation, which recovers the low-order bits a plain
-#: running total loses — `[1e16, 1.0, 1.0]` totals 1e16 naively,
+#: running total loses: `[1e16, 1.0, 1.0]` totals 1e16 naively,
 #: 1.0000000000000002e16 here.
 #:
 #: Raises `ValueError` for an empty list, which has no mean.

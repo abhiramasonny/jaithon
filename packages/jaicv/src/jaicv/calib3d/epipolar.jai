@@ -2,7 +2,7 @@
 #: they encode, and the epipolar lines they draw.
 #:
 #: These are the functions a program reaches for when it has two pictures and
-#: wants to know how the camera moved between them — visual odometry, structure
+#: wants to know how the camera moved between them: visual odometry, structure
 #: from motion, stereo rectification. Names and argument order follow OpenCV.
 #:
 #: ```
@@ -363,7 +363,7 @@ fn projection_of(rotation: Mat, translation: Mat, camera: Mat) -> list[float] {
 #: which correspondences are in front of both cameras.
 #:
 #: An essential matrix names four poses and only one of them puts the scene in
-#: front of both cameras. That test — cheirality — is the whole of what this
+#: front of both cameras. That test (cheirality) is the whole of what this
 #: adds over `decompose_essential_mat`, and it is why the answer needs the
 #: points as well as the matrix. The translation is a direction: an essential
 #: matrix cannot say how far apart the cameras are, only which way.

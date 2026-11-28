@@ -78,7 +78,7 @@ pub class Reader {
     #: Container version of the image being read.
     #:
     #: Carried here rather than passed down because exactly one section reads
-    #: it — the line table, whose encoding changed at `VERSION_LTV1` — and
+    #: it (the line table, whose encoding changed at `VERSION_LTV1`) and
     #: threading it through `_read_function`, `_read_constants` and
     #: `_read_tuple` would touch several signatures to reach one branch.
     #: `VERSION` until the container header says otherwise.

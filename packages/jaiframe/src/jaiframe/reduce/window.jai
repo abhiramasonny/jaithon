@@ -1,8 +1,8 @@
 #: Moving windows: rolling, expanding, and the exponentially weighted mean.
 #:
 #: A window turns a column into a column of per-window answers. Three paths
-#: answer one — a thread per output walking its window, three scans read as
-#: differences, or the scan that already is the answer — and `window_column`
+#: answer one (a thread per output walking its window, three scans read as
+#: differences, or the scan that already is the answer) and `window_column`
 #: is where the choice between them is made.
 import std.math
 from std.gpu import Buffer
@@ -36,8 +36,8 @@ const APPLY_MAX_ROWS = 4096
 
 #: The most rows an expanding window will answer a per-window search over.
 #:
-#: The aggregations that cannot be scanned — a median, a quantile, a truth test
-#: — have one thread read the whole history of its row, which over a whole
+#: The aggregations that cannot be scanned (a median, a quantile, a truth test
+#:) have one thread read the whole history of its row, which over a whole
 #: column is quadratic. Everything a scan can answer is routed to one and has
 #: no cap; this is the boundary of what is left.
 const EXPAND_DIRECT_MAX = 8192
@@ -211,7 +211,7 @@ fn window_by_scan(column: Column, code: int, min_periods: int) -> Column {
 #: The direct path reads `window` rows per output and stages its group's rows
 #: in threadgroup memory, so it is one device read per row however wide the
 #: window; the prefix path reads three per output but pays three scans of the
-#: column to build them. Narrow windows go direct — fewer passes, fewer
+#: column to build them. Narrow windows go direct: fewer passes, fewer
 #: allocations, and no cancellation between two running totals that have grown
 #: far past the window's own sum. Wide ones and every expanding window go
 #: through the prefix path, where the direct path's per-output cost would grow
@@ -434,7 +434,7 @@ fn ewm_alpha(alpha: float?, span: float?, halflife: float?) -> float {
 #: The exponentially weighted recurrence, run as a scan.
 #:
 #: Both lanes decay by the same factor, so one pass carries them together, and
-#: the block totals recur with the factor raised to the block width — which
+#: the block totals recur with the factor raised to the block width, which
 #: underflows to zero for any brisk decay, and that is the right answer: a
 #: block's carry-in really has no weight left by the time it reaches the end.
 fn ewm_scan(nums: Buffer, dens: Buffer, length: int, decay: float) -> (Buffer, Buffer) {

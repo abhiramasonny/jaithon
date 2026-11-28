@@ -81,10 +81,10 @@ pub let PRIMITIVE_SPELLING: dict[TyKind, str] = {
     TyKind.Range: "range",
 }
 
-#: `fn(a, b, ...rest)` — the last positional parameter collects the rest.
+#: `fn(a, b, ...rest)`: the last positional parameter collects the rest.
 pub const FN_VARIADIC: int = 1
 
-#: `fn(a, **kwargs)` — the last parameter collects keyword arguments.
+#: `fn(a, **kwargs)`: the last parameter collects keyword arguments.
 pub const FN_KWREST: int = 2
 
 #: Past this many members a join gives up and answers `any`.

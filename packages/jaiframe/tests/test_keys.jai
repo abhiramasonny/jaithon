@@ -1,4 +1,4 @@
-#: Hashing, factorization and ordering — checked against the definitions of the
+#: Hashing, factorization and ordering: checked against the definitions of the
 #: operations rather than against numbers this module produced.
 #:
 #: Almost nothing here compares against a written-down answer. A sort is

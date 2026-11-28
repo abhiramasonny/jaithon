@@ -82,7 +82,7 @@ pub fn erfc(x: float) -> float {
 
 #: Return the probability of exactly `successes` in `trials` independent tries.
 #:
-#: Computed in log space — the binomial coefficient alone overflows a float
+#: Computed in log space: the binomial coefficient alone overflows a float
 #: past a few hundred trials, long before the probabilities bring it back down.
 #:
 #: ```

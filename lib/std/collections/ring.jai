@@ -246,8 +246,8 @@ pub class Deque[T]: Iterable[T] {
 #: A fixed-capacity ring buffer: a queue that drops its oldest element instead
 #: of growing.
 #:
-#: This is the structure behind a sliding window over a stream — the last n
-#: samples, the last n log lines — where bounded memory matters more than
+#: This is the structure behind a sliding window over a stream (the last n
+#: samples, the last n log lines) where bounded memory matters more than
 #: keeping everything.
 pub class CircularBuffer[T]: Iterable[T] {
     var slots: list[T]

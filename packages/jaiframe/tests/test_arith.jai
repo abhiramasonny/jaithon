@@ -5,7 +5,7 @@
 #: both signs, that exactly one of `<`, `==`, `>` holds on every row, that
 #: `exp` undoes `log`, that a comparison agrees with the host's own `<` over
 #: the same strings. Golden numbers only appear where the definition is the
-#: number — the tie-breaking of `round`, the truth table of a three-valued
+#: number: the tie-breaking of `round`, the truth table of a three-valued
 #: `and`.
 #:
 #: Two shapes matter beyond the maths. The kernel takes four rows a thread when

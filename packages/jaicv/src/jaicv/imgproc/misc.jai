@@ -632,7 +632,7 @@ pub fn intersect_convex_convex(
 #:
 #: A triangle enclosing a set of points is the intersection of three
 #: half-planes, and once the three directions those planes face are fixed the
-#: triangle itself is fixed too — each plane is pushed in until it touches. So
+#: triangle itself is fixed too, each plane is pushed in until it touches. So
 #: the search is over three angles rather than over three lines, which is what
 #: makes it a smooth minimisation rather than a combinatorial one.
 #:

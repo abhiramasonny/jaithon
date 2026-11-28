@@ -22,7 +22,7 @@ pub fn is_test_name(name: str) -> bool {
 #: Report whether `path` is a file the runner should look inside when walking
 #: a directory.
 #:
-#: The obvious alternative — anything under `tests` — is wrong: that
+#: The obvious alternative (anything under `tests`) is wrong: that
 #: directory also holds benchmarks and diagnostic fixtures that don't compile
 #: *on purpose*, and walking into them would report the suite red for files
 #: doing their job.

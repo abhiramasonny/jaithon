@@ -2,7 +2,7 @@
 #: through them.
 #:
 #: Every aggregation here is checked against a second, independent answer
-#: folded on the host from the same rows — not against a number this code
+#: folded on the host from the same rows, not against a number this code
 #: produced earlier. That is the only way to catch the failure these kernels
 #: actually have, which is a group boundary being off by one: a wrong `starts`
 #: entry gives a plausible-looking total for every group and a correct one for
@@ -10,8 +10,8 @@
 #:
 #: The two paths matter as much as the answers. `use_scatter` picks between the
 #: atomic scatter and the segmented walk on the shape of the data, so several
-#: tests run the same aggregation twice — once on a fresh handle, and once on a
-#: handle that has already been made to lay its rows out — and insist the two
+#: tests run the same aggregation twice (once on a fresh handle, and once on a
+#: handle that has already been made to lay its rows out) and insist the two
 #: agree. A tier that only one of them exercises is a tier nobody tests.
 #:
 #: The larger case is 8192 rows over 137 groups. That is past one threadgroup

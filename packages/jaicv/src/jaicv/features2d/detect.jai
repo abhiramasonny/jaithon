@@ -260,7 +260,7 @@ pub fn fast(image: Mat, threshold: int = 10, nonmax_suppression: bool = true) ->
     let rows = image.rows
     let cols = image.cols
     #: Without suppression the score is never looked at, and OpenCV does not
-    #: compute it either — it reports a response of zero.
+    #: compute it either: it reports a response of zero.
     var held = Buffer(max(1, rows * cols))
     fast_kernel_for("fast_score").dispatch_async([image.storage, held], rows * cols, [rows * cols, rows, cols, image.offset, image.step_, threshold, if nonmax_suppression {
         1

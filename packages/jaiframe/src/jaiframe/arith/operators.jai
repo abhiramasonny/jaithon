@@ -36,7 +36,7 @@ pub fn divide(left: any, right: any, fill_value: Value? = null) -> any {
 #: Elementwise `//`: the quotient rounded toward negative infinity.
 #:
 #: Exact over integers, and a zero divisor there gives a null rather than a
-#: wrong number — integer division by zero has no answer, and the device does
+#: wrong number: integer division by zero has no answer, and the device does
 #: not fault on one. Over floats it is `floor(a / b)`, so a zero divisor gives
 #: the infinity a float division gives.
 pub fn floor_divide(left: any, right: any, fill_value: Value? = null) -> any {
@@ -59,7 +59,7 @@ pub fn power(left: any, right: any, fill_value: Value? = null) -> any {
 
 #: Elementwise `==`, as a `Bool` column.
 #:
-#: A null on either side makes the answer null, not false — this module's
+#: A null on either side makes the answer null, not false: this module's
 #: columns are nullable, so a comparison propagates the way pandas' nullable
 #: dtypes do. `fillna(false)` over the result is the numpy-backed behaviour.
 #: Text compares as codes on one dictionary, so it is an integer compare.
@@ -106,7 +106,7 @@ pub fn and_(left: any, right: any) -> any { return binary(left, right, OP_AND, n
 #: Elementwise disjunction, three-valued: `true or null` is true.
 pub fn or_(left: any, right: any) -> any { return binary(left, right, OP_OR, null) }
 
-#: Elementwise exclusive or. Unknown on either side makes it unknown — neither
+#: Elementwise exclusive or. Unknown on either side makes it unknown: neither
 #: value settles an inequality.
 pub fn xor(left: any, right: any) -> any { return binary(left, right, OP_XOR, null) }
 

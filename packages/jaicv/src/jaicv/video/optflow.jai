@@ -3,13 +3,13 @@
 #: `calc_optical_flow_pyr_lk` follows a handful of points and is what tracking
 #: is usually built on; `calc_optical_flow_farneback` produces a vector for
 #: every pixel. Both work down a pyramid, coarse level first, so a movement
-#: larger than the window can still be found — which is the whole reason the
+#: larger than the window can still be found, which is the whole reason the
 #: pyramid is there.
 #:
 #: Lucas and Kanade's method is small enough to run on the host: it touches
 #: only the windows around the points being followed. Farneback's touches every
-#: pixel several times over, so its two heavy steps — fitting a quadratic to
-#: every neighbourhood, and turning those into a flow field — are kernels.
+#: pixel several times over, so its two heavy steps (fitting a quadratic to
+#: every neighbourhood, and turning those into a flow field) are kernels.
 #:
 #: ```
 #: let (moved, found, error) = calc_optical_flow_pyr_lk(previous, current, points)
@@ -120,7 +120,7 @@ kernel void flow_update(device const float* first [[buffer(0)]],
     float m11 = 0.0f, m12 = 0.0f, m22 = 0.0f, r1 = 0.0f, r2 = 0.0f;
     int w = int(window);
     /* Weighting the window rather than averaging it flat is what keeps one
-     * bad pixel — the edge of the frame, where content has left it — from
+     * bad pixel (the edge of the frame, where content has left it) from
      * dragging its whole neighbourhood along with it. */
     float sigma = max(float(w) * 0.3f, 0.5f);
     float falloff = -1.0f / (2.0f * sigma * sigma);
@@ -521,7 +521,7 @@ pub fn polynomial_expansion(image: Mat, radius: int, sigma: float) -> Mat {
 #: movement of each pixel.
 #:
 #: This is Farneback's method and behaves like OpenCV's, but the constants
-#: inside — the weighting of the fit and the averaging between iterations —
+#: inside (the weighting of the fit and the averaging between iterations) 
 #: follow the paper rather than OpenCV's tuned version, so the flow fields are
 #: close rather than identical. On a translated frame the flow comes back
 #: within about a twentieth of a pixel over one or two levels. More levels find

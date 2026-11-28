@@ -313,7 +313,7 @@ pub class SigLoader {
         return found
     }
 
-    #: The declaration `name` denotes in `sig`, and the module that declares it —
+    #: The declaration `name` denotes in `sig`, and the module that declares it:
     #: its annotations are read in that namespace, not the re-exporter's.
     pub fn find(self, sig: ModuleSig, name: str) -> tuple[Node?, ModuleSig] {
         self._partial = false

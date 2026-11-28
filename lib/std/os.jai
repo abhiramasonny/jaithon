@@ -14,7 +14,7 @@
 #: ```
 #:
 #: A command is a list of arguments, never a string, so nothing is handed to a
-#: shell to re-parse — a space, quote or `$` passes through untouched. `shell`
+#: shell to re-parse: a space, quote or `$` passes through untouched. `shell`
 #: exists for the cases that genuinely want a shell; its own docs explain why
 #: not to use it on untrusted input.
 #:
@@ -81,7 +81,7 @@ pub class Completed: Printable {
 #:
 #: A pipe holds finite data: if the child fills its output pipe while this
 #: process blocks writing its input pipe, both stop for good. Read output as
-#: you go, or close `stdin` before waiting — a child reading to end of input
+#: you go, or close `stdin` before waiting: a child reading to end of input
 #: needs that close to finish at all.
 #:
 #: ```
@@ -371,11 +371,11 @@ pub fn pid() -> int {
 #: Run `command` to completion and return how it went.
 #:
 #: `command[0]` is looked up on `PATH` unless it contains a `/`. Output is
-#: captured as UTF-8 text — binary output wants `spawn` and `read_bytes`
+#: captured as UTF-8 text: binary output wants `spawn` and `read_bytes`
 #: instead. `stdin_text`, when given, is written to the child and the stream
 #: is then closed.
 #:
-#: A command that fails is not an error here — inspect `exit_code`, or use
+#: A command that fails is not an error here: inspect `exit_code`, or use
 #: `run_checked`. Raises `FileNotFoundError` when the program does not exist.
 #:
 #: ```
@@ -428,7 +428,7 @@ pub fn run_checked(
 #:
 #: The shell brings pipes, redirections and globbing, and it brings the whole
 #: shell grammar with them: any value interpolated into `command` is code, not
-#: data. Never build the string from anything a user supplied — use `run` with
+#: data. Never build the string from anything a user supplied: use `run` with
 #: a list of arguments, which cannot be re-parsed.
 #:
 #: ```

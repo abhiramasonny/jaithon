@@ -3,7 +3,7 @@
 #: `tests/oracle/generate.py` runs the reference implementation and writes each
 #: input and its output to `tests/oracle/cases.txt`. This reads that file, runs
 #: the same call here, and fails on any element that differs by more than the
-#: tolerance the operation earns — exact for integer results that are pure
+#: tolerance the operation earns: exact for integer results that are pure
 #: arithmetic, a unit or two where OpenCV rounds a fixed-point intermediate.
 #:
 #: The file is checked in, so the test runs without OpenCV installed. Regenerate
@@ -1573,7 +1573,7 @@ fn run_case(item: Case) -> Mat {
 #: A third of the painted pixels is the budget. The worst case in the recorded
 #: set is a thickness-two line clipped at both ends, where the surviving stroke
 #: is short and the boundary is most of it: 75 of 288. Everything else is far
-#: under — a filled ellipse differs in nine elements out of 867.
+#: under: a filled ellipse differs in nine elements out of 867.
 fn budget_for(item: Case, painted: int) -> int {
     #: A cascade decides each window by comparing a response against a fixed
     #: threshold, and the response is read out of an image this shrank on the
@@ -1644,7 +1644,7 @@ fn rotated_like(expected: Mat, produced: Mat) -> Mat {
 #: accumulate it in float32, so what is left over is association order over
 #: numbers that size. `TM_CCOEFF` then subtracts two such sums, and the drift
 #: rides on what went into the subtraction, not on the small number that comes
-#: out — which is why this is measured against the case's own scale.
+#: out, which is why this is measured against the case's own scale.
 fn relative_tolerance_for(name: str) -> float {
     if name == "matchTemplate" or name == "matchTemplateColour" { return 1e-5 }
     return 0.0

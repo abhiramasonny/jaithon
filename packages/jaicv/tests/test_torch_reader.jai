@@ -1,9 +1,9 @@
 #: Reading PyTorch checkpoints, against torch's own answers.
 #:
 #: `tools/torch_fixtures.py` writes the checkpoints in `tests/models/` with
-#: torch 2.13 and records everything it put in them — every tensor's path,
+#: torch 2.13 and records everything it put in them: every tensor's path,
 #: dtype, shape and every element, printed with enough digits to round-trip a
-#: float64 — into `torch_cases.txt`. This reads both and requires exact
+#: float64: into `torch_cases.txt`. This reads both and requires exact
 #: agreement. Nothing here gets a tolerance: every number in a checkpoint is
 #: bytes torch wrote and this reader either puts them back together or does
 #: not, and a reader that is close is a reader that is wrong.
@@ -11,7 +11,7 @@
 #: The fixtures between them cover every dtype torch has a storage class for,
 #: a 0-dimensional tensor, two empty ones, three views with strides that are
 #: not the packing of their shape, two tensors sharing one storage, a nested
-#: dict and a list — and, in separate files, the stored, deflated and zip64
+#: dict and a list, and, in separate files, the stored, deflated and zip64
 #: forms of the container. The refusals are checked too: a pickle naming
 #: `os.system`, a pickled `nn.Module`, and a pre-1.6 checkpoint must each be
 #: turned away with an error that says which of the three it was.

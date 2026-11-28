@@ -70,7 +70,7 @@ pub class Tensor {
     #: `pub` only so the free function `visit_for_backward` can reach it.
     pub var topo_mark: bool
     #: A process-lifetime-unique identifier assigned from a monotonic
-    #: counter at construction and never reused — stable even after this
+    #: counter at construction and never reused: stable even after this
     #: tensor's GPU buffer handle is freed and recycled by a later
     #: allocation. Used to key state (e.g. per-parameter optimizer state)
     #: that must not silently attach to an unrelated tensor.
@@ -270,7 +270,7 @@ pub class Tensor {
     }
 
     #: Record how to differentiate this tensor. Every op that builds a
-    #: `GradNode` calls this instead of setting `.creator` directly — it
+    #: `GradNode` calls this instead of setting `.creator` directly: it
     #: sets `requires_grad` too, so the *next* op downstream sees this
     #: tensor as differentiable and keeps recording instead of the chain
     #: silently stopping one op after the first.
@@ -295,8 +295,8 @@ pub class Tensor {
     #: set, so a plain `loss.backward()` works without the caller manually
     #: pre-seeding the root gradient. Then accumulates into each
     #: dependency's `.grad`, skipping any that never asked for one. Returns
-    #: every non-leaf, non-root tensor the graph built — still valid, not yet
-    #: freed — so the caller can free them after encoding the rest of the
+    #: every non-leaf, non-root tensor the graph built (still valid, not yet
+    #: freed) so the caller can free them after encoding the rest of the
     #: step. `Tensor.free` no longer fences; `gpu.flush()` or
     #: `gpu.synchronize()` commits the work.
     #:
@@ -367,7 +367,7 @@ pub class Tensor {
 
     #: Every non-leaf, non-self tensor a forward-only graph built, without
     #: running backward. For a graph nothing will ever call `.backward()`
-    #: on (evaluation, prediction outside training) — parameters still have
+    #: on (evaluation, prediction outside training): parameters still have
     #: `requires_grad: true` regardless of training/evaluating, so the graph
     #: gets built either way, and either way something has to free it.
     pub fn discard_graph(self) -> list[Tensor] {

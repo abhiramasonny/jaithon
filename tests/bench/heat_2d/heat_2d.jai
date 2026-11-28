@@ -1,4 +1,4 @@
-#: A 2D float stencil — Jacobi relaxation on a fixed-boundary plate.
+#: A 2D float stencil: Jacobi relaxation on a fixed-boundary plate.
 #:
 #: Holdout. `matrix_mul` also indexes nested lists of float, but its inner loop
 #: strides down a column; this one reads five neighbours of one cell, three of

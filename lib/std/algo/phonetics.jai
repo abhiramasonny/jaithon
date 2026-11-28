@@ -28,7 +28,7 @@ let _SOUNDEX_DIGITS: dict[str, str] = {
 #: An initial letter and three digits standing for the consonant sounds after
 #: it, so that names spelled differently but said alike collide. Vowels, `H`
 #: and `W` drop out, but only a vowel resets the rule that collapses a repeated
-#: digit — which is why the `2` and `1` of `Ashcraft` survive the `H` between
+#: digit, which is why the `2` and `1` of `Ashcraft` survive the `H` between
 #: them. Non-letters are ignored, and a name with no letters returns "".
 #:
 #: Soundex is coarse and English-specific. `metaphone` is the better key for
@@ -66,8 +66,8 @@ pub fn soundex(name: str) -> str {
 #: consonant sounds of English, with `0` standing for the "th" sound and `X`
 #: for "sh". Unlike Soundex the key has no fixed length and keeps the order of
 #: the sounds, so it discriminates far better on ordinary words. Vowels survive
-#: only in first position, and silent letters — the `K` of `knight`, the `GH`
-#: of `night`, the `B` of `lamb` — go by rule rather than by table.
+#: only in first position, and silent letters (the `K` of `knight`, the `GH`
+#: of `night`, the `B` of `lamb`) go by rule rather than by table.
 #:
 #: Non-letters are ignored. This is the original algorithm, not Double
 #: Metaphone: one key per word, and tuned for English.

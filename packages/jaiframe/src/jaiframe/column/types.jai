@@ -17,7 +17,7 @@ pub enum Dtype {
     #: The same storage as `Str`. What differs is intent: the levels are the
     #: domain, so group-by may report an empty group for a level no row uses.
     Category,
-    #: Two lanes of milliseconds since the Unix epoch — datetime64[ms].
+    #: Two lanes of milliseconds since the Unix epoch: datetime64[ms].
     #: 48 bits of milliseconds is +/-8900 years. Nanoseconds, pandas' unit,
     #: would be +/-3 days.
     Datetime,

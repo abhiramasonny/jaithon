@@ -1,4 +1,4 @@
-#: Megamorphic dispatch — one call site, eight receiver classes.
+#: Megamorphic dispatch: one call site, eight receiver classes.
 #:
 #: Holdout. `object_dispatch` calls two methods on one class, so its inline
 #: cache is monomorphic and stays hot. Here the call site sees eight unrelated

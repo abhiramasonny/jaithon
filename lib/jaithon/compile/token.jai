@@ -3,7 +3,7 @@
 #: keyword table, the C name, the display spelling).
 #:
 #: Split out of `lexer.jai`: none of this touches lexer state (`position`,
-#: current character, line tracking) — it describes tokens, not how source
+#: current character, line tracking): it describes tokens, not how source
 #: text becomes them. Scanning stays in `lexer.jai`; this file is its output
 #: alphabet.
 from jaithon.ast import Span

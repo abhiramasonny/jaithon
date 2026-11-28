@@ -1,4 +1,4 @@
-#: Statistics and hypothesis tests under scipy's names — `scipy.stats`.
+#: Statistics and hypothesis tests under scipy's names: `scipy.stats`.
 #:
 #: Host f64 on `list[float]`, and everything here is a reduction over a sample
 #: plus a distribution lookup: a handful of passes and one special function.

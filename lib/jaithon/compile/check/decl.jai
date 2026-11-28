@@ -150,7 +150,7 @@ fn _check_falls_off_end(c: Ctx, fn_node: Node, body: Node?, ret: Type?, annotate
     diag.with_help("add a `return` at the end, or make the last branch an `else`")
 }
 
-#: `check_body` with no owner and no receiver — the shape `Ctx.check_function`
+#: `check_body` with no owner and no receiver: the shape `Ctx.check_function`
 #: takes, and how a lambda reaches it.
 pub fn check_function(c: Ctx, fn_node: Node?) -> void {
     check_body(c, fn_node, null, false)

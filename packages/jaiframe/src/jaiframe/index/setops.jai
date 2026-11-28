@@ -2,7 +2,7 @@
 #: indexes agree.
 #:
 #: Every one of them is `unique` plus one probe of an `IndexLookup`, and every
-#: one of them keeps first-appearance order rather than sorting — which is
+#: one of them keeps first-appearance order rather than sorting, which is
 #: also the only order a union of text labels has.
 from std.gpu import Buffer
 from ..column import Column, Index
@@ -78,7 +78,7 @@ pub fn symmetric_difference(left: Index, right: Index) -> Index {
 
 #: Whether the two label the same rows with the same labels.
 #:
-#: Names are not compared — `identical` is the one that compares those. Nor
+#: Names are not compared: `identical` is the one that compares those. Nor
 #: are dtypes promoted: an `Int64` label and a `Float64` label of the same
 #: value are not equal here, where pandas would promote them. A range index
 #: does compare equal to the stored ramp it stands for, because that is the
@@ -127,7 +127,7 @@ pub fn equals(left: Index, right: Index) -> bool {
 }
 
 #: Whether the two are the same index: the same labels, the same names, and
-#: the same kind — a range index is not identical to the ramp it stands for.
+#: the same kind: a range index is not identical to the ramp it stands for.
 pub fn identical(left: Index, right: Index) -> bool {
     if left.is_range() != right.is_range() { return false }
     if names_of(left) != names_of(right) { return false }

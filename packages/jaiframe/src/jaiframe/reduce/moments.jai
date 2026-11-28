@@ -1,6 +1,6 @@
 #: The statistics that read more of a summary than one number.
 #:
-#: The shape statistics — the standard error, the skew and the kurtosis — need
+#: The shape statistics (the standard error, the skew and the kurtosis) need
 #: a second pass centred on the mean; `describe` needs the summary and a batch
 #: of quantiles together; and a correlation needs the co-moments of a pair.
 #: All three are arithmetic on what `stats` collected, so they live together.
@@ -23,7 +23,7 @@ const EXTRA_KURT = 2
 #:
 #: pandas' bias-corrected forms, which are scipy's with `bias=False`. Skew
 #: needs three present rows and kurtosis four, because below that the
-#: correction divides by zero — pandas answers NaN there and so does this.
+#: correction divides by zero: pandas answers NaN there and so does this.
 fn extra_from(summary: ColumnStats, shaped: ColumnStats?, kind: int, ddof: int) -> Value {
     let rows = summary.present
     if kind == EXTRA_SEM {
@@ -108,7 +108,7 @@ pub fn skew(target: any, axis: int = 0, skipna: bool = true) -> any {
     return dispatch_extra(target, EXTRA_SKEW, axis, skipna, 1)
 }
 
-#: The bias-corrected excess kurtosis, Fisher's — zero for a normal sample.
+#: The bias-corrected excess kurtosis, Fisher's: zero for a normal sample.
 #: NaN under four present rows.
 pub fn kurtosis(target: any, axis: int = 0, skipna: bool = true) -> any {
     return dispatch_extra(target, EXTRA_KURT, axis, skipna, 1)
@@ -125,7 +125,7 @@ fn percent_label(q: float) -> str {
 #: The rows are pandas': count, mean, std, min, the percentiles, max. The
 #: summaries come out of one round trip for the whole frame, and the
 #: percentiles out of one batched radix search for every column and every
-#: percentile together — so a frame of twenty columns described at three
+#: percentile together, so a frame of twenty columns described at three
 #: percentiles is two round trips, not a hundred and twenty.
 pub fn describe(frame: DataFrame, percentiles: list[float]? = null) -> DataFrame {
     let wanted = percentiles ?? [0.25, 0.5, 0.75]
@@ -307,7 +307,7 @@ fn square_matrix(frame: DataFrame, correlate: bool, min_periods: int, ddof: int)
 #:
 #: Pairwise-complete, as pandas is: a row counts for a pair only when both of
 #: its columns hold a value, so two entries of the matrix can rest on different
-#: numbers of rows. Only `pearson` is here — `spearman` is `pearson` of the
+#: numbers of rows. Only `pearson` is here: `spearman` is `pearson` of the
 #: ranks, and ranking is keys.jai's.
 pub fn corr(frame: DataFrame, method: str = "pearson", min_periods: int = 1) -> DataFrame {
     check_correlation_method(method)

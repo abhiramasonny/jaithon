@@ -4,7 +4,7 @@
 #: outermost loops first, one pre-header load per distinct global, and the
 #: in-loop reads rewritten to `GET_LOCAL`.
 #:
-#: A loop is only a candidate when nothing in it can reach the module table —
+#: A loop is only a candidate when nothing in it can reach the module table:
 #: no call, no global write, no import, and nothing that can run user code
 #: behind a field, an index, an iterator or a format. If any of them appears the
 #: global is not provably invariant and the loop is skipped entirely.

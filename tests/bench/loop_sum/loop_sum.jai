@@ -1,4 +1,4 @@
-#: Tight integer loop — measures raw dispatch and local-variable access.
+#: Tight integer loop: measures raw dispatch and local-variable access.
 from std.os import env_or
 
 let LEVEL = env_or("BENCH_LEVEL", "hard")

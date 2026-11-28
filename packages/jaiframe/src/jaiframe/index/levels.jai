@@ -47,7 +47,7 @@ pub fn from_tuples(tuples: list[list[Value]], names: list[str?]? = null) -> Inde
 
 #: Every combination of the levels, the last varying fastest.
 #:
-#: The digits are worked out on the device — one division per level, walked
+#: The digits are worked out on the device: one division per level, walked
 #: from the fastest-varying end so the remainder carries down and no level
 #: needs a modulo. Each level then gathers itself through its own digits, so a
 #: product of a thousand by a thousand is two dispatches and never a host loop
@@ -178,7 +178,7 @@ pub fn rename_axis(frame: DataFrame, names: list[str?]) -> DataFrame {
 
 #: The rows whose label on one level is `key`, with that level taken out.
 #:
-#: The comparison against `key` is one dispatch — a scalar resolved once on the
+#: The comparison against `key` is one dispatch: a scalar resolved once on the
 #: host and compared as an integer, which for a text level means resolving it
 #: to a dictionary code and, when the level has never seen it, answering with
 #: no rows and no dispatch at all.

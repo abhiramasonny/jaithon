@@ -212,7 +212,7 @@ pub fn op_falls_through(op: int) -> bool {
 #:
 #: The run is a `u24` constant index plus one `(u8 how, u16 index)` descriptor
 #: per upvalue of the function it names, and that count lives in the referenced
-#: record — which is why `op_operand_bytes` answers -1 for this one opcode and
+#: record, which is why `op_operand_bytes` answers -1 for this one opcode and
 #: every decoder has to special-case it.
 pub fn closure_operand_bytes(chunk: Chunk, offset: int) -> int {
     if offset + 4 > chunk.code.len() { return NO_INDEX }
@@ -460,8 +460,8 @@ pub fn window_clean(code: Code, window: list[int], want: int = NO_INDEX) -> bool
 
 #: Rewrite `instruction` in place as `op` with `operands`.
 #:
-#: The instruction keeps its position, its span and — when the new opcode
-#: carries a branch operand at all — its `target`, so an edge into it still
+#: The instruction keeps its position, its span and (when the new opcode
+#: carries a branch operand at all) its `target`, so an edge into it still
 #: works.
 pub fn set_instr(instruction: Instr, op: int, operands: list[int]) -> void {
     instruction.op = op
@@ -506,7 +506,7 @@ pub fn pool_int_index(code: Code, value: int) -> int {
 #: that was at `at[k]` keeps every edge that pointed at it. `at` must be
 #: ascending and free of duplicates, and both lists must be the same length.
 #: Every branch target, exception edge and default offset is remapped to the
-#: new numbering — byte offsets are meaningless until `rebuild` runs. Answers
+#: new numbering: byte offsets are meaningless until `rebuild` runs. Answers
 #: false, changing nothing, when the plan is empty or malformed.
 pub fn splice_before(code: Code, at: list[int], runs: list[list[Instr]]) -> bool {
     if at.len() == 0 or at.len() != runs.len() { return false }

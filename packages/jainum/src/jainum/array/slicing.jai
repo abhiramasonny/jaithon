@@ -6,7 +6,7 @@ from std.core import Printable
 #:
 #: `null` means "the end the step runs from": `sl(null, null, -1)` reverses.
 #: Negative bounds count back from the end, as they do in numpy. Prefer a
-#: `range` literal — `a[2..7]` — where the bounds are known and positive; this
+#: `range` literal (`a[2..7]`) where the bounds are known and positive; this
 #: exists for the open ends and the negative steps a `range` cannot spell.
 pub class Slice: Printable {
     #: First index, or `null` for the natural start.

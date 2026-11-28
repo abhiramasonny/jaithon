@@ -2,7 +2,7 @@
 #:
 #: `VideoWriter` writes AVI, which is the one container simple enough to write
 #: correctly without a media framework underneath: a RIFF file with a header,
-#: a list of frames, and an index. Two codecs are offered — `MJPG`, which puts
+#: a list of frames, and an index. Two codecs are offered: `MJPG`, which puts
 #: a JPEG in each frame and is what a recording usually wants, and the
 #: uncompressed forms, which are exact and enormous.
 #:

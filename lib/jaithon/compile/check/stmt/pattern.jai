@@ -5,7 +5,7 @@
 #:
 #: The walk is total. Every arm ends by giving the pattern node a type, because
 #: `emit` reads the type of a `PatBind` to size its slot, and a pattern that
-#: failed its check still has to be typed as something — the subject, widened to
+#: failed its check still has to be typed as something: the subject, widened to
 #: `any` where nothing better is known.
 #:
 #: An or-pattern gets a **fresh** `_BindSet` per alternative on purpose: `A(x) |

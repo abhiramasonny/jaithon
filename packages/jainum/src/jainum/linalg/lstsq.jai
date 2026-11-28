@@ -121,7 +121,7 @@ fn _cond_by_norm(a: NDArray, p: any) -> NDArray {
     return left * right
 }
 
-#: `U^T b`, then `V S^+` applied to it — the two halves of a least squares
+#: `U^T b`, then `V S^+` applied to it: the two halves of a least squares
 #: solve, split out so the cubic work sits in a body with no call in it.
 fn _lstsq_solve(
     x: list[float],
@@ -184,7 +184,7 @@ fn _lstsq_apply(
 #: overdetermined full-rank case, as numpy reports it, and is otherwise an
 #: empty array.
 #:
-#: One matrix, not a stack — numpy's `lstsq` is 2-d only and the four results
+#: One matrix, not a stack: numpy's `lstsq` is 2-d only and the four results
 #: do not all have a batch axis to grow.
 pub fn lstsq(a: NDArray, b: NDArray, rcond: float = -1.0) -> (NDArray, NDArray, NDArray, NDArray) {
     require_real(a, "lstsq")

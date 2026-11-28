@@ -60,8 +60,8 @@ fn _extreme_matrix_norm(a: NDArray, p: float, r: int, c: int, kept: list[int]) -
 #: vector reading for a 1-d one), an int is a vector norm along that axis, and
 #: a pair of ints is a matrix norm over that plane.
 #:
-#: Vector orders are `1`, `2`, `math.INF`, `-math.INF`, `0` — which counts
-#: non-zeros — and any other `p`, taken as `(sum |x|^p)^(1/p)`. Matrix orders
+#: Vector orders are `1`, `2`, `math.INF`, `-math.INF`, `0` (which counts
+#: non-zeros) and any other `p`, taken as `(sum |x|^p)^(1/p)`. Matrix orders
 #: are `"fro"`, `"nuc"`, `1`, `-1`, `2`, `-2`, `math.INF` and `-math.INF`.
 #: `"nuc"` and `+/-2` go through the singular values and therefore through the
 #: host; every other order is two dispatches.

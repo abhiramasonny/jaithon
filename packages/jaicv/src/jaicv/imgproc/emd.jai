@@ -2,14 +2,14 @@
 #:
 #: Two weighted point sets, and the cheapest schedule of mass that turns one
 #: into the other. That is the transportation problem, and this solves it the
-#: way OpenCV's `EMD` does — Russell's approximation for a first basic feasible
+#: way OpenCV's `EMD` does: Russell's approximation for a first basic feasible
 #: solution, then the transportation simplex on the dual variables until no
 #: reduced cost is negative.
 #:
 #: It agrees with OpenCV to float32, and the gap is OpenCV's rather than
 #: shared. Over 1794 random signature pairs of up to forty clusters, each also
 #: solved exactly in float64 by an independent linear programme, this lands
-#: within 3.9e-16 of that optimum and OpenCV 5.0.0 within 9.1e-6 — OpenCV
+#: within 3.9e-16 of that optimum and OpenCV 5.0.0 within 9.1e-6: OpenCV
 #: carries the costs and the flows in float32 and this carries them in float64,
 #: and that is the whole of the difference. The two therefore disagree with
 #: each other by at most 9.1e-6 relative, 2.8e-6 absolute, on the same set.
@@ -17,7 +17,7 @@
 #: The flow matrix is a different matter and is not compared against OpenCV's:
 #: a transportation problem routinely has many optimal schedules, and which one
 #: a simplex lands on depends on the pivot order. What is checked of the flow
-#: here is what is actually defined — that it is feasible, and that its cost is
+#: here is what is actually defined: that it is feasible, and that its cost is
 #: the distance.
 #:
 #: Three of OpenCV's conventions are worth naming because they surprise people:
@@ -56,7 +56,7 @@ let WEIGHT_EPSILON = 1e-5
 let REDUCED_EPSILON = 1e-12
 
 #: Degenerate pivots move no flow, so the objective cannot separate the bases
-#: they visit and the simplex is free to revisit one — the classic way a
+#: they visit and the simplex is free to revisit one: the classic way a
 #: transportation solver hangs. After this many in a row the pivot rule changes
 #: to Bland's, which cannot cycle, and changes back as soon as flow moves
 #: again. Dantzig's rule is kept for the common case because it is much faster.
@@ -112,7 +112,7 @@ fn ground_distance(
 #: Rubner's implementation uses and OpenCV's after it.
 #:
 #: Each cell is scored against the largest cost still live in its row and in
-#: its column, and the cell that loses by the most is filled first — a
+#: its column, and the cell that loses by the most is filled first: a
 #: cheapness measured against what the alternatives would cost rather than in
 #: absolute terms, which is why it starts nearer the optimum than the
 #: north-west corner does.
@@ -400,7 +400,7 @@ fn transport(cost: list[float], supply: list[float], demand: list[float]) -> lis
 #:
 #: A signature is one cluster a row: the first column is the cluster's weight
 #: and the rest are its coordinates. `dist_type` picks the ground distance
-#: between coordinates — `DIST_L1`, `DIST_L2` or `DIST_C` — or `DIST_USER`,
+#: between coordinates (`DIST_L1`, `DIST_L2` or `DIST_C`) or `DIST_USER`,
 #: which takes `cost` as the full `signature1.rows` by `signature2.rows` matrix
 #: of ground distances and reads no coordinates at all.
 #:
@@ -506,7 +506,7 @@ pub fn emd(
     }
     if lower_bound != 0.0 and totals_match {
         #: The centres of mass are as far apart as the cheapest schedule has to
-        #: move the average gram, so no transport plan can beat that — which is
+        #: move the average gram, so no transport plan can beat that, which is
         #: what makes this a bound worth testing before paying for the simplex.
         var centre1: list[float] = []
         var centre2: list[float] = []

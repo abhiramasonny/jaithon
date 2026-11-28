@@ -3,7 +3,7 @@
 #: are often paired with.
 #:
 #: These are the label-propagating half of `imgproc`, and they are sequential
-#: in a way the filters are not — a label found on one row decides the labels
+#: in a way the filters are not: a label found on one row decides the labels
 #: on the next. They run on the host for that reason, and read the image
 #: through the same mirror everything else writes to.
 #:
@@ -489,7 +489,7 @@ pub fn integral(image: Mat) -> Mat {
 #: by how steep the image is there, and the flattest is always taken first, so
 #: the regions meet along the ridges. It is the same method OpenCV uses and
 #: puts the boundaries in the same places, but it is not checked against
-#: OpenCV pixel for pixel the way the rest of this module is — where two
+#: OpenCV pixel for pixel the way the rest of this module is, where two
 #: regions arrive at a pixel on the same step, which of them takes it comes
 #: down to the order the queue happened to be built in.
 pub fn watershed(image: Mat, markers: Mat) -> Mat {

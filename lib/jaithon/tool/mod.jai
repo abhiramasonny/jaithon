@@ -3,7 +3,7 @@
 #: Facade: imports and re-exports every sibling module in this directory.
 #:
 #: They live beside `std` rather than inside it, because no user program
-#: imports them — a language whose tools cannot be written in it has not
+#: imports them: a language whose tools cannot be written in it has not
 #: finished being a language.
 #:
 #: ```
@@ -52,7 +52,7 @@ pub fn is_command(name: str) -> bool {
 
 #: Run the subcommand named by `name` with `args`.
 #:
-#: `args` is passed through unchanged (name included) — each `main` expects
+#: `args` is passed through unchanged (name included), each `main` expects
 #: the CLI's full argv. Raises `KeyError` for an unknown name; check
 #: `is_command` first if `name` came from a user.
 pub fn run(name: str, args: list[str]) -> int {

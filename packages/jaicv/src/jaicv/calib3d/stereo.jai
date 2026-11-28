@@ -12,8 +12,8 @@
 #: what `stereo_rectify` produces, and a pair that has not been through it will
 #: match nothing useful.
 #:
-#: Disparities are returned as OpenCV returns them — sixteenths of a pixel in a
-#: `CV_16S`-valued `Mat` — so `disparity / 16.0` is the number of pixels, and a
+#: Disparities are returned as OpenCV returns them (sixteenths of a pixel in a
+#: `CV_16S`-valued `Mat`) so `disparity / 16.0` is the number of pixels, and a
 #: pixel with no match holds `(min_disparity - 1) * 16`.
 #:
 #: The cost volume and its aggregation run on the device: a disparity search is
@@ -253,7 +253,7 @@ fn winners(
 }
 
 #: Drop connected regions smaller than `window` whose disparities all sit
-#: within `range` of each other — the small wrong patches a matcher leaves in
+#: within `range` of each other: the small wrong patches a matcher leaves in
 #: texture-less areas.
 fn remove_speckles(
     values: list[float],
@@ -540,7 +540,7 @@ pub fn reproject_image_to_3d(
 #: Bouguet's method, which is what OpenCV uses when it is given no flags: half
 #: the relative rotation is given to each camera, and the pair is then turned
 #: so the baseline lies along the new x axis. What is not here is the alpha
-#: parameter and the valid-region search behind it — the regions come back as
+#: parameter and the valid-region search behind it: the regions come back as
 #: the whole image.
 pub fn stereo_rectify(
     camera1: Mat,

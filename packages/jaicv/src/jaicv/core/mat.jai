@@ -1,4 +1,4 @@
-#: `Mat` — the dense 2-D array every other module reads and writes.
+#: `Mat`: the dense 2-D array every other module reads and writes.
 #:
 #: Storage is one float32 device buffer per allocation. A `Mat` is a window
 #: onto it: an element offset and a row stride, so `roi`, `row` and `col_range`

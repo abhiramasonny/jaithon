@@ -72,8 +72,8 @@ pub class Point {
 #: An axis-aligned rectangle, stored as its two extreme corners.
 #:
 #: The corners are stored rather than an origin plus a width and a height
-#: because `intersect`, `union` and `from_points` — the operations a plotting
-#: library performs constantly, on clip stacks and on series extents — are pure
+#: because `intersect`, `union` and `from_points` (the operations a plotting
+#: library performs constantly, on clip stacks and on series extents) are pure
 #: `min` and `max` over the stored fields in this form, and four signed
 #: additions in the other, each of which is somewhere to get a sign wrong. The
 #: constructor normalises, so `left() <= right()` and `bottom() <= top()` always
@@ -280,7 +280,7 @@ pub class Rect {
 #: functions. `x_forward` warps a data value into the linear space the device
 #: rectangle spans, and `x_inverse` undoes it; both default to the identity, so
 #: a plain `Transform(data, device)` is linear on both axes. The data rectangle
-#: is always given in data units — the constructor warps its edges — so a
+#: is always given in data units (the constructor warps its edges) so a
 #: logarithmic x axis is `Transform(data, device, x_forward: |v| math.log10(v),
 #: x_inverse: |v| 10.0 ** v)` with `data` still holding 1.0 and 1000.0.
 #:

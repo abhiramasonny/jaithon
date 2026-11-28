@@ -1,4 +1,4 @@
-#: `__prim__.grid_nonzero` — a picture scattered into a padded grid as ones and
+#: `__prim__.grid_nonzero`: a picture scattered into a padded grid as ones and
 #: zeros.
 #:
 #: `dst[origin + y * stride + x] = src[y * cols + x] != 0 ? 1 : 0`. It exists

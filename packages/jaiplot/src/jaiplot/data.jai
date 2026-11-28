@@ -1,7 +1,7 @@
 #: Float sequence generators and the range helpers an axis is drawn from.
 #:
-#: Every `range` in Jaithon is integer — the builtin, the `a..b` literal and
-#: `std.iter.range_step` alike — so a float sequence has to be built by hand.
+#: Every `range` in Jaithon is integer (the builtin, the `a..b` literal and
+#: `std.iter.range_step` alike) so a float sequence has to be built by hand.
 #: `linspace`, `arange` and `logspace` are the three shapes a plot asks for, and
 #: `minmax`, `extent`, `percentile` and `histogram_bins` turn a data series into
 #: the numbers an axis is laid out from.
@@ -11,8 +11,8 @@
 #: `i` of them and the endpoints land exactly where they were asked to.
 #:
 #: NaN is not something this module passes on. Jaithon raises `TypeError` on any
-#: ordered comparison involving one — `nan < 1.0` throws rather than answering
-#: false — so a NaN that reaches a scale, a sort or a tick search takes the whole
+#: ordered comparison involving one (`nan < 1.0` throws rather than answering
+#: false) so a NaN that reaches a scale, a sort or a tick search takes the whole
 #: render down instead of drawing one wrong pixel. `finite_only` is the guard:
 #: `minmax` skips NaN, and `extent` drops every non-finite value because an axis
 #: limit of infinity cannot be drawn.
@@ -32,7 +32,7 @@ export { is_finite }
 #:
 #: Both endpoints are exact, bit for bit: `result[0]` is `start` and the last
 #: element is `stop`. The obvious `start + index * step` is not, because `step`
-#: is itself rounded and the index multiplies that error — for
+#: is itself rounded and the index multiplies that error: for
 #: `linspace(0.1, 0.3, 4)` it lands on 0.30000000000000004, an ulp *past* the
 #: stop it was given, which draws a point outside the plot area and leaves the
 #: axis limit and the data disagreeing about where the series ends. The
@@ -120,7 +120,7 @@ pub fn arange(start: float, stop: float, step: float) -> list[float] {
 #: compare with `==`.
 #:
 #: Raises `ValueError` when `count` is below 2, and when `base` is not positive
-#: — a base of zero or less has no real power at a fractional exponent.
+#: a base of zero or less has no real power at a fractional exponent.
 #:
 #: ```
 #: logspace(0.0, 3.0, 4)               # [1.0, 10.0, 100.0, 1000.0]
@@ -185,8 +185,8 @@ pub fn minmax(values: list[float]) -> tuple[float, float]? {
 #:
 #: A constant series has no width to take a fraction of, and a zero-width range
 #: divides by zero in every transform downstream. Its padding comes from the
-#: value's own magnitude instead — the range becomes `value` plus and minus
-#: `|value| * pad_fraction` — which keeps the same relative framing as a series
+#: value's own magnitude instead (the range becomes `value` plus and minus
+#: `|value| * pad_fraction`) which keeps the same relative framing as a series
 #: that does vary. When even that is zero, because the value is exactly zero or
 #: `pad_fraction` is, it falls back to `value` plus and minus 0.5: a unit-wide
 #: range centred on the data, which is the widest thing that can be said about a
@@ -225,8 +225,8 @@ pub fn extent(values: list[float], pad_fraction: float = 0.05) -> tuple[float, f
 #: outlier code all read in percent, and a conversion repeated at every call
 #: site is where a factor of a hundred goes missing.
 #:
-#: Interpolated linearly between order statistics — R's type 7, the default of
-#: NumPy and of most spreadsheets — so `p = 0` is the minimum, `p = 100` the
+#: Interpolated linearly between order statistics (R's type 7, the default of
+#: NumPy and of most spreadsheets) so `p = 0` is the minimum, `p = 100` the
 #: maximum, `p = 50` the median, and the answer need not be a member of
 #: `values`. Sorting is what does the comparing, so a NaN anywhere in `values`
 #: raises `TypeError`; pass `finite_only(values)` when that is possible.
@@ -275,7 +275,7 @@ pub fn histogram_bins(values: list[float], bins: int? = null) -> tuple[list[floa
 #: `TypeError` and takes down the render; an infinity that reaches a scale sends
 #: every finite point to the same coordinate. Neither has a position on a page,
 #: so leaving the point out is the only drawing that is honest about what the
-#: data says — and dropping it here, once, is what lets everything downstream
+#: data says, and dropping it here, once, is what lets everything downstream
 #: compare freely.
 #:
 #: ```

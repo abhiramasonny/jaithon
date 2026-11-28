@@ -112,7 +112,7 @@ pub class LinearNorm: Norm {
 #:
 #: Zero and negative values have no place on a log axis, so `unit` returns NaN
 #: for them and they paint as the map's missing colour. That is louder than
-#: quietly clamping them to the bottom, which is the point — a log heatmap of
+#: quietly clamping them to the bottom, which is the point: a log heatmap of
 #: data containing zeros is a chart with a hole in it, and the reader should
 #: see the hole.
 #:
@@ -200,7 +200,7 @@ pub class LogNorm: Norm {
 #: and the whole picture reads as warm. Pinning the centre puts the grey where
 #: the reader already thinks it is.
 #:
-#: The two arms have different slopes on purpose — that is what lets a short
+#: The two arms have different slopes on purpose: that is what lets a short
 #: negative side and a long positive one both use their full half of the map.
 #: The cost is that equal distances along the ramp are no longer equal
 #: differences in the data, so this is for a field with a meaningful zero, not

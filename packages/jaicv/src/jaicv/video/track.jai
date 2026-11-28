@@ -1,9 +1,9 @@
 #: Following something from frame to frame: mean shift, its adaptive form, and
 #: a Kalman filter to smooth the result.
 #:
-#: `mean_shift` and `cam_shift` work on a probability image — usually what
+#: `mean_shift` and `cam_shift` work on a probability image: usually what
 #: `calc_back_project` gives from a colour histogram of the thing being
-#: followed — and slide a window uphill to where that probability is densest.
+#: followed, and slide a window uphill to where that probability is densest.
 #: `KalmanFilter` is the general linear filter, and is what turns a jittery
 #: per-frame measurement into a track with a velocity.
 #:

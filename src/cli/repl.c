@@ -777,7 +777,7 @@ int jaiReplRun(const JaiCliOptions *opts) {
     gRepl.failed = false;
 
     if (gRepl.interactive) {
-        printf("Jaithon %s — :help for commands, :quit to exit\n",
+        printf("Jaithon %s (:help for commands, :quit to exit)\n",
                JAI_VERSION_STRING);
     }
 

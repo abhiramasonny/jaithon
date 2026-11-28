@@ -19,7 +19,7 @@ pub class WithDefault[K, V] {
         return self.entries[key]
     }
 
-    #: The value under `key`, or null — a read that never inserts.
+    #: The value under `key`, or null: a read that never inserts.
     pub fn peek(self, key: K) -> V? {
         return self.entries.get(key, null)
     }

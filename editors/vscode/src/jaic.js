@@ -2,7 +2,7 @@
 //
 // A .jaic is a bytecode image, so opening one normally shows binary garbage.
 // This registers a read-only custom editor that renders `jaithon disasm` output
-// instead — the header fields, then the disassembly of every function in the
+// instead: the header fields, then the disassembly of every function in the
 // image. Read-only because an image is generated: editing one is meaningless,
 // and the source it names is what you actually want to change.
 

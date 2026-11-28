@@ -4,7 +4,7 @@
 #: A `Canvas` draws into any `PixelTarget`: a `Window` for the screen, an
 #: `Image` for an offscreen sprite or a test. Coordinates are integer pixels
 #: with the origin at the top left and y increasing downward. Everything is
-#: clipped — to the canvas, and to the current `set_clip` rectangle — so
+#: clipped (to the canvas, and to the current `set_clip` rectangle) so
 #: drawing off the edge is ordinary and silent rather than an error.
 #:
 #: ```
@@ -17,29 +17,29 @@
 #: ```
 #:
 #: One caveat about alpha: a *filled* shape writes each pixel exactly once, but
-#: an *outline* — `polygon`, `triangle`, `thick_line` — can cross itself where
+#: an *outline* (`polygon`, `triangle`, `thick_line`) can cross itself where
 #: two segments meet, and a translucent stroke shows a darker pixel at those
 #: joints. Stroke with an opaque colour, or fill.
 #:
-#: `Canvas` used to hold everything in this directory — colours, the offscreen
-#: `Image`, the anti-aliased `Path` — and still holds every drawing method,
+#: `Canvas` used to hold everything in this directory (colours, the offscreen
+#: `Image`, the anti-aliased `Path`) and still holds every drawing method,
 #: because its methods constantly reach into `self.buffer` and the current
 #: clip rectangle together; splitting them apart would scatter that shared
 #: state across files rather than clarify it. What moved out was exactly the
 #: material that touched none of it:
 #:
-#:   - `std.gui.color` — packed `0xAARRGGBB` colours: `rgb`, `rgba`, `blend`,
+#:   - `std.gui.color`: packed `0xAARRGGBB` colours: `rgb`, `rgba`, `blend`,
 #:     `mix` and friends. Pure colour arithmetic; `Canvas.put_pixel` is the
 #:     only place this file still calls into it, for `blend`.
-#:   - `std.gui.font` — the built-in 5x7 bitmap and the constants describing
+#:   - `std.gui.font`: the built-in 5x7 bitmap and the constants describing
 #:     it. A lookup table, not a drawing surface.
-#:   - `std.gui.image` — `Image`, the offscreen `PixelTarget`. `Canvas.init`
+#:   - `std.gui.image`: `Image`, the offscreen `PixelTarget`. `Canvas.init`
 #:     copies a target's buffer and size once and never touches it again, so
 #:     nothing here depends on `Image` beyond the `PixelTarget` trait.
-#:   - `std.gui.path` — `Path`, `Winding`, `Cap`, `Join`, and the scanline
+#:   - `std.gui.path`: `Path`, `Winding`, `Cap`, `Join`, and the scanline
 #:     geometry (`_edges_of`, `_crossings`, `_spans`, `_outline_run`, ...)
-#:     that turns a `Path` into per-pixel coverage. All of it is pure — a
-#:     `Path` in, geometry out — even though `fill_path` and `stroke_path`
+#:     that turns a `Path` into per-pixel coverage. All of it is pure (a
+#:     `Path` in, geometry out) even though `fill_path` and `stroke_path`
 #:     below still call directly into several of those functions.
 from std.gui import PixelTarget
 from std.gui.color import blend
@@ -445,7 +445,7 @@ pub class Canvas {
     #: Fill a triangle, vertices in any order and any winding.
     #:
     #: Sorts the vertices by y and walks the long edge against the two short
-    #: ones, so each row costs two interpolations and no sort — the reason this
+    #: ones, so each row costs two interpolations and no sort: the reason this
     #: is not just a three-point `fill_polygon`.
     pub fn fill_triangle(
         self,
@@ -488,7 +488,7 @@ pub class Canvas {
 
     #: Fill the polygon through `points`, by scanline with the even-odd rule.
     #:
-    #: Any polygon works: convex, concave, or self-intersecting — where it
+    #: Any polygon works: convex, concave, or self-intersecting, where it
     #: crosses itself, the even-odd rule leaves a hole, which is the same thing
     #: SVG's `fill-rule: evenodd` does.
     #:
@@ -762,7 +762,7 @@ pub class Canvas {
     #: times down it, then one native call composites the whole row. Because the
     #: whole path is resolved into a single coverage value per pixel before
     #: anything is written, a shape that overlaps itself still writes each pixel
-    #: once — which is what lets a translucent stroke avoid the dark knots the
+    #: once, which is what lets a translucent stroke avoid the dark knots the
     #: integer outline routines leave at their joins.
     #:
     #: ```
@@ -980,8 +980,8 @@ pub class Canvas {
     #:
     #: A convex shape crosses any scanline exactly twice, so its span is a
     #: minimum and a maximum rather than something to sort and pair up. Skipping
-    #: the general machinery matters because the shape this is for — a particle
-    #: drawn as an oriented wedge — is drawn thousands of times a frame, and
+    #: the general machinery matters because the shape this is for (a particle
+    #: drawn as an oriented wedge) is drawn thousands of times a frame, and
     #: there the per-shape setup is the whole cost.
     #:
     #: The polygon must be convex; a concave one comes out filled to its hull.
@@ -1009,7 +1009,7 @@ pub class Canvas {
     #: Blit a pixel buffer into a rectangle, scaling by nearest neighbour.
     #:
     #: Nearest neighbour rather than a smooth filter because the usual source is
-    #: data — an occupancy grid, a heatmap — and interpolating would invent
+    #: data (an occupancy grid, a heatmap) and interpolating would invent
     #: values that were never measured.
     #:
     #: Raises `ValueError` when the buffer is smaller than the size it claims.
@@ -1052,8 +1052,8 @@ pub class Canvas {
 
     #: Stroke `path` with `color`, anti-aliased.
     #:
-    #: The outline is built as a single filled path — a quad per segment, a join
-    #: at every interior vertex, a cap at each end — and filled once with
+    #: The outline is built as a single filled path (a quad per segment, a join
+    #: at every interior vertex, a cap at each end) and filled once with
     #: non-zero winding. Overlaps between those pieces therefore cancel instead
     #: of compositing twice, so a translucent stroke is evenly translucent all
     #: the way along.

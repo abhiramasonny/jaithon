@@ -42,7 +42,7 @@ kernel void idx_start_probe(device const uint* hashes [[buffer(0)]],
  * The walk is in the kernel rather than one dispatch per probe step. A cluster
  * in a linear-probed table is walked without the host hearing about it, and
  * only the single candidate the walk stops on has to come back for an exact
- * comparison — one `equal_rows` chain for the whole column instead of one per
+ * comparison: one `equal_rows` chain for the whole column instead of one per
  * step. `idx_settle` sends the row round again, from where it stopped, when
  * the comparison says the hashes agreed but the labels did not.
  *
@@ -195,7 +195,7 @@ kernel void idx_accept(device const float* flags [[buffer(0)]],
 /* A fixed grid striding the lane, not a thread per element: the fold costs
  * eight barriers, and paying them per element is what makes a count slower
  * than the read it is counting. Four at a time where the lane divides by
- * four — the loop is doing nothing but loading, so the load width is the
+ * four: the loop is doing nothing but loading, so the load width is the
  * whole of its cost. */
 kernel void idx_tally(device const float* flags [[buffer(0)]],
                       device float* partials [[buffer(1)]],
@@ -344,8 +344,8 @@ kernel void idx_run_starts(device const float* cmp [[buffer(0)]],
  *
  * `mode` 0 and 1 are searchsorted's two sides; mode 2 is the exact lookup,
  * which is the left side plus the one comparison that turns a position into a
- * hit or a miss. Folding the three into one kernel keeps the comparison — the
- * only part that has to know about the second lane — written once. */
+ * hit or a miss. Folding the three into one kernel keeps the comparison (the
+ * only part that has to know about the second lane) written once. */
 kernel void idx_search(device const float* keys [[buffer(0)]],
                        device const float* keys_wide [[buffer(1)]],
                        device const float* wanted [[buffer(2)]],

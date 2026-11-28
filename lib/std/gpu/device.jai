@@ -6,7 +6,7 @@ pub fn is_available() -> bool { return __prim__.gpu_available() }
 
 #: Return the device name, or "none" when there is no device.
 #:
-#: Meant for logs and benchmark headers, never for a decision — match on
+#: Meant for logs and benchmark headers, never for a decision: match on
 #: `is_available` instead of on a name.
 pub fn device_name() -> str {
     if not is_available() { return "none" }

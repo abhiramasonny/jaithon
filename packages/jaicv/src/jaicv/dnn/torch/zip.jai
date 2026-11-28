@@ -107,7 +107,7 @@ pub class Source {
 #: checksum, and it has to be: torch's writer sets the streaming flag in each
 #: local header and leaves the sizes and the CRC there zeroed. The local header
 #: is still consulted, but only for its own name and extra-field lengths, which
-#: differ from the central directory's — torch pads the local extra field to
+#: differ from the central directory's: torch pads the local extra field to
 #: align the storage that follows it.
 pub class ZipArchive {
     pub let source: Source

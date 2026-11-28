@@ -1,6 +1,6 @@
 #: String algorithms that need a real construction rather than a scan.
 #:
-#: `std.str` covers what a program does to one string at a time — padding,
+#: `std.str` covers what a program does to one string at a time: padding,
 #: case, distance, escaping. This module started as everything else: every
 #: algorithm here now lives in the file named for what it builds, and this
 #: file kept the five that build nothing and hand back only an array of
@@ -15,18 +15,18 @@
 #: Everything that first builds an object to query afterward moved out, one
 #: file per thing built:
 #:
-#:   std.algo.suffix_automaton   SuffixAutomaton — every substring of a text,
+#:   std.algo.suffix_automaton   SuffixAutomaton: every substring of a text,
 #:                               as a DFA.
-#:   std.algo.huffman            HuffmanCode — a canonical prefix code.
-#:   std.algo.lz77                LZ77Token, lz77_compress/decompress — the
+#:   std.algo.huffman            HuffmanCode: a canonical prefix code.
+#:   std.algo.lz77                LZ77Token, lz77_compress/decompress: the
 #:                                 dictionary half of the compression pair.
 #:   std.algo.bwt                 bwt_encode/decode and their rle_encode/
-#:                                 decode partner — the block-sort half.
+#:                                 decode partner: the block-sort half.
 #:   std.algo.codecs              utf8_encode/decode, base64_encode/decode,
-#:                                 hex_encode/decode, crc32, fnv1a — bytes
+#:                                 hex_encode/decode, crc32, fnv1a: bytes
 #:                                 through a text-only channel, and the checks
 #:                                 that they arrived intact.
-#:   std.algo.phonetics           soundex, metaphone — phonetic keys.
+#:   std.algo.phonetics           soundex, metaphone: phonetic keys.
 #:   std.algo.tokenize            tokenize, word_frequency, top_words,
 #:                                 char_ngrams, word_ngrams.
 #:
@@ -42,7 +42,7 @@
 #:
 #: `before_index` indexes the old sequence and `after_index` the new one. An
 #: `Insert` names only the new position, a `Delete` only the old one, and a
-#: `Keep` both — which is what lets a renderer print two aligned columns.
+#: `Keep` both, which is what lets a renderer print two aligned columns.
 pub enum DiffOp {
     #: `line` is common to both sides and survives the edit untouched.
     Keep(before_index: int, after_index: int, line: str),
@@ -230,7 +230,7 @@ pub fn minimal_rotation(text: str) -> str {
 #:
 #: Myers' algorithm: O((n + m) * d) time for an edit distance of d, so the cost
 #: follows how different the two sequences are rather than how long they are.
-#: That is why it is the diff every version control system uses — two revisions
+#: That is why it is the diff every version control system uses: two revisions
 #: of a file are mostly the same file. The trace kept to rebuild the script
 #: costs O((n + m) * d) memory.
 #:

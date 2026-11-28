@@ -4,7 +4,7 @@ from .lanes import WIDE_LIMIT, cached_kernel, u32
 from .store import Column
 from .types import Dtype, Value
 
-#: The row labels of a `Series` or a `DataFrame` — all three pandas index kinds
+#: The row labels of a `Series` or a `DataFrame`, all three pandas index kinds
 #: in one class.
 #:
 #: An empty `levels` is a range index, whose labels are `start + i * step` and
@@ -37,7 +37,7 @@ pub class Index {
         self.step = 1
     }
 
-    #: A range index — the default labels of a frame nobody has indexed.
+    #: A range index: the default labels of a frame nobody has indexed.
     pub static fn range(length: int, start: int = 0, step: int = 1, name: str? = null) -> Index {
         if length < 0 { throw ValueError(f"an index cannot label {length} rows") }
         if step == 0 { throw ValueError("a range index of step 0 repeats one label") }
@@ -101,7 +101,7 @@ pub class Index {
     #:
     #: A range index materialises into the `Int64` ramp it stands for. The
     #: point of not storing that ramp is that most frames never ask for it; the
-    #: ones that do — a reshape, a group-by keyed on the index — ask here.
+    #: ones that do (a reshape, a group-by keyed on the index) ask here.
     pub fn materialize(self) -> list[Column] {
         if self.is_range() { return [range_column(self.length, self.start, self.step)] }
         return self.levels.map(|level| level.copy())
@@ -191,7 +191,7 @@ pub class Series {
 
 #: A table: named columns of equal length over one shared index.
 #:
-#: Only the structure is here — what a frame is made of, and how to reach a
+#: Only the structure is here: what a frame is made of, and how to reach a
 #: column by name. Selecting, arithmetic, missing data, reductions, group-by,
 #: joins, reshaping, timeseries and display are separate modules, and every one
 #: of them builds its result through `_replace`.
@@ -285,7 +285,7 @@ pub class DataFrame {
     #: This is how every other module returns a result: build the columns, hand
     #: them over, keep whatever did not change. Nothing is copied, so the result
     #: shares whichever parts came from this frame. Freeing either frame frees
-    #: those shared buffers for both — `free` is idempotent, so the danger is a
+    #: those shared buffers for both: `free` is idempotent, so the danger is a
     #: read after one of them was released, not a double release.
     pub fn _replace(
         self,

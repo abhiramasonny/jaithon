@@ -36,7 +36,7 @@ pub class BenchmarkResult {
     #: The median sample, in seconds.
     pub fn median(self) -> float { return stat.median(self.samples) }
 
-    #: The fastest sample, in seconds — the closest thing to the true cost.
+    #: The fastest sample, in seconds: the closest thing to the true cost.
     pub fn fastest(self) -> float {
         let (lowest, _highest) = stat.min_max(self.samples)
         return lowest
@@ -127,8 +127,8 @@ pub class Comparison {
 
 #: Time `body` over `iterations` samples and report the distribution.
 #:
-#: A warmup phase runs unmeasured first, since first-call costs — init, cold
-#: caches, branch prediction — would otherwise land on sample one. Defaults
+#: A warmup phase runs unmeasured first, since first-call costs (init, cold
+#: caches, branch prediction) would otherwise land on sample one. Defaults
 #: to a tenth of `iterations`, capped at 100.
 #:
 #: `batch` runs the body `batch` times per sample and divides, so bodies

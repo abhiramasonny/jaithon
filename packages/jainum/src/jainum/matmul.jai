@@ -15,8 +15,8 @@
 #: and multiplied; the result is permuted into the order the arrow asked for.
 #: A label in one operand and nowhere else is summed away first by contracting
 #: it against a vector of ones, which is a matrix product too. There is no
-#: contraction-order optimiser and no n-operand path — with two operands there
-#: is no order to choose — so nobody should expect `np.einsum`'s planning.
+#: contraction-order optimiser and no n-operand path (with two operands there
+#: is no order to choose) so nobody should expect `np.einsum`'s planning.
 #:
 #: **The GEMM goes to Metal Performance Shaders when the operands allow it.**
 #: `std.gpu.matmul_async` needs every physical matrix to have a row that is a
@@ -31,7 +31,7 @@
 #:
 #: **A non-contiguous operand is materialised first, never read in place.** A
 #: GEMM addresses an operand with one leading dimension, so the only layouts it
-#: can honour are row-major and column-major — and column-major is free,
+#: can honour are row-major and column-major, and column-major is free,
 #: because it is what the transpose flags mean, which is why `transpose(a)` on
 #: either side costs nothing. Anything else (a column block, a flip, a
 #: broadcast inside the plane) is copied dense. A strided GEMM is the wrong
@@ -40,7 +40,7 @@
 #:
 #: **A batched product loops over the batch encoding async dispatches**, one
 #: per plane, and flushes once at the end rather than synchronising per matrix
-#: — the point of a batch is that the queue stays full while the host walks it.
+#: the point of a batch is that the queue stays full while the host walks it.
 #: The leading axes broadcast as numpy's do, and a broadcast batch axis has
 #: stride zero, so one plane is fed to several dispatches instead of copied.
 #:
@@ -140,7 +140,7 @@ fn _product_dtype(a: int, b: int) -> int {
 #: length.
 #:
 #: The columns of each matrix *as it is stored* must be a multiple of four
-#: floats — a transposed operand is stored with the other extent innermost, so
+#: floats: a transposed operand is stored with the other extent innermost, so
 #: the flag decides which of the two is checked. A large product that fails
 #: this still reaches MPS, through `_encode_padded`.
 fn _mps_ready(rows: int, inner: int, columns: int, trans_a: bool, trans_b: bool) -> bool {
@@ -152,7 +152,7 @@ fn _mps_ready(rows: int, inner: int, columns: int, trans_a: bool, trans_b: bool)
 #: `a` with its trailing two axes in a layout a GEMM can address: the array
 #: itself when they are row-major or column-major, a dense copy otherwise.
 #:
-#: The middle flag says the plane is stored transposed, which costs nothing —
+#: The middle flag says the plane is stored transposed, which costs nothing:
 #: it is what MPS's `trans_a` and the kernels' flag bits are for. The last says
 #: the copy happened and the caller owns what came back.
 #:
@@ -177,7 +177,7 @@ fn _plane(a: NDArray) -> (NDArray, bool, bool) {
 #:
 #: MPS takes buffers and not offsets, so a plane past the first travels as a
 #: view. The flag says the view was allocated and has to be released after
-#: encoding — an in-flight command buffer retains what it read, so releasing it
+#: encoding: an in-flight command buffer retains what it read, so releasing it
 #: then is safe and holding it longer would leak a handle per plane.
 fn _window(store: Buffer, at: int, count: int) -> (Buffer, bool) {
     if at == 0 { return (store, false) }
@@ -565,7 +565,7 @@ fn _uniform_step(offsets: list[int]) -> int? {
 #: Every plane of a batched product, one dispatch each and one flush at the end.
 #:
 #: The offsets are carried by an odometer over the batch axes rather than
-#: recomputed per plane, so a broadcast axis — stride zero — feeds the same
+#: recomputed per plane, so a broadcast axis (stride zero) feeds the same
 #: plane to as many dispatches as it stretches to and copies nothing.
 fn _product(
     out: NDArray,
@@ -750,7 +750,7 @@ fn _cross_term(a: NDArray, b: NDArray, c: NDArray, d: NDArray) -> NDArray {
 #: Two matrices multiply; anything with more axes is a stack of matrices whose
 #: leading axes broadcast. A 1-d operand is treated as a row on the left or a
 #: column on the right and the axis that promoted it is dropped again from the
-#: result — which is why `matmul` of two vectors is a scalar and `dot` of a
+#: result, which is why `matmul` of two vectors is a scalar and `dot` of a
 #: matrix and a vector is a vector. A 0-d operand has no reading at all here,
 #: as in numpy, because scaling is not a product of matrices.
 pub fn matmul(a: NDArray, b: NDArray) -> NDArray {
@@ -780,7 +780,7 @@ fn _dot1d(a: NDArray, b: NDArray) -> NDArray {
 #:
 #: A 0-d operand scales; two vectors give their inner product as a 0-d array;
 #: two matrices multiply; and in general the last axis of `a` is contracted
-#: against the second-to-last of `b` — the last axis of `b` when `b` is a
+#: against the second-to-last of `b`: the last axis of `b` when `b` is a
 #: vector. That last rule is what makes `dot` differ from `matmul` on stacked
 #: input: `dot` takes the outer product of the two batches where `matmul`
 #: broadcasts them together.
@@ -812,7 +812,7 @@ pub fn vdot(a: NDArray, b: NDArray) -> NDArray {
     return out
 }
 
-#: The sum of products over the *last* axis of both operands — numpy's
+#: The sum of products over the *last* axis of both operands: numpy's
 #: `inner`, which is `dot` with `b` transposed.
 pub fn inner(a: NDArray, b: NDArray) -> NDArray {
     require_real(a, "inner")
@@ -879,8 +879,8 @@ fn _axis_list(value: any, rank: int) -> list[int] {
 #: The whole operation is a permutation and a reshape away from a matrix
 #: product: the contracted axes are gathered at the inner end of `a` and the
 #: outer end of `b`, both are collapsed to two dimensions, and one GEMM does
-#: the arithmetic. `axes` is a count — the last that many of `a` against the
-#: first that many of `b` — or a pair of axis lists.
+#: the arithmetic. `axes` is a count (the last that many of `a` against the
+#: first that many of `b`) or a pair of axis lists.
 pub fn tensordot(a: NDArray, b: NDArray, axes: any = 2) -> NDArray {
     require_real(a, "tensordot")
     require_real(b, "tensordot")
@@ -1098,7 +1098,7 @@ fn _record(extent: dict[str, int], label: str, length: int) -> void {
 #: `axes` summed away, by contracting them against a vector of ones.
 #:
 #: A label that appears in one operand and in nothing else is a plain sum, and
-#: a sum along an axis *is* a matrix product with a ones vector — so this is
+#: a sum along an axis *is* a matrix product with a ones vector, so this is
 #: one more GEMM rather than a reduction kernel, and this module keeps its
 #: imports at `array` and `manipulate`.
 fn _sum_axes(x: NDArray, axes: list[int]) -> (NDArray, bool) {
@@ -1141,14 +1141,14 @@ fn _lone(labels: list[str], other: list[str], result: list[str]) -> list[int] {
 
 #: A two-operand contraction in explicit subscripts: `"bij,bjk->bik"`.
 #:
-#: Every axis is named, both terms and the result, and the arrow is required —
+#: Every axis is named, both terms and the result, and the arrow is required:
 #: there is no implicit output ordering to infer and no ellipsis. A label
 #: shared by both operands is contracted when the result does not mention it
 #: and batched when it does; a label in one operand and in the result is a free
 #: axis; a label in one operand and nowhere else is summed away first.
 #:
 #: The work is a transpose, a reshape and one `matmul`, and the result is
-#: permuted into the requested order — which is a copy, because a view of an
+#: permuted into the requested order, which is a copy, because a view of an
 #: intermediate would have no owner to free it. This is not `np.einsum`: there
 #: is no contraction-order optimiser here, because with two operands there is
 #: no order to choose.

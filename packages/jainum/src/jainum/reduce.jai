@@ -2,8 +2,8 @@
 #: and the two whole-array predicates that are reductions rather than ufuncs.
 #:
 #: The kernel shape is the point of this module. A reduction has two extents
-#: that pull in opposite directions — how many answers it produces
-#: (`segments`) and how many elements each answer folds (`n`) — and a grid
+#: that pull in opposite directions (how many answers it produces
+#: (`segments`) and how many elements each answer folds (`n`)) and a grid
 #: sized off the wrong one starves. Giving every output a thread is what this
 #: repo has been bitten by: reducing `[1000000, 8]` down axis 0 leaves eight
 #: threads holding eight million elements. So the general path permutes the
@@ -23,7 +23,7 @@
 #:
 #: `axis` is `null` for everything, an int, or a list or tuple of them.
 #: `keepdims` leaves the reduced axes as length one, and `dtype` names the
-#: accumulator, which is also the result — numpy's rule, and the reason
+#: accumulator, which is also the result: numpy's rule, and the reason
 #: `sum` of an integer array comes back `INT64`.
 #:
 #: The nan-aware family is a flag on the same kernels rather than a second set
@@ -70,7 +70,7 @@ const OP_CENTERED = 8
 
 #: Groups a chunked fold or scan aims for. 1024 fills every Apple GPU this
 #: runs on, and it is also the most partials the single finish dispatch wants
-#: to walk — the two bounds want the same number, so there is one constant.
+#: to walk: the two bounds want the same number, so there is one constant.
 const _TARGET_GROUPS = 1024
 
 #: `JAINUM_NARROW_FINISH=0` keeps a chunked fold's finish at a full group a
@@ -108,7 +108,7 @@ fn _smaller(a: int, b: int) -> int { return if a < b { a } else { b } }
 fn _magnitude(value: int) -> int { return if value < 0 { -value } else { value } }
 
 #: The axes a call names, normalised: `null` is every axis, an int is one, and
-#: a list or tuple is several. numpy's `axis=()` — reduce nothing — arrives
+#: a list or tuple is several. numpy's `axis=()` (reduce nothing) arrives
 #: here as an empty list and folds each element with itself, which is a copy.
 fn _axes_of(axis: any, ndim: int) -> list[int] {
     if axis is null { return [at for at in 0..ndim] }
@@ -160,7 +160,7 @@ fn _float_dtype(source: int, dtype: int) -> int {
 
 #: `a` read through the accumulator dtype the caller named.
 #:
-#: Only when that rounds — accumulating float data in an integer dtype is the
+#: Only when that rounds: accumulating float data in an integer dtype is the
 #: one case where numpy truncates on the way in. Widening a `BOOL` to an
 #: `INT64` changes no bits and is not worth a copy.
 fn _as_accumulator(a: NDArray, dtype: int) -> NDArray {
@@ -377,7 +377,7 @@ fn _finish_op(op: int) -> int {
 #: What a fold over nothing answers, so an empty axis needs no dispatch.
 #:
 #: Only the folds that have one are here. A minimum over nothing does not, and
-#: `_reduce` refuses that call rather than reaching this — an identity of +inf
+#: `_reduce` refuses that call rather than reaching this: an identity of +inf
 #: would answer where numpy raises, and the nan-aware pair would have to build
 #: their NaN as `0.0 / 0.0`, which this VM raises on rather than returning.
 fn _identity_of(op: int) -> float {
@@ -516,7 +516,7 @@ fn _host_folds(a: NDArray, axes: list[int], dtype: int, op: int, skip_nan: int, 
 #: Total along `axis`, or over everything when it is null.
 #:
 #: The accumulator is `dtype` if named, `INT64` for any integer or boolean
-#: input, and the input's dtype otherwise — numpy's rule, which is why summing
+#: input, and the input's dtype otherwise: numpy's rule, which is why summing
 #: a `BOOL` array counts rather than saturating at one.
 pub fn sum(a: NDArray, axis: any = null, keepdims: bool = false, dtype: int = -1) -> NDArray {
     return _reduce(a, axis, keepdims, dtype, _sum_dtype(a.dtype, dtype), OP_SUM, 0, "sum")
@@ -572,7 +572,7 @@ pub fn count_nonzero(a: NDArray, axis: any = null, keepdims: bool = false) -> ND
     return _reduce(a, axis, keepdims, -1, INT64, OP_NONZERO, 0, "count_nonzero")
 }
 
-#: Largest minus smallest along `axis` — numpy's peak to peak.
+#: Largest minus smallest along `axis`: numpy's peak to peak.
 pub fn ptp(a: NDArray, axis: any = null, keepdims: bool = false) -> NDArray {
     let high = amax(a, axis, keepdims)
     let low = amin(a, axis, keepdims)
@@ -617,7 +617,7 @@ pub fn nanmax(a: NDArray, axis: any = null, keepdims: bool = false, dtype: int =
     }, OP_MAX, 1, "nanmax")
 }
 
-#: How many elements along `axis` are not NaN — the divisor the nan-aware
+#: How many elements along `axis` are not NaN: the divisor the nan-aware
 #: averages need, and useful on its own.
 fn _nan_count(a: NDArray, axis: any, keepdims: bool) -> NDArray {
     return _reduce(a, axis, keepdims, -1, FLOAT32, OP_FINITE, 0, "nanmean")
@@ -715,7 +715,7 @@ fn _root_in_place(a: NDArray) -> NDArray {
     return a
 }
 
-#: Standard deviation along `axis` — the root of `variance`, taken in place so
+#: Standard deviation along `axis`: the root of `variance`, taken in place so
 #: the square roots cost one pass over the outputs and no second allocation.
 pub fn std(
     a: NDArray,
@@ -741,7 +741,7 @@ pub fn nanstd(
 #: Index of the extreme element along `axis`, ties going to the lowest index.
 #:
 #: With several axes, or with none named, the index is into the C-order
-#: flattening of the reduced block — which for a single axis is just the
+#: flattening of the reduced block, which for a single axis is just the
 #: position along it, and for `axis = null` is the flat index numpy returns.
 fn _argfold(
     a: NDArray,
@@ -824,7 +824,7 @@ pub fn nanargmax(a: NDArray, axis: any = null, keepdims: bool = false) -> NDArra
     return _argfold(a, axis, keepdims, 0, 1, "nanargmax")
 }
 
-#: Total of a diagonal — `sum` over the axis `diagonal_view` appends.
+#: Total of a diagonal: `sum` over the axis `diagonal_view` appends.
 #:
 #: The diagonal is a view whose stride is the sum of the two axes it replaces,
 #: so this reads the original allocation and copies nothing.
@@ -939,7 +939,7 @@ fn _scan(a: NDArray, axis: any, dtype: int, op: int, what: str) -> NDArray {
 #:
 #: Three dispatches and not a host loop: each group scans its own chunk, one
 #: group a segment scans the chunk totals, and a third pass folds those bases
-#: back in — the shape `array.jai`'s compaction scan uses, with the combine
+#: back in: the shape `array.jai`'s compaction scan uses, with the combine
 #: left open so `cumprod`, `cummax` and `cummin` are the same code.
 pub fn cumsum(a: NDArray, axis: any = null, dtype: int = -1) -> NDArray {
     return _scan(a, axis, dtype, OP_SUM, "cumsum")
@@ -998,7 +998,7 @@ fn _every(mask: NDArray) -> bool {
 #: Whether `a` and `b` agree everywhere to within `atol + rtol * |b|`.
 #:
 #: Asymmetric in `a` and `b`, as numpy's is. Infinities have to match sign for
-#: sign — the tolerance test on two of them is `|inf - inf|`, which is NaN and
+#: sign: the tolerance test on two of them is `|inf - inf|`, which is NaN and
 #: would call every pair of infinities far apart.
 pub fn allclose(
     a: NDArray,

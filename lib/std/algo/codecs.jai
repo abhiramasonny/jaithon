@@ -4,7 +4,7 @@
 #: `utf8_encode`/`utf8_decode` convert between `str` and the `list[int]` of
 #: 0..=255 that the rest of this file works on. `base64_encode` and
 #: `hex_encode` then move those bytes through a text-only channel, and
-#: `crc32` and `fnv1a` say whether they arrived intact — a checksum for
+#: `crc32` and `fnv1a` say whether they arrived intact: a checksum for
 #: accidental corruption and a hash for keying, not the same job.
 const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 const HEX_LOWER = "0123456789abcdef"

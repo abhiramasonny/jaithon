@@ -233,8 +233,8 @@ let KMEANS_STAGED_WIDTH = 8
 
 #: Split samples into `k` groups, each around its own centre.
 #:
-#: Returns how tightly the groups sit — the summed squared distance from each
-#: sample to its centre, which is what OpenCV calls compactness — along with
+#: Returns how tightly the groups sit (the summed squared distance from each
+#: sample to its centre, which is what OpenCV calls compactness) along with
 #: each sample's group and the centres themselves.
 #:
 #: The starting centres come from k-means++ by default: the first at random,

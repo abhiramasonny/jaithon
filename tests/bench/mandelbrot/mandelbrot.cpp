@@ -1,7 +1,7 @@
 // Same program as mandelbrot.jai. See tests/bench/README.md for why the C++ and
 // Java rows are here and what they are not. Each step of the recurrence lands in
 // its own variable, so no statement holds a multiply feeding an add and there is
-// nothing for the compiler to fuse — every port rounds the same way.
+// nothing for the compiler to fuse: every port rounds the same way.
 #include <cstdint>
 #include <cstdio>
 

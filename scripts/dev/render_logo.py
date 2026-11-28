@@ -8,7 +8,7 @@ The glyph fills only part of the SVG's 1000x1000 viewBox, so rendering the
 canvas as-is leaves lopsided padding and wastes pixels at icon sizes. Measure
 the inked bounds, pad to a square with a uniform margin so the mark is
 optically centred, and downsample every size from one high-resolution
-rasterisation — re-rendering per size would let cairo's hinting shift the
+rasterisation: re-rendering per size would let cairo's hinting shift the
 curve slightly between them.
 """
 

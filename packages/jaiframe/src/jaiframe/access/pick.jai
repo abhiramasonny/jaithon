@@ -8,7 +8,7 @@ from .lanes import flag, kernel_for, u32, valid_lane, value_lane
 #: Which of the five shapes a selection is.
 #:
 #: One enum for both `Pick` and `Labels`, because the shapes are the same
-#: whether the subscript names positions or labels — and because `iloc` and
+#: whether the subscript names positions or labels, and because `iloc` and
 #: `loc` then differ only in how a shape resolves, not in what shapes exist.
 pub enum SelectKind {
     #: A single row.
@@ -94,7 +94,7 @@ pub class Pick {
         return pick
     }
 
-    #: Every row, in order — the `:` of a two-axis subscript.
+    #: Every row, in order: the `:` of a two-axis subscript.
     pub static fn every() -> Pick {
         return Pick()
     }

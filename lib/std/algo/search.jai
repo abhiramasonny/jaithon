@@ -11,7 +11,7 @@ const MAX_TERNARY_STEPS = 200
 #: An Aho-Corasick automaton: find any number of patterns in one pass.
 #:
 #: O(total pattern length) to build, O(n + matches) to search, independent of
-#: pattern count — cheaper than running `kmp_search` once per pattern (O(k * n)).
+#: pattern count: cheaper than running `kmp_search` once per pattern (O(k * n)).
 #: `aho_corasick` is the one-shot form.
 pub class AhoCorasick {
     var lengths: list[int]
@@ -168,7 +168,7 @@ pub fn equal_range[T](
 #: does.
 #:
 #: O(log n) predicate calls. `predicate` must be monotone: false for a prefix,
-#: then true for the rest — every other search here is a special case of this one.
+#: then true for the rest: every other search here is a special case of this one.
 #:
 #: ```
 #: binary_search_by([1, 3, 5, 7], |x| x >= 4)   # 2
@@ -214,7 +214,7 @@ pub fn exponential_search[T](xs: list[T], target: T, cmp: Comparator[T] = natura
 #:
 #: O(log log n) expected on evenly-spread keys (each probe interpolates
 #: position instead of halving); O(n) worst case otherwise. Prefer it for
-#: large, near-uniform integer keys (ids, timestamps) — use `binary_search`
+#: large, near-uniform integer keys (ids, timestamps): use `binary_search`
 #: elsewhere, since the extra arithmetic can cost more than it saves.
 #:
 #: With duplicates, which equal element is found is unspecified.
@@ -308,7 +308,7 @@ pub fn find_all[T](xs: list[T], target: T) -> list[int] {
 #: Return the start of every occurrence of `pattern` in `text`, using
 #: Knuth-Morris-Pratt.
 #:
-#: O(n + m) time, O(m) memory, guaranteed — the text cursor never moves
+#: O(n + m) time, O(m) memory, guaranteed: the text cursor never moves
 #: backwards. The default: no dependence on alphabet size, and the only one
 #: here that can run against a stream.
 #:
@@ -343,7 +343,7 @@ pub fn kmp_search(text: str, pattern: str) -> list[int] {
 #:
 #: O(n/m) best, O(n*m) worst, O(m + s) memory for alphabet size s. Compared
 #: right to left with skip-ahead shifts, so whole blocks of text are never
-#: examined — faster with longer patterns and larger alphabets, why `grep` uses it.
+#: examined: faster with longer patterns and larger alphabets, why `grep` uses it.
 #:
 #: Prefer `kmp_search` when the worst case matters or the alphabet is tiny
 #: (DNA, bits), where the skips shrink to nothing.
@@ -387,7 +387,7 @@ pub fn boyer_moore_search(text: str, pattern: str) -> list[int] {
 #: window; equal hashes are verified character by character, so the result is
 #: exact, not probabilistic.
 #:
-#: Loses to `kmp_search` alone — it earns its place when the hash does more
+#: Loses to `kmp_search` alone: it earns its place when the hash does more
 #: work: many equal-length patterns at once, duplicate detection, or 2-D grids.
 #:
 #: ```
@@ -430,7 +430,7 @@ pub fn rabin_karp_search(text: str, pattern: str) -> list[int] {
 #: O(n) time and memory: the rightmost known-matching segment `[left, right)`
 #: lets `z[i]` be read off its mirror `i - left` for free, so the cursor only moves forward.
 #:
-#: A substrate, not a search itself — run it over `pattern + separator + text`
+#: A substrate, not a search itself: run it over `pattern + separator + text`
 #: (separator absent from both); every `i` with `z[i] == pattern.len()` marks a match.
 #:
 #: ```
@@ -467,7 +467,7 @@ pub fn z_algorithm(s: str) -> list[int] {
 #:
 #: O(n + total pattern length + matches), `(pattern_index, start_position)`
 #: ordered by match end. Build an `AhoCorasick` yourself for repeated
-#: searches — this rebuilds the automaton on every call.
+#: searches: this rebuilds the automaton on every call.
 #:
 #: ```
 #: aho_corasick("ushers", ["he", "she", "his", "hers"])

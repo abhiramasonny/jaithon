@@ -375,7 +375,7 @@ pub let _WALK_SLOTS: dict[NodeKind, list[int]] = _build_walk_slots()
 #: same reason `_RECORDS` is: `Node`'s accessors read it on every field
 #: touched, and a call in front of a container leaves the tier a kind it cannot
 #: name. That alone refused `Node.get` and cost 10.0M interpreted instructions
-#: of `check lib/jaithon`. It is NOT re-exported by the `jaithon.ast` facade —
+#: of `check lib/jaithon`. It is NOT re-exported by the `jaithon.ast` facade:
 #: `node.jai` is the only reader, so the public surface is what it was.
 #:
 #: ```

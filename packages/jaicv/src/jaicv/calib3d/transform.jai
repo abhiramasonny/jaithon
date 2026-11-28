@@ -445,7 +445,7 @@ pub fn estimate_affine_2d(source: list[Point2f], target: list[Point2f]) -> Mat {
     return matrix_of(solution.values(), 2, 3)
 }
 
-#: The best rotation, scale, and shift — no shear — carrying one set of points
+#: The best rotation, scale, and shift (no shear) carrying one set of points
 #: onto another.
 pub fn estimate_affine_partial_2d(source: list[Point2f], target: list[Point2f]) -> Mat {
     let count = source.len()

@@ -2,7 +2,7 @@
 #: putting two indexes' text levels onto one dictionary.
 #:
 #: Nothing here decides where a label sits. It is the plumbing every plan
-#: needs first — `recoded_like` above all, which is what makes a code from one
+#: needs first: `recoded_like` above all, which is what makes a code from one
 #: index comparable with a code from another, and `borrowed_levels`, which is
 #: why reading an index does not copy it.
 from std.gpu import Buffer
@@ -127,8 +127,8 @@ pub fn spell_key(key: list[Value]) -> str {
 #: `source` recoded onto `model`'s dictionary, so that the two columns' codes
 #: mean the same string.
 #:
-#: The model's own codes are left alone — its table is the prefix of the merged
-#: one — which is what lets a lookup hash an index once and reuse that hash
+#: The model's own codes are left alone (its table is the prefix of the merged
+#: one) which is what lets a lookup hash an index once and reuse that hash
 #: against any number of targets. A string the model has never seen is given a
 #: code past the model's table, so it compares equal to nothing, which is
 #: exactly the miss it should be.

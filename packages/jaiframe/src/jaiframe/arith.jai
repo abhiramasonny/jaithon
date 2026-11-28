@@ -1,4 +1,4 @@
-#: Elementwise arithmetic, comparison, logic — and the one door out to the host.
+#: Elementwise arithmetic, comparison, logic, and the one door out to the host.
 #:
 #: Everything here is column-at-a-time. Two Metal entry points do all the work:
 #: `frame_binary`, parameterised by an op code, and `frame_unary`. Both read
@@ -8,7 +8,7 @@
 #: `long` so integer arithmetic stays exact to 48 bits.
 #:
 #: One kernel with a switch rather than one kernel per operation: these are
-#: memory-bound — a thread reads two floats and writes one — so the branch
+#: memory-bound (a thread reads two floats and writes one) so the branch
 #: costs nothing next to the traffic, while sixteen pipelines would be sixteen
 #: compiles and sixteen cache entries.
 #:

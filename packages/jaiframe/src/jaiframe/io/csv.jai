@@ -55,7 +55,7 @@ fn na_lookup(na_values: list[str]?, keep_default_na: bool) -> dict[str, bool] {
 #: character after an optional sign is a digit, so `1e6` and `0x10` stay for
 #: the float and text passes to claim. An integer past the 48 bits a column
 #: stores is not one either, and falls through to `Float64` rather than
-#: raising — a reader that refused a large number would be worse than one that
+#: raising: a reader that refused a large number would be worse than one that
 #: rounds it.
 fn integer_of(field: str) -> int? {
     let body = field.strip()
@@ -139,7 +139,7 @@ fn sniff_dtype(fields: list[str], words: dict[str, bool]) -> Dtype {
 #: This is the bulk conversion the reader is built around. Every field is
 #: parsed into a host lane list and the whole lane reaches the device in the
 #: single `Buffer.upload` inside the matching `Column.from_*` constructor.
-#: The obvious alternative — allocate the column and `Column.set` each cell —
+#: The obvious alternative (allocate the column and `Column.set` each cell) 
 #: is a device round trip per cell, which on a million-row file is seconds of
 #: wall clock for a file that reads in well under one.
 #:
@@ -351,7 +351,7 @@ fn lift_index(
 
 #: Read delimited text as a frame.
 #:
-#: The split is `std.io.parse_csv` — RFC 4180 quoting, `\n` or `\r\n` records —
+#: The split is `std.io.parse_csv` (RFC 4180 quoting, `\n` or `\r\n` records) 
 #: and everything after it is this module's: each column's fields are parsed
 #: into a host lane and uploaded in one call.
 #:
@@ -482,8 +482,8 @@ pub fn as_dtype(spec: any) -> Dtype {
 #: `index` writes the index as leading columns, named as its levels are named;
 #: `header` writes the column names as the first record. `na_rep` is what a
 #: missing cell becomes, empty by default, which is what `read_csv` reads back
-#: as missing. `float_format` is a `str.format` spec — `".2f"`, `"{:.2f}"` or
-#: `"%.2f"` — and without one a float is written as the shortest decimal that
+#: as missing. `float_format` is a `str.format` spec (`".2f"`, `"{:.2f}"` or
+#: `"%.2f"`) and without one a float is written as the shortest decimal that
 #: reads back as the same float32.
 #:
 #: One flat list of pieces and one join at the end, rather than a string per

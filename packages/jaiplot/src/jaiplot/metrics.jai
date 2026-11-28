@@ -8,7 +8,7 @@
 #: The SVG backend asks for a monospace family at a matching size. A real
 #: monospace glyph is usually a little narrower than six pixels at the same
 #: nominal size, so SVG text tends to sit slightly inside the box reserved for
-#: it. That direction is safe — it shows as marginally generous padding, never
+#: it. That direction is safe: it shows as marginally generous padding, never
 #: as a label overrunning its neighbour.
 #:
 #: ```

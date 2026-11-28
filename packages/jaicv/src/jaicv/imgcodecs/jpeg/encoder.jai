@@ -126,7 +126,7 @@ fn segment(out: list[int], marker: int, payload: list[int]) -> void {
 
 #: Encode a `Mat` as a baseline JPEG.
 #:
-#: Greyscale is written as a single component, colour as YCbCr at 4:4:4 —
+#: Greyscale is written as a single component, colour as YCbCr at 4:4:4:
 #: subsampling would trade fidelity for size, and a codec used inside a vision
 #: pipeline should not do that without being asked.
 pub fn encode(image: Mat, quality: int = 95) -> bytes {

@@ -47,8 +47,8 @@ pub fn _loop_body(e: Emitter, body: Node?) -> void {
 #: `matrix_mul`'s. Measured at ~15.7ns per entry on an M2 Max, two thirds of
 #: it the allocation itself and a third the collections it forces.
 #:
-#: Emitted here rather than fused from bytecode — unlike `FOR_ITER_PAIR`,
-#: which is a peephole rule — because the loop stops occupying an operand
+#: Emitted here rather than fused from bytecode (unlike `FOR_ITER_PAIR`,
+#: which is a peephole rule) because the loop stops occupying an operand
 #: stack slot, and `break` unwinds to a depth only this function knows.
 #:
 #: Answers false, having emitted nothing, for a loop that is not this shape:

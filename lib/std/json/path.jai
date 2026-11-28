@@ -5,8 +5,8 @@ from std.json.reader import parse
 #:
 #: A path is member names joined by `.`, with `[i]` for array elements and a
 #: negative subscript counting from the end. A step that is missing, out of
-#: range, or the wrong container type yields `default` — probing an optional
-#: corner of a document is ordinary — but a malformed path raises
+#: range, or the wrong container type yields `default` (probing an optional
+#: corner of a document is ordinary) but a malformed path raises
 #: `ValueError`, since that's a bug in the caller, not the data.
 #:
 #: A member name containing `.` or `[` cannot be addressed this way; index the

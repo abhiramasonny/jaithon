@@ -444,7 +444,7 @@ fn _hessenberg_sweep(
 #: Triangularise a two by two block that has decoupled, or refuse it.
 #:
 #: A converged two by two with a negative discriminant is a genuine complex
-#: conjugate pair — not the transient one an unconverged block can show — and
+#: conjugate pair (not the transient one an unconverged block can show) and
 #: it is the one thing this cannot carry: there is no `COMPLEX64` answer to
 #: give without running the whole Schur iteration in complex arithmetic. So it
 #: names the pair and stops, rather than handing back a real part and calling
@@ -566,7 +566,7 @@ fn _apply_basis(
 #: pinned to one. A repeated eigenvalue makes a diagonal difference vanish;
 #: the substitution floors it at the rounding of the matrix rather than
 #: dividing by zero, which yields one usable vector for the pair instead of a
-#: NaN — the same compromise LAPACK's `trevc` makes, and the reason a
+#: NaN: the same compromise LAPACK's `trevc` makes, and the reason a
 #: defective matrix gets a basis here that is not of full rank.
 fn _schur_vectors(t: list[float], z: list[float], n: int) -> list[float] {
     var out = [0.0 for _slot in 0..n * n]

@@ -735,7 +735,7 @@ pub fn signature_of(c: Ctx, fn_node: Node?, is_method: bool) -> Type {
     return fn_of(u, types, returns, flags)
 }
 
-#: `signature_of` with `is_method` false — the shape `Ctx.function_type` takes.
+#: `signature_of` with `is_method` false: the shape `Ctx.function_type` takes.
 pub fn function_type(c: Ctx, fn_node: Node?) -> Type {
     return signature_of(c, fn_node, false)
 }

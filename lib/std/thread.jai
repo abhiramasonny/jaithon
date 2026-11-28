@@ -497,7 +497,7 @@ pub fn parallel_for(items: list[any], body: fn(any) -> void, workers: int = 0) -
 #: Each worker folds one contiguous chunk starting from `identity`, and the
 #: chunk results are then combined left to right. That is only equal to the
 #: sequential fold when **`combine` is associative and `identity` is its
-#: identity element** — `(0, +)`, `(1, *)`, `(-inf, max)`, `("", concat)`.
+#: identity element**: `(0, +)`, `(1, *)`, `(-inf, max)`, `("", concat)`.
 #: Subtraction and float addition are not associative; the first is wrong here,
 #: the second only differs in the last few bits.
 #:

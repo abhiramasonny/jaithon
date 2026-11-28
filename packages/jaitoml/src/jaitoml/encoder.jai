@@ -32,8 +32,8 @@ pub const MAX_LINE_LENGTH: int = 100
 #: instead of escaping the newline. `indent` is the width of one level of
 #: array indentation and must not be negative.
 #:
-#: Raises `TypeError` for a value TOML cannot hold — a null, a set, an
-#: instance of some other class, a key that is not a string — and
+#: Raises `TypeError` for a value TOML cannot hold (a null, a set, an
+#: instance of some other class, a key that is not a string) and
 #: `ValueError` for a negative indent.
 #:
 #: ```

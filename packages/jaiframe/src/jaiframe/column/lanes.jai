@@ -5,8 +5,8 @@ from std.os import env_or
 
 #: The largest number of rows a column may hold.
 #:
-#: Row positions travel between kernels in float32 lanes — `take`, `compress`,
-#: the scan offsets, the sort permutation every later module builds — and
+#: Row positions travel between kernels in float32 lanes (`take`, `compress`,
+#: the scan offsets, the sort permutation every later module builds) and
 #: float32 counts integers exactly only to 2^24. A frame taller than this would
 #: start aliasing rows onto each other silently, so it is refused at the
 #: allocation instead.
@@ -426,7 +426,7 @@ pub fn iota(length: int) -> Buffer {
 
 #: A positions lane holding the rows a host list names.
 #:
-#: For positions that were already on the host — the rows a test spells out,
+#: For positions that were already on the host: the rows a test spells out,
 #: the handful a `head` wants. Anything derived from a column should stay in a
 #: lane the device wrote; this pays an upload and a boxed float per entry.
 #:

@@ -243,7 +243,7 @@ pub class Ctx {
     }
 
     #: The name `t` is bound to in this file, or null when nothing binds it. A
-    #: runtime guard names a class the way the module's globals do — the bare
+    #: runtime guard names a class the way the module's globals do: the bare
     #: name or the alias, never the qualified one.
     pub fn binding_name(self, t: Type?) -> str? {
         if t is null or not t.is_named() { return null }

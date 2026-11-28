@@ -1,7 +1,7 @@
 #: A series drawn as one marker per sample, with nothing joining them.
 #:
 #: Use it where the samples are independent observations rather than a path
-#: through time — the thing a line would falsely imply.
+#: through time: the thing a line would falsely imply.
 import std.math
 
 from .base import Series
@@ -41,7 +41,7 @@ pub class Scatter: Series {
     #:
     #: A null `opacity` means "whatever the colour says". This used to default
     #: to 1.0 and be applied unconditionally, so a colour handed in at 25%
-    #: alpha — the usual way of making an overplotted cloud readable — came
+    #: alpha (the usual way of making an overplotted cloud readable) came
     #: back fully opaque and hid exactly what it was asked to reveal.
     #:
     #: Raises `ValueError` when the lists differ in length, or when `sizes` is

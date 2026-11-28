@@ -3,8 +3,8 @@
 #: A scale is two things: a monotone warp that carries a data value into the
 #: linear space the axes occupy, and a rule for where to put ticks in it. A
 #: linear scale warps nothing; a logarithmic one takes the logarithm. Every
-#: other difference between the two — where ticks fall, how they are labelled,
-#: what limits are legal — follows from that.
+#: other difference between the two (where ticks fall, how they are labelled,
+#: what limits are legal) follows from that.
 #:
 #: Scales hold no limits. An axis owns its limits and passes them in, so there
 #: is one copy of that state rather than two that can disagree.

@@ -1,4 +1,4 @@
-#: Interpolation under scipy's names — `scipy.interpolate`.
+#: Interpolation under scipy's names: `scipy.interpolate`.
 #:
 #: Host f64 on `list[float]`, for the reason `core.jai` states: a spline is
 #: built by solving a tridiagonal system, which is a sequential elimination,
@@ -6,7 +6,7 @@
 #: wants, and the knot counts that reach an interpolator are small.
 #:
 #: The knots must be strictly increasing, and every routine here says so by
-#: name rather than producing a quietly wrong curve — a duplicated knot divides
+#: name rather than producing a quietly wrong curve: a duplicated knot divides
 #: by zero in the slope and an out-of-order one makes the search meaningless.
 #:
 #: ```
@@ -249,7 +249,7 @@ fn _spline_slopes(x: list[float], y: list[float], bc_type: str) -> list[float] {
     return thomas(lower, diagonal, upper, rhs)
 }
 
-#: Piecewise cubic Hermite, monotone by construction — `PchipInterpolator`.
+#: Piecewise cubic Hermite, monotone by construction: `PchipInterpolator`.
 #:
 #: The slopes are Fritsch and Carlson's harmonic mean rather than a solved
 #: system, which is what makes it LOCAL: moving one knot changes the curve only

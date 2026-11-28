@@ -1,8 +1,8 @@
 #: Bit twiddling: shifts, xor, and, or, and a popcount written out by hand.
 #:
 #: The other integer benchmarks are add, multiply and compare. This is the rest
-#: of the integer instruction set, and it touches no heap at all — no list, no
-#: string, no dict — so a number here is arithmetic and the loops around it and
+#: of the integer instruction set, and it touches no heap at all (no list, no
+#: string, no dict) so a number here is arithmetic and the loops around it and
 #: nothing else. Every value is kept inside 32 bits, so the ports cannot differ
 #: by an overflow.
 #:

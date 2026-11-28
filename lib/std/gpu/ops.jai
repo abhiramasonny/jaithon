@@ -1,5 +1,5 @@
-#: Buffer-level graph operations — GEMM, attention, convolution and the fused
-#: MLP steps — queued on the device and never waited on.
+#: Buffer-level graph operations (GEMM, attention, convolution and the fused
+#: MLP steps) queued on the device and never waited on.
 from std.gpu.device import _require_device
 from std.gpu.kernel import Buffer
 
@@ -10,10 +10,10 @@ from std.gpu.kernel import Buffer
 #: jaitensor for GEMMs large enough that Metal Performance Shaders wins.
 #:
 #: `half` runs the product in half precision, converting on the way in and back
-#: on the way out. Whether that is a gain depends on the shape — the conversion
+#: on the way out. Whether that is a gain depends on the shape: the conversion
 #: touches the whole of the result, so a product with a large output and a
 #: short inner dimension spends more on converting than it saves on
-#: multiplying — which is why it is asked for per call rather than taken from
+#: multiplying, which is why it is asked for per call rather than taken from
 #: the device-wide mixed-precision setting.
 pub fn matmul_async(
     a: Buffer,

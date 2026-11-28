@@ -1,7 +1,7 @@
 #: The test runner behind `jaithon test`.
 #:
-#: Discovery is by convention only — a file and its top-level, no-argument
-#: functions named `test_*` — so there is no registration list to forget.
+#: Discovery is by convention only (a file and its top-level, no-argument
+#: functions named `test_*`) so there is no registration list to forget.
 #: `--doc` instead runs every fenced block in a `#:` comment as a test; a
 #: line with a trailing `# value` comment asserts that value, which is what
 #: keeps stale examples from passing silently.

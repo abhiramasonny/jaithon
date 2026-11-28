@@ -8,8 +8,8 @@
 #: surface is the twenty-five names it was before the split, so `checker.jai`
 #: and the five `tests/checker/test_check_stmt*` files reach it unchanged.
 #:
-#: `Ctx` is the seam and `expr.jai` owns it; `install` — in `stmt/function.jai`
-#: — fills in five of its callbacks. `checker.jai` calls `install` too and then
+#: `Ctx` is the seam and `expr.jai` owns it; `install` (in `stmt/function.jai`
+#:) fills in five of its callbacks. `checker.jai` calls `install` too and then
 #: replaces `Ctx.check_decl`, `Ctx.resolve_ast_type` and `Ctx.layout_decl`, none
 #: of which this directory can supply. Until it lands, every written annotation
 #: here reads as `any`, a declaration inside a block is unchecked, and a class
@@ -22,8 +22,8 @@
 #:
 #: ## What lives where
 #:
-#: The directory is a straight line — each file imports only the files above it
-#: — so there is no seam inside it and nothing to wire. `codes.jai` is the
+#: The directory is a straight line (each file imports only the files above it
+#:) so there is no seam inside it and nothing to wire. `codes.jai` is the
 #: bottom and imports nothing: every diagnostic a statement can raise and every
 #: cap it counts within, gathered so that the list can be read against
 #: `src/common/diag.h` in one place. `fields.jai` is the other leaf: the

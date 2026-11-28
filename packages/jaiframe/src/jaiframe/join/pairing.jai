@@ -68,9 +68,9 @@ fn hash_lane(keys: list[Column], rows: int, seed: int) -> Buffer {
 #: One binary LSD pass per significant bit: a scan of the "this bit is clear"
 #: flags, then a scatter that keeps the clear entries in scanned order and puts
 #: the set ones after them. Stability is the property everything here leans on
-#: — ordering build rows by bucket leaves each bucket in row order, and
+#: ordering build rows by bucket leaves each bucket in row order, and
 #: ordering output pairs by their left row leaves each left row's matches in
-#: right order — so neither caller needs a second key.
+#: right order, so neither caller needs a second key.
 #:
 #: `bits` comes from the range the keys actually span, so a join against a
 #: hundred-row table pays seven passes rather than thirty-two. The scan's
@@ -221,7 +221,7 @@ pub fn permute_lane(lane: Buffer, perm: Buffer, rows: int) -> void {
 #: Put the output rows back in the ordering side's row order, in place.
 #:
 #: The probe side comes out in its own order and pandas reports the left
-#: frame's — the right frame's for a right join. A stable pass by that side's
+#: frame's: the right frame's for a right join. A stable pass by that side's
 #: position fixes both at once: rows the ordering side does not name take a key
 #: one past its last row and so trail everything, and the pass's stability
 #: leaves each ordering row's matches in the other side's order.

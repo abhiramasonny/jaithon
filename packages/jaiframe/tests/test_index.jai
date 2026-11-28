@@ -6,7 +6,7 @@
 #: labels below the value; a set operation against the same operation on host
 #: lists; a reindex method against the neighbour a host scan picks. Where the
 #: answer is a lane of positions, the check is to take the index by it and ask
-#: `equals` whether the labels came back — which reaches the answer through
+#: `equals` whether the labels came back, which reaches the answer through
 #: `Column.equal_rows` instead of through the table that produced it.
 #:
 #: Three lookup plans have to be reached separately, because they share no

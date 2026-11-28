@@ -13,7 +13,7 @@
 #: A whole-column reduction is a two-stage tree, copied from jaicv's
 #: `core/stats.jai` for its reason: a fixed grid of 256 groups strides the
 #: column accumulating in registers, folds once per group, and a second tiny
-#: dispatch folds the 256 partials — so a column of any height costs two
+#: dispatch folds the 256 partials, so a column of any height costs two
 #: dispatches and one download of sixteen floats, rather than one boxed float
 #: per row. Downloading the partials and adding them on the host cost jaicv
 #: more than the reduction did, and a frame has many columns.

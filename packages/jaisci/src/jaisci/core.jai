@@ -2,20 +2,20 @@
 #: idiom, and the handful of numeric primitives every other jaisci module
 #: reaches for.
 #:
-#: **Host arithmetic is f64, device arithmetic is f32.** A Jaithon `float` —
-#: and so a `list[float]` — is a double; a `std.gpu.Buffer` holds singles. A
+#: **Host arithmetic is f64, device arithmetic is f32.** A Jaithon `float`
+#: (and so a `list[float]`) is a double; a `std.gpu.Buffer` holds singles. A
 #: number that goes to the device and comes back has been rounded to about
 #: seven digits, which is fine for a distance matrix and ruinous for a pivot.
 #: That is why the `dense_*` factorisations below take and return `list[float]`
 #: and never touch a buffer: small dense work of a few hundred rows stays on
 #: the host, exactly where jaicv's `core/linalg.jai` already keeps it, and for
-#: the same reason — at that size a kernel launch costs more than the
+#: the same reason: at that size a kernel launch costs more than the
 #: arithmetic and the extra digits are the whole point.
 #:
 #: **Only O(n^2) and up becomes a kernel.** Distance matrices, convolutions,
 #: sparse products, Jacobian assembly, a distribution evaluated over a whole
 #: array: those dispatch. A Newton step on twelve parameters does not. Between
-#: the two sits the corollary that catches the common mistake — *a host loop
+#: the two sits the corollary that catches the common mistake: *a host loop
 #: over more than a few thousand elements is a bug in this repository, not a
 #: slow path*. It costs seconds. Every module states, in its own doc, which of
 #: its loops are bounded by construction and which of its passes dispatch; the
@@ -23,8 +23,8 @@
 #: system, and `approx_fprime`, whose bound is the length of the parameter
 #: vector.
 #:
-#: **The calling convention, stated once for the whole package.** Bulk data —
-#: a signal, a sample, a design matrix, a point set — is a `jainum.NDArray`,
+#: **The calling convention, stated once for the whole package.** Bulk data
+#: (a signal, a sample, a design matrix, a point set) is a `jainum.NDArray`,
 #: because it lives on the device and is the thing that could be large. A
 #: parameter vector, a set of filter coefficients and a small result are
 #: `list[float]`, because they are short, they are read one element at a time
@@ -45,7 +45,7 @@
 #: kernel_of(SOURCE, "sci_something").dispatch_async(buffers, threads, scalars)
 #: ```
 #:
-#: `kernel_of` caches on the ENTRY NAME ALONE — it never looks at the source,
+#: `kernel_of` caches on the ENTRY NAME ALONE: it never looks at the source,
 #: because hashing a thirty-kilobyte shader costs more than the dispatch it
 #: precedes. Two modules that both name an entry `reduce` therefore get one
 #: pipeline and wrong answers with no error anywhere. So every entry point in
@@ -62,7 +62,7 @@
 #: reductions, no sorts, no FFT: `jainum` owns all of those and jaisci imports
 #: them. The banded solve and the band layout are `linalg.jai`'s. `OdeResult`
 #: is `ode.jai`'s, `TestResult`, `LinregressResult` and `DescribeResult` are
-#: `stats.jai`'s, `LinprogResult` is `linprog.jai`'s — a record belongs in the
+#: `stats.jai`'s, `LinprogResult` is `linprog.jai`'s: a record belongs in the
 #: file that fills it unless more than one module returns it, which is true
 #: only of the two below.
 #:
@@ -85,7 +85,7 @@ pub let VERSION = "0.1.0"
 
 #: Side of the output block one `sci_matmul` threadgroup owns.
 #:
-#: 16 squared is 256 threads, one output each, and 2 KB of staged operands —
+#: 16 squared is 256 threads, one output each, and 2 KB of staged operands:
 #: small enough that occupancy is never the limit and large enough that each
 #: staged value is read sixteen times. jainum's `mm_tile` goes further with a
 #: 4x4 accumulator per thread; this one is deliberately the simple version,
@@ -241,7 +241,7 @@ pub fn as_array(value: any) -> NDArray {
 #:
 #: A `list[float]` passes straight through, so a function that accepts either
 #: half of the calling convention can end with one `host` and stop caring.
-#: Downloading an `NDArray` is a device synchronisation and a copy — do it
+#: Downloading an `NDArray` is a device synchronisation and a copy: do it
 #: once at the boundary, never inside a loop.
 pub fn host(a: any) -> list[float] {
     if a is NDArray { return a.to_list() }
@@ -255,7 +255,7 @@ pub fn host(a: any) -> list[float] {
 
 #: A matrix as row-major host doubles, with its two extents.
 #:
-#: Rank two exactly. A vector has two readings here — one row or one column —
+#: Rank two exactly. A vector has two readings here (one row or one column) 
 #: and every caller that guessed would guess differently, so `reshape` it and
 #: say which.
 pub fn host_matrix(a: NDArray) -> (list[float], int, int) {
@@ -399,8 +399,8 @@ pub fn arr_minimum(a: NDArray, other: any) -> NDArray {
 #: `out = a b`, with every operand read as dense row-major from slot zero.
 #:
 #: Metal Performance Shaders takes the product when every physical row is a
-#: multiple of sixteen bytes — the columns of `a` and of the result each
-#: divisible by four — and the result is big enough to pay for the encode.
+#: multiple of sixteen bytes (the columns of `a` and of the result each
+#: divisible by four) and the result is big enough to pay for the encode.
 #: An `MPSNDArray` pads its innermost dimension out to a 16-byte row and reads
 #: the wrong elements when it does not divide, which is why the test is on the
 #: strides rather than on the size alone. Otherwise the tiled kernel runs.
@@ -430,7 +430,7 @@ fn gemm(a: NDArray, b: NDArray, out: NDArray, rows: int, inner: int, columns: in
 #: and spatial all reach for: normal equations are `matmul(transpose(x), x)`, a
 #: covariance is that scaled, a Gram matrix is that again, and a projection is
 #: one more product. Everything else in jaisci that looks like a matrix product
-#: — a banded solve, a sparse product, a Householder sweep — is deliberately
+#: (a banded solve, a sparse product, a Householder sweep) is deliberately
 #: not one, because the zeros outnumber the values.
 pub fn matmul(a: NDArray, b: NDArray) -> NDArray {
     require_real(a, "matmul")
@@ -513,13 +513,13 @@ pub fn dot(a: any, b: any) -> float {
 #: The whole `dense_*` family below takes a row-major `list[float]` and its
 #: dimensions rather than an `NDArray`, and that is the precision policy
 #: showing through: a pivot divided in float32 loses half its digits, and these
-#: run at sizes — a spline system, a Jacobian, a covariance — where the device
+#: run at sizes (a spline system, a Jacobian, a covariance) where the device
 #: would lose the launch overhead race anyway. jaicv's `core/linalg.jai` made
 #: the same call for the same reason.
 #:
 #: Returns the combined factors (`L` below the diagonal with its implied unit
 #: diagonal, `U` on and above), the row permutation, and the sign of that
-#: permutation — `1` or `-1`, and `0` when a column was exactly zero and the
+#: permutation: `1` or `-1`, and `0` when a column was exactly zero and the
 #: matrix is singular. `dense_lu_solve` consumes all three.
 pub fn dense_lu(a: list[float], n: int) -> tuple[list[float], list[int], int] {
     if a.len() != n * n { throw ValueError(f"{a.len()} values are not an {n}x{n} matrix") }
@@ -631,8 +631,8 @@ pub fn dense_cholesky(a: list[float], n: int) -> list[float] {
 #: Thin QR by Householder reflections: `q` is `rows x cols`, `r` is `cols x cols`.
 #:
 #: Householder rather than Gram-Schmidt because the columns a least-squares fit
-#: hands over are usually close to dependent — a polynomial design matrix, a
-#: Jacobian near a plateau — and modified Gram-Schmidt loses orthogonality
+#: hands over are usually close to dependent (a polynomial design matrix, a
+#: Jacobian near a plateau) and modified Gram-Schmidt loses orthogonality
 #: exactly there.
 pub fn dense_qr(a: list[float], rows: int, cols: int) -> tuple[list[float], list[float]] {
     if a.len() != rows * cols { throw ValueError(f"{a.len()} values are not {rows}x{cols}") }
@@ -724,7 +724,7 @@ pub fn dense_triangular(
 
 #: Thomas's algorithm: an `n x n` tridiagonal solve in linear time.
 #:
-#: `lower` and `upper` are the off-diagonals, `n - 1` long each. No pivoting —
+#: `lower` and `upper` are the off-diagonals, `n - 1` long each. No pivoting:
 #: the systems that reach here are the diagonally dominant ones a spline or a
 #: heat equation produces, where pivoting never triggers, and a caller who
 #: cannot promise that should assemble a band and call `linalg.solve_banded`.
@@ -781,8 +781,8 @@ pub fn givens(a: float, b: float) -> tuple[float, float, float] {
 #:
 #: The step is `eps` scaled by the size of the coordinate rather than scipy's
 #: flat absolute step: a parameter of order a thousand and one of order a
-#: thousandth turn up in the same vector all the time — a rate beside an
-#: amplitude — and one absolute step cannot serve both. The default `eps` is
+#: thousandth turn up in the same vector all the time (a rate beside an
+#: amplitude) and one absolute step cannot serve both. The default `eps` is
 #: the square root of float64 epsilon, which is where truncation error and
 #: cancellation error meet for a first difference.
 #:
@@ -814,7 +814,7 @@ pub fn approx_fprime(
 #:
 #: `n + 1` evaluations of `residual`, each returning `m` values. A residual
 #: that is itself a device pass should evaluate all of `m` in one dispatch and
-#: come back as a list — `n + 1` dispatches is the budget, not `m (n + 1)`.
+#: come back as a list: `n + 1` dispatches is the budget, not `m (n + 1)`.
 pub fn approx_jacobian(
     x: list[float],
     residual: fn(list[float]) -> list[float],

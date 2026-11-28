@@ -48,7 +48,7 @@ fn unary_may_null(op: int) -> bool {
 
 #: One operand of a binary dispatch: a column, and how far the kernel walks it.
 #:
-#: A stride of 0 is a scalar — a one-row column every thread reads slot zero
+#: A stride of 0 is a scalar: a one-row column every thread reads slot zero
 #: of. Materialising the scalar to full length instead would cost an allocation
 #: and a fill the size of the data, which for a `frame + 1` is the whole frame.
 class Side {
@@ -129,8 +129,8 @@ fn packed_bits(cell: Value?, exact: bool) -> (int, int) {
 #:
 #: The quad path reads and writes whole float4s, so no lane may be the high
 #: half of a two-lane integer and the rows must divide by four. Everything else
-#: — a scalar operand, a validity lane, an exact comparison of two `Bool`
-#: columns — it handles.
+#: (a scalar operand, a validity lane, an exact comparison of two `Bool`
+#: columns) it handles.
 fn quad_span(rows: int, wide_anywhere: bool) -> int {
     if wide_anywhere or rows == 0 or rows % 4 != 0 { return 1 }
     return 4

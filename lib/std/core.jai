@@ -18,12 +18,12 @@ pub trait Iterable[T] {
 #: Walk a sequence of values one element at a time.
 #:
 #: Implement `next` and the default methods below come with it. Every adapter
-#: among them — `map`, `filter`, `take` and the rest — is lazy: no work
+#: among them (`map`, `filter`, `take` and the rest) is lazy: no work
 #: happens until something calls `next` on the end of the chain.
 pub trait Iterator[T]: Iterable[T] {
     #: Return `self`: an iterator is its own iterator.
     #:
-    #: Lets `for x in xs.iter().map(f)` type-check — an adapter answers
+    #: Lets `for x in xs.iter().map(f)` type-check: an adapter answers
     #: `Iterator[T]`, and without this a `for` over one would be a type error
     #: even though the VM (`jaiGetIter`) already accepts it. A class iterated
     #: more than once must override this, since a fresh iterator is what
@@ -34,12 +34,12 @@ pub trait Iterator[T]: Iterable[T] {
     #:
     #: Once `next` has returned null it must keep returning null. Since null
     #: ends iteration, an iterator whose elements can themselves be null must
-    #: wrap them — in a `Pair`, a tuple, or a one-element list.
+    #: wrap them: in a `Pair`, a tuple, or a one-element list.
     fn next(self) -> T?
 
     #: Apply `transform` to every element, lazily.
     #:
-    #: A `transform` that returns null ends the iteration early — see `next`.
+    #: A `transform` that returns null ends the iteration early: see `next`.
     #:
     #: ```
     #: from std.iter import iter
@@ -364,7 +364,7 @@ pub enum Ordering {
     #: The left operand sorts before the right one, the case `cmp` and
     #: `Comparable.compare` report as a negative int.
     Less,
-    #: Neither operand sorts before the other — equivalence under the order,
+    #: Neither operand sorts before the other: equivalence under the order,
     #: not identity; `Comparable` requires whatever compares `Equal` to also
     #: be `==`.
     Equal,

@@ -3,7 +3,7 @@
 #: Two jobs in one module because they are the two halves of the same one:
 #: getting host data onto the device, and settling what the resulting frame's
 #: columns are called and what order they are in. Neither reads a row's values
-#: once they are down there — that is every other module's business.
+#: once they are down there: that is every other module's business.
 #:
 #: The host side of construction is a loop over boxed values, because that is
 #: what a `list[list[any]]` is and something has to unbox it. What it must
@@ -18,7 +18,7 @@
 #: missing when it is `null`, a NaN, the empty string, or one of the
 #: `na_values` the caller named.
 #:
-#: The column-list edits — `insert`, `rename`, `reorder` and the rest — are
+#: The column-list edits (`insert`, `rename`, `reorder` and the rest) are
 #: free functions rather than methods, because a frame is immutable here:
 #: every one of them builds a new `DataFrame` over the columns that did not
 #: change. Nothing copies a lane that a relabel could have shared, so read the
@@ -56,8 +56,8 @@ inline bool slot_equal(float a, float b) {
 
 /* Which dictionary codes a present row actually uses.
  *
- * Neighbouring threads collide on the same slots — a column of ten million
- * rows over eight levels would write ten million times into eight addresses —
+ * Neighbouring threads collide on the same slots (a column of ten million
+ * rows over eight levels would write ten million times into eight addresses)
  * so the marks are staged in threadgroup memory and merged out once per group,
  * which turns that into eight stores a group. Levels past the staging array go
  * straight to global; `levels` is a dispatch constant, so the branch is
@@ -161,7 +161,7 @@ kernel void frame_diff_count(device const float* a_values [[buffer(0)]],
 }
 
 /* The same fold four rows at a time, for one lane a side and no mask on
- * either — the shape of a plain float or bool column, and the one where the
+ * either: the shape of a plain float or bool column, and the one where the
  * comparison is nothing but bandwidth. Sixteen bytes a load instead of four.
  * The compare stays scalar because it is free next to the read. */
 kernel void frame_diff_count4(device const float4* a_values [[buffer(0)]],
@@ -207,7 +207,7 @@ fn flag(value: bool) -> int { return if value { 1 } else { 0 } }
 #: Missing entries do not vote, so a column of numbers with a gap in it is
 #: still numeric. What is left is promoted along one short ladder: all `Bool`
 #: stays `Bool`, `Bool` beside `Int64` is `Int64`, anything with a float in it
-#: is `Float64`, and every other mixture is `Str` — which is this package's
+#: is `Float64`, and every other mixture is `Str`, which is this package's
 #: stand-in for pandas' `object`, and is why `[1, "a"]` infers as text rather
 #: than raising.
 #:
@@ -465,7 +465,7 @@ pub fn full(names: list[str], length: int, value: Value, index: Index? = null) -
 #:
 #: A negative position counts from the end the way a list insert does, so `-1`
 #: puts the column second from the right. The result shares every column with
-#: `frame`, including the one just handed in — free one frame or the other, not
+#: `frame`, including the one just handed in: free one frame or the other, not
 #: both, and do not read either after the other has gone.
 pub fn insert(frame: DataFrame, position: int, name: str, column: Column) -> DataFrame {
     let width = frame.width()
@@ -504,7 +504,7 @@ pub fn assign(frame: DataFrame, name: str, column: Column) -> DataFrame {
 
 #: The frame without the named columns.
 #:
-#: The dropped columns are returned to nobody and freed by nobody — they are
+#: The dropped columns are returned to nobody and freed by nobody: they are
 #: still `frame`'s. `missing_ok` is pandas' `errors="ignore"`.
 pub fn drop_columns(frame: DataFrame, names: list[str], missing_ok: bool = false) -> DataFrame {
     var doomed: dict[str, bool] = {}
@@ -526,7 +526,7 @@ pub fn drop_columns(frame: DataFrame, names: list[str], missing_ok: bool = false
 #:
 #: pandas' `pop` mutates and hands back a `Series`; a frame here is immutable,
 #: so both halves come back instead. The column is the same allocation `frame`
-#: still holds, not a copy — it outlives the returned frame but not the one it
+#: still holds, not a copy: it outlives the returned frame but not the one it
 #: came out of. Wrap it with `to_series` if it wants labels.
 pub fn pop(frame: DataFrame, name: str) -> (DataFrame, Column) {
     let taken = frame.column(name)
@@ -593,7 +593,7 @@ pub fn select_dtypes(
 #: `spec` is either one dtype for the whole frame or a mapping of column name
 #: to dtype, and either may spell the dtype as a pandas string. Every column is
 #: rebuilt, converted or not, so the result owns all of its lanes and its index
-#: — which is what pandas' `astype` does, and what makes it safe to free the
+#: which is what pandas' `astype` does, and what makes it safe to free the
 #: original straight after.
 pub fn astype(frame: DataFrame, spec: any) -> DataFrame {
     var targets: dict[str, Dtype] = {}
@@ -624,7 +624,7 @@ pub fn astype_series(series: Series, dtype: any) -> Series {
 
 #: An independent frame, or a fresh view onto the same columns.
 #:
-#: A deep copy duplicates every lane — a dispatch per column, and the only way
+#: A deep copy duplicates every lane: a dispatch per column, and the only way
 #: to get a frame the original cannot be seen through. A shallow one rebuilds
 #: nothing but the name list and its lookup table, which is what every other
 #: edit in this module returns and costs no device work at all.
@@ -721,8 +721,8 @@ pub fn set_categories(column: Column, categories: list[str]) -> Column {
 
 #: The column without the levels no present row uses.
 #:
-#: Which levels are live is counted on the device — a mark per row into a
-#: threadgroup-staged table, merged out once a group — so the host only ever
+#: Which levels are live is counted on the device (a mark per row into a
+#: threadgroup-staged table, merged out once a group) so the host only ever
 #: sees one flag per level. No row changes value, so nothing becomes missing.
 pub fn remove_unused_categories(column: Column) -> Column {
     if not column.dtype.is_dictionary() {
@@ -750,7 +750,7 @@ pub fn remove_unused_categories(column: Column) -> Column {
 #: device and reduced to one number, so a frame of any height costs a dispatch
 #: a column rather than a download of the whole table.
 #:
-#: Dtypes have to match — an `Int64` column of ones is not a `Float64` column
+#: Dtypes have to match: an `Int64` column of ones is not a `Float64` column
 #: of ones, as in pandas. Names do not: a series' name and an index's names are
 #: labels on the data, not the data.
 pub fn equals(left: any, right: any) -> bool {

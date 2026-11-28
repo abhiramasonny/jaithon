@@ -514,12 +514,12 @@ pub class Emitter {
     #: when the pattern is not one `OP_FOR_RANGE_BIND` can carry.
     #:
     #: It carries a slot number and nothing else, so a global, an upvalue and a
-    #: destructuring pattern all fall back to the general loop — a range never
+    #: destructuring pattern all fall back to the general loop: a range never
     #: yields anything unpackable anyway, so the tuple case is an error program
     #: either way and belongs on the path that reports it.
     #:
     #: A wildcard has no symbol and needs a destination nothing will read, so it
-    #: takes a temporary — but only when `allocate` says this call is the one
+    #: takes a temporary, but only when `allocate` says this call is the one
     #: about to emit the loop, not the one deciding whether to.
     pub fn _range_bind_slot(self, pattern: Node?, allocate: bool) -> int {
         if pattern == null { return -1 }

@@ -1,11 +1,11 @@
-#: Array creation — everything that makes an array out of something that is
+#: Array creation: everything that makes an array out of something that is
 #: not already one.
 #:
 #: The rule this module exists to enforce: a generator writes on the device.
 #: `arange`, `linspace`, `logspace` and `geomspace` are one ramp kernel;
 #: `eye` and `tri` are one index-predicate kernel. Building a `list[float]` of
 #: a million values on the host and uploading it is the mistake this file is
-#: here to avoid — a host loop over a million elements costs seconds in this
+#: here to avoid: a host loop over a million elements costs seconds in this
 #: language, and the upload costs the transfer on top. The only entry point
 #: allowed to upload is `array(nested)`, whose input was already a host list,
 #: and `from_bytes`, which hands the bytes straight to `Buffer.upload_u8`
@@ -22,7 +22,7 @@
 #:
 #: - **`linspace` endpoint.** With `endpoint` true the gap is
 #:   `(stop - start) / (num - 1)` and the last sample *is* `stop`, written in
-#:   exactly rather than computed — the ramp is `start + i * delta`, which
+#:   exactly rather than computed: the ramp is `start + i * delta`, which
 #:   lands beside the endpoint and not on it. With `endpoint` false the gap is
 #:   `(stop - start) / num` and `stop` is not in the array at all. `num` of 1
 #:   gives `[start]` under either flag.
@@ -196,9 +196,9 @@ kernel void nc_band_zero(device float* dst [[buffer(0)]],
 
 #: Band selector: the single diagonal itself, which is what `eye` marks.
 const GATE_DIAGONAL = 0
-#: Band selector: the diagonal and everything below it — `tri` and `tril`.
+#: Band selector: the diagonal and everything below it: `tri` and `tril`.
 const GATE_BELOW = 1
-#: Band selector: the diagonal and everything above it — `triu`.
+#: Band selector: the diagonal and everything above it: `triu`.
 const GATE_ABOVE = 2
 
 #: Ramp shape: the sample is the linear value itself.
@@ -289,7 +289,7 @@ pub fn arange(start: any, stop: any = null, step: any = 1, dtype: int = -1) -> N
 #: `num` evenly spaced samples from `start`, as numpy's `linspace`.
 #:
 #: With `endpoint` the gap is `(stop - start) / (num - 1)` and the last sample
-#: is `stop` exactly — written in rather than computed, because
+#: is `stop` exactly: written in rather than computed, because
 #: `start + i * delta` lands beside the endpoint and not on it. Without it the
 #: gap is `(stop - start) / num` and `stop` is not in the array. `num` of 1
 #: gives `[start]` either way.
@@ -305,7 +305,7 @@ pub fn linspace(
     return _ramp(num, start, delta, CURVE_LINEAR, 0.0, 1.0, endpoint and num > 1, stop, dtype)
 }
 
-#: The gap between two neighbouring `linspace` samples — numpy's `retstep`.
+#: The gap between two neighbouring `linspace` samples: numpy's `retstep`.
 #:
 #: A function of its own and not a second return value, which under a flag
 #: would make every caller unpack a shape it did not ask for. `num` of 1 has
@@ -317,8 +317,8 @@ pub fn linspace_step(start: float, stop: float, num: int, endpoint: bool = true)
     return (stop - start) / float(divisions)
 }
 
-#: `num` samples spaced evenly on a log scale — `base ** linspace(start, stop)`
-#: — with the same endpoint rule `linspace` has.
+#: `num` samples spaced evenly on a log scale (`base ** linspace(start, stop)`
+#:) with the same endpoint rule `linspace` has.
 #:
 #: The endpoint is pinned to `base ** stop` computed here rather than to the
 #: device's `pow` of the last sample, which is both exact at the end and
@@ -415,8 +415,8 @@ pub fn diagflat(v: NDArray, k: int = 0) -> NDArray {
 #:
 #: The one entry point here that uploads, and the only one that may: its input
 #: is already a host list, so there is nothing on the device to generate from.
-#: The dtype comes from the leaves' types and not their values — all `bool` is
-#: `BOOL`, all `int` is `INT32`, anything with a `float` in it is `FLOAT32` —
+#: The dtype comes from the leaves' types and not their values (all `bool` is
+#: `BOOL`, all `int` is `INT32`, anything with a `float` in it is `FLOAT32`)
 #: and an empty input is `FLOAT32`, as numpy's is float64. A ragged input is
 #: refused rather than padded.
 pub fn array(values: any, dtype: int = -1) -> NDArray {
@@ -429,7 +429,7 @@ pub fn array(values: any, dtype: int = -1) -> NDArray {
     let tag = if dtype < 0 { found } else { dtype }
     if not dtype_is_complex(tag) { return _upload(flat, shape, tag) }
     #: A host number has no imaginary part to carry, so a complex request is
-    #: the real array widened — the same copy `astype` already runs.
+    #: the real array widened: the same copy `astype` already runs.
     let staged = _upload(flat, shape, FLOAT32)
     defer { staged.free() }
     return staged.astype(tag)
@@ -458,7 +458,7 @@ pub fn from_list(values: list[float], shape: list[int], dtype: int = FLOAT32) ->
 #:
 #: The path a dataset takes. `Buffer.upload_u8` expands the bytes on the
 #: native side, so a million-pixel image costs one transfer and no boxed
-#: Jaithon floats at all — building the equivalent `list[float]` first is the
+#: Jaithon floats at all: building the equivalent `list[float]` first is the
 #: several seconds this module is written to avoid.
 #:
 #: `scale` can make a fractional value out of a byte, and an integer dtype
@@ -496,8 +496,8 @@ pub fn frombuffer(
 
 #: Coordinate arrays from a list of 1-d ones, as numpy's `meshgrid`.
 #:
-#: `"ij"` gives input i varying along axis i. `"xy"` — the default, and
-#: Cartesian order — exchanges the first two axes, so x runs along the columns
+#: `"ij"` gives input i varying along axis i. `"xy"` (the default, and
+#: Cartesian order) exchanges the first two axes, so x runs along the columns
 #: and the results are shaped `[len(y), len(x), ...]`. `sparse` leaves every
 #: axis but the input's own at length one, which broadcasts to the same thing
 #: for a fraction of the memory.
@@ -570,7 +570,7 @@ pub fn indices(shape: list[int], dtype: int = INT32) -> NDArray {
 #:
 #: `expr` is Metal source, not a Jaithon closure, and it is compiled into a
 #: kernel that runs once per thread: `fromfunction("i0 * 2.0 + i1", [3, 4])` is
-#: one dispatch where a host callback would be twelve interpreted calls — and,
+#: one dispatch where a host callback would be twelve interpreted calls, and,
 #: at the sizes this package is for, several seconds. `i0` through
 #: `i{rank-1}` are in scope as floats, slowest axis first, and everything the
 #: Metal standard library offers is available around them.
@@ -578,7 +578,7 @@ pub fn indices(shape: list[int], dtype: int = INT32) -> NDArray {
 #: The generated source is interned by `Kernel.compile` on its own text rather
 #: than through `kernel_of`, which keys on the entry name alone: every
 #: expression here shares one entry name and they must not collide. Only the
-#: rank is baked in — the extents arrive through the layout buffer — so a
+#: rank is baked in (the extents arrive through the layout buffer) so a
 #: repeated expression recompiles nothing whatever shape it is asked for.
 pub fn fromfunction(expr: str, shape: list[int], dtype: int = FLOAT32) -> NDArray {
     if dtype_is_complex(dtype) {
@@ -614,7 +614,7 @@ fn _require_count(num: int, what: str) -> void {
 #:
 #: `fill` writes the bits it is handed, so an integer dtype has to be honoured
 #: before the dispatch instead of inside it. Same operations in the same order
-#: as the kernel — round to nearest even, then clamp — so that
+#: as the kernel (round to nearest even, then clamp) so that
 #: `full(shape, 2.5, INT32)` and `full(shape, 2.5).astype(INT32)` agree.
 fn _cast_scalar(value: float, dtype: int) -> float {
     if dtype == BOOL { return if value != 0.0 { 1.0 } else { 0.0 } }
@@ -696,7 +696,7 @@ fn _flatten(value: any, shape: list[int], axis: int, out: list[float]) -> int {
     return found
 }
 
-#: A ramp with no curve — `arange`, and the coordinate sheets of `indices`.
+#: A ramp with no curve: `arange`, and the coordinate sheets of `indices`.
 fn _linear(count: int, base: float, delta: float, dtype: int) -> NDArray {
     return _ramp(count, base, delta, CURVE_LINEAR, 0.0, 1.0, false, 0.0, dtype)
 }
@@ -716,7 +716,7 @@ fn _ramp(
     if dtype_is_complex(dtype) {
         #: The ramp writes one float a slot. A complex ramp is that ramp on the
         #: real lane and zero on the imaginary one, which is exactly the
-        #: widening copy `astype` already runs — one extra dispatch, on a path
+        #: widening copy `astype` already runs: one extra dispatch, on a path
         #: numpy itself calls unusual.
         let real = _ramp(count, base, delta, curve, root, sign, pin, last, FLOAT32)
         defer { real.free() }
@@ -796,7 +796,7 @@ fn _triangle(a: NDArray, k: int, gate: int, what: str) -> NDArray {
 #:
 #: The walk goes fastest axis first so each level costs one division and one
 #: subtraction, taking the extents from the layout buffer rather than baking
-#: them in — a shape in the source would mean a fresh Metal compile per shape,
+#: them in: a shape in the source would mean a fresh Metal compile per shape,
 #: which is milliseconds against the microseconds of a dispatch.
 fn _function_source(expr: str, rank: int) -> str {
     var walk = ""

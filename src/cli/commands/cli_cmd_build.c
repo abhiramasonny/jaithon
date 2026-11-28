@@ -1,4 +1,4 @@
-/* cli_cmd_build.c — `build`: compile to a .jaic image or the __jaicache__. */
+/* cli_cmd_build.c: `build`: compile to a .jaic image or the __jaicache__. */
 #include "cli/cli_internal.h"
 
 #include "vm/bytecode/serialize.h"

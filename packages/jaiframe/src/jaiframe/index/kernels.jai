@@ -2,7 +2,7 @@
 #:
 #: Everything the other submodules need before they can dispatch: the sizes
 #: that mirror the ones in `shader`, the three lanes a column binds, and the
-#: small passes — a tally, a fill, a mask compressed to positions — that more
+#: small passes (a tally, a fill, a mask compressed to positions) that more
 #: than one of them wants.
 import std.gpu as gpu
 from std.gpu import Buffer, Kernel
@@ -95,7 +95,7 @@ pub fn mask_column(length: int) -> Column { return Column.allocate(Dtype.Bool, l
 #: The rows a mask keeps, as a positions lane and its length.
 #:
 #: Built by compressing the identity permutation, so the whole thing is the
-#: scan and the scatter `Column.compress` already dispatches — nothing walks
+#: scan and the scatter `Column.compress` already dispatches: nothing walks
 #: the mask on the host.
 pub fn selected_positions(mask: Column) -> (Buffer, int) {
     let ramp = Column.allocate(Dtype.Float64, mask.len())

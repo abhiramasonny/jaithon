@@ -32,8 +32,8 @@ pub fn index_slots(index: Index) -> int {
 #: The bytes the strings of a dictionary column occupy, counted once per row.
 #:
 #: What a `Str` column would cost if it were not dictionary-encoded, which is
-#: the number `deep` is asking for. Reduced on the device — one gather out of
-#: the level table per row and one fold — so a ten-million-row column costs a
+#: the number `deep` is asking for. Reduced on the device (one gather out of
+#: the level table per row and one fold) so a ten-million-row column costs a
 #: dispatch and a download of a few hundred partials, not ten million host
 #: string lengths.
 fn text_bytes(column: Column) -> int {
@@ -75,8 +75,8 @@ pub fn column_bytes(column: Column, deep: bool = false) -> int {
 #: the thing a reader is asking about. `index` prepends the index's own cost,
 #: which for the default range index is zero.
 #:
-#: `deep` adds what a dictionary column's strings occupy — the size the column
-#: would have been without the encoding — counted on the device rather than by
+#: `deep` adds what a dictionary column's strings occupy (the size the column
+#: would have been without the encoding) counted on the device rather than by
 #: walking the rows.
 pub fn memory_usage(frame: DataFrame, index: bool = true, deep: bool = false) -> Series {
     var names: list[str?] = []
@@ -100,8 +100,8 @@ pub fn memory_usage(frame: DataFrame, index: bool = true, deep: bool = false) ->
 #: A summary of a frame: its shape, its index, and every column's dtype and
 #: how many of its rows are present.
 #:
-#: The non-null counts are the device's answer — one reduction per column
-#: through `Column.null_count` — so this costs a dispatch a column rather than
+#: The non-null counts are the device's answer (one reduction per column
+#: through `Column.null_count`) so this costs a dispatch a column rather than
 #: a download of the whole table.
 pub fn info(frame: DataFrame, deep: bool = false) -> str {
     var lines = [f"<DataFrame: {frame.len()} rows x {frame.width()} columns>"]

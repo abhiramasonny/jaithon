@@ -349,7 +349,7 @@ fn _jacobi_rotate(m: list[float], v: list[float], n: int, p: int, q: int) -> voi
 #:
 #: This is the right singular vector of the smallest singular value, found as
 #: the eigenvector of `aᵀa` with the smallest eigenvalue. Every homogeneous fit
-#: in geometry — a homography, a fundamental matrix, a conic — ends here.
+#: in geometry (a homography, a fundamental matrix, a conic) ends here.
 pub fn null_space(a: Mat) -> list[float] {
     let turned = transpose(a)
     let normal = matmul(turned, a)
@@ -393,13 +393,13 @@ fn _gram(a: list[float], rows: int, cols: int, normal: list[float]) -> void {
 #: singular vectors are the eigenvectors of `aᵀa` and the singular values the
 #: square roots of its eigenvalues, and `u` follows by projection. That is the
 #: textbook route and it squares the condition number, which for the sizes this
-#: is asked about — a three by three essential matrix, a nine-column design —
+#: is asked about (a three by three essential matrix, a nine-column design) 
 #: costs half the digits of a double and leaves plenty.
 #:
 #: The columns come back in decreasing order of singular value. A column whose
 #: singular value is zero has no direction to project, so it is filled by
 #: completing the basis, which is what makes `u` orthogonal even for a matrix
-#: that is not full rank — the case every essential matrix is.
+#: that is not full rank: the case every essential matrix is.
 pub fn svd(a: Mat) -> tuple[Mat, list[float], Mat] {
     let rows = a.rows
     let columns = a.cols
@@ -464,7 +464,7 @@ pub fn svd(a: Mat) -> tuple[Mat, list[float], Mat] {
 
     #: A direction the matrix sends to nothing has nothing to project, so the
     #: column is completed instead: a trial axis, orthogonalised against every
-    #: column already established, twice — once is not enough in float32 when
+    #: column already established, twice, once is not enough in float32 when
     #: the axis nearly lies in the span already.
     for column in 0..columns {
         if established[column] { continue }

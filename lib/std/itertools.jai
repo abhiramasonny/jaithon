@@ -1,7 +1,7 @@
 #: CPython's `itertools`, as lazy iterators over `std.iter`'s `Iter`.
 #:
 #: Every name CPython 3.13 exports from `itertools` is here, spelled the same,
-#: and every one of them answers an `Iter` — so the whole `std.iter` surface is
+#: and every one of them answers an `Iter`, so the whole `std.iter` surface is
 #: available on the result and an itertools pipeline and an `Iter` pipeline are
 #: the same pipeline:
 #:
@@ -10,7 +10,7 @@
 #: islice(count(1), 5).map(|n| n * n).collect()   # [1, 4, 9, 16, 25]
 #: ```
 #:
-#: `std.iter` already had most of the *ideas* under Rust's names — `take_while`
+#: `std.iter` already had most of the *ideas* under Rust's names: `take_while`
 #: for `takewhile`, `drop_while` for `dropwhile`, `chunks` for `batched`,
 #: `windows(2)` for `pairwise`, `cross` for a two-way `product`, `Iter.chain`,
 #: `Iter.permutations` and `Iter.combinations`. Nothing here re-implements one
@@ -26,15 +26,15 @@
 #: **Null ends a sequence.** `Iter.next` signals exhaustion by returning null,
 #: so no lazy sequence in Jaithon can carry a null element. An input containing
 #: null therefore stops there, and `repeat(null, 3)` yields nothing rather than
-#: three nulls. Null is fine *inside* a yielded value — `zip_longest`'s default
-#: fill really is null, and the tuples it builds carry it — it is only a null
+#: three nulls. Null is fine *inside* a yielded value (`zip_longest`'s default
+#: fill really is null, and the tuples it builds carry it) it is only a null
 #: element of a stream that cannot be represented.
 #:
 #: **Three names are classes.** CPython reaches part of `chain`, `product` and
 #: `zip_longest` through spellings a Jaithon signature cannot carry:
 #: `chain.from_iterable` is an attribute of the callable, and `product`'s
 #: `repeat` and `zip_longest`'s `fillvalue` are keyword-only *after*
-#: `*iterables`, which Jaithon rejects as E0112 — a parameter may not follow a
+#: `*iterables`, which Jaithon rejects as E0112: a parameter may not follow a
 #: rest parameter. All three keep the CPython spelling for the ordinary call
 #: and move the rest onto a static method: `chain.from_iterable(xs)`,
 #: `product.repeated(n, ...)`, `zip_longest.with_fill(value, ...)`.

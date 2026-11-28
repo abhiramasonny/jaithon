@@ -12,7 +12,7 @@ from .types import Dtype
 #: in order, which leaves the first part's codes unchanged in the common case.
 #:
 #: Returns fresh columns the caller owns; the inputs are untouched. The table
-#: is a host `list[str]`, so this costs a host loop over the distinct values —
+#: is a host `list[str]`, so this costs a host loop over the distinct values:
 #: not over the rows, which a kernel remaps.
 pub fn unify_levels(parts: list[Column]) -> list[Column] {
     if parts.len() == 0 { return [] }

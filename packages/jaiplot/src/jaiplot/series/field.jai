@@ -1,6 +1,6 @@
 #: Series for spatial data: pose clouds, ray bundles and grids.
 #:
-#: These exist for the case a chart library usually does badly — a robot's view
+#: These exist for the case a chart library usually does badly: a robot's view
 #: of the world, redrawn every frame. A particle filter carries thousands of
 #: weighted poses, a laser scan a few hundred rays that share only their origin,
 #: and a map an occupancy grid of tens of thousands of cells. Each of those is
@@ -34,7 +34,7 @@ pub const DEFAULT_RAY_OPACITY: float = 0.35
 #: A cloud of positions, each optionally carrying a heading and a weight.
 #:
 #: With headings the particles are drawn as wedges, so the spread of *belief
-#: about orientation* is visible rather than just the spread of position — which
+#: about orientation* is visible rather than just the spread of position, which
 #: is most of what a reader wants from a particle filter.
 #:
 #: With weights the opacity tracks the weight, so a converging filter visibly

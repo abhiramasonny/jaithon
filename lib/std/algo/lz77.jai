@@ -1,7 +1,7 @@
 #: LZ77: dictionary compression into copy-then-literal tokens.
 #:
 #: The other classic answer to the compression problem `std.algo.bwt` and
-#: `std.algo.huffman` solve together — a back-reference into what was already
+#: `std.algo.huffman` solve together: a back-reference into what was already
 #: written, rather than a rearrangement of the alphabet.
 const MIN_MATCH = 3
 

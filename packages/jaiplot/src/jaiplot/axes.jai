@@ -305,8 +305,8 @@ pub class Axes {
     #: Give one data unit the same length on both axes.
     #:
     #: A map drawn without this is stretched to the panel, so a square room
-    #: comes out oblong and a circular scan elliptical. The limits are widened —
-    #: never narrowed — on whichever axis has room, so nothing that was in view
+    #: comes out oblong and a circular scan elliptical. The limits are widened
+    #: (never narrowed) on whichever axis has room, so nothing that was in view
     #: leaves it.
     pub fn set_aspect(self, equal: bool = true) -> Axes {
         self.equal_aspect = equal

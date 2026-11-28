@@ -83,7 +83,7 @@ pub class Dense: Layer {
         return [weights, bias]
     }
 
-    #: Width of this layer's output — what the next layer's `build` needs.
+    #: Width of this layer's output: what the next layer's `build` needs.
     pub fn output_width(self) -> int { return self.units }
 
     #: Whether `Sequential.predict` should apply softmax after this layer.
@@ -266,7 +266,7 @@ pub class Flatten: Layer {
 }
 
 #: A standalone activation, for the places a layer has no `activation` of its
-#: own — after a pool, a norm, or a residual add.
+#: own, after a pool, a norm, or a residual add.
 pub class Activate: Layer {
     #: Function this layer applies.
     pub let activation: Activation
@@ -382,7 +382,7 @@ pub class Conv2d: Layer {
         let fan = self.kernel_size * self.kernel_size * self.in_channels
         #: The same scheme `Dense` uses: He for a ReLU layer, unit-variance
         #: otherwise. The old form divided by `fan + out_channels`, which mixes
-        #: a per-position fan-in with a channel count — the fan-out of a
+        #: a per-position fan-in with a channel count: the fan-out of a
         #: convolution is `kernel * kernel * out_channels`, so the limit came
         #: out too large and a stack of convolutions started well past the
         #: stable region.
@@ -514,7 +514,7 @@ pub class Dropout: Layer {
 #:
 #: `Sequential` builds each layer from the one before it reports, so a pool that
 #: reported its input shape sized every later layer as if it had not pooled at
-#: all — a `Conv2d`/`MaxPool2d` stack failed on its first forward with a matmul
+#: all: a `Conv2d`/`MaxPool2d` stack failed on its first forward with a matmul
 #: shape error rather than at build time.
 fn pooled_shape(shape: list[int], kernel_size: int, stride: int, padding: int) -> list[int] {
     if shape.len() != 3 { return [d for d in shape] }

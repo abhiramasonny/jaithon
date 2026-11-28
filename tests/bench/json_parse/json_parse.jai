@@ -3,7 +3,7 @@
 #: Holdout, and the closest thing in the suite to a whole program: it scans a
 #: string a character at a time, cuts substrings out of it, allocates a node per
 #: value, inserts into a dict per object, grows a list per array, and recurses.
-#: Every other benchmark isolates one of those. Nothing here uses a library —
+#: Every other benchmark isolates one of those. Nothing here uses a library:
 #: all four ports parse by hand, so the columns are comparable.
 #:
 #: The grammar is deliberately a subset: objects, arrays, non-negative integers,

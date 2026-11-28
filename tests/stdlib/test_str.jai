@@ -1,4 +1,4 @@
-#: `std.str` — text transformation and distance. Indexing is by scalar, not by
+#: `std.str`: text transformation and distance. Indexing is by scalar, not by
 #: byte, so every case here has a unicode counterpart: a helper that is right
 #: for ASCII and wrong for the rest is worse than no helper.
 import std.str as str

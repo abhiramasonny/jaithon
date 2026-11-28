@@ -11,7 +11,7 @@
 #: - A monotonic single-level index bisects. The labels are already in the
 #:   order a search wants, and standing 2n slots of hash table beside an index
 #:   to answer what a bisect answers would cost more memory than the index.
-#: - Anything else — unsorted, or a multi-index — gets one open-addressed table
+#: - Anything else (unsorted, or a multi-index) gets one open-addressed table
 #:   over the per-row hash `Column.hash_into` folds across the levels. A
 #:   32-bit hash agreeing is not two labels agreeing, so every candidate the
 #:   walk stops on is confirmed with `Column.equal_rows`, and the rare
@@ -21,7 +21,7 @@
 #: The table is built once and reused for as many probes as the caller makes,
 #: which is why `IndexLookup` is a value you can hold rather than something
 #: hidden inside `get_loc`. Building it costs a handful of dispatches and one
-#: short download per settling round — normally one round.
+#: short download per settling round: normally one round.
 #:
 #: Text levels compare by dictionary code, so a text index is monotonic in the
 #: order its levels were interned, not in alphabetical order. That is what

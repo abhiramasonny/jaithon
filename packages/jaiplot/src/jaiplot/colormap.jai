@@ -5,7 +5,7 @@
 #: interpolating a good map's endpoints does not recover the map: viridis runs
 #: `#440154` to `#fde725`, and `Color.lerp` between those two passes through an
 #: olive brown at the quarter point where viridis is a dark blue-green. So the
-#: maps here are tables — 256 levels each, the same numbers matplotlib applies,
+#: maps here are tables: 256 levels each, the same numbers matplotlib applies,
 #: which is what makes a Jaithon heatmap and a matplotlib one the same picture
 #: rather than a similar one.
 #:
@@ -15,8 +15,8 @@
 #: into a computer vision package for a colour table is the wrong direction.
 #:
 #: The other half of the job is the norm, and it is the half that gets skipped.
-#: A linear norm cannot tell an affine rescale apart — a Gaussian `g` and
-#: `1 + 9999 * g` come out pixel-identical — and it renders anything with a
+#: A linear norm cannot tell an affine rescale apart (a Gaussian `g` and
+#: `1 + 9999 * g` come out pixel-identical) and it renders anything with a
 #: heavy tail as one flat colour with a dot in it. `LogNorm` spreads the decades
 #: and `TwoSlopeNorm` pins a zero to the middle of a diverging map, which
 #: between them cover most of what a linear norm ruins.
