@@ -6,7 +6,8 @@
 #: `predict` computes. Training never comes here. The layers a training step
 #: does not express -- attention, embeddings, group normalisation and residual
 #: blocks -- are written here for inference only: attention as two batched
-#: products around a softmax, which Core ML places on the neural engine whole.
+#: products around a softmax. Core ML keeps a transformer over 16 tokens on
+#: the CPU and puts one over 64 or more almost entirely on the neural engine.
 import std.math
 from .ane import CoreMLProgram
 from .compiled import Build, Built, emit_activation, emit_layer
