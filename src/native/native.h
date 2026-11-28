@@ -178,6 +178,19 @@ bool             jaiGraphRun(JaiGraphPlan *plan, JaiGpuBuffer **ins, const size_
                              JaiGpuBuffer **outs, const size_t *outOffsets);
 void             jaiGraphPlanFree(JaiGraphPlan *plan);
 
+typedef struct JaiMilProgram JaiMilProgram;
+JaiMilProgram   *jaiMilTake(JaiGraphBuilder *b, const int *inputs, int inputCount,
+                            const int *outputs, int outputCount);
+const char      *jaiMilRefusal(JaiMilProgram *program);
+bool             jaiMilDigest(JaiMilProgram *program, int half, char *out, size_t size,
+                              char *errBuf, size_t errSize);
+bool             jaiMilCompile(JaiMilProgram *program, int half, char *pathOut, size_t pathSize,
+                               char *errBuf, size_t errSize);
+int              jaiMilCompileCount(void);
+void             jaiMilFree(JaiMilProgram *program);
+bool             jaiCoreMLDevices(const char *path, int units, double *out,
+                                  char *errBuf, size_t errSize);
+
 JaiGpuKernel *jaiGpuCompile(const char *source, const char *entryPoint,
                             char *errBuf, size_t errBufSize);
 void          jaiGpuKernelFree(JaiGpuKernel *k);

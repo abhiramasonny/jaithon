@@ -23,7 +23,7 @@
 #: Anything unsupported means no plan at all, and the caller runs the operators
 #: as before. Partial compilation would mean handing the compiler fragments,
 #: which is most of the cost and little of the benefit.
-from .plan.compile import compile_plan, run_best
+from .plan.compile import compile_plan, DEFAULT_DEVICE, route_of, run_best
 from .plan.plan import Plan
 
-export { compile_plan, Plan, run_best }
+export { compile_plan, DEFAULT_DEVICE, Plan, route_of, run_best }

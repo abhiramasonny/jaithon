@@ -27,6 +27,7 @@ static const char *handleKindName(HandleKind kind) {
     case HANDLE_GRAPH_PLAN: return "graph plan";
     case HANDLE_COREML_MODEL: return "CoreML model";
     case HANDLE_COREML_TICKET: return "CoreML prediction";
+    case HANDLE_COREML_PROGRAM: return "CoreML program";
     case HANDLE_GPU_KERNEL: return "GPU kernel";
     case HANDLE_FREE:       break;
     }
