@@ -1119,13 +1119,13 @@ fn test_no_grad_predict_and_evaluate_leave_nothing_behind() -> void {
     mlp.compile(jt.Adam())
     let features = filled([32, 8], 19)
     defer { features.free() }
-    let recorded = mlp.predict(features)
+    let recorded = mlp.predict(features, strict: true)
     let expected = recorded.download()
     recorded.free()
     assert_no_grad_drift("Sequential.predict", || mlp.predict(features))
     var got: list[float] = []
     jt.no_grad(fn() -> void {
-        let plain = mlp.predict(features)
+        let plain = mlp.predict(features, strict: true)
         got = plain.download()
         plain.free()
     })
@@ -1164,13 +1164,13 @@ fn test_no_grad_predict_and_evaluate_leave_nothing_behind() -> void {
     assert_near(cnn_inside.loss, cnn_outside.loss, 1e-5)
     let flat = filled([2, 144], 23)
     defer { flat.free() }
-    let cnn_recorded = cnn.predict(flat)
+    let cnn_recorded = cnn.predict(flat, strict: true)
     let cnn_expected = cnn_recorded.download()
     cnn_recorded.free()
     assert_no_grad_drift("conv Sequential.predict", || cnn.predict(flat))
     var cnn_got: list[float] = []
     jt.no_grad(fn() -> void {
-        let plain = cnn.predict(flat)
+        let plain = cnn.predict(flat, strict: true)
         #: Take any freed memory back out of the pool and scribble on it.
         var scribbles: list[Tensor] = []
         for _i in 0..8 { scribbles.push(jt.fill([2, 4, 3, 3, 4], 7.0)) }
