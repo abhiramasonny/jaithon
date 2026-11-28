@@ -197,7 +197,9 @@ pub class Sequential {
     #: to a scaled compiled step measured slower than the fused float32 path.
     pub fn loss_scaler(self) -> LossScaler? {
         if half.default_precision() != half.FP16 { return null }
-        return self.scaler
+        let scaler = self.scaler
+        if scaler is not null { scaler.settle() }
+        return scaler
     }
 
     fn _active_scaler(self) -> LossScaler? {
@@ -1596,7 +1598,7 @@ pub class Sequential {
         }
         self._static_backward(batch_features, activations, delta)
         if scaler is not null {
-            scaler.step(optimizer, self._parameters())
+            scaler.step(optimizer, self._parameters()).free()
         } else {
             optimizer.step(self._parameters())
         }
@@ -1629,7 +1631,7 @@ pub class Sequential {
         let scaler = self._active_scaler()
         let graph = if scaler is not null { scaler.backward(loss) } else { loss.backward() }
         if scaler is not null {
-            scaler.step(optimizer, self._parameters())
+            scaler.step(optimizer, self._parameters()).free()
         } else {
             optimizer.step(self._parameters())
         }

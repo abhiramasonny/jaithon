@@ -11,3 +11,4 @@ unit:tests/lang/test_jit_nullable_result\.jai::.*
 unit:packages/jaitensor/tests/test_autograd\.jai::test_backward_releases_what_only_one_op_saved_for_its_backward
 !unit:tests/stdlib/test_error_parity\.jai::.*
 !unit:packages/jaitensor/tests/test_matmul\.jai::test_a_tune_behind_a_queued_backlog_still_times_its_candidates
+unit:packages/jaitensor/tests/test_amp\.jai::.*

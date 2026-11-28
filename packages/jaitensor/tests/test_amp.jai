@@ -10,7 +10,7 @@ from jaitensor import Dataset, LossScaler, Sequential, Tensor
 from jaitensor.compiled import compile_step, refusal, set_compiled_step
 from jaitensor.host import set_host_route
 from jaitensor.layers import Activation, Conv2d, Dense, Flatten, Layer, MaxPool2d
-from jaitensor.optimizers import SGD, Adam, prepare_state, steps_taken
+from jaitensor.optimizers import Adam, Optimizer, SGD, prepare_state, steps_taken
 
 fn ready() -> bool { return jt.is_available() and half.supported() }
 
@@ -68,6 +68,13 @@ fn test_a_scaled_backward_runs_its_products_in_the_forward_precision() -> void {
     half.leave_scaled_backward()
 }
 
+fn stepped(scaler: LossScaler, optimizer: Optimizer, params: list[Tensor]) -> bool {
+    let before = scaler.skipped_steps
+    scaler.step(optimizer, params).free()
+    scaler.settle()
+    return scaler.skipped_steps == before
+}
+
 fn product_grads(scaler: LossScaler?, forward: str) -> list[float] {
     jt.set_matmul_precision(forward)
     defer { jt.set_matmul_precision("fp32") }
@@ -78,7 +85,7 @@ fn product_grads(scaler: LossScaler?, forward: str) -> list[float] {
     let product = jt.matmul(a, b)
     let total = jt.sum(product)
     let held = if scaler is not null { scaler.backward(total) } else { total.backward() }
-    if scaler is not null { scaler.unscale([a, b]) }
+    if scaler is not null { stepped(scaler, SGD(learning_rate: 1.0e-30), [a, b]) }
     let grad = a.grad
     let values = if grad is not null { grad.download() } else { [] }
     for tensor in held { tensor.free() }
@@ -120,7 +127,7 @@ fn test_an_infinite_gradient_skips_the_step_and_halves_the_scale() -> void {
     defer { scaler.free() }
 
     weight.grad = Tensor([4], [8.0, 8.0, math.INF, 8.0])
-    assert_true(not scaler.step(optimizer, [weight]), "an infinite gradient was stepped on")
+    assert_true(not stepped(scaler, optimizer, [weight]), "an infinite gradient was stepped on")
     assert_eq(weight.download(), [1.0, 2.0, 3.0, 4.0])
     assert_eq(steps_taken(weight), 0)
     assert_eq(scaler.scale, 4.0)
@@ -129,7 +136,7 @@ fn test_an_infinite_gradient_skips_the_step_and_halves_the_scale() -> void {
     let stale = weight.grad
     if stale is not null { stale.free() }
     weight.grad = Tensor([4], [4.0, 4.0, 4.0, 4.0])
-    assert_true(scaler.step(optimizer, [weight]), "a finite gradient was skipped")
+    assert_true(stepped(scaler, optimizer, [weight]), "a finite gradient was skipped")
     let moved = weight.download()
     assert_near(moved[0], 0.9, 1e-5, "Adam's first step moves by the rate")
     assert_eq(steps_taken(weight), 1)
@@ -386,7 +393,7 @@ fn test_an_eager_overflow_backs_the_scale_off_until_the_step_is_finite() -> void
         let product = jt.matmul(a, b)
         let total = jt.sum(product)
         let held = scaler.backward(total)
-        taken = scaler.step(optimizer, [a])
+        taken = stepped(scaler, optimizer, [a])
         for tensor in held { tensor.free() }
         total.free()
         product.free()

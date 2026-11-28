@@ -2,55 +2,55 @@
 #:
 #: A float16 gradient underflows to zero below about 6e-8 and overflows past
 #: 65504. Scaling the loss by a large power of two before the backward pass
-#: lifts the small gradients clear of the floor; dividing by it again before
-#: the update, in float32, gives the true gradient back. When the scale was too
-#: large a gradient comes out infinite or NaN: that step is skipped, weights
-#: and optimizer state untouched, and the scale halved. After
+#: lifts the small gradients clear of the floor; multiplying by the inverse
+#: before the update, in float32, gives the true gradient back. When the scale
+#: was too large a gradient comes out infinite or NaN: that step is skipped,
+#: weights and optimizer state untouched, and the scale halved. After
 #: `growth_interval` clean steps in a row it doubles again.
 #:
 #: ```
 #: jt.set_matmul_precision("fp16")
 #: let scaler = jt.LossScaler()
 #: let held = scaler.backward(loss)
-#: scaler.unscale(params)
-#: jt.clip_grad_norm(params, 1.0).free()
-#: scaler.step(optimizer, params)
+#: scaler.step(optimizer, params, max_norm: 1.0)
 #: ```
 #:
+#: The eager step is `fused_step`'s: unscaling, clipping, the finite check and
+#: the skip all happen on the device in one launch. The host learns whether
+#: the step was skipped only at the next `backward` (or `settle`), by which
+#: time the device has finished it, so a training loop never waits on it.
+#:
 #: `Sequential.compile(mixed_precision: true)` makes one and uses it on every
-#: route, including the compiled step, which carries the scale through its
-#: graph and skips on the device without waiting for the host.
-import std.gpu as gpu
+#: route but the hand-fused MLP ones, including the compiled step, which
+#: carries the scale through its graph.
 from std.gpu import Kernel
 from .gemm.half import enter_scaled_backward, leave_scaled_backward
-from .optimizers import Optimizer, float32_bits
+from .optimizers import Optimizer, float32_bits, fused_step, undo_step
 from .tensor import Tensor
 
 let SOURCE = """#include <metal_stdlib>
 using namespace metal;
-kernel void amp_unscale(device float* grad [[buffer(0)]],
-                        device float* found [[buffer(1)]],
-                        constant uint& count [[buffer(2)]],
-                        constant uint& inverse_bits [[buffer(3)]],
-                        uint id [[thread_position_in_grid]]) {
+kernel void amp_scale(device float* values [[buffer(0)]],
+                      constant uint& count [[buffer(1)]],
+                      constant uint& factor_bits [[buffer(2)]],
+                      uint id [[thread_position_in_grid]]) {
     if (id >= count) return;
-    const float value = grad[id] * as_type<float>(inverse_bits);
-    if ((as_type<uint>(value) & 0x7F800000u) == 0x7F800000u) found[0] = 1.0f;
-    grad[id] = value;
+    values[id] *= as_type<float>(factor_bits);
 }
 """
 
-var _unscale: Kernel? = null
+var _scale_kernel: Kernel? = null
 
-fn unscale_kernel() -> Kernel {
-    let existing = _unscale
+fn scale_kernel() -> Kernel {
+    let existing = _scale_kernel
     if existing is not null { return existing }
-    let made = Kernel.compile(SOURCE, "amp_unscale")
-    _unscale = made
+    let made = Kernel.compile(SOURCE, "amp_scale")
+    _scale_kernel = made
     return made
 }
 
-#: Scales the loss, checks the gradients and adjusts the scale.
+#: Scales the loss, skips steps whose gradients were not finite and adjusts
+#: the scale.
 pub class LossScaler {
     #: The factor the next backward pass multiplies the loss by.
     pub var scale: float
@@ -61,8 +61,9 @@ pub class LossScaler {
     pub var clean_steps: int
     #: Steps skipped because a gradient was not finite.
     pub var skipped_steps: int
+    var inverse: Tensor?
     var found: Tensor?
-    var unscaled: bool
+    var pending: list[Tensor]?
 
     #: A scaler starting at `init_scale`, multiplied by `backoff_factor` on an
     #: overflow and by `growth_factor` after `growth_interval` clean steps.
@@ -89,14 +90,16 @@ pub class LossScaler {
         self.growth_interval = growth_interval
         self.clean_steps = 0
         self.skipped_steps = 0
+        self.inverse = null
         self.found = null
-        self.unscaled = false
+        self.pending = null
     }
 
     #: Backpropagate `loss` times the scale, with gradient products in the
     #: forward precision (see `set_matmul_precision`). Returns what
     #: `Tensor.backward` does.
     pub fn backward(self, loss: Tensor, retain_graph: bool = false) -> list[Tensor] {
+        self.settle()
         let seed = Tensor.full(loss.shape, self.scale)
         let previous = loss.grad
         loss.grad = seed
@@ -106,21 +109,66 @@ pub class LossScaler {
             loss.grad = previous
             seed.free()
         }
-        self.unscaled = false
         return loss.backward(retain_graph: retain_graph)
     }
 
-    #: Scale a gradient a hand-written backward pass starts from, in place.
+    #: Scale, in place, the gradient a hand-written backward pass starts from.
     pub fn scale_seed(self, seed: Tensor) -> void {
-        self.unscaled = false
-        unscale_kernel().dispatch_async(
-            [seed.buffer(), self.flag().buffer()],
+        self.settle()
+        scale_kernel().dispatch_async(
+            [seed.buffer()],
             seed.size,
             [seed.size, float32_bits(self.scale)]
         )
     }
 
-    fn flag(self) -> Tensor {
+    #: Unscale the gradients of `parameters`, clip them to `max_norm` when it
+    #: is given, and run `optimizer` over them unless one was not finite --
+    #: all on the device, without waiting. One call a step, over every
+    #: parameter the loss reached. Returns the unscaled gradient norm before
+    #: clipping, which the caller frees.
+    pub fn step(
+        self,
+        optimizer: Optimizer,
+        parameters: list[Tensor],
+        max_norm: float? = null
+    ) -> Tensor {
+        self.settle()
+        let inverse = self.inverse_tensor()
+        let found = self.found_tensor()
+        let norm = fused_step(
+            optimizer,
+            parameters,
+            max_norm: max_norm,
+            grad_scale: inverse,
+            skip_nonfinite: true,
+            found_inf: found
+        )
+        self.pending = parameters
+        return norm
+    }
+
+    #: Learn whether the last `step` was skipped, putting back the step count
+    #: it took, and move the scale to match. Waits for that step if the device
+    #: has not finished it. `backward` and `step` call this themselves.
+    pub fn settle(self) -> void {
+        let parameters = self.pending
+        if parameters is null { return }
+        self.pending = null
+        let finite = self.found_tensor().download()[0] == 0.0
+        if not finite { undo_step(parameters) }
+        self.update(finite)
+    }
+
+    fn inverse_tensor(self) -> Tensor {
+        let existing = self.inverse
+        if existing is not null { return existing }
+        let made = Tensor([1], [1.0 / self.scale])
+        self.inverse = made
+        return made
+    }
+
+    fn found_tensor(self) -> Tensor {
         let existing = self.found
         if existing is not null { return existing }
         let made = Tensor.zeros([1])
@@ -128,67 +176,48 @@ pub class LossScaler {
         return made
     }
 
-    #: Divide every parameter's gradient by the scale, on the device, noting
-    #: whether any came out infinite or NaN. Once a step; `step` calls it
-    #: when the caller has not.
-    pub fn unscale(self, parameters: list[Tensor]) -> void {
-        if self.unscaled { return }
-        self.unscaled = true
-        let found = self.flag()
-        let inverse = float32_bits(1.0 / self.scale)
-        let kernel = unscale_kernel()
-        for parameter in parameters {
-            let grad = parameter.grad
-            if grad is null or grad.size == 0 { continue }
-            kernel.dispatch_async([grad.buffer(), found.buffer()], grad.size, [grad.size, inverse])
-        }
-    }
-
-    #: Unscale, then run `optimizer` over `parameters` unless a gradient was
-    #: not finite, and adjust the scale. Waits for the device to say which.
-    #: Returns whether the step was taken.
-    pub fn step(self, optimizer: Optimizer, parameters: list[Tensor]) -> bool {
-        self.unscale(parameters)
-        let found = self.flag()
-        let finite = found.download()[0] == 0.0
-        if finite { optimizer.step(parameters) }
-        found.buffer().fill_zero()
-        self.unscaled = false
-        self.update(finite)
-        return finite
+    fn rescaled(self, scale: float) -> void {
+        self.scale = scale
+        let inverse = self.inverse
+        if inverse is not null { inverse.upload([1.0 / scale]) }
     }
 
     #: Move the scale after a step that was `finite` or was skipped.
     pub fn update(self, finite: bool) -> void {
         if not finite {
-            self.scale = self.scale * self.backoff_factor
+            self.rescaled(self.scale * self.backoff_factor)
             self.clean_steps = 0
             self.skipped_steps += 1
             return
         }
         self.clean_steps += 1
         if self.clean_steps >= self.growth_interval {
-            self.scale = self.scale * self.growth_factor
+            self.rescaled(self.scale * self.growth_factor)
             self.clean_steps = 0
         }
     }
 
     #: The scale, clean-step count and skip count, as a compiled step carries them.
     pub fn state(self) -> list[float] {
+        self.settle()
         return [self.scale, float(self.clean_steps), float(self.skipped_steps)]
     }
 
     #: Take back what `state` gave, after a compiled step has moved it.
     pub fn set_state(self, values: list[float]) -> void {
-        self.scale = values[0]
+        self.settle()
+        self.rescaled(values[0])
         self.clean_steps = int(values[1])
         self.skipped_steps = int(values[2])
     }
 
     pub fn free(self) -> void {
-        let existing = self.found
-        if existing is not null { existing.free() }
+        for held in [self.inverse, self.found] {
+            if held is not null { held.free() }
+        }
+        self.inverse = null
         self.found = null
+        self.pending = null
     }
 }
 

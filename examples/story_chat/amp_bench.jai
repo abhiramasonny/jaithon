@@ -7,14 +7,16 @@
 #: successors a token, so a model has about two bits a token to learn. Prints
 #: the median step time and the held-out loss, evaluated in float32, after
 #: `STEPS` steps; fp16 trains with a `LossScaler` and half-precision gradient
-#: products, bf16 with bfloat16 gradient products and no scaling.
+#: products, bf16 with bfloat16 gradient products and no scaling. One AdamW
+#: over every parameter, stepped by `fused_step` with the gradient clipped
+#: to a norm of 1.
 import jaitensor as jt
 import std.gpu as gpu
 import std.os
 from jaitensor import LossScaler, SparseCategoricalCrossentropy
 from std.random import Random
 from std.time import Instant
-from .model import Config, GPT, Optimisers, Sampler, TokenFile, drop_grads, env_int, free_all
+from .model import Config, GPT, Sampler, TokenFile, drop_grads, env_int, free_all
 from .model import held_out_loss, held_out_starts
 
 fn corpus(tokens: int, vocab: int, seed: int) -> TokenFile {
@@ -64,7 +66,13 @@ fn main() -> int {
     let valid = corpus(1 << 16, vocab, 2)
     let model = GPT(cfg, seed: seed)
     let params = model.params()
-    let opt = Optimisers(model, 1.0e-3, 0.1)
+    let opt = jt.AdamW(
+        learning_rate: 1.0e-3,
+        beta1: 0.9,
+        beta2: 0.95,
+        epsilon: 1.0e-8,
+        weight_decay: 0.1
+    )
     let ce = SparseCategoricalCrossentropy(from_logits: true)
     let sampler = Sampler(train, seed)
     let scaler = if arm == "fp16" { LossScaler() } else { null }
@@ -79,16 +87,12 @@ fn main() -> int {
         let logits = model.forward(x)
         let loss = ce.forward(logits, y)
         let held = if scaler is not null { scaler.backward(loss) } else { loss.backward() }
-        if scaler is not null {
-            scaler.unscale(params)
-            jt.clip_grad_norm(params, 1.0).free()
-            if scaler.step(opt.decayed, opt.decayed_params) {
-                opt.plain.step(opt.plain_params)
-            }
+        let norm = if scaler is not null {
+            scaler.step(opt, params, max_norm: 1.0)
         } else {
-            jt.clip_grad_norm(params, 1.0).free()
-            opt.step()
+            jt.fused_step(opt, params, max_norm: 1.0)
         }
+        norm.free()
         drop_grads(params)
         free_all(held)
         if step % 20 == 19 {
@@ -101,6 +105,7 @@ fn main() -> int {
     gpu.synchronize()
     jt.set_matmul_precision("fp32")
     let held_out = held_out_loss(model, valid, held_out_starts(valid, cfg.seq, 8 * cfg.batch))
+    if scaler is not null { scaler.settle() }
     let scaling = if scaler is null {
         "-"
     } else {
