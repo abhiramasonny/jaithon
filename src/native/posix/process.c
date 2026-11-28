@@ -164,7 +164,18 @@ static bool redirectFd(int fd, const char *path, int flags) {
 
 bool jaiProcessIsForkedChild = false;
 
+// Metal and Core ML are linked into a non-split Apple build, and a forked child cannot use them.
+#if defined(__APPLE__) && !defined(JAI_NATIVE_SPLIT)
+static const bool kForkKeepsNatives = false;
+#else
+static const bool kForkKeepsNatives = true;
+#endif
+
 int jaiProcessForkTo(const char *outPath, const char *errPath) {
+    if (!kForkKeepsNatives) {
+        errno = ENOTSUP;
+        return -1;
+    }
     (void)fflush(stdout);
     (void)fflush(stderr);
     pid_t child = fork();

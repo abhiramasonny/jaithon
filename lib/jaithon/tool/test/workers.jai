@@ -175,6 +175,8 @@ pub fn _run_forked(exe: str, paths: list[str], options: _Options, limit: int) ->
     #: Files whose forked child exited with _NEEDS_EXEC in this run.
     var refused: set[int] = set()
     var again: list[int] = []
+    #: A build with Metal linked in refuses to fork, and every file is spawned.
+    var can_fork = true
     #: The output files go whatever happens here; a runner that died part way
     #: used to leave its directory under TMPDIR behind.
     try {
@@ -186,14 +188,21 @@ pub fn _run_forked(exe: str, paths: list[str], options: _Options, limit: int) ->
                 if from_queue { next_order += 1 }
                 let base = f"{scratch}/{index}"
                 started[index] = __prim__.time_mono()
-                if not from_queue or history.needs_exec(paths[index]) {
+                if not from_queue or not can_fork or history.needs_exec(paths[index]) {
                     let command = _worker_command(exe, paths[index], options)
                     let child = __prim__.os_spawn_to(command, base + ".out", base + ".err")
                     running[child] = index
                     spawned.add(index)
                     continue
                 }
-                let child = __prim__.os_fork_to(base + ".out", base + ".err")
+                var child = -1
+                try {
+                    child = __prim__.os_fork_to(base + ".out", base + ".err")
+                } catch _refused: OSError {
+                    can_fork = false
+                    again.push(index)
+                    continue
+                }
                 if child == 0 { _run_child(paths[index], options) }
                 running[child] = index
             }
