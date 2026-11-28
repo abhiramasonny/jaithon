@@ -1875,6 +1875,7 @@ pub class Sequential {
         defer { staged_labels.free() }
         var seen = 0
         var start = 0
+        var committed = 0
         let loader = self._epoch_loader(dataset, batch_size)
         defer {
             if loader is not null { loader.free() }
@@ -1924,7 +1925,8 @@ pub class Sequential {
             batch_features.free()
             batch_labels.free()
             start += count
-            gpu.flush()
+            committed += 1
+            if committed % step.flush_every() == 0 or start >= dataset.samples { gpu.flush() }
         }
         step.settle()
         let loss_values = total_loss.download()

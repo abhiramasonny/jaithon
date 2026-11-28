@@ -30,6 +30,7 @@ static const char *handleKindName(HandleKind kind) {
     case HANDLE_COREML_PROGRAM: return "CoreML program";
     case HANDLE_COREML_JOB: return "CoreML compile";
     case HANDLE_GPU_KERNEL: return "GPU kernel";
+    case HANDLE_GPU_PROGRAM: return "GPU program";
     case HANDLE_FREE:       break;
     }
     return "handle";

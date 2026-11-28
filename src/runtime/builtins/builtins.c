@@ -190,6 +190,7 @@ void jaiRegisterAllBuiltins(void) {
     jaiRegisterGpuPrimitives();
     jaiRegisterHostPrimitives();
     jaiRegisterGraphPrimitives();
+    jaiRegisterGpuReplayPrimitives();
     jaiRegisterCoreMLPrimitives();
 }
 
