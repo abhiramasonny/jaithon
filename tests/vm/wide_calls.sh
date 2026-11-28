@@ -159,6 +159,51 @@ fn run() -> int {
 fn main() -> int { return run() }
 JAI
 
+cat > "$work/identity.jai" <<'JAI'
+class Cell {
+    pub var next: Cell?
+    pub var hits: int
+    pub fn init(self) {
+        self.next = null
+        self.hits = 0
+    }
+}
+
+fn step(a: Cell, b: Cell, pick: Cell?, i: int) -> int {
+    var holder: Cell? = null
+    if a is b { return -1 }
+    if pick is a or i % 5 == 0 {
+        holder = a
+    }
+    if holder is not null {
+        holder.hits = holder.hits + 1
+        holder.next = null
+    }
+    if pick is not b { return 1 }
+    return 2
+}
+
+fn choose(a: Cell, b: Cell, i: int) -> Cell? {
+    if i % 3 == 0 { return a }
+    if i % 3 == 1 { return b }
+    return null
+}
+
+fn run() -> int {
+    let a = Cell()
+    let b = Cell()
+    var s = 0
+    for i in 0..200000 {
+        s = s + step(a, b, choose(a, b, i), i)
+    }
+    print(s)
+    print(a.hits)
+    return 0
+}
+
+fn main() -> int { return run() }
+JAI
+
 fail=0
 note() { echo "$1 $2"; [ "$1" = "FAIL" ] && fail=1; return 0; }
 
@@ -200,6 +245,8 @@ check wide 10000000 "a body with parameters past the argument registers" \
 check refused 6000000 "a caller of a callee the tier refused" \
     "+compiled __main__.around"
 check power 3000000 "a float raised to a non-square-root exponent"
+check identity 3000000 "identity tests, nullable guards and nullable field stores" \
+    "+compiled __main__.step"
 check deadslot 3000000 "an OSR head whose dead slot changed class" \
     "-a slot pinned to a class now holds a different one"
 exit $fail
