@@ -977,29 +977,14 @@ pub fn compile_step(
             let fresh_first = __prim__.graph_binary(
                 b,
                 __prim__.graph_binary(b, held_first, first_keep, OP_MUL),
-                __prim__.graph_binary(
-                    b,
-                    gradient,
-                    first_take,
-                    OP_MUL
-                ),
+                __prim__.graph_binary(b, gradient, first_take, OP_MUL),
                 OP_ADD
             )
             let squared = __prim__.graph_binary(b, gradient, gradient, OP_MUL)
             let fresh_second = __prim__.graph_binary(
                 b,
-                __prim__.graph_binary(
-                    b,
-                    held_second,
-                    second_keep,
-                    OP_MUL
-                ),
-                __prim__.graph_binary(
-                    b,
-                    squared,
-                    second_take,
-                    OP_MUL
-                ),
+                __prim__.graph_binary(b, held_second, second_keep, OP_MUL),
+                __prim__.graph_binary(b, squared, second_take, OP_MUL),
                 OP_ADD
             )
             carried_out.push(fresh_first)
