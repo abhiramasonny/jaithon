@@ -811,7 +811,7 @@ pub class Sequential {
                 batch_labels = labels
                 count = batch_features.shape[0]
             } else {
-                batch_features = self._slice_features(dataset, start, count)
+                batch_features = self._packed_images(self._slice_features(dataset, start, count))
                 batch_labels = self._slice_labels(dataset, start, count)
             }
 
@@ -1439,6 +1439,15 @@ pub class Sequential {
             return dataset.features.view(start * width, [count, shape[0], shape[1], shape[2]])
         }
         return dataset.features.view(start * width, [count, width])
+    }
+
+    #: MPS convolutions run a third slower on a window into the dataset than on a buffer of its own.
+    fn _packed_images(self, window: Tensor) -> Tensor {
+        if window.rank() != 4 { return window }
+        let packed = Tensor(window.shape)
+        copy_into(window, packed)
+        window.free()
+        return packed
     }
 
     fn _slice_labels(self, dataset: Dataset, start: int, count: int) -> Tensor {
