@@ -13,11 +13,9 @@ import std.gpu as gpu
 import std.math
 from std.test import assert_eq, assert_near, assert_throws, assert_true
 from jainum.array import FLOAT32, NDArray, sl
-from jainum.linalg import BLOCKED_FROM, BLOCKED_PANEL, blocked_panel
-from jainum.linalg import cholesky, cond, det, eig, eigh, eigvals, eigvalsh
-from jainum.linalg import inv, lstsq, lu_factor, lu_solve, matrix_rank, norm
-from jainum.linalg import pinv, qr, slogdet, solve, svd, svdvals, triangular_solve
+from jainum.linalg import BLOCKED_FROM, BLOCKED_PANEL, blocked_panel, cholesky, cond, det, eig, eigh, eigvals, eigvalsh, inv, lstsq, lu_factor, lu_solve, matrix_rank, norm, pinv, qr, slogdet, solve, svd, svdvals, triangular_solve
 from jainum.linalg.eigen import _jacobi_eigh, _tridiagonal_eigh
+from jainum.linalg.common import set_lapack
 
 fn have_gpu() -> bool { return gpu.is_available() }
 
@@ -230,4 +228,92 @@ fn test_the_factorizations_loop_over_the_leading_axes() -> void {
     for index in 0..m {
         assert_near(spectrum[index], spectrum[m + index], 1e-6, "the same matrix twice")
     }
+}
+
+fn sorted_copy(values: list[float]) -> list[float] {
+    var out = [value for value in values]
+    for index in 0..out.len() {
+        for other in index + 1..out.len() {
+            if out[other] < out[index] {
+                let held = out[index]
+                out[index] = out[other]
+                out[other] = held
+            }
+        }
+    }
+    return out
+}
+
+fn magnitudes(values: list[float]) -> list[float] {
+    return [math.fabs(value) for value in values]
+}
+
+#: What each decomposition gives through LAPACK and through the interpreted
+#: loops, on a tall, a wide and a square matrix: the same singular values and
+#: spectra, `|R|` the same (a reflector may flip a row's sign), and every
+#: factorization rebuilding its matrix.
+fn test_lapack_and_the_interpreted_loops_agree() -> void {
+    if not have_gpu() { return }
+    defer { set_lapack(true) }
+    for (m, n) in [(7, 4), (4, 7), (6, 6)] {
+        let values = spread(m * n, 211 + m)
+        let a = from_host(values, [m, n])
+        var spectra: list[list[float]] = []
+        var triangles: list[list[float]] = []
+        for on in [true, false] {
+            set_lapack(on)
+            let (u, s, vt) = svd(a, full_matrices: false)
+            let k = min(m, n)
+            let us = product(u.to_list(), m, k, diagonal_matrix(s.to_list()), k)
+            assert_close(product(us, m, k, vt.to_list(), n), values, 1e-5, f"svd {m}x{n} {on}")
+            spectra.push(s.to_list())
+            let (q, r) = qr(a, mode: "complete")
+            assert_close(product(q.to_list(), m, m, r.to_list(), n), values, 1e-5, f"qr {m}x{n} {on}")
+            assert_identity(product(transposed(q.to_list(), m, m), m, m, q.to_list(), m), m, 1e-5, "q")
+            triangles.push(magnitudes(r.to_list()))
+            u.free()
+            s.free()
+            vt.free()
+            q.free()
+            r.free()
+        }
+        assert_close(spectra[0], spectra[1], 1e-5, f"singular values {m}x{n}")
+        assert_close(triangles[0], triangles[1], 1e-5, f"|R| {m}x{n}")
+        a.free()
+    }
+
+    let n = 6
+    let symmetric = conjugated(rotation(n, 223), diagonal_matrix([3.0, -1.0, 0.25, 2.0, 2.0, -4.0]), n)
+    let upper = conjugated(rotation(n, 227), diagonal_matrix([5.0, 1.0, -2.0, 0.5, 3.0, -1.5]), n)
+    var general = [value for value in upper]
+    general[1] += 0.3
+    let sa = from_host(symmetric, [n, n])
+    let ga = from_host(general, [n, n])
+    defer { sa.free() }
+    defer { ga.free() }
+    var symmetric_spectra: list[list[float]] = []
+    var general_spectra: list[list[float]] = []
+    for on in [true, false] {
+        set_lapack(on)
+        let (w, v) = eigh(sa)
+        let left = product(symmetric, n, n, v.to_list(), n)
+        assert_close(left, product(v.to_list(), n, n, diagonal_matrix(w.to_list()), n), 1e-5, "eigh")
+        symmetric_spectra.push(w.to_list())
+        let (gw, gv) = eig(ga)
+        let gleft = product(general, n, n, gv.to_list(), n)
+        assert_close(gleft, product(gv.to_list(), n, n, diagonal_matrix(gw.to_list()), n), 1e-4, "eig")
+        general_spectra.push(sorted_copy(gw.to_list()))
+        w.free()
+        v.free()
+        gw.free()
+        gv.free()
+    }
+    assert_close(symmetric_spectra[0], symmetric_spectra[1], 1e-5, "eigh spectra")
+    assert_close(general_spectra[0], general_spectra[1], 1e-5, "eig spectra")
+
+    set_lapack(true)
+    let turn = from_host([0.0, -1.0, 1.0, 0.0], [2, 2])
+    defer { turn.free() }
+    let error = assert_throws(ValueError, || eig(turn))
+    assert_true(error.message.contains("complex"), "LAPACK hands a complex pair to the loops")
 }

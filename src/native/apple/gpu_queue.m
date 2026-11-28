@@ -25,6 +25,8 @@ static NSMutableDictionary<NSString *, id<MTLLibrary>> *gSourceLibraries;
 #define JAI_GPU_WAIT_SECONDS 120.0
 
 static uint64_t gBatchCounter;
+static uint64_t gMarkSeq;
+static uint64_t gSyncedSeq;
 static uint64_t gOpenBatch;
 static unsigned gOpenEncoded;
 static unsigned gOpenGraphs;
@@ -375,6 +377,7 @@ void beginBatchLocked(void) {
 void markLocked(JaiGpuBuffer *b) {
     if (b == NULL || gQueue == nil) return;
     b->untouched = false;
+    b->markSeq = ++gMarkSeq;
     if (gOpenBatch == 0) {
         if (gAsyncCommands == nil) {
             gAsyncCommands = newAsyncCommandBuffer();
@@ -897,8 +900,23 @@ bool jaiGpuSynchronize(void) {
     }
 }
 
+void noteHostSync(JaiGpuBuffer *b) {
+    if (b == NULL || gQueue == nil) return;
+    @synchronized(gQueue) {
+        if (b->markSeq > gSyncedSeq) gSyncedSeq = b->markSeq;
+    }
+}
+
+bool jaiGpuBufferPending(JaiGpuBuffer *b) {
+    if (b == NULL || gQueue == nil) return false;
+    @synchronized(gQueue) {
+        return b->markSeq > gSyncedSeq;
+    }
+}
+
 bool jaiGpuWaitFor(JaiGpuBuffer *b) {
     if (b == NULL) return true;
+    noteHostSync(b);
     const double waitFrom = meterOn() ? meterNow() : 0.0;
     if (!fineSyncEnabled() || gQueue == nil) {
         const bool ok = jaiGpuSynchronize();

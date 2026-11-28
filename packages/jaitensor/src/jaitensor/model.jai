@@ -962,8 +962,9 @@ pub class Sequential {
     #: Whether an epoch of `dataset` in batches of `batch_size` runs on the
     #: CPU route (`_run_host_epoch`).
     #:
-    #: Only dense layers with an activation the CPU route differentiates, flat
-    #: rows, sparse cross-entropy and one of the built-in update rules, and
+    #: Only dense layers with an activation the CPU route differentiates,
+    #: optionally behind an embedding as the first layer, flat rows, sparse
+    #: cross-entropy and one of the built-in update rules, and
     #: never with shuffling, whose batches are gathered on the GPU. Then it is
     #: the cost: a GPU epoch encodes the products three times a step beside an
     #: activation backward, a bias reduction and two updates a layer and the
@@ -977,21 +978,38 @@ pub class Sequential {
         if training and (kind < 0 or kind > 4) { return false }
         if dataset.image_shape is not null or dataset.features.rank() != 2 { return false }
         if dataset.samples <= 0 { return false }
+        let rows = min(batch_size, dataset.samples)
         var products: list[list[int]] = []
-        for layer in self.layers {
-            if layer.host_dense() < 0 { return false }
+        var table_floats = 0
+        for (index, layer) in self.layers.enumerate() {
+            let lookup = layer.host_lookup()
+            if lookup.len() == 3 {
+                if index != 0 or lookup[2] != dataset.feature_count { return false }
+                let gathered = rows * lookup[1] * lookup[2]
+                table_floats += if training { 7 * lookup[0] * lookup[1] + 2 * gathered } else { gathered }
+            } elif layer.host_dense() < 0 {
+                return false
+            } else {
+                products.push(layer.host_product())
+            }
             if training {
                 for parameter in layer.parameters() {
                     if not parameter.requires_grad { return false }
                 }
             }
-            products.push(layer.host_product())
         }
-        let rows = min(batch_size, dataset.samples)
+        if products.len() == 0 { return false }
         let steps = (dataset.samples + rows - 1) // rows
         let passes = if training { 3 } else { 1 }
         let extra = if training { 4 * self.layers.len() + 3 } else { 2 }
-        return host_chain_wins(products, rows, passes, 1.0 / float(steps), extra_kernels: extra)
+        return host_chain_wins(
+            products,
+            rows,
+            passes,
+            1.0 / float(steps),
+            extra_kernels: extra,
+            host_floats: table_floats
+        )
     }
 
     #: One epoch of a dense model on the CPU route: forward, loss, backward
@@ -1009,6 +1027,7 @@ pub class Sequential {
         let classes = self.layers[last].output_width()
         var outputs: list[Buffer] = []
         var input_grads: list[Buffer] = []
+        let lookup = self.layers[0].host_lookup()
         for (index, layer) in self.layers.enumerate() {
             outputs.push(Buffer(rows * layer.output_width()))
             if training and index > 0 { input_grads.push(Buffer(rows * layer.host_product()[0])) }
@@ -1034,6 +1053,18 @@ pub class Sequential {
             var current = x
             for (index, layer) in self.layers.enumerate() {
                 let owned = layer.parameters()
+                if index == 0 and lookup.len() == 3 {
+                    accel.gather_rows(
+                        owned[0].buffer(),
+                        x,
+                        outputs[0],
+                        count * lookup[2],
+                        lookup[1],
+                        lookup[0]
+                    )
+                    current = outputs[0]
+                    continue
+                }
                 let product = layer.host_product()
                 accel.gemm(
                     current,
@@ -1056,6 +1087,21 @@ pub class Sequential {
                 while index >= 0 {
                     let layer = self.layers[index]
                     let owned = layer.parameters()
+                    if index == 0 and lookup.len() == 3 {
+                        let table_grad = owned[0].grad
+                        if table_grad is null {
+                            throw RuntimeError("the CPU route needs every parameter to have a gradient")
+                        }
+                        accel.scatter_add_rows(
+                            upstream,
+                            x,
+                            table_grad.buffer(),
+                            count * lookup[2],
+                            lookup[1],
+                            lookup[0]
+                        )
+                        break
+                    }
                     let weight_grad = owned[0].grad
                     let bias_grad = owned[1].grad
                     if weight_grad is null or bias_grad is null {

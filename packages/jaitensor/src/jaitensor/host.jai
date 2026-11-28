@@ -19,7 +19,8 @@
 import std.gpu.host as accel
 from std.os import env_or
 from .gemm.plan import GPU_ROUND_TRIP_SECONDS, HOST_CURVE_SECONDS, estimated_host_seconds
-from .gemm.plan import HOST_MAX_CHAIN_SECONDS, estimated_queued_seconds
+from .gemm.plan import HOST_ASSUMED_BYTES_PER_SECOND, HOST_MAX_CHAIN_SECONDS
+from .gemm.plan import estimated_queued_seconds
 
 var _mode = -1
 
@@ -64,7 +65,8 @@ pub fn host_chain_wins(
     passes: int,
     round_trips: float,
     extra_kernels: int = 0,
-    capped: bool = true
+    capped: bool = true,
+    host_floats: int = 0
 ) -> bool {
     let policy = mode()
     if policy == 0 or rows <= 0 { return false }
@@ -77,7 +79,8 @@ pub fn host_chain_wins(
         queued += estimated_queued_seconds(rows, product[0], product[1])
     }
     let kernels = float(extra_kernels)
-    let host_total = host * float(passes) + kernels * estimated_host_seconds(1, 1, 1)
+    let host_total = host * float(passes) + kernels * estimated_host_seconds(1, 1, 1) +
+        4.0 * float(host_floats) / HOST_ASSUMED_BYTES_PER_SECOND
     let queued_total = queued * float(passes) +
         kernels * estimated_queued_seconds(1, 1, 1) +
         round_trips * GPU_ROUND_TRIP_SECONDS

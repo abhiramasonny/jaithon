@@ -35,6 +35,7 @@ struct JaiGpuBuffer {
     bool   recycled;
     uint64_t lastBatch;
     bool   untouched;
+    uint64_t markSeq;
 };
 
 struct JaiGpuKernel {
@@ -76,6 +77,7 @@ extern id<MTLCommandBuffer>         gAsyncCommands;
 extern id<MTLComputeCommandEncoder> gAsyncEncoder;
 
 uint64_t doneBatch(void);
+void     noteHostSync(JaiGpuBuffer *b);
 void     noteDone(uint64_t batch);
 void     beginBatchLocked(void);
 void     markLocked(JaiGpuBuffer *b);
