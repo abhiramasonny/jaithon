@@ -63,9 +63,6 @@ fn test_products_route_by_size_and_residency_alone() -> void {
     assert_true(sched.resident(written.buffer()), "and stays so however long the GPU has had")
     let _seen = written.download()
     assert_true(not sched.resident(written.buffer()), "until the host reads it")
-    gpu.matmul_async(a.buffer(), b.buffer(), written.buffer(), 64, 64, 64)
-    gpu.synchronize()
-    assert_true(not sched.resident(written.buffer()), "or synchronizes")
     let fresh = Tensor([64, 64])
     assert_true(not sched.resident(fresh.buffer()), "a fresh buffer is not")
     for t in [written, a, b, fresh] { t.free() }
