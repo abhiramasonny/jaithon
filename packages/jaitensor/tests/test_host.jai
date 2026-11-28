@@ -335,6 +335,67 @@ fn test_the_cost_model_trains_a_small_embedding_model_on_the_host() -> void {
     data.free()
 }
 
+#: An Adam update large enough to be split across the cores (40000
+#: parameters) is the update written out one element at a time, for Adam,
+#: Adam with L2 decay and AdamW, over two steps.
+fn test_a_large_host_adam_update_matches_the_formula() -> void {
+    if not gpu.is_available() { return }
+    let count = 40000
+    let rate = 0.01
+    let b1 = 0.9
+    let b2 = 0.999
+    let eps = 1e-7
+    let decay = 0.0371
+    for kind in [1, 3, 4] {
+        var w: list[float] = []
+        var g: list[float] = []
+        for index in 0..count {
+            w.push(float(index % 97) * 0.01 - 0.5)
+            g.push(float((index * 7) % 89) * 0.02 - 0.9)
+        }
+        let value = Tensor([count], w)
+        let grad = Tensor([count], g)
+        let first = Tensor.zeros([count])
+        let second = Tensor.zeros([count])
+        var m = [0.0 for _slot in 0..count]
+        var v = [0.0 for _slot in 0..count]
+        for step in 1..3 {
+            accel.param_update(
+                value.buffer(),
+                grad.buffer(),
+                first.buffer(),
+                second.buffer(),
+                count,
+                kind,
+                step,
+                rate,
+                b1,
+                b2,
+                eps,
+                decay
+            )
+            let c1 = 1.0 - b1 ** float(step)
+            let c2 = 1.0 - b2 ** float(step)
+            for index in 0..count {
+                var gi = g[index]
+                if kind == 3 { gi += decay * w[index] }
+                m[index] = b1 * m[index] + (1.0 - b1) * gi
+                v[index] = b2 * v[index] + (1.0 - b2) * gi * gi
+                var wi = w[index]
+                if kind == 4 { wi *= 1.0 - rate * decay }
+                w[index] = wi - rate * (m[index] / c1) / (math.sqrt(v[index] / c2) + eps)
+            }
+        }
+        assert_all_near(value.download(), w, 1e-5, f"kind {kind} weights")
+        assert_all_near(first.download(), m, 1e-5, f"kind {kind} first moment")
+        assert_all_near(second.download(), v, 1e-5, f"kind {kind} second moment")
+        value.free()
+        grad.free()
+        first.free()
+        second.free()
+    }
+}
+
 #: The embedding backward at a story_chat-sized table (4096 x 512) sums every
 #: row an index picks, repeated indices included, and zeroes the rest.
 fn test_scatter_add_rows_sums_repeated_indices_into_a_large_table() -> void {
