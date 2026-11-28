@@ -250,6 +250,51 @@ fn test_every_gpu_entry_point_waits_for_a_held_output() -> void {
     program.free()
 }
 
+fn test_an_auto_router_compiles_in_the_background_and_switches_when_ready() -> void {
+    if not here() { return }
+    let program = product_program(32, 64, 32)
+    if program is null { return }
+    let exact = CoreMLRunner(program.compile(false), CPU_ONLY)
+    var served = [0]
+    let gpu_path = fn(given: list[Tensor]) -> list[Tensor] {
+        served[0] += 1
+        return exact.run(given)
+    }
+    let structure = f"test-background-{pid()}"
+    sched.record(f"test-background:{__prim__.jaic_build_id()}:{structure}", 2.0, -1.0, 0.5, "cpu", 1.0)
+    let fresh = product_program(32, 64, 32)
+    if fresh is null { return }
+    let router = InferenceRouter(fresh, "test-background", warm: 0, structure: structure)
+    let x = random([32, 64], 3)
+    var worst = 0.0
+    var calls = 0
+    let clock = Instant.now()
+    while router.choice == "" and clock.elapsed().to_seconds() < 20.0 {
+        let one = Instant.now()
+        for t in router.run([x], gpu_path, "auto") { t.free() }
+        worst = max(worst, one.elapsed().to_seconds())
+        calls += 1
+    }
+    assert_eq(router.route(), "cpu", "the structure's timings pick the CPU program once it has loaded")
+    assert_true(served[0] >= 1, f"the GPU path served the {served[0]} calls made while it compiled")
+    assert_true(router.prepare_ms > 0.0, "the compile and load were timed")
+    assert_lt(worst * 1000.0, max(router.prepare_ms, 50.0), "no call waited for the compile")
+    router.free()
+    exact.close()
+    program.free()
+}
+
+fn test_export_pays_only_for_enough_calls() -> void {
+    let known = sched.Timings(1.0, 0.4, -1.0, "ane", 300.0)
+    assert_true(not sched.export_pays(known, 1.0, 10.0), "ten calls saving 0.6 ms do not pay for 300 ms")
+    assert_true(sched.export_pays(known, 1.0, 1000.0), "a thousand do")
+    assert_true(not sched.export_pays(sched.Timings(1.0, 2.0, -1.0, "gpu", 1.0), 1.0, 1.0e9), "a GPU choice never exports")
+    assert_true(sched.export_pays(null, 2.0, 400.0), "unmeasured, half of a 2 ms call over 400 calls pays for the prior")
+    assert_true(not sched.export_pays(null, 2.0, 200.0), "over 200 it does not")
+    assert_eq(sched.expected_calls(3, 10.0), 10.0, "the learned run length stands when longer")
+    assert_eq(sched.expected_calls(50, 10.0), 50.0, "else the calls so far")
+}
+
 fn test_run_many_splits_calls_and_keeps_their_order() -> void {
     if not here() { return }
     let program = product_program(16, 32, 16)

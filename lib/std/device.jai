@@ -286,7 +286,7 @@ fn load_timings() -> dict[str, list[str]] {
     try {
         for line in path.read_text().split("\n") {
             let parts = line.split("\t")
-            if parts.len() == 5 { found[parts[0]] = parts }
+            if parts.len() >= 5 { found[parts[0]] = parts }
         }
     } catch _failure: Error {
         return {}
@@ -309,12 +309,15 @@ pub class Timings {
     pub let ane_ms: float
     pub let cpu_ms: float
     pub let choice: str
+    #: What compiling and loading the exported program took, or -1.
+    pub let prepare_ms: float
 
-    pub fn init(self, gpu_ms: float, ane_ms: float, cpu_ms: float, choice: str) {
+    pub fn init(self, gpu_ms: float, ane_ms: float, cpu_ms: float, choice: str, prepare_ms: float = -1.0) {
         self.gpu_ms = gpu_ms
         self.ane_ms = ane_ms
         self.cpu_ms = cpu_ms
         self.choice = if DEVICES.contains(choice) { choice } else { "gpu" }
+        self.prepare_ms = prepare_ms
     }
 }
 
@@ -322,19 +325,60 @@ pub class Timings {
 pub fn measured(key: str) -> Timings? {
     let row = load_timings().get(key, null)
     if row is null { return null }
-    return Timings(number(row[1]), number(row[2]), number(row[3]), row[4])
+    let prepare = if row.len() > 5 { number(row[5]) } else { -1.0 }
+    return Timings(number(row[1]), number(row[2]), number(row[3]), row[4], prepare)
+}
+
+#: What an export is assumed to cost before one has been measured: a Core ML
+#: compile of each precision (about 30 ms apiece for a two-block
+#: transformer) and loading the half-precision one onto the engine, which is
+#: most of it (240 ms).
+pub let PREPARE_PRIOR_MS = 300.0
+
+#: The share of a call's GPU time another device is assumed to save before
+#: one has been timed.
+pub let PRIOR_SAVING = 0.5
+
+#: Whether exporting a model for another device pays: the time it saves a
+#: call, from `known` timings or else `PRIOR_SAVING` of `gpu_ms`, times the
+#: calls expected before its weights next change, against what the compile
+#: and load cost (`known.prepare_ms`, else `PREPARE_PRIOR_MS`). Timings that
+#: chose the GPU never pay.
+pub fn export_pays(known: Timings?, gpu_ms: float, expected_calls: float) -> bool {
+    var saving = gpu_ms * PRIOR_SAVING
+    var cost = PREPARE_PRIOR_MS
+    if known is not null {
+        if known.choice == "gpu" { return false }
+        let rival = if known.choice == "ane" { known.ane_ms } else { known.cpu_ms }
+        saving = known.gpu_ms - rival
+        if known.prepare_ms > 0.0 { cost = known.prepare_ms }
+    }
+    return saving > 0.0 and saving * expected_calls > cost
+}
+
+#: The calls to expect before the next weight change: the longest run
+#: between changes seen so far (`per_version`, negative when there is none),
+#: or the calls already made since the last one when that is longer, on the
+#: rule that a run of calls tends to go on about as long as it has lasted.
+pub fn expected_calls(since_change: int, per_version: float) -> float {
+    return max(float(since_change), per_version)
 }
 
 #: How many keys `routes.tsv` keeps; the oldest written go first.
 pub let MAX_TIMINGS = 512
 
 #: Record timings for `key`, merged into what is kept on disk.
-pub fn record(key: str, gpu_ms: float, ane_ms: float, cpu_ms: float, choice: str) -> void {
+pub fn record(key: str, gpu_ms: float, ane_ms: float, cpu_ms: float, choice: str, prepare_ms: float = -1.0) -> void {
     var rows: list[list[str]] = []
+    var kept_prepare = prepare_ms
     for (known, row) in load_timings().items() {
-        if known != key { rows.push(row) }
+        if known != key {
+            rows.push(row)
+        } elif kept_prepare <= 0.0 and row.len() > 5 {
+            kept_prepare = number(row[5])
+        }
     }
-    rows.push([key, f"{gpu_ms:.4f}", f"{ane_ms:.4f}", f"{cpu_ms:.4f}", choice])
+    rows.push([key, f"{gpu_ms:.4f}", f"{ane_ms:.4f}", f"{cpu_ms:.4f}", choice, f"{kept_prepare:.1f}"])
     let start = if rows.len() > MAX_TIMINGS { rows.len() - MAX_TIMINGS } else { 0 }
     var text = ""
     for index in start..rows.len() { text = text + "\t".join(rows[index]) + "\n" }

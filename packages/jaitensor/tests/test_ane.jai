@@ -215,12 +215,14 @@ fn test_the_router_takes_the_faster_device_and_keeps_its_timing() -> void {
     let gpu_path = fn(given: list[Tensor]) -> list[Tensor] { return reference.run(given) }
     let deciding = InferenceRouter(measured, "test-persist")
     for _call in 0..4 { for t in deciding.run([fed], gpu_path, "auto") { t.free() } }
+    deciding.settle([fed], gpu_path)
     assert_true(deciding.choice.len() > 0, "auto decided after its warm calls")
     assert_true(deciding.gpu_ms > 0.0, "and timed the GPU path")
     let again = identical_program()
     if again is null { return }
     let remembered = InferenceRouter(again, "test-persist")
     for _call in 0..4 { for t in remembered.run([fed], gpu_path, "auto") { t.free() } }
+    remembered.settle([fed], gpu_path)
     assert_eq(remembered.choice, deciding.choice, "a later router reads the decision back")
     assert_eq(f"{remembered.gpu_ms:.4f}", f"{deciding.gpu_ms:.4f}", "with the timing it was made on")
     deciding.free()
@@ -304,18 +306,18 @@ fn test_a_strict_call_answers_in_full_precision() -> void {
     model.free()
 }
 
-fn test_a_model_still_training_waits_longer_before_exporting_again() -> void {
+fn test_a_model_retrained_every_few_calls_never_exports() -> void {
     if not here() { return }
     let model = Sequential([Dense(512, activation: Activation.Relu), Dense(512), Dense(8)])
     model.build(256)
     let x = random([256, 256], 4)
-    for _call in 0..WARM_CALLS + 1 { model.predict(x).free() }
-    assert_eq(model.routed_shapes(), 1, "a third call exports the shape")
-    model.set_weights(model.get_weights())
-    for _call in 0..WARM_CALLS + 1 { model.predict(x).free() }
-    assert_eq(model.routed_shapes(), 0, "after the weights moved it waits")
-    for _call in 0..CHECK_EVERY { model.predict(x).free() }
-    assert_eq(model.routed_shapes(), 1, "and exports again once the calls keep coming")
+    let before = compile_count()
+    for round in 0..5 {
+        model.set_weights(model.get_weights())
+        for _call in 0..CHECK_EVERY // 3 { model.predict(x).free() }
+        assert_eq(model.routed_shapes(), 0, f"round {round}: ten calls between weight changes never pay for an export")
+    }
+    assert_eq(compile_count(), before, "and nothing was compiled")
     model.free()
 }
 

@@ -921,6 +921,20 @@ bool jaiMilCompile(JaiMilProgram *program, int half, char *pathOut, size_t pathS
 int jaiMilCompileCount(void) { return 0; }
 int jaiMilCachePruneNow(void) { return 0; }
 void jaiMilFree(JaiMilProgram *program) { (void)program; }
+JaiCoreMLJob *jaiCoreMLPrepare(JaiMilProgram *program, int half, int units) {
+    (void)program; (void)half; (void)units; return NULL;
+}
+bool jaiCoreMLJobReady(JaiCoreMLJob *job) { (void)job; return true; }
+JaiCoreMLModel *jaiCoreMLJobTake(JaiCoreMLJob *job, char *pathOut, size_t pathSize,
+                                 double *seconds, char *errBuf, size_t errSize) {
+    (void)job; (void)seconds;
+    if (pathOut != NULL && pathSize > 0) pathOut[0] = '\0';
+    if (errBuf != NULL && errSize > 0) errBuf[0] = '\0';
+    return NULL;
+}
+void jaiCoreMLJobDrop(JaiCoreMLJob *job) { (void)job; }
+void jaiCoreMLProgramRelease(JaiMilProgram *program) { (void)program; }
+void jaiCoreMLDrainPrograms(void) {}
 bool jaiCoreMLDevices(const char *path, int units, double *out, char *errBuf, size_t errSize) {
     (void)path; (void)units; (void)out;
     if (errBuf != NULL && errSize > 0) errBuf[0] = '\0';

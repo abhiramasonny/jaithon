@@ -27,7 +27,7 @@
 #: ```
 import std.device as sched
 import std.gpu as gpu
-from std.device import Pending
+from std.device import Pending, Timings
 from std.os import env
 from std.time import Instant
 from .tensor import Tensor
@@ -76,10 +76,54 @@ pub class CoreMLProgram {
         return __prim__.coreml_program_compile(self.handle, if half { 1 } else { 0 })
     }
 
+    #: Compile and load the program for `units` off the calling thread,
+    #: returning at once. The program may be freed meanwhile; its memory goes
+    #: when the compile is done with it.
+    pub fn prepare(self, half: bool, units: int) -> Preparing {
+        if self.freed { throw RuntimeError("this CoreMLProgram has already been freed") }
+        return Preparing(__prim__.coreml_prepare(self.handle, if half { 1 } else { 0 }, units), units)
+    }
+
     pub fn free(self) -> void {
         if self.freed { return }
         self.freed = true
         __prim__.coreml_program_free(self.handle)
+    }
+}
+
+#: A compile and load running in the background (`CoreMLProgram.prepare`).
+pub class Preparing {
+    var job: int
+    pub let units: int
+    var settled: bool
+
+    pub fn init(self, job: int, units: int) {
+        self.job = job
+        self.units = units
+        self.settled = false
+    }
+
+    #: Whether the runner can be taken without waiting.
+    pub fn ready(self) -> bool {
+        if self.settled { return true }
+        return __prim__.coreml_job_ready(self.job)
+    }
+
+    #: The loaded runner, the compiled directory and the seconds the compile
+    #: and load took, waiting if they are not done; raises `RuntimeError`
+    #: when they failed.
+    pub fn take(self) -> tuple[CoreMLRunner, str, float] {
+        if self.settled { throw RuntimeError("this compile has already been taken") }
+        self.settled = true
+        let found = __prim__.coreml_job_take(self.job)
+        return (CoreMLRunner(found[0], self.units, opened: found[1]), found[0], found[2])
+    }
+
+    #: Give up on it; whatever it loads is closed when it finishes.
+    pub fn drop(self) -> void {
+        if self.settled { return }
+        self.settled = true
+        __prim__.coreml_job_drop(self.job)
     }
 }
 
@@ -116,8 +160,10 @@ pub class CoreMLRunner {
     pub let output_shapes: list[list[int]]
     var freed: bool
 
-    pub fn init(self, path: str, units: int) {
-        self.handle = __prim__.coreml_open(path, units)
+    #: `opened` is a model handle already loaded from `path` (by
+    #: `CoreMLProgram.prepare`), so the load is not paid again.
+    pub fn init(self, path: str, units: int, opened: int = -1) {
+        self.handle = if opened >= 0 { opened } else { __prim__.coreml_open(path, units) }
         self.units = units
         self.freed = false
         var ins: list[list[int]] = []
@@ -236,12 +282,23 @@ pub fn relative_error(got: list[Tensor], want: list[Tensor]) -> float {
     return (diff / norm) ** 0.5
 }
 
+fn median(values: list[float]) -> float {
+    let ordered = sorted(values)
+    return ordered[ordered.len() // 2]
+}
+
+#: Calls each device serves, timed, before an undecided "auto" router picks.
+pub let SAMPLES = 5
+
 let WARM_RUNS = 2
 let TIMED_RUNS = 7
 let WARM_MS = 40.0
 #: How long a router on the engine or the CPU waits between looks at whether
 #: the GPU has become the faster again.
 pub let RECHECK_SECONDS = 2.0
+#: How many single timed GPU calls a recheck keeps, judging the GPU by the
+#: fastest: a GPU back from a spell idle runs its first calls slow.
+pub let RECHECK_SAMPLES = 3
 #: Calls left on the GPU before a router measures: a model run once or twice
 #: should not pay for a Core ML compile.
 pub let WARM_CALLS = 2
@@ -311,14 +368,34 @@ pub class InferenceRouter {
     var rechecks: int
     var slow_checks: int
     var live_ms: float
+    var recent_gpu: list[float]
     var pending: Pending?
     let warm: int
+    let structure: str
+    var preparing: list[Preparing]
+    #: One GPU call timed with a wait, in milliseconds, or -1 until taken.
+    pub var probe_ms: float
+    var sampled: list[float]
+    #: What the compile and load took, in milliseconds, once one has landed.
+    pub var prepare_ms: float
+    #: How many more calls the owner expects before the weights change, or
+    #: -1 to let the calls seen so far stand for it.
+    pub var expected_calls: int
 
     #: `kind` names the GPU path being compared, so cached timings for one
     #: are never read as another's. `warm` is how many "auto" calls stay on
     #: the GPU before measuring, for a caller that has already counted some.
-    pub fn init(self, program: CoreMLProgram, kind: str, warm: int = WARM_CALLS) {
+    #: `structure` names the model's architecture, shapes and precision
+    #: without its weights: timings are kept under it, so new weights reuse
+    #: them, and without it they are kept under the compiled program's digest.
+    pub fn init(self, program: CoreMLProgram, kind: str, warm: int = WARM_CALLS, structure: str = "") {
         self.warm = warm
+        self.structure = structure
+        self.preparing = []
+        self.probe_ms = -1.0
+        self.sampled = []
+        self.prepare_ms = -1.0
+        self.expected_calls = -1
         self.program = program
         self.kind = kind
         self.released = false
@@ -338,6 +415,7 @@ pub class InferenceRouter {
         self.rechecks = 0
         self.slow_checks = 0
         self.live_ms = -1.0
+        self.recent_gpu = []
         self.pending = null
     }
 
@@ -412,13 +490,8 @@ pub class InferenceRouter {
     }
 
     fn release(self) -> void {
-        if self.released { return }
-        try {
-            self.path_for("ane")
-            self.path_for("cpu")
-        } catch _failure: RuntimeError {
-            return
-        }
+        if self.released or self.preparing.len() > 0 { return }
+        if not self.paths.contains("ane") or not self.paths.contains("cpu") { return }
         self.released = true
         self.program.free()
     }
@@ -431,13 +504,174 @@ pub class InferenceRouter {
         if device != "auto" { throw ValueError(f"device must be one of {DEVICES}, got {device}") }
         if self.failed is not null { return gpu_run(inputs) }
         self.calls += 1
-        if self.calls <= self.warm and self.choice == "" { return gpu_run(inputs) }
         if self.choice == "" {
-            self.decide(inputs, gpu_run)
-            if self.failed is not null { return gpu_run(inputs) }
-            self.release()
+            if self.calls <= self.warm { return gpu_run(inputs) }
+            return self.advance(inputs, gpu_run)
         }
         return self.dispatch(inputs, gpu_run)
+    }
+
+    #: Decide now, waiting for any background compile and timing each device
+    #: in a burst, as a test or a benchmark that wants the answer would.
+    pub fn settle(self, inputs: list[Tensor], gpu_run: fn(list[Tensor]) -> list[Tensor]) -> void {
+        if self.failed is not null or self.choice != "" { return }
+        self.collect_prepared(true)
+        if self.failed is not null { return }
+        self.decide(inputs, gpu_run)
+        if self.failed is null { self.release() }
+    }
+
+    fn timing_key(self) -> str {
+        if self.structure.len() > 0 { return f"{self.kind}:{__prim__.jaic_build_id()}:{self.structure}" }
+        return self.key
+    }
+
+    #: One undecided "auto" call, never waiting on a compile: the GPU serves
+    #: calls until the background compile pays for itself and lands, then a
+    #: few calls check the engine's answer and time each device in turn.
+    fn advance(self, inputs: list[Tensor], gpu_run: fn(list[Tensor]) -> list[Tensor]) -> list[Tensor] {
+        if self.preparing.len() == 0 and self.runners.len() == 0 {
+            let known = if self.structure.len() > 0 { sched.measured(self.timing_key()) } else { null }
+            if known is not null and known.choice == "gpu" {
+                self.adopt(known)
+                return gpu_run(inputs)
+            }
+            if self.probe_ms < 0.0 and known is null {
+                let clock = Instant.now()
+                let outputs = gpu_run(inputs)
+                gpu.synchronize()
+                self.probe_ms = clock.elapsed().to_seconds() * 1000.0
+                return outputs
+            }
+            let expected = float(max(self.calls, self.expected_calls))
+            if not sched.export_pays(known, self.probe_ms, expected) { return gpu_run(inputs) }
+            self.start_preparing(known)
+            return gpu_run(inputs)
+        }
+        if self.preparing.len() > 0 {
+            for job in self.preparing {
+                if not job.ready() { return gpu_run(inputs) }
+            }
+            self.collect_prepared(false)
+            if self.failed is not null { return gpu_run(inputs) }
+            let known = sched.measured(self.timing_key())
+            if known is not null and (self.runners.contains(known.choice) or known.choice == "gpu") {
+                self.adopt(known)
+                self.release()
+                return self.dispatch(inputs, gpu_run)
+            }
+        }
+        return self.sample(inputs, gpu_run)
+    }
+
+    fn start_preparing(self, known: Timings?) -> void {
+        let why = self.program.refusal()
+        if why is not null {
+            self.failed = why
+            return
+        }
+        try {
+            if known is null or known.choice == "ane" { self.preparing.push(self.program.prepare(true, NEURAL_ENGINE)) }
+            if known is null or known.choice == "cpu" { self.preparing.push(self.program.prepare(false, CPU_ONLY)) }
+        } catch failure: RuntimeError {
+            self.failed = failure.message
+        }
+    }
+
+    fn collect_prepared(self, wait: bool) -> void {
+        let jobs = self.preparing
+        self.preparing = []
+        for job in jobs {
+            if self.failed is not null {
+                job.drop()
+                continue
+            }
+            if not wait and not job.ready() {
+                self.preparing.push(job)
+                continue
+            }
+            try {
+                let (runner, path, seconds) = job.take()
+                let device = if job.units == CPU_ONLY { "cpu" } else { "ane" }
+                self.runners[device] = runner
+                self.paths[device] = path
+                self.prepare_ms = max(self.prepare_ms, seconds * 1000.0)
+                if device == "ane" and self.key.len() == 0 {
+                    let name = path.split("/")[path.split("/").len() - 1]
+                    self.key = f"{self.kind}:{__prim__.jaic_build_id()}:{name.replace('.mlmodelc', '')}"
+                }
+            } catch failure: RuntimeError {
+                self.failed = failure.message
+            }
+        }
+    }
+
+    fn adopt(self, known: Timings) -> void {
+        self.gpu_ms = known.gpu_ms
+        self.ane_ms = known.ane_ms
+        self.cpu_ms = known.cpu_ms
+        self.choice = known.choice
+    }
+
+    #: Serve this call on the next device to be timed: the first checks the
+    #: half- and full-precision answers against the GPU's, then each device
+    #: takes `SAMPLES` calls in turn, timed as they run, and the medians
+    #: decide.
+    fn sample(self, inputs: list[Tensor], gpu_run: fn(list[Tensor]) -> list[Tensor]) -> list[Tensor] {
+        if self.error < 0.0 {
+            let reference = gpu_run(inputs)
+            gpu.synchronize()
+            let exact = self.runners.get("cpu", null)
+            if exact is not null {
+                let full = exact.run(inputs)
+                let full_error = relative_error(full, reference)
+                free_all(full)
+                if full_error > CPU_TOLERANCE {
+                    self.failed = f"the exported program disagrees with the GPU by {full_error:.1e}"
+                    return reference
+                }
+            }
+            let fast = self.runners.get("ane", null)
+            if fast is null {
+                self.error = 0.0
+                return reference
+            }
+            let answer = fast.run(inputs)
+            self.error = relative_error(answer, reference)
+            free_all(answer)
+            return reference
+        }
+        var devices = ["gpu"]
+        if self.error <= TOLERANCE and self.runners.contains("ane") { devices.push("ane") }
+        if self.runners.contains("cpu") { devices.push("cpu") }
+        let index = self.sampled.len()
+        let device = devices[index % devices.len()]
+        let clock = Instant.now()
+        var outputs: list[Tensor] = []
+        if device == "gpu" {
+            outputs = gpu_run(inputs)
+            gpu.synchronize()
+        } else {
+            outputs = self.runner(device).run(inputs)
+        }
+        self.sampled.push(clock.elapsed().to_seconds() * 1000.0)
+        if self.sampled.len() >= SAMPLES * devices.len() {
+            var times: dict[str, list[float]] = {}
+            for (at, took) in self.sampled.enumerate() {
+                let which = devices[at % devices.len()]
+                var row = times.get(which, [])
+                row.push(took)
+                times[which] = row
+            }
+            self.gpu_ms = median(times["gpu"])
+            self.ane_ms = if times.contains("ane") { median(times["ane"]) } else { -1.0 }
+            self.cpu_ms = if times.contains("cpu") { median(times["cpu"]) } else { -1.0 }
+            self.choice = self.pick()
+            self.sampled = []
+            self.store()
+            self.release()
+        }
+        return outputs
     }
 
     #: `run`, returning as soon as the work is queued: the GPU path is queued
@@ -506,7 +740,7 @@ pub class InferenceRouter {
         self.pending = pending
         if previous is not null {
             if previous.ready() {
-                self.settle(previous)
+                self.settle_pending(previous)
             } else {
                 previous.drop()
             }
@@ -521,10 +755,10 @@ pub class InferenceRouter {
         if held is null { return }
         if not held.ready() { return }
         self.pending = null
-        self.settle(held)
+        self.settle_pending(held)
     }
 
-    fn settle(self, held: Pending) -> void {
+    fn settle_pending(self, held: Pending) -> void {
         try {
             held.wait()
         } catch failure: RuntimeError {
@@ -550,41 +784,32 @@ pub class InferenceRouter {
             self.slow_checks = if took > self.gpu_ms * BUSY_RATIO and took > rival { self.slow_checks + 1 } else { 0 }
             if self.slow_checks < 2 { return outputs }
             self.slow_checks = 0
-            let settled = median_ms(fn() {
-                let outs = gpu_run(inputs)
-                gpu.synchronize()
-                free_all(outs)
-            })
-            if settled > self.gpu_ms * BUSY_RATIO and settled > rival {
-                self.busy = true
-                self.rechecks = 0
-                self.live_ms = -1.0
-            }
+            self.busy = true
+            self.rechecks = 0
+            self.live_ms = -1.0
             return outputs
         }
         let device = if self.busy { self.fallback() } else { self.choice }
         if checking and (self.rechecks == 0 or self.last_check.elapsed().to_seconds() >= RECHECK_SECONDS) {
             self.rechecks += 1
             self.last_check = Instant.now()
-            let took = median_ms(fn() {
-                let outs = gpu_run(inputs)
-                gpu.synchronize()
-                free_all(outs)
-            })
+            let (outputs, sampled) = self.timed_gpu(inputs, gpu_run)
+            self.recent_gpu.push(sampled)
+            if self.recent_gpu.len() > RECHECK_SAMPLES { self.recent_gpu = self.recent_gpu[1:self.recent_gpu.len()] }
+            let took = min(self.recent_gpu)
             let here = if self.live_ms > 0.0 { self.live_ms } elif self.busy { self.rival_ms() } else { self.chosen_ms() }
             if self.busy {
                 if took <= self.gpu_ms * BUSY_RATIO * 0.8 or took < here * MUST_BEAT {
                     self.busy = false
                     self.live_ms = -1.0
-                    return gpu_run(inputs)
                 }
             } elif took < here * MUST_BEAT {
                 self.gpu_ms = took
                 self.choice = "gpu"
                 self.live_ms = -1.0
                 self.store()
-                return gpu_run(inputs)
             }
+            return outputs
         }
         return self.runner_or_gpu(device, inputs, gpu_run)
     }
@@ -612,18 +837,21 @@ pub class InferenceRouter {
     }
 
     fn store(self) -> void {
-        if self.key.len() == 0 { return }
-        sched.record(self.key, self.gpu_ms, self.ane_ms, self.cpu_ms, self.choice)
+        let key = self.timing_key()
+        if key.len() == 0 { return }
+        sched.record(key, self.gpu_ms, self.ane_ms, self.cpu_ms, self.choice, self.prepare_ms)
     }
 
     fn decide(self, inputs: list[Tensor], gpu_run: fn(list[Tensor]) -> list[Tensor]) -> void {
-        try {
-            self.key = f"{self.kind}:{__prim__.jaic_build_id()}:{self.program.digest(true)}"
-        } catch failure: RuntimeError {
-            self.failed = failure.message
-            return
+        if self.key.len() == 0 and self.structure.len() == 0 {
+            try {
+                self.key = f"{self.kind}:{__prim__.jaic_build_id()}:{self.program.digest(true)}"
+            } catch failure: RuntimeError {
+                self.failed = failure.message
+                return
+            }
         }
-        let known = sched.measured(self.key)
+        let known = sched.measured(self.timing_key())
         if known is not null {
             self.gpu_ms = known.gpu_ms
             self.ane_ms = known.ane_ms
@@ -676,6 +904,8 @@ pub class InferenceRouter {
         let waiting = self.pending
         if waiting is not null { waiting.drop() }
         self.pending = null
+        for job in self.preparing { job.drop() }
+        self.preparing = []
         for (_device, held) in self.runners.items() { held.close() }
         self.runners = {}
         if not self.released { self.program.free() }

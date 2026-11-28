@@ -5,6 +5,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <pthread.h>
 #include <unistd.h>
 
 #include "native/apple/gpu_internal.h"
@@ -76,7 +77,8 @@ JaiCoreMLModel *jaiCoreMLOpen(const char *path, int units, char *errBuf, size_t 
             return NULL;
         }
 
-        JaiCoreMLModel *held = JAI_ALLOC(JaiCoreMLModel, 1);
+        JaiCoreMLModel *held = calloc(1, sizeof *held);
+        if (held == NULL) return NULL;
         held->model = (__bridge_retained void *)model;
         held->inputs = (__bridge_retained void *)sortedNames(model.modelDescription.inputDescriptionsByName);
         held->outputs = (__bridge_retained void *)sortedNames(model.modelDescription.outputDescriptionsByName);
@@ -92,7 +94,7 @@ void jaiCoreMLClose(JaiCoreMLModel *model) {
         CFBridgingRelease(model->inputs);
         CFBridgingRelease(model->outputs);
     }
-    JAI_FREE(JaiCoreMLModel, model);
+    free(model);
 }
 
 int jaiCoreMLCount(JaiCoreMLModel *model, int outputs) {
@@ -416,4 +418,197 @@ bool jaiCoreMLRun(JaiCoreMLModel *model,
         releaseCall(&call);
         return ok;
     }
+}
+
+struct JaiCoreMLJob {
+    _Atomic int     refs;
+    bool            done;
+    bool            ok;
+    bool            dropped;
+    JaiMilProgram  *program;
+    JaiCoreMLModel *model;
+    double          seconds;
+    char            path[4096];
+    char            trouble[1024];
+};
+
+#define JAI_HELD_PROGRAMS 64
+
+typedef struct {
+    JaiMilProgram *program;
+    int            jobs;
+    bool           freeing;
+} JaiHeldProgram;
+
+static pthread_mutex_t gJobLock = PTHREAD_MUTEX_INITIALIZER;
+static JaiHeldProgram  gHeld[JAI_HELD_PROGRAMS];
+
+static dispatch_queue_t prepareQueue(void) {
+    static dispatch_once_t once;
+    static dispatch_queue_t queue;
+    dispatch_once(&once, ^{
+        dispatch_queue_attr_t attr = dispatch_queue_attr_make_with_qos_class(
+            DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0);
+        queue = dispatch_queue_create("jaithon.coreml-prepare", attr);
+    });
+    return queue;
+}
+
+static JaiHeldProgram *heldLocked(JaiMilProgram *program, bool make) {
+    JaiHeldProgram *empty = NULL;
+    for (int i = 0; i < JAI_HELD_PROGRAMS; i++) {
+        if (gHeld[i].program == program) return &gHeld[i];
+        if (empty == NULL && gHeld[i].program == NULL) empty = &gHeld[i];
+    }
+    if (!make || empty == NULL) return NULL;
+    empty->program = program;
+    empty->jobs = 0;
+    empty->freeing = false;
+    return empty;
+}
+
+void jaiCoreMLDrainPrograms(void) {
+    JaiMilProgram *ready[JAI_HELD_PROGRAMS];
+    int count = 0;
+    pthread_mutex_lock(&gJobLock);
+    for (int i = 0; i < JAI_HELD_PROGRAMS; i++) {
+        if (gHeld[i].program != NULL && gHeld[i].jobs == 0 && gHeld[i].freeing) {
+            ready[count++] = gHeld[i].program;
+            gHeld[i].program = NULL;
+        } else if (gHeld[i].program != NULL && gHeld[i].jobs == 0) {
+            gHeld[i].program = NULL;
+        }
+    }
+    pthread_mutex_unlock(&gJobLock);
+    for (int i = 0; i < count; i++) jaiMilFree(ready[i]);
+}
+
+void jaiCoreMLProgramRelease(JaiMilProgram *program) {
+    if (program == NULL) return;
+    pthread_mutex_lock(&gJobLock);
+    JaiHeldProgram *held = heldLocked(program, false);
+    const bool busy = held != NULL && held->jobs > 0;
+    if (busy) held->freeing = true;
+    pthread_mutex_unlock(&gJobLock);
+    if (!busy) jaiMilFree(program);
+    jaiCoreMLDrainPrograms();
+}
+
+static void warmModel(JaiCoreMLModel *model) {
+    @autoreleasepool {
+        MLModel *held = (__bridge MLModel *)model->model;
+        NSMutableDictionary<NSString *, id> *feed = [NSMutableDictionary new];
+        for (NSString *name in (__bridge NSArray *)model->inputs) {
+            MLFeatureDescription *description = held.modelDescription.inputDescriptionsByName[name];
+            if (description.multiArrayConstraint == nil) return;
+            NSError *error = nil;
+            MLMultiArray *zeros = [[MLMultiArray alloc] initWithShape:description.multiArrayConstraint.shape
+                                                             dataType:MLMultiArrayDataTypeFloat32
+                                                                error:&error];
+            if (zeros == nil) return;
+            [zeros getMutableBytesWithHandler:^(void *bytes, NSInteger size, NSArray<NSNumber *> *strides) {
+                (void)strides;
+                memset(bytes, 0, (size_t)size);
+            }];
+            feed[name] = zeros;
+        }
+        NSError *error = nil;
+        MLDictionaryFeatureProvider *provider = [[MLDictionaryFeatureProvider alloc] initWithDictionary:feed error:&error];
+        if (provider == nil) return;
+        @try {
+            (void)[held predictionFromFeatures:provider error:&error];
+        } @catch (NSException *exception) {
+            (void)exception;
+        }
+    }
+}
+
+static void jobRelease(JaiCoreMLJob *job) {
+    if (atomic_fetch_sub(&job->refs, 1) != 1) return;
+    if (job->model != NULL) jaiCoreMLClose(job->model);
+    free(job);
+}
+
+JaiCoreMLJob *jaiCoreMLPrepare(JaiMilProgram *program, int half, int units) {
+    if (program == NULL || units < 0 || units > 3) return NULL;
+    JaiCoreMLJob *job = calloc(1, sizeof *job);
+    if (job == NULL) return NULL;
+    pthread_mutex_lock(&gJobLock);
+    JaiHeldProgram *held = heldLocked(program, true);
+    if (held == NULL) {
+        pthread_mutex_unlock(&gJobLock);
+        free(job);
+        return NULL;
+    }
+    held->jobs++;
+    pthread_mutex_unlock(&gJobLock);
+    atomic_store(&job->refs, 2);
+    job->program = program;
+    dispatch_async(prepareQueue(), ^{
+        @autoreleasepool {
+            const double started = (double)clock_gettime_nsec_np(CLOCK_UPTIME_RAW) * 1e-9;
+            char trouble[1024] = "";
+            char path[4096] = "";
+            bool ok = jaiMilCompile(program, half, path, sizeof path, trouble, sizeof trouble);
+            JaiCoreMLModel *model = NULL;
+            if (ok) {
+                model = jaiCoreMLOpen(path, units, trouble, sizeof trouble);
+                ok = model != NULL;
+                if (ok) warmModel(model);
+                if (!ok && trouble[0] == '\0') snprintf(trouble, sizeof trouble, "the compiled program would not load");
+            } else if (trouble[0] == '\0') {
+                snprintf(trouble, sizeof trouble, "the program would not compile");
+            }
+            const double took = (double)clock_gettime_nsec_np(CLOCK_UPTIME_RAW) * 1e-9 - started;
+            pthread_mutex_lock(&gJobLock);
+            JaiHeldProgram *mine = heldLocked(program, false);
+            if (mine != NULL) mine->jobs--;
+            job->ok = ok;
+            job->model = model;
+            job->seconds = took;
+            snprintf(job->path, sizeof job->path, "%s", path);
+            snprintf(job->trouble, sizeof job->trouble, "%s", trouble);
+            job->done = true;
+            pthread_mutex_unlock(&gJobLock);
+            jobRelease(job);
+        }
+    });
+    return job;
+}
+
+bool jaiCoreMLJobReady(JaiCoreMLJob *job) {
+    if (job == NULL) return true;
+    pthread_mutex_lock(&gJobLock);
+    const bool done = job->done;
+    pthread_mutex_unlock(&gJobLock);
+    if (done) jaiCoreMLDrainPrograms();
+    return done;
+}
+
+JaiCoreMLModel *jaiCoreMLJobTake(JaiCoreMLJob *job, char *pathOut, size_t pathSize, double *seconds,
+                                 char *errBuf, size_t errSize) {
+    if (errBuf != NULL && errSize > 0) errBuf[0] = '\0';
+    if (job == NULL) return NULL;
+    pthread_mutex_lock(&gJobLock);
+    while (!job->done) {
+        pthread_mutex_unlock(&gJobLock);
+        usleep(200);
+        pthread_mutex_lock(&gJobLock);
+    }
+    JaiCoreMLModel *model = job->model;
+    job->model = NULL;
+    const bool ok = job->ok;
+    if (pathOut != NULL && pathSize > 0) snprintf(pathOut, pathSize, "%s", job->path);
+    if (seconds != NULL) *seconds = job->seconds;
+    if (!ok && errBuf != NULL && errSize > 0) snprintf(errBuf, errSize, "%s", job->trouble);
+    pthread_mutex_unlock(&gJobLock);
+    jobRelease(job);
+    jaiCoreMLDrainPrograms();
+    return ok ? model : NULL;
+}
+
+void jaiCoreMLJobDrop(JaiCoreMLJob *job) {
+    if (job == NULL) return;
+    jobRelease(job);
+    jaiCoreMLDrainPrograms();
 }

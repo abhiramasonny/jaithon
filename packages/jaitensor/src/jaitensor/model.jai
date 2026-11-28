@@ -1,5 +1,7 @@
 #: Keras-style sequential models trained by general autograd.
 import std.gpu as gpu
+import std.device as sched
+from std.device import Timings
 import std.gpu.host as accel
 import std.json as json
 from std.gpu import Buffer
@@ -18,7 +20,7 @@ from .compiled import refusal as compile_refusal
 from .plan import ExecutionPlan
 from .plots import save_history_plot
 from .tensor import Tensor
-from .ane import CHECK_EVERY, DEVICES, InferenceRouter, WARM_CALLS, default_device, strict_default
+from .ane import DEVICES, InferenceRouter, WARM_CALLS, default_device, strict_default
 from .infer import inference_program
 
 #: How many input shapes a model keeps an exported program for; the least
@@ -128,6 +130,12 @@ pub class Sequential {
     var route_calls: dict[str, int]
     var routed_stamp: int
     var weights_moved: bool
+    var calls_since_change: int
+    var calls_per_version: float
+    var structures: dict[str, str]
+    var probes: dict[str, float]
+    var known_timings: dict[str, Timings]
+    var looked_up: dict[str, bool]
 
     #: Create an uncompiled model from a non-empty layer list.
     pub fn init(self, layers: list[Layer]) {
@@ -154,6 +162,12 @@ pub class Sequential {
         self.route_calls = {}
         self.routed_stamp = 0
         self.weights_moved = false
+        self.calls_since_change = 0
+        self.calls_per_version = -1.0
+        self.structures = {}
+        self.probes = {}
+        self.known_timings = {}
+        self.looked_up = {}
     }
 
     #: Configure the optimizer and loss used by `fit`/`evaluate`.
@@ -354,12 +368,35 @@ pub class Sequential {
     #: Drop every exported program, because the weights it froze have moved.
     fn _drop_routes(self) -> void {
         if self.routers.len() > 0 { self.weights_moved = true }
+        if self.calls_since_change > 0 {
+            let run = float(self.calls_since_change)
+            self.calls_per_version = if self.calls_per_version < 0.0 { run } else { 0.5 * self.calls_per_version + 0.5 * run }
+        }
+        self.calls_since_change = 0
+        self.looked_up = {}
         for (_key, router) in self.routers.items() { router.free() }
         self.routers = {}
         self.router_order = []
         self.unroutable = {}
         self.route_calls = {}
         self.routed_stamp = self._parameter_stamp()
+    }
+
+    #: The model's architecture, parameter shapes, input shape and precision
+    #: for inputs shaped like `features`, without its weights: what routing
+    #: timings are kept under, so new weights keep them.
+    fn _structure(self, key: str, features: Tensor) -> str {
+        let held = self.structures.get(key, null)
+        if held is not null { return held }
+        var parts: list[str] = [f"{features.shape}", f"{self.input_shape}", f"{self.mixed_precision}"]
+        for layer in self.layers {
+            var shapes: list[str] = []
+            for parameter in layer.parameters() { shapes.push(f"{parameter.shape}") }
+            parts.push(f"{layer}{shapes}")
+        }
+        let made = "|".join(parts)
+        self.structures[key] = made
+        return made
     }
 
     fn _parameter_stamp(self) -> int {
@@ -376,6 +413,7 @@ pub class Sequential {
             throw ValueError(f"device must be one of {DEVICES}, got {device}")
         }
         if self._parameter_stamp() != self.routed_stamp { self._drop_routes() }
+        if device == "auto" { self.calls_since_change += 1 }
         let key = f"{features.shape}"
         let refused = self.unroutable.get(key, null)
         if refused is not null {
@@ -384,11 +422,29 @@ pub class Sequential {
         }
         var router = self.routers.get(key, null)
         if router is null {
+            var expected = 0.0
+            let structure = self._structure(key, features)
             if device == "auto" {
                 let seen = self.route_calls.get(key, 0) + 1
                 self.route_calls[key] = seen
-                let warm = if self.weights_moved { CHECK_EVERY } else { WARM_CALLS }
-                if seen <= warm { return self._gpu_predict(features) }
+                if seen <= WARM_CALLS { return self._gpu_predict(features) }
+                if not self.looked_up.get(key, false) {
+                    self.looked_up[key] = true
+                    let found = sched.measured(f"jaitensor-predict:{__prim__.jaic_build_id()}:{structure}")
+                    if found is not null { self.known_timings[key] = found }
+                }
+                let known = self.known_timings.get(key, null)
+                if known is null and not self.probes.contains(key) {
+                    let clock = Instant.now()
+                    let probed = self._gpu_predict(features)
+                    gpu.synchronize()
+                    self.probes[key] = clock.elapsed().to_seconds() * 1000.0
+                    return probed
+                }
+                expected = sched.expected_calls(seen, self.calls_per_version)
+                if not sched.export_pays(known, self.probes.get(key, 0.0), expected) {
+                    return self._gpu_predict(features)
+                }
             }
             let last = self.layers[self.layers.len() - 1]
             let (program, why) = inference_program(self.layers, features.shape[0], self.input_shape, last.wants_softmax_output())
@@ -397,8 +453,11 @@ pub class Sequential {
                 self.unroutable[key] = why ?? "no Core ML program"
                 return self._routed_predict(features, device)
             }
-            router = InferenceRouter(program, "jaitensor-predict", warm: 0)
-            self.routers[key] = router
+            let made = InferenceRouter(program, "jaitensor-predict", warm: 0, structure: structure)
+            made.expected_calls = int(expected)
+            made.probe_ms = self.probes.get(key, -1.0)
+            router = made
+            self.routers[key] = made
             self.route_calls.remove(key)
             let each = max(1, self.parameter_count() * 6)
             if self.router_order.len() >= max(1, min(MAX_ROUTERS, ROUTER_BYTES // each)) {

@@ -394,7 +394,75 @@ static bool nCoreMLProgramFree(int argc, Value *args, Value *out) {
     JaiMilProgram *program;
     if (!requireProgram(args[0], 1, "coreml_program_free", &program)) return false;
     jaiHandleRelease(AS_INT(args[0]));
-    jaiMilFree(program);
+    jaiCoreMLProgramRelease(program);
+    *out = NULL_VAL;
+    return true;
+}
+
+static bool nCoreMLPrepare(int argc, Value *args, Value *out) {
+    (void)argc;
+    JaiMilProgram *program;
+    int64_t half, units;
+    if (!requireProgram(args[0], 1, "coreml_prepare", &program)) return false;
+    if (!jaiArgInt(args[1], 2, "coreml_prepare", &half)) return false;
+    if (!jaiArgInt(args[2], 3, "coreml_prepare", &units)) return false;
+    if (units < 0 || units > 3)
+        return jaiThrow(vm.cValueError, "coreml_prepare(): compute units must be 0 to 3, got %lld",
+                        (long long)units);
+    JaiCoreMLJob *job = jaiCoreMLPrepare(program, (int)half, (int)units);
+    if (job == NULL) return jaiThrow(vm.cRuntimeError, "coreml_prepare(): no Core ML on this machine");
+    *out = INT_VAL(jaiHandleAdd(HANDLE_COREML_JOB, job));
+    return true;
+}
+
+static bool nCoreMLJobReady(int argc, Value *args, Value *out) {
+    (void)argc;
+    void *ptr = NULL;
+    if (!jaiHandleGet(args[0], 1, HANDLE_COREML_JOB, "coreml_job_ready", &ptr)) return false;
+    *out = BOOL_VAL(jaiCoreMLJobReady((JaiCoreMLJob *)ptr));
+    return true;
+}
+
+static bool nCoreMLJobTake(int argc, Value *args, Value *out) {
+    (void)argc;
+    void *ptr = NULL;
+    if (!jaiHandleGet(args[0], 1, HANDLE_COREML_JOB, "coreml_job_take", &ptr)) return false;
+    jaiHandleRelease(AS_INT(args[0]));
+    char path[4096];
+    char trouble[COREML_ERROR_BUFFER];
+    double seconds = 0.0;
+    JaiCoreMLModel *model = jaiCoreMLJobTake((JaiCoreMLJob *)ptr, path, sizeof path, &seconds,
+                                             trouble, sizeof trouble);
+    if (model == NULL) {
+        return jaiThrow(vm.cRuntimeError, "coreml_job_take(): %s",
+                        trouble[0] != '\0' ? trouble : "the program could not be prepared");
+    }
+    ObjList *list = jaiListNew(3);
+    if (list == NULL) {
+        jaiCoreMLClose(model);
+        return false;
+    }
+    jaiGCPushRoot(OBJ_VAL(list));
+    ObjString *text = jaiStringInternC(path);
+    if (text == NULL) {
+        jaiGCPopRoot();
+        jaiCoreMLClose(model);
+        return false;
+    }
+    jaiListPush(list, OBJ_VAL(text));
+    jaiListPush(list, INT_VAL(jaiHandleAdd(HANDLE_COREML_MODEL, model)));
+    jaiListPush(list, FLOAT_VAL(seconds));
+    jaiGCPopRoot();
+    *out = OBJ_VAL(list);
+    return true;
+}
+
+static bool nCoreMLJobDrop(int argc, Value *args, Value *out) {
+    (void)argc;
+    void *ptr = NULL;
+    if (!jaiHandleGet(args[0], 1, HANDLE_COREML_JOB, "coreml_job_drop", &ptr)) return false;
+    jaiHandleRelease(AS_INT(args[0]));
+    jaiCoreMLJobDrop((JaiCoreMLJob *)ptr);
     *out = NULL_VAL;
     return true;
 }
@@ -460,4 +528,8 @@ void jaiRegisterCoreMLPrimitives(void) {
     jaiDefineNative("__prim__.coreml_debug_hold", nCoreMLDebugHold, 1, 1);
     jaiDefineNative("__prim__.gpu_device_backlog",  nDeviceBacklog, 1, 1);
     jaiDefineNative("__prim__.coreml_wait_all", nDeviceWaitAll, 0, 0);
+    jaiDefineNative("__prim__.coreml_prepare",   nCoreMLPrepare, 3, 3);
+    jaiDefineNative("__prim__.coreml_job_ready", nCoreMLJobReady, 1, 1);
+    jaiDefineNative("__prim__.coreml_job_take",  nCoreMLJobTake, 1, 1);
+    jaiDefineNative("__prim__.coreml_job_drop",  nCoreMLJobDrop, 1, 1);
 }
