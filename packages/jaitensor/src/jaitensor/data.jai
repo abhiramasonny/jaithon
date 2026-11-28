@@ -277,18 +277,11 @@ pub class DataLoader {
             self.order = null
             return
         }
-        var perm: list[float] = []
-        for index in 0..self.dataset.samples { perm.push(float(index)) }
-        var i = perm.len() - 1
-        while i > 0 {
-            let j = int(self.rng.next_float() * float(i + 1))
-            let bound = if j < 0 { 0 } elif j > i { i } else { j }
-            let tmp = perm[i]
-            perm[i] = perm[bound]
-            perm[bound] = tmp
-            i -= 1
+        let order = Tensor([self.dataset.samples])
+        if self.dataset.samples > 0 {
+            self.rng.set_state(order.buffer().fill_permutation(self.rng.state()))
         }
-        self.order = Tensor([perm.len()], perm)
+        self.order = order
     }
 
     #: Release the sample order. The dataset it reads is not this to free.

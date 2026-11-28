@@ -13,6 +13,9 @@ unit:packages/jaitensor/tests/test_autograd\.jai::test_backward_releases_what_on
 unit:packages/jaitensor/tests/test_data\.jai::test_an_image_batch_away_from_the_start_trains_as_at_the_start
 unit:packages/jaitensor/tests/test_data\.jai::test_an_image_fit_in_order_leaves_no_buffers
 unit:packages/jaitensor/tests/test_data\.jai::test_the_fused_routes_shuffle
+unit:packages/jaitensor/tests/test_data\.jai::test_the_native_shuffle_matches_the_interpreted_one
+unit:packages/jaitensor/tests/test_precision\.jai::test_attention_routes_are_timed_cached_and_read_back
+unit:packages/jaitensor/tests/test_precision\.jai::test_a_forced_attention_route_is_checked
 !unit:tests/stdlib/test_error_parity\.jai::.*
 !unit:packages/jaitensor/tests/test_matmul\.jai::test_a_tune_behind_a_queued_backlog_still_times_its_candidates
 unit:packages/jaitensor/tests/test_amp\.jai::.*

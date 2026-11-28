@@ -377,6 +377,60 @@ static bool nGpuBufferFillZero(int argc, Value *args, Value *out) {
     return true;
 }
 
+static inline uint64_t rotateLeft64(uint64_t value, int count) {
+    return (value << count) | (value >> (64 - count));
+}
+
+static bool nGpuBufferFillPermutation(int argc, Value *args, Value *out) {
+    (void)argc;
+    GpuBuffer *b;
+    if (!requireBuffer(args[0], 1, "gpu_buffer_fill_permutation", &b)) return false;
+    ObjList *words;
+    if (!jaiArgList(args[1], 2, "gpu_buffer_fill_permutation", &words)) return false;
+    if (words->count != 4)
+        return jaiThrow(vm.cValueError,
+                        "gpu_buffer_fill_permutation(): the state has %d words, expected 4",
+                        words->count);
+    uint64_t s[4];
+    for (int i = 0; i < 4; i++) {
+        const Value word = jaiListGet(words, i);
+        if (!IS_INT(word))
+            return jaiThrow(vm.cTypeError,
+                            "gpu_buffer_fill_permutation(): state word %d is %s, expected an int",
+                            i, jaiTypeNameStatic(word));
+        s[i] = (uint64_t)AS_INT(word);
+    }
+    const int64_t count = b->count;
+    if (count > 0) {
+        float *order = jaiGpuMapWrite(b->buffer, (size_t)b->origin, (size_t)count);
+        if (order == NULL) return jaiThrowGpuFailure("gpu_buffer_fill_permutation");
+        for (int64_t i = 0; i < count; i++) order[i] = (float)i;
+        for (int64_t i = count - 1; i > 0; i--) {
+            const uint64_t draw = rotateLeft64(s[1] * 5, 7) * 9;
+            const uint64_t shifted = s[1] << 17;
+            s[2] ^= s[0];
+            s[3] ^= s[1];
+            s[1] ^= s[2];
+            s[0] ^= s[3];
+            s[2] ^= shifted;
+            s[3] = rotateLeft64(s[3], 45);
+            const double unit = (double)(draw >> 11) * 1.1102230246251565e-16;
+            const int64_t j = (int64_t)(unit * (double)(i + 1));
+            const int64_t bound = j < 0 ? 0 : (j > i ? i : j);
+            const float held = order[i];
+            order[i] = order[bound];
+            order[bound] = held;
+        }
+    }
+    ObjList *next = jaiListNew(4);
+    if (next == NULL) return false;
+    jaiGCPushRoot(OBJ_VAL(next));
+    for (int i = 0; i < 4; i++) jaiListPush(next, INT_VAL((int64_t)s[i]));
+    jaiGCPopRoot();
+    *out = OBJ_VAL(next);
+    return true;
+}
+
 #define JAI_DOWNLOAD_CHUNK 32768
 
 typedef struct {
@@ -470,6 +524,7 @@ void jaiRegisterGpuPrimitives(void) {
     jaiDefineNative("__prim__.gpu_buffer_upload_u8", nGpuBufferUploadU8, 6, 6);
     jaiDefineNative("__prim__.gpu_buffer_fill_uniform", nGpuBufferFillUniform, 4, 4);
     jaiDefineNative("__prim__.gpu_buffer_fill_zero", nGpuBufferFillZero, 1, 1);
+    jaiDefineNative("__prim__.gpu_buffer_fill_permutation", nGpuBufferFillPermutation, 2, 2);
     jaiDefineNative("__prim__.gpu_buffer_download", nGpuBufferDownload, 3, 3);
     jaiDefineNative("__prim__.gpu_buffer_free",     nGpuBufferFree,     1, 1);
     jaiDefineNative("__prim__.gpu_live_buffers",    nGpuLiveBuffers,    0, 0);

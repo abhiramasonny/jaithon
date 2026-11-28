@@ -6,9 +6,12 @@ from std.os import env
 from ..tensor import GradNode, Tensor, is_grad_enabled
 from .elementwise import scale
 from .kernels import cached_attn_kernel, f32_bits
-from .attention_half import gemm_attention_ok, half_attention_ok, multi_head_attention_gemm, multi_head_attention_half
+import ..gemm.half as half
+from .attention_half import gemm_attention_legal, gemm_attention_ok, half_attention_ok
+from .attention_half import multi_head_attention_gemm, multi_head_attention_half
+from .attention_route import AttentionShape, FLASH, GEMM, WIDE, known_shape, new_shape, route_for, route_name
 from .matmul import matmul, precision_for, raw_matmul, raw_matmul_batched
-from .reduce import softmax
+from .reduce import softmax, sum
 from .shape import cat, merge_heads, reshape, split_heads
 
 #: Scaled dot-product attention for rank-two `[seq, dim]` tensors.
@@ -61,11 +64,13 @@ pub fn scaled_dot_product_attention(query: Tensor, key: Tensor, value: Tensor) -
 #: `precision` "fp16" or "bf16" (or, when null, `set_matmul_precision`'s
 #: default) runs a gradient-recording pass at head width 32, 64 or 128 with
 #: narrowed operands and float32 accumulation and softmax, when the backward
-#: default is narrow too. Small unmasked head-64 shapes (at most 4096 rows
-#: over all heads) take half GEMMs around a float32 softmax; everything else
-#: takes fused flash-attention kernels that never write the score matrix and
-#: skip masked tiles. Both scale the upstream gradient by a power of two
-#: before narrowing it, so a small loss does not underflow in float16.
+#: default is narrow too. Unmasked head-64 shapes in whole 64-row tiles may
+#: take half GEMMs around a float32 softmax, and every such shape may take
+#: fused flash-attention kernels that never write the score matrix and skip
+#: masked tiles, or stay on the float32 kernels; which one runs is measured
+#: per shape (see `attention_route`). Both half routes scale the upstream
+#: gradient by a power of two before narrowing it, so a small loss does not
+#: underflow in float16.
 pub fn multi_head_attention(
     query: Tensor,
     key: Tensor,
@@ -107,45 +112,8 @@ pub fn multi_head_attention(
     let records = query.requires_grad or key.requires_grad or value.requires_grad
     if records and is_grad_enabled() {
         let chosen = precision_for(precision)
-        if gemm_attention_ok(seq, kv_seq, heads, hd, causal, chosen) {
-            let backward = fn() -> str { return precision_for(null) }
-            let wide_grads = fn(upstream: Tensor, probs: Tensor) -> list[Tensor] {
-                return mha_mma_grads(upstream, query, key, value, probs, heads, seq, hd, factor, causal)
-            }
-            return multi_head_attention_gemm(
-                query,
-                key,
-                value,
-                heads,
-                seq,
-                hd,
-                factor,
-                causal,
-                chosen,
-                backward,
-                wide_grads
-            )
-        }
-        if half_attention_ok(seq, kv_seq, heads, hd, causal, chosen) {
-            let backward = fn() -> str { return precision_for(null) }
-            return multi_head_attention_half(
-                query,
-                key,
-                value,
-                heads,
-                seq,
-                kv_seq,
-                hd,
-                factor,
-                causal,
-                chosen,
-                backward
-            )
-        }
-        if seq == kv_seq and mha_mma_ok(seq, hd) {
-            return mha_by_mma(query, key, value, heads, seq, hd, factor, causal)
-        }
-        return mha_by_ops(query, key, value, heads, seq, kv_seq, hd, factor, causal)
+        let route = training_route(seq, kv_seq, heads, hd, causal, chosen)
+        return attention_on(route, query, key, value, heads, seq, kv_seq, hd, factor, causal, chosen)
     }
     let output = Tensor(query.shape)
     if gpu.mha_async(
@@ -190,6 +158,135 @@ pub fn multi_head_attention(
     }
     output.free()
     return mha_by_gemm(query, key, value, heads, seq, hd, factor)
+}
+
+#: The training route a recorded attention of this shape takes in `chosen`:
+#: one of `attention_route`'s, measured per shape once the shape has earned it.
+fn training_route(seq: int, kv_seq: int, heads: int, hd: int, causal: bool, chosen: str) -> int {
+    if chosen == half.FP32 { return WIDE }
+    let narrow = half.graph_cast_code(chosen)
+    let backward = half.graph_cast_code(half.default_precision(backward: true))
+    let found = known_shape(seq, kv_seq, heads, hd, causal, narrow, backward)
+    let known = if found is not null {
+        found
+    } else {
+        registered_shape(seq, kv_seq, heads, hd, causal, chosen, narrow, backward)
+    }
+    if known.settled { return known.route }
+    let factor = 1.0 / math.sqrt(float(hd))
+    return route_for(known, fn(route: int, q: Tensor, k: Tensor, v: Tensor) -> void {
+        let out = attention_on(route, q, k, v, heads, seq, kv_seq, hd, factor, causal, chosen)
+        let total = sum(out)
+        let held = total.backward()
+        for tensor in [q, k, v] {
+            let grad = tensor.grad
+            if grad is not null { grad.free() }
+            tensor.grad = null
+        }
+        for tensor in held { tensor.free() }
+        total.free()
+        out.free()
+    })
+}
+
+fn registered_shape(
+    seq: int,
+    kv_seq: int,
+    heads: int,
+    hd: int,
+    causal: bool,
+    chosen: str,
+    narrow: int,
+    backward: int
+) -> AttentionShape {
+    var legal = [WIDE]
+    if gemm_attention_legal(seq, kv_seq, heads, hd, causal, chosen) { legal.push(GEMM) }
+    let flash = half_attention_ok(seq, kv_seq, heads, hd, causal, chosen)
+    if flash { legal.push(FLASH) }
+    let fixed = if gemm_attention_ok(seq, kv_seq, heads, hd, causal, chosen) {
+        GEMM
+    } elif flash {
+        FLASH
+    } else {
+        WIDE
+    }
+    return new_shape(seq, kv_seq, heads, hd, causal, narrow, backward, legal, fixed)
+}
+
+#: The name of the training route a recorded `multi_head_attention` of this
+#: packed shape takes in `precision` (null: `set_matmul_precision`'s), without
+#: measuring anything: "fp32", "gemm" or "flash".
+pub fn planned_attention_route(
+    seq: int,
+    kv_seq: int,
+    heads: int,
+    hd: int,
+    causal: bool = false,
+    precision: str? = null
+) -> str {
+    let chosen = precision_for(precision)
+    if chosen == half.FP32 { return route_name(WIDE) }
+    let narrow = half.graph_cast_code(chosen)
+    let backward = half.graph_cast_code(half.default_precision(backward: true))
+    let shape = known_shape(seq, kv_seq, heads, hd, causal, narrow, backward)
+    if shape is not null { return route_name(shape.route) }
+    if gemm_attention_ok(seq, kv_seq, heads, hd, causal, chosen) { return route_name(GEMM) }
+    if half_attention_ok(seq, kv_seq, heads, hd, causal, chosen) { return route_name(FLASH) }
+    return route_name(WIDE)
+}
+
+fn attention_on(
+    route: int,
+    query: Tensor,
+    key: Tensor,
+    value: Tensor,
+    heads: int,
+    seq: int,
+    kv_seq: int,
+    hd: int,
+    factor: float,
+    causal: bool,
+    chosen: str
+) -> Tensor {
+    if route == GEMM {
+        let backward = fn() -> str { return precision_for(null) }
+        let wide_grads = fn(upstream: Tensor, probs: Tensor) -> list[Tensor] {
+            return mha_mma_grads(upstream, query, key, value, probs, heads, seq, hd, factor, causal)
+        }
+        return multi_head_attention_gemm(
+            query,
+            key,
+            value,
+            heads,
+            seq,
+            hd,
+            factor,
+            causal,
+            chosen,
+            backward,
+            wide_grads
+        )
+    }
+    if route == FLASH {
+        let backward = fn() -> str { return precision_for(null) }
+        return multi_head_attention_half(
+            query,
+            key,
+            value,
+            heads,
+            seq,
+            kv_seq,
+            hd,
+            factor,
+            causal,
+            chosen,
+            backward
+        )
+    }
+    if seq == kv_seq and mha_mma_ok(seq, hd) {
+        return mha_by_mma(query, key, value, heads, seq, hd, factor, causal)
+    }
+    return mha_by_ops(query, key, value, heads, seq, kv_seq, hd, factor, causal)
 }
 
 #: Rank-three attention: `[batch, t, dim]`, one sequence per batch row.

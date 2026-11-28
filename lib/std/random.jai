@@ -110,6 +110,24 @@ pub class Random {
         self.spare = null
     }
 
+    #: The four 64-bit words of the generator's state, for a native routine
+    #: that draws from the same stream (see `set_state`).
+    pub fn state(self) -> list[int] { return [self.state0, self.state1, self.state2, self.state3] }
+
+    #: Continue the stream from `words`, four words as `state` returns them.
+    #:
+    #: Raises `ValueError` unless there are four words and not all are zero.
+    pub fn set_state(self, words: list[int]) -> void {
+        if words.len() != 4 { throw ValueError(f"set_state expects 4 words, got {words.len()}") }
+        if words[0] == 0 and words[1] == 0 and words[2] == 0 and words[3] == 0 {
+            throw ValueError("set_state expects a state that is not all zero")
+        }
+        self.state0 = words[0]
+        self.state1 = words[1]
+        self.state2 = words[2]
+        self.state3 = words[3]
+    }
+
     #: Advance the state by 2**128 draws, in the time of 128 draws.
     #:
     #: Gives each worker a jumped copy of the generator an independent stream:
