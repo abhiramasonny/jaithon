@@ -750,3 +750,9 @@ pub fn ones(shape: list[int]) -> Tensor { return Tensor.ones(shape) }
 
 #: Allocate a GPU tensor filled with `value`.
 pub fn fill(shape: list[int], value: float) -> Tensor { return Tensor.full(shape, value) }
+
+#: Mark a hand-written backward pass, so the products in it take the backward
+#: precision (`set_matmul_precision`) as they would inside `Tensor.backward`.
+pub fn enter_backward() -> void { _backward_depth += 1 }
+
+pub fn leave_backward() -> void { _backward_depth -= 1 }

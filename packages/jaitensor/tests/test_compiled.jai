@@ -686,7 +686,7 @@ fn test_a_narrowed_step_trains_where_the_wide_one_does() -> void {
     }
     wide.free()
 
-    gpu.set_mixed_precision(true)
+    jt.set_matmul_precision("fp16")
     let narrow = compile_step(convolutional(5), [BATCH, SIDE, SIDE, CHANNELS], CLASSES, RATE)
     assert_true(narrow is not null, f"would not compile narrowed: {refusal()}")
     var narrow_first = 0.0
@@ -697,7 +697,7 @@ fn test_a_narrowed_step_trains_where_the_wide_one_does() -> void {
         narrow_last = value
     }
     narrow.free()
-    gpu.set_mixed_precision(false)
+    jt.set_matmul_precision("fp32")
 
     assert_near(narrow_first, wide_first, 1e-2, "the first loss should barely move")
     assert_true(narrow_last < narrow_first, "the narrowed step has to be learning")

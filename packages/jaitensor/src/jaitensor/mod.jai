@@ -2,7 +2,8 @@
 #:
 #: Tensors live on the GPU. `Sequential` stacks `Layer` (dense, conv, norm,
 #: attention). Hot kernels are `@trace`. `compile(..., mixed_precision: true)`
-#: runs GEMM in float16. Shape annotations (`Tensor[float, N, M]`) are checked.
+#: trains in float16 with float32 weights and dynamic loss scaling (see
+#: `set_matmul_precision` and `LossScaler`). Shape annotations (`Tensor[float, N, M]`) are checked.
 #:
 #: ```
 #: import jaitensor as jt
@@ -49,6 +50,8 @@ export { AdamW, clip_grad_norm, one_cycle_lr }
 export { ResBlock, random_crop_flip, random_crop_flip_into }
 from .layers import PositionalEmbedding
 from .checkpoint import Checkpoint, load_checkpoint, restore_checkpoint, save_checkpoint
+from .amp import LossScaler
+export { LossScaler }
 export { PositionalEmbedding }
 export { Checkpoint, load_checkpoint, restore_checkpoint, save_checkpoint }
 
@@ -64,13 +67,23 @@ pub fn device_count() -> int { return gpu.device_count() }
 #: Select the Metal device used by later allocations.
 pub fn set_device(index: int) -> void { gpu.set_device(index) }
 
-#: Compute large GEMMs in float16 while keeping float32 storage.
-pub fn set_mixed_precision(enabled: bool) -> void { gpu.set_mixed_precision(enabled) }
+#: Shorthand for `set_matmul_precision("fp16")` when enabled, and
+#: `set_matmul_precision("fp32")` when not.
+pub fn set_mixed_precision(enabled: bool) -> void {
+    set_default_precision(if enabled { "fp16" } else { "fp32" })
+}
 
-#: Run matrix products that name no precision in `forward` ("fp32", "fp16" or
-#: "bf16"), and those inside `backward()` in `backward`. Half precision rounds
-#: the operands and accumulates in float32; storage stays float32.
-pub fn set_matmul_precision(forward: str, backward: str = "fp32") -> void {
+#: Whether products run in a half precision by default.
+pub fn mixed_precision() -> bool { return default_precision() != "fp32" }
+
+#: Run matrix products and convolutions that name no precision in `forward`
+#: ("fp32", "fp16" or "bf16"), and the gradient products of `backward()` in
+#: `backward`. Half precision rounds the operands and accumulates in float32;
+#: storage, weights and optimizer state stay float32. A null `backward` is
+#: float32 unless the loss is scaled (`LossScaler`), and then follows
+#: `forward`. Compiled and fused training steps narrow to `forward` and scale
+#: their loss themselves.
+pub fn set_matmul_precision(forward: str, backward: str? = null) -> void {
     set_default_precision(forward, backward: backward)
 }
 

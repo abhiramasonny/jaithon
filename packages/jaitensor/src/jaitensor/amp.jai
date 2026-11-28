@@ -1,0 +1,268 @@
+#: Dynamic loss scaling, for training with float16 gradients.
+#:
+#: A float16 gradient underflows to zero below about 6e-8 and overflows past
+#: 65504. Scaling the loss by a large power of two before the backward pass
+#: lifts the small gradients clear of the floor; dividing by it again before
+#: the update, in float32, gives the true gradient back. When the scale was too
+#: large a gradient comes out infinite or NaN: that step is skipped, weights
+#: and optimizer state untouched, and the scale halved. After
+#: `growth_interval` clean steps in a row it doubles again.
+#:
+#: ```
+#: jt.set_matmul_precision("fp16")
+#: let scaler = jt.LossScaler()
+#: let held = scaler.backward(loss)
+#: scaler.unscale(params)
+#: jt.clip_grad_norm(params, 1.0).free()
+#: scaler.step(optimizer, params)
+#: ```
+#:
+#: `Sequential.compile(mixed_precision: true)` makes one and uses it on every
+#: route, including the compiled step, which carries the scale through its
+#: graph and skips on the device without waiting for the host.
+import std.gpu as gpu
+from std.gpu import Kernel
+from .gemm.half import enter_scaled_backward, leave_scaled_backward
+from .optimizers import Optimizer, float32_bits
+from .tensor import Tensor
+
+let SOURCE = """#include <metal_stdlib>
+using namespace metal;
+kernel void amp_unscale(device float* grad [[buffer(0)]],
+                        device float* found [[buffer(1)]],
+                        constant uint& count [[buffer(2)]],
+                        constant uint& inverse_bits [[buffer(3)]],
+                        uint id [[thread_position_in_grid]]) {
+    if (id >= count) return;
+    const float value = grad[id] * as_type<float>(inverse_bits);
+    if ((as_type<uint>(value) & 0x7F800000u) == 0x7F800000u) found[0] = 1.0f;
+    grad[id] = value;
+}
+"""
+
+var _unscale: Kernel? = null
+
+fn unscale_kernel() -> Kernel {
+    let existing = _unscale
+    if existing is not null { return existing }
+    let made = Kernel.compile(SOURCE, "amp_unscale")
+    _unscale = made
+    return made
+}
+
+#: The largest sum of absolute gradients a compiled step treats as finite.
+let GRAPH_FINITE_BOUND = 1.0e30
+
+#: Scales the loss, checks the gradients and adjusts the scale.
+pub class LossScaler {
+    #: The factor the next backward pass multiplies the loss by.
+    pub var scale: float
+    pub let growth_factor: float
+    pub let backoff_factor: float
+    pub let growth_interval: int
+    #: Clean steps since the scale last changed.
+    pub var clean_steps: int
+    #: Steps skipped because a gradient was not finite.
+    pub var skipped_steps: int
+    var found: Tensor?
+    var unscaled: bool
+
+    #: A scaler starting at `init_scale`, multiplied by `backoff_factor` on an
+    #: overflow and by `growth_factor` after `growth_interval` clean steps.
+    pub fn init(
+        self,
+        init_scale: float = 65536.0,
+        growth_factor: float = 2.0,
+        backoff_factor: float = 0.5,
+        growth_interval: int = 2000
+    ) {
+        if init_scale <= 0.0 { throw ValueError(f"init_scale must be positive, got {init_scale}") }
+        if growth_factor < 1.0 { throw ValueError(f"growth_factor must be at least 1, got {growth_factor}") }
+        if backoff_factor <= 0.0 or backoff_factor >= 1.0 {
+            throw ValueError(f"backoff_factor must be in (0, 1), got {backoff_factor}")
+        }
+        if growth_interval < 1 {
+            throw ValueError(f"growth_interval must be positive, got {growth_interval}")
+        }
+        self.scale = init_scale
+        self.growth_factor = growth_factor
+        self.backoff_factor = backoff_factor
+        self.growth_interval = growth_interval
+        self.clean_steps = 0
+        self.skipped_steps = 0
+        self.found = null
+        self.unscaled = false
+    }
+
+    #: Backpropagate `loss` times the scale, with gradient products in the
+    #: forward precision (see `set_matmul_precision`). Returns what
+    #: `Tensor.backward` does.
+    pub fn backward(self, loss: Tensor, retain_graph: bool = false) -> list[Tensor] {
+        let seed = Tensor.full(loss.shape, self.scale)
+        let previous = loss.grad
+        loss.grad = seed
+        enter_scaled_backward()
+        defer {
+            leave_scaled_backward()
+            loss.grad = previous
+            seed.free()
+        }
+        self.unscaled = false
+        return loss.backward(retain_graph: retain_graph)
+    }
+
+    #: Scale a gradient a hand-written backward pass starts from, in place.
+    pub fn scale_seed(self, seed: Tensor) -> void {
+        self.unscaled = false
+        unscale_kernel().dispatch_async(
+            [seed.buffer(), self.flag().buffer()],
+            seed.size,
+            [seed.size, float32_bits(self.scale)]
+        )
+    }
+
+    fn flag(self) -> Tensor {
+        let existing = self.found
+        if existing is not null { return existing }
+        let made = Tensor.zeros([1])
+        self.found = made
+        return made
+    }
+
+    #: Divide every parameter's gradient by the scale, on the device, noting
+    #: whether any came out infinite or NaN. Once a step; `step` calls it
+    #: when the caller has not.
+    pub fn unscale(self, parameters: list[Tensor]) -> void {
+        if self.unscaled { return }
+        self.unscaled = true
+        let found = self.flag()
+        let inverse = float32_bits(1.0 / self.scale)
+        let kernel = unscale_kernel()
+        for parameter in parameters {
+            let grad = parameter.grad
+            if grad is null or grad.size == 0 { continue }
+            kernel.dispatch_async([grad.buffer(), found.buffer()], grad.size, [grad.size, inverse])
+        }
+    }
+
+    #: Unscale, then run `optimizer` over `parameters` unless a gradient was
+    #: not finite, and adjust the scale. Waits for the device to say which.
+    #: Returns whether the step was taken.
+    pub fn step(self, optimizer: Optimizer, parameters: list[Tensor]) -> bool {
+        self.unscale(parameters)
+        let found = self.flag()
+        let finite = found.download()[0] == 0.0
+        if finite { optimizer.step(parameters) }
+        found.buffer().fill_zero()
+        self.unscaled = false
+        self.update(finite)
+        return finite
+    }
+
+    #: Move the scale after a step that was `finite` or was skipped.
+    pub fn update(self, finite: bool) -> void {
+        if not finite {
+            self.scale = self.scale * self.backoff_factor
+            self.clean_steps = 0
+            self.skipped_steps += 1
+            return
+        }
+        self.clean_steps += 1
+        if self.clean_steps >= self.growth_interval {
+            self.scale = self.scale * self.growth_factor
+            self.clean_steps = 0
+        }
+    }
+
+    #: The scale, clean-step count and skip count, as a compiled step carries them.
+    pub fn state(self) -> list[float] {
+        return [self.scale, float(self.clean_steps), float(self.skipped_steps)]
+    }
+
+    #: Take back what `state` gave, after a compiled step has moved it.
+    pub fn set_state(self, values: list[float]) -> void {
+        self.scale = values[0]
+        self.clean_steps = int(values[1])
+        self.skipped_steps = int(values[2])
+    }
+
+    pub fn free(self) -> void {
+        let existing = self.found
+        if existing is not null { existing.free() }
+        self.found = null
+    }
+}
+
+const OP_ADD = 0
+const OP_SUB = 1
+const OP_MUL = 2
+const OP_DIV = 3
+const OP_GT = 8
+const OP_LT = 9
+const UNARY_ABS = 7
+
+fn constant(builder: int, value: float) -> int {
+    return __prim__.graph_constant(builder, [value], [1])
+}
+
+#: Loss scaling inside a compiled training step: the scale, clean count and
+#: skip count come in as one-element inputs and go out moved, so the step
+#: never waits for the host to decide.
+pub class GraphScaling {
+    pub let builder: int
+    pub let scale: int
+    pub let clean: int
+    pub let skipped: int
+    pub var finite: int
+
+    pub fn init(self, builder: int) {
+        self.builder = builder
+        self.scale = __prim__.graph_input(builder, [1])
+        self.clean = __prim__.graph_input(builder, [1])
+        self.skipped = __prim__.graph_input(builder, [1])
+        self.finite = -1
+    }
+
+    #: The loss the gradients are to be taken of.
+    pub fn scaled(self, loss: int) -> int {
+        return __prim__.graph_binary(self.builder, loss, self.scale, OP_MUL)
+    }
+
+    #: The gradients divided by the scale, and whether all of them are finite.
+    pub fn unscale(self, grads: list[int], ranks: list[int]) -> list[int] {
+        let b = self.builder
+        var out: list[int] = []
+        var total = constant(b, 0.0)
+        for (index, grad) in grads.enumerate() {
+            let true_grad = __prim__.graph_binary(b, grad, self.scale, OP_DIV)
+            out.push(true_grad)
+            let magnitude = __prim__.graph_unary(b, true_grad, UNARY_ABS)
+            var axes: list[int] = []
+            for axis in 0..ranks[index] { axes.push(axis) }
+            let summed = __prim__.graph_reshape(b, __prim__.graph_reduce(b, magnitude, axes, 0), [1])
+            total = __prim__.graph_binary(b, total, summed, OP_ADD)
+        }
+        self.finite = __prim__.graph_binary(b, total, constant(b, GRAPH_FINITE_BOUND), OP_LT)
+        return out
+    }
+
+    #: `fresh` when the step's gradients were finite, else `held`.
+    pub fn keep(self, fresh: int, held: int) -> int {
+        return __prim__.graph_select(self.builder, self.finite, fresh, held)
+    }
+
+    #: The scale, clean count and skip count after this step, in input order.
+    pub fn moved(self, scaler: LossScaler) -> list[int] {
+        let b = self.builder
+        let counted = __prim__.graph_binary(b, self.clean, constant(b, 1.0), OP_ADD)
+        let grow = __prim__.graph_binary(b, counted, constant(b, float(scaler.growth_interval) - 0.5), OP_GT)
+        let grown = __prim__.graph_binary(b, self.scale, constant(b, scaler.growth_factor), OP_MUL)
+        let backed = __prim__.graph_binary(b, self.scale, constant(b, scaler.backoff_factor), OP_MUL)
+        let zero = constant(b, 0.0)
+        let scale_next = self.keep(__prim__.graph_select(b, grow, grown, self.scale), backed)
+        let clean_next = self.keep(__prim__.graph_select(b, grow, zero, counted), zero)
+        let missed = __prim__.graph_binary(b, constant(b, 1.0), self.finite, OP_SUB)
+        let skipped_next = __prim__.graph_binary(b, self.skipped, missed, OP_ADD)
+        return [scale_next, clean_next, skipped_next]
+    }
+}

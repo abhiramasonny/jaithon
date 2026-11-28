@@ -98,7 +98,7 @@ int jaiGraphCast(JaiGraphBuilder *b, int x, int half) {
     if (in == nil) return -1;
     @autoreleasepool {
         MPSGraph *g = (__bridge MPSGraph *)b->graph;
-        MPSDataType want = half ? MPSDataTypeFloat16 : MPSDataTypeFloat32;
+        MPSDataType want = half == 2 ? MPSDataTypeBFloat16 : half ? MPSDataTypeFloat16 : MPSDataTypeFloat32;
         if (in.dataType == want) return x;
         jaiMilPending(b, MIL_CAST, half, &x, 1, NULL, 0, NULL, 0, nil);
         return record(b, [g castTensor:in toType:want name:nil]);
