@@ -470,19 +470,12 @@ pub class InferenceRouter {
     }
 
     #: Run `inputs` on `device`. `gpu_run` is the GPU path for the same model;
-    #: it is what "gpu" runs and what "auto" falls back to. A `strict` "auto"
-    #: call takes the GPU's full-precision answer whatever the router chose.
-    pub fn run(
-        self,
-        inputs: list[Tensor],
-        gpu_run: fn(list[Tensor]) -> list[Tensor],
-        device: str,
-        strict: bool = false
-    ) -> list[Tensor] {
+    #: it is what "gpu" runs and what "auto" falls back to.
+    pub fn run(self, inputs: list[Tensor], gpu_run: fn(list[Tensor]) -> list[Tensor], device: str) -> list[Tensor] {
         if device == "gpu" { return gpu_run(inputs) }
         if device == "ane" or device == "cpu" { return self.runner(device).run(inputs) }
         if device != "auto" { throw ValueError(f"device must be one of {DEVICES}, got {device}") }
-        if self.failed is not null or strict { return gpu_run(inputs) }
+        if self.failed is not null { return gpu_run(inputs) }
         self.calls += 1
         if self.calls <= self.warm and self.choice == "" { return gpu_run(inputs) }
         if self.choice == "" {

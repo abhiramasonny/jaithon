@@ -5,8 +5,11 @@ import std.gpu as gpu
 from std.os import pid, set_env, temp_dir
 from std.test import assert_eq, assert_lt, assert_true
 from jaitensor import Dataset, Sequential, Tensor
-from jaitensor.ane import CoreMLProgram, TOLERANCE, relative_error
-
+from jaitensor.ane import CoreMLProgram, CoreMLRunner, CPU_ONLY, NEURAL_ENGINE, TOLERANCE, relative_error
+from jaitensor.compiled import Build, Built
+from jaitensor.infer import emit_inference_layer
+from jaitensor import no_grad
+from std.random import Random
 from jaitensor.layers import Activation, Conv2d, Dense, Embedding, Flatten, GroupNorm2d, LayerNorm
 from jaitensor.layers import MultiHeadAttention, PositionalEmbedding, ResBlock
 from jaitensor.losses import SparseCategoricalCrossentropy
@@ -101,4 +104,54 @@ fn test_residual_blocks_and_group_norms_export() -> void {
     ], 12, 3)
     assert_devices_agree(model, random([4, 12 * 12 * 3], 11), "residual")
     model.free()
+}
+
+fn attention_program(layer: MultiHeadAttention, shape: list[int]) -> CoreMLProgram? {
+    let builder = __prim__.graph_new()
+    let state = Build(builder, frozen: true)
+    let input = __prim__.graph_input(builder, shape)
+    let made = emit_inference_layer(state, layer, Built(input, shape))
+    if made is null {
+        __prim__.graph_free(builder)
+        return null
+    }
+    let program = CoreMLProgram.of(builder, [input], [made.value])
+    __prim__.graph_free(builder)
+    return program
+}
+
+fn test_batched_attention_exports_in_either_order() -> void {
+    if not here() { return }
+    for batch_first in [true, false] {
+        for causal in [false, true] {
+            let layer = MultiHeadAttention(32, heads: 4, causal: causal, batch_first: batch_first)
+            layer.build(32, Random.with_seed(5))
+            let shape = if batch_first { [3, 10, 32] } else { [10, 3, 32] }
+            let x = random(shape, 7)
+            var want: Tensor? = null
+            no_grad(fn() -> void { want = layer.forward(x) })
+            let expected = want
+            let program = attention_program(layer, shape)
+            assert_true(program is not null, "batched attention is expressed")
+            if program is null or expected is null { return }
+            let what = f"batch first {batch_first}, causal {causal}"
+            let full = CoreMLRunner(program.compile(false), CPU_ONLY)
+            let half = CoreMLRunner(program.compile(true), NEURAL_ENGINE)
+            assert_lt(relative_error(full.run([x]), [expected]), 1.0e-5, f"{what}: full precision matches")
+            assert_lt(relative_error(half.run([x]), [expected]), TOLERANCE, f"{what}: half precision is close")
+            full.close()
+            half.close()
+            program.free()
+            layer.free()
+        }
+    }
+}
+
+fn test_attention_with_a_cache_started_is_not_exported() -> void {
+    if not here() { return }
+    let layer = MultiHeadAttention(16, heads: 2, causal: true)
+    layer.build(16, Random.with_seed(2))
+    layer.start_cache(8)
+    assert_true(attention_program(layer, [4, 16]) is null, "a cached layer reads rows the program never sees")
+    layer.free()
 }

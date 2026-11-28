@@ -78,9 +78,10 @@ pub class Tensor {
     #: Bumped by every in-place write through jaitensor (`upload`, `zero_`,
     #: `copy_into`, an optimizer step, a checkpoint restore), so whatever
     #: froze this tensor's values -- an exported Core ML program -- can tell
-    #: they have moved. A kernel writing the buffer directly calls
-    #: `mark_written` itself.
+    #: they have moved. A write through a `view` counts against the tensor
+    #: viewed. A kernel writing the buffer directly calls `mark_written`.
     pub var version: int
+    var viewed: Tensor?
 
     #: Allocate a tensor, optionally initialized from host values.
     #:
@@ -104,6 +105,7 @@ pub class Tensor {
         self.topo_mark = false
         self.id = next_tensor_id()
         self.version = 0
+        self.viewed = null
         self.borrowed = storage is not null
         if storage is not null {
             if values is not null {
@@ -133,7 +135,9 @@ pub class Tensor {
         if start < 0 or start + n > self.size {
             throw ValueError(f"view offset {start} and size {n} run past tensor size {self.size}")
         }
-        return Tensor(shape, storage: self.storage.view(start, n))
+        let made = Tensor(shape, storage: self.storage.view(start, n))
+        made.viewed = self.viewed ?? self
+        return made
     }
 
     #: Allocate a zero-filled tensor.
@@ -185,11 +189,15 @@ pub class Tensor {
             throw ValueError(f"tensor upload has {values.len()} values, expected {self.size}")
         }
         self.storage.upload(values)
-        self.version += 1
+        self.mark_written()
     }
 
     #: Record that this tensor's values were changed in place.
-    pub fn mark_written(self) -> void { self.version += 1 }
+    pub fn mark_written(self) -> void {
+        self.version += 1
+        let parent = self.viewed
+        if parent is not null { parent.version += 1 }
+    }
 
     #: Copy all values to the host.
     #:
@@ -219,7 +227,7 @@ pub class Tensor {
     pub fn zero_(self) -> void {
         self._check_live()
         fill_zero_buffer(self)
-        self.version += 1
+        self.mark_written()
     }
 
     #: Release this tensor's device memory. Freeing twice is harmless.

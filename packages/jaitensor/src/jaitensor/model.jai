@@ -326,26 +326,20 @@ pub class Sequential {
         }
         self._build(features.shape[1])
         let wanted = if device.len() == 0 { default_device("auto") } else { device }
-        if wanted == "gpu" or (wanted == "auto" and (strict or strict_default())) {
-            return self._direct_predict(features)
-        }
-        if wanted == "auto" and self._host_infer_wins(features.shape[0]) {
-            return self._direct_predict(features)
+        if wanted == "gpu" or wanted == "auto" {
+            if self._host_infer_wins(features.shape[0]) { return self._host_predict(features) }
+            if wanted == "gpu" or strict or strict_default() { return self._gpu_predict(features) }
         }
         return self._routed_predict(features, wanted)
     }
 
-    fn _direct_predict(self, features: Tensor) -> Tensor {
-        let last = self.layers[self.layers.len() - 1]
-        if self._host_infer_wins(features.shape[0]) {
-            let raw = self._host_infer(features)
-            if not last.wants_softmax_output() { return raw }
-            let probabilities = Tensor(raw.shape)
-            accel.softmax_rows(raw.buffer(), probabilities.buffer(), raw.shape[0], raw.shape[1])
-            raw.free()
-            return probabilities
-        }
-        return self._gpu_predict(features)
+    fn _host_predict(self, features: Tensor) -> Tensor {
+        let raw = self._host_infer(features)
+        if not self.layers[self.layers.len() - 1].wants_softmax_output() { return raw }
+        let probabilities = Tensor(raw.shape)
+        accel.softmax_rows(raw.buffer(), probabilities.buffer(), raw.shape[0], raw.shape[1])
+        raw.free()
+        return probabilities
     }
 
     #: Drop every exported program, because the weights it froze have moved.
@@ -375,7 +369,7 @@ pub class Sequential {
         let key = f"{features.shape}"
         let refused = self.unroutable.get(key, null)
         if refused is not null {
-            if device == "auto" { return self._direct_predict(features) }
+            if device == "auto" { return self._gpu_predict(features) }
             throw RuntimeError(f"this model cannot run on {device}: {refused}")
         }
         var router = self.routers.get(key, null)
@@ -383,7 +377,7 @@ pub class Sequential {
             if device == "auto" {
                 let seen = self.route_calls.get(key, 0) + 1
                 self.route_calls[key] = seen
-                if seen <= WARM_CALLS { return self._direct_predict(features) }
+                if seen <= WARM_CALLS { return self._gpu_predict(features) }
             }
             let last = self.layers[self.layers.len() - 1]
             let (program, why) = inference_program(self.layers, features.shape[0], self.input_shape, last.wants_softmax_output())
@@ -411,8 +405,8 @@ pub class Sequential {
         }
         self.router_order.push(key)
         let held = router
-        if held is null { return self._direct_predict(features) }
-        let direct = self._direct_predict
+        if held is null { return self._gpu_predict(features) }
+        let direct = self._gpu_predict
         let outputs = held.run([features], fn(inputs: list[Tensor]) -> list[Tensor] { return [direct(inputs[0])] }, device)
         return outputs[0]
     }

@@ -104,11 +104,6 @@ fn emit_standalone(state: Build, layer: any, input: Built) -> Built? {
     return Built(made, input.shape)
 }
 
-#: Self-attention as the layer computes it: the four projections as products
-#: with constant weights, the heads split out to `[batch, heads, seq, hd]`, the
-#: scaled scores masked when causal, a softmax and the product with the values.
-#: Rank two is one sequence; rank three is batch- or sequence-first as the
-#: layer reads it.
 fn emit_attention(state: Build, layer: any, input: Built) -> Built? {
     if not layer is MultiHeadAttention { return null }
     let b = state.builder
@@ -116,6 +111,10 @@ fn emit_attention(state: Build, layer: any, input: Built) -> Built? {
     let heads = layer.heads
     let hd = dim // heads
     let rank = input.shape.len()
+    if layer.caching() {
+        state.refuse("an attention with a key and value cache started")
+        return null
+    }
     if input.shape[rank - 1] != dim or rank < 2 or rank > 3 {
         state.refuse(f"attention over {input.shape}, which is not rows of {dim}")
         return null
@@ -158,8 +157,6 @@ fn emit_attention(state: Build, layer: any, input: Built) -> Built? {
     return Built(reshaped(state, projected, input.shape), input.shape)
 }
 
-#: A lookup of each index's row of the table, laid out as `forward` lays it:
-#: `[rows, span * dim]`.
 fn emit_embedding(state: Build, layer: any, input: Built) -> Built? {
     if not layer is Embedding { return null }
     if input.shape.len() != 2 {
@@ -176,7 +173,6 @@ fn emit_embedding(state: Build, layer: any, input: Built) -> Built? {
     return Built(reshaped(state, found, shape), shape)
 }
 
-#: The table's first `seq` rows added to every sequence, as one constant.
 fn emit_positions(state: Build, layer: any, input: Built) -> Built? {
     if not layer is PositionalEmbedding { return null }
     let rank = input.shape.len()
@@ -197,9 +193,6 @@ fn emit_positions(state: Build, layer: any, input: Built) -> Built? {
     return Built(__prim__.graph_binary(state.builder, input.value, table, OP_ADD), input.shape)
 }
 
-#: Each group of channels normalised over the picture, then the per-channel
-#: scale and shift: the channels split into `[groups, channels / groups]` and
-#: the moments taken over the spatial axis and the second of those.
 fn emit_group_norm(state: Build, layer: any, input: Built) -> Built? {
     if not layer is GroupNorm2d { return null }
     if input.shape.len() != 4 {
@@ -249,8 +242,6 @@ fn batch_norm(state: Build, input: Built, gamma: any, beta: any) -> int {
     )
 }
 
-#: `relu(bn2(conv2(relu(bn1(conv1(x))))) + shortcut(x))`, the batch norms by
-#: the batch's own statistics as the layer's are.
 fn emit_res_block(state: Build, layer: any, input: Built) -> Built? {
     if not layer is ResBlock { return null }
     if input.shape.len() != 4 {

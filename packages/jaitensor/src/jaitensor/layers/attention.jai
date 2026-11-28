@@ -108,6 +108,9 @@ pub class MultiHeadAttention: Layer {
     #: How many rows the cache holds.
     pub fn cache_length(self) -> int { return self.cached }
 
+    #: Whether `start_cache` has buffers held, so `forward` takes new rows only.
+    pub fn caching(self) -> bool { return self.cache_k is not null }
+
     #: Release the cache's buffers; `forward` goes back to whole sequences.
     pub fn free_cache(self) -> void {
         let k = self.cache_k
