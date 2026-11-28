@@ -226,6 +226,83 @@ fn run() -> int {
 fn main() -> int { return run() }
 JAI
 
+cat > "$work/dynslot.jai" <<'JAI'
+class Layer {
+    pub var soft: bool
+    pub fn init(self, soft: bool) { self.soft = soft }
+    pub fn wants(self) -> bool { return self.soft }
+}
+
+fn weigh(count: int, soft: bool) -> int {
+    if soft { return count * 3 }
+    return count
+}
+
+fn pick(layers: list[Layer], mode: int, seen_by: dict[str, int]) -> int {
+    if mode == 1 {
+        let seen = seen_by.get("k", 0) + 1
+        seen_by["k"] = seen
+        if seen <= 2 { return 0 }
+    }
+    let last = layers[layers.len() - 1]
+    let total = weigh(layers.len(), last.wants())
+    if mode == 2 {
+        var spare: list[int] = [total]
+        spare.push(1)
+        return spare.len() + total
+    }
+    if mode == 3 {
+        let none = null
+        if none is null { return total + 1 }
+    }
+    return total
+}
+
+class Conv {
+    pub var filters: int
+    pub var padding: int
+    pub var channels: int
+    pub var kind: int
+    pub fn init(self, filters: int, size: int, padding: int = 0, channels: int = 1, kind: int = 0) {
+        self.filters = filters + size
+        self.padding = padding
+        self.channels = channels
+        self.kind = kind
+    }
+}
+
+fn build(n: int, kinds: list[int]) -> int {
+    var out: list[Conv] = []
+    for index in 0..n {
+        let padded = index % 3 == 0
+        out.push(Conv(index + 4, 3, padding: if padded {
+            1
+        } else {
+            0
+        }, channels: if index == 0 {
+            3
+        } else {
+            0
+        }, kind: kinds[index % kinds.len()]))
+    }
+    var s = 0
+    for c in out { s = s + c.filters + c.padding + c.channels + c.kind }
+    return s
+}
+
+fn main() -> int {
+    let layers = [Layer(false), Layer(true)]
+    var seen_by: dict[str, int] = {}
+    var s = 0
+    for i in 0..400 {
+        s = s + pick(layers, i % 4, seen_by)
+        s = s + build(i % 7 + 1, [1, 2, 3])
+    }
+    print(s)
+    return 0
+}
+JAI
+
 fail=0
 note() { echo "$1 $2"; [ "$1" = "FAIL" ] && fail=1; return 0; }
 
@@ -253,6 +330,19 @@ check() {
     fi
 }
 
+agree() {
+    local name="$1" what="$2" expected mode answer
+    expected=$(JAITHON_NO_JIT=1 "$JAITHON" run "$work/$name.jai" 2>&1)
+    for mode in JAITHON_JIT_THRESHOLD=1 JAITHON_JIT_DEOPT_STRESS=1; do
+        answer=$(env "$mode" "$JAITHON" run "$work/$name.jai" 2>&1)
+        if [ "$answer" != "$expected" ]; then
+            note FAIL "$what under $mode: printed '$answer', expected '$expected'"
+            return
+        fi
+    done
+    note ok "$what agrees with the interpreter under stress"
+}
+
 why_says() {
     local log
     log=$(JAI_JIT_WHY=1 "$JAITHON" run "$work/$1.jai" 2>&1 >/dev/null)
@@ -271,4 +361,5 @@ check identity 3000000 "identity tests, nullable guards and nullable field store
     "+compiled __main__.step"
 check deadslot 3000000 "an OSR head whose dead slot changed class" \
     "-a slot pinned to a class now holds a different one"
+agree dynslot "deopts that rebuild reused dynamic locals and classes held across joins"
 exit $fail
