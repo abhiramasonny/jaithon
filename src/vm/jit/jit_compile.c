@@ -731,11 +731,23 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
         for (unsigned i = 0; i < (e.osr ? 0u : e.locals); i++) {
             unsigned slot = e.base + i;
             SlotKind kind = e.localKind[slot];
-            if (kind == SLOT_OPAQUE) {
+            if (e.inlHomeLo != 0 && slot >= e.inlHomeLo) {
                 skipLocals |= (uint64_t)1 << i;
                 continue;
             }
-            if (e.inlHomeLo != 0 && slot >= e.inlHomeLo) {
+            unsigned at = (unsigned)offsetof(JitDeoptRecord, locals) +
+                          i * (unsigned)sizeof(Value);
+            // a frame-tagged home holds the whole Value, whatever kind the walk ended on
+            if (e.spilled && e.slotXReg[slot] == 0 && e.slotFpReg[slot] == 0 &&
+                localTagInFrame(&e, slot)) {
+                emit(&e, jaiA64LdrW(JIT_SCRATCH_C, 31, localFrameOff(&e, slot)));
+                emit(&e, jaiA64StrW(JIT_SCRATCH_C, JIT_SCRATCH_A, at));
+                emit(&e, jaiA64LdrX(JIT_SCRATCH_C, 31,
+                                    localFrameOff(&e, slot) + 8));
+                emit(&e, jaiA64StrX(JIT_SCRATCH_C, JIT_SCRATCH_A, at + 8));
+                continue;
+            }
+            if (kind == SLOT_OPAQUE) {
                 skipLocals |= (uint64_t)1 << i;
                 continue;
             }
@@ -745,24 +757,12 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
                          : kind == SLOT_OPAQUE ? VAL_NULL
                          : kind == SLOT_NULL   ? VAL_NULL
                                                : VAL_OBJ;
-            unsigned at = (unsigned)offsetof(JitDeoptRecord, locals) +
-                          i * (unsigned)sizeof(Value);
 
             if (tag == VAL_NULL) {
                 emit(&e, jaiA64MovzX(JIT_SCRATCH_B, tag, 0));
                 emit(&e, jaiA64StrW(JIT_SCRATCH_B, JIT_SCRATCH_A, at));
                 emit(&e, jaiA64MovzX(JIT_SCRATCH_B, 0, 0));
                 emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, at + 8));
-                continue;
-            }
-
-            if (e.spilled && e.slotXReg[slot] == 0 && e.slotFpReg[slot] == 0 &&
-                localTagInFrame(&e, slot)) {
-                emit(&e, jaiA64LdrW(JIT_SCRATCH_C, 31, localFrameOff(&e, slot)));
-                emit(&e, jaiA64StrW(JIT_SCRATCH_C, JIT_SCRATCH_A, at));
-                emit(&e, jaiA64LdrX(JIT_SCRATCH_C, 31,
-                                    localFrameOff(&e, slot) + 8));
-                emit(&e, jaiA64StrX(JIT_SCRATCH_C, JIT_SCRATCH_A, at + 8));
                 continue;
             }
 
