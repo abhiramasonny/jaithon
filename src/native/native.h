@@ -178,6 +178,16 @@ bool             jaiGraphRun(JaiGraphPlan *plan, JaiGpuBuffer **ins, const size_
                              JaiGpuBuffer **outs, const size_t *outOffsets);
 void             jaiGraphPlanFree(JaiGraphPlan *plan);
 
+typedef struct JaiGpuProgram JaiGpuProgram;
+bool             jaiGpuRecordBegin(void);
+bool             jaiGpuRecordOverlap(void);
+JaiGpuProgram   *jaiGpuRecordEnd(JaiGpuBuffer **slots, const size_t *slotOffsets, int slotCount,
+                                 const char **why);
+bool             jaiGpuProgramRun(JaiGpuProgram *program, JaiGpuBuffer **slots,
+                                  const size_t *slotOffsets, int slotCount);
+int              jaiGpuProgramLength(JaiGpuProgram *program);
+void             jaiGpuProgramFree(JaiGpuProgram *program);
+
 typedef struct JaiMilProgram JaiMilProgram;
 JaiMilProgram   *jaiMilTake(JaiGraphBuilder *b, const int *inputs, int inputCount,
                             const int *outputs, int outputCount);
