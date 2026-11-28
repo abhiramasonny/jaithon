@@ -332,6 +332,29 @@ pub class Kernel {
         __prim__.gpu_dispatch_async(self.handle, handles, scalars, threads, width)
     }
 
+    #: Queue a kernel that reaches many buffers through one pointer table.
+    #:
+    #: `buffers` bind to `buffer(0)` upward as in `dispatch_async`. The device
+    #: addresses of `table` (at most 512) follow as one `constant ulong*`
+    #: argument, resolved when this is encoded, and `words` (1 to 1024 uints)
+    #: as one `constant uint*` after that. Every table buffer is made resident
+    #: for reading and writing.
+    pub fn dispatch_table_async(
+        self,
+        buffers: list[Buffer],
+        table: list[Buffer],
+        words: list[int],
+        threads: int,
+        group_size: int = 0
+    ) -> void {
+        self._check_live()
+        if threads == 0 { return }
+        let handles = buffers.map(|buffer| buffer.handle_of())
+        let pointed = table.map(|buffer| buffer.handle_of())
+        let width = if group_size > 0 { group_size } else { self.max_group_size() }
+        __prim__.gpu_dispatch_table_async(self.handle, handles, pointed, words, threads, width)
+    }
+
     #: Release the compiled pipeline. Freeing twice is harmless.
     pub fn free(self) -> void {
         if self.freed { return }

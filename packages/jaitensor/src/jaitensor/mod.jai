@@ -29,7 +29,7 @@ from .optimizers import Adam, Optimizer, SGD, zero_grad
 from .plots import save_history_plot
 from .tensor import Tensor, constant, fill, ones, zeros
 from .tensor import no_grad, is_grad_enabled, set_grad_enabled
-from .optimizers import AdamW, clip_grad_norm, one_cycle_lr
+from .optimizers import AdamW, clip_grad_norm, fused_step, one_cycle_lr, undo_step
 from .layers import ResBlock
 from .data import random_crop_flip, random_crop_flip_into
 
@@ -45,7 +45,7 @@ export { batch_norm, layer_norm, group_norm, scaled_dot_product_attention, gathe
 export { eye, flip, upsample_nearest2d, split_heads, merge_heads, multi_head_attention, tril }
 export { add_correct_into, add_scaled_into }
 export { no_grad, is_grad_enabled, set_grad_enabled }
-export { AdamW, clip_grad_norm, one_cycle_lr }
+export { AdamW, clip_grad_norm, fused_step, one_cycle_lr, undo_step }
 export { ResBlock, random_crop_flip, random_crop_flip_into }
 from .layers import PositionalEmbedding
 from .checkpoint import Checkpoint, load_checkpoint, restore_checkpoint, save_checkpoint

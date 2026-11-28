@@ -479,6 +479,7 @@ void jaiRegisterGpuPrimitives(void) {
     jaiDefineNative("__prim__.gpu_max_threads_per_group", nGpuMaxThreadsPerGroup, 1, 1);
     jaiDefineNative("__prim__.gpu_dispatch",              nGpuDispatch,           5, 5);
     jaiDefineNative("__prim__.gpu_dispatch_async",        nGpuDispatchAsync,      5, 5);
+    jaiDefineNative("__prim__.gpu_dispatch_table_async",  nGpuDispatchTableAsync, 6, 6);
     jaiDefineNative("__prim__.gpu_flush",                 nGpuFlush,              0, 0);
     jaiDefineNative("__prim__.gpu_synchronize",           nGpuSynchronize,        0, 0);
     jaiDefineNative("__prim__.gpu_kernel_free",           nGpuKernelFree,         1, 1);
