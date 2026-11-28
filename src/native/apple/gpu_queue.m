@@ -33,7 +33,6 @@ static unsigned gOpenGraphs;
 static bool gOpenHasGraph;
 static int gAutoCommit = -1;
 static int gKernelCommit = -1;
-static int gIdleKick = -1;
 static uint64_t gLastCommitted;
 static int gBatchUnits = -1;
 static double gBatchSeconds = -1.0;
@@ -318,15 +317,6 @@ static int kernelCommitThreshold(void) {
     return gKernelCommit;
 }
 
-static int idleKickThreshold(void) {
-    if (gIdleKick < 0) {
-        const char *setting = getenv("JAITHON_GPU_IDLE_KICK");
-        gIdleKick = setting != NULL ? atoi(setting) : JAI_GPU_IDLE_KICK;
-        if (gIdleKick < 0) gIdleKick = 0;
-    }
-    return gIdleKick;
-}
-
 static int batchCapUnits(void) {
     if (gBatchUnits < 0) {
         const char *setting = getenv("JAITHON_GPU_BATCH_CAP");
@@ -352,8 +342,7 @@ static bool shouldCommitLocked(bool afterGraph) {
         if (global > 0 && gOpenEncoded >= (unsigned)global) return true;
         const int kernels = kernelCommitThreshold();
         if (kernels > 0 && !gOpenHasGraph && gOpenEncoded >= (unsigned)kernels) return true;
-        const int kick = idleKickThreshold();
-        if (kernels > 0 && kick > 0 && !gOpenHasGraph && gOpenEncoded >= (unsigned)kick &&
+        if (kernels > 0 && !gOpenHasGraph && gOpenEncoded >= JAI_GPU_IDLE_KICK &&
             gLastCommitted < doneBatch() + JAI_GPU_IDLE_DEPTH) {
             return true;
         }
