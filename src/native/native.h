@@ -355,6 +355,15 @@ bool          jaiHostSoftmaxRows(JaiGpuBuffer *x, size_t xOff, JaiGpuBuffer *out
                                  uint32_t rows, uint32_t columns);
 bool          jaiHostArgmaxRows(JaiGpuBuffer *x, size_t xOff, uint32_t rows, uint32_t columns,
                                 int64_t *out);
+bool          jaiHostScatterAddRows(JaiGpuBuffer *upstream, size_t upstreamOff,
+                                    JaiGpuBuffer *indices, size_t indicesOff,
+                                    JaiGpuBuffer *grad, size_t gradOff, uint32_t count,
+                                    uint32_t dim, uint32_t vocab);
+int           jaiHostSvd(const double *a, int m, int n, bool full, bool vectors, double *u,
+                         double *s, double *vt);
+int           jaiHostQr(const double *a, int m, int n, bool complete, double *q, double *r);
+int           jaiHostEigh(const double *a, int n, bool vectors, double *w, double *v);
+int           jaiHostEig(const double *a, int n, bool vectors, double *w, double *v);
 int           jaiHostLuFactor(double *a, int n, int *pivots);
 int           jaiHostCholesky(double *a, int n);
 void          jaiHostLuSolve(const double *lu, const int *pivots, int n, double *b, int wide);

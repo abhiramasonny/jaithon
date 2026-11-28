@@ -158,6 +158,26 @@ pub fn gather_rows(
     )
 }
 
+#: The gradient of `gather_rows` for its table: zero the `vocab x dim`
+#: `grad`, then add row `i` of `upstream` into row `indices[i]`.
+pub fn scatter_add_rows(
+    upstream: Buffer,
+    indices: Buffer,
+    grad: Buffer,
+    count: int,
+    dim: int,
+    vocab: int
+) -> void {
+    __prim__.gpu_host_scatter_add_rows(
+        upstream.handle_of(),
+        indices.handle_of(),
+        grad.handle_of(),
+        count,
+        dim,
+        vocab
+    )
+}
+
 #: Softmax of each row of a `rows x columns` matrix into `output`.
 pub fn softmax_rows(x: Buffer, output: Buffer, rows: int, columns: int) -> void {
     __prim__.gpu_host_softmax_rows(x.handle_of(), output.handle_of(), rows, columns)
@@ -193,5 +213,53 @@ pub fn lu_solve(
 #: first pivot that was not positive.
 pub fn cholesky(values: list[float], n: int) -> tuple[list[float], int] {
     let found = __prim__.gpu_host_cholesky(values, n)
+    return (found[0], found[1])
+}
+
+#: `A = U S V^T` of a row-major `m x n` matrix by LAPACK's `gesdd`: `U`, the
+#: singular values descending and `V^T`, row-major, `full` giving the square
+#: bases and `vectors` false leaving both empty; or null when LAPACK could
+#: not answer (a value that is not finite, or no convergence).
+pub fn svd(
+    values: list[float],
+    m: int,
+    n: int,
+    full: bool,
+    vectors: bool
+) -> tuple[list[float], list[float], list[float]]? {
+    let found = __prim__.gpu_host_svd(values, m, n, full, vectors)
+    if found is null { return null }
+    return (found[0], found[1], found[2])
+}
+
+#: `A = QR` of a row-major `m x n` matrix by LAPACK's `geqrf` and `orgqr`:
+#: `Q` as `m x k` and `R` as `k x n` for `k = min(m, n)`, or `m x m` and
+#: `m x n` when `complete`; null when LAPACK could not answer.
+pub fn qr(
+    values: list[float],
+    m: int,
+    n: int,
+    complete: bool
+) -> tuple[list[float], list[float]]? {
+    let found = __prim__.gpu_host_qr(values, m, n, complete)
+    if found is null { return null }
+    return (found[0], found[1])
+}
+
+#: Eigenvalues ascending and, with `vectors`, the row-major matrix whose
+#: columns are their eigenvectors, of a symmetric `n x n` matrix by LAPACK's
+#: `syevd`; null when LAPACK could not answer.
+pub fn eigh(values: list[float], n: int, vectors: bool) -> tuple[list[float], list[float]]? {
+    let found = __prim__.gpu_host_eigh(values, n, vectors)
+    if found is null { return null }
+    return (found[0], found[1])
+}
+
+#: Eigenvalues and, with `vectors`, unit right eigenvectors as columns, of a
+#: general `n x n` matrix by LAPACK's `geev`; null when LAPACK could not
+#: answer or found a complex pair.
+pub fn eig(values: list[float], n: int, vectors: bool) -> tuple[list[float], list[float]]? {
+    let found = __prim__.gpu_host_eig(values, n, vectors)
+    if found is null { return null }
     return (found[0], found[1])
 }

@@ -71,6 +71,10 @@ pub trait Layer {
     #: `[]`; `curved` is 1 when the epilogue evaluates a transcendental.
     fn host_product(self) -> list[int] { return [] }
 
+    #: `[vocab, dim, span]` when this is a lookup table the CPU route can
+    #: train as a model's first layer, `[]` otherwise.
+    fn host_lookup(self) -> list[int] { return [] }
+
     #: Whether `host_eval_forward` can run this layer.
     fn host_eval_ready(self) -> bool { return false }
 

@@ -3,9 +3,10 @@
 #: two without losing its optimizer state.
 import jaitensor as jt
 import std.gpu as gpu
+import std.gpu.host as accel
 import std.math
 from std.random import Random
-from std.test import assert_eq, assert_near, assert_true
+from std.test import assert_eq, assert_near, assert_throws, assert_true
 from jaitensor import Dataset, Optimizer, Sequential, Tensor
 from jaitensor.host import host_chain_wins, set_host_route
 from jaitensor.layers import Activation, Dense, Embedding, Flatten
@@ -252,4 +253,117 @@ fn test_a_gpu_fit_validated_on_the_host_reads_settled_weights() -> void {
         held.free()
     }
     assert_all_near(runs[1], runs[0], 1e-4, "shuffled fit")
+}
+
+fn tokens_of(samples: int, span: int, vocab: int, seed: int) -> Dataset {
+    let rng = Random.with_seed(seed)
+    var features: list[float] = []
+    var labels: list[float] = []
+    for _sample in 0..samples {
+        var last = 0
+        for _slot in 0..span {
+            last = rng.next_int() % vocab
+            features.push(float(last))
+        }
+        labels.push(float((last + 1) % vocab))
+    }
+    return Dataset(Tensor([samples, span], features), Tensor([samples], labels))
+}
+
+fn token_model(vocab: int, head: Activation) -> Sequential {
+    return Sequential(
+        [
+            Embedding(vocab, 4),
+            Dense(16, activation: Activation.Relu),
+            Dense(vocab, activation: head),
+        ]
+    )
+}
+
+#: A language model whose first layer is an embedding trains on the CPU route
+#: to where the GPU route takes it: the table's gradient is the scatter of
+#: the first dense layer's input gradient, so the table moves the same way.
+fn test_an_embedding_model_trains_on_the_host_as_on_the_gpu() -> void {
+    if not gpu.is_available() { return }
+    let was = set_host_route(0)
+    defer { set_host_route(was) }
+    for (name, head) in [("adam", Activation.Softmax), ("momentum", Activation.Linear)] {
+        var losses: list[list[float]] = []
+        var weights: list[list[float]] = []
+        for policy in [0, 2] {
+            set_host_route(policy)
+            let data = tokens_of(70, 5, 9, 21)
+            let held = tokens_of(20, 5, 9, 22)
+            let model = token_model(9, head)
+            model.compile(
+                optimizer: optimizer_named(name),
+                loss: SparseCategoricalCrossentropy(from_logits: head == Activation.Linear)
+            )
+            let history = model.fit(
+                data,
+                epochs: 3,
+                batch_size: 16,
+                verbose: false,
+                validation_data: held,
+                plot_path: null
+            )
+            assert_eq(model.training_route() == "host", policy == 2, f"{name} policy {policy}")
+            var seen = [value for value in history.loss]
+            seen.extend(history.val_loss)
+            losses.push(seen)
+            weights.push(weights_of(model))
+            model.free()
+            data.free()
+            held.free()
+        }
+        assert_all_near(losses[1], losses[0], 1e-4, f"{name} embedding losses")
+        assert_all_near(weights[1], weights[0], 1e-4, f"{name} embedding weights")
+    }
+}
+
+#: The cost model takes a small embedding model to the CPU by itself.
+fn test_the_cost_model_trains_a_small_embedding_model_on_the_host() -> void {
+    if not gpu.is_available() { return }
+    let was = set_host_route(1)
+    defer { set_host_route(was) }
+    let data = tokens_of(64, 8, 27, 31)
+    let model = token_model(27, Activation.Softmax)
+    model.compile(optimizer: optimizer_named("adam"), loss: SparseCategoricalCrossentropy())
+    let _history = model.fit(data, epochs: 1, batch_size: 32, verbose: false, plot_path: null)
+    assert_eq(model.training_route(), "host")
+    model.free()
+    data.free()
+}
+
+#: The embedding backward at a story_chat-sized table (4096 x 512) sums every
+#: row an index picks, repeated indices included, and zeroes the rest.
+fn test_scatter_add_rows_sums_repeated_indices_into_a_large_table() -> void {
+    if not gpu.is_available() { return }
+    let vocab = 4096
+    let dim = 512
+    let picks = [7.0, 4095.0, 7.0, 0.0, 7.0, 1234.0]
+    let count = picks.len()
+    var rows: list[float] = []
+    for index in 0..count * dim { rows.push(float(index % 13) - 6.0) }
+    let upstream = Tensor([count, dim], rows)
+    let indices = Tensor([count], picks)
+    let grad = Tensor([vocab, dim])
+    grad.buffer().fill_uniform(-1.0, 1.0, 5)
+    accel.scatter_add_rows(upstream.buffer(), indices.buffer(), grad.buffer(), count, dim, vocab)
+    let found = grad.download()
+    var expected = [0.0 for _slot in 0..vocab * dim]
+    for (index, pick) in picks.enumerate() {
+        let row = int(pick)
+        for column in 0..dim { expected[row * dim + column] += rows[index * dim + column] }
+    }
+    assert_all_near(found, expected, 1e-6, "scattered table")
+    let wrong = Tensor([1], [4096.0])
+    assert_throws(
+        ValueError,
+        || accel.scatter_add_rows(upstream.buffer(), wrong.buffer(), grad.buffer(), 1, dim, vocab)
+    )
+    upstream.free()
+    indices.free()
+    grad.free()
+    wrong.free()
 }

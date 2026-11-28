@@ -616,6 +616,35 @@ bool jaiHostArgmaxRows(JaiGpuBuffer *x, size_t xOff, uint32_t rows, uint32_t col
     return false;
 }
 
+bool jaiHostScatterAddRows(JaiGpuBuffer *upstream, size_t upstreamOff, JaiGpuBuffer *indices,
+                           size_t indicesOff, JaiGpuBuffer *grad, size_t gradOff,
+                           uint32_t count, uint32_t dim, uint32_t vocab) {
+    (void)upstream; (void)upstreamOff; (void)indices; (void)indicesOff; (void)grad;
+    (void)gradOff; (void)count; (void)dim; (void)vocab;
+    return false;
+}
+
+int jaiHostSvd(const double *a, int m, int n, bool full, bool vectors, double *u, double *s,
+               double *vt) {
+    (void)a; (void)m; (void)n; (void)full; (void)vectors; (void)u; (void)s; (void)vt;
+    return -1;
+}
+
+int jaiHostQr(const double *a, int m, int n, bool complete, double *q, double *r) {
+    (void)a; (void)m; (void)n; (void)complete; (void)q; (void)r;
+    return -1;
+}
+
+int jaiHostEigh(const double *a, int n, bool vectors, double *w, double *v) {
+    (void)a; (void)n; (void)vectors; (void)w; (void)v;
+    return -1;
+}
+
+int jaiHostEig(const double *a, int n, bool vectors, double *w, double *v) {
+    (void)a; (void)n; (void)vectors; (void)w; (void)v;
+    return -1;
+}
+
 int jaiHostLuFactor(double *a, int n, int *pivots) {
     (void)a; (void)n; (void)pivots;
     return -1;

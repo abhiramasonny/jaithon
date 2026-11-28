@@ -1,12 +1,14 @@
 #: The entry points that hand back a factorization: QR, SVD and the two
 #: eigenvalue problems.
+import std.gpu.host as accel
 from ..array import NDArray, element_count
-from .common import _emit, _extend, _require_square, _slice_matrix, _stacked
+from .common import _emit, _extend, _lapack_on, _require_square, _slice_matrix, _stacked
 from .eigen import _eig_host, _symmetric_eigh, _symmetrize
 from .qr import _accumulate_reflectors, _householder_qr, _upper_triangle
 from .svd import _svd_host
 
-#: `A = QR` with orthonormal `Q`, by Householder reflections.
+#: `A = QR` with orthonormal `Q`, by Householder reflections: LAPACK's
+#: `geqrf` where Accelerate is there, the loops in `qr.jai` otherwise.
 #:
 #: `"reduced"` gives `Q` as `m` by `k` and `R` as `k` by `n` for
 #: `k = min(m, n)`; `"complete"` widens `Q` to `m` by `m` and `R` to `m` by
@@ -23,6 +25,15 @@ pub fn qr(a: NDArray, mode: str = "reduced") -> (NDArray, NDArray) {
     var triangles: list[float] = []
     for index in 0..element_count(batch) {
         var work = _slice_matrix(values, index * m * n, m * n)
+        if _lapack_on() and m > 0 and n > 0 {
+            let found = accel.qr(work, m, n, mode == "complete")
+            if found is not null {
+                let (basis, triangle) = found
+                _extend(bases, basis)
+                _extend(triangles, triangle)
+                continue
+            }
+        }
         let (vs, norms) = _householder_qr(work, m, n, k)
         _extend(bases, _accumulate_reflectors(vs, norms, m, k, wide))
         _extend(triangles, _upper_triangle(work, n, wide))

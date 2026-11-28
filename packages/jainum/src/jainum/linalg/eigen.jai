@@ -1,8 +1,10 @@
 #: Eigenvalues: a tridiagonal QL (or cyclic Jacobi) for the symmetric case,
 #: Hessenberg and a Schur sweep for the general one.
 import std.math
+import std.gpu.host as accel
 from std.os import env_or
 from .common import FLOAT32_EPS, JACOBI_SWEEPS, JACOBI_TOL, QR_ITERATIONS, _identity_block
+from .common import _lapack_on
 from .qr import _column_reflector, _reflect_across, _reflect_from
 from .rotate import _givens, _order_ascending, _rotate_columns, _rotate_rows
 
@@ -44,10 +46,15 @@ let _TRIDIAGONAL = env_or("JAINUM_TRIDIAGONAL_EIGH", "1") != "0"
 #: `A = Q L Q^T` for a symmetric `A`, eigenvalues ascending: what `eigh` and
 #: `eigvalsh` run.
 #:
-#: The tridiagonal QL below, as LAPACK's `syev` does it, and cyclic Jacobi
-#: when that cannot answer (an entry that is not finite, or a value that will
-#: not converge) or when the switch turns it off.
+#: LAPACK's `syevd` where `_lapack_on`; otherwise, or when it declines, the
+#: tridiagonal QL below, as LAPACK's `syev` does it, and cyclic Jacobi when
+#: that cannot answer (an entry that is not finite, or a value that will not
+#: converge) or when the switch turns it off.
 pub fn _symmetric_eigh(values: list[float], n: int, vectors: bool) -> (list[float], list[float]) {
+    if _lapack_on() and n > 0 {
+        let found = accel.eigh(values, n, vectors)
+        if found is not null { return found }
+    }
     if _TRIDIAGONAL {
         let (answered, spectrum, basis) = _tridiagonal_eigh(values, n, vectors)
         if answered { return (spectrum, basis) }
@@ -592,7 +599,14 @@ fn _schur_vectors(t: list[float], z: list[float], n: int) -> list[float] {
 }
 
 #: `A = Z T Z^T`: the real Schur form, and the eigenvectors read off it.
+#:
+#: LAPACK's `geev` answers first where `_lapack_on`. It declines a complex
+#: pair, which the loops below then name in the error they raise.
 pub fn _eig_host(values: list[float], n: int, vectors: bool) -> (list[float], list[float]) {
+    if _lapack_on() and n > 0 {
+        let found = accel.eig(values, n, vectors)
+        if found is not null { return found }
+    }
     var h = [value for value in values]
     let rows = if vectors { n } else { 0 }
     let basis = _hessenberg(h, n, vectors)

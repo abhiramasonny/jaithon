@@ -197,6 +197,26 @@ static bool nHostGatherRows(int argc, Value *args, Value *out) {
     return true;
 }
 
+static bool nHostScatterAddRows(int argc, Value *args, Value *out) {
+    (void)argc;
+    const char *name = "gpu_host_scatter_add_rows";
+    uint32_t count, dim, vocab;
+    if (!extent(args[3], 4, name, &count) || !extent(args[4], 5, name, &dim) ||
+        !extent(args[5], 6, name, &vocab))
+        return false;
+    JaiGpuBuffer *upstream, *indices, *grad;
+    size_t uo, io, go;
+    if (!sized(args[0], 1, name, (int64_t)count * dim, false, &upstream, &uo)) return false;
+    if (!sized(args[1], 2, name, count, false, &indices, &io)) return false;
+    if (!sized(args[2], 3, name, (int64_t)vocab * dim, false, &grad, &go)) return false;
+    if (!jaiHostScatterAddRows(upstream, uo, indices, io, grad, go, count, dim, vocab))
+        return jaiThrow(vm.cValueError,
+                        "gpu_host_scatter_add_rows(): an index is outside the %u rows, or the "
+                        "buffers could not be read", vocab);
+    *out = NULL_VAL;
+    return true;
+}
+
 static bool nHostSoftmaxRows(int argc, Value *args, Value *out) {
     (void)argc;
     const char *name = "gpu_host_softmax_rows";
@@ -387,6 +407,124 @@ static bool nHostCholesky(int argc, Value *args, Value *out) {
     return true;
 }
 
+static double *matrixOf(Value v, int index, const char *fnName, int64_t count) {
+    ObjList *list;
+    if (!jaiArgList(v, index, fnName, &list)) return NULL;
+    if ((int64_t)list->count != count) {
+        (void)jaiThrow(vm.cValueError, "%s(): %d values where %lld were expected", fnName,
+                       list->count, (long long)count);
+        return NULL;
+    }
+    double *values = JAI_ALLOC(double, count == 0 ? 1 : count);
+    for (int64_t i = 0; i < count; i++) {
+        if (!jaiArgNumber(jaiListGet(list, (int)i), index, fnName, &values[i])) {
+            JAI_FREE_ARRAY(double, values, count == 0 ? 1 : count);
+            return NULL;
+        }
+    }
+    return values;
+}
+
+static bool sides(Value rowsV, Value columnsV, const char *fnName, int64_t *m, int64_t *n) {
+    if (!jaiArgInt(rowsV, 2, fnName, m) || !jaiArgInt(columnsV, 3, fnName, n)) return false;
+    if (*m <= 0 || *n <= 0 || *m > INT_MAX / *n || *m * *m > INT_MAX || *n * *n > INT_MAX)
+        return jaiThrow(vm.cValueError, "%s(): a %lld x %lld matrix is out of range", fnName,
+                        (long long)*m, (long long)*n);
+    return true;
+}
+
+static Value listsOf(double **parts, const int64_t *counts, int many) {
+    ObjList *result = jaiListNew(many);
+    jaiPushRoot(OBJ_VAL(result));
+    if (result != NULL && jaiListReserveExact(result, many)) {
+        for (int i = 0; i < many; i++) {
+            ObjList *part = floatList(parts[i], counts[i]);
+            jaiListPut(result, i, OBJ_VAL(part));
+            result->count = i + 1;
+        }
+        result->version++;
+    }
+    jaiPopRoot();
+    return OBJ_VAL(result);
+}
+
+static bool nHostSvd(int argc, Value *args, Value *out) {
+    (void)argc;
+    const char *name = "gpu_host_svd";
+    int64_t m, n;
+    bool full, vectors;
+    if (!sides(args[1], args[2], name, &m, &n)) return false;
+    if (!jaiArgBool(args[3], 4, name, &full) || !jaiArgBool(args[4], 5, name, &vectors))
+        return false;
+    double *values = matrixOf(args[0], 1, name, m * n);
+    if (values == NULL) return false;
+    const int64_t k = m < n ? m : n;
+    const int64_t uCount = vectors ? m * (full ? m : k) : 0;
+    const int64_t vCount = vectors ? (full ? n : k) * n : 0;
+    double *u = JAI_ALLOC(double, uCount + 1), *s = JAI_ALLOC(double, k),
+           *vt = JAI_ALLOC(double, vCount + 1);
+    const int info = jaiHostSvd(values, (int)m, (int)n, full, vectors, u, s, vt);
+    double *parts[3] = {u, s, vt};
+    const int64_t counts[3] = {uCount, k, vCount};
+    *out = info == 0 ? listsOf(parts, counts, 3) : NULL_VAL;
+    JAI_FREE_ARRAY(double, values, m * n);
+    JAI_FREE_ARRAY(double, u, uCount + 1);
+    JAI_FREE_ARRAY(double, s, k);
+    JAI_FREE_ARRAY(double, vt, vCount + 1);
+    return true;
+}
+
+static bool nHostQr(int argc, Value *args, Value *out) {
+    (void)argc;
+    const char *name = "gpu_host_qr";
+    int64_t m, n;
+    bool complete;
+    if (!sides(args[1], args[2], name, &m, &n)) return false;
+    if (!jaiArgBool(args[3], 4, name, &complete)) return false;
+    double *values = matrixOf(args[0], 1, name, m * n);
+    if (values == NULL) return false;
+    const int64_t wide = complete ? m : (m < n ? m : n);
+    double *q = JAI_ALLOC(double, m * wide), *r = JAI_ALLOC(double, wide * n);
+    const int info = jaiHostQr(values, (int)m, (int)n, complete, q, r);
+    double *parts[2] = {q, r};
+    const int64_t counts[2] = {m * wide, wide * n};
+    *out = info == 0 ? listsOf(parts, counts, 2) : NULL_VAL;
+    JAI_FREE_ARRAY(double, values, m * n);
+    JAI_FREE_ARRAY(double, q, m * wide);
+    JAI_FREE_ARRAY(double, r, wide * n);
+    return true;
+}
+
+static bool hostEigen(Value *args, Value *out, const char *name, bool symmetric) {
+    int64_t n;
+    bool vectors;
+    if (!squareExtent(args[1], name, &n)) return false;
+    if (!jaiArgBool(args[2], 3, name, &vectors)) return false;
+    double *values = squareOf(args[0], 1, name, n);
+    if (values == NULL) return false;
+    const int64_t vCount = vectors ? n * n : 0;
+    double *w = JAI_ALLOC(double, n), *v = JAI_ALLOC(double, vCount + 1);
+    const int info = symmetric ? jaiHostEigh(values, (int)n, vectors, w, v)
+                               : jaiHostEig(values, (int)n, vectors, w, v);
+    double *parts[2] = {w, v};
+    const int64_t counts[2] = {n, vCount};
+    *out = info == 0 ? listsOf(parts, counts, 2) : NULL_VAL;
+    JAI_FREE_ARRAY(double, values, n * n);
+    JAI_FREE_ARRAY(double, w, n);
+    JAI_FREE_ARRAY(double, v, vCount + 1);
+    return true;
+}
+
+static bool nHostEigh(int argc, Value *args, Value *out) {
+    (void)argc;
+    return hostEigen(args, out, "gpu_host_eigh", true);
+}
+
+static bool nHostEig(int argc, Value *args, Value *out) {
+    (void)argc;
+    return hostEigen(args, out, "gpu_host_eig", false);
+}
+
 void jaiRegisterHostPrimitives(void) {
     jaiDefineNative("__prim__.gpu_host_available",      nHostAvailable,     0, 0);
     jaiDefineNative("__prim__.gpu_buffer_settled",  nGpuBufferSettled,  1, 1);
@@ -395,6 +533,11 @@ void jaiRegisterHostPrimitives(void) {
     jaiDefineNative("__prim__.gpu_host_sparse_ce",      nHostSparseCe,      5, 5);
     jaiDefineNative("__prim__.gpu_host_param_update",   nHostParamUpdate,   12, 12);
     jaiDefineNative("__prim__.gpu_host_gather_rows",    nHostGatherRows,    6, 6);
+    jaiDefineNative("__prim__.gpu_host_scatter_add_rows", nHostScatterAddRows, 6, 6);
+    jaiDefineNative("__prim__.gpu_host_svd",            nHostSvd,           5, 5);
+    jaiDefineNative("__prim__.gpu_host_qr",             nHostQr,            4, 4);
+    jaiDefineNative("__prim__.gpu_host_eigh",           nHostEigh,          3, 3);
+    jaiDefineNative("__prim__.gpu_host_eig",            nHostEig,           3, 3);
     jaiDefineNative("__prim__.gpu_host_softmax_rows",   nHostSoftmaxRows,   4, 4);
     jaiDefineNative("__prim__.gpu_host_argmax_rows",    nHostArgmaxRows,    3, 3);
     jaiDefineNative("__prim__.gpu_host_lu_factor",      nHostLuFactor,      2, 2);
