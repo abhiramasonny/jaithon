@@ -813,8 +813,10 @@ pub class Planner {
 
     fn common(self, unit: Unit, a: Action, scope: Scope) -> void {
         unit.env = scope.env.copy()
-        for (k, v) in a.get("env") ?? {} { unit.env[k] = self.resolve(v, scope) }
-        for (k, v) in a.get("additional_env") ?? {} { unit.env[k] = self.resolve(v, scope) }
+        for (k, v) in (a.get("env") ?? {}).items() { unit.env[k] = self.resolve(v, scope) }
+        for (k, v) in (a.get("additional_env") ?? {}).items() {
+            unit.env[k] = self.resolve(v, scope)
+        }
         if a.get("output") != null {
             unit.output = self.resolve(a.get("output"), scope)
             if not ["screen", "log", "both", "own_log", "full"].contains(unit.output) {

@@ -573,8 +573,10 @@ fn _bool_attr(text: str) -> bool { return ["true", "1"].contains(text.lower()) }
 fn _split_outside_subs(text: str) -> list[str] {
     var out: list[str] = []
     var cur = ""
+    var have = false
     var depth = 0
     var quote = ""
+    var outer = ""
     var i = 0
     while i < text.len() {
         let c = text[i]
@@ -584,6 +586,7 @@ fn _split_outside_subs(text: str) -> list[str] {
         } elif c == "$" and i + 1 < text.len() and text[i + 1] == "(" {
             depth += 1
             cur = cur + "$("
+            have = true
             i += 1
         } elif c == ")" and depth > 0 {
             depth -= 1
@@ -591,14 +594,21 @@ fn _split_outside_subs(text: str) -> list[str] {
         } elif (c == "'" or c == "\"") and depth > 0 {
             quote = c
             cur = cur + c
-        } elif (c == " " or c == "\t" or c == "\n") and depth == 0 {
-            if cur != "" { out.push(cur) }
+        } elif outer == "" and (c == "'" or c == "\"") {
+            outer = c
+            have = true
+        } elif outer != "" and c == outer {
+            outer = ""
+        } elif (c == " " or c == "\t" or c == "\n") and depth == 0 and outer == "" {
+            if have { out.push(cur) }
             cur = ""
+            have = false
         } else {
             cur = cur + c
+            have = true
         }
         i += 1
     }
-    if cur != "" { out.push(cur) }
+    if have { out.push(cur) }
     return out
 }
