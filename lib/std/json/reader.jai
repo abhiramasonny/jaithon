@@ -570,7 +570,11 @@ pub class Parser {
 #: parse("{\"n\": 1}")["n"]               # 1
 #: parse("\"\\uD83D\\uDE00\"")            # "😀"
 #: ```
-pub fn parse(text: str) -> any { return Parser(text).parse_document() }
+pub fn parse(text: str) -> any {
+    let fast = __prim__.json_parse(text)
+    if fast is not null { return fast[0] }
+    return Parser(text).parse_document()
+}
 
 fn _is_digit(ch: str) -> bool {
     let code = ord(ch)

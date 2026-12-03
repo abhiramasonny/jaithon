@@ -29,6 +29,7 @@ bool jaiArgCallable(Value v, int index, const char *fnName);
 void jaiRegisterCoreBuiltins(void);
 void jaiRegisterMathPrimitives(void);
 void jaiRegisterStringPrimitives(void);
+void jaiRegisterJsonPrimitives(void);
 void jaiRegisterListPrimitives(void);
 void jaiRegisterDictPrimitives(void);
 void jaiRegisterIOPrimitives(void);

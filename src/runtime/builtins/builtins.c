@@ -176,6 +176,7 @@ void jaiRegisterAllBuiltins(void) {
     jaiRegisterCanvasPrimitives();
     jaiRegisterCompressPrimitives();
     jaiRegisterStringPrimitives();
+    jaiRegisterJsonPrimitives();
     jaiRegisterListPrimitives();
     jaiRegisterDictPrimitives();
     jaiRegisterIOPrimitives();
