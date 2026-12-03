@@ -2494,6 +2494,7 @@ pub fn step_fused(
     geom_solref: list[float],
     geom_solimp: list[float],
     geom_rbound: list[float],
+    geom_lbox: list[float],
     mesh_vert: list[float],
     actuator_gear: list[float],
     actuator_ctrlrange: list[float],
@@ -2645,6 +2646,7 @@ pub fn step_fused(
                 geom_type,
                 geom_size,
                 geom_rbound,
+                geom_lbox,
                 geom_margin,
                 geom_xpos,
                 geom_xmat,
@@ -3106,6 +3108,7 @@ pub fn col_aabb(
     geom_type: list[int],
     geom_size: list[float],
     geom_rbound: list[float],
+    geom_lbox: list[float],
     geom_margin: list[float],
     geom_xpos: list[float],
     geom_xmat: list[float],
@@ -3174,12 +3177,33 @@ pub fn col_aabb(
                 )
             }
         }
-        aabb[6 * k] = geom_xpos[3 * g] - hx - m
-        aabb[6 * k + 1] = geom_xpos[3 * g + 1] - hy - m
-        aabb[6 * k + 2] = geom_xpos[3 * g + 2] - hz - m
-        aabb[6 * k + 3] = geom_xpos[3 * g] + hx + m
-        aabb[6 * k + 4] = geom_xpos[3 * g + 1] + hy + m
-        aabb[6 * k + 5] = geom_xpos[3 * g + 2] + hz + m
+        var cx = geom_xpos[3 * g]
+        var cy = geom_xpos[3 * g + 1]
+        var cz = geom_xpos[3 * g + 2]
+        if t == 7 {
+            let lx = geom_lbox[6 * g]
+            let ly = geom_lbox[6 * g + 1]
+            let lz = geom_lbox[6 * g + 2]
+            let sx = geom_lbox[6 * g + 3]
+            let sy = geom_lbox[6 * g + 4]
+            let sz = geom_lbox[6 * g + 5]
+            cx += geom_xmat[r] * lx + geom_xmat[r + 1] * ly + geom_xmat[r + 2] * lz
+            cy += geom_xmat[r + 3] * lx + geom_xmat[r + 4] * ly + geom_xmat[r + 5] * lz
+            cz += geom_xmat[r + 6] * lx + geom_xmat[r + 7] * ly + geom_xmat[r + 8] * lz
+            hx = fabs(geom_xmat[r]) * sx + fabs(geom_xmat[r + 1]) * sy + fabs(geom_xmat[r + 2]) * sz
+            hy = fabs(geom_xmat[r + 3]) * sx +
+                fabs(geom_xmat[r + 4]) * sy +
+                fabs(geom_xmat[r + 5]) * sz
+            hz = fabs(geom_xmat[r + 6]) * sx +
+                fabs(geom_xmat[r + 7]) * sy +
+                fabs(geom_xmat[r + 8]) * sz
+        }
+        aabb[6 * k] = cx - hx - m
+        aabb[6 * k + 1] = cy - hy - m
+        aabb[6 * k + 2] = cz - hz - m
+        aabb[6 * k + 3] = cx + hx + m
+        aabb[6 * k + 4] = cy + hy + m
+        aabb[6 * k + 5] = cz + hz + m
     }
 }
 

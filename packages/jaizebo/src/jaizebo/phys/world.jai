@@ -697,6 +697,7 @@ pub class World {
                 m.geom_solref,
                 m.geom_solimp,
                 m.geom_rbound,
+                m.geom_lbox,
                 m.mesh_vert,
                 m.actuator_gear,
                 m.actuator_ctrlrange,

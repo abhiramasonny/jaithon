@@ -123,6 +123,7 @@ pub class RosBridge {
     var _planar: int
     var _cmd: list[float]
     var _rgb_words: dict[str, any]
+    var _cpu_pack: bool
 
     #: Bridge `world` through `node` (in its executor, or a new one). `sensors` are published; their topics are
     #: `<topic>` for IMU, odometry, 2D lidar (LaserScan) and force-torque, `<topic>/points` for 3D lidar, and
@@ -182,6 +183,7 @@ pub class RosBridge {
         }
         self._cmd = []
         self._rgb_words = {}
+        self._cpu_pack = false
         self.joints = []
         for a in 0..m.nu {
             let j = m.actuator_jnt[a]
@@ -529,9 +531,27 @@ pub class RosBridge {
                 buf = array(I32, words, device: GPU)
                 self._rgb_words[s.name] = buf
             }
-            launch(_pack_rgb, dim: words, inputs: [cam.rgb(), buf, 3 * n], device: GPU).wait()
-            let packed: bytes = __prim__.bytes_pack(0, f"{words}i", [buf.raw()])
-            let data = packed.slice(0, 3 * n)
+            var data: bytes = bytes([])
+            if not self._cpu_pack {
+                try {
+                    launch(_pack_rgb, dim: words, inputs: [cam.rgb(), buf, 3 * n], device: GPU).wait()
+                } catch e: AttributeError {
+                    self._cpu_pack = true
+                }
+            }
+            if self._cpu_pack {
+                let rgba: bytes = __prim__.bytes_pack(0, f"{n}i", [cam.rgb().raw()])
+                let out: list[int] = [0] * (3 * n)
+                for p in 0..n {
+                    out[3 * p] = rgba[4 * p]
+                    out[3 * p + 1] = rgba[4 * p + 1]
+                    out[3 * p + 2] = rgba[4 * p + 2]
+                }
+                data = bytes(out)
+            } else {
+                let packed: bytes = __prim__.bytes_pack(0, f"{words}i", [buf.raw()])
+                data = packed.slice(0, 3 * n)
+            }
             self._pub(Image, f"{s.topic}/image", QoS.sensor_data()).publish(
                 Image(h, ht, wd, "rgb8", 0, 3 * wd, data)
             )

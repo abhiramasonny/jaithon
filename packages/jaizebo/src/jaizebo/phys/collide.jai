@@ -51,6 +51,7 @@ pub class Collider {
             m.geom_type,
             m.geom_size,
             m.geom_rbound,
+            m.geom_lbox,
             m.geom_margin,
             w.geom_xpos,
             w.geom_xmat,

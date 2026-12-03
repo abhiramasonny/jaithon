@@ -700,6 +700,7 @@ pub class Model {
     pub var geom_solref: list[float]
     pub var geom_solimp: list[float]
     pub var geom_rbound: list[float]
+    pub var geom_lbox: list[float]
     pub var geom_rgba: list[float]
     pub var col_geoms: list[int]
     pub var mesh_vertadr: list[int]
@@ -953,6 +954,7 @@ pub class Model {
         self.geom_solref = [0.0] * (2 * n)
         self.geom_solimp = [0.0] * (5 * n)
         self.geom_rbound = [0.0] * n
+        self.geom_lbox = [0.0] * (6 * n)
         self.geom_rgba = [0.0] * (4 * n)
         self.mesh_vertadr = [0] * self.nmesh
         self.mesh_vertnum = [0] * self.nmesh
@@ -997,6 +999,21 @@ pub class Model {
             for k in 0..2 { self.geom_solref[2 * i + k] = g.solref[k] }
             for k in 0..5 { self.geom_solimp[5 * i + k] = g.solimp[k] }
             self.geom_rbound[i] = self._rbound(g, b)
+            if g.kind == GEOM_MESH {
+                let mv = b.meshes[g.mesh].vert
+                var lo: list[float] = [1e300, 1e300, 1e300]
+                var hi: list[float] = [-1e300, -1e300, -1e300]
+                for v in 0..mv.len() // 3 {
+                    for a in 0..3 {
+                        lo[a] = min(lo[a], mv[3 * v + a])
+                        hi[a] = max(hi[a], mv[3 * v + a])
+                    }
+                }
+                for a in 0..3 {
+                    self.geom_lbox[6 * i + a] = 0.5 * (lo[a] + hi[a])
+                    self.geom_lbox[6 * i + 3 + a] = 0.5 * (hi[a] - lo[a])
+                }
+            }
         }
         var ncol = 0
         for g in b.geoms {
