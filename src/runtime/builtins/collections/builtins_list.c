@@ -294,6 +294,7 @@ static bool listClear(int argc, Value *args, Value *out) {
     (void)argc;
     ObjList *self;
     if (!selfList(args, "list.clear", &self)) return false;
+    if (jaiListRefuseFixed(self)) return false;
     self->count = 0;
     jaiListTouch(self);
     *out = args[0];
@@ -304,6 +305,7 @@ static bool listExtend(int argc, Value *args, Value *out) {
     (void)argc;
     ObjList *self;
     if (!selfList(args, "list.extend", &self)) return false;
+    if (jaiListRefuseFixed(self)) return false;
 
     ObjList *items = jaiSeqCollectIterable(args[1]);
     if (items == NULL) return false;
@@ -1018,6 +1020,7 @@ static bool listSet(int argc, Value *args, Value *out) {
     int at;
     if (!jaiSeqIndexArg(args[1], 1, "list.set", self->count, &at)) return false;
     jaiListPut(self, at, args[2]);
+    if (vm.hasException) return false;
     jaiListTouch(self);
     *out = NULL_VAL;
     return true;
@@ -1099,6 +1102,7 @@ static bool primListSet(int argc, Value *args, Value *out) {
     int at;
     if (!jaiSeqIndexArg(args[1], 2, "list_set", list->count, &at)) return false;
     jaiListPut(list, at, args[2]);
+    if (vm.hasException) return false;
     jaiListTouch(list);
     *out = NULL_VAL;
     return true;

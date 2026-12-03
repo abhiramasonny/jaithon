@@ -163,6 +163,7 @@ void jaiVMInit(void) {
 void jaiVMFree(void) {
     removeInterruptHandler();
     freeSavedTraceback();
+    jaiListScratchFree();
 
     jaiVMResetStack();
     vm.pendingException = NULL_VAL;

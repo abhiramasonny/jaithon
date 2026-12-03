@@ -193,6 +193,7 @@ fn _build_schemas() -> list[list[tuple[str, str]]] {
             ("setters", "nodes"),
             ("visibility", "vis"),
             ("isAbstract", "bool"),
+            ("decorators", "str[]"),
         ]
     )
     define(

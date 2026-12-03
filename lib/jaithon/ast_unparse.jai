@@ -498,6 +498,12 @@ class _Printer {
     }
 
     fn class_decl(self, node: Node) -> void {
+        if node.has("decorators") {
+            for decorator in node.get("decorators") {
+                self.emit(f"@{decorator}")
+                self.line()
+            }
+        }
         self.visibility(node.visibility())
         self.emit("class " + node.text("name"))
         self.generics(node.records("generics"))

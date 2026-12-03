@@ -410,6 +410,7 @@ int jitListGrow(ObjList *list, uint64_t tag, int64_t payload,
     Value pending;
     pending.type = (ValueType)tag;
     pending.as.integer = payload;
+    if (jaiListRefuseFixed(list)) return 1;
     if (mayShape != 0 && jaiListShapeOnGrow(list, pending)) return 0;
     jaiGCPushRoot(OBJ_VAL(list));
     jaiGCPushRoot(pending);

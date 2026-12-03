@@ -58,7 +58,8 @@ unsigned sMegaMask = JAI_MEGA_WAYS - 1u;
 
 void jaiMethodCacheInit(void) {
     const char *v = getenv("JAITHON_MEGA_STRESS");
-    sMegaMask = (v != NULL && v[0] != '\0') ? 0u : JAI_MEGA_WAYS - 1u;
+    unsigned mask = (v != NULL && v[0] != '\0') ? 0u : JAI_MEGA_WAYS - 1u;
+    if (sMegaMask != mask) sMegaMask = mask;
 }
 
 void jaiMethodCacheRemoveWhite(void) {

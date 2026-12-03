@@ -166,7 +166,8 @@ bool gJitLeanEntry;
 
 void jitLeanEntryInit(void) {
     const char *v = getenv("JAITHON_JIT_LEAN_ENTRY");
-    gJitLeanEntry = !(v != NULL && v[0] == '0');
+    bool lean = !(v != NULL && v[0] == '0');
+    if (gJitLeanEntry != lean) gJitLeanEntry = lean;
 }
 
 JaiJitOutcome jaiJitEnterFunc(ObjClosure *closure, Value *slotBase) {

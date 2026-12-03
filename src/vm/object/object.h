@@ -98,6 +98,7 @@ struct ObjList {
     uint32_t version;
     uint8_t  elemKind;
     uint8_t  stg;
+    uint8_t  external;
 };
 
 JAI_INLINE Value jaiListGet(const ObjList *l, int i) {
@@ -131,6 +132,9 @@ JAI_INLINE void jaiListSetRaw(ObjList *l, int i, Value v) {
 }
 
 Value   *jaiListBox(ObjList *list);
+void     jaiListPutSlow(ObjList *list, int i, Value v);
+bool     jaiListRefuseFixedSlow(void);
+void     jaiListScratchFree(void);
 void     jaiListSpecialise(ObjList *list, uint8_t elemKind);
 bool     jaiListUnboxOn(void);
 
@@ -141,11 +145,14 @@ JAI_INLINE void jaiListPut(ObjList *l, int i, Value v) {
     case LIST_STORE_U8:  if (!IS_BOOL(v))   break; goto raw;
     case LIST_STORE_BOXED: ((Value *)l->items)[i] = v; return;
     }
-    jaiListBox(l);
-    ((Value *)l->items)[i] = v;
+    jaiListPutSlow(l, i, v);
     return;
 raw:
     jaiListSetRaw(l, i, v);
+}
+
+JAI_INLINE bool jaiListRefuseFixed(const ObjList *l) {
+    return JAI_UNLIKELY(l->external) && jaiListRefuseFixedSlow();
 }
 
 ObjList *jaiListNew(int initialCapacity);
@@ -401,6 +408,7 @@ struct ObjClass {
     uint16_t    traitCount;
     Value       initializer;
     bool        isAbstract;
+    uint32_t    sharedSize;
     Value       dunderStr, dunderRepr, dunderEq, dunderLt, dunderHash;
     Value       dunderAdd, dunderSub, dunderMul, dunderDiv, dunderMod, dunderPow;
     Value       dunderNeg, dunderLen, dunderGetItem, dunderSetItem;
@@ -557,7 +565,25 @@ static inline void jaiSharedRelease(JaiShared *s) {
 
 #define JAI_SHARED_WEIGHT 4096u
 
-ObjShared *jaiSharedNew(JaiShared *ref);
+typedef struct JaiSharedBuffer {
+    JaiShared base;
+    size_t    size;
+    size_t    mapped;
+    uint8_t  *data;
+} JaiSharedBuffer;
+
+ObjShared       *jaiSharedNew(JaiShared *ref);
+JaiSharedBuffer *jaiSharedBufferNew(size_t nbytes);
+JaiSharedBuffer *jaiSharedBufferAt(const void *p);
+int64_t          jaiSharedBufferLive(void);
+ObjList         *jaiListNewView(JaiSharedBuffer *b, uint8_t stg, size_t offset, int count);
+void             jaiListViewRelease(ObjList *list);
+bool             jaiSharedClassBind(ObjClass *klass, ObjList *specs, ObjClass *atomicClass);
+Value            jaiSharedInstanceHandle(ObjInstance *inst);
+bool             jaiSharedFieldGet(ObjInstance *inst, Value accessor, Value *out);
+bool             jaiSharedFieldSet(ObjInstance *inst, Value accessor, Value v);
+
+#define JAI_SHARED_ACCESSOR(v) (IS_INT(v) || IS_TUPLE(v))
 const char *jaiSharedKindName(uint32_t kind);
 
 Obj  *jaiAllocateObject(size_t size, ObjType type);

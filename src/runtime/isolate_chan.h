@@ -22,7 +22,9 @@ typedef enum {
 JaiChannel   *jaiChannelNew(uint32_t capacity, uint8_t policy);
 JaiChanResult jaiChannelSend(JaiChannel *c, JaiMsg *msg, bool block,
                              uint64_t deadline, JaiMsg **dropped);
-JaiChanResult jaiChannelRecv(JaiChannel *c, JaiMsg **out, bool block, uint64_t deadline);
+JaiChanResult jaiChannelRecv(JaiChannel *c, JaiMsg **out, JaiMsg *inbox, bool block,
+                             uint64_t deadline);
+bool          jaiChannelHasInline(const JaiChannel *c);
 int           jaiChannelSelect(JaiChannel **chans, int n, uint64_t deadline,
                                JaiChanResult *status);
 void          jaiChannelClose(JaiChannel *c);

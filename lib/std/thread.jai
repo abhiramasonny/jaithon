@@ -1,65 +1,59 @@
-#: OS threads: mutexes, atomics, bounded channels, a thread pool, and parallel
-#: map, for and reduce over a list.
+#: Parallel map, for and reduce over a list, a pool of worker isolates, and
+#: the older single-isolate thread vocabulary: mutexes, atomics and channels.
 #:
-#: **`parallel_map`, `parallel_for` and `parallel_reduce` run their callback on
-#: the calling thread.** The VM hosts exactly one Jaithon thread:
-#: `__prim__.thread_spawn` accepts only a NATIVE primitive, called with a raw
-#: buffer address and length, and rejects a Jaithon function outright --
-#: "a Jaithon function cannot run off the VM thread". Running one would need
-#: per-thread VM state, a concurrent or locked collector, and thread-safe string
-#: interning; none of that exists.
+#: **`parallel_map`, `parallel_for`, `parallel_reduce` and `ThreadPool` run
+#: in parallel.** They hand work to isolates (`std.isolate`), each with its own
+#: heap on its own OS thread. The three list functions share one process-wide
+#: pool, started the first time it is needed with one isolate per performance
+#: core and reused by every later call; `ThreadPool` starts its own.
 #:
-#: They used to try anyway, and that was worse than not offering them: each
-#: split its input first and took a sequential path only when the input was
-#: small enough to land in ONE chunk, so a call raised `TypeError` from inside
-#: `spawn` at some input size and not below it. The docstring examples here are
-#: all four elements long, so every one of them passed while any real workload
-#: failed. Running sequentially is semantically identical for a pure callback,
-#: which is what the contract below already requires.
+#: That model sets two rules:
 #:
-#: `Mutex`, `Atomic`, `Channel`, `Handle` and `ThreadPool` are unchanged, and
-#: the chunking helpers are kept, for whenever the VM can host a second Jaithon
-#: thread. Until then treat this module as: the concurrency VOCABULARY is real,
-#: the parallelism is not.
+#: - **The callback must be a top-level function that captures nothing**, the
+#:   same rule as `std.isolate.spawn`. A worker finds it by module and name and
+#:   loads the module itself, so the module's top level runs again in the
+#:   worker: guard a script's own work with `if is_main() { ... }`. Passing a
+#:   closure or lambda raises `TypeError`.
+#: - **Elements, arguments and results are copied** between isolates, as for a
+#:   channel message, so a callback that mutates its element changes the
+#:   worker's copy. Publish effects through return values or through the
+#:   shared objects of `std.isolate` (`Atomic`, `Channel`, `SharedBuffer`).
 #:
-#: **A worker callback (`spawn`, `ThreadPool.submit`, `parallel_map`,
-#: `parallel_for`, `parallel_reduce`) must be a pure function of its inputs:**
-#: read arguments and captured bindings, allocate, return a value -- that is
-#: all.
+#: An exception in a callback is raised to the caller as
+#: `std.isolate.IsolateError`. Lists shorter than `MIN_PARALLEL_ITEMS`, and
+#: calls made from inside a worker isolate, run on the calling isolate.
 #:
-#: - Do not assign to a captured `var` -- it's captured by reference (spec
-#:   §6), so two workers incrementing one counter race and undercount.
-#: - Do not mutate a list, dict, set or object another thread can reach,
-#:   including the list passed to `parallel_map`; reading is fine.
-#: - Do not read a field another thread writes unless *every* access to that
-#:   object happens under the same `Mutex`.
-#: - `Mutex`, `Atomic` and `Channel` are the exceptions: safe to share from
-#:   any thread. A worker publishes only through one of those three, or its
-#:   return value.
+#: `Mutex`, `Atomic`, `Channel`, `Handle` and `spawn` are the older
+#: per-isolate vocabulary: `spawn` only accepts a native primitive, so they
+#: coordinate native threads, not Jaithon code. Use `std.isolate` to share
+#: state between isolates.
 #:
-#: No condition variables exist, so `Channel.send`/`recv` and `Future.get`
-#: block by spinning then sleeping with back-off capped at 2ms. A thread can
-#: trail the event that woke it by up to that cap -- do not build a hard
-#: deadline on it.
+#: No condition variables exist here, so `Channel.send`/`recv` and
+#: `Handle.join` block by spinning then sleeping with back-off capped at 2ms.
 #:
 #: A native mutex/atomic cell is owned by the `Mutex`/`Atomic` object that
 #: created it and released when collected, so neither type has a `free`.
 #:
 #: ```
-#: parallel_map([1, 2, 3, 4], |x| x * x)             # [1, 4, 9, 16]
-#: parallel_reduce([1, 2, 3, 4], 0, |a, b| a + b)    # 10
+#: fn square(x: int) -> int { return x * x }
+#: fn plus(a: int, b: int) -> int { return a + b }
+#:
+#: parallel_map([1, 2, 3, 4], square)       # [1, 4, 9, 16]
+#: parallel_reduce([1, 2, 3, 4], 0, plus)   # 10
 #: ```
 from std.core import Iterable, Iterator
+from std.isolate import Channel as IsoChannel
+from std.isolate import ChannelClosed, Isolate, IsolateError, is_main, performance_cores, spawn_with
+from std.os import env_or
 
 const _SPIN_LIMIT = 40
 const _MIN_BACKOFF: float = 0.00002
 const _MAX_BACKOFF: float = 0.002
 
-#: Lists shorter than this are processed on the calling thread.
+#: Lists shorter than this are processed on the calling isolate.
 #:
-#: Spawning a thread costs far more than mapping a few elements, so parallel
-#: functions fall back to sequential below this length -- which also keeps
-#: them deterministic in a doc example.
+#: Sending work to another isolate costs far more than mapping a few
+#: elements, so parallel functions fall back to sequential below this length.
 pub const MIN_PARALLEL_ITEMS = 64
 
 #: Return the number of hardware threads the machine reports, at least 1.
@@ -364,13 +358,13 @@ pub fn spawn(body: fn() -> any) -> Handle {
 
 #: The eventual result of work submitted to a `ThreadPool`.
 pub class Future {
-    let slot: Channel
-    var outcome: _Outcome?
+    let slot: IsoChannel[any]
+    var outcome: any
 
     #: Wrap the one-value channel the pool will deliver the outcome on.
     #:
     #: `ThreadPool.submit` is the only correct caller.
-    pub fn init(self, slot: Channel) {
+    pub fn init(self, slot: IsoChannel[any]) {
         self.slot = slot
         self.outcome = null
     }
@@ -378,71 +372,79 @@ pub class Future {
     #: Report whether the result has arrived, without blocking.
     pub fn is_ready(self) -> bool {
         if self.outcome is not null { return true }
-        let received = self.slot.try_recv()
-        if received is null { return false }
-        self.outcome = received
-        return true
+        let (got, received) = self.slot.try_recv()
+        if got { self.outcome = received }
+        return got
     }
 
-    #: Wait for the work to finish and return its value.
+    #: Wait for the work to finish and return a copy of its value.
     #:
-    #: An exception raised by the submitted function is re-raised here. Calling
-    #: `get` twice returns the same result. Raises `RuntimeError` if the pool
-    #: shut down before the work ran.
+    #: An exception raised by the submitted function is re-raised here as
+    #: `IsolateError`. Calling `get` twice returns the same result. Raises
+    #: `RuntimeError` if the pool shut down before the work ran.
     pub fn get(self) -> any {
-        var outcome = self.outcome
-        if outcome is null {
-            outcome = self.slot.recv()
-            if outcome is null { throw RuntimeError("the pool shut down before this job ran") }
-            self.outcome = outcome
+        if self.outcome is null {
+            try {
+                self.outcome = self.slot.recv()
+            } catch _closed: ChannelClosed {
+                throw RuntimeError("the pool shut down before this job ran")
+            }
         }
-        return outcome.unwrap()
+        return _unwrap(self.outcome)
     }
 }
 
-#: A fixed set of worker threads pulling jobs off one bounded queue.
+#: A fixed set of worker isolates pulling jobs off one bounded queue.
 #:
-#: Create the pool once and keep it: the point is to pay for thread creation
-#: once instead of once per job. `submit` blocks when the queue is full,
-#: throttling the producer instead of letting the backlog grow.
+#: Create the pool once and keep it: the point is to pay for starting
+#: isolates once instead of once per job. `submit` blocks when the queue is
+#: full, throttling the producer instead of letting the backlog grow. Jobs
+#: name a top-level function and its arguments, which are copied to the
+#: worker the same way `std.isolate.spawn` copies them.
 #:
 #:     let pool = ThreadPool()
 #:     defer { pool.join() }
-#:     let futures = paths.map(|path| pool.submit(|| checksum(path)))
+#:     let futures = paths.map(|path| pool.submit(checksum, path))
 #:     let sums = futures.map(|future| future.get())
 pub class ThreadPool {
-    let jobs: Channel
-    let threads: list[Handle]
+    let jobs: IsoChannel[any]
+    let workers: list[Isolate]
 
-    #: Start `workers` threads, or one per hardware thread when `workers` is 0.
+    #: Start `workers` isolates, or one per performance core when `workers`
+    #: is 0.
     #:
     #: `queue_capacity` bounds how many submitted-but-unstarted jobs are held;
     #: 0 asks for four per worker, which keeps every worker fed across a burst
-    #: without letting a runaway producer queue millions of closures.
+    #: without letting a runaway producer queue millions of jobs.
     pub fn init(self, workers: int = 0, queue_capacity: int = 0) {
         if workers < 0 { throw ValueError(f"workers must be non-negative, got {workers}") }
         if queue_capacity < 0 {
             throw ValueError(f"queue_capacity must be non-negative, got {queue_capacity}")
         }
-        let size = if workers > 0 { workers } else { cpu_count() }
+        let size = if workers > 0 { workers } else { _default_workers() }
         let capacity = if queue_capacity > 0 { queue_capacity } else { size * 4 }
-        self.jobs = Channel(capacity)
-        self.threads = []
-        for _ in 0..size { self.threads.push(spawn(_worker(self.jobs))) }
+        self.jobs = IsoChannel[any](capacity: capacity)
+        self.workers = [spawn_with(_pool_worker, [self.jobs], name: "thread-pool") for _ in 0..size]
     }
 
-    #: Number of worker threads.
-    pub fn size(self) -> int { return self.threads.len() }
+    #: Number of worker isolates.
+    pub fn size(self) -> int { return self.workers.len() }
 
     #: Number of jobs submitted but not yet picked up by a worker.
     pub fn pending(self) -> int { return self.jobs.len() }
 
-    #: Queue `work` and return a `Future` for its result.
+    #: Queue `work(args...)` and return a `Future` for its result.
     #:
-    #: Blocks while the queue is full. Raises `RuntimeError` after `close`.
-    pub fn submit(self, work: fn() -> any) -> Future {
-        let slot = Channel(1)
-        self.jobs.send(_Job(work, slot))
+    #: `work` must be a top-level function that captures nothing. Blocks while
+    #: the queue is full. Raises `RuntimeError` after `close`.
+    pub fn submit(self, work: any, ...args: any) -> Future {
+        let target = __prim__.isolate_fn_ref(work, "ThreadPool.submit()")
+        let slot = IsoChannel[any](capacity: 1)
+        try {
+            self.jobs.send((target[0], target[1], _CALL, args, null, slot, 0))
+        } catch _closed: ChannelClosed {
+            throw RuntimeError("submit on a closed ThreadPool")
+        }
         return Future(slot)
     }
 
@@ -454,42 +456,55 @@ pub class ThreadPool {
     #: Calling it twice is harmless, so it is safe in a `defer`.
     pub fn join(self) -> void {
         self.close()
-        for thread in self.threads {
-            if not thread.is_joined() { thread.join() }
-        }
+        for worker in self.workers { worker.join() }
     }
 }
 
 #: Apply `transform` to every element of `items` in parallel, in order.
 #:
-#: Produces the same list as `items.map(transform)`; only the order elements
-#: are *visited* in is unspecified. Each worker builds its own slice, so
-#: nothing is shared or contended. `transform` must obey the purity contract
-#: at the top of this module.
+#: Produces the same list as `items.map(transform)`. `transform` must be a
+#: top-level function that captures nothing; the elements and results are
+#: copied between isolates, so mutating an element in `transform` changes the
+#: worker's copy only. An exception in `transform` is raised here as
+#: `IsolateError`.
 #:
-#: `workers` is the number of threads, or 0 for one per hardware thread.
+#: `workers` is the number of isolates, or 0 for one per performance core
+#: (`--threads=N` overrides that default).
 #:
 #: ```
-#: parallel_map([1, 2, 3, 4], |x| x * x)    # [1, 4, 9, 16]
+#: fn square(x: int) -> int { return x * x }
+#:
+#: parallel_map([1, 2, 3, 4], square)    # [1, 4, 9, 16]
 #: ```
 pub fn parallel_map(items: list[any], transform: fn(any) -> any, workers: int = 0) -> list[any] {
-    let _ = workers
-    return items.map(transform)
+    let target = __prim__.isolate_fn_ref(transform, "parallel_map()")
+    let count = _parallel_workers(workers, items.len(), "parallel_map()")
+    if count <= 1 { return items.map(transform) }
+    var out: list[any] = []
+    for part in _run_chunks(target, _MAP, items, null, count) { out.extend(part) }
+    return out
 }
 
 #: Run `body` once per element of `items`, in parallel, for its side effects.
 #:
-#: The one function here whose callback need *not* be pure. Effects must still
-#: be safe to interleave: write to state private to the body, an `Atomic`, a
-#: `Channel`, or state guarded by a `Mutex`. Visit order is unspecified.
+#: `body` must be a top-level function that captures nothing, and it sees a
+#: copy of each element. Effects that should outlive the call must go through
+#: something shared: a `std.isolate` `Atomic`, `Channel` or `SharedBuffer`
+#: view, or a file. Visit order is unspecified.
 #:
-#:     let failures = Atomic(0)
-#:     parallel_for(urls, fn(url) -> void {
-#:         if not fetch(url) { failures.add(1) }
-#:     })
+#:     fn check(url: str) -> void {
+#:         if not fetch(url) { log_failure(url) }
+#:     }
+#:
+#:     parallel_for(urls, check)
 pub fn parallel_for(items: list[any], body: fn(any) -> void, workers: int = 0) -> void {
-    let _ = workers
-    for item in items { body(item) }
+    let target = __prim__.isolate_fn_ref(body, "parallel_for()")
+    let count = _parallel_workers(workers, items.len(), "parallel_for()")
+    if count <= 1 {
+        for item in items { body(item) }
+        return
+    }
+    let _ = _run_chunks(target, _FOR, items, null, count)
 }
 
 #: Combine every element of `items` in parallel, starting from `identity`.
@@ -499,11 +514,13 @@ pub fn parallel_for(items: list[any], body: fn(any) -> void, workers: int = 0) -
 #: sequential fold when **`combine` is associative and `identity` is its
 #: identity element**: `(0, +)`, `(1, *)`, `(-inf, max)`, `("", concat)`.
 #: Subtraction and float addition are not associative; the first is wrong here,
-#: the second only differs in the last few bits.
+#: the second only differs in the last few bits. `combine` must be a
+#: top-level function that captures nothing.
 #:
 #: ```
-#: parallel_reduce([1, 2, 3, 4], 0, |a, b| a + b)    # 10
-#: parallel_reduce([1, 2, 3, 4], 1, |a, b| a * b)    # 24
+#: fn plus(a: int, b: int) -> int { return a + b }
+#:
+#: parallel_reduce([1, 2, 3, 4], 0, plus)    # 10
 #: ```
 pub fn parallel_reduce(
     items: list[any],
@@ -511,9 +528,16 @@ pub fn parallel_reduce(
     combine: fn(any, any) -> any,
     workers: int = 0
 ) -> any {
-    let _ = workers
+    let target = __prim__.isolate_fn_ref(combine, "parallel_reduce()")
+    let count = _parallel_workers(workers, items.len(), "parallel_reduce()")
     var total = identity
-    for item in items { total = combine(total, item) }
+    if count <= 1 {
+        for item in items { total = combine(total, item) }
+        return total
+    }
+    for part in _run_chunks(target, _REDUCE, items, identity, count) {
+        total = combine(total, part)
+    }
     return total
 }
 
@@ -530,24 +554,6 @@ class _Outcome {
         let error = self.error
         if error is not null { throw error }
         return self.value
-    }
-}
-
-class _Job {
-    let work: fn() -> any
-    let slot: Channel
-
-    pub fn init(self, work: fn() -> any, slot: Channel) {
-        self.work = work
-        self.slot = slot
-    }
-
-    pub fn run(self) -> void {
-        try {
-            self.slot.send(_Outcome(self.work(), null))
-        } catch error: Error {
-            self.slot.send(_Outcome(null, error))
-        }
     }
 }
 
@@ -571,54 +577,10 @@ fn _guarded(body: fn() -> any) -> fn() -> _Outcome {
     }
 }
 
-fn _worker(jobs: Channel) -> fn() -> any {
-    return fn() -> any {
-        for job in jobs {
-            job.run()
-        }
-        return null
-    }
-}
-
-fn _map_chunk(items: list[any], transform: fn(any) -> any, start: int, stop: int) -> fn() -> any {
-    return fn() -> any {
-        let part: list[any] = []
-        for index in start..stop {
-            part.push(transform(items[index]))
-        }
-        return part
-    }
-}
-
-fn _for_chunk(items: list[any], body: fn(any) -> void, start: int, stop: int) -> fn() -> any {
-    return fn() -> any {
-        for index in start..stop {
-            body(items[index])
-        }
-        return null
-    }
-}
-
-fn _reduce_chunk(
-    items: list[any],
-    identity: any,
-    combine: fn(any, any) -> any,
-    start: int,
-    stop: int
-) -> fn() -> any {
-    return fn() -> any {
-        var total = identity
-        for index in start..stop {
-            total = combine(total, items[index])
-        }
-        return total
-    }
-}
-
 fn _worker_count(requested: int, total: int) -> int {
     if requested < 0 { throw ValueError(f"workers must be non-negative, got {requested}") }
     if total < MIN_PARALLEL_ITEMS { return 1 }
-    let wanted = if requested > 0 { requested } else { cpu_count() }
+    let wanted = if requested > 0 { requested } else { _default_workers() }
     return min(wanted, total)
 }
 
@@ -643,4 +605,136 @@ fn _back_off(spins: int) -> int {
     let doublings = min(spins - _SPIN_LIMIT, 7)
     __prim__.sleep(min(_MIN_BACKOFF * (1 << doublings), _MAX_BACKOFF))
     return spins + 1
+}
+
+const _MAP = 0
+const _FOR = 1
+const _REDUCE = 2
+const _CALL = 3
+
+class _Pool {
+    pub let jobs: IsoChannel[any]
+    var workers: list[Isolate]
+
+    pub fn init(self) {
+        self.jobs = IsoChannel[any](capacity: 1024)
+        self.workers = []
+    }
+
+    pub fn grow(self, size: int) -> void {
+        while self.workers.len() < size {
+            self.workers.push(spawn_with(_pool_worker, [self.jobs], name: "parallel"))
+        }
+    }
+}
+
+var _shared_pool: _Pool? = null
+var _loading = false
+
+fn _default_workers() -> int {
+    let forced = env_or("JAITHON_THREADS", "")
+    if forced != "" { return max(int(forced), 1) }
+    return performance_cores()
+}
+
+fn _parallel_workers(requested: int, total: int, what: str) -> int {
+    if _loading {
+        throw RuntimeError(
+            what +
+                " ran at the top level of a module that a pool worker is loading; " +
+                "guard it with `if is_main() { ... }`"
+        )
+    }
+    let count = _worker_count(requested, total)
+    if not is_main() { return 1 }
+    return count
+}
+
+fn _run_chunks(target: any, mode: int, items: list[any], extra: any, count: int) -> list[any] {
+    var pool = _shared_pool
+    if pool is null {
+        pool = _Pool()
+        _shared_pool = pool
+    }
+    pool.grow(max(count, _default_workers()))
+    let bounds = _split(items.len(), count)
+    let reply = IsoChannel[any](capacity: bounds.len())
+    for index in 0..bounds.len() {
+        let bound = bounds[index]
+        pool.jobs.send((target[0], target[1], mode, items[bound[0]:bound[1]], extra, reply, index))
+    }
+    var parts: list[any] = [null for _ in 0..bounds.len()]
+    var failure: any = null
+    for _ in 0..bounds.len() {
+        let outcome = reply.recv()
+        if outcome[1] {
+            parts[outcome[0]] = outcome[2]
+        } elif failure is null {
+            failure = outcome
+        }
+    }
+    if failure is not null { let _ = _unwrap(failure) }
+    return parts
+}
+
+fn _unwrap(outcome: any) -> any {
+    if outcome[1] { return outcome[2] }
+    let error = IsolateError(f"{outcome[3]}: {outcome[4]}")
+    error.remote_type = outcome[3]
+    throw error
+}
+
+fn _pool_worker(jobs: IsoChannel[any]) -> int {
+    var functions: dict[str, any] = {}
+    var done = 0
+    loop {
+        var job: any = null
+        try {
+            job = jobs.recv()
+        } catch _closed: ChannelClosed {
+            return done
+        } catch _broken: Error {
+            continue
+        }
+        let reply: IsoChannel[any] = job[5]
+        let outcome = _run_job(job, functions)
+        try {
+            reply.send(outcome)
+        } catch error: Error {
+            reply.send((job[6], false, null, type_of(error), error.message))
+        }
+        done += 1
+    }
+    return done
+}
+
+fn _run_job(job: any, functions: dict[str, any]) -> any {
+    try {
+        let key = job[0] + "\n" + job[1]
+        var f = functions.get(key)
+        if f is null {
+            _loading = true
+            f = __prim__.isolate_fn_resolve(job[0], job[1])
+            _loading = false
+            functions[key] = f
+        }
+        return (job[6], true, _apply(f, job[2], job[3], job[4]), "", "")
+    } catch error: Error {
+        _loading = false
+        return (job[6], false, null, type_of(error), error.message)
+    }
+}
+
+fn _apply(f: any, mode: int, payload: any, extra: any) -> any {
+    if mode == _MAP { return [f(item) for item in payload] }
+    if mode == _FOR {
+        for item in payload { f(item) }
+        return null
+    }
+    if mode == _REDUCE {
+        var total = extra
+        for item in payload { total = f(total, item) }
+        return total
+    }
+    return f(...payload)
 }
