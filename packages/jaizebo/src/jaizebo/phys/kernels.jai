@@ -3,6 +3,7 @@
 from std.math import sqrt, floor, fabs
 
 @compile
+@fast_math
 fn _kcos(x: float) -> float {
     let z: float = x * x
     let r: float = z *
@@ -11,6 +12,7 @@ fn _kcos(x: float) -> float {
 }
 
 @compile
+@fast_math
 fn _ksin(x: float) -> float {
     let z: float = x * x
     let v: float = z * x
@@ -21,6 +23,7 @@ fn _ksin(x: float) -> float {
 
 #: sin(x) in float64.
 @compile
+@fast_math
 pub fn fsin(x: float) -> float {
     let fn_: float = floor(x * 6.36619772367581382433e-01 + 0.5)
     let y: float = (x - fn_ * 1.57079632673412561417e+00) - fn_ * 6.07710050650619224932e-11
@@ -33,6 +36,7 @@ pub fn fsin(x: float) -> float {
 
 #: cos(x) in float64.
 @compile
+@fast_math
 pub fn fcos(x: float) -> float {
     let fn_: float = floor(x * 6.36619772367581382433e-01 + 0.5)
     let y: float = (x - fn_ * 1.57079632673412561417e+00) - fn_ * 6.07710050650619224932e-11
@@ -45,6 +49,7 @@ pub fn fcos(x: float) -> float {
 
 
 @compile
+@fast_math
 pub fn kinematics(
     nbody: int,
     body_parent: list[int],
@@ -273,6 +278,7 @@ pub fn kinematics(
 
 #: Write the row-major rotation matrix of quaternion (w, x, y, z) into `out[o:o+9]`.
 @compile
+@fast_math
 pub fn quat_mat(w: float, x: float, y: float, z: float, out: list[float], o: int) -> void {
     let ww = w * w
     let xx = x * x
@@ -291,6 +297,7 @@ pub fn quat_mat(w: float, x: float, y: float, z: float, out: list[float], o: int
 
 #: World poses of geoms from their bodies.
 @compile
+@fast_math
 pub fn geom_frames(
     ngeom: int,
     geom_bodyid: list[int],
@@ -331,8 +338,54 @@ pub fn geom_frames(
     }
 }
 
+#: World poses of the geoms listed in `sel[0..n]` (the collidable ones during a step).
+@compile
+@fast_math
+pub fn geom_frames_sel(
+    n: int,
+    sel: list[int],
+    geom_bodyid: list[int],
+    geom_pos: list[float],
+    geom_quat: list[float],
+    xpos: list[float],
+    xquat: list[float],
+    geom_xpos: list[float],
+    geom_xmat: list[float]
+) -> void {
+    for kk in 0..n {
+        let g = sel[kk]
+        let b = geom_bodyid[g]
+        let qw = xquat[4 * b]
+        let qx = xquat[4 * b + 1]
+        let qy = xquat[4 * b + 2]
+        let qz = xquat[4 * b + 3]
+        let tx6 = 2.0 * (qy * geom_pos[3 * g + 2] - qz * geom_pos[3 * g + 1])
+        let ty6 = 2.0 * (qz * geom_pos[3 * g] - qx * geom_pos[3 * g + 2])
+        let tz6 = 2.0 * (qx * geom_pos[3 * g + 1] - qy * geom_pos[3 * g])
+        let rx = geom_pos[3 * g] + qw * tx6 + (qy * tz6 - qz * ty6)
+        let ry = geom_pos[3 * g + 1] + qw * ty6 + (qz * tx6 - qx * tz6)
+        let rz = geom_pos[3 * g + 2] + qw * tz6 + (qx * ty6 - qy * tx6)
+        geom_xpos[3 * g] = xpos[3 * b] + rx
+        geom_xpos[3 * g + 1] = xpos[3 * b + 1] + ry
+        geom_xpos[3 * g + 2] = xpos[3 * b + 2] + rz
+        let gw = geom_quat[4 * g]
+        let gx = geom_quat[4 * g + 1]
+        let gy = geom_quat[4 * g + 2]
+        let gz = geom_quat[4 * g + 3]
+        quat_mat(
+            qw * gw - qx * gx - qy * gy - qz * gz,
+            qw * gx + qx * gw + qy * gz - qz * gy,
+            qw * gy - qx * gz + qy * gw + qz * gx,
+            qw * gz + qx * gy - qy * gx + qz * gw,
+            geom_xmat,
+            9 * g
+        )
+    }
+}
+
 #: Subtree centres of mass, com-frame body inertias `cinert` (10 per body) and dof motion subspaces `cdof` (6 per dof).
 @compile
+@fast_math
 pub fn com_pos(
     nbody: int,
     njnt: int,
@@ -465,6 +518,7 @@ pub fn com_pos(
 
 #: Composite rigid body algorithm: the joint-space inertia `M` (dense nv x nv, both triangles) plus armature.
 @compile
+@fast_math
 pub fn crb(
     nbody: int,
     nv: int,
@@ -516,6 +570,7 @@ pub fn crb(
 
 #: Tree-sparse LDL' factorization of `M + diag(extra)` into `L` (unit lower, row-major nv x nv) and `Dinv`.
 @compile
+@fast_math
 pub fn factor(nv: int, dof_parentid: list[int], M: list[float], extra: list[float], L: list[float], Dinv: list[float]) -> void {
     for k in 0..nv * nv { L[k] = M[k] }
     for i in 0..nv { L[i * nv + i] += extra[i] }
@@ -540,6 +595,7 @@ pub fn factor(nv: int, dof_parentid: list[int], M: list[float], extra: list[floa
 
 #: Solve `(L' D L) x = x` in place (MuJoCo's ordering: L is applied from the leaves).
 @compile
+@fast_math
 pub fn solve(nv: int, dof_parentid: list[int], L: list[float], Dinv: list[float], x: list[float], o: int) -> void {
     for t in 0..nv {
         let i = nv - 1 - t
@@ -566,6 +622,7 @@ pub fn solve(nv: int, dof_parentid: list[int], L: list[float], Dinv: list[float]
 
 #: Body com-frame velocities `cvel` and `cdof_dot` from `qvel`.
 @compile
+@fast_math
 pub fn com_vel(
     nbody: int,
     body_parent: list[int],
@@ -640,6 +697,7 @@ pub fn com_vel(
 
 #: Recursive Newton-Euler: `out` = M qacc + bias when `use_acc`, otherwise the bias (Coriolis, centrifugal, gravity).
 @compile
+@fast_math
 pub fn rne(
     nbody: int,
     nv: int,
@@ -735,6 +793,7 @@ pub fn rne(
 #: Featherstone's articulated-body algorithm in the com frame: `qacc` = (M + diag(extra))^-1 `tau`, with
 #: the velocity product terms already folded into `tau` (pass tau = f - bias); 21 floats per body of scratch in `ia`.
 @compile
+@fast_math
 pub fn aba(
     nbody: int,
     nv: int,
@@ -866,6 +925,7 @@ pub const EFC_ELLIPTIC: int = 5
 pub const CON_STRIDE: int = 32
 
 @compile
+@fast_math
 fn _ipow(x: float, p: float) -> float {
     var r = 1.0
     var k = 0.0
@@ -876,8 +936,47 @@ fn _ipow(x: float, p: float) -> float {
     return r
 }
 
+#: Impedance `d(r)` of a row at violation `pos` for solimp (d0, d1, width, mid, power).
+@compile
+@fast_math
+fn _impedance(pos: float, d0: float, d1: float, width_: float, mid_: float, power_: float) -> float {
+    let dmin = min(max(d0, 0.0001), 0.9999)
+    let dmax = min(max(d1, 0.0001), 0.9999)
+    let width = max(1e-15, width_)
+    let mid = min(max(mid_, 0.0001), 0.9999)
+    let power = max(1.0, power_)
+    let x = (if pos < 0.0 { -pos } else { pos }) / width
+    if x > 1.0 { return dmax }
+    var y = 0.0
+    if x < mid {
+        y = _ipow(x, power) / _ipow(mid, power - 1.0)
+    } else {
+        y = 1.0 - _ipow(1.0 - x, power) / _ipow(1.0 - mid, power - 1.0)
+    }
+    return min(max(dmin + y * (dmax - dmin), dmin), dmax)
+}
+
+#: Reference stiffness of solref (timeconst, dampratio), or direct (-stiffness, -damping) when negative.
+@compile
+@fast_math
+fn _ref_k(timestep: float, s0: float, s1: float, dmax: float) -> float {
+    if s0 <= 0.0 { return -s0 / (dmax * dmax) }
+    let tc = max(s0, 2.0 * timestep)
+    return 1.0 / (dmax * dmax * tc * tc * s1 * s1)
+}
+
+#: Reference damping of solref.
+@compile
+@fast_math
+fn _ref_b(timestep: float, s0: float, s1: float, dmax: float) -> float {
+    if s1 <= 0.0 { return -s1 / dmax }
+    let tc = if s0 > 0.0 { max(s0, 2.0 * timestep) } else { s0 }
+    return 2.0 / (dmax * tc)
+}
+
 #: Impedance-scaled regularizer `out_D[row]` and reference acceleration `out_aref[row]` of one row.
 @compile
+@fast_math
 pub fn row_params(
     timestep: float,
     pos_aref: float,
@@ -923,6 +1022,7 @@ pub fn row_params(
 #: Build all rows. Contacts come packed `CON_STRIDE` floats each in `con` (see `collide.jai`).
 #: Returns the row count, or -1 when `cap` rows or `nv` nonzeros per row would be exceeded.
 @compile
+@fast_math
 pub fn make_rows(
     nv: int,
     njnt: int,
@@ -1054,51 +1154,45 @@ pub fn make_rows(
         var d2 = body_lastdof[b2]
         while d1 >= 0 or d2 >= 0 {
             let da = max(d1, d2)
-            if d1 == da and d2 == da {
-                while d1 >= 0 {
-                    chain[nnz] = d1
-                    nnz += 1
-                    d1 = dof_parentid[d1]
-                }
-                d2 = -1
-            } else {
-                chain[nnz] = da
-                nnz += 1
-                if d1 == da { d1 = dof_parentid[d1] }
-                if d2 == da { d2 = dof_parentid[d2] }
-            }
+            if d1 == da and d2 == da { break }
+            chain[nnz] = if d2 == da { 2 * da + 1 } else { 2 * da }
+            nnz += 1
+            if d1 == da { d1 = dof_parentid[d1] }
+            if d2 == da { d2 = dof_parentid[d2] }
         }
         let px = con[o + 1]
         let py = con[o + 2]
         let pz = con[o + 3]
-        let r1 = body_rootid[b1]
-        let r2 = body_rootid[b2]
+        let ox1 = px - subtree_com[3 * body_rootid[b1]]
+        let oy1 = py - subtree_com[3 * body_rootid[b1] + 1]
+        let oz1 = pz - subtree_com[3 * body_rootid[b1] + 2]
+        let ox2 = px - subtree_com[3 * body_rootid[b2]]
+        let oy2 = py - subtree_com[3 * body_rootid[b2] + 1]
+        let oz2 = pz - subtree_com[3 * body_rootid[b2] + 2]
         for k in 0..nnz {
-            let d = chain[k]
+            let code = chain[k]
+            let d = code // 2
             let q = 6 * d
-            let s1 = if _affects(d, body_lastdof[b1], dof_parentid) { 1.0 } else { 0.0 }
-            let s2 = if _affects(d, body_lastdof[b2], dof_parentid) { 1.0 } else { 0.0 }
+            let sg = if code % 2 == 1 { 1.0 } else { -1.0 }
+            let ox = if code % 2 == 1 { ox2 } else { ox1 }
+            let oy = if code % 2 == 1 { oy2 } else { oy1 }
+            let oz = if code % 2 == 1 { oz2 } else { oz1 }
             let w0 = cdof[q]
             let w1 = cdof[q + 1]
             let w2 = cdof[q + 2]
-            let ox1 = px - subtree_com[3 * r1]
-            let oy1 = py - subtree_com[3 * r1 + 1]
-            let oz1 = pz - subtree_com[3 * r1 + 2]
-            let ox2 = px - subtree_com[3 * r2]
-            let oy2 = py - subtree_com[3 * r2 + 1]
-            let oz2 = pz - subtree_com[3 * r2 + 2]
-            let j1x = cdof[q + 3] + w1 * oz1 - w2 * oy1
-            let j1y = cdof[q + 4] + w2 * ox1 - w0 * oz1
-            let j1z = cdof[q + 5] + w0 * oy1 - w1 * ox1
-            let j2x = cdof[q + 3] + w1 * oz2 - w2 * oy2
-            let j2y = cdof[q + 4] + w2 * ox2 - w0 * oz2
-            let j2z = cdof[q + 5] + w0 * oy2 - w1 * ox2
-            jac[6 * k] = s2 * j2x - s1 * j1x
-            jac[6 * k + 1] = s2 * j2y - s1 * j1y
-            jac[6 * k + 2] = s2 * j2z - s1 * j1z
-            jac[6 * k + 3] = (s2 - s1) * w0
-            jac[6 * k + 4] = (s2 - s1) * w1
-            jac[6 * k + 5] = (s2 - s1) * w2
+            let jx = sg * (cdof[q + 3] + w1 * oz - w2 * oy)
+            let jy = sg * (cdof[q + 4] + w2 * ox - w0 * oz)
+            let jz = sg * (cdof[q + 5] + w0 * oy - w1 * ox)
+            let ax = sg * w0
+            let ay = sg * w1
+            let az = sg * w2
+            jac[6 * k] = jx * con[o + 4] + jy * con[o + 5] + jz * con[o + 6]
+            jac[6 * k + 1] = jx * con[o + 7] + jy * con[o + 8] + jz * con[o + 9]
+            jac[6 * k + 2] = jx * con[o + 10] + jy * con[o + 11] + jz * con[o + 12]
+            jac[6 * k + 3] = ax * con[o + 4] + ay * con[o + 5] + az * con[o + 6]
+            jac[6 * k + 4] = ax * con[o + 7] + ay * con[o + 8] + az * con[o + 9]
+            jac[6 * k + 5] = ax * con[o + 10] + ay * con[o + 11] + az * con[o + 12]
+            chain[k] = d
         }
         let nrow = if cone == 1 { dim } elif dim == 1 { 1 } else { 2 * (dim - 1) }
         if n + nrow > cap { return -1 }
@@ -1107,38 +1201,32 @@ pub fn make_rows(
         var invw = body_invweight0[2 * b1] + body_invweight0[2 * b2]
         let ctype = if dim == 1 { 3 } elif cone == 1 { 5 } else { 4 }
         if cone == 0 and dim > 1 { invw = (invw + mu0 * mu0 * invw) * 2.0 * mu0 * mu0 * impinv }
+        let dmax = min(max(con[o + 21], 0.0001), 0.9999)
+        let imp = _impedance(pos, con[o + 20], con[o + 21], con[o + 22], con[o + 23], con[o + 24])
+        let k0 = _ref_k(timestep, con[o + 18], con[o + 19], dmax)
+        let b0 = _ref_b(timestep, con[o + 18], con[o + 19], dmax)
+        let fr0 = if con[o + 30] != 0.0 or con[o + 31] != 0.0 { con[o + 30] } else { con[o + 18] }
+        let fr1 = if con[o + 30] != 0.0 or con[o + 31] != 0.0 { con[o + 31] } else { con[o + 19] }
+        let kf1 = _ref_k(timestep, fr0, fr1, dmax)
+        let bf1 = _ref_b(timestep, fr0, fr1, dmax)
         for r in 0..nrow {
             let row = n + r
             efc_type[row] = ctype
             efc_id[row] = c
             efc_nnz[row] = nnz
             var vel = 0.0
+            let pick = if cone == 1 or dim == 1 { r } else { r // 2 + 1 }
+            let fsg = if cone == 1 or dim == 1 { 0.0 } elif r % 2 == 0 { con[o + 12 + pick] } else { -con[o + 12 + pick] }
             for k in 0..nnz {
-                var v = 0.0
-                if cone == 1 or dim == 1 {
-                    let fr = if r < 3 { r } else { r - 3 }
-                    let base = if r < 3 { 0 } else { 3 }
-                    v = jac[6 * k + base] * con[o + 4 + 3 * fr] + jac[6 * k + base + 1] * con[o + 5 + 3 * fr] +
-                        jac[6 * k + base + 2] * con[o + 6 + 3 * fr]
-                } else {
-                    let nrm = jac[6 * k] * con[o + 4] + jac[6 * k + 1] * con[o + 5] + jac[6 * k + 2] * con[o + 6]
-                    let dd = r // 2 + 1
-                    let fr = con[o + 12 + dd]
-                    let sg = if r % 2 == 0 { fr } else { -fr }
-                    let fi = if dd <= 2 { dd } else { dd - 3 }
-                    let base = if dd <= 2 { 0 } else { 3 }
-                    let t = jac[6 * k + base] * con[o + 4 + 3 * fi] + jac[6 * k + base + 1] * con[o + 5 + 3 * fi] +
-                        jac[6 * k + base + 2] * con[o + 6 + 3 * fi]
-                    v = nrm + sg * t
-                }
+                let v = if cone == 1 or dim == 1 { jac[6 * k + pick] } else { jac[6 * k] + fsg * jac[6 * k + pick] }
                 efc_ind[row * nv + k] = chain[k]
                 efc_J[row * nv + k] = v
                 vel += v * qvel[chain[k]]
             }
             var w = invw
             var pa = pos
-            var sr0 = con[o + 18]
-            var sr1 = con[o + 19]
+            var kk = k0
+            var bb = b0
             if cone == 1 and r > 0 {
                 w = w * impinv
                 if r > 1 {
@@ -1146,28 +1234,11 @@ pub fn make_rows(
                     w = w * mu0 * mu0 / (fi * fi)
                 }
                 pa = 0.0
-                if con[o + 30] != 0.0 or con[o + 31] != 0.0 {
-                    sr0 = con[o + 30]
-                    sr1 = con[o + 31]
-                }
+                kk = kf1
+                bb = bf1
             }
-            row_params(
-                timestep,
-                pa,
-                pos,
-                vel,
-                w,
-                sr0,
-                sr1,
-                con[o + 20],
-                con[o + 21],
-                con[o + 22],
-                con[o + 23],
-                con[o + 24],
-                efc_D,
-                efc_aref,
-                row
-            )
+            efc_D[row] = 1.0 / max(w * (1.0 - imp) / imp, 1e-15)
+            efc_aref[row] = -kk * imp * pa - bb * vel
             efc_floss[row] = 0.0
             efc_mu[row] = if cone == 1 and r > 0 { con[o + 12 + r] } else { mu0 }
         }
@@ -1176,18 +1247,6 @@ pub fn make_rows(
     return n
 }
 
-@compile
-fn _affects(d: int, last: int, dof_parentid: list[int]) -> bool {
-    var x = last
-    while x >= 0 {
-        if x == d { return true }
-        if x < d { return false }
-        x = dof_parentid[x]
-    }
-    return false
-}
-
-
 pub const ST_SATISFIED: int = 0
 pub const ST_QUADRATIC: int = 1
 pub const ST_LINEARNEG: int = 2
@@ -1195,6 +1254,7 @@ pub const ST_LINEARPOS: int = 3
 
 #: `out[r] = J_r . x` for every row.
 @compile
+@fast_math
 pub fn jmul(nefc: int, nv: int, efc_nnz: list[int], efc_ind: list[int], efc_J: list[float], x: list[float], out: list[float]) -> void {
     for r in 0..nefc {
         var s = 0.0
@@ -1206,6 +1266,7 @@ pub fn jmul(nefc: int, nv: int, efc_nnz: list[int], efc_ind: list[int], efc_J: l
 
 #: `out = J' f`.
 @compile
+@fast_math
 pub fn jtmul(nefc: int, nv: int, efc_nnz: list[int], efc_ind: list[int], efc_J: list[float], f: list[float], out: list[float]) -> void {
     for i in 0..nv { out[i] = 0.0 }
     for r in 0..nefc {
@@ -1216,19 +1277,25 @@ pub fn jtmul(nefc: int, nv: int, efc_nnz: list[int], efc_ind: list[int], efc_J: 
     }
 }
 
-#: `out = M x` for the dense symmetric `M`.
+#: `out = M x` using the tree sparsity of `M` (nonzero only between a dof and its ancestors).
 @compile
-pub fn mulm(nv: int, M: list[float], x: list[float], out: list[float]) -> void {
+@fast_math
+pub fn mulm(nv: int, dof_parentid: list[int], M: list[float], x: list[float], out: list[float]) -> void {
+    for i in 0..nv { out[i] = M[i * nv + i] * x[i] }
     for i in 0..nv {
-        var s = 0.0
-        let b = i * nv
-        for j in 0..nv { s += M[b + j] * x[j] }
-        out[i] = s
+        var j = dof_parentid[i]
+        while j >= 0 {
+            let mij = M[i * nv + j]
+            out[i] += mij * x[j]
+            out[j] += mij * x[i]
+            j = dof_parentid[j]
+        }
     }
 }
 
 #: Length of the elliptic contact block starting at row `r` (rows of one contact are consecutive).
 @compile
+@fast_math
 fn _ell_dim(nefc: int, r: int, efc_type: list[int], efc_id: list[int]) -> int {
     var e = r + 1
     while e < nefc and efc_type[e] == 5 and efc_id[e] == efc_id[r] { e += 1 }
@@ -1237,6 +1304,7 @@ fn _ell_dim(nefc: int, r: int, efc_type: list[int], efc_id: list[int]) -> int {
 
 #: Zone of an elliptic contact at `x = jaref + alpha jv`: 0 top (no force), 1 bottom (all rows quadratic), 2 cone.
 @compile
+@fast_math
 fn _ell_zone(r: int, dim: int, alpha: float, mu: float, efc_mu: list[float], jaref: list[float], jv: list[float]) -> int {
     let n = (jaref[r] + alpha * jv[r]) * mu
     var tt = 0.0
@@ -1252,6 +1320,7 @@ fn _ell_zone(r: int, dim: int, alpha: float, mu: float, efc_mu: list[float], jar
 
 #: Row forces, states and total row cost at the current `jaref`.
 @compile
+@fast_math
 pub fn update_rows(
     nefc: int,
     impratio: float,
@@ -1344,6 +1413,7 @@ pub fn update_rows(
 
 #: Cone Hessian of elliptic contact rows `r..r+dim` in jaref space into `hc` (dim x dim).
 @compile
+@fast_math
 fn _cone_hess(r: int, dim: int, alpha: float, mu: float, efc_D: list[float], efc_mu: list[float], jaref: list[float], jv: list[float], hc: list[float]) -> void {
     let n = (jaref[r] + alpha * jv[r]) * mu
     var tt = 0.0
@@ -1374,8 +1444,10 @@ fn _cone_hess(r: int, dim: int, alpha: float, mu: float, efc_D: list[float], efc
     }
 }
 
-#: `H = M + J' D J` over quadratic rows plus the cone blocks, factored in place as lower Cholesky; false if not positive.
+#: `H = M + J' D J` over quadratic rows plus the cone blocks, factored in place as lower Cholesky within each row's
+#: envelope (`hfirst[i]` is row i's first nonzero column; fill-in stays inside it); false if not positive.
 @compile
+@fast_math
 pub fn hessian(
     nv: int,
     nefc: int,
@@ -1391,7 +1463,8 @@ pub fn hessian(
     jaref: list[float],
     state: list[int],
     hc: list[float],
-    H: list[float]
+    H: list[float],
+    hfirst: list[int]
 ) -> bool {
     for k in 0..nv * nv { H[k] = M[k] }
     var r = 0
@@ -1426,24 +1499,34 @@ pub fn hessian(
             for a in 0..n {
                 let ia = efc_ind[b + a]
                 let va = d * efc_J[b + a]
-                for c in 0..n {
-                    let ic = efc_ind[b + c]
-                    if ic <= ia { H[ia * nv + ic] += va * efc_J[b + c] }
-                }
+                for c in a..n { H[ia * nv + efc_ind[b + c]] += va * efc_J[b + c] }
             }
         }
         r += 1
     }
+    for i in 0..nv {
+        var f = i
+        for c in 0..i {
+            if H[i * nv + c] != 0.0 {
+                f = c
+                break
+            }
+        }
+        hfirst[i] = f
+    }
     for j in 0..nv {
+        let fj = hfirst[j]
         var s = H[j * nv + j]
-        for k in 0..j { s -= H[j * nv + k] * H[j * nv + k] }
+        for k in fj..j { s -= H[j * nv + k] * H[j * nv + k] }
         if s <= 1e-15 { return false }
         let ljj = sqrt(s)
         H[j * nv + j] = ljj
         let inv = 1.0 / ljj
         for i in j + 1..nv {
+            let fi = hfirst[i]
+            if fi > j { continue }
             var t = H[i * nv + j]
-            for k in 0..j { t -= H[i * nv + k] * H[j * nv + k] }
+            for k in max(fi, fj)..j { t -= H[i * nv + k] * H[j * nv + k] }
             H[i * nv + j] = t * inv
         }
     }
@@ -1452,21 +1535,23 @@ pub fn hessian(
 
 #: Solve `L L' x = b` in place (`L` from `hessian`).
 @compile
-pub fn chol_solve(nv: int, H: list[float], x: list[float]) -> void {
+@fast_math
+pub fn chol_solve(nv: int, H: list[float], hfirst: list[int], x: list[float]) -> void {
     for i in 0..nv {
         var s = x[i]
-        for k in 0..i { s -= H[i * nv + k] * x[k] }
+        for k in hfirst[i]..i { s -= H[i * nv + k] * x[k] }
         x[i] = s / H[i * nv + i]
     }
     for t in 0..nv {
         let i = nv - 1 - t
-        var s = x[i]
-        for k in i + 1..nv { s -= H[k * nv + i] * x[k] }
-        x[i] = s / H[i * nv + i]
+        let xi = x[i] / H[i * nv + i]
+        x[i] = xi
+        for k in hfirst[i]..i { x[k] -= H[i * nv + k] * xi }
     }
 }
 
 @compile
+@fast_math
 fn _ls_grad(
     nefc: int,
     impratio: float,
@@ -1533,6 +1618,7 @@ fn _ls_grad(
 }
 
 @compile
+@fast_math
 fn _ls_hess(
     nefc: int,
     impratio: float,
@@ -1582,8 +1668,10 @@ fn _ls_hess(
     return h
 }
 
-#: Exact minimizer along `search` of the convex cost: safeguarded Newton on its directional derivative.
+#: Minimizer along `search` of the convex cost: safeguarded Newton on its directional derivative, stopped when the
+#: slope falls below `tol` times the initial slope (MuJoCo's ls_tolerance).
 @compile
+@fast_math
 pub fn linesearch(
     nefc: int,
     nv: int,
@@ -1612,11 +1700,11 @@ pub fn linesearch(
         snorm += search[i] * search[i]
     }
     if snorm < 1e-30 { return 0.0 }
-    let gtol = tol * sqrt(snorm) / scale
     var lo = 0.0
     var hi = -1.0
     let g0 = _ls_grad(nefc, impratio, 0.0, qa, qb, efc_type, efc_id, efc_D, efc_floss, efc_mu, jaref, jv)
     if g0 >= 0.0 { return 0.0 }
+    let gtol = -tol * g0
     var a = 0.0
     var g = g0
     var h = _ls_hess(nefc, impratio, 0.0, qa, efc_type, efc_id, efc_D, efc_floss, efc_mu, jaref, jv, hc)
@@ -1637,6 +1725,7 @@ pub fn linesearch(
 #: Newton iterations from `qacc` (warm start); leaves `qacc`, `force`, `state` and `qfrc_constraint` solved.
 #: Returns the iteration count.
 @compile
+@fast_math
 pub fn newton(
     nv: int,
     nefc: int,
@@ -1667,9 +1756,11 @@ pub fn newton(
     mv: list[float],
     qfrc_constraint: list[float],
     hc: list[float],
-    H: list[float]
+    H: list[float],
+    hfirst: list[int],
+    dof_parentid: list[int]
 ) -> int {
-    mulm(nv, M, qacc, ma)
+    mulm(nv, dof_parentid, M, qacc, ma)
     jmul(nefc, nv, efc_nnz, efc_ind, efc_J, qacc, jaref)
     for r in 0..nefc { jaref[r] -= efc_aref[r] }
     var cost = update_rows(nefc, impratio, efc_type, efc_id, efc_D, efc_floss, efc_mu, jaref, force, state)
@@ -1683,12 +1774,12 @@ pub fn newton(
             gn += grad[i] * grad[i]
         }
         if scale * sqrt(gn) < tolerance { break }
-        if not hessian(nv, nefc, impratio, M, efc_type, efc_id, efc_nnz, efc_ind, efc_J, efc_D, efc_mu, jaref, state, hc, H) { break }
+        if not hessian(nv, nefc, impratio, M, efc_type, efc_id, efc_nnz, efc_ind, efc_J, efc_D, efc_mu, jaref, state, hc, H, hfirst) { break }
         for i in 0..nv { search[i] = -grad[i] }
-        chol_solve(nv, H, search)
-        mulm(nv, M, search, mv)
+        chol_solve(nv, H, hfirst, search)
+        mulm(nv, dof_parentid, M, search, mv)
         jmul(nefc, nv, efc_nnz, efc_ind, efc_J, search, jv)
-        let alpha = linesearch(nefc, nv, impratio, efc_type, efc_id, efc_D, efc_floss, efc_mu, jaref, jv, search, mv, ma, qfrc_smooth, hc, scale, 0.01 * tolerance)
+        let alpha = linesearch(nefc, nv, impratio, efc_type, efc_id, efc_D, efc_floss, efc_mu, jaref, jv, search, mv, ma, qfrc_smooth, hc, scale, 0.01)
         it += 1
         if alpha == 0.0 { break }
         for i in 0..nv {
@@ -1707,6 +1798,7 @@ pub fn newton(
 
 #: Start Newton from the previous step's `qacc_warm` or from `qacc_smooth`, whichever costs less (as MuJoCo does).
 @compile
+@fast_math
 pub fn warmstart(
     nv: int,
     nefc: int,
@@ -1728,9 +1820,10 @@ pub fn warmstart(
     ma: list[float],
     jaref: list[float],
     force: list[float],
-    state: list[int]
+    state: list[int],
+    dof_parentid: list[int]
 ) -> void {
-    mulm(nv, M, qacc_warm, ma)
+    mulm(nv, dof_parentid, M, qacc_warm, ma)
     jmul(nefc, nv, efc_nnz, efc_ind, efc_J, qacc_warm, jaref)
     for r in 0..nefc { jaref[r] -= efc_aref[r] }
     var cw = update_rows(nefc, impratio, efc_type, efc_id, efc_D, efc_floss, efc_mu, jaref, force, state)
@@ -1743,6 +1836,7 @@ pub fn warmstart(
 
 
 @compile
+@fast_math
 pub fn smooth_forces(
     nv: int,
     njnt: int,
@@ -1813,6 +1907,7 @@ pub fn smooth_forces(
 
 #: `qvel += h qacc`, then integrate positions (quaternions by the exponential map in the local frame).
 @compile
+@fast_math
 pub fn advance(
     nv: int,
     njnt: int,
@@ -1878,7 +1973,51 @@ pub fn advance(
 }
 
 
+#: World AABBs of the collidable geoms `col_geoms[0..ncol]` into `aabb` (6 per entry, in that order).
 @compile
+@fast_math
+pub fn col_aabb(
+    ncol: int,
+    col_geoms: list[int],
+    geom_type: list[int],
+    geom_size: list[float],
+    geom_rbound: list[float],
+    geom_margin: list[float],
+    geom_xpos: list[float],
+    geom_xmat: list[float],
+    aabb: list[float]
+) -> void {
+    for k in 0..ncol {
+        let g = col_geoms[k]
+        let t = geom_type[g]
+        let m = geom_margin[g]
+        var hx = geom_rbound[g]
+        var hy = hx
+        var hz = hx
+        if t == 0 or t == 8 {
+            hx = 1e300
+            hy = 1e300
+            hz = 1e300
+        } elif t == 6 {
+            let sx = geom_size[3 * g]
+            let sy = geom_size[3 * g + 1]
+            let sz = geom_size[3 * g + 2]
+            let r = 9 * g
+            hx = fabs(geom_xmat[r]) * sx + fabs(geom_xmat[r + 1]) * sy + fabs(geom_xmat[r + 2]) * sz
+            hy = fabs(geom_xmat[r + 3]) * sx + fabs(geom_xmat[r + 4]) * sy + fabs(geom_xmat[r + 5]) * sz
+            hz = fabs(geom_xmat[r + 6]) * sx + fabs(geom_xmat[r + 7]) * sy + fabs(geom_xmat[r + 8]) * sz
+        }
+        aabb[6 * k] = geom_xpos[3 * g] - hx - m
+        aabb[6 * k + 1] = geom_xpos[3 * g + 1] - hy - m
+        aabb[6 * k + 2] = geom_xpos[3 * g + 2] - hz - m
+        aabb[6 * k + 3] = geom_xpos[3 * g] + hx + m
+        aabb[6 * k + 4] = geom_xpos[3 * g + 1] + hy + m
+        aabb[6 * k + 5] = geom_xpos[3 * g + 2] + hz + m
+    }
+}
+
+@compile
+@fast_math
 fn _keep(
     g1: int,
     g2: int,
@@ -1910,9 +2049,11 @@ fn _keep(
 
 #: Narrowphase over candidate pairs and mixing of contact parameters; returns the contact count or -1 when `cap` is hit.
 @compile
+@fast_math
 pub fn collide_pairs(
     npair: int,
     pairs: list[int],
+    col_geoms: list[int],
     cap: int,
     filterparent: bool,
     nexclude: int,
@@ -1952,8 +2093,8 @@ pub fn collide_pairs(
 ) -> int {
     var n = 0
     for p in 0..npair {
-        var g1 = pairs[2 * p]
-        var g2 = pairs[2 * p + 1]
+        var g1 = col_geoms[pairs[2 * p]]
+        var g2 = col_geoms[pairs[2 * p + 1]]
         if not _keep(g1, g2, filterparent, geom_bodyid, geom_contype, geom_conaffinity, body_parent, body_weldid, pair_exclude, nexclude) {
             continue
         }
@@ -2082,12 +2223,15 @@ pub fn collide_pairs(
 
 
 @compile
+@fast_math
 pub fn step_fused(
     nbody: int,
     njnt: int,
     nv: int,
     nu: int,
     ngeom: int,
+    ncol: int,
+    col_geoms: list[int],
     integrator: int,
     iterations: int,
     cone: int,
@@ -2254,14 +2398,14 @@ pub fn step_fused(
     for _step in 0..nsteps {
         kinematics(nbody, body_parent, body_jntadr, body_jntnum, body_pos, body_quat, body_ipos, body_iquat, jnt_type, jnt_qposadr, jnt_pos, jnt_axis, qpos0, qpos, xpos, xquat, xmat, xipos, ximat, xanchor, xaxis)
         com_pos(nbody, njnt, body_parent, body_rootid, body_mass, body_subtreemass, body_inertia, jnt_type, jnt_bodyid, jnt_dofadr, xmat, xipos, ximat, xanchor, xaxis, subtree_com, cinert, cdof)
-        geom_frames(ngeom, geom_bodyid, geom_pos, geom_quat, xpos, xquat, geom_xpos, geom_xmat)
+        geom_frames_sel(ncol, col_geoms, geom_bodyid, geom_pos, geom_quat, xpos, xquat, geom_xpos, geom_xmat)
         var ncon = 0
         var npair = 0
-        if ngeom >= 2 {
-            geom_aabb(ngeom, geom_type, geom_size, geom_rbound, geom_margin, geom_xpos, geom_xmat, aabb)
-            npair = sweep_and_prune(ngeom, aabb, order, pairs, pair_cap)
+        if ncol >= 2 {
+            col_aabb(ncol, col_geoms, geom_type, geom_size, geom_rbound, geom_margin, geom_xpos, geom_xmat, aabb)
+            npair = sweep_and_prune(ncol, aabb, order, pairs, pair_cap)
             if npair < 0 { return -1 }
-            ncon = collide_pairs(npair, pairs, con_cap, filterparent, nexclude, geom_type, geom_bodyid, geom_contype, geom_conaffinity, geom_condim, geom_priority, geom_dataid, geom_size, geom_friction, geom_margin, geom_gap, geom_solmix, geom_solref, geom_solimp, geom_rbound, body_parent, body_weldid, pair_exclude, mesh_vertadr, mesh_vertnum, mesh_vert, mesh_faceadr, mesh_facenum, mesh_face, geom_xpos, geom_xmat, nout, con, bvh_adr, bvh_box, bvh_node, scratch, iscratch)
+            ncon = collide_pairs(npair, pairs, col_geoms, con_cap, filterparent, nexclude, geom_type, geom_bodyid, geom_contype, geom_conaffinity, geom_condim, geom_priority, geom_dataid, geom_size, geom_friction, geom_margin, geom_gap, geom_solmix, geom_solref, geom_solimp, geom_rbound, body_parent, body_weldid, pair_exclude, mesh_vertadr, mesh_vertnum, mesh_vert, mesh_faceadr, mesh_facenum, mesh_face, geom_xpos, geom_xmat, nout, con, bvh_adr, bvh_box, bvh_node, scratch, iscratch)
             if ncon < 0 { return -2 }
         }
         let nefc = make_rows(nv, njnt, ncon, efc_cap, cone, timestep, impratio, jnt_type, jnt_qposadr, jnt_dofadr, jnt_limited, jnt_range, jnt_margin, jnt_solref, jnt_solimp, dof_frictionloss, dof_invweight0, dof_solref, dof_solimp, dof_parentid, body_lastdof, body_rootid, body_invweight0, geom_bodyid, qpos, qvel, subtree_com, cdof, con, efc_type, efc_id, efc_nnz, efc_ind, efc_J, efc_D, efc_aref, efc_floss, efc_mu, con_efc, chain, jac)
@@ -2297,8 +2441,8 @@ pub fn step_fused(
                     qfrc_constraint[i] = 0.0
                 }
             } else {
-                warmstart(nv, nefc, impratio, M, efc_type, efc_id, efc_nnz, efc_ind, efc_J, efc_D, efc_aref, efc_floss, efc_mu, qfrc_smooth, qacc_smooth, qacc_warm, qacc, ma, efc_jaref, efc_force, efc_state)
-                iters = newton(nv, nefc, iterations, tolerance, scale, impratio, M, efc_type, efc_id, efc_nnz, efc_ind, efc_J, efc_D, efc_aref, efc_floss, efc_mu, qfrc_smooth, qacc_smooth, qacc, ma, efc_jaref, efc_jv, efc_force, efc_state, grad, search, mv, qfrc_constraint, hc, H)
+                warmstart(nv, nefc, impratio, M, efc_type, efc_id, efc_nnz, efc_ind, efc_J, efc_D, efc_aref, efc_floss, efc_mu, qfrc_smooth, qacc_smooth, qacc_warm, qacc, ma, efc_jaref, efc_force, efc_state, dof_parentid)
+                iters = newton(nv, nefc, iterations, tolerance, scale, impratio, M, efc_type, efc_id, efc_nnz, efc_ind, efc_J, efc_D, efc_aref, efc_floss, efc_mu, qfrc_smooth, qacc_smooth, qacc, ma, efc_jaref, efc_jv, efc_force, efc_state, grad, search, mv, qfrc_constraint, hc, H, chain, dof_parentid)
             }
             for i in 0..nv { qacc_warm[i] = qacc[i] }
             if implicit {
@@ -2321,6 +2465,7 @@ pub fn step_fused(
 }
 
 @compile
+@fast_math
 pub fn geom_aabb(
     ngeom: int,
     geom_type: list[int],
@@ -2362,6 +2507,7 @@ pub fn geom_aabb(
 #: Candidate pairs (g1 < g2, 2 ints each) whose AABBs overlap. `order` is persistent scratch of ngeom ints
 #: kept sorted by min x across calls (initialise it to 0..ngeom). Returns the count, or -1 past `cap` pairs.
 @compile
+@fast_math
 pub fn sweep_and_prune(ngeom: int, aabb: list[float], order: list[int], pairs: list[int], cap: int) -> int {
     for i in 1..ngeom {
         let gi = order[i]
@@ -2402,9 +2548,1394 @@ pub fn sweep_and_prune(ngeom: int, aabb: list[float], order: list[int], pairs: l
 pub const SCRATCH_F: int = 4096
 pub const SCRATCH_I: int = 4096
 
-#: Contacts between geoms `g1` and `g2` (geom_type[g1] <= geom_type[g2]) with dist < margin, written to
-#: out[o + 7k] as (dist, pos xyz, normal xyz from g1 to g2), at most `cap`; returns the count.
+const _N_MINVAL: float = 1e-15
+const _N_MAXVAL: float = 1e10
+
 @compile
+@fast_math
+fn _n_put(out: list[float], o: int, n: int, cap: int, dist: float, px: float, py: float, pz: float, nx: float, ny: float, nz: float) -> int {
+    if n >= cap { return n }
+    let b = o + 7 * n
+    out[b] = dist
+    out[b + 1] = px
+    out[b + 2] = py
+    out[b + 3] = pz
+    out[b + 4] = nx
+    out[b + 5] = ny
+    out[b + 6] = nz
+    return n + 1
+}
+
+@compile
+@fast_math
+fn _n_plane_sphere(
+    out: list[float],
+    o: int,
+    n: int,
+    cap: int,
+    margin: float,
+    nx: float,
+    ny: float,
+    nz: float,
+    qx: float,
+    qy: float,
+    qz: float,
+    cx: float,
+    cy: float,
+    cz: float,
+    r: float,
+    flip: float
+) -> int {
+    let cdist = (cx - qx) * nx + (cy - qy) * ny + (cz - qz) * nz
+    if cdist > margin + r { return n }
+    let dist = cdist - r
+    let s = -dist / 2.0 - r
+    return _n_put(out, o, n, cap, dist, cx + nx * s, cy + ny * s, cz + nz * s, flip * nx, flip * ny, flip * nz)
+}
+
+@compile
+@fast_math
+fn _n_sphere_sphere(
+    out: list[float],
+    o: int,
+    n: int,
+    cap: int,
+    margin: float,
+    x1: float,
+    y1: float,
+    z1: float,
+    r1: float,
+    x2: float,
+    y2: float,
+    z2: float,
+    r2: float,
+    a1x: float,
+    a1y: float,
+    a1z: float,
+    a2x: float,
+    a2y: float,
+    a2z: float
+) -> int {
+    let dx = x1 - x2
+    let dy = y1 - y2
+    let dz = z1 - z2
+    let cdist_sqr = dx * dx + dy * dy + dz * dz
+    let min_dist = margin + r1 + r2
+    if cdist_sqr > min_dist * min_dist { return n }
+    let dist = sqrt(cdist_sqr) - r1 - r2
+    var nx = x2 - x1
+    var ny = y2 - y1
+    var nz = z2 - z1
+    let len = sqrt(nx * nx + ny * ny + nz * nz)
+    if len < _N_MINVAL {
+        nx = a1y * a2z - a1z * a2y
+        ny = a1z * a2x - a1x * a2z
+        nz = a1x * a2y - a1y * a2x
+        let l2 = sqrt(nx * nx + ny * ny + nz * nz)
+        if l2 < _N_MINVAL {
+            nx = 1.0
+            ny = 0.0
+            nz = 0.0
+        } else {
+            let inv = 1.0 / l2
+            nx *= inv
+            ny *= inv
+            nz *= inv
+        }
+    } else {
+        let inv = 1.0 / len
+        nx *= inv
+        ny *= inv
+        nz *= inv
+    }
+    let s = r1 + dist / 2.0
+    return _n_put(out, o, n, cap, dist, nx * s + x1, ny * s + y1, nz * s + z1, nx, ny, nz)
+}
+
+@compile
+@fast_math
+fn _n_clip(x: float, lo: float, hi: float) -> float {
+    if x < lo { return lo }
+    if x > hi { return hi }
+    return x
+}
+
+@compile
+@fast_math
+fn _n_seg_clamp(w: list[float], b: int, s: float, t: float, s0: float, s1: float) -> void {
+    if t < 0.0 {
+        w[b] = _n_clip(s0, 0.0, 1.0)
+        w[b + 1] = 0.0
+    } elif t > 1.0 {
+        w[b] = _n_clip(s1, 0.0, 1.0)
+        w[b + 1] = 1.0
+    } else {
+        w[b] = s
+        w[b + 1] = t
+    }
+}
+
+@compile
+@fast_math
+fn _n_seg_weights(
+    w: list[float],
+    b: int,
+    ax: float,
+    ay: float,
+    az: float,
+    bx: float,
+    by: float,
+    bz: float,
+    cx: float,
+    cy: float,
+    cz: float,
+    dx: float,
+    dy: float,
+    dz: float
+) -> int {
+    let abx = bx - ax
+    let aby = by - ay
+    let abz = bz - az
+    let cdx = dx - cx
+    let cdy = dy - cy
+    let cdz = dz - cz
+    let cax = ax - cx
+    let cay = ay - cy
+    let caz = az - cz
+    let dot1 = abx * abx + aby * aby + abz * abz
+    let dot2 = cdx * cdx + cdy * cdy + cdz * cdz
+    let dot3 = cdx * cax + cdy * cay + cdz * caz
+    let dot4 = abx * cax + aby * cay + abz * caz
+    let dot5 = abx * cdx + aby * cdy + abz * cdz
+    if dot1 <= _N_MINVAL and dot2 <= _N_MINVAL {
+        w[b] = 0.0
+        w[b + 1] = 0.0
+        return 1
+    }
+    if dot1 <= _N_MINVAL {
+        w[b] = 0.0
+        w[b + 1] = _n_clip(dot3 / dot2, 0.0, 1.0)
+        return 1
+    }
+    if dot2 <= _N_MINVAL {
+        w[b] = _n_clip(-dot4 / dot1, 0.0, 1.0)
+        w[b + 1] = 0.0
+        return 1
+    }
+    let s0 = -dot4 / dot1
+    let s1 = (dot5 - dot4) / dot1
+    let crx = aby * cdz - abz * cdy
+    let cry = abz * cdx - abx * cdz
+    let crz = abx * cdy - aby * cdx
+    let det = crx * crx + cry * cry + crz * crz
+    if det > 1e-8 * dot1 * dot2 {
+        let kx = cdy * caz - cdz * cay
+        let ky = cdz * cax - cdx * caz
+        let kz = cdx * cay - cdy * cax
+        let s = _n_clip((crx * kx + cry * ky + crz * kz) / det, 0.0, 1.0)
+        _n_seg_clamp(w, b, s, (dot5 * s + dot3) / dot2, s0, s1)
+        return 1
+    }
+    _n_seg_clamp(w, b, 0.0, dot3 / dot2, s0, s1)
+    _n_seg_clamp(w, b + 2, 1.0, (dot5 + dot3) / dot2, s0, s1)
+    return 2
+}
+
+@compile
+@fast_math
+fn _n_plane_capsule(out: list[float], o: int, cap: int, margin: float, xp: list[float], xm: list[float], sz: list[float], g1: int, g2: int) -> int {
+    let nx = xm[9 * g1 + 2]
+    let ny = xm[9 * g1 + 5]
+    let nz = xm[9 * g1 + 8]
+    let h = sz[3 * g2 + 1]
+    let r = sz[3 * g2]
+    let sx = xm[9 * g2 + 2] * h
+    let sy = xm[9 * g2 + 5] * h
+    let sz2 = xm[9 * g2 + 8] * h
+    let px = xp[3 * g2]
+    let py = xp[3 * g2 + 1]
+    let pz = xp[3 * g2 + 2]
+    let qx = xp[3 * g1]
+    let qy = xp[3 * g1 + 1]
+    let qz = xp[3 * g1 + 2]
+    var n = 0
+    var k = 0
+    while k < 2 {
+        let sg = if k == 0 { 1.0 } else { -1.0 }
+        n = _n_plane_sphere(out, o, n, cap, margin, nx, ny, nz, qx, qy, qz, px + sg * sx, py + sg * sy, pz + sg * sz2, r, 1.0)
+        k += 1
+    }
+    return n
+}
+
+@compile
+@fast_math
+fn _n_plane_cylinder(out: list[float], o: int, cap: int, margin: float, xp: list[float], xm: list[float], sz: list[float], g1: int, g2: int) -> int {
+    let nx = xm[9 * g1 + 2]
+    let ny = xm[9 * g1 + 5]
+    let nz = xm[9 * g1 + 8]
+    var ax = xm[9 * g2 + 2]
+    var ay = xm[9 * g2 + 5]
+    var az = xm[9 * g2 + 8]
+    let r = sz[3 * g2]
+    let h = sz[3 * g2 + 1]
+    let px = xp[3 * g2]
+    let py = xp[3 * g2 + 1]
+    let pz = xp[3 * g2 + 2]
+    var prjaxis = nx * ax + ny * ay + nz * az
+    if prjaxis > 0.0 {
+        ax = -ax
+        ay = -ay
+        az = -az
+        prjaxis = -prjaxis
+    }
+    let dist0 = (px - xp[3 * g1]) * nx + (py - xp[3 * g1 + 1]) * ny + (pz - xp[3 * g1 + 2]) * nz
+    var vx = ax * prjaxis - nx
+    var vy = ay * prjaxis - ny
+    var vz = az * prjaxis - nz
+    let len_sqr = vx * vx + vy * vy + vz * vz
+    if len_sqr >= _N_MINVAL * _N_MINVAL {
+        let scl = r / sqrt(len_sqr)
+        vx *= scl
+        vy *= scl
+        vz *= scl
+    } else {
+        vx = xm[9 * g2] * r
+        vy = xm[9 * g2 + 3] * r
+        vz = xm[9 * g2 + 6] * r
+    }
+    let prjvec = vx * nx + vy * ny + vz * nz
+    ax *= h
+    ay *= h
+    az *= h
+    prjaxis *= h
+    var n = 0
+    let d1 = dist0 + prjaxis + prjvec
+    if d1 > margin { return 0 }
+    n = _n_put(out, o, n, cap, d1, px + vx + ax - nx * d1 * 0.5, py + vy + ay - ny * d1 * 0.5, pz + vz + az - nz * d1 * 0.5, nx, ny, nz)
+    let d2 = dist0 - prjaxis + prjvec
+    if d2 <= margin {
+        n = _n_put(out, o, n, cap, d2, px + vx - ax - nx * d2 * 0.5, py + vy - ay - ny * d2 * 0.5, pz + vz - az - nz * d2 * 0.5, nx, ny, nz)
+    }
+    let d3 = dist0 + prjaxis - prjvec * 0.5
+    if d3 <= margin {
+        var ux = vy * az - vz * ay
+        var uy = vz * ax - vx * az
+        var uz = vx * ay - vy * ax
+        let ul = sqrt(ux * ux + uy * uy + uz * uz)
+        if ul < _N_MINVAL {
+            ux = 1.0
+            uy = 0.0
+            uz = 0.0
+        } else {
+            let inv = 1.0 / ul
+            ux *= inv
+            uy *= inv
+            uz *= inv
+        }
+        let us = r * sqrt(3.0) / 2.0
+        ux *= us
+        uy *= us
+        uz *= us
+        let bx = px + ax - vx * 0.5 - nx * d3 * 0.5
+        let by = py + ay - vy * 0.5 - ny * d3 * 0.5
+        let bz = pz + az - vz * 0.5 - nz * d3 * 0.5
+        n = _n_put(out, o, n, cap, d3, bx + ux, by + uy, bz + uz, nx, ny, nz)
+        n = _n_put(out, o, n, cap, d3, bx - ux, by - uy, bz - uz, nx, ny, nz)
+    }
+    return n
+}
+
+@compile
+@fast_math
+fn _n_plane_box(out: list[float], o: int, cap: int, margin: float, xp: list[float], xm: list[float], sz: list[float], g1: int, g2: int) -> int {
+    let nx = xm[9 * g1 + 2]
+    let ny = xm[9 * g1 + 5]
+    let nz = xm[9 * g1 + 8]
+    let px = xp[3 * g2]
+    let py = xp[3 * g2 + 1]
+    let pz = xp[3 * g2 + 2]
+    let dist = (px - xp[3 * g1]) * nx + (py - xp[3 * g1 + 1]) * ny + (pz - xp[3 * g1 + 2]) * nz
+    let m = 9 * g2
+    var n = 0
+    for i in 0..8 {
+        let vx = if (i & 1) != 0 { sz[3 * g2] } else { -sz[3 * g2] }
+        let vy = if (i & 2) != 0 { sz[3 * g2 + 1] } else { -sz[3 * g2 + 1] }
+        let vz = if (i & 4) != 0 { sz[3 * g2 + 2] } else { -sz[3 * g2 + 2] }
+        let cx = xm[m] * vx + xm[m + 1] * vy + xm[m + 2] * vz
+        let cy = xm[m + 3] * vx + xm[m + 4] * vy + xm[m + 5] * vz
+        let cz = xm[m + 6] * vx + xm[m + 7] * vy + xm[m + 8] * vz
+        let ldist = nx * cx + ny * cy + nz * cz
+        if dist + ldist > margin or ldist > 0.0 { continue }
+        let d = dist + ldist
+        n = _n_put(out, o, n, cap, d, cx + px - nx * d / 2.0, cy + py - ny * d / 2.0, cz + pz - nz * d / 2.0, nx, ny, nz)
+        if n >= 4 { return n }
+    }
+    return n
+}
+
+@compile
+@fast_math
+fn _n_sphere_cylinder(out: list[float], o: int, cap: int, margin: float, xp: list[float], xm: list[float], sz: list[float], g1: int, g2: int) -> int {
+    let r1 = sz[3 * g1]
+    let radius = sz[3 * g2]
+    let height = sz[3 * g2 + 1]
+    let ax = xm[9 * g2 + 2]
+    let ay = xm[9 * g2 + 5]
+    let az = xm[9 * g2 + 8]
+    let sx = xp[3 * g1]
+    let sy = xp[3 * g1 + 1]
+    let szz = xp[3 * g1 + 2]
+    let cx = xp[3 * g2]
+    let cy = xp[3 * g2 + 1]
+    let cz = xp[3 * g2 + 2]
+    let vx = sx - cx
+    let vy = sy - cy
+    let vz = szz - cz
+    let x = ax * vx + ay * vy + az * vz
+    let apx = ax * x
+    let apy = ay * x
+    let apz = az * x
+    var ppx = vx - apx
+    var ppy = vy - apy
+    var ppz = vz - apz
+    let pp_sqr = ppx * ppx + ppy * ppy + ppz * ppz
+    var side = fabs(x) < height
+    var capc = pp_sqr < radius * radius
+    if side and capc {
+        if height - fabs(x) < radius - sqrt(pp_sqr) {
+            side = false
+        } else {
+            capc = false
+        }
+    }
+    let a1x = xm[9 * g1 + 2]
+    let a1y = xm[9 * g1 + 5]
+    let a1z = xm[9 * g1 + 8]
+    if side {
+        return _n_sphere_sphere(out, o, 0, cap, margin, sx, sy, szz, r1, apx + cx, apy + cy, apz + cz, radius, a1x, a1y, a1z, ax, ay, az)
+    }
+    if capc {
+        if x > 0.0 {
+            return _n_plane_sphere(out, o, 0, cap, margin, ax, ay, az, cx + ax * height, cy + ay * height, cz + az * height, sx, sy, szz, r1, -1.0)
+        }
+        return _n_plane_sphere(out, o, 0, cap, margin, -ax, -ay, -az, cx - ax * height, cy - ay * height, cz - az * height, sx, sy, szz, r1, -1.0)
+    }
+    let scl = radius / sqrt(pp_sqr)
+    ppx *= scl
+    ppy *= scl
+    ppz *= scl
+    let hh = if x > 0.0 { height } else { -height }
+    return _n_sphere_sphere(out, o, 0, cap, margin, sx, sy, szz, r1, ax * hh + ppx + cx, ay * hh + ppy + cy, az * hh + ppz + cz, 0.0, a1x, a1y, a1z, ax, ay, az)
+}
+
+@compile
+@fast_math
+fn _n_capsule_capsule(out: list[float], o: int, cap: int, margin: float, xp: list[float], xm: list[float], sz: list[float], g1: int, g2: int, w: list[float]) -> int {
+    let h1 = sz[3 * g1 + 1]
+    let h2 = sz[3 * g2 + 1]
+    let a1x = xm[9 * g1 + 2]
+    let a1y = xm[9 * g1 + 5]
+    let a1z = xm[9 * g1 + 8]
+    let a2x = xm[9 * g2 + 2]
+    let a2y = xm[9 * g2 + 5]
+    let a2z = xm[9 * g2 + 8]
+    let p1x = xp[3 * g1] - a1x * h1
+    let p1y = xp[3 * g1 + 1] - a1y * h1
+    let p1z = xp[3 * g1 + 2] - a1z * h1
+    let p2x = xp[3 * g1] + a1x * h1
+    let p2y = xp[3 * g1 + 1] + a1y * h1
+    let p2z = xp[3 * g1 + 2] + a1z * h1
+    let q1x = xp[3 * g2] - a2x * h2
+    let q1y = xp[3 * g2 + 1] - a2y * h2
+    let q1z = xp[3 * g2 + 2] - a2z * h2
+    let q2x = xp[3 * g2] + a2x * h2
+    let q2y = xp[3 * g2 + 1] + a2y * h2
+    let q2z = xp[3 * g2 + 2] + a2z * h2
+    let k = _n_seg_weights(w, 0, p1x, p1y, p1z, p2x, p2y, p2z, q1x, q1y, q1z, q2x, q2y, q2z)
+    var n = 0
+    for i in 0..k {
+        let s = w[2 * i]
+        let t = w[2 * i + 1]
+        n = _n_sphere_sphere(
+            out,
+            o,
+            n,
+            cap,
+            margin,
+            p1x + s * (p2x - p1x),
+            p1y + s * (p2y - p1y),
+            p1z + s * (p2z - p1z),
+            sz[3 * g1],
+            q1x + t * (q2x - q1x),
+            q1y + t * (q2y - q1y),
+            q1z + t * (q2z - q1z),
+            sz[3 * g2],
+            a1x,
+            a1y,
+            a1z,
+            a2x,
+            a2y,
+            a2z
+        )
+    }
+    return n
+}
+
+@compile
+@fast_math
+fn _n_sphere_box(out: list[float], o: int, n: int, cap: int, margin: float, sx: float, sy: float, szz: float, r: float, xp: list[float], xm: list[float], sz: list[float], gb: int, w: list[float], cb: int) -> int {
+    let m = 9 * gb
+    let tx = sx - xp[3 * gb]
+    let ty = sy - xp[3 * gb + 1]
+    let tz = szz - xp[3 * gb + 2]
+    for k in 0..3 { w[cb + k] = xm[m + k] * tx + xm[m + 3 + k] * ty + xm[m + 6 + k] * tz }
+    var clx = w[cb]
+    var cly = w[cb + 1]
+    var clz = w[cb + 2]
+    let bx = sz[3 * gb]
+    let by = sz[3 * gb + 1]
+    let bz = sz[3 * gb + 2]
+    if bx > 0.0 { clx = _n_clip(clx, -bx, bx) }
+    if by > 0.0 { cly = _n_clip(cly, -by, by) }
+    if bz > 0.0 { clz = _n_clip(clz, -bz, bz) }
+    var dx = clx - w[cb]
+    var dy = cly - w[cb + 1]
+    var dz = clz - w[cb + 2]
+    var dist = sqrt(dx * dx + dy * dy + dz * dz)
+    if dist < _N_MINVAL {
+        dx = 1.0
+        dy = 0.0
+        dz = 0.0
+    } else {
+        let inv = 1.0 / dist
+        dx *= inv
+        dy *= inv
+        dz *= inv
+    }
+    if dist - r > margin { return n }
+    var px = 0.0
+    var py = 0.0
+    var pz = 0.0
+    var nlx = dx
+    var nly = dy
+    var nlz = dz
+    if dist <= _N_MINVAL {
+        var closest = (bx + by + bz) * 2.0
+        var kk = 0
+        for i in 0..6 {
+            let sgn = if (i % 2) != 0 { 1.0 } else { -1.0 }
+            let v = fabs(sgn * sz[3 * gb + i // 2] - w[cb + i // 2])
+            if closest > v {
+                closest = v
+                kk = i
+            }
+        }
+        let e = if (kk % 2) != 0 { -1.0 } else { 1.0 }
+        nlx = 0.0
+        nly = 0.0
+        nlz = 0.0
+        if kk // 2 == 0 { nlx = e } elif kk // 2 == 1 { nly = e } else { nlz = e }
+        let s = (r - closest) / 2.0
+        px = w[cb] + nlx * s
+        py = w[cb + 1] + nly * s
+        pz = w[cb + 2] + nlz * s
+        dist = -closest
+    } else {
+        px = clx * 0.5 + (w[cb] + dx * r) * 0.5
+        py = cly * 0.5 + (w[cb + 1] + dy * r) * 0.5
+        pz = clz * 0.5 + (w[cb + 2] + dz * r) * 0.5
+    }
+    let nx = xm[m] * nlx + xm[m + 1] * nly + xm[m + 2] * nlz
+    let ny = xm[m + 3] * nlx + xm[m + 4] * nly + xm[m + 5] * nlz
+    let nz = xm[m + 6] * nlx + xm[m + 7] * nly + xm[m + 8] * nlz
+    let wx = xm[m] * px + xm[m + 1] * py + xm[m + 2] * pz + xp[3 * gb]
+    let wy = xm[m + 3] * px + xm[m + 4] * py + xm[m + 5] * pz + xp[3 * gb + 1]
+    let wz = xm[m + 6] * px + xm[m + 7] * py + xm[m + 8] * pz + xp[3 * gb + 2]
+    return _n_put(out, o, n, cap, dist - r, wx, wy, wz, nx, ny, nz)
+}
+
+@compile
+@fast_math
+fn _n_capsule_box(out: list[float], o: int, cap: int, margin: float, xp: list[float], xm: list[float], sz: list[float], g1: int, g2: int, w: list[float]) -> int {
+    let P = 0
+    let A = 3
+    let H = 6
+    let T1 = 9
+    let T2 = 12
+    let S = 15
+    let m = 9 * g2
+    let r1 = sz[3 * g1]
+    let hl = sz[3 * g1 + 1]
+    for k in 0..3 { w[S + k] = sz[3 * g2 + k] }
+    let dx = xp[3 * g1] - xp[3 * g2]
+    let dy = xp[3 * g1 + 1] - xp[3 * g2 + 1]
+    let dz = xp[3 * g1 + 2] - xp[3 * g2 + 2]
+    let cax = xm[9 * g1 + 2]
+    let cay = xm[9 * g1 + 5]
+    let caz = xm[9 * g1 + 8]
+    for k in 0..3 {
+        w[P + k] = xm[m + k] * dx + xm[m + 3 + k] * dy + xm[m + 6 + k] * dz
+        w[A + k] = xm[m + k] * cax + xm[m + 3 + k] * cay + xm[m + 6 + k] * caz
+        w[H + k] = w[A + k] * hl
+    }
+    var axisdir = 0
+    if w[H] > 0.0 { axisdir += 1 }
+    if w[H + 1] > 0.0 { axisdir += 2 }
+    if w[H + 2] > 0.0 { axisdir += 4 }
+    var bestdistmax = margin + 2.0 * (r1 + hl + w[S] + w[S + 1] + w[S + 2])
+    bestdistmax *= bestdistmax
+    var bestdist = bestdistmax
+    var bestsegmentpos = 0.0
+    var cltype = -4
+    var clface = -1
+    var clcorner = 0
+    var cledge = 0
+    var bestboxpos = 0.0
+    var ii = -1
+    while ii <= 1 {
+        let fi = float(ii)
+        for k in 0..3 {
+            w[T1 + k] = w[P + k] + w[H + k] * fi
+            w[T2 + k] = w[T1 + k]
+        }
+        var c1 = 0
+        var c2 = -1
+        for j in 0..3 {
+            if w[T1 + j] < -w[S + j] {
+                c1 += 1
+                c2 = j
+                w[T1 + j] = -w[S + j]
+            } elif w[T1 + j] > w[S + j] {
+                c1 += 1
+                c2 = j
+                w[T1 + j] = w[S + j]
+            }
+        }
+        if c1 <= 1 {
+            let ex = w[T1] - w[T2]
+            let ey = w[T1 + 1] - w[T2 + 1]
+            let ez = w[T1 + 2] - w[T2 + 2]
+            let dist = ex * ex + ey * ey + ez * ez
+            if dist < bestdist {
+                bestdist = dist
+                bestsegmentpos = fi
+                cltype = -2 + ii
+                clface = c2
+            }
+        }
+        ii += 2
+    }
+    for j in 0..3 {
+        for i in 0..8 {
+            if (i & (1 << j)) != 0 { continue }
+            w[T1] = if (i & 1) != 0 { w[S] } else { -w[S] }
+            w[T1 + 1] = if (i & 2) != 0 { w[S + 1] } else { -w[S + 1] }
+            w[T1 + 2] = if (i & 4) != 0 { w[S + 2] } else { -w[S + 2] }
+            w[T1 + j] = 0.0
+            for k in 0..3 { w[T2 + k] = w[T1 + k] - w[P + k] }
+            let sj = w[S + j]
+            let ma = sj * sj
+            let mb = -sj * w[H + j]
+            let mc = hl * hl
+            let u = -sj * w[T2 + j]
+            let v = w[H] * w[T2] + w[H + 1] * w[T2 + 1] + w[H + 2] * w[T2 + 2]
+            let det = ma * mc - mb * mb
+            if fabs(det) < _N_MINVAL { continue }
+            let idet = 1.0 / det
+            var x1 = (mc * u - mb * v) * idet
+            var x2 = (ma * v - mb * u) * idet
+            var s1 = 1
+            var s2 = 1
+            if x1 > 1.0 {
+                x1 = 1.0
+                s1 = 2
+                x2 = (v - mb) * (1.0 / mc)
+            } elif x1 < -1.0 {
+                x1 = -1.0
+                s1 = 0
+                x2 = (v + mb) * (1.0 / mc)
+            }
+            if x2 > 1.0 {
+                x2 = 1.0
+                s2 = 2
+                x1 = (u - mb) * (1.0 / ma)
+                if x1 > 1.0 {
+                    x1 = 1.0
+                    s1 = 2
+                } elif x1 < -1.0 {
+                    x1 = -1.0
+                    s1 = 0
+                }
+            } elif x2 < -1.0 {
+                x2 = -1.0
+                s2 = 0
+                x1 = (u + mb) * (1.0 / ma)
+                if x1 > 1.0 {
+                    x1 = 1.0
+                    s1 = 2
+                } elif x1 < -1.0 {
+                    x1 = -1.0
+                    s1 = 0
+                }
+            }
+            for k in 0..3 { w[T2 + k] = w[T1 + k] - w[P + k] - w[H + k] * x2 }
+            w[T2 + j] += sj * x1
+            let dd = w[T2] * w[T2] + w[T2 + 1] * w[T2 + 1] + w[T2 + 2] * w[T2 + 2]
+            let c1 = s1 * 3 + s2
+            if dd < bestdist - _N_MINVAL {
+                bestdist = dd
+                bestsegmentpos = x2
+                bestboxpos = x1
+                clcorner = i + (1 << j) * (c1 // 6)
+                cledge = j
+                cltype = c1
+            }
+        }
+    }
+    if cltype == -4 { return 0 }
+    var secondpos = -4.0
+    if cltype >= 0 and cltype // 3 != 1 {
+        var c1 = axisdir ^ clcorner
+        if c1 != 0 and c1 != 7 {
+            var mul = 1.0
+            var de = 1.0 - bestsegmentpos
+            var dp = 1.0 + bestsegmentpos
+            if c1 == 3 or c1 == 5 or c1 == 6 {
+                mul = -1.0
+                c1 = 7 - c1
+                dp = 1.0 - bestsegmentpos
+                de = 1.0 + bestsegmentpos
+            }
+            var ax = 0
+            var ax1 = 1
+            var ax2 = 2
+            if c1 == 2 {
+                ax = 1
+                ax1 = 2
+                ax2 = 0
+            } elif c1 == 4 {
+                ax = 2
+                ax1 = 0
+                ax2 = 1
+            }
+            if w[A + ax] * w[A + ax] > 0.5 {
+                secondpos = de
+                let hd = fabs(w[H + ax])
+                if hd > 0.0 {
+                    let e1 = 2.0 * w[S + ax] / hd
+                    if e1 < secondpos { secondpos = e1 }
+                }
+                secondpos *= mul
+            } else {
+                secondpos = dp
+                let hd1 = fabs(w[H + ax1])
+                if hd1 > 0.0 {
+                    let e1 = 2.0 * w[S + ax1] / hd1
+                    if e1 < secondpos { secondpos = e1 }
+                }
+                let hd2 = fabs(w[H + ax2])
+                if hd2 > 0.0 {
+                    let e1 = 2.0 * w[S + ax2] / hd2
+                    if e1 < secondpos { secondpos = e1 }
+                }
+                secondpos *= -mul
+            }
+        }
+    } elif cltype >= 0 and cltype // 3 == 1 {
+        var c1 = axisdir ^ clcorner
+        c1 = c1 & (7 - (1 << cledge))
+        if c1 == 1 or c1 == 2 or c1 == 4 {
+            var ax1 = 1
+            var ax2 = 2
+            if cledge == 1 {
+                ax1 = 2
+                ax2 = 0
+            } elif cledge == 2 {
+                ax1 = 0
+                ax2 = 1
+            }
+            let ax = cledge
+            if fabs(w[A + ax1]) > fabs(w[A + ax2]) { ax1 = ax2 }
+            ax2 = 3 - ax - ax1
+            var mul = -1.0
+            if (c1 & (1 << ax2)) != 0 {
+                mul = 1.0
+                secondpos = 1.0 - bestsegmentpos
+            } else {
+                secondpos = 1.0 + bestsegmentpos
+            }
+            let hd2 = fabs(w[H + ax2])
+            if hd2 > 0.0 {
+                let e1 = 2.0 * w[S + ax2] / hd2
+                if e1 < secondpos { secondpos = e1 }
+            }
+            var e2 = 1.0 + bestboxpos
+            if ((axisdir & (1 << ax)) != 0) == ((c1 & (1 << ax2)) != 0) { e2 = 1.0 - bestboxpos }
+            let hd = fabs(w[H + ax])
+            if hd > 0.0 {
+                let e1 = w[S + ax] * e2 / hd
+                if e1 < secondpos { secondpos = e1 }
+            }
+            secondpos *= mul
+        }
+    } elif cltype < 0 {
+        if clface != -1 {
+            let mul = if cltype == -3 { 1.0 } else { -1.0 }
+            secondpos = 2.0
+            for k in 0..3 { w[T1 + k] = w[P + k] - w[H + k] * mul }
+            for i in 0..3 {
+                if i == clface or w[H + i] == 0.0 { continue }
+                let e1 = (w[S + i] - w[T1 + i]) / w[H + i] * mul
+                if e1 > 0.0 and e1 < secondpos { secondpos = e1 }
+                let e3 = (-w[S + i] - w[T1 + i]) / w[H + i] * mul
+                if e3 > 0.0 and e3 < secondpos { secondpos = e3 }
+            }
+            secondpos *= mul
+        }
+    }
+    var n = 0
+    var pass = 0
+    while pass < 2 {
+        var sp = bestsegmentpos
+        if pass == 1 {
+            if secondpos <= -3.0 { break }
+            sp = secondpos + bestsegmentpos
+        }
+        let lx = w[P] + w[H] * sp
+        let ly = w[P + 1] + w[H + 1] * sp
+        let lz = w[P + 2] + w[H + 2] * sp
+        let gx = xm[m] * lx + xm[m + 1] * ly + xm[m + 2] * lz + xp[3 * g2]
+        let gy = xm[m + 3] * lx + xm[m + 4] * ly + xm[m + 5] * lz + xp[3 * g2 + 1]
+        let gz = xm[m + 6] * lx + xm[m + 7] * ly + xm[m + 8] * lz + xp[3 * g2 + 2]
+        n = _n_sphere_box(out, o, n, cap, margin, gx, gy, gz, r1, xp, xm, sz, g2, w, 20)
+        pass += 1
+    }
+    return n
+}
+
+@compile
+@fast_math
+fn _n_clip_half(w: list[float], src: int, dst: int, dv: int, nin: int, coord: int, sign: float, limit: float) -> int {
+    var all_inside = true
+    for k in 0..nin {
+        w[dv + k] = sign * w[src + 3 * k + coord] - limit
+        if w[dv + k] > 0.0 { all_inside = false }
+    }
+    if all_inside { return -1 }
+    var nout = 0
+    for k in 0..nin {
+        let k1 = if k + 1 == nin { 0 } else { k + 1 }
+        let dp = w[dv + k]
+        let dq = w[dv + k1]
+        if dp <= 0.0 and nout < 12 {
+            for c in 0..3 { w[dst + 3 * nout + c] = w[src + 3 * k + c] }
+            nout += 1
+        }
+        if ((dp < 0.0 and dq > 0.0) or (dp > 0.0 and dq < 0.0)) and nout < 12 {
+            let t = dp / (dp - dq)
+            for c in 0..3 { w[dst + 3 * nout + c] = w[src + 3 * k + c] + t * (w[src + 3 * k1 + c] - w[src + 3 * k + c]) }
+            nout += 1
+        }
+    }
+    return nout
+}
+
+@compile
+@fast_math
+fn _n_box_box(out: list[float], o: int, cap: int, margin: float, xp: list[float], xm: list[float], sz: list[float], g1: int, g2: int, w: list[float]) -> int {
+    let ROT = 0
+    let RABS = 9
+    let P21 = 18
+    let P12 = 21
+    let S1 = 24
+    let S2 = 27
+    let AX = 30
+    let A2 = 33
+    let C1 = 36
+    let CC = 39
+    let C2 = 42
+    let D2 = 45
+    let W1 = 48
+    let W2 = 51
+    let PP1 = 54
+    let RINC = 60
+    let CX = 69
+    let DU = 72
+    let DV = 75
+    let POLY0 = 78
+    let POLY1 = 114
+    let DVAL = 150
+    let ACC = 162
+    let POSC = 198
+    let m1 = 9 * g1
+    let m2 = 9 * g2
+    for k in 0..3 {
+        w[S1 + k] = sz[3 * g1 + k]
+        w[S2 + k] = sz[3 * g2 + k]
+    }
+    let dx = xp[3 * g2] - xp[3 * g1]
+    let dy = xp[3 * g2 + 1] - xp[3 * g1 + 1]
+    let dz = xp[3 * g2 + 2] - xp[3 * g1 + 2]
+    for k in 0..3 {
+        w[P21 + k] = xm[m1 + k] * dx + xm[m1 + 3 + k] * dy + xm[m1 + 6 + k] * dz
+        w[P12 + k] = -(xm[m2 + k] * dx + xm[m2 + 3 + k] * dy + xm[m2 + 6 + k] * dz)
+    }
+    for i in 0..3 {
+        for j in 0..3 {
+            let v = xm[m1 + i] * xm[m2 + j] + xm[m1 + 3 + i] * xm[m2 + 3 + j] + xm[m1 + 6 + i] * xm[m2 + 6 + j]
+            w[ROT + 3 * i + j] = v
+            w[RABS + 3 * i + j] = fabs(v)
+        }
+    }
+    let septol = margin + 1e-13 * (w[S1] + w[S1 + 1] + w[S1 + 2] + w[S2] + w[S2 + 1] + w[S2 + 2])
+    var sep_best = -_N_MAXVAL
+    var code = -1
+    for i in 0..3 {
+        let radius2 = w[RABS + 3 * i] * w[S2] + w[RABS + 3 * i + 1] * w[S2 + 1] + w[RABS + 3 * i + 2] * w[S2 + 2]
+        let sep = fabs(w[P21 + i]) - w[S1 + i] - radius2
+        if sep > septol { return 0 }
+        if sep > sep_best {
+            sep_best = sep
+            code = i
+        }
+    }
+    for j in 0..3 {
+        let radius1 = w[RABS + j] * w[S1] + w[RABS + 3 + j] * w[S1 + 1] + w[RABS + 6 + j] * w[S1 + 2]
+        let sep = fabs(w[P12 + j]) - w[S2 + j] - radius1
+        if sep > septol { return 0 }
+        if sep > sep_best {
+            sep_best = sep
+            code = 3 + j
+        }
+    }
+    let sep_face = sep_best
+    let code_face = code
+    for i in 0..3 {
+        for j in 0..3 {
+            let i1 = (i + 1) % 3
+            let i2 = (i + 2) % 3
+            var ax1 = -w[ROT + 3 * i2 + j]
+            var ax2 = w[ROT + 3 * i1 + j]
+            let norm2 = ax1 * ax1 + ax2 * ax2
+            if norm2 < 1e-16 { continue }
+            let inv = 1.0 / sqrt(norm2)
+            ax1 *= inv
+            ax2 *= inv
+            let radius1 = w[S1 + i1] * fabs(ax1) + w[S1 + i2] * fabs(ax2)
+            let j1 = (j + 1) % 3
+            let j2 = (j + 2) % 3
+            let a21 = ax1 * w[ROT + 3 * i1 + j1] + ax2 * w[ROT + 3 * i2 + j1]
+            let a22 = ax1 * w[ROT + 3 * i1 + j2] + ax2 * w[ROT + 3 * i2 + j2]
+            let radius2 = w[S2 + j1] * fabs(a21) + w[S2 + j2] * fabs(a22)
+            let sep = fabs(ax1 * w[P21 + i1] + ax2 * w[P21 + i2]) - radius1 - radius2
+            if sep > septol { return 0 }
+            if sep - 1e-6 * fabs(sep) > sep_best and sep > sep_face {
+                sep_best = sep
+                code = 6 + 3 * i + j
+            }
+        }
+    }
+    if code < 0 { return 0 }
+    if code >= 6 {
+        let i = (code - 6) // 3
+        let j = (code - 6) % 3
+        let i1 = (i + 1) % 3
+        let i2 = (i + 2) % 3
+        w[AX + i] = 0.0
+        w[AX + i1] = -w[ROT + 3 * i2 + j]
+        w[AX + i2] = w[ROT + 3 * i1 + j]
+        _n_normalize(w, AX)
+        var face_dot = 0.0
+        if code_face < 3 {
+            face_dot = fabs(w[AX + code_face])
+        } else {
+            let f = code_face - 3
+            face_dot = fabs(w[AX] * w[ROT + f] + w[AX + 1] * w[ROT + 3 + f] + w[AX + 2] * w[ROT + 6 + f])
+        }
+        if face_dot > 0.99 and sep_best < sep_face + 0.05 * fabs(sep_face) + _N_MINVAL {
+            code = code_face
+            sep_best = sep_face
+        }
+    }
+    if code >= 6 {
+        let i = (code - 6) // 3
+        let j = (code - 6) % 3
+        let i1 = (i + 1) % 3
+        let i2 = (i + 2) % 3
+        let j1 = (j + 1) % 3
+        let j2 = (j + 2) % 3
+        w[AX + i] = 0.0
+        w[AX + i1] = -w[ROT + 3 * i2 + j]
+        w[AX + i2] = w[ROT + 3 * i1 + j]
+        _n_normalize(w, AX)
+        if w[AX] * w[P21] + w[AX + 1] * w[P21 + 1] + w[AX + 2] * w[P21 + 2] < 0.0 {
+            for k in 0..3 { w[AX + k] = -w[AX + k] }
+        }
+        for c in 0..3 { w[A2 + c] = w[AX] * w[ROT + c] + w[AX + 1] * w[ROT + 3 + c] + w[AX + 2] * w[ROT + 6 + c] }
+        var amb1 = -1
+        var amb2 = -1
+        if fabs(w[AX + i1]) < 1e-9 {
+            amb1 = i1
+        } elif fabs(w[AX + i2]) < 1e-9 {
+            amb1 = i2
+        }
+        if fabs(w[A2 + j1]) < 1e-9 {
+            amb2 = j1
+        } elif fabs(w[A2 + j2]) < 1e-9 {
+            amb2 = j2
+        }
+        for k in 0..3 { w[D2 + k] = w[ROT + 3 * k + j] }
+        let b = w[D2 + i]
+        let denom = 1.0 - b * b
+        var best_d2 = _N_MAXVAL
+        let nv1 = if amb1 >= 0 { 2 } else { 1 }
+        let nv2 = if amb2 >= 0 { 2 } else { 1 }
+        for v1 in 0..nv1 {
+            for v2 in 0..nv2 {
+                w[C1 + i] = 0.0
+                w[C1 + i1] = if w[AX + i1] >= 0.0 { w[S1 + i1] } else { -w[S1 + i1] }
+                w[C1 + i2] = if w[AX + i2] >= 0.0 { w[S1 + i2] } else { -w[S1 + i2] }
+                if amb1 >= 0 and v1 == 1 { w[C1 + amb1] = -w[C1 + amb1] }
+                w[CC + j] = 0.0
+                w[CC + j1] = if w[A2 + j1] >= 0.0 { -w[S2 + j1] } else { w[S2 + j1] }
+                w[CC + j2] = if w[A2 + j2] >= 0.0 { -w[S2 + j2] } else { w[S2 + j2] }
+                if amb2 >= 0 and v2 == 1 { w[CC + amb2] = -w[CC + amb2] }
+                for k in 0..3 { w[C2 + k] = w[ROT + 3 * k] * w[CC] + w[ROT + 3 * k + 1] * w[CC + 1] + w[ROT + 3 * k + 2] * w[CC + 2] + w[P21 + k] }
+                let ex = w[C2] - w[C1]
+                let ey = w[C2 + 1] - w[C1 + 1]
+                let ez = w[C2 + 2] - w[C1 + 2]
+                let d1e = if i == 0 { ex } elif i == 1 { ey } else { ez }
+                let d2e = w[D2] * ex + w[D2 + 1] * ey + w[D2 + 2] * ez
+                var s = 0.0
+                if denom >= _N_MINVAL { s = (d1e - b * d2e) / denom }
+                s = _n_clip(s, -w[S1 + i], w[S1 + i])
+                let t = _n_clip(b * s - d2e, -w[S2 + j], w[S2 + j])
+                s = _n_clip(d1e + b * t, -w[S1 + i], w[S1 + i])
+                for k in 0..3 {
+                    w[PP1 + k] = w[C1 + k]
+                    w[PP1 + 3 + k] = w[C2 + k] + w[D2 + k] * t
+                }
+                w[PP1 + i] += s
+                let gx = w[PP1 + 3] - w[PP1]
+                let gy = w[PP1 + 4] - w[PP1 + 1]
+                let gz = w[PP1 + 5] - w[PP1 + 2]
+                let gap2 = gx * gx + gy * gy + gz * gz
+                if gap2 < best_d2 {
+                    best_d2 = gap2
+                    for k in 0..3 {
+                        w[W1 + k] = w[PP1 + k]
+                        w[W2 + k] = w[PP1 + 3 + k]
+                    }
+                }
+            }
+        }
+        let dist = (w[W2] - w[W1]) * w[AX] + (w[W2 + 1] - w[W1 + 1]) * w[AX + 1] + (w[W2 + 2] - w[W1 + 2]) * w[AX + 2]
+        if dist > septol { return 0 }
+        let mx = 0.5 * (w[W1] + w[W2])
+        let my = 0.5 * (w[W1 + 1] + w[W2 + 1])
+        let mz = 0.5 * (w[W1 + 2] + w[W2 + 2])
+        return _n_put(
+            out,
+            o,
+            0,
+            cap,
+            dist,
+            xm[m1] * mx + xm[m1 + 1] * my + xm[m1 + 2] * mz + xp[3 * g1],
+            xm[m1 + 3] * mx + xm[m1 + 4] * my + xm[m1 + 5] * mz + xp[3 * g1 + 1],
+            xm[m1 + 6] * mx + xm[m1 + 7] * my + xm[m1 + 8] * mz + xp[3 * g1 + 2],
+            xm[m1] * w[AX] + xm[m1 + 1] * w[AX + 1] + xm[m1 + 2] * w[AX + 2],
+            xm[m1 + 3] * w[AX] + xm[m1 + 4] * w[AX + 1] + xm[m1 + 5] * w[AX + 2],
+            xm[m1 + 6] * w[AX] + xm[m1 + 7] * w[AX + 1] + xm[m1 + 8] * w[AX + 2]
+        )
+    }
+    let ref1 = code < 3
+    let a = if ref1 { code } else { code - 3 }
+    let sref = if ref1 { S1 } else { S2 }
+    let sinc = if ref1 { S2 } else { S1 }
+    let gref = if ref1 { g1 } else { g2 }
+    let poi = if ref1 { P21 } else { P12 }
+    for r in 0..3 {
+        for c in 0..3 { w[RINC + 3 * r + c] = if ref1 { w[ROT + 3 * r + c] } else { w[ROT + 3 * c + r] } }
+    }
+    let sgn = if w[poi + a] >= 0.0 { 1.0 } else { -1.0 }
+    var binc = 0
+    for k in 1..3 {
+        if fabs(w[RINC + 3 * a + k]) > fabs(w[RINC + 3 * a + binc]) { binc = k }
+    }
+    let tinc = if sgn * w[RINC + 3 * a + binc] > 0.0 { -1.0 } else { 1.0 }
+    let ax = (a + 1) % 3
+    let ay = (a + 2) % 3
+    let bu = (binc + 1) % 3
+    let bv = (binc + 2) % 3
+    for r in 0..3 {
+        let c = if r == 0 { ax } elif r == 1 { ay } else { a }
+        w[CX + r] = w[poi + c] + tinc * w[sinc + binc] * w[RINC + 3 * c + binc]
+        w[DU + r] = w[sinc + bu] * w[RINC + 3 * c + bu]
+        w[DV + r] = w[sinc + bv] * w[RINC + 3 * c + bv]
+    }
+    w[CX + 2] = sgn * w[CX + 2] - w[sref + a]
+    w[DU + 2] *= sgn
+    w[DV + 2] *= sgn
+    for k in 0..4 {
+        let su = if k == 0 or k == 3 { 1.0 } else { -1.0 }
+        let sv = if k < 2 { 1.0 } else { -1.0 }
+        for c in 0..3 { w[POLY0 + 3 * k + c] = w[CX + c] + su * w[DU + c] + sv * w[DV + c] }
+    }
+    var nvert = 4
+    var cur = POLY0
+    var spare = POLY1
+    for pass in 0..4 {
+        let coord = if pass < 2 { 0 } else { 1 }
+        let sign = if pass % 2 == 0 { 1.0 } else { -1.0 }
+        let limit = if pass < 2 { w[sref + ax] } else { w[sref + ay] }
+        let r = _n_clip_half(w, cur, spare, DVAL, nvert, coord, sign, limit)
+        if r >= 0 {
+            nvert = r
+            let t = cur
+            cur = spare
+            spare = t
+        }
+    }
+    var naccept = 0
+    let dupe2 = 1e-14 * (w[sref + ax] * w[sref + ax] + w[sref + ay] * w[sref + ay])
+    for k in 0..nvert {
+        if w[cur + 3 * k + 2] > margin { continue }
+        var dupe = false
+        for q in 0..naccept {
+            let ddx = w[ACC + 3 * q] - w[cur + 3 * k]
+            let ddy = w[ACC + 3 * q + 1] - w[cur + 3 * k + 1]
+            if ddx * ddx + ddy * ddy < dupe2 {
+                dupe = true
+                break
+            }
+        }
+        if not dupe {
+            for c in 0..3 { w[ACC + 3 * naccept + c] = w[cur + 3 * k + c] }
+            naccept += 1
+        }
+    }
+    if naccept == 0 { return 0 }
+    let mr = 9 * gref
+    let nsign = if ref1 { sgn } else { -sgn }
+    let nx = nsign * xm[mr + a]
+    let ny = nsign * xm[mr + 3 + a]
+    let nz = nsign * xm[mr + 6 + a]
+    var n = 0
+    for k in 0..naccept {
+        w[POSC + ax] = w[ACC + 3 * k]
+        w[POSC + ay] = w[ACC + 3 * k + 1]
+        w[POSC + a] = sgn * (w[sref + a] + 0.5 * w[ACC + 3 * k + 2])
+        let px = xm[mr] * w[POSC] + xm[mr + 1] * w[POSC + 1] + xm[mr + 2] * w[POSC + 2] + xp[3 * gref]
+        let py = xm[mr + 3] * w[POSC] + xm[mr + 4] * w[POSC + 1] + xm[mr + 5] * w[POSC + 2] + xp[3 * gref + 1]
+        let pz = xm[mr + 6] * w[POSC] + xm[mr + 7] * w[POSC + 1] + xm[mr + 8] * w[POSC + 2] + xp[3 * gref + 2]
+        n = _n_put(out, o, n, cap, w[ACC + 3 * k + 2], px, py, pz, nx, ny, nz)
+    }
+    return n
+}
+
+@compile
+@fast_math
+fn _n_normalize(w: list[float], b: int) -> float {
+    let norm = sqrt(w[b] * w[b] + w[b + 1] * w[b + 1] + w[b + 2] * w[b + 2])
+    if norm < _N_MINVAL {
+        w[b] = 1.0
+        w[b + 1] = 0.0
+        w[b + 2] = 0.0
+    } else {
+        let inv = 1.0 / norm
+        w[b] *= inv
+        w[b + 1] *= inv
+        w[b + 2] *= inv
+    }
+    return norm
+}
+
+@compile
+@fast_math
+fn _n_area4(vert: list[float], va: int, iw: list[int], b: int, a: int, bb: int, c: int, d: int) -> float {
+    let pa = 3 * (va + iw[b + a])
+    let pb = 3 * (va + iw[b + bb])
+    let pc = 3 * (va + iw[b + c])
+    let pd = 3 * (va + iw[b + d])
+    let cax = vert[pa] - vert[pc]
+    let cay = vert[pa + 1] - vert[pc + 1]
+    let caz = vert[pa + 2] - vert[pc + 2]
+    let dbx = vert[pb] - vert[pd]
+    let dby = vert[pb + 1] - vert[pd + 1]
+    let dbz = vert[pb + 2] - vert[pd + 2]
+    let x = cay * dbz - caz * dby
+    let y = caz * dbx - cax * dbz
+    let z = cax * dby - cay * dbx
+    return 0.5 * sqrt(x * x + y * y + z * z)
+}
+
+@compile
+@fast_math
+fn _n_hull4(vert: list[float], va: int, iw: list[int], b: int, nh: int, a: int, res: int) -> int {
+    var bb = (a + 1) % nh
+    var c = (a + 2) % nh
+    var d = (a + 3) % nh
+    iw[res] = a
+    iw[res + 1] = bb
+    iw[res + 2] = c
+    iw[res + 3] = d
+    if nh <= 4 { return nh }
+    var m = _n_area4(vert, va, iw, b, a, bb, c, d)
+    while true {
+        let d_next = (d + 1) % nh
+        var m_next = _n_area4(vert, va, iw, b, a, bb, c, d_next)
+        if m_next <= m { break }
+        d = d_next
+        m = m_next
+        while true {
+            let c_next = (c + 1) % nh
+            m_next = _n_area4(vert, va, iw, b, a, bb, c_next, d)
+            if m_next <= m { break }
+            c = c_next
+            m = m_next
+        }
+        while true {
+            let b_next = (bb + 1) % nh
+            m_next = _n_area4(vert, va, iw, b, a, b_next, c, d)
+            if m_next <= m { break }
+            bb = b_next
+            m = m_next
+        }
+        iw[res] = a
+        iw[res + 1] = bb
+        iw[res + 2] = c
+        iw[res + 3] = d
+    }
+    return 4
+}
+
+@compile
+@fast_math
+fn _n_tri_normal(vert: list[float], va: int, face: list[int], f: int, w: list[float], b: int) -> void {
+    let p0 = 3 * (va + face[3 * f])
+    let p1 = 3 * (va + face[3 * f + 1])
+    let p2 = 3 * (va + face[3 * f + 2])
+    let ax = vert[p1] - vert[p0]
+    let ay = vert[p1 + 1] - vert[p0 + 1]
+    let az = vert[p1 + 2] - vert[p0 + 2]
+    let bx = vert[p2] - vert[p0]
+    let by = vert[p2 + 1] - vert[p0 + 1]
+    let bz = vert[p2 + 2] - vert[p0 + 2]
+    w[b] = ay * bz - az * by
+    w[b + 1] = az * bx - ax * bz
+    w[b + 2] = ax * by - ay * bx
+    _n_normalize(w, b)
+}
+
+@compile
+@fast_math
+fn _n_in_poly(iw: list[int], b: int, np: int, v: int) -> bool {
+    for q in 0..np {
+        if iw[b + q] == v { return true }
+    }
+    return false
+}
+
+@compile
+@fast_math
+fn _n_plane_convex(
+    out: list[float],
+    o: int,
+    cap: int,
+    margin: float,
+    xp: list[float],
+    xm: list[float],
+    sz: list[float],
+    g1: int,
+    g2: int,
+    t2: int,
+    dataid: list[int],
+    mesh_vertadr: list[int],
+    mesh_vertnum: list[int],
+    vert: list[float],
+    mesh_faceadr: list[int],
+    mesh_facenum: list[int],
+    face: list[int],
+    w: list[float],
+    iw: list[int]
+) -> int {
+    let nx = xm[9 * g1 + 2]
+    let ny = xm[9 * g1 + 5]
+    let nz = xm[9 * g1 + 8]
+    let m = 9 * g2
+    let lx = -(xm[m] * nx + xm[m + 3] * ny + xm[m + 6] * nz)
+    let ly = -(xm[m + 1] * nx + xm[m + 4] * ny + xm[m + 7] * nz)
+    let lz = -(xm[m + 2] * nx + xm[m + 5] * ny + xm[m + 8] * nz)
+    var sx = 0.0
+    var sy = 0.0
+    var szz = 0.0
+    var imax = -1
+    let mid = dataid[g2]
+    var va = 0
+    if t2 == 4 {
+        let e0 = sz[3 * g2]
+        let e1 = sz[3 * g2 + 1]
+        let e2 = sz[3 * g2 + 2]
+        sx = lx * e0
+        sy = ly * e1
+        szz = lz * e2
+        let norm2 = sx * sx + sy * sy + szz * szz
+        if norm2 < _N_MINVAL * _N_MINVAL {
+            sx = e0
+            sy = 0.0
+            szz = 0.0
+        } else {
+            let inv = 1.0 / sqrt(norm2)
+            sx *= inv * e0
+            sy *= inv * e1
+            szz *= inv * e2
+        }
+    } else {
+        if mid < 0 { return 0 }
+        va = mesh_vertadr[mid]
+        var best = -3.4028234663852886e38
+        imax = 0
+        for i in 0..mesh_vertnum[mid] {
+            let p = 3 * (va + i)
+            let d = lx * vert[p] + ly * vert[p + 1] + lz * vert[p + 2]
+            if d > best {
+                best = d
+                imax = i
+            }
+        }
+        sx = vert[3 * (va + imax)]
+        sy = vert[3 * (va + imax) + 1]
+        szz = vert[3 * (va + imax) + 2]
+    }
+    let vx = xm[m] * sx + xm[m + 1] * sy + xm[m + 2] * szz + xp[3 * g2]
+    let vy = xm[m + 3] * sx + xm[m + 4] * sy + xm[m + 5] * szz + xp[3 * g2 + 1]
+    let vz = xm[m + 6] * sx + xm[m + 7] * sy + xm[m + 8] * szz + xp[3 * g2 + 2]
+    let dist = nx * (vx - xp[3 * g1]) + ny * (vy - xp[3 * g1 + 1]) + nz * (vz - xp[3 * g1 + 2])
+    if dist > margin { return 0 }
+    var n = _n_put(out, o, 0, cap, dist, vx - 0.5 * dist * nx, vy - 0.5 * dist * ny, vz - 0.5 * dist * nz, nx, ny, nz)
+    if t2 != 7 { return n }
+    let fa = mesh_faceadr[mid]
+    let nf = mesh_facenum[mid]
+    var best_dot = 1.0
+    var bf = -1
+    for f in fa..fa + nf {
+        if face[3 * f] != imax and face[3 * f + 1] != imax and face[3 * f + 2] != imax { continue }
+        _n_tri_normal(vert, va, face, f, w, 0)
+        let d = -(w[0] * lx + w[1] * ly + w[2] * lz)
+        if d < best_dot {
+            best_dot = d
+            bf = f
+        }
+    }
+    if bf < 0 { return n }
+    _n_tri_normal(vert, va, face, bf, w, 3)
+    let PV = 0
+    var np = 0
+    for k in 0..3 {
+        iw[PV + np] = face[3 * bf + k]
+        np += 1
+    }
+    var grown = true
+    var passes = 0
+    while grown and passes < 8 {
+        grown = false
+        passes += 1
+        for f in fa..fa + nf {
+            if f == bf { continue }
+            _n_tri_normal(vert, va, face, f, w, 0)
+            if w[0] * w[3] + w[1] * w[4] + w[2] * w[5] < 1.0 - 5e-5 { continue }
+            var shared = false
+            var missing = false
+            for k in 0..3 {
+                if _n_in_poly(iw, PV, np, face[3 * f + k]) { shared = true } else { missing = true }
+            }
+            if shared and missing {
+                for k in 0..3 {
+                    if np < 60 and not _n_in_poly(iw, PV, np, face[3 * f + k]) {
+                        iw[PV + np] = face[3 * f + k]
+                        np += 1
+                    }
+                }
+                grown = true
+            }
+        }
+    }
+    if np > 4 {
+        var cx = 0.0
+        var cy = 0.0
+        var cz = 0.0
+        for q in 0..np {
+            let p = 3 * (va + iw[PV + q])
+            cx += vert[p]
+            cy += vert[p + 1]
+            cz += vert[p + 2]
+        }
+        cx /= float(np)
+        cy /= float(np)
+        cz /= float(np)
+        let p0 = 3 * (va + iw[PV])
+        w[6] = vert[p0] - cx
+        w[7] = vert[p0 + 1] - cy
+        w[8] = vert[p0 + 2] - cz
+        _n_normalize(w, 6)
+        let ux = w[6]
+        let uy = w[7]
+        let uz = w[8]
+        let wx = w[4] * uz - w[5] * uy
+        let wy = w[5] * ux - w[3] * uz
+        let wz = w[3] * uy - w[4] * ux
+        let KEY = 16
+        for q in 0..np {
+            let p = 3 * (va + iw[PV + q])
+            let ex = vert[p] - cx
+            let ey = vert[p + 1] - cy
+            let ez = vert[p + 2] - cz
+            let x = ex * ux + ey * uy + ez * uz
+            let y = ex * wx + ey * wy + ez * wz
+            let den = fabs(x) + fabs(y)
+            var r = 0.0
+            if den > 0.0 { r = x / den }
+            w[KEY + q] = if y >= 0.0 { 1.0 - r } else { 3.0 + r }
+        }
+        for q in 1..np {
+            let kq = w[KEY + q]
+            let vq = iw[PV + q]
+            var j = q - 1
+            while j >= 0 {
+                if w[KEY + j] <= kq { break }
+                w[KEY + j + 1] = w[KEY + j]
+                iw[PV + j + 1] = iw[PV + j]
+                j -= 1
+            }
+            w[KEY + j + 1] = kq
+            iw[PV + j + 1] = vq
+        }
+    }
+    var anchor = 0
+    for q in 0..np {
+        if iw[PV + q] == imax { anchor = q }
+    }
+    let RES = 64
+    let nh = _n_hull4(vert, va, iw, PV, np, anchor, RES)
+    for i in 1..nh {
+        let p = 3 * (va + iw[PV + iw[RES + i]])
+        let px = xm[m] * vert[p] + xm[m + 1] * vert[p + 1] + xm[m + 2] * vert[p + 2] + xp[3 * g2]
+        let py = xm[m + 3] * vert[p] + xm[m + 4] * vert[p + 1] + xm[m + 5] * vert[p + 2] + xp[3 * g2 + 1]
+        let pz = xm[m + 6] * vert[p] + xm[m + 7] * vert[p + 1] + xm[m + 8] * vert[p + 2] + xp[3 * g2 + 2]
+        let vd = nx * (px - xp[3 * g1]) + ny * (py - xp[3 * g1 + 1]) + nz * (pz - xp[3 * g1 + 2])
+        if vd > margin or nx * (px - xp[3 * g2]) + ny * (py - xp[3 * g2 + 1]) + nz * (pz - xp[3 * g2 + 2]) > 0.0 { continue }
+        n = _n_put(out, o, n, cap, vd, px - 0.5 * vd * nx, py - 0.5 * vd * ny, pz - 0.5 * vd * nz, nx, ny, nz)
+    }
+    return n
+}
+
+#: Contacts between geoms `g1` and `g2` (geom_type[g1] <= geom_type[g2]) within `margin` (the pair margin,
+#: geom_margin[g1] + geom_margin[g2] as MuJoCo sums them), written to out[o + 7k] as (dist, pos xyz, normal
+#: xyz from g1 to g2), at most `cap`; returns the count. `scratch`/`iscratch` hold SCRATCH_F/SCRATCH_I
+#: entries; `bvh_*` come from `trimesh_bvh`.
+@compile
+@fast_math
 pub fn narrowphase(
     g1: int,
     g2: int,
@@ -2429,5 +3960,110 @@ pub fn narrowphase(
     scratch: list[float],
     iscratch: list[int]
 ) -> int {
+    if cap <= 0 { return 0 }
+    let t1 = geom_type[g1]
+    let t2 = geom_type[g2]
+    let xp = geom_xpos
+    let xm = geom_xmat
+    let sz = geom_size
+    if t1 == 0 {
+        if t2 == 2 {
+            let nx = xm[9 * g1 + 2]
+            let ny = xm[9 * g1 + 5]
+            let nz = xm[9 * g1 + 8]
+            return _n_plane_sphere(out, o, 0, cap, margin, nx, ny, nz, xp[3 * g1], xp[3 * g1 + 1], xp[3 * g1 + 2], xp[3 * g2], xp[3 * g2 + 1], xp[3 * g2 + 2], sz[3 * g2], 1.0)
+        }
+        if t2 == 3 { return _n_plane_capsule(out, o, cap, margin, xp, xm, sz, g1, g2) }
+        if t2 == 5 { return _n_plane_cylinder(out, o, cap, margin, xp, xm, sz, g1, g2) }
+        if t2 == 6 { return _n_plane_box(out, o, cap, margin, xp, xm, sz, g1, g2) }
+        if t2 == 4 or t2 == 7 {
+            return _n_plane_convex(
+                out,
+                o,
+                cap,
+                margin,
+                xp,
+                xm,
+                sz,
+                g1,
+                g2,
+                t2,
+                geom_dataid,
+                mesh_vertadr,
+                mesh_vertnum,
+                mesh_vert,
+                mesh_faceadr,
+                mesh_facenum,
+                mesh_face,
+                scratch,
+                iscratch
+            )
+        }
+        return 0
+    }
+    if t1 == 2 {
+        if t2 == 2 {
+            return _n_sphere_sphere(
+                out,
+                o,
+                0,
+                cap,
+                margin,
+                xp[3 * g1],
+                xp[3 * g1 + 1],
+                xp[3 * g1 + 2],
+                sz[3 * g1],
+                xp[3 * g2],
+                xp[3 * g2 + 1],
+                xp[3 * g2 + 2],
+                sz[3 * g2],
+                xm[9 * g1 + 2],
+                xm[9 * g1 + 5],
+                xm[9 * g1 + 8],
+                xm[9 * g2 + 2],
+                xm[9 * g2 + 5],
+                xm[9 * g2 + 8]
+            )
+        }
+        if t2 == 3 {
+            let ax = xm[9 * g2 + 2]
+            let ay = xm[9 * g2 + 5]
+            let az = xm[9 * g2 + 8]
+            let h = sz[3 * g2 + 1]
+            let x = _n_clip(ax * (xp[3 * g1] - xp[3 * g2]) + ay * (xp[3 * g1 + 1] - xp[3 * g2 + 1]) + az * (xp[3 * g1 + 2] - xp[3 * g2 + 2]), -h, h)
+            return _n_sphere_sphere(
+                out,
+                o,
+                0,
+                cap,
+                margin,
+                xp[3 * g1],
+                xp[3 * g1 + 1],
+                xp[3 * g1 + 2],
+                sz[3 * g1],
+                ax * x + xp[3 * g2],
+                ay * x + xp[3 * g2 + 1],
+                az * x + xp[3 * g2 + 2],
+                sz[3 * g2],
+                xm[9 * g1 + 2],
+                xm[9 * g1 + 5],
+                xm[9 * g1 + 8],
+                ax,
+                ay,
+                az
+            )
+        }
+        if t2 == 5 { return _n_sphere_cylinder(out, o, cap, margin, xp, xm, sz, g1, g2) }
+        if t2 == 6 {
+            return _n_sphere_box(out, o, 0, cap, margin, xp[3 * g1], xp[3 * g1 + 1], xp[3 * g1 + 2], sz[3 * g1], xp, xm, sz, g2, scratch, 0)
+        }
+        return 0
+    }
+    if t1 == 3 {
+        if t2 == 3 { return _n_capsule_capsule(out, o, cap, margin, xp, xm, sz, g1, g2, scratch) }
+        if t2 == 6 { return _n_capsule_box(out, o, cap, margin, xp, xm, sz, g1, g2, scratch) }
+        return 0
+    }
+    if t1 == 6 and t2 == 6 { return _n_box_box(out, o, cap, margin, xp, xm, sz, g1, g2, scratch) }
     return 0
 }

@@ -179,6 +179,55 @@ def main():
                 "traj": trajectory(m, 1000, key=0),
             },
         )
+        p = os.path.join(MENAGERIE, "unitree_go2", "scene.xml")
+        for cone in ["elliptic", "pyramidal"]:
+            m = mujoco.MjModel.from_xml_path(p)
+            if cone == "pyramidal":
+                m.opt.cone = mujoco.mjtCone.mjCONE_PYRAMIDAL
+            go2_pd(m)
+            home = m.key_qpos[0][7:].copy()
+            write(
+                f"go2_{cone}",
+                {
+                    "kp": GO2_KP,
+                    "kd": GO2_KD,
+                    "traj": trajectory(m, 2000, key=0, ctrl=home, every=20),
+                },
+            )
+    for name, xml, steps, every in [
+        ("box_slide", BOX_SLIDE, 1000, 10),
+        ("stack10", STACK, 2500, 50),
+    ]:
+        m = mujoco.MjModel.from_xml_string(xml)
+        write(name, {"xml": xml, "traj": trajectory(m, steps, every=every, key=0 if m.nkey else None)})
+
+
+GO2_KP = 60.0
+GO2_KD = 3.0
+
+BOX_SLIDE = """<mujoco model="box_slide"><option timestep="0.002"/>
+<worldbody><geom name="floor" type="plane" size="0 0 1" friction="0.5"/>
+<body name="box" pos="0 0 0.1"><freejoint/><geom type="box" size="0.1 0.1 0.1" mass="1" friction="0.5"/></body>
+</worldbody><keyframe><key name="push" qpos="0 0 0.1 1 0 0 0" qvel="2 0.5 0 0 0 0"/></keyframe></mujoco>"""
+
+STACK = (
+    """<mujoco model="stack10"><option timestep="0.002"/><worldbody><geom name="floor" type="plane" size="0 0 1"/>"""
+    + "".join(
+        f'<body name="b{i}" pos="0 0 {0.1 + 0.2 * i:.3f}"><freejoint/><geom type="box" size="0.1 0.1 0.1"/></body>'
+        for i in range(10)
+    )
+    + "</worldbody></mujoco>"
+)
+
+
+def go2_pd(m):
+    m.actuator_gaintype[:] = mujoco.mjtGain.mjGAIN_FIXED
+    m.actuator_biastype[:] = mujoco.mjtBias.mjBIAS_AFFINE
+    m.actuator_gainprm[:] = 0
+    m.actuator_biasprm[:] = 0
+    m.actuator_gainprm[:, 0] = GO2_KP
+    m.actuator_biasprm[:, 1] = -GO2_KP
+    m.actuator_biasprm[:, 2] = -GO2_KD
 
 
 if __name__ == "__main__":

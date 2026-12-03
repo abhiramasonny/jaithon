@@ -489,7 +489,8 @@ pub class World {
             self.ma,
             self.efc_jaref,
             self.efc_force,
-            self.efc_state
+            self.efc_state,
+            m.dof_parentid
         )
         self.solver_iters = k.newton(
             nv,
@@ -521,7 +522,9 @@ pub class World {
             self.mv,
             self.qfrc_constraint,
             self.hc,
-            self.H
+            self.H,
+            self.chain,
+            m.dof_parentid
         )
     }
 
@@ -540,6 +543,8 @@ pub class World {
                 m.nv,
                 m.nu,
                 m.ngeom,
+                m.col_geoms.len(),
+                m.col_geoms,
                 m.integrator,
                 m.iterations,
                 m.cone,
@@ -796,7 +801,7 @@ pub class World {
         let nv = m.nv
         self._position()
         k.crb(m.nbody, nv, m.body_parent, m.dof_bodyid, m.dof_parentid, m.dof_armature, self.cinert, self.cdof, self.crb, self.M)
-        k.mulm(nv, self.M, self.qvel, self.tmp_nv)
+        k.mulm(nv, m.dof_parentid, self.M, self.qvel, self.tmp_nv)
         var e = 0.0
         for i in 0..nv { e += 0.5 * self.qvel[i] * self.tmp_nv[i] }
         for b in 1..m.nbody {

@@ -661,6 +661,7 @@ pub class Model {
     pub var geom_solimp: list[float]
     pub var geom_rbound: list[float]
     pub var geom_rgba: list[float]
+    pub var col_geoms: list[int]
     pub var mesh_vertadr: list[int]
     pub var mesh_vertnum: list[int]
     pub var mesh_faceadr: list[int]
@@ -924,6 +925,18 @@ pub class Model {
             for k in 0..2 { self.geom_solref[2 * i + k] = g.solref[k] }
             for k in 0..5 { self.geom_solimp[5 * i + k] = g.solimp[k] }
             self.geom_rbound[i] = self._rbound(g, b)
+        }
+        var ncol = 0
+        for g in b.geoms {
+            if g.contype != 0 or g.conaffinity != 0 { ncol += 1 }
+        }
+        self.col_geoms = [0] * ncol
+        var kc = 0
+        for (i, g) in b.geoms.enumerate() {
+            if g.contype != 0 or g.conaffinity != 0 {
+                self.col_geoms[kc] = i
+                kc += 1
+            }
         }
         let ex: list[int] = []
         for (b1, b2) in b.excludes { ex.extend([b1, b2]) }
