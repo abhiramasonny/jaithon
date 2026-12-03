@@ -741,6 +741,14 @@ pub fn check_elim(f: Func, strict: bool) -> bool {
                     }
                     continue
                 }
+                if il >= 0 and ih < _MASK_GUARD and f.vals[v.args[1]].op == O_ARG {
+                    needed = needed | r.dep(v.args[0])
+                    uppers.push((f.ci(ih), v.args[1]))
+                    v.op = O_IADD
+                    v.args = [v.args[0], f.ci(0)]
+                    changed = true
+                    continue
+                }
                 if not _every_pass(f, b) and not (f.is_ci(v.args[0]) and f.vals[v.args[0]].imm >= 0) {
                     if il >= 0 and v.imm == 0 {
                         v.imm = 1
