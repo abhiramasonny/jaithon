@@ -4,7 +4,7 @@ from std.json import parse, stringify
 from std.net import UdpSocket, Poller, READABLE
 from std.time import monotonic_ns
 from .jaiwire import Batch, Sample, TxStream, RxStream, parse_header, parse_frames, sample_frames
-from .jaiwire import frag_datagrams, fits_one, mtu_for, ping_frame, MAGIC, VERSION
+from .jaiwire import frag_datagrams, fits_one, mtu_for, ping_frame, MAGIC, VERSION, ACK_REQ
 from .jaiwire import acknack_frame, K_DATA, K_FRAG, K_HB, K_ACKNACK
 from .log import Logger
 from .network import NetConfig, NetShared, CMD_OPEN, CMD_CLOSE, CMD_SAMPLE, CMD_RAW, net_id
@@ -21,8 +21,8 @@ const REQ_NS: int = 50_000_000
 const KEEP_ALL_DEFAULT_CAP: int = 1000
 const RECV_MAX: int = 65536
 const PING_NS: int = 2_000_000_000
-const RATE_MIN: float = 250_000.0
-const RATE_STEP: float = 250_000.0
+const RATE_FLOOR: float = 0.0625
+const RATE_STEP: float = 0.05
 const RATE_BURST: float = 65_536.0
 const GRAPH_NS: int = 20_000_000
 
@@ -215,7 +215,8 @@ pub class NetDaemon {
                             for f in sample_frames(s.sub, s.pub_id, d[1], sample.pseq, sample.ts, sample.payload, s.mtu) { b.add(f) }
                         } else {
                             let head: list[any] = [MAGIC, VERSION, self.shared.domain_id, self.shared.key]
-                            for dg in frag_datagrams(head, s.sub, s.pub_id, d[1], sample.pseq, sample.ts, sample.payload, s.mtu) { self.queue_raw(s.ip, s.port, dg) }
+                            let ask = if s.wants_ack(d[1]) { ACK_REQ } else { 0 }
+                            for dg in frag_datagrams(head, s.sub, s.pub_id, d[1], sample.pseq, sample.ts, sample.payload, s.mtu, ask) { self.queue_raw(s.ip, s.port, dg) }
                         }
                     }
                     if s.hb_due >= 0 and (self.next_hb == 0 or s.hb_due < self.next_hb) { self.next_hb = s.hb_due }
@@ -292,11 +293,11 @@ pub class NetDaemon {
         let now = monotonic_ns()
         if loss {
             if now - (self.cut_at.get(k) ?? 0) > max(s.rtt, 2_000_000) {
-                self.rate[k] = max(RATE_MIN, r * 0.7)
+                self.rate[k] = max(self.rate_max * RATE_FLOOR, r * 0.7)
                 self.cut_at[k] = now
             }
         } else {
-            self.rate[k] = min(self.rate_max, r + RATE_STEP)
+            self.rate[k] = min(self.rate_max, r + self.rate_max * RATE_STEP)
         }
     }
 
