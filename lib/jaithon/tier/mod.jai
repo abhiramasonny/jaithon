@@ -19,6 +19,8 @@ from .slp import slp
 from .cgen import emit_unit, C_PRELUDE
 from .arm64 import lower_unit, Code
 from .outline import Outliner, Region, region_source, call_source
+from .version import clone_func, has_fallback
+from .thread import thread
 from std.os import run_checked, temp_dir, pid
 
 #: Parse and check `text`, then collect its functions, constants and math imports.
@@ -50,7 +52,7 @@ pub fn front(path: str, text: str) -> tuple[Unit, Node] {
             }
         } elif stmt.kind == NodeKind.FromImport {
             let source: str = stmt.get("path")
-            if source == "std.math" {
+            if source == "std.math" or source == "std.bits" {
                 for item in stmt.records("items") {
                     let name: str = item["name"]
                     let alias: str? = item.get("alias", null)
@@ -76,9 +78,9 @@ pub fn front(path: str, text: str) -> tuple[Unit, Node] {
             }
         } elif stmt.kind == NodeKind.Import {
             let source: str = stmt.get("path")
-            if source == "std.math" {
+            if source == "std.math" or source == "std.bits" {
                 let alias: str? = if stmt.has("alias") { stmt.get("alias") } else { null }
-                unit.math_mods.add(alias ?? "math")
+                unit.math_mods.add(alias ?? source[4:])
             }
         }
     }
@@ -137,12 +139,16 @@ fn _mark_recursion(unit: Unit) -> void {
 pub fn optimize(f: Func, strict: bool = true) -> Func {
     f.strict = strict
     cleanup(f)
+    if thread(f) { cleanup(f) }
     gvn(f)
     if unroll(f) {
         cleanup(f)
         gvn(f)
     }
-    if check_elim(f, strict) { cleanup(f) }
+    if check_elim(f, strict) {
+        cleanup(f)
+        if thread(f) { cleanup(f) }
+    }
     gvn(f)
     forward(f)
     licm(f)
@@ -179,12 +185,15 @@ pub class Compiled {
     pub var names: list[str]
     pub var exported: list[bool]
     pub var code: Code
+    #: Per function: the index of its strict twin, -1 for none, -2 for a twin itself.
+    pub var slow: list[int]
 
     pub fn init(self) {
         self.fns = []
         self.names = []
         self.exported = []
         self.code = Code()
+        self.slow = []
     }
 }
 
@@ -241,7 +250,22 @@ pub fn gather(unit: Unit, roots: list[str], regions: list[Region], strict: bool 
             }
         }
     }
-    for (j, f) in fns.enumerate() { optimize(f, strict or j in called or not exported[j]) }
+    let n = fns.len()
+    var slow: list[int] = [-1] * n
+    for j in 0..n {
+        let f = fns[j]
+        let tight = strict or j in called or not exported[j]
+        let twin = if tight { null } else { clone_func(f) }
+        optimize(f, tight)
+        if twin is not null and has_fallback(f) {
+            slow[j] = fns.len()
+            fns.push(optimize(twin ?? (throw ValueError("tier: twin")), true))
+            names.push(names[j])
+            exported.push(true)
+            slow.push(-2)
+        }
+    }
+    out.slow = slow
     out.fns = fns
     out.names = names
     out.exported = exported
@@ -295,7 +319,7 @@ pub fn compile_fn(path: str, name: str, fallback: any) -> any {
     let (unit, _p) = front(path, read_text(path))
     if name not in unit.fns { throw ValueError(f"tier: no function `{name}` in {path}") }
     let c = compile_unit(unit, [name])
-    let handle = __prim__.tier_load(c.code.words)
+    let handle = __prim__.tier_load(c.code.words, c.code.relocs)
     let f = c.fns[0]
     return __prim__.tier_entry(handle, c.code.entries[0], f.sig, ret_code(f), written_code(f), fallback)
 }
@@ -312,6 +336,10 @@ pub class Prepared {
     pub var report: list[str]
     #: Per-entry code handles when the C backend built the unit (not cacheable).
     pub var handles: list[int]
+    #: Per entry: the strict twin's offset (or handle under the C backend), -1 for none.
+    pub var slow: list[int]
+    #: Helper slots in `words` to patch at load: `(word index, helper)` pairs, flattened.
+    pub var relocs: list[int]
 
     pub fn init(self, text: str) {
         self.text = text
@@ -323,6 +351,8 @@ pub class Prepared {
         self.written = []
         self.report = []
         self.handles = []
+        self.slow = []
+        self.relocs = []
     }
 }
 
@@ -395,13 +425,22 @@ pub fn prepare(path: str, text: str) -> Prepared {
     let c = if with_c { gather(unit, roots, regions) } else { compile_unit(unit, roots, regions) }
     out.text = rewritten
     out.words = c.code.words
+    out.relocs = c.code.relocs
     var lib = ""
     if with_c { lib = _build_c(path, c) }
     for (k, name) in c.names.enumerate() {
-        if not c.exported[k] { continue }
+        if not c.exported[k] or c.slow[k] == -2 { continue }
         let f = c.fns[k]
         out.names.push(name)
         out.offsets.push(if with_c { 0 } else { c.code.entries[k] })
+        let twin = c.slow[k]
+        if twin < 0 {
+            out.slow.push(-1)
+        } elif with_c {
+            out.slow.push(__prim__.tier_dlsym(lib, f"tier_fn_{twin}"))
+        } else {
+            out.slow.push(c.code.entries[twin])
+        }
         out.sigs.push(f.sig)
         out.rets.push(ret_code(f))
         out.written.push(written_code(f))

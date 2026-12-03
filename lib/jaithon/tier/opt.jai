@@ -25,6 +25,9 @@ fn _int_cond(c: int, x: int, y: int) -> bool {
 
 fn _float_cond(c: int, x: float, y: float) -> bool {
     if c == 6 { return x != x or y != y }
+    if c == 7 { return x != x or y != y or x < y }
+    if c == 8 { return x != x or y != y or x <= y }
+    if c == 9 { return x != x or y != y or x > y }
     if c == C_EQ { return x == y }
     if c == C_NE { return x != y }
     if c == C_LT { return x < y }
@@ -537,7 +540,8 @@ pub fn gvn(f: Func) -> bool {
         var kept: list[int] = []
         for i in blk.insts {
             let v = f.vals[i]
-            if not is_pure(v.op) or v.op == O_CI or v.op == O_CF or v.ty == T_VOID {
+            let dedup_trap = is_trap(v.op) and not is_effect(v.op) and not reads_mem(v.op) and v.flush.len() == 0
+            if (not is_pure(v.op) and not dedup_trap) or v.op == O_CI or v.op == O_CF or v.ty == T_VOID {
                 kept.push(i)
                 continue
             }

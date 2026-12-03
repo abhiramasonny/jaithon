@@ -1,4 +1,4 @@
-#: vsc category=strings typed=annot
+#: vsc category=strings typed=yes
 #: Tokenizer for a toy language (identifiers, keywords, numbers, operators, comments) over a generated 2.5 MB source held as bytes, run 200 times.
 const STATEMENTS: int = 40000
 const REPS: int = 200
@@ -23,14 +23,17 @@ fn generate() -> bytes {
     return bytes("".join(parts))
 }
 
+@compile
 fn is_ident_start(c: int) -> bool {
     return (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or c == 95
 }
 
+@compile
 fn is_digit(c: int) -> bool {
     return c >= 48 and c <= 57
 }
 
+@compile
 fn tokenize(b: bytes, counts: list[int]) -> tuple[int, int] {
     let n: int = b.len()
     var i: int = 0

@@ -6,7 +6,7 @@ from .ir import O_ISHL, O_ISHR, O_INEG, O_IMIN, O_IMAX, O_IDIVF, O_IMODF, O_FADD
 from .ir import O_FMUL, O_FDIV, O_FABS, O_FSQRT, O_FMAX, O_FMIN, O_I2F, O_ICMP, O_FCMP, O_NOT
 from .ir import O_SEL, O_LOAD, O_STORE, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO
 from .ir import O_INDEX, O_UCHK, O_ABSO, O_F2I, K_JMP, K_BR, K_RET
-from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, S_FALLBACK
+from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, S_FALLBACK, E_B8, O_POPCNT, O_CLZ, O_CTZ
 from .opt import fold
 
 let _MAX: int = 9223372036854775807
@@ -14,6 +14,7 @@ let _MIN: int = -9223372036854775807 - 1
 #: Int arguments are assumed to lie in [-ARG_BOUND, ARG_BOUND] when that removes a check;
 #: an entry guard then sends anything else to the ordinary function.
 pub const ARG_BOUND: int = 1 << 31
+let _MASK_GUARD: int = 1 << 16
 
 fn _sat_add(x: int, y: int) -> int {
     if y > 0 and x > _MAX - y { return _MAX }
@@ -342,6 +343,8 @@ pub class Ranges {
             }
             return self.set(i, _MIN, _MAX, 0)
         }
+        if op == O_LOAD and v.imm == E_B8 { return self.set(i, 0, 255, 0) }
+        if (op == O_POPCNT or op == O_CLZ or op == O_CTZ) { return self.set(i, 0, 64, 0) }
         let a = v.args
         if a.len() == 0 { return false }
         let (al, ah) = self.get(a[0])
@@ -633,7 +636,7 @@ class _Sym {
             if p < 0 { return -1 }
             return self.emit(O_IDIVF, [p, a[1]])
         }
-        if op == O_IAND and f.is_ci(a[1]) and f.vals[a[1]].imm >= 0 {
+        if op == O_IAND and f.is_ci(a[1]) and f.vals[a[1]].imm >= 0 and f.vals[a[1]].imm < _MASK_GUARD {
             return if up { a[1] } else { f.ci(0) }
         }
         return -1
@@ -733,6 +736,13 @@ pub fn check_elim(f: Func, strict: bool) -> bool {
                     }
                     continue
                 }
+                if not _every_pass(f, b) and not (f.is_ci(v.args[0]) and f.vals[v.args[0]].imm >= 0) {
+                    if il >= 0 and v.imm == 0 {
+                        v.imm = 1
+                        changed = true
+                    }
+                    continue
+                }
                 let save = sym.at.len()
                 sym.deps = 0
                 let up = sym.bound(v.args[0], true)
@@ -826,6 +836,20 @@ pub fn check_elim(f: Func, strict: bool) -> bool {
         guard(f.make(O_ICMP, T_BOOL, [dn, f.ci(0)], C_LT, 0.0, 0))
     }
     _place_guards(f, sym.at, checks)
+    return true
+}
+
+fn _every_pass(f: Func, b: int) -> bool {
+    let li = if b < f.loop_of.len() { f.loop_of[b] } else { -1 }
+    if li >= 0 {
+        for l in f.loops[li].latches {
+            if not f.dominates(b, l) { return false }
+        }
+        return true
+    }
+    for blk in f.blocks {
+        if not blk.dead and blk.kind == K_RET and not f.dominates(b, blk.id) { return false }
+    }
     return true
 }
 

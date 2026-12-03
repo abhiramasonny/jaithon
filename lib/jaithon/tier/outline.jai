@@ -33,6 +33,7 @@ let _SPELL: dict[str, str] = {
     "f": "list[float]",
     "i": "list[int]",
     "b": "list[bool]",
+    "y": "bytes",
 }
 
 class _Decl {
@@ -144,6 +145,12 @@ pub class Outliner {
         }
         scan(loop_node)
         if bad[0] { return false }
+        for name in _idents(_slice(self.source, s0, s1)) {
+            if name not in seen {
+                seen.add(name)
+                used.push(name)
+            }
+        }
         var inner: set[str] = set()
         for d in self.decls {
             if d.start >= s0 and d.end <= s1 { inner.add(d.name) }
@@ -163,7 +170,7 @@ pub class Outliner {
             if code == "" { return false }
             params.push((name, code))
             if name in assigned {
-                if code == "f" or code == "i" or code == "b" { return false }
+                if code == "f" or code == "i" or code == "b" or code == "y" { return false }
                 outs.push(name)
             }
         }
@@ -192,6 +199,27 @@ pub class Outliner {
 }
 
 fn _slice(source: str, start: int, end: int) -> str { return source[start:end] }
+
+fn _word(c: int) -> bool { return (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or c == 95 or (c >= 48 and c <= 57) }
+
+fn _idents(text: str) -> list[str] {
+    var out: list[str] = []
+    var i = 0
+    let n = text.len()
+    while i < n {
+        let c = ord(text[i])
+        if _word(c) and not (c >= 48 and c <= 57) {
+            let start = i
+            while i < n and _word(ord(text[i])) { i += 1 }
+            out.push(text[start:i])
+        } elif c >= 48 and c <= 57 {
+            while i < n and _word(ord(text[i])) { i += 1 }
+        } else {
+            i += 1
+        }
+    }
+    return out
+}
 
 #: The source of region `r` as a function the interpreter can run as the fallback.
 pub fn region_source(r: Region) -> str {

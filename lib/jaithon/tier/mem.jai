@@ -4,10 +4,10 @@
 from .ir import Func, Val, Block, Loop, T_VOID, T_I64, T_F64, T_BOOL, T_PTR
 from .ir import O_GEMM, elem_width
 from .ir import O_ARG, O_CI, O_LOAD, O_STORE, O_CALL, O_IADD, O_ISHL, O_ICMP, O_IOR, O_NOT
-from .ir import O_UCHK, K_JMP, K_BR, E_U8, C_LE, S_FALLBACK, is_trap, may_alias
+from .ir import O_UCHK, K_JMP, K_BR, E_U8, E_B8, C_LE, S_FALLBACK, is_trap, is_effect, may_alias
 from .opt import preheader
 
-fn _width_shift(elem: int) -> int { return if elem == E_U8 { 0 } else { 3 } }
+fn _width_shift(elem: int) -> int { return if elem == E_U8 or elem == E_B8 { 0 } else { 3 } }
 
 fn _base_off(f: Func, i: int) -> tuple[int, int] {
     let v = f.vals[i]
@@ -29,9 +29,12 @@ fn _may_equal(f: Func, i: int, j: int) -> bool {
 pub fn forward(f: Func) -> bool {
     var fwd: list[int] = [-1] * f.vals.len()
     var hit = false
-    for blk in f.blocks {
-        if blk.dead { continue }
+    f.compute_rpo()
+    var ends: dict[int, list[tuple[int, int, int]]] = {}
+    for b in f.rpo {
+        let blk = f.blocks[b]
         var avail: list[tuple[int, int, int]] = []
+        if blk.preds.len() == 1 and blk.preds[0] in ends { avail = ends[blk.preds[0]].copy() }
         var kept: list[int] = []
         for i in blk.insts {
             let v = f.vals[i]
@@ -61,12 +64,13 @@ pub fn forward(f: Func) -> bool {
                 }
                 keep.push((p, x, v.args[2]))
                 avail = keep
-            } elif v.op == O_CALL or v.op == O_GEMM {
+            } elif v.op == O_CALL or v.op == O_GEMM or is_effect(v.op) {
                 avail = []
             }
             kept.push(i)
         }
         blk.insts = kept
+        ends[b] = avail
     }
     if hit { f.apply_fwd(fwd) }
     return hit
