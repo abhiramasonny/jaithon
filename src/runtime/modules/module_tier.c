@@ -47,10 +47,14 @@ static bool tierReport(void) {
 static bool wantsTier(const char *text, size_t length) {
     static const char kMark[] = "@compile";
     const size_t n = sizeof kMark - 1;
-    for (size_t i = 0; i + n <= length; i++) {
-        if ((i == 0 || text[i - 1] == '\n') && memcmp(text + i, kMark, n) == 0 &&
+    const char *at = text;
+    const char *end = text + length;
+    while ((at = memchr(at, '@', (size_t)(end - at))) != NULL) {
+        size_t i = (size_t)(at - text);
+        if (i + n <= length && (i == 0 || text[i - 1] == '\n') && memcmp(at, kMark, n) == 0 &&
             (i + n == length || text[i + n] == '\n' || text[i + n] == ' ' || text[i + n] == '\r'))
             return true;
+        at++;
     }
     return false;
 }
