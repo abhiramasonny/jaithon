@@ -250,6 +250,7 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
     if op == O_VDIV { return f"v{id} = {r(0)} / {r(1)};" }
     if op == O_VNEG { return f"v{id} = -{r(0)};" }
     if op == O_VSQRT { return f"v{id} = (tier_v2){{sqrt({r(0)}[0]), sqrt({r(0)}[1])}};" }
+    if op == O_VMULL and f.vals[a[1]].ty == T_F64 { return f"v{id} = {r(0)} * {r(1)};" }
     if op == O_VMULL { return f"v{id} = {r(0)} * {r(1)}[{v.imm}];" }
     if op == O_VSPLAT { return f"v{id} = (tier_v2){{{r(0)}, {r(0)}}};" }
     if op == O_VPACK { return f"v{id} = (tier_v2){{{r(0)}, {r(1)}}};" }

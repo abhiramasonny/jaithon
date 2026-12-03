@@ -114,7 +114,9 @@ fn _vectorize(f: Func, lp: Loop) -> bool {
     }
     let pre = preheader(f, lp)
     if pre < 0 { return false }
-    let step = VF * INTERLEAVE
+    var lanes_per = INTERLEAVE
+    if f.is_ci(cc.start) and f.is_ci(cc.stop) and f.vals[cc.stop].imm - f.vals[cc.start].imm < 32 { lanes_per = 1 }
+    let step = VF * lanes_per
     let pb = f.blocks[pre]
     let start = pb.succ_args[0][0]
     let vg = f.new_block()
@@ -165,7 +167,7 @@ fn _vectorize(f: Func, lp: Loop) -> bool {
         entry_args.push(base)
     }
     vgb.succ_args = [entry_args, [start]]
-    for u in 0..INTERLEAVE {
+    for u in 0..lanes_per {
         let ju = if u == 0 { j } else { f.emit(vh, O_IADD, T_I64, [j, f.ci(u * VF)]) }
         var map: dict[int, int] = {}
         map[iv] = ju

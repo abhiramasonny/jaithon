@@ -643,3 +643,28 @@ pub fn licm(f: Func) -> bool {
     }
     return any
 }
+
+#: Multiply by a splatted scalar as a multiply by lane 0 of the scalar's register.
+pub fn by_lane(f: Func) -> bool {
+    var any = false
+    for b in f.blocks {
+        if b.dead { continue }
+        for i in b.insts {
+            let v = f.vals[i]
+            if v.op != 94 { continue }
+            for k in [1, 0] {
+                let s = f.vals[v.args[k]]
+                if s.op == 96 {
+                    let other = v.args[1 - k]
+                    v.op = 99
+                    v.args = [other, s.args[0]]
+                    v.imm = 0
+                    any = true
+                    break
+                }
+            }
+        }
+    }
+    if any { dce(f) }
+    return any
+}

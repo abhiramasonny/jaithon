@@ -9,7 +9,7 @@ from jaithon.compile.diag import DiagnosticBag
 from jaithon.compile.mod import read_text
 from .ir import Func, T_I64, T_F64, T_BOOL, O_CALL
 from .build import Builder, Unit, kind_code
-from .opt import cleanup, gvn, licm
+from .opt import cleanup, gvn, licm, by_lane
 from .range import check_elim
 from .unroll import unroll
 from .mem import forward, promote, guard_distinct
@@ -126,6 +126,7 @@ pub fn optimize(f: Func, strict: bool = true) -> Func {
     }
     guard_distinct(f)
     cleanup(f)
+    by_lane(f)
     return f
 }
 
