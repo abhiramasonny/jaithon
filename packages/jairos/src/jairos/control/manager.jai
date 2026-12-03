@@ -14,6 +14,7 @@ import jairos.control.standard as _standard
 from .hardware import ReturnType, PluginError, state_label, state_id, UNKNOWN, UNCONFIGURED, INACTIVE, ACTIVE, FINALIZED
 from .resources import ResourceManager, ResourceError
 from .controller import ControllerInterface, InterfaceConfigurationType, make_controller, controller_types, string_list_param
+from ..diagnostics.updater import Updater, DiagnosticStatusWrapper, OK as DIAG_OK, WARN as DIAG_WARN
 
 #: `SwitchController` strictness values.
 pub const BEST_EFFORT: int = 1
@@ -83,6 +84,7 @@ pub class ControllerManager extends Node {
     pub var activity_pub: any
     pub var description_sub: any
     pub var robot_description: str
+    pub var diagnostics: Updater
 
     #: Create the manager. `robot_description` (or the parameter of that name) loads the hardware at once.
     #: `timer: false` leaves the loop to `step`, `run_realtime` or an executor driver (`spin_driver`).
@@ -120,6 +122,10 @@ pub class ControllerManager extends Node {
             qos: latched
         )
         self.add_services()
+        self.diagnostics = Updater(self)
+        self.diagnostics.set_hardware_id("ros2_control")
+        self.diagnostics.add("Controllers Activity", self.diagnose_controllers)
+        self.diagnostics.add("Hardware Components Activity", self.diagnose_hardware)
         let desc = if robot_description != "" {
             robot_description
         } else {
@@ -171,6 +177,35 @@ pub class ControllerManager extends Node {
             }
         }
         self.publish_activity()
+    }
+
+    fn diagnose_controllers(self, stat: DiagnosticStatusWrapper) -> void {
+        var active = 0
+        for n in self.load_order {
+            let c = self.controllers[n].controller
+            stat.add(n, state_label(c.lifecycle_id))
+            if c.lifecycle_id == ACTIVE { active += 1 }
+        }
+        if self.load_order.is_empty() {
+            stat.summary(DIAG_OK, "No controllers are currently loaded")
+        } else {
+            stat.summary(DIAG_OK, f"{active} of {self.load_order.len()} controllers are active")
+        }
+    }
+
+    fn diagnose_hardware(self, stat: DiagnosticStatusWrapper) -> void {
+        var bad = 0
+        for hw in self.resource_manager.components {
+            stat.add(hw.get_name(), state_label(hw.lifecycle_id))
+            if hw.lifecycle_id != ACTIVE { bad += 1 }
+        }
+        if self.resource_manager.components.is_empty() {
+            stat.summary(DIAG_WARN, "No hardware components are loaded")
+        } elif bad > 0 {
+            stat.summary(DIAG_WARN, f"{bad} hardware components are not active")
+        } else {
+            stat.summary(DIAG_OK, "All hardware components are active")
+        }
     }
 
     #: The manager's rate in Hz.

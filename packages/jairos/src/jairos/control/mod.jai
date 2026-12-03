@@ -40,3 +40,5 @@ from .controllers.pid import PidController
 export { JointTrajectoryController, SampledTrajectory, hold_trajectory, DiffDriveController, WheelOdometry }
 export { GripperActionController, EffortGripperActionController, IMUSensorBroadcaster, ForceTorqueSensorBroadcaster }
 export { PidController }
+from .spawner import Spawner
+export { Spawner }

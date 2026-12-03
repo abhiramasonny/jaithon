@@ -315,6 +315,10 @@ pub class Launcher {
                 if deadline > 0 and now >= deadline and not self.shutting_down {
                     self.begin_shutdown("launch timeout reached")
                 }
+                let live_ctx = self.ctx
+                if live_ctx != null and not live_ctx.ok() and not self.shutting_down {
+                    self.begin_shutdown("context shut down")
+                }
                 self.poll(now)
                 if self.shutting_down and self.all_stopped() { break }
                 if not self.shutting_down and self.idle() { break }
