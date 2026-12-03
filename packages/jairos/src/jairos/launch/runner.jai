@@ -7,7 +7,7 @@ from std.io.path import Path
 from std.isolate import Channel, Isolate, spawn_with, Priority
 from std.time import monotonic_ns, realtime_ns, sleep_until_ns
 from std.datetime.common import ordinal_to_ymd, pad
-from ..runtime import Context, setup
+from ..runtime import Context, init as runtime_init
 from ..node import Node, NodeOptions, with_node_options
 from ..lifecycle import LifecycleNode
 from ..executor import SingleThreadedExecutor, StaticSingleThreadedExecutor
@@ -103,7 +103,7 @@ pub fn app_isolate(
     report: Channel[any],
     go: Channel[any]
 ) -> int {
-    setup(context: ctx)
+    runtime_init(context: ctx)
     let ex: any = if sealed {
         StaticSingleThreadedExecutor(ctx)
     } else {
@@ -273,7 +273,7 @@ pub class Launcher {
         if self.node != null { return }
         let c = Context(args: [])
         self.ctx = c
-        setup(context: c)
+        runtime_init(context: c)
         let n = Node(
             f"_launch_{os.pid()}",
             context: c,
