@@ -11,7 +11,7 @@ from .qos import QoS, History, Reliability, check_compatible, policy_name
 const DATA: int = 0
 const SPIN_START_NS: int = 20_000
 const SPIN_MIN_NS: int = 2_000
-const SPIN_MAX_NS: int = 50_000
+const SPIN_MAX_NS: int = 200_000
 const HOUSEKEEP_NS: int = 50_000_000
 const KEEP_ALL_DEFAULT_CAP: int = 1000
 
@@ -515,10 +515,14 @@ pub class HostPort {
         let rt = self.rt
         let h = self.reg.handle
         let bell = self.bell
+        let began = monotonic_ns()
         loop {
             if not rt.ctx.ok() { return 0 }
             let n = rt.pump()
-            if n > 0 { return n }
+            if n > 0 {
+                self.adapt(monotonic_ns() - began)
+                return n
+            }
             let now = monotonic_ns()
             self.housekeep(now)
             if until_ns >= 0 and now >= until_ns { return 0 }
@@ -526,10 +530,7 @@ pub class HostPort {
             var end = now + self.spin
             if until_ns >= 0 and until_ns < end { end = until_ns }
             while __prim__.shm_load_u32(h, bell) == seen and monotonic_ns() < end { }
-            if __prim__.shm_load_u32(h, bell) != seen {
-                self.spin = min(SPIN_MAX_NS, self.spin * 2)
-                continue
-            }
+            if __prim__.shm_load_u32(h, bell) != seen { continue }
             if until_ns >= 0 and monotonic_ns() >= until_ns { continue }
             __prim__.shm_store_u32(h, bell + 4, 1)
             let word = __prim__.shm_fetch_add_u32(h, bell, 0)
@@ -545,6 +546,13 @@ pub class HostPort {
                 if cap > 0 { __prim__.shm_wait_u32(h, bell, word, cap) }
             }
             __prim__.shm_store_u32(h, bell + 4, 0)
+        }
+    }
+
+    fn adapt(self, waited: int) -> void {
+        if waited < SPIN_MAX_NS {
+            self.spin = min(SPIN_MAX_NS, max(self.spin, waited + waited // 2))
+        } else {
             self.spin = max(SPIN_MIN_NS, self.spin // 2)
         }
     }
