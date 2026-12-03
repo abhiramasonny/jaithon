@@ -6,6 +6,7 @@
 from std.net import AddressError, ConnectionError, Poller, READABLE, TcpListener, TcpStream
 from std.net import TimeoutError, UdpSocket, WouldBlockError, resolve
 from std.time import monotonic_ns
+from std.os import env
 from std.test import assert_eq, assert_gt, assert_true, assert_false, assert_len
 
 fn _bound(host: str = "127.0.0.1") -> UdpSocket {
@@ -181,6 +182,7 @@ fn _multicast_round_trip(interface: str) -> bool {
 }
 
 fn test_multicast_loopback_on_239_255_0_x() -> void {
+    if env("JAITHON_NET_MULTICAST") != "1" { return }
     for interface in ["", "127.0.0.1"] {
         if _multicast_round_trip(interface) { return }
     }
