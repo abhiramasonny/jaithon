@@ -190,8 +190,13 @@ pub class NetShared {
 #: The graph id of entity `id` of process `hpid` on host `host`: a high bit plus a hash of the host
 #: and process, so network records never collide with this host's.
 pub fn net_id(host: int, hpid: int, id: int) -> int {
-    let mix = (host ^ (hpid *% 0x9E3779B97F4A7C15)) & 0x3FFFFFFF
-    return 1 << 62 | mix << 32 | id & 0xFFFFFFFF
+    let spread = hpid *% 0x2545F4914F6CDD1D
+    let mixed = host ^ spread
+    let mix = mixed & 0x3FFFFFFF
+    let top = 1 << 62
+    let middle = mix << 32
+    let low = id & 0xFFFFFFFF
+    return top | middle | low
 }
 
 #: The liveliness assertion time of a publisher on another host: the local steady time its last
