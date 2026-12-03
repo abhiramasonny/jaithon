@@ -472,6 +472,82 @@ bool jaiProcessSignal(int pid, int sig);
 char **jaiListDir(const char *path, int *outCount);
 const char *jaiExecutablePath(void);
 
+typedef struct {
+    float pose[16];
+    float fx, fy, cx, cy;
+    float nearZ, farZ, orthoHeight, exposure;
+    float k1, k2, k3, p1, p2;
+    int   width, height, ortho, samples;
+} JaiRenderView;
+
+typedef struct {
+    float base[4];
+    float emissive[3];
+    float metallic, roughness, pointSize, retro;
+    int   unlit, castShadows;
+} JaiRenderMaterial;
+
+typedef struct {
+    float sunDir[3];
+    float sunColor[3];
+    float zenith[3], horizon[3], ground[3];
+    float ambient, shadowDistance, shadowBias;
+    int   cascades;
+} JaiRenderEnv;
+
+typedef struct {
+    float pose[16];
+    float hmin, hmax, vmin, vmax;
+    float rangeMin, rangeMax, noise;
+    int   channels, samples;
+    uint32_t seed, frame;
+    const float *elevations;
+} JaiRenderLidar;
+
+bool        jaiRenderAvailable(void);
+bool        jaiRenderRaytracing(void);
+const char *jaiRenderError(void);
+void        jaiRenderSetCacheDir(const char *dir);
+void        jaiRenderCacheStats(int64_t *out, int count);
+void       *jaiRenderMeshNew(const float *vertices, uint32_t vertexCount,
+                             const uint32_t *indices, uint32_t indexCount, int primitive);
+void        jaiRenderMeshFree(void *mesh);
+void       *jaiRenderTextureNew(const void *data, size_t length);
+void        jaiRenderTextureFree(void *texture);
+void       *jaiRenderSceneNew(void);
+void        jaiRenderSceneFree(void *scene);
+int         jaiRenderNodeAdd(void *scene, void *mesh);
+bool        jaiRenderNodeMatrix(void *scene, int node, const float *rowMajor16);
+bool        jaiRenderNodeMaterial(void *scene, int node, const JaiRenderMaterial *m,
+                                  void *texture);
+bool        jaiRenderNodeIds(void *scene, int node, uint32_t instanceId, uint32_t classId,
+                             bool perInstance);
+bool        jaiRenderNodeVisible(void *scene, int node, bool visible);
+bool        jaiRenderNodeInstances(void *scene, int node, void *buffer, uint32_t count,
+                                   int format, void *colors);
+bool        jaiRenderNodePoints(void *scene, int node, void *buffer, uint32_t count,
+                                uint32_t stride, void *colors, uint32_t colorStride);
+bool        jaiRenderNodeRemove(void *scene, int node);
+void        jaiRenderSceneLights(void *scene, const float *lights, int count);
+void        jaiRenderSceneEnv(void *scene, const JaiRenderEnv *env);
+void       *jaiRenderTargetLayer(void *layer);
+void       *jaiRenderTargetTexture(int width, int height, int samples);
+void        jaiRenderTargetFree(void *target);
+void        jaiRenderTargetSize(void *target, int *width, int *height);
+bool        jaiRenderFrameBegin(void *target);
+bool        jaiRenderPassShadow(void *target, void *scene, const JaiRenderView *view);
+bool        jaiRenderPassMain(void *target, void *scene, const JaiRenderView *view);
+bool        jaiRenderPassPost(void *target, float exposure);
+bool        jaiRenderPassOverlay(void *target, const uint32_t *argb, int width, int height,
+                                 int x, int y);
+bool        jaiRenderFrameEnd(void *target, bool wait, double *gpuMs);
+int         jaiRenderCapture(void *target, void *buffer, size_t bytes);
+int         jaiRenderCamera(void *scene, const JaiRenderView *view, void *rgb, void *depth,
+                            void *instances, void *classes);
+int         jaiRenderLidarScan(void *scene, const JaiRenderLidar *lidar, void *ranges,
+                               void *intensities, void *points);
+void       *jaiWindowMetalLayer(JaiWindow *w);
+
 #ifdef __cplusplus
 }
 #endif

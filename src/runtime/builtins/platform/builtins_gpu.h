@@ -15,6 +15,10 @@ typedef struct {
 
 bool requireGpu(const char *fnName);
 
+void *jaiGpuArrayBufferOf(const ObjList *list);
+
+bool jaiGuiWindowArg(Value v, int index, const char *fnName, JaiWindow **out);
+
 bool requireBuffer(Value v, int index, const char *fnName, GpuBuffer **out);
 
 bool nGpuCompile(int argc, Value *args, Value *out);

@@ -1,6 +1,11 @@
 #: Host-side geometry and material records that loaders and shape builders produce and
 #: `std.render` uploads; pure Jaithon, usable without a GPU.
 
+#: `MeshData.primitive` for triangle lists.
+pub const TRIANGLES: int = 0
+#: `MeshData.primitive` for line lists: two indices per segment.
+pub const LINES: int = 1
+
 #: Triangle geometry: three floats per position and normal, two per uv, three indices per triangle.
 #:
 #: ```
@@ -12,13 +17,22 @@ pub class MeshData {
     pub var normals: list[float]
     pub var uvs: list[float]
     pub var indices: list[int]
+    pub var primitive: int
 
     #: Geometry from flat lists; empty `normals` are filled by `compute_normals`, empty `uvs` with zeros.
-    pub fn init(self, positions: list[float], indices: list[int], normals: list[float] = [], uvs: list[float] = []) {
+    pub fn init(
+        self,
+        positions: list[float],
+        indices: list[int],
+        normals: list[float] = [],
+        uvs: list[float] = [],
+        primitive: int = TRIANGLES
+    ) {
         self.positions = positions
         self.indices = indices
         self.normals = normals
         self.uvs = uvs
+        self.primitive = primitive
     }
 
     #: Number of vertices.
@@ -29,7 +43,10 @@ pub class MeshData {
 
     #: Fill `normals` with area-weighted vertex normals when they are missing.
     pub fn ensure_normals(self) -> void {
-        if self.normals.len() != self.positions.len() { self.normals = compute_normals(self.positions, self.indices) }
+        if self.primitive != TRIANGLES { return }
+        if self.normals.len() != self.positions.len() {
+            self.normals = compute_normals(self.positions, self.indices)
+        }
     }
 
     #: Fill `uvs` with zeros when they are missing.
@@ -66,7 +83,14 @@ pub class MaterialData {
     pub var base_color_texture: bytes?
 
     #: A material with `base_color` RGBA in linear space.
-    pub fn init(self, name: str = "", base_color: list[float] = [0.8, 0.8, 0.8, 1.0], metallic: float = 0.0, roughness: float = 0.5, emissive: list[float] = [0.0, 0.0, 0.0]) {
+    pub fn init(
+        self,
+        name: str = "",
+        base_color: list[float] = [0.8, 0.8, 0.8, 1.0],
+        metallic: float = 0.0,
+        roughness: float = 0.5,
+        emissive: list[float] = [0.0, 0.0, 0.0]
+    ) {
         self.name = name
         self.base_color = base_color
         self.metallic = metallic
@@ -83,7 +107,12 @@ pub class ModelPart {
     pub var matrix: list[float]
 
     #: A part placed by `matrix` (16 floats, row-major); the default is the identity.
-    pub fn init(self, mesh: MeshData, material: MaterialData = MaterialData(), matrix: list[float] = identity16()) {
+    pub fn init(
+        self,
+        mesh: MeshData,
+        material: MaterialData = MaterialData(),
+        matrix: list[float] = identity16()
+    ) {
         self.mesh = mesh
         self.material = material
         self.matrix = matrix
@@ -119,7 +148,12 @@ pub fn mul16(a: list[float], b: list[float]) -> list[float] {
     var out: list[float] = []
     for r in 0..4 {
         for c in 0..4 {
-            out.push(a[r * 4] * b[c] + a[r * 4 + 1] * b[4 + c] + a[r * 4 + 2] * b[8 + c] + a[r * 4 + 3] * b[12 + c])
+            out.push(
+                a[r * 4] * b[c] +
+                    a[r * 4 + 1] * b[4 + c] +
+                    a[r * 4 + 2] * b[8 + c] +
+                    a[r * 4 + 3] * b[12 + c]
+            )
         }
     }
     return out

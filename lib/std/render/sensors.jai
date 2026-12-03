@@ -1,0 +1,217 @@
+#: Offscreen, deterministic sensors for std.render: an RGB / depth / segmentation camera with pinhole
+#: intrinsics and plumb-bob distortion, and a ray-traced lidar. Outputs are `std.gpu` arrays the GPU
+#: writes in place; reading one waits for the render.
+from std.gpu.launch import F32, GPU, Launch, U32, adopt, array
+from std.linalg import transform, vec3
+from std.render.camera import Intrinsics, pose16, view_record
+from std.render.scene import Scene
+import std.math
+
+#: A camera sensor. `rgb()` holds packed RGBA8 (red in the low byte, sRGB), `depth()` metric distance
+#: along the optical axis in meters (+inf where nothing was hit), `instances()` and `classes()` the
+#: segmentation ids of each pixel's node (0 for background). Row `v` starts at `v * width`.
+pub class CameraSensor {
+    pub let intrinsics: Intrinsics
+    pub var near: float
+    pub var far: float
+    pub var exposure: float
+    pub var samples: int
+    let _rgb: array[any]?
+    let _depth: array[any]?
+    let _instances: array[any]?
+    let _classes: array[any]?
+
+    #: A sensor producing the outputs switched on, multisampled 4x for `rgb` unless `samples` is 1.
+    pub fn init(
+        self,
+        intrinsics: Intrinsics,
+        rgb: bool = true,
+        depth: bool = false,
+        segmentation: bool = false,
+        near: float = 0.05,
+        far: float = 200.0,
+        exposure: float = 1.0,
+        samples: int = 4
+    ) {
+        self.intrinsics = intrinsics
+        self.near = near
+        self.far = far
+        self.exposure = exposure
+        self.samples = samples
+        let n = intrinsics.width * intrinsics.height
+        self._rgb = if rgb { array(U32, n, device: GPU) } else { null }
+        self._depth = if depth { array(F32, n, device: GPU) } else { null }
+        self._instances = if segmentation { array(U32, n, device: GPU) } else { null }
+        self._classes = if segmentation { array(U32, n, device: GPU) } else { null }
+    }
+
+    fn _need(self, a: array[any]?, what: str) -> array[any] {
+        if a is null { throw ValueError(f"this camera was made without {what}") }
+        return a
+    }
+
+    #: The color image, packed RGBA8 per pixel.
+    pub fn rgb(self) -> array[any] { return self._need(self._rgb, "rgb") }
+
+    #: The depth image in meters.
+    pub fn depth(self) -> array[any] { return self._need(self._depth, "depth") }
+
+    #: The per-pixel instance ids.
+    pub fn instances(self) -> array[any] { return self._need(self._instances, "segmentation") }
+
+    #: The per-pixel class ids.
+    pub fn classes(self) -> array[any] { return self._need(self._classes, "segmentation") }
+
+    #: The outputs that exist.
+    pub fn outputs(self) -> list[array[any]] {
+        var out: list[array[any]] = []
+        for a in [self._rgb, self._depth, self._instances, self._classes] {
+            if a is not null { out.push(a) }
+        }
+        return out
+    }
+
+    #: Render `scene` from `pose` (body to world, X forward). With `wait` the call returns after the
+    #: GPU is done; otherwise reading an output waits.
+    pub fn render(self, scene: Scene, pose: transform, wait: bool = true) -> Launch {
+        let rec = view_record(
+            pose,
+            self.intrinsics,
+            self.near,
+            self.far,
+            self.exposure,
+            0.0,
+            self.samples
+        )
+        let st = |a| if a is not null { a._storage() } else { null }
+        let slot = __prim__.render_camera(
+            scene.handle,
+            rec,
+            st(self._rgb),
+            st(self._depth),
+            st(self._instances),
+            st(self._classes)
+        )
+        let l = adopt("camera", slot, self.outputs())
+        if wait { l.wait() }
+        return l
+    }
+}
+
+#: A spinning lidar ray traced against every triangle node. `ranges[c * samples + k]` is the
+#: distance in meters along ray `k` of channel `c` (+inf for no return within `range_max`, -inf
+#: closer than `range_min`), `intensities` the hit node's `retro`, and `points` (when asked for)
+#: x, y, z, intensity in the sensor frame (NaN for no return).
+pub class Lidar {
+    pub let channels: int
+    pub let samples: int
+    pub var h_min: float
+    pub var h_max: float
+    pub var v_min: float
+    pub var v_max: float
+    pub var range_min: float
+    pub var range_max: float
+    pub var noise: float
+    pub var seed: int
+    pub var elevations: list[float]?
+    pub var frame: int
+    pub let ranges: array[any]
+    pub let intensities: array[any]
+    pub let points: array[any]?
+
+    #: `channels` rings from `v_min` to `v_max` and `samples` azimuths from `h_min` to `h_max`
+    #: (radians); a full circle spaces azimuths by `2 pi / samples`. `noise` is the Gaussian range
+    #: standard deviation in meters, seeded by `seed` and the scan count.
+    pub fn init(
+        self,
+        channels: int = 16,
+        samples: int = 1024,
+        v_min: float = -0.2618,
+        v_max: float = 0.2618,
+        h_min: float = -3.14159265358979,
+        h_max: float = 3.14159265358979,
+        range_min: float = 0.1,
+        range_max: float = 100.0,
+        noise: float = 0.0,
+        seed: int = 1,
+        with_points: bool = false
+    ) {
+        if channels <= 0 or samples <= 0 {
+            throw ValueError("a lidar needs at least one channel and one sample")
+        }
+        self.channels = channels
+        self.samples = samples
+        self.v_min = v_min
+        self.v_max = v_max
+        self.h_min = h_min
+        self.h_max = h_max
+        self.range_min = range_min
+        self.range_max = range_max
+        self.noise = noise
+        self.seed = seed
+        self.elevations = null
+        self.frame = 0
+        let n = channels * samples
+        self.ranges = array(F32, n, device: GPU)
+        self.intensities = array(F32, n, device: GPU)
+        self.points = if with_points { array(F32, n * 4, device: GPU) } else { null }
+    }
+
+    fn _full(self) -> bool { return self.h_max - self.h_min >= 2.0 * math.PI - 1e-4 }
+
+    #: The azimuth of column `k` in radians.
+    pub fn azimuth(self, k: int) -> float {
+        if self.samples == 1 { return self.h_min }
+        let span = self.h_max - self.h_min
+        let step = if self._full() { span / self.samples } else { span / (self.samples - 1) }
+        return self.h_min + step * k
+    }
+
+    #: The elevation of channel `c` in radians.
+    pub fn elevation(self, c: int) -> float {
+        let e = self.elevations
+        if e is not null { return e[c] }
+        if self.channels == 1 { return self.v_min }
+        return self.v_min + (self.v_max - self.v_min) / (self.channels - 1) * c
+    }
+
+    #: The unit direction of ray (`c`, `k`) in the sensor frame.
+    pub fn direction(self, c: int, k: int) -> vec3 {
+        let el = self.elevation(c)
+        let az = self.azimuth(k)
+        return vec3(math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el))
+    }
+
+    #: Cast every ray from `pose` (sensor to world) into `scene`.
+    pub fn scan(self, scene: Scene, pose: transform, wait: bool = true) -> Launch {
+        var rec = pose16(pose)
+        rec.extend(
+            [
+                self.h_min,
+                self.h_max,
+                self.v_min,
+                self.v_max,
+                self.range_min,
+                self.range_max,
+                self.noise,
+            ]
+        )
+        rec.extend([float(self.channels), float(self.samples), float(self.seed), float(self.frame)])
+        self.frame += 1
+        var outs: list[array[any]] = [self.ranges, self.intensities]
+        let pts = self.points
+        if pts is not null { outs.push(pts) }
+        let ps = if pts is not null { pts._storage() } else { null }
+        let slot = __prim__.render_lidar(
+            scene.handle,
+            rec,
+            self.elevations,
+            self.ranges._storage(),
+            self.intensities._storage(),
+            ps
+        )
+        let l = adopt("lidar", slot, outs)
+        if wait { l.wait() }
+        return l
+    }
+}
