@@ -1,7 +1,7 @@
 #: The other host in test_net.jai and the cross-machine runs: `jaithon run net_peer.jai ROLE DOMAIN
 #: PREFIX N REPORT`, configured by the JAIROS_* environment, reporting `key value` lines to REPORT.
 import jairos as ros
-from jairos import Context, Node, QoS, Durability, History, Reliability, SingleThreadedExecutor
+from jairos import Context, Node, QoS, Durability, History, Reliability, Liveliness, SingleThreadedExecutor
 from jairos import ActionServer, ServerGoalHandle
 from jairos.msg.std_msgs import String, Int32, Empty, UInt8MultiArray, MultiArrayLayout
 from jairos.msg.example_interfaces import AddTwoInts, Fibonacci
@@ -87,6 +87,16 @@ fn main() -> int {
             }
             ex.spin_once(0.01)
         }
+    } elif role == "manual_pub" {
+        let p = node.publisher(Int32, prefix + "/manual", qos: QoS(depth: 10, liveliness: Liveliness.MANUAL_BY_TOPIC, lease: 0.4, deadline: 0.15))
+        say("ready", p.get_topic_name())
+        while p.get_subscription_count() < 1 and monotonic_ns() < deadline { ex.spin_once(0.01) }
+        for i in 0..n {
+            p.publish(Int32(data: i))
+            ex.spin_once(0.02)
+        }
+        say("sent", n)
+        while not quit and monotonic_ns() < deadline { ex.spin_once(0.05) }
     } elif role == "latched_pub" {
         let p = node.publisher(Int32, prefix + "/latched", qos: QoS(depth: 5, durability: Durability.TRANSIENT_LOCAL))
         for i in 0..n { p.publish(Int32(data: i)) }

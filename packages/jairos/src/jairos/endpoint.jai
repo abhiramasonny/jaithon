@@ -278,6 +278,23 @@ fn _who(rec: dict[str, any]) -> str {
     return f"{fq} ({rec["type"]})"
 }
 
+fn _late_mismatch(node: any, warned: dict[int, bool], topic: str, pub_rec: any, sub_rec: any, mine_is_pub: bool, my_type: str, my_hash: str, offered: QoS, requested: QoS) -> void {
+    let other = if mine_is_pub { sub_rec } else { pub_rec }
+    if other.get("host") == null or warned.has(other["id"]) { return }
+    let me = f"{node.get_fully_qualified_name()} ({my_type})"
+    let them = _who(other)
+    let (who_pub, who_sub) = if mine_is_pub { (me, them) } else { (them, me) }
+    if other["type"] != my_type or other["hash"] != my_hash {
+        warned[other["id"]] = true
+        node.get_logger().error(f"topic {topic}: {them} on another host uses {other["type"]} ({other["hash"]}), this side {my_type} ({my_hash}); they will not connect. Use the same type and interface version")
+        return
+    }
+    let reasons = check_compatible(offered, requested)
+    if reasons.len() == 0 { return }
+    warned[other["id"]] = true
+    node.get_logger().error(incompatible_message(topic, who_pub, offered, who_sub, requested, reasons))
+}
+
 fn _record_incompat(node: any, peer: int, policy: PolicyKind) -> void {
     node.rt.domain.update(fn(g: dict[str, any]) -> any {
         let seen = g["incompat"].get(peer) ?? [0, 0]
@@ -334,6 +351,7 @@ pub class Publisher[T] {
     var incompat_seen: int
     var published: int
     var refreshed: int
+    var warned: dict[int, bool]
 
     pub fn init(
         self,
@@ -373,6 +391,7 @@ pub class Publisher[T] {
         self.incompat_seen = 0
         self.published = 0
         self.refreshed = -1
+        self.warned = {}
         let g = node.rt.domain.snapshot()
         let peers = endpoints_on(g, topic, "sub")
         var resolved = qos.resolve()
@@ -429,7 +448,10 @@ pub class Publisher[T] {
         var by_sub: dict[int, _Link] = {}
         var fresh: list[_Link] = []
         for rec in endpoints_on(g, self.topic, "sub") {
-            if rec["type"] != self.type_name { continue }
+            if rec.get("host") != null and not self.warned.has(rec["id"]) {
+                _late_mismatch(self.node, self.warned, self.topic, null, rec, true, self.type_name, self.type_hash, self.qos, QoS.from_dict(rec["qos"]))
+            }
+            if rec["type"] != self.type_name or rec["hash"] != self.type_hash { continue }
             let requested = QoS.from_dict(rec["qos"])
             if check_compatible(self.qos, requested).len() > 0 { continue }
             if rec["ignore_local"] and rec["node_id"] == self.node.id { continue }
@@ -826,6 +848,7 @@ pub class Subscription[T] {
     var received: int
     var drops_by_pub: dict[int, int]
     var closed: bool
+    var warned: dict[int, bool]
 
     pub fn init(
         self,
@@ -875,6 +898,7 @@ pub class Subscription[T] {
         self.received = 0
         self.drops_by_pub = {}
         self.closed = false
+        self.warned = {}
         self.id = node.rt.domain.next_id()
         self.gid = make_gid(node.rt.domain.pid, self.id)
         let resolved = qos.resolve()
@@ -1120,7 +1144,10 @@ pub class Subscription[T] {
         var added = 0
         var remote: list[dict[str, any]] = []
         for rec in endpoints_on(g, self.topic, "pub") {
-            if rec["type"] != self.type_name { continue }
+            if rec.get("host") != null and not self.warned.has(rec["id"]) {
+                _late_mismatch(self.node, self.warned, self.topic, rec, null, false, self.type_name, self.msg_type.TYPE_HASH, QoS.from_dict(rec["qos"]), self.qos)
+            }
+            if rec["type"] != self.type_name or rec["hash"] != self.msg_type.TYPE_HASH { continue }
             let offered = QoS.from_dict(rec["qos"])
             if check_compatible(offered, self.qos).len() > 0 { continue }
             now_ids[rec["id"]] = true

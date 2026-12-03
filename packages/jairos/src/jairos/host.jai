@@ -191,8 +191,9 @@ pub class HostRegistry {
         __prim__.shm_store_u64(self.handle, RT_BASE + slot * RT_BYTES + 24, now)
     }
 
-    #: List `record` (JSON-able) under this process; returns the entry slot.
-    pub fn put(self, record: dict[str, any]) -> int {
+    #: List `record` (JSON-able) under this process, or with `shared` under no process (the network
+    #: speaker's imports, which outlive the speaker and are never reaped); returns the entry slot.
+    pub fn put(self, record: dict[str, any], shared: bool = false) -> int {
         let data = bytes(stringify(record))
         if data.len() > ENT_BYTES - ENT_HEAD {
             throw RegistryError(
@@ -208,8 +209,8 @@ pub class HostRegistry {
             if not __prim__.shm_cas_u32(h, at, FREE, BUSY) { continue }
             __prim__.shm_write_bytes(h, at + ENT_HEAD, data)
             __prim__.shm_store_u32(h, at + 4, data.len())
-            __prim__.shm_store_u64(h, at + 8, self.pid)
-            __prim__.shm_store_u64(h, at + 24, self.token)
+            __prim__.shm_store_u64(h, at + 8, if shared { 0 } else { self.pid })
+            __prim__.shm_store_u64(h, at + 24, if shared { 0 } else { self.token })
             __prim__.shm_store_u32(h, at, LIVE)
             loop {
                 let top = __prim__.shm_load_u64(h, H_ENT_HWM)
@@ -228,6 +229,12 @@ pub class HostRegistry {
             __prim__.shm_load_u64(h, at + 24) == self.token {
             __prim__.shm_cas_u32(h, at, LIVE, FREE)
         }
+    }
+
+    #: Remove entry `slot` whoever listed it (for the shared entries of `put(shared: true)`).
+    pub fn drop_any(self, slot: int) -> void {
+        let at = ENT_BASE + slot * ENT_BYTES
+        __prim__.shm_cas_u32(self.handle, at, LIVE, FREE)
     }
 
     #: Whether entry `slot` is still this process's.
@@ -306,7 +313,7 @@ pub class HostRegistry {
             let at = ENT_BASE + i * ENT_BYTES
             if __prim__.shm_load_u32(h, at) != LIVE { continue }
             let p = __prim__.shm_load_u64(h, at + 8)
-            if p == self.pid or alive_pids.has(p) { continue }
+            if p == 0 or p == self.pid or alive_pids.has(p) { continue }
             if not dead_pids.has(p) and __prim__.shm_pid_alive(p) { continue }
             let n = __prim__.shm_load_u32(h, at + 4)
             let text = __prim__.shm_read_bytes(h, at + ENT_HEAD, n).decode()

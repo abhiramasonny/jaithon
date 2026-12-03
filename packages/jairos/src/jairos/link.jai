@@ -180,8 +180,11 @@ pub class HostGraph {
         var net_on = false
         for (_slot, owner, rec) in entries {
             if rec["k"] != "net" { continue }
-            net_on = true
-            if rec.get("host") != null { addrs[f"{rec["host"]}/{rec["hpid"]}"] = [rec["ip"], rec["port"], rec["key"]] }
+            if rec.get("host") != null {
+                addrs[f"{rec["host"]}/{rec["hpid"]}"] = [rec["ip"], rec["port"], rec["key"]]
+            } elif owner != 0 {
+                net_on = true
+            }
         }
         if net_on and not g.has("net_assert") { g["net_assert"] = {} }
         let asserts: dict[int, any] = g.get("net_assert") ?? {}
@@ -189,7 +192,7 @@ pub class HostGraph {
         let my_host = if net_on { self.reg.host_id() } else { 0 }
         for (slot, owner, rec) in entries {
             if rec.get("host") != null {
-                self.take_net(g, rec, addrs, asserts, live_asserts, my_host, inc_seen)
+                if net_on { self.take_net(g, rec, addrs, asserts, live_asserts, my_host, inc_seen) }
                 continue
             }
             if owner == self.pid { continue }

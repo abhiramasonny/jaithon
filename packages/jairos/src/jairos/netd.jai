@@ -158,7 +158,7 @@ pub class NetDaemon {
     #: Stop gossiping, drop the records this process imported and close the sockets.
     pub fn close(self) -> void {
         let g = self.gossip
-        if g != null { g.stop() }
+        if g != null { g.stop(self.reg.pid) }
         self.data.close()
         self.poller.close()
     }
@@ -430,7 +430,9 @@ pub class NetDaemon {
         if self.gossip == null {
             if now >= self.next_elect {
                 self.next_elect = now + ELECT_NS
-                self.gossip = Gossip.try_start(self.reg, self.cfg, self.shared.domain_id, self.poller)
+                let gs = Gossip.try_start(self.reg, self.cfg, self.shared.domain_id, self.poller)
+                if gs != null { gs.adopt(now) }
+                self.gossip = gs
             }
         } else {
             let gs: any = self.gossip
@@ -450,6 +452,8 @@ class _Remote {
     pub var last_seen: int
     pub var last_req: int
     pub var slots: dict[str, int]
+    pub var hashes: dict[str, str]
+    pub var pids: dict[str, int]
     pub var stage: list[list[any]]
     pub var stage_to: int
     pub var stage_full: bool
@@ -463,6 +467,8 @@ class _Remote {
         self.last_seen = 0
         self.last_req = 0
         self.slots = {}
+        self.hashes = {}
+        self.pids = {}
         self.stage = []
         self.stage_to = -1
         self.stage_full = false
@@ -706,10 +712,9 @@ pub class Gossip {
             let r = self.remote(h, a)
             r.last_seen = now
             if msg["e"] != r.epoch {
-                self.forget(r)
                 r.epoch = msg["e"]
                 r.have = 0
-                self.reg.bump()
+                r.last_req = 0
             }
             if msg["v"] > r.have and now - r.last_req >= REQ_NS {
                 r.last_req = now
@@ -759,8 +764,16 @@ pub class Gossip {
         if t == "bye" {
             let r = self.remotes.get(h)
             if r == null { return }
-            self.forget(r)
-            self.remotes.remove(h)
+            let rem: _Remote = r
+            let gone = msg.get("pid") ?? -1
+            for key in rem.slots.keys() {
+                if rem.pids.get(key) == gone {
+                    self.reg.drop_any(rem.slots[key])
+                    rem.slots.remove(key)
+                    rem.hashes.remove(key)
+                    rem.pids.remove(key)
+                }
+            }
             self.reg.bump()
         }
     }
@@ -805,43 +818,92 @@ pub class Gossip {
     }
 
     fn apply(self, r: _Remote, reset: bool) -> void {
-        if reset { self.forget(r) }
+        var listed: dict[str, bool] = {}
         for chunk in r.stage {
             for it in chunk {
                 let key: str = it[0]
+                listed[key] = true
                 let old = r.slots.get(key)
                 if it[3] == "" {
                     if old != null {
-                        self.reg.drop(old)
+                        self.reg.drop_any(old)
                         r.slots.remove(key)
+                        r.hashes.remove(key)
+                        r.pids.remove(key)
                     }
                     continue
                 }
+                let digest = __prim__.bytes_sha256(it[3]).hex().slice(0, 16)
+                if old != null and r.hashes.get(key) == digest { continue }
                 let rec = parse(it[3])
                 rec["host"] = r.host
                 rec["hpid"] = it[2]
+                rec["gk"] = key
+                rec["gh"] = digest
                 try {
-                    r.slots[key] = self.reg.put(rec)
+                    r.slots[key] = self.reg.put(rec, true)
                 } catch _e: Error {
                     continue
                 }
-                if old != null { self.reg.drop(old) }
+                r.hashes[key] = digest
+                r.pids[key] = it[2]
+                if old != null { self.reg.drop_any(old) }
+            }
+        }
+        if reset {
+            for key in r.slots.keys() {
+                if not listed.has(key) {
+                    self.reg.drop_any(r.slots[key])
+                    r.slots.remove(key)
+                    r.hashes.remove(key)
+                    r.pids.remove(key)
+                }
             }
         }
         self.reg.bump()
     }
 
     fn forget(self, r: _Remote) -> void {
-        for slot in r.slots.values() { self.reg.drop(slot) }
+        for slot in r.slots.values() { self.reg.drop_any(slot) }
         r.slots = {}
+        r.hashes = {}
+        r.pids = {}
     }
 
-    #: Say goodbye to every peer and drop every imported record.
-    pub fn stop(self) -> void {
-        for (ip, port) in self.peers.values() { self.send({"t": "bye"}, ip, port) }
-        for r in self.remotes.values() { self.forget(r) }
-        self.remotes = {}
-        self.reg.bump()
+    #: Take over the records an earlier speaker on this host imported (they stay listed while the
+    #: speaker changes, so other hosts' endpoints do not flap); each host gets a lease to show up.
+    pub fn adopt(self, now: int) -> void {
+        for (slot, owner, rec) in self.reg.entries() {
+            if owner != 0 or rec.get("host") == null or rec.get("gk") == null { continue }
+            let h = rec["host"]
+            var r = self.remotes.get(h)
+            if r == null {
+                r = _Remote(h, "", 0)
+                self.remotes[h] = r
+            }
+            let rem: _Remote = r
+            rem.last_seen = now
+            let key: str = rec["gk"]
+            let old = rem.slots.get(key)
+            if old != null { self.reg.drop_any(old) }
+            rem.slots[key] = slot
+            rem.hashes[key] = rec["gh"]
+            rem.pids[key] = rec["hpid"]
+        }
+    }
+
+    #: Tell every peer this process is leaving. The imported records stay for the next speaker on
+    #: this host, which adopts them, unless no other process here is on the network.
+    pub fn stop(self, pid: int) -> void {
+        for (ip, port) in self.peers.values() { self.send({"t": "bye", "pid": pid}, ip, port) }
+        var others = false
+        for (_slot, owner, rec) in self.reg.entries() {
+            if owner != pid and owner != 0 and rec["k"] == "net" and rec.get("host") == null { others = true }
+        }
+        if not others {
+            for r in self.remotes.values() { self.forget(r) }
+            self.reg.bump()
+        }
         self.sock.close()
         let ms = self.msock
         if ms != null { ms.close() }

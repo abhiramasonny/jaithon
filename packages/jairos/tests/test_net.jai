@@ -2,7 +2,7 @@
 #: 127.0.0.1): discovery, reliable and fragmented samples, late joiners, QoS and type errors,
 #: back-pressure, services, actions, leases, domains and multicast scouting.
 import jairos as ros
-from jairos import Context, Node, QoS, Durability, History, SingleThreadedExecutor, NetConfig
+from jairos import Context, Node, QoS, Durability, History, Liveliness, SingleThreadedExecutor, NetConfig
 from jairos import QoSIncompatibleError, TypeMismatchError, BackPressureError, ActionClient
 from jairos.msg.std_msgs import String, Int32, Empty, UInt8MultiArray, MultiArrayLayout
 from jairos.msg.example_interfaces import AddTwoInts, Fibonacci
@@ -75,7 +75,10 @@ class Peer {
     pub fn finish(self, timeout_ms: int = 10000) -> int {
         let deadline = monotonic_ns() + timeout_ms * 1_000_000
         while self.process.poll() == null and monotonic_ns() < deadline { __prim__.sleep(0.005) }
-        if self.process.poll() == null { self.process.kill() }
+        if self.process.poll() == null {
+            print("KILLED", read_file(self.report))
+            self.process.kill()
+        }
         let status = self.process.wait()
         if Path(self.report).exists() { Path(self.report).remove() }
         forget(registry_name(self.domain, self.tag))
@@ -329,6 +332,59 @@ fn test_dead_host_disappears_within_the_lease() -> void {
     let took = monotonic_ns() - killed
     assert_true(took < 3_500_000_000, f"loss noticed after {took // 1_000_000} ms")
     assert_eq(node.count_publishers(topic), 0)
+    h.close(ctx)
+}
+
+fn test_deadline_and_manual_liveliness_across_hosts() -> void {
+    let h = Hosts()
+    let (ctx, node, ex) = setup(h)
+    let pre = "/n"
+    let child = h.start("manual_pub", pre, 5)
+    let topic = child.expect("ready")
+    var got = 0
+    var missed = 0
+    var changes: list[(int, int)] = []
+    node.subscribe(Int32, topic, fn(m: any) -> void {
+        got += 1
+    }, qos: QoS(depth: 10, liveliness: Liveliness.MANUAL_BY_TOPIC, lease: 0.4, deadline: 0.15), on_deadline_missed: fn(st: any) -> void {
+        missed = st.total_count
+    }, on_liveliness_changed: fn(st: any) -> void {
+        changes.push((st.alive_count_change, st.not_alive_count_change))
+    })
+    assert_true(spin_until(ex, || got == 5, 20000), f"got {got}")
+    assert_true(spin_until(ex, || changes.contains((-1, 1)), 3000), f"liveliness changes {changes}")
+    assert_true(spin_until(ex, || missed > 0, 2000), "no deadline missed")
+    assert_eq(changes[0], (1, 0))
+    quit(node, ex, pre)
+    assert_eq(child.finish(), 0)
+    h.close(ctx)
+}
+
+fn test_speaker_leaving_does_not_drop_its_neighbours() -> void {
+    let h = Hosts()
+    let (ctx, node, ex) = setup(h)
+    let first = h.start("talker", "/s1")
+    let topic_1 = first.expect("ready")
+    let second = h.start("talker", "/s2")
+    let topic_2 = second.expect("ready")
+    var got = 0
+    var changes: list[int] = []
+    node.subscribe(String, topic_2, fn(m: any) -> void {
+        got += 1
+    }, qos: QoS(depth: 10), on_liveliness_changed: fn(st: any) -> void {
+        changes.push(st.alive_count_change)
+    })
+    assert_true(spin_until(ex, || got >= 3 and node.count_publishers(topic_1) == 1, 20000), f"got {got}")
+    quit(node, ex, "/s1")
+    assert_eq(first.finish(), 0)
+    assert_true(spin_until(ex, || node.count_publishers(topic_1) == 0, 5000), "the leaving process stayed")
+    let before = got
+    spin_until(ex, || false, 1500)
+    assert_true(got > before + 10, f"messages stopped: {before} then {got}")
+    assert_eq(changes, [1])
+    assert_eq(node.count_publishers(topic_2), 1)
+    quit(node, ex, "/s2")
+    assert_eq(second.finish(), 0)
     h.close(ctx)
 }
 
