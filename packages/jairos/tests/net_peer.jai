@@ -8,6 +8,7 @@ from jairos.msg.example_interfaces import AddTwoInts, Fibonacci
 from jairos.msg.tf2_msgs import TFMessage
 from jairos.msg.geometry_msgs import TransformStamped, Transform, Vector3, Quaternion
 from jairos.msg.std_msgs import Header
+from jairos.msg.sensor_msgs import Image
 from jairos.msg.builtin_interfaces import Time
 from std.io import write_file
 from std.os import argv
@@ -76,6 +77,18 @@ fn main() -> int {
         say("count", sizes.len())
         say("sizes", sizes)
         say("sums", sums)
+    } elif role == "image_sub" {
+        var count = 0
+        var size = 0
+        node.subscribe(Image, prefix + "/image", fn(m: any) -> void {
+            count += 1
+            size = m.data.len()
+        }, qos: QoS(depth: 4))
+        say("ready", 1)
+        while not quit and count < n and monotonic_ns() < deadline { ex.spin_once(0.05) }
+        say("count", count)
+        say("size", size)
+        while not quit and monotonic_ns() < deadline { ex.spin_once(0.05) }
     } elif role == "talker" {
         let p = node.publisher(String, prefix + "/chatter", qos: QoS(depth: 10))
         say("ready", p.get_topic_name())

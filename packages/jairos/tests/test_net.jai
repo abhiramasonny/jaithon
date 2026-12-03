@@ -1,21 +1,29 @@
 #: Network transport between two simulated hosts on loopback (separate host registries, jaiwire over
 #: 127.0.0.1): discovery, reliable and fragmented samples, late joiners, QoS and type errors,
-#: back-pressure, services, actions, leases, domains and multicast scouting.
+#: back-pressure, services, actions, tf, leases, domains and multicast scouting. With
+#: JAIROS_TEST_REMOTE=user@host:dir (plus JAIROS_TEST_LOCAL_IP and JAIROS_TEST_REMOTE_IP) the other
+#: host is a real machine reached over ssh, running net_peer.jai from its checkout in dir.
 import jairos as ros
 from jairos import Context, Node, QoS, Durability, History, Liveliness, SingleThreadedExecutor, NetConfig
 from jairos import QoSIncompatibleError, TypeMismatchError, BackPressureError, ActionClient
 from jairos.msg.std_msgs import String, Int32, Empty, UInt8MultiArray, MultiArrayLayout
 from jairos.msg.example_interfaces import AddTwoInts, Fibonacci
+from jairos.msg.sensor_msgs import Image
+from jairos.msg.tf2_msgs import TFMessage
+from jairos.tf2.buffer import BufferCore
 from jairos.host import registry_name
 from jairos.network import net_config_from_env
 from std.io import Path, read_file
 from std.net import UdpSocket
-from std.os import exe_path, pid, spawn, temp_dir, environ, set_env, Process
+from std.os import exe_path, pid, spawn, temp_dir, environ, set_env, env, Process
 from std.shm import SharedMemory
 from std.time import monotonic_ns
 from std.test import assert_eq, assert_true, assert_false
 
 var _serial = 0
+let REMOTE = env("JAIROS_TEST_REMOTE") ?? ""
+let LOCAL_IP = env("JAIROS_TEST_LOCAL_IP") ?? "127.0.0.1"
+let REMOTE_IP = env("JAIROS_TEST_REMOTE_IP") ?? "127.0.0.1"
 
 fn peer_script() -> str {
     for line in __prim__.traceback() {
@@ -42,17 +50,35 @@ fn free_port() -> int {
     return p
 }
 
+fn ssh_command(remote: str) -> list[str] {
+    let home = env("HOME") ?? ""
+    return ["ssh", "-o", "IdentityAgent=none", "-i", f"{home}/.ssh/id_ed25519", "-o", "BatchMode=yes", remote]
+}
+
 class Peer {
     pub let process: Process
     pub let report: str
     pub let tag: str
     pub let domain: int
+    pub let pattern: str
 
-    pub fn init(self, process: Process, report: str, tag: str, domain: int) {
+    pub fn init(self, process: Process, report: str, tag: str, domain: int, pattern: str) {
         self.process = process
         self.report = report
         self.tag = tag
         self.domain = domain
+        self.pattern = pattern
+    }
+
+    #: Kill the peer process (on the remote machine too) without letting it say goodbye.
+    pub fn kill(self) -> void {
+        if REMOTE != "" {
+            let at = REMOTE.find(":")
+            let k = spawn(ssh_command(REMOTE.slice(0, at)) + [f"pkill -9 -f '{self.pattern}'"])
+            k.close_stdin()
+            k.wait()
+        }
+        self.process.kill()
     }
 
     pub fn expect(self, key: str, timeout_ms: int = 20000) -> str {
@@ -98,16 +124,23 @@ class Hosts {
     pub fn init(self, lease_ms: int = 5000) {
         _serial += 1
         self.domain = 100 + (pid() * 7 + _serial) % 120
+        self.lease_ms = lease_ms
+        if REMOTE != "" {
+            self.port_a = 7700 + 2 * self.domain
+            self.port_b = self.port_a
+            self.tag_a = ""
+            self.tag_b = ""
+            return
+        }
         self.port_a = free_port()
         self.port_b = free_port()
         self.tag_a = f"na{pid() % 100000}x{_serial}"
         self.tag_b = f"nb{pid() % 100000}x{_serial}"
-        self.lease_ms = lease_ms
     }
 
     pub fn context(self, peers: bool = true) -> Context {
-        let peer_list = if peers { [f"127.0.0.1:{self.port_b}"] } else { [] }
-        let cfg = NetConfig(address: "127.0.0.1", port: self.port_a, peers: peer_list, tag: self.tag_a, lease_ms: self.lease_ms)
+        let peer_list = if peers { [f"{REMOTE_IP}:{self.port_b}"] } else { [] }
+        let cfg = NetConfig(address: LOCAL_IP, port: self.port_a, peers: peer_list, tag: self.tag_a, lease_ms: self.lease_ms)
         return Context(args: [], domain_id: self.domain, net: cfg)
     }
 
@@ -122,9 +155,20 @@ class Hosts {
         env["JAIROS_HOST_TAG"] = self.tag_b
         env["JAIROS_NET_LEASE_MS"] = f"{self.lease_ms}"
         for (k, v) in extra.items() { env[k] = v }
+        let pattern = f"net_peer.jai {role} {self.domain} {pre} "
+        if REMOTE != "" {
+            let at = REMOTE.find(":")
+            var vars = f"JAIROS_NET={REMOTE_IP} JAIROS_PEERS={LOCAL_IP} JAIROS_NET_LEASE_MS={self.lease_ms} JAIROS_NET_MULTICAST=0"
+            for (k, v) in extra.items() { vars = vars + f" {k}={v}" }
+            let line = f"cd {REMOTE.slice(at + 1, REMOTE.len())} && {vars} ./jaithon run packages/jairos/tests/net_peer.jai {role} {self.domain} {pre} {n} -"
+            let ssh = " ".join(ssh_command(REMOTE.slice(0, at)))
+            let child = spawn(["sh", "-c", f"{ssh} \"{line}\" > {report} 2>&1"])
+            child.close_stdin()
+            return Peer(child, report, "", self.domain, pattern)
+        }
         let child = spawn([exe_path(), "run", peer_script(), role, f"{self.domain}", pre, f"{n}", report], environment: env)
         child.close_stdin()
-        return Peer(child, report, self.tag_b, self.domain)
+        return Peer(child, report, self.tag_b, self.domain, pattern)
     }
 
     pub fn close(self, ctx: Context) -> void {
@@ -325,7 +369,7 @@ fn test_dead_host_disappears_within_the_lease() -> void {
         changes.push(st.alive_count_change)
     })
     assert_true(spin_until(ex, || got >= 3, 20000), f"got {got}")
-    child.process.kill()
+    child.kill()
     let killed = monotonic_ns()
     child.finish()
     assert_true(spin_until(ex, || changes.contains(-1), 6000), f"liveliness changes {changes}")
@@ -388,6 +432,37 @@ fn test_speaker_leaving_does_not_drop_its_neighbours() -> void {
     h.close(ctx)
 }
 
+fn test_image_stream_and_tf_across_hosts() -> void {
+    let h = Hosts()
+    let (ctx, node, ex) = setup(h)
+    let pre = "/n"
+    let tf = h.start("tf_pub", pre)
+    tf.expect("ready")
+    let buffer = BufferCore()
+    var transforms = 0
+    node.subscribe(TFMessage, "/tf", fn(m: any) -> void {
+        for t in m.transforms { buffer.set_transform(t, "net", false) }
+        transforms += 1
+    }, qos: QoS(depth: 100))
+    let p = node.publisher(Image, pre + "/image", qos: QoS(depth: 4))
+    let child = h.start("image_sub", pre, 20)
+    assert_true(spin_until(ex, || p.get_subscription_count() == 1 and transforms >= 5, 20000), f"tf {transforms}")
+    let frame = __prim__.bytes_new([9] * (512 * 2048))
+    for i in 0..20 {
+        p.publish(Image(width: 512, height: 512, encoding: "rgba8", step: 2048, data: frame))
+        spin_until(ex, || false, 30)
+    }
+    assert_eq(child.expect("count"), "20")
+    assert_eq(child.expect("size"), f"{512 * 2048}")
+    let got = buffer.lookup_transform("map", "base_link", 0)
+    assert_true(got.transform.translation.x >= 1.0, f"{got.transform.translation.x}")
+    assert_eq(got.transform.translation.y, 2.0)
+    quit(node, ex, pre, 2)
+    assert_eq(child.finish(), 0)
+    assert_eq(tf.finish(), 0)
+    h.close(ctx)
+}
+
 fn test_other_domains_stay_apart() -> void {
     let h = Hosts()
     let (ctx, node, ex) = setup(h)
@@ -409,6 +484,7 @@ fn test_other_domains_stay_apart() -> void {
 }
 
 fn test_multicast_scouting_finds_a_host_without_static_peers() -> void {
+    if REMOTE != "" { return }
     let h = Hosts()
     let scout = free_port()
     let cfg = NetConfig(address: "127.0.0.1", port: h.port_a, tag: h.tag_a, multicast: true)
