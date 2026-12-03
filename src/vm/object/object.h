@@ -224,7 +224,7 @@ typedef struct {
     uint32_t typeConst;
 } ExceptionEntry;
 
-#define JAI_OSR_MAX 8
+#define JAI_OSR_MAX 32
 #define JAI_OSR_GIVE_UP 8
 
 #define JAI_OSR_SHAPES 16

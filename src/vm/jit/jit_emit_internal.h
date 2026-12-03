@@ -5,6 +5,8 @@
 
 #include "vm/jit/jit_layout_internal.h"
 
+#include <stdlib.h>
+
 #if (defined(__aarch64__) || defined(__arm64__))
 
 typedef struct {
@@ -398,7 +400,8 @@ typedef struct {
 } Emit;
 
 static inline Emit *jitEmitScratch(Emit **slot) {
-    if (*slot == NULL) *slot = JAI_ALLOC_ZEROED(Emit, 1);
+    if (*slot == NULL) *slot = calloc(1, sizeof(Emit));
+    if (*slot == NULL) JAI_PANIC("out of memory for a JIT compile buffer");
     return *slot;
 }
 
