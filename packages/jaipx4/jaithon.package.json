@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "name": "jaipx4",
+  "version": "0.1.0",
+  "description": "JaiPX4: PX4's multicopter flight core (filters, rate, attitude and position control, control allocation) in typed Jaithon",
+  "source": "src",
+  "dependencies": {}
+}
