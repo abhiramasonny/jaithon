@@ -58,6 +58,7 @@ static void reserve(Encoder *e, size_t more) {
 }
 
 static inline void put(Encoder *e, const void *p, size_t n) {
+    if (n == 0) return;
     reserve(e, n);
     memcpy(e->buf + e->len, p, n);
     e->len += n;
@@ -449,7 +450,7 @@ static bool corrupt(void) {
 
 static bool take(Decoder *d, void *out, size_t n) {
     if ((size_t)(d->end - d->at) < n) return corrupt();
-    memcpy(out, d->at, n);
+    if (n > 0) memcpy(out, d->at, n);
     d->at += n;
     return true;
 }
@@ -561,7 +562,7 @@ static bool decodeList(Decoder *d, Value *out, int depth) {
     if (head[0] != LIST_STORE_BOXED) {
         size_t bytes = (size_t)n * jaiListStoreWidth(head[0]);
         if ((size_t)(d->end - d->at) < bytes) return corrupt();
-        memcpy(l->items, d->at, bytes);
+        if (bytes > 0) memcpy(l->items, d->at, bytes);
         d->at += bytes;
         l->count = (int)n;
         return true;

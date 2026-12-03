@@ -102,6 +102,12 @@ static _Thread_local ObjClass **sShapeCache;
 static _Thread_local uint32_t sShapeCap;
 static _Thread_local uint32_t sShapeCount;
 
+void jaiShapeCacheRelease(void) {
+    free(sShapeCache);
+    sShapeCache = NULL;
+    sShapeCap = sShapeCount = 0;
+}
+
 static void shapeCachePlace(ObjClass **table, uint32_t cap, ObjClass *c) {
     uint32_t i = (c->shapeId * 2654435761u) & (cap - 1u);
     while (table[i] != NULL && table[i] != c) i = (i + 1u) & (cap - 1u);

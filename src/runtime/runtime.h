@@ -113,6 +113,7 @@ ObjModule *jaiIsolateEnterModule(const char *path);
 void       jaiModulesReleaseIsolate(void);
 void       jaiFrontEndIdentityExport(void);
 void       jaiRuntimeReleaseIsolate(void);
+void       jaiNativeCacheRelease(void);
 void       jaiRegisterIsolatePrimitives(void);
 JaiNativeFn jaiMainIsolateOnly(const char *name, JaiNativeFn fn);
 void       jaiStrMethodsWarm(void);

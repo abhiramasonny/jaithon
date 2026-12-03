@@ -177,6 +177,7 @@ JaiRunResult jaiVMRunModule(ObjModule *module, ObjFunction *body);
 void jaiClassRememberShape(ObjClass *c);
 bool jaiClassForShape(uint32_t shape, ObjClass **out);
 void jaiShapeCacheRemoveWhite(void);
+void jaiShapeCacheRelease(void);
 bool jaiClassFindMethod(ObjClass *klass, ObjString *name, Value *out);
 bool jaiCallMethodWithReceiver(Value method, Value *argsWithReceiver,
                                int count, Value *out);
@@ -201,6 +202,7 @@ typedef struct JaiFmtSite {
     uint64_t           fills;
     struct JaiFmtSite *nextOwner;
     bool               dirty;
+    struct JaiFmtSite *nextSite;
 } JaiFmtSite;
 #define JAI_FMT_SITE_ENTRIES 0
 #define JAI_FMT_SITE_BUDGET  16
@@ -220,6 +222,7 @@ static inline uint64_t jaiFmtMemoIndex(const Obj *pre, int64_t n,
 }
 JaiFmtSite *jaiFmtSiteNew(void);
 void jaiFmtMemoClear(void);
+void jaiFmtSitesRelease(void);
 ObjString *jaiFmtMemoFill(JaiFmtSite *site, Obj *pre, int64_t n, Obj *post,
                           ObjString *s);
 ObjString *jaiStringSliceLeaf(ObjString *s, int64_t start, int64_t stop,

@@ -31,6 +31,15 @@ void jitBranchTargetsReset(void) {
     for (unsigned i = 0; i < BT_SLOTS; i++) gBranchTargets[i].code = NULL;
 }
 
+void jitBranchTargetsRelease(void) {
+    for (unsigned i = 0; i < BT_SLOTS; i++) {
+        free(gBranchTargets[i].bits);
+        gBranchTargets[i].bits = NULL;
+        gBranchTargets[i].cap = 0;
+        gBranchTargets[i].code = NULL;
+    }
+}
+
 static bool offsetIsBranchTargetScan(const Chunk *c, uint32_t off);
 
 bool offsetIsBranchTarget(const Chunk *c, uint32_t off) {

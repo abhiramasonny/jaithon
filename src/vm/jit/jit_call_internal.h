@@ -35,6 +35,9 @@ typedef enum { JIT_ARM_REFUSED = 0, JIT_ARM_OK = 1, JIT_ARM_UNARMED = 2 }
 bool jitSimpleInitSlots(ObjClass *cls, unsigned argc, uint16_t *slots);
 
 void jitNoCollectRecord(const uint8_t *code, bool noCollect);
+void jitNoCollectRelease(void);
+void jitMapKernelsRelease(void);
+void jitBranchTargetsRelease(void);
 bool jitCallSkipsRoots(const Emit *e, const ObjFunction *cfn, bool hasSelfSlow);
 bool emitRootFill(Emit *e, unsigned d, unsigned *nrootsOut);
 void emitChainLink(Emit *e, unsigned nroots);

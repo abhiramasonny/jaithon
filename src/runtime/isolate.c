@@ -315,6 +315,7 @@ bool jaiIsolateOutcome(JaiIsolateTask *t, Value *out, const char **type,
 }
 
 void jaiRuntimeReleaseIsolate(void) {
+    jaiNativeCacheRelease();
     jaiModulesReleaseIsolate();
     jaiMsgReleaseScratch();
     jaiSourceFreeAll();

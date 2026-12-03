@@ -88,7 +88,7 @@ JaiCodeArena *jaiJitArena(void);
 void jaiJitArenaRelease(void);
 void jaiJitReleaseIsolate(void);
 void jitDepthRelease(void);
-void jitEmitScratchRelease(void);
+void jitScratchRelease(void);
 
 const char *jitFnLabel(const ObjFunction *fn);
 void jitPerfMapNote(const void *entry, unsigned words, const ObjFunction *fn,

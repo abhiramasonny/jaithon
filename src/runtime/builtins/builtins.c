@@ -370,6 +370,8 @@ Value jaiBindNative(Value receiver, const char *name, JaiNativeFn fn,
 static void assertMethodTablesInSync(void);
 #endif
 
+void jaiNativeCacheRelease(void) { resetNativeCache(); }
+
 void jaiMethodTablesInit(void) {
     resetNativeCache();
     (void)ensureNativeAnchor();

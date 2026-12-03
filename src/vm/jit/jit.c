@@ -28,7 +28,7 @@ void jaiJitReleaseIsolate(void) {
     if (sArenaReady) jaiCodeArenaFree(&sArena);
     sArenaReady = false;
     jaiJitArenaRelease();
-    jitEmitScratchRelease();
+    jitScratchRelease();
     jitDepthRelease();
 }
 

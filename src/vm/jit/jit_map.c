@@ -79,6 +79,12 @@ static uint32_t mapKernelHash(const ObjFunction *fn, uint8_t kind) {
     return (uint32_t)(h >> 32);
 }
 
+void jitMapKernelsRelease(void) {
+    free(gMapKernels);
+    gMapKernels = NULL;
+    gMapKernelCap = gMapKernelCount = 0;
+}
+
 static MapKernelSlot *mapKernelSlot(ObjFunction *fn, uint8_t kind) {
     if ((gMapKernelCount + 1) * 2 > gMapKernelCap) {
         uint32_t cap = gMapKernelCap ? gMapKernelCap * 2 : 64;

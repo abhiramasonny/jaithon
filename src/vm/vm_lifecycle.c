@@ -212,7 +212,9 @@ void jaiVMFree(void) {
 
 void jaiIsolateReleaseAll(void) {
     jaiVMFree();
+    jaiShapeCacheRelease();
     jaiJitReleaseIsolate();
+    jaiFmtSitesRelease();
     jaiPageSpaceRelease();
     jaiRuntimeReleaseIsolate();
     jaiSlabReleaseAll();

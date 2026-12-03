@@ -31,12 +31,16 @@ Emit *jitEmitScratch(Emit **slot) {
     return *slot;
 }
 
-void jitEmitScratchRelease(void) {
+void jitScratchRelease(void) {
     for (int i = 0; i < sScratchCount; i++) {
         JAI_FREE(Emit, *sScratchSlots[i]);
         *sScratchSlots[i] = NULL;
     }
     sScratchCount = 0;
+    jitNoCollectRelease();
+    jitMapKernelsRelease();
+    jitBranchTargetsRelease();
+    jitRangeReset();
 }
 
 static bool jitRecompileOn(void) {
@@ -1212,6 +1216,6 @@ bool jaiJitCompileFunc(ObjClosure *closure, Value *slotBase) {
     (void)closure; (void)slotBase; return false;
 }
 
-void jitEmitScratchRelease(void) {}
+void jitScratchRelease(void) {}
 
 #endif
