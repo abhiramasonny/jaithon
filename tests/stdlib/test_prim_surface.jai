@@ -46,6 +46,7 @@ let SPECIFIED = [
     "deflate", "inflate", "adler32", "crc32",
     "compile", "eval", "exec", "globals",
     "jaic_build_id",
+    "tier_install",
 ]
 
 #: The families Appendix C writes as `x_*` rather than listing.
