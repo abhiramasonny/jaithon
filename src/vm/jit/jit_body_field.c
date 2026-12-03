@@ -35,11 +35,7 @@ bool builtinTypeNameShadowed(const ObjFunction *fn, const char *tn) {
 static bool guardTypeBound(const ObjFunction *fn, const char *tn, Value *out) {
     ObjString *iname = jaiStringIntern(tn, strlen(tn));
     if (iname == NULL) return false;
-    if (!((fn->module != NULL && jaiModuleGet(fn->module, iname, out)) ||
-          (vm.builtins != NULL && jaiModuleGet(vm.builtins, iname, out)))) {
-        return false;
-    }
-    return true;
+    return jaiTypeNameBinding(fn->module, iname, out);
 }
 
 static bool classFitsGuard(const ObjClass *cls, Value want) {

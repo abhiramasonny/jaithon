@@ -43,10 +43,7 @@ static bool arenaReady(void) {
 static bool compileReturnNull(ObjFunction *fn) {
     if (fn->chunk.count != 1 || fn->chunk.code[0] != OP_RETURN_NULL) return false;
     /* An initializer's OP_RETURN_NULL returns self through the frame, so an empty init must not compile to return null. */
-    if ((fn->flags & FN_INIT) != 0 ||
-        (fn->name != NULL && fn->name == vm.strInit)) {
-        return false;
-    }
+    if ((fn->flags & FN_INIT) != 0) return false;
     if (!arenaReady() || sArena.sealed) return false;
 
 #if defined(__aarch64__) || defined(__arm64__)

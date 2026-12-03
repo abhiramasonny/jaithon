@@ -259,16 +259,7 @@ pub class Node {
         if with_services { self.own(ParameterService(self)) }
         if start_type_description_service { self.own(TypeDescriptionService(self)) }
         if enable_logger_service { self.own(LoggerService(self)) }
-        self.post_init()
     }
-
-    #: Runs at the end of `init`. Node kinds that users extend in turn (such as `LifecycleNode`) set
-    #: themselves up here rather than in `init`, since a `super` call in the middle of a three-level
-    #: class chain recurses in this language version.
-    pub fn post_init(self) -> void {}
-
-    #: Runs first in `destroy_node`, for the same node kinds.
-    pub fn pre_destroy(self) -> void {}
 
     #: The node name (after remapping).
     pub fn get_name(self) -> str { return self.name }
@@ -530,7 +521,6 @@ pub class Node {
     #: Remove the node and everything it created from the graph.
     pub fn destroy_node(self) -> void {
         if self.destroyed { return }
-        self.pre_destroy()
         set_rosout_hook(self.logger.name, null)
         for p in self.publishers { p.destroy() }
         for s in self.subscriptions { s.destroy() }

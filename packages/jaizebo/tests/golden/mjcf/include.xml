@@ -1,0 +1,7 @@
+<mujoco model="include">
+  <compiler angle="radian" meshdir="assets"/>
+  <include file="parts/arm.xml"/>
+  <worldbody>
+    <geom name="floor" type="plane" size="1 1 0.1"/>
+  </worldbody>
+</mujoco>
