@@ -97,7 +97,15 @@ class OopFamily:
                     [
                         f"class {late} extends {base} {{",
                         "    fn init(self) {}",
-                        "    pub fn apply(self, p) { p.v = p.v * 0.5 }",
+                        r.choice(
+                            [
+                                "    pub fn apply(self, p) { p.v = p.v * 0.5 }",
+                                "    pub fn apply(self, p) {\n"
+                                "        p.v = p.v * 0.5\n"
+                                "        return p.hits\n"
+                                "    }",
+                            ]
+                        ),
                         "    pub fn weight(self) -> int { return 11 }",
                         "}",
                     ]
@@ -174,6 +182,8 @@ class OopFamily:
                 f"|a, b| (a + b) % {OOP_MOD}",
                 f"|a, b| (a * 7 + b) % {OOP_MOD}",
                 "|a, b| if a > b { a } else { b }",
+                f"|a, b| (a + b * bias) % {OOP_MOD}",
+                f"|a, b| (a * 3 + b + n) % {OOP_MOD}",
             ]
         )
         out = [
