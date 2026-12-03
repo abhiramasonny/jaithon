@@ -516,7 +516,8 @@ pub fn com_pos(
     }
 }
 
-#: Composite rigid body algorithm: the joint-space inertia `M` (dense nv x nv, both triangles) plus armature.
+#: Composite rigid body algorithm: the joint-space inertia `M` plus armature, written only between each dof and its
+#: ancestors (both triangles of a dense nv x nv array; other entries stay zero from allocation).
 @compile
 @fast_math
 pub fn crb(
@@ -539,7 +540,6 @@ pub fn crb(
             for e in 0..10 { crb_[10 * p + e] += crb_[10 * b + e] }
         }
     }
-    for k in 0..nv * nv { M[k] = 0.0 }
     for i in 0..nv {
         let c = 10 * dof_bodyid[i]
         let q = 6 * i
@@ -572,8 +572,14 @@ pub fn crb(
 @compile
 @fast_math
 pub fn factor(nv: int, dof_parentid: list[int], M: list[float], extra: list[float], L: list[float], Dinv: list[float]) -> void {
-    for k in 0..nv * nv { L[k] = M[k] }
-    for i in 0..nv { L[i * nv + i] += extra[i] }
+    for i in 0..nv {
+        var j = i
+        while j >= 0 {
+            L[i * nv + j] = M[i * nv + j]
+            j = dof_parentid[j]
+        }
+        L[i * nv + i] += extra[i]
+    }
     for t in 0..nv {
         let k = nv - 1 - t
         let dk = L[k * nv + k]
