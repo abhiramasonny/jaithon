@@ -42,6 +42,11 @@ bool emitCall(Emit *e, ObjFunction *fn, const uint8_t *code, int *offp) {
         if (e->depth >= argc + 1u &&
             e->stack[e->depth - argc - 1] == SLOT_FUNC) {
             Value cvv = e->stackSeen[e->depth - argc - 1];
+            if (IS_CLOSURE(cvv) &&
+                emitMathIntrinsic(e, AS_CLOSURE(cvv)->fn, NULL, argc)) {
+                off += 2;
+                break;
+            }
             e->inlBorrowResult = storeFollows(fn, code, off + 2);
             bool inl = IS_CLOSURE(cvv) &&
                        inlineGlobalCall(e, fn, AS_CLOSURE(cvv), argc,
@@ -69,6 +74,10 @@ bool emitCall(Emit *e, ObjFunction *fn, const uint8_t *code, int *offp) {
             bool isMin = strcmp(nm, "min") == 0;
             bool isMax = strcmp(nm, "max") == 0;
             if (argc == 2) {
+                if ((isMin || isMax) && emitFloatMinMax(e, isMax)) {
+                    off += 2;
+                    break;
+                }
                 if (!isMin && !isMax) {
                     int done = emitNativeResultCall(e, cv, nm, argc,
                                                     (uint32_t)(off + 2));
@@ -90,6 +99,10 @@ bool emitCall(Emit *e, ObjFunction *fn, const uint8_t *code, int *offp) {
                 emit(e, jaiA64CselX(rd, rb, ra2,
                                     isMax ? JAI_A64_GT : JAI_A64_LT));
                 dropCalleeEntry(e);
+                off += 2;
+                break;
+            }
+            if (emitMathIntrinsic(e, NULL, nm, argc)) {
                 off += 2;
                 break;
             }

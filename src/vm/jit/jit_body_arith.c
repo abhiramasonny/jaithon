@@ -6,6 +6,8 @@
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include "vm/jit/jit_internal.h"
 
 #if (defined(__aarch64__) || defined(__arm64__))
@@ -321,6 +323,123 @@ bool emitPow(Emit *e, int *offp) {
         break;
     } while (0);
     *offp = off;
+    return true;
+}
+
+typedef enum {
+    MATH_NONE, MATH_SQRT, MATH_FABS, MATH_FABS_ORDERED, MATH_FLOOR,
+    MATH_CEIL, MATH_TRUNC, MATH_ROUND, MATH_IABS
+} MathOp;
+
+typedef struct {
+    const char *name;
+    MathOp      op;
+} MathName;
+
+static const MathName kStdMath[] = {
+    { "sqrt",  MATH_SQRT },  { "fabs",  MATH_FABS_ORDERED },
+    { "floor", MATH_FLOOR }, { "ceil",  MATH_CEIL },
+    { "trunc", MATH_TRUNC }, { "round", MATH_ROUND },
+    { "abs",   MATH_IABS },
+};
+
+static const MathName kPrimMath[] = {
+    { "f64_sqrt",  MATH_SQRT },  { "abs",       MATH_FABS },
+    { "f64_floor", MATH_FLOOR }, { "f64_ceil",  MATH_CEIL },
+    { "f64_trunc", MATH_TRUNC }, { "f64_round", MATH_ROUND },
+};
+
+static bool jitMathInline(void) {
+    static int cached = -1;
+    if (cached < 0) {
+        const char *v = getenv("JAITHON_JIT_MATH_INLINE");
+        cached = (v != NULL && v[0] == '0') ? 0 : 1;
+    }
+    return cached != 0;
+}
+
+static MathOp mathOpNamed(const MathName *t, size_t n, const char *nm) {
+    for (size_t i = 0; i < n; i++) {
+        if (strcmp(t[i].name, nm) == 0) return t[i].op;
+    }
+    return MATH_NONE;
+}
+
+static MathOp mathOpOf(const ObjFunction *cfn, const char *nm) {
+    if (cfn == NULL) {
+        return mathOpNamed(kPrimMath, sizeof kPrimMath / sizeof kPrimMath[0],
+                           nm);
+    }
+    if (cfn->arity != 1 || cfn->name == NULL || cfn->module == NULL ||
+        cfn->module->name == NULL ||
+        strcmp(cfn->module->name->chars, "std.math") != 0) {
+        return MATH_NONE;
+    }
+    return mathOpNamed(kStdMath, sizeof kStdMath / sizeof kStdMath[0],
+                       cfn->name->chars);
+}
+
+bool emitMathIntrinsic(Emit *e, const ObjFunction *cfn, const char *nm,
+                       unsigned argc) {
+    if (!jitMathInline() || argc != 1 || e->depth < 2) return false;
+    MathOp op = mathOpOf(cfn, nm);
+    if (op == MATH_NONE) return false;
+    if (e->stack[e->depth - 1] != (op == MATH_IABS ? SLOT_INT : SLOT_FLOAT)) {
+        return false;
+    }
+    unsigned idx = e->valueDepth - 1;
+    if (op == MATH_IABS) {
+        unsigned ar = pushReg(e) - 1;
+        emit(e, jaiA64SubsX(JIT_SCRATCH_A, JAI_A64_XZR, ar));
+        branchOnDeoptInstStart(e, JAI_A64_VS);
+        emit(e, jaiA64CselX(ar, ar, JIT_SCRATCH_A, JAI_A64_MI));
+    } else {
+        unsigned da = fpOperand(e, idx), dd = fpRegAt(e, idx);
+        switch (op) {
+        case MATH_SQRT:
+            emit(e, jaiA64FcmpDZero(da));
+            branchOnDeopt(e, cfn != NULL ? JAI_A64_LT : JAI_A64_MI);
+            emit(e, jaiA64FsqrtD(dd, da));
+            break;
+        case MATH_FABS:
+            emit(e, jaiA64FabsD(dd, da));
+            break;
+        case MATH_FABS_ORDERED:
+            emit(e, jaiA64FcmpD(da, da));
+            branchOnDeopt(e, JAI_A64_VS);
+            emit(e, jaiA64FabsD(dd, da));
+            break;
+        case MATH_FLOOR: emit(e, jaiA64FrintmD(dd, da)); break;
+        case MATH_CEIL:  emit(e, jaiA64FrintpD(dd, da)); break;
+        case MATH_TRUNC: emit(e, jaiA64FrintzD(dd, da)); break;
+        default:         emit(e, jaiA64FrintaD(dd, da)); break;
+        }
+        fpClaim(e, idx);
+    }
+    e->stackObjType[e->depth - 1] = 0;
+    e->stackElem[e->depth - 1] = NULL_VAL;
+    dropCalleeEntry(e);
+    return true;
+}
+
+bool emitFloatMinMax(Emit *e, bool isMax) {
+    if (!jitMathInline() || e->depth < 3 ||
+        e->stack[e->depth - 1] != SLOT_FLOAT ||
+        e->stack[e->depth - 2] != SLOT_FLOAT) {
+        return false;
+    }
+    unsigned ib = e->valueDepth - 1, ia = e->valueDepth - 2;
+    unsigned db = fpOperand(e, ib), da = fpOperand(e, ia);
+    emit(e, jaiA64FcmpD(db, da));
+    branchOnDeopt(e, JAI_A64_VS);
+    unsigned rb, ra;
+    if (!popValueRaw(e, &rb, NULL)) return false;
+    if (!popValueRaw(e, &ra, NULL)) return false;
+    if (!pushValue(e, SLOT_FLOAT, 0, NULL)) return false;
+    emit(e, jaiA64FcselD(fpRegAt(e, ia), db, da,
+                         isMax ? JAI_A64_GT : JAI_A64_MI));
+    fpClaim(e, ia);
+    dropCalleeEntry(e);
     return true;
 }
 

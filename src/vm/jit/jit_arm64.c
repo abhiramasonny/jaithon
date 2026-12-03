@@ -220,6 +220,30 @@ uint32_t jaiA64FsqrtD(unsigned rd, unsigned rn) {
     return 0x1e61c000u | (rn << 5) | rd;
 }
 
+uint32_t jaiA64FabsD(unsigned rd, unsigned rn) {
+    return 0x1e60c000u | (rn << 5) | rd;
+}
+
+uint32_t jaiA64FrintmD(unsigned rd, unsigned rn) {
+    return 0x1e654000u | (rn << 5) | rd;
+}
+
+uint32_t jaiA64FrintpD(unsigned rd, unsigned rn) {
+    return 0x1e64c000u | (rn << 5) | rd;
+}
+
+uint32_t jaiA64FrintzD(unsigned rd, unsigned rn) {
+    return 0x1e65c000u | (rn << 5) | rd;
+}
+
+uint32_t jaiA64FrintaD(unsigned rd, unsigned rn) {
+    return 0x1e664000u | (rn << 5) | rd;
+}
+
+uint32_t jaiA64FcselD(unsigned rd, unsigned rn, unsigned rm, unsigned cond) {
+    return 0x1e600c00u | (rm << 16) | (cond << 12) | (rn << 5) | rd;
+}
+
 uint32_t jaiA64FcmpD(unsigned rn, unsigned rm) {
     return 0x1e602000u | (rm << 16) | (rn << 5);
 }
