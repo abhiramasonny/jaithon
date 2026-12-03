@@ -122,6 +122,10 @@ fn _radians(deg: f32) -> f32 {
     return deg * k
 }
 
+#: The allocator's actuator count, kept within PX4's fixed `NUM_ACTUATORS`-sized arrays.
+@ieee
+fn _actuators(iv: list[int]) -> int { return min(max(iv[IV_N], 0), NUM_ACTUATORS) }
+
 #: PX4 `AlphaFilter::setParameters(dt, tau)`.
 @compile
 @ieee
@@ -429,7 +433,7 @@ fn _mix_yaw(ca: list[f32], n: int) -> void {
 @compile
 @ieee
 pub fn allocate(ca: list[f32], iv: list[int]) -> void {
-    let n = iv[IV_N]
+    let n = _actuators(iv)
     let mode = iv[IV_AIRMODE]
     for i in 0..n { ca[CA_PREV + i] = ca[CA_SP + i] }
     if mode == 1 {
@@ -453,7 +457,7 @@ pub fn allocate(ca: list[f32], iv: list[int]) -> void {
 @compile
 @ieee
 pub fn slew_limit(ca: list[f32], iv: list[int], dt: f32) -> void {
-    let n = iv[IV_N]
+    let n = _actuators(iv)
     for i in 0..n {
         let slew: f32 = ca[CA_SLEW + i]
         if not slew > FLT_EPS { continue }
@@ -481,7 +485,7 @@ pub fn slew_limit(ca: list[f32], iv: list[int], dt: f32) -> void {
 @compile
 @ieee
 pub fn clip_setpoint(ca: list[f32], iv: list[int]) -> void {
-    let n = iv[IV_N]
+    let n = _actuators(iv)
     for i in 0..n {
         let lo: f32 = ca[CA_MIN + i]
         let hi: f32 = ca[CA_MAX + i]
@@ -501,7 +505,7 @@ pub fn clip_setpoint(ca: list[f32], iv: list[int]) -> void {
 @compile
 @ieee
 pub fn allocator_status(ca: list[f32], iv: list[int], bv: list[bool], io: list[f32]) -> void {
-    let n = iv[IV_N]
+    let n = _actuators(iv)
     for j in 0..NUM_AXES {
         var acc: f32 = 0.0
         for i in 0..n {
@@ -532,7 +536,7 @@ pub fn allocator_status(ca: list[f32], iv: list[int], bv: list[bool], io: list[f
 @compile
 @ieee
 pub fn motor_outputs(ca: list[f32], iv: list[int], io: list[f32]) -> void {
-    let n = iv[IV_N]
+    let n = _actuators(iv)
     let reversible = iv[IV_REVERSIBLE]
     let factor: f32 = ca[CA_THR_MDL]
     let use_model = factor > FLT_EPS and factor <= 1.0
@@ -904,7 +908,7 @@ pub fn pseudo_inverse(ca: list[f32], tmp: list[f32]) -> int {
 @compile
 @ieee
 pub fn normalize_mix(ca: list[f32], iv: list[int], normalize_rpy: bool) -> void {
-    let n = iv[IV_N]
+    let n = _actuators(iv)
     if normalize_rpy {
         var roll_n = 0
         var pitch_n = 0
@@ -1003,7 +1007,7 @@ fn _scale_col(ca: list[f32], col: int, k: f32) -> void {
 @compile
 @ieee
 pub fn rotor_effectiveness(ca: list[f32], iv: list[int], rotors: list[float]) -> void {
-    let n = iv[IV_N]
+    let n = _actuators(iv)
     for k in 0..NUM_AXES * NUM_ACTUATORS { ca[CA_EFF + k] = 0.0 }
     for i in 0..n {
         let r = i * 8
