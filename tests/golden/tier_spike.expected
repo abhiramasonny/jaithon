@@ -1,0 +1,10 @@
+mul4 0 0: true
+mul4 8 4: true
+mul4 24 4: true
+mul4 aliased: true
+mul4 negative offset: true
+mul4 past the end: IndexError
+dot4: true 39.75
+pair: true true
+steps: true [2.2666666666191304, 4.2666666666118545, 6.2666666666045785, 8.266666666597303]
+steps zero trips: true

@@ -3,6 +3,7 @@ from std.math import sqrt
 
 const STEPS: int = 30_000_000
 
+@compile
 fn integrate(q: list[float], steps: int, dt: float) -> void {
     var w: float = q[0]
     var x: float = q[1]
@@ -29,6 +30,7 @@ fn integrate(q: list[float], steps: int, dt: float) -> void {
     q[3] = z
 }
 
+@compile
 fn main() -> int {
     var q: list[float] = [1.0, 0.0, 0.0, 0.0]
     integrate(q, STEPS, 0.001)

@@ -200,6 +200,7 @@ ObjFunction *selfHostedModuleBody(ObjModule *module, const char *path) {
         return NULL;
     }
 
+    (void)jaiTierRewrite(module, path, &text, &length);
     uint64_t hash = jaiSourceHash(text, length);
     int fileId = jaiSourceAdd(path, text, length);
     module->sourceFileId = fileId;

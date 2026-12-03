@@ -2,6 +2,7 @@
 const N: int = 64
 const REPS: int = 15000
 
+@compile
 fn matmul(a: list[float], b: list[float], c: list[float], n: int) -> void {
     for i in 0..n * n { c[i] = 0.0 }
     for i in 0..n {
@@ -12,6 +13,7 @@ fn matmul(a: list[float], b: list[float], c: list[float], n: int) -> void {
     }
 }
 
+@compile
 fn main() -> int {
     var a: list[float] = [0.0] * (N * N)
     var b: list[float] = [0.0] * (N * N)

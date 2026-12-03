@@ -3,6 +3,8 @@
 # explains what this is for.
 # Regenerate with: scripts/gate/layer_check.py --write
 
+lib/jaithon -> lib/jaithon/compile
+lib/jaithon -> lib/jaithon/compile/check
 lib/jaithon -> lib/std
 lib/jaithon/compile -> lib/jaithon
 lib/jaithon/compile -> lib/jaithon/compile/check

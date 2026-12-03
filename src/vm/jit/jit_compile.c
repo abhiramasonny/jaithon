@@ -25,7 +25,8 @@ static _Thread_local int    sScratchCount;
 
 Emit *jitEmitScratch(Emit **slot) {
     if (*slot == NULL) {
-        *slot = JAI_ALLOC_ZEROED(Emit, 1);
+        *slot = calloc(1, sizeof(Emit));
+        if (*slot == NULL) JAI_PANIC("out of memory for a JIT compile buffer");
         if (sScratchCount < JIT_SCRATCH_SLOTS) sScratchSlots[sScratchCount++] = slot;
     }
     return *slot;
@@ -33,7 +34,7 @@ Emit *jitEmitScratch(Emit **slot) {
 
 void jitScratchRelease(void) {
     for (int i = 0; i < sScratchCount; i++) {
-        JAI_FREE(Emit, *sScratchSlots[i]);
+        free(*sScratchSlots[i]);
         *sScratchSlots[i] = NULL;
     }
     sScratchCount = 0;

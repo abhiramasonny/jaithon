@@ -1,6 +1,7 @@
 #: C-parity fannkuch-redux: checksum and max flips over all permutations of N.
 const N: int = 10
 
+@compile
 fn fannkuch(n: int, perm: list[int], perm1: list[int], count: list[int]) -> list[int] {
     var max_flips: int = 0
     var checksum: int = 0
@@ -53,6 +54,7 @@ fn fannkuch(n: int, perm: list[int], perm1: list[int], count: list[int]) -> list
     return [checksum, max_flips]
 }
 
+@compile
 fn main() -> int {
     var perm: list[int] = [0] * N
     var perm1: list[int] = [0] * N

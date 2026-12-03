@@ -2,6 +2,7 @@
 const SIZE: int = 2000
 const MAX_ITER: int = 200
 
+@compile
 fn escape(cr: float, ci: float) -> int {
     var zr: float = 0.0
     var zi: float = 0.0
@@ -17,6 +18,7 @@ fn escape(cr: float, ci: float) -> int {
     return n
 }
 
+@compile
 fn main() -> int {
     var total: int = 0
     let inv: float = 3.0 / float(SIZE)

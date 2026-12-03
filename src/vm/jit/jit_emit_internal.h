@@ -5,6 +5,8 @@
 
 #include "vm/jit/jit_layout_internal.h"
 
+#include <stdlib.h>
+
 #if (defined(__aarch64__) || defined(__arm64__))
 
 typedef struct {

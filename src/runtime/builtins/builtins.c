@@ -194,6 +194,7 @@ void jaiRegisterAllBuiltins(void) {
     jaiRegisterGpuReplayPrimitives();
     jaiRegisterCoreMLPrimitives();
     jaiRegisterIsolatePrimitives();
+    jaiRegisterTierPrimitives();
 }
 
 typedef struct {

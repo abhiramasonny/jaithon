@@ -21,10 +21,10 @@ typedef struct { int64_t value; int64_t bailed; } JitResult;
 #define JIT_MAX_SLOTS   64u
 #define JIT_MAX_ARITY    8u
 #define JIT_MAX_PARAMS  16u
-#define JIT_MAX_INSTS 20000u
+#define JIT_MAX_INSTS 80000u
 #define JIT_MAX_LITS     64u
 #define JIT_MAX_LIT_USES 256u
-#define JIT_MAX_FIXUPS 6000u
+#define JIT_MAX_FIXUPS 12000u
 #define JIT_JOIN_FACTS 4u
 #define JIT_MAX_GUARD_CLASSES 4u
 #define JIT_MAX_CHAIN 8u
@@ -132,7 +132,7 @@ _Static_assert(SLOT_DYNAMIC == 16 && SLOT_MAYBE_OBJ <= 15,
 #define JIT_FP_FIRST_SAVED 8u
 #define JIT_FP_MAX_SAVED   8u
 
-#define JIT_MAX_DEOPT     160u
+#define JIT_MAX_DEOPT     640u
 #define JIT_MAX_EXIT      8u
 #define JIT_MAX_SELF_SLOW 32u
 #define JIT_MAX_GROW      16u

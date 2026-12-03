@@ -304,6 +304,7 @@ ObjFunction *loadModuleBody(ObjModule *module, const char *path) {
                                 "cannot read module file '%s'", path);
             return NULL;
         }
+        if (!sLoadingFrontEnd) (void)jaiTierRewrite(module, path, &text, &length);
         hash = jaiSourceHash(text, length);
         haveHash = true;
         fileId = jaiSourceAdd(path, text, length);
@@ -486,12 +487,15 @@ static bool callModuleBody(ObjModule *module, ObjFunction *body) {
         return false;
     }
     module->state = MOD_LOADED;
+    jaiTierInstallPending(module);
     return true;
 }
 
 bool runModuleBody(ObjModule *module, ObjFunction *body) {
     if (vm.frameCount == 0) {
-        return jaiVMRunModule(module, body) == JAI_RUN_OK;
+        bool ran = jaiVMRunModule(module, body) == JAI_RUN_OK;
+        if (ran) jaiTierInstallPending(module);
+        return ran;
     }
     return callModuleBody(module, body);
 }

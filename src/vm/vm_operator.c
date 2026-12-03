@@ -127,8 +127,11 @@ static bool repeatList(ObjList *list, int64_t times, Value *out) {
         return jaiThrow(vm.cRuntimeError, "list cannot grow beyond %d items",
                         INT32_MAX);
     }
+    uint8_t stg = list->stg != LIST_STORE_BOXED
+                      ? list->stg
+                      : jaiListStoreOf((const Value *)list->items, list->count);
     jaiGCPushRoot(OBJ_VAL(list));
-    ObjList *result = jaiListNew((int)(times * list->count));
+    ObjList *result = jaiListNewStored((int)(times * list->count), stg);
     for (int64_t i = 0; i < times; i++) {
         for (int j = 0; j < list->count; j++) {
             jaiListPut(result, result->count++, jaiListGet(list, j));

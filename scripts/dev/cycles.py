@@ -55,6 +55,7 @@ def summarise(rows, label):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("-n", type=int, default=5, help="samples per side")
+    ap.add_argument("--warm", type=int, default=1, help="discarded runs first")
     ap.add_argument("--ab", nargs=2, metavar=("A", "B"),
                     help="two binaries; replaces the command's first word")
     ap.add_argument("--env", nargs=2, metavar=("A", "B"),
@@ -66,7 +67,8 @@ def main():
         ap.error("no command after --")
 
     if not a.ab and not a.env:
-        run_once(cmd, {})
+        for _ in range(a.warm):
+            run_once(cmd, {})
         rows = [run_once(cmd, {}) for _ in range(a.n)]
         summarise(rows, "run")
         return

@@ -149,6 +149,8 @@ raw:
 }
 
 ObjList *jaiListNew(int initialCapacity);
+ObjList *jaiListNewStored(int capacity, uint8_t stg);
+uint8_t  jaiListStoreOf(const Value *vals, int n);
 void     jaiListPush(ObjList *list, Value v);
 Value    jaiListPop(ObjList *list);
 void     jaiListInsert(ObjList *list, int index, Value v);
@@ -224,7 +226,7 @@ typedef struct {
     uint32_t typeConst;
 } ExceptionEntry;
 
-#define JAI_OSR_MAX 8
+#define JAI_OSR_MAX 32
 #define JAI_OSR_GIVE_UP 8
 
 #define JAI_OSR_SHAPES 16

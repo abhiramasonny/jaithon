@@ -16,6 +16,9 @@ bool emitAddSubDiv(Emit *e, ObjFunction *fn, uint8_t op, const uint8_t *code,
                    int *offp, int stop);
 bool emitNegate(Emit *e, int *offp);
 bool emitPow(Emit *e, int *offp);
+bool emitMathIntrinsic(Emit *e, const ObjFunction *cfn, const char *nm,
+                       unsigned argc);
+bool emitFloatMinMax(Emit *e, bool isMax);
 bool emitMod(Emit *e, ObjFunction *fn, int prevOff, int *offp);
 bool emitFloorDiv(Emit *e, ObjFunction *fn, int prevOff, int *offp);
 JitArmResult emitNot(Emit *e, int *offp);
