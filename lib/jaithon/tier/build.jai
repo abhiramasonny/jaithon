@@ -624,6 +624,7 @@ pub class Builder {
 
     fn _mark(self, v: int, st: str) -> int {
         if st != "f64" and st != "i64" and st != "bool" { self.sty[v] = st }
+        if st == "f32" { self.f.f32s.add(v) }
         return v
     }
 

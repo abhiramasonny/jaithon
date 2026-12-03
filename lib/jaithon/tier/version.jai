@@ -32,6 +32,8 @@ pub fn clone_func(f: Func) -> Func {
     g.ci_cache = f.ci_cache.copy()
     g.cb_cache = f.cb_cache.copy()
     g.cf_cache = f.cf_cache.copy()
+    g.cf32_cache = f.cf32_cache.copy()
+    g.f32s = f.f32s.copy()
     g.calls = f.calls
     g.written = f.written.copy()
     g.strict = f.strict

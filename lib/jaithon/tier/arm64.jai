@@ -1,6 +1,8 @@
 #: arm64 backend for the typed tier: lowering (edge splitting, addressing, fused compares,
 #: constant hoisting), then emission over the allocation with frames, calls and trap stubs.
-from .ir import Func, Val, Block, T_VOID, T_I64, T_F64, T_BOOL, T_PTR, T_V2
+from .ir import Func, Val, Block, T_VOID, T_I64, T_F64, T_BOOL, T_PTR, T_V2, T_F32, T_V4
+from .ir import O_FEXT, is_float_ty
+from .f32 import f32_bits
 from .ir import O_NOP, O_ARG, O_PARAM, O_CI, O_CF, O_IADD, O_ISUB, O_IMUL, O_IAND, O_IOR
 from .ir import O_IXOR, O_ISHL, O_ISHR, O_INEG, O_IMIN, O_IMAX, O_IDIVF, O_IMODF
 from .ir import O_FADD, O_FSUB, O_FMUL, O_FDIV, O_FNEG, O_FABS, O_FSQRT, O_FMIN, O_FMAX
@@ -42,9 +44,15 @@ let _V31: int = 31
 
 fn _width(ty: int) -> int {
     if ty == T_BOOL { return 1 }
-    if ty == T_V2 { return 16 }
+    if ty == T_V2 or ty == T_V4 { return 16 }
     return 8
 }
+
+#: The single-precision form of a scalar double-precision FP instruction word (ftype 01 to 00).
+fn _sp(w: int) -> int { return w & ~(1 << 22) }
+
+#: `w` in single precision when `ty` is float32.
+fn _fp(ty: int, w: int) -> int { return if ty == T_F32 { _sp(w) } else { w } }
 
 fn _shift(w: int) -> int {
     if w == 1 { return 0 }
@@ -396,7 +404,12 @@ pub class Emitter {
         }
         let w = fmov_imm(rd, v.imm)
         if w >= 0 {
-            self.put(w)
+            self.put(_fp(v.ty, w))
+            return
+        }
+        if v.ty == T_F32 {
+            self.imm_mov(_X16, f32_bits(v.fimm))
+            self.put(0x1E270000 | _X16 << 5 | rd)
             return
         }
         self.imm_mov(_X16, v.imm)
@@ -429,7 +442,7 @@ pub class Emitter {
         }
         let loc = self.a.loc[id]
         if loc >= SLOT {
-            if v.ty == T_V2 {
+            if v.ty == T_V2 or v.ty == T_V4 {
                 self.put(ldr_q(scratch, 31, self.slot_off(loc)))
             } else {
                 self.put(ldr_d(scratch, 31, self.slot_off(loc)))
@@ -457,9 +470,9 @@ pub class Emitter {
         let loc = self.a.loc[id]
         if loc < SLOT { return }
         let ty = self.f.vals[id].ty
-        if ty == T_V2 {
+        if ty == T_V2 or ty == T_V4 {
             self.put(str_q(reg, 31, self.slot_off(loc)))
-        } elif ty == T_F64 {
+        } elif is_float_ty(ty) {
             self.put(str_d(reg, 31, self.slot_off(loc)))
         } else {
             self.put(str_x(reg, 31, self.slot_off(loc)))
@@ -640,7 +653,7 @@ pub class Emitter {
         } elif sl >= SLOT {
             src = if fpr { _V31 } else { _X17 }
             let off = self.slot_off(sl)
-            if ty == T_V2 {
+            if ty == T_V2 or ty == T_V4 {
                 self.put(ldr_q(src, 31, off))
             } elif fpr {
                 self.put(ldr_d(src, 31, off))
@@ -660,7 +673,7 @@ pub class Emitter {
         }
         if dl >= SLOT {
             let off = self.slot_off(dl)
-            if ty == T_V2 {
+            if ty == T_V2 or ty == T_V4 {
                 self.put(str_q(src, 31, off))
             } elif fpr {
                 self.put(str_d(src, 31, off))
@@ -679,7 +692,7 @@ pub class Emitter {
 
     fn reg_move(self, ty: int, dst: int, src: int) -> void {
         if dst == src { return }
-        if ty == T_V2 {
+        if ty == T_V2 or ty == T_V4 {
             self.put(vmov(dst, src))
         } elif is_fpr(ty) {
             self.put(fmov_dd(dst, src))
@@ -814,11 +827,16 @@ pub class Emitter {
                 let i = self.gx(idx, _X17)
                 self.put(add_rr(_X16, _X16, i, _shift(w)))
             }
-            if kind == E_F32 {
+            if kind == E_F32 and ty == T_F32 {
+                self.put(str_s(self.gd(val, _V31), _X16, 0))
+            } elif kind == E_F32 {
                 self.put(fcvt_sd(_V31, self.gd(val, _V31)))
                 self.put(str_s(_V31, _X16, 0))
             } elif kind == E_I32 or kind == E_U32 {
                 self.put(str_w(self.gx(val, _X17), _X16, 0))
+            } elif ty == T_F32 {
+                self.put(fcvt_ds(_V31, self.gd(val, _V31)))
+                self.put(str_d(_V31, _X16, 0))
             } elif ty == T_F64 {
                 self.put(str_d(self.gd(val, _V31), _X16, 0))
             } elif ty == T_BOOL {
@@ -918,18 +936,20 @@ pub class Emitter {
     fn compare(self, v: Val) -> int {
         let f = self.f
         if v.op == O_FCMP {
+            let ty = f.vals[v.args[0]].ty
             let a = self.gd(v.args[0], _V30)
             let bv = f.vals[v.args[1]]
             let b2 = if bv.op == O_CF and bv.imm == 0 { -1 } else { self.gd(v.args[1], _V31) }
             let (at, pa, pb) = self.last_fcmp
-            if at == self.words.len() - 2 and pa == a and pb == b2 and a != _V30 and b2 != _V31 and b2 != _V30 {
+            let key_b = if ty == T_F32 { b2 + 1000 } else { b2 }
+            if at == self.words.len() - 2 and pa == a and pb == key_b and a != _V30 and b2 != _V31 and b2 != _V30 {
                 return _FCOND[v.imm]
             }
-            self.last_fcmp = (self.words.len(), a, b2)
+            self.last_fcmp = (self.words.len(), a, key_b)
             if b2 < 0 {
-                self.put(fcmp_zero(a))
+                self.put(_fp(ty, fcmp_zero(a)))
             } else {
-                self.put(fcmp(a, b2))
+                self.put(_fp(ty, fcmp(a, b2)))
             }
             return _FCOND[v.imm]
         }
@@ -1010,6 +1030,15 @@ pub class Emitter {
         if op == O_STX {
             let ty = f.vals[args[1]].ty
             let base = self.gx(args[0], _X16)
+            if v.elem == E_F32 and ty == T_F32 {
+                let src = self.gd(args[1], _V31)
+                if args.len() == 3 {
+                    self.put(str_s_rr(src, base, self.gx(args[2], _X17)))
+                } else {
+                    self.put(str_s(src, base, v.imm))
+                }
+                return
+            }
             if v.elem == E_F32 {
                 self.put(fcvt_sd(_V31, self.gd(args[1], _V31)))
                 if args.len() == 3 {
@@ -1310,7 +1339,7 @@ pub class Emitter {
             } else {
                 self.put(ldr_s(d, base, v.imm))
             }
-            self.put(fcvt_ds(d, d))
+            if v.ty != T_F32 { self.put(fcvt_ds(d, d)) }
         } elif op == O_LDX {
             let base = self.gx(args[0], _X16)
             if args.len() == 2 {
@@ -1329,28 +1358,32 @@ pub class Emitter {
                 if src != d { self.put(if v.ty == T_V2 { vmov(d, src) } else { fmov_dd(d, src) }) }
             }
         } elif op == O_FADD {
-            self.put(fadd(d, self.gd(args[0], _V30), self.gd(args[1], _V31)))
+            self.put(_fp(v.ty, fadd(d, self.gd(args[0], _V30), self.gd(args[1], _V31))))
         } elif op == O_FSUB {
-            self.put(fsub(d, self.gd(args[0], _V30), self.gd(args[1], _V31)))
+            self.put(_fp(v.ty, fsub(d, self.gd(args[0], _V30), self.gd(args[1], _V31))))
         } elif op == O_FMUL {
-            self.put(fmul(d, self.gd(args[0], _V30), self.gd(args[1], _V31)))
+            self.put(_fp(v.ty, fmul(d, self.gd(args[0], _V30), self.gd(args[1], _V31))))
         } elif op == O_FDIV {
-            self.put(fdiv(d, self.gd(args[0], _V30), self.gd(args[1], _V31)))
+            self.put(_fp(v.ty, fdiv(d, self.gd(args[0], _V30), self.gd(args[1], _V31))))
         } elif op == O_FNEG {
-            self.put(fneg(d, self.gd(args[0], _V30)))
+            self.put(_fp(v.ty, fneg(d, self.gd(args[0], _V30))))
         } elif op == O_FABS {
-            self.put(fabs_d(d, self.gd(args[0], _V30)))
+            self.put(_fp(v.ty, fabs_d(d, self.gd(args[0], _V30))))
         } elif op == O_FSQRT {
-            self.put(fsqrt(d, self.gd(args[0], _V30)))
+            self.put(_fp(v.ty, fsqrt(d, self.gd(args[0], _V30))))
+        } elif op == O_FRND and v.ty == T_F32 {
+            self.put(fcvt_sd(d, self.gd(args[0], _V30)))
         } elif op == O_FRND {
             self.put(fcvt_sd(d, self.gd(args[0], _V30)))
             self.put(fcvt_ds(d, d))
+        } elif op == O_FEXT {
+            self.put(fcvt_ds(d, self.gd(args[0], _V30)))
         } elif op == O_FFLOOR {
-            self.put(frintm(d, self.gd(args[0], _V30)))
+            self.put(_fp(v.ty, frintm(d, self.gd(args[0], _V30))))
         } elif op == O_FCEIL {
-            self.put(frintp(d, self.gd(args[0], _V30)))
+            self.put(_fp(v.ty, frintp(d, self.gd(args[0], _V30))))
         } elif op == O_FTRUNC {
-            self.put(frintz(d, self.gd(args[0], _V30)))
+            self.put(_fp(v.ty, frintz(d, self.gd(args[0], _V30))))
         } elif op == O_I2F {
             self.put(scvtf(d, self.gx(args[0], _X16)))
         } elif op == O_FMA {
@@ -1358,28 +1391,29 @@ pub class Emitter {
             let y = self.gd(args[1], _V31)
             let cv = f.vals[args[2]]
             let cl = self.a.loc[args[2]]
+            let t = v.ty
             if cv.op == O_CF or cl >= SLOT {
                 if d != x and d != y and d != _V30 {
-                    self.put(fmadd(d, x, y, self.gd(args[2], d), v.imm))
+                    self.put(_fp(t, fmadd(d, x, y, self.gd(args[2], d), v.imm)))
                 } else {
-                    self.put(fmul(_V30, x, y))
+                    self.put(_fp(t, fmul(_V30, x, y)))
                     let z = self.gd(args[2], _V31)
                     if v.imm == 0 {
-                        self.put(fadd(d, _V30, z))
+                        self.put(_fp(t, fadd(d, _V30, z)))
                     } elif v.imm == 1 {
-                        self.put(fsub(d, z, _V30))
+                        self.put(_fp(t, fsub(d, z, _V30)))
                     } else {
-                        self.put(fsub(d, _V30, z))
+                        self.put(_fp(t, fsub(d, _V30, z)))
                     }
                 }
             } else {
-                self.put(fmadd(d, x, y, cl - FPR, v.imm))
+                self.put(_fp(t, fmadd(d, x, y, cl - FPR, v.imm)))
             }
         } elif op == O_FMIN or op == O_FMAX {
             let x = self.gd(args[0], _V30)
             let y = self.gd(args[1], _V31)
-            self.put(fcmp(y, x))
-            self.put(fcsel(d, y, x, if op == O_FMIN { 4 } else { 12 }))
+            self.put(_fp(v.ty, fcmp(y, x)))
+            self.put(_fp(v.ty, fcsel(d, y, x, if op == O_FMIN { 4 } else { 12 })))
         } elif op == O_SEL {
             let c = self.gx(args[0], _X16)
             self.put(tst_rr(c, c))

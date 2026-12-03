@@ -21,6 +21,7 @@ from .arm64 import lower_unit, Code
 from .outline import Outliner, Region, region_source, call_source
 from .version import clone_func, has_fallback
 from .thread import thread
+from .f32 import native_f32
 from std.os import run_checked, temp_dir, pid
 
 #: Parse and check `text`, then collect its functions, constants and math imports.
@@ -138,6 +139,7 @@ fn _mark_recursion(unit: Unit) -> void {
 #: compiled code, so it may not fall back to the interpreter and gets no entry guards.
 pub fn optimize(f: Func, strict: bool = true) -> Func {
     f.strict = strict
+    native_f32(f)
     cleanup(f)
     if thread(f) { cleanup(f) }
     gvn(f)

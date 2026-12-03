@@ -1,6 +1,6 @@
 #: Range analysis for the typed tier: integer intervals and float sign facts, used to drop
 #: overflow, division, shift and bounds checks by proof, plus entry guards that let more go.
-from .ir import Func, Val, Block, Loop, T_VOID, T_I64, T_F64, T_BOOL, T_PTR
+from .ir import Func, Val, Block, Loop, T_VOID, T_I64, T_F64, T_BOOL, T_PTR, O_FEXT, O_FRND, is_float_ty
 from .ir import O_ARG, O_PARAM, O_CI, O_CF, O_IADD, O_ISUB, O_IMUL, O_IAND, O_IOR, O_IXOR
 from .ir import O_ISHL, O_ISHR, O_INEG, O_IMIN, O_IMAX, O_IDIVF, O_IMODF, O_FADD, O_FSUB
 from .ir import O_FMUL, O_FDIV, O_FABS, O_FSQRT, O_FMAX, O_FMIN, O_I2F, O_ICMP, O_FCMP, O_NOT
@@ -210,7 +210,7 @@ pub class Ranges {
     fn _param(self, p: int, b: int, widen: bool, arg_index: dict[int, int]) -> bool {
         let f = self.f
         let v = f.vals[p]
-        if v.ty == T_F64 {
+        if is_float_ty(v.ty) {
             var nn = true
             var ps = true
             var any = false
@@ -301,7 +301,7 @@ pub class Ranges {
         let f = self.f
         let v = f.vals[i]
         let op = v.op
-        if v.ty == T_F64 {
+        if is_float_ty(v.ty) {
             var nn = false
             var ps = false
             let a = v.args
@@ -323,6 +323,11 @@ pub class Ranges {
             } elif op == O_FMIN {
                 nn = self._fnn(a[0]) and self._fnn(a[1])
                 ps = self._fpos(a[0]) and self._fpos(a[1])
+            } elif op == O_FEXT {
+                nn = self._fnn(a[0])
+                ps = self._fpos(a[0])
+            } elif op == O_FRND {
+                nn = self._fnn(a[0])
             } elif op == O_I2F {
                 let (l, h) = self.get(a[0])
                 nn = l >= 0
@@ -859,7 +864,7 @@ fn _fdeps(f: Func, r: Ranges, v: int, depth: int) -> int {
     if depth > 12 or x.op == O_PARAM { return 0 }
     var d = 0
     for a in x.args {
-        if f.vals[a].ty == T_F64 { d = d | _fdeps(f, r, a, depth + 1) }
+        if is_float_ty(f.vals[a].ty) { d = d | _fdeps(f, r, a, depth + 1) }
     }
     return d
 }
