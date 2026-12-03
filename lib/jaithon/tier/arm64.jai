@@ -9,7 +9,7 @@ from .ir import O_LOAD, O_STORE, O_CALL, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO,
 from .ir import O_INDEX, O_F2I, O_ABSO, O_UCHK, O_ADDR, O_LDX, O_STX, O_VLDX, O_VSTX, O_COPY
 from .ir import O_VLOAD, O_VSTORE, O_VADD, O_VSUB, O_VMUL, O_VDIV, O_VSPLAT, O_VPACK, O_VLANE
 from .ir import O_VMULL, O_VNEG, O_VSQRT, O_FRND, O_EXT, O_F2IS, O_ISHRU, O_GEMM, O_FMA
-from .ir import E_F32, E_I32, E_U32, elem_width
+from .ir import E_F32, E_I32, E_U32, E_B8, elem_width
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
 from .ir import S_INDEX, S_OVERFLOW, S_IDIV0, S_F2I, OV_ADD, OV_SUB, OV_MUL, OV_FLOORDIV
 from .ir import OV_NEG
@@ -106,6 +106,8 @@ fn _addressing(f: Func) -> void {
                 8
             } elif elem_width(v.elem) == 4 {
                 4
+            } elif v.elem == E_B8 {
+                1
             } elif op == O_LOAD {
                 _width(v.ty)
             } else {
@@ -1114,12 +1116,12 @@ pub class Emitter {
             let base = self.gx(args[0], _X16)
             if args.len() == 2 {
                 let idx = self.gx(args[1], _X17)
-                if v.ty == T_BOOL {
+                if v.ty == T_BOOL or v.elem == E_B8 {
                     self.put(ldrb_rr(d, base, idx))
                 } else {
                     self.put(ldr_x_rr(d, base, idx))
                 }
-            } elif v.ty == T_BOOL {
+            } elif v.ty == T_BOOL or v.elem == E_B8 {
                 self.put(ldrb(d, base, v.imm))
             } else {
                 self.put(ldr_x(d, base, v.imm))

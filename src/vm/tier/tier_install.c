@@ -202,6 +202,7 @@ static bool listOk(Value v, char code) {
     if (code == 'i') return stg == LIST_STORE_I64;
     if (code == 'g') return stg == LIST_STORE_F32;
     if (code == 'j') return stg == LIST_STORE_I32;
+    if (code == 'y') return false;
     return stg == LIST_STORE_U8;
 }
 
@@ -233,6 +234,11 @@ static bool nTierEnter(int argc, Value *args, Value *out) {
         case 'F':
             if (!IS_FLOAT(v)) return tierFallback(fallback, n, a, out);
             ds[nf++] = AS_FLOAT(v);
+            break;
+        case 'y':
+            if (!IS_BYTES(v)) return tierFallback(fallback, n, a, out);
+            xs[ni++] = (int64_t)(intptr_t)AS_BYTES(v)->data;
+            xs[ni++] = AS_BYTES(v)->length;
             break;
         default:
             if (!listOk(v, d->params[i])) return tierFallback(fallback, n, a, out);
@@ -286,7 +292,7 @@ static bool makeEntry(TierEntryFn fn, ObjString *sig, ObjString *rets, ObjString
     int ni = 0;
     for (uint32_t i = 0; i < sig->length; i++) {
         char c = sig->chars[i];
-        if (strchr("IFBfibgj", c) == NULL)
+        if (strchr("IFBfibgjy", c) == NULL)
             return jaiThrow(vm.cValueError, "tier: bad signature '%s'", sig->chars);
         ni += (c == 'f' || c == 'i' || c == 'b' || c == 'g' || c == 'j') ? 2 : (c == 'F' ? 0 : 1);
     }

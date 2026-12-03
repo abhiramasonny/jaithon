@@ -16,10 +16,12 @@ pub const E_F32: int = 4
 pub const E_I32: int = 5
 #: A zero-extending load from 32-bit integer storage.
 pub const E_U32: int = 6
+#: A `bytes` object's data: read-only bytes, each loaded as an int in [0, 255].
+pub const E_B8: int = 7
 
 #: Bytes per element of storage kind `elem`.
 pub fn elem_width(elem: int) -> int {
-    if elem == E_U8 { return 1 }
+    if elem == E_U8 or elem == E_B8 { return 1 }
     if elem == E_F32 or elem == E_I32 or elem == E_U32 { return 4 }
     return 8
 }

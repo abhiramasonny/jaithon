@@ -6,7 +6,7 @@ from .ir import O_ISHL, O_ISHR, O_INEG, O_IMIN, O_IMAX, O_IDIVF, O_IMODF, O_FADD
 from .ir import O_FMUL, O_FDIV, O_FABS, O_FSQRT, O_FMAX, O_FMIN, O_I2F, O_ICMP, O_FCMP, O_NOT
 from .ir import O_SEL, O_LOAD, O_STORE, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO
 from .ir import O_INDEX, O_UCHK, O_ABSO, O_F2I, K_JMP, K_BR, K_RET
-from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, S_FALLBACK
+from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, S_FALLBACK, E_B8, O_POPCNT, O_CLZ, O_CTZ
 from .opt import fold
 
 let _MAX: int = 9223372036854775807
@@ -343,6 +343,8 @@ pub class Ranges {
             }
             return self.set(i, _MIN, _MAX, 0)
         }
+        if op == O_LOAD and v.imm == E_B8 { return self.set(i, 0, 255, 0) }
+        if (op == O_POPCNT or op == O_CLZ or op == O_CTZ) { return self.set(i, 0, 64, 0) }
         let a = v.args
         if a.len() == 0 { return false }
         let (al, ah) = self.get(a[0])
@@ -734,7 +736,7 @@ pub fn check_elim(f: Func, strict: bool) -> bool {
                     }
                     continue
                 }
-                if not _every_pass(f, b) {
+                if not _every_pass(f, b) and not (f.is_ci(v.args[0]) and f.vals[v.args[0]].imm >= 0) {
                     if il >= 0 and v.imm == 0 {
                         v.imm = 1
                         changed = true

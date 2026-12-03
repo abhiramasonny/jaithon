@@ -20,6 +20,7 @@ from .cgen import emit_unit, C_PRELUDE
 from .arm64 import lower_unit, Code
 from .outline import Outliner, Region, region_source, call_source
 from .version import clone_func, has_fallback
+from .thread import thread
 from std.os import run_checked, temp_dir, pid
 
 #: Parse and check `text`, then collect its functions, constants and math imports.
@@ -138,12 +139,16 @@ fn _mark_recursion(unit: Unit) -> void {
 pub fn optimize(f: Func, strict: bool = true) -> Func {
     f.strict = strict
     cleanup(f)
+    if thread(f) { cleanup(f) }
     gvn(f)
     if unroll(f) {
         cleanup(f)
         gvn(f)
     }
-    if check_elim(f, strict) { cleanup(f) }
+    if check_elim(f, strict) {
+        cleanup(f)
+        if thread(f) { cleanup(f) }
+    }
     gvn(f)
     forward(f)
     licm(f)

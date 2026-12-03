@@ -42,6 +42,7 @@ fn _elem(ty: int, kind: int = 0) -> str {
     if kind == E_F32 { return "float" }
     if kind == E_I32 { return "int32_t" }
     if kind == E_U32 { return "uint32_t" }
+    if kind == 7 { return "uint8_t" }
     if ty == T_F64 { return "double" }
     if ty == T_BOOL { return "uint8_t" }
     return "int64_t"

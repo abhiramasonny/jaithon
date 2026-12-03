@@ -6,7 +6,7 @@ from jaithon.compile.check.ctx import Ctx, arg_value, param_type
 from jaithon.compile.check.kinds import TyKind
 from jaithon.compile.check.ty import Type
 from jaithon.compile.jaic.bits import float_bits
-from .ir import Func, T_VOID, T_I64, T_F64, T_BOOL, T_PTR, E_I64, E_F64, E_U8
+from .ir import Func, T_VOID, T_I64, T_F64, T_BOOL, T_PTR, E_I64, E_F64, E_U8, E_B8
 from .ir import E_F32, E_I32, E_U32, O_FRND, O_EXT, O_F2IS, O_COPY, O_ISHRU, O_IDIVF, O_ATOM
 from .ir import O_ARG, O_CI, O_CF, O_IADD, O_ISUB, O_IMUL, O_IAND, O_IOR, O_IXOR
 from .ir import O_ISHL, O_ISHR, O_INEG, O_FADD, O_FSUB, O_FMUL, O_FDIV, O_FNEG, O_FABS
@@ -38,11 +38,14 @@ pub class FnInfo {
     pub var recursive: bool
     #: The unit that declares the function; other units only inline it.
     pub var owner: any
+    #: Whether the function builds on its own, for direct calls: -1 not yet known.
+    pub var builds: int
 
     pub fn init(self, name: str, decl: Node, index: int) {
         self.name = name
         self.decl = decl
         self.index = index
+        self.builds = -1
         self.nodes = 0
         self.recursive = false
         self.owner = null
@@ -279,6 +282,7 @@ pub fn kind_code(t: Type?) -> str {
         if e == TyKind.Int { return "i" }
         if e == TyKind.Bool { return "b" }
     }
+    if t.kind == TyKind.Bytes { return "y" }
     return ""
 }
 
@@ -289,6 +293,7 @@ fn _st_of_code(c: str) -> str {
     if c == "f" { return "[f64" }
     if c == "i" { return "[i64" }
     if c == "b" { return "[bool" }
+    if c == "y" { return "[b8" }
     return ""
 }
 
@@ -300,6 +305,7 @@ fn _ty_of_code(c: str) -> int {
 }
 
 fn _elem_of_code(c: str) -> int {
+    if c == "y" { return E_B8 }
     if c == "f" { return E_F64 }
     if c == "i" { return E_I64 }
     return E_U8
@@ -308,7 +314,7 @@ fn _elem_of_code(c: str) -> int {
 fn _elem_ty(elem: int) -> int {
     if elem == E_F64 or elem == E_F32 { return T_F64 }
     if elem == E_I32 or elem == E_U32 { return T_I64 }
-    if elem == E_I64 { return T_I64 }
+    if elem == E_I64 or elem == E_B8 { return T_I64 }
     return T_BOOL
 }
 
@@ -441,7 +447,7 @@ pub class Builder {
                 _unsupported("a variadic parameter")
             }
             let st = self._param_st(record)
-            let lists_ok = st == "[f64" or st == "[i64" or st == "[bool" or (st == "[f32" and self.fast)
+            let lists_ok = st == "[f64" or st == "[i64" or st == "[bool" or st == "[b8" or (st == "[f32" and self.fast)
             if st == "" or _is_agg(st) or (st.starts_with("[") and not lists_ok and not self.kernel) {
                 _unsupported(f"parameter `{name}` has a type the tier does not compile")
             }
@@ -579,6 +585,7 @@ pub class Builder {
         if t.kind == TypeKind.Name {
             if n == "float" { return if self.kernel { "f32" } else { "f64" } }
             if n == "int" { return if self.kernel { "i32" } else { "i64" } }
+            if n == "bytes" and not self.kernel { return "[b8" }
             if n in _SCALAR_NAMES { return _SCALAR_NAMES[n] }
             if n in u.classes { return "@" + class_key(u.classes[n]) }
             return ""
@@ -804,7 +811,9 @@ pub class Builder {
         var stg = -1
         for k in kinds {
             var s = -1
-            if k == "f32" {
+            if k == "b8" {
+                s = E_B8
+            } elif k == "f32" {
                 s = E_F32
             } elif k == "f64" {
                 s = E_F64
@@ -855,6 +864,7 @@ pub class Builder {
     }
 
     fn _store_elem(self, view: _View, idx: int, value: any) -> void {
+        if view.elem == E_B8 { _unsupported("a store into bytes") }
         if not _is_agg(view.et) {
             let v: int = value
             let st = if view.et == "" { _st_of_elem(view.elem) } else { view.et }
@@ -889,13 +899,14 @@ pub class Builder {
                 count = self._count_of(entry, length, stride)
             }
             self.param_pos.push(self.argpos)
-            let view = _View(ptr, length, stg, self.argpos, et, stride, count)
+            let view = _View(ptr, length, stg, self.argpos, if stg == E_B8 { "" } else { et }, stride, count)
             self.argpos += 1
             self._declare_list(name, view)
             self.arrays.push(view)
             self.nparams += 1
             if stg == E_F32 { return "g" }
             if stg == E_I32 { return "j" }
+            if stg == E_B8 { return "y" }
             if stg == E_F64 { return "f" }
             if stg == E_I64 { return "i" }
             return "b"
@@ -1134,13 +1145,13 @@ pub class Builder {
             var out: list[int] = []
             for a in t.args {
                 let c = kind_code(a)
-                if c == "" or c == "f" or c == "i" or c == "b" { _unsupported("a tuple result with a non-scalar part") }
+                if c == "" or c == "f" or c == "i" or c == "b" or c == "y" { _unsupported("a tuple result with a non-scalar part") }
                 out.push(_ty_of_code(c))
             }
             return out
         }
         let c = kind_code(t)
-        if c == "" or c == "f" or c == "i" or c == "b" { _unsupported("a result type the tier does not compile") }
+        if c == "" or c == "f" or c == "i" or c == "b" or c == "y" { _unsupported("a result type the tier does not compile") }
         return [_ty_of_code(c)]
     }
 
@@ -1431,7 +1442,7 @@ pub class Builder {
         }
         if st == "" and te is not null {
             let code = kind_code(self.ctx.type_of(pat))
-            if code == "" or code == "f" or code == "i" or code == "b" {
+            if code == "" or code == "f" or code == "i" or code == "b" or code == "y" {
                 _unsupported(f"local `{name}` has a type the tier does not compile")
             }
             st = _st_of_code(code)
@@ -3022,6 +3033,15 @@ pub class Builder {
             return self._inline_decl(decl, self.unit, name, null, args, false)
         }
         if wide { _unsupported(f"a direct call to `{name}`, which takes or returns aggregates") }
+        if info.builds < 0 {
+            info.builds = 1
+            try {
+                Builder(self.unit, name).build(decl)
+            } catch _e: ValueError {
+                info.builds = 0
+            }
+        }
+        if info.builds == 0 { _unsupported(f"a direct call to `{name}`, which the tier does not compile") }
         for a in args {
             if a.get("name", null) is not null { _unsupported("a keyword argument") }
         }
@@ -3033,7 +3053,7 @@ pub class Builder {
             let pname: str = record["name"]
             let code = kind_code(self.ctx.resolved_type(param_type(record)))
             if code == "" { _unsupported(f"`{name}` has a parameter the tier does not compile") }
-            if code == "f" or code == "i" or code == "b" {
+            if code == "f" or code == "i" or code == "b" or code == "y" {
                 let view = self._view(arg_value(args[k]) ?? (throw ValueError("tier: argument")))
                 if view.elem != _elem_of_code(code) { _unsupported("a list of the wrong element type") }
                 lists.push((pname, view))
@@ -3048,7 +3068,7 @@ pub class Builder {
         var k_l = 0
         for record in params {
             let code = kind_code(self.ctx.resolved_type(param_type(record)))
-            if code == "f" or code == "i" or code == "b" {
+            if code == "f" or code == "i" or code == "b" or code == "y" {
                 let (_n, view) = lists[k_l]
                 flat.push(view.ptr)
                 flat.push(view.len)

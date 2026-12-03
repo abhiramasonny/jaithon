@@ -33,6 +33,7 @@ let _SPELL: dict[str, str] = {
     "f": "list[float]",
     "i": "list[int]",
     "b": "list[bool]",
+    "y": "bytes",
 }
 
 class _Decl {
@@ -169,7 +170,7 @@ pub class Outliner {
             if code == "" { return false }
             params.push((name, code))
             if name in assigned {
-                if code == "f" or code == "i" or code == "b" { return false }
+                if code == "f" or code == "i" or code == "b" or code == "y" { return false }
                 outs.push(name)
             }
         }
