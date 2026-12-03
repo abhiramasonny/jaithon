@@ -1,7 +1,9 @@
 #: Lifecycle (managed) nodes: the standard state machine of rcl_lifecycle, transition callbacks,
 #: lifecycle publishers, the lifecycle services and events, and a manager that drives other nodes.
 from .qos import QoS
-from .node import Node
+from .node import Node, NodeOptions
+from .runtime import Context
+from .time import ClockType
 from .endpoint import Publisher
 from .entities import Future
 from .log import Logger
@@ -163,8 +165,42 @@ pub class LifecycleNode extends Node {
     pub var transition_pub: any
     pub var busy: bool
 
-    #: Sets up the state machine, services and event topic (runs from `Node.init`).
-    pub fn post_init(self) -> void {
+    #: A `Node` with its state machine, services and event topic; the arguments are `Node`'s.
+    pub fn init(
+        self,
+        name: str,
+        namespace: str = "",
+        context: Context? = null,
+        cli_args: list[str] = [],
+        use_global_arguments: bool = true,
+        enable_rosout: bool = true,
+        parameter_overrides: dict[str, any] = {},
+        allow_undeclared_parameters: bool = false,
+        automatically_declare_parameters_from_overrides: bool = false,
+        clock_type: ClockType = ClockType.ROS_TIME,
+        start_parameter_services: bool = true,
+        enable_logger_service: bool = false,
+        start_parameter_event_publisher: bool = true,
+        start_type_description_service: bool = true,
+        options: NodeOptions? = null
+    ) {
+        super.init(
+            name,
+            namespace,
+            context,
+            cli_args,
+            use_global_arguments,
+            enable_rosout,
+            parameter_overrides,
+            allow_undeclared_parameters,
+            automatically_declare_parameters_from_overrides,
+            clock_type,
+            start_parameter_services,
+            enable_logger_service,
+            start_parameter_event_publisher,
+            start_type_description_service,
+            options
+        )
         self.current = 1
         self.managed = []
         self.busy = false
@@ -177,8 +213,10 @@ pub class LifecycleNode extends Node {
     }
 
     #: Shuts the node down first when it is not finalized (as Jazzy's rclcpp destructor does).
-    pub fn pre_destroy(self) -> void {
+    pub fn destroy_node(self) -> void {
+        if self.destroyed { return }
         if self.current != 4 and not self.busy and self.context.ok() { self.shutdown() }
+        super.destroy_node()
     }
 
     #: Configure: load settings, create resources. Default SUCCESS.

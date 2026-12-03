@@ -1151,6 +1151,35 @@ int jaiRenderLidarScan(void *scene, const JaiRenderLidar *lidar, void *ranges,
     (void)scene; (void)lidar; (void)ranges; (void)intensities; (void)points;
     return -1;
 }
+const char *jaiVideoError(void) { return "hardware video encoding needs VideoToolbox, which this platform does not have"; }
+void *jaiVideoOpen(const char *path, int width, int height, double fps, int codec, double quality,
+                   int64_t bitrate) {
+    (void)path; (void)width; (void)height; (void)fps; (void)codec; (void)quality; (void)bitrate;
+    return NULL;
+}
+bool jaiVideoWriteTarget(void *writer, void *target, double seconds) {
+    (void)writer; (void)target; (void)seconds;
+    return false;
+}
+bool jaiVideoWritePixels(void *writer, const uint32_t *rgba, int width, int height, double seconds) {
+    (void)writer; (void)rgba; (void)width; (void)height; (void)seconds;
+    return false;
+}
+int64_t jaiVideoClose(void *writer) {
+    (void)writer;
+    return -1;
+}
+void jaiVideoDrop(void *writer) { (void)writer; }
+bool jaiVideoInfo(const char *path, double *out) {
+    (void)path; (void)out;
+    return false;
+}
+bool jaiVideoFrame(const char *path, double seconds, int width, int height, uint32_t *dst,
+                   int dstWidth, int dstHeight, int x, int y) {
+    (void)path; (void)seconds; (void)width; (void)height; (void)dst; (void)dstWidth;
+    (void)dstHeight; (void)x; (void)y;
+    return false;
+}
 void *jaiWindowMetalLayer(JaiWindow *w) {
     (void)w;
     return NULL;

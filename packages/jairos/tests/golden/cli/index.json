@@ -1,0 +1,976 @@
+{
+  "action_info_.fibonacci": {
+    "argv": [
+      "ros2",
+      "action",
+      "info",
+      "/fibonacci"
+    ],
+    "exit_code": 0
+  },
+  "action_info_.fibonacci_-t": {
+    "argv": [
+      "ros2",
+      "action",
+      "info",
+      "/fibonacci",
+      "-t"
+    ],
+    "exit_code": 0
+  },
+  "action_list": {
+    "argv": [
+      "ros2",
+      "action",
+      "list"
+    ],
+    "exit_code": 0
+  },
+  "action_list_-t": {
+    "argv": [
+      "ros2",
+      "action",
+      "list",
+      "-t"
+    ],
+    "exit_code": 0
+  },
+  "action_send_goal_.fibonacci_example_interfaces.action.Fibonacci": {
+    "argv": [
+      "ros2",
+      "action",
+      "send_goal",
+      "/fibonacci",
+      "example_interfaces/action/Fibonacci",
+      "{order: 5}"
+    ],
+    "exit_code": 0
+  },
+  "action_send_goal_.fibonacci_example_interfaces.action.Fibonacci_-f": {
+    "argv": [
+      "ros2",
+      "action",
+      "send_goal",
+      "/fibonacci",
+      "example_interfaces/action/Fibonacci",
+      "{order: 5}",
+      "-f"
+    ],
+    "exit_code": 0
+  },
+  "action_type_.fibonacci": {
+    "argv": [
+      "ros2",
+      "action",
+      "type",
+      "/fibonacci"
+    ],
+    "exit_code": 0
+  },
+  "daemon_status": {
+    "argv": [
+      "ros2",
+      "daemon",
+      "status"
+    ],
+    "exit_code": 0
+  },
+  "doctor": {
+    "argv": [
+      "ros2",
+      "doctor"
+    ],
+    "exit_code": 0
+  },
+  "doctor_--report": {
+    "argv": [
+      "ros2",
+      "doctor",
+      "--report"
+    ],
+    "exit_code": 0
+  },
+  "interface_list": {
+    "argv": [
+      "ros2",
+      "interface",
+      "list"
+    ],
+    "exit_code": 0
+  },
+  "interface_list_-a": {
+    "argv": [
+      "ros2",
+      "interface",
+      "list",
+      "-a"
+    ],
+    "exit_code": 0
+  },
+  "interface_list_-m": {
+    "argv": [
+      "ros2",
+      "interface",
+      "list",
+      "-m"
+    ],
+    "exit_code": 0
+  },
+  "interface_list_-s": {
+    "argv": [
+      "ros2",
+      "interface",
+      "list",
+      "-s"
+    ],
+    "exit_code": 0
+  },
+  "interface_package_example_interfaces": {
+    "argv": [
+      "ros2",
+      "interface",
+      "package",
+      "example_interfaces"
+    ],
+    "exit_code": 0
+  },
+  "interface_package_std_msgs": {
+    "argv": [
+      "ros2",
+      "interface",
+      "package",
+      "std_msgs"
+    ],
+    "exit_code": 0
+  },
+  "interface_packages": {
+    "argv": [
+      "ros2",
+      "interface",
+      "packages"
+    ],
+    "exit_code": 0
+  },
+  "interface_packages_-a": {
+    "argv": [
+      "ros2",
+      "interface",
+      "packages",
+      "-a"
+    ],
+    "exit_code": 0
+  },
+  "interface_packages_-m": {
+    "argv": [
+      "ros2",
+      "interface",
+      "packages",
+      "-m"
+    ],
+    "exit_code": 0
+  },
+  "interface_packages_-s": {
+    "argv": [
+      "ros2",
+      "interface",
+      "packages",
+      "-s"
+    ],
+    "exit_code": 0
+  },
+  "interface_proto_example_interfaces.srv.AddTwoInts": {
+    "argv": [
+      "ros2",
+      "interface",
+      "proto",
+      "example_interfaces/srv/AddTwoInts"
+    ],
+    "exit_code": 0
+  },
+  "interface_proto_geometry_msgs.msg.Twist": {
+    "argv": [
+      "ros2",
+      "interface",
+      "proto",
+      "geometry_msgs/msg/Twist"
+    ],
+    "exit_code": 0
+  },
+  "interface_proto_geometry_msgs.msg.Twist_--no-quotes": {
+    "argv": [
+      "ros2",
+      "interface",
+      "proto",
+      "geometry_msgs/msg/Twist",
+      "--no-quotes"
+    ],
+    "exit_code": 0
+  },
+  "interface_proto_rcl_interfaces.msg.Log": {
+    "argv": [
+      "ros2",
+      "interface",
+      "proto",
+      "rcl_interfaces/msg/Log"
+    ],
+    "exit_code": 0
+  },
+  "interface_proto_sensor_msgs.msg.JointState": {
+    "argv": [
+      "ros2",
+      "interface",
+      "proto",
+      "sensor_msgs/msg/JointState"
+    ],
+    "exit_code": 0
+  },
+  "interface_proto_std_msgs.msg.String": {
+    "argv": [
+      "ros2",
+      "interface",
+      "proto",
+      "std_msgs/msg/String"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_action_msgs.msg.GoalStatusArray": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "action_msgs/msg/GoalStatusArray"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_diagnostic_msgs.msg.DiagnosticStatus": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "diagnostic_msgs/msg/DiagnosticStatus"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_example_interfaces.action.Fibonacci": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "example_interfaces/action/Fibonacci"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_example_interfaces.action.Fibonacci_--all-comments": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "example_interfaces/action/Fibonacci",
+      "--all-comments"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_example_interfaces.action.Fibonacci_--no-comments": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "example_interfaces/action/Fibonacci",
+      "--no-comments"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_example_interfaces.srv.AddTwoInts": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "example_interfaces/srv/AddTwoInts"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_geometry_msgs.msg.PoseStamped": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "geometry_msgs/msg/PoseStamped"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_geometry_msgs.msg.Twist": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "geometry_msgs/msg/Twist"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_geometry_msgs.msg.Twist_--all-comments": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "geometry_msgs/msg/Twist",
+      "--all-comments"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_geometry_msgs.msg.Twist_--no-comments": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "geometry_msgs/msg/Twist",
+      "--no-comments"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_lifecycle_msgs.msg.Transition": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "lifecycle_msgs/msg/Transition"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_nav_msgs.msg.Odometry": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "nav_msgs/msg/Odometry"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_rcl_interfaces.msg.Log": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "rcl_interfaces/msg/Log"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_rcl_interfaces.msg.Log_--all-comments": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "rcl_interfaces/msg/Log",
+      "--all-comments"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_rcl_interfaces.msg.Log_--no-comments": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "rcl_interfaces/msg/Log",
+      "--no-comments"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_rcl_interfaces.msg.ParameterDescriptor": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "rcl_interfaces/msg/ParameterDescriptor"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_rcl_interfaces.msg.ParameterValue": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "rcl_interfaces/msg/ParameterValue"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_sensor_msgs.msg.Image": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "sensor_msgs/msg/Image"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_sensor_msgs.msg.JointState": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "sensor_msgs/msg/JointState"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_std_msgs.String": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "std_msgs/String"
+    ],
+    "exit_code": 1
+  },
+  "interface_show_std_msgs.msg.Header": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "std_msgs/msg/Header"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_std_msgs.msg.String": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "std_msgs/msg/String"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_std_srvs.srv.SetBool": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "std_srvs/srv/SetBool"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_type_description_interfaces.msg.FieldType": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "type_description_interfaces/msg/FieldType"
+    ],
+    "exit_code": 0
+  },
+  "interface_show_visualization_msgs.msg.Marker": {
+    "argv": [
+      "ros2",
+      "interface",
+      "show",
+      "visualization_msgs/msg/Marker"
+    ],
+    "exit_code": 0
+  },
+  "lifecycle_get_.lc_talker": {
+    "argv": [
+      "ros2",
+      "lifecycle",
+      "get",
+      "/lc_talker",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "lifecycle_get_.lc_talker_after_configure": {
+    "argv": [
+      "ros2",
+      "lifecycle",
+      "get",
+      "/lc_talker",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "lifecycle_list_.lc_talker": {
+    "argv": [
+      "ros2",
+      "lifecycle",
+      "list",
+      "/lc_talker",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "lifecycle_list_.lc_talker_-a": {
+    "argv": [
+      "ros2",
+      "lifecycle",
+      "list",
+      "/lc_talker",
+      "-a",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "lifecycle_nodes": {
+    "argv": [
+      "ros2",
+      "lifecycle",
+      "nodes",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "lifecycle_nodes_with_lc_talker": {
+    "argv": [
+      "ros2",
+      "lifecycle",
+      "nodes",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "lifecycle_set_.lc_talker_configure": {
+    "argv": [
+      "ros2",
+      "lifecycle",
+      "set",
+      "/lc_talker",
+      "configure",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "node_info_.add_two_ints_server": {
+    "argv": [
+      "ros2",
+      "node",
+      "info",
+      "/add_two_ints_server",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "node_info_.listener": {
+    "argv": [
+      "ros2",
+      "node",
+      "info",
+      "/listener",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "node_info_.minimal_action_server": {
+    "argv": [
+      "ros2",
+      "node",
+      "info",
+      "/minimal_action_server",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "node_info_.nonexistent": {
+    "argv": [
+      "ros2",
+      "node",
+      "info",
+      "/nonexistent",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 1
+  },
+  "node_info_.talker": {
+    "argv": [
+      "ros2",
+      "node",
+      "info",
+      "/talker",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "node_list": {
+    "argv": [
+      "ros2",
+      "node",
+      "list",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "node_list_-a": {
+    "argv": [
+      "ros2",
+      "node",
+      "list",
+      "-a",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "node_list_-c": {
+    "argv": [
+      "ros2",
+      "node",
+      "list",
+      "-c",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "param_describe_.talker_use_sim_time": {
+    "argv": [
+      "ros2",
+      "param",
+      "describe",
+      "/talker",
+      "use_sim_time",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "param_dump_.talker": {
+    "argv": [
+      "ros2",
+      "param",
+      "dump",
+      "/talker",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "param_get_.talker_use_sim_time": {
+    "argv": [
+      "ros2",
+      "param",
+      "get",
+      "/talker",
+      "use_sim_time",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "param_get_.talker_use_sim_time_--hide-type": {
+    "argv": [
+      "ros2",
+      "param",
+      "get",
+      "/talker",
+      "use_sim_time",
+      "--hide-type",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "param_list": {
+    "argv": [
+      "ros2",
+      "param",
+      "list",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "param_list_.talker": {
+    "argv": [
+      "ros2",
+      "param",
+      "list",
+      "/talker",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "param_set_.talker_use_sim_time_false": {
+    "argv": [
+      "ros2",
+      "param",
+      "set",
+      "/talker",
+      "use_sim_time",
+      "false",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "ros2": {
+    "argv": [
+      "ros2"
+    ],
+    "exit_code": 0
+  },
+  "service_call_.add_two_ints_example_interfaces.srv.AddTwoInts": {
+    "argv": [
+      "ros2",
+      "service",
+      "call",
+      "/add_two_ints",
+      "example_interfaces/srv/AddTwoInts",
+      "{a: 2, b: 3}"
+    ],
+    "exit_code": 0
+  },
+  "service_find_example_interfaces.srv.AddTwoInts": {
+    "argv": [
+      "ros2",
+      "service",
+      "find",
+      "example_interfaces/srv/AddTwoInts"
+    ],
+    "exit_code": 0
+  },
+  "service_list": {
+    "argv": [
+      "ros2",
+      "service",
+      "list",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "service_list_-c": {
+    "argv": [
+      "ros2",
+      "service",
+      "list",
+      "-c",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "service_list_-t": {
+    "argv": [
+      "ros2",
+      "service",
+      "list",
+      "-t",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "service_type_.add_two_ints": {
+    "argv": [
+      "ros2",
+      "service",
+      "type",
+      "/add_two_ints"
+    ],
+    "exit_code": 0
+  },
+  "topic": {
+    "argv": [
+      "ros2",
+      "topic"
+    ],
+    "exit_code": 0
+  },
+  "topic_echo_.chatter_--once": {
+    "argv": [
+      "ros2",
+      "topic",
+      "echo",
+      "/chatter",
+      "--once",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "topic_echo_.chatter_--once_--csv": {
+    "argv": [
+      "ros2",
+      "topic",
+      "echo",
+      "/chatter",
+      "--once",
+      "--csv",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "topic_echo_.chatter_--once_--field_data": {
+    "argv": [
+      "ros2",
+      "topic",
+      "echo",
+      "/chatter",
+      "--once",
+      "--field",
+      "data",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "topic_find_std_msgs.msg.String": {
+    "argv": [
+      "ros2",
+      "topic",
+      "find",
+      "std_msgs/msg/String",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "topic_hz_.chatter": {
+    "argv": [
+      "ros2",
+      "topic",
+      "hz",
+      "/chatter",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 2,
+    "stopped_after_s": 8
+  },
+  "topic_info_.chatter": {
+    "argv": [
+      "ros2",
+      "topic",
+      "info",
+      "/chatter",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "topic_info_.chatter_-v": {
+    "argv": [
+      "ros2",
+      "topic",
+      "info",
+      "/chatter",
+      "-v",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "topic_list": {
+    "argv": [
+      "ros2",
+      "topic",
+      "list",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "topic_list_-c": {
+    "argv": [
+      "ros2",
+      "topic",
+      "list",
+      "-c",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "topic_list_-t": {
+    "argv": [
+      "ros2",
+      "topic",
+      "list",
+      "-t",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "topic_list_-v": {
+    "argv": [
+      "ros2",
+      "topic",
+      "list",
+      "-v",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "topic_pub_--once_.jros_golden_std_msgs.msg.String": {
+    "argv": [
+      "ros2",
+      "topic",
+      "pub",
+      "--once",
+      "/jros_golden",
+      "std_msgs/msg/String",
+      "{data: hi}",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  },
+  "topic_type_.chatter": {
+    "argv": [
+      "ros2",
+      "topic",
+      "type",
+      "/chatter",
+      "--no-daemon",
+      "--spin-time",
+      "3"
+    ],
+    "exit_code": 0
+  }
+}

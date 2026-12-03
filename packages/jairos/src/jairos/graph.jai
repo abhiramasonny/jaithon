@@ -35,6 +35,11 @@ pub class TopicEndpointInfo {
     }
 }
 
+#: Raised when a sealed app (`ros.App(sealed: true)`) is asked to add a node or endpoint after start.
+pub class SealedError extends RuntimeError {
+    pub fn init(self, message: str) { RuntimeError.init(self, message) }
+}
+
 #: The 16-byte gid of entity `id` in process `pid`.
 pub fn make_gid(pid: int, id: int) -> list[int] {
     var out: list[int] = []
@@ -108,6 +113,21 @@ pub class Domain {
         self.cache = g
         self.cache_version = v
         return g
+    }
+
+    #: Refuse graph changes from now on: new nodes and endpoints raise `SealedError`.
+    pub fn seal(self) -> void {
+        self.update(fn(g: dict[str, any]) -> any {
+            g["sealed"] = true
+            return null
+        })
+    }
+
+    #: Raise `SealedError` naming `what` when the graph is sealed.
+    pub fn check_open(self, what: str) -> void {
+        if self.snapshot().get("sealed") == true {
+            throw SealedError(f"cannot add {what}: this app is sealed (ros.App(sealed: true) fixes the graph at start); declare it in the app or drop sealed")
+        }
     }
 
     #: Whether other processes changed the host registry since this isolate last looked.

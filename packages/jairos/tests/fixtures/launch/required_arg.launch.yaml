@@ -1,0 +1,9 @@
+launch:
+  - arg:
+      name: req
+      description: needed
+  - arg:
+      name: level
+      default: "3"
+  - log:
+      message: req is $(var req)

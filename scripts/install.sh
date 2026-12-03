@@ -40,6 +40,14 @@ $need_sudo rm -rf "$LIB_DIR/lib" "$LIB_DIR/packages"
 $need_sudo cp -R ./lib "$LIB_DIR/lib"
 $need_sudo cp -R ./packages "$LIB_DIR/packages"
 
+for tool in ./packages/*/bin/*; do
+    [[ -f "$tool" && -x "$tool" ]] || continue
+    name="$(basename "$tool")"
+    printf '#!/bin/sh\nexec "%s" "$@"\n' "$LIB_DIR/${tool#./}" | $need_sudo tee "$BIN_DIR/$name" >/dev/null
+    $need_sudo chmod 755 "$BIN_DIR/$name"
+    echo "    command: $BIN_DIR/$name"
+done
+
 echo "==> installed"
 echo "    binary : $BIN_DIR/jaithon"
 echo "    library: $LIB_DIR/lib"

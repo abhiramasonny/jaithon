@@ -179,6 +179,7 @@ bool jaiClassForShape(uint32_t shape, ObjClass **out);
 void jaiShapeCacheRemoveWhite(void);
 void jaiShapeCacheRelease(void);
 bool jaiClassFindMethod(ObjClass *klass, ObjString *name, Value *out);
+bool jaiTypeNameBinding(ObjModule *module, ObjString *name, Value *out);
 bool jaiCallMethodWithReceiver(Value method, Value *argsWithReceiver,
                                int count, Value *out);
 bool jaiInvokeNativeWithReceiver(Value native, Value *argsWithReceiver,
@@ -276,6 +277,8 @@ bool jaiListShapeFor(ObjList *list, uint8_t stg);
 int  jaiMapPreparedFn1Run(JaiPreparedFn1 *prepared, ObjList *src, int from,
                           ObjList *dst, bool *ok);
 bool jaiMapRunOn(void);
+int  jaiReduceIntRun(Value combine, ObjList *src, int from, Value *acc,
+                     bool *ok);
 int  jaiFilterPreparedFn1(JaiPreparedFn1 *prepared, ObjList *src, int from,
                           ObjList *dst, bool *ok);
 

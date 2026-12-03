@@ -1,0 +1,8 @@
+<launch>
+  <arg name="marker" default="$(env JAIROS_LAUNCH_MARKER)"/>
+  <executable cmd="/bin/sh -c 'echo run >> $(var marker)'" name="flaky" respawn="true" respawn_delay="0.2" output="screen"/>
+  <executable cmd="/bin/sh -c 'trap &quot;&quot; INT; echo stubborn up; sleep 30'" name="stubborn" output="screen" sigterm_timeout="0.3" sigkill_timeout="0.3"/>
+  <timer period="1.2">
+    <shutdown reason="enough"/>
+  </timer>
+</launch>

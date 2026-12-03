@@ -119,10 +119,130 @@ static bool mergeGeneral(ObjList *keys, int **src, int **dst, int n,
     return true;
 }
 
+#define SORT_RUN 16
+
+typedef struct {
+    uint64_t   prefix;
+    ObjString *str;
+    int        idx;
+} StrSortKey;
+
+typedef struct {
+    int64_t key;
+    int     idx;
+} IntSortKey;
+
+static inline uint64_t strPrefix(const ObjString *s) {
+    uint64_t w = 0;
+    if (s->length >= 8) memcpy(&w, s->chars, 8);
+    else memcpy(&w, s->chars, s->length);
+    return __builtin_bswap64(w);
+}
+
+static inline int strKeyOrder(const StrSortKey *a, const StrSortKey *b) {
+    if (a->prefix != b->prefix) return a->prefix < b->prefix ? -1 : 1;
+    const ObjString *x = a->str, *y = b->str;
+    const uint32_t n = x->length < y->length ? x->length : y->length;
+    if (n > 8) {
+        int c = memcmp(x->chars + 8, y->chars + 8, n - 8);
+        if (c != 0) return c < 0 ? -1 : 1;
+    }
+    return x->length == y->length ? 0 : (x->length < y->length ? -1 : 1);
+}
+
+static inline int intKeyOrder(const IntSortKey *a, const IntSortKey *b) {
+    return (a->key > b->key) - (a->key < b->key);
+}
+
+#define DEFINE_KEY_SORT(Name, Key, order)                                       \
+    static inline bool Name##Before(const Key *a, const Key *b, bool reverse) { \
+        int c = order(a, b);                                                    \
+        return reverse ? c > 0 : c < 0;                                         \
+    }                                                                           \
+    static void Name##Insertion(Key *a, int n, bool reverse) {                  \
+        for (int i = 1; i < n; i++) {                                           \
+            Key v = a[i];                                                       \
+            int j = i;                                                          \
+            while (j > 0 && Name##Before(&v, &a[j - 1], reverse)) {             \
+                a[j] = a[j - 1];                                                \
+                j--;                                                            \
+            }                                                                   \
+            a[j] = v;                                                           \
+        }                                                                       \
+    }                                                                           \
+    static Key *Name##Sort(Key *a, Key *tmp, int n, bool reverse) {             \
+        for (int lo = 0; lo < n; lo += SORT_RUN)                                \
+            Name##Insertion(a + lo, n - lo < SORT_RUN ? n - lo : SORT_RUN,      \
+                            reverse);                                           \
+        Key *from = a, *to = tmp;                                               \
+        for (int width = SORT_RUN; width < n; width *= 2) {                     \
+            for (int lo = 0; lo < n; lo += 2 * width) {                         \
+                int mid = lo + width < n ? lo + width : n;                      \
+                int hi = lo + 2 * width < n ? lo + 2 * width : n;               \
+                int i = lo, j = mid, k = lo;                                    \
+                if (mid < hi && !Name##Before(&from[mid], &from[mid - 1],       \
+                                              reverse)) {                       \
+                    memcpy(to + lo, from + lo, (size_t)(hi - lo) * sizeof(Key)); \
+                    continue;                                                   \
+                }                                                               \
+                while (i < mid && j < hi) {                                     \
+                    bool right = Name##Before(&from[j], &from[i], reverse);     \
+                    to[k++] = right ? from[j] : from[i];                        \
+                    j += right;                                                 \
+                    i += !right;                                                \
+                }                                                               \
+                if (i < mid)                                                    \
+                    memcpy(to + k, from + i, (size_t)(mid - i) * sizeof(Key));  \
+                if (j < hi)                                                     \
+                    memcpy(to + k, from + j, (size_t)(hi - j) * sizeof(Key));   \
+            }                                                                   \
+            Key *swap = from;                                                   \
+            from = to;                                                          \
+            to = swap;                                                          \
+        }                                                                       \
+        return from;                                                            \
+    }
+
+DEFINE_KEY_SORT(strKey, StrSortKey, strKeyOrder)
+DEFINE_KEY_SORT(intKey, IntSortKey, intKeyOrder)
+
+static bool sortStrings(ObjList *keys, int *idx, int n, bool reverse) {
+    for (int i = 0; i < n; i++)
+        if (!IS_STRING(jaiListGet(keys, idx[i]))) return false;
+    StrSortKey *items = JAI_ALLOC(StrSortKey, 2 * n);
+    for (int i = 0; i < n; i++) {
+        ObjString *s = AS_STRING(jaiListGet(keys, idx[i]));
+        items[i] = (StrSortKey){strPrefix(s), s, idx[i]};
+    }
+    const StrSortKey *ranked = strKeySort(items, items + n, n, reverse);
+    for (int i = 0; i < n; i++) idx[i] = ranked[i].idx;
+    JAI_FREE_ARRAY(StrSortKey, items, 2 * n);
+    return true;
+}
+
+static bool sortInts(ObjList *keys, int *idx, int n, bool reverse) {
+    if (keys->stg != LIST_STORE_I64) {
+        for (int i = 0; i < n; i++)
+            if (!IS_INT(jaiListGet(keys, idx[i]))) return false;
+    }
+    IntSortKey *items = JAI_ALLOC(IntSortKey, 2 * n);
+    for (int i = 0; i < n; i++)
+        items[i] = (IntSortKey){AS_INT(jaiListGet(keys, idx[i])), idx[i]};
+    const IntSortKey *ranked = intKeySort(items, items + n, n, reverse);
+    for (int i = 0; i < n; i++) idx[i] = ranked[i].idx;
+    JAI_FREE_ARRAY(IntSortKey, items, 2 * n);
+    return true;
+}
+
 bool jaiSeqSortIndices(ObjList *keys, int *idx, int *scratch, int n,
                        bool reverse, const char *fnName) {
     if (n <= 1) return true;
     int *src = idx, *dst = scratch;
+
+    Value first = jaiListGet(keys, idx[0]);
+    if (IS_STRING(first) && sortStrings(keys, idx, n, reverse)) return true;
+    if (IS_INT(first) && n < SORT_RADIX_FLOOR && sortInts(keys, idx, n, reverse))
+        return true;
 
     bool ok = true;
     bool sorted = false;
@@ -135,6 +255,8 @@ bool jaiSeqSortIndices(ObjList *keys, int *idx, int *scratch, int n,
         }
         JAI_FREE_ARRAY(SortPair, pairs, 2 * n);
     }
+    if (!sorted && IS_INT(first) && n >= SORT_RADIX_FLOOR)
+        sorted = sortInts(keys, idx, n, reverse);
     if (!sorted) ok = mergeGeneral(keys, &src, &dst, n, reverse, fnName);
 
     if (ok && !sorted && src != idx) memcpy(idx, src, (size_t)n * sizeof(int));

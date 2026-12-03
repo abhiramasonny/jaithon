@@ -176,6 +176,7 @@ void jaiRegisterAllBuiltins(void) {
     jaiRegisterCanvasPrimitives();
     jaiRegisterCompressPrimitives();
     jaiRegisterStringPrimitives();
+    jaiRegisterJsonPrimitives();
     jaiRegisterListPrimitives();
     jaiRegisterDictPrimitives();
     jaiRegisterIOPrimitives();
@@ -197,6 +198,7 @@ void jaiRegisterAllBuiltins(void) {
     jaiRegisterGpuReplayPrimitives();
     jaiRegisterGpuLaunchPrimitives();
     jaiRegisterRenderPrimitives();
+    jaiRegisterVideoPrimitives();
     jaiRegisterCoreMLPrimitives();
     jaiRegisterIsolatePrimitives();
     jaiRegisterTierPrimitives();

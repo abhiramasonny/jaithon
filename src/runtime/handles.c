@@ -39,6 +39,7 @@ static const char *handleKindName(HandleKind kind) {
     case HANDLE_RENDER_TEXTURE: return "render texture";
     case HANDLE_RENDER_SCENE: return "render scene";
     case HANDLE_RENDER_TARGET: return "render target";
+    case HANDLE_VIDEO_WRITER: return "video writer";
     case HANDLE_FREE:       break;
     }
     return "handle";

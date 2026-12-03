@@ -591,8 +591,10 @@ static bool listReduce(int argc, Value *args, Value *out) {
         start = 1;
     }
 
-    jaiGCPushRoot(acc);
     bool ok = true;
+    start = jaiReduceIntRun(combine, self, start, &acc, &ok);
+    if (!ok) return false;
+    jaiGCPushRoot(acc);
     for (int i = start; i < self->count; i++) {
         Value callArgs[2] = {acc, jaiListGet(self, i)};
         Value next;

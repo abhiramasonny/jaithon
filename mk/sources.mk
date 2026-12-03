@@ -32,7 +32,9 @@ ifeq ($(NATIVE_SPLIT),1)
                        -framework MetalPerformanceShaders \
                        -framework MetalPerformanceShadersGraph -framework CoreML \
                        -framework Accelerate -framework ImageIO -framework CoreGraphics \
-                       -framework QuartzCore
+                       -framework QuartzCore \
+                       -framework AVFoundation -framework CoreMedia -framework CoreVideo \
+                       -framework VideoToolbox
   NATIVE_FW_gui     := -framework AppKit -framework Foundation -framework Metal \
                        -framework MetalKit -framework QuartzCore
   NATIVE_FW_camera  := -framework AVFoundation -framework CoreMedia \

@@ -1,0 +1,13 @@
+Arguments (pass arguments as '<name>:=<value>'):
+
+    'robot':
+        robot name
+        (default: 'r1')
+
+    'mode':
+        where to run. Valid choices are: ['sim', 'real']
+        (default: 'sim')
+
+    'use_extra':
+        no description given
+        (default: 'false')

@@ -334,7 +334,7 @@ pub class AsyncParametersClient {
 
     #: Types of `names` as `ParameterType`s.
     pub fn get_parameter_types(self, names: list[str]) -> Future {
-        return self.types_client.call_async(rcl.GetParameterTypes.Request(names: names)).then(|r| r.types.map(|t| parameter_type_from_int(t)))
+        return self.types_client.call_async(rcl.GetParameterTypes.Request(names: names)).then(|r| list(r.types).map(|t| parameter_type_from_int(t)))
     }
 
     #: Set each parameter on its own; completes with a `SetParametersResult` per parameter.

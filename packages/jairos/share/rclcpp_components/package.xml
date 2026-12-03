@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>rclcpp_components</name>
+  <version>28.1.6</version>
+  <description>jaiROS component containers under the names ROS 2 launch files use.</description>
+  <maintainer email="noreply@jaithon.dev">jaiROS</maintainer>
+  <license>Apache License 2.0</license>
+  <export>
+    <jairos>
+      <executable name="component_container" container="single"/>
+      <executable name="component_container_mt" container="isolated"/>
+      <executable name="component_container_isolated" container="isolated"/>
+      <executable name="component_container_event" container="single"/>
+    </jairos>
+  </export>
+</package>

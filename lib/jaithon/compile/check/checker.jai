@@ -126,7 +126,26 @@ pub fn lookup_type_name(c: Ctx, name: str?) -> Type? {
 
     if name in c.imported_names { return c.universe.t_any }
 
+    let qualified = _qualified_type_name(c, name)
+    if qualified is not null { return qualified }
+
     return _builtin_class(c.universe, name)
+}
+
+#: `m.Name` after `import ... as m`: the type that module declares or
+#: re-exports under `Name`. A partial loader answers `any` rather than null.
+fn _qualified_type_name(c: Ctx, name: str) -> Type? {
+    let cut = name.rfind(".")
+    if cut < 0 { return null }
+    let sig = c.module_aliases.get(name[:cut], null)
+    let loader = c.sig_loader
+    if sig is null or loader is null { return null }
+    let found = loader.find(sig, name[cut + 1:])
+    let decl = found[0]
+    if decl is null { return if loader.partial() { c.universe.t_any } else { null } }
+    let registered = _register_foreign(c, found[1], decl, null, false)
+    if registered is null { return null }
+    return registered.ty
 }
 
 fn _lookup_foreign_type_name(c: Ctx, name: str) -> Type? {
@@ -547,9 +566,11 @@ fn _import_one(c: Ctx, node: Node, loader: SigLoader, from_dir: str) -> void {
     if node.kind == NodeKind.Import {
         let dotted = node.opt_text("path")
         if dotted is not null {
-            c.imported_names.add(node.opt_text("alias") ?? _tail_of(dotted))
+            let binding = node.opt_text("alias") ?? _tail_of(dotted)
+            c.imported_names.add(binding)
             let sig = _load_sig_for(c, loader, dotted, from_dir)
             if sig is not null {
+                c.module_aliases[binding] = sig
                 let symbol = c.resolution.symbol_of(node)
                 if symbol is not null and c.symbol_type(symbol) is null {
                     c.set_symbol_type(symbol, named(c.universe, TyKind.Module, dotted))

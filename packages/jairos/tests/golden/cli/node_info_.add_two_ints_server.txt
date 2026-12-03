@@ -1,0 +1,21 @@
+/add_two_ints_server
+  Subscribers:
+    /parameter_events: rcl_interfaces/msg/ParameterEvent
+  Publishers:
+    /parameter_events: rcl_interfaces/msg/ParameterEvent
+    /rosout: rcl_interfaces/msg/Log
+  Service Servers:
+    /add_two_ints: example_interfaces/srv/AddTwoInts
+    /add_two_ints_server/describe_parameters: rcl_interfaces/srv/DescribeParameters
+    /add_two_ints_server/get_parameter_types: rcl_interfaces/srv/GetParameterTypes
+    /add_two_ints_server/get_parameters: rcl_interfaces/srv/GetParameters
+    /add_two_ints_server/get_type_description: type_description_interfaces/srv/GetTypeDescription
+    /add_two_ints_server/list_parameters: rcl_interfaces/srv/ListParameters
+    /add_two_ints_server/set_parameters: rcl_interfaces/srv/SetParameters
+    /add_two_ints_server/set_parameters_atomically: rcl_interfaces/srv/SetParametersAtomically
+  Service Clients:
+
+  Action Servers:
+
+  Action Clients:
+
