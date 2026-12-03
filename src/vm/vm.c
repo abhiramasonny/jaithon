@@ -7,6 +7,7 @@
 #include <stdlib.h>
 
 #include "vm/vm.h"
+#include "common/thread_stack.h"
 #include "vm/vm_internal.h"
 #include "vm/jit/jit.h"
 #include "vm/trace/trace.h"
@@ -264,10 +265,9 @@ static _Thread_local uintptr_t sRunStackFloor;
 
 static uintptr_t runStackFloor(void) {
     if (sRunStackFloor != 0) return sRunStackFloor;
-#if defined(__APPLE__)
-    pthread_t self = pthread_self();
-    uintptr_t top  = (uintptr_t)pthread_get_stackaddr_np(self);
-    size_t    size = pthread_get_stacksize_np(self);
+    uintptr_t top;
+    size_t    size;
+    jaiThreadStack(&top, &size);
     if (top == 0 || size == 0 || size > top) {
         sRunStackFloor = 1;
         return 1;
@@ -276,9 +276,6 @@ static uintptr_t runStackFloor(void) {
     if (margin < 64u * 1024u) margin = 64u * 1024u;
     if (margin > 1024u * 1024u) margin = 1024u * 1024u;
     sRunStackFloor = (margin >= size) ? 1 : top - size + margin;
-#else
-    sRunStackFloor = 1;
-#endif
     return sRunStackFloor;
 }
 

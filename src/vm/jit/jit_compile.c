@@ -16,17 +16,18 @@
 #if (defined(__aarch64__) || defined(__arm64__))
 
 #include <pthread.h>
+#include "common/thread_stack.h"
 
 static bool jitRecompileOn(void) {
     return true;
 }
 
 static uintptr_t stackLimit(void) {
-    pthread_t self = pthread_self();
-    void  *top  = pthread_get_stackaddr_np(self);
-    size_t size = pthread_get_stacksize_np(self);
-    if (top == NULL || size == 0) return 0;
-    return (uintptr_t)top - size + (256u * 1024u);
+    uintptr_t top;
+    size_t size;
+    jaiThreadStack(&top, &size);
+    if (top == 0 || size == 0) return 0;
+    return top - size + (256u * 1024u);
 }
 
 bool eligible(ObjFunction *fn) {
