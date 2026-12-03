@@ -43,7 +43,7 @@ from .names import validate_topic_name, validate_full_topic_name, expand_topic_n
 from .filter import ContentFilter, FilterError
 from .graph import Domain, TopicEndpointInfo, EndpointType
 from .log import Logger, Severity, get_logger, set_logger_level, set_default_level, get_effective_level
-from .runtime import Context, ContextError, setup, ok, shutdown, default_context
+from .runtime import Context, ContextError, init, ok, shutdown, default_context
 from .endpoint import Publisher, Subscription, SerializedMessage, TypeAdapter, MessageInfo, LinkStats
 from .endpoint import DeadlineMissedStatus, LivelinessLostStatus, LivelinessChangedStatus, MessageLostStatus
 from .endpoint import IncompatibleQoSStatus, MatchedStatus, PublisherEventCallbacks, SubscriptionEventCallbacks
@@ -72,6 +72,13 @@ from .component import ComponentContainer, ComponentError, LoadRequest, register
 from .component import load_component, component_isolate
 from .node import with_node_options
 from .msg.geometry_msgs import Vector3
+from .graph import SealedError
+from .launch.model import LaunchError, Description, Action, Sub
+from .launch.app import App, Actions, config, subst
+from .launch.files import load_launch_file
+from .launch.plan import make_plan, Plan, PlanOptions
+from .launch.runner import Launcher, RunOptions
+from .launch.packages import package_index, PackageIndex
 
 export { Duration, Time, Clock, ClockType, ClockChange, ClockMismatchError, TimeSource, JumpThreshold }
 export { TimeJump, JumpHandle, Rate, hz, ms, sec }
@@ -82,10 +89,7 @@ export { validate_topic_name, validate_full_topic_name, expand_topic_name, parse
 export { ContentFilter, FilterError }
 export { Domain, TopicEndpointInfo, EndpointType }
 export { Logger, Severity, get_logger, set_logger_level, set_default_level, get_effective_level }
-export { Context, ContextError, setup, ok, shutdown, default_context }
-
-#: rclpy's `init`: set up the default context of this isolate (see `setup`).
-pub let init = setup
+export { Context, ContextError, init, ok, shutdown, default_context }
 
 #: A `geometry_msgs/Vector3`: `Twist(linear: ros.vec3(0.2, 0.0, 0.0))`.
 pub fn vec3(x: float = 0.0, y: float = 0.0, z: float = 0.0) -> Vector3 { return Vector3(x, y, z) }
@@ -113,6 +117,8 @@ export { get_action_names_and_types, get_action_server_names_and_types_by_node, 
 export { ComponentContainer, ComponentError, LoadRequest, register_component, component_types, find_component }
 export { load_component, component_isolate, with_node_options }
 export { Service, Client, RequestHeader, ServiceIntrospectionState, Introspection, SyncCallError, ServiceTimeoutError }
+export { SealedError, LaunchError, Description, Action, Sub, App, Actions, config, subst, load_launch_file }
+export { make_plan, Plan, PlanOptions, Launcher, RunOptions, package_index, PackageIndex }
 
 #: Serialize `message` as `"cdr"` or `"native"`.
 pub fn serialize(message: any, encoding: str = "cdr") -> bytes {

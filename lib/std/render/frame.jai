@@ -6,6 +6,7 @@ from std.gui.canvas import Canvas
 from std.gui.image import Image
 from std.render.camera import Camera, OrbitCamera
 from std.render.scene import Scene
+from std.render.video import VideoWriter
 import std.time.precise as precise
 
 #: Where frames go: a window's Metal layer or an offscreen sRGB texture.
@@ -210,6 +211,40 @@ pub class Renderer {
     }
 }
 
+#: Render `frames` frames of `scene` offscreen into a video at `path`. `camera_at(t)` gives the camera
+#: for time `t` in seconds (it may also move nodes of `scene`). Returns the frame count.
+#:
+#: ```
+#: record_scene(scene, |t| orbit_around(t), "demo.mp4", frames: 120, width: 1280, height: 720)
+#: ```
+pub fn record_scene(
+    scene: Scene,
+    camera_at: fn(float) -> Camera,
+    path: str,
+    frames: int,
+    width: int = 1280,
+    height: int = 720,
+    fps: float = 30.0,
+    codec: str = "hevc",
+    quality: float = 0.7,
+    samples: int = 4
+) -> int {
+    let target = Target.offscreen_target(width, height, samples)
+    defer { target.free() }
+    let renderer = Renderer(target)
+    let video = VideoWriter(path, width, height, fps, codec, quality)
+    try {
+        for i in 0..frames {
+            let t = i / fps
+            renderer.render(scene, camera_at(t))
+            video.write(target)
+        }
+    } finally {
+        video.close()
+    }
+    return frames
+}
+
 #: A window with an orbit camera and an FPS readout, for looking at a scene.
 #:
 #: ```
@@ -267,6 +302,32 @@ pub class Viewer {
         self.renderer.render(scene, self.orbit.camera)
         self.window.present()
         return true
+    }
+
+    #: Record `seconds` of `scene` from the orbit camera to a video at `path`, offscreen at the window's
+    #: pixel size (without the FPS overlay). `step(t)` runs before each frame to animate the scene.
+    pub fn record(
+        self,
+        path: str,
+        scene: Scene,
+        seconds: float = 5.0,
+        fps: float = 30.0,
+        step: (fn(float) -> void)? = null,
+        codec: str = "hevc",
+        quality: float = 0.7
+    ) -> int {
+        let (w, h) = self.renderer.target.size()
+        let camera_at = |t| self.record_camera(t, step)
+        return record_scene(scene, camera_at, path, int(seconds * fps), w, h, fps, codec, quality)
+    }
+
+    #: The orbit camera after running `step(t)`, the camera function `record` hands to `record_scene`.
+    pub fn record_camera(self, t: float, step: (fn(float) -> void)? = null) -> Camera {
+        if step is not null {
+            let run = step
+            run(t)
+        }
+        return self.orbit.camera
     }
 
     #: Close the window.

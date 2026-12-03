@@ -1,0 +1,42 @@
+<launch>
+  <arg name="robot" default="r1" description="robot name"/>
+  <arg name="mode" default="sim" description="where to run">
+    <choice value="sim"/>
+    <choice value="real"/>
+  </arg>
+  <arg name="use_extra" default="false"/>
+  <let name="ns" value="$(var robot)_ns"/>
+  <set_env name="JAIROS_TEST_A" value="a"/>
+  <unset_env name="JAIROS_TEST_B"/>
+  <append_env name="JAIROS_TEST_PATH" value="/x"/>
+  <set_parameter name="use_sim_time" value="$(eval '&quot;$(var mode)&quot; == &quot;sim&quot;')"/>
+  <group>
+    <push_ros_namespace namespace="$(var ns)"/>
+    <set_remap from="chatter" to="/global_chatter"/>
+    <node pkg="demo_nodes_cpp" exec="talker" name="talker" output="screen" respawn="true" respawn_delay="0.5" args="--fast $(var robot)">
+      <param name="rate" value="2.5"/>
+      <param name="names" value="a,b" value-sep=","/>
+      <param name="nested">
+        <param name="x" value="1"/>
+      </param>
+      <param from="$(dirname)/params.yaml"/>
+      <remap from="a" to="b"/>
+      <env name="E" value="1"/>
+    </node>
+  </group>
+  <node pkg="demo_nodes_cpp" exec="listener" if="$(var use_extra)"/>
+  <node pkg="demo_nodes_cpp" exec="listener" name="always" unless="$(var use_extra)"/>
+  <executable cmd="echo $(var robot)" name="echoer" output="screen"/>
+  <timer period="1.5">
+    <log message="timer fired for $(var robot)"/>
+  </timer>
+  <include file="$(dirname)/child.launch.yaml">
+    <arg name="child_name" value="kid"/>
+  </include>
+  <node_container pkg="rclcpp_components" exec="component_container" name="box" namespace="">
+    <composable_node pkg="composition" plugin="composition::Talker" name="ctalker">
+      <param name="p" value="3"/>
+      <remap from="chatter" to="c2"/>
+    </composable_node>
+  </node_container>
+</launch>

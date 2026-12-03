@@ -25,6 +25,7 @@ typedef enum {
     HANDLE_RENDER_TEXTURE,
     HANDLE_RENDER_SCENE,
     HANDLE_RENDER_TARGET,
+    HANDLE_VIDEO_WRITER,
 } HandleKind;
 
 int64_t jaiHandleAdd(HandleKind kind, void *ptr);

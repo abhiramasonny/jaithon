@@ -1,0 +1,19 @@
+<mujoco model="double pendulum">
+  <compiler angle="radian"/>
+  <option timestep="0.005" gravity="0 0 -9.8" integrator="RK4"/>
+  <worldbody>
+    <body name="upper" pos="0 0 2" euler="0 0.3 0">
+      <joint name="shoulder" axis="0 1 0" armature="0.02" frictionloss="0.1" stiffness="3" springref="0.2" ref="0.1"/>
+      <geom name="upper_rod" type="capsule" fromto="0 0 0 0.4 0 -0.6" size="0.04"/>
+      <body name="lower" pos="0.4 0 -0.6">
+        <joint name="elbow" axis="0 1 0" damping="0.05" range="-2 2" limited="true"/>
+        <geom type="cylinder" fromto="0 0 0 0 0 -0.5" size="0.03" density="500"/>
+        <geom name="tip" type="sphere" pos="0 0 -0.5" size="0.08" mass="0.7"/>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="p" joint="shoulder" kp="40" kv="2" ctrlrange="-1 1"/>
+    <velocity name="v" joint="elbow" kv="3" forcerange="-5 5"/>
+  </actuator>
+</mujoco>

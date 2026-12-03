@@ -1,0 +1,18 @@
+<mujoco>
+  <default>
+    <geom type="box" size="0.1 0.1 0.1"/>
+  </default>
+  <asset>
+    <mesh name="block" file="block.obj" scale="2 1 0.5"/>
+  </asset>
+  <worldbody>
+    <body name="base" pos="0 0 0.3">
+      <joint name="yaw" axis="0 0 1"/>
+      <geom name="base_box"/>
+      <body name="mesh_body" pos="0.5 0 0" quat="0.7071068 0.7071068 0 0">
+        <joint name="pitch" axis="0 1 0"/>
+        <geom name="mesh_geom" type="mesh" mesh="block" pos="0.1 0 0" density="800"/>
+      </body>
+    </body>
+  </worldbody>
+</mujoco>

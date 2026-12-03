@@ -53,6 +53,12 @@ static JAI_NOINLINE int mapRunBailed(JaiPreparedFn1 *p, ObjList *dst,
     return i + 1;
 }
 
+JAI_INLINE JitResult callRunBody(const JaiPreparedFn1 *p, void *entry,
+                                 int64_t a0) {
+    if (p->nargs == 1) return ((Fn1)(uintptr_t)entry)(a0);
+    return ((Fn2)(uintptr_t)entry)(a0, (int64_t)(uintptr_t)p->closure);
+}
+
 static bool mapRunTightOn(void) {
     return true;
 }
@@ -149,7 +155,8 @@ static int mapRunKernel(JaiPreparedFn1 *p, ObjList *src, int from,
     if (rk != SLOT_INT && rk != SLOT_FLOAT) return from;
     uint8_t want = pk == SLOT_INT ? (uint8_t)LIST_STORE_I64
                                   : (uint8_t)LIST_STORE_F64;
-    if (src->stg != want || dst->stg != rawStg || dst->count != from ||
+    if (p->nargs != 1 || src->stg != want || dst->stg != rawStg ||
+        dst->count != from ||
         dst->capacity < src->count || src->count - from < MAP_KERNEL_MIN ||
         p->fn->jitFunc != p->entry ||
         p->fn->module->version != p->moduleVersion ||
@@ -206,7 +213,7 @@ JAI_INLINE int mapRunLoop(JaiPreparedFn1 *p, ObjList *src, int from,
             break;
         }
         base[1].as.integer = a0;
-        JitResult r = ((Fn1)(uintptr_t)entry)(a0);
+        JitResult r = callRunBody(p, entry, a0);
         if (JAI_UNLIKELY(r.bailed != 0)) {
             dst->version++;
             return mapRunBailed(p, dst, r, base, frameBase, i, ok);
@@ -253,7 +260,7 @@ JAI_INLINE int mapRunLoop(JaiPreparedFn1 *p, ObjList *src, int from,
 int jaiMapPreparedFn1Run(JaiPreparedFn1 *p, ObjList *src, int from,
                          ObjList *dst, bool *ok) {
     *ok = true;
-    if (!p->flat || p->nargs != 1) return from;
+    if (!p->flat) return from;
     ObjFunction *fn = p->fn;
     if (fn->jitArgBase != 1) return from;
     SlotKind pk = (SlotKind)fn->jitParamKind[0];
@@ -318,7 +325,7 @@ int jaiMapPreparedFn1Run(JaiPreparedFn1 *p, ObjList *src, int from,
         }
         base[1].as.integer = a0;
         int frameBase = vm.frameCount;
-        JitResult r = ((Fn1)(uintptr_t)entry)(a0);
+        JitResult r = callRunBody(p, entry, a0);
         Value mapped;
         if (JAI_LIKELY(r.bailed == 0)) {
             if (rk == SLOT_INT) {
@@ -396,7 +403,8 @@ static int filterRunKernel(JaiPreparedFn1 *p, ObjList *src, int from,
     *took = false;
     uint8_t want = pk == SLOT_INT ? (uint8_t)LIST_STORE_I64
                                   : (uint8_t)LIST_STORE_F64;
-    if (src->stg != want || src->count - from < MAP_KERNEL_MIN ||
+    if (p->nargs != 1 || src->stg != want ||
+        src->count - from < MAP_KERNEL_MIN ||
         p->fn->jitFunc != p->entry ||
         p->fn->module->version != p->moduleVersion ||
         !jaiJitMapKernelOn()) {
@@ -446,8 +454,7 @@ static int filterRunKernel(JaiPreparedFn1 *p, ObjList *src, int from,
 int jaiFilterPreparedFn1(JaiPreparedFn1 *p, ObjList *src, int from,
                          ObjList *dst, bool *ok) {
     *ok = true;
-    if (!p->flat || p->nargs != 1 ||
-        p->returnKind != (uint8_t)SLOT_BOOL) {
+    if (!p->flat || p->returnKind != (uint8_t)SLOT_BOOL) {
         return from;
     }
     ObjFunction *fn = p->fn;
@@ -490,7 +497,7 @@ int jaiFilterPreparedFn1(JaiPreparedFn1 *p, ObjList *src, int from,
         memcpy(&a0, &item.as, sizeof a0);
         base[1].as.integer = a0;
         int frameBase = vm.frameCount;
-        JitResult r = ((Fn1)(uintptr_t)entry)(a0);
+        JitResult r = callRunBody(p, entry, a0);
         bool keep;
         if (JAI_LIKELY(r.bailed == 0)) {
             keep = r.value != 0;
@@ -510,7 +517,64 @@ int jaiFilterPreparedFn1(JaiPreparedFn1 *p, ObjList *src, int from,
     return i;
 }
 
+int jaiReduceIntRun(Value combine, ObjList *src, int from, Value *acc,
+                    bool *ok) {
+    *ok = true;
+    if (!IS_CLOSURE(combine) || !IS_INT(*acc)) return from;
+    ObjClosure *closure = AS_CLOSURE(combine);
+    ObjFunction *fn = closure->fn;
+    void *entry = fn->jitFunc;
+    unsigned nargs = fn->jitArgCount;
+    if (entry == NULL || fn->arity != 2 || fn->jitArgBase != 1 ||
+        !fn->jitFuncNoWrite || fn->module == NULL ||
+        fn->module->version != fn->jitFuncModuleVersion ||
+        (SlotKind)fn->jitParamKind[0] != SLOT_INT ||
+        (SlotKind)fn->jitParamKind[1] != SLOT_INT ||
+        (SlotKind)fn->jitReturnKind != SLOT_INT ||
+        (nargs != 2 &&
+         (nargs != 3 || (SlotKind)fn->jitParamKind[2] != SLOT_CLOSURE))) {
+        return from;
+    }
+    Value *base = vm.stackTop;
+    if (vm.stack == NULL || base + 3 > vm.stack + JAI_STACK_MAX) return from;
+    base[0] = combine;
+    vm.stackTop = base + 3;
+    int64_t a = AS_INT(*acc);
+    int i = from;
+    for (; i < src->count; i++) {
+        int64_t b;
+        if (src->stg == (uint8_t)LIST_STORE_I64) {
+            b = ((const int64_t *)src->items)[i];
+        } else if (src->stg == (uint8_t)LIST_STORE_BOXED &&
+                   IS_INT(((const Value *)src->items)[i])) {
+            b = AS_INT(((const Value *)src->items)[i]);
+        } else {
+            break;
+        }
+        base[1] = INT_VAL(a);
+        base[2] = INT_VAL(b);
+        JitResult r = nargs == 2
+            ? ((Fn2)(uintptr_t)entry)(a, b)
+            : ((Fn3)(uintptr_t)entry)(a, b, (int64_t)(uintptr_t)closure);
+        if (JAI_UNLIKELY(r.bailed != 0)) {
+            if (jitResultOut(fn, r, base) == JAI_JIT_ERROR) *ok = false;
+            break;
+        }
+        a = r.value;
+    }
+    vm.stackTop = base;
+    *acc = INT_VAL(a);
+    return i;
+}
+
 #else
+
+int jaiReduceIntRun(Value combine, ObjList *src, int from, Value *acc,
+                    bool *ok) {
+    (void)combine; (void)src; (void)acc;
+    *ok = true;
+    return from;
+}
 
 int jaiFilterPreparedFn1(JaiPreparedFn1 *p, ObjList *src, int from,
                          ObjList *dst, bool *ok) {

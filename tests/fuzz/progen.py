@@ -135,9 +135,11 @@ from progen_decl import Declarations
 from progen_stmt import Statements
 from progen_family import Families
 from progen_sink import SinkFamily
+from progen_oop import OopFamily
 
 
-class Gen(Expressions, Declarations, Statements, Families, SinkFamily):
+class Gen(Expressions, Declarations, Statements, Families, SinkFamily,
+          OopFamily):
     """Everything random about one program, driven by one seeded Random."""
 
     def __init__(self, seed, warm):
@@ -208,6 +210,7 @@ class Gen(Expressions, Declarations, Statements, Families, SinkFamily):
             probes = self.prog.probes
             probes[tr.randrange(len(probes))].body.append(node)
         self.gen_sink_family()
+        self.gen_oop_family()
         dr = random.Random(f"deopt-call/{self.prog.seed}")
         if dr.random() < DEOPT_CALL_RATE:
             classes, helpers, node = self.deopt_call(dr)

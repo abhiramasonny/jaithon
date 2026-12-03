@@ -324,15 +324,18 @@ bool emitGetUpvalue(Emit *e, ObjFunction *fn, ObjClosure *closure,
             kind = SLOT_INST; tag = VAL_OBJ;
             seenClass = AS_INSTANCE(seen)->klass;
             seenShape = seenClass->shapeId;
+        } else if (IS_CLOSURE(seen) && !e->inlining) {
+            kind = SLOT_OBJ; tag = VAL_OBJ;
         } else return false;
 
         emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_B, tag));
         branchOnDeopt(e, JAI_A64_NE);
-        if (kind == SLOT_LIST) {
+        if (kind == SLOT_LIST || IS_CLOSURE(seen)) {
             emit(e, jaiA64LdrX(JIT_SCRATCH_D, JIT_SCRATCH_A, 8));
             emit(e, jaiA64LdrW(JIT_SCRATCH_B, JIT_SCRATCH_D,
                                (unsigned)offsetof(Obj, type)));
-            emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_B, OBJ_LIST));
+            emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_B,
+                                   kind == SLOT_LIST ? OBJ_LIST : OBJ_CLOSURE));
             branchOnDeopt(e, JAI_A64_NE);
         } else if (kind == SLOT_INST) {
             emit(e, jaiA64LdrX(JIT_SCRATCH_D, JIT_SCRATCH_A, 8));

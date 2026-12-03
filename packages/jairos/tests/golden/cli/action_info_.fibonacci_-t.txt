@@ -1,0 +1,4 @@
+Action: /fibonacci
+Action clients: 0
+Action servers: 1
+    /minimal_action_server [example_interfaces/action/Fibonacci]

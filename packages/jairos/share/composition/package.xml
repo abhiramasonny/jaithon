@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>composition</name>
+  <version>0.33.11</version>
+  <description>jaiROS equivalents of the ROS 2 composition demo components; the launch file is vendored from ros2/demos (jazzy, Apache-2.0, see LICENSE).</description>
+  <maintainer email="noreply@jaithon.dev">jaiROS</maintainer>
+  <license>Apache License 2.0</license>
+  <export>
+    <jairos>
+      <module name="jairos.demos.composition"/>
+    </jairos>
+  </export>
+</package>

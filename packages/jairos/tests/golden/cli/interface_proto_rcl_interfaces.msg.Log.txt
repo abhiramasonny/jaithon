@@ -1,0 +1,10 @@
+"stamp:
+  sec: 0
+  nanosec: 0
+level: 0
+name: ''
+msg: ''
+file: ''
+function: ''
+line: 0
+"

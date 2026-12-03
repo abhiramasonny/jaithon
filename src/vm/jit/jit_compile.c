@@ -689,11 +689,12 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
             }
         }
     }
-    if (!compileBody(e, closure) && getenv("JAI_JIT_WHY")) {
+    const bool bodyOk = compileBody(e, closure);
+    if (!bodyOk && getenv("JAI_JIT_WHY")) {
         fprintf(stderr, "[jit] %s stopped: %s\n", jitFnLabel(fn),
                 declineReason(e));
     }
-    if (e->failed || e->whyNot != NULL) {
+    if (!bodyOk || e->failed || e->whyNot != NULL) {
         gJitColdDecline = e->coldCallee && !e->failed;
         jitFree(map, depths, chunkDepth, fn->chunk.count + 1);
         return false;

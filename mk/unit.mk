@@ -75,11 +75,17 @@ $(BUILD)/invoke_result_kind: $(VERIFY_OBJS) tests/vm/invoke_result_kind.c | $(CC
 invoke-result-test: $(BUILD)/invoke_result_kind
 	@$(BUILD)/invoke_result_kind
 
+$(BUILD)/shape_cache_gc: $(VERIFY_OBJS) tests/vm/shape_cache_gc.c | $(CC_STAMP)
+	@echo "  CC      tests/vm/shape_cache_gc.c"
+	@$(CC) $(CFLAGS) $(LDFLAGS) -o $@ tests/vm/shape_cache_gc.c \
+	    $(VERIFY_OBJS) $(LIBS)
+
 .PHONY: jit-test
 jit-test: $(BUILD)/jit_arena $(BUILD)/jit_arm64
 	@$(BUILD)/jit_arena
 	@$(BUILD)/jit_arm64
 
 UNIT_RUN  := $(addprefix $(BUILD)/,chunk_cfg crc32_equiv chunk_caches fmt_memo \
-             linetable_ltv1 jit_arena jit_arm64 field_natives invoke_result_kind)
+             linetable_ltv1 jit_arena jit_arm64 field_natives invoke_result_kind \
+             shape_cache_gc)
 UNIT_BINS := $(BUILD)/verify_chunk $(UNIT_RUN)

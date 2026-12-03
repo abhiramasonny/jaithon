@@ -978,7 +978,14 @@ static void sizeTarget(JaiRTarget *t, int w, int h) {
                            MTLTextureUsageRenderTarget);
     if (t->layer == nil)
         t->out = makeTexture(MTLPixelFormatRGBA8Unorm_sRGB, w, h, 1, MTLStorageModePrivate,
-                             MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead);
+                             MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead |
+                                 MTLTextureUsagePixelFormatView);
+}
+
+id<MTLTexture> renderTargetOutput(void *target) {
+    JaiRTarget *t = (__bridge JaiRTarget *)target;
+    if (t->layer != nil || t->frame != nil) return nil;
+    return t->out;
 }
 
 void *jaiRenderTargetLayer(void *layer) {

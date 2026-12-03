@@ -1,0 +1,28 @@
+launch:
+  - arg:
+      name: child_name
+  - group:
+      scoped: true
+      children:
+        - push_ros_namespace:
+            namespace: kids
+        - let:
+            name: inner
+            value: only_here
+        - node:
+            pkg: demo_nodes_cpp
+            exec: listener
+            name: $(var child_name)
+            param:
+              - name: depth
+                value: 3
+              - name: label
+                value: $(var inner)
+            remap:
+              - from: chatter
+                to: /global_chatter
+  - timer:
+      period: 0.2
+      children:
+        - log:
+            message: child $(var child_name) up
