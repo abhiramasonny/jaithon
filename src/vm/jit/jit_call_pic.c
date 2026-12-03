@@ -78,7 +78,8 @@ bool emitInvokePic1(Emit *e, ObjFunction *fn, unsigned ridx,
     if (!havePrediction) {
         return subWhy(e, "no predicted result kind to join the arm on");
     }
-    if (rkind != SLOT_INT && rkind != SLOT_FLOAT && rkind != SLOT_BOOL) {
+    if (rkind != SLOT_INT && rkind != SLOT_FLOAT && rkind != SLOT_BOOL &&
+        rkind != SLOT_NULL) {
         return subWhy(e, "an unpinned receiver returning something with a shape");
     }
     if (siteCache < 0 || fn->chunk.caches == NULL ||
