@@ -3,9 +3,9 @@
 import std.math as math
 from std.io import Path
 from jairos.urdf import parse_file, Robot, Link, Joint, Geometry, Origin
-from .model import Builder, GeomSpec, normalize
-from .model import JNT_FREE, JNT_SLIDE, JNT_HINGE
-from .model import GEOM_SPHERE, GEOM_CYLINDER, GEOM_BOX, GEOM_MESH, GEOM_TRIMESH
+from .multibody import Builder, GeomSpec, normalize
+from .multibody import JNT_FREE, JNT_SLIDE, JNT_HINGE
+from .multibody import GEOM_SPHERE, GEOM_CYLINDER, GEOM_BOX, GEOM_MESH, GEOM_TRIMESH
 from .mjcf import load_mesh_file
 
 fn _rpy_quat(rpy: list[float]) -> list[float] {

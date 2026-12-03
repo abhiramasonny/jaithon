@@ -4,10 +4,10 @@ import std.math as math
 from std.io import Path, read_file
 from std.xml import Element, parse as parse_xml
 from std.render.load import load_model
-from .model import Builder, JointSpec, GeomSpec, ActuatorSpec, KeySpec, normalize, quat_to_mat, mat_to_quat
-from .model import JNT_FREE, JNT_BALL, JNT_SLIDE, JNT_HINGE
-from .model import GEOM_PLANE, GEOM_SPHERE, GEOM_CAPSULE, GEOM_ELLIPSOID, GEOM_CYLINDER, GEOM_BOX, GEOM_MESH
-from .model import CONE_PYRAMIDAL, CONE_ELLIPTIC
+from .multibody import Builder, JointSpec, GeomSpec, ActuatorSpec, KeySpec, normalize, quat_to_mat, mat_to_quat
+from .multibody import JNT_FREE, JNT_BALL, JNT_SLIDE, JNT_HINGE
+from .multibody import GEOM_PLANE, GEOM_SPHERE, GEOM_CAPSULE, GEOM_ELLIPSOID, GEOM_CYLINDER, GEOM_BOX, GEOM_MESH
+from .multibody import CONE_PYRAMIDAL, CONE_ELLIPTIC
 
 let _ORIENT = ["quat", "axisangle", "euler", "xyaxes", "zaxis"]
 let _ACTUATORS = [

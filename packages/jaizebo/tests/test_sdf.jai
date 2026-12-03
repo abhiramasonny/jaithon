@@ -5,7 +5,7 @@ from std.math import fabs
 from std.os import home_dir
 from std.xml import Element, parse as parse_xml
 from std.test import assert_eq, assert_true, assert_near
-from jaizebo.phys.model import JNT_FREE, JNT_BALL, JNT_SLIDE, JNT_HINGE, GEOM_PLANE, GEOM_MESH, GEOM_TRIMESH
+from jaizebo.phys.multibody import JNT_FREE, JNT_BALL, JNT_SLIDE, JNT_HINGE, GEOM_PLANE, GEOM_MESH, GEOM_TRIMESH
 from jaizebo.phys.sdf import load_sdf, SdfImporter, default_model_paths
 from jaizebo.phys.urdf import load_urdf, UrdfImporter
 

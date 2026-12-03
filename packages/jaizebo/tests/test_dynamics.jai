@@ -1,10 +1,11 @@
 #: Smooth dynamics against MuJoCo: kinematics, mass matrix, bias forces, ABA and CRBA accelerations at random states,
 #: model constants (invweight0, meaninertia) and Euler trajectories of hand-built chains with every joint type.
+from std.os import home_dir
 import std.math as math
 from std.io import read_file, Path
 from std.json import parse as parse_json
 from std.test import assert_true, assert_near
-from jaizebo.phys.model import Builder, JNT_FREE, JNT_BALL, JNT_SLIDE, JNT_HINGE, INT_EULER
+from jaizebo.phys.multibody import Builder, JNT_FREE, JNT_BALL, JNT_SLIDE, JNT_HINGE, INT_EULER
 from jaizebo.phys.mjcf import load_mjcf
 from jaizebo.phys.world import World
 import jaizebo.phys.kernels as sm
@@ -226,7 +227,7 @@ fn test_pendulum_trajectory_matches_mujoco() -> void {
 }
 
 fn test_panda_matches_mujoco_including_joint_limits() -> void {
-    let path = "/Users/abhiramasonny/Developer/forks/mujoco_menagerie/franka_emika_panda/panda_nohand.xml"
+    let path = home_dir() + "/Developer/forks/mujoco_menagerie/franka_emika_panda/panda_nohand.xml"
     if not Path(path).exists() { return }
     let b = load_mjcf(path)
     b.integrator = INT_EULER
@@ -247,7 +248,10 @@ fn test_step_runs_compiled_code_only() -> void {
     let before = __prim__.tier_stats()
     w.run(20)
     let after = __prim__.tier_stats()
-    assert_true(after[0] > before[0], "compiled entries ran")
+    assert_true(
+        after[0] == before[0] + 1,
+        f"run(20) made {after[0] - before[0]} compiled entries, want one"
+    )
     assert_true(after[1] == before[1], f"fallbacks to the interpreter: {after[1] - before[1]}")
 }
 

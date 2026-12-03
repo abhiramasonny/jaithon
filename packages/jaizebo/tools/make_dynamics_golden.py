@@ -98,7 +98,7 @@ def dump_states(m, name, nstate=4, seed=0, ctrl=None):
     return states
 
 
-def trajectory(m, nsteps, key=None, ctrl=None, every=10, setup=None):
+def trajectory(m, nsteps, key=None, ctrl=None, every=10, setup=None, schedule=None):
     d = mujoco.MjData(m)
     if key is not None:
         mujoco.mj_resetDataKeyframe(m, d, key)
@@ -108,8 +108,12 @@ def trajectory(m, nsteps, key=None, ctrl=None, every=10, setup=None):
         d.ctrl[:] = ctrl
     mujoco.mj_forward(m, d)
     out = [{"t": float(d.time), "qpos": arr(d.qpos), "qvel": arr(d.qvel)}]
+    iters = 0
     for k in range(nsteps):
+        if schedule and k in schedule:
+            d.ctrl[:] = schedule[k]
         mujoco.mj_step(m, d)
+        iters = max(iters, int(d.solver_niter[0]))
         if (k + 1) % every == 0:
             out.append(
                 {
@@ -120,7 +124,7 @@ def trajectory(m, nsteps, key=None, ctrl=None, every=10, setup=None):
                     "nefc": int(d.nefc),
                 }
             )
-    return {"qpos0": arr(d.qpos if False else m.qpos0), "every": every, "frames": out}
+    return {"max_iters": iters, "qpos0": arr(d.qpos if False else m.qpos0), "every": every, "frames": out}
 
 
 def consts(m):
@@ -194,6 +198,19 @@ def main():
                     "traj": trajectory(m, 2000, key=0, ctrl=home, every=20),
                 },
             )
+    m = mujoco.MjModel.from_xml_string(GRASP)
+    sched = {0: [0.0, 0.07, 0.07], 250: [0.25, 0.07, 0.07]}
+    write("grasp", {"xml": GRASP, "schedule": {str(k): v for k, v in sched.items()}, "traj": trajectory(m, 1000, every=10, schedule=sched)})
+    if os.path.isdir(MENAGERIE):
+        m = mujoco.MjModel.from_xml_path(os.path.join(MENAGERIE, "unitree_go2", "scene.xml"))
+        go2_pd(m)
+
+        def drop(m, d):
+            d.qpos[2] += 0.25
+            d.qvel[3:6] = [1.0, 0.5, 0.0]
+
+        home = m.key_qpos[0][7:].copy()
+        write("go2_drop", {"traj": trajectory(m, 750, key=0, ctrl=home, every=10, setup=drop)})
     for name, xml, steps, every in [
         ("box_slide", BOX_SLIDE, 1000, 10),
         ("stack10", STACK, 2500, 50),
@@ -201,6 +218,19 @@ def main():
         m = mujoco.MjModel.from_xml_string(xml)
         write(name, {"xml": xml, "traj": trajectory(m, steps, every=every, key=0 if m.nkey else None)})
 
+
+GRASP = """<mujoco model="grasp"><option timestep="0.002"/>
+<worldbody><geom name="floor" type="plane" size="0 0 1"/>
+<body name="hand" pos="0 0 0.3"><joint name="lift" type="slide" axis="0 0 1" damping="10"/>
+<inertial pos="0 0 0" mass="1" diaginertia="0.01 0.01 0.01"/>
+<body name="left" pos="-0.1 0 -0.25"><joint name="l" type="slide" axis="1 0 0" damping="5"/>
+<geom type="box" size="0.01 0.04 0.04" friction="1"/></body>
+<body name="right" pos="0.1 0 -0.25"><joint name="r" type="slide" axis="-1 0 0" damping="5"/>
+<geom type="box" size="0.01 0.04 0.04" friction="1"/></body></body>
+<body name="obj" pos="0 0 0.03"><freejoint/><geom type="box" size="0.03 0.03 0.03" mass="0.2" friction="1"/></body>
+</worldbody>
+<actuator><position joint="lift" kp="500"/><position joint="l" kp="400"/><position joint="r" kp="400"/></actuator>
+</mujoco>"""
 
 GO2_KP = 60.0
 GO2_KD = 3.0

@@ -1,7 +1,7 @@
 #: `World`: a built `Model` plus its state and scratch, stepped deterministically at a fixed step. Each step runs
 #: kinematics, collision, constraint rows, smooth dynamics (ABA when nothing is in contact, CRBA and LDL otherwise), Newton and the integrator.
 import std.math as math
-from .model import Model, Builder
+from .multibody import Model, Builder
 import .kernels as k
 from .collide import Collider
 
@@ -81,6 +81,7 @@ pub class World {
     pub var hc: list[float]
     pub var hfirst: list[int]
     pub var solver_iters: int
+    pub var max_solver_iters: int
     pub var use_aba: bool
     pub var opt_gravity: list[float]
     pub var stats: list[int]
@@ -149,6 +150,7 @@ pub class World {
         self.ncon = 0
         self.nefc = 0
         self.solver_iters = 0
+        self.max_solver_iters = 0
         self.use_aba = true
         self.stats = [0] * 5
         self._set_const()
@@ -793,6 +795,7 @@ pub class World {
         self.ncon = self.stats[0]
         self.nefc = self.stats[1]
         self.solver_iters = self.stats[2]
+        self.max_solver_iters = max(self.max_solver_iters, self.stats[2])
     }
 
     #: Reset to `qpos0` (or keyframe `key`), zero velocity, zero controls.
@@ -805,8 +808,10 @@ pub class World {
             self.qfrc_applied[k] = 0.0
         }
         for k in 0..m.nu { self.ctrl[k] = if key >= 0 { m.key_ctrl[key][k] } else { 0.0 } }
+        for k in 0..self.col.order.len() { self.col.order[k] = k }
         self.time = 0.0
         self.steps = 0
+        self.max_solver_iters = 0
         self._position()
     }
 

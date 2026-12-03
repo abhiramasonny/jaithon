@@ -1,20 +1,29 @@
 #: The `jaizebo` command: `serve` waits for PX4 on TCP 4560, `prime` readies a PX4 directory, `fly` runs the scenario against PX4 on
-#: jaiZebo or stock Gazebo, `bench` measures standalone speed with full sensors.
+#: jaiZebo or stock Gazebo, `bench` measures standalone speed with full sensors, `run` simulates an MJCF, SDF or URDF file.
 import std.json as json
 import std.os as os
 from std.io import write_file
 from std.time import monotonic_ns, sleep_until_ns
+import jairos as ros
 import .px4 as px4
 from .bridge import Bridge
+from .phys.mjcf import load_mjcf
+from .phys.multibody import Builder
+from .phys.sdf import load_sdf
+from .phys.urdf import load_urdf
+from .phys.world import World
+from .robot_sensors import RobotSensors
+from .ros_bridge import RosBridge
 from .scenario import Gcs, Scenario
 from .sim import Sim
+from .viewer import SimViewer, record
 
 const SETTLE_STEPS: int = 500
 
 fn _args() -> list[str] {
     let all = os.argv()
     for (k, a) in all.enumerate() {
-        if a.ends_with("cli.jai") { return all[k + 1:] }
+        if a.ends_with("cli.jai") { return all[k + 1:].filter(|x| x != "--") }
     }
     return all
 }
@@ -174,6 +183,113 @@ pub fn bench(seconds: float = 60.0) -> float {
     return rtf
 }
 
+#: The model in `path`: MJCF for .xml, SDF for .sdf and .world, URDF for .urdf.
+pub fn load_file(path: str) -> Builder {
+    if path.ends_with(".xml") or path.ends_with(".mjcf") { return load_mjcf(path) }
+    if path.ends_with(".sdf") or path.ends_with(".world") { return load_sdf(path) }
+    if path.ends_with(".urdf") { return load_urdf(path) }
+    throw ValueError(f"{path}: expected an .xml (MJCF), .sdf, .world or .urdf file")
+}
+
+#: Simulate the model in `path` for `seconds` of sim time (forever when negative): in a window unless `headless`,
+#: on jaiROS when `ros`, into an MP4 at `out` when given, paced to real time when `rtf` (headless runs otherwise go
+#: as fast as they can). Prints the achieved real-time factor.
+pub fn run_file(
+    path: str,
+    headless: bool,
+    with_ros: bool,
+    seconds: float,
+    out: str?,
+    rtf: bool
+) -> void {
+    let w = World(load_file(path).build())
+    let m: any = w.model
+    let sensors = RobotSensors(w)
+    let made = sensors.from_plugins()
+    print(
+        f"jaiZebo: {path}: {m.nbody - 1} bodies, {m.njnt} joints, {m.nu} actuators, {made} sensors"
+    )
+    var bridge: RosBridge? = null
+    if with_ros {
+        ros.init()
+        bridge = RosBridge(w, ros.Node("jaizebo"), sensors)
+        print(
+            "publishing /clock, /tf, /joint_states and sensor topics; listening on cmd_vel and joint_commands/*"
+        )
+    }
+    let tick = fn() -> void {
+        let b = bridge
+        if b is not null {
+            b.tick()
+        } elif sensors.sensors.len() > 0 {
+            let _s = sensors.update()
+        }
+    }
+    let t0 = monotonic_ns()
+    let dt = m.opt[0]
+    let target = out
+    if target is not null {
+        let n = record(w, target, if seconds > 0.0 { seconds } else { 5.0 }, on_step: |_w| tick())
+        print(f"wrote {target} ({n} frames)")
+    } elif not headless {
+        SimViewer(w, on_step: |_w| tick()).run(seconds: seconds)
+    } else {
+        let n = if seconds >= 0.0 { int(seconds / dt + 0.5) } else { -1 }
+        var k = 0
+        while n < 0 or k < n {
+            tick()
+            w.step()
+            k += 1
+            if rtf {
+                let ahead = int(w.time * 1e9) - (monotonic_ns() - t0)
+                if ahead > 1_000_000 { let _late = sleep_until_ns(monotonic_ns() + ahead) }
+            }
+        }
+    }
+    let wall = (monotonic_ns() - t0) / 1e9
+    print(
+        f"{w.steps} steps, {w.time:.3f} s sim in {wall:.3f} s wall, real-time factor {w.time / max(wall, 1e-9):.2f}"
+    )
+    if with_ros { ros.shutdown() }
+}
+
+fn _run_args(args: list[str]) -> void {
+    if args.len() < 2 or args[1].starts_with("--") {
+        print(
+            "usage: jaizebo run <file.xml|file.sdf|file.urdf> [--headless] [--ros] [--seconds S] [--record out.mp4] [--rtf]"
+        )
+        os.exit(2)
+    }
+    var headless = false
+    var with_ros = false
+    var rtf = false
+    var seconds = -1.0
+    var out: str? = null
+    var k = 2
+    while k < args.len() {
+        let a = args[k]
+        if a == "--headless" {
+            headless = true
+        } elif a == "--ros" {
+            with_ros = true
+        } elif a == "--rtf" {
+            rtf = true
+        } elif a == "--seconds" and k + 1 < args.len() {
+            seconds = args[k + 1].to_float() ?? -1.0
+            k += 1
+        } elif a == "--record" and k + 1 < args.len() {
+            out = args[k + 1]
+            k += 1
+        } else {
+            print(f"unknown option {a}")
+            os.exit(2)
+        }
+        k += 1
+    }
+    if headless and seconds < 0.0 and not with_ros and out is null { seconds = 10.0 }
+    run_file(args[1], headless, with_ros, seconds, out, rtf)
+}
+
 fn main() {
     let args = _args()
     let cmd = if args.len() > 0 { args[0] } else { "serve" }
@@ -189,9 +305,11 @@ fn main() {
         if not prime(out) { os.exit(1) }
     } elif cmd == "bench" {
         let _rtf = bench(if args.len() > 1 { args[1].to_float() ?? 60.0 } else { 60.0 })
+    } elif cmd == "run" {
+        _run_args(args)
     } else {
         print(
-            "usage: jaizebo [serve | prime [px4-dir] | fly jaizebo|gz [out-dir] [seed] | bench [seconds]]"
+            "usage: jaizebo [serve | prime [px4-dir] | fly jaizebo|gz [out-dir] [seed] | bench [seconds] | run <file> [--headless] [--ros] [--seconds S] [--record out.mp4] [--rtf (pace headless runs to real time)]]"
         )
         os.exit(2)
     }

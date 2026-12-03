@@ -5,10 +5,10 @@ from std.io import read_file
 from std.json import parse as parse_json
 from std.time import monotonic_ns
 from jaizebo.phys.mjcf import load_mjcf, load_mjcf_string
-from jaizebo.phys.model import Builder, CONE_PYRAMIDAL
+from jaizebo.phys.multibody import Builder, CONE_PYRAMIDAL
 from jaizebo.phys.world import World
 
-let _MENAGERIE = "/Users/abhiramasonny/Developer/forks/mujoco_menagerie/"
+let _MENAGERIE = os.home_dir() + "/Developer/forks/mujoco_menagerie/"
 let _DIR = "packages/jaizebo/tests/golden/dynamics/"
 
 fn _pd(b: Builder) -> Builder {

@@ -11,7 +11,7 @@ import time
 import mujoco
 
 sys.path.insert(0, os.path.dirname(__file__))
-from make_dynamics_golden import BOX_SLIDE, MENAGERIE, STACK, go2_pd  # noqa: E402
+from make_dynamics_golden import BOX_SLIDE, MENAGERIE, STACK, go2_pd
 
 
 def models():

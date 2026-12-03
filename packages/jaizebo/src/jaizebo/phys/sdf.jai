@@ -5,10 +5,10 @@ from std.os import home_dir
 from std.xml import Element
 from jairos.sdf import SdfLoader, World, Link, Joint, JointAxis, Pose, Geometry
 from jairos.tf2 import Transform
-from .model import Builder, GeomSpec, normalize
-from .model import JNT_FREE, JNT_BALL, JNT_SLIDE, JNT_HINGE
-from .model import GEOM_PLANE, GEOM_SPHERE, GEOM_CAPSULE, GEOM_ELLIPSOID, GEOM_CYLINDER, GEOM_BOX, GEOM_MESH
-from .model import GEOM_TRIMESH
+from .multibody import Builder, GeomSpec, normalize
+from .multibody import JNT_FREE, JNT_BALL, JNT_SLIDE, JNT_HINGE
+from .multibody import GEOM_PLANE, GEOM_SPHERE, GEOM_CAPSULE, GEOM_ELLIPSOID, GEOM_CYLINDER, GEOM_BOX, GEOM_MESH
+from .multibody import GEOM_TRIMESH
 from .mjcf import load_mesh_file, pose_mul, pose_inv, rotate_vec, z_to_quat
 
 fn _tf(t: Transform) -> (list[float], list[float]) {

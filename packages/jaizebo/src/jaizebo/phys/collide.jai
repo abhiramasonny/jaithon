@@ -1,6 +1,6 @@
 #: Collision scratch for one world and the interpreted entry to the compiled collision pipeline in `kernels`
 #: (broadphase, pair filters, narrowphase and contact parameter mixing).
-from .model import Model
+from .multibody import Model
 import .kernels as k
 
 #: Per-world collision scratch: AABBs, the persistent sweep order and candidate pairs.

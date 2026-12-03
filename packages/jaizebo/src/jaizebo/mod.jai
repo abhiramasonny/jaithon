@@ -20,7 +20,7 @@ from .bridge import Bridge
 from .mavlink import Message, Parser
 from .scenario import Gcs, Scenario
 from .sim import Sim
-from .phys.model import Builder, Model
+from .phys.multibody import Builder, Model
 from .phys.world import World
 from .phys.mjcf import load_mjcf, load_mjcf_string
 from .phys.sdf import load_sdf

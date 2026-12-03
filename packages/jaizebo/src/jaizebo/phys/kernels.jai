@@ -2579,6 +2579,7 @@ pub fn step_fused(
     nsteps: int
 ) -> int {
     stats[4] = 0
+    stats[2] = 0
     var nefc_last = 0
     for _step in 0..nsteps {
         kinematics(
@@ -2945,7 +2946,7 @@ pub fn step_fused(
         advance(nv, njnt, timestep, jnt_type, jnt_qposadr, jnt_dofadr, tmp_nv, qvel, qpos)
         stats[0] = ncon
         stats[1] = nefc
-        stats[2] = iters
+        stats[2] = max(stats[2], iters)
         stats[3] = npair
         stats[4] = stats[4] + 1
         nefc_last = nefc

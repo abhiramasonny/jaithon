@@ -5,7 +5,7 @@ from std.json import parse as parse_json
 from std.math import fabs
 from std.os import home_dir
 from std.test import assert_eq, assert_true, fail
-from jaizebo.phys.model import Model, GEOM_MESH, quat_to_mat
+from jaizebo.phys.multibody import Model, GEOM_MESH, quat_to_mat
 from jaizebo.phys.mjcf import load_mjcf, load_mjcf_string, MjcfLoader
 
 let _GOLDEN = "packages/jaizebo/tests/golden/mjcf/"
