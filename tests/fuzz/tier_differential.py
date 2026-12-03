@@ -7,7 +7,9 @@ Each program has a few typed functions (int, float and bool scalars, list[float]
 list[int] views, loops, branches, early returns, calls between them) and a `@compile`
 main whose typed loops the tier outlines. Arguments are chosen to hit the guards too:
 short lists, negative and out-of-range indices, zero divisors, values near overflow, and
-the same list passed twice. Every call is wrapped so an exception prints its class and
+the same list passed twice. Some programs move the first functions into a `helpers` module
+that main imports, so compiled code calls compiled code of another module. Each mode runs
+its own copy of the files, so no mode reads another's `.tier` cache. Every call is wrapped so an exception prints its class and
 message, and every list is printed afterwards, so a trap that loses a store shows up.
 
     python3 tests/fuzz/tier_differential.py                 # 150 programs
@@ -49,6 +51,7 @@ class Gen:
         self.fns = []
         self.depth = 0
         self.serial = 0
+        self.helpers = None
 
     def fresh(self, stem):
         self.serial += 1
@@ -358,8 +361,14 @@ class Gen:
             "}",
             "",
         ]
-        for k in range(self.r.randint(2, 4)):
-            parts.append(self.function(k))
+        made = [self.function(k) for k in range(self.r.randint(2, 4))]
+        moved = self.r.randint(1, len(made) - 1) if self.r.random() < 0.4 else 0
+        if moved:
+            self.helpers = "\n".join(parts[:2] + [""] + [m + "\n" for m in made[:moved]])
+            parts.append("from helpers import " + ", ".join(f"f{k}" for k in range(moved)))
+            parts.append("")
+        for m in made[moved:]:
+            parts.append(m)
             parts.append("")
         lists = [("lf0", LF), ("lf1", LF), ("li0", LI), ("li1", LI), ("by0", BY), ("by1", BY)]
         main = [
@@ -459,13 +468,23 @@ def run(path, extra, timeout):
 
 
 def one(seed, timeout, keep):
-    src = Gen(random.Random(seed)).program()
+    gen = Gen(random.Random(seed))
+    src = gen.program()
     work = tempfile.mkdtemp(prefix="tierfz")
     path = os.path.join(work, "case.jai")
+    results = {}
+    for name, extra in MODES:
+        here = os.path.join(work, name)
+        os.makedirs(here)
+        with open(os.path.join(here, "case.jai"), "w") as fh:
+            fh.write(src)
+        if gen.helpers is not None:
+            with open(os.path.join(here, "helpers.jai"), "w") as fh:
+                fh.write(gen.helpers)
+        results[name] = run(os.path.join(here, "case.jai"), extra, timeout)
     with open(path, "w") as fh:
         fh.write(src)
-    results = {name: run(path, extra, timeout) for name, extra in MODES}
-    wanted = len(re.findall(r"^@compile", src, re.M))
+    wanted = len(re.findall(r"^@compile", src + (gen.helpers or ""), re.M))
     tier_err = results["tier"][2]
     compiled = len(
         set(re.findall(r": (?:compiled (\w+)|outlined \w+ from (\w+))", tier_err))

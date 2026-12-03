@@ -11,7 +11,7 @@
 #include "vm/gc.h"
 #include "vm/tier/tier.h"
 
-#define TIER_CACHE_VERSION 4u
+#define TIER_CACHE_VERSION 5u
 #define TIER_MAX_PENDING 64
 
 typedef struct {
@@ -231,6 +231,23 @@ static char *readImage(const uint8_t *data, size_t size, uint64_t srcHash, Pendi
     if (get32(&r) != TIER_CACHE_VERSION) return NULL;
     if (get64(&r) != srcHash) return NULL;
     if (get64(&r) != tierFingerprint()) return NULL;
+    uint32_t ndeps = get32(&r);
+    if (!r.ok || ndeps > 4096) return NULL;
+    for (uint32_t i = 0; i < ndeps; i++) {
+        char *dep = getStr(&r, NULL);
+        uint64_t want = get64(&r);
+        if (!r.ok) {
+            free(dep);
+            return NULL;
+        }
+        size_t depLen = 0;
+        char *depText = readAll(dep, &depLen);
+        free(dep);
+        if (depText == NULL) return NULL;
+        uint64_t have = jaiSourceHash(depText, depLen);
+        free(depText);
+        if (have != want) return NULL;
+    }
     size_t textLen = 0;
     char *text = getStr(&r, &textLen);
     uint32_t nwords = get32(&r);
@@ -320,7 +337,7 @@ static bool runPrepare(const char *path, const char *text, size_t length, uint64
     jaiPopRoots(2);
     if (!ok) return false;
     jaiPushRoot(result);
-    Value vtext, words, names, offsets, sigs, rets, written, report, handles, slow, relocs;
+    Value vtext, words, names, offsets, sigs, rets, written, report, handles, slow, relocs, deps;
     bool shaped = jaiFrontEndField(result, "text", &vtext) && IS_STRING(vtext) &&
                   jaiFrontEndField(result, "words", &words) && IS_LIST(words) &&
                   jaiFrontEndField(result, "names", &names) && IS_LIST(names) &&
@@ -330,7 +347,8 @@ static bool runPrepare(const char *path, const char *text, size_t length, uint64
                   jaiFrontEndField(result, "report", &report) &&
                   jaiFrontEndField(result, "handles", &handles) && IS_LIST(handles) &&
                   jaiFrontEndField(result, "slow", &slow) && IS_LIST(slow) &&
-                  jaiFrontEndField(result, "relocs", &relocs) && IS_LIST(relocs);
+                  jaiFrontEndField(result, "relocs", &relocs) && IS_LIST(relocs) &&
+                  jaiFrontEndField(result, "deps", &deps) && IS_LIST(deps);
     if (!shaped) {
         jaiPopRoot();
         return false;
@@ -352,6 +370,18 @@ static bool runPrepare(const char *path, const char *text, size_t length, uint64
     put32(out, TIER_CACHE_VERSION);
     put64(out, srcHash);
     put64(out, tierFingerprint());
+    ObjList *dl = AS_LIST(deps);
+    put32(out, (uint32_t)dl->count);
+    for (int i = 0; i < dl->count; i++) {
+        Value d = jaiListGet(dl, i);
+        const char *dp = IS_STRING(d) ? AS_STRING(d)->chars : "";
+        putStr(out, dp, strlen(dp));
+        size_t depLen = 0;
+        char *depText = readAll(dp, &depLen);
+        put64(out, depText != NULL ? jaiSourceHash(depText, depLen) : 0);
+        if (depText == NULL) *outLive = true;
+        free(depText);
+    }
     ObjString *t = AS_STRING(vtext);
     putStr(out, t->chars, t->length);
     ObjList *w = AS_LIST(words);
