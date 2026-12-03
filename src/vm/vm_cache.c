@@ -171,7 +171,7 @@ void jaiShapeCacheRemoveWhite(void) {
     bool removed = false;
     for (uint32_t i = 0; i < sShapeCap; i++) {
         ObjClass *c = sShapeCache[i];
-        if (c != NULL && !((Obj *)c)->isMarked) {
+        if (c != NULL && !jaiGCIsMarked((Obj *)c)) {
             sShapeCache[i] = NULL;
             removed = true;
         }
