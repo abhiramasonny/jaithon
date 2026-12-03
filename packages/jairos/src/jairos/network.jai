@@ -31,6 +31,8 @@ pub class NetConfig {
     pub var peers: list[(str, int)]
     pub var multicast: bool
     pub var group: str
+    #: The multicast scouting port (0: the discovery port plus one).
+    pub var scout_port: int
     pub var mtu: int
     pub var lease_ms: int
     #: The host registry tag (several simulated hosts on one machine), or "".
@@ -57,6 +59,7 @@ pub class NetConfig {
         for p in peers { self.peers.push(parse_peer(p, 0)) }
         self.multicast = multicast
         self.group = DEFAULT_GROUP
+        self.scout_port = 0
         self.mtu = mtu
         self.lease_ms = lease_ms
         self.tag = tag
@@ -66,6 +69,7 @@ pub class NetConfig {
     #: Fill defaults that depend on the domain: the discovery port, peer ports and the address.
     pub fn resolve_for(self, domain_id: int) -> NetConfig {
         if self.port == 0 { self.port = BASE_PORT + 2 * domain_id }
+        if self.scout_port == 0 { self.scout_port = self.port + 1 }
         var fixed: list[(str, int)] = []
         for (h, p) in self.peers { fixed.push((_ip_of(h), if p == 0 { self.port } else { p })) }
         self.peers = fixed
@@ -125,10 +129,11 @@ fn _split_peers(text: str) -> list[str] {
 #: `ROS_AUTOMATIC_DISCOVERY_RANGE`: OFF talks to static peers only, from a registry of its own;
 #: LOCALHOST talks to static peers only; SUBNET and SYSTEM_DEFAULT (the default) also scout by
 #: multicast on the interface (`JAIROS_NET_MULTICAST=0` turns that off). Also read:
-#: `JAIROS_DISCOVERY_PORT`, `JAIROS_NET_MTU`, `JAIROS_NET_LEASE_MS`, `JAIROS_HOST_TAG`.
+#: `JAIROS_DISCOVERY_PORT`, `JAIROS_SCOUT_PORT`, `JAIROS_NET_MTU`, `JAIROS_NET_LEASE_MS`, `JAIROS_HOST_TAG`.
 pub fn net_config_from_env() -> NetConfig? {
     let range = (env("ROS_AUTOMATIC_DISCOVERY_RANGE") ?? "SYSTEM_DEFAULT").upper()
-    let peers = _split_peers(env("JAIROS_PEERS") ?? env("ROS_STATIC_PEERS") ?? "")
+    let own = env("JAIROS_PEERS") ?? ""
+    let peers = _split_peers(if own != "" { own } else { env("ROS_STATIC_PEERS") ?? "" })
     let address = env("JAIROS_NET") ?? ""
     if address == "" and peers.len() == 0 { return null }
     if (range == "OFF" or range == "LOCALHOST") and peers.len() == 0 { return null }
@@ -142,6 +147,7 @@ pub fn net_config_from_env() -> NetConfig? {
         tag: env("JAIROS_HOST_TAG") ?? ""
     )
     cfg.private = range == "OFF"
+    cfg.scout_port = (env("JAIROS_SCOUT_PORT") ?? "0").to_int() ?? 0
     return cfg
 }
 

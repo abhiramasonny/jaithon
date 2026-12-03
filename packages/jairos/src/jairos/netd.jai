@@ -5,6 +5,7 @@ from std.net import UdpSocket, Poller, READABLE
 from std.time import monotonic_ns
 from .jaiwire import Batch, Sample, TxStream, RxStream, parse_header, parse_frames, sample_frames
 from .jaiwire import acknack_frame, K_DATA, K_FRAG, K_HB, K_ACKNACK
+from .log import Logger
 from .network import NetConfig, NetShared, CMD_OPEN, CMD_CLOSE, CMD_SAMPLE, CMD_RAW, net_id
 
 const NET: int = 3
@@ -24,6 +25,8 @@ pub fn net_main(ctx: any, shared: NetShared, cfg: NetConfig, data: UdpSocket) ->
     let d = NetDaemon(ctx, shared, cfg, data)
     try {
         d.run()
+    } catch err: Error {
+        Logger("jairos.net").error(f"the network isolate stopped: {err}")
     } finally {
         d.close()
     }
@@ -542,7 +545,7 @@ pub class Gossip {
             try {
                 ms.set_reuse_addr()
                 ms.set_reuse_port()
-                ms.bind(cfg.group, cfg.port + 1)
+                ms.bind(cfg.group, cfg.scout_port)
                 ms.join_multicast(cfg.group, cfg.address)
                 ms.set_nonblocking(true)
                 m = ms
@@ -594,7 +597,7 @@ pub class Gossip {
             self.scouts += 1
             let step = if self.scouts < 5 { 50_000_000 * self.scouts } else { SCOUT_NS }
             self.next_scout = now + step
-            self.send({"t": "scout", "a": [self.cfg.address, self.cfg.port]}, self.cfg.group, self.cfg.port + 1)
+            self.send({"t": "scout", "a": [self.cfg.address, self.cfg.port]}, self.cfg.group, self.cfg.scout_port)
         }
         let lease = self.cfg.lease_ms * 1_000_000
         var dropped = false

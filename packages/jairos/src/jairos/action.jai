@@ -485,6 +485,8 @@ pub class ActionClient {
     pub let action_type: any
     pub let name: str
     pub var handles: dict[str, ClientGoalHandle]
+    #: Feedback callbacks of goals sent and not answered yet: feedback can overtake the answer.
+    pub var early: dict[str, any]
     pub var send_goal_client: any
     pub var cancel_client: any
     pub var result_client: any
@@ -507,12 +509,13 @@ pub class ActionClient {
         self.action_type = action_type
         self.name = node.resolve_topic_name(action_name)
         self.handles = {}
+        self.early = {}
         let base = self.name + "/_action/"
+        self.feedback_sub = node.subscribe(action_type.FeedbackMessage, base + "feedback", self.on_feedback, qos: feedback_sub_qos ?? QoS(10), group: callback_group)
+        self.status_sub = node.subscribe(GoalStatusArray, base + "status", self.on_status, qos: status_sub_qos ?? QoS.action_status(), group: callback_group)
         self.send_goal_client = node.client(action_type.SendGoal, base + "send_goal", qos: goal_service_qos, group: callback_group)
         self.cancel_client = node.client(CancelGoal, base + "cancel_goal", qos: cancel_service_qos, group: callback_group)
         self.result_client = node.client(action_type.GetResult, base + "get_result", qos: result_service_qos, group: callback_group)
-        self.feedback_sub = node.subscribe(action_type.FeedbackMessage, base + "feedback", self.on_feedback, qos: feedback_sub_qos ?? QoS(10), group: callback_group)
-        self.status_sub = node.subscribe(GoalStatusArray, base + "status", self.on_status, qos: status_sub_qos ?? QoS.action_status(), group: callback_group)
         node.own(self)
     }
 
@@ -541,7 +544,9 @@ pub class ActionClient {
         }
         let gid = goal_uuid ?? new_goal_uuid()
         let req = self.action_type.SendGoal.Request(goal_id: gid, goal: goal)
+        if feedback_callback != null { self.early[_key(gid)] = feedback_callback }
         return self.send_goal_client.call_async(req).then(fn(resp: any) -> any {
+            self.early.remove(_key(gid))
             let h = _client_handle(self, gid, resp, feedback_callback)
             if resp.accepted { self.handles[_key(gid)] = h }
             if goal_response_callback != null { goal_response_callback(h) }
@@ -578,8 +583,14 @@ pub class ActionClient {
 
     #: Route one feedback message to its goal handle (the feedback subscription's callback).
     pub fn on_feedback(self, msg: any) -> void {
-        let h = self.handles.get(_key(msg.goal_id))
-        if h != null and h.feedback_callback != null { h.feedback_callback(msg) }
+        let k = _key(msg.goal_id)
+        let h = self.handles.get(k)
+        if h != null {
+            if h.feedback_callback != null { h.feedback_callback(msg) }
+            return
+        }
+        let early = self.early.get(k)
+        if early != null { early(msg) }
     }
 
     #: Update goal handles from a status array (the status subscription's callback); finished goals
