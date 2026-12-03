@@ -44,9 +44,9 @@ fn measure(ex: any, cli: any, n: int) -> list[float] {
 
 fn same_isolate(n: int) -> list[float] {
     let ctx = Context(args: [])
-    let server = Node("bench_server", context: ctx, enable_rosout: false, start_parameter_services: false)
+    let server = Node("bench_server", context: ctx)
     server.service(AddTwoInts, "bench_add", add)
-    let client_node = Node("bench_client", context: ctx, enable_rosout: false, start_parameter_services: false)
+    let client_node = Node("bench_client", context: ctx)
     let cli = client_node.client(AddTwoInts, "bench_add")
     let ex = SingleThreadedExecutor(ctx)
     ex.add_node(server)
@@ -58,7 +58,7 @@ fn same_isolate(n: int) -> list[float] {
 
 fn server_isolate(ctx: Context) -> int {
     ros.init(context: ctx)
-    let server = Node("bench_server_remote", enable_rosout: false, start_parameter_services: false)
+    let server = Node("bench_server_remote")
     server.service(AddTwoInts, "bench_add_remote", add)
     ros.run(server)
     return 0
@@ -68,7 +68,7 @@ fn cross_isolate(n: int) -> list[float] {
     let ctx = Context(args: [])
     let ex = MultiThreadedExecutor(context: ctx)
     ex.add_isolate(server_isolate, name: "bench_server")
-    let client_node = Node("bench_client_remote", context: ctx, enable_rosout: false, start_parameter_services: false)
+    let client_node = Node("bench_client_remote", context: ctx)
     ex.add_node(client_node)
     let cli = client_node.client(AddTwoInts, "bench_add_remote")
     cli.wait_for_service(10.0)
