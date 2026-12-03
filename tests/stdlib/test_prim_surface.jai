@@ -62,6 +62,7 @@ let WILDCARDS = [
     "gui_",
     "canvas_",
     "camera_",
+    "render_",
     "isolate_",
     "chan_",
     "shared_",

@@ -1037,4 +1037,123 @@ bool jaiCoreMLDevices(const char *path, int units, double *out, char *errBuf, si
     return false;
 }
 
+bool jaiRenderAvailable(void) { return false; }
+bool jaiRenderRaytracing(void) { return false; }
+const char *jaiRenderError(void) { return "rendering needs Metal, which this platform does not have"; }
+void jaiRenderSetCacheDir(const char *dir) { (void)dir; }
+void jaiRenderCacheStats(int64_t *out, int count) {
+    for (int i = 0; i < count; i++) out[i] = 0;
+}
+void *jaiRenderMeshNew(const float *vertices, uint32_t vertexCount, const uint32_t *indices,
+                       uint32_t indexCount, int primitive) {
+    (void)vertices; (void)vertexCount; (void)indices; (void)indexCount; (void)primitive;
+    return NULL;
+}
+void jaiRenderMeshFree(void *mesh) { (void)mesh; }
+void *jaiRenderTextureNew(const void *data, size_t length) {
+    (void)data; (void)length;
+    return NULL;
+}
+void jaiRenderTextureFree(void *texture) { (void)texture; }
+void *jaiRenderSceneNew(void) { return NULL; }
+void jaiRenderSceneFree(void *scene) { (void)scene; }
+int jaiRenderNodeAdd(void *scene, void *mesh) {
+    (void)scene; (void)mesh;
+    return -1;
+}
+bool jaiRenderNodeMatrix(void *scene, int node, const float *rowMajor16) {
+    (void)scene; (void)node; (void)rowMajor16;
+    return false;
+}
+bool jaiRenderNodeMaterial(void *scene, int node, const JaiRenderMaterial *m, void *texture) {
+    (void)scene; (void)node; (void)m; (void)texture;
+    return false;
+}
+bool jaiRenderNodeIds(void *scene, int node, uint32_t instanceId, uint32_t classId,
+                      bool perInstance) {
+    (void)scene; (void)node; (void)instanceId; (void)classId; (void)perInstance;
+    return false;
+}
+bool jaiRenderNodeVisible(void *scene, int node, bool visible) {
+    (void)scene; (void)node; (void)visible;
+    return false;
+}
+bool jaiRenderNodeInstances(void *scene, int node, void *buffer, uint32_t count, int format,
+                            void *colors) {
+    (void)scene; (void)node; (void)buffer; (void)count; (void)format; (void)colors;
+    return false;
+}
+bool jaiRenderNodePoints(void *scene, int node, void *buffer, uint32_t count, uint32_t stride,
+                         void *colors, uint32_t colorStride) {
+    (void)scene; (void)node; (void)buffer; (void)count; (void)stride; (void)colors;
+    (void)colorStride;
+    return false;
+}
+bool jaiRenderNodeRemove(void *scene, int node) {
+    (void)scene; (void)node;
+    return false;
+}
+void jaiRenderSceneLights(void *scene, const float *lights, int count) {
+    (void)scene; (void)lights; (void)count;
+}
+void jaiRenderSceneEnv(void *scene, const JaiRenderEnv *env) { (void)scene; (void)env; }
+void *jaiRenderTargetLayer(void *layer) {
+    (void)layer;
+    return NULL;
+}
+void *jaiRenderTargetTexture(int width, int height, int samples) {
+    (void)width; (void)height; (void)samples;
+    return NULL;
+}
+void jaiRenderTargetFree(void *target) { (void)target; }
+void jaiRenderTargetSize(void *target, int *width, int *height) {
+    (void)target;
+    *width = 0;
+    *height = 0;
+}
+bool jaiRenderFrameBegin(void *target) {
+    (void)target;
+    return false;
+}
+bool jaiRenderPassShadow(void *target, void *scene, const JaiRenderView *view) {
+    (void)target; (void)scene; (void)view;
+    return false;
+}
+bool jaiRenderPassMain(void *target, void *scene, const JaiRenderView *view) {
+    (void)target; (void)scene; (void)view;
+    return false;
+}
+bool jaiRenderPassPost(void *target, float exposure) {
+    (void)target; (void)exposure;
+    return false;
+}
+bool jaiRenderPassOverlay(void *target, const uint32_t *argb, int width, int height, int x,
+                          int y) {
+    (void)target; (void)argb; (void)width; (void)height; (void)x; (void)y;
+    return false;
+}
+bool jaiRenderFrameEnd(void *target, bool wait, double *gpuMs) {
+    (void)target; (void)wait;
+    if (gpuMs != NULL) *gpuMs = 0.0;
+    return false;
+}
+int jaiRenderCapture(void *target, void *buffer, size_t bytes) {
+    (void)target; (void)buffer; (void)bytes;
+    return -1;
+}
+int jaiRenderCamera(void *scene, const JaiRenderView *view, void *rgb, void *depth,
+                    void *instances, void *classes) {
+    (void)scene; (void)view; (void)rgb; (void)depth; (void)instances; (void)classes;
+    return -1;
+}
+int jaiRenderLidarScan(void *scene, const JaiRenderLidar *lidar, void *ranges,
+                       void *intensities, void *points) {
+    (void)scene; (void)lidar; (void)ranges; (void)intensities; (void)points;
+    return -1;
+}
+void *jaiWindowMetalLayer(JaiWindow *w) {
+    (void)w;
+    return NULL;
+}
+
 #endif

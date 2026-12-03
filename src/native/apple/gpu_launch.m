@@ -228,6 +228,30 @@ int jaiGpuLaunch(JaiGpuKernel *k, void *const *buffers, int count, const void *p
     }
 }
 
+int adoptCommands(id<MTLCommandBuffer> commands) {
+    int slot;
+    id<MTLBuffer> errors = nil;
+    @synchronized(gQueue) {
+        slot = takeSlot();
+        if (slot >= 0 && gErrorPool.count > 0) {
+            errors = [gErrorPool lastObject];
+            [gErrorPool removeLastObject];
+        }
+    }
+    if (slot < 0) {
+        [commands waitUntilCompleted];
+        return -2;
+    }
+    if (errors == nil) errors = [gDevice newBufferWithLength:16 options:MTLResourceStorageModeShared];
+    memset([errors contents], 0, 16);
+    @synchronized(gQueue) {
+        gSlots[slot].commands = (__bridge_retained void *)commands;
+        gSlots[slot].errors = (__bridge_retained void *)errors;
+        gSlots[slot].used = true;
+    }
+    return slot;
+}
+
 bool jaiGpuLaunchWait(int slot, uint32_t *words, char *errBuf, size_t errBufSize) {
     if (errBuf != NULL && errBufSize > 0) errBuf[0] = '\0';
     if (slot < 0 || slot >= LAUNCH_SLOTS || !gSlots[slot].used) {

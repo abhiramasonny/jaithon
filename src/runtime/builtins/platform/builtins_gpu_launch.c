@@ -73,7 +73,7 @@ static void deviceRelease(ObjList *list) {
     if (buffer != NULL) jaiGpuArrayFree(buffer);
 }
 
-static void *deviceBufferOf(const ObjList *list) {
+void *jaiGpuArrayBufferOf(const ObjList *list) {
     if (!JAI_LIST_DEVICE_ITEMS(list)) return NULL;
     pthread_mutex_lock(&gDeviceLock);
     size_t at = deviceFindLocked(list);
@@ -190,7 +190,7 @@ static bool nGpuLaunch(int argc, Value *args, Value *out) {
     void *buffers[32];
     for (int i = 0; i < lists->count; i++) {
         Value v = jaiListGet(lists, i);
-        void *buffer = IS_LIST(v) ? deviceBufferOf(AS_LIST(v)) : NULL;
+        void *buffer = IS_LIST(v) ? jaiGpuArrayBufferOf(AS_LIST(v)) : NULL;
         if (buffer == NULL)
             return jaiThrow(vm.cTypeError,
                             "gpu_launch(): input %d is not a GPU array, got %s", i,

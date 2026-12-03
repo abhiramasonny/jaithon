@@ -111,6 +111,8 @@ void     encodeDispatch(id<MTLComputeCommandEncoder> encoder,
                         id<MTLComputePipelineState> pipeline,
                         NSUInteger threads, NSUInteger groupSize);
 
+int  adoptCommands(id<MTLCommandBuffer> commands);
+
 bool replayCapturing(void);
 bool replayRecordLocked(id<MTLComputePipelineState> pipeline, JaiGpuBuffer **buffers, int count,
                         const size_t *offsets, const uint32_t *scalars, int scalarCount,
