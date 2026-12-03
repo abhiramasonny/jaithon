@@ -98,7 +98,7 @@ pub fn main_run(args: list[str]) -> int {
 pub fn run_component(exe: Executable, argv: list[str]) -> int {
     let ros = __prim__.import_module("jairos")
     let ctx = ros.Context(args: argv)
-    ros.setup(context: ctx)
+    ros.init(context: ctx)
     if exe.kind == "container" {
         let container = ros.ComponentContainer(
             "ComponentManager",
