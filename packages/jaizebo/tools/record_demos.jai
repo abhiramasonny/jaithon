@@ -1,4 +1,4 @@
-#: Record the demo videos in packages/jaizebo/media/: a toppling box tower, a limp Franka Panda falling under gravity
+#: Record the demo videos in packages/jaizebo/media/: a toppling box tower, a resting 10-box stack, a limp Franka Panda falling
 #: and a Unitree Go2 standing under a PD hold of its home keyframe (the last two need mujoco_menagerie checked out).
 from std.io import Path
 from std.time import monotonic_ns
@@ -26,6 +26,22 @@ fn _tower() -> World {
     let d = w.model.jnt_dofadr[w.model.joint_id("ball_free")]
     w.qvel[d] = 3.0
     return w
+}
+
+fn _stack() -> World {
+    let b = Builder("stack")
+    b.add_geom("floor", 0, GEOM_PLANE, [0.0, 0.0, 1.0])
+    for i in 0..10 {
+        let body = b.add_body(f"box{i}", 0, [0.0, 0.0, 0.1 + 0.2 * i], [1.0, 0.0, 0.0, 0.0])
+        b.add_joint(f"box{i}_free", body, JNT_FREE)
+        b.add_geom(f"box{i}_geom", body, GEOM_BOX, [0.1, 0.1, 0.1]).rgba = [
+            0.3 + 0.06 * i,
+            0.5,
+            0.85 - 0.05 * i,
+            1.0,
+        ]
+    }
+    return World(b.build())
 }
 
 fn _panda(path: str) -> World {
@@ -73,6 +89,13 @@ _take(
     f"{media}/box_tower.mp4",
     4.0,
     OrbitCamera(vec3(0.8, 0.0, 0.6), 5.5, -0.9, 0.35).camera
+)
+_take(
+    "stack",
+    _stack(),
+    f"{media}/box_stack.mp4",
+    4.0,
+    OrbitCamera(vec3(0.0, 0.0, 1.0), 5.0, -0.9, 0.25).camera
 )
 let panda = f"{menagerie}/franka_emika_panda/panda_nohand.xml"
 if Path(panda).exists() {
