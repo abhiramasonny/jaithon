@@ -212,6 +212,9 @@ bool emitSetGlobal(Emit *e, ObjClosure *closure, const uint8_t *code,
         if (globalTagProven(e, gslot, sk)) {
             unsigned src = pushReg(e) - 1;
             emitConst64(e, JIT_SCRATCH_D, (int64_t)(uintptr_t)gslot);
+            if (sk != SLOT_INT && sk != SLOT_FLOAT && sk != SLOT_BOOL)
+                emitGCBarrier(e, JIT_SCRATCH_D, (unsigned)offsetof(JaiEntry, value),
+                              JIT_SCRATCH_A);
             emit(e, jaiA64StrX(src, JIT_SCRATCH_D,
                                (unsigned)offsetof(JaiEntry, value) + 8u));
             int pr = globalPromotedReg(e, gslot, sk);
@@ -221,6 +224,8 @@ bool emitSetGlobal(Emit *e, ObjClosure *closure, const uint8_t *code,
             emitConst64(e, JIT_SCRATCH_D, (int64_t)(uintptr_t)gslot);
             unsigned skip[3];
             unsigned nskip = 0;
+            emitGCBarrier(e, JIT_SCRATCH_D, (unsigned)offsetof(JaiEntry, value),
+                          JIT_SCRATCH_B);
             emit(e, jaiA64LdrW(JIT_SCRATCH_B, JIT_SCRATCH_D,
                                (unsigned)offsetof(JaiEntry, value)));
             emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_B, VAL_OBJ));

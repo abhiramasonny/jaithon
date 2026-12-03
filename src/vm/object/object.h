@@ -7,6 +7,7 @@
 #include "vm/value.h"
 #include "vm/bytecode/chunk.h"
 #include "vm/table.h"
+#include "vm/gc.h"
 
 struct ObjString {
     Obj      obj;
@@ -146,6 +147,12 @@ JAI_INLINE void jaiListPut(ObjList *l, int i, Value v) {
     return;
 raw:
     jaiListSetRaw(l, i, v);
+}
+
+JAI_INLINE void jaiListStore(ObjList *l, int i, Value v) {
+    if (JAI_UNLIKELY(jaiGCAnyMarking()) && l->stg == LIST_STORE_BOXED)
+        jaiGCBarrierSlow(((Value *)l->items)[i]);
+    jaiListPut(l, i, v);
 }
 
 ObjList *jaiListNew(int initialCapacity);

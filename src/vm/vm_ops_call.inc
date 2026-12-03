@@ -221,6 +221,7 @@
                     jaiClassRememberShape(klass);
                     ic->shapeId[ic->count] = klass->shapeId;
                     ic->payload[ic->count] = recheck;
+                    jaiGCBarrier(ic->cached[ic->count]);
                     ic->cached[ic->count] = method;
                     ic->resultKind[ic->count] = JAI_FB_NONE;
                     ic->count++;
@@ -245,6 +246,7 @@
                 if (ic->count < JAI_IC_WAYS) {
                     ic->shapeId[ic->count] = builtinTag;
                     ic->payload[ic->count] = 0;
+                    jaiGCBarrier(ic->cached[ic->count]);
                     ic->cached[ic->count] = AS_BOUND(method)->method;
                     ic->resultKind[ic->count] = JAI_FB_NONE;
                     ic->count++;

@@ -49,6 +49,7 @@ bool jaiTableNext(const JaiTable *t, int *i, Value *outKey, Value *outValue);
 
 void jaiTableMark(JaiTable *t);
 void jaiTableRemoveWhite(JaiTable *t);
+bool jaiTableRemoveWhiteStep(JaiTable *t, int *at, int count);
 
 ObjString *jaiInternTableFind(const char *chars, size_t length, uint64_t hash);
 

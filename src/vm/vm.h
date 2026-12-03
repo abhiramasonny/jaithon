@@ -73,7 +73,7 @@ typedef struct VM {
                 *cRuntimeError, *cRecursionError, *cStopIteration,
                 *cAssertionError, *cImportError, *cFileNotFoundError,
                 *cPermissionError, *cParseError, *cLookupError;
-    ObjClass    *cIsolateError, *cChannelClosed;
+    ObjClass    *cIsolateError, *cChannelClosed, *cNoAllocError;
 
     bool         debugTrace;
     bool         countInstructions;

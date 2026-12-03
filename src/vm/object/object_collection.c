@@ -263,7 +263,9 @@ Value jaiListPop(ObjList *list) {
         return NULL_VAL;
     }
     list->version++;
-    return jaiListGet(list, --list->count);
+    Value popped = jaiListGet(list, --list->count);
+    jaiGCBarrier(popped);
+    return popped;
 }
 
 void jaiListInsert(ObjList *list, int idx, Value v) {
@@ -301,6 +303,7 @@ Value jaiListRemove(ObjList *list, int idx) {
         return NULL_VAL;
     }
     Value removed = jaiListGet(list, at);
+    jaiGCBarrierObj(list);
     if (at + 1 < list->count) {
         size_t w = jaiListStoreWidth(list->stg);
         char *base = (char *)list->items;

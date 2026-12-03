@@ -107,10 +107,30 @@ SlotKind listStgKind(uint8_t stg) {
     return SLOT_OPAQUE;
 }
 
+void emitGCBarrier(Emit *e, unsigned rBase, unsigned off, unsigned rFlag) {
+    emitConstCmp(e, rFlag, (int64_t)(uintptr_t)&jaiGCMarkers);
+    emit(e, jaiA64LdrW(rFlag, rFlag, 0));
+    unsigned skip = e->count;
+    emit(e, jaiA64CbzX(rFlag, 0));
+    emit(e, jaiA64StpPre(0, 30, 31, -16));
+    if (off <= 0xfffu) {
+        emit(e, off != 0 ? jaiA64AddXImm(0, rBase, off) : jaiA64MovX(0, rBase));
+    } else {
+        emitConst64(e, 30, (int64_t)off);
+        emit(e, jaiA64AddX(0, rBase, 30));
+    }
+    emitConst64(e, 30, (int64_t)(uintptr_t)&jitGCBarrierStub);
+    emit(e, jaiA64Blr(30));
+    emit(e, jaiA64LdpPost(0, 30, 31, 16));
+    if (skip < e->count && e->count <= JIT_MAX_INSTS)
+        e->code[skip] = jaiA64CbzX(rFlag, (int32_t)(e->count - skip));
+}
+
 void emitElemStoreAt(Emit *e, uint8_t stg, unsigned rItems,
                             unsigned rIdx, unsigned vtag, unsigned rVal) {
     emit(e, jaiA64AddXLsl(JIT_SCRATCH_C, rItems, rIdx, listStgShift(stg)));
     if (stg == LIST_STORE_BOXED) {
+        emitGCBarrier(e, JIT_SCRATCH_C, 0, JIT_SCRATCH_A);
         emit(e, jaiA64MovzX(JIT_SCRATCH_A, vtag, 0));
         emit(e, jaiA64StrW(JIT_SCRATCH_A, JIT_SCRATCH_C, 0));
         emit(e, jaiA64StrX(rVal, JIT_SCRATCH_C, 8));

@@ -159,6 +159,7 @@ bool jaiClassForShape(uint32_t shape, ObjClass **out) {
     for (ObjClass *c; (c = sShapeCache[i]) != NULL;
          i = (i + 1u) & (sShapeCap - 1u)) {
         if (c->shapeId == shape) {
+            jaiGCBarrierRef(c);
             *out = c;
             return true;
         }
@@ -170,7 +171,7 @@ void jaiShapeCacheRemoveWhite(void) {
     bool removed = false;
     for (uint32_t i = 0; i < sShapeCap; i++) {
         ObjClass *c = sShapeCache[i];
-        if (c != NULL && !((Obj *)c)->isMarked) {
+        if (c != NULL && !jaiGCIsMarked((Obj *)c)) {
             sShapeCache[i] = NULL;
             removed = true;
         }

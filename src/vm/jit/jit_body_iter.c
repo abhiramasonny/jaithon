@@ -431,6 +431,8 @@ bool emitForIterBind(Emit *e, const uint8_t *code, int *offp) {
                     settleAll(e);
                     unsigned live = e->count;
                     emit(e, jaiA64BCond(JAI_A64_LT, 0));
+                    emitGCBarrier(e, rIt, (unsigned)offsetof(ObjIter, source),
+                                  JIT_SCRATCH_B);
                     emitConst64(e, JIT_SCRATCH_B,
                                 (int64_t)(uintptr_t)&gJitIterSpare);
                     emit(e, jaiA64StrX(rIt, JIT_SCRATCH_B, 0));

@@ -324,7 +324,9 @@ bool jaiChunkCachesNow(Chunk *chunk) {
     if (chunk->caches != NULL) return true;
     if (chunk->cacheCount <= 0) return false;
     int count = chunk->cacheCount;
+    uint8_t noAlloc = jaiGCNoAllocSuspend();
     chunk->caches = JAI_ALLOC(InlineCache, count);
+    jaiGCNoAllocResume(noAlloc);
     initCacheSlots(chunk->caches, count);
     chunk->cacheCapacity = count;
     return true;

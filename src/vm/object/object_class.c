@@ -48,6 +48,9 @@ static const DunderEntry kDunders[] = {
 #define DUNDER_COUNT ((int)(sizeof(kDunders) / sizeof(kDunders[0])))
 
 static inline void setDunderField(ObjClass *c, size_t offset, Value v) {
+    Value old;
+    memcpy(&old, (char *)c + offset, sizeof old);
+    jaiGCBarrier(old);
     memcpy((char *)c + offset, &v, sizeof v);
 }
 
@@ -170,6 +173,7 @@ void jaiClassAddMethod(ObjClass *c, ObjString *name, Value method,
 
     if ((flags & FN_INIT) ||
         (nameLength == 4 && memcmp(name->chars, "init", 4) == 0)) {
+        jaiGCBarrier(c->initializer);
         c->initializer = method;
         return;
     }
@@ -276,6 +280,7 @@ void jaiClassRefreshDunders(ObjClass *c) {
     ObjString *init = jaiStringInternC("init");
     Value initFn;
     if (init != NULL && jaiTableGetInterned(&c->methods, init, &initFn)) {
+        jaiGCBarrier(c->initializer);
         c->initializer = initFn;
     }
     jaiGCPopRoot();

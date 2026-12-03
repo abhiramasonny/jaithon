@@ -294,6 +294,7 @@ static bool listClear(int argc, Value *args, Value *out) {
     (void)argc;
     ObjList *self;
     if (!selfList(args, "list.clear", &self)) return false;
+    jaiGCBarrierObj(self);
     self->count = 0;
     jaiListTouch(self);
     *out = args[0];
@@ -374,6 +375,7 @@ static bool listReverse(int argc, Value *args, Value *out) {
     (void)argc;
     ObjList *self;
     if (!selfList(args, "list.reverse", &self)) return false;
+    jaiGCBarrierObj(self);
     for (int i = 0, j = self->count - 1; i < j; i++, j--) {
         Value tmp = jaiListGet(self, i);
         jaiListPut(self, i, jaiListGet(self, j));
@@ -411,6 +413,7 @@ static bool listSort(int argc, Value *args, Value *out) {
         return jaiThrow(vm.cRuntimeError, "list.sort(): list changed size during the sort");
     }
     if (n > 0) {
+        jaiGCBarrierObj(self);
         for (int i = 0; i < n; i++) jaiListPut(self, i, jaiListGet(sorted, i));
         jaiListTouch(self);
     }
@@ -978,6 +981,7 @@ static bool listShuffle(int argc, Value *args, Value *out) {
     (void)argc;
     ObjList *self;
     if (!selfList(args, "list.shuffle", &self)) return false;
+    jaiGCBarrierObj(self);
 
     for (int i = self->count - 1; i > 0; i--) {
         int j = (int)shuffleBelow((uint64_t)i + 1);
@@ -1017,7 +1021,7 @@ static bool listSet(int argc, Value *args, Value *out) {
     if (!selfList(args, "list.set", &self)) return false;
     int at;
     if (!jaiSeqIndexArg(args[1], 1, "list.set", self->count, &at)) return false;
-    jaiListPut(self, at, args[2]);
+    jaiListStore(self, at, args[2]);
     jaiListTouch(self);
     *out = NULL_VAL;
     return true;
@@ -1098,7 +1102,7 @@ static bool primListSet(int argc, Value *args, Value *out) {
     if (!jaiArgList(args[0], 1, "list_set", &list)) return false;
     int at;
     if (!jaiSeqIndexArg(args[1], 2, "list_set", list->count, &at)) return false;
-    jaiListPut(list, at, args[2]);
+    jaiListStore(list, at, args[2]);
     jaiListTouch(list);
     *out = NULL_VAL;
     return true;

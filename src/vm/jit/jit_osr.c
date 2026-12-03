@@ -145,9 +145,22 @@ static bool compileOsr(ObjClosure *closure, uint32_t top, Value *slots,
     return false;
 }
 
+static bool compileOsrAnyBody(ObjClosure *closure, uint32_t top, Value *slots,
+                              uint8_t iterKind, Value elemSample, bool elemMixed,
+                              uint8_t elemStg);
+
 bool compileOsrAny(ObjClosure *closure, uint32_t top, Value *slots,
                    uint8_t iterKind, Value elemSample, bool elemMixed,
                    uint8_t elemStg) {
+    uint8_t noAlloc = jaiGCNoAllocSuspend();
+    bool ok = compileOsrAnyBody(closure, top, slots, iterKind, elemSample, elemMixed, elemStg);
+    jaiGCNoAllocResume(noAlloc);
+    return ok;
+}
+
+static bool compileOsrAnyBody(ObjClosure *closure, uint32_t top, Value *slots,
+                              uint8_t iterKind, Value elemSample, bool elemMixed,
+                              uint8_t elemStg) {
     sColdWaited = false;
     for (int v = 0; v < 4; v++) {
         sSinkAllowed = jitSinkOn();
