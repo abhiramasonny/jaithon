@@ -53,6 +53,12 @@ static JAI_NOINLINE int mapRunBailed(JaiPreparedFn1 *p, ObjList *dst,
     return i + 1;
 }
 
+JAI_INLINE JitResult callRunBody(const JaiPreparedFn1 *p, void *entry,
+                                 int64_t a0) {
+    if (p->nargs == 1) return ((Fn1)(uintptr_t)entry)(a0);
+    return ((Fn2)(uintptr_t)entry)(a0, (int64_t)(uintptr_t)p->closure);
+}
+
 static bool mapRunTightOn(void) {
     return true;
 }
@@ -149,7 +155,8 @@ static int mapRunKernel(JaiPreparedFn1 *p, ObjList *src, int from,
     if (rk != SLOT_INT && rk != SLOT_FLOAT) return from;
     uint8_t want = pk == SLOT_INT ? (uint8_t)LIST_STORE_I64
                                   : (uint8_t)LIST_STORE_F64;
-    if (src->stg != want || dst->stg != rawStg || dst->count != from ||
+    if (p->nargs != 1 || src->stg != want || dst->stg != rawStg ||
+        dst->count != from ||
         dst->capacity < src->count || src->count - from < MAP_KERNEL_MIN ||
         p->fn->jitFunc != p->entry ||
         p->fn->module->version != p->moduleVersion ||
@@ -206,7 +213,7 @@ JAI_INLINE int mapRunLoop(JaiPreparedFn1 *p, ObjList *src, int from,
             break;
         }
         base[1].as.integer = a0;
-        JitResult r = ((Fn1)(uintptr_t)entry)(a0);
+        JitResult r = callRunBody(p, entry, a0);
         if (JAI_UNLIKELY(r.bailed != 0)) {
             dst->version++;
             return mapRunBailed(p, dst, r, base, frameBase, i, ok);
@@ -253,7 +260,7 @@ JAI_INLINE int mapRunLoop(JaiPreparedFn1 *p, ObjList *src, int from,
 int jaiMapPreparedFn1Run(JaiPreparedFn1 *p, ObjList *src, int from,
                          ObjList *dst, bool *ok) {
     *ok = true;
-    if (!p->flat || p->nargs != 1) return from;
+    if (!p->flat) return from;
     ObjFunction *fn = p->fn;
     if (fn->jitArgBase != 1) return from;
     SlotKind pk = (SlotKind)fn->jitParamKind[0];
@@ -318,7 +325,7 @@ int jaiMapPreparedFn1Run(JaiPreparedFn1 *p, ObjList *src, int from,
         }
         base[1].as.integer = a0;
         int frameBase = vm.frameCount;
-        JitResult r = ((Fn1)(uintptr_t)entry)(a0);
+        JitResult r = callRunBody(p, entry, a0);
         Value mapped;
         if (JAI_LIKELY(r.bailed == 0)) {
             if (rk == SLOT_INT) {
@@ -396,7 +403,8 @@ static int filterRunKernel(JaiPreparedFn1 *p, ObjList *src, int from,
     *took = false;
     uint8_t want = pk == SLOT_INT ? (uint8_t)LIST_STORE_I64
                                   : (uint8_t)LIST_STORE_F64;
-    if (src->stg != want || src->count - from < MAP_KERNEL_MIN ||
+    if (p->nargs != 1 || src->stg != want ||
+        src->count - from < MAP_KERNEL_MIN ||
         p->fn->jitFunc != p->entry ||
         p->fn->module->version != p->moduleVersion ||
         !jaiJitMapKernelOn()) {
@@ -446,8 +454,7 @@ static int filterRunKernel(JaiPreparedFn1 *p, ObjList *src, int from,
 int jaiFilterPreparedFn1(JaiPreparedFn1 *p, ObjList *src, int from,
                          ObjList *dst, bool *ok) {
     *ok = true;
-    if (!p->flat || p->nargs != 1 ||
-        p->returnKind != (uint8_t)SLOT_BOOL) {
+    if (!p->flat || p->returnKind != (uint8_t)SLOT_BOOL) {
         return from;
     }
     ObjFunction *fn = p->fn;
@@ -490,7 +497,7 @@ int jaiFilterPreparedFn1(JaiPreparedFn1 *p, ObjList *src, int from,
         memcpy(&a0, &item.as, sizeof a0);
         base[1].as.integer = a0;
         int frameBase = vm.frameCount;
-        JitResult r = ((Fn1)(uintptr_t)entry)(a0);
+        JitResult r = callRunBody(p, entry, a0);
         bool keep;
         if (JAI_LIKELY(r.bailed == 0)) {
             keep = r.value != 0;
