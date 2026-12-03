@@ -1,10 +1,7 @@
 #: `World`: a built `Model` plus its state and scratch, stepped deterministically at a fixed step. Each step runs
 #: kinematics, collision, constraint rows, smooth dynamics (ABA when nothing is in contact, CRBA and LDL otherwise), Newton and the integrator.
 from .model import Model, Builder
-import .smooth as sm
-import .constraint as cs
-import .solver as sv
-import .integrate as ig
+import .kernels as k
 from .collide import Collider
 
 #: Simulation state of one model. Every array is unboxed; read or write `qpos`, `qvel`, `ctrl`, `qfrc_applied` freely.
@@ -83,6 +80,7 @@ pub class World {
     pub var solver_iters: int
     pub var use_aba: bool
     pub var opt_gravity: list[float]
+    pub var stats: list[int]
 
     pub fn init(self, model: Model) {
         self.model = model
@@ -147,13 +145,14 @@ pub class World {
         self.nefc = 0
         self.solver_iters = 0
         self.use_aba = true
+        self.stats = [0] * 5
         self._set_const()
     }
 
     fn _alloc_contacts(self, cap: int) -> void {
         let nv = max(1, self.model.nv)
         self.con_cap = cap
-        self.con = [0.0] * (cs.CON_STRIDE * cap)
+        self.con = [0.0] * (k.CON_STRIDE * cap)
         self.con_efc = [0] * cap
         let ec = 6 * cap + self.model.nv + self.model.njnt + 1
         self.efc_cap = ec
@@ -179,8 +178,8 @@ pub class World {
         self.qpos = [0.0] * m.nq
         for k in 0..m.nq { self.qpos[k] = m.qpos0[k] }
         self._position()
-        sm.crb(m.nbody, nv, m.body_parent, m.dof_bodyid, m.dof_parentid, m.dof_armature, self.cinert, self.cdof, self.crb, self.M)
-        sm.factor(nv, m.dof_parentid, self.M, self.zero_nv, self.L, self.Dinv)
+        k.crb(m.nbody, nv, m.body_parent, m.dof_bodyid, m.dof_parentid, m.dof_armature, self.cinert, self.cdof, self.crb, self.M)
+        k.factor(nv, m.dof_parentid, self.M, self.zero_nv, self.L, self.Dinv)
         var tr = 0.0
         for i in 0..nv { tr += self.M[i * nv + i] }
         m.meaninertia = if nv > 0 { tr / nv } else { 1.0 }
@@ -189,7 +188,7 @@ pub class World {
         for i in 0..nv {
             for k in 0..nv { col[k] = 0.0 }
             col[i] = 1.0
-            sm.solve(nv, m.dof_parentid, self.L, self.Dinv, col, 0)
+            k.solve(nv, m.dof_parentid, self.L, self.Dinv, col, 0)
             for k in 0..nv { minv[k * nv + i] = col[k] }
         }
         for j in 0..m.njnt {
@@ -258,7 +257,7 @@ pub class World {
 
     fn _position(self) -> void {
         let m = self.model
-        sm.kinematics(
+        k.kinematics(
             m.nbody,
             m.body_parent,
             m.body_jntadr,
@@ -281,7 +280,7 @@ pub class World {
             self.xanchor,
             self.xaxis
         )
-        sm.com_pos(
+        k.com_pos(
             m.nbody,
             m.njnt,
             m.body_parent,
@@ -301,7 +300,7 @@ pub class World {
             self.cinert,
             self.cdof
         )
-        sm.geom_frames(m.ngeom, m.geom_bodyid, m.geom_pos, m.geom_quat, self.xpos, self.xquat, self.geom_xpos, self.geom_xmat)
+        k.geom_frames(m.ngeom, m.geom_bodyid, m.geom_pos, m.geom_quat, self.xpos, self.xquat, self.geom_xpos, self.geom_xmat)
     }
 
     #: Run collision and fill the constraint rows for the current state (grows buffers on overflow).
@@ -313,7 +312,7 @@ pub class World {
                 self._alloc_contacts(2 * self.con_cap)
                 continue
             }
-            self.nefc = cs.make_rows(
+            self.nefc = k.make_rows(
                 m.nv,
                 m.njnt,
                 self.ncon,
@@ -363,8 +362,8 @@ pub class World {
 
     fn _velocity(self) -> void {
         let m = self.model
-        sm.com_vel(m.nbody, m.body_parent, m.body_jntadr, m.body_jntnum, m.jnt_type, m.jnt_dofadr, self.qvel, self.cdof, self.cvel, self.cdof_dot)
-        sm.rne(
+        k.com_vel(m.nbody, m.body_parent, m.body_jntadr, m.body_jntnum, m.jnt_type, m.jnt_dofadr, self.qvel, self.cdof, self.cvel, self.cdof_dot)
+        k.rne(
             m.nbody,
             m.nv,
             m.body_parent,
@@ -383,7 +382,7 @@ pub class World {
             self.cfrc,
             self.qfrc_bias
         )
-        ig.smooth_forces(
+        k.smooth_forces(
             m.nv,
             m.njnt,
             m.nu,
@@ -419,7 +418,7 @@ pub class World {
 
     fn _aba(self, tau: list[float], extra: list[float], out: list[float]) -> void {
         let m = self.model
-        sm.aba(
+        k.aba(
             m.nbody,
             m.nv,
             m.body_parent,
@@ -455,10 +454,10 @@ pub class World {
             self.solver_iters = 0
             return
         }
-        sm.crb(m.nbody, nv, m.body_parent, m.dof_bodyid, m.dof_parentid, m.dof_armature, self.cinert, self.cdof, self.crb, self.M)
-        sm.factor(nv, m.dof_parentid, self.M, self.zero_nv, self.L, self.Dinv)
+        k.crb(m.nbody, nv, m.body_parent, m.dof_bodyid, m.dof_parentid, m.dof_armature, self.cinert, self.cdof, self.crb, self.M)
+        k.factor(nv, m.dof_parentid, self.M, self.zero_nv, self.L, self.Dinv)
         for i in 0..nv { self.qacc_smooth[i] = self.qfrc_smooth[i] }
-        sm.solve(nv, m.dof_parentid, self.L, self.Dinv, self.qacc_smooth, 0)
+        k.solve(nv, m.dof_parentid, self.L, self.Dinv, self.qacc_smooth, 0)
         if self.nefc == 0 {
             for i in 0..nv {
                 self.qacc[i] = self.qacc_smooth[i]
@@ -468,7 +467,7 @@ pub class World {
             return
         }
         self._pick_warmstart()
-        self.solver_iters = sv.newton(
+        self.solver_iters = k.newton(
             nv,
             self.nefc,
             m.iterations,
@@ -501,10 +500,10 @@ pub class World {
     fn _cost_at(self, x: list[float]) -> float {
         let m = self.model
         let nv = m.nv
-        sv.mulm(nv, self.M, x, self.ma)
-        sv.jmul(self.nefc, nv, self.efc_nnz, self.efc_ind, self.efc_J, x, self.efc_jaref)
+        k.mulm(nv, self.M, x, self.ma)
+        k.jmul(self.nefc, nv, self.efc_nnz, self.efc_ind, self.efc_J, x, self.efc_jaref)
         for r in 0..self.nefc { self.efc_jaref[r] -= self.efc_aref[r] }
-        var c = sv.update_rows(self.nefc, self.efc_type, self.efc_D, self.efc_floss, self.efc_jaref, self.efc_force, self.efc_state)
+        var c = k.update_rows(self.nefc, self.efc_type, self.efc_D, self.efc_floss, self.efc_jaref, self.efc_force, self.efc_state)
         for i in 0..nv { c += 0.5 * (self.ma[i] - self.qfrc_smooth[i]) * (x[i] - self.qacc_smooth[i]) }
         return c
     }
@@ -517,34 +516,195 @@ pub class World {
         for i in 0..nv { self.qacc[i] = src[i] }
     }
 
-    #: Advance one fixed step: `forward`, then the integrator (implicit damping when the model asks for it).
-    pub fn step(self) -> void {
+    #: Advance one fixed step: collision, constraints, dynamics, solver and the integrator (implicit damping when asked).
+    pub fn step(self) -> void { self.run(1) }
+
+    #: Step `n` times in one compiled call.
+    pub fn run(self, n: int) -> void {
         let m = self.model
-        let nv = m.nv
-        self.forward()
-        for i in 0..nv { self.qacc_warm[i] = self.qacc[i] }
-        var implicit = false
-        for i in 0..nv {
-            if self.extra[i] != 0.0 { implicit = true }
-        }
-        if implicit {
-            for i in 0..nv { self.tmp_nv[i] = self.qfrc_smooth[i] + self.qfrc_constraint[i] }
-            if self.nefc == 0 and self.use_aba {
-                self._aba(self.tmp_nv, self.extra, self.qacc)
-            } else {
-                sm.factor(nv, m.dof_parentid, self.M, self.extra, self.L, self.Dinv)
-                sm.solve(nv, m.dof_parentid, self.L, self.Dinv, self.tmp_nv, 0)
-                for i in 0..nv { self.qacc[i] = self.tmp_nv[i] }
+        let c = self.col
+        var left = n
+        while left > 0 {
+            let r = k.step_fused(
+                m.nbody,
+                m.njnt,
+                m.nv,
+                m.nu,
+                m.ngeom,
+                m.integrator,
+                m.iterations,
+                m.cone,
+                self.con_cap,
+                self.efc_cap,
+                c.pair_cap,
+                m.pair_exclude.len() // 2,
+                self.use_aba,
+                m.opt[6] != 0.0,
+                m.filterparent,
+                m.opt[0],
+                m.opt[4],
+                m.opt[5],
+                1.0 / (m.meaninertia * max(1, m.nv)),
+                m.body_parent,
+                m.body_rootid,
+                m.body_weldid,
+                m.body_jntadr,
+                m.body_jntnum,
+                m.body_dofadr,
+                m.body_dofnum,
+                m.body_lastdof,
+                m.jnt_type,
+                m.jnt_bodyid,
+                m.jnt_qposadr,
+                m.jnt_dofadr,
+                m.jnt_limited,
+                m.dof_bodyid,
+                m.dof_parentid,
+                m.geom_type,
+                m.geom_bodyid,
+                m.geom_contype,
+                m.geom_conaffinity,
+                m.geom_condim,
+                m.geom_priority,
+                m.geom_dataid,
+                m.mesh_vertadr,
+                m.mesh_vertnum,
+                m.mesh_faceadr,
+                m.mesh_facenum,
+                m.mesh_face,
+                m.actuator_jnt,
+                m.actuator_ctrllimited,
+                m.actuator_forcelimited,
+                m.pair_exclude,
+                m.body_pos,
+                m.body_quat,
+                m.body_ipos,
+                m.body_iquat,
+                m.body_mass,
+                m.body_subtreemass,
+                m.body_inertia,
+                m.body_invweight0,
+                m.jnt_pos,
+                m.jnt_axis,
+                m.jnt_range,
+                m.jnt_stiffness,
+                m.jnt_springref,
+                m.jnt_margin,
+                m.jnt_solref,
+                m.jnt_solimp,
+                m.qpos0,
+                m.dof_armature,
+                m.dof_damping,
+                m.dof_frictionloss,
+                m.dof_invweight0,
+                m.dof_solref,
+                m.dof_solimp,
+                m.geom_size,
+                m.geom_pos,
+                m.geom_quat,
+                m.geom_friction,
+                m.geom_margin,
+                m.geom_gap,
+                m.geom_solmix,
+                m.geom_solref,
+                m.geom_solimp,
+                m.geom_rbound,
+                m.mesh_vert,
+                m.actuator_gear,
+                m.actuator_ctrlrange,
+                m.actuator_forcerange,
+                m.actuator_gain,
+                m.actuator_bias,
+                self.opt_gravity,
+                self.qpos,
+                self.qvel,
+                self.qacc,
+                self.qacc_warm,
+                self.ctrl,
+                self.qfrc_applied,
+                self.xpos,
+                self.xquat,
+                self.xmat,
+                self.xipos,
+                self.ximat,
+                self.xanchor,
+                self.xaxis,
+                self.geom_xpos,
+                self.geom_xmat,
+                self.subtree_com,
+                self.cinert,
+                self.cdof,
+                self.cdof_dot,
+                self.cvel,
+                self.cacc,
+                self.cfrc,
+                self.crb,
+                self.M,
+                self.L,
+                self.Dinv,
+                self.H,
+                self.zero_nv,
+                self.extra,
+                self.qfrc_bias,
+                self.qfrc_passive,
+                self.qfrc_actuator,
+                self.actuator_force,
+                self.qfrc_smooth,
+                self.qacc_smooth,
+                self.qfrc_constraint,
+                self.tmp_nv,
+                self.aba_ia,
+                self.aba_pa,
+                self.aba_u,
+                self.aba_d,
+                self.aba_acc,
+                self.con,
+                self.efc_J,
+                self.efc_D,
+                self.efc_aref,
+                self.efc_floss,
+                self.efc_mu,
+                self.efc_force,
+                self.efc_jaref,
+                self.efc_jv,
+                self.jac,
+                self.ma,
+                self.grad,
+                self.search,
+                self.mv,
+                self.con_efc,
+                self.efc_type,
+                self.efc_id,
+                self.efc_nnz,
+                self.efc_ind,
+                self.efc_state,
+                self.chain,
+                self.stats,
+                c.aabb,
+                c.nout,
+                c.bvh_box,
+                c.scratch,
+                c.order,
+                c.pairs,
+                c.bvh_adr,
+                c.bvh_node,
+                c.iscratch,
+                left
+            )
+            let done = self.stats[4]
+            left -= done
+            self.time += m.opt[0] * done
+            self.steps += done
+            if r == -1 {
+                c.pair_cap *= 2
+                c.pairs = [0] * (2 * c.pair_cap)
+            } elif r < 0 {
+                self._alloc_contacts(2 * self.con_cap)
             }
         }
-        ig.advance(nv, m.njnt, m.opt[0], m.jnt_type, m.jnt_qposadr, m.jnt_dofadr, self.qacc, self.qvel, self.qpos)
-        self.time += m.opt[0]
-        self.steps += 1
-    }
-
-    #: Step `n` times.
-    pub fn run(self, n: int) -> void {
-        for _k in 0..n { self.step() }
+        self.ncon = self.stats[0]
+        self.nefc = self.stats[1]
+        self.solver_iters = self.stats[2]
     }
 
     #: Reset to `qpos0` (or keyframe `key`), zero velocity, zero controls.
@@ -566,8 +726,8 @@ pub class World {
     pub fn compute_mass(self) -> void {
         let m = self.model
         self._position()
-        sm.crb(m.nbody, m.nv, m.body_parent, m.dof_bodyid, m.dof_parentid, m.dof_armature, self.cinert, self.cdof, self.crb, self.M)
-        sm.factor(m.nv, m.dof_parentid, self.M, self.zero_nv, self.L, self.Dinv)
+        k.crb(m.nbody, m.nv, m.body_parent, m.dof_bodyid, m.dof_parentid, m.dof_armature, self.cinert, self.cdof, self.crb, self.M)
+        k.factor(m.nv, m.dof_parentid, self.M, self.zero_nv, self.L, self.Dinv)
     }
 
     #: Total mechanical energy (kinetic from M, potential from gravity and joint springs) at the current state.
@@ -575,8 +735,8 @@ pub class World {
         let m = self.model
         let nv = m.nv
         self._position()
-        sm.crb(m.nbody, nv, m.body_parent, m.dof_bodyid, m.dof_parentid, m.dof_armature, self.cinert, self.cdof, self.crb, self.M)
-        sv.mulm(nv, self.M, self.qvel, self.tmp_nv)
+        k.crb(m.nbody, nv, m.body_parent, m.dof_bodyid, m.dof_parentid, m.dof_armature, self.cinert, self.cdof, self.crb, self.M)
+        k.mulm(nv, self.M, self.qvel, self.tmp_nv)
         var e = 0.0
         for i in 0..nv { e += 0.5 * self.qvel[i] * self.tmp_nv[i] }
         for b in 1..m.nbody {

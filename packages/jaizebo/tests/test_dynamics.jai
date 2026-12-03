@@ -6,7 +6,7 @@ from std.json import parse as parse_json
 from std.test import assert_true, assert_near
 from jaizebo.phys.model import Builder, JNT_FREE, JNT_BALL, JNT_SLIDE, JNT_HINGE, normalize
 from jaizebo.phys.world import World
-import jaizebo.phys.smooth as sm
+import jaizebo.phys.kernels as sm
 
 let _DIR = "packages/jaizebo/tests/golden/dynamics/"
 

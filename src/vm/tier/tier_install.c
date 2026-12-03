@@ -17,7 +17,7 @@
 #include "vm/vm.h"
 #include "vm/tier/tier.h"
 
-#define TIER_MAX_PARAMS 48
+#define TIER_MAX_PARAMS 256
 #define TIER_MAX_CODES 4096
 
 enum {
