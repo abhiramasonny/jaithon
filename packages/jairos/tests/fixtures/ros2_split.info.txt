@@ -1,0 +1,17 @@
+
+Files:             real_split_0.mcap
+                   real_split_1.mcap
+                   real_split_2.mcap
+                   real_split_3.mcap
+                   real_split_4.mcap
+Bag size:          53.7 KiB
+Storage id:        mcap
+ROS Distro:        jazzy
+Duration:          4.554092000s
+Start:             Dec  3 2026 10:57:21.173693000 (1796317041.173693000)
+End:               Dec  3 2026 10:57:25.727785000 (1796317045.727785000)
+Messages:          138
+Topic information: Topic: /chatter | Type: std_msgs/msg/String | Count: 92 | Serialization Format: cdr
+                   Topic: /cmd_vel | Type: geometry_msgs/msg/Twist | Count: 46 | Serialization Format: cdr
+Service:           0
+Service information: 

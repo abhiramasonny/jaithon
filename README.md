@@ -668,31 +668,6 @@ precision switch. Storage stays float32.
 `Kernel.compile` interns by source and entry name. Freeing an interned kernel
 and compiling the same source again recompiles it.
 
-Kernels can also be written in Jaithon. A `@kernel` function takes `array`s,
-scalars and `std.linalg` values (`vec2/3/4`, `mat22/33/44`, `quat`,
-`transform`), reads its thread index with `tid()`, and runs with `launch`, on
-the GPU (compiled to Metal) or on the CPU (compiled by the typed tier). Inside
-a kernel `float` is 32-bit and `int` wraps at 32 bits, and both devices produce
-the same bits.
-
-```jai
-from std.gpu import kernel, launch, array, tid, F32, GPU
-from std.linalg import float32
-
-@kernel
-fn saxpy(x: array[float32], y: array[float32], a: float32) {
-    let i = tid()
-    y[i] = a * x[i] + y[i]
-}
-
-let x = array(F32, 1024, device: GPU)
-let y = array(F32, 1024, device: GPU)
-launch(saxpy, dim: 1024, inputs: [x, y, 2.0]).wait()
-```
-
-`launch` returns at once; reading or writing an array a launch still uses
-waits for it, and `wait()` raises the first `IndexError` a thread hit.
-
 ### Machine learning
 
 Training is ordinary Jaithon. `jaitensor` is a workspace package written in
@@ -803,8 +778,6 @@ packages/name/
 | `jailearn` | classical machine learning on the GPU: estimators, model selection, metrics |
 | `jaiplot` | Matplotlib-style figures and axes with file and window backends |
 | `jaitoml`, `jaiyaml` | TOML 1.0 and YAML 1.2 reading and writing with tomllib's and PyYAML's APIs |
-| `jairos` | the ROS 2 interface layer for jaiROS: an IDL compiler for `.msg`, `.srv`, `.action` and `.idl`, generated message classes for 22 standard packages, CDR (byte-identical to ROS 2 Jazzy) and a compact native encoding, and RIHS01 type hashes |
-| `jaizebo` | drone simulation that an unmodified PX4 SITL binary flies as it flies Gazebo's `gz_x500`: x500 rigid-body physics and Gazebo's multicopter motor model in typed-tier Jaithon, IMU, baro, mag and GPS models, a lockstep MAVLink v2 bridge on TCP 4560, and a scenario driver (`packages/jaizebo/bin/jaizebo`) |
 
 ## Examples
 
