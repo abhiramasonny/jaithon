@@ -313,9 +313,7 @@ static bool handlerMatches(ObjFunction *fn, uint32_t typeConst, Value exception)
         // An untyped catch compiles to a handler on `any`, the spelling of the catch-all.
         if (name->length == 3 && memcmp(name->chars, "any", 3) == 0) return true;
         CallFrame *frame = topFrame();
-        if ((frame != NULL && frame->module != NULL &&
-             jaiModuleGet(frame->module, name, &klass)) ||
-            (vm.builtins != NULL && jaiModuleGet(vm.builtins, name, &klass))) {
+        if (jaiTypeNameBinding(frame != NULL ? frame->module : NULL, name, &klass)) {
             return IS_CLASS(klass) && jaiClassIsSubclassOf(actual, AS_CLASS(klass));
         }
         return false;

@@ -18,7 +18,7 @@ class Talker extends LifecycleNode {
     pub var error_result: TransitionCallbackReturn
 
     fn init(self, ctx: Context, name: str = "lc_talker") {
-        super.init(name, "", ctx, [], true, false)
+        super.init(name, context: ctx, enable_rosout: false)
         self.log = []
         self.pub_ = null
         self.fail_activate = false

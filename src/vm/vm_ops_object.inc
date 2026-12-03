@@ -46,12 +46,8 @@
             trait = AS_TRAIT(traitRef);
         } else if (IS_STRING(traitRef)) {
             Value found;
-            if ((frame->module != NULL &&
-                 jaiModuleGet(frame->module, AS_STRING(traitRef), &found) &&
-                 IS_TRAIT(found)) ||
-                (vm.builtins != NULL &&
-                 jaiModuleGet(vm.builtins, AS_STRING(traitRef), &found) &&
-                 IS_TRAIT(found))) {
+            if (jaiTypeNameBinding(frame->module, AS_STRING(traitRef), &found) &&
+                IS_TRAIT(found)) {
                 trait = AS_TRAIT(found);
             }
         }
@@ -310,9 +306,7 @@
         ObjString *name = AS_STRING(READ_CONST());
         SAVE_STATE();
         Value receiver = PEEK(0);
-        ObjClass *start = NULL;
-        if (IS_INSTANCE(receiver)) start = AS_INSTANCE(receiver)->klass;
-        else if (IS_CLASS(receiver)) start = AS_CLASS(receiver);
+        ObjClass *start = superSearchStart(frame->closure->fn, receiver);
         if (start == NULL || start->superclass == NULL) {
             THROW(vm.cRuntimeError, "'super.%s' has no superclass", name->chars);
         }

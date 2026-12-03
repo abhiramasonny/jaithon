@@ -6,6 +6,7 @@
 #: neural engine runs is held to the router's own tolerance instead.
 import std.gpu as gpu
 from std.os import pid, set_env, temp_dir
+from std.time import realtime_ns
 from std.test import assert_eq, assert_lt, assert_throws, assert_true
 from jaitensor import Dataset, Sequential, Tensor
 from jaitensor.ane import CoreMLProgram, CoreMLRunner, CPU_ONLY, InferenceRouter, TOLERANCE
@@ -24,7 +25,7 @@ from std.random import Random
 
 fn here() -> bool {
     if not gpu.is_available() { return false }
-    set_env("JAITHON_COREML_CACHE", f"{temp_dir()}/jaithon-ane-test-{pid()}")
+    set_env("JAITHON_COREML_CACHE", f"{temp_dir()}/jaithon-ane-test-{pid()}-{realtime_ns()}")
     let builder = __prim__.graph_new()
     let x = __prim__.graph_input(builder, [1, 1])
     let program = CoreMLProgram.of(builder, [x], [__prim__.graph_unary(builder, x, 0)])
@@ -336,7 +337,7 @@ fn test_routers_are_kept_for_a_bounded_number_of_shapes() -> void {
 
 fn test_the_compiled_cache_is_trimmed_least_recently_used_first() -> void {
     if not here() { return }
-    let dir = f"{temp_dir()}/jaithon-ane-prune-test-{pid()}"
+    let dir = f"{temp_dir()}/jaithon-ane-prune-test-{pid()}-{realtime_ns()}"
     set_env("JAITHON_COREML_CACHE", dir)
     let first = identical_program()
     if first is null { return }
@@ -356,5 +357,5 @@ fn test_the_compiled_cache_is_trimmed_least_recently_used_first() -> void {
     assert_eq(again, kept, "an evicted program compiles again to the same place")
     first.free()
     other.free()
-    set_env("JAITHON_COREML_CACHE", f"{temp_dir()}/jaithon-ane-test-{pid()}")
+    set_env("JAITHON_COREML_CACHE", f"{temp_dir()}/jaithon-ane-test-{pid()}-{realtime_ns()}")
 }

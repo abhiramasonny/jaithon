@@ -1,0 +1,18 @@
+talker false node talker true
+chatter
+ints
+labelled true
+caught table
+caught dispatch
+finally
+40 42 43
+81000
+1 2 1
+other as ros: expected 'ros.Time' but got 'Time'
+ros as other: expected 'Time' but got 'Time'
+other into ros.seconds: expected 'ros.Time' but got 'Time'
+true false true false
+true 5
+true false true
+7 8
+ros back as other: expected 'Time' but got 'Time'

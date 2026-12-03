@@ -3,7 +3,7 @@
 from std.isolate import Channel, Isolate, spawn_with
 from .node import Node, NodeOptions, with_node_options
 from .executor import SingleThreadedExecutor
-from .runtime import Context, setup
+from .runtime import Context, init
 from .params import Parameter
 from .log import Severity, set_logger_level
 import jairos.msg.composition_interfaces as ci
@@ -116,7 +116,7 @@ class _Remote {
 
 #: Runs a loaded component in an isolate of its own (`ComponentContainer(isolated: true)`).
 pub fn component_isolate(ctx: Context, package: str, plugin: str, cli_args: list[str], overrides: dict[str, any], level: int, forward: bool, reply: Channel[any]) -> int {
-    setup(context: ctx)
+    init(context: ctx)
     var node: any = null
     try {
         node = load_component(package, plugin, NodeOptions(cli_args, overrides, ctx, forward))

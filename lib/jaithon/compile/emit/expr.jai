@@ -281,11 +281,12 @@ pub fn _call(e: Emitter, node: Node, tail: bool = false) -> void {
         }
     }
 
-    if callee.kind == NodeKind.Super {
+    let plain = keywords.len() == 0 and spread == null
+    if callee.kind == NodeKind.Super and plain {
         _super_call(e, callee, "init", positional, span)
         return
     }
-    if callee.kind == NodeKind.Member and callee.require("object").kind == NodeKind.Super {
+    if callee.kind == NodeKind.Member and callee.require("object").kind == NodeKind.Super and plain {
         _super_call(e, callee.require("object"), callee.text("name"), positional, span)
         return
     }
@@ -352,6 +353,9 @@ pub fn _call(e: Emitter, node: Node, tail: bool = false) -> void {
         opt_skip = e._emit_jump(Op.JumpIfNull, span)
         e._op_cached(Op.GetField, e._string(callee.text("name")), span)
         is_tail = false
+    } elif callee.kind == NodeKind.Super {
+        _expr(e, callee)
+        e._op_k(Op.GetSuper, e._string("init"), span)
     } else {
         _expr(e, callee)
     }

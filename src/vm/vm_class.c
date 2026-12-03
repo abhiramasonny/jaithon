@@ -385,6 +385,27 @@ static bool instanceNamesType(Value value, const ObjString *name) {
     return false;
 }
 
+bool jaiTypeNameBinding(ObjModule *module, ObjString *name, Value *out) {
+    if ((module != NULL && jaiModuleGet(module, name, out)) ||
+        (vm.builtins != NULL && jaiModuleGet(vm.builtins, name, out))) {
+        return true;
+    }
+    const char *dot = memchr(name->chars, '.', name->length);
+    if (module == NULL || dot == NULL) return false;
+    Value head;
+    ObjString *alias = jaiStringIntern(name->chars, (size_t)(dot - name->chars));
+    if (!jaiModuleGet(module, alias, &head) || !IS_MODULE(head)) return false;
+    ObjString *rest = jaiStringIntern(dot + 1, name->length - (size_t)(dot - name->chars) - 1);
+    return jaiTypeNameBinding(AS_MODULE(head), rest, out);
+}
+
+ObjClass *superSearchStart(const ObjFunction *fn, Value receiver) {
+    if (fn->owner != NULL) return fn->owner;
+    if (IS_INSTANCE(receiver)) return AS_INSTANCE(receiver)->klass;
+    if (IS_CLASS(receiver)) return AS_CLASS(receiver);
+    return NULL;
+}
+
 bool valueMatchesType(Value value, Value typeConstant) {
     if (IS_CLASS(typeConstant)) {
         ObjClass *expected = AS_CLASS(typeConstant);
@@ -403,7 +424,14 @@ bool valueMatchesType(Value value, Value typeConstant) {
     if (IS_STRING(typeConstant)) {
         ObjString *name = AS_STRING(typeConstant);
         if (name->length == 3 && memcmp(name->chars, "any", 3) == 0) return true;
+        CallFrame *frame = topFrame();
+        ObjModule *module = frame != NULL ? frame->module : NULL;
+        Value declared;
         const char *dot = memchr(name->chars, '.', name->length);
+        if (dot != NULL && jaiTypeNameBinding(module, name, &declared) &&
+            (IS_CLASS(declared) || IS_TRAIT(declared) || IS_ENUM(declared))) {
+            return valueMatchesType(value, declared);
+        }
         if (dot != NULL) {
             if (!IS_ENUM_VAL(value)) return false;
             ObjEnumVal *ev = AS_ENUM_VAL(value);
@@ -419,11 +447,7 @@ bool valueMatchesType(Value value, Value typeConstant) {
             return have != NULL && have->length == wantLen &&
                    memcmp(have->chars, want, wantLen) == 0;
         }
-        Value declared;
-        CallFrame *frame = topFrame();
-        if ((frame != NULL && frame->module != NULL &&
-             jaiModuleGet(frame->module, name, &declared)) ||
-            (vm.builtins != NULL && jaiModuleGet(vm.builtins, name, &declared))) {
+        if (jaiTypeNameBinding(module, name, &declared)) {
             if (IS_CLASS(declared) || IS_TRAIT(declared) || IS_ENUM(declared)) {
                 return valueMatchesType(value, declared);
             }

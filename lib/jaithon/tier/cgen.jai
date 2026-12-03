@@ -9,15 +9,15 @@ from .ir import O_FTRUNC, O_I2F, O_ICMP, O_FCMP, O_NOT, O_SEL, O_LOAD, O_STORE, 
 from .ir import O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO, O_INDEX, O_F2I, O_ABSO
 from .ir import O_UCHK, O_COPY, O_VLOAD, O_VSTORE, O_VADD, O_VSUB, O_VMUL, O_VDIV, O_VSPLAT
 from .ir import O_VPACK, O_VLANE, O_VMULL, O_VNEG, O_VSQRT, O_FRND, O_EXT, O_F2IS, O_ISHRU
-from .ir import E_F32, E_I32, E_U32
+from .ir import E_F32, E_I32, E_U32, T_F32, T_V4, O_FEXT
 from .ir import O_CCALL, O_POPCNT, O_CLZ, O_CTZ, O_ROR, O_SALLOC
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
 from .ir import S_INDEX, S_OVERFLOW, S_IDIV0, S_F2I, OV_ADD, OV_SUB, OV_MUL, OV_FLOORDIV, OV_NEG
 
-let _CTY: list[str] = ["void", "int64_t", "double", "int64_t", "char *", "tier_v2"]
+let _CTY: list[str] = ["void", "int64_t", "double", "int64_t", "char *", "tier_v2", "float", "tier_v4"]
 
 #: The C prelude every emitted unit needs once.
-pub let C_PRELUDE: str = "#include <stdint.h>\n#include <string.h>\n#include <math.h>\ntypedef double tier_v2 __attribute__((vector_size(16)));\nstatic inline double tier_f(uint64_t b) { double d; memcpy(&d, &b, 8); return d; }\nstatic inline int64_t tier_fdiv(int64_t x, int64_t y) { int64_t q = x / y, r = x % y; if (r != 0 && ((r < 0) != (y < 0))) q -= 1; return q; }\nstatic inline int64_t tier_fmod(int64_t x, int64_t y) { int64_t r = x % y; if (r != 0 && ((r < 0) != (y < 0))) r += y; return r; }\n"
+pub let C_PRELUDE: str = "#include <stdint.h>\n#include <string.h>\n#include <math.h>\ntypedef double tier_v2 __attribute__((vector_size(16)));\ntypedef float tier_v4 __attribute__((vector_size(16)));\nstatic inline double tier_f(uint64_t b) { double d; memcpy(&d, &b, 8); return d; }\nstatic inline int64_t tier_fdiv(int64_t x, int64_t y) { int64_t q = x / y, r = x % y; if (r != 0 && ((r < 0) != (y < 0))) q -= 1; return q; }\nstatic inline int64_t tier_fmod(int64_t x, int64_t y) { int64_t r = x % y; if (r != 0 && ((r < 0) != (y < 0))) r += y; return r; }\n"
 
 fn _cop(cond: int) -> str {
     if cond == C_EQ { return "==" }
@@ -44,6 +44,7 @@ fn _elem(ty: int, kind: int = 0) -> str {
     if kind == E_U32 { return "uint32_t" }
     if kind == 7 { return "uint8_t" }
     if ty == T_F64 { return "double" }
+    if ty == T_F32 { return "float" }
     if ty == T_BOOL { return "uint8_t" }
     return "int64_t"
 }
@@ -126,6 +127,7 @@ fn _jump(f: Func, target: int, args: list[int]) -> str {
 fn _ref(f: Func, id: int) -> str {
     let v = f.vals[id]
     if v.op == O_CI { return f"((int64_t){v.imm}LL)" }
+    if v.op == O_CF and v.ty == T_F32 { return f"((float)tier_f({_hex(v.imm)}))" }
     if v.op == O_CF { return f"tier_f({_hex(v.imm)})" }
     return f"v{id}"
 }
@@ -193,7 +195,9 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
     if op == O_FCEIL { return f"v{id} = ceil({r(0)});" }
     if op == O_FTRUNC { return f"v{id} = trunc({r(0)});" }
     if op == O_I2F { return f"v{id} = (double){r(0)};" }
+    if op == O_FRND and v.ty == T_F32 { return f"v{id} = (float){r(0)};" }
     if op == O_FRND { return f"v{id} = (double)(float){r(0)};" }
+    if op == O_FEXT { return f"v{id} = (double){r(0)};" }
     if op == O_ISHRU { return f"v{id} = (int64_t)((uint64_t){r(0)} >> ({r(1)} & 63));" }
     if op == O_EXT {
         let w = v.imm & 63
@@ -257,6 +261,11 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
         return f"if ({r(0)}) {_trap(f, v, v.imm, payload)}"
     }
     if op == O_GEMM { return f"v{id} = 1;" }
+    if op == O_FMA and v.ty == T_F32 {
+        if v.imm == 1 { return f"v{id} = fmaf(-{r(0)}, {r(1)}, {r(2)});" }
+        if v.imm == 2 { return f"v{id} = fmaf({r(0)}, {r(1)}, -{r(2)});" }
+        return f"v{id} = fmaf({r(0)}, {r(1)}, {r(2)});"
+    }
     if op == O_FMA {
         if v.imm == 1 { return f"v{id} = fma(-{r(0)}, {r(1)}, {r(2)});" }
         if v.imm == 2 { return f"v{id} = fma({r(0)}, {r(1)}, -{r(2)});" }
@@ -304,15 +313,19 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
         return f"{{ uint64_t x = (uint64_t){r(0)}; unsigned k = (unsigned){r(1)} & 63; v{id} = (int64_t)(k ? (x >> k) | (x << (64 - k)) : x); }}"
     }
     if op == O_SALLOC { return f"memset(sa{id}, 0, sizeof sa{id}); v{id} = (char *)sa{id};" }
+    if op == O_VLOAD and v.ty == T_V4 { return f"memcpy(&v{id}, ((float *){r(0)}) + {r(1)}, 16);" }
+    if op == O_VSTORE and f.vals[a[2]].ty == T_V4 { return f"{{ tier_v4 t = {r(2)}; memcpy(((float *){r(0)}) + {r(1)}, &t, 16); }}" }
     if op == O_VLOAD { return f"memcpy(&v{id}, ((double *){r(0)}) + {r(1)}, 16);" }
     if op == O_VSTORE { return f"{{ tier_v2 t = {r(2)}; memcpy(((double *){r(0)}) + {r(1)}, &t, 16); }}" }
+    if op == O_VSQRT and v.ty == T_V4 { return f"v{id} = (tier_v4){{sqrtf({r(0)}[0]), sqrtf({r(0)}[1]), sqrtf({r(0)}[2]), sqrtf({r(0)}[3])}};" }
+    if op == O_VSPLAT and v.ty == T_V4 { return f"v{id} = (tier_v4){{{r(0)}, {r(0)}, {r(0)}, {r(0)}}};" }
     if op == O_VADD { return f"v{id} = {r(0)} + {r(1)};" }
     if op == O_VSUB { return f"v{id} = {r(0)} - {r(1)};" }
     if op == O_VMUL { return f"v{id} = {r(0)} * {r(1)};" }
     if op == O_VDIV { return f"v{id} = {r(0)} / {r(1)};" }
     if op == O_VNEG { return f"v{id} = -{r(0)};" }
     if op == O_VSQRT { return f"v{id} = (tier_v2){{sqrt({r(0)}[0]), sqrt({r(0)}[1])}};" }
-    if op == O_VMULL and f.vals[a[1]].ty == T_F64 { return f"v{id} = {r(0)} * {r(1)};" }
+    if op == O_VMULL and (f.vals[a[1]].ty == T_F64 or f.vals[a[1]].ty == T_F32) { return f"v{id} = {r(0)} * {r(1)};" }
     if op == O_VMULL { return f"v{id} = {r(0)} * {r(1)}[{v.imm}];" }
     if op == O_VSPLAT { return f"v{id} = (tier_v2){{{r(0)}, {r(0)}}};" }
     if op == O_VPACK { return f"v{id} = (tier_v2){{{r(0)}, {r(1)}}};" }

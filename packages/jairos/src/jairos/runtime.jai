@@ -292,10 +292,10 @@ pub class Runtime {
     }
 }
 
-#: Set up the default context of this isolate. `args` are the command-line arguments (default
+#: rclpy's `init`: set up the default context of this isolate. `args` are the command-line arguments (default
 #: `std.os.argv()`); `context` joins a context created in another isolate. Logging options from the
 #: arguments (`--log-level`, `--disable-stdout-logs`) take effect here.
-pub fn setup(
+pub fn init(
     args: list[str]? = null,
     context: Context? = null,
     domain_id: int? = null,
@@ -303,7 +303,7 @@ pub fn setup(
     debug: bool? = null
 ) -> Context {
     if _default != null and _default.ok() and context == null {
-        throw ContextError("ros.init() (setup) was already called in this isolate; call ros.shutdown() first")
+        throw ContextError("ros.init() was already called in this isolate; call ros.shutdown() first")
     }
     let ctx = context ?? Context(args, domain_id, time, debug)
     for (name, level) in ctx.args.log_levels {
@@ -323,7 +323,7 @@ pub fn default_context() -> Context {
     if not is_main() {
         throw ContextError("this isolate has no ROS context: pass the context to the spawned function and call ros.init(context: ctx) there")
     }
-    return setup()
+    return init()
 }
 
 #: Is the default context (or `context`) still up?
