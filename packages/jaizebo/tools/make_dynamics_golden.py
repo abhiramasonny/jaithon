@@ -1,0 +1,185 @@
+"""MuJoCo oracle for jaiZebo's smooth dynamics and constraint pipeline: per-model intermediates at random states and short trajectories.
+
+Run: uv run --project ~/Developer/envs/mujoco python packages/jaizebo/tools/make_dynamics_golden.py
+"""
+
+import json
+import os
+import sys
+
+import mujoco
+import numpy as np
+
+OUT = os.path.join(os.path.dirname(__file__), "..", "tests", "golden", "dynamics")
+MENAGERIE = os.path.expanduser("~/Developer/forks/mujoco_menagerie")
+
+CHAIN = """<mujoco model="chain"><compiler angle="radian"/><option timestep="0.002" integrator="Euler"/>
+<worldbody>
+ <body name="a" pos="0.1 0.2 1.0" quat="0.9 0.1 0.2 0.3">
+  <inertial pos="0.01 0.02 -0.1" quat="0.8 0.3 0.1 0.2" mass="1.3" diaginertia="0.03 0.02 0.01"/>
+  <joint name="j1" type="hinge" axis="0 1 0" pos="0 0 0.05" damping="0.3" armature="0.02"/>
+  <body name="b" pos="0 0.1 -0.3" quat="0.7 0.7 0 0">
+   <inertial pos="0 0 -0.12" mass="0.7" diaginertia="0.01 0.012 0.004"/>
+   <joint name="j2" type="hinge" axis="1 0.3 0" pos="0.02 0 0"/>
+   <joint name="j3" type="slide" axis="0 0 1" stiffness="20" springref="0.05"/>
+   <body name="c" pos="0 0 -0.25">
+    <inertial pos="0.03 0 -0.05" quat="1 0.2 0 0" mass="0.4" diaginertia="0.004 0.003 0.002"/>
+    <joint name="j4" type="ball" pos="0 0 0.02" damping="0.1"/>
+   </body>
+  </body>
+ </body>
+ <body name="f" pos="1 0 2">
+  <inertial pos="0.05 0 0" quat="0.9 0 0.4 0.1" mass="2.0" diaginertia="0.05 0.04 0.03"/>
+  <freejoint/>
+  <body name="g" pos="0.3 0 0">
+   <inertial pos="0 0 -0.1" mass="0.5" diaginertia="0.005 0.005 0.001"/>
+   <joint name="j5" type="hinge" axis="0 0 1" damping="0.05"/>
+  </body>
+ </body>
+</worldbody></mujoco>"""
+
+PENDULUM = """<mujoco model="pendulum"><option timestep="0.001" integrator="Euler"/>
+<worldbody><body name="p" pos="0 0 1"><joint name="hinge" type="hinge" axis="0 1 0"/>
+<inertial pos="0 0 -0.5" mass="1" diaginertia="0.01 0.01 0.001"/></body></worldbody></mujoco>"""
+
+DOUBLE = """<mujoco model="double_pendulum"><option timestep="0.001" integrator="Euler"/>
+<worldbody><body name="p1" pos="0 0 2"><joint name="h1" type="hinge" axis="0 1 0"/>
+<inertial pos="0 0 -0.5" mass="1" diaginertia="0.02 0.02 0.001"/>
+<body name="p2" pos="0 0 -1"><joint name="h2" type="hinge" axis="0 1 0"/>
+<inertial pos="0 0 -0.5" mass="1" diaginertia="0.02 0.02 0.001"/></body></body></worldbody></mujoco>"""
+
+
+def arr(x):
+    return [float(v) for v in np.asarray(x).ravel()]
+
+
+def dump_states(m, name, nstate=4, seed=0, ctrl=None):
+    rng = np.random.default_rng(seed)
+    d = mujoco.MjData(m)
+    states = []
+    for _ in range(nstate):
+        mujoco.mj_resetData(m, d)
+        d.qpos[:] = m.qpos0
+        for j in range(m.njnt):
+            a = m.jnt_qposadr[j]
+            t = m.jnt_type[j]
+            if t == 0:
+                d.qpos[a : a + 3] += rng.normal(0, 0.1, 3)
+                q = rng.normal(0, 1, 4)
+                d.qpos[a + 3 : a + 7] = q / np.linalg.norm(q)
+            elif t == 1:
+                q = rng.normal(0, 1, 4)
+                d.qpos[a : a + 4] = q / np.linalg.norm(q)
+            else:
+                lo, hi = m.jnt_range[j] if m.jnt_limited[j] else (-1.0, 1.0)
+                d.qpos[a] = rng.uniform(lo, hi)
+        d.qvel[:] = rng.normal(0, 1, m.nv)
+        if ctrl is not None:
+            d.ctrl[:] = ctrl
+        mujoco.mj_forward(m, d)
+        M = np.zeros((m.nv, m.nv))
+        mujoco.mj_fullM(m, d, M)
+        states.append(
+            {
+                "qpos": arr(d.qpos),
+                "qvel": arr(d.qvel),
+                "ctrl": arr(d.ctrl),
+                "xpos": arr(d.xpos),
+                "xquat": arr(d.xquat),
+                "M": arr(M),
+                "qfrc_bias": arr(d.qfrc_bias),
+                "qfrc_passive": arr(d.qfrc_passive),
+                "qacc_smooth": arr(d.qacc_smooth),
+                "qacc": arr(d.qacc),
+                "nefc": int(d.nefc),
+                "ncon": int(d.ncon),
+            }
+        )
+    return states
+
+
+def trajectory(m, nsteps, key=None, ctrl=None, every=10, setup=None):
+    d = mujoco.MjData(m)
+    if key is not None:
+        mujoco.mj_resetDataKeyframe(m, d, key)
+    if setup:
+        setup(m, d)
+    if ctrl is not None:
+        d.ctrl[:] = ctrl
+    mujoco.mj_forward(m, d)
+    out = [{"t": float(d.time), "qpos": arr(d.qpos), "qvel": arr(d.qvel)}]
+    for k in range(nsteps):
+        mujoco.mj_step(m, d)
+        if (k + 1) % every == 0:
+            out.append(
+                {
+                    "t": float(d.time),
+                    "qpos": arr(d.qpos),
+                    "qvel": arr(d.qvel),
+                    "ncon": int(d.ncon),
+                    "nefc": int(d.nefc),
+                }
+            )
+    return {"qpos0": arr(d.qpos if False else m.qpos0), "every": every, "frames": out}
+
+
+def consts(m):
+    return {
+        "body_invweight0": arr(m.body_invweight0),
+        "dof_invweight0": arr(m.dof_invweight0),
+        "meaninertia": float(m.stat.meaninertia),
+    }
+
+
+def write(name, obj):
+    os.makedirs(OUT, exist_ok=True)
+    path = os.path.join(OUT, name + ".json")
+    with open(path, "w") as f:
+        json.dump(obj, f, separators=(",", ":"))
+    print(path, os.path.getsize(path))
+
+
+def main():
+    for name, xml, steps in [
+        ("chain", CHAIN, 500),
+        ("pendulum", PENDULUM, 5000),
+        ("double_pendulum", DOUBLE, 5000),
+    ]:
+        m = mujoco.MjModel.from_xml_string(xml)
+
+        def start(m, d, name=name):
+            if name == "pendulum":
+                d.qpos[0] = 1.0
+            elif name == "double_pendulum":
+                d.qpos[0] = 1.2
+                d.qpos[1] = -0.5
+            else:
+                d.qvel[:] = 0.5
+
+        write(
+            name,
+            {
+                "xml": xml,
+                "consts": consts(m),
+                "states": dump_states(m, name),
+                "traj": trajectory(m, steps, setup=start),
+            },
+        )
+    if os.path.isdir(MENAGERIE):
+        p = os.path.join(MENAGERIE, "franka_emika_panda", "panda_nohand.xml")
+        m = mujoco.MjModel.from_xml_path(p)
+        m.opt.integrator = mujoco.mjtIntegrator.mjINT_EULER
+        m.actuator_gainprm[:] = 0
+        m.actuator_biasprm[:] = 0
+        write(
+            "panda_nohand",
+            {
+                "consts": consts(m),
+                "states": dump_states(m, "panda"),
+                "traj": trajectory(m, 1000, key=0),
+            },
+        )
+
+
+if __name__ == "__main__":
+    sys.exit(main())
