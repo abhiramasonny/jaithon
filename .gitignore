@@ -69,3 +69,4 @@ docs/
 
 # Coverage profiles from scripts/dev/test_select.py
 *.profraw
+/media/
