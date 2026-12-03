@@ -387,7 +387,7 @@ pub class Publisher[T] {
                 if self.cb_incompatible == null {
                     throw QoSIncompatibleError(incompatible_message(topic, me, resolved, _who(p), requested, reasons), reasons[0].policy)
                 }
-                self.events.push([self.cb_incompatible, IncompatibleQoSStatus(1, 1, reasons[0].policy)])
+                self.push_event([self.cb_incompatible, IncompatibleQoSStatus(1, 1, reasons[0].policy)])
             }
         }
         for p in endpoints_on(g, topic, "pub") { _check_type(topic, self.type_name, self.type_hash, p) }
@@ -463,7 +463,7 @@ pub class Publisher[T] {
         if fresh.len() > 0 or removed > 0 {
             self.matched_total += fresh.len()
             if self.cb_matched != null {
-                self.events.push([self.cb_matched, MatchedStatus(self.matched_total, fresh.len(), links.len(), links.len() - before)])
+                self.push_event([self.cb_matched, MatchedStatus(self.matched_total, fresh.len(), links.len(), links.len() - before)])
             }
         }
         for l in fresh {
@@ -477,7 +477,7 @@ pub class Publisher[T] {
             let change = inc[0] - self.incompat_seen
             self.incompat_seen = inc[0]
             if self.cb_incompatible != null {
-                self.events.push([self.cb_incompatible, IncompatibleQoSStatus(inc[0], change, _POLICIES[inc[1]])])
+                self.push_event([self.cb_incompatible, IncompatibleQoSStatus(inc[0], change, _POLICIES[inc[1]])])
             }
         }
     }
@@ -602,6 +602,33 @@ pub class Publisher[T] {
         self.published += 1
     }
 
+    #: The subscription in this isolate that this publisher's only link goes to, when a message can
+    #: be handed to it as is (no content filter, lifespan, deadline, history or KEEP_ALL, and not in
+    #: debug mode); otherwise null.
+    pub fn sole_local(self) -> any {
+        let rt = self.rt
+        if rt.domain.version.load() != rt.seen_version or rt.port != null and rt.port.poll() { rt.refresh() }
+        if self.links.len() != 1 or rt.ctx.debug { return null }
+        let q = self.qos
+        if q.lifespan_ns > 0 or q.deadline_ns > 0 or q.durability == Durability.TRANSIENT_LOCAL { return null }
+        let l = self.links[0]
+        if l.local == null or l.filter != null or l.keep_all { return null }
+        return l.local
+    }
+
+    #: Hand `payload` to the subscription `sole_local` returned, without encoding: its callback
+    #: gets `payload` itself. Counts as one publish on the link.
+    pub fn hand(self, sub: any, payload: any) -> void {
+        let l = self.links[0]
+        let time = self.rt.domain.time
+        self.seq += 1
+        self.assert_ns.store(time.steady_ns())
+        let entry: list[any] = [DATA, l.sub_id, payload, time.system_ns(), self.id, self.seq, ENC_CUSTOM, 0, null, 0]
+        l.dropped += sub.enqueue(entry, self.gid)
+        l.sent += 1
+        self.published += 1
+    }
+
     fn needs_ros(self) -> bool {
         let mine = id(self.adapter)
         for link in self.links {
@@ -688,13 +715,18 @@ pub class Publisher[T] {
     #: The topic name (rclpy's `topic_name`).
     pub fn get_topic_name(self) -> str { return self.topic }
 
+    #: Whether `check_timing` has anything to check (a deadline or a manual liveliness lease).
+    pub fn timed(self) -> bool {
+        return self.qos.deadline_ns > 0 or self.qos.liveliness == Liveliness.MANUAL_BY_TOPIC and self.qos.lease_ns > 0
+    }
+
     #: Check deadline and liveliness at steady time `now`; returns when to check next, or -1.
     pub fn check_timing(self, now: int) -> int {
         var next = -1
         if self.qos.deadline_ns > 0 {
             if now >= self.deadline_due {
                 self.deadline_total += 1
-                if self.cb_deadline != null { self.events.push([self.cb_deadline, DeadlineMissedStatus(self.deadline_total, 1)]) }
+                if self.cb_deadline != null { self.push_event([self.cb_deadline, DeadlineMissedStatus(self.deadline_total, 1)]) }
                 self.deadline_due = now + self.qos.deadline_ns
             }
             next = self.deadline_due
@@ -704,7 +736,7 @@ pub class Publisher[T] {
             if self.alive and now >= expiry {
                 self.alive = false
                 self.lost_total += 1
-                if self.cb_liveliness != null { self.events.push([self.cb_liveliness, LivelinessLostStatus(self.lost_total, 1)]) }
+                if self.cb_liveliness != null { self.push_event([self.cb_liveliness, LivelinessLostStatus(self.lost_total, 1)]) }
             }
             if self.alive and (next < 0 or expiry < next) { next = expiry }
         }
@@ -714,11 +746,17 @@ pub class Publisher[T] {
     #: Are QoS event callbacks waiting to run?
     pub fn has_events(self) -> bool { return self.events.len() > 0 }
 
+    fn push_event(self, e: list[any]) -> void {
+        self.events.push(e)
+        self.rt.event_backlog += 1
+    }
+
     #: Run the oldest queued QoS event callback.
     pub fn run_event(self) -> bool {
         if self.events.len() == 0 { return false }
         let e = self.events[0]
         self.events = self.events.slice(1, self.events.len())
+        self.rt.event_backlog -= 1
         e[0](e[1])
         return true
     }
@@ -861,7 +899,7 @@ pub class Subscription[T] {
                 if self.cb_incompatible == null {
                     throw QoSIncompatibleError(incompatible_message(topic, _who(p), offered, me, resolved, reasons), reasons[0].policy)
                 }
-                self.events.push([self.cb_incompatible, IncompatibleQoSStatus(1, 1, reasons[0].policy)])
+                self.push_event([self.cb_incompatible, IncompatibleQoSStatus(1, 1, reasons[0].policy)])
             }
         }
         for p in endpoints_on(g, topic, "sub") { _check_type(topic, self.type_name, ros_type.TYPE_HASH, p) }
@@ -899,6 +937,7 @@ pub class Subscription[T] {
     pub fn enqueue(self, entry: list[any], publisher_gid: list[int]) -> int {
         if self.closed { return 0 }
         self.queue.push(entry)
+        self.rt.backlog += 1
         self.received += 1
         if self.qos.deadline_ns > 0 { self.deadline_due = self.rt.domain.time.steady_ns() + self.qos.deadline_ns }
         entry.push(self.rt.domain.time.system_ns())
@@ -908,12 +947,13 @@ pub class Subscription[T] {
             let old = self.queue[self.head]
             self.queue[self.head] = null
             self.head += 1
+            self.rt.backlog -= 1
             if old[9] == 1 { self.pending.add(-1) }
             if old[6] == ENC_LOAN { old[2].release() }
             self.lost_total += 1
             let pub_id = old[4]
             self.drops_by_pub[pub_id] = (self.drops_by_pub.get(pub_id) ?? 0) + 1
-            if self.cb_lost != null { self.events.push([self.cb_lost, MessageLostStatus(self.lost_total, 1)]) }
+            if self.cb_lost != null { self.push_event([self.cb_lost, MessageLostStatus(self.lost_total, 1)]) }
             self.compact()
             return 1
         }
@@ -944,6 +984,7 @@ pub class Subscription[T] {
             let e = self.queue[self.head]
             self.queue[self.head] = null
             self.head += 1
+            self.rt.backlog -= 1
             if e[9] == 1 { self.pending.add(-1) }
             if e[7] > 0 and self.rt.domain.time.system_ns() > e[7] {
                 if e[6] == ENC_LOAN { e[2].release() }
@@ -1116,7 +1157,7 @@ pub class Subscription[T] {
         if added > 0 or removed > 0 {
             self.matched_total += added
             if self.cb_matched != null {
-                self.events.push([self.cb_matched, MatchedStatus(self.matched_total, added, self.peers.len(), added - removed)])
+                self.push_event([self.cb_matched, MatchedStatus(self.matched_total, added, self.peers.len(), added - removed)])
             }
         }
         let inc = g["incompat"].get(self.id)
@@ -1124,15 +1165,22 @@ pub class Subscription[T] {
             let change = inc[0] - self.incompat_seen
             self.incompat_seen = inc[0]
             if self.cb_incompatible != null {
-                self.events.push([self.cb_incompatible, IncompatibleQoSStatus(inc[0], change, _POLICIES[inc[1]])])
+                self.push_event([self.cb_incompatible, IncompatibleQoSStatus(inc[0], change, _POLICIES[inc[1]])])
             }
         }
     }
 
     fn liveliness_event(self, alive_change: int, not_alive_change: int) -> void {
         if self.cb_liveliness != null {
-            self.events.push([self.cb_liveliness, LivelinessChangedStatus(self.alive_count, self.not_alive_count, alive_change, not_alive_change)])
+            self.push_event([self.cb_liveliness, LivelinessChangedStatus(self.alive_count, self.not_alive_count, alive_change, not_alive_change)])
         }
+    }
+
+    #: Whether `check_timing` has anything to check (a deadline or a manual liveliness peer).
+    pub fn timed(self) -> bool {
+        if self.qos.deadline_ns > 0 { return true }
+        for p in self.peers.values() { if p.manual and p.lease > 0 { return true } }
+        return false
     }
 
     #: Check deadline and liveliness at steady time `now`; returns when to check next, or -1.
@@ -1141,7 +1189,7 @@ pub class Subscription[T] {
         if self.qos.deadline_ns > 0 {
             if now >= self.deadline_due {
                 self.deadline_total += 1
-                if self.cb_deadline != null { self.events.push([self.cb_deadline, DeadlineMissedStatus(self.deadline_total, 1)]) }
+                if self.cb_deadline != null { self.push_event([self.cb_deadline, DeadlineMissedStatus(self.deadline_total, 1)]) }
                 self.deadline_due = now + self.qos.deadline_ns
             }
             next = self.deadline_due
@@ -1178,11 +1226,17 @@ pub class Subscription[T] {
     #: Are QoS event callbacks waiting to run?
     pub fn has_events(self) -> bool { return self.events.len() > 0 }
 
+    fn push_event(self, e: list[any]) -> void {
+        self.events.push(e)
+        self.rt.event_backlog += 1
+    }
+
     #: Run the oldest queued QoS event callback.
     pub fn run_event(self) -> bool {
         if self.events.len() == 0 { return false }
         let e = self.events[0]
         self.events = self.events.slice(1, self.events.len())
+        self.rt.event_backlog -= 1
         e[0](e[1])
         return true
     }
@@ -1198,6 +1252,9 @@ pub class Subscription[T] {
             let e = self.queue[i]
             if e != null and e[6] == ENC_LOAN { e[2].release() }
         }
+        self.rt.backlog -= self.queued()
+        self.queue = []
+        self.head = 0
         self.rt.domain.update(fn(g: dict[str, any]) -> any {
             g["endpoints"].remove(me)
             return null

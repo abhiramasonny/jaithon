@@ -1,11 +1,16 @@
-// rclcpp twin of bench_services.jai: AddTwoInts round trips with one call in flight, one executor and server thread.
+// rclcpp twin of bench_services.jai: AddTwoInts round trips with one call in flight, one executor, server thread and server process.
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <string>
 #include <thread>
 #include <vector>
+
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #include "example_interfaces/srv/add_two_ints.hpp"
 #include "rclcpp/rclcpp.hpp"
@@ -64,12 +69,21 @@ static Result measure(rclcpp::Executor &ex, rclcpp::Client<AddTwoInts>::SharedPt
   return {pct(lat, 0.5), pct(lat, 0.99), pct(lat, 0.999), rate};
 }
 
+static int serve() {
+  auto server = std::make_shared<rclcpp::Node>("bench_server_process");
+  auto srv = server->create_service<AddTwoInts>("bench_add_process", &add);
+  rclcpp::spin(server);
+  rclcpp::shutdown();
+  return 0;
+}
+
 int main(int argc, char **argv) {
   rclcpp::init(argc, argv);
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   int n = 5000;
   for (int i = 1; i < argc; i++) {
     if (std::strcmp(argv[i], "--quick") == 0) n = 500;
+    if (std::strcmp(argv[i], "--server") == 0) return serve();
   }
   std::printf("| path | p50 us | p99 us | p99.9 us | calls/s |\n|---|---|---|---|---|\n");
   {
@@ -99,6 +113,22 @@ int main(int argc, char **argv) {
     std::printf("| rclcpp server thread | %.1f | %.1f | %.1f | %d |\n", r.p50, r.p99, r.p999, static_cast<int>(r.rate));
     server_ex.cancel();
     spinner.join();
+  }
+  {
+    pid_t child = fork();
+    if (child == 0) {
+      execl(argv[0], argv[0], "--server", static_cast<char *>(nullptr));
+      _exit(127);
+    }
+    auto client_node = std::make_shared<rclcpp::Node>("bench_client_process");
+    auto cli = client_node->create_client<AddTwoInts>("bench_add_process");
+    rclcpp::executors::SingleThreadedExecutor ex;
+    ex.add_node(client_node);
+    cli->wait_for_service(std::chrono::seconds(30));
+    Result r = measure(ex, cli, n);
+    std::printf("| rclcpp server process | %.1f | %.1f | %.1f | %d |\n", r.p50, r.p99, r.p999, static_cast<int>(r.rate));
+    kill(child, SIGINT);
+    waitpid(child, nullptr, 0);
   }
   rclcpp::shutdown();
   return 0;

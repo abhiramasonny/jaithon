@@ -138,8 +138,14 @@ pub class Runtime {
     pub var arrivals: int
     #: Bumped when entities are created or destroyed, so executors know to recollect.
     pub var structure: int
+    #: Messages queued in this isolate's subscriptions (executors skip the scan at zero).
+    pub var backlog: int
+    #: QoS event callbacks queued on this isolate's endpoints.
+    pub var event_backlog: int
     var shut: bool
     var refreshing: bool
+    var timed: list[any]
+    var timed_key: int
 
     pub fn init(self, ctx: Context) {
         self.ctx = ctx
@@ -163,8 +169,12 @@ pub class Runtime {
         self.seen_version = -1
         self.arrivals = 0
         self.structure = 0
+        self.backlog = 0
+        self.event_backlog = 0
         self.shut = false
         self.refreshing = false
+        self.timed = []
+        self.timed_key = -1
         let rid = self.rid
         let inbox = self.inbox
         let isolate = current_id()
@@ -278,14 +288,19 @@ pub class Runtime {
     #: Run QoS timing checks (deadlines, liveliness) and return the earliest steady time a check is
     #: next due, or -1.
     pub fn check_timing(self) -> int {
+        let key = self.seen_version * 1_000_003 + self.pubs.len() * 1009 + self.subs.len()
+        if key != self.timed_key {
+            self.timed_key = key
+            var timed: list[any] = []
+            for p in self.pubs.values() { if p.timed() { timed.push(p) } }
+            for s in self.subs.values() { if s.timed() { timed.push(s) } }
+            self.timed = timed
+        }
+        if self.timed.len() == 0 { return -1 }
         let now = self.domain.time.steady_ns()
         var next = -1
-        for p in self.pubs.values() {
-            let t = p.check_timing(now)
-            if t >= 0 and (next < 0 or t < next) { next = t }
-        }
-        for s in self.subs.values() {
-            let t = s.check_timing(now)
+        for e in self.timed {
+            let t = e.check_timing(now)
             if t >= 0 and (next < 0 or t < next) { next = t }
         }
         return next

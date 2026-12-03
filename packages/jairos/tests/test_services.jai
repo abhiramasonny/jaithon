@@ -324,3 +324,58 @@ fn test_burst_beyond_depth_is_not_lost() -> void {
     assert_eq(cli.pending_count(), 0)
     ctx.shutdown()
 }
+
+fn test_same_isolate_call_takes_one_pass_and_keeps_headers_and_counters() -> void {
+    let ctx = fresh()
+    let n = quiet(ctx, "fast")
+    var headers: list[RequestHeader] = []
+    n.service(AddTwoInts, "fast_add", fn(h: RequestHeader, req: any, resp: any) -> any {
+        headers.push(h)
+        resp.sum = req.a + req.b
+        return resp
+    }, with_header: true)
+    let cli = n.client(AddTwoInts, "fast_add")
+    let ex = SingleThreadedExecutor(ctx)
+    ex.add_node(n)
+    ex.spin_all()
+    var order: list[str] = []
+    for i in 0..3 {
+        let f = cli.call_async(AddTwoInts.Request(a: i, b: 10))
+        f.add_done_callback(fn(fu: Future) -> void { order.push(f"done {fu.result().sum}") })
+        assert_true(ex.spin_once(1.0))
+        assert_true(f.done(), "a same-isolate call completes in the server's pass")
+    }
+    assert_eq(order, ["done 10", "done 11", "done 12"])
+    assert_eq(headers.map(|h| h.sequence_number), [1, 2, 3])
+    for h in headers { assert_eq(h.writer_guid, cli.gid) }
+    let links = cli.request_pub.link_stats()
+    assert_eq(links.len(), 1)
+    assert_eq(links[0].transport, "same-isolate")
+    assert_eq(links[0].sent, 3)
+    assert_eq(cli.request_pub.get_publish_count(), 3)
+    assert_eq(cli.pending_count(), 0)
+    ctx.shutdown()
+}
+
+fn test_held_requests_and_a_late_server_use_the_direct_path() -> void {
+    let ctx = fresh()
+    let n = quiet(ctx, "late")
+    let cli = n.client(AddTwoInts, "late_add")
+    let early = cli.call_async(AddTwoInts.Request(a: 1, b: 1))
+    let ex = SingleThreadedExecutor(ctx)
+    ex.add_node(n)
+    ex.spin_some()
+    assert_false(early.done())
+    n.service(AddTwoInts, "late_add", add)
+    assert_true(ex.spin_until_future_complete(early, 1.0))
+    assert_eq(early.result().sum, 2)
+    var burst: list[Future] = []
+    for i in 0..25 { burst.push(cli.call_async(AddTwoInts.Request(a: i, b: 0))) }
+    ex.spin_until_future_complete(burst[24], 2.0)
+    var sums: list[int] = []
+    for f in burst { sums.push(f.result().sum) }
+    var want: list[int] = []
+    for i in 0..25 { want.push(i) }
+    assert_eq(sums, want)
+    ctx.shutdown()
+}
