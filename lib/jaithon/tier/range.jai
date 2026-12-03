@@ -441,6 +441,9 @@ pub class Ranges {
                 l = 0
                 h = bh - 1
                 if al >= 0 and ah < bl { h = ah }
+            } elif op == O_MODO and bl == 0 and bh > 0 {
+                l = 0
+                h = bh - 1
             }
         } elif op == O_IMIN {
             l = min(al, bl)
@@ -643,6 +646,12 @@ class _Sym {
         }
         if op == O_IAND and f.is_ci(a[1]) and f.vals[a[1]].imm >= 0 and f.vals[a[1]].imm < _MASK_GUARD {
             return if up { a[1] } else { f.ci(0) }
+        }
+        if (op == O_IMODF or op == O_MODO) and self.nonneg_factor(a[1]) {
+            if not up { return f.ci(0) }
+            let m = self.bound(a[1], true)
+            if m < 0 { return -1 }
+            return self.emit(O_IADD, [m, f.ci(-1)])
         }
         return -1
     }
