@@ -10,7 +10,7 @@ from jairos.msg.geometry_msgs import TransformStamped, Transform, Vector3, Quate
 from jairos.msg.std_msgs import Header
 from jairos.msg.sensor_msgs import Image
 from jairos.msg.builtin_interfaces import Time
-from std.io import write_file
+from std.io import write_file, stdout
 from std.os import argv
 from std.time import monotonic_ns
 
@@ -21,6 +21,7 @@ fn say(key: str, value: any) -> void {
     _lines.push(f"{key} {value}")
     if _report == "-" {
         print(f"{key} {value}")
+        stdout.flush()
     } else {
         write_file(_report, "\n".join(_lines) + "\n")
     }
