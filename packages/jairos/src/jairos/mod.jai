@@ -72,6 +72,13 @@ from .component import ComponentContainer, ComponentError, LoadRequest, register
 from .component import load_component, component_isolate
 from .node import with_node_options
 from .msg.geometry_msgs import Vector3
+from .graph import SealedError
+from .launch.model import LaunchError, Description, Action, Sub
+from .launch.app import App, Actions, config, subst
+from .launch.files import load_launch_file
+from .launch.plan import make_plan, Plan, PlanOptions
+from .launch.runner import Launcher, RunOptions
+from .launch.packages import package_index, PackageIndex
 
 export { Duration, Time, Clock, ClockType, ClockChange, ClockMismatchError, TimeSource, JumpThreshold }
 export { TimeJump, JumpHandle, Rate, hz, ms, sec }
@@ -113,6 +120,8 @@ export { get_action_names_and_types, get_action_server_names_and_types_by_node, 
 export { ComponentContainer, ComponentError, LoadRequest, register_component, component_types, find_component }
 export { load_component, component_isolate, with_node_options }
 export { Service, Client, RequestHeader, ServiceIntrospectionState, Introspection, SyncCallError, ServiceTimeoutError }
+export { SealedError, LaunchError, Description, Action, Sub, App, Actions, config, subst, load_launch_file }
+export { make_plan, Plan, PlanOptions, Launcher, RunOptions, package_index, PackageIndex }
 
 #: Serialize `message` as `"cdr"` or `"native"`.
 pub fn serialize(message: any, encoding: str = "cdr") -> bytes {

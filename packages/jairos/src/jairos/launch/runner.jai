@@ -2,13 +2,14 @@
 #: output, fires timers and event handlers, drives lifecycle nodes and containers, respawns, and
 #: shuts everything down with SIGINT, SIGTERM and SIGKILL escalation.
 import std.os as os
-from std.io import open, write_file, File
+from std.io import open, write_file, File, stdout
 from std.io.path import Path
 from std.isolate import Channel, Isolate, spawn_with, Priority
 from std.time import monotonic_ns, realtime_ns, sleep_until_ns
 from std.datetime.common import ordinal_to_ymd, pad
 from ..runtime import Context, setup
 from ..node import Node, NodeOptions, with_node_options
+from ..lifecycle import LifecycleNode
 from ..executor import SingleThreadedExecutor, StaticSingleThreadedExecutor
 from ..component import find_component
 from ..params import Parameter
@@ -74,8 +75,10 @@ class _Running {
     pub var stopping: bool
     pub var signal_at: int
     pub var signal_stage: int
+    pub var node_obj: any
 
     pub fn init(self, unit: Unit) {
+        self.node_obj = null
         self.unit = unit
         self.process = null
         self.isolate = null
@@ -112,7 +115,7 @@ pub fn app_isolate(
             let n = build_node(ctx, spec[1], spec[2], spec[3], spec[4], spec[5])
             ex.add_node(n)
             built.push(n)
-            report.send(["built", spec[0], true, n.get_fully_qualified_name()])
+            report.send(["built", spec[0], true, n.get_fully_qualified_name(), n is LifecycleNode])
         } catch e: Error {
             report.send(["built", spec[0], false, e.message])
         }
@@ -234,10 +237,16 @@ pub class Launcher {
     fn out(self, line: str) -> void {
         self.lines.push(line)
         let sink = self.options.sink
-        if sink == null { print(line) } else { sink(line) }
+        if sink == null {
+            stdout.write(line + "\n")
+            stdout.flush()
+        } else {
+            sink(line)
+        }
     }
 
-    fn say(self, level: str, who: str, text: str) -> void {
+    #: Print and log a launch message.
+    pub fn say(self, level: str, who: str, text: str) -> void {
         let line = f"[{level}] [{who}]: {text}"
         let f = self.log_file
         if f != null {
@@ -294,6 +303,7 @@ pub class Launcher {
         try {
             self.start_inproc()
             self.steps(self.plan.steps)
+            self.start_pending(monotonic_ns())
             loop {
                 let now = monotonic_ns()
                 if deadline > 0 and now >= deadline and not self.shutting_down {
@@ -359,10 +369,7 @@ pub class Launcher {
         let k = s.kind
         if k == "start" {
             let u = s.unit ?? (throw LaunchError(["start step without a unit"]))
-            if u.kind == "inproc" {
-                self.watch_lifecycle(u)
-                return
-            }
+            if u.kind == "inproc" and self.plan.sealed { return }
             self.pending.push((u, 0))
         } elif k == "log" {
             self.say("INFO", "launch.user", s.text)
@@ -494,7 +501,8 @@ pub class Launcher {
         return c
     }
 
-    fn change_state(self, target: str, transition: str, then: any = null) -> void {
+    #: Ask lifecycle node `target` for `transition`, then run `then` on success.
+    pub fn change_state(self, target: str, transition: str, then: any = null) -> void {
         let u = self.plan.find_unit(target)
         let node_name = if u != null and u.node != "" { u.node } else { target }
         let id = _TRANSITION_IDS.get(transition) ?? (throw LaunchError([f"unknown transition {transition}"]))
@@ -511,6 +519,7 @@ pub class Launcher {
     }
 
     fn start_inproc(self) -> void {
+        if not self.plan.sealed { return }
         var by_isolate: dict[str, list[Unit]] = {}
         var main_units: list[Unit] = []
         for u in self.plan.units {
@@ -523,45 +532,10 @@ pub class Launcher {
             }
         }
         if main_units.len() == 0 and by_isolate.len() == 0 { return }
-        let c = self.ctx ?? (throw LaunchError(["no context"]))
-        for u in self.ordered(main_units) {
-            let r = _Running(u)
-            self.running[u.id] = r
-            try {
-                var n: any = null
-                if u.cls != null {
-                    n = with_node_options(NodeOptions(u.node_args, u.overrides, c), u.cls)
-                } else {
-                    n = build_node(c, u.module_name, u.cls_name, u.plugin, u.node_args, u.overrides)
-                }
-                self.executor.add_node(n)
-                u.node = n.get_fully_qualified_name()
-                r.ready = true
-                r.pid = os.pid()
-                self.say("INFO", u.name, f"node {u.node} started in this process")
-                self.emit("process_start", u)
-            } catch e: Error {
-                throw LaunchError([f"{u.origin}: cannot build {u.name}: {e.message}"])
-            }
-        }
+        for u in self.ordered(main_units) { self.build_main(u) }
         var expected = 0
         for (iso_name, units) in by_isolate.items() {
-            var specs: list[list[any]] = []
-            var prio = Priority.NORMAL
-            for u in self.ordered(units) {
-                specs.push([u.id, u.module_name, u.cls_name, u.plugin, u.node_args, u.overrides])
-                let p = u.priority
-                if p != null and p.ordinal() > prio.ordinal() { prio = p }
-                self.running[u.id] = _Running(u)
-                expected += 1
-            }
-            let iso = spawn_with(
-                app_isolate,
-                [c, specs, self.plan.sealed, self.reports, self.go],
-                name: iso_name,
-                priority: prio
-            )
-            for u in units { self.running[u.id].isolate = iso }
+            expected += self.spawn_isolate(iso_name, units)
         }
         var failures: list[str] = []
         let wait_until = monotonic_ns() + 30_000_000_000
@@ -573,11 +547,94 @@ pub class Launcher {
             if msg[0] == "built" { expected -= 1 }
         }
         if expected > 0 { failures.push(f"{expected} nodes did not start within 30 s") }
-        if self.plan.sealed {
-            if failures.len() == 0 { failures = failures + self.seal() }
-            for _i in 0..by_isolate.len() { self.go.send(failures.len() == 0) }
-        }
+        if failures.len() == 0 { failures = failures + self.seal() }
+        for _i in 0..by_isolate.len() { self.go.send(failures.len() == 0) }
         if failures.len() > 0 { throw LaunchError(failures) }
+    }
+
+    fn build_main(self, u: Unit) -> void {
+        let c = self.ctx ?? (throw LaunchError(["no context"]))
+        let r = _Running(u)
+        self.running[u.id] = r
+        try {
+            var n: any = null
+            if u.cls != null {
+                n = with_node_options(NodeOptions(u.node_args, u.overrides, c), u.cls)
+            } else {
+                n = build_node(c, u.module_name, u.cls_name, u.plugin, u.node_args, u.overrides)
+            }
+            self.executor.add_node(n)
+            r.node_obj = n
+            self.built(r, n.get_fully_qualified_name(), n is LifecycleNode, "this process")
+        } catch e: Error {
+            r.exit_code = 1
+            throw LaunchError([f"{u.origin}: cannot build {u.name}: {e.message}"])
+        }
+    }
+
+    fn built(self, r: _Running, fqn: str, lifecycle: bool, where: str) -> void {
+        let u = r.unit
+        u.node = fqn
+        if lifecycle { u.lifecycle = true }
+        r.ready = true
+        r.pid = os.pid()
+        self.say("INFO", u.name, f"node {fqn} started in {where}")
+        self.watch_lifecycle(u)
+        self.emit("process_start", u)
+    }
+
+    fn spawn_isolate(self, iso_name: str, units: list[Unit]) -> int {
+        let c = self.ctx ?? (throw LaunchError(["no context"]))
+        var specs: list[list[any]] = []
+        var prio = Priority.NORMAL
+        for u in self.ordered(units) {
+            specs.push([u.id, u.module_name, u.cls_name, u.plugin, u.node_args, u.overrides])
+            let p = u.priority
+            if p != null and p.ordinal() > prio.ordinal() { prio = p }
+            self.running[u.id] = _Running(u)
+        }
+        let iso = spawn_with(
+            app_isolate,
+            [c, specs, self.plan.sealed, self.reports, self.go],
+            name: iso_name,
+            priority: prio
+        )
+        for u in units { self.running[u.id].isolate = iso }
+        return units.len()
+    }
+
+    fn start_pending(self, now: int) -> void {
+        var waiting: list[(Unit, int)] = []
+        var ready_iso: dict[str, list[Unit]] = {}
+        for (u, at) in self.pending {
+            if now < at or not self.deps_ready(u) {
+                waiting.push((u, at))
+            } elif u.kind == "process" {
+                self.start_process(u)
+            } elif u.isolate == "" {
+                try {
+                    self.build_main(u)
+                } catch e: LaunchError {
+                    self.say("ERROR", u.name, e.message)
+                    self.exit_code = 1
+                }
+            } else {
+                if not ready_iso.has(u.isolate) { ready_iso[u.isolate] = [] }
+                ready_iso[u.isolate].push(u)
+            }
+        }
+        for (name, units) in ready_iso.items() {
+            var all = true
+            for (u, _at) in waiting {
+                if u.kind == "inproc" and u.isolate == name { all = false }
+            }
+            if all {
+                self.spawn_isolate(name, units)
+            } else {
+                for u in units { waiting.push((u, 0)) }
+            }
+        }
+        self.pending = waiting
     }
 
     fn ordered(self, units: list[Unit]) -> list[Unit] {
@@ -608,15 +665,7 @@ pub class Launcher {
         if r == null { return }
         if msg[0] == "built" {
             if msg[2] {
-                r.unit.node = msg[3]
-                r.ready = true
-                r.pid = os.pid()
-                self.say(
-                    "INFO",
-                    r.unit.name,
-                    f"node {r.unit.node} started in isolate '{r.unit.isolate}'"
-                )
-                self.emit("process_start", r.unit)
+                self.built(r, msg[3], msg[4], f"isolate '{r.unit.isolate}'")
             } else {
                 failures.push(f"{r.unit.origin}: cannot build {r.unit.name}: {msg[3]}")
                 r.exit_code = 1
@@ -699,15 +748,7 @@ pub class Launcher {
         self.timers = keep
         for s in due { self.steps(s.steps) }
         if not self.shutting_down {
-            var waiting: list[(Unit, int)] = []
-            for (u, at) in self.pending {
-                if now >= at and self.deps_ready(u) {
-                    self.start_process(u)
-                } else {
-                    waiting.push((u, at))
-                }
-            }
-            self.pending = waiting
+            self.start_pending(now)
             self.lifecycle_work()
             self.load_work()
         }
@@ -860,13 +901,13 @@ pub class Launcher {
             } elif r.isolate != null {
                 if r.stop != null { r.stop.trigger() }
             } else {
+                let n = r.node_obj
+                if n != null {
+                    self.executor.remove_node(n)
+                    if not n.is_destroyed() { n.destroy_node() }
+                }
                 r.exit_code = 0
-            }
-        }
-        let c = self.ctx
-        if c != null and not _has_isolates(self) {
-            for r in self.running.values() {
-                if r.process == null and r.isolate == null { r.exit_code = 0 }
+                self.emit("process_exit", r.unit)
             }
         }
     }
@@ -890,13 +931,6 @@ pub class Launcher {
             self.emit("process_io", r.unit, text: parts[i])
         }
     }
-}
-
-fn _has_isolates(l: Launcher) -> bool {
-    for r in l.running.values() {
-        if r.isolate != null and r.exit_code == null { return true }
-    }
-    return false
 }
 
 fn _has_ros_steps(steps: list[Step]) -> bool {
