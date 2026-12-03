@@ -15,7 +15,7 @@ fn wait_ready(reg: HostRegistry, rt: int, reader: TopicReader) -> void {
         if reader.ready() { return }
         let seen = __prim__.shm_load_u32(h, bell)
         let end = monotonic_ns() + 50_000
-        while __prim__.shm_load_u32(h, bell) == seen and monotonic_ns() < end {}
+        while __prim__.shm_load_u32(h, bell) == seen and monotonic_ns() < end { }
         if reader.ready() { return }
         __prim__.shm_store_u32(h, sleep, 1)
         let word = __prim__.shm_fetch_add_u32(h, bell, 0)
@@ -80,6 +80,8 @@ fn main() -> int {
     let peer = spawn([exe_path(), "run", args[0], "child", f"{size}"])
     let lat = sorted(side(200, "/jairos.200.ringa", "/jairos.200.ringb", size, true))
     peer.wait()
-    print(f"ring size={size} rtt p50={lat[lat.len() // 2] / 1000.0}us p99={lat[lat.len() * 99 // 100] / 1000.0}us")
+    print(
+        f"ring size={size} rtt p50={lat[lat.len() // 2] / 1000.0}us p99={lat[lat.len() * 99 // 100] / 1000.0}us"
+    )
     return 0
 }

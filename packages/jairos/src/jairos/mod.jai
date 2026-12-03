@@ -53,6 +53,9 @@ from .node import Node, Parameter, ParameterType, ParameterDescriptor, SetParame
 from .node import ParameterNotDeclaredError, ParameterAlreadyDeclaredError, InvalidParameterValueError
 from .executor import SingleThreadedExecutor, StaticSingleThreadedExecutor, EventsExecutor, MultiThreadedExecutor
 from .executor import WaitSet, WaitResult, spin, spin_once, spin_until_future_complete, run
+from .info import topic_info, describe_topic
+from .link import TopicLink, Loan, HostGraph
+from .host import RegistryError
 from .msg.geometry_msgs import Vector3
 
 export { Duration, Time, Clock, ClockType, ClockChange, ClockMismatchError, TimeSource, JumpThreshold }
@@ -80,6 +83,7 @@ export { Node, Parameter, ParameterType, ParameterDescriptor, SetParametersResul
 export { ParameterNotDeclaredError, ParameterAlreadyDeclaredError, InvalidParameterValueError }
 export { SingleThreadedExecutor, StaticSingleThreadedExecutor, EventsExecutor, MultiThreadedExecutor }
 export { WaitSet, WaitResult, spin, spin_once, spin_until_future_complete, run }
+export { topic_info, describe_topic, TopicLink, Loan, HostGraph, RegistryError }
 
 #: Serialize `message` as `"cdr"` or `"native"`.
 pub fn serialize(message: any, encoding: str = "cdr") -> bytes {

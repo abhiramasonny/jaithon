@@ -123,7 +123,18 @@ pub class Loan {
     let owner: any
     var released: bool
 
-    pub fn init(self, size: int, ref: int, segment: str, offset: int, handle: int, buf: any, base: int, owner: any, length: int) {
+    pub fn init(
+        self,
+        size: int,
+        ref: int,
+        segment: str,
+        offset: int,
+        handle: int,
+        buf: any,
+        base: int,
+        owner: any,
+        length: int
+    ) {
         self.size = size
         self.ref = ref
         self.segment = segment
@@ -156,7 +167,9 @@ pub class Loan {
 
     #: Copy `data` into the payload at `offset`.
     pub fn write(self, offset: int, data: bytes) -> void {
-        if offset + data.len() > self.size { throw ValueError(f"{data.len()} bytes at {offset} overrun a {self.size}-byte loan") }
+        if offset + data.len() > self.size {
+            throw ValueError(f"{data.len()} bytes at {offset} overrun a {self.size}-byte loan")
+        }
         __prim__.shm_write_bytes(self.handle, self.offset + offset, data)
         if offset + data.len() > self.length { self.length = offset + data.len() }
     }
@@ -169,7 +182,9 @@ pub class Loan {
     }
 
     #: A copy of the payload's used bytes.
-    pub fn bytes(self) -> bytes { return __prim__.shm_read_bytes(self.handle, self.offset, self.length) }
+    pub fn bytes(self) -> bytes {
+        return __prim__.shm_read_bytes(self.handle, self.offset, self.length)
+    }
 
     #: Decode the payload as a `cls` message (a copy).
     pub fn get(self, cls: any) -> any { return cls.from_native(self.bytes()) }
@@ -204,7 +219,7 @@ class _Pools {
 
     pub fn pool_of(self, ref: int) -> _Pool {
         if ref & LARGE_BIT == 0 { return self.main }
-        let gen = (ref >> 24) & 127
+        let gen = ref >> 24 & 127
         let found = self.large.get(gen)
         if found != null { return found }
         let h = shm_open_handle(f"{self.name}L{gen:x}", 0, false)
@@ -289,7 +304,8 @@ pub class TopicWriter {
         for k in 0..p.count {
             let i = (self.cursor + k) % p.count
             let at = p.base + i * p.stride
-            if __prim__.shm_load_u32(h, at + CH_REF) == 0 and __prim__.shm_cas_u32(h, at + CH_REF, 0, 1) {
+            if __prim__.shm_load_u32(h, at + CH_REF) == 0 and
+                __prim__.shm_cas_u32(h, at + CH_REF, 0, 1) {
                 self.cursor = i + 1
                 __prim__.shm_store_u32(h, at + CH_HOLD, 0)
                 return gen_bits | i
@@ -304,7 +320,11 @@ pub class TopicWriter {
             if p.stride - CH_HEAD >= length and (best < 0 or g > best) { best = g }
         }
         if best >= 0 { return best }
-        if self.gens + 1 >= LARGE_GENS { throw RuntimeError(f"{self.name}: too many large-message pools; message sizes grew {LARGE_GENS} times") }
+        if self.gens + 1 >= LARGE_GENS {
+            throw RuntimeError(
+                f"{self.name}: too many large-message pools; message sizes grew {LARGE_GENS} times"
+            )
+        }
         self.gens += 1
         let g = self.gens
         let stride = _round(CH_HEAD + length + length // 4, 65536)
@@ -352,7 +372,12 @@ pub class TopicWriter {
                     __prim__.shm_store_u32(self.h, SG_WAITING, 0)
                     return ref
                 }
-                __prim__.shm_wait_u32(self.h, SG_SPACE, word, min(1_000_000, max(0, deadline - monotonic_ns())))
+                __prim__.shm_wait_u32(
+                    self.h,
+                    SG_SPACE,
+                    word,
+                    min(1_000_000, max(0, deadline - monotonic_ns()))
+                )
                 __prim__.shm_store_u32(self.h, SG_WAITING, 0)
             }
         }
@@ -370,7 +395,15 @@ pub class TopicWriter {
     }
 
     #: Write `data` (native encoding) as a new sample; returns its slot reference or -1.
-    pub fn stage(self, data: bytes, ts: int, seq: int, expires: int, steady: int, timeout_ns: int) -> int {
+    pub fn stage(
+        self,
+        data: bytes,
+        ts: int,
+        seq: int,
+        expires: int,
+        steady: int,
+        timeout_ns: int
+    ) -> int {
         let ref = self.alloc(data.len(), timeout_ns)
         if ref < 0 { return -1 }
         let p = self.pools.pool_of(ref)
@@ -382,7 +415,15 @@ pub class TopicWriter {
     }
 
     #: Fill in the header of slot `ref` before it is pushed.
-    pub fn stamp(self, ref: int, length: int, ts: int, seq: int, expires: int, steady: int) -> void {
+    pub fn stamp(
+        self,
+        ref: int,
+        length: int,
+        ts: int,
+        seq: int,
+        expires: int,
+        steady: int
+    ) -> void {
         let p = self.pools.pool_of(ref)
         let at = p.base + (ref & 0xFFFFFF) * p.stride
         let h = p.handle
@@ -396,11 +437,27 @@ pub class TopicWriter {
     #: Lend a slot of `length` bytes for writing in place; -1 ref if none could be had.
     pub fn loan(self, length: int, timeout_ns: int) -> Loan {
         let ref = self.alloc(length, timeout_ns)
-        if ref < 0 { throw RuntimeError(f"{self.name}: no free slot to lend; subscribers hold them all") }
+        if ref < 0 {
+            throw RuntimeError(f"{self.name}: no free slot to lend; subscribers hold them all")
+        }
         let p = self.pools.pool_of(ref)
         let at = p.base + (ref & 0xFFFFFF) * p.stride
-        let seg = if ref & LARGE_BIT == 0 { self.name } else { f"{self.name}L{(ref >> 24) & 127:x}" }
-        return Loan(p.stride - CH_HEAD, ref, seg, at + CH_HEAD, p.handle, p.buffer(), 128 + at + CH_HEAD, self.pools, length)
+        let seg = if ref & LARGE_BIT == 0 {
+            self.name
+        } else {
+            f"{self.name}L{(ref >> 24) & 127:x}"
+        }
+        return Loan(
+            p.stride - CH_HEAD,
+            ref,
+            seg,
+            at + CH_HEAD,
+            p.handle,
+            p.buffer(),
+            128 + at + CH_HEAD,
+            self.pools,
+            length
+        )
     }
 
     #: Find the active reader slot of subscription `sub_id` in process `pid` (any process when
@@ -409,7 +466,8 @@ pub class TopicWriter {
         for r in 0..READERS {
             let at = SG_HEADER + r * RD_BYTES
             if __prim__.shm_load_u32(self.h, at + RD_STATE) != R_ACTIVE { continue }
-            if (pid < 0 or __prim__.shm_load_u64(self.h, at + RD_PID) == pid) and __prim__.shm_load_u64(self.h, at + RD_SUB) == sub_id {
+            if (pid < 0 or __prim__.shm_load_u64(self.h, at + RD_PID) == pid) and
+                __prim__.shm_load_u64(self.h, at + RD_SUB) == sub_id {
                 return (r, __prim__.shm_load_u32(self.h, at + RD_GEN))
             }
         }
@@ -420,7 +478,10 @@ pub class TopicWriter {
     pub fn push(self, ref: int, r: int, gen: int, timeout_ns: int) -> int {
         let h = self.h
         let at = SG_HEADER + r * RD_BYTES
-        if __prim__.shm_load_u32(h, at + RD_STATE) != R_ACTIVE or __prim__.shm_load_u32(h, at + RD_GEN) != gen { return PUSH_DROPPED }
+        if __prim__.shm_load_u32(h, at + RD_STATE) != R_ACTIVE or
+            __prim__.shm_load_u32(h, at + RD_GEN) != gen {
+            return PUSH_DROPPED
+        }
         let cap = __prim__.shm_load_u32(h, at + RD_CAP)
         let keep_all = __prim__.shm_load_u32(h, at + RD_FLAGS) & F_KEEP_ALL != 0
         let tail = __prim__.shm_load_u64(h, at + RD_TAIL)
@@ -470,7 +531,10 @@ pub class TopicWriter {
     #: `(sent, dropped)` counters of reader slot `r`.
     pub fn counters(self, r: int) -> (int, int) {
         let at = SG_HEADER + r * RD_BYTES
-        return (__prim__.shm_load_u64(self.h, at + RD_SENT), __prim__.shm_load_u64(self.h, at + RD_DROPPED))
+        return (
+            __prim__.shm_load_u64(self.h, at + RD_SENT),
+            __prim__.shm_load_u64(self.h, at + RD_DROPPED)
+        )
     }
 
     #: Free reader slots whose subscriber left (closing) or died: their queued references go back
@@ -485,7 +549,7 @@ pub class TopicWriter {
             if state != R_CLOSING and not dead { continue }
             if state == R_CLAIM and not dead { continue }
             if not __prim__.shm_cas_u32(self.h, at + RD_STATE, state, R_CLOSING) { continue }
-            while self.evict(r) {}
+            while self.evict(r) { }
             if dead { self.unhold(1 << r) }
             __prim__.shm_store_u32(self.h, at + RD_STATE, R_FREE)
             freed += 1
@@ -538,7 +602,15 @@ pub class TopicReader {
         self.at = SG_HEADER + slot * RD_BYTES
         self.bit = 1 << slot
         self.keep_all = keep_all
-        self.pools = _Pools(name, _Pool(h, __prim__.shm_load_u32(h, SG_STRIDE), __prim__.shm_load_u32(h, SG_N), CHUNK_BASE))
+        self.pools = _Pools(
+            name,
+            _Pool(
+                h,
+                __prim__.shm_load_u32(h, SG_STRIDE),
+                __prim__.shm_load_u32(h, SG_N),
+                CHUNK_BASE
+            )
+        )
         self.copied = 0
         self.loans = 0
         self.out = 0
@@ -546,7 +618,15 @@ pub class TopicReader {
     }
 
     #: Attach to the segment `name` (null when it does not exist yet or has no free reader slot).
-    pub static fn attach(name: str, pid: int, rt_slot: int, sub_id: int, cap: int, keep_all: bool, reliable: bool) -> TopicReader? {
+    pub static fn attach(
+        name: str,
+        pid: int,
+        rt_slot: int,
+        sub_id: int,
+        cap: int,
+        keep_all: bool,
+        reliable: bool
+    ) -> TopicReader? {
         let h = __prim__.shm_open(name, 0, 0)
         if h < 0 { return null }
         if __prim__.shm_load_u32(h, SG_MAGIC) != SEG_MAGIC {
@@ -563,7 +643,15 @@ pub class TopicReader {
             __prim__.shm_store_u64(h, at + RD_PID, pid)
             __prim__.shm_store_u64(h, at + RD_SUB, sub_id)
             __prim__.shm_store_u32(h, at + RD_CAP, max(1, min(cap, QUEUE - 1)))
-            let flags = (if keep_all { F_KEEP_ALL } else { 0 }) | (if reliable { F_RELIABLE } else { 0 })
+            let flags = (if keep_all {
+                F_KEEP_ALL
+            } else {
+                0
+            }) | (if reliable {
+                F_RELIABLE
+            } else {
+                0
+            })
             __prim__.shm_store_u32(h, at + RD_FLAGS, flags)
             __prim__.shm_store_u64(h, at + RD_SENT, 0)
             __prim__.shm_store_u64(h, at + RD_DROPPED, 0)
@@ -579,7 +667,8 @@ pub class TopicReader {
 
     #: Whether samples are queued.
     pub fn ready(self) -> bool {
-        return __prim__.shm_load_u64(self.h, self.at + RD_TAIL) != __prim__.shm_load_u64(self.h, self.at + RD_HEAD)
+        return __prim__.shm_load_u64(self.h, self.at + RD_TAIL) !=
+            __prim__.shm_load_u64(self.h, self.at + RD_HEAD)
     }
 
     #: Take the oldest queued slot reference (now held by this reader), or -1.
@@ -604,7 +693,12 @@ pub class TopicReader {
         let p = self.pools.pool_of(ref)
         let at = p.base + (ref & 0xFFFFFF) * p.stride
         let h = p.handle
-        return [__prim__.shm_load_u32(h, at + CH_LEN), __prim__.shm_load_u64(h, at + CH_TS), __prim__.shm_load_u64(h, at + CH_SEQ), __prim__.shm_load_u64(h, at + CH_EXPIRES)]
+        return [
+            __prim__.shm_load_u32(h, at + CH_LEN),
+            __prim__.shm_load_u64(h, at + CH_TS),
+            __prim__.shm_load_u64(h, at + CH_SEQ),
+            __prim__.shm_load_u64(h, at + CH_EXPIRES),
+        ]
     }
 
     #: Copy the payload of slot `ref` out and give the slot back.
@@ -624,8 +718,22 @@ pub class TopicReader {
         _hold(p.handle, at, self.bit, true)
         self.loans += 1
         self.out += 1
-        let seg = if ref & LARGE_BIT == 0 { self.name } else { f"{self.name}L{(ref >> 24) & 127:x}" }
-        return Loan(p.stride - CH_HEAD, ref, seg, at + CH_HEAD, p.handle, p.buffer(), 128 + at + CH_HEAD, self, length)
+        let seg = if ref & LARGE_BIT == 0 {
+            self.name
+        } else {
+            f"{self.name}L{(ref >> 24) & 127:x}"
+        }
+        return Loan(
+            p.stride - CH_HEAD,
+            ref,
+            seg,
+            at + CH_HEAD,
+            p.handle,
+            p.buffer(),
+            128 + at + CH_HEAD,
+            self,
+            length
+        )
     }
 
     #: Give slot `ref` back.

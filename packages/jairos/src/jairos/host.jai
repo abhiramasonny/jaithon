@@ -83,13 +83,17 @@ pub class HostRegistry {
         let h = shm_open_handle(self.name, SIZE, true)
         self.handle = h
         if __prim__.shm_size(h) < SIZE {
-            throw RegistryError(f"{self.name} is {__prim__.shm_size(h)} bytes, this build needs {SIZE}; stop every jaiROS process and remove it (std.shm SharedMemory.unlink(\"{self.name}\"))")
+            throw RegistryError(
+                f"{self.name} is {__prim__.shm_size(h)} bytes, this build needs {SIZE}; stop every jaiROS process and remove it (std.shm SharedMemory.unlink(\"{self.name}\"))"
+            )
         }
         if __prim__.shm_cas_u32(h, 0, 0, MAGIC) { __prim__.shm_store_u32(h, 4, VERSION) }
         let deadline = monotonic_ns() + 200_000_000
-        while __prim__.shm_load_u32(h, 4) != VERSION and monotonic_ns() < deadline {}
+        while __prim__.shm_load_u32(h, 4) != VERSION and monotonic_ns() < deadline { }
         if __prim__.shm_load_u32(h, 0) != MAGIC or __prim__.shm_load_u32(h, 4) != VERSION {
-            throw RegistryError(f"{self.name} has an unknown layout; stop every jaiROS process and remove it (std.shm SharedMemory.unlink(\"{self.name}\"))")
+            throw RegistryError(
+                f"{self.name} has an unknown layout; stop every jaiROS process and remove it (std.shm SharedMemory.unlink(\"{self.name}\"))"
+            )
         }
         self.reap(true)
     }
@@ -141,14 +145,18 @@ pub class HostRegistry {
     #: Give a runtime slot back.
     pub fn release_runtime(self, slot: int) -> void {
         let at = RT_BASE + slot * RT_BYTES
-        if __prim__.shm_load_u64(self.handle, at + 16) == self.pid { __prim__.shm_store_u32(self.handle, at, FREE) }
+        if __prim__.shm_load_u64(self.handle, at + 16) == self.pid {
+            __prim__.shm_store_u32(self.handle, at, FREE)
+        }
     }
 
     #: Whether runtime `slot` still belongs to this process.
     pub fn owns_runtime(self, slot: int) -> bool {
         let at = RT_BASE + slot * RT_BYTES
         let h = self.handle
-        return __prim__.shm_load_u32(h, at) == LIVE and __prim__.shm_load_u64(h, at + 16) == self.pid and __prim__.shm_load_u64(h, at + 32) == self.token
+        return __prim__.shm_load_u32(h, at) == LIVE and
+            __prim__.shm_load_u64(h, at + 16) == self.pid and
+            __prim__.shm_load_u64(h, at + 32) == self.token
     }
 
     #: Offset of runtime `slot`'s doorbell word.
@@ -158,7 +166,9 @@ pub class HostRegistry {
     pub fn ring(self, slot: int) -> void {
         let at = RT_BASE + slot * RT_BYTES
         __prim__.shm_fetch_add_u32(self.handle, at + 4, 1)
-        if __prim__.shm_load_u32(self.handle, at + 8) != 0 { __prim__.shm_wake_u32(self.handle, at + 4, 0) }
+        if __prim__.shm_load_u32(self.handle, at + 8) != 0 {
+            __prim__.shm_wake_u32(self.handle, at + 4, 0)
+        }
     }
 
     #: Note that runtime `slot` is alive now.
@@ -170,7 +180,9 @@ pub class HostRegistry {
     pub fn put(self, record: dict[str, any]) -> int {
         let data = bytes(stringify(record))
         if data.len() > ENT_BYTES - ENT_HEAD {
-            throw RegistryError(f"a graph record of {data.len()} bytes does not fit a registry entry ({ENT_BYTES - ENT_HEAD}); shorten the names")
+            throw RegistryError(
+                f"a graph record of {data.len()} bytes does not fit a registry entry ({ENT_BYTES - ENT_HEAD}); shorten the names"
+            )
         }
         let h = self.handle
         let start = __prim__.shm_fetch_add_u64(h, H_ENT_HINT, 1) % ENT_SLOTS
@@ -197,7 +209,8 @@ pub class HostRegistry {
     pub fn drop(self, slot: int) -> void {
         let at = ENT_BASE + slot * ENT_BYTES
         let h = self.handle
-        if __prim__.shm_load_u64(h, at + 8) == self.pid and __prim__.shm_load_u64(h, at + 24) == self.token {
+        if __prim__.shm_load_u64(h, at + 8) == self.pid and
+            __prim__.shm_load_u64(h, at + 24) == self.token {
             __prim__.shm_cas_u32(h, at, LIVE, FREE)
         }
     }
@@ -206,7 +219,9 @@ pub class HostRegistry {
     pub fn owns(self, slot: int) -> bool {
         let at = ENT_BASE + slot * ENT_BYTES
         let h = self.handle
-        return __prim__.shm_load_u32(h, at) == LIVE and __prim__.shm_load_u64(h, at + 8) == self.pid and __prim__.shm_load_u64(h, at + 24) == self.token
+        return __prim__.shm_load_u32(h, at) == LIVE and
+            __prim__.shm_load_u64(h, at + 8) == self.pid and
+            __prim__.shm_load_u64(h, at + 24) == self.token
     }
 
     #: Every live entry of other processes as `(slot, pid, record)`.

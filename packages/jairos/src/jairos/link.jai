@@ -96,7 +96,12 @@ pub class HostGraph {
         if not down {
             for (nid, n) in g["nodes"].items() {
                 if n.get("remote") != true {
-                    let copy: dict[str, any] = {"id": nid, "name": n["name"], "ns": n["ns"], "enclave": n["enclave"]}
+                    let copy: dict[str, any] = {
+                        "id": nid,
+                        "name": n["name"],
+                        "ns": n["ns"],
+                        "enclave": n["enclave"],
+                    }
                     want[f"n{nid}"] = _export(copy, "node", "")
                 }
             }
@@ -107,7 +112,13 @@ pub class HostGraph {
             }
             for (peer, v) in g["incompat"].items() {
                 if peer < 1 << 32 { continue }
-                let rec: dict[str, any] = {"k": "incompat", "target_pid": peer >> 32, "target": peer & 0xFFFFFFFF, "count": v[0], "policy": v[1]}
+                let rec: dict[str, any] = {
+                    "k": "incompat",
+                    "target_pid": peer >> 32,
+                    "target": peer & 0xFFFFFFFF,
+                    "count": v[0],
+                    "policy": v[1],
+                }
                 want[f"i{peer}"] = rec
             }
         }
@@ -137,13 +148,24 @@ pub class HostGraph {
     }
 
     fn take_in(self, g: dict[str, any]) -> void {
-        for k in g["nodes"].keys() { if g["nodes"][k].get("remote") == true { g["nodes"].remove(k) } }
-        for k in g["endpoints"].keys() { if g["endpoints"][k].get("remote") == true { g["endpoints"].remove(k) } }
+        for k in g["nodes"].keys() {
+            if g["nodes"][k].get("remote") == true { g["nodes"].remove(k) }
+        }
+        for k in g["endpoints"].keys() {
+            if g["endpoints"][k].get("remote") == true { g["endpoints"].remove(k) }
+        }
         let inc_seen = g["host_inc"]
         for (slot, owner, rec) in self.reg.others() {
             let kind = rec["k"]
             if kind == "node" {
-                let n: dict[str, any] = {"name": rec["name"], "ns": rec["ns"], "rid": -1, "enclave": rec["enclave"], "remote": true, "pid": owner}
+                let n: dict[str, any] = {
+                    "name": rec["name"],
+                    "ns": rec["ns"],
+                    "rid": -1,
+                    "enclave": rec["enclave"],
+                    "remote": true,
+                    "pid": owner,
+                }
                 g["nodes"][remote_id(owner, rec["id"])] = n
             } elif kind == "pub" or kind == "sub" {
                 let cid = remote_id(owner, rec["id"])
@@ -237,7 +259,7 @@ pub class HostPort {
     let graph: HostGraph
     let bell: int
     var writers: dict[int, TopicWriter]
-    var staged: dict[int, int]
+    var staged: dict[int, (int, int)]
     var readers: dict[int, dict[int, _Attached]]
     var spin: int
     var next_housekeep: int
@@ -262,7 +284,13 @@ pub class HostPort {
         let q = p.qos
         let depth = if q.history == History.KEEP_ALL { max(q.depth, 16) } else { q.depth }
         let plain_size = if p.msg_type.PLAIN { p.msg_type.NATIVE_SIZE } else { 0 }
-        let w = TopicWriter(self.reg, self.graph.segment_for(p.topic, p.id), plain_size, depth, self.slot)
+        let w = TopicWriter(
+            self.reg,
+            self.graph.segment_for(p.topic, p.id),
+            plain_size,
+            depth,
+            self.slot
+        )
         self.writers[p.id] = w
         self.reg.bump()
         return w
@@ -278,14 +306,32 @@ pub class HostPort {
 
     #: Queue the sample being published by `p` for the reader slot `slot`/`gen`, writing it into
     #: the segment once per publish. Returns a `PUSH_*` code.
-    pub fn push(self, p: any, slot: int, gen: int, msg: any, ts: int, seq: int, expires: int) -> int {
+    pub fn push(
+        self,
+        p: any,
+        slot: int,
+        gen: int,
+        msg: any,
+        ts: int,
+        seq: int,
+        expires: int
+    ) -> int {
         let w = self.writer(p)
-        let timeout = if p.qos.reliability == Reliability.RELIABLE { max(p.qos.keep_all_timeout_ns, 0) } else { 0 }
-        var ref = self.staged.get(p.id) ?? -1
-        if ref < 0 {
+        let timeout = if p.qos.reliability == Reliability.RELIABLE {
+            max(p.qos.keep_all_timeout_ns, 0)
+        } else {
+            0
+        }
+        let held = self.staged.get(p.id)
+        var ref = -1
+        if held != null and held[0] == seq {
+            ref = held[1]
+        } else {
+            if held != null { w.release(held[1]) }
+            self.staged.remove(p.id)
             ref = w.stage(msg.to_native(), ts, seq, expires, monotonic_ns(), timeout)
             if ref < 0 { return PUSH_DROPPED }
-            self.staged[p.id] = ref
+            self.staged[p.id] = (seq, ref)
         }
         return w.push(ref, slot, gen, max(p.qos.keep_all_timeout_ns, 0))
     }
@@ -295,7 +341,7 @@ pub class HostPort {
         let w = self.writer(p)
         w.stamp(loan.ref, loan.length, ts, seq, expires, monotonic_ns())
         w.loans += 1
-        self.staged[p.id] = loan.ref
+        self.staged[p.id] = (seq, loan.ref)
     }
 
     #: A slot of publisher `p`'s segment to fill in place.
@@ -308,10 +354,10 @@ pub class HostPort {
     pub fn published(self, p: any) -> void {
         let w = self.writers.get(p.id)
         if w == null { return }
-        let ref = self.staged.get(p.id) ?? -1
-        if ref >= 0 {
+        let held = self.staged.get(p.id)
+        if held != null {
             self.staged.remove(p.id)
-            w.release(ref)
+            w.release(held[1])
         }
         w.ring()
     }
@@ -358,7 +404,15 @@ pub class HostPort {
         for rec in recs {
             live[rec["id"]] = true
             if attached.has(rec["id"]) { continue }
-            let r = TopicReader.attach(rec["seg"], self.reg.pid, self.slot, s.id, cap, keep_all, reliable)
+            let r = TopicReader.attach(
+                rec["seg"],
+                self.reg.pid,
+                self.slot,
+                s.id,
+                cap,
+                keep_all,
+                reliable
+            )
             if r == null { continue }
             attached[rec["id"]] = _Attached(r, rec["gid"], cap, keep_all)
             changed = true
@@ -405,9 +459,24 @@ pub class HostPort {
                     let ref = r.pop()
                     if ref < 0 { break }
                     let hd = r.header(ref)
-                    let payload: any = if loaned { r.take_loan(ref, hd[0]) } else { r.take_bytes(ref, hd[0]) }
+                    let payload: any = if loaned {
+                        r.take_loan(ref, hd[0])
+                    } else {
+                        r.take_bytes(ref, hd[0])
+                    }
                     let enc = if loaned { ENC_LOAN } else { ENC_NATIVE_BYTES }
-                    let entry: list[any] = [DATA, sub_id, payload, hd[1], pub_id, hd[2], enc, hd[3], null, 0]
+                    let entry: list[any] = [
+                        DATA,
+                        sub_id,
+                        payload,
+                        hd[1],
+                        pub_id,
+                        hd[2],
+                        enc,
+                        hd[3],
+                        null,
+                        0,
+                    ]
                     s.enqueue(entry, a.gid)
                     n += 1
                 }
@@ -456,7 +525,7 @@ pub class HostPort {
             let seen = __prim__.shm_load_u32(h, bell)
             var end = now + self.spin
             if until_ns >= 0 and until_ns < end { end = until_ns }
-            while __prim__.shm_load_u32(h, bell) == seen and monotonic_ns() < end {}
+            while __prim__.shm_load_u32(h, bell) == seen and monotonic_ns() < end { }
             if __prim__.shm_load_u32(h, bell) != seen {
                 self.spin = min(SPIN_MAX_NS, self.spin * 2)
                 continue
@@ -464,8 +533,15 @@ pub class HostPort {
             if until_ns >= 0 and monotonic_ns() >= until_ns { continue }
             __prim__.shm_store_u32(h, bell + 4, 1)
             let word = __prim__.shm_fetch_add_u32(h, bell, 0)
-            if word == seen and rt.inbox.len() == 0 and not self.any_ready() and not self.graph.moved(rt.domain.host_seen) {
-                let cap = if until_ns < 0 { 100_000_000 } else { min(100_000_000, until_ns - monotonic_ns()) }
+            if word == seen and
+                rt.inbox.len() == 0 and
+                not self.any_ready() and
+                not self.graph.moved(rt.domain.host_seen) {
+                let cap = if until_ns < 0 {
+                    100_000_000
+                } else {
+                    min(100_000_000, until_ns - monotonic_ns())
+                }
                 if cap > 0 { __prim__.shm_wait_u32(h, bell, word, cap) }
             }
             __prim__.shm_store_u32(h, bell + 4, 0)
@@ -518,7 +594,8 @@ fn _shm_counters(e_pub: dict[str, any], e_sub: dict[str, any], my_pid: int) -> (
     for r in 0..32 {
         let at = 256 + r * 128
         if __prim__.shm_load_u32(h, at) != 2 { continue }
-        if __prim__.shm_load_u64(h, at + 8) == sub_pid and __prim__.shm_load_u64(h, at + 16) == sub_id {
+        if __prim__.shm_load_u64(h, at + 8) == sub_pid and
+            __prim__.shm_load_u64(h, at + 16) == sub_id {
             out = (__prim__.shm_load_u64(h, at + 48), __prim__.shm_load_u64(h, at + 56))
         }
     }
@@ -529,7 +606,14 @@ fn _shm_counters(e_pub: dict[str, any], e_sub: dict[str, any], my_pid: int) -> (
 #: Every publisher/subscription pair on `topic` in graph `g` with the link it uses and, where this
 #: process can see them, its counters (`ros2 topic info -v` plus links). `local_stats(pub_id)` maps
 #: a publisher of this isolate to its `link_stats()`.
-pub fn topic_links(g: dict[str, any], topic: str, my_pid: int, my_rid: int, host: any, local_stats: any) -> list[TopicLink] {
+pub fn topic_links(
+    g: dict[str, any],
+    topic: str,
+    my_pid: int,
+    my_rid: int,
+    host: any,
+    local_stats: any
+) -> list[TopicLink] {
     var pubs: list[dict[str, any]] = []
     var subs: list[dict[str, any]] = []
     for e in g["endpoints"].values() {
@@ -544,7 +628,11 @@ pub fn topic_links(g: dict[str, any], topic: str, my_pid: int, my_rid: int, host
             let who_s = f"{_fqn(s)} ({s["type"]})"
             let reasons = check_compatible(QoS.from_dict(p["qos"]), QoS.from_dict(s["qos"]))
             if reasons.len() > 0 or p["type"] != s["type"] {
-                let why = if p["type"] != s["type"] { "type" } else { policy_name(reasons[0].policy) }
+                let why = if p["type"] != s["type"] {
+                    "type"
+                } else {
+                    policy_name(reasons[0].policy)
+                }
                 out.push(TopicLink(who_p, who_s, f"incompatible ({why})", 0, 0))
                 continue
             }
@@ -563,7 +651,13 @@ pub fn topic_links(g: dict[str, any], topic: str, my_pid: int, my_rid: int, host
                 out.push(TopicLink(who_p, who_s, "shared-memory", sent, dropped))
                 continue
             }
-            let kind = if p_remote { "same-process" } elif p["rid"] == s["rid"] { "same-isolate" } else { "cross-isolate" }
+            let kind = if p_remote {
+                "same-process"
+            } elif p["rid"] == s["rid"] {
+                "same-isolate"
+            } else {
+                "cross-isolate"
+            }
             var sent = -1
             var dropped = -1
             if stats != null {
