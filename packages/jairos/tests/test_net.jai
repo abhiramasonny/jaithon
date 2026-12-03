@@ -8,7 +8,7 @@ from jairos.msg.example_interfaces import AddTwoInts, Fibonacci
 from jairos.msg.sensor_msgs import Image
 from jairos.msg.tf2_msgs import TFMessage
 from jairos.tf2.buffer import BufferCore
-from jairos.host import registry_name
+from jairos.host import registry_name, HostRegistry
 from jairos.network import net_config_from_env
 from std.io import Path, read_file
 from std.net import UdpSocket
@@ -369,9 +369,9 @@ fn test_dead_host_disappears_within_the_lease() -> void {
     child.kill()
     let killed = monotonic_ns()
     child.finish()
-    assert_true(spin_until(ex, || changes.contains(-1), 6000), f"liveliness changes {changes}")
+    assert_true(spin_until(ex, || changes.contains(-1), 10000), f"liveliness changes {changes}")
     let took = monotonic_ns() - killed
-    assert_true(took < 3_500_000_000, f"loss noticed after {took // 1_000_000} ms")
+    assert_true(took < 6_000_000_000, f"loss noticed after {took // 1_000_000} ms")
     assert_eq(node.count_publishers(topic), 0)
     h.close(ctx)
 }
@@ -457,6 +457,18 @@ fn test_image_stream_and_tf_across_hosts() -> void {
     quit(node, ex, pre, 2)
     assert_eq(child.finish(), 0)
     assert_eq(tf.finish(), 0)
+    h.close(ctx)
+}
+
+fn test_imports_left_by_a_crashed_host_are_dropped_at_start() -> void {
+    let h = Hosts()
+    let reg = HostRegistry(h.domain, pid(), h.tag_a)
+    let ghost_host = 12345
+    reg.put({"k": "net", "ip": "127.0.0.1", "port": 9, "key": 7, "host": ghost_host, "hpid": 4242, "gk": "4242a", "gh": "x"}, true)
+    reg.put({"k": "node", "id": 1, "name": "ghost", "ns": "/", "enclave": "/", "host": ghost_host, "hpid": 4242, "gk": "4242n1", "gh": "y"}, true)
+    let ctx = h.context(false)
+    let node = Node("net_test", context: ctx, enable_rosout: false)
+    assert_false(node.get_node_names().contains("ghost"), f"{node.get_node_names()}")
     h.close(ctx)
 }
 

@@ -94,8 +94,15 @@ pub class Context {
 
     fn start_net(self, cfg: NetConfig, graph: HostGraph) -> void {
         let reg = graph.reg
+        var networked = false
         for (_slot, owner, rec) in reg.entries() {
             if owner == reg.pid and rec["k"] == "net" and rec.get("host") == null { return }
+            if owner != 0 and rec["k"] == "net" and rec.get("host") == null { networked = true }
+        }
+        if not networked {
+            for (slot, owner, rec) in reg.entries() {
+                if owner == 0 and rec.get("host") != null { reg.drop_any(slot) }
+            }
         }
         let data = UdpSocket()
         data.bind(cfg.address, 0)

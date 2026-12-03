@@ -200,7 +200,8 @@ fn main() -> int {
     print("|---|---|---|---|---|---|")
     for c in cases {
         let r = ping(c[1], c[2], c[3] // scale)
-        print(f"| {path} | {c[0]} | {fmt(r[0])} | {fmt(r[1])} | {fmt(r[2])} | {int(r[3])} |")
+        let rate = if r[3] < 100.0 { fmt(r[3]) } else { str(int(r[3])) }
+        print(f"| {path} | {c[0]} | {fmt(r[0])} | {fmt(r[1])} | {fmt(r[2])} | {rate} |")
     }
     return 0
 }
