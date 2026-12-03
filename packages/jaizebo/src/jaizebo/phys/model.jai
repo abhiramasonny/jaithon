@@ -161,7 +161,7 @@ pub fn mesh_mass_props(vert: list[float], face: list[int]) -> (float, list[float
     var vol = 0.0
     var c: list[float] = [0.0, 0.0, 0.0]
     var p: list[float] = [0.0] * 6
-    for f in 0..face.len() / 3 {
+    for f in 0..face.len() // 3 {
         let ia = 3 * face[3 * f]
         let ib = 3 * face[3 * f + 1]
         let ic = 3 * face[3 * f + 2]
@@ -888,10 +888,10 @@ pub class Model {
         let verts: list[float] = []
         let faces: list[int] = []
         for (i, m) in b.meshes.enumerate() {
-            self.mesh_vertadr[i] = verts.len() / 3
-            self.mesh_vertnum[i] = m.vert.len() / 3
-            self.mesh_faceadr[i] = faces.len() / 3
-            self.mesh_facenum[i] = m.face.len() / 3
+            self.mesh_vertadr[i] = verts.len() // 3
+            self.mesh_vertnum[i] = m.vert.len() // 3
+            self.mesh_faceadr[i] = faces.len() // 3
+            self.mesh_facenum[i] = m.face.len() // 3
             verts.extend(m.vert)
             faces.extend(m.face)
         }
@@ -941,7 +941,7 @@ pub class Model {
         if g.kind == GEOM_MESH or g.kind == GEOM_TRIMESH {
             let m = b.meshes[g.mesh]
             var r = 0.0
-            for k in 0..m.vert.len() / 3 {
+            for k in 0..m.vert.len() // 3 {
                 let d = m.vert[3 * k] * m.vert[3 * k] + m.vert[3 * k + 1] * m.vert[3 * k + 1] + m.vert[3 * k + 2] * m.vert[3 * k + 2]
                 if d > r { r = d }
             }

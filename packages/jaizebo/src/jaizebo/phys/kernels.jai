@@ -1169,7 +1169,7 @@ pub fn make_rows(
                 row
             )
             efc_floss[row] = 0.0
-            efc_mu[row] = mu0
+            efc_mu[row] = if cone == 1 and r > 0 { con[o + 12 + r] } else { mu0 }
         }
         n += nrow
     }
@@ -1227,22 +1227,88 @@ pub fn mulm(nv: int, M: list[float], x: list[float], out: list[float]) -> void {
     }
 }
 
+#: Length of the elliptic contact block starting at row `r` (rows of one contact are consecutive).
+@compile
+fn _ell_dim(nefc: int, r: int, efc_type: list[int], efc_id: list[int]) -> int {
+    var e = r + 1
+    while e < nefc and efc_type[e] == 5 and efc_id[e] == efc_id[r] { e += 1 }
+    return e - r
+}
+
+#: Zone of an elliptic contact at `x = jaref + alpha jv`: 0 top (no force), 1 bottom (all rows quadratic), 2 cone.
+@compile
+fn _ell_zone(r: int, dim: int, alpha: float, mu: float, efc_mu: list[float], jaref: list[float], jv: list[float]) -> int {
+    let n = (jaref[r] + alpha * jv[r]) * mu
+    var tt = 0.0
+    for j in 1..dim {
+        let u = (jaref[r + j] + alpha * jv[r + j]) * efc_mu[r + j]
+        tt += u * u
+    }
+    let t = sqrt(tt)
+    if n >= mu * t or (t <= 0.0 and n >= 0.0) { return 0 }
+    if mu * n + t <= 0.0 or (t <= 0.0 and n < 0.0) { return 1 }
+    return 2
+}
+
 #: Row forces, states and total row cost at the current `jaref`.
 @compile
 pub fn update_rows(
     nefc: int,
+    impratio: float,
     efc_type: list[int],
+    efc_id: list[int],
     efc_D: list[float],
     efc_floss: list[float],
+    efc_mu: list[float],
     jaref: list[float],
     force: list[float],
     state: list[int]
 ) -> float {
     var cost = 0.0
-    for r in 0..nefc {
+    var r = 0
+    while r < nefc {
         let t = efc_type[r]
         let d = efc_D[r]
         let x = jaref[r]
+        if t == 5 {
+            let dim = _ell_dim(nefc, r, efc_type, efc_id)
+            let mu = efc_mu[r] / sqrt(impratio)
+            let zone = _ell_zone(r, dim, 0.0, mu, efc_mu, jaref, jaref)
+            if zone == 0 {
+                for j in 0..dim {
+                    force[r + j] = 0.0
+                    state[r + j] = 0
+                }
+            } elif zone == 1 {
+                for j in 0..dim {
+                    let dj = efc_D[r + j]
+                    let xj = jaref[r + j]
+                    force[r + j] = -dj * xj
+                    state[r + j] = 1
+                    cost += 0.5 * dj * xj * xj
+                }
+            } else {
+                let n = x * mu
+                var tt = 0.0
+                for j in 1..dim {
+                    let u = jaref[r + j] * efc_mu[r + j]
+                    tt += u * u
+                }
+                let tn = sqrt(tt)
+                let dm = d / (mu * mu * (1.0 + mu * mu))
+                let nmt = n - mu * tn
+                let fn_ = -dm * nmt * mu
+                force[r] = fn_
+                state[r] = 4
+                cost += 0.5 * dm * nmt * nmt
+                for j in 1..dim {
+                    force[r + j] = -(fn_ / tn) * jaref[r + j] * efc_mu[r + j] * efc_mu[r + j]
+                    state[r + j] = 4
+                }
+            }
+            r += dim
+            continue
+        }
         if t == 0 {
             force[r] = -d * x
             state[r] = 1
@@ -1271,37 +1337,102 @@ pub fn update_rows(
             force[r] = 0.0
             state[r] = 0
         }
+        r += 1
     }
     return cost
 }
 
-#: `H = M + J' diag(D) J` over quadratic rows, factored in place as lower Cholesky; returns false if not positive.
+#: Cone Hessian of elliptic contact rows `r..r+dim` in jaref space into `hc` (dim x dim).
+@compile
+fn _cone_hess(r: int, dim: int, alpha: float, mu: float, efc_D: list[float], efc_mu: list[float], jaref: list[float], jv: list[float], hc: list[float]) -> void {
+    let n = (jaref[r] + alpha * jv[r]) * mu
+    var tt = 0.0
+    for j in 1..dim {
+        let u = (jaref[r + j] + alpha * jv[r + j]) * efc_mu[r + j]
+        tt += u * u
+    }
+    let tn = sqrt(tt)
+    let dm = efc_D[r] / (mu * mu * (1.0 + mu * mu))
+    let nmt = n - mu * tn
+    hc[0] = dm * mu * mu
+    for j in 1..dim {
+        let u = (jaref[r + j] + alpha * jv[r + j]) * efc_mu[r + j]
+        let gj = -mu * u * efc_mu[r + j] / tn
+        hc[j] = dm * mu * gj
+        hc[j * dim] = dm * mu * gj
+    }
+    for j in 1..dim {
+        let uj = (jaref[r + j] + alpha * jv[r + j]) * efc_mu[r + j]
+        let gj = -mu * uj * efc_mu[r + j] / tn
+        for q in 1..dim {
+            let uq = (jaref[r + q] + alpha * jv[r + q]) * efc_mu[r + q]
+            let gq = -mu * uq * efc_mu[r + q] / tn
+            var ht = -efc_mu[r + j] * efc_mu[r + q] * uj * uq / (tn * tn * tn)
+            if j == q { ht += efc_mu[r + j] * efc_mu[r + j] / tn }
+            hc[j * dim + q] = dm * (gj * gq - nmt * mu * ht)
+        }
+    }
+}
+
+#: `H = M + J' D J` over quadratic rows plus the cone blocks, factored in place as lower Cholesky; false if not positive.
 @compile
 pub fn hessian(
     nv: int,
     nefc: int,
+    impratio: float,
     M: list[float],
+    efc_type: list[int],
+    efc_id: list[int],
     efc_nnz: list[int],
     efc_ind: list[int],
     efc_J: list[float],
     efc_D: list[float],
+    efc_mu: list[float],
+    jaref: list[float],
     state: list[int],
+    hc: list[float],
     H: list[float]
 ) -> bool {
     for k in 0..nv * nv { H[k] = M[k] }
-    for r in 0..nefc {
-        if state[r] != 1 { continue }
-        let d = efc_D[r]
-        let b = r * nv
-        let n = efc_nnz[r]
-        for a in 0..n {
-            let ia = efc_ind[b + a]
-            let va = d * efc_J[b + a]
-            for c in 0..n {
-                let ic = efc_ind[b + c]
-                if ic <= ia { H[ia * nv + ic] += va * efc_J[b + c] }
+    var r = 0
+    while r < nefc {
+        if state[r] == 4 {
+            let dim = _ell_dim(nefc, r, efc_type, efc_id)
+            let mu = efc_mu[r] / sqrt(impratio)
+            _cone_hess(r, dim, 0.0, mu, efc_D, efc_mu, jaref, jaref, hc)
+            let b0 = r * nv
+            let n = efc_nnz[r]
+            for a in 0..n {
+                let ia = efc_ind[b0 + a]
+                for c in 0..n {
+                    let ic = efc_ind[b0 + c]
+                    if ic > ia { continue }
+                    var s = 0.0
+                    for i in 0..dim {
+                        let ji = efc_J[(r + i) * nv + a]
+                        if ji == 0.0 { continue }
+                        for j in 0..dim { s += ji * hc[i * dim + j] * efc_J[(r + j) * nv + c] }
+                    }
+                    H[ia * nv + ic] += s
+                }
+            }
+            r += dim
+            continue
+        }
+        if state[r] == 1 {
+            let d = efc_D[r]
+            let b = r * nv
+            let n = efc_nnz[r]
+            for a in 0..n {
+                let ia = efc_ind[b + a]
+                let va = d * efc_J[b + a]
+                for c in 0..n {
+                    let ic = efc_ind[b + c]
+                    if ic <= ia { H[ia * nv + ic] += va * efc_J[b + c] }
+                }
             }
         }
+        r += 1
     }
     for j in 0..nv {
         var s = H[j * nv + j]
@@ -1338,21 +1469,49 @@ pub fn chol_solve(nv: int, H: list[float], x: list[float]) -> void {
 @compile
 fn _ls_grad(
     nefc: int,
+    impratio: float,
     alpha: float,
     quad_a: float,
     quad_b: float,
     efc_type: list[int],
+    efc_id: list[int],
     efc_D: list[float],
     efc_floss: list[float],
+    efc_mu: list[float],
     jaref: list[float],
     jv: list[float]
 ) -> float {
     var g = quad_a * alpha + quad_b
-    for r in 0..nefc {
+    var r = 0
+    while r < nefc {
         let t = efc_type[r]
         let d = efc_D[r]
         let v = jv[r]
         let x = jaref[r] + alpha * v
+        if t == 5 {
+            let dim = _ell_dim(nefc, r, efc_type, efc_id)
+            let mu = efc_mu[r] / sqrt(impratio)
+            let zone = _ell_zone(r, dim, alpha, mu, efc_mu, jaref, jv)
+            if zone == 1 {
+                for j in 0..dim { g += efc_D[r + j] * (jaref[r + j] + alpha * jv[r + j]) * jv[r + j] }
+            } elif zone == 2 {
+                let n = x * mu
+                var tt = 0.0
+                var dt = 0.0
+                for j in 1..dim {
+                    let fj = efc_mu[r + j]
+                    let u = (jaref[r + j] + alpha * jv[r + j]) * fj
+                    tt += u * u
+                    dt += u * fj * jv[r + j]
+                }
+                let tn = sqrt(tt)
+                let dm = d / (mu * mu * (1.0 + mu * mu))
+                let nmt = n - mu * tn
+                g += dm * nmt * (mu * v - mu * dt / tn)
+            }
+            r += dim
+            continue
+        }
         if t == 0 {
             g += d * x * v
         } elif t == 1 {
@@ -1368,18 +1527,48 @@ fn _ls_grad(
         } elif x < 0.0 {
             g += d * x * v
         }
+        r += 1
     }
     return g
 }
 
 @compile
-fn _ls_hess(nefc: int, alpha: float, quad_a: float, efc_type: list[int], efc_D: list[float], efc_floss: list[float], jaref: list[float], jv: list[float]) -> float {
+fn _ls_hess(
+    nefc: int,
+    impratio: float,
+    alpha: float,
+    quad_a: float,
+    efc_type: list[int],
+    efc_id: list[int],
+    efc_D: list[float],
+    efc_floss: list[float],
+    efc_mu: list[float],
+    jaref: list[float],
+    jv: list[float],
+    hc: list[float]
+) -> float {
     var h = quad_a
-    for r in 0..nefc {
+    var r = 0
+    while r < nefc {
         let t = efc_type[r]
         let d = efc_D[r]
         let v = jv[r]
         let x = jaref[r] + alpha * v
+        if t == 5 {
+            let dim = _ell_dim(nefc, r, efc_type, efc_id)
+            let mu = efc_mu[r] / sqrt(impratio)
+            let zone = _ell_zone(r, dim, alpha, mu, efc_mu, jaref, jv)
+            if zone == 1 {
+                for j in 0..dim { h += efc_D[r + j] * jv[r + j] * jv[r + j] }
+            } elif zone == 2 {
+                _cone_hess(r, dim, alpha, mu, efc_D, efc_mu, jaref, jv, hc)
+                for i in 0..dim {
+                    for j in 0..dim { h += jv[r + i] * hc[i * dim + j] * jv[r + j] }
+                }
+            }
+            r += dim
+            continue
+        }
         if t == 0 {
             h += d * v * v
         } elif t == 1 {
@@ -1388,24 +1577,29 @@ fn _ls_hess(nefc: int, alpha: float, quad_a: float, efc_type: list[int], efc_D: 
         } elif x < 0.0 {
             h += d * v * v
         }
+        r += 1
     }
     return h
 }
 
-#: Exact minimizer along `search` of the convex piecewise-quadratic cost: safeguarded Newton on its derivative.
+#: Exact minimizer along `search` of the convex cost: safeguarded Newton on its directional derivative.
 @compile
 pub fn linesearch(
     nefc: int,
     nv: int,
+    impratio: float,
     efc_type: list[int],
+    efc_id: list[int],
     efc_D: list[float],
     efc_floss: list[float],
+    efc_mu: list[float],
     jaref: list[float],
     jv: list[float],
     search: list[float],
     mv: list[float],
     ma: list[float],
     qfrc_smooth: list[float],
+    hc: list[float],
     scale: float,
     tol: float
 ) -> float {
@@ -1421,18 +1615,18 @@ pub fn linesearch(
     let gtol = tol * sqrt(snorm) / scale
     var lo = 0.0
     var hi = -1.0
-    let g0 = _ls_grad(nefc, 0.0, qa, qb, efc_type, efc_D, efc_floss, jaref, jv)
+    let g0 = _ls_grad(nefc, impratio, 0.0, qa, qb, efc_type, efc_id, efc_D, efc_floss, efc_mu, jaref, jv)
     if g0 >= 0.0 { return 0.0 }
     var a = 0.0
     var g = g0
-    var h = _ls_hess(nefc, 0.0, qa, efc_type, efc_D, efc_floss, jaref, jv)
+    var h = _ls_hess(nefc, impratio, 0.0, qa, efc_type, efc_id, efc_D, efc_floss, efc_mu, jaref, jv, hc)
     for _it in 0..60 {
         var next = if h > 0.0 { a - g / h } else { a + 1.0 }
         if hi >= 0.0 and (next <= lo or next >= hi) { next = 0.5 * (lo + hi) }
         if next <= lo { next = lo + 0.5 * (if hi >= 0.0 { hi - lo } else { 1.0 }) }
         a = next
-        g = _ls_grad(nefc, a, qa, qb, efc_type, efc_D, efc_floss, jaref, jv)
-        h = _ls_hess(nefc, a, qa, efc_type, efc_D, efc_floss, jaref, jv)
+        g = _ls_grad(nefc, impratio, a, qa, qb, efc_type, efc_id, efc_D, efc_floss, efc_mu, jaref, jv)
+        h = _ls_hess(nefc, impratio, a, qa, efc_type, efc_id, efc_D, efc_floss, efc_mu, jaref, jv, hc)
         if g < 0.0 { lo = a } else { hi = a }
         if (if g < 0.0 { -g } else { g }) < gtol { break }
         if hi >= 0.0 and hi - lo < 1e-14 * (1.0 + hi) { break }
@@ -1449,14 +1643,17 @@ pub fn newton(
     iterations: int,
     tolerance: float,
     scale: float,
+    impratio: float,
     M: list[float],
     efc_type: list[int],
+    efc_id: list[int],
     efc_nnz: list[int],
     efc_ind: list[int],
     efc_J: list[float],
     efc_D: list[float],
     efc_aref: list[float],
     efc_floss: list[float],
+    efc_mu: list[float],
     qfrc_smooth: list[float],
     qacc_smooth: list[float],
     qacc: list[float],
@@ -1469,12 +1666,13 @@ pub fn newton(
     search: list[float],
     mv: list[float],
     qfrc_constraint: list[float],
+    hc: list[float],
     H: list[float]
 ) -> int {
     mulm(nv, M, qacc, ma)
     jmul(nefc, nv, efc_nnz, efc_ind, efc_J, qacc, jaref)
     for r in 0..nefc { jaref[r] -= efc_aref[r] }
-    var cost = update_rows(nefc, efc_type, efc_D, efc_floss, jaref, force, state)
+    var cost = update_rows(nefc, impratio, efc_type, efc_id, efc_D, efc_floss, efc_mu, jaref, force, state)
     for i in 0..nv { cost += 0.5 * (ma[i] - qfrc_smooth[i]) * (qacc[i] - qacc_smooth[i]) }
     var it = 0
     while it < iterations {
@@ -1485,12 +1683,12 @@ pub fn newton(
             gn += grad[i] * grad[i]
         }
         if scale * sqrt(gn) < tolerance { break }
-        if not hessian(nv, nefc, M, efc_nnz, efc_ind, efc_J, efc_D, state, H) { break }
+        if not hessian(nv, nefc, impratio, M, efc_type, efc_id, efc_nnz, efc_ind, efc_J, efc_D, efc_mu, jaref, state, hc, H) { break }
         for i in 0..nv { search[i] = -grad[i] }
         chol_solve(nv, H, search)
         mulm(nv, M, search, mv)
         jmul(nefc, nv, efc_nnz, efc_ind, efc_J, search, jv)
-        let alpha = linesearch(nefc, nv, efc_type, efc_D, efc_floss, jaref, jv, search, mv, ma, qfrc_smooth, scale, 0.01 * tolerance)
+        let alpha = linesearch(nefc, nv, impratio, efc_type, efc_id, efc_D, efc_floss, efc_mu, jaref, jv, search, mv, ma, qfrc_smooth, hc, scale, 0.01 * tolerance)
         it += 1
         if alpha == 0.0 { break }
         for i in 0..nv {
@@ -1499,12 +1697,9 @@ pub fn newton(
         }
         for r in 0..nefc { jaref[r] += alpha * jv[r] }
         let old = cost
-        cost = update_rows(nefc, efc_type, efc_D, efc_floss, jaref, force, state)
+        cost = update_rows(nefc, impratio, efc_type, efc_id, efc_D, efc_floss, efc_mu, jaref, force, state)
         for i in 0..nv { cost += 0.5 * (ma[i] - qfrc_smooth[i]) * (qacc[i] - qacc_smooth[i]) }
-        if scale * (old - cost) < tolerance {
-            jtmul(nefc, nv, efc_nnz, efc_ind, efc_J, force, qfrc_constraint)
-            break
-        }
+        if scale * (old - cost) < tolerance { break }
     }
     jtmul(nefc, nv, efc_nnz, efc_ind, efc_J, force, qfrc_constraint)
     return it
@@ -1515,14 +1710,17 @@ pub fn newton(
 pub fn warmstart(
     nv: int,
     nefc: int,
+    impratio: float,
     M: list[float],
     efc_type: list[int],
+    efc_id: list[int],
     efc_nnz: list[int],
     efc_ind: list[int],
     efc_J: list[float],
     efc_D: list[float],
     efc_aref: list[float],
     efc_floss: list[float],
+    efc_mu: list[float],
     qfrc_smooth: list[float],
     qacc_smooth: list[float],
     qacc_warm: list[float],
@@ -1535,11 +1733,11 @@ pub fn warmstart(
     mulm(nv, M, qacc_warm, ma)
     jmul(nefc, nv, efc_nnz, efc_ind, efc_J, qacc_warm, jaref)
     for r in 0..nefc { jaref[r] -= efc_aref[r] }
-    var cw = update_rows(nefc, efc_type, efc_D, efc_floss, jaref, force, state)
+    var cw = update_rows(nefc, impratio, efc_type, efc_id, efc_D, efc_floss, efc_mu, jaref, force, state)
     for i in 0..nv { cw += 0.5 * (ma[i] - qfrc_smooth[i]) * (qacc_warm[i] - qacc_smooth[i]) }
     jmul(nefc, nv, efc_nnz, efc_ind, efc_J, qacc_smooth, jaref)
     for r in 0..nefc { jaref[r] -= efc_aref[r] }
-    let cs = update_rows(nefc, efc_type, efc_D, efc_floss, jaref, force, state)
+    let cs = update_rows(nefc, impratio, efc_type, efc_id, efc_D, efc_floss, efc_mu, jaref, force, state)
     for i in 0..nv { qacc[i] = if cw < cs { qacc_warm[i] } else { qacc_smooth[i] } }
 }
 
@@ -2031,6 +2229,7 @@ pub fn step_fused(
     grad: list[float],
     search: list[float],
     mv: list[float],
+    hc: list[float],
     con_efc: list[int],
     efc_type: list[int],
     efc_id: list[int],
@@ -2098,8 +2297,8 @@ pub fn step_fused(
                     qfrc_constraint[i] = 0.0
                 }
             } else {
-                warmstart(nv, nefc, M, efc_type, efc_nnz, efc_ind, efc_J, efc_D, efc_aref, efc_floss, qfrc_smooth, qacc_smooth, qacc_warm, qacc, ma, efc_jaref, efc_force, efc_state)
-                iters = newton(nv, nefc, iterations, tolerance, scale, M, efc_type, efc_nnz, efc_ind, efc_J, efc_D, efc_aref, efc_floss, qfrc_smooth, qacc_smooth, qacc, ma, efc_jaref, efc_jv, efc_force, efc_state, grad, search, mv, qfrc_constraint, H)
+                warmstart(nv, nefc, impratio, M, efc_type, efc_id, efc_nnz, efc_ind, efc_J, efc_D, efc_aref, efc_floss, efc_mu, qfrc_smooth, qacc_smooth, qacc_warm, qacc, ma, efc_jaref, efc_force, efc_state)
+                iters = newton(nv, nefc, iterations, tolerance, scale, impratio, M, efc_type, efc_id, efc_nnz, efc_ind, efc_J, efc_D, efc_aref, efc_floss, efc_mu, qfrc_smooth, qacc_smooth, qacc, ma, efc_jaref, efc_jv, efc_force, efc_state, grad, search, mv, qfrc_constraint, hc, H)
             }
             for i in 0..nv { qacc_warm[i] = qacc[i] }
             if implicit {

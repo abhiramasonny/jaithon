@@ -77,6 +77,7 @@ pub class World {
     pub var grad: list[float]
     pub var search: list[float]
     pub var mv: list[float]
+    pub var hc: list[float]
     pub var solver_iters: int
     pub var use_aba: bool
     pub var opt_gravity: list[float]
@@ -136,6 +137,7 @@ pub class World {
         self.grad = [0.0] * max(1, nv)
         self.search = [0.0] * max(1, nv)
         self.mv = [0.0] * max(1, nv)
+        self.hc = [0.0] * 36
         self.chain = [0] * max(1, nv)
         self.jac = [0.0] * (6 * max(1, nv))
         self.opt_gravity = [0.0, model.opt[1], model.opt[2], model.opt[3]]
@@ -466,21 +468,46 @@ pub class World {
             self.solver_iters = 0
             return
         }
-        self._pick_warmstart()
-        self.solver_iters = k.newton(
+        k.warmstart(
             nv,
             self.nefc,
-            m.iterations,
-            m.opt[5],
-            1.0 / (m.meaninertia * max(1, nv)),
+            m.opt[4],
             self.M,
             self.efc_type,
+            self.efc_id,
             self.efc_nnz,
             self.efc_ind,
             self.efc_J,
             self.efc_D,
             self.efc_aref,
             self.efc_floss,
+            self.efc_mu,
+            self.qfrc_smooth,
+            self.qacc_smooth,
+            self.qacc_warm,
+            self.qacc,
+            self.ma,
+            self.efc_jaref,
+            self.efc_force,
+            self.efc_state
+        )
+        self.solver_iters = k.newton(
+            nv,
+            self.nefc,
+            m.iterations,
+            m.opt[5],
+            1.0 / (m.meaninertia * max(1, nv)),
+            m.opt[4],
+            self.M,
+            self.efc_type,
+            self.efc_id,
+            self.efc_nnz,
+            self.efc_ind,
+            self.efc_J,
+            self.efc_D,
+            self.efc_aref,
+            self.efc_floss,
+            self.efc_mu,
             self.qfrc_smooth,
             self.qacc_smooth,
             self.qacc,
@@ -493,27 +520,9 @@ pub class World {
             self.search,
             self.mv,
             self.qfrc_constraint,
+            self.hc,
             self.H
         )
-    }
-
-    fn _cost_at(self, x: list[float]) -> float {
-        let m = self.model
-        let nv = m.nv
-        k.mulm(nv, self.M, x, self.ma)
-        k.jmul(self.nefc, nv, self.efc_nnz, self.efc_ind, self.efc_J, x, self.efc_jaref)
-        for r in 0..self.nefc { self.efc_jaref[r] -= self.efc_aref[r] }
-        var c = k.update_rows(self.nefc, self.efc_type, self.efc_D, self.efc_floss, self.efc_jaref, self.efc_force, self.efc_state)
-        for i in 0..nv { c += 0.5 * (self.ma[i] - self.qfrc_smooth[i]) * (x[i] - self.qacc_smooth[i]) }
-        return c
-    }
-
-    fn _pick_warmstart(self) -> void {
-        let nv = self.model.nv
-        let cw = self._cost_at(self.qacc_warm)
-        let cs0 = self._cost_at(self.qacc_smooth)
-        let src = if cw < cs0 { self.qacc_warm } else { self.qacc_smooth }
-        for i in 0..nv { self.qacc[i] = src[i] }
     }
 
     #: Advance one fixed step: collision, constraints, dynamics, solver and the integrator (implicit damping when asked).
@@ -672,6 +681,7 @@ pub class World {
                 self.grad,
                 self.search,
                 self.mv,
+                self.hc,
                 self.con_efc,
                 self.efc_type,
                 self.efc_id,
@@ -720,6 +730,56 @@ pub class World {
         self.time = 0.0
         self.steps = 0
         self._position()
+    }
+
+    #: Contact `c`'s force and torque in its contact frame (normal, tangent 1, tangent 2), as MuJoCo's `mj_contactForce`.
+    pub fn contact_force(self, c: int) -> list[float] {
+        let out: list[float] = [0.0] * 6
+        let r0 = self.con_efc[c]
+        if r0 < 0 { return out }
+        let o = k.CON_STRIDE * c
+        let dim = int(self.con[o + 27])
+        if dim == 1 or self.model.cone == 1 {
+            for i in 0..dim { out[i] = self.efc_force[r0 + i] }
+            return out
+        }
+        for i in 0..2 * (dim - 1) { out[0] += self.efc_force[r0 + i] }
+        for d in 1..dim {
+            out[d] = (self.efc_force[r0 + 2 * d - 2] - self.efc_force[r0 + 2 * d - 1]) * self.con[o + 12 + d]
+        }
+        return out
+    }
+
+    #: Contact `c` as (geom1, geom2, dist, position, frame rows): normal points from geom1 to geom2.
+    pub fn contact(self, c: int) -> (int, int, float, list[float], list[float]) {
+        let o = k.CON_STRIDE * c
+        return (int(self.con[o + 28]), int(self.con[o + 29]), self.con[o], self.con[o + 1:o + 4], self.con[o + 4:o + 13])
+    }
+
+    #: World-frame (angular, linear) velocity of the point `p` fixed to body `b`, after the last step's velocity update.
+    pub fn point_velocity(self, b: int, p: list[float]) -> list[float] {
+        let m = self.model
+        let nv = m.nv
+        let jp: list[float] = [0.0] * (3 * max(1, nv))
+        let jr: list[float] = [0.0] * (3 * max(1, nv))
+        self._position()
+        self.body_jacobian(b, p[0], p[1], p[2], jp, jr)
+        let out: list[float] = [0.0] * 6
+        for r in 0..3 {
+            for i in 0..nv {
+                out[r] += jr[r * nv + i] * self.qvel[i]
+                out[3 + r] += jp[r * nv + i] * self.qvel[i]
+            }
+        }
+        return out
+    }
+
+    #: Recompute body and geom frames for the current `qpos` (a step leaves them at the previous state, as MuJoCo does).
+    pub fn sync(self) -> void { self._position() }
+
+    #: Pose of body `b` in the world: position (3) and quaternion (w, x, y, z).
+    pub fn body_pose(self, b: int) -> (list[float], list[float]) {
+        return (self.xpos[3 * b:3 * b + 3], self.xquat[4 * b:4 * b + 4])
     }
 
     #: Recompute the mass matrix `M` (and its factor) for the current positions.

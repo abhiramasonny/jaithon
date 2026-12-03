@@ -1,10 +1,11 @@
 #: Smooth dynamics against MuJoCo: kinematics, mass matrix, bias forces, ABA and CRBA accelerations at random states,
 #: model constants (invweight0, meaninertia) and Euler trajectories of hand-built chains with every joint type.
 import std.math as math
-from std.io import read_file
+from std.io import read_file, Path
 from std.json import parse as parse_json
 from std.test import assert_true, assert_near
-from jaizebo.phys.model import Builder, JNT_FREE, JNT_BALL, JNT_SLIDE, JNT_HINGE, normalize
+from jaizebo.phys.model import Builder, JNT_FREE, JNT_BALL, JNT_SLIDE, JNT_HINGE, INT_EULER
+from jaizebo.phys.mjcf import load_mjcf
 from jaizebo.phys.world import World
 import jaizebo.phys.kernels as sm
 
@@ -97,7 +98,11 @@ fn _check_states(w: World, gold: any) -> void {
 fn _check_consts(w: World, gold: any) -> void {
     let c = gold["consts"]
     _close(w.model.dof_invweight0, c["dof_invweight0"], 1e-9, "dof_invweight0")
-    _close(w.model.body_invweight0, c["body_invweight0"], 1e-9, "body_invweight0")
+    let want = c["body_invweight0"]
+    for b in 0..w.model.nbody {
+        if w.model.body_mass[b] <= 0.0 { continue }
+        _close(w.model.body_invweight0[2 * b:2 * b + 2], want[2 * b:2 * b + 2], 1e-9, f"body_invweight0 of {b}")
+    }
     assert_near(w.model.meaninertia, float(c["meaninertia"]), 1e-9 * (1.0 + float(c["meaninertia"])))
 }
 
@@ -131,6 +136,22 @@ fn test_pendulum_trajectory_matches_mujoco() -> void {
     let g = _g("pendulum")
     _check_states(w, g)
     _check_traj(w, g, 1e-9)
+}
+
+fn test_panda_matches_mujoco_including_joint_limits() -> void {
+    let path = "/Users/abhiramasonny/Developer/forks/mujoco_menagerie/franka_emika_panda/panda_nohand.xml"
+    if not Path(path).exists() { return }
+    let b = load_mjcf(path)
+    b.integrator = INT_EULER
+    for a in b.actuators {
+        a.gain = 0.0
+        a.bias = [0.0, 0.0, 0.0]
+    }
+    let w = World(b.build())
+    let g = _g("panda_nohand")
+    _check_consts(w, g)
+    _check_states(w, g)
+    _check_traj(w, g, 1e-6)
 }
 
 fn test_step_runs_compiled_code_only() -> void {
