@@ -8,7 +8,7 @@ from jaithon.compile.check.universe import Universe
 from jaithon.compile.diag import DiagnosticBag
 from jaithon.compile.mod import read_text
 from .ir import Func, T_I64, T_F64, T_BOOL, O_CALL
-from .build import Builder, Unit, ClassInfo, kind_code, load_lib, LIB_LOADER
+from .build import Builder, Unit, ClassInfo, kind_code, load_lib, LIB_LOADER, REWRITE, EDITS
 from jaithon.compile.check.modsig.path import resolve_module_path
 from .opt import cleanup, gvn, licm, by_lane, contract
 from .range import check_elim
@@ -375,6 +375,89 @@ fn _has_compile(decl: Node) -> bool {
     return false
 }
 
+let _HELPERS: dict[str, str] = {
+    "__jai_fabs": "fn __jai_fabs(x: float) -> float {\n    if x != x { return x }\n    if x < 0.0 { return -x }\n    return x + 0.0\n}",
+    "__jai_ieee_lt": "fn __jai_ieee_lt(a: float, b: float) -> bool { return a == a and b == b and a < b }",
+    "__jai_ieee_le": "fn __jai_ieee_le(a: float, b: float) -> bool { return a == a and b == b and a <= b }",
+    "__jai_ieee_gt": "fn __jai_ieee_gt(a: float, b: float) -> bool { return a == a and b == b and a > b }",
+    "__jai_ieee_ge": "fn __jai_ieee_ge(a: float, b: float) -> bool { return a == a and b == b and a >= b }",
+    "__jai_ieee_min": "fn __jai_ieee_min(a: float, b: float) -> float {\n    if a == a and b == b and b < a { return b }\n    return a\n}",
+    "__jai_ieee_max": "fn __jai_ieee_max(a: float, b: float) -> float {\n    if a == a and b == b and b > a { return b }\n    return a\n}",
+    "__jai_ieee_sqrt": "fn __jai_ieee_sqrt(x: float) -> float {\n    if x == x and x >= 0.0 { return __prim__.f64_sqrt(x) }\n    return 1e308 * 10.0 - 1e308 * 10.0\n}",
+    "__jai_ieee_div": "fn __jai_ieee_div(a: float, b: float) -> float {\n    if b != 0.0 { return a / b }\n    if a != a or a == 0.0 { return 1e308 * 10.0 - 1e308 * 10.0 }\n    return __jai_copysign(1e308 * 10.0, a) * __jai_copysign(1.0, b)\n}\nfrom std.math import copysign as __jai_copysign",
+}
+
+#: `text` with `edits` applied: openings outermost first, closings innermost first.
+pub fn apply_edits(text: str, edits: list[tuple[int, int, int, str]]) -> str {
+    var seen: set[str] = set()
+    var events: list[tuple[int, int, int, str, int]] = []
+    for (s, e, k, t) in edits {
+        let key = f"{s}:{e}:{k}:{t}"
+        if key in seen { continue }
+        seen.add(key)
+        if k == 0 {
+            events.push((s, 1, s - e, t, s))
+        } elif k == 1 {
+            events.push((s, 2, 0, t, e))
+        } else {
+            events.push((e, 0, e - s, t, e))
+        }
+    }
+    events.sort(|ev| ev[0] * 4000000000 + ev[1] * 1000000000 + ev[2] + 500000000)
+    var out: list[str] = []
+    var at = 0
+    for (pos, rank, _k, t, stop) in events {
+        if pos < at { continue }
+        out.push(text[at:pos])
+        out.push(t)
+        at = if rank == 2 { stop } else { pos }
+    }
+    out.push(text[at:])
+    return "".join(out)
+}
+
+#: The source the module at `path` runs as: float32 arithmetic in compilable functions rounded
+#: per operation and `@ieee` operations routed through IEEE helpers, exactly where compiled
+#: code does the same, so interpreted and compiled runs agree.
+pub fn semantic_text(path: str, text: str) -> str {
+    let (unit, program) = front(path, text)
+    REWRITE[0] = true
+    EDITS.clear()
+    for stmt in program.child_list("stmts") {
+        if stmt.kind != NodeKind.FnDecl { continue }
+        let name = stmt.text("name")
+        if name.starts_with("__jai_") { continue }
+        var whole = false
+        try {
+            Builder(unit, name).build(stmt)
+            whole = true
+        } catch _e {
+            whole = false
+        }
+        if not whole and _has_compile(stmt) {
+            try {
+                Outliner(unit, text, name).run(stmt)
+            } catch _e2 {
+                whole = false
+            }
+        }
+    }
+    REWRITE[0] = false
+    if EDITS.len() == 0 { return text }
+    var out = apply_edits(text, EDITS)
+    var used: list[str] = []
+    for (_s, _e, _k, t) in EDITS {
+        for (name, _src) in _HELPERS.items() {
+            if t.starts_with(name) and name not in used { used.push(name) }
+        }
+    }
+    EDITS.clear()
+    used.sort()
+    if used.len() > 0 and not out.ends_with("\n") { out += "\n" }
+    for name in used { out += "\n" + _HELPERS[name] + "\n" }
+    return out
+}
+
 #: Compile the `@compile` functions of the module at `path` whose source is `text`: whole
 #: functions when the tier accepts them, otherwise their typed loops as outlined regions.
 #: Returns the source to run (rewritten when loops were outlined) and the code to install.
@@ -384,7 +467,10 @@ pub fn prepare(path: str, text: str) -> Prepared {
         out.report.push("skipped: the source is not ASCII")
         return out
     }
-    let (unit, program) = front(path, text)
+    let source = semantic_text(path, text)
+    out.text = source
+    if (__prim__.os_env("JAITHON_TIER") ?? "") == "0" { return out }
+    let (unit, program) = front(path, source)
     var roots: list[str] = []
     var regions: list[Region] = []
     for stmt in program.child_list("stmts") {
@@ -402,7 +488,7 @@ pub fn prepare(path: str, text: str) -> Prepared {
             out.report.push(f"compiled {name}")
             continue
         }
-        let ol = Outliner(unit, text, name)
+        let ol = Outliner(unit, source, name)
         var found: list[Region] = []
         try {
             found = ol.run(stmt)
@@ -415,7 +501,7 @@ pub fn prepare(path: str, text: str) -> Prepared {
         }
     }
     if roots.len() == 0 and regions.len() == 0 { return out }
-    var rewritten = text
+    var rewritten = source
     var order = regions.copy()
     order.sort(|r| -r.start)
     for (k, r) in order.enumerate() {

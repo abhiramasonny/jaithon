@@ -45,15 +45,19 @@ static bool tierReport(void) {
     return s != NULL && s[0] != '\0' && strcmp(s, "0") != 0;
 }
 
+static bool markAt(const char *text, size_t length, size_t i, const char *mark, size_t n) {
+    return i + n <= length && memcmp(text + i, mark, n) == 0 &&
+           (i + n == length || text[i + n] == '\n' || text[i + n] == ' ' || text[i + n] == '\r');
+}
+
+// A line starting with `@compile` or `@ieee`: the module has compiled code or IEEE float semantics.
 static bool wantsTier(const char *text, size_t length) {
-    static const char kMark[] = "@compile";
-    const size_t n = sizeof kMark - 1;
     const char *at = text;
     const char *end = text + length;
     while ((at = memchr(at, '@', (size_t)(end - at))) != NULL) {
         size_t i = (size_t)(at - text);
-        if (i + n <= length && (i == 0 || text[i - 1] == '\n') && memcmp(at, kMark, n) == 0 &&
-            (i + n == length || text[i + n] == '\n' || text[i + n] == ' ' || text[i + n] == '\r'))
+        if ((i == 0 || text[i - 1] == '\n') &&
+            (markAt(text, length, i, "@compile", 8) || markAt(text, length, i, "@ieee", 5)))
             return true;
         at++;
     }
@@ -379,7 +383,7 @@ static bool runPrepare(const char *path, const char *text, size_t length, uint64
 }
 
 bool jaiTierRewrite(ObjModule *module, const char *path, char **text, size_t *length) {
-    if (sPreparing || tierDisabled() || !wantsTier(*text, *length)) return false;
+    if (sPreparing || !wantsTier(*text, *length)) return false;
     if (sPendingCount >= TIER_MAX_PENDING) return false;
     uint64_t srcHash = jaiSourceHash(*text, *length);
     char cachePath[JAI_MAX_PATH];
@@ -390,6 +394,8 @@ bool jaiTierRewrite(ObjModule *module, const char *path, char **text, size_t *le
     char *swapped = NULL;
     const char *backend = getenv("JAITHON_TIER_BACKEND");
     if (backend != NULL && strcmp(backend, "c") == 0) cachePath[0] = '\0';
+    size_t cacheLen = strlen(cachePath);
+    if (tierDisabled() && cacheLen > 5) memcpy(cachePath + cacheLen - 5, ".tsem", 6);
     if (cachePath[0] != '\0') {
         size_t size = 0;
         uint8_t *data = (uint8_t *)readAll(cachePath, &size);
