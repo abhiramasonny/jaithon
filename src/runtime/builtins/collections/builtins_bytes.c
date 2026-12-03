@@ -786,7 +786,33 @@ static bool primBytesF32Le(int argc, Value *args, Value *out) {
     return true;
 }
 
+static bool primBytesCopyInto(int argc, Value *args, Value *out) {
+    (void)argc;
+    ObjBytes *b;
+    ObjList *dst;
+    int64_t start, at, count;
+    if (!primBytesReceiver(args[0], "bytes_copy_into", &b)) return false;
+    if (!jaiStrWantInt(args[1], "bytes_copy_into", "the start", &start)) return false;
+    if (!jaiArgList(args[2], 2, "bytes_copy_into", &dst)) return false;
+    if (!jaiStrWantInt(args[3], "bytes_copy_into", "the byte offset", &at)) return false;
+    if (!jaiStrWantInt(args[4], "bytes_copy_into", "the byte count", &count)) return false;
+    if (dst->stg == LIST_STORE_BOXED)
+        return jaiThrow(vm.cTypeError, "bytes_copy_into(): the list must have typed storage");
+    int64_t room = (int64_t)dst->count * (int64_t)jaiListStoreWidth(dst->stg);
+    if (start < 0 || count < 0 || at < 0 || start > (int64_t)b->length ||
+        count > (int64_t)b->length - start || at > room || count > room - at) {
+        return jaiThrow(vm.cValueError,
+                        "bytes_copy_into(): %lld bytes from %lld into byte %lld do not fit",
+                        (long long)count, (long long)start, (long long)at);
+    }
+    if (count > 0) memcpy((uint8_t *)dst->items + at, b->data + start, (size_t)count);
+    dst->version++;
+    *out = INT_VAL(count);
+    return true;
+}
+
 void jaiBytesRegisterPrimitives(ObjModule *ns) {
+    jaiStrDefinePrim(ns, "bytes_copy_into", primBytesCopyInto, 5, 5);
     jaiStrDefinePrim(ns, "bytes_f32_le",   primBytesF32Le,    3, 3);
     jaiStrDefinePrim(ns, "bytes_quantise", primBytesQuantise, 1, 2);
     jaiStrDefinePrim(ns, "list_filled",    primListFilled,    1, 2);

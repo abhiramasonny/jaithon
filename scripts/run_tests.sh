@@ -125,6 +125,7 @@ unit_args+=(
     "$ROOT/packages/jaitoml/tests"
     "$ROOT/packages/jaiyaml/tests"
     "$ROOT/packages/jairos/tests"
+    "$ROOT/packages/jaiviz/tests"
     "$ROOT/packages/jaizebo/tests"
     "$ROOT/packages/jaipx4/tests"
 )
