@@ -10,10 +10,15 @@ JAITHON="${JAITHON:-$ROOT/jaithon}"
 
 failed=0
 count=0
+skipped=0
 for program in "$ROOT"/tests/bench/*/*.jai; do
     name="${program#"$ROOT"/}"
     count=$((count + 1))
     if ! output="$("$JAITHON" run "$program" 2>&1)"; then
+        if [[ "$(uname -s)" != Darwin ]] && printf '%s\n' "$output" | grep -qE 'needs a GPU|no GPU device is available'; then
+            skipped=$((skipped + 1))
+            continue
+        fi
         printf 'FAILED   %s\n' "$name"
         printf '%s\n' "$output" | tail -12
         failed=$((failed + 1))
@@ -35,4 +40,4 @@ if [[ $failed -ne 0 ]]; then
     printf 'bench smoke FAILED: %d of %d programs\n' "$failed" "$count"
     exit 1
 fi
-printf 'bench smoke: %d programs ran and reported a valid result\n' "$count"
+printf 'bench smoke: %d programs ran and reported a valid result, %d skipped without a GPU\n' "$((count - skipped))" "$skipped"
