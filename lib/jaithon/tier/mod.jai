@@ -9,7 +9,10 @@ from jaithon.compile.diag import DiagnosticBag
 from jaithon.compile.mod import read_text
 from .ir import Func, T_I64, T_F64, T_BOOL, O_CALL
 from .build import Builder, Unit, kind_code
-from .opt import cleanup
+from .opt import cleanup, gvn, licm
+from .range import check_elim
+from .unroll import unroll
+from .mem import forward, promote, guard_distinct
 from .cgen import emit_unit, C_PRELUDE
 from .arm64 import lower_unit, Code
 from .outline import Outliner, Region, region_source, call_source
@@ -86,16 +89,38 @@ fn _mark_recursion(unit: Unit) -> void {
     }
 }
 
-#: Run the tier's passes over `f`.
-pub fn optimize(f: Func) -> Func {
+#: Run the tier's passes over `f`. A `strict` function is called directly from other
+#: compiled code, so it may not fall back to the interpreter and gets no entry guards.
+pub fn optimize(f: Func, strict: bool = true) -> Func {
+    f.strict = strict
+    cleanup(f)
+    gvn(f)
+    if unroll(f) {
+        cleanup(f)
+        gvn(f)
+    }
+    if check_elim(f, strict) { cleanup(f) }
+    gvn(f)
+    forward(f)
+    licm(f)
+    if promote(f) {
+        cleanup(f)
+        forward(f)
+        gvn(f)
+        licm(f)
+    }
+    guard_distinct(f)
     cleanup(f)
     return f
 }
 
-fn _build(unit: Unit, name: str) -> Func {
-    let b = Builder(unit, name)
-    return optimize(b.build(unit.fns[name].decl))
+fn _raw(unit: Unit, name: str) -> Func {
+    let f = Builder(unit, name).build(unit.fns[name].decl)
+    cleanup(f)
+    return f
 }
+
+fn _build(unit: Unit, name: str) -> Func { return optimize(_raw(unit, name), false) }
 
 #: A compiled unit: the functions in order and which of them have external entries.
 pub class Compiled {
@@ -123,13 +148,14 @@ pub fn gather(unit: Unit, roots: list[str], regions: list[Region]) -> Compiled {
     var work: list[str] = []
     for name in roots {
         names.push(name)
-        fns.push(_build(unit, name))
+        fns.push(_raw(unit, name))
         exported.push(true)
         index_of[unit.fns[name].index] = names.len() - 1
     }
     for r in regions {
         names.push(r.name)
-        fns.push(optimize(r.func))
+        cleanup(r.func)
+        fns.push(r.func)
         exported.push(true)
     }
     var k = 0
@@ -143,7 +169,7 @@ pub fn gather(unit: Unit, roots: list[str], regions: list[Region]) -> Compiled {
                 if v.imm not in index_of {
                     let callee = unit.order[v.imm]
                     names.push(callee)
-                    fns.push(_build(unit, callee))
+                    fns.push(_raw(unit, callee))
                     exported.push(false)
                     index_of[v.imm] = names.len() - 1
                 }
@@ -151,14 +177,19 @@ pub fn gather(unit: Unit, roots: list[str], regions: list[Region]) -> Compiled {
         }
         k += 1
     }
+    var called: set[int] = set()
     for f in fns {
         for blk in f.blocks {
             for i in blk.insts {
                 let v = f.vals[i]
-                if v.op == O_CALL { v.imm = index_of[v.imm] }
+                if v.op == O_CALL {
+                    v.imm = index_of[v.imm]
+                    called.add(v.imm)
+                }
             }
         }
     }
+    for (j, f) in fns.enumerate() { optimize(f, j in called or not exported[j]) }
     out.fns = fns
     out.names = names
     out.exported = exported
@@ -274,7 +305,7 @@ pub fn prepare(path: str, text: str) -> Prepared {
         let name = stmt.text("name")
         var whole = false
         try {
-            _build(unit, name)
+            _raw(unit, name)
             whole = true
         } catch e: ValueError {
             out.report.push(f"{name}: {e}")

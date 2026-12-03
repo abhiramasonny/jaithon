@@ -182,7 +182,6 @@ fn _hoist_consts(f: Func) -> void {
                 let c = f.vals[a]
                 if c.op != O_CI and c.op != O_CF { continue }
                 if _imm_ok(f, v, k, c) { continue }
-                if c.op == O_CF and fmov_imm(0, c.imm) >= 0 { continue }
                 let key = f"{li}:{a}"
                 var cp = copies.get(key, -1)
                 if cp < 0 {
@@ -293,6 +292,7 @@ pub class Emitter {
     pub var link: bool
     pub var exit_label: int
     pub var flags_cond: int
+    pub var forward: dict[int, int]
 
     pub fn init(self) {
         self.words = []
@@ -309,6 +309,7 @@ pub class Emitter {
         self.link = false
         self.exit_label = -1
         self.flags_cond = -1
+        self.forward = {}
     }
 
     pub fn put(self, w: int) -> void { self.words.push(w & 0xFFFFFFFF) }
@@ -581,6 +582,9 @@ pub class Emitter {
         } elif sl <= -100 {
             let cv = self.f.vals[-100 - sl]
             src = if fpr { _V31 } else { _X17 }
+            if dl >= 0 and dl < SLOT {
+                src = if fpr { dl - FPR } else { dl }
+            }
             if fpr { self.fconst(src, cv) } else { self.imm_mov(src, cv.imm) }
         } elif sl == -60 {
             src = _V30
@@ -643,6 +647,25 @@ pub class Emitter {
         return self.a.loc[id]
     }
 
+    fn moves_needed(self, target: int, args: list[int]) -> bool {
+        for (k, p) in self.f.blocks[target].params.enumerate() {
+            let dl = self.a.loc[p]
+            if dl < 0 { continue }
+            if self.src_of(args[k]) != dl { return true }
+        }
+        return false
+    }
+
+    fn dest(self, b: int) -> int {
+        var x = b
+        var guard = 0
+        while x in self.forward and guard < 64 {
+            x = self.forward[x]
+            guard += 1
+        }
+        return x
+    }
+
     fn edge(self, target: int, args: list[int]) -> void {
         let params = self.f.blocks[target].params
         var dsts: list[int] = []
@@ -679,7 +702,16 @@ pub class Emitter {
         self.here(entry_label)
         self.prologue()
         self.exit_label = self.label()
-        let order = a.order
+        self.forward = {}
+        for bid in a.order {
+            let blk = f.blocks[bid]
+            if bid == 0 or blk.insts.len() > 0 or blk.kind != K_JMP or self.moves_needed(blk.succ[0], blk.succ_args[0]) { continue }
+            self.forward[bid] = blk.succ[0]
+        }
+        var order: list[int] = []
+        for bid in a.order {
+            if bid not in self.forward { order.push(bid) }
+        }
         for (k, bid) in order.enumerate() {
             let next = if k + 1 < order.len() { order[k + 1] } else { -1 }
             self.block(f.blocks[bid], next)
@@ -798,7 +830,8 @@ pub class Emitter {
         }
         if blk.kind == K_JMP {
             self.edge(blk.succ[0], blk.succ_args[0])
-            if blk.succ[0] != next { self.jump(blk.succ[0]) }
+            let to = self.dest(blk.succ[0])
+            if to != next { self.jump(to) }
             return
         }
         let c = blk.cond
@@ -807,8 +840,8 @@ pub class Emitter {
             cond = self.flags_cond
         } else {
             let r = self.gx(c, _X16)
-            let t = blk.succ[0]
-            let e = blk.succ[1]
+            let t = self.dest(blk.succ[0])
+            let e = self.dest(blk.succ[1])
             if t == next {
                 self.jump(e, 0, 1, r)
             } else {
@@ -817,8 +850,8 @@ pub class Emitter {
             }
             return
         }
-        let t = blk.succ[0]
-        let e = blk.succ[1]
+        let t = self.dest(blk.succ[0])
+        let e = self.dest(blk.succ[1])
         if t == next {
             self.jump(e, cond ^ 1)
         } else {

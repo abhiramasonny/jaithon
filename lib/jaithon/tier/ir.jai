@@ -342,6 +342,10 @@ pub class Func {
     pub var written: set[int]
     #: Compares whose only use is the branch or check right after them: flags, no register.
     pub var fused: set[int]
+    #: Set when the function may not fall back (other compiled code calls it directly).
+    pub var strict: bool
+    #: List pointer pairs `(p, q)` that passes assumed do not overlap; guarded at entry.
+    pub var distinct: list[tuple[int, int]]
 
     pub fn init(self, name: str) {
         self.name = name
@@ -358,6 +362,8 @@ pub class Func {
         self.calls = false
         self.written = set()
         self.fused = set()
+        self.strict = true
+        self.distinct = []
     }
 
     #: Append a new empty block and return its id.
@@ -688,3 +694,15 @@ pub fn swap_cond(c: int) -> int {
 
 #: The negated condition: not `a < b` is `a >= b` (for integers).
 pub fn negate_cond(c: int) -> int { return c ^ 1 }
+
+#: True when list pointers `p` and `q` may share storage. In a function that can fall back,
+#: two different list parameters are assumed apart and the pair is recorded for an entry guard.
+pub fn may_alias(f: Func, p: int, q: int) -> bool {
+    if p == q { return true }
+    if f.strict { return true }
+    if f.vals[p].op != O_ARG or f.vals[q].op != O_ARG { return true }
+    let a = if p < q { p } else { q }
+    let b = if p < q { q } else { p }
+    if (a, b) not in f.distinct { f.distinct.push((a, b)) }
+    return false
+}

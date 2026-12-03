@@ -1,6 +1,6 @@
 #: Scalar passes for the typed tier: CFG cleanup, constant folding with sparse conditional
 #: propagation, global value numbering, loop-invariant code motion and dead code removal.
-from .ir import Func, Val, Block, Loop, is_pure, is_pinned, is_trap, is_effect, reads_mem
+from .ir import Func, Val, Block, Loop, is_pure, is_pinned, is_trap, is_effect, reads_mem, may_alias
 from .ir import T_VOID, T_I64, T_F64, T_BOOL
 from .ir import O_NOP, O_ARG, O_PARAM, O_CI, O_CF, O_IADD, O_ISUB, O_IMUL, O_IAND, O_IOR
 from .ir import O_IXOR, O_ISHL, O_ISHR, O_INEG, O_IMIN, O_IMAX, O_FADD, O_FSUB, O_FMUL
@@ -489,4 +489,156 @@ pub fn cleanup(f: Func) -> void {
     simplify_params(f)
     dce(f)
     simplify_cfg(f)
+}
+
+fn _commutative(op: int) -> bool {
+    return op == O_IADD or
+        op == O_IMUL or
+        op == O_IAND or
+        op == O_IOR or
+        op == O_IXOR or
+        op == O_FADD or
+        op == O_FMUL or
+        op == O_ADDO or
+        op == O_MULO
+}
+
+#: Global value numbering over the dominator tree: a pure op equal to one that dominates it
+#: is replaced by that one. Returns true if anything changed.
+pub fn gvn(f: Func) -> bool {
+    f.analyze()
+    let nb = f.blocks.len()
+    var kids: list[list[int]] = []
+    for _b in 0..nb { kids.push([]) }
+    for b in f.rpo {
+        if b != 0 and f.idom[b] >= 0 { kids[f.idom[b]].push(b) }
+    }
+    var table: dict[str, int] = {}
+    var fwd: list[int] = [-1] * f.vals.len()
+    var hit = false
+    var stack: list[int] = [0]
+    var added: list[list[str]] = []
+    for _b in 0..nb { added.push([]) }
+    var visited: list[bool] = [false] * nb
+    while stack.len() > 0 {
+        let top = stack[stack.len() - 1]
+        if top < 0 {
+            stack.pop()
+            for key in added[-top - 1] { table.remove(key) }
+            continue
+        }
+        stack.pop()
+        if visited[top] { continue }
+        visited[top] = true
+        stack.push(-top - 1)
+        let blk = f.blocks[top]
+        var kept: list[int] = []
+        for i in blk.insts {
+            let v = f.vals[i]
+            if not is_pure(v.op) or v.op == O_CI or v.op == O_CF or v.ty == T_VOID {
+                kept.push(i)
+                continue
+            }
+            for (k, a) in v.args.enumerate() {
+                if a < fwd.len() and fwd[a] >= 0 { v.args[k] = fwd[a] }
+            }
+            canon(f, i)
+            if _commutative(v.op) and v.args.len() == 2 and v.args[0] > v.args[1] and not f.is_ci(v.args[1]) {
+                v.args = [v.args[1], v.args[0]]
+            }
+            var key = f"{v.op}/{v.ty}/{v.imm}"
+            for a in v.args { key += f",{a}" }
+            let have = table.get(key, -1)
+            if have >= 0 {
+                fwd[i] = have
+                hit = true
+                continue
+            }
+            table[key] = i
+            added[top].push(key)
+            kept.push(i)
+        }
+        blk.insts = kept
+        for c in kids[top] { stack.push(c) }
+    }
+    if hit { f.apply_fwd(fwd) }
+    return hit
+}
+
+#: The preheader of loop `lp`: its only predecessor outside the loop, when that block only
+#: jumps to the header. -1 when there is none.
+pub fn preheader(f: Func, lp: Loop) -> int {
+    var outside = -1
+    for p in f.blocks[lp.header].preds {
+        if p in lp.blocks { continue }
+        if outside >= 0 { return -1 }
+        outside = p
+    }
+    if outside < 0 or f.blocks[outside].kind != K_JMP { return -1 }
+    return outside
+}
+
+#: Hoist loop-invariant pure ops (and loads from lists the loop does not store to) into
+#: preheaders, innermost loops first. Returns true if anything moved.
+pub fn licm(f: Func) -> bool {
+    f.analyze()
+    var any = false
+    var order: list[int] = []
+    for (k, _lp) in f.loops.enumerate() { order.push(k) }
+    order.sort(|k| f.loops[k].blocks.len())
+    for li in order {
+        let lp = f.loops[li]
+        let pre = preheader(f, lp)
+        if pre < 0 { continue }
+        var inside: set[int] = set()
+        var stored: list[int] = []
+        var calls = false
+        for b in lp.blocks {
+            let blk = f.blocks[b]
+            for p in blk.params { inside.add(p) }
+            for i in blk.insts {
+                inside.add(i)
+                let v = f.vals[i]
+                if v.op == O_STORE and v.args[0] not in stored { stored.push(v.args[0]) }
+                if v.op == O_CALL { calls = true }
+            }
+        }
+        var moved = true
+        while moved {
+            moved = false
+            for b in f.rpo {
+                if b not in lp.blocks { continue }
+                let blk = f.blocks[b]
+                var kept: list[int] = []
+                for i in blk.insts {
+                    let v = f.vals[i]
+                    var ok = false
+                    if is_pure(v.op) and v.op != O_ARG and v.op != O_PARAM and v.ty != T_VOID {
+                        ok = true
+                    } elif v.op == O_LOAD and not calls and f.vals[v.args[1]].op != O_INDEX {
+                        ok = true
+                        for q in stored {
+                            if may_alias(f, v.args[0], q) { ok = false }
+                        }
+                    }
+                    if ok {
+                        for a in v.args {
+                            if a in inside { ok = false }
+                        }
+                    }
+                    if ok {
+                        f.blocks[pre].insts.push(i)
+                        v.block = pre
+                        inside.remove(i)
+                        moved = true
+                        any = true
+                    } else {
+                        kept.push(i)
+                    }
+                }
+                blk.insts = kept
+            }
+        }
+    }
+    return any
 }

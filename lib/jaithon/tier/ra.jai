@@ -299,7 +299,7 @@ pub fn allocate(f: Func, order: list[int]) -> Alloc {
             let ip = al.pos[i]
             if _nl(f, i) {
                 let me = iv(i)
-                me.define(bs, ip)
+                me.define(bs, if is_trap(v.op) or v.op == O_ARG { ip } else { ip + 1 })
                 if i in live { live.remove(i) }
                 if v.op == O_ARG and v.imm < 8 { me.hint = v.imm }
                 if v.op == O_ARG and v.imm >= 1000 and v.imm < 1008 { me.hint = FPR + v.imm - 1000 }
@@ -317,7 +317,7 @@ pub fn allocate(f: Func, order: list[int]) -> Alloc {
             }
             if v.args.len() > 0 and _nl(f, i) {
                 let a0 = v.args[0]
-                if _nl(f, a0) and is_fpr(f.vals[a0].ty) == is_fpr(v.ty) { iv(i).hint_from = a0 }
+                if _nl(f, a0) and is_fpr(f.vals[a0].ty) == is_fpr(v.ty) and iv(i).hint_from < 0 { iv(i).hint_from = a0 }
             }
             k -= 1
         }
