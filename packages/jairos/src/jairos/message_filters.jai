@@ -172,6 +172,7 @@ pub class StampQueues {
         }
     }
 
+    #: Queue `msg` stamped `stamp` on input `i`, dropping the oldest beyond `limit`.
     pub fn put(self, i: int, stamp: int, msg: any, limit: int) -> void {
         if not self.msgs[i].has(stamp) { self.stamps[i].push(stamp) }
         self.msgs[i][stamp] = msg
@@ -185,6 +186,7 @@ pub class StampQueues {
         }
     }
 
+    #: Remove and return input `i`'s message stamped `stamp`.
     pub fn take(self, i: int, stamp: int) -> any {
         let m = self.msgs[i][stamp]
         self.msgs[i].remove(stamp)

@@ -1,3 +1,4 @@
+# Parameters of the trajectory controller in the control_arm example (loaded through arm_controller.params_file).
 arm_controller:
   ros__parameters:
     joints:
