@@ -278,9 +278,6 @@ fn cmd_describe(args: list[str]) -> int {
             if not d.description.is_empty() {
                 emit(f"  Description: {d.description}")
             }
-            if d.additional_constraints.is_empty() and not d.read_only and d.floating_point_range.len() == 0 and d.integer_range.len() == 0 {
-                continue
-            }
             emit("  Constraints:")
             if d.read_only {
                 emit("    Read only: true")
@@ -348,7 +345,7 @@ fn cmd_dump(args: list[str]) -> int {
             write_file(file.to_str(), text)
             return 0
         }
-        emit(text.rstrip("\n"))
+        emit(text)
         return 0
     })
 }

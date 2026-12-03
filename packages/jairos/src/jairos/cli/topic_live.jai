@@ -23,6 +23,15 @@ fn _wait_for_type(live: Live, topic: str) -> str {
     return ""
 }
 
+fn _plain(v: any) -> str {
+    if v is bool { return if v { "True" } else { "False" } }
+    if v is list {
+        return "[" + ", ".join(v.map(|x| if x is str { "'" + x + "'" } else { _plain(x) })) + "]"
+    }
+    if v is dict { return tree_yaml(v).rstrip("\n") }
+    return str(v)
+}
+
 fn _type_for(live: Live, topic: str, given: str?) -> str {
     if given != null { return full_name(given, ["msg"]) }
     return _wait_for_type(live, topic)
@@ -124,7 +133,7 @@ pub fn cmd_echo(args: list[str]) -> int {
                     let text = if not vtype.is_empty() {
                         message_yaml(value, vtype, abbrev, flow)
                     } elif f != null {
-                        tree_yaml(value_tree(value, f, abbrev), flow)
+                        _plain(value_tree(value, f, abbrev))
                     } else {
                         tree_yaml(value, flow)
                     }
@@ -220,7 +229,7 @@ pub fn cmd_pub(args: list[str]) -> int {
     try {
         let qos = apply_qos(a, QoS(1))
         let pub_ = live.node.publisher(cls, topic, qos: qos)
-        if wait_for > 0 {
+        if wait_for > 0 and pub_.get_subscription_count() < wait_for {
             emit(f"Waiting for at least {wait_for} matching subscription(s)...")
             if not live.spin_until(|| pub_.get_subscription_count() >= wait_for, max_wait) {
                 eprint(

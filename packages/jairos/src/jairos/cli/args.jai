@@ -286,13 +286,20 @@ fn _is_number(text: str) -> bool {
 #: return 2 (argparse's "invalid choice" for unknown ones; 0 for `-h`).
 pub fn dispatch(prog: str, args: list[str], table: dict[str, any], help: dict[str, str]) -> int {
     if args.len() == 0 or args[0] == "-h" or args[0] == "--help" {
+        let indent = " " * (prog.len() + 7)
         var lines: list[str] = [
-            f"usage: {prog} [-h] Call `{prog} <command> -h` for more detailed usage. ...",
+            f"usage: {prog} [-h]",
+            f"{indent}Call `{prog} <command> -h` for more detailed usage. ...",
+            "",
+            "options:",
+            "  -h, --help            show this help message and exit",
             "",
             "Commands:",
         ]
+        var width = 0
+        for name in table.keys() { width = max(width, name.len()) }
         for name in sorted(table.keys()) {
-            lines.push(f"  {name.pad_right(10)} {help.get(name) ?? ""}")
+            lines.push(f"  {name.pad_right(width)}  {help.get(name) ?? ""}")
         }
         lines.push("")
         lines.push(f"  Call `{prog} <command> -h` for more detailed usage.")
