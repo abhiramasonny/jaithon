@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="arm">
+  <xacro:arg name="links" default="3"/>
+  <xacro:property name="n" value="$(arg links)"/>
+  <xacro:property name="step" value="${0.5 / n}"/>
+  <xacro:macro name="segment" params="i parent">
+    <link name="seg${i}"/>
+    <joint name="joint${i}" type="revolute">
+      <parent link="${parent}"/>
+      <child link="seg${i}"/>
+      <origin xyz="${step} 0 0"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="${-pi / 2}" upper="${pi / 2}" effort="10" velocity="1"/>
+    </joint>
+    <xacro:if value="${i &lt; n}">
+      <xacro:segment i="${i + 1}" parent="seg${i}"/>
+    </xacro:if>
+  </xacro:macro>
+  <link name="base"/>
+  <xacro:segment i="1" parent="base"/>
+</robot>
