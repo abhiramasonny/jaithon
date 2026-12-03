@@ -546,6 +546,17 @@ int         jaiRenderCamera(void *scene, const JaiRenderView *view, void *rgb, v
                             void *instances, void *classes);
 int         jaiRenderLidarScan(void *scene, const JaiRenderLidar *lidar, void *ranges,
                                void *intensities, void *points);
+const char *jaiVideoError(void);
+void       *jaiVideoOpen(const char *path, int width, int height, double fps, int codec,
+                         double quality, int64_t bitrate);
+bool        jaiVideoWriteTarget(void *writer, void *target, double seconds);
+bool        jaiVideoWritePixels(void *writer, const uint32_t *rgba, int width, int height,
+                                double seconds);
+int64_t     jaiVideoClose(void *writer);
+void        jaiVideoDrop(void *writer);
+bool        jaiVideoInfo(const char *path, double *out);
+bool        jaiVideoFrame(const char *path, double seconds, int width, int height,
+                          uint32_t *dst, int dstWidth, int dstHeight, int x, int y);
 void       *jaiWindowMetalLayer(JaiWindow *w);
 
 #ifdef __cplusplus
