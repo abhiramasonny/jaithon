@@ -16,7 +16,15 @@ pub class Elem {
     pub let cls: any
     pub let unsigned: bool
 
-    pub fn init(self, name: str, stg: int, stride: int, offs: list[int], cls: any = null, unsigned: bool = false) {
+    pub fn init(
+        self,
+        name: str,
+        stg: int,
+        stride: int,
+        offs: list[int],
+        cls: any = null,
+        unsigned: bool = false
+    ) {
         self.name = name
         self.stg = stg
         self.stride = stride
@@ -41,7 +49,9 @@ fn _elem_of(e: any) -> Elem {
     if e == quat { return Elem("quat", 4, 4, [0, 1, 2, 3], quat) }
     if e == mat22 { return Elem("mat22", 4, 4, [0, 1, 2, 3], mat22) }
     if e == mat33 { return Elem("mat33", 4, 12, [0, 1, 2, 4, 5, 6, 8, 9, 10], mat33) }
-    if e == mat44 { return Elem("mat44", 4, 16, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], mat44) }
+    if e == mat44 {
+        return Elem("mat44", 4, 16, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], mat44)
+    }
     if e == transform { return Elem("transform", 4, 8, [0, 1, 2, 3, 4, 5, 6], transform) }
     throw TypeError("array element must be F32, I32, U32, F64, I64 or a std.linalg type")
 }
@@ -71,7 +81,9 @@ pub class array[T] {
         self._failed = null
         let slots = n * self.elem.stride
         if device == GPU {
-            if self.elem.stg != 4 and self.elem.stg != 5 { throw ValueError("GPU arrays hold 32-bit elements") }
+            if self.elem.stg != 4 and self.elem.stg != 5 {
+                throw ValueError("GPU arrays hold 32-bit elements")
+            }
             self._data = __prim__.gpu_array_new(self.elem.stg, slots)
         } else {
             self._data = __prim__.list_typed(self.elem.stg, slots)
@@ -102,7 +114,9 @@ pub class array[T] {
     fn _at(self, i: int) -> int {
         var k = i
         if k < 0 { k += self._n }
-        if k < 0 or k >= self._n { throw IndexError(f"array index {i} out of range for length {self._n}") }
+        if k < 0 or k >= self._n {
+            throw IndexError(f"array index {i} out of range for length {self._n}")
+        }
         return k * self.elem.stride
     }
 
@@ -205,7 +219,9 @@ pub class Launch {
             throw IndexError(f"list index {i} out of range for length {self._b}")
         }
         if self._code == 2 { throw DivisionByZeroError("integer division by zero") }
-        if self._code != 0 { throw RuntimeError(f"kernel {self._name} failed with code {self._code}") }
+        if self._code != 0 {
+            throw RuntimeError(f"kernel {self._name} failed with code {self._code}")
+        }
     }
 
     #: Block until the kernel finishes; raises `IndexError` or `DivisionByZeroError` from it.
@@ -248,6 +264,17 @@ fn _reap() -> void {
         keep = keep[1:]
     }
     _inflight = keep
+}
+
+#: Track GPU work a native queued under launch slot `handle` that writes `arrays`: reading any of
+#: them waits for it, and `wait()` on the result blocks until it finishes.
+pub fn adopt(name: str, handle: int, arrays: list[array[any]]) -> Launch {
+    let l = Launch(name, handle, arrays)
+    if handle < 0 { return l }
+    if _inflight.len() >= 64 { _reap() }
+    for a in arrays { a._mark(l) }
+    _inflight.push(l)
+    return l
 }
 
 #: Marks a function as a kernel. Kernels take arrays, scalars and linalg values, read their
@@ -347,10 +374,14 @@ pub fn launch(k: any, dim: any, inputs: list[any], device: int = GPU) -> Launch 
         let x = inputs[k_in]
         let kind: str = p[0]
         if kind == "array" {
-            if not (x is array) { throw TypeError(f"launch: input {k_in} of {name} must be an array") }
+            if not x is array {
+                throw TypeError(f"launch: input {k_in} of {name} must be an array")
+            }
             let a: array[any] = x
             if a.elem.stg != p[2] or a.elem.stride != p[3] {
-                throw TypeError(f"launch: input {k_in} of {name} is an array of {a.elem.name}, the kernel wants {p[1]}")
+                throw TypeError(
+                    f"launch: input {k_in} of {name} is an array of {a.elem.name}, the kernel wants {p[1]}"
+                )
             }
             arrays.push(a)
             let data = a._storage()
@@ -382,7 +413,11 @@ pub fn launch(k: any, dim: any, inputs: list[any], device: int = GPU) -> Launch 
         return Launch(name, -1, [])
     }
     for a in arrays {
-        if a.device != GPU { throw TypeError(f"launch: an input of {name} is a CPU array; create it with device: GPU") }
+        if a.device != GPU {
+            throw TypeError(
+                f"launch: an input of {name} is a CPU array; create it with device: GPU"
+            )
+        }
     }
     var pipeline: int = info["pipeline"]
     if pipeline < 0 {

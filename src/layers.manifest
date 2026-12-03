@@ -17,6 +17,7 @@ lib/jaithon/tool -> lib/jaithon
 lib/jaithon/tool -> lib/jaithon/compile
 lib/jaithon/tool -> lib/std
 lib/std -> lib/std/algo
+lib/std -> lib/std/gui
 lib/std/algo -> lib/std
 lib/std/ds -> lib/std
 lib/std/gui -> lib/std
