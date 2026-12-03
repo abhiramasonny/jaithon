@@ -7,7 +7,9 @@ fn main() -> int {
     let args = argv()
     let dir = args[args.len() - 1]
     let report = Report()
-    for name in ["filters", "alloc", "inner", "attitude", "outer"] { compare_file(f"{dir}/{name}.txt", report) }
+    for name in ["filters", "alloc", "inner", "attitude", "outer"] {
+        compare_file(f"{dir}/{name}.txt", report)
+    }
     print(report.text())
     print(f"max error {report.max_err():.3e}")
     return if report.max_err() < 1e-5 { 0 } else { 1 }

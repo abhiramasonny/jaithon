@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds px4ref against a PX4 checkout (PX4_ROOT, read-only) in three flavors under OUT.
-# strict: IEEE float, no FMA (what JaiPX4 matches bit for bit); px4: PX4 SITL's float flags; bench: clang -O3.
+# Builds px4ref from a read-only PX4 checkout (PX4_ROOT) into OUT in four float flavors: strict (IEEE,
+# no FMA), crlibm (strict with correctly rounded libm: what JaiPX4 matches), px4 (SITL flags), bench (-O3).
 set -euo pipefail
 
 PX4_ROOT="${PX4_ROOT:-$HOME/Developer/forks/PX4-Autopilot}"
@@ -38,5 +38,6 @@ build() {
 }
 
 build px4ref_strict -O3 -ffp-contract=off
+build px4ref_crlibm -O3 -ffp-contract=off -fno-builtin -DPX4REF_CRLIBM
 build px4ref_px4 -O2 -fno-signed-zeros -fno-trapping-math -freciprocal-math -fno-math-errno
 build px4ref_bench -O3

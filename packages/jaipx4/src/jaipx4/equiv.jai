@@ -30,7 +30,7 @@ pub class Stat {
         self.count += 1
         let g = round32(got)
         let want = round32(recorded)
-        if g == want or (is_nan(g) and is_nan(want)) {
+        if g == want or is_nan(g) and is_nan(want) {
             self.exact += 1
             return
         }
@@ -177,7 +177,13 @@ pub fn compare_file(path: str, report: Report) -> void {
             let n = iv[inner.IV_N]
             let s = report.stat("alloc pinv mix")
             for axis in 0..inner.NUM_AXES {
-                for i in 0..n { s.add(ca[inner.CA_MIX + i * inner.NUM_AXES + axis], want[axis * n + i], f"{where} mix[{i},{axis}]") }
+                for i in 0..n {
+                    s.add(
+                        ca[inner.CA_MIX + i * inner.NUM_AXES + axis],
+                        want[axis * n + i],
+                        f"{where} mix[{i},{axis}]"
+                    )
+                }
             }
             continue
         }
@@ -186,20 +192,34 @@ pub fn compare_file(path: str, report: Report) -> void {
         let at = f"{where} row {row}"
         row += 1
         if kind == "lpf" {
-            let y = if ins[0] != 0.0 { inner.lpf_reset(b, 0, ins[1]) } else { inner.lpf_apply(b, 0, ins[1]) }
+            let y = if ins[0] != 0.0 {
+                inner.lpf_reset(b, 0, ins[1])
+            } else {
+                inner.lpf_apply(b, 0, ins[1])
+            }
             report.stat("filter lpf2p").add(y, want[0], at)
         } elif kind == "notch" {
-            let y = if b[inner.NF_FREQ] > 0.0 { inner.notch_apply(b, 0, ins[0]) } else { round32(ins[0]) }
+            let y = if b[inner.NF_FREQ] > 0.0 {
+                inner.notch_apply(b, 0, ins[0])
+            } else {
+                round32(ins[0])
+            }
             report.stat("filter notch").add(y, want[0], at)
         } elif kind == "alpha" {
-            report.stat("filter alpha").add(inner.alpha_update_dt(b, 0, ins[0], ins[1]), want[0], at)
+            report.stat("filter alpha").add(
+                inner.alpha_update_dt(b, 0, ins[0], ins[1]),
+                want[0],
+                at
+            )
         } elif kind == "alloc" {
             _put(io, inner.OUT_TORQUE, ins, 0, 3)
             _put(io, inner.IN_THRUST_SP, ins, 3, 3)
             inner.allocator_update(ca, iv, bv, io)
             let s = report.stat("alloc desaturation")
             for i in 0..4 { s.add(ca[inner.CA_SP + i], want[i], f"{at} sp[{i}]") }
-            for j in 0..6 { s.add(io[inner.OUT_UNALLOC + j], want[4 + j], f"{at} unallocated[{j}]") }
+            for j in 0..6 {
+                s.add(io[inner.OUT_UNALLOC + j], want[4 + j], f"{at} unallocated[{j}]")
+            }
             s.add(if bv[inner.BV_ACHIEVED] { 1.0 } else { 0.0 }, want[10], f"{at} achieved")
             let m = report.stat("motor output")
             for i in 0..4 { m.add(io[inner.OUT_MOTORS + i], want[11 + i], f"{at} motor[{i}]") }
@@ -218,7 +238,9 @@ pub fn compare_file(path: str, report: Report) -> void {
             let a = report.stat("inner allocation")
             for i in 0..4 { a.add(io[inner.OUT_MOTORS + i], want[12 + i], f"{at} motor[{i}]") }
             for i in 0..4 { a.add(io[inner.OUT_ESC + i], want[16 + i], f"{at} esc[{i}]") }
-            for j in 0..6 { a.add(io[inner.OUT_UNALLOC + j], want[20 + j], f"{at} unallocated[{j}]") }
+            for j in 0..6 {
+                a.add(io[inner.OUT_UNALLOC + j], want[20 + j], f"{at} unallocated[{j}]")
+            }
         } elif kind == "attitude" {
             _put(oo, outer.OO_QD, ins, 0, 4)
             oo[outer.OO_YAWSPEED_SP] = ins[4]
@@ -232,6 +254,9 @@ pub fn compare_file(path: str, report: Report) -> void {
             for j in 0..4 { s.add(oo[outer.OO_QREF + j], want[4 + j], f"{at} q_ref[{j}]") }
         } elif kind == "outer" {
             _put(oo, 0, ins, 0, outer.OO_VEL_SP)
+            if not is_nan(ins[outer.OO_VEL_SP]) {
+                outer.update_hover_thrust(pc, oo, ins[outer.OO_VEL_SP])
+            }
             outer.outer_step(pc, ac, ob, oo)
             let s = report.stat("outer position")
             s.add(if ob[outer.OB_VALID] { 1.0 } else { 0.0 }, want[0], f"{at} valid")

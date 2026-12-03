@@ -276,7 +276,16 @@ pub fn gyro_update(gy: list[float], iv: list[int], io: list[float]) -> void {
 
 #: PX4 `RateControl::update` plus `updateIntegral` for one axis: returns the axis torque.
 @compile
-pub fn rate_axis(rc: list[float], bv: list[bool], i: int, rate: f32, sp: f32, accel: f32, dt: f32, landed: bool) -> f32 {
+pub fn rate_axis(
+    rc: list[float],
+    bv: list[bool],
+    i: int,
+    rate: f32,
+    sp: f32,
+    accel: f32,
+    dt: f32,
+    landed: bool
+) -> f32 {
     let p: f32 = rc[RC_P + i]
     let gi: f32 = rc[RC_I + i]
     let d: f32 = rc[RC_D + i]
@@ -390,9 +399,20 @@ fn _mix_axes(ca: list[float], n: int, with_yaw: bool) -> void {
         let m4: f32 = ca[m + 4]
         let m5: f32 = ca[m + 5]
         if with_yaw {
-            ca[CA_SP + i] = trim + m0 * (c0 - t0) + m1 * (c1 - t1) + m2 * (c2 - t2) + m3 * (c3 - t3) + m4 * (c4 - t4) + m5 * (c5 - t5)
+            ca[CA_SP + i] = trim +
+                m0 * (c0 - t0) +
+                m1 * (c1 - t1) +
+                m2 * (c2 - t2) +
+                m3 * (c3 - t3) +
+                m4 * (c4 - t4) +
+                m5 * (c5 - t5)
         } else {
-            ca[CA_SP + i] = trim + m0 * (c0 - t0) + m1 * (c1 - t1) + m3 * (c3 - t3) + m4 * (c4 - t4) + m5 * (c5 - t5)
+            ca[CA_SP + i] = trim +
+                m0 * (c0 - t0) +
+                m1 * (c1 - t1) +
+                m3 * (c3 - t3) +
+                m4 * (c4 - t4) +
+                m5 * (c5 - t5)
         }
     }
 }
@@ -438,7 +458,7 @@ pub fn slew_limit(ca: list[float], iv: list[int], dt: f32) -> void {
     let n = iv[IV_N]
     for i in 0..n {
         let slew: f32 = ca[CA_SLEW + i]
-        if not (slew > FLT_EPS) { continue }
+        if not slew > FLT_EPS { continue }
         var input: f32 = ca[CA_SP + i]
         var previous: f32 = ca[CA_PREV + i]
         let input_is_nan = not _finite(input)
@@ -502,8 +522,8 @@ pub fn allocator_status(ca: list[float], iv: list[int], bv: list[bool], io: list
     bv[BV_ACHIEVED] = achieved
     for i in 0..3 {
         let u: f32 = io[OUT_UNALLOC + i]
-        bv[BV_SAT_POS + i] = (not achieved) and _gt(u, FLT_EPS)
-        bv[BV_SAT_NEG + i] = (not achieved) and not _gt(u, FLT_EPS) and _lt(u, -FLT_EPS)
+        bv[BV_SAT_POS + i] = not achieved and _gt(u, FLT_EPS)
+        bv[BV_SAT_NEG + i] = not achieved and not _gt(u, FLT_EPS) and _lt(u, -FLT_EPS)
     }
 }
 
@@ -537,7 +557,7 @@ pub fn motor_outputs(ca: list[float], iv: list[int], io: list[float]) -> void {
                 v = tmp1 - sqrt(tmp2 - v / a)
             }
         }
-        if ((reversible >> i) & 1) == 0 {
+        if reversible >> i & 1 == 0 {
             if _lt(v, -FLT_EPS) {
                 v = _nan()
             } else {
@@ -583,7 +603,14 @@ pub fn allocator_update(ca: list[float], iv: list[int], bv: list[bool], io: list
 #: One inner-loop cycle as PX4 runs it on a gyro sample: angular velocity filtering, the rate
 #: controller and the control allocator, with the allocator's saturation fed back next cycle.
 @compile
-pub fn inner_step(gy: list[float], rc: list[float], ca: list[float], iv: list[int], bv: list[bool], io: list[float]) -> void {
+pub fn inner_step(
+    gy: list[float],
+    rc: list[float],
+    ca: list[float],
+    iv: list[int],
+    bv: list[bool],
+    io: list[float]
+) -> void {
     gyro_update(gy, iv, io)
     rate_update(rc, iv, bv, io)
     allocator_update(ca, iv, bv, io)
@@ -592,7 +619,17 @@ pub fn inner_step(gy: list[float], rc: list[float], ca: list[float], iv: list[in
 #: `steps` inner cycles over recorded inputs: row `k` of `inputs` holds the gyro sample, rate
 #: setpoint and thrust setpoint, and `stamps[k]` its time. Returns the sum of motor outputs.
 @compile
-pub fn inner_run(gy: list[float], rc: list[float], ca: list[float], iv: list[int], bv: list[bool], io: list[float], inputs: list[float], stamps: list[int], steps: int) -> float {
+pub fn inner_run(
+    gy: list[float],
+    rc: list[float],
+    ca: list[float],
+    iv: list[int],
+    bv: list[bool],
+    io: list[float],
+    inputs: list[float],
+    stamps: list[int],
+    steps: int
+) -> float {
     var total: f32 = 0.0
     let rows = stamps.len()
     for k in 0..steps {
@@ -654,7 +691,7 @@ pub fn drop_dependent_axes(ca: list[float], tmp: list[float]) -> int {
         let independence: f32 = 1.0 - projected
         if independence < 0.01 {
             for i in 0..NUM_ACTUATORS { ca[CA_EFF + axis * NUM_ACTUATORS + i] = 0.0 }
-            dropped = dropped | (1 << axis)
+            dropped = dropped | 1 << axis
         } else {
             for j in 0..num { tmp[chol + num * NUM_AXES + j] = tmp[projection + j] }
             tmp[chol + num * NUM_AXES + num] = sqrt(independence)
@@ -958,7 +995,7 @@ pub fn rotor_effectiveness(ca: list[float], iv: list[int], rotors: list[float]) 
         var ay: f32 = rotors[r + 4]
         var az: f32 = rotors[r + 5]
         let norm: f32 = sqrt(ax * ax + ay * ay + az * az)
-        if not (norm > FLT_EPS) { continue }
+        if not norm > FLT_EPS { continue }
         let k: f32 = 1.0 / norm
         ax = ax * k
         ay = ay * k
@@ -995,7 +1032,13 @@ pub fn rotor_effectiveness(ca: list[float], iv: list[int], rotors: list[float]) 
 #: The allocator's configuration pass for a multirotor: effectiveness from `rotors`, dependent
 #: axes dropped, the pseudo-inverse and its normalization. Trim and control trim are zero.
 @compile
-pub fn configure_allocator(ca: list[float], iv: list[int], bv: list[bool], rotors: list[float], tmp: list[float]) -> void {
+pub fn configure_allocator(
+    ca: list[float],
+    iv: list[int],
+    bv: list[bool],
+    rotors: list[float],
+    tmp: list[float]
+) -> void {
     rotor_effectiveness(ca, iv, rotors)
     for i in 0..NUM_ACTUATORS { ca[CA_TRIM + i] = 0.0 }
     for j in 0..NUM_AXES { ca[CA_CTRIM + j] = 0.0 }

@@ -57,7 +57,13 @@ pub fn lpf_cutoff(b: list[float], o: int, fs: float, fc: float) -> void {
     let ohm2 = _r(ohm * ohm)
     let c = _r(_r(1.0 + two_cos_ohm) + ohm2)
     let b0 = _r(ohm2 / c)
-    let coef = [_r(_r(2.0 * _r(ohm2 - 1.0)) / c), _r(_r(_r(1.0 - two_cos_ohm) + ohm2) / c), b0, _r(2.0 * b0), b0]
+    let coef = [
+        _r(_r(2.0 * _r(ohm2 - 1.0)) / c),
+        _r(_r(_r(1.0 - two_cos_ohm) + ohm2) / c),
+        b0,
+        _r(2.0 * b0),
+        b0,
+    ]
     for v in coef {
         if not math.is_finite(v) {
             _lpf_disable(b, o)
@@ -76,7 +82,13 @@ fn _notch_disable(b: list[float], o: int) -> void {
 
 #: PX4 `NotchFilter::setParameters` on a fresh block at `o`, which then resets on its next sample.
 pub fn notch_parameters(b: list[float], o: int, fs: float, freq: float, bw: float) -> void {
-    if fs <= 0.0 or freq <= 0.0 or bw <= 0.0 or freq >= _r(fs / 2.0) or not math.is_finite(fs) or not math.is_finite(freq) or not math.is_finite(bw) {
+    if fs <= 0.0 or
+        freq <= 0.0 or
+        bw <= 0.0 or
+        freq >= _r(fs / 2.0) or
+        not math.is_finite(fs) or
+        not math.is_finite(freq) or
+        not math.is_finite(bw) {
         _notch_disable(b, o)
         return
     }
@@ -110,8 +122,20 @@ pub fn gyro_buffer(p: Params, fs: float) -> list[float] {
         let base = axis * inner.GY_AXIS
         lpf_cutoff(gy, base + inner.GY_LPF, fs, p.get("IMU_GYRO_CUTOFF"))
         inner.lpf_reset(gy, base + inner.GY_LPF, 0.0)
-        notch_parameters(gy, base + inner.GY_NOTCH0, fs, p.get("IMU_GYRO_NF0_FRQ"), p.get("IMU_GYRO_NF0_BW"))
-        notch_parameters(gy, base + inner.GY_NOTCH1, fs, p.get("IMU_GYRO_NF1_FRQ"), p.get("IMU_GYRO_NF1_BW"))
+        notch_parameters(
+            gy,
+            base + inner.GY_NOTCH0,
+            fs,
+            p.get("IMU_GYRO_NF0_FRQ"),
+            p.get("IMU_GYRO_NF0_BW")
+        )
+        notch_parameters(
+            gy,
+            base + inner.GY_NOTCH1,
+            fs,
+            p.get("IMU_GYRO_NF1_FRQ"),
+            p.get("IMU_GYRO_NF1_BW")
+        )
         let dcut = p.get("IMU_DGYRO_CUTOFF")
         if not (dcut > 0.0 and alpha_cutoff(gy, base + inner.GY_DTERM, fs, dcut)) {
             gy[base + inner.GY_DTERM + inner.AF_ALPHA] = 1.0
@@ -142,7 +166,9 @@ pub fn rotor_rows(p: Params) -> list[float] {
     let n = min(p.get_int("CA_ROTOR_COUNT"), NUM_ROTORS_MAX)
     var rows: list[float] = []
     for i in 0..n {
-        for field in ["PX", "PY", "PZ", "AX", "AY", "AZ", "CT", "KM"] { rows.push(_r(p.get(f"CA_ROTOR{i}_{field}"))) }
+        for field in ["PX", "PY", "PZ", "AX", "AY", "AZ", "CT", "KM"] {
+            rows.push(_r(p.get(f"CA_ROTOR{i}_{field}")))
+        }
     }
     if rows.len() == 0 { rows.push(0.0) }
     return rows
@@ -160,7 +186,7 @@ pub fn allocator_state(p: Params) -> tuple[list[float], list[int], list[bool]] {
     iv[inner.IV_AIRMODE] = p.get_int("MC_AIRMODE")
     iv[inner.IV_REVERSIBLE] = rev
     for i in 0..inner.NUM_ACTUATORS {
-        ca[inner.CA_MIN + i] = if i < n and ((rev >> i) & 1) == 1 { -1.0 } else { 0.0 }
+        ca[inner.CA_MIN + i] = if i < n and rev >> i & 1 == 1 { -1.0 } else { 0.0 }
         ca[inner.CA_MAX + i] = 1.0
         let k = i + 1
         let esc = if k <= NUM_ESC_OUTPUTS { k } else { NUM_ESC_OUTPUTS }
@@ -224,9 +250,9 @@ pub fn attitude_buffer(p: Params) -> list[float] {
 #: The inner loop (gyro filters, rate control, allocation) configured from PX4 parameters.
 #:
 #: ```
-#: let loop = InnerLoop(x500(), 250.0)
-#: loop.step(4000, vec3(0.0, 0.0, 0.0), vec3(0.1, 0.0, 0.0), vec3(0.0, 0.0, -0.6))
-#: loop.motors()       # four values in [0, 1]
+#: let fc = InnerLoop(x500(), 250.0)
+#: fc.step(4000, vec3(0.0, 0.0, 0.0), vec3(0.1, 0.0, 0.0), vec3(0.0, 0.0, -0.6))
+#: fc.motors()       # four values in [0, 1]
 #: ```
 pub class InnerLoop {
     pub var gy: list[float]
@@ -248,25 +274,51 @@ pub class InnerLoop {
 
     #: One cycle on a gyro sample stamped `ts_us`, with a rate setpoint (rad/s, NaN to hold the
     #: measured rate) and a body thrust setpoint (normalized, z up negative).
-    pub fn step(self, ts_us: int, gyro: vec3, rate_sp: vec3, thrust_sp: vec3, armed: bool = true, landed: bool = false) -> void {
+    pub fn step(
+        self,
+        ts_us: int,
+        gyro: vec3,
+        rate_sp: vec3,
+        thrust_sp: vec3,
+        armed: bool = true,
+        landed: bool = false
+    ) -> void {
         self.iv[inner.IV_TS] = ts_us
         self.bv[inner.BV_ARMED] = armed
         self.bv[inner.BV_LANDED] = landed
-        for (k, v) in [gyro.x, gyro.y, gyro.z, rate_sp.x, rate_sp.y, rate_sp.z, thrust_sp.x, thrust_sp.y, thrust_sp.z].enumerate() { self.io[k] = v }
+        for (k, v) in [gyro.x, gyro.y, gyro.z, rate_sp.x, rate_sp.y, rate_sp.z, thrust_sp.x, thrust_sp.y, thrust_sp.z].enumerate() {
+            self.io[k] = v
+        }
         inner.inner_step(self.gy, self.rc, self.ca, self.iv, self.bv, self.io)
     }
 
     #: Filtered angular velocity of the last cycle.
-    pub fn rates(self) -> vec3 { return vec3(self.io[inner.OUT_RATES], self.io[inner.OUT_RATES + 1], self.io[inner.OUT_RATES + 2]) }
+    pub fn rates(self) -> vec3 {
+        return vec3(
+            self.io[inner.OUT_RATES],
+            self.io[inner.OUT_RATES + 1],
+            self.io[inner.OUT_RATES + 2]
+        )
+    }
 
     #: Normalized torque setpoint of the last cycle.
-    pub fn torque(self) -> vec3 { return vec3(self.io[inner.OUT_TORQUE], self.io[inner.OUT_TORQUE + 1], self.io[inner.OUT_TORQUE + 2]) }
+    pub fn torque(self) -> vec3 {
+        return vec3(
+            self.io[inner.OUT_TORQUE],
+            self.io[inner.OUT_TORQUE + 1],
+            self.io[inner.OUT_TORQUE + 2]
+        )
+    }
 
     #: `actuator_motors` controls for the configured motors, in [0, 1].
-    pub fn motors(self) -> list[float] { return [self.io[inner.OUT_MOTORS + i] for i in 0..self.iv[inner.IV_N]] }
+    pub fn motors(self) -> list[float] {
+        return [self.io[inner.OUT_MOTORS + i] for i in 0..self.iv[inner.IV_N]]
+    }
 
     #: Output-driver values for the configured motors (ESC rad/s for the gz x500).
-    pub fn esc(self) -> list[float] { return [self.io[inner.OUT_ESC + i] for i in 0..self.iv[inner.IV_N]] }
+    pub fn esc(self) -> list[float] {
+        return [self.io[inner.OUT_ESC + i] for i in 0..self.iv[inner.IV_N]]
+    }
 }
 
 #: The outer loop (position control, thrust to attitude, attitude control) from PX4 parameters.
@@ -287,11 +339,56 @@ pub class OuterLoop {
     #: One cycle: NED position, velocity and acceleration with heading, the trajectory setpoint
     #: (NaN components are unused), the attitude `q` and the step `dt` in seconds. Returns the
     #: body rate setpoint.
-    pub fn step(self, pos: vec3, vel: vec3, acc: vec3, yaw: float, pos_sp: vec3, vel_sp: vec3, acc_sp: vec3, yaw_sp: float, yawspeed_sp: float, q: quat, dt: float) -> vec3 {
-        let values = [pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, acc.x, acc.y, acc.z, yaw, pos_sp.x, pos_sp.y, pos_sp.z, vel_sp.x, vel_sp.y, vel_sp.z, acc_sp.x, acc_sp.y, acc_sp.z, yaw_sp, yawspeed_sp, q.w, q.x, q.y, q.z, dt, dt]
+    pub fn step(
+        self,
+        pos: vec3,
+        vel: vec3,
+        acc: vec3,
+        yaw: float,
+        pos_sp: vec3,
+        vel_sp: vec3,
+        acc_sp: vec3,
+        yaw_sp: float,
+        yawspeed_sp: float,
+        q: quat,
+        dt: float
+    ) -> vec3 {
+        let values = [
+            pos.x,
+            pos.y,
+            pos.z,
+            vel.x,
+            vel.y,
+            vel.z,
+            acc.x,
+            acc.y,
+            acc.z,
+            yaw,
+            pos_sp.x,
+            pos_sp.y,
+            pos_sp.z,
+            vel_sp.x,
+            vel_sp.y,
+            vel_sp.z,
+            acc_sp.x,
+            acc_sp.y,
+            acc_sp.z,
+            yaw_sp,
+            yawspeed_sp,
+            q.w,
+            q.x,
+            q.y,
+            q.z,
+            dt,
+            dt,
+        ]
         for (k, v) in values.enumerate() { self.oo[k] = v }
         outer.outer_step(self.pc, self.ac, self.ob, self.oo)
-        return vec3(self.oo[outer.OO_RATE_SP], self.oo[outer.OO_RATE_SP + 1], self.oo[outer.OO_RATE_SP + 2])
+        return vec3(
+            self.oo[outer.OO_RATE_SP],
+            self.oo[outer.OO_RATE_SP + 1],
+            self.oo[outer.OO_RATE_SP + 2]
+        )
     }
 
     #: Collective body thrust (z, negative up) of the last cycle.

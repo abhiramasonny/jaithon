@@ -27,6 +27,21 @@ using namespace matrix;
 
 extern int px4ref_airmode;
 
+#if defined(PX4REF_CRLIBM)
+extern "C" {
+float sinf(float x) { return (float)sin((double)x); }
+float cosf(float x) { return (float)cos((double)x); }
+float tanf(float x) { return (float)tan((double)x); }
+float expf(float x) { return (float)exp((double)x); }
+float acosf(float x) { return (float)acos((double)x); }
+float asinf(float x) { return (float)asin((double)x); }
+float atan2f(float y, float x) { return (float)atan2((double)y, (double)x); }
+#if defined(__APPLE__)
+struct __float2 __sincosf_stret(float x) { return {(float)sin((double)x), (float)cos((double)x)}; }
+#endif
+}
+#endif
+
 struct Params {
 	std::map<std::string, float> v;
 
@@ -94,7 +109,6 @@ static void put(FILE *f, float x)
 
 static void puti(FILE *f, long long x) { fprintf(f, " %lld", x); }
 
-// VehicleAngularVelocity's filter chain, MulticopterRateControl and ControlAllocator for one vehicle.
 struct Inner {
 	float fs{250.f};
 	math::LowPassFilter2p<float> lpf[3];
@@ -290,7 +304,6 @@ struct Inner {
 	}
 };
 
-// MulticopterPositionControl and MulticopterAttitudeControl in flight, coupled one to one.
 struct Outer {
 	PositionControl pos;
 	AttitudeControl att;
@@ -321,7 +334,7 @@ struct Outer {
 		att.setFeedForwardLimit(math::radians(p.get("MC_REF_FF_MAX")));
 	}
 
-	void position(const float in[25], float dt)
+	void position(const float in[25], float dt, float hover)
 	{
 		PositionControlStates states{Vector3f(in), Vector3f(in + 3), Vector3f(in + 6), in[9]};
 		pos.setState(states);
@@ -332,6 +345,9 @@ struct Outer {
 		sp.yaw = in[19];
 		sp.yawspeed = in[20];
 		pos.setInputSetpoint(sp);
+
+		if (PX4_ISFINITE(hover)) { pos.updateHoverThrust(hover); }
+
 		valid = pos.update(dt);
 		pos.getLocalPositionSetpoint(lps);
 		att_sp = vehicle_attitude_setpoint_s{};
@@ -344,9 +360,9 @@ struct Outer {
 		rate_sp = att.update(q);
 	}
 
-	void step(const float in[27])
+	void step(const float in[27], float hover = NAN)
 	{
-		position(in, in[25]);
+		position(in, in[25], hover);
 		attitude(Quatf(att_sp.q_d), att_sp.yaw_sp_move_rate, in[26], Quatf(in + 21));
 	}
 };
@@ -646,6 +662,7 @@ static void outer_inputs(Rng &r, int rows, std::vector<float> &values)
 		const float dt = r.chance(0.02f) ? -1.f : r.uniform(0.003f, 0.025f);
 		values.push_back(dt);
 		values.push_back(dt);
+		values.push_back(r.chance(0.05f) ? r.uniform(0.05f, 0.95f) : NAN);
 	}
 }
 
@@ -669,11 +686,11 @@ static void gen_outer(const char *dir, int rows)
 		outer_inputs(r, rows, values);
 
 		for (int k = 0; k < rows; k++) {
-			const float *v = &values[k * 27];
-			o.step(v);
+			const float *v = &values[k * 28];
+			o.step(v, v[27]);
 			fputs("R", f);
 
-			for (int j = 0; j < 27; j++) { put(f, v[j]); }
+			for (int j = 0; j < 28; j++) { put(f, v[j]); }
 
 			fputs(" ;", f);
 			puti(f, o.valid);
@@ -816,7 +833,8 @@ static void bench(const char *dir, int iterations)
 	Inner in;
 	in.setup(p, 250.f);
 	const size_t nin = stamps.size();
-	volatile float sink = 0.f;
+	float inner_sum = 0.f;
+	float outer_sum = 0.f;
 	const double inner_ns = best_ns(iterations, [&]() {
 		float total = 0.f;
 
@@ -826,7 +844,7 @@ static void bench(const char *dir, int iterations)
 			total += in.motors[0];
 		}
 
-		sink = total;
+		inner_sum = total;
 	});
 	Outer o;
 	o.setup(p);
@@ -839,10 +857,9 @@ static void bench(const char *dir, int iterations)
 			total += o.rate_sp(0);
 		}
 
-		sink = total;
+		outer_sum = total;
 	});
-	(void)sink;
-	printf("inner_ns %.2f\nouter_ns %.2f\n", inner_ns, outer_ns);
+	printf("inner_ns %.2f sum %.9g\nouter_ns %.2f sum %.9g\n", inner_ns, (double)inner_sum, outer_ns, (double)outer_sum);
 }
 
 int main(int argc, char **argv)

@@ -1,6 +1,5 @@
 #: PX4 parameters the flight core reads, under their PX4 names, with PX4 main's defaults and the
 #: `4001_gz_x500` airframe overrides. Configuration time only: nothing here is on a hot path.
-
 let _GENERIC: dict[str, float] = {
     "IMU_GYRO_CUTOFF": 40.0,
     "IMU_DGYRO_CUTOFF": 20.0,
