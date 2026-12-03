@@ -3,9 +3,21 @@
 import std.os as os
 
 let VERBS: dict[str, (str, str, str)] = {
-    "launch": ("jairos.cli.launch_cmd", "main_launch", "Run a launch file or a jaiROS app"),
-    "pkg": ("jairos.cli.launch_cmd", "main_pkg", "Various package related sub-commands"),
-    "run": ("jairos.cli.launch_cmd", "main_run", "Run a package specific executable"),
+    "launch": (
+        "jairos.cli.launch_cmd",
+        "main_launch",
+        "Run a launch file or a jaiROS app"
+    ),
+    "pkg": (
+        "jairos.cli.launch_cmd",
+        "main_pkg",
+        "Various package related sub-commands"
+    ),
+    "run": (
+        "jairos.cli.launch_cmd",
+        "main_run",
+        "Run a package specific executable"
+    ),
 }
 
 fn _args() -> list[str] {
@@ -42,7 +54,9 @@ pub fn main(args: list[str]) -> int {
     let entry = VERBS.get(args[0])
     if entry == null {
         print(_usage())
-        print(f"jros: error: argument Call `jros <command> -h` for more detailed usage.: invalid choice: '{args[0]}'")
+        print(
+            f"jros: error: argument Call `jros <command> -h` for more detailed usage.: invalid choice: '{args[0]}'"
+        )
         return 2
     }
     let m = __prim__.import_module(entry[0])
