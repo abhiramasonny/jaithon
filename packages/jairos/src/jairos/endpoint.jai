@@ -405,6 +405,8 @@ pub class Publisher[T] {
             "rid": node.rt.rid,
             "assert": self.assert_ns,
         }
+        let sec = node.context.security
+        if sec != null { sec.check_local(topic, true, me) }
         node.rt.domain.check_open(f"publisher on {self.topic}")
         node.rt.pubs[self.id] = self
         node.rt.domain.update(fn(gr: dict[str, any]) -> any {
@@ -432,9 +434,16 @@ pub class Publisher[T] {
             if rec["ignore_local"] and rec["node_id"] == self.node.id { continue }
             var link = self.by_sub.get(rec["id"])
             if link == null {
+                let remote = rec.get("remote") == true
+                var peer: any = null
+                let sec = rt.ctx.security
+                if remote and sec != null {
+                    peer = sec.peer_from(rt.domain.domain_id, rec["pid"], (g.get("ids") ?? {}).get(rec["pid"]))
+                    if not sec.admit(peer, rec, false) { continue }
+                }
                 let local = if rec["rid"] == rt.rid { rt.subs.get(rec["id"]) } else { null }
                 let inbox = if local == null { g["inboxes"].get(rec["rid"]) } else { null }
-                let shm = if rec.get("remote") == true { rt.port.link_for(self, rec) } else { (-1, 0) }
+                let shm = if remote { rt.port.link_for(self, rec, peer) } else { (-1, 0) }
                 if local == null and inbox == null and shm[0] < 0 { continue }
                 let reliable = self.qos.reliability == Reliability.RELIABLE and requested.reliability != Reliability.BEST_EFFORT
                 let keep_all = requested.history == History.KEEP_ALL
@@ -924,6 +933,8 @@ pub class Subscription[T] {
             "ignore_local": ignore_local_publications,
             "adapter": id(adapter),
         }
+        let sec = node.context.security
+        if sec != null { sec.check_local(topic, false, me) }
         node.rt.domain.check_open(f"subscription to {self.topic}")
         node.rt.subs[self.id] = self
         node.rt.domain.update(fn(gr: dict[str, any]) -> any {
@@ -1130,10 +1141,16 @@ pub class Subscription[T] {
         var now_ids: dict[int, bool] = {}
         var added = 0
         var remote: list[dict[str, any]] = []
+        let sec = self.rt.ctx.security
         for rec in endpoints_on(g, self.topic, "pub") {
             if rec["type"] != self.type_name { continue }
             let offered = QoS.from_dict(rec["qos"])
             if check_compatible(offered, self.qos).len() > 0 { continue }
+            if sec != null and rec.get("remote") == true {
+                let peer = sec.peer_from(self.rt.domain.domain_id, rec["pid"], (g.get("ids") ?? {}).get(rec["pid"]))
+                if not sec.admit(peer, rec, true) { continue }
+                rec["xpub"] = if peer != null { peer.x_public } else { null }
+            }
             now_ids[rec["id"]] = true
             if rec.get("remote") == true { remote.push(rec) }
             if not self.peers.has(rec["id"]) {

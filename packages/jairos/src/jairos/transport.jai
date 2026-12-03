@@ -6,8 +6,9 @@ from .host import HostRegistry, LARGE_GENS, shm_open_handle, unlink_segments
 
 const SEG_MAGIC: int = 0x4A525432
 const SG_MAGIC: int = 0
-const SG_N: int = 8
-const SG_STRIDE: int = 12
+#: Segment header: slots in the small pool, and their stride in bytes.
+pub const SG_N: int = 8
+pub const SG_STRIDE: int = 12
 const SG_READERS_VER: int = 32
 const SG_SPACE: int = 36
 const SG_WAITING: int = 40
@@ -56,14 +57,16 @@ pub const RD_KEY_STATE: int = 128
 pub const RD_KEY: int = 136
 const QUEUE: int = 1024
 const QUEUE_BASE: int = SG_HEADER + READERS * RD_BYTES
-const CHUNK_BASE: int = QUEUE_BASE + READERS * QUEUE * 4
+#: Where the small slot pool starts.
+pub const CHUNK_BASE: int = QUEUE_BASE + READERS * QUEUE * 4
 const CH_REF: int = 0
 const CH_HOLD: int = 4
 const CH_SEQ: int = 8
 const CH_TS: int = 16
 const CH_EXPIRES: int = 24
 const CH_LEN: int = 32
-const CH_HEAD: int = 64
+#: Bytes of slot header before the payload.
+pub const CH_HEAD: int = 64
 const LARGE_BIT: int = 0x80000000
 const LG_HEADER: int = 64
 const SMALL_PAYLOAD: int = 4032
@@ -292,8 +295,13 @@ pub class TopicWriter {
     pub var copied: int
     #: Loans published without a copy.
     pub var loans: int
+    #: Payload protection (`security.guard.PROTECT_*`) and the data key, when protected.
+    pub var mode: int
+    pub var key: any
 
     pub fn init(self, reg: HostRegistry, name: str, plain_size: int, depth: int, rt_slot: int) {
+        self.mode = 0
+        self.key = null
         self.reg = reg
         self.name = name
         let payload = if plain_size > 0 { _round(max(plain_size, 8), 8) } else { SMALL_PAYLOAD }
@@ -482,6 +490,20 @@ pub class TopicWriter {
             self.pools,
             length
         )
+    }
+
+    #: Protect every payload of this segment with `mode` under data `key`, and say so in the header.
+    pub fn protect(self, mode: int, key: bytes) -> void {
+        self.mode = mode
+        self.key = key
+        __prim__.shm_store_u32(self.h, SG_PROTECT, mode)
+    }
+
+    #: Give reader slot `r` its wrapped data key (48 bytes).
+    pub fn grant(self, r: int, wrapped: bytes) -> void {
+        let at = SG_HEADER + r * RD_BYTES
+        __prim__.shm_write_bytes(self.h, at + RD_KEY, wrapped)
+        __prim__.shm_store_u32(self.h, at + RD_KEY_STATE, 1)
     }
 
     #: Find the active reader slot of subscription `sub_id` in process `pid` (any process when
@@ -791,6 +813,15 @@ pub class TopicReader {
 
     #: Count one sample this reader refused.
     pub fn reject(self) -> void { __prim__.shm_fetch_add_u64(self.h, self.at + RD_REJECTED, 1) }
+
+    #: `(state, wrapped data key, generation)` of this reader slot (state 1 once granted).
+    pub fn wrapped_key(self) -> (int, bytes, int) {
+        return (
+            __prim__.shm_load_u32(self.h, self.at + RD_KEY_STATE),
+            __prim__.shm_read_bytes(self.h, self.at + RD_KEY, 48),
+            __prim__.shm_load_u32(self.h, self.at + RD_GEN)
+        )
+    }
 
     #: The segment's payload protection word (`SG_PROTECT`).
     pub fn protection(self) -> int { return __prim__.shm_load_u32(self.h, SG_PROTECT) }

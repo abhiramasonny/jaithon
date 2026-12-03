@@ -9,6 +9,8 @@ from .transport import PUSH_OK, PUSH_EVICTED, PUSH_FULL, PUSH_DROPPED
 from .transport import SG_HEADER, READERS, RD_BYTES, RD_STATE, RD_PID, RD_SUB, RD_SENT, RD_DROPPED
 from .transport import RD_TAKEN, RD_AGE_SUM, RD_AGE_MAX, RD_FIRST, RD_LAST, RD_REJECTED
 from .qos import QoS, History, Reliability, check_compatible, policy_name
+from .security.crypto import random_bytes
+from .security.guard import seal_payload, open_payload
 
 const DATA: int = 0
 const SPIN_START_NS: int = 20_000
@@ -70,11 +72,14 @@ pub class HostGraph {
     pub let reg: HostRegistry
     pub let pid: int
     pub let domain_id: int
+    #: The context's security (its identity record goes into the registry), or null.
+    pub var security: any
 
     pub fn init(self, domain_id: int, pid: int) {
         self.domain_id = domain_id
         self.pid = pid
         self.reg = HostRegistry(domain_id, pid)
+        self.security = null
     }
 
     #: The segment name publisher `id` of this process uses for `topic`.
@@ -104,6 +109,7 @@ pub class HostGraph {
             if not a0s.has(eid) { a0s[eid] = e["assert"].load() }
         }
         if not down {
+            if self.security != null { want["id"] = self.security.id_record(self.domain_id, self.pid, self.reg.token) }
             for (nid, n) in g["nodes"].items() {
                 if n.get("remote") != true {
                     let copy: dict[str, any] = {
@@ -168,9 +174,13 @@ pub class HostGraph {
             if g["endpoints"][k].get("remote") == true { g["endpoints"].remove(k) }
         }
         let inc_seen = g["host_inc"]
+        var ids: dict[int, any] = {}
+        g["ids"] = ids
         for (slot, owner, rec) in self.reg.others() {
             let kind = rec["k"]
-            if kind == "node" {
+            if kind == "id" {
+                ids[owner] = rec
+            } elif kind == "node" {
                 let n: dict[str, any] = {
                     "name": rec["name"],
                     "ns": rec["ns"],
@@ -254,12 +264,22 @@ class _Attached {
     pub let gid: list[int]
     pub let cap: int
     pub let keep_all: bool
+    #: How the segment protects payloads, what this reader's governance requires, the writer
+    #: process's X25519 key and the unwrapped data key.
+    pub var mode: int
+    pub var need: int
+    pub var peer_x: any
+    pub var key: any
 
     pub fn init(self, reader: TopicReader, gid: list[int], cap: int, keep_all: bool) {
         self.reader = reader
         self.gid = gid
         self.cap = cap
         self.keep_all = keep_all
+        self.mode = 0
+        self.need = 0
+        self.peer_x = null
+        self.key = null
     }
 }
 
@@ -298,7 +318,9 @@ pub class HostPort {
         if found != null { return found }
         let q = p.qos
         let depth = if q.history == History.KEEP_ALL { max(q.depth, 16) } else { q.depth }
-        let plain_size = if p.msg_type.PLAIN { p.msg_type.NATIVE_SIZE } else { 0 }
+        let sec = self.rt.ctx.security
+        let mode = if sec != null { sec.protection(p.topic) } else { 0 }
+        let plain_size = if p.msg_type.PLAIN { p.msg_type.NATIVE_SIZE + (if mode > 0 { 16 } else { 0 }) } else { 0 }
         let w = TopicWriter(
             self.reg,
             self.graph.segment_for(p.topic, p.id),
@@ -306,17 +328,24 @@ pub class HostPort {
             depth,
             self.slot
         )
+        if mode > 0 { w.protect(mode, random_bytes(32)) }
         self.writers[p.id] = w
         self.reg.bump()
         return w
     }
 
     #: The reader slot of the remote subscription `rec` in publisher `p`'s segment, creating the
-    #: segment first: `(slot, generation)`, or `(-1, 0)` until the subscriber attaches.
-    pub fn link_for(self, p: any, rec: dict[str, any]) -> (int, int) {
+    #: segment first: `(slot, generation)`, or `(-1, 0)` until the subscriber attaches. On a
+    #: protected segment the data key is wrapped for the reader's process (`peer`).
+    pub fn link_for(self, p: any, rec: dict[str, any], peer: any = null) -> (int, int) {
         let w = self.writer(p)
         w.reap_readers()
-        return w.reader_slot(rec["pid"], rec["src_id"])
+        let found = w.reader_slot(rec["pid"], rec["src_id"])
+        if found[0] >= 0 and w.mode > 0 and peer != null {
+            let sec = self.rt.ctx.security
+            w.grant(found[0], sec.wrap(peer.x_public, w.name, found[0], found[1], w.key))
+        }
+        return found
     }
 
     #: Queue the sample being published by `p` for the reader slot `slot`/`gen`, writing it into
@@ -344,7 +373,9 @@ pub class HostPort {
         } else {
             if held != null { w.release(held[1]) }
             self.staged.remove(p.id)
-            ref = w.stage(msg.to_native(), ts, seq, expires, monotonic_ns(), timeout)
+            let data = msg.to_native()
+            let payload = if w.mode > 0 { seal_payload(w.mode, w.key, w.name, seq, ts, data) } else { data }
+            ref = w.stage(payload, ts, seq, expires, monotonic_ns(), timeout)
             if ref < 0 { return if w.keep_all(slot) { PUSH_FULL } else { PUSH_DROPPED } }
             self.staged[p.id] = (seq, ref)
         }
@@ -362,6 +393,7 @@ pub class HostPort {
     #: A slot of publisher `p`'s segment to fill in place.
     pub fn loan(self, p: any, size: int) -> Loan {
         let w = self.writer(p)
+        if w.mode > 0 { throw RuntimeError(f"{p.topic} is signed or encrypted by its governance, and loans are written in place without protection; publish messages instead") }
         return w.loan(size, max(p.qos.keep_all_timeout_ns, 0))
     }
 
@@ -417,6 +449,7 @@ pub class HostPort {
         let keep_all = s.qos.history == History.KEEP_ALL
         let cap = if s.qos.depth > 0 { s.qos.depth } else { KEEP_ALL_DEFAULT_CAP }
         let reliable = s.qos.reliability != Reliability.BEST_EFFORT
+        let sec = self.rt.ctx.security
         for rec in recs {
             live[rec["id"]] = true
             if attached.has(rec["id"]) { continue }
@@ -430,7 +463,11 @@ pub class HostPort {
                 reliable
             )
             if r == null { continue }
-            attached[rec["id"]] = _Attached(r, rec["gid"], cap, keep_all)
+            let a = _Attached(r, rec["gid"], cap, keep_all)
+            a.mode = r.protection()
+            a.need = if sec != null { sec.protection(s.topic) } else { 0 }
+            a.peer_x = rec.get("xpub")
+            attached[rec["id"]] = a
             changed = true
         }
         for pid in attached.keys() {
@@ -485,13 +522,21 @@ pub class HostPort {
                     let ref = r.pop()
                     if ref < 0 { break }
                     let hd = r.header(ref)
-                    r.note(hd[1], time.system_ns())
-                    let payload: any = if loaned {
-                        r.take_loan(ref, hd[0])
+                    var payload: any = null
+                    var enc = ENC_NATIVE_BYTES
+                    if a.mode > 0 or a.need > 0 {
+                        payload = self.unprotect(a, r.take_bytes(ref, hd[0]), hd)
+                        if payload == null {
+                            r.reject()
+                            continue
+                        }
+                    } elif loaned {
+                        payload = r.take_loan(ref, hd[0])
+                        enc = ENC_LOAN
                     } else {
-                        r.take_bytes(ref, hd[0])
+                        payload = r.take_bytes(ref, hd[0])
                     }
-                    let enc = if loaned { ENC_LOAN } else { ENC_NATIVE_BYTES }
+                    r.note(hd[1], time.system_ns())
                     let entry: list[any] = [
                         DATA,
                         sub_id,
@@ -510,6 +555,20 @@ pub class HostPort {
             }
         }
         return n
+    }
+
+    fn unprotect(self, a: _Attached, raw: bytes, hd: list[int]) -> bytes? {
+        let sec = self.rt.ctx.security
+        if a.mode < a.need and (sec == null or sec.enforcing()) { return null }
+        if a.mode == 0 { return raw }
+        if a.key == null {
+            if sec == null or a.peer_x == null { return null }
+            let (state, wrapped, gen) = a.reader.wrapped_key()
+            if state != 1 { return null }
+            a.key = sec.unwrap(a.peer_x, a.reader.name, a.reader.slot, gen, wrapped)
+            if a.key == null { return null }
+        }
+        return open_payload(a.mode, a.key, a.reader.name, hd[2], hd[1], raw)
     }
 
     fn any_ready(self) -> bool {
