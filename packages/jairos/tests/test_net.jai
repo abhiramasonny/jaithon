@@ -483,8 +483,29 @@ fn test_other_domains_stay_apart() -> void {
     h.close(ctx)
 }
 
+fn loopback_multicast(port: int) -> bool {
+    let r = UdpSocket()
+    let w = UdpSocket()
+    try {
+        r.set_reuse_addr()
+        r.set_reuse_port()
+        r.bind("239.255.74.82", port)
+        r.join_multicast("239.255.74.82", "127.0.0.1")
+        w.bind("127.0.0.1", 0)
+        w.set_multicast_interface("127.0.0.1")
+        w.set_multicast_loop(true)
+        w.send_to(bytes("probe"), "239.255.74.82", port)
+        return r.try_recv(64, 0.5) != null
+    } catch _e: Error {
+        return false
+    } finally {
+        r.close()
+        w.close()
+    }
+}
+
 fn test_multicast_scouting_finds_a_host_without_static_peers() -> void {
-    if REMOTE != "" { return }
+    if REMOTE != "" or not loopback_multicast(free_port()) { return }
     let h = Hosts()
     let scout = free_port()
     let cfg = NetConfig(address: "127.0.0.1", port: h.port_a, tag: h.tag_a, multicast: true)
