@@ -459,11 +459,12 @@ fn bump(y: array[float32], k: int) {
 
 fn test_user_struct_as_kernel_local() -> void {
     let n = 100
-    let (pg, pc) = _pair(vec3, n, 16, 4.0)
+    let pc = _rng_array(vec3, n, CPU, 16, 4.0)
     let oc = array(vec3, n)
     launch(struct_local, dim: n, inputs: [pc, oc, vec3(1.0, 2.0, 3.0)], device: CPU)
     assert_eq(oc[7], Spring(vec3(1.0, 2.0, 3.0), 0.5).pull(pc[7]))
     if not _gpu() { return }
+    let pg = _rng_array(vec3, n, GPU, 16, 4.0)
     let og = array(vec3, n, device: GPU)
     launch(struct_local, dim: n, inputs: [pg, og, vec3(1.0, 2.0, 3.0)], device: GPU).wait()
     _same(og, oc)
