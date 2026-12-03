@@ -258,7 +258,7 @@ static bool osrOpSlots(const uint8_t *code, uint32_t at, uint64_t *use,
     }
 }
 
-static uint64_t osrDeadAtTop(const ObjFunction *fn, uint32_t top) {
+uint64_t osrDeadAtTop(const ObjFunction *fn, uint32_t top) {
     const Chunk *c = &fn->chunk;
     if (fn->exceptionCount != 0 || top >= (uint32_t)c->count) return 0;
     JaiChunkCfg *cfg = jaiChunkCfg(fn);
@@ -391,6 +391,37 @@ static void osrMaterializeSinks(Value *slots, Value *stack, unsigned nstack) {
     }
 }
 
+static const char *osrSampleElements(const ObjList *src, int at,
+                                     const char *srcWhy, const ObjList *psrc,
+                                     Value *sample, bool *mixed) {
+    if (src != NULL) {
+        return jitListHeadSample(src, at, sample, mixed) ? NULL : srcWhy;
+    }
+    if (psrc == NULL) return NULL;
+    const ObjTuple *st = AS_TUPLE(*sample);
+    int scan = psrc->count < 1024 ? psrc->count : 1024;
+    int pnulls = 0, pother = 0;
+    for (int i = 0; i < scan; i++) {
+        Value v = jaiListGet(psrc, i);
+        if (!IS_TUPLE(v) || AS_TUPLE(v)->count != 2) {
+            pother++;
+            continue;
+        }
+        for (unsigned c = 0; c < 2; c++) {
+            Value w = AS_TUPLE(v)->items[c];
+            if (IS_NULL(w)) pnulls++;
+            else if (w.type != st->items[c].type) pother++;
+        }
+    }
+    if (pnulls * 64 > scan) {
+        return "a pair loop whose tuple components are too often null";
+    }
+    if (pother * 64 > scan) {
+        return "a pair loop whose tuple components too often change kind";
+    }
+    return NULL;
+}
+
 int jaiJitEnterOsr(ObjClosure *closure, uint32_t top, uint32_t *resumeAt) {
     ObjFunction *fn = closure->fn;
     CallFrame *frame = &vm.frames[vm.frameCount - 1];
@@ -403,6 +434,10 @@ int jaiJitEnterOsr(ObjClosure *closure, uint32_t top, uint32_t *resumeAt) {
     uint8_t iterKind = 0;
     Value elemSample = NULL_VAL;
     bool  elemMixed = false;
+    const ObjList *sampleSrc = NULL;
+    int sampleAt = 0;
+    const char *sampleWhy = NULL;
+    const ObjList *pairSrc = NULL;
     uint8_t elemStg = (uint8_t)LIST_STORE_BOXED;
     if (hasIter) {
         if (vm.stackTop <= frame->slots)
@@ -425,11 +460,10 @@ int jaiJitEnterOsr(ObjClosure *closure, uint32_t top, uint32_t *resumeAt) {
                     return osrNo(fn, top,
                                  "an enumerate snapshot that is not boxed");
                 }
-                if (!jitListHeadSample(esrc, eat, &elemSample, &elemMixed)) {
-                    return osrNo(fn, top,
-                                 "an enumerate loop whose elements are too "
-                                 "often null");
-                }
+                sampleSrc = esrc;
+                sampleAt = eat;
+                sampleWhy = "an enumerate loop whose elements are too often "
+                            "null";
                 elemStg = (uint8_t)LIST_STORE_BOXED;
                 iterKind = 5;
             } else if (iter->kind == ITER_DICT_ITEMS && IS_DICT(iter->source)) {
@@ -456,30 +490,7 @@ int jaiJitEnterOsr(ObjClosure *closure, uint32_t top, uint32_t *resumeAt) {
                                      "a pair loop whose sampled tuple holds "
                                      "a null component");
                     }
-                    int scan = psrc->count < 1024 ? psrc->count : 1024;
-                    int pnulls = 0, pother = 0;
-                    for (int i = 0; i < scan; i++) {
-                        Value v = jaiListGet(psrc, i);
-                        if (!IS_TUPLE(v) || AS_TUPLE(v)->count != 2) {
-                            pother++;
-                            continue;
-                        }
-                        for (unsigned c = 0; c < 2; c++) {
-                            Value w = AS_TUPLE(v)->items[c];
-                            if (IS_NULL(w)) pnulls++;
-                            else if (w.type != st->items[c].type) pother++;
-                        }
-                    }
-                    if (pnulls * 64 > scan) {
-                        return osrNo(fn, top,
-                                     "a pair loop whose tuple components are "
-                                     "too often null");
-                    }
-                    if (pother * 64 > scan) {
-                        return osrNo(fn, top,
-                                     "a pair loop whose tuple components too "
-                                     "often change kind");
-                    }
+                    pairSrc = psrc;
                 }
                 elemSample = pel;
                 elemStg = psrc->stg;
@@ -515,11 +526,13 @@ int jaiJitEnterOsr(ObjClosure *closure, uint32_t top, uint32_t *resumeAt) {
             int at = (int)iter->index;
             if (at < 0 || at >= src->count)
                 return osrNo(fn, top, "a list loop already past its last element");
+            if (IS_NULL(jaiListGet(src, at)))
+                return osrNo(fn, top, "a list loop whose next element is null");
             elemStg = src->stg;
             iterKind = 2;
-            if (!jitListHeadSample(src, at, &elemSample, &elemMixed)) {
-                return osrNo(fn, top, "a list loop whose elements are too often null");
-            }
+            sampleSrc = src;
+            sampleAt = at;
+            sampleWhy = "a list loop whose elements are too often null";
         } else if (iter->kind == ITER_STRING && IS_STRING(iter->source) &&
                    jitStringHead()) {
             ObjString *src = AS_STRING(iter->source);
@@ -556,6 +569,9 @@ int jaiJitEnterOsr(ObjClosure *closure, uint32_t top, uint32_t *resumeAt) {
         }
     }
     if (form == NULL) {
+        const char *why = osrSampleElements(sampleSrc, sampleAt, sampleWhy,
+                                            pairSrc, &elemSample, &elemMixed);
+        if (why != NULL) return osrNo(fn, top, why);
         if (fn->osrRefused)
             return osrNo(fn, top, "the tier has given up on this body's loops");
         if (fn->osrCount >= osrFormCap())
@@ -628,6 +644,10 @@ int jaiJitEnterOsr(ObjClosure *closure, uint32_t top, uint32_t *resumeAt) {
     } else {
         OsrShortForm *shortf = osrShortReady(fn, form);
         if (shortf != NULL) {
+            const char *why = osrSampleElements(sampleSrc, sampleAt, sampleWhy,
+                                                pairSrc, &elemSample,
+                                                &elemMixed);
+            if (why != NULL) return osrNo(fn, top, why);
             uint8_t tries = shortf->retries;
             osrShortDrop(shortf);
             unsigned idx  = (unsigned)(form - fn->osrForms);

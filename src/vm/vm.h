@@ -276,6 +276,8 @@ bool jaiListShapeFor(ObjList *list, uint8_t stg);
 int  jaiMapPreparedFn1Run(JaiPreparedFn1 *prepared, ObjList *src, int from,
                           ObjList *dst, bool *ok);
 bool jaiMapRunOn(void);
+int  jaiReduceIntRun(Value combine, ObjList *src, int from, Value *acc,
+                     bool *ok);
 int  jaiFilterPreparedFn1(JaiPreparedFn1 *prepared, ObjList *src, int from,
                           ObjList *dst, bool *ok);
 

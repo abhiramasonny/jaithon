@@ -15,6 +15,7 @@ bool compileOsrAny(ObjClosure *closure, uint32_t top, Value *slots,
                    uint8_t iterKind, Value elemSample, bool elemMixed,
                    uint8_t elemStg);
 unsigned osrFormCap(void);
+uint64_t osrDeadAtTop(const ObjFunction *fn, uint32_t top);
 int osrNo(ObjFunction *fn, uint32_t top, const char *why);
 int osrNoSlot(ObjFunction *fn, uint32_t top, unsigned slot,
               SlotKind want, Value held);
