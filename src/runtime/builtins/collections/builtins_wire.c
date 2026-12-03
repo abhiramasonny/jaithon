@@ -156,7 +156,8 @@ static bool wireEncodeString(Value v, bool wide) {
         p += n;
         if (!wirePutScalar(4, cp)) return false;
     }
-    return wirePutScalar(4, 0);
+    gWriter.ahead += 4;
+    return true;
 }
 
 static bool wireEncodeArray(char kind, int64_t count, bool sequence, Value v) {
@@ -377,18 +378,31 @@ static bool rdString(WireReader *r, bool wide, Value *out) {
     if (!rdScalar(r, 'I', &lenValue)) return false;
     size_t n = (size_t)AS_INT(lenValue);
     if (wide && r->cdr) {
-        if (n > r->length || !rdNeed(r, n * 4 + 4)) return false;
+        if (n > (r->length - r->pos) / 4) {
+            return jaiThrow(vm.cValueError,
+                            "bytes_unpack(): wstring of %zu characters at byte %zu runs past the %zu bytes",
+                            n, r->pos, r->length);
+        }
         char *buf = (char *)malloc(n * 4 + 1);
         if (buf == NULL) return jaiThrow(vm.cRuntimeError, "bytes_unpack(): out of memory");
         size_t len = 0;
         for (size_t i = 0; i < n; i++) {
             uint32_t cp = (uint32_t)rdBits(r, 4);
+            if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
+                free(buf);
+                return jaiThrow(vm.cValueError,
+                                "bytes_unpack(): wstring character %zu is not a Unicode scalar value (0x%X)",
+                                i, (unsigned)cp);
+            }
             if (cp < 0x80) buf[len++] = (char)cp;
             else if (cp < 0x800) { buf[len++] = (char)(0xC0 | (cp >> 6)); buf[len++] = (char)(0x80 | (cp & 0x3F)); }
             else if (cp < 0x10000) { buf[len++] = (char)(0xE0 | (cp >> 12)); buf[len++] = (char)(0x80 | ((cp >> 6) & 0x3F)); buf[len++] = (char)(0x80 | (cp & 0x3F)); }
             else { buf[len++] = (char)(0xF0 | ((cp >> 18) & 0x07)); buf[len++] = (char)(0x80 | ((cp >> 12) & 0x3F)); buf[len++] = (char)(0x80 | ((cp >> 6) & 0x3F)); buf[len++] = (char)(0x80 | (cp & 0x3F)); }
         }
-        r->pos += 4;
+        if (!jaiUtf8Validate(buf, len)) {
+            free(buf);
+            return jaiThrow(vm.cValueError, "bytes_unpack(): wstring is not valid UTF-8");
+        }
         ObjString *s = jaiStringNew(buf, len);
         free(buf);
         if (s == NULL) return false;
