@@ -32,6 +32,7 @@ class _Run {
         self.all_normals = true
     }
 
+    #: The finished part.
     pub fn part(self) -> ModelPart {
         let mesh = MeshData(self.positions, self.indices, if self.all_normals {
             self.normals

@@ -68,6 +68,7 @@ class _Doc {
         self.meshes = {}
     }
 
+    #: The top-level JSON array `key`, or an empty list.
     pub fn list_of(self, key: str) -> list[any] { return self.json.get(key) ?? [] }
 }
 

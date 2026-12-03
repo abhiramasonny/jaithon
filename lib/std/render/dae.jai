@@ -62,6 +62,7 @@ class _Element {
         self.text = ""
     }
 
+    #: The first child element named `tag`.
     pub fn child(self, tag: str) -> _Element? {
         for c in self.children {
             if c.tag == tag { return c }
@@ -69,10 +70,12 @@ class _Element {
         return null
     }
 
+    #: Every child element named `tag`.
     pub fn all(self, tag: str) -> list[_Element] {
         return [c for c in self.children if c.tag == tag]
     }
 
+    #: The `id` attribute, or an empty string.
     pub fn id(self) -> str { return self.attrs.get("id") ?? "" }
 }
 
