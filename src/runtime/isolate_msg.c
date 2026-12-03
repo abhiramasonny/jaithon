@@ -9,7 +9,7 @@
 enum {
     TAG_NULL, TAG_TRUE, TAG_FALSE, TAG_INT, TAG_FLOAT, TAG_STR, TAG_BYTES,
     TAG_LIST, TAG_TUPLE, TAG_DICT, TAG_SET, TAG_ENUM, TAG_INSTANCE, TAG_REF,
-    TAG_SHARED,
+    TAG_SHARED, TAG_VIEW,
 };
 
 #define MSG_MAX_DEPTH 512
@@ -227,6 +227,7 @@ static bool encodeInstance(Encoder *e, ObjInstance *inst) {
             return refuse(e, why);
         }
     }
+    if (klass->sharedSize != 0 && IS_NULL(jaiSharedInstanceHandle(inst))) return false;
     putTag(e, TAG_INSTANCE);
     if (!classIdentity(e, klass->module, klass->name, OBJ_VAL(klass), "class"))
         return false;
@@ -247,7 +248,31 @@ static bool encodeInstance(Encoder *e, ObjInstance *inst) {
     return true;
 }
 
+static uint32_t addShared(Encoder *e, JaiShared *ref) {
+    if (e->sharedCount == e->sharedCap) {
+        e->sharedCap = e->sharedCap < 4 ? 4 : e->sharedCap * 2;
+        e->shared = (JaiShared **)realloc(e->shared, e->sharedCap * sizeof *e->shared);
+        if (e->shared == NULL) JAI_PANIC("out of memory encoding a message");
+    }
+    e->shared[e->sharedCount] = ref;
+    return e->sharedCount++;
+}
+
+static bool encodeView(Encoder *e, ObjList *l) {
+    JaiSharedBuffer *b = jaiSharedBufferAt(l->items);
+    if (b == NULL) return refuse(e, "a shared view whose buffer is gone");
+    putTag(e, TAG_VIEW);
+    putU32(e, addShared(e, &b->base));
+    uint8_t head[2] = { l->stg, l->elemKind };
+    put(e, head, 2);
+    uint64_t offset = (uint64_t)((uint8_t *)l->items - b->data);
+    put(e, &offset, 8);
+    putU32(e, (uint32_t)l->count);
+    return true;
+}
+
 static bool encodeList(Encoder *e, ObjList *l) {
+    if (l->external) return encodeView(e, l);
     putTag(e, TAG_LIST);
     uint8_t head[2] = { l->stg, l->elemKind };
     put(e, head, 2);
@@ -304,15 +329,9 @@ static bool encodeObject(Encoder *e, Obj *o, Value v) {
         return true;
     }
     case OBJ_SHARED: {
-        JaiShared *ref = AS_SHARED(v)->ref;
-        if (e->sharedCount == e->sharedCap) {
-            e->sharedCap = e->sharedCap < 4 ? 4 : e->sharedCap * 2;
-            e->shared = (JaiShared **)realloc(e->shared, e->sharedCap * sizeof *e->shared);
-            if (e->shared == NULL) JAI_PANIC("out of memory encoding a message");
-        }
-        e->shared[e->sharedCount] = ref;
+        uint32_t at = addShared(e, AS_SHARED(v)->ref);
         putTag(e, TAG_SHARED);
-        putU32(e, e->sharedCount++);
+        putU32(e, at);
         return true;
     }
     default:
@@ -479,7 +498,7 @@ static uint32_t slotFor(Decoder *d, Value v) {
     return d->objCount++;
 }
 
-static ObjModule *moduleFor(const char *path) {
+ObjModule *jaiIsolateModuleFor(const char *path) {
     ObjModule *m = jaiModuleByPath(path);
     if (m != NULL) return m;
     int slot = 0;
@@ -509,7 +528,7 @@ static bool resolveType(Decoder *d, ObjType want, Obj **out) {
     memcpy(pathText, path, pathLen);
     pathText[pathLen] = '\0';
 
-    ObjModule *m = moduleFor(pathText);
+    ObjModule *m = jaiIsolateModuleFor(pathText);
     if (m == NULL) {
         if (vm.hasException) return false;
         return jaiThrow(vm.cImportError, "cannot load '%s' to rebuild a received value",
@@ -573,6 +592,25 @@ static bool decodeList(Decoder *d, Value *out, int depth) {
         ((Value *)l->items)[i] = item;
         l->count = (int)i + 1;
     }
+    return true;
+}
+
+static bool decodeView(Decoder *d, Value *out) {
+    uint32_t i, n;
+    uint8_t head[2];
+    uint64_t offset;
+    if (!take(d, &i, 4) || !take(d, head, 2) || !take(d, &offset, 8) || !take(d, &n, 4))
+        return false;
+    if (i >= d->msg->sharedCount || d->msg->shared[i]->kind != JAI_SHARED_BUFFER) return corrupt();
+    if (head[0] != LIST_STORE_I64 && head[0] != LIST_STORE_F64 && head[0] != LIST_STORE_U8)
+        return corrupt();
+    JaiSharedBuffer *b = (JaiSharedBuffer *)d->msg->shared[i];
+    if (offset > b->size || (uint64_t)n * jaiListStoreWidth(head[0]) > b->size - offset)
+        return corrupt();
+    ObjList *l = jaiListNewView(b, head[0], (size_t)offset, (int)n);
+    l->elemKind = head[1];
+    *out = OBJ_VAL(l);
+    (void)slotFor(d, *out);
     return true;
 }
 
@@ -721,6 +759,8 @@ static bool decodeValue(Decoder *d, Value *out, int depth) {
     }
     case TAG_LIST:
         return decodeList(d, out, depth);
+    case TAG_VIEW:
+        return decodeView(d, out);
     case TAG_TUPLE: {
         uint32_t n;
         if (!take(d, &n, 4)) return false;

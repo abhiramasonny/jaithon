@@ -227,6 +227,7 @@ static bool nCanvasFillConvex(int argc, Value *args, Value *out) {
     int64_t width, height, clipLeft, clipTop, clipRight, clipBottom;
     uint32_t color;
     if (!jaiArgList(args[0], 1, "canvas_fill_convex", &pixels)) return false;
+    if (jaiListRefuseFixed(pixels)) return false;
     if (!jaiArgInt(args[1], 2, "canvas_fill_convex", &width)) return false;
     if (!jaiArgInt(args[2], 3, "canvas_fill_convex", &height)) return false;
     if (!jaiArgList(args[3], 4, "canvas_fill_convex", &points)) return false;

@@ -671,7 +671,12 @@ pub fn _parse_declaration(p: Parser) -> Node? {
     let is_static = p._match(TokenKind.KwStatic)
 
     let kind = p._kind()
-    if kind == TokenKind.KwClass { return _parse_class_decl(p, visibility, start_index) }
+    if kind == TokenKind.KwClass {
+        let class_start = if decorators.len() > 0 { decorator_start } else { start_index }
+        let decl = _parse_class_decl(p, visibility, class_start)
+        if decl != null and decorators.len() > 0 { decl.set("decorators", decorators) }
+        return decl
+    }
     if kind == TokenKind.KwTrait { return _parse_trait_decl(p, visibility, start_index) }
     if kind == TokenKind.KwEnum { return _parse_enum_decl(p, visibility, start_index) }
     if kind == TokenKind.KwType { return _parse_type_decl(p, visibility, start_index) }

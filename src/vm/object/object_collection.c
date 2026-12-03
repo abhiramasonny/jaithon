@@ -42,8 +42,14 @@ ObjList *jaiListNew(int initialCapacity) {
     return list;
 }
 
+bool jaiListRefuseFixedSlow(void) {
+    jaiThrow(vm.cValueError, "fixed-size shared view");
+    return true;
+}
+
 void jaiListReserve(ObjList *list, int capacity) {
     if (capacity <= list->capacity) return;
+    if (jaiListRefuseFixed(list)) return;
     size_t w = jaiListStoreWidth(list->stg);
     list->items = jaiRealloc(list->items, w * (size_t)list->capacity,
                              w * (size_t)capacity);
@@ -63,7 +69,7 @@ bool jaiListUnboxOn(void) { return unboxEnabled(); }
 
 void jaiListSpecialise(ObjList *list, uint8_t elemKind) {
     uint8_t stg;
-    if (!unboxEnabled()) return;
+    if (!unboxEnabled() || list->external) return;
     switch ((FieldKind)elemKind) {
     case FIELD_KIND_INT:   stg = LIST_STORE_I64; break;
     case FIELD_KIND_FLOAT: stg = LIST_STORE_F64; break;
@@ -84,8 +90,42 @@ void jaiListSpecialise(ObjList *list, uint8_t elemKind) {
     list->stg = stg;
 }
 
+static _Thread_local Value *sViewScratch;
+static _Thread_local int sViewScratchCap;
+
+void jaiListScratchFree(void) {
+    free(sViewScratch);
+    sViewScratch = NULL;
+    sViewScratchCap = 0;
+}
+
+static Value *viewBoxed(ObjList *list) {
+    if (list->count > sViewScratchCap) {
+        Value *grown = (Value *)realloc(sViewScratch, (size_t)list->count * sizeof(Value));
+        if (grown == NULL) JAI_PANIC("out of memory reading a shared view");
+        sViewScratch = grown;
+        sViewScratchCap = list->count;
+    }
+    for (int i = 0; i < list->count; i++) sViewScratch[i] = jaiListGet(list, i);
+    return sViewScratch;
+}
+
+void jaiListPutSlow(ObjList *list, int i, Value v) {
+    if (!list->external) {
+        ((Value *)jaiListBox(list))[i] = v;
+        return;
+    }
+    if (list->stg == LIST_STORE_F64 && IS_INT(v)) {
+        ((double *)list->items)[i] = (double)AS_INT(v);
+        return;
+    }
+    jaiThrow(vm.cTypeError, "cannot put %s into a shared %s view", jaiTypeNameStatic(v),
+             list->stg == LIST_STORE_F64 ? "f64" : list->stg == LIST_STORE_I64 ? "i64" : "u8");
+}
+
 Value *jaiListBox(ObjList *list) {
     if (list->stg == LIST_STORE_BOXED) return (Value *)list->items;
+    if (JAI_UNLIKELY(list->external)) return viewBoxed(list);
 
     uint8_t was = list->stg;
     int n = list->count, cap = list->capacity;
@@ -111,6 +151,7 @@ bool jaiListReserveExact(ObjList *list, int count) {
 }
 
 static bool listGrowFor(ObjList *list, Value pending) {
+    if (jaiListRefuseFixed(list)) return false;
     if (list->capacity > INT32_MAX / 2) {
         jaiThrow(vm.cRuntimeError,
                  "list cannot grow beyond %d items", INT32_MAX);
@@ -258,6 +299,7 @@ void jaiListPush(ObjList *list, Value v) {
 }
 
 Value jaiListPop(ObjList *list) {
+    if (jaiListRefuseFixed(list)) return NULL_VAL;
     if (list->count == 0) {
         jaiThrow(vm.cIndexError, "pop from empty list");
         return NULL_VAL;
@@ -295,6 +337,7 @@ void jaiListInsert(ObjList *list, int idx, Value v) {
 
 Value jaiListRemove(ObjList *list, int idx) {
     int at;
+    if (jaiListRefuseFixed(list)) return NULL_VAL;
     if (!jaiNormalizeIndex(idx, list->count, &at)) {
         jaiThrow(vm.cIndexError, "list index %d out of range for length %d", idx,
                  list->count);
@@ -361,6 +404,17 @@ ObjList *jaiListConcat(ObjList *a, ObjList *b) {
     jaiGCPushRoot(OBJ_VAL(a));
     jaiGCPushRoot(OBJ_VAL(b));
     uint8_t stg = a->stg == b->stg ? a->stg : LIST_STORE_BOXED;
+    if (stg == LIST_STORE_BOXED && (a->external || b->external)) {
+        ObjList *out = jaiListNew(0);
+        jaiGCPushRoot(OBJ_VAL(out));
+        jaiListReserve(out, (int)total);
+        jaiGCPopRoot();
+        for (int i = 0; i < aCount; i++) ((Value *)out->items)[i] = jaiListGet(a, i);
+        for (int i = 0; i < bCount; i++) ((Value *)out->items)[aCount + i] = jaiListGet(b, i);
+        out->count = (int)total;
+        jaiGCPopRoots(2);
+        return out;
+    }
     if (stg == LIST_STORE_BOXED) {
         (void)jaiListBox(a);
         (void)jaiListBox(b);

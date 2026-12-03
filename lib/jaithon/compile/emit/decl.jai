@@ -7,7 +7,7 @@
 #:
 #: No seam. Everything a declaration lowers -- a field default, a method body's
 #: `FuncProto` -- is reached through `expr.jai` and `function.jai`, both below.
-from jaithon.ast import Node, NodeKind, Span, Visibility
+from jaithon.ast import Node, NodeKind, Span, TypeExpr, Visibility
 from jaithon.compile.emit.opcode import Op
 from jaithon.compile.emit.spec import Const, ConstTag, FN_ASYNC, FN_GENERATOR
 from jaithon.compile.emit.spec import FN_GETTER, FN_METHOD, FN_SETTER, FN_STATIC
@@ -112,6 +112,27 @@ pub fn _class_decl(e: Emitter, node: Node) -> void {
     }
 
     _define(e, node, name, span)
+    if node.has("decorators") and node.get("decorators").contains("shared") {
+        _shared_layout(e, node, name, fields)
+    }
+}
+
+fn _shared_layout(e: Emitter, node: Node, name: str, fields: list[any]) -> void {
+    let span = node.span
+    e._op_cached(Op.GetGlobal, e._string("__prim__"), span)
+    e._load_name(node, name)
+    var count = 0
+    for field in fields {
+        if field["isStatic"] { continue }
+        let declared: TypeExpr? = field["type"]
+        e._op_k(Op.Const, e._string(field["name"]), span)
+        e._op_k(Op.Const, e._string(declared?.to_source() ?? ""), span)
+        count += 2
+    }
+    e._op_u16(Op.BuildList, count, span)
+    e._adjust(-count + 1)
+    e._invoke_name("shared_class", 2, span)
+    e._op(Op.Pop, span)
 }
 
 pub fn _method(e: Emitter, method: Node, flags: int, init_fields: list[any]?) -> void {

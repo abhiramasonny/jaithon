@@ -136,6 +136,7 @@ bool getPropertyInto(Value receiver, ObjString *name, Value *out,
 
         Value getter;
         if (klass != NULL && jaiTableGetInterned(&klass->getters, name, &getter)) {
+            if (JAI_SHARED_ACCESSOR(getter)) return jaiSharedFieldGet(inst, getter, out);
             if (!methodPermitted(klass, name, raise)) return false;
             return jaiCallValue(OBJ_VAL(jaiBoundNew(receiver, getter)), 0, NULL,
                                 out);
@@ -286,6 +287,7 @@ bool jaiSetProperty(Value receiver, ObjString *name, Value value) {
 
         Value setter;
         if (klass != NULL && jaiTableGetInterned(&klass->setters, name, &setter)) {
+            if (JAI_SHARED_ACCESSOR(setter)) return jaiSharedFieldSet(inst, setter, value);
             if (!methodPermitted(klass, name, true)) return false;
             Value ignored;
             Value arg = value;

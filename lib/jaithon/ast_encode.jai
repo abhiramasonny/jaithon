@@ -479,6 +479,12 @@ fn _print_body(out: StringBuilder, node: Node, child: int) -> void {
         NodeKind.ClassDecl => {
             _name_attr(out, "name", node.opt_text("name"))
             _type_attr(out, "extends", node.type_field("superclass"))
+            if node.has("decorators") {
+                for (index, decorator) in node.get("decorators").enumerate() {
+                    _emit(out, if index == 0 { " decorators=" } else { "," })
+                    _emit(out, decorator)
+                }
+            }
             let vis = node.visibility()
             if vis != Visibility.Private { _emit(out, f" vis={_VISIBILITY_NAMES[vis]}") }
             if node.flag("isAbstract") { _emit(out, " abstract") }

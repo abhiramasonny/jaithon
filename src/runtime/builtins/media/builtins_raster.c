@@ -58,6 +58,7 @@ bool readSurface(Value *args, int first, const char *fnName, JaiSurface *s) {
 
     if (IS_LIST(args[first])) {
         ObjList *values = AS_LIST(args[first]);
+        if (jaiListRefuseFixed(values)) return false;
         s->boxed = jaiListBox(values);
         s->capacity = values->count;
         values->version++;

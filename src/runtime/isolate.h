@@ -16,7 +16,8 @@ bool    jaiMsgDecode(const JaiMsg *msg, Value *out);
 void    jaiMsgFree(JaiMsg *msg);
 void    jaiMsgReleaseScratch(void);
 
-bool jaiSourcePathOf(ObjModule *module, char *out, size_t size);
+bool       jaiSourcePathOf(ObjModule *module, char *out, size_t size);
+ObjModule *jaiIsolateModuleFor(const char *path);
 
 void jaiIsolateWarmProcess(void);
 

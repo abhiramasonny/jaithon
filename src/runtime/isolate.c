@@ -10,11 +10,13 @@
 #include <pthread.h>
 #include <stdlib.h>
 #include <sys/mman.h>
+#include <unistd.h>
 #if defined(__APPLE__)
 #include <mach/mach.h>
 #include <mach/mach_time.h>
 #include <mach/thread_policy.h>
 #include <pthread/qos.h>
+#include <sys/sysctl.h>
 #else
 #include <sched.h>
 #include <sys/resource.h>
@@ -50,6 +52,7 @@ struct JaiIsolateTask {
     int              userDirCount;
     JaiMsg          *args;
     int              priority;
+    int              cores;
     size_t           stackBytes;
     bool             ok;
     JaiMsg          *result;
@@ -134,6 +137,83 @@ static void applyPriority(int priority) {
 #endif
 }
 
+#if defined(__linux__)
+static int cpuCapacity(int cpu) {
+    static const char *const kSources[] = {
+        "/sys/devices/system/cpu/cpu%d/cpu_capacity",
+        "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq",
+    };
+    for (size_t i = 0; i < sizeof kSources / sizeof kSources[0]; i++) {
+        char path[96];
+        snprintf(path, sizeof path, kSources[i], cpu);
+        FILE *f = fopen(path, "r");
+        if (f == NULL) continue;
+        long v = 0;
+        int got = fscanf(f, "%ld", &v);
+        fclose(f);
+        if (got == 1 && v > 0) return (int)v;
+    }
+    return 0;
+}
+
+static bool coreSet(bool big, cpu_set_t *set) {
+    int n = (int)sysconf(_SC_NPROCESSORS_ONLN);
+    if (n < 1 || n > CPU_SETSIZE) return false;
+    int top = 0, low = 0;
+    for (int i = 0; i < n; i++) {
+        int c = cpuCapacity(i);
+        if (c == 0) return false;
+        if (c > top) top = c;
+        if (low == 0 || c < low) low = c;
+    }
+    if (top == low) return false;
+    CPU_ZERO(set);
+    for (int i = 0; i < n; i++)
+        if ((cpuCapacity(i) == top) == big) CPU_SET(i, set);
+    return true;
+}
+#endif
+
+int jaiPerformanceCoreCount(void) {
+    long all = sysconf(_SC_NPROCESSORS_ONLN);
+    if (all < 1) all = 1;
+#if defined(__APPLE__)
+    int levels = 0;
+    size_t len = sizeof levels;
+    if (sysctlbyname("hw.nperflevels", &levels, &len, NULL, 0) != 0 || levels < 1) return (int)all;
+    int total = 0;
+    for (int i = 0; i < levels; i++) {
+        char key[64], name[64] = "";
+        size_t nameLen = sizeof name;
+        snprintf(key, sizeof key, "hw.perflevel%d.name", i);
+        if (sysctlbyname(key, name, &nameLen, NULL, 0) == 0 && strcmp(name, "Efficiency") == 0) continue;
+        int n = 0;
+        len = sizeof n;
+        snprintf(key, sizeof key, "hw.perflevel%d.logicalcpu", i);
+        if (sysctlbyname(key, &n, &len, NULL, 0) == 0) total += n;
+    }
+    return total > 0 ? total : (int)all;
+#elif defined(__linux__)
+    cpu_set_t set;
+    if (!coreSet(true, &set)) return (int)all;
+    return CPU_COUNT(&set);
+#else
+    return (int)all;
+#endif
+}
+
+static void applyCores(int cores) {
+    if (cores == JAI_CORES_ANY) return;
+#if defined(__APPLE__)
+    (void)pthread_set_qos_class_self_np(
+        cores == JAI_CORES_PERFORMANCE ? QOS_CLASS_USER_INTERACTIVE : QOS_CLASS_BACKGROUND, 0);
+#elif defined(__linux__)
+    cpu_set_t set;
+    if (coreSet(cores == JAI_CORES_PERFORMANCE, &set))
+        (void)sched_setaffinity(0, sizeof set, &set);
+#endif
+}
+
 static void nameThread(const char *name) {
     char shortName[16];
     snprintf(shortName, sizeof shortName, "%s", name);
@@ -199,6 +279,7 @@ static void runEntry(JaiIsolateTask *t) {
 static void *isolateMain(void *arg) {
     JaiIsolateTask *t = (JaiIsolateTask *)arg;
     applyPriority(t->priority);
+    applyCores(t->cores);
     nameThread(t->name);
 
     JaiIsolate *iso = (JaiIsolate *)mmap(NULL, sizeof(JaiIsolate), PROT_READ | PROT_WRITE,
@@ -245,7 +326,7 @@ static void warmProcess(void) {
 }
 
 JaiIsolateTask *jaiIsolateSpawn(const char *entryPath, const char *fnName, JaiMsg *args,
-                                const char *name, int priority, size_t stackBytes) {
+                                const char *name, int priority, int cores, size_t stackBytes) {
     (void)pthread_once(&sWarmOnce, warmProcess);
 
     JaiIsolateTask *t = (JaiIsolateTask *)calloc(1, sizeof *t);
@@ -273,6 +354,7 @@ JaiIsolateTask *jaiIsolateSpawn(const char *entryPath, const char *fnName, JaiMs
     t->userDirs = jaiModulePathUserDirs(&t->userDirCount);
     t->args = args;
     t->priority = priority;
+    t->cores = cores;
     t->stackBytes = stackBytes;
 
     atomic_fetch_add(&jaiLiveIsolates, 1);

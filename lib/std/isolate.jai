@@ -33,6 +33,16 @@ from std.core import Iterable, Iterator
 #: nice value when that is not permitted.
 pub enum Priority { NORMAL, HIGH, REALTIME, BACKGROUND }
 
+#: Which kind of CPU core an isolate's thread should run on.
+#:
+#: macOS does not let a program pin threads, so there `PERFORMANCE` asks for
+#: the user-interactive quality of service and `EFFICIENCY` for the background
+#: class, which the scheduler keeps on the efficiency cores; this is applied
+#: after `priority`. On Linux the thread is pinned to the fastest or the
+#: slower cores when the kernel reports cores of different capacity, and left
+#: alone otherwise. `ANY` changes nothing.
+pub enum Cores { ANY, PERFORMANCE, EFFICIENCY }
+
 #: What `Channel.send` does when the channel is full.
 #:
 #: `BLOCK` waits for room. `DROP_OLDEST` discards the oldest queued value to
@@ -119,17 +129,31 @@ pub fn spawn(f: any, ...args: any) -> Isolate {
 }
 
 #: `spawn` with options: `name` labels the thread, `priority` picks how the
-#: operating system schedules it, and `stack_mb` sets its stack size.
+#: operating system schedules it, `stack_mb` sets its stack size and `cores`
+#: picks the kind of CPU core it runs on.
 pub fn spawn_with(
     f: any,
     args: list[any],
     name: str? = null,
     priority: Priority = Priority.NORMAL,
-    stack_mb: int = 8
+    stack_mb: int = 8,
+    cores: Cores = Cores.ANY
 ) -> Isolate {
-    let handle = __prim__.isolate_spawn(f, args, name, priority.ordinal(), stack_mb)
+    let handle = __prim__.isolate_spawn(
+        f,
+        args,
+        name,
+        priority.ordinal(),
+        stack_mb,
+        cores.ordinal()
+    )
     return Isolate(handle)
 }
+
+#: The number of performance cores: on a Mac every core that is not an
+#: efficiency core, on Linux the cores with the highest reported capacity, or
+#: all cores when they are all alike.
+pub fn performance_cores() -> int { return __prim__.isolate_performance_cores() }
 
 #: Report whether this code runs in the first isolate of the process.
 pub fn is_main() -> bool { return __prim__.isolate_is_main() }
@@ -304,4 +328,123 @@ pub class Condition {
 
     #: Wake every waiting isolate.
     pub fn notify_all(self) -> void { __prim__.shared_cond_notify_all(self.handle) }
+}
+
+#: A block of raw memory outside every isolate's heap, shared by reference.
+#:
+#: Sending a `SharedBuffer`, or a view of one, hands the receiver the same
+#: bytes, not a copy. The memory is zeroed, page-aligned and freed when the
+#: last buffer object and view in any isolate is collected. Typed views are
+#: ordinary lists whose elements live in the buffer, so indexing them runs at
+#: list speed in the interpreter and compiled code alike. A view cannot change
+#: length: `push`, `pop`, `insert`, `remove`, `extend` and `clear` raise
+#: `ValueError: fixed-size shared view`. Slicing a view copies into a new list.
+#: Reads and writes from several isolates race unless the program orders them
+#: (with a channel, `join`, or the atomic functions below).
+#:
+#: ```
+#: let buf = SharedBuffer(64)
+#: let xs = buf.f64(count: 4)
+#: xs[1] = 2.5
+#: buf.f64(offset: 8, count: 1)[0]    # 2.5
+#: ```
+pub class SharedBuffer {
+    #: The shared block the primitives operate on.
+    pub let handle: any
+
+    #: Map `nbytes` of zeroed shared memory.
+    pub fn init(self, nbytes: int) { self.handle = __prim__.shared_buffer_new(nbytes) }
+
+    #: The size in bytes.
+    pub fn len(self) -> int { return __prim__.shared_buffer_len(self.handle) }
+
+    #: A view of `count` 64-bit floats starting at byte `offset` (a multiple
+    #: of 8). A negative `count` runs to the end of the buffer. Storing an int
+    #: stores it as a float.
+    pub fn f64(self, offset: int = 0, count: int = -1) -> list[float] {
+        return __prim__.shared_view(self.handle, 2, offset, count)
+    }
+
+    #: A view of `count` 64-bit ints starting at byte `offset` (a multiple of
+    #: 8). A negative `count` runs to the end of the buffer.
+    pub fn i64(self, offset: int = 0, count: int = -1) -> list[int] {
+        return __prim__.shared_view(self.handle, 1, offset, count)
+    }
+
+    #: A view of `count` bytes starting at byte `offset`, read and written as
+    #: bools: a nonzero byte reads as `true`, and `true` stores 1.
+    pub fn u8(self, offset: int = 0, count: int = -1) -> list[bool] {
+        return __prim__.shared_view(self.handle, 3, offset, count)
+    }
+
+    fn __len__(self) -> int { return self.len() }
+}
+
+#: Read element `i` of an i64 or f64 shared view atomically.
+pub fn atomic_load(view: list[any], i: int) -> any { return __prim__.shared_view_load(view, i) }
+
+#: Write element `i` of an i64 or f64 shared view atomically.
+pub fn atomic_store(view: list[any], i: int, value: any) -> void {
+    __prim__.shared_view_store(view, i, value)
+}
+
+#: Add `delta` to element `i` of an i64 or f64 shared view atomically and
+#: return the value after the addition. On an f64 view this retries a
+#: compare-and-swap until no other isolate interferes.
+pub fn atomic_add(view: list[any], i: int, delta: any) -> any {
+    return __prim__.shared_view_add(view, i, delta)
+}
+
+#: Store `desired` into element `i` only if it holds `expected`, atomically,
+#: and report whether it did. Floats compare by their bits.
+pub fn atomic_cas(view: list[any], i: int, expected: any, desired: any) -> bool {
+    return __prim__.shared_view_cas(view, i, expected, desired)
+}
+
+#: Store `value` into element `i` atomically and return the value it replaced.
+pub fn atomic_exchange(view: list[any], i: int, value: any) -> any {
+    return __prim__.shared_view_exchange(view, i, value)
+}
+
+#: The type of an atomic field in a `@shared` class: `atomic[int]` or
+#: `atomic[float]`.
+#:
+#: Reading the field gives an `atomic` bound to the field's memory, and every
+#: operation on it is atomic across isolates. Assigning an int or float to the
+#: field stores it atomically.
+#:
+#:     @shared
+#:     class Stats {
+#:         pub var hits: atomic[int]
+#:     }
+#:
+#:     let s = Stats()
+#:     s.hits.add(2)
+#:     s.hits.load()    # 2
+pub class atomic[T] {
+    let cell: list[any]
+
+    #: Bind to a one-element shared view; `@shared` classes make these.
+    pub fn init(self, cell: list[any]) { self.cell = cell }
+
+    #: Return the current value.
+    pub fn load(self) -> T { return __prim__.shared_view_load(self.cell, 0) }
+
+    #: Replace the value.
+    pub fn store(self, value: T) -> void { __prim__.shared_view_store(self.cell, 0, value) }
+
+    #: Add `delta` and return the value after the addition.
+    pub fn add(self, delta: T) -> T { return __prim__.shared_view_add(self.cell, 0, delta) }
+
+    #: Store `desired` only if the value is `expected`; report whether it did.
+    pub fn cas(self, expected: T, desired: T) -> bool {
+        return __prim__.shared_view_cas(self.cell, 0, expected, desired)
+    }
+
+    #: Store `value` and return the value it replaced.
+    pub fn exchange(self, value: T) -> T {
+        return __prim__.shared_view_exchange(self.cell, 0, value)
+    }
+
+    fn __str__(self) -> str { return f"atomic({self.load()})" }
 }

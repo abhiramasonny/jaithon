@@ -284,7 +284,10 @@ pub class _Printer {
                 self.body(node.child("body"))
                 self.emit("}")
             }
-            NodeKind.ClassDecl => { self.type_body(node, _class_members(node)) }
+            NodeKind.ClassDecl => {
+                self.decorators(node)
+                self.type_body(node, _class_members(node))
+            }
             NodeKind.TraitDecl => { self.type_body(node, _method_members(node)) }
             NodeKind.EnumDecl => { self.enum_decl(node) }
             _ => {

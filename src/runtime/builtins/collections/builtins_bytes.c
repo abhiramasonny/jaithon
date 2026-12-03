@@ -547,6 +547,7 @@ static bool primGridNonzero(int argc, Value *args, Value *out) {
 
     if ((ListStore)dst->stg != LIST_STORE_BOXED &&
         (ListStore)dst->stg != LIST_STORE_I64) {
+        if (jaiListRefuseFixed(dst)) return false;
         jaiListBox(dst);
         if (IS_LIST(args[1])) {
             ObjList *items = AS_LIST(args[1]);

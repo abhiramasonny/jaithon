@@ -87,6 +87,7 @@ ObjList *jaiListSliceLeaf(ObjList *list, int64_t start, int64_t stop,
     out->version = 0;
     out->elemKind = list->elemKind;
     out->stg = list->stg;
+    out->external = 0;
     if (count > 0) {
         const size_t w = jaiListStoreWidth(list->stg);
         const size_t bytes = w * (size_t)count;
@@ -110,6 +111,10 @@ void jaiObjFinalize(Obj *obj) {
     switch (obj->type) {
     case OBJ_LIST: {
         ObjList *l = (ObjList *)obj;
+        if (JAI_UNLIKELY(l->external)) {
+            jaiListViewRelease(l);
+            return;
+        }
         JAI_FREE_ARRAY(char, l->items,
                        (size_t)l->capacity * jaiListStoreWidth(l->stg));
         return;
@@ -143,8 +148,9 @@ void jaiFreeObject(Obj *obj) {
     switch (obj->type) {
     case OBJ_LIST: {
         ObjList *l = (ObjList *)obj;
-        JAI_FREE_ARRAY(char, l->items,
-                       (size_t)l->capacity * jaiListStoreWidth(l->stg));
+        if (JAI_UNLIKELY(l->external)) jaiListViewRelease(l);
+        else JAI_FREE_ARRAY(char, l->items,
+                            (size_t)l->capacity * jaiListStoreWidth(l->stg));
         JAI_FREE(ObjList, obj);
         return;
     }

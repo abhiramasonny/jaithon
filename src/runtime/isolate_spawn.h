@@ -12,10 +12,12 @@ enum {
     JAI_PRIORITY_BACKGROUND = 3,
 };
 
+enum { JAI_CORES_ANY = 0, JAI_CORES_PERFORMANCE = 1, JAI_CORES_EFFICIENCY = 2 };
+
 typedef struct JaiIsolateTask JaiIsolateTask;
 
 JaiIsolateTask *jaiIsolateSpawn(const char *entryPath, const char *fnName, JaiMsg *args,
-                                const char *name, int priority, size_t stackBytes);
+                                const char *name, int priority, int cores, size_t stackBytes);
 JaiWait     jaiIsolateWait(JaiIsolateTask *t, uint64_t deadline);
 bool        jaiIsolateTaskDone(JaiIsolateTask *t);
 bool        jaiIsolateOutcome(JaiIsolateTask *t, Value *out, const char **type,
@@ -24,5 +26,6 @@ int64_t     jaiIsolateTaskId(const JaiIsolateTask *t);
 const char *jaiIsolateTaskName(const JaiIsolateTask *t);
 int64_t     jaiIsolateCurrentId(void);
 bool        jaiIsolateEntryStarted(void);
+int         jaiPerformanceCoreCount(void);
 
 #endif

@@ -78,6 +78,7 @@ ObjClass *jaiClassNew(ObjString *name, ObjClass *superclass) {
 void jaiClassInherit(ObjClass *sub, ObjClass *super) {
     if (sub == NULL || super == NULL) return;
     sub->superclass = super;
+    sub->sharedSize = super->sharedSize;
 
     const uint16_t superCount = super->fieldCount;
     const uint16_t ownCount = sub->fieldCount;

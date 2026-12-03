@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "runtime/runtime.h"
+#include "runtime/builtins/collections/builtins_seq.h"
 #include "runtime/isolate.h"
 #include "runtime/isolate_chan.h"
 #include "runtime/isolate_spawn.h"
@@ -84,35 +85,34 @@ static bool timeoutArg(Value v, int index, const char *fnName, uint64_t *deadlin
     return true;
 }
 
-static bool spawnTarget(Value fn, char *path, size_t size, ObjString **name) {
+static bool topLevelTarget(Value fn, const char *what, char *path, size_t size, ObjString **name) {
     static const char kNeedTop[] =
-        "spawn() needs a top-level function; closures that capture variables "
+        "%s needs a top-level function; closures that capture variables "
         "cannot move between isolates";
-    if (!IS_CLOSURE(fn)) return jaiThrow(vm.cTypeError, "%s", kNeedTop);
+    if (!IS_CLOSURE(fn)) return jaiThrow(vm.cTypeError, kNeedTop, what);
     ObjClosure *c = AS_CLOSURE(fn);
     if (c->upvalueCount != 0 || c->fn->module == NULL || c->fn->name == NULL)
-        return jaiThrow(vm.cTypeError, "%s", kNeedTop);
+        return jaiThrow(vm.cTypeError, kNeedTop, what);
     Value bound;
     if (!jaiTableGet(&c->fn->module->globals, OBJ_VAL(c->fn->name), &bound) ||
         !IS_CLOSURE(bound) || AS_CLOSURE(bound)->fn != c->fn)
-        return jaiThrow(vm.cTypeError, "%s", kNeedTop);
+        return jaiThrow(vm.cTypeError, kNeedTop, what);
     if (!jaiSourcePathOf(c->fn->module, path, size))
         return jaiThrow(vm.cTypeError,
-                        "spawn(): '%s' is defined in a module with no source file, "
-                        "so a new isolate cannot load it", c->fn->name->chars);
+                        "%s: '%s' is defined in a module with no source file, "
+                        "so a new isolate cannot load it", what, c->fn->name->chars);
     *name = c->fn->name;
     return true;
 }
 
 static bool nIsolateSpawn(int argc, Value *args, Value *out) {
-    (void)argc;
     if (!jaiIsolateEntryStarted())
         return jaiThrow(vm.cRuntimeError,
                         "spawn() ran at the top level of a module that a new isolate "
                         "is loading; guard it with `if is_main() { ... }`");
     char path[JAI_MAX_PATH];
     ObjString *fnName;
-    if (!spawnTarget(args[0], path, sizeof path, &fnName)) return false;
+    if (!topLevelTarget(args[0], "spawn()", path, sizeof path, &fnName)) return false;
     if (!IS_LIST(args[1]))
         return jaiThrow(vm.cTypeError, "isolate_spawn() argument 2: expected list, got %s",
                         jaiTypeNameStatic(args[1]));
@@ -122,16 +122,19 @@ static bool nIsolateSpawn(int argc, Value *args, Value *out) {
         if (!jaiArgString(args[2], 3, "isolate_spawn", &s)) return false;
         name = s->chars;
     }
-    int64_t priority = 0, stackMb = 8;
+    int64_t priority = 0, stackMb = 8, cores = JAI_CORES_ANY;
     if (!IS_NULL(args[3]) && !jaiArgInt(args[3], 4, "isolate_spawn", &priority)) return false;
     if (!IS_NULL(args[4]) && !jaiArgInt(args[4], 5, "isolate_spawn", &stackMb)) return false;
+    if (argc > 5 && !IS_NULL(args[5]) && !jaiArgInt(args[5], 6, "isolate_spawn", &cores)) return false;
+    if (cores < JAI_CORES_ANY || cores > JAI_CORES_EFFICIENCY)
+        return jaiThrow(vm.cValueError, "spawn(): unknown cores value %lld", (long long)cores);
     if (stackMb < 1 || stackMb > 4096)
         return jaiThrow(vm.cValueError, "spawn(): stack_mb must be between 1 and 4096, got %lld",
                         (long long)stackMb);
 
     JaiMsg *msg = jaiMsgEncode(args[1], "argument");
     if (msg == NULL) return false;
-    JaiIsolateTask *t = jaiIsolateSpawn(path, fnName->chars, msg, name, (int)priority,
+    JaiIsolateTask *t = jaiIsolateSpawn(path, fnName->chars, msg, name, (int)priority, (int)cores,
                                         (size_t)stackMb << 20);
     if (t == NULL) {
         jaiMsgFree(msg);
@@ -598,8 +601,217 @@ static bool nCondNotifyAll(int argc, Value *args, Value *out) {
     return true;
 }
 
+static bool nBufferNew(int argc, Value *args, Value *out) {
+    (void)argc;
+    int64_t nbytes;
+    if (!jaiArgInt(args[0], 1, "shared_buffer_new", &nbytes)) return false;
+    if (nbytes < 0 || nbytes > ((int64_t)1 << 40))
+        return jaiThrow(vm.cValueError, "SharedBuffer size must be between 0 and 2**40 bytes, got %lld",
+                        (long long)nbytes);
+    JaiSharedBuffer *b = jaiSharedBufferNew((size_t)nbytes);
+    if (b == NULL) return jaiThrow(vm.cOSError, "cannot map %lld bytes of shared memory", (long long)nbytes);
+    return wrap(&b->base, out);
+}
+
+static bool bufferArg(Value v, const char *fnName, JaiSharedBuffer **out) {
+    JaiShared *ref;
+    if (!jaiArgShared(v, 1, fnName, JAI_SHARED_BUFFER, &ref)) return false;
+    *out = (JaiSharedBuffer *)ref;
+    return true;
+}
+
+static bool nBufferLen(int argc, Value *args, Value *out) {
+    (void)argc;
+    JaiSharedBuffer *b;
+    if (!bufferArg(args[0], "shared_buffer_len", &b)) return false;
+    *out = INT_VAL((int64_t)b->size);
+    return true;
+}
+
+static bool nBufferLive(int argc, Value *args, Value *out) {
+    (void)argc; (void)args;
+    *out = INT_VAL(jaiSharedBufferLive());
+    return true;
+}
+
+static bool nBufferView(int argc, Value *args, Value *out) {
+    (void)argc;
+    JaiSharedBuffer *b;
+    int64_t stg, offset, count;
+    if (!bufferArg(args[0], "shared_view", &b)) return false;
+    if (!jaiArgInt(args[1], 2, "shared_view", &stg) || !jaiArgInt(args[2], 3, "shared_view", &offset) ||
+        !jaiArgInt(args[3], 4, "shared_view", &count))
+        return false;
+    if (stg != LIST_STORE_I64 && stg != LIST_STORE_F64 && stg != LIST_STORE_U8)
+        return jaiThrow(vm.cValueError, "shared_view(): unknown element storage %lld", (long long)stg);
+    int64_t width = (int64_t)jaiListStoreWidth((uint8_t)stg);
+    int64_t size = (int64_t)b->size;
+    if (offset < 0 || offset > size || offset % width != 0)
+        return jaiThrow(vm.cValueError,
+                        "view offset %lld must be a multiple of %lld within the buffer's %lld bytes",
+                        (long long)offset, (long long)width, (long long)size);
+    if (count < 0) count = (size - offset) / width;
+    if (count > (size - offset) / width || count > INT32_MAX)
+        return jaiThrow(vm.cValueError, "a view of %lld elements from byte %lld overruns the buffer's %lld bytes",
+                        (long long)count, (long long)offset, (long long)size);
+    *out = OBJ_VAL(jaiListNewView(b, (uint8_t)stg, (size_t)offset, (int)count));
+    return true;
+}
+
+static bool viewSlot(Value v, Value index, const char *fnName, ObjList **list, int64_t **slot) {
+    if (!IS_LIST(v) || !AS_LIST(v)->external ||
+        (AS_LIST(v)->stg != LIST_STORE_I64 && AS_LIST(v)->stg != LIST_STORE_F64))
+        return jaiThrow(vm.cTypeError, "%s() argument 1: expected an i64 or f64 shared view, got %s",
+                        fnName, jaiTypeNameStatic(v));
+    int at;
+    *list = AS_LIST(v);
+    if (!jaiSeqIndexArg(index, 2, fnName, (*list)->count, &at)) return false;
+    *slot = (int64_t *)(*list)->items + at;
+    return true;
+}
+
+static Value viewValue(const ObjList *l, int64_t bits) {
+    if (l->stg == LIST_STORE_I64) return INT_VAL(bits);
+    double d;
+    memcpy(&d, &bits, 8);
+    return FLOAT_VAL(d);
+}
+
+static bool viewBits(const ObjList *l, Value v, int index, const char *fnName, int64_t *bits) {
+    if (l->stg == LIST_STORE_I64) return jaiArgInt(v, index, fnName, bits);
+    double d;
+    if (!jaiArgNumber(v, index, fnName, &d)) return false;
+    memcpy(bits, &d, 8);
+    return true;
+}
+
+static bool nViewLoad(int argc, Value *args, Value *out) {
+    (void)argc;
+    ObjList *l;
+    int64_t *slot;
+    if (!viewSlot(args[0], args[1], "atomic_load", &l, &slot)) return false;
+    *out = viewValue(l, __atomic_load_n(slot, __ATOMIC_SEQ_CST));
+    return true;
+}
+
+static bool nViewStore(int argc, Value *args, Value *out) {
+    (void)argc;
+    ObjList *l;
+    int64_t *slot, bits;
+    if (!viewSlot(args[0], args[1], "atomic_store", &l, &slot)) return false;
+    if (!viewBits(l, args[2], 3, "atomic_store", &bits)) return false;
+    __atomic_store_n(slot, bits, __ATOMIC_SEQ_CST);
+    *out = NULL_VAL;
+    return true;
+}
+
+static bool nViewExchange(int argc, Value *args, Value *out) {
+    (void)argc;
+    ObjList *l;
+    int64_t *slot, bits;
+    if (!viewSlot(args[0], args[1], "atomic_exchange", &l, &slot)) return false;
+    if (!viewBits(l, args[2], 3, "atomic_exchange", &bits)) return false;
+    *out = viewValue(l, __atomic_exchange_n(slot, bits, __ATOMIC_SEQ_CST));
+    return true;
+}
+
+static bool nViewCas(int argc, Value *args, Value *out) {
+    (void)argc;
+    ObjList *l;
+    int64_t *slot, expected, desired;
+    if (!viewSlot(args[0], args[1], "atomic_cas", &l, &slot)) return false;
+    if (!viewBits(l, args[2], 3, "atomic_cas", &expected)) return false;
+    if (!viewBits(l, args[3], 4, "atomic_cas", &desired)) return false;
+    *out = BOOL_VAL(__atomic_compare_exchange_n(slot, &expected, desired, false, __ATOMIC_SEQ_CST,
+                                                __ATOMIC_SEQ_CST));
+    return true;
+}
+
+static bool nViewAdd(int argc, Value *args, Value *out) {
+    (void)argc;
+    ObjList *l;
+    int64_t *slot;
+    if (!viewSlot(args[0], args[1], "atomic_add", &l, &slot)) return false;
+    if (l->stg == LIST_STORE_I64) {
+        int64_t delta;
+        if (!jaiArgInt(args[2], 3, "atomic_add", &delta)) return false;
+        *out = INT_VAL(__atomic_add_fetch(slot, delta, __ATOMIC_SEQ_CST));
+        return true;
+    }
+    double delta;
+    if (!jaiArgNumber(args[2], 3, "atomic_add", &delta)) return false;
+    int64_t seen = __atomic_load_n(slot, __ATOMIC_RELAXED);
+    for (;;) {
+        double now, next;
+        memcpy(&now, &seen, 8);
+        next = now + delta;
+        int64_t nextBits;
+        memcpy(&nextBits, &next, 8);
+        if (__atomic_compare_exchange_n(slot, &seen, nextBits, true, __ATOMIC_SEQ_CST,
+                                        __ATOMIC_RELAXED)) {
+            *out = FLOAT_VAL(next);
+            return true;
+        }
+    }
+}
+
+static bool nSharedClass(int argc, Value *args, Value *out) {
+    (void)argc;
+    if (!IS_CLASS(args[0]))
+        return jaiThrow(vm.cTypeError, "@shared applies to a class, not %s", jaiTypeNameStatic(args[0]));
+    ObjList *specs;
+    if (!jaiArgList(args[1], 2, "shared_class", &specs)) return false;
+    ObjClass *atomicClass = NULL;
+    Value found;
+    if (vm.cIsolateError != NULL && vm.cIsolateError->module != NULL &&
+        jaiTableGet(&vm.cIsolateError->module->globals, OBJ_VAL(jaiStringInternC("atomic")), &found) &&
+        IS_CLASS(found))
+        atomicClass = AS_CLASS(found);
+    if (!jaiSharedClassBind(AS_CLASS(args[0]), specs, atomicClass)) return false;
+    *out = NULL_VAL;
+    return true;
+}
+
+static bool nPerformanceCores(int argc, Value *args, Value *out) {
+    (void)argc; (void)args;
+    *out = INT_VAL(jaiPerformanceCoreCount());
+    return true;
+}
+
+static bool nFnRef(int argc, Value *args, Value *out) {
+    (void)argc;
+    ObjString *what;
+    if (!jaiArgString(args[1], 2, "isolate_fn_ref", &what)) return false;
+    char path[JAI_MAX_PATH];
+    ObjString *name;
+    if (!topLevelTarget(args[0], what->chars, path, sizeof path, &name)) return false;
+    Value items[2] = { OBJ_VAL(jaiStringNew(path, strlen(path))), OBJ_VAL(name) };
+    jaiPushRoot(items[0]);
+    *out = OBJ_VAL(jaiTupleNew(items, 2));
+    jaiPopRoot();
+    return true;
+}
+
+static bool nFnResolve(int argc, Value *args, Value *out) {
+    (void)argc;
+    ObjString *path, *name;
+    if (!jaiArgString(args[0], 1, "isolate_fn_resolve", &path) ||
+        !jaiArgString(args[1], 2, "isolate_fn_resolve", &name))
+        return false;
+    ObjModule *m = jaiIsolateModuleFor(path->chars);
+    if (m == NULL) {
+        if (vm.hasException) return false;
+        return jaiThrow(vm.cImportError, "cannot load '%s' in a pool worker", path->chars);
+    }
+    if (!jaiModuleGet(m, jaiStringIntern(name->chars, name->length), out) || !IS_CLOSURE(*out))
+        return jaiThrow(vm.cNameError, "'%s' is not a top-level function of '%s'", name->chars,
+                        path->chars);
+    return true;
+}
+
 void jaiRegisterIsolatePrimitives(void) {
-    jaiDefineNative("__prim__.isolate_spawn",        nIsolateSpawn,       5, 5);
+    jaiDefineNative("__prim__.isolate_spawn",        nIsolateSpawn,       5, 6);
+    jaiDefineNative("__prim__.isolate_performance_cores", nPerformanceCores, 0, 0);
     jaiDefineNative("__prim__.isolate_join",         nIsolateJoin,        1, 1);
     jaiDefineNative("__prim__.isolate_join_timeout", nIsolateJoinTimeout, 2, 2);
     jaiDefineNative("__prim__.isolate_alive",        nIsolateAlive,       1, 1);
@@ -637,4 +849,17 @@ void jaiRegisterIsolatePrimitives(void) {
     jaiDefineNative("__prim__.shared_cond_wait_timeout", nCondWaitTimeout, 3, 3);
     jaiDefineNative("__prim__.shared_cond_notify",       nCondNotify,      1, 1);
     jaiDefineNative("__prim__.shared_cond_notify_all",   nCondNotifyAll,   1, 1);
+
+    jaiDefineNative("__prim__.shared_buffer_new",   nBufferNew,    1, 1);
+    jaiDefineNative("__prim__.shared_buffer_len",   nBufferLen,    1, 1);
+    jaiDefineNative("__prim__.shared_buffer_live",  nBufferLive,   0, 0);
+    jaiDefineNative("__prim__.shared_view",         nBufferView,   4, 4);
+    jaiDefineNative("__prim__.shared_view_load",    nViewLoad,     2, 2);
+    jaiDefineNative("__prim__.shared_view_store",   nViewStore,    3, 3);
+    jaiDefineNative("__prim__.shared_view_exchange", nViewExchange, 3, 3);
+    jaiDefineNative("__prim__.shared_view_cas",     nViewCas,      4, 4);
+    jaiDefineNative("__prim__.shared_view_add",     nViewAdd,      3, 3);
+    jaiDefineNative("__prim__.shared_class",        nSharedClass,  2, 2);
+    jaiDefineNative("__prim__.isolate_fn_ref",      nFnRef,        2, 2);
+    jaiDefineNative("__prim__.isolate_fn_resolve",  nFnResolve,    2, 2);
 }
