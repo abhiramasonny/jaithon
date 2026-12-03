@@ -10,15 +10,17 @@
 
 ## What Jaithon is
 
-Jaithon is a garbage collected language with a bytecode VM, an arm64 JIT, and an
-optimizing compiler tier for typed code. It takes its structure from Java and
-everything else from Rust and Python. Almost everything above the core
-primitives, including the compiler, is written in Jaithon itself.
+Jaithon is a general-purpose, garbage collected language with a bytecode VM, an
+arm64 JIT, and an optimizing compiler tier for typed code. It takes its
+structure from Java and everything else from Rust and Python. Almost everything
+above the core primitives, including the compiler, is written in Jaithon itself.
 
-It is built for Apple silicon first (Linux arm64 also works) and for robotics:
-every core runs Jaithon in parallel, typed code runs at or above C speed, GPU
-kernels are written in Jaithon, and it ships a ROS 2 replacement (jaiROS), a
-simulator PX4 can fly (jaiZebo), and a bare-metal Cortex-M7 build.
+It is tuned for Apple silicon (Linux arm64 also works): every core runs
+Jaithon in parallel, typed code runs at or above C speed, and GPU kernels are
+written in Jaithon. Two areas get first-class libraries on top of that:
+machine learning (GPU tensors, autograd, numpy, pandas, scipy and OpenCV-style
+packages) and robotics (a ROS 2 replacement, a simulator PX4 can fly, and a
+bare-metal Cortex-M7 build).
 
 ### AI Usage
 
@@ -306,6 +308,25 @@ kernel runs on the CPU with `device: CPU` and gives bit-identical results in
 the default safe-math mode. `std.gpu` also keeps `Buffer` and
 `Kernel.compile(msl, entry)` for hand-written Metal.
 
+## Machine learning
+
+`jaitensor` is GPU-first training in Jaithon: Metal-resident tensors,
+autograd, a Keras-style `Sequential`, dense, conv, norm and attention layers
+(flash attention for long sequences), fp16 and bf16 mixed precision with loss
+scaling, a GPU `DataLoader`, SGD and Adam. `std.device` routes each model to
+the CPU (Accelerate), GPU (Metal) or neural engine (Core ML), whichever is
+fastest. Tensors you allocate need `free`; models and datasets free their own.
+
+```jai
+import jaitensor as jt
+let model = jt.Sequential([
+    jt.Dense(128, activation: jt.Activation.Relu),
+    jt.Dense(10, activation: jt.Activation.Softmax),
+])
+model.compile(jt.Adam(), mixed_precision: true)
+model.fit(data, epochs: 5, batch_size: 2048, shuffle: true)
+```
+
 ## Robotics
 
 **jaiROS** (`packages/jairos`) is a ROS 2 Jazzy replacement. Message classes
@@ -342,25 +363,6 @@ PX4 attached. `packages/jaizebo/bin/jaizebo` runs it.
 typed Jaithon to a Cortex-M7 image through the typed tier's C backend
 (arm-none-eabi-gcc), with a small runtime. `make baremetal-test` runs the demos
 in QEMU and Renode's STM32H743 model.
-
-## Machine learning
-
-`jaitensor` is GPU-first training in Jaithon: Metal-resident tensors,
-autograd, a Keras-style `Sequential`, dense, conv, norm and attention layers
-(flash attention for long sequences), fp16 and bf16 mixed precision with loss
-scaling, a GPU `DataLoader`, SGD and Adam. `std.device` routes each model to
-the CPU (Accelerate), GPU (Metal) or neural engine (Core ML), whichever is
-fastest. Tensors you allocate need `free`; models and datasets free their own.
-
-```jai
-import jaitensor as jt
-let model = jt.Sequential([
-    jt.Dense(128, activation: jt.Activation.Relu),
-    jt.Dense(10, activation: jt.Activation.Softmax),
-])
-model.compile(jt.Adam(), mixed_precision: true)
-model.fit(data, epochs: 5, batch_size: 2048, shuffle: true)
-```
 
 ## Packages
 
