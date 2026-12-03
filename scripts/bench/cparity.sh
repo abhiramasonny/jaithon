@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# C-parity suite: builds each C bench, runs C and Jaithon (best of 3), checks identical output, prints a ratio table.
+# C-parity suite: builds each C bench, checks identical output, then times C and Jaithon in CPU cycles (scripts/dev/cycles.py, best and median of RUNS).
+# The full suite takes about two and a half minutes at RUNS=3 (macOS only: cycles come from /usr/bin/time -l); name benches as arguments to run a subset.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -16,28 +17,24 @@ fi
 # fused multiply-add contraction is off so C rounds exactly like Jaithon and checksums match bit for bit
 cflags+=(-ffp-contract=off)
 
-best_time() {
-    local out="$1"
-    shift
-    perl -MTime::HiRes=time -e '
-        my ($runs, $out, @cmd) = @ARGV;
-        my $best = 1e9;
-        for (1 .. $runs) {
-            my $t0 = time;
-            system("@cmd > $out 2>&1") == 0 or print STDERR "FAILED: @cmd\n";
-            my $dt = time - $t0;
-            $best = $dt if $dt < $best;
-        }
-        printf "%.3f", $best;
-    ' "$runs" "$out" "$@"
+cycles() {
+    python3 "$root/scripts/dev/cycles.py" -n "$runs" --warm 0 -- "$@" |
+        perl -ne 'print "$1 $2 $3\n" if /median\s+([\d.]+)M\s+min\s+([\d.]+)M.*instr\s+([\d.]+)M/'
 }
 
-printf "%-18s %9s %9s %8s  %s\n" bench C_sec jai_sec jai/c output
-for dir in "$root"/tests/bench/cparity/*/; do
+if (($#)); then
+    dirs=()
+    for name in "$@"; do dirs+=("$root/tests/bench/cparity/$name/"); done
+else
+    dirs=("$root"/tests/bench/cparity/*/)
+fi
+
+printf "%-18s %10s %10s %8s %8s %8s  %s\n" bench C_Mcyc jai_Mcyc best med instr output
+for dir in "${dirs[@]}"; do
     name="$(basename "$dir")"
     clang "${cflags[@]}" -o "$tmp/$name" "$dir/$name.c" -lm
-    c_sec="$(best_time "$tmp/$name.c.out" "$tmp/$name")"
-    j_sec="$(best_time "$tmp/$name.j.out" "$jaithon" run "$dir/$name.jai")"
+    "$tmp/$name" > "$tmp/$name.c.out" 2>&1 || echo "FAILED: $name (C)" >&2
+    "$jaithon" run "$dir/$name.jai" > "$tmp/$name.j.out" 2>&1 || echo "FAILED: $name (jaithon)" >&2
     if cmp -s "$tmp/$name.c.out" "$tmp/$name.j.out"; then
         match=match
     else
@@ -45,6 +42,9 @@ for dir in "$root"/tests/bench/cparity/*/; do
         echo "--- $name C:" >&2; head -5 "$tmp/$name.c.out" >&2
         echo "--- $name jaithon:" >&2; head -5 "$tmp/$name.j.out" >&2
     fi
-    ratio="$(perl -e 'printf "%.2f", $ARGV[1] / ($ARGV[0] || 1e-9)' "$c_sec" "$j_sec")"
-    printf "%-18s %9s %9s %8s  %s\n" "$name" "$c_sec" "$j_sec" "$ratio" "$match"
+    read -r c_med c_min c_ins < <(cycles "$tmp/$name")
+    read -r j_med j_min j_ins < <(cycles "$jaithon" run "$dir/$name.jai")
+    perl -e 'printf "%-18s %10.1f %10.1f %8.2f %8.2f %8.2f  %s\n", $ARGV[0], $ARGV[2], $ARGV[5],
+        $ARGV[5] / $ARGV[2], $ARGV[4] / $ARGV[1], $ARGV[6] / $ARGV[3], $ARGV[7]' \
+        "$name" "$c_med" "$c_min" "$c_ins" "$j_med" "$j_min" "$j_ins" "$match"
 done
