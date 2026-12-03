@@ -4,7 +4,7 @@ from .a64 import add_rr, sub_rr, add_ri, sub_ri, cmp_rr, cmp_ri, madd, mov_rr, m
 from .a64 import mul_rr, lsl_ri, stp_x_pre, ldp_x_post, stp_x, ldp_x, stp_d, ldp_d, str_x, b, b_cond
 from .a64 import cbz, cbnz, ret, smstart, smstop, sme_zero, fmopa, sve_ld1_vl, sve_st1_vl, za_ld1
 from .a64 import za_st1, mova_zt, ptrue, whilelt, sve_cnt, rdsvl, addvl, sve_fadd, sve_fsub
-from .a64 import mrs_tpidr2
+from .a64 import mrs_tpidr2, and_ri, logical_imm
 
 #: Store modes, in bits 1-3 of the gemm op's immediate (bit 0 selects f32).
 #: SET: C = A*B. ACC: C += A*B one fused step per k. ACCS: C -= A*B likewise.
@@ -262,8 +262,13 @@ pub fn gemm_kernel(imm: int) -> list[int] {
     a.put(sve_cnt(_VL, f32))
     a.put(add_rr(_VL2, _VL, _VL))
     if nt == 4 { a.put(add_rr(_NR, _VL2, _VL2)) } else { a.put(mov_rr(_NR, _VL2)) }
+    _imm(a, 17, G_KC)
+    _min(a, 17, _K, 17)
     a.put(rdsvl(16, 2 + nt))
-    a.put(lsl_ri(16, 16, 8))
+    a.put(mul_rr(16, 16, 17))
+    a.put(add_ri(16, 16, 4095))
+    a.put(add_ri(16, 16, 256))
+    a.put(and_ri(16, 16, logical_imm(-4096)))
     let probe = a.label()
     a.here(probe)
     a.put(0xD1400000 | 1 << 10 | 31 << 5 | 31)
@@ -271,8 +276,10 @@ pub fn gemm_kernel(imm: int) -> list[int] {
     a.put(0xF1400000 | 1 << 10 | 16 << 5 | 16)
     a.jump(probe, _GT)
     a.put(mov_sp(_ABUF, 31))
+    a.put(and_ri(_ABUF, _ABUF, logical_imm(-256)))
+    a.put(mov_sp(31, _ABUF))
     a.put(rdsvl(16, 2))
-    a.put(lsl_ri(16, 16, 8))
+    a.put(mul_rr(16, 16, 17))
     a.put(add_rr(_BBUF, _ABUF, 16))
     a.put(ptrue(7, f32))
     a.put(movz(_KC, 0, 0))
@@ -341,14 +348,14 @@ pub fn gemm_kernel(imm: int) -> list[int] {
     a.here(b_done)
     a.put(sme_zero(0xFF))
     a.put(add_rr(_T, _VL, _VL2))
-    let load_c = mode == G_ACC or mode == G_ACCS or mode == G_SET
-    if load_c {
-        let skip = a.label()
-        if mode == G_SET { a.jump(skip, 0, 1, _KC) }
-        a.put(madd(11, _I0, _CSI, _PC))
-        a.put(add_rr(11, 11, _J0, sh))
-        _rows(a, true, nt, f32, mode)
-        a.here(skip)
+    a.put(madd(11, _I0, _CSI, _PC))
+    a.put(add_rr(11, 11, _J0, sh))
+    _rows(a, true, nt, f32, mode)
+    if mode != G_ACC and mode != G_ACCS {
+        let keep = a.label()
+        if mode == G_SET { a.jump(keep, 1, 1, _KC) }
+        a.put(sme_zero(0xFF))
+        a.here(keep)
     }
     a.put(mov_rr(11, 17))
     a.put(mov_rr(16, _KB))

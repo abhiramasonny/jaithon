@@ -15,7 +15,8 @@ from .ir import O_LOAD, O_STORE, O_CALL, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO,
 from .ir import O_INDEX, O_F2I, O_ABSO, O_UCHK, O_IMIN, O_IMAX, O_FMIN, O_FMAX
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
 from .ir import S_FDIV0, S_SQRT, S_DIV0, S_SHIFT, S_F2I, S_NANCMP, C_UO, O_GEMM
-from .gemm import Gemm, Term, match_gemm
+from .sme import G_ACC, G_SET
+from .gemm import Gemm, Term, match_gemm, match_zero
 
 #: Callees at most this many AST nodes are inlined at every call site.
 pub const INLINE_NODES: int = 400
@@ -570,7 +571,7 @@ pub class Builder {
         if t.kind == TypeKind.Generic and t.args.len() == 1 {
             let e = self.tt(t.args[0], u)
             if e == "" { return "" }
-            if n == "list" and not self.kernel and (e == "f64" or e == "i64" or e == "bool") { return "[" + e }
+            if n == "list" and not self.kernel and (e == "f64" or e == "i64" or e == "bool" or (e == "f32" and self.fast)) { return "[" + e }
             if n == "array" and not e.starts_with("[") and e != "bool" { return "[" + e }
         }
         return ""
@@ -1271,11 +1272,22 @@ pub class Builder {
 
     fn _block(self, node: Node) -> void {
         self._push_scope()
-        for stmt in node.child_list("stmts") {
-            if self.cur < 0 { break }
-            self._stmt(stmt)
-        }
+        self._stmt_list(node.child_list("stmts"))
         self._pop_scope()
+    }
+
+    fn _stmt_list(self, stmts: list[Node]) -> void {
+        var k = 0
+        while k < stmts.len() {
+            if self.cur < 0 { break }
+            let st = stmts[k]
+            if self.fast and _SME and not self.kernel and k + 1 < stmts.len() and st.kind == NodeKind.For and stmts[k + 1].kind == NodeKind.For and self._gemm(stmts[k + 1], st) {
+                k += 2
+                continue
+            }
+            self._stmt(st)
+            k += 1
+        }
     }
 
     fn _body(self, node: Node?) -> void {
@@ -1770,17 +1782,14 @@ pub class Builder {
 
     fn _block_or_stmt(self, node: Node) -> void {
         if node.kind == NodeKind.Block {
-            for stmt in node.child_list("stmts") {
-                if self.cur < 0 { break }
-                self._stmt(stmt)
-            }
+            self._stmt_list(node.child_list("stmts"))
         } else {
             self._stmt(node)
         }
     }
 
     fn _for(self, node: Node) -> void {
-        if self.fast and _SME and not self.kernel and self._gemm(node) { return }
+        if self.fast and _SME and not self.kernel and self._gemm(node, null) { return }
         self._for_plain(node)
     }
 
@@ -1864,13 +1873,22 @@ pub class Builder {
     }
 
     #: Lower a recognised matrix-multiply nest as a guarded call to the SME kernel, with the
-    #: loops themselves as the path taken when a guard fails or the kernel declines.
-    fn _gemm(self, node: Node) -> bool {
+    #: loops themselves as the path taken when a guard fails or the kernel declines. With
+    #: `zero`, a loop clearing exactly C right before an accumulating nest folds into a store.
+    fn _gemm(self, node: Node, zero: Node?) -> bool {
         var lists: set[str] = set()
         for name in self.lnames.keys() { lists.add(name) }
         let found = match_gemm(node, lists)
         if found is null { return false }
         let g = found ?? (throw ValueError("tier: gemm"))
+        var cleared: list[Term] = []
+        if zero is not null {
+            if g.mode != G_ACC { return false }
+            let z = match_zero(zero ?? (throw ValueError("tier: zero")), g.c.list)
+            if z is null { return false }
+            cleared = z ?? []
+            g.mode = G_SET
+        }
         let va = self.views[self.lnames[g.a.list]]
         let vb = self.views[self.lnames[g.b.list]]
         let vc = self.views[self.lnames[g.c.list]]
@@ -1906,6 +1924,13 @@ pub class Builder {
         for s in [a_si, a_sk, b_sk, b_sj, c_si] { self._within(s, 0, 1 << 26, conds) }
         for o in [a_off, b_off, c_off] { self._within(o, 0, 1 << 40, conds) }
         conds.push(self._emit(O_ICMP, T_BOOL, [c_si, n], C_GE))
+        if zero is not null {
+            let e = self._terms(cleared, conds)
+            if e < 0 { return false }
+            conds.push(self._emit(O_ICMP, T_BOOL, [e, self._fold2(O_IMUL, m, n)], C_EQ))
+            conds.push(self._emit(O_ICMP, T_BOOL, [c_si, n], C_EQ))
+            conds.push(self._emit(O_ICMP, T_BOOL, [c_off, self.ci(0)], C_EQ))
+        }
         self._fits(a_off, a_si, m, a_sk, k, va.count, conds)
         self._fits(b_off, b_sk, k, b_sj, n, vb.count, conds)
         self._fits(c_off, c_si, m, self.ci(1), n, vc.count, conds)
@@ -1931,7 +1956,8 @@ pub class Builder {
         self.cur = done
         self._edge(join)
         self.cur = fallback
-        self._for_plain(node)
+        if zero is not null { self._for_plain(zero ?? (throw ValueError("tier: zero"))) }
+        if self.cur >= 0 { self._for_plain(node) }
         self._edge(join)
         self._seal(join)
         return true

@@ -390,3 +390,21 @@ pub fn match_gemm(node: Node, lists: set[str]) -> Gemm? {
     g.acc = acc
     return g
 }
+
+#: The trip count of `for x in 0..stop { c[x] = 0.0 }` clearing list `c`, or null.
+pub fn match_zero(node: Node, c: str) -> list[Term]? {
+    let cx = _Ctx()
+    let h = _header(node, cx)
+    if h is null { return null }
+    let (v, stop) = h ?? (throw ValueError("tier: header"))
+    let body = _stmts(node.require("body"))
+    if body.len() != 1 or body[0].kind != NodeKind.Assign or body[0].flag("isCompound") { return null }
+    let target = body[0].require("target")
+    if target.kind != NodeKind.Index { return null }
+    let obj = target.require("object")
+    let idx = target.require("index")
+    if obj.kind != NodeKind.Ident or obj.text("name") != c { return null }
+    if idx.kind != NodeKind.Ident or idx.text("name") != v { return null }
+    if not _is_zero(body[0].require("value")) { return null }
+    return stop
+}
