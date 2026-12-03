@@ -2407,14 +2407,14 @@ pub class Builder {
         self.origin[r] = node
         let kind = node.kind
         let x = self.f.vals[r]
-        if r >= before and x.op == O_FRND and self.sty.get(r, "") == "f32" { self._wrap_round(node) }
-        if kind == NodeKind.Ident and self.names.get(node.text("name"), "") in self.f32_keys { self._wrap_round(node) }
         if self.ieee and kind == NodeKind.Binary {
             let op = node.op()
             let is_div = op == OpKind.Div and self._vty(r) == T_F64
             let is_cmp = op in _IEEE_NAMES and op != OpKind.Div and r >= before and x.op == O_FCMP
             if is_div or is_cmp { self._helper_binary(node, _IEEE_NAMES[op]) }
         }
+        if r >= before and x.op == O_FRND and self.sty.get(r, "") == "f32" { self._wrap_round(node) }
+        if kind == NodeKind.Ident and self.names.get(node.text("name"), "") in self.f32_keys { self._wrap_round(node) }
         return r
     }
 
