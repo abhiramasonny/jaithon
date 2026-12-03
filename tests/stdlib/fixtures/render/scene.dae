@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+  <asset>
+    <unit name="centimeter" meter="0.01"/>
+    <up_axis>Z_UP</up_axis>
+  </asset>
+  <!-- a green quad and a red triangle in centimeters -->
+  <library_effects>
+    <effect id="green-fx">
+      <profile_COMMON>
+        <technique sid="common">
+          <lambert>
+            <diffuse><color sid="diffuse">0 1 0 1</color></diffuse>
+          </lambert>
+        </technique>
+      </profile_COMMON>
+    </effect>
+    <effect id="red-fx">
+      <profile_COMMON>
+        <technique sid="common">
+          <phong>
+            <emission><color>0.5 0 0 1</color></emission>
+            <diffuse><color>1 0 0 1</color></diffuse>
+          </phong>
+        </technique>
+      </profile_COMMON>
+    </effect>
+  </library_effects>
+  <library_materials>
+    <material id="green-mat" name="green"><instance_effect url="#green-fx"/></material>
+    <material id="red-mat" name="red"><instance_effect url="#red-fx"/></material>
+  </library_materials>
+  <library_geometries>
+    <geometry id="quad" name="quad">
+      <mesh>
+        <source id="quad-pos">
+          <float_array id="quad-pos-array" count="12">0 0 0 100 0 0 100 100 0 0 100 0</float_array>
+          <technique_common>
+            <accessor source="#quad-pos-array" count="4" stride="3">
+              <param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/>
+            </accessor>
+          </technique_common>
+        </source>
+        <source id="quad-nrm">
+          <float_array id="quad-nrm-array" count="3">0 0 1</float_array>
+          <technique_common><accessor source="#quad-nrm-array" count="1" stride="3"/></technique_common>
+        </source>
+        <vertices id="quad-vtx"><input semantic="POSITION" source="#quad-pos"/></vertices>
+        <polylist material="surface" count="1">
+          <input semantic="VERTEX" source="#quad-vtx" offset="0"/>
+          <input semantic="NORMAL" source="#quad-nrm" offset="1"/>
+          <vcount>4</vcount>
+          <p>0 0 1 0 2 0 3 0</p>
+        </polylist>
+      </mesh>
+    </geometry>
+    <geometry id="tri" name="tri">
+      <mesh>
+        <source id="tri-pos">
+          <float_array id="tri-pos-array" count="9">0 0 0 50 0 0 0 50 0</float_array>
+          <technique_common><accessor source="#tri-pos-array" count="3" stride="3"/></technique_common>
+        </source>
+        <vertices id="tri-vtx"><input semantic="POSITION" source="#tri-pos"/></vertices>
+        <triangles material="paint" count="1">
+          <input semantic="VERTEX" source="#tri-vtx" offset="0"/>
+          <p>0 1 2</p>
+        </triangles>
+      </mesh>
+    </geometry>
+  </library_geometries>
+  <library_visual_scenes>
+    <visual_scene id="Scene">
+      <node id="quad-node" name="quad">
+        <matrix>1 0 0 200 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+        <instance_geometry url="#quad">
+          <bind_material><technique_common>
+            <instance_material symbol="surface" target="#green-mat"/>
+          </technique_common></bind_material>
+        </instance_geometry>
+        <node id="tri-node" name="tri">
+          <translate>0 0 100</translate>
+          <rotate>0 0 1 90</rotate>
+          <instance_geometry url="#tri">
+            <bind_material><technique_common>
+              <instance_material symbol="paint" target="#red-mat"/>
+            </technique_common></bind_material>
+          </instance_geometry>
+        </node>
+      </node>
+    </visual_scene>
+  </library_visual_scenes>
+  <scene><instance_visual_scene url="#Scene"/></scene>
+</COLLADA>

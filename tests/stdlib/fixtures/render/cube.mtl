@@ -1,0 +1,10 @@
+newmtl red
+Kd 1 0 0
+Ns 98
+Pm 0.5
+
+newmtl blue
+Kd 0 0 1
+Pr 0.75
+Ke 0.25 0.5 0
+d 0.5
