@@ -1,121 +1,315 @@
-#: The typed tier spike: compiles one fully typed function to arm64 through typed SSA.
-#: `compile_fn` returns a native callable; `c_source` returns the same IR as C text.
+#: The typed tier: compiles fully typed functions to arm64 through typed SSA.
+#: `prepare` is the module hook behind `@compile`; `compile_fn` compiles one function on demand.
 from jaithon.ast import Node, NodeKind, DeclKind
 from jaithon.compile.parser import parse
 from jaithon.compile.resolve import resolve
 from jaithon.compile.check.checker import check_program
-from jaithon.compile.check.ctx import Ctx
 from jaithon.compile.check.universe import Universe
 from jaithon.compile.diag import DiagnosticBag
 from jaithon.compile.mod import read_text
-from .ir import Func
-from .build import Builder
-from .opt import simplify_params, dce, bounds
-from .cgen import emit_c, C_PRELUDE
-from .slp import slp
-from .arm64 import lower_arm64
+from .ir import Func, T_I64, T_F64, T_BOOL, O_CALL
+from .build import Builder, Unit, kind_code
+from .opt import cleanup
+from .cgen import emit_unit, C_PRELUDE
+from .arm64 import lower_unit, Code
+from .outline import Outliner, Region, region_source, call_source
 
-#: Switches for the passes, so a measurement can turn one off.
-pub class TierOptions {
-    #: Keep list elements indexed only by constants in SSA variables.
-    pub var promote: bool
-    #: Pair adjacent f64 lanes into NEON operations.
-    pub var vectorize: bool
-
-    pub fn init(self, promote: bool = true, vectorize: bool = true) {
-        self.promote = promote
-        self.vectorize = vectorize
-    }
-}
-
-#: Front-end results for one source file.
-class _Unit {
-    pub let ctx: Ctx
-    pub let fns: dict[str, Node]
-    pub let consts: dict[str, Node]
-
-    pub fn init(self, ctx: Ctx, fns: dict[str, Node], consts: dict[str, Node]) {
-        self.ctx = ctx
-        self.fns = fns
-        self.consts = consts
-    }
-}
-
-fn _front(path: str) -> _Unit {
-    let text = read_text(path)
+#: Parse and check `text`, then collect its functions, constants and math imports.
+pub fn front(path: str, text: str) -> tuple[Unit, Node] {
     let bag = DiagnosticBag()
     let program = parse(text, 0, bag) ?? (throw ValueError(f"tier: {path} does not parse"))
     let resolution = resolve(program, bag)
     let ctx = check_program(Universe(), program, resolution, bag, true, path)
     if bag.has_errors() { throw ValueError(f"tier: {path} does not check") }
-    var fns: dict[str, Node] = {}
-    var consts: dict[str, Node] = {}
+    let unit = Unit(ctx)
     for stmt in program.child_list("stmts") {
         if stmt.kind == NodeKind.FnDecl {
-            fns[stmt.text("name")] = stmt
+            unit.add(stmt.text("name"), stmt)
         } elif stmt.kind == NodeKind.VarDecl {
             let kind: DeclKind = stmt.get("varDeclKind")
             let pat = stmt.child("pattern")
             let init = stmt.child("init")
-            if kind == DeclKind.Const and
-                pat is not null and
-                init is not null and
-                pat.kind == NodeKind.PatBind {
-                consts[pat.text("name")] = init
+            if kind == DeclKind.Const and pat is not null and init is not null {
+                let p = pat ?? (throw ValueError("tier: pattern"))
+                if p.kind == NodeKind.PatBind { unit.consts[p.text("name")] = init ?? (throw ValueError("tier: init")) }
+            }
+        } elif stmt.kind == NodeKind.FromImport {
+            let source: str = stmt.get("path")
+            if source == "std.math" {
+                for item in stmt.records("items") {
+                    let name: str = item["name"]
+                    let alias: str? = item.get("alias", null)
+                    unit.math[alias ?? name] = name
+                }
+            }
+        } elif stmt.kind == NodeKind.Import {
+            let source: str = stmt.get("path")
+            if source == "std.math" {
+                let alias: str? = if stmt.has("alias") { stmt.get("alias") } else { null }
+                unit.math_mods.add(alias ?? "math")
             }
         }
     }
-    return _Unit(ctx, fns, consts)
+    _mark_recursion(unit)
+    return (unit, program)
 }
 
-#: Typed SSA for function `name` in the file at `path`, after the tier's passes.
-#:
-#: Raises `ValueError` when the function uses anything the spike cannot compile.
-pub fn lower_fn(path: str, name: str, options: TierOptions? = null) -> Func {
-    let opts = options ?? TierOptions()
-    let unit = _front(path)
-    if name not in unit.fns { throw ValueError(f"tier: no function `{name}` in {path}") }
-    let decl = unit.fns[name]
-    let probe = Builder(unit.ctx, unit.fns, unit.consts, name)
-    probe.build(decl)
-    let b = Builder(unit.ctx, unit.fns, unit.consts, name)
-    if opts.promote {
-        for ptr in probe.lists_in_order {
-            if ptr not in probe.dynamic { b.promote.add(ptr) }
-        }
-        for (key, kind) in probe.first.items() {
-            let ptr = int(key.split(":")[0])
-            if kind == "r" and ptr in b.promote { b.preload.push(key) }
+fn _calls_of(node: Node, out: set[str]) -> void {
+    if node.kind == NodeKind.Call {
+        let callee = node.require("callee")
+        if callee.kind == NodeKind.Ident { out.add(callee.text("name")) }
+    }
+    for c in node.children() { _calls_of(c, out) }
+}
+
+fn _mark_recursion(unit: Unit) -> void {
+    var edges: dict[str, set[str]] = {}
+    for name in unit.order {
+        var out: set[str] = set()
+        _calls_of(unit.fns[name].decl, out)
+        edges[name] = out
+    }
+    for name in unit.order {
+        var seen: set[str] = set()
+        var work: list[str] = []
+        for c in edges[name] { work.push(c) }
+        while work.len() > 0 {
+            let c = work.pop()
+            if c == name {
+                unit.fns[name].recursive = true
+                break
+            }
+            if c in seen or c not in edges { continue }
+            seen.add(c)
+            for d in edges[c] { work.push(d) }
         }
     }
-    let f = b.build(decl)
-    simplify_params(f)
-    dce(f)
-    bounds(f, b)
-    dce(f)
-    if opts.vectorize {
-        slp(f, b.param_elem)
-        dce(f)
-    }
+}
+
+#: Run the tier's passes over `f`.
+pub fn optimize(f: Func) -> Func {
+    cleanup(f)
     return f
 }
 
-#: The C text of function `name` after the tier's passes, with its prelude.
-pub fn c_source(path: str, name: str, options: TierOptions? = null) -> str {
-    return C_PRELUDE + emit_c(lower_fn(path, name, options))
+fn _build(unit: Unit, name: str) -> Func {
+    let b = Builder(unit, name)
+    return optimize(b.build(unit.fns[name].decl))
 }
 
-#: Compile function `name` from the file at `path` to arm64 and return a native callable.
-#:
-#: `fallback` is the same function as an ordinary value; it runs whenever an entry guard
-#: fails (an index out of range, aliased lists, a list without float storage).
+#: A compiled unit: the functions in order and which of them have external entries.
+pub class Compiled {
+    pub var fns: list[Func]
+    pub var names: list[str]
+    pub var exported: list[bool]
+    pub var code: Code
+
+    pub fn init(self) {
+        self.fns = []
+        self.names = []
+        self.exported = []
+        self.code = Code()
+    }
+}
+
+#: Build `roots`, take `regions` as built, add every unit function they call directly,
+#: and order them for lowering with calls renumbered to positions in the unit.
+pub fn gather(unit: Unit, roots: list[str], regions: list[Region]) -> Compiled {
+    let out = Compiled()
+    var names: list[str] = []
+    var fns: list[Func] = []
+    var exported: list[bool] = []
+    var index_of: dict[int, int] = {}
+    var work: list[str] = []
+    for name in roots {
+        names.push(name)
+        fns.push(_build(unit, name))
+        exported.push(true)
+        index_of[unit.fns[name].index] = names.len() - 1
+    }
+    for r in regions {
+        names.push(r.name)
+        fns.push(optimize(r.func))
+        exported.push(true)
+    }
+    var k = 0
+    while k < fns.len() {
+        let f = fns[k]
+        for blk in f.blocks {
+            if blk.dead { continue }
+            for i in blk.insts {
+                let v = f.vals[i]
+                if v.op != O_CALL { continue }
+                if v.imm not in index_of {
+                    let callee = unit.order[v.imm]
+                    names.push(callee)
+                    fns.push(_build(unit, callee))
+                    exported.push(false)
+                    index_of[v.imm] = names.len() - 1
+                }
+            }
+        }
+        k += 1
+    }
+    for f in fns {
+        for blk in f.blocks {
+            for i in blk.insts {
+                let v = f.vals[i]
+                if v.op == O_CALL { v.imm = index_of[v.imm] }
+            }
+        }
+    }
+    out.fns = fns
+    out.names = names
+    out.exported = exported
+    return out
+}
+
+#: `gather`, then lower to one blob of arm64 code.
+pub fn compile_unit(unit: Unit, roots: list[str], regions: list[Region] = []) -> Compiled {
+    let c = gather(unit, roots, regions)
+    c.code = lower_unit(c.fns, c.exported)
+    return c
+}
+
+#: The result kinds of `f` as the entry stub spells them.
+pub fn ret_code(f: Func) -> str {
+    var s = ""
+    for t in f.rets {
+        s += if t == T_F64 { "F" } elif t == T_BOOL { "B" } else { "I" }
+    }
+    return s
+}
+
+#: One `1` or `0` per parameter: whether the function may store into that list.
+pub fn written_code(f: Func) -> str {
+    var s = ""
+    for k in 0..f.sig.len() { s += if k in f.written { "1" } else { "0" } }
+    return s
+}
+
+#: Typed SSA for function `name` in the file at `path`, after the tier's passes.
+pub fn lower_fn(path: str, name: str) -> Func {
+    let (unit, _p) = front(path, read_text(path))
+    if name not in unit.fns { throw ValueError(f"tier: no function `{name}` in {path}") }
+    return _build(unit, name)
+}
+
+#: The C text of function `name` and its callees, with the prelude; function 0 is `name`.
+pub fn c_source(path: str, name: str) -> str {
+    let (unit, _p) = front(path, read_text(path))
+    let c = gather(unit, [name], [])
+    return C_PRELUDE + emit_unit(c.fns, "tier_fn_")
+}
+
+#: Compile function `name` from the file at `path` and return a native callable that runs
+#: `fallback` whenever an argument does not match the compiled signature.
 #:
 #: ```
 #: let fast = compile_fn("tests/bench/cparity/matmul4/matmul4.jai", "mul4", mul4)
 #: ```
-pub fn compile_fn(path: str, name: str, fallback: any, options: TierOptions? = null) -> any {
-    let f = lower_fn(path, name, options)
-    let words = lower_arm64(f)
-    let rets = ["V", "I", "F", "B"]
-    return __prim__.tier_install(words, f"{f.sig}>{rets[f.ret_ty]}", fallback)
+pub fn compile_fn(path: str, name: str, fallback: any) -> any {
+    let (unit, _p) = front(path, read_text(path))
+    if name not in unit.fns { throw ValueError(f"tier: no function `{name}` in {path}") }
+    let c = compile_unit(unit, [name])
+    let handle = __prim__.tier_load(c.code.words)
+    let f = c.fns[0]
+    return __prim__.tier_entry(handle, c.code.entries[0], f.sig, ret_code(f), written_code(f), fallback)
+}
+
+#: What the module hook installs: rewritten source, one code blob, and its entries.
+pub class Prepared {
+    pub var text: str
+    pub var words: list[int]
+    pub var names: list[str]
+    pub var offsets: list[int]
+    pub var sigs: list[str]
+    pub var rets: list[str]
+    pub var written: list[str]
+    pub var report: list[str]
+
+    pub fn init(self, text: str) {
+        self.text = text
+        self.words = []
+        self.names = []
+        self.offsets = []
+        self.sigs = []
+        self.rets = []
+        self.written = []
+        self.report = []
+    }
+}
+
+fn _is_ascii(text: str) -> bool {
+    for ch in text {
+        if ord(ch) > 127 { return false }
+    }
+    return true
+}
+
+fn _has_compile(decl: Node) -> bool {
+    if not decl.has("decorators") { return false }
+    let ds: list[str]? = decl.get("decorators")
+    if ds is null { return false }
+    for d in ds ?? [] {
+        if d == "compile" { return true }
+    }
+    return false
+}
+
+#: Compile the `@compile` functions of the module at `path` whose source is `text`: whole
+#: functions when the tier accepts them, otherwise their typed loops as outlined regions.
+#: Returns the source to run (rewritten when loops were outlined) and the code to install.
+pub fn prepare(path: str, text: str) -> Prepared {
+    let out = Prepared(text)
+    if not _is_ascii(text) {
+        out.report.push("skipped: the source is not ASCII")
+        return out
+    }
+    let (unit, program) = front(path, text)
+    var roots: list[str] = []
+    var regions: list[Region] = []
+    for stmt in program.child_list("stmts") {
+        if stmt.kind != NodeKind.FnDecl or not _has_compile(stmt) { continue }
+        let name = stmt.text("name")
+        var whole = false
+        try {
+            _build(unit, name)
+            whole = true
+        } catch e: ValueError {
+            out.report.push(f"{name}: {e}")
+        }
+        if whole {
+            roots.push(name)
+            out.report.push(f"compiled {name}")
+            continue
+        }
+        let ol = Outliner(unit, text, name)
+        for r in ol.run(stmt) {
+            regions.push(r)
+            out.report.push(f"outlined {r.name} from {name}")
+        }
+    }
+    if roots.len() == 0 and regions.len() == 0 { return out }
+    var rewritten = text
+    var order = regions.copy()
+    order.sort(|r| -r.start)
+    for (k, r) in order.enumerate() {
+        rewritten = rewritten[:r.start] + call_source(r, k) + rewritten[r.end:]
+    }
+    for r in regions { rewritten += region_source(r) }
+    if regions.len() > 0 { front(path, rewritten) }
+    let c = compile_unit(unit, roots, regions)
+    out.text = rewritten
+    out.words = c.code.words
+    for (k, name) in c.names.enumerate() {
+        if not c.exported[k] { continue }
+        let f = c.fns[k]
+        out.names.push(name)
+        out.offsets.push(c.code.entries[k])
+        out.sigs.push(f.sig)
+        out.rets.push(ret_code(f))
+        out.written.push(written_code(f))
+    }
+    return out
 }

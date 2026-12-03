@@ -1,0 +1,241 @@
+#: Loop outlining for `@compile` functions the tier cannot compile whole: each maximal typed
+#: loop becomes a region function, and the source is rewritten to call it.
+from jaithon.ast import Node, NodeKind
+from jaithon.compile.check.ctx import param_type
+from .ir import Func
+from .build import Builder, Unit, kind_code
+
+#: One outlined loop: where it was, what it reads and writes, and its compiled IR.
+pub class Region {
+    pub var name: str
+    pub var start: int
+    pub var end: int
+    pub var params: list[tuple[str, str]]
+    pub var outs: list[str]
+    pub var text: str
+    pub var func: Func
+
+    pub fn init(self, name: str, start: int, end: int, params: list[tuple[str, str]], outs: list[str], text: str, func: Func) {
+        self.name = name
+        self.start = start
+        self.end = end
+        self.params = params
+        self.outs = outs
+        self.text = text
+        self.func = func
+    }
+}
+
+let _SPELL: dict[str, str] = {
+    "I": "int",
+    "F": "float",
+    "B": "bool",
+    "f": "list[float]",
+    "i": "list[int]",
+    "b": "list[bool]",
+}
+
+class _Decl {
+    pub var name: str
+    pub var code: str
+    pub var start: int
+    pub var end: int
+    pub var scope_end: int
+
+    pub fn init(self, name: str, code: str, start: int, end: int, scope_end: int) {
+        self.name = name
+        self.code = code
+        self.start = start
+        self.end = end
+        self.scope_end = scope_end
+    }
+}
+
+#: Finds and builds the regions of one function.
+pub class Outliner {
+    pub var unit: Unit
+    pub var source: str
+    pub var fname: str
+    pub var decls: list[_Decl]
+    pub var regions: list[Region]
+
+    pub fn init(self, unit: Unit, source: str, fname: str) {
+        self.unit = unit
+        self.source = source
+        self.fname = fname
+        self.decls = []
+        self.regions = []
+    }
+
+    #: Collect the function's locals, then outline its loops.
+    pub fn run(self, decl: Node) -> list[Region] {
+        for record in decl.records("params") {
+            let name: str = record["name"]
+            let code = kind_code(self.unit.ctx.resolved_type(param_type(record)))
+            self.decls.push(_Decl(name, code, -1, -1, 1 << 60))
+        }
+        let body = decl.require("body")
+        self._collect(body, body.span.end)
+        self._walk(decl.require("body"))
+        return self.regions
+    }
+
+    fn _collect(self, node: Node, scope_end: int) -> void {
+        if node.kind == NodeKind.VarDecl {
+            let pat = node.child("pattern")
+            if pat is not null {
+                let p = pat ?? (throw ValueError("tier: pattern"))
+                if p.kind == NodeKind.PatBind {
+                    let code = kind_code(self.unit.ctx.type_of(p))
+                    self.decls.push(_Decl(p.text("name"), code, node.span.start, node.span.end, scope_end))
+                }
+            }
+        } elif node.kind == NodeKind.For {
+            let pat = node.require("pattern")
+            if pat.kind == NodeKind.PatBind {
+                var code = kind_code(self.unit.ctx.type_of(pat))
+                if code == "" { code = "I" }
+                self.decls.push(_Decl(pat.text("name"), code, node.span.start, node.span.end, node.span.end))
+            }
+        }
+        let inner_end = if node.kind == NodeKind.Block { node.span.end } else { scope_end }
+        for c in node.children() { self._collect(c, inner_end) }
+    }
+
+    fn _walk(self, node: Node) -> void {
+        let kind = node.kind
+        if kind == NodeKind.For or kind == NodeKind.While or kind == NodeKind.Loop {
+            if self._try(node) { return }
+        }
+        if kind == NodeKind.FnDecl or kind == NodeKind.Lambda or kind == NodeKind.AnonFn { return }
+        for c in node.children() { self._walk(c) }
+    }
+
+    fn _try(self, loop_node: Node) -> bool {
+        let s0 = loop_node.span.start
+        let s1 = loop_node.span.end
+        var used: list[str] = []
+        var seen: set[str] = set()
+        var assigned: set[str] = set()
+        var bad: list[bool] = [false]
+        fn scan(n: Node) -> void {
+            let k = n.kind
+            if k == NodeKind.Return or k == NodeKind.Yield or k == NodeKind.Throw or k == NodeKind.Try {
+                bad[0] = true
+            }
+            if (k == NodeKind.Break or k == NodeKind.Continue) and (n.opt_text("label") ?? "") != "" { bad[0] = true }
+            if k == NodeKind.Ident {
+                let name = n.text("name")
+                if name not in seen {
+                    seen.add(name)
+                    used.push(name)
+                }
+            }
+            if k == NodeKind.Assign {
+                let t = n.require("target")
+                if t.kind == NodeKind.Ident { assigned.add(t.text("name")) }
+            }
+            for c in n.children() { scan(c) }
+        }
+        scan(loop_node)
+        if bad[0] { return false }
+        var inner: set[str] = set()
+        for d in self.decls {
+            if d.start >= s0 and d.end <= s1 { inner.add(d.name) }
+        }
+        var params: list[tuple[str, str]] = []
+        var outs: list[str] = []
+        for name in used {
+            var visible: _Decl? = null
+            for d in self.decls {
+                if d.name != name or (d.start >= s0 and d.end <= s1) { continue }
+                let encloses = d.start < s0 and d.scope_end >= s1
+                if encloses { visible = d }
+            }
+            if visible is null { continue }
+            if name in inner { return false }
+            let code = (visible ?? (throw ValueError("tier: decl"))).code
+            if code == "" { return false }
+            params.push((name, code))
+            if name in assigned {
+                if code == "f" or code == "i" or code == "b" { return false }
+                outs.push(name)
+            }
+        }
+        let rname = f"__tier_{self.fname}_{self.regions.len()}"
+        var func: Func? = null
+        try {
+            func = Builder(self.unit, self.fname).build_region(loop_node, params, outs)
+        } catch e: ValueError {
+            return false
+        }
+        let text = _slice(self.source, s0, s1)
+        self.regions.push(Region(rname, s0, s1, params, outs, text, func ?? (throw ValueError("tier: region"))))
+        return true
+    }
+}
+
+fn _slice(source: str, start: int, end: int) -> str { return source[start:end] }
+
+#: The source of region `r` as a function the interpreter can run as the fallback.
+pub fn region_source(r: Region) -> str {
+    var ps: list[str] = []
+    var pre = ""
+    for (name, code) in r.params {
+        if name in r.outs {
+            ps.push(f"__in_{name}: {_SPELL[code]}")
+            pre += f"    var {name}: {_SPELL[code]} = __in_{name}\n"
+        } else {
+            ps.push(f"{name}: {_SPELL[code]}")
+        }
+    }
+    var ret_ty = "void"
+    var ret = ""
+    if r.outs.len() == 1 {
+        ret_ty = _spell_of(r, r.outs[0])
+        ret = f"    return {r.outs[0]}\n"
+    } elif r.outs.len() > 1 {
+        var tys: list[str] = []
+        for o in r.outs { tys.push(_spell_of(r, o)) }
+        ret_ty = f"tuple[{', '.join(tys)}]"
+        ret = f"    return ({', '.join(r.outs)})\n"
+    }
+    return f"\nfn {r.name}({', '.join(ps)}) -> {ret_ty} {{\n{pre}    {r.text}\n{ret}}}\n"
+}
+
+fn _spell_of(r: Region, name: str) -> str {
+    for (n, code) in r.params {
+        if n == name { return _SPELL[code] }
+    }
+    return "int"
+}
+
+#: The statement text that replaces region `r` at its call site, padded to the same lines.
+pub fn call_source(r: Region, index: int) -> str {
+    var args: list[str] = []
+    for (name, _c) in r.params { args.push(name) }
+    let call = f"{r.name}({', '.join(args)})"
+    var text = ""
+    if r.outs.len() == 0 {
+        text = call
+    } elif r.outs.len() == 1 {
+        text = f"{r.outs[0]} = {call}"
+    } else {
+        let tmp = f"__tier_r{index}"
+        text = f"let {tmp} = {call}"
+        for (k, o) in r.outs.enumerate() { text += f"\n{o} = {tmp}[{k}]" }
+    }
+    var lines = 0
+    for ch in r.text {
+        if ch == "\n" { lines += 1 }
+    }
+    var used = 0
+    for ch in text {
+        if ch == "\n" { used += 1 }
+    }
+    while used < lines {
+        text += "\n"
+        used += 1
+    }
+    return text
+}

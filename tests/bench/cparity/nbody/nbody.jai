@@ -5,6 +5,7 @@ const STEPS: int = 20_000_000
 const SOLAR_MASS: float = 39.47841760435743
 const DAYS: float = 365.24
 
+@compile
 fn energy(p: list[float]) -> float {
     var e: float = 0.0
     for i in 0..5 {
@@ -21,6 +22,7 @@ fn energy(p: list[float]) -> float {
     return e
 }
 
+@compile
 fn advance(p: list[float], dt: float) -> void {
     for i in 0..5 {
         let a: int = i * 7
@@ -47,6 +49,7 @@ fn advance(p: list[float], dt: float) -> void {
     }
 }
 
+@compile
 fn main() -> int {
     var p: list[float] = [
         0.0, 0.0, 0.0, 0.0, 0.0, 0.0, SOLAR_MASS,

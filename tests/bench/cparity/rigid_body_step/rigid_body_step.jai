@@ -5,6 +5,7 @@ const BODIES: int = 1024
 const STRIDE: int = 13
 const STEPS: int = 72_000
 
+@compile
 fn init(s: list[float]) -> void {
     for i in 0..BODIES {
         let o: int = i * STRIDE
@@ -24,6 +25,7 @@ fn init(s: list[float]) -> void {
     }
 }
 
+@compile
 fn step(s: list[float], dt: float) -> void {
     let h: float = 0.5 * dt
     for i in 0..BODIES {
@@ -60,6 +62,7 @@ fn step(s: list[float], dt: float) -> void {
     }
 }
 
+@compile
 fn main() -> int {
     var s: list[float] = [0.0] * (BODIES * STRIDE)
     init(s)

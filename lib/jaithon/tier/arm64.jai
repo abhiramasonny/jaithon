@@ -1,400 +1,395 @@
-#: arm64 backend for the typed tier: address folding, liveness, linear-scan register
-#: allocation with whole-interval spilling, parallel moves on edges, and encoding.
-from .ir import Func, Val, Block, T_VOID, T_F64, T_BOOL, T_PTR, T_V2
-from .ir import O_ARG, O_PARAM, O_CONST_I, O_CONST_F, O_IADD, O_ISUB, O_IMUL, O_IAND
-from .ir import O_IOR, O_IXOR, O_INEG, O_FADD, O_FSUB, O_FMUL, O_FDIV, O_FNEG, O_I2F
-from .ir import O_ICMP, O_LOAD, O_STORE, O_GUARD, O_VLOAD, O_VSTORE, O_VFADD, O_VFMUL_S
-from .ir import O_VFSUB, O_VFMUL, O_VZERO, O_VDUP, O_VLANE, O_VPACK, O_LDF, O_STF, O_ADDR, O_VLDF, O_VSTF
-from .ir import K_JMP, K_RET
-from .a64 import add_rr, sub_rr, add_ri, sub_ri, cmp_rr, cmp_ri, cmn_ri, mul_rr, lsl_ri
-from .a64 import and_rr, orr_rr, eor_rr, and_low_mask, mov_rr, neg_r, mov_imm, scvtf
-from .a64 import fadd, fsub, fmul, fdiv, fneg, fmov_dd, fmov_dx, fmov_xd, movi_d0, movz
-from .a64 import ldr_d, str_d, ldr_q, str_q, ldr_x, str_x, b, b_cond, ret
-from .a64 import vfadd, vfsub, vfmul, vfmul_elem, vmov, vzero, vdup, dup_lane, ins_hi
-from jaithon.compile.jaic.bits import float_bits
+#: arm64 backend for the typed tier: lowering (edge splitting, addressing, fused compares,
+#: constant hoisting), then emission over the allocation with frames, calls and trap stubs.
+from .ir import Func, Val, Block, T_VOID, T_I64, T_F64, T_BOOL, T_PTR, T_V2
+from .ir import O_NOP, O_ARG, O_PARAM, O_CI, O_CF, O_IADD, O_ISUB, O_IMUL, O_IAND, O_IOR
+from .ir import O_IXOR, O_ISHL, O_ISHR, O_INEG, O_IMIN, O_IMAX, O_IDIVF, O_IMODF
+from .ir import O_FADD, O_FSUB, O_FMUL, O_FDIV, O_FNEG, O_FABS, O_FSQRT, O_FMIN, O_FMAX
+from .ir import O_FFLOOR, O_FCEIL, O_FTRUNC, O_I2F, O_ICMP, O_FCMP, O_NOT, O_SEL
+from .ir import O_LOAD, O_STORE, O_CALL, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO
+from .ir import O_INDEX, O_F2I, O_ABSO, O_UCHK, O_ADDR, O_LDX, O_STX, O_VLDX, O_VSTX, O_COPY
+from .ir import O_VLOAD, O_VSTORE, O_VADD, O_VSUB, O_VMUL, O_VDIV, O_VSPLAT, O_VPACK, O_VLANE
+from .ir import O_VMULL, O_VNEG, O_VSQRT
+from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
+from .ir import S_INDEX, S_OVERFLOW, S_IDIV0, S_F2I, OV_ADD, OV_SUB, OV_MUL, OV_FLOORDIV
+from .ir import OV_NEG
+from .ra import Alloc, allocate, layout, is_fpr, needs_loc, FPR, SLOT
+from .a64 import add_rr, sub_rr, adds_rr, subs_rr, add_ri, sub_ri, adds_ri, subs_ri, cmp_rr
+from .a64 import cmp_asr, cmp_ri, cmn_ri, mul_rr, smulh, sdiv, msub, lsl_ri, asr_ri, lslv
+from .a64 import asrv, and_rr, orr_rr, eor_rr, logical_imm, and_ri, eor_ri, mov_rr, mov_sp
+from .a64 import neg_r, negs_r, movz, mov_imm, csel, cset, ccmp_ri, scvtf, fcvtzs, fadd, fsub
+from .a64 import fmul, fdiv, fneg, fabs_d, fsqrt, frintm, frintp, frintz, fmov_dd, fmov_dx
+from .a64 import fmov_xd, fmov_imm, movi_d0, fcmp, fcmp_zero, fcsel, ldr_d, str_d, ldr_q
+from .a64 import str_q, ldr_x, str_x, ldrb, strb, ldr_x_rr, str_x_rr, ldr_d_rr, str_d_rr
+from .a64 import ldrb_rr, strb_rr, stp_x_pre, ldp_x_post, b, bl, b_cond, cbz, cbnz, tbz, tbnz
+from .a64 import ret, vfadd, vfsub, vfmul, vfdiv, vfneg, vfsqrt, vfmul_elem, vmov, vzero, vdup
+from .a64 import dup_lane, ins_hi, ins_lo, tst_rr
 
-let _XS0: int = 16
-let _XS1: int = 17
-let _DS0: int = 30
-let _DS1: int = 31
-let _GPR_POOL: list[int] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-let _FPR_POOL: list[int] = [
-    0,
-    1,
-    2,
-    3,
-    4,
-    5,
-    6,
-    7,
-    16,
-    17,
-    18,
-    19,
-    20,
-    21,
-    22,
-    23,
-    24,
-    25,
-    26,
-    27,
-    28,
-    29,
-    8,
-    9,
-    10,
-    11,
-    12,
-    13,
-    14,
-    15,
-]
-let _SLOT: int = 1000
+let _X15: int = 15
+let _X16: int = 16
+let _X17: int = 17
+let _V30: int = 30
+let _V31: int = 31
 
-fn _is_fpr(ty: int) -> bool { return ty == T_F64 or ty == T_V2 }
+fn _width(ty: int) -> int {
+    if ty == T_BOOL { return 1 }
+    if ty == T_V2 { return 16 }
+    return 8
+}
 
-fn _split(f: Func, idx: int) -> tuple[int, int] {
-    let v = f.vals[idx]
-    if v.op == O_CONST_I { return (-1, v.imm) }
-    if v.op == O_IADD and f.vals[v.args[1]].op == O_CONST_I {
-        return (v.args[0], f.vals[v.args[1]].imm)
+fn _shift(w: int) -> int {
+    if w == 1 { return 0 }
+    if w == 16 { return 4 }
+    return 3
+}
+
+#: Split edges that carry arguments out of a conditional branch, so every move sits on a
+#: jump; then fold list addressing and place fusable compares right before their user.
+pub fn prepare(f: Func) -> void {
+    f.compute_rpo()
+    let nb = f.blocks.len()
+    for bi in 0..nb {
+        let blk = f.blocks[bi]
+        if blk.dead or blk.kind != K_BR { continue }
+        for k in 0..2 {
+            let s = blk.succ[k]
+            if blk.succ_args[k].len() == 0 and f.blocks[s].params.len() == 0 { continue }
+            let e = f.new_block()
+            let eb = f.blocks[e]
+            eb.kind = K_JMP
+            eb.succ = [s]
+            eb.succ_args = [blk.succ_args[k]]
+            blk.succ[k] = e
+            blk.succ_args[k] = []
+        }
     }
+    f.analyze()
+    _addressing(f)
+    _hoist_consts(f)
+    _fuse(f)
+}
+
+fn _split_index(f: Func, idx: int) -> tuple[int, int] {
+    let v = f.vals[idx]
+    if v.op == O_CI { return (-1, v.imm) }
+    if v.op == O_IADD and f.vals[v.args[1]].op == O_CI { return (v.args[0], f.vals[v.args[1]].imm) }
     return (idx, 0)
 }
 
-#: Fold `ptr[x + c]` into one `ptr + x*8` per block and a constant byte offset, and put
-#: the entry block's arguments first.
-fn _address(f: Func) -> void {
+fn _addressing(f: Func) -> void {
     for blk in f.blocks {
+        if blk.dead { continue }
         var bases: dict[str, int] = {}
         var out: list[int] = []
-        if blk.id == 0 {
-            for i in blk.insts {
-                if f.vals[i].op == O_ARG { out.push(i) }
-            }
-        }
         for i in blk.insts {
             let v = f.vals[i]
-            if blk.id == 0 and v.op == O_ARG { continue }
-            if v.op == O_LOAD or v.op == O_STORE or v.op == O_VLOAD or v.op == O_VSTORE {
-                let ptr = v.args[0]
-                let (x, c) = _split(f, v.args[1])
-                var base = ptr
-                if x >= 0 {
-                    let key = f"{ptr}:{x}"
-                    if key not in bases {
-                        let a = f.make(O_ADDR, T_PTR, [ptr, x], 0, 0.0, blk.id)
-                        out.push(a)
-                        bases[key] = a
-                    }
-                    base = bases[key]
+            let op = v.op
+            if op != O_LOAD and op != O_STORE and op != O_VLOAD and op != O_VSTORE {
+                out.push(i)
+                continue
+            }
+            let ptr = v.args[0]
+            let w = if op == O_VLOAD or op == O_VSTORE {
+                8
+            } elif op == O_LOAD {
+                _width(v.ty)
+            } else {
+                _width(f.vals[v.args[2]].ty)
+            }
+            let (x, c) = _split_index(f, v.args[1])
+            var base = ptr
+            var off = c * w
+            var reg_index = -1
+            let fits = off >= -256 and off < 32760
+            if x >= 0 and fits and c != 0 {
+                let key = f"{ptr}:{x}"
+                if key not in bases {
+                    let a = f.make(O_ADDR, T_PTR, [ptr, x], _shift(w), 0.0, blk.id)
+                    out.push(a)
+                    bases[key] = a
                 }
-                let width = 8
-                v.imm = c * width
-                if v.op == O_LOAD {
-                    v.op = O_LDF
-                    v.args = [base]
-                } elif v.op == O_VLOAD {
-                    v.op = O_VLDF
-                    v.args = [base]
-                } elif v.op == O_STORE {
-                    v.op = O_STF
-                    v.args = [base, v.args[2]]
-                } else {
-                    v.op = O_VSTF
-                    v.args = [base, v.args[2]]
-                }
+                base = bases[key]
+            } elif x >= 0 {
+                reg_index = v.args[1]
+                off = 0
+            } elif not fits {
+                reg_index = v.args[1]
+                off = 0
+            }
+            let vec = op == O_VLOAD or op == O_VSTORE
+            if vec and reg_index >= 0 {
+                let a = f.make(O_ADDR, T_PTR, [ptr, reg_index], 3, 0.0, blk.id)
+                out.push(a)
+                base = a
+                reg_index = -1
+            }
+            v.imm = off
+            if op == O_LOAD or op == O_VLOAD {
+                v.op = if vec { O_VLDX } else { O_LDX }
+                v.args = if reg_index >= 0 { [base, reg_index] } else { [base] }
+            } else {
+                let value = v.args[2]
+                v.op = if vec { O_VSTX } else { O_STX }
+                v.args = if reg_index >= 0 { [base, value, reg_index] } else { [base, value] }
             }
             out.push(i)
         }
         blk.insts = out
     }
-    _drop_dead(f)
 }
 
-fn _drop_dead(f: Func) -> void {
-    var changed = true
-    while changed {
-        changed = false
-        let uses = f.use_counts()
-        for blk in f.blocks {
-            var kept: list[int] = []
-            for i in blk.insts {
-                let op = f.vals[i].op
-                let effect = op == O_STF or op == O_VSTF or op == O_GUARD or op == O_ARG
-                if uses[i] == 0 and not effect {
-                    changed = true
-                } else {
-                    kept.push(i)
+fn _imm_ok(f: Func, user: Val, k: int, c: Val) -> bool {
+    if c.op == O_CF {
+        if c.fimm == 0.0 and c.imm == 0 and (user.op == O_FCMP or user.op == O_UCHK) { return true }
+        return false
+    }
+    let x = c.imm
+    let op = user.op
+    if op == O_IADD or op == O_ISUB or op == O_ADDO or op == O_SUBO or op == O_ICMP {
+        return k == 1 and x > -4096 and x < 4096
+    }
+    if op == O_IMUL or op == O_MULO { return k == 1 and x > 0 and x & (x - 1) == 0 }
+    if op == O_IAND or op == O_IOR or op == O_IXOR { return k == 1 and logical_imm(x) >= 0 }
+    if op == O_ISHL or op == O_ISHR { return k == 1 }
+    if op == O_DIVO or op == O_MODO { return k == 1 and x > 0 }
+    if op == O_INDEX or op == O_LDX or op == O_STX { return true }
+    if op == O_UCHK or op == O_CALL or op == O_SEL { return x >= 0 and x < 65536 }
+    return x == 0
+}
+
+#: Give each loop a register copy of the constants its body cannot encode as immediates.
+fn _hoist_consts(f: Func) -> void {
+    if f.loops.len() == 0 { return }
+    var pre_of: dict[int, int] = {}
+    for (li, lp) in f.loops.enumerate() {
+        var outside: list[int] = []
+        for p in f.blocks[lp.header].preds {
+            if p not in lp.blocks { outside.push(p) }
+        }
+        if outside.len() == 1 and f.blocks[outside[0]].kind == K_JMP { pre_of[li] = outside[0] }
+    }
+    var copies: dict[str, int] = {}
+    for blk in f.blocks {
+        if blk.dead { continue }
+        let li0 = f.loop_of[blk.id]
+        if li0 < 0 { continue }
+        var li = li0
+        while f.loops[li].parent >= 0 and f.loops[li].parent in pre_of { li = f.loops[li].parent }
+        if li not in pre_of { continue }
+        let pre = pre_of[li]
+        for i in blk.insts {
+            let v = f.vals[i]
+            for (k, a) in v.args.enumerate() {
+                let c = f.vals[a]
+                if c.op != O_CI and c.op != O_CF { continue }
+                if _imm_ok(f, v, k, c) { continue }
+                if c.op == O_CF and fmov_imm(0, c.imm) >= 0 { continue }
+                let key = f"{li}:{a}"
+                var cp = copies.get(key, -1)
+                if cp < 0 {
+                    cp = f.make(O_COPY, c.ty, [a], 0, 0.0, pre)
+                    f.blocks[pre].insts.push(cp)
+                    copies[key] = cp
+                }
+                v.args[k] = cp
+            }
+        }
+    }
+}
+
+fn _fuse(f: Func) -> void {
+    let uses = f.use_counts()
+    for blk in f.blocks {
+        if blk.dead { continue }
+        if blk.kind == K_BR {
+            let c = blk.cond
+            let cv = f.vals[c]
+            if (cv.op == O_ICMP or cv.op == O_FCMP) and cv.block == blk.id and uses[c] == 1 {
+                let at = blk.insts.index(c)
+                blk.insts.remove_at(at)
+                blk.insts.push(c)
+                f.fused.add(c)
+            }
+        }
+        var k = 0
+        while k < blk.insts.len() {
+            let i = blk.insts[k]
+            let v = f.vals[i]
+            if v.op == O_UCHK {
+                let c = v.args[0]
+                let cv = f.vals[c]
+                if (cv.op == O_ICMP or cv.op == O_FCMP) and cv.block == blk.id and uses[c] == 1 {
+                    let at = blk.insts.index(c)
+                    if at < k {
+                        blk.insts.remove_at(at)
+                        blk.insts.insert(k - 1, c)
+                        f.fused.add(c)
+                    }
                 }
             }
-            blk.insts = kept
+            k += 1
         }
     }
 }
 
-#: Where each value lives once allocation is done.
-class _Alloc {
-    pub var loc: list[int]
-    pub var frame: int
-    pub var saved: list[int]
-
-    pub fn init(self, n: int) {
-        self.loc = [-1] * n
-        self.frame = 0
-        self.saved = []
-    }
-}
-
-fn _needs_loc(v: Val) -> bool {
-    if v.ty == T_VOID or v.ty == T_BOOL { return false }
-    return v.op != O_CONST_I
-}
-
-#: Live intervals as [start, end] per value, from block-level liveness.
-fn _intervals(f: Func) -> tuple[list[int], list[int]] {
-    let n = f.vals.len()
-    var start: list[int] = [-1] * n
-    var stop: list[int] = [-1] * n
-    var bstart: list[int] = [0] * f.blocks.len()
-    var bend: list[int] = [0] * f.blocks.len()
-    var pos = 0
-    var ipos: dict[int, int] = {}
-    for blk in f.blocks {
-        bstart[blk.id] = pos
-        pos += 2
-        for i in blk.insts {
-            ipos[i] = pos
-            pos += 2
-        }
-        bend[blk.id] = pos
-        pos += 2
-    }
-    var use_sets: list[set[int]] = []
-    var def_sets: list[set[int]] = []
-    for blk in f.blocks {
-        var uses: set[int] = set()
-        var defs: set[int] = set()
-        for p in blk.params { defs.add(p) }
-        for i in blk.insts {
-            for a in f.vals[i].args {
-                if _needs_loc(f.vals[a]) and a not in defs { uses.add(a) }
-            }
-            defs.add(i)
-        }
-        if blk.ret >= 0 and _needs_loc(f.vals[blk.ret]) and blk.ret not in defs {
-            uses.add(blk.ret)
-        }
-        for args in blk.succ_args {
-            for a in args {
-                if _needs_loc(f.vals[a]) and a not in defs { uses.add(a) }
-            }
-        }
-        use_sets.push(uses)
-        def_sets.push(defs)
-    }
-    var live_in: list[set[int]] = []
-    var live_out: list[set[int]] = []
-    for _blk in f.blocks {
-        live_in.push(set())
-        live_out.push(set())
-    }
-    var changed = true
-    while changed {
-        changed = false
-        var k = f.blocks.len() - 1
-        while k >= 0 {
-            let blk = f.blocks[k]
-            var out: set[int] = set()
-            for s in blk.succ {
-                for x in live_in[s] { out.add(x) }
-            }
-            var inn: set[int] = set()
-            for x in use_sets[k] { inn.add(x) }
-            for x in out {
-                if x not in def_sets[k] { inn.add(x) }
-            }
-            if out.len() != live_out[k].len() or inn.len() != live_in[k].len() { changed = true }
-            live_out[k] = out
-            live_in[k] = inn
-            k -= 1
-        }
-    }
-    fn touch(v: int, p: int) -> void {
-        if start[v] < 0 or p < start[v] { start[v] = p }
-        if p > stop[v] { stop[v] = p }
-    }
-    for blk in f.blocks {
-        for p in blk.params { touch(p, bstart[blk.id]) }
-        for i in blk.insts {
-            if _needs_loc(f.vals[i]) { touch(i, ipos[i]) }
-            for a in f.vals[i].args {
-                if _needs_loc(f.vals[a]) { touch(a, ipos[i]) }
-            }
-        }
-        if blk.ret >= 0 and _needs_loc(f.vals[blk.ret]) { touch(blk.ret, bend[blk.id]) }
-        for args in blk.succ_args {
-            for a in args {
-                if _needs_loc(f.vals[a]) { touch(a, bend[blk.id]) }
-            }
-        }
-        for x in live_in[blk.id] { touch(x, bstart[blk.id]) }
-        for x in live_out[blk.id] { touch(x, bend[blk.id]) }
-    }
-    return (start, stop)
-}
-
-fn _allocate(f: Func) -> _Alloc {
-    let (start, stop) = _intervals(f)
-    let alloc = _Alloc(f.vals.len())
-    var order: list[int] = []
-    for v in f.vals {
-        if start[v.id] >= 0 and _needs_loc(v) { order.push(v.id) }
-    }
-    order.sort(|x| start[x] * 1000000 + x)
-    var free_x: list[int] = []
-    var free_d: list[int] = []
-    var fixed_x: set[int] = set()
-    var fixed_d: set[int] = set()
-    for v in f.vals {
-        if v.op == O_ARG and start[v.id] >= 0 {
-            if v.imm >= 100 { fixed_d.add(v.imm - 100) } else { fixed_x.add(v.imm) }
-        }
-    }
-    for r in _GPR_POOL {
-        if r not in fixed_x { free_x.push(r) }
-    }
-    for r in _FPR_POOL {
-        if r not in fixed_d { free_d.push(r) }
-    }
-    var active: list[int] = []
-    var slots = 0
-    var used_d: set[int] = set()
-    for id in order {
-        let v = f.vals[id]
-        var keep: list[int] = []
-        for a in active {
-            if stop[a] <= start[id] {
-                let r = alloc.loc[a]
-                if _is_fpr(f.vals[a].ty) { free_d.insert(0, r) } else { free_x.insert(0, r) }
-                if r < 0 { throw ValueError("tier: freed an unassigned register") }
-            } else {
-                keep.push(a)
-            }
-        }
-        active = keep
-        if v.op == O_ARG {
-            alloc.loc[id] = if v.imm >= 100 { v.imm - 100 } else { v.imm }
-            active.push(id)
-            continue
-        }
-        let fpr = _is_fpr(v.ty)
-        let pool = if fpr { free_d } else { free_x }
-        if pool.len() > 0 {
-            let r = pool.remove_at(0)
-            alloc.loc[id] = r
-            if fpr { used_d.add(r) }
-            active.push(id)
-            continue
-        }
-        var victim = id
-        for a in active {
-            if _is_fpr(f.vals[a].ty) == fpr and f.vals[a].op != O_ARG and stop[a] > stop[victim] {
-                victim = a
-            }
-        }
-        if victim != id {
-            alloc.loc[id] = alloc.loc[victim]
-            active.remove_at(active.index(victim))
-            active.push(id)
-        }
-        if f.vals[victim].op == O_CONST_F {
-            alloc.loc[victim] = -2
-        } else {
-            let width = if f.vals[victim].ty == T_V2 { 16 } else { 8 }
-            slots = (slots + width - 1) // width * width
-            alloc.loc[victim] = _SLOT + slots
-            slots += width
-        }
-    }
-    var saved: list[int] = []
-    for r in [8, 9, 10, 11, 12, 13, 14, 15] {
-        if r in used_d { saved.push(r) }
-    }
-    alloc.saved = saved
-    let total = slots + saved.len() * 8
-    alloc.frame = (total + 15) // 16 * 16
-    return alloc
-}
-
-class _Fixup {
+class _Fix {
     pub var at: int
+    pub var kind: int
     pub var cond: int
     pub var target: int
+    pub var reg: int
 
-    pub fn init(self, at: int, cond: int, target: int) {
+    pub fn init(self, at: int, kind: int, cond: int, target: int, reg: int) {
         self.at = at
+        self.kind = kind
         self.cond = cond
         self.target = target
+        self.reg = reg
     }
 }
 
-#: Emits machine words for an allocated function.
-class _Emitter {
-    pub var f: Func
-    pub var a: _Alloc
+class _Stub {
+    pub var label: int
+    pub var status: int
+    pub var xs: list[int]
+    pub var ds: list[int]
+    pub var flush: list[int]
+    pub var back: int
+    pub var index_from: int
+    pub var index_len: int
+    pub var index_dst: int
+    pub var propagate: bool
+    pub var code: int
+
+    pub fn init(self, label: int, status: int) {
+        self.label = label
+        self.status = status
+        self.xs = []
+        self.ds = []
+        self.flush = []
+        self.back = -1
+        self.index_from = -1
+        self.index_len = -1
+        self.index_dst = -1
+        self.propagate = false
+        self.code = -1
+    }
+}
+
+let _FCOND: list[int] = [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 10, 4, 12, 9]
+
+#: Emits one function's code into a shared word list.
+pub class Emitter {
     pub var words: list[int]
+    pub var fixes: list[_Fix]
     pub var labels: dict[int, int]
-    pub var fixups: list[_Fixup]
+    pub var next_label: int
+    pub var calls: list[tuple[int, int]]
+    pub var f: Func
+    pub var a: Alloc
+    pub var stubs: list[_Stub]
+    pub var frame: int
+    pub var out_size: int
+    pub var save_at: int
+    pub var link: bool
+    pub var exit_label: int
     pub var flags_cond: int
 
-    pub fn init(self, f: Func, a: _Alloc) {
-        self.f = f
-        self.a = a
+    pub fn init(self) {
         self.words = []
+        self.fixes = []
         self.labels = {}
-        self.fixups = []
+        self.next_label = 1000000
+        self.calls = []
+        self.f = Func("")
+        self.a = Alloc(0)
+        self.stubs = []
+        self.frame = 0
+        self.out_size = 0
+        self.save_at = 0
+        self.link = false
+        self.exit_label = -1
         self.flags_cond = -1
     }
 
-    fn put(self, w: int) -> void { self.words.push(w & 0xFFFFFFFF) }
+    pub fn put(self, w: int) -> void { self.words.push(w & 0xFFFFFFFF) }
 
-    fn slot_off(self, loc: int) -> int { return loc - _SLOT + self.a.saved.len() * 8 }
-
-    fn const_d(self, v: Val, dst: int, temp: int = _XS1) -> void {
-        let bits = float_bits(v.fimm)
-        if bits == 0 {
-            self.put(movi_d0(dst))
-            return
-        }
-        for w in mov_imm(temp, bits) { self.put(w) }
-        self.put(fmov_dx(dst, temp))
+    pub fn label(self) -> int {
+        self.next_label += 1
+        return self.next_label
     }
 
-    #: The x register holding `id`, loading or materialising into `scratch` when needed.
+    pub fn here(self, lbl: int) -> void { self.labels[lbl] = self.words.len() }
+
+    #: A branch to `lbl`: `cond` -1 is unconditional, kind 1 cbz/cbnz, kind 2 tbz/tbnz.
+    pub fn jump(self, lbl: int, cond: int = -1, kind: int = 0, reg: int = 0) -> void {
+        self.fixes.push(_Fix(self.words.len(), kind, cond, lbl, reg))
+        self.put(0)
+    }
+
+    pub fn resolve(self) -> void {
+        for fx in self.fixes {
+            let off = self.labels[fx.target] - fx.at
+            var w = 0
+            if fx.kind == 0 {
+                w = if fx.cond < 0 { b(off) } else { b_cond(fx.cond, off) }
+            } elif fx.kind == 1 {
+                w = if fx.cond == 0 { cbz(fx.reg, off) } else { cbnz(fx.reg, off) }
+            } else {
+                let bit = fx.reg >> 8
+                let r = fx.reg & 255
+                w = if fx.cond == 0 { tbz(r, bit, off) } else { tbnz(r, bit, off) }
+            }
+            self.words[fx.at] = w & 0xFFFFFFFF
+        }
+        self.fixes = []
+    }
+
+    fn slot_off(self, loc: int) -> int { return self.out_size + loc - SLOT }
+
+    fn imm_mov(self, rd: int, value: int) -> void {
+        for w in mov_imm(rd, value) { self.put(w) }
+    }
+
+    fn fconst(self, rd: int, v: Val) -> void {
+        if v.imm == 0 {
+            self.put(movi_d0(rd))
+            return
+        }
+        let w = fmov_imm(rd, v.imm)
+        if w >= 0 {
+            self.put(w)
+            return
+        }
+        self.imm_mov(_X16, v.imm)
+        self.put(fmov_dx(rd, _X16))
+    }
+
+    #: The x register holding `id`, materialising or reloading into `scratch` when needed.
     fn gx(self, id: int, scratch: int) -> int {
         let v = self.f.vals[id]
-        if v.op == O_CONST_I {
-            for w in mov_imm(scratch, v.imm) { self.put(w) }
+        if v.op == O_CI {
+            if v.imm == 0 { return 31 }
+            self.imm_mov(scratch, v.imm)
             return scratch
         }
         let loc = self.a.loc[id]
-        if loc >= _SLOT {
+        if loc >= SLOT {
             self.put(ldr_x(scratch, 31, self.slot_off(loc)))
             return scratch
         }
+        if loc < 0 { throw ValueError(f"tier: v{id} has no location") }
         return loc
     }
 
+    #: The v register holding `id` (as a number 0-31).
     fn gd(self, id: int, scratch: int) -> int {
         let v = self.f.vals[id]
-        let loc = self.a.loc[id]
-        if loc == -2 or loc < 0 and v.op == O_CONST_F {
-            self.const_d(v, scratch)
+        if v.op == O_CF {
+            self.fconst(scratch, v)
             return scratch
         }
-        if loc >= _SLOT {
+        let loc = self.a.loc[id]
+        if loc >= SLOT {
             if v.ty == T_V2 {
                 self.put(ldr_q(scratch, 31, self.slot_off(loc)))
             } else {
@@ -402,18 +397,26 @@ class _Emitter {
             }
             return scratch
         }
-        return loc
+        if loc < 0 { throw ValueError(f"tier: v{id} has no location") }
+        return loc - FPR
     }
 
-    fn dst(self, id: int) -> int {
+    fn dx(self, id: int) -> int {
         let loc = self.a.loc[id]
-        if loc >= _SLOT or loc < 0 { return if _is_fpr(self.f.vals[id].ty) { _DS0 } else { _XS0 } }
+        if loc >= SLOT or loc < 0 { return _X16 }
         return loc
     }
 
+    fn dd(self, id: int) -> int {
+        let loc = self.a.loc[id]
+        if loc >= SLOT or loc < 0 { return _V30 }
+        return loc - FPR
+    }
+
+    #: Store a result computed in its scratch register back to its spill slot.
     fn done(self, id: int, reg: int) -> void {
         let loc = self.a.loc[id]
-        if loc < _SLOT { return }
+        if loc < SLOT { return }
         let ty = self.f.vals[id].ty
         if ty == T_V2 {
             self.put(str_q(reg, 31, self.slot_off(loc)))
@@ -424,21 +427,460 @@ class _Emitter {
         }
     }
 
-    pub fn prologue(self) -> void {
-        if self.a.frame == 0 { return }
-        self.put(sub_ri(31, 31, self.a.frame))
-        for (k, r) in self.a.saved.enumerate() { self.put(str_d(r, 31, k * 8)) }
+    fn sp_adjust(self, sub: bool, amount: int) -> void {
+        var left = amount
+        while left > 0 {
+            let step = if left > 4095 { 4095 & ~15 } else { left }
+            self.put(if sub { sub_ri(31, 31, step) } else { add_ri(31, 31, step) })
+            left -= step
+        }
+    }
+
+    #: Lay out the frame: outgoing arguments, spill slots, then saved registers.
+    fn setup_frame(self) -> void {
+        let f = self.f
+        var out_words = 0
+        for b in f.blocks {
+            if b.dead { continue }
+            for i in b.insts {
+                let v = f.vals[i]
+                if v.op != O_CALL { continue }
+                var ni = 0
+                var nf = 0
+                for x in v.args {
+                    if is_fpr(f.vals[x].ty) { nf += 1 } else { ni += 1 }
+                }
+                let extra = (if ni > 8 { ni - 8 } else { 0 }) + (if nf > 8 { nf - 8 } else { 0 })
+                if extra > out_words { out_words = extra }
+            }
+        }
+        self.out_size = (out_words * 8 + 15) // 16 * 16
+        self.save_at = self.out_size + (self.a.slots + 15) // 16 * 16
+        let total = self.save_at + self.a.saved.len() * 8
+        self.frame = (total + 15) // 16 * 16
+        self.link = f.calls
+    }
+
+    fn prologue(self) -> void {
+        if self.link {
+            self.put(stp_x_pre(29, 30, 31, -16))
+            self.put(mov_sp(29, 31))
+        }
+        self.sp_adjust(true, self.frame)
+        for (k, r) in self.a.saved.enumerate() {
+            if r >= FPR {
+                self.put(str_d(r - FPR, 31, self.save_at + k * 8))
+            } else {
+                self.put(str_x(r, 31, self.save_at + k * 8))
+            }
+        }
+        var dsts: list[int] = []
+        var srcs: list[int] = []
+        var tys: list[int] = []
+        let f = self.f
+        let incoming = self.frame + (if self.link { 16 } else { 0 })
+        var nint = 0
+        var nflt = 0
+        for i in f.blocks[0].insts {
+            let v = f.vals[i]
+            if v.op != O_ARG { continue }
+            if v.imm >= 1000 { nflt += 1 } else { nint += 1 }
+        }
+        for i in f.blocks[0].insts {
+            let v = f.vals[i]
+            if v.op != O_ARG { continue }
+            let loc = self.a.loc[i]
+            if loc < 0 { continue }
+            var src = -1
+            if v.imm >= 1000 {
+                let k = v.imm - 1000
+                if k < 8 {
+                    src = FPR + k
+                } else {
+                    let over_i = if nint > 8 { nint - 8 } else { 0 }
+                    src = -(10000 + incoming + (over_i + k - 8) * 8)
+                }
+            } else {
+                if v.imm < 8 {
+                    src = v.imm
+                } else {
+                    src = -(10000 + incoming + (v.imm - 8) * 8)
+                }
+            }
+            dsts.push(loc)
+            srcs.push(src)
+            tys.push(v.ty)
+        }
+        self.parallel(dsts, srcs, tys)
     }
 
     fn epilogue(self) -> void {
-        if self.a.frame == 0 { return }
-        for (k, r) in self.a.saved.enumerate() { self.put(ldr_d(r, 31, k * 8)) }
-        self.put(add_ri(31, 31, self.a.frame))
+        for (k, r) in self.a.saved.enumerate() {
+            if r >= FPR {
+                self.put(ldr_d(r - FPR, 31, self.save_at + k * 8))
+            } else {
+                self.put(ldr_x(r, 31, self.save_at + k * 8))
+            }
+        }
+        self.sp_adjust(false, self.frame)
+        if self.link { self.put(ldp_x_post(29, 30, 31, 16)) }
+        self.put(ret())
     }
 
-    fn branch(self, cond: int, target: int) -> void {
-        self.fixups.push(_Fixup(self.words.len(), cond, target))
-        self.put(0)
+    #: Move `srcs` into `dsts` as one parallel copy. Sources at or below -10000 are incoming
+    #: stack arguments, -100 - id are constants; destinations are registers or slots.
+    fn parallel(self, dsts: list[int], srcs: list[int], tys: list[int]) -> void {
+        var d = dsts.copy()
+        var s = srcs.copy()
+        var t = tys.copy()
+        var k = d.len() - 1
+        while k >= 0 {
+            if d[k] == s[k] {
+                d.remove_at(k)
+                s.remove_at(k)
+                t.remove_at(k)
+            }
+            k -= 1
+        }
+        while d.len() > 0 {
+            var pick = -1
+            for (i, dl) in d.enumerate() {
+                var blocked = false
+                for (j, sl) in s.enumerate() {
+                    if j != i and sl == dl { blocked = true }
+                }
+                if not blocked {
+                    pick = i
+                    break
+                }
+            }
+            if pick >= 0 {
+                self.move1(d[pick], s[pick], t[pick])
+                d.remove_at(pick)
+                s.remove_at(pick)
+                t.remove_at(pick)
+                continue
+            }
+            let held = d[0]
+            let fpr = is_fpr(t[0])
+            let tmp = if fpr { -60 } else { -61 }
+            self.move1(tmp, held, t[0])
+            for (j, sl) in s.enumerate() {
+                if sl == held { s[j] = tmp }
+            }
+        }
+    }
+
+    fn move1(self, dl: int, sl: int, ty: int) -> void {
+        let fpr = is_fpr(ty)
+        var src = -1
+        if sl <= -10000 {
+            let off = -sl - 10000
+            src = if fpr { _V31 } else { _X17 }
+            if fpr { self.put(ldr_d(src, 31, off)) } else { self.put(ldr_x(src, 31, off)) }
+        } elif sl <= -100 {
+            let cv = self.f.vals[-100 - sl]
+            src = if fpr { _V31 } else { _X17 }
+            if fpr { self.fconst(src, cv) } else { self.imm_mov(src, cv.imm) }
+        } elif sl == -60 {
+            src = _V30
+        } elif sl == -61 {
+            src = _X16
+        } elif sl >= SLOT {
+            src = if fpr { _V31 } else { _X17 }
+            let off = self.slot_off(sl)
+            if ty == T_V2 {
+                self.put(ldr_q(src, 31, off))
+            } elif fpr {
+                self.put(ldr_d(src, 31, off))
+            } else {
+                self.put(ldr_x(src, 31, off))
+            }
+        } else {
+            src = if fpr { sl - FPR } else { sl }
+        }
+        if dl == -60 {
+            self.reg_move(ty, _V30, src)
+            return
+        }
+        if dl == -61 {
+            self.reg_move(ty, _X16, src)
+            return
+        }
+        if dl >= SLOT {
+            let off = self.slot_off(dl)
+            if ty == T_V2 {
+                self.put(str_q(src, 31, off))
+            } elif fpr {
+                self.put(str_d(src, 31, off))
+            } else {
+                self.put(str_x(src, 31, off))
+            }
+            return
+        }
+        if dl <= -20000 {
+            let off = -dl - 20000
+            if fpr { self.put(str_d(src, 31, off)) } else { self.put(str_x(src, 31, off)) }
+            return
+        }
+        self.reg_move(ty, if fpr { dl - FPR } else { dl }, src)
+    }
+
+    fn reg_move(self, ty: int, dst: int, src: int) -> void {
+        if dst == src { return }
+        if ty == T_V2 {
+            self.put(vmov(dst, src))
+        } elif is_fpr(ty) {
+            self.put(fmov_dd(dst, src))
+        } else {
+            self.put(mov_rr(dst, src))
+        }
+    }
+
+    fn src_of(self, id: int) -> int {
+        let v = self.f.vals[id]
+        if v.op == O_CI or v.op == O_CF { return -100 - id }
+        return self.a.loc[id]
+    }
+
+    fn edge(self, target: int, args: list[int]) -> void {
+        let params = self.f.blocks[target].params
+        var dsts: list[int] = []
+        var srcs: list[int] = []
+        var tys: list[int] = []
+        for (k, p) in params.enumerate() {
+            let dl = self.a.loc[p]
+            if dl < 0 { continue }
+            dsts.push(dl)
+            srcs.push(self.src_of(args[k]))
+            tys.push(self.f.vals[p].ty)
+        }
+        self.parallel(dsts, srcs, tys)
+    }
+
+    fn stub(self, status: int) -> _Stub {
+        let s = _Stub(self.label(), status)
+        self.stubs.push(s)
+        return s
+    }
+
+    fn trap_with_flush(self, v: Val, status: int) -> _Stub {
+        let s = self.stub(status)
+        s.flush = v.flush
+        return s
+    }
+
+    #: Emit function `f` with allocation `a`; `fn_labels` maps unit indices to labels.
+    pub fn function(self, f: Func, a: Alloc, entry_label: int) -> void {
+        self.f = f
+        self.a = a
+        self.stubs = []
+        self.setup_frame()
+        self.here(entry_label)
+        self.prologue()
+        self.exit_label = self.label()
+        let order = a.order
+        for (k, bid) in order.enumerate() {
+            let next = if k + 1 < order.len() { order[k + 1] } else { -1 }
+            self.block(f.blocks[bid], next)
+        }
+        for s in self.stubs { self.emit_stub(s) }
+        self.here(self.exit_label)
+        self.epilogue()
+        var global: list[_Fix] = []
+        var local: list[_Fix] = []
+        for fx in self.fixes {
+            if fx.kind == 3 { global.push(fx) } else { local.push(fx) }
+        }
+        self.fixes = local
+        self.resolve()
+        self.fixes = global
+        for bid in order {
+            if bid in self.labels { self.labels.remove(bid) }
+        }
+    }
+
+    fn emit_stub(self, s: _Stub) -> void {
+        self.here(s.label)
+        let f = self.f
+        if s.index_from >= 0 {
+            let x = self.gx(s.index_from, _X16)
+            let n = self.gx(s.index_len, _X17)
+            let fail = self.label()
+            self.jump(fail, 0, 2, x | 63 << 8)
+            self.put(add_rr(_X17, x, n))
+            self.jump(fail, 1, 2, _X17 | 63 << 8)
+            let dst = self.dx(s.index_dst)
+            self.put(mov_rr(dst, _X17))
+            self.done(s.index_dst, dst)
+            self.jump(s.back)
+            self.here(fail)
+        }
+        var k = 0
+        while k < s.flush.len() {
+            let ptr = s.flush[k]
+            let idx = s.flush[k + 1]
+            let val = s.flush[k + 2]
+            let ty = f.vals[val].ty
+            let p = self.gx(ptr, _X16)
+            if p != _X16 { self.put(mov_rr(_X16, p)) }
+            let iv = f.vals[idx]
+            if iv.op == O_CI {
+                self.imm_mov(_X17, iv.imm * _width(ty))
+                self.put(add_rr(_X16, _X16, _X17))
+            } else {
+                let i = self.gx(idx, _X17)
+                self.put(add_rr(_X16, _X16, i, _shift(_width(ty))))
+            }
+            if ty == T_F64 {
+                self.put(str_d(self.gd(val, _V31), _X16, 0))
+            } elif ty == T_BOOL {
+                self.put(strb(self.gx(val, _X17), _X16, 0))
+            } else {
+                self.put(str_x(self.gx(val, _X17), _X16, 0))
+            }
+            k += 4
+        }
+        if s.propagate {
+            self.jump(self.exit_label)
+            return
+        }
+        if s.ds.len() > 0 {
+            let r = self.gd(s.ds[0], _V31)
+            if r != 0 { self.put(fmov_dd(0, r)) }
+        }
+        if s.xs.len() > 1 {
+            let r1 = self.gx(s.xs[0], _X16)
+            if r1 != _X16 { self.put(mov_rr(_X16, r1)) }
+            let r2 = self.gx(s.xs[1], _X17)
+            self.put(mov_rr(2, r2))
+            self.put(mov_rr(1, _X16))
+        } elif s.xs.len() == 1 {
+            let r1 = self.gx(s.xs[0], _X16)
+            self.put(mov_rr(1, r1))
+        }
+        if s.code >= 0 { self.imm_mov(1, s.code) }
+        self.imm_mov(0, s.status)
+        self.jump(self.exit_label)
+    }
+
+    fn block(self, blk: Block, next: int) -> void {
+        let f = self.f
+        self.here(blk.id)
+        for i in blk.insts { self.inst(i) }
+        if blk.kind == K_RET {
+            var ints: list[int] = []
+            var flts: list[int] = []
+            for r in blk.rets {
+                if is_fpr(f.vals[r].ty) { flts.push(r) } else { ints.push(r) }
+            }
+            var dsts: list[int] = []
+            var srcs: list[int] = []
+            var tys: list[int] = []
+            for (k, r) in ints.enumerate() {
+                dsts.push(1 + k)
+                srcs.push(self.src_of(r))
+                tys.push(f.vals[r].ty)
+            }
+            for (k, r) in flts.enumerate() {
+                dsts.push(FPR + k)
+                srcs.push(self.src_of(r))
+                tys.push(T_F64)
+            }
+            self.parallel(dsts, srcs, tys)
+            self.put(movz(0, 0, 0))
+            if next == -1 and self.stubs.len() == 0 {
+                self.jump(self.exit_label)
+            } else {
+                self.jump(self.exit_label)
+            }
+            return
+        }
+        if blk.kind == K_JMP {
+            self.edge(blk.succ[0], blk.succ_args[0])
+            if blk.succ[0] != next { self.jump(blk.succ[0]) }
+            return
+        }
+        let c = blk.cond
+        var cond = -1
+        if c in f.fused {
+            cond = self.flags_cond
+        } else {
+            let r = self.gx(c, _X16)
+            let t = blk.succ[0]
+            let e = blk.succ[1]
+            if t == next {
+                self.jump(e, 0, 1, r)
+            } else {
+                self.jump(t, 1, 1, r)
+                if e != next { self.jump(e) }
+            }
+            return
+        }
+        let t = blk.succ[0]
+        let e = blk.succ[1]
+        if t == next {
+            self.jump(e, cond ^ 1)
+        } else {
+            self.jump(t, cond)
+            if e != next { self.jump(e) }
+        }
+    }
+
+    fn compare(self, v: Val) -> int {
+        let f = self.f
+        if v.op == O_FCMP {
+            let a = self.gd(v.args[0], _V30)
+            let bv = f.vals[v.args[1]]
+            if bv.op == O_CF and bv.imm == 0 {
+                self.put(fcmp_zero(a))
+            } else {
+                self.put(fcmp(a, self.gd(v.args[1], _V31)))
+            }
+            return _FCOND[v.imm]
+        }
+        let x = self.gx(v.args[0], _X16)
+        let rhs = f.vals[v.args[1]]
+        if rhs.op == O_CI and rhs.imm >= 0 and rhs.imm < 4096 {
+            self.put(cmp_ri(x, rhs.imm))
+        } elif rhs.op == O_CI and rhs.imm < 0 and rhs.imm > -4096 {
+            self.put(cmn_ri(x, -rhs.imm))
+        } else {
+            self.put(cmp_rr(x, self.gx(v.args[1], _X17)))
+        }
+        return v.imm
+    }
+
+    fn ov_stub(self, v: Val, code: int) -> _Stub {
+        let s = self.trap_with_flush(v, S_OVERFLOW)
+        s.code = code
+        return s
+    }
+
+    fn addsub(self, v: Val, sub: bool, checked: bool) -> void {
+        let f = self.f
+        let d = self.dx(v.id)
+        let x = self.gx(v.args[0], _X16)
+        let rhs = f.vals[v.args[1]]
+        var c = 1 << 20
+        if rhs.op == O_CI { c = if sub { -rhs.imm } else { rhs.imm } }
+        if rhs.op == O_CI and c >= 0 and c < 4096 {
+            self.put(if checked { adds_ri(d, x, c) } else { add_ri(d, x, c) })
+        } elif rhs.op == O_CI and c < 0 and c > -4096 {
+            self.put(if checked { subs_ri(d, x, -c) } else { sub_ri(d, x, -c) })
+        } else {
+            let y = self.gx(v.args[1], _X17)
+            if sub {
+                self.put(if checked { subs_rr(d, x, y) } else { sub_rr(d, x, y) })
+            } else {
+                self.put(if checked { adds_rr(d, x, y) } else { add_rr(d, x, y) })
+            }
+        }
+        if checked {
+            let s = self.ov_stub(v, if sub { OV_SUB } else { OV_ADD })
+            self.jump(s.label, 6)
+        }
+        self.done(v.id, d)
     }
 
     fn inst(self, id: int) -> void {
@@ -446,287 +888,409 @@ class _Emitter {
         let v = f.vals[id]
         let op = v.op
         let args = v.args
-        if op == O_CONST_I or op == O_PARAM { return }
-        if op == O_ARG {
-            let loc = self.a.loc[id]
-            if loc >= _SLOT { self.done(id, if v.imm >= 100 { v.imm - 100 } else { v.imm }) }
-            return
-        }
-        if op == O_CONST_F {
-            if self.a.loc[id] == -2 { return }
-            let d = self.dst(id)
-            self.const_d(v, d)
+        if op == O_CI or op == O_CF or op == O_PARAM or op == O_ARG or op == O_NOP { return }
+        if op == O_ICMP or op == O_FCMP {
+            let cond = self.compare(v)
+            if id in f.fused {
+                self.flags_cond = cond
+                return
+            }
+            let d = self.dx(id)
+            self.put(cset(d, cond))
             self.done(id, d)
             return
         }
-        if op == O_ICMP {
-            let x = self.gx(args[0], _XS0)
-            let rhs = f.vals[args[1]]
-            if rhs.op == O_CONST_I and rhs.imm >= 0 and rhs.imm < 4096 {
-                self.put(cmp_ri(x, rhs.imm))
-            } elif rhs.op == O_CONST_I and rhs.imm < 0 and rhs.imm > -4096 {
-                self.put(cmn_ri(x, -rhs.imm))
-            } else {
-                self.put(cmp_rr(x, self.gx(args[1], _XS1)))
+        if op == O_UCHK {
+            let s = self.trap_with_flush(v, v.imm)
+            for x in args[1:] {
+                if is_fpr(f.vals[x].ty) { s.ds.push(x) } else { s.xs.push(x) }
             }
-            self.flags_cond = v.imm
+            if args[0] in f.fused {
+                self.jump(s.label, self.flags_cond)
+            } else {
+                self.jump(s.label, 1, 1, self.gx(args[0], _X16))
+            }
             return
         }
-        if op == O_GUARD {
-            self.branch(self.flags_cond ^ 1, -1)
+        if op == O_STX {
+            let ty = f.vals[args[1]].ty
+            let base = self.gx(args[0], _X16)
+            if args.len() == 3 {
+                let idx = self.gx(args[2], _X17)
+                if ty == T_F64 {
+                    self.put(str_d_rr(self.gd(args[1], _V31), base, idx))
+                } elif ty == T_BOOL {
+                    let val = self.gx(args[1], _X15)
+                    self.put(add_rr(_X16, base, idx))
+                    self.put(strb(val, _X16, 0))
+                } else {
+                    self.put(str_x_rr(self.gx(args[1], _X15), base, idx))
+                }
+            } else {
+                if ty == T_F64 {
+                    self.put(str_d(self.gd(args[1], _V31), base, v.imm))
+                } elif ty == T_BOOL {
+                    self.put(strb(self.gx(args[1], _X17), base, v.imm))
+                } else {
+                    self.put(str_x(self.gx(args[1], _X17), base, v.imm))
+                }
+            }
             return
         }
-        if op == O_STF {
-            let base = self.gx(args[0], _XS0)
-            self.put(str_d(self.gd(args[1], _DS1), base, v.imm))
+        if op == O_VSTX {
+            let base = self.gx(args[0], _X16)
+            self.put(str_q(self.gd(args[1], _V31), base, v.imm))
             return
         }
-        if op == O_VSTF {
-            let base = self.gx(args[0], _XS0)
-            self.put(str_q(self.gd(args[1], _DS1), base, v.imm))
+        if op == O_CALL {
+            self.call(v)
             return
         }
-        let d = self.dst(id)
-        if op == O_LDF {
-            self.put(ldr_d(d, self.gx(args[0], _XS0), v.imm))
-        } elif op == O_VLDF {
-            self.put(ldr_q(d, self.gx(args[0], _XS0), v.imm))
+        if op == O_INDEX {
+            let d = self.dx(id)
+            let x = self.gx(args[0], _X16)
+            let n = self.gx(args[1], _X17)
+            self.put(cmp_rr(x, n))
+            let s = self.trap_with_flush(v, S_INDEX)
+            s.xs = [args[0], args[1]]
+            if v.imm == 1 {
+                self.jump(s.label, 2)
+                if d != x { self.put(mov_rr(d, x)) }
+                self.done(id, d)
+                return
+            }
+            s.index_from = args[0]
+            s.index_len = args[1]
+            s.index_dst = id
+            let back = self.label()
+            s.back = back
+            self.jump(s.label, 2)
+            if d != x { self.put(mov_rr(d, x)) }
+            self.done(id, d)
+            self.here(back)
+            return
+        }
+        if op == O_ADDO or op == O_IADD {
+            self.addsub(v, false, op == O_ADDO)
+            return
+        }
+        if op == O_SUBO or op == O_ISUB {
+            self.addsub(v, true, op == O_SUBO)
+            return
+        }
+        if is_fpr(v.ty) {
+            self.float_inst(v)
+            return
+        }
+        let d = self.dx(id)
+        if op == O_LDX {
+            let base = self.gx(args[0], _X16)
+            if args.len() == 2 {
+                let idx = self.gx(args[1], _X17)
+                if v.ty == T_BOOL {
+                    self.put(ldrb_rr(d, base, idx))
+                } else {
+                    self.put(ldr_x_rr(d, base, idx))
+                }
+            } elif v.ty == T_BOOL {
+                self.put(ldrb(d, base, v.imm))
+            } else {
+                self.put(ldr_x(d, base, v.imm))
+            }
         } elif op == O_ADDR {
-            self.put(add_rr(d, self.gx(args[0], _XS0), self.gx(args[1], _XS1), 3))
-        } elif op == O_IADD or op == O_ISUB {
-            let x = self.gx(args[0], _XS0)
+            self.put(add_rr(d, self.gx(args[0], _X16), self.gx(args[1], _X17), v.imm))
+        } elif op == O_COPY {
+            let cv = f.vals[args[0]]
+            if cv.op == O_CI { self.imm_mov(d, cv.imm) } else { self.put(mov_rr(d, self.gx(args[0], _X16))) }
+        } elif op == O_IMUL or op == O_MULO {
+            let x = self.gx(args[0], _X16)
             let rhs = f.vals[args[1]]
-            var c = if rhs.op == O_CONST_I { rhs.imm } else { 1 << 20 }
-            if op == O_ISUB { c = -c }
-            if c >= 0 and c < 4096 {
-                self.put(add_ri(d, x, c))
-            } elif c < 0 and c > -4096 {
-                self.put(sub_ri(d, x, -c))
-            } elif op == O_IADD {
-                self.put(add_rr(d, x, self.gx(args[1], _XS1)))
-            } else {
-                self.put(sub_rr(d, x, self.gx(args[1], _XS1)))
-            }
-        } elif op == O_IMUL {
-            let x = self.gx(args[0], _XS0)
-            let rhs = f.vals[args[1]]
-            let sh = if rhs.op == O_CONST_I { _log2(rhs.imm) } else { -1 }
+            let sh = if rhs.op == O_CI and op == O_IMUL { _log2(rhs.imm) } else { -1 }
             if sh >= 0 {
                 self.put(lsl_ri(d, x, sh))
             } else {
-                self.put(mul_rr(d, x, self.gx(args[1], _XS1)))
+                let y = self.gx(args[1], _X17)
+                if op == O_MULO {
+                    self.put(smulh(_X15, x, y))
+                    self.put(mul_rr(d, x, y))
+                    self.put(cmp_asr(_X15, d, 63))
+                    let s = self.ov_stub(v, if v.imm == 5 { 5 } else { OV_MUL })
+                    self.jump(s.label, 1)
+                } else {
+                    self.put(mul_rr(d, x, y))
+                }
             }
-        } elif op == O_IAND {
-            let x = self.gx(args[0], _XS0)
+        } elif op == O_IAND or op == O_IOR or op == O_IXOR {
+            let x = self.gx(args[0], _X16)
             let rhs = f.vals[args[1]]
-            let ones = if rhs.op == O_CONST_I { _log2(rhs.imm + 1) } else { -1 }
-            if ones > 0 and ones < 64 {
-                self.put(and_low_mask(d, x, ones))
+            let enc = if rhs.op == O_CI { logical_imm(rhs.imm) } else { -1 }
+            if enc >= 0 {
+                if op == O_IAND {
+                    self.put(and_ri(d, x, enc))
+                } elif op == O_IOR {
+                    self.put(0xB2000000 | enc << 10 | x << 5 | d)
+                } else {
+                    self.put(eor_ri(d, x, enc))
+                }
             } else {
-                self.put(and_rr(d, x, self.gx(args[1], _XS1)))
+                let y = self.gx(args[1], _X17)
+                if op == O_IAND {
+                    self.put(and_rr(d, x, y))
+                } elif op == O_IOR {
+                    self.put(orr_rr(d, x, y))
+                } else {
+                    self.put(eor_rr(d, x, y))
+                }
             }
-        } elif op == O_IOR {
-            self.put(orr_rr(d, self.gx(args[0], _XS0), self.gx(args[1], _XS1)))
-        } elif op == O_IXOR {
-            self.put(eor_rr(d, self.gx(args[0], _XS0), self.gx(args[1], _XS1)))
+        } elif op == O_ISHL or op == O_ISHR {
+            let x = self.gx(args[0], _X16)
+            let rhs = f.vals[args[1]]
+            if rhs.op == O_CI {
+                if op == O_ISHL { self.put(lsl_ri(d, x, rhs.imm)) } else { self.put(asr_ri(d, x, rhs.imm)) }
+            } else {
+                let y = self.gx(args[1], _X17)
+                self.put(if op == O_ISHL { lslv(d, x, y) } else { asrv(d, x, y) })
+            }
         } elif op == O_INEG {
-            self.put(neg_r(d, self.gx(args[0], _XS0)))
-        } elif op == O_I2F {
-            self.put(scvtf(d, self.gx(args[0], _XS0)))
-        } elif op == O_FADD {
-            self.put(fadd(d, self.gd(args[0], _DS0), self.gd(args[1], _DS1)))
-        } elif op == O_FSUB {
-            self.put(fsub(d, self.gd(args[0], _DS0), self.gd(args[1], _DS1)))
-        } elif op == O_FMUL {
-            self.put(fmul(d, self.gd(args[0], _DS0), self.gd(args[1], _DS1)))
-        } elif op == O_FDIV {
-            self.put(fdiv(d, self.gd(args[0], _DS0), self.gd(args[1], _DS1)))
-        } elif op == O_FNEG {
-            self.put(fneg(d, self.gd(args[0], _DS0)))
-        } elif op == O_VFADD {
-            self.put(vfadd(d, self.gd(args[0], _DS0), self.gd(args[1], _DS1)))
-        } elif op == O_VFSUB {
-            self.put(vfsub(d, self.gd(args[0], _DS0), self.gd(args[1], _DS1)))
-        } elif op == O_VFMUL {
-            self.put(vfmul(d, self.gd(args[0], _DS0), self.gd(args[1], _DS1)))
-        } elif op == O_VFMUL_S {
-            self.put(vfmul_elem(d, self.gd(args[0], _DS0), self.gd(args[1], _DS1), 0))
-        } elif op == O_VZERO {
-            self.put(vzero(d))
-        } elif op == O_VDUP {
-            self.put(vdup(d, self.gd(args[0], _DS0)))
-        } elif op == O_VLANE {
-            self.put(dup_lane(d, self.gd(args[0], _DS0), v.imm))
-        } elif op == O_VPACK {
-            let lo = self.gd(args[0], _DS0)
-            let hi = self.gd(args[1], _DS1)
-            if d == hi {
-                self.put(fmov_dd(_DS1, hi))
-                self.put(fmov_dd(d, lo))
-                self.put(ins_hi(d, _DS1))
-            } else {
-                self.put(fmov_dd(d, lo))
-                self.put(ins_hi(d, hi))
-            }
+            self.put(neg_r(d, self.gx(args[0], _X16)))
+        } elif op == O_NEGO {
+            self.put(negs_r(d, self.gx(args[0], _X16)))
+            let s = self.ov_stub(v, OV_NEG)
+            self.jump(s.label, 6)
+        } elif op == O_ABSO {
+            let x = self.gx(args[0], _X16)
+            self.put(negs_r(_X17, x))
+            let s = self.ov_stub(v, if v.imm == 1 { 6 } else { 7 })
+            self.jump(s.label, 6)
+            self.put(csel(d, x, _X17, 4))
+        } elif op == O_IMIN or op == O_IMAX {
+            let x = self.gx(args[0], _X16)
+            let y = self.gx(args[1], _X17)
+            self.put(cmp_rr(y, x))
+            self.put(csel(d, y, x, if op == O_IMIN { C_LT } else { C_GT }))
+        } elif op == O_NOT {
+            self.put(eor_ri(d, self.gx(args[0], _X16), logical_imm(1)))
+        } elif op == O_SEL {
+            let c = self.gx(args[0], _X16)
+            self.put(tst_rr(c, c))
+            let x = self.gx(args[1], _X16)
+            let y = self.gx(args[2], _X17)
+            self.put(csel(d, x, y, C_NE))
+        } elif op == O_DIVO or op == O_MODO or op == O_IDIVF or op == O_IMODF {
+            let r = self.divmod(v, if d == _X16 { _X15 } else { d })
+            self.done(id, r)
+            return
+        } elif op == O_F2I {
+            let x = self.gd(args[0], _V30)
+            self.imm_mov(_X17, 0x43E0000000000000)
+            self.put(fmov_dx(_V31, _X17))
+            self.put(fcmp(x, _V31))
+            let s = self.trap_with_flush(v, S_F2I)
+            s.ds = [args[0]]
+            self.jump(s.label, 10)
+            self.jump(s.label, 6)
+            self.put(fneg(_V31, _V31))
+            self.put(fcmp(x, _V31))
+            self.jump(s.label, 4)
+            self.put(fcvtzs(d, x))
         } else {
-            throw ValueError(f"tier: no arm64 lowering for op {op}")
+            throw ValueError(f"tier: no arm64 lowering for {f.show(id)}")
         }
         self.done(id, d)
     }
 
-    #: Copy every argument into its block parameter as one parallel move.
-    fn moves(self, target: int, args: list[int]) -> void {
+    fn divmod(self, v: Val, d: int) -> int {
         let f = self.f
-        let params = f.blocks[target].params
+        let is_div = v.op == O_DIVO or v.op == O_IDIVF
+        let rhs = f.vals[v.args[1]]
+        let x = self.gx(v.args[0], _X16)
+        if rhs.op == O_CI and rhs.imm > 0 {
+            let sh = _log2(rhs.imm)
+            if sh >= 0 {
+                if is_div {
+                    self.put(asr_ri(d, x, sh))
+                } else {
+                    self.put(and_ri(d, x, logical_imm(rhs.imm - 1)))
+                }
+                return d
+            }
+        }
+        let y = self.gx(v.args[1], _X17)
+        let checked = v.op == O_DIVO or v.op == O_MODO
+        if checked and not (rhs.op == O_CI and rhs.imm != 0) {
+            let s = self.trap_with_flush(v, S_IDIV0)
+            self.jump(s.label, 0, 1, y)
+        }
+        if is_div and checked and not (rhs.op == O_CI and rhs.imm != -1) {
+            self.put(cmn_ri(y, 1))
+            self.put(ccmp_ri(x, 1, 0, C_EQ))
+            let s2 = self.ov_stub(v, OV_FLOORDIV)
+            self.jump(s2.label, 6)
+        }
+        if x != _X16 { self.put(mov_rr(_X16, x)) }
+        if y != _X17 { self.put(mov_rr(_X17, y)) }
+        self.put(sdiv(d, _X16, _X17))
+        if is_div {
+            self.put(msub(_X16, d, _X17, _X16))
+            self.put(eor_rr(_X17, _X16, _X17))
+            self.put(cmp_ri(_X16, 0))
+            self.put(ccmp_ri(_X17, 0, 0, C_NE))
+            self.put(sub_ri(_X17, d, 1))
+            self.put(csel(d, _X17, d, C_LT))
+        } else {
+            self.put(msub(d, d, _X17, _X16))
+            self.put(eor_rr(_X16, d, _X17))
+            self.put(cmp_ri(d, 0))
+            self.put(ccmp_ri(_X16, 0, 0, C_NE))
+            self.put(add_rr(_X16, d, _X17))
+            self.put(csel(d, _X16, d, C_LT))
+        }
+        return d
+    }
+
+    fn float_inst(self, v: Val) -> void {
+        let f = self.f
+        let op = v.op
+        let args = v.args
+        let d = self.dd(v.id)
+        if op == O_LDX {
+            let base = self.gx(args[0], _X16)
+            if args.len() == 2 {
+                self.put(ldr_d_rr(d, base, self.gx(args[1], _X17)))
+            } else {
+                self.put(ldr_d(d, base, v.imm))
+            }
+        } elif op == O_VLDX {
+            self.put(ldr_q(d, self.gx(args[0], _X16), v.imm))
+        } elif op == O_COPY {
+            let cv = f.vals[args[0]]
+            if cv.op == O_CF { self.fconst(d, cv) } else { self.put(fmov_dd(d, self.gd(args[0], _V30))) }
+        } elif op == O_FADD {
+            self.put(fadd(d, self.gd(args[0], _V30), self.gd(args[1], _V31)))
+        } elif op == O_FSUB {
+            self.put(fsub(d, self.gd(args[0], _V30), self.gd(args[1], _V31)))
+        } elif op == O_FMUL {
+            self.put(fmul(d, self.gd(args[0], _V30), self.gd(args[1], _V31)))
+        } elif op == O_FDIV {
+            self.put(fdiv(d, self.gd(args[0], _V30), self.gd(args[1], _V31)))
+        } elif op == O_FNEG {
+            self.put(fneg(d, self.gd(args[0], _V30)))
+        } elif op == O_FABS {
+            self.put(fabs_d(d, self.gd(args[0], _V30)))
+        } elif op == O_FSQRT {
+            self.put(fsqrt(d, self.gd(args[0], _V30)))
+        } elif op == O_FFLOOR {
+            self.put(frintm(d, self.gd(args[0], _V30)))
+        } elif op == O_FCEIL {
+            self.put(frintp(d, self.gd(args[0], _V30)))
+        } elif op == O_FTRUNC {
+            self.put(frintz(d, self.gd(args[0], _V30)))
+        } elif op == O_I2F {
+            self.put(scvtf(d, self.gx(args[0], _X16)))
+        } elif op == O_FMIN or op == O_FMAX {
+            let x = self.gd(args[0], _V30)
+            let y = self.gd(args[1], _V31)
+            self.put(fcmp(y, x))
+            self.put(fcsel(d, y, x, if op == O_FMIN { 4 } else { 12 }))
+        } elif op == O_SEL {
+            let c = self.gx(args[0], _X16)
+            self.put(tst_rr(c, c))
+            let x = self.gd(args[1], _V30)
+            let y = self.gd(args[2], _V31)
+            self.put(fcsel(d, x, y, C_NE))
+        } elif op == O_VADD {
+            self.put(vfadd(d, self.gd(args[0], _V30), self.gd(args[1], _V31)))
+        } elif op == O_VSUB {
+            self.put(vfsub(d, self.gd(args[0], _V30), self.gd(args[1], _V31)))
+        } elif op == O_VMUL {
+            self.put(vfmul(d, self.gd(args[0], _V30), self.gd(args[1], _V31)))
+        } elif op == O_VDIV {
+            self.put(vfdiv(d, self.gd(args[0], _V30), self.gd(args[1], _V31)))
+        } elif op == O_VNEG {
+            self.put(vfneg(d, self.gd(args[0], _V30)))
+        } elif op == O_VSQRT {
+            self.put(vfsqrt(d, self.gd(args[0], _V30)))
+        } elif op == O_VMULL {
+            self.put(vfmul_elem(d, self.gd(args[0], _V30), self.gd(args[1], _V31), v.imm))
+        } elif op == O_VSPLAT {
+            self.put(vdup(d, self.gd(args[0], _V30)))
+        } elif op == O_VLANE {
+            self.put(dup_lane(d, self.gd(args[0], _V30), v.imm))
+        } elif op == O_VPACK {
+            let lo = self.gd(args[0], _V30)
+            let hi = self.gd(args[1], _V31)
+            if d == hi {
+                self.put(vmov(_V31, hi))
+                self.put(fmov_dd(d, lo))
+                self.put(ins_hi(d, _V31))
+            } else {
+                if d != lo { self.put(fmov_dd(d, lo)) } else { self.put(ins_lo(d, lo)) }
+                self.put(ins_hi(d, hi))
+            }
+        } else {
+            throw ValueError(f"tier: no arm64 lowering for {f.show(v.id)}")
+        }
+        self.done(v.id, d)
+    }
+
+    fn call(self, v: Val) -> void {
+        let f = self.f
         var dsts: list[int] = []
         var srcs: list[int] = []
-        var vals: list[int] = []
-        for (k, p) in params.enumerate() {
-            let a = args[k]
-            let sl = if f.vals[a].op == O_CONST_I or self.a.loc[a] == -2 {
-                -100 - a
-            } else {
-                self.a.loc[a]
-            }
-            if sl == self.a.loc[p] { continue }
-            dsts.push(self.a.loc[p])
-            srcs.push(sl)
-            vals.push(p)
-        }
-        while dsts.len() > 0 {
-            var pick = -1
-            for (k, dl) in dsts.enumerate() {
-                var blocked = false
-                for (j, sl) in srcs.enumerate() {
-                    if j != k and sl == dl and self._same_class(vals[j], vals[k]) { blocked = true }
-                }
-                if not blocked {
-                    pick = k
-                    break
-                }
-            }
-            if pick >= 0 {
-                self.move1(vals[pick], dsts[pick], srcs[pick])
-                dsts.remove_at(pick)
-                srcs.remove_at(pick)
-                vals.remove_at(pick)
-                continue
-            }
-            let p = vals[0]
-            let fpr = _is_fpr(f.vals[p].ty)
-            let scratch = if fpr { -50 } else { -51 }
-            let held = dsts[0]
-            self.move1(p, scratch, held)
-            for (j, sl) in srcs.enumerate() {
-                if sl == held and self._same_class(vals[j], p) { srcs[j] = scratch }
-            }
-        }
-    }
-
-    fn _same_class(self, a: int, b2: int) -> bool {
-        return _is_fpr(self.f.vals[a].ty) == _is_fpr(self.f.vals[b2].ty)
-    }
-
-    fn move1(self, p: int, dl: int, sl: int) -> void {
-        let ty = self.f.vals[p].ty
-        let fpr = _is_fpr(ty)
-        var src = -1
-        if sl <= -100 {
-            let cv = self.f.vals[-100 - sl]
-            src = if fpr { _DS0 } else { _XS0 }
-            if fpr {
-                self.const_d(cv, src, _XS0)
-            } else {
-                for w in mov_imm(src, cv.imm) { self.put(w) }
-            }
-        } elif sl == -50 {
-            src = _DS1
-        } elif sl == -51 {
-            src = _XS1
-        } elif sl >= _SLOT {
-            src = if fpr { _DS0 } else { _XS0 }
-            if ty == T_V2 {
-                self.put(ldr_q(src, 31, self.slot_off(sl)))
-            } elif fpr {
-                self.put(ldr_d(src, 31, self.slot_off(sl)))
-            } else {
-                self.put(ldr_x(src, 31, self.slot_off(sl)))
-            }
-        } else {
-            src = sl
-        }
-        if dl == -50 {
-            self.put(vmov(_DS1, src))
-            return
-        }
-        if dl == -51 {
-            self._reg_move(ty, _XS1, src)
-            return
-        }
-        if dl >= _SLOT {
-            if ty == T_V2 {
-                self.put(str_q(src, 31, self.slot_off(dl)))
-            } elif fpr {
-                self.put(str_d(src, 31, self.slot_off(dl)))
-            } else {
-                self.put(str_x(src, 31, self.slot_off(dl)))
-            }
-            return
-        }
-        self._reg_move(ty, dl, src)
-    }
-
-    fn _reg_move(self, ty: int, dst: int, src: int) -> void {
-        if dst == src { return }
-        if ty == T_V2 {
-            self.put(vmov(dst, src))
-        } elif ty == T_F64 {
-            self.put(fmov_dd(dst, src))
-        } else {
-            self.put(mov_rr(dst, src))
-        }
-    }
-
-    pub fn block(self, blk: Block, next: int) -> void {
-        self.labels[blk.id] = self.words.len()
-        for i in blk.insts { self.inst(i) }
-        if blk.kind == K_RET {
-            if blk.ret >= 0 {
-                let rv = self.f.vals[blk.ret]
-                if rv.ty == T_F64 {
-                    self.put(fmov_xd(1, self.gd(blk.ret, _DS0)))
+        var tys: list[int] = []
+        var ni = 0
+        var nf = 0
+        var stack = 0
+        for x in v.args {
+            let ty = f.vals[x].ty
+            if is_fpr(ty) {
+                if nf < 8 {
+                    dsts.push(FPR + nf)
                 } else {
-                    let r = self.gx(blk.ret, _XS0)
-                    if r != 1 { self.put(mov_rr(1, r)) }
+                    dsts.push(-(20000 + stack * 8))
+                    stack += 1
                 }
-            }
-            self.put(movz(0, 0, 0))
-            self.epilogue()
-            self.put(ret())
-        } elif blk.kind == K_JMP {
-            self.moves(blk.succ[0], blk.succ_args[0])
-            if blk.succ[0] != next { self.branch(-1, blk.succ[0]) }
-        } else {
-            let cond = self.flags_cond
-            if blk.succ[0] == next {
-                self.branch(cond ^ 1, blk.succ[1])
+                nf += 1
             } else {
-                self.branch(cond, blk.succ[0])
-                if blk.succ[1] != next { self.branch(-1, blk.succ[1]) }
+                if ni < 8 {
+                    dsts.push(ni)
+                } else {
+                    dsts.push(-(20000 + stack * 8))
+                    stack += 1
+                }
+                ni += 1
+            }
+            srcs.push(self.src_of(x))
+            tys.push(ty)
+        }
+        var order: list[int] = []
+        for (k, dl) in dsts.enumerate() {
+            if dl <= -20000 { order.push(k) }
+        }
+        for k in order { self.move1(dsts[k], srcs[k], tys[k]) }
+        var rd: list[int] = []
+        var rs: list[int] = []
+        var rt: list[int] = []
+        for (k, dl) in dsts.enumerate() {
+            if dl > -20000 {
+                rd.push(dl)
+                rs.push(srcs[k])
+                rt.push(tys[k])
             }
         }
-    }
-
-    pub fn finish(self) -> list[int] {
-        self.labels[-1] = self.words.len()
-        self.put(movz(0, 1, 0))
-        self.epilogue()
-        self.put(ret())
-        for fx in self.fixups {
-            let off = self.labels[fx.target] - fx.at
-            self.words[fx.at] = if fx.cond < 0 { b(off) } else { b_cond(fx.cond, off) }
+        self.parallel(rd, rs, rt)
+        self.calls.push((self.words.len(), v.imm))
+        self.put(0)
+        let s = self.stub(0)
+        s.propagate = true
+        s.flush = v.flush
+        self.jump(s.label, 1, 1, 0)
+        if v.ty != T_VOID {
+            let loc = self.a.loc[v.id]
+            if loc >= 0 {
+                if is_fpr(v.ty) { self.move1(loc, FPR, v.ty) } else { self.move1(loc, 1, v.ty) }
+            }
         }
-        return self.words
     }
 }
 
@@ -737,16 +1301,100 @@ fn _log2(x: int) -> int {
     return n
 }
 
-#: Machine words for `f`, following the tier calling convention: int and pointer
-#: arguments in x0-x7, floats in d0-d7, status in x0 and the result bits in x1.
-pub fn lower_arm64(f: Func) -> list[int] {
-    _address(f)
-    let alloc = _allocate(f)
-    let e = _Emitter(f, alloc)
-    e.prologue()
-    for (k, blk) in f.blocks.enumerate() {
-        let next = if k + 1 < f.blocks.len() { f.blocks[k + 1].id } else { -2 }
-        e.block(blk, next)
+#: Machine code for one compiled unit: functions at word offsets, with external entries.
+pub class Code {
+    pub var words: list[int]
+    pub var offsets: list[int]
+    pub var entries: list[int]
+
+    pub fn init(self) {
+        self.words = []
+        self.offsets = []
+        self.entries = []
     }
-    return e.finish()
+}
+
+#: The external entry for `f`: `status = entry(int64 *xs, double *ds, int64 *out)` loads the
+#: register arguments (and stack ones) from the arrays, calls the body, and stores x1-x6
+#: and d0-d7 to `out`.
+fn _adapter(e: Emitter, f: Func, body_label: int) -> void {
+    var ni = 0
+    var nf = 0
+    for b in f.blocks[0].insts {
+        let v = f.vals[b]
+        if v.op != O_ARG { continue }
+        if v.imm >= 1000 { nf += 1 } else { ni += 1 }
+    }
+    for c in f.sig {
+        if c == "f" or c == "i" or c == "b" { ni += 0 }
+    }
+    let over_i = if ni > 8 { ni - 8 } else { 0 }
+    let over_f = if nf > 8 { nf - 8 } else { 0 }
+    let stack = ((over_i + over_f) * 8 + 15) // 16 * 16
+    e.put(stp_x_pre(29, 30, 31, -32))
+    e.put(mov_sp(29, 31))
+    e.put(str_x(19, 31, 16))
+    e.put(mov_rr(19, 2))
+    if stack > 0 { e.put(sub_ri(31, 31, stack)) }
+    for k in 0..over_i {
+        e.put(ldr_x(_X16, 0, (8 + k) * 8))
+        e.put(str_x(_X16, 31, k * 8))
+    }
+    for k in 0..over_f {
+        e.put(ldr_x(_X16, 1, (8 + k) * 8))
+        e.put(str_x(_X16, 31, (over_i + k) * 8))
+    }
+    for k in 0..(if nf < 8 { nf } else { 8 }) { e.put(ldr_d(k, 1, k * 8)) }
+    e.put(mov_rr(_X16, 0))
+    for k in 0..(if ni < 8 { ni } else { 8 }) { e.put(ldr_x(k, _X16, k * 8)) }
+    e.fixes.push(_Fix(e.words.len(), 3, -1, body_label, 0))
+    e.put(0)
+    if stack > 0 { e.put(add_ri(31, 31, stack)) }
+    for k in 0..6 { e.put(str_x(1 + k, 19, k * 8)) }
+    for k in 0..8 { e.put(str_d(k, 19, 64 + k * 8)) }
+    e.put(ldr_x(19, 31, 16))
+    e.put(ldp_x_post(29, 30, 31, 32))
+    e.put(ret())
+}
+
+#: Lower every function of a unit to one block of position-independent code. `exported`
+#: marks the functions that get an external entry.
+pub fn lower_unit(fns: list[Func], exported: list[bool]) -> Code {
+    let e = Emitter()
+    let code = Code()
+    var body_labels: list[int] = []
+    for _f in fns { body_labels.push(e.label()) }
+    for (k, f) in fns.enumerate() {
+        if exported[k] {
+            code.entries.push(e.words.len())
+            _adapter(e, f, body_labels[k])
+        } else {
+            code.entries.push(-1)
+        }
+    }
+    for (k, f) in fns.enumerate() {
+        prepare(f)
+        let order = layout(f)
+        let al = allocate(f, order)
+        code.offsets.push(e.words.len())
+        e.function(f, al, body_labels[k])
+    }
+    for fx in e.fixes {
+        if fx.kind == 3 {
+            let off = e.labels[fx.target] - fx.at
+            e.words[fx.at] = bl(off) & 0xFFFFFFFF
+        }
+    }
+    var rest: list[_Fix] = []
+    for fx in e.fixes {
+        if fx.kind != 3 { rest.push(fx) }
+    }
+    e.fixes = rest
+    e.resolve()
+    for (at, callee) in e.calls {
+        let off = e.labels[body_labels[callee]] - at
+        e.words[at] = bl(off) & 0xFFFFFFFF
+    }
+    code.words = e.words
+    return code
 }

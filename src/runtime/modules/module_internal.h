@@ -26,6 +26,8 @@ void importStackPop(void);
 ObjModule *createModule(const char *name, ObjString *pathKey);
 void forgetModule(ObjString *pathKey);
 bool runModuleBody(ObjModule *module, ObjFunction *body);
+bool jaiTierRewrite(ObjModule *module, const char *path, char **text, size_t *length);
+void jaiTierInstallPending(ObjModule *module);
 
 const JaiSeedEntry *seedStandsInFor(const char *path, uint64_t hash);
 bool seedStandsInForFile(const char *path);

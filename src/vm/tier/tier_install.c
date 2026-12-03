@@ -1,201 +1,359 @@
-// Typed-tier install: copies arm64 words built in Jaithon into executable memory and wraps them in a native.
-// The trampoline unboxes arguments by signature, calls the code per AAPCS64, and runs the fallback on deopt.
+// Typed-tier install: a process-wide code arena (blobs shared by every isolate, deduplicated by content) and
+// one shared entry stub that unboxes arguments by signature, calls the code, and boxes results or raises its error.
+#include <dlfcn.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "runtime/runtime.h"
 #include "vm/gc.h"
 #include "vm/jit/jit.h"
 #include "vm/vm.h"
+#include "vm/tier/tier.h"
 
-#define TIER_SLOTS 32
-#define TIER_MAX_PARAMS 8
+#define TIER_MAX_PARAMS 48
+#define TIER_MAX_CODES 4096
 
-typedef struct { int64_t status; int64_t bits; } TierRet;
-
-typedef TierRet (*TierFn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t,
-                          int64_t, double, double, double, double, double, double, double,
-                          double);
-
-typedef struct {
-    TierFn code;
-    char   params[TIER_MAX_PARAMS + 1];
-    int    nparams;
-    char   ret;
-    Value  fallback;
-} TierSlot;
-
-static _Thread_local TierSlot gSlots[TIER_SLOTS];
-static _Thread_local int gSlotCount;
-static _Thread_local JaiCodeArena gArena;
-static _Thread_local bool gArenaTried;
-
-static bool tierFallback(TierSlot *slot, int argc, Value *args, Value *out) {
-    return jaiCallValue(slot->fallback, argc, args, out);
-}
-
-static bool tierUnboxF64(ObjList *list) {
-    if (list->stg == LIST_STORE_F64) return true;
-    if (list->stg != LIST_STORE_BOXED) return false;
-    if (list->elemKind != FIELD_KIND_ANY && list->elemKind != FIELD_KIND_FLOAT) return false;
-    const Value *old = (const Value *)list->items;
-    for (int i = 0; i < list->count; i++) {
-        if (!IS_FLOAT(old[i])) return false;
-    }
-    const int cap = list->capacity;
-    if (cap > 0) {
-        jaiGCPushRoot(OBJ_VAL(list));
-        double *fresh = JAI_GROW_ARRAY(double, NULL, 0, (size_t)cap);
-        jaiGCPopRoot();
-        for (int i = 0; i < list->count; i++) fresh[i] = AS_FLOAT(old[i]);
-        JAI_FREE_ARRAY(Value, (Value *)old, cap);
-        list->items = fresh;
-    }
-    list->stg = LIST_STORE_F64;
-    return true;
-}
-
-static bool tierCall(int index, int argc, Value *args, Value *out) {
-    TierSlot *slot = &gSlots[index];
-    int64_t ints[8] = {0};
-    double floats[8] = {0};
-    int ni = 0, nf = 0;
-    for (int i = 0; i < slot->nparams && i < argc; i++) {
-        Value v = args[i];
-        switch (slot->params[i]) {
-        case 'L': {
-            if (!IS_LIST(v) || !tierUnboxF64(AS_LIST(v)))
-                return tierFallback(slot, argc, args, out);
-            ints[ni++] = (int64_t)(intptr_t)AS_LIST(v)->items;
-            ints[ni++] = AS_LIST(v)->count;
-            break;
-        }
-        case 'I':
-            if (!IS_INT(v)) return tierFallback(slot, argc, args, out);
-            ints[ni++] = AS_INT(v);
-            break;
-        default:
-            if (IS_FLOAT(v)) floats[nf++] = AS_FLOAT(v);
-            else if (IS_INT(v)) floats[nf++] = (double)AS_INT(v);
-            else return tierFallback(slot, argc, args, out);
-            break;
-        }
-    }
-    TierRet r = slot->code(ints[0], ints[1], ints[2], ints[3], ints[4], ints[5], ints[6],
-                           ints[7], floats[0], floats[1], floats[2], floats[3], floats[4],
-                           floats[5], floats[6], floats[7]);
-    if (r.status != 0) return tierFallback(slot, argc, args, out);
-    switch (slot->ret) {
-    case 'I': *out = INT_VAL(r.bits); break;
-    case 'F': {
-        double d;
-        memcpy(&d, &r.bits, sizeof d);
-        *out = FLOAT_VAL(d);
-        break;
-    }
-    case 'B': *out = BOOL_VAL(r.bits != 0); break;
-    default: *out = NULL_VAL; break;
-    }
-    return true;
-}
-
-#define TIER_TRAMPOLINE(n)                                                     \
-    static bool tierTrampoline##n(int argc, Value *args, Value *out) {         \
-        return tierCall(n, argc, args, out);                                   \
-    }
-TIER_TRAMPOLINE(0) TIER_TRAMPOLINE(1) TIER_TRAMPOLINE(2) TIER_TRAMPOLINE(3)
-TIER_TRAMPOLINE(4) TIER_TRAMPOLINE(5) TIER_TRAMPOLINE(6) TIER_TRAMPOLINE(7)
-TIER_TRAMPOLINE(8) TIER_TRAMPOLINE(9) TIER_TRAMPOLINE(10) TIER_TRAMPOLINE(11)
-TIER_TRAMPOLINE(12) TIER_TRAMPOLINE(13) TIER_TRAMPOLINE(14) TIER_TRAMPOLINE(15)
-TIER_TRAMPOLINE(16) TIER_TRAMPOLINE(17) TIER_TRAMPOLINE(18) TIER_TRAMPOLINE(19)
-TIER_TRAMPOLINE(20) TIER_TRAMPOLINE(21) TIER_TRAMPOLINE(22) TIER_TRAMPOLINE(23)
-TIER_TRAMPOLINE(24) TIER_TRAMPOLINE(25) TIER_TRAMPOLINE(26) TIER_TRAMPOLINE(27)
-TIER_TRAMPOLINE(28) TIER_TRAMPOLINE(29) TIER_TRAMPOLINE(30) TIER_TRAMPOLINE(31)
-
-static const JaiNativeFn kTrampolines[TIER_SLOTS] = {
-    tierTrampoline0,  tierTrampoline1,  tierTrampoline2,  tierTrampoline3,
-    tierTrampoline4,  tierTrampoline5,  tierTrampoline6,  tierTrampoline7,
-    tierTrampoline8,  tierTrampoline9,  tierTrampoline10, tierTrampoline11,
-    tierTrampoline12, tierTrampoline13, tierTrampoline14, tierTrampoline15,
-    tierTrampoline16, tierTrampoline17, tierTrampoline18, tierTrampoline19,
-    tierTrampoline20, tierTrampoline21, tierTrampoline22, tierTrampoline23,
-    tierTrampoline24, tierTrampoline25, tierTrampoline26, tierTrampoline27,
-    tierTrampoline28, tierTrampoline29, tierTrampoline30, tierTrampoline31,
+enum {
+    S_OK = 0, S_FALLBACK, S_INDEX, S_OVERFLOW, S_IDIV0, S_FDIV0, S_SQRT, S_F2I, S_DIV0, S_SHIFT,
 };
 
-static bool parseSig(const char *sig, TierSlot *slot) {
-    const char *arrow = strchr(sig, '>');
-    if (arrow == NULL || arrow[1] == '\0' || arrow[2] != '\0') return false;
-    int n = (int)(arrow - sig);
-    if (n > TIER_MAX_PARAMS) return false;
+typedef int64_t (*TierEntryFn)(const int64_t *xs, const double *ds, int64_t *out);
+
+typedef struct {
+    uint64_t hash;
+    size_t   bytes;
+    uint8_t *code;
+} TierBlob;
+
+static pthread_mutex_t gLock = PTHREAD_MUTEX_INITIALIZER;
+static JaiCodeArena gArena;
+static bool gArenaTried;
+static TierBlob gBlobs[TIER_MAX_CODES];
+static int gBlobCount;
+static _Atomic long gCalls, gFallbacks;
+
+static uint64_t fnv(const uint8_t *p, size_t n) {
+    uint64_t h = 1469598103934665603ull;
+    for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 1099511628211ull;
+    return h;
+}
+
+static uint8_t *blobLoad(const uint32_t *words, size_t count) {
+    size_t bytes = count * sizeof *words;
+    uint64_t h = fnv((const uint8_t *)words, bytes);
+    pthread_mutex_lock(&gLock);
+    for (int i = 0; i < gBlobCount; i++) {
+        if (gBlobs[i].hash == h && gBlobs[i].bytes == bytes &&
+            memcmp(gBlobs[i].code, words, bytes) == 0) {
+            uint8_t *hit = gBlobs[i].code;
+            pthread_mutex_unlock(&gLock);
+            return hit;
+        }
+    }
+    uint8_t *at = NULL;
+    if (!gArenaTried) {
+        gArenaTried = true;
+        jaiCodeArenaInit(&gArena, (size_t)64 << 20);
+    }
+    if (gArena.code != NULL && gBlobCount < TIER_MAX_CODES && jaiCodeArenaUnseal(&gArena)) {
+        long page = sysconf(_SC_PAGESIZE);
+        size_t p = page > 0 ? (size_t)page : 16384u;
+        gArena.used = (gArena.used + p - 1) & ~(p - 1);
+        at = jaiCodeArenaWrite(&gArena, words, bytes);
+        if (!jaiCodeArenaSeal(&gArena)) at = NULL;
+        if (at != NULL) gBlobs[gBlobCount++] = (TierBlob){h, bytes, at};
+    }
+    pthread_mutex_unlock(&gLock);
+    return at;
+}
+
+static ObjNative *gEnter;
+
+static bool tierFallback(Value fallback, int argc, Value *args, Value *out) {
+    gFallbacks++;
+    return jaiCallValue(fallback, argc, args, out);
+}
+
+static bool callBuiltin(const char *name, Value arg, Value *out) {
+    Value fn;
+    if (!jaiTableGetInterned(&vm.builtins->globals, jaiStringInternC(name), &fn))
+        return jaiThrow(vm.cRuntimeError, "tier: builtin %s is missing", name);
+    return jaiCallValue(fn, 1, &arg, out);
+}
+
+static bool raiseStatus(int64_t status, const int64_t *out) {
+    double d0;
+    memcpy(&d0, &out[8], sizeof d0);
+    switch (status) {
+    case S_INDEX:
+        return jaiThrow(vm.cIndexError, "list index %lld out of range for length %lld",
+                        (long long)out[0], (long long)out[1]);
+    case S_OVERFLOW: {
+        static const char *const kOps[] = {"+", "-", "*", "//", "-", "**"};
+        int64_t code = out[0];
+        if (code <= 2)
+            return jaiThrow(vm.cOverflowError, "integer overflow in '%s'; use '%s%%' to wrap",
+                            kOps[code], kOps[code]);
+        if (code == 4) return jaiThrow(vm.cOverflowError, "integer overflow in unary '-'");
+        if (code == 6) {
+            Value ignored;
+            return callBuiltin("abs", INT_VAL(INT64_MIN), &ignored);
+        }
+        if (code == 7)
+            return jaiThrow(vm.cOverflowError, "abs(INT_MIN) is 2**63, too large for an int");
+        return jaiThrow(vm.cOverflowError, "integer overflow in '%s'", kOps[code]);
+    }
+    case S_IDIV0: return jaiThrow(vm.cDivisionByZeroError, "integer division by zero");
+    case S_FDIV0: return jaiThrow(vm.cDivisionByZeroError, "float division by zero");
+    case S_DIV0: return jaiThrow(vm.cDivisionByZeroError, "division by zero");
+    case S_SHIFT: return jaiThrow(vm.cValueError, "negative shift count");
+    case S_SQRT: {
+        ObjString *text = jaiValueToStr(FLOAT_VAL(d0));
+        return jaiThrow(vm.cValueError, "sqrt is undefined for a negative argument, got %s",
+                        text != NULL ? text->chars : "?");
+    }
+    case S_F2I: {
+        Value ignored;
+        if (callBuiltin("int", FLOAT_VAL(d0), &ignored))
+            return jaiThrow(vm.cRuntimeError, "tier: int() of %g did not raise", d0);
+        return false;
+    }
+    default:
+        return jaiThrow(vm.cRuntimeError, "tier: compiled code returned status %lld",
+                        (long long)status);
+    }
+}
+
+typedef struct {
+    TierEntryFn fn;
+    char        params[TIER_MAX_PARAMS + 1];
+    char        rets[8];
+    char        written[TIER_MAX_PARAMS + 1];
+    int         nparams;
+} TierDesc;
+
+static bool listOk(Value v, char code) {
+    if (!IS_LIST(v)) return false;
+    uint8_t stg = AS_LIST(v)->stg;
+    if (code == 'f') return stg == LIST_STORE_F64;
+    if (code == 'i') return stg == LIST_STORE_I64;
+    return stg == LIST_STORE_U8;
+}
+
+static TierDesc *gDescs[TIER_MAX_CODES * 4];
+static int gDescCount;
+
+// args[0] is the receiver: a tuple (descriptor index, fallback).
+static bool nTierEnter(int argc, Value *args, Value *out) {
+    ObjTuple *self = AS_TUPLE(args[0]);
+    const TierDesc *d = gDescs[AS_INT(self->items[0])];
+    Value fallback = self->items[1];
+    int n = argc - 1;
+    Value *a = args + 1;
+    if (n != d->nparams) return tierFallback(fallback, n, a, out);
+    int64_t xs[TIER_MAX_PARAMS * 2 + 8];
+    double ds[TIER_MAX_PARAMS + 8];
     int ni = 0, nf = 0;
     for (int i = 0; i < n; i++) {
-        char c = sig[i];
-        if (c == 'L') ni += 2;
-        else if (c == 'I') ni += 1;
-        else if (c == 'F') nf += 1;
-        else return false;
+        Value v = a[i];
+        switch (d->params[i]) {
+        case 'I':
+            if (!IS_INT(v)) return tierFallback(fallback, n, a, out);
+            xs[ni++] = AS_INT(v);
+            break;
+        case 'B':
+            if (!IS_BOOL(v)) return tierFallback(fallback, n, a, out);
+            xs[ni++] = AS_BOOL(v) ? 1 : 0;
+            break;
+        case 'F':
+            if (!IS_FLOAT(v)) return tierFallback(fallback, n, a, out);
+            ds[nf++] = AS_FLOAT(v);
+            break;
+        default:
+            if (!listOk(v, d->params[i])) return tierFallback(fallback, n, a, out);
+            xs[ni++] = (int64_t)(intptr_t)AS_LIST(v)->items;
+            xs[ni++] = AS_LIST(v)->count;
+            break;
+        }
     }
-    if (ni > 8 || nf > 8) return false;
-    char r = arrow[1];
-    if (r != 'V' && r != 'I' && r != 'F' && r != 'B') return false;
-    memcpy(slot->params, sig, (size_t)n);
-    slot->params[n] = '\0';
-    slot->nparams = n;
-    slot->ret = r;
+    for (int k = ni; k < 8; k++) xs[k] = 0;
+    for (int k = nf; k < 8; k++) ds[k] = 0.0;
+    int64_t res[16] = {0};
+    gCalls++;
+    int64_t status = d->fn(xs, ds, res);
+    for (int i = 0; i < n; i++) {
+        if (d->written[i] == '1') jaiListTouch(AS_LIST(a[i]));
+    }
+    if (status == S_FALLBACK) return tierFallback(fallback, n, a, out);
+    if (status != S_OK) return raiseStatus(status, res);
+    int nr = (int)strlen(d->rets);
+    Value boxed[8];
+    int ki = 0, kf = 0;
+    for (int r = 0; r < nr; r++) {
+        char c = d->rets[r];
+        if (c == 'F') {
+            double x;
+            memcpy(&x, &res[8 + kf++], sizeof x);
+            boxed[r] = FLOAT_VAL(x);
+        } else if (c == 'B') {
+            boxed[r] = BOOL_VAL(res[ki++] != 0);
+        } else {
+            boxed[r] = INT_VAL(res[ki++]);
+        }
+    }
+    if (nr == 0) *out = NULL_VAL;
+    else if (nr == 1) *out = boxed[0];
+    else *out = OBJ_VAL(jaiTupleNew(boxed, nr));
     return true;
 }
 
-static bool nTierInstall(int argc, Value *args, Value *out) {
-    (void)argc;
-    ObjList *words;
-    ObjString *sig;
-    if (!jaiArgList(args[0], 0, "tier_install", &words)) return false;
-    if (!jaiArgString(args[1], 1, "tier_install", &sig)) return false;
-    if (!jaiArgCallable(args[2], 2, "tier_install")) return false;
-    if (gSlotCount >= TIER_SLOTS)
-        return jaiThrow(vm.cValueError, "tier_install: all %d slots are in use", TIER_SLOTS);
-    TierSlot slot;
-    memset(&slot, 0, sizeof slot);
-    if (!parseSig(sig->chars, &slot))
-        return jaiThrow(vm.cValueError, "tier_install: bad signature '%s'", sig->chars);
-    if (words->count <= 0)
-        return jaiThrow(vm.cValueError, "tier_install: no code words");
-    uint32_t *code = malloc((size_t)words->count * sizeof *code);
-    if (code == NULL) return jaiThrow(vm.cValueError, "tier_install: out of memory");
-    for (int i = 0; i < words->count; i++) {
-        Value w = jaiListGet(words, i);
+static bool makeEntry(TierEntryFn fn, ObjString *sig, ObjString *rets, ObjString *written,
+                      Value fallback, Value *out) {
+    TierDesc desc;
+    memset(&desc, 0, sizeof desc);
+    if (sig->length > TIER_MAX_PARAMS || rets->length >= sizeof desc.rets ||
+        written->length != sig->length)
+        return jaiThrow(vm.cValueError, "tier: signature '%s' is too large", sig->chars);
+    int ni = 0;
+    for (uint32_t i = 0; i < sig->length; i++) {
+        char c = sig->chars[i];
+        if (strchr("IFBfib", c) == NULL)
+            return jaiThrow(vm.cValueError, "tier: bad signature '%s'", sig->chars);
+        ni += (c == 'f' || c == 'i' || c == 'b') ? 2 : (c == 'F' ? 0 : 1);
+    }
+    (void)ni;
+    desc.fn = fn;
+    memcpy(desc.params, sig->chars, sig->length);
+    memcpy(desc.rets, rets->chars, rets->length);
+    memcpy(desc.written, written->chars, written->length);
+    desc.nparams = (int)sig->length;
+    if (gEnter == NULL) {
+        gEnter = jaiNativeNew(nTierEnter, "tier_fn", 1, -1, NULL);
+        jaiGCAddPermanentRoot(OBJ_VAL(gEnter));
+    }
+    TierDesc *kept = malloc(sizeof desc);
+    if (kept == NULL) return jaiThrow(vm.cValueError, "tier: out of memory");
+    *kept = desc;
+    pthread_mutex_lock(&gLock);
+    int index = gDescCount < (int)(sizeof gDescs / sizeof gDescs[0]) ? gDescCount++ : -1;
+    if (index >= 0) gDescs[index] = kept;
+    pthread_mutex_unlock(&gLock);
+    if (index < 0) {
+        free(kept);
+        return jaiThrow(vm.cValueError, "tier: too many compiled entries");
+    }
+    Value items[2] = {INT_VAL(index), fallback};
+    ObjTuple *self = jaiTupleNew(items, 2);
+    jaiGCPushRoot(OBJ_VAL(self));
+    *out = OBJ_VAL(jaiBoundNew(OBJ_VAL(self), OBJ_VAL(gEnter)));
+    jaiGCPopRoot();
+    return true;
+}
+
+static bool wordsOf(ObjList *list, uint32_t **outWords) {
+    uint32_t *code = malloc((size_t)list->count * sizeof *code);
+    if (code == NULL) return jaiThrow(vm.cValueError, "tier: out of memory");
+    for (int i = 0; i < list->count; i++) {
+        Value w = jaiListGet(list, i);
         if (!IS_INT(w)) {
             free(code);
-            return jaiThrow(vm.cTypeError, "tier_install: code word %d is not an int", i);
+            return jaiThrow(vm.cTypeError, "tier: code word %d is not an int", i);
         }
         code[i] = (uint32_t)AS_INT(w);
     }
-    if (!gArenaTried) {
-        gArenaTried = true;
-        jaiCodeArenaInit(&gArena, (size_t)1 << 20);
-    }
-    if (gArena.code == NULL || !jaiCodeArenaUnseal(&gArena)) {
-        free(code);
-        return jaiThrow(vm.cValueError, "tier_install: no executable memory");
-    }
-    gArena.used = (gArena.used + 15u) & ~(size_t)15u;
-    uint8_t *at = jaiCodeArenaWrite(&gArena, code, (size_t)words->count * sizeof *code);
-    free(code);
-    bool sealed = jaiCodeArenaSeal(&gArena);
-    if (at == NULL || !sealed)
-        return jaiThrow(vm.cValueError, "tier_install: code arena is full");
-    slot.code = (TierFn)(void *)at;
-    slot.fallback = args[2];
-    jaiGCAddPermanentRoot(args[2]);
-    int index = gSlotCount++;
-    gSlots[index] = slot;
-    ObjNative *native = jaiNativeNew(kTrampolines[index], "tier_fn", slot.nparams,
-                                     slot.nparams, NULL);
-    *out = OBJ_VAL(native);
+    *outWords = code;
     return true;
 }
 
+static uint8_t *gCodes[TIER_MAX_CODES];
+static int gCodeCount;
+
+static int codeHandle(uint8_t *p) {
+    pthread_mutex_lock(&gLock);
+    int h = -1;
+    for (int i = 0; i < gCodeCount; i++) {
+        if (gCodes[i] == p) h = i;
+    }
+    if (h < 0 && gCodeCount < TIER_MAX_CODES) {
+        h = gCodeCount;
+        gCodes[gCodeCount++] = p;
+    }
+    pthread_mutex_unlock(&gLock);
+    return h;
+}
+
+// tier_load(words) -> handle of the loaded, shared blob.
+static bool nTierLoad(int argc, Value *args, Value *out) {
+    (void)argc;
+    ObjList *words;
+    if (!jaiArgList(args[0], 0, "tier_load", &words)) return false;
+    if (words->count <= 0) return jaiThrow(vm.cValueError, "tier_load: no code words");
+    uint32_t *code;
+    if (!wordsOf(words, &code)) return false;
+    uint8_t *at = blobLoad(code, (size_t)words->count);
+    free(code);
+    if (at == NULL) return jaiThrow(vm.cValueError, "tier_load: no executable memory");
+    *out = INT_VAL(codeHandle(at));
+    return true;
+}
+
+// tier_dlsym(path, symbol) -> handle of a function in a shared object (the C backend's oracle path).
+static bool nTierDlsym(int argc, Value *args, Value *out) {
+    (void)argc;
+    ObjString *path, *sym;
+    if (!jaiArgString(args[0], 0, "tier_dlsym", &path)) return false;
+    if (!jaiArgString(args[1], 1, "tier_dlsym", &sym)) return false;
+    void *lib = dlopen(path->chars, RTLD_NOW | RTLD_LOCAL);
+    if (lib == NULL) return jaiThrow(vm.cValueError, "tier_dlsym: %s", dlerror());
+    void *fn = dlsym(lib, sym->chars);
+    if (fn == NULL) return jaiThrow(vm.cValueError, "tier_dlsym: no symbol %s", sym->chars);
+    *out = INT_VAL(codeHandle((uint8_t *)fn));
+    return true;
+}
+
+// tier_entry(handle, word_offset, sig, rets, written, fallback) -> callable.
+static bool nTierEntry(int argc, Value *args, Value *out) {
+    (void)argc;
+    ObjString *sig, *rets, *written;
+    if (!IS_INT(args[0]) || !IS_INT(args[1]))
+        return jaiThrow(vm.cTypeError, "tier_entry: handle and offset must be ints");
+    int64_t h = AS_INT(args[0]);
+    if (h < 0 || h >= gCodeCount) return jaiThrow(vm.cValueError, "tier_entry: bad handle");
+    if (!jaiArgString(args[2], 2, "tier_entry", &sig)) return false;
+    if (!jaiArgString(args[3], 3, "tier_entry", &rets)) return false;
+    if (!jaiArgString(args[4], 4, "tier_entry", &written)) return false;
+    if (!jaiArgCallable(args[5], 5, "tier_entry")) return false;
+    TierEntryFn fn = (TierEntryFn)(void *)(gCodes[h] + AS_INT(args[1]) * 4);
+    return makeEntry(fn, sig, rets, written, args[5], out);
+}
+
+static bool nTierStats(int argc, Value *args, Value *out) {
+    (void)argc;
+    (void)args;
+    Value items[3] = {INT_VAL(gCalls), INT_VAL(gFallbacks), INT_VAL(gBlobCount)};
+    *out = OBJ_VAL(jaiTupleNew(items, 3));
+    return true;
+}
+
+bool jaiTierInstallWords(const uint32_t *words, size_t count, int *outHandle) {
+    uint8_t *at = blobLoad(words, count);
+    if (at == NULL) return false;
+    *outHandle = codeHandle(at);
+    return *outHandle >= 0;
+}
+
+bool jaiTierMakeEntry(int handle, int64_t offset, ObjString *sig, ObjString *rets,
+                      ObjString *written, Value fallback, Value *out) {
+    if (handle < 0 || handle >= gCodeCount) return false;
+    TierEntryFn fn = (TierEntryFn)(void *)(gCodes[handle] + offset * 4);
+    return makeEntry(fn, sig, rets, written, fallback, out);
+}
+
 void jaiRegisterTierPrimitives(void) {
-    jaiDefineNative("__prim__.tier_install", nTierInstall, 3, 3);
+    jaiDefineNative("__prim__.tier_load", nTierLoad, 1, 1);
+    jaiDefineNative("__prim__.tier_dlsym", nTierDlsym, 2, 2);
+    jaiDefineNative("__prim__.tier_entry", nTierEntry, 6, 6);
+    jaiDefineNative("__prim__.tier_stats", nTierStats, 0, 0);
 }

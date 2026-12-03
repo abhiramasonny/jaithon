@@ -1,118 +1,479 @@
-#: Typed-tier passes: trivial block-parameter removal, dead code elimination, and
-#: bounds/overflow/alias proofs that collapse every check into guards at function entry.
-from .ir import Func, Val, T_VOID, T_I64, T_BOOL
-from .ir import O_ARG, O_PARAM, O_CONST_I, O_CONST_F, O_IADD, O_ISUB, O_IMUL, O_IAND
-from .ir import O_INEG, O_ISHL, O_LOAD, O_STORE, O_GUARD, O_ICMP, O_VSTORE
-from .ir import C_NE, C_GE, C_LE, C_GT
-from .build import Builder
+#: Scalar passes for the typed tier: CFG cleanup, constant folding with sparse conditional
+#: propagation, global value numbering, loop-invariant code motion and dead code removal.
+from .ir import Func, Val, Block, Loop, is_pure, is_pinned, is_trap, is_effect, reads_mem
+from .ir import T_VOID, T_I64, T_F64, T_BOOL
+from .ir import O_NOP, O_ARG, O_PARAM, O_CI, O_CF, O_IADD, O_ISUB, O_IMUL, O_IAND, O_IOR
+from .ir import O_IXOR, O_ISHL, O_ISHR, O_INEG, O_IMIN, O_IMAX, O_FADD, O_FSUB, O_FMUL
+from .ir import O_FDIV, O_FNEG, O_FABS, O_FSQRT, O_I2F, O_ICMP, O_FCMP, O_NOT, O_SEL
+from .ir import O_LOAD, O_STORE, O_CALL, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO
+from .ir import O_INDEX, O_UCHK, O_ABSO, O_IDIVF, O_IMODF, O_FMIN, O_FMAX, O_F2I
+from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
+from jaithon.compile.jaic.bits import float_bits
 
 let _MAX: int = 9223372036854775807
-let _BIG: int = 1 << 61
+let _MIN: int = -9223372036854775807 - 1
 
-#: Rewrite every use of `old` to `new`.
-pub fn replace_uses(f: Func, old: int, new: int) -> void {
-    for v in f.vals {
-        for (k, a) in v.args.enumerate() {
-            if a == old { v.args[k] = new }
-        }
+fn _int_cond(c: int, x: int, y: int) -> bool {
+    if c == C_EQ { return x == y }
+    if c == C_NE { return x != y }
+    if c == C_LT { return x < y }
+    if c == C_LE { return x <= y }
+    if c == C_GT { return x > y }
+    return x >= y
+}
+
+fn _float_cond(c: int, x: float, y: float) -> bool {
+    if c == C_EQ { return x == y }
+    if c == C_NE { return x != y }
+    if c == C_LT { return x < y }
+    if c == C_LE { return x <= y }
+    if c == C_GT { return x > y }
+    return x >= y
+}
+
+fn _add_ok(x: int, y: int) -> bool {
+    if y > 0 { return x <= _MAX - y }
+    return x >= _MIN - y
+}
+
+fn _sub_ok(x: int, y: int) -> bool {
+    if y > 0 { return x >= _MIN + y }
+    return x <= _MAX + y
+}
+
+fn _mul_ok(x: int, y: int) -> bool {
+    if x == 0 or y == 0 { return true }
+    let lim = 3037000499
+    if x > -lim and x < lim and y > -lim and y < lim { return true }
+    return false
+}
+
+fn _floordiv(x: int, y: int) -> int {
+    var q = x // y
+    return q
+}
+
+#: The constant `id` folds to, or -1. Folds only what is exact and cannot trap.
+pub fn fold(f: Func, id: int) -> int {
+    let v = f.vals[id]
+    let op = v.op
+    let a = v.args
+    if a.len() == 0 { return -1 }
+    var all_const = true
+    for x in a {
+        let o = f.vals[x].op
+        if o != O_CI and o != O_CF { all_const = false }
     }
-    for b in f.blocks {
-        if b.cond == old { b.cond = new }
-        if b.ret == old { b.ret = new }
-        for args in b.succ_args {
-            for (k, a) in args.enumerate() {
-                if a == old { args[k] = new }
-            }
+    if op == O_SEL {
+        let c = f.vals[a[0]]
+        if c.op == O_CI { return if c.imm != 0 { a[1] } else { a[2] } }
+        if a[1] == a[2] { return a[1] }
+        return -1
+    }
+    if op == O_INDEX and f.is_ci(a[0]) and f.is_ci(a[1]) {
+        let i = f.vals[a[0]].imm
+        let n = f.vals[a[1]].imm
+        if i >= 0 and i < n { return a[0] }
+        if i < 0 and i + n >= 0 { return f.ci(i + n) }
+        return -1
+    }
+    if op == O_UCHK {
+        let c = f.vals[a[0]]
+        if c.op == O_CI and c.imm == 0 { return f.ci(0) }
+        return -1
+    }
+    if not all_const { return _identity(f, v) }
+    if op == O_I2F {
+        let x = float(f.vals[a[0]].imm)
+        return f.cf(x, float_bits(x))
+    }
+    if v.ty == T_F64 and op != O_I2F {
+        if op == O_FNEG {
+            let x = -f.vals[a[0]].fimm
+            return f.cf(x, float_bits(x))
         }
+        if op == O_FADD or op == O_FSUB or op == O_FMUL {
+            let x = f.vals[a[0]].fimm
+            let y = f.vals[a[1]].fimm
+            let r = if op == O_FADD { x + y } elif op == O_FSUB { x - y } else { x * y }
+            if r != r { return -1 }
+            return f.cf(r, float_bits(r))
+        }
+        if op == O_FDIV {
+            let y = f.vals[a[1]].fimm
+            if y == 0.0 { return -1 }
+            let r = f.vals[a[0]].fimm / y
+            if r != r { return -1 }
+            return f.cf(r, float_bits(r))
+        }
+        return -1
+    }
+    if op == O_FCMP {
+        let r = _float_cond(v.imm, f.vals[a[0]].fimm, f.vals[a[1]].fimm)
+        return f.ci(if r { 1 } else { 0 }, T_BOOL)
+    }
+    if f.vals[a[0]].op != O_CI { return -1 }
+    let x = f.vals[a[0]].imm
+    if op == O_NOT { return f.ci(1 - x, T_BOOL) }
+    if op == O_NEGO or op == O_INEG {
+        if x == _MIN { return -1 }
+        return f.ci(-x)
+    }
+    if op == O_ABSO {
+        if x == _MIN { return -1 }
+        return f.ci(if x < 0 { -x } else { x })
+    }
+    if a.len() < 2 or f.vals[a[1]].op != O_CI { return -1 }
+    let y = f.vals[a[1]].imm
+    if op == O_ICMP {
+        let r = _int_cond(v.imm, x, y)
+        return f.ci(if r { 1 } else { 0 }, T_BOOL)
+    }
+    if op == O_IAND { return f.ci(x & y, v.ty) }
+    if op == O_IOR { return f.ci(x | y, v.ty) }
+    if op == O_IXOR { return f.ci(x ^ y, v.ty) }
+    if op == O_IADD or op == O_ADDO {
+        if not _add_ok(x, y) { return -1 }
+        return f.ci(x + y)
+    }
+    if op == O_ISUB or op == O_SUBO {
+        if not _sub_ok(x, y) { return -1 }
+        return f.ci(x - y)
+    }
+    if op == O_IMUL or op == O_MULO {
+        if not _mul_ok(x, y) { return -1 }
+        return f.ci(x * y)
+    }
+    if op == O_ISHL {
+        if y < 0 or y > 62 { return -1 }
+        let lim = _MAX >> y
+        if x > lim or x < -lim { return -1 }
+        return f.ci(x << y)
+    }
+    if op == O_ISHR {
+        if y < 0 or y > 63 { return -1 }
+        return f.ci(x >> y)
+    }
+    if op == O_IMIN { return f.ci(if y < x { y } else { x }) }
+    if op == O_IMAX { return f.ci(if y > x { y } else { x }) }
+    if op == O_DIVO or op == O_IDIVF {
+        if y == 0 or (x == _MIN and y == -1) { return -1 }
+        return f.ci(x // y)
+    }
+    if op == O_MODO or op == O_IMODF {
+        if y == 0 or (x == _MIN and y == -1) { return -1 }
+        return f.ci(x % y)
+    }
+    return -1
+}
+
+fn _identity(f: Func, v: Val) -> int {
+    let op = v.op
+    let a = v.args
+    if a.len() != 2 { return -1 }
+    let x = f.vals[a[0]]
+    let y = f.vals[a[1]]
+    if op == O_IADD or op == O_ADDO or op == O_IOR or op == O_IXOR {
+        if y.op == O_CI and y.imm == 0 { return a[0] }
+        if x.op == O_CI and x.imm == 0 { return a[1] }
+    }
+    if op == O_ISUB or op == O_SUBO or op == O_ISHL or op == O_ISHR {
+        if y.op == O_CI and y.imm == 0 { return a[0] }
+    }
+    if op == O_IMUL or op == O_MULO {
+        if y.op == O_CI and y.imm == 1 { return a[0] }
+        if x.op == O_CI and x.imm == 1 { return a[1] }
+        if (y.op == O_CI and y.imm == 0) or (x.op == O_CI and x.imm == 0) { return f.ci(0) }
+    }
+    if op == O_IAND and v.ty == T_BOOL {
+        if y.op == O_CI { return if y.imm != 0 { a[0] } else { a[1] } }
+        if x.op == O_CI { return if x.imm != 0 { a[1] } else { a[0] } }
+    }
+    if op == O_IOR and v.ty == T_BOOL {
+        if y.op == O_CI { return if y.imm != 0 { a[1] } else { a[0] } }
+    }
+    if op == O_ICMP and a[0] == a[1] {
+        let c = v.imm
+        return f.ci(if c == C_EQ or c == C_LE or c == C_GE { 1 } else { 0 }, T_BOOL)
+    }
+    if (op == O_IMIN or op == O_IMAX) and a[0] == a[1] { return a[0] }
+    return -1
+}
+
+#: Canonicalise: constants to the right of commutative int ops, `a - c` to `a + (-c)`,
+#: and trapping int ops whose constant operands cannot overflow to plain ones.
+pub fn canon(f: Func, id: int) -> void {
+    let v = f.vals[id]
+    let op = v.op
+    if v.args.len() != 2 { return }
+    let a = v.args[0]
+    let b = v.args[1]
+    let commutative = op == O_IADD or
+        op == O_ADDO or
+        op == O_IMUL or
+        op == O_MULO or
+        op == O_IAND or
+        op == O_IOR or
+        op == O_IXOR or
+        op == O_FADD or
+        op == O_FMUL or
+        op == O_IMIN or
+        op == O_IMAX
+    if commutative and f.is_ci(a) and not f.is_ci(b) {
+        v.args = [b, a]
+        return
+    }
+    if op == O_ICMP and f.is_ci(a) and not f.is_ci(b) {
+        v.args = [b, a]
+        v.imm = _swap(v.imm)
     }
 }
 
-#: Drop block parameters that only ever receive themselves or one other value.
-pub fn simplify_params(f: Func) -> void {
+fn _swap(c: int) -> int {
+    if c == C_LT { return C_GT }
+    if c == C_GT { return C_LT }
+    if c == C_LE { return C_GE }
+    if c == C_GE { return C_LE }
+    return c
+}
+
+#: Fold constants and identities everywhere until nothing changes; returns true if any did.
+pub fn fold_all(f: Func) -> bool {
+    var any = false
     var changed = true
     while changed {
         changed = false
+        var fwd: list[int] = [-1] * f.vals.len()
+        var hit = false
         for b in f.blocks {
-            if b.id == 0 { continue }
-            var k = 0
-            while k < b.params.len() {
+            if b.dead { continue }
+            var kept: list[int] = []
+            for i in b.insts {
+                canon(f, i)
+                let r = fold(f, i)
+                if r >= 0 and r != i {
+                    while fwd.len() < f.vals.len() { fwd.push(-1) }
+                    fwd[i] = r
+                    hit = true
+                    if f.vals[i].op == O_UCHK { continue }
+                    if is_pinned(f.vals[i].op) and f.vals[i].op != O_INDEX { continue }
+                    continue
+                }
+                kept.push(i)
+            }
+            b.insts = kept
+        }
+        if hit {
+            while fwd.len() < f.vals.len() { fwd.push(-1) }
+            f.apply_fwd(fwd)
+            changed = true
+            any = true
+        }
+        if fold_branches(f) {
+            changed = true
+            any = true
+        }
+    }
+    return any
+}
+
+#: Turn branches on constants into jumps; returns true if any changed.
+pub fn fold_branches(f: Func) -> bool {
+    var changed = false
+    for b in f.blocks {
+        if b.dead or b.kind != K_BR { continue }
+        let c = f.vals[b.cond]
+        var keep = -1
+        if c.op == O_CI {
+            keep = if c.imm != 0 { 0 } else { 1 }
+        } elif b.succ[0] == b.succ[1] and b.succ_args[0] == b.succ_args[1] {
+            keep = 0
+        }
+        if keep < 0 { continue }
+        b.kind = K_JMP
+        b.succ = [b.succ[keep]]
+        b.succ_args = [b.succ_args[keep]]
+        b.cond = -1
+        b.hint = 0
+        changed = true
+    }
+    if changed { f.compute_rpo() }
+    return changed
+}
+
+#: Drop block parameters that only ever receive themselves or one other value.
+pub fn simplify_params(f: Func) -> bool {
+    f.compute_preds()
+    var any = false
+    var changed = true
+    while changed {
+        changed = false
+        var fwd: list[int] = [-1] * f.vals.len()
+        var hit = false
+        for b in f.blocks {
+            if b.dead or b.id == 0 { continue }
+            var k = b.params.len() - 1
+            while k >= 0 {
                 let p = b.params[k]
                 var only = -1
                 var trivial = true
-                for src in f.blocks {
-                    for (s, target) in src.succ.enumerate() {
+                for src in b.preds {
+                    let sb = f.blocks[src]
+                    for (s, target) in sb.succ.enumerate() {
                         if target != b.id { continue }
-                        let a = src.succ_args[s][k]
+                        let a = _res(fwd, sb.succ_args[s][k])
                         if a == p or a == only { continue }
-                        if only < 0 {
-                            only = a
-                        } else {
-                            trivial = false
-                        }
+                        if only < 0 { only = a } else { trivial = false }
                     }
                 }
                 if trivial and only >= 0 {
                     b.params.remove_at(k)
-                    for src in f.blocks {
-                        for (s, target) in src.succ.enumerate() {
-                            if target == b.id { src.succ_args[s].remove_at(k) }
+                    for src in b.preds {
+                        let sb = f.blocks[src]
+                        for (s, target) in sb.succ.enumerate() {
+                            if target == b.id and sb.succ_args[s].len() > k { sb.succ_args[s].remove_at(k) }
                         }
                     }
-                    replace_uses(f, p, only)
-                    changed = true
-                } else {
-                    k += 1
+                    fwd[p] = only
+                    hit = true
                 }
+                k -= 1
             }
         }
+        if hit {
+            f.apply_fwd(fwd)
+            changed = true
+            any = true
+        }
     }
+    return any
 }
 
-fn _has_effect(v: Val) -> bool {
-    return v.op == O_STORE or v.op == O_GUARD or v.op == O_ARG or v.op == O_VSTORE
+fn _res(fwd: list[int], x: int) -> int {
+    var y = x
+    while y < fwd.len() and fwd[y] >= 0 and fwd[y] != y { y = fwd[y] }
+    return y
 }
 
-#: Remove instructions and block parameters that no effect, guard, branch or return
-#: depends on, including cycles that run only through loop parameters.
+#: Merge a block into its only predecessor when that predecessor only jumps to it, and
+#: thread jumps through empty blocks.
+pub fn simplify_cfg(f: Func) -> bool {
+    var any = false
+    var changed = true
+    while changed {
+        changed = false
+        f.compute_rpo()
+        for b in f.blocks {
+            if b.dead or b.kind != K_JMP { continue }
+            let s = b.succ[0]
+            if s == b.id or s == 0 { continue }
+            let t = f.blocks[s]
+            if t.preds.len() != 1 { continue }
+            var fwd: list[int] = [-1] * f.vals.len()
+            for (k, p) in t.params.enumerate() { fwd[p] = b.succ_args[0][k] }
+            for i in t.insts {
+                b.insts.push(i)
+                f.vals[i].block = b.id
+            }
+            b.kind = t.kind
+            b.cond = t.cond
+            b.succ = t.succ
+            b.succ_args = t.succ_args
+            b.rets = t.rets
+            b.hint = t.hint
+            t.dead = true
+            t.insts = []
+            t.params = []
+            t.succ = []
+            t.succ_args = []
+            t.preds = []
+            if t.params.len() >= 0 { f.apply_fwd(fwd) }
+            changed = true
+            any = true
+            break
+        }
+        if changed { continue }
+        for b in f.blocks {
+            if b.dead { continue }
+            for (k, s) in b.succ.enumerate() {
+                let t = f.blocks[s]
+                if t.insts.len() != 0 or t.params.len() != 0 or t.kind != K_JMP or t.succ[0] == s { continue }
+                if b.succ_args[k].len() != 0 { continue }
+                let target = t.succ[0]
+                if b.kind == K_BR and f.blocks[target].params.len() > 0 { continue }
+                b.succ[k] = target
+                b.succ_args[k] = t.succ_args[0].copy()
+                changed = true
+                any = true
+            }
+        }
+        if changed { continue }
+        if fold_branches(f) {
+            changed = true
+            any = true
+        }
+    }
+    f.compute_rpo()
+    return any
+}
+
+#: Remove values no effect, trap, branch or result depends on, including dead loop cycles.
 pub fn dce(f: Func) -> void {
-    var live: set[int] = set()
+    let n = f.vals.len()
+    var live: list[bool] = [false] * n
     var work: list[int] = []
-    var param_at: dict[int, tuple[int, int]] = {}
+    var param_at: list[int] = [-1] * n
+    var param_k: list[int] = [-1] * n
     for blk in f.blocks {
-        for (k, p) in blk.params.enumerate() { param_at[p] = (blk.id, k) }
+        if blk.dead { continue }
+        for (k, p) in blk.params.enumerate() {
+            param_at[p] = blk.id
+            param_k[p] = k
+        }
         for i in blk.insts {
-            if _has_effect(f.vals[i]) { work.push(i) }
+            let op = f.vals[i].op
+            if is_pinned(op) and op != O_PARAM and op != O_INDEX { work.push(i) }
+            if op == O_ARG { work.push(i) }
         }
         if blk.cond >= 0 { work.push(blk.cond) }
-        if blk.ret >= 0 { work.push(blk.ret) }
+        for r in blk.rets { work.push(r) }
     }
+    f.compute_preds()
     while work.len() > 0 {
         let v = work.pop()
-        if v in live { continue }
-        live.add(v)
-        for a in f.vals[v].args { work.push(a) }
-        if v in param_at {
-            let (target, k) = param_at[v]
-            for src in f.blocks {
-                for (s, t) in src.succ.enumerate() {
-                    if t == target { work.push(src.succ_args[s][k]) }
+        if live[v] { continue }
+        live[v] = true
+        let val = f.vals[v]
+        for a in val.args { work.push(a) }
+        for (k, a) in val.flush.enumerate() {
+            if k % 4 != 3 { work.push(a) }
+        }
+        let pb = param_at[v]
+        if pb >= 0 {
+            let k = param_k[v]
+            for src in f.blocks[pb].preds {
+                let sb = f.blocks[src]
+                for (s, t) in sb.succ.enumerate() {
+                    if t == pb { work.push(sb.succ_args[s][k]) }
                 }
             }
         }
     }
     for blk in f.blocks {
+        if blk.dead { continue }
         var kept: list[int] = []
         for i in blk.insts {
-            if i in live { kept.push(i) }
+            if live[i] { kept.push(i) }
         }
         blk.insts = kept
         var k = blk.params.len() - 1
         while k >= 0 {
-            if blk.params[k] not in live {
+            if not live[blk.params[k]] {
                 blk.params.remove_at(k)
-                for src in f.blocks {
-                    for (s, t) in src.succ.enumerate() {
-                        if t == blk.id { src.succ_args[s].remove_at(k) }
+                for src in blk.preds {
+                    let sb = f.blocks[src]
+                    for (s, t) in sb.succ.enumerate() {
+                        if t == blk.id { sb.succ_args[s].remove_at(k) }
                     }
                 }
             }
@@ -121,165 +482,11 @@ pub fn dce(f: Func) -> void {
     }
 }
 
-class _Range {
-    pub var base: int
-    pub var lo: int
-    pub var hi: int
-
-    pub fn init(self, base: int, lo: int, hi: int) {
-        self.base = base
-        self.lo = lo
-        self.hi = hi
-    }
-}
-
-fn _small(x: int) -> bool { return x > -_BIG and x < _BIG }
-
-#: Prove every index in bounds and every integer op free of overflow, given guards that
-#: are placed at function entry. Raises `ValueError` for anything it cannot prove.
-pub fn bounds(f: Func, b: Builder) -> void {
-    var ranges: list[_Range?] = [null] * f.vals.len()
-    var induction: dict[int, tuple[int, int]] = {}
-    for lp in b.loops { induction[lp.induction] = (lp.start, lp.stop) }
-    var pure_hi: dict[int, int] = {}
-    var sym_lo: dict[str, int] = {}
-    var sym_hi: dict[str, int] = {}
-    var sym_keys: list[tuple[int, int]] = []
-    var guarded_bases: set[int] = set()
-    var pending: list[tuple[int, int]] = []
-    for v in f.vals {
-        ranges[v.id] = _range_of(f, v, ranges, induction)
-    }
-    for v in f.vals {
-        if v.op == O_LOAD or v.op == O_STORE {
-            let ptr = v.args[0]
-            let r = ranges[v.args[1]]
-            if r is null { throw ValueError(f"tier: cannot prove index v{v.args[1]} in range") }
-            if r.base < 0 {
-                if r.lo < 0 { throw ValueError(f"tier: index v{v.args[1]} may be negative") }
-                pure_hi[ptr] = max(pure_hi.get(ptr, 0), r.hi)
-            } else {
-                let key = f"{ptr}:{r.base}"
-                if key not in sym_lo {
-                    sym_lo[key] = r.lo
-                    sym_hi[key] = r.hi
-                    sym_keys.push((ptr, r.base))
-                } else {
-                    sym_lo[key] = min(sym_lo[key], r.lo)
-                    sym_hi[key] = max(sym_hi[key], r.hi)
-                }
-                guarded_bases.add(r.base)
-            }
-        }
-    }
-    for v in f.vals {
-        if v.ty != T_I64 or v.id in b.safe_adds { continue }
-        if v.op != O_IADD and
-            v.op != O_ISUB and
-            v.op != O_IMUL and
-            v.op != O_INEG and
-            v.op != O_ISHL {
-            continue
-        }
-        let r = ranges[v.id]
-        if r is null { throw ValueError(f"tier: cannot prove v{v.id} does not overflow") }
-        if r.base >= 0 and r.base not in guarded_bases {
-            throw ValueError(f"tier: cannot prove v{v.id} does not overflow")
-        }
-    }
-    var guards: list[int] = []
-    for (ptr, hi) in pure_hi.items() {
-        let length = b.lens[ptr]
-        guards.push(_cmp(f, length, b.const_i(hi), C_GT))
-    }
-    for (ptr, base) in sym_keys {
-        let key = f"{ptr}:{base}"
-        let length = b.lens[ptr]
-        guards.push(_cmp(f, base, b.const_i(-sym_lo[key]), C_GE))
-        let limit = f.make(O_IADD, T_I64, [length, b.const_i(-1 - sym_hi[key])], 0, 0.0, 0)
-        guards.push(limit)
-        guards.push(_cmp(f, base, limit, C_LE))
-    }
-    let ptrs: list[int] = b.lists_in_order
-    for (i, p) in ptrs.enumerate() {
-        for q in ptrs[i + 1:] {
-            if p in b.stored or q in b.stored { guards.push(_cmp(f, p, q, C_NE)) }
-        }
-    }
-    var placed: list[int] = []
-    for g in guards {
-        placed.push(g)
-        if f.vals[g].op == O_ICMP { placed.push(f.make(O_GUARD, T_VOID, [g], 0, 0.0, 0)) }
-    }
-    let entry = f.blocks[0]
-    var at = 0
-    for (k, i) in entry.insts.enumerate() {
-        let op = f.vals[i].op
-        if op == O_ARG or op == O_CONST_I or op == O_CONST_F { at = k + 1 }
-    }
-    var rebuilt: list[int] = entry.insts[:at]
-    for g in placed { rebuilt.push(g) }
-    for i in entry.insts[at:] { rebuilt.push(i) }
-    entry.insts = rebuilt
-}
-
-fn _cmp(f: Func, a: int, b: int, cond: int) -> int {
-    return f.make(O_ICMP, T_BOOL, [a, b], cond, 0.0, 0)
-}
-
-fn _range_of(
-    f: Func,
-    v: Val,
-    ranges: list[_Range?],
-    induction: dict[int, tuple[int, int]]
-) -> _Range? {
-    if v.op == O_CONST_I { return _Range(-1, v.imm, v.imm) }
-    if v.op == O_ARG and v.ty == T_I64 { return _Range(v.id, 0, 0) }
-    if v.op == O_PARAM and v.id in induction {
-        let (start, stop) = induction[v.id]
-        let s = f.vals[start]
-        if s.op != O_CONST_I { return null }
-        let e = f.vals[stop]
-        if e.op == O_CONST_I { return _Range(-1, s.imm, e.imm - 1) }
-        return _Range(-1, s.imm, _MAX - 1)
-    }
-    if v.args.len() < 2 and v.op != O_INEG { return null }
-    if v.op == O_IAND {
-        let c = f.vals[v.args[1]]
-        if c.op == O_CONST_I and c.imm >= 0 {
-            let r = ranges[v.args[0]]
-            if r is not null and r.base < 0 and r.lo >= 0 { return _Range(-1, 0, min(r.hi, c.imm)) }
-            return _Range(-1, 0, c.imm)
-        }
-        return null
-    }
-    let a = ranges[v.args[0]]
-    if a is null { return null }
-    if v.op == O_INEG {
-        if a.base >= 0 { return null }
-        return _Range(-1, -a.hi, -a.lo)
-    }
-    let b = ranges[v.args[1]]
-    if b is null { return null }
-    if v.op == O_IADD {
-        if a.base >= 0 and b.base >= 0 { return null }
-        if not (_small(a.lo) and _small(a.hi) and _small(b.lo) and _small(b.hi)) { return null }
-        return _Range(max(a.base, b.base), a.lo + b.lo, a.hi + b.hi)
-    }
-    if v.op == O_ISUB {
-        if b.base >= 0 { return null }
-        if not (_small(a.lo) and _small(a.hi) and _small(b.lo) and _small(b.hi)) { return null }
-        return _Range(a.base, a.lo - b.hi, a.hi - b.lo)
-    }
-    if v.op == O_IMUL {
-        if a.base >= 0 or b.base >= 0 { return null }
-        let lim = 1 << 30
-        if a.lo < -lim or a.hi > lim or b.lo < -lim or b.hi > lim { return null }
-        let p1 = a.lo * b.lo
-        let p2 = a.lo * b.hi
-        let p3 = a.hi * b.lo
-        let p4 = a.hi * b.hi
-        return _Range(-1, min(min(p1, p2), min(p3, p4)), max(max(p1, p2), max(p3, p4)))
-    }
-    return null
+#: Remove dead and unreachable code and tidy the CFG.
+pub fn cleanup(f: Func) -> void {
+    fold_all(f)
+    simplify_cfg(f)
+    simplify_params(f)
+    dce(f)
+    simplify_cfg(f)
 }

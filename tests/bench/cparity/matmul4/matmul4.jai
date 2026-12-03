@@ -1,6 +1,7 @@
 #: C-parity matmul4: compose 4x4 homogeneous transforms (row-major flat list[float]).
 const ITERS: int = 60_000_000
 
+@compile
 fn mul4(a: list[float], ao: int, b: list[float], bo: int, out: list[float]) -> void {
     for i in 0..4 {
         for j in 0..4 {
@@ -11,6 +12,7 @@ fn mul4(a: list[float], ao: int, b: list[float], bo: int, out: list[float]) -> v
     }
 }
 
+@compile
 fn main() -> int {
     var t: list[float] = [0.0] * 128
     for m in 0..8 {

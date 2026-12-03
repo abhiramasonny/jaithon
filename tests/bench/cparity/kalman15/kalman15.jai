@@ -3,6 +3,7 @@ const N: int = 15
 const M: int = 3
 const ITERS: int = 200_000
 
+@compile
 fn matmul_nn(a: list[float], b: list[float], c: list[float]) -> void {
     for i in 0..N {
         for j in 0..N {
@@ -13,6 +14,7 @@ fn matmul_nn(a: list[float], b: list[float], c: list[float]) -> void {
     }
 }
 
+@compile
 fn matmul_nt(a: list[float], b: list[float], c: list[float]) -> void {
     for i in 0..N {
         for j in 0..N {
@@ -23,6 +25,7 @@ fn matmul_nt(a: list[float], b: list[float], c: list[float]) -> void {
     }
 }
 
+@compile
 fn main() -> int {
     var f: list[float] = [0.0] * (N * N)
     var p: list[float] = [0.0] * (N * N)
