@@ -2,7 +2,7 @@
 #: every thread index in a loop) and to MSL for the GPU, both from the same typed SSA.
 from jaithon.compile.mod import read_text
 from .build import Builder, Unit
-from .ir import Func
+from .ir import Func, O_INDEX, O_NOP
 from .opt import cleanup, gvn, licm
 from .range import check_elim
 from .unroll import unroll
@@ -38,8 +38,42 @@ pub fn optimize_gpu(f: Func) -> Func {
     gvn(f)
     forward(f)
     licm(f)
+    _same_checks(f)
     cleanup(f)
     return f
+}
+
+#: Reuse an index check that an identical, dominating one already made.
+fn _same_checks(f: Func) -> void {
+    f.analyze()
+    var fwd: list[int] = [-1] * f.vals.len()
+    var seen: dict[str, list[int]] = {}
+    var changed = false
+    var home: dict[int, int] = {}
+    for b in f.rpo {
+        for i in f.blocks[b].insts { home[i] = b }
+    }
+    for b in f.rpo {
+        for i in f.blocks[b].insts {
+            let v = f.vals[i]
+            if v.op != O_INDEX { continue }
+            let key = f"{v.args[0]}:{v.args[1]}"
+            var hit = -1
+            for prior in seen.get(key, []) {
+                if f.dominates(home[prior], b) { hit = prior }
+            }
+            if hit >= 0 {
+                fwd[i] = hit
+                v.op = O_NOP
+                v.args = []
+                changed = true
+            } else {
+                if key not in seen { seen[key] = [] }
+                seen[key].push(i)
+            }
+        }
+    }
+    if changed { f.apply_fwd(fwd) }
 }
 
 fn _mismatch(...args: any) -> void {

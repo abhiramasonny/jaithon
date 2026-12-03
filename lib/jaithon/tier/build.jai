@@ -2358,16 +2358,17 @@ pub class Builder {
         }
         var given: list[any] = [null] * params.len()
         var k_pos = 0
+        var pnames: list[str] = []
+        for p in params {
+            let pn: str = p["name"]
+            pnames.push(pn)
+        }
         for a in args {
-            let an: str? = a.get("name", null)
+            let an: str = a.get("name", null) ?? ""
             let vnode = arg_value(a) ?? (throw ValueError("tier: argument"))
             var at = k_pos
-            if an is not null {
-                at = -1
-                for (k, p) in params.enumerate() {
-                    if p["name"] == an { at = k }
-                }
-                if at < 0 { _unsupported(f"`{name}` has no parameter `{an}`") }
+            if an != "" {
+                at = pnames.index(an) ?? (throw ValueError(f"tier: `{name}` has no parameter `{an}`"))
             } else {
                 k_pos += 1
             }

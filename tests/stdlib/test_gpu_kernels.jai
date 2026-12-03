@@ -417,3 +417,10 @@ fn test_tier_linalg_matches_interpreter() -> void {
         assert_eq(fast(x, y, z), interp_linalg(x, y, z))
     }
 }
+
+fn test_comparison_catches_a_flipped_slot() -> void {
+    let a = array(F32, 64)
+    let b = array(F32, 64)
+    b[17] = 1.0
+    assert_throws(AssertionError, || _same(a, b))
+}

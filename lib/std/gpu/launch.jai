@@ -321,7 +321,8 @@ pub fn launch(k: any, dim: any, inputs: list[any], device: int = GPU) -> Launch 
     let key = f"{entry}:{msl.len()}:{hash(msl)}"
     if key not in _pipelines { _pipelines[key] = __prim__.gpu_compile_safe(msl, entry) }
     let params_bytes = __prim__.pack_params(info["fmt"], words)
-    let handle = __prim__.gpu_launch(_pipelines[key], lists, params_bytes, dims, [])
+    let group = if dims[2] > 1 { [8, 8, 4] } elif dims[1] > 1 { [16, 16] } else { [256] }
+    let handle = __prim__.gpu_launch(_pipelines[key], lists, params_bytes, dims, group)
     let l = Launch(name, handle, arrays)
     for a in arrays { a._mark(l) }
     return l
