@@ -10,6 +10,7 @@
     "packages/jaisci",
     "packages/jaitensor",
     "packages/jaitoml",
-    "packages/jaiyaml"
+    "packages/jaiyaml",
+    "packages/jaizebo"
   ]
 }

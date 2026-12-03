@@ -610,6 +610,7 @@ pub class Builder {
         if have == st { return v }
         let x = self.f.vals[v]
         if st == "f64" {
+            if have == "f32" { return self._mark(self._emit(O_COPY, T_F64, [v]), "f64") }
             if _is_float(have) { return v }
             return self._i2f(v)
         }

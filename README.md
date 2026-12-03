@@ -804,6 +804,7 @@ packages/name/
 | `jaiplot` | Matplotlib-style figures and axes with file and window backends |
 | `jaitoml`, `jaiyaml` | TOML 1.0 and YAML 1.2 reading and writing with tomllib's and PyYAML's APIs |
 | `jairos` | the ROS 2 interface layer for jaiROS: an IDL compiler for `.msg`, `.srv`, `.action` and `.idl`, generated message classes for 22 standard packages, CDR (byte-identical to ROS 2 Jazzy) and a compact native encoding, and RIHS01 type hashes |
+| `jaizebo` | drone simulation that an unmodified PX4 SITL binary flies as it flies Gazebo's `gz_x500`: x500 rigid-body physics and Gazebo's multicopter motor model in typed-tier Jaithon, IMU, baro, mag and GPS models, a lockstep MAVLink v2 bridge on TCP 4560, and a scenario driver (`packages/jaizebo/bin/jaizebo`) |
 
 ## Examples
 
