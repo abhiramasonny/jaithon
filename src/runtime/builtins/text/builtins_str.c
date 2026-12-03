@@ -490,6 +490,7 @@ void jaiRegisterStringPrimitives(void) {
     jaiStrDefinePrim(ns, "str_decode",         primStrDecode,         1, 1);
 
     jaiBytesRegisterPrimitives(ns);
+    jaiWireRegisterPrimitives(ns);
     jaiRasterRegisterPrimitives(ns);
     jaiContoursRegisterPrimitives(ns);
     jaiShapeRegisterPrimitives(ns);

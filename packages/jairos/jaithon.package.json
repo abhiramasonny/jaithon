@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "name": "jairos",
+  "version": "0.1.0",
+  "description": "jaiROS interfaces: the ROS 2 IDL compiler, generated message, service and action types, CDR and native serialization, and RIHS01 type hashes",
+  "source": "src",
+  "dependencies": {}
+}

@@ -34,6 +34,7 @@ UNIT_DIRS = [
     "packages/jaisci/tests",
     "packages/jaitoml/tests",
     "packages/jaiyaml/tests",
+    "packages/jairos/tests",
 ]
 VMSH = [
     "field_kind_disasm",

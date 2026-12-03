@@ -778,6 +778,7 @@ packages/name/
 | `jailearn` | classical machine learning on the GPU: estimators, model selection, metrics |
 | `jaiplot` | Matplotlib-style figures and axes with file and window backends |
 | `jaitoml`, `jaiyaml` | TOML 1.0 and YAML 1.2 reading and writing with tomllib's and PyYAML's APIs |
+| `jairos` | the ROS 2 interface layer for jaiROS: an IDL compiler for `.msg`, `.srv`, `.action` and `.idl`, generated message classes for 22 standard packages, CDR (byte-identical to ROS 2 Jazzy) and a compact native encoding, and RIHS01 type hashes |
 
 ## Examples
 
