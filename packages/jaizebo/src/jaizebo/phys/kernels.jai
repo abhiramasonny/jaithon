@@ -2200,6 +2200,88 @@ pub fn advance(
     }
 }
 
+#: Whether the oriented boxes of two box or mesh geoms (local bounds for meshes) are separated by more than `margin`
+#: along one of the 15 separating axes, so the pair can skip the narrowphase.
+@compile
+fn _obb_apart(
+    g1: int,
+    g2: int,
+    margin: float,
+    geom_type: list[int],
+    geom_size: list[float],
+    geom_lbox: list[float],
+    geom_xpos: list[float],
+    geom_xmat: list[float],
+    tmp: list[float]
+) -> bool {
+    for s in 0..2 {
+        let g = if s == 0 { g1 } else { g2 }
+        let o = 9 * g
+        let mesh = geom_type[g] == 7
+        let lx = if mesh { geom_lbox[6 * g] } else { 0.0 }
+        let ly = if mesh { geom_lbox[6 * g + 1] } else { 0.0 }
+        let lz = if mesh { geom_lbox[6 * g + 2] } else { 0.0 }
+        tmp[6 * s] = geom_xpos[3 * g] +
+            geom_xmat[o] * lx +
+            geom_xmat[o + 1] * ly +
+            geom_xmat[o + 2] * lz
+        tmp[6 * s + 1] = geom_xpos[3 * g + 1] +
+            geom_xmat[o + 3] * lx +
+            geom_xmat[o + 4] * ly +
+            geom_xmat[o + 5] * lz
+        tmp[6 * s + 2] = geom_xpos[3 * g + 2] +
+            geom_xmat[o + 6] * lx +
+            geom_xmat[o + 7] * ly +
+            geom_xmat[o + 8] * lz
+        for a in 0..3 {
+            tmp[6 * s + 3 + a] = if mesh { geom_lbox[6 * g + 3 + a] } else { geom_size[3 * g + a] }
+        }
+    }
+    let tx = tmp[6] - tmp[0]
+    let ty = tmp[7] - tmp[1]
+    let tz = tmp[8] - tmp[2]
+    let a = 9 * g1
+    let b = 9 * g2
+    for i in 0..3 {
+        for j in 0..3 {
+            var r = 0.0
+            for k in 0..3 { r += geom_xmat[a + 3 * k + i] * geom_xmat[b + 3 * k + j] }
+            tmp[12 + 3 * i + j] = r
+            tmp[21 + 3 * i + j] = (if r < 0.0 { -r } else { r }) + 1e-12
+        }
+    }
+    for i in 0..3 {
+        let t = tx * geom_xmat[a + i] + ty * geom_xmat[a + 3 + i] + tz * geom_xmat[a + 6 + i]
+        var rb = 0.0
+        for j in 0..3 { rb += tmp[9 + j] * tmp[21 + 3 * i + j] }
+        if (if t < 0.0 { -t } else { t }) > tmp[3 + i] + rb + margin { return true }
+    }
+    for j in 0..3 {
+        let t = tx * geom_xmat[b + j] + ty * geom_xmat[b + 3 + j] + tz * geom_xmat[b + 6 + j]
+        var ra = 0.0
+        for i in 0..3 { ra += tmp[3 + i] * tmp[21 + 3 * i + j] }
+        if (if t < 0.0 { -t } else { t }) > ra + tmp[9 + j] + margin { return true }
+    }
+    let ta0 = tx * geom_xmat[a] + ty * geom_xmat[a + 3] + tz * geom_xmat[a + 6]
+    let ta1 = tx * geom_xmat[a + 1] + ty * geom_xmat[a + 4] + tz * geom_xmat[a + 7]
+    let ta2 = tx * geom_xmat[a + 2] + ty * geom_xmat[a + 5] + tz * geom_xmat[a + 8]
+    for i in 0..3 {
+        let i1 = (i + 1) % 3
+        let i2 = (i + 2) % 3
+        let t1 = if i1 == 0 { ta0 } elif i1 == 1 { ta1 } else { ta2 }
+        let t2 = if i2 == 0 { ta0 } elif i2 == 1 { ta1 } else { ta2 }
+        for j in 0..3 {
+            let j1 = (j + 1) % 3
+            let j2 = (j + 2) % 3
+            let ra = tmp[3 + i1] * tmp[21 + 3 * i2 + j] + tmp[3 + i2] * tmp[21 + 3 * i1 + j]
+            let rb = tmp[9 + j1] * tmp[21 + 3 * i + j2] + tmp[9 + j2] * tmp[21 + 3 * i + j1]
+            let t = t2 * tmp[12 + 3 * i1 + j] - t1 * tmp[12 + 3 * i2 + j]
+            if (if t < 0.0 { -t } else { t }) > ra + rb + margin { return true }
+        }
+    }
+    return false
+}
+
 @compile
 fn _keep(
     g1: int,
@@ -2256,6 +2338,7 @@ pub fn collide_pairs(
     geom_solref: list[float],
     geom_solimp: list[float],
     geom_rbound: list[float],
+    geom_lbox: list[float],
     body_parent: list[int],
     body_weldid: list[int],
     pair_exclude: list[int],
@@ -2295,6 +2378,23 @@ pub fn collide_pairs(
             let dz = geom_xpos[3 * g1 + 2] - geom_xpos[3 * g2 + 2]
             let r = geom_rbound[g1] + geom_rbound[g2] + margin + gap
             if dx * dx + dy * dy + dz * dz > r * r { continue }
+        }
+        let t1 = geom_type[g1]
+        let t2 = geom_type[g2]
+        if (t1 == 6 or t1 == 7) and (t2 == 6 or t2 == 7) {
+            if _obb_apart(
+                g1,
+                g2,
+                margin + gap,
+                geom_type,
+                geom_size,
+                geom_lbox,
+                geom_xpos,
+                geom_xmat,
+                scratch
+            ) {
+                continue
+            }
         }
         let k = narrowphase(
             g1,
@@ -2676,6 +2776,7 @@ pub fn step_fused(
                 geom_solref,
                 geom_solimp,
                 geom_rbound,
+                geom_lbox,
                 body_parent,
                 body_weldid,
                 pair_exclude,

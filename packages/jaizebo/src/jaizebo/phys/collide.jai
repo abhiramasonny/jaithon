@@ -91,6 +91,7 @@ pub class Collider {
             m.geom_solref,
             m.geom_solimp,
             m.geom_rbound,
+            m.geom_lbox,
             m.body_parent,
             m.body_weldid,
             m.pair_exclude,
