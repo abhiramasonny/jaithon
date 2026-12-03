@@ -491,9 +491,10 @@ fn test_live_verbs_lifecycle_components_and_params() -> void {
             f"param dump: {dump}",
             dump.contains("    rate: 42\n") and dump.contains("    ns:\n      inner: 3\n")
         )
+        let deleted = j(["param", "delete", "/param_node", "temp"])
         d.same(
-            "param delete",
-            j(["param", "delete", "/param_node", "temp"]).stdout,
+            f"param delete (exit {deleted.exit_code}, stderr {deleted.stderr})",
+            deleted.stdout,
             "Deleted parameter successfully\n"
         )
         d.same(
