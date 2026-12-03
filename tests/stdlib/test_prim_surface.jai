@@ -61,6 +61,9 @@ let WILDCARDS = [
     "gui_",
     "canvas_",
     "camera_",
+    "isolate_",
+    "chan_",
+    "shared_",
 ]
 
 #: `time_sleep` is the same native as `sleep` under a second name, kept only
