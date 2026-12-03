@@ -280,8 +280,7 @@ pub class HostRegistry {
             let text = __prim__.shm_read_bytes(h, at + ENT_HEAD, n).decode()
             if not __prim__.shm_cas_u32(h, at, LIVE, BUSY) { continue }
             let rec = parse(text)
-            let seg = rec.get("seg")
-            if seg != null { unlink_segments(seg) }
+            if rec["k"] == "seg" { unlink_segments(rec["seg"]) }
             __prim__.shm_store_u32(h, at, FREE)
             gone += 1
         }

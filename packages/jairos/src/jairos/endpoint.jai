@@ -470,6 +470,7 @@ pub class Publisher[T] {
                 for h in self.history { self.deliver(l, h[0], h[1], h[2], h[3], h[4]) }
             }
         }
+        if fresh.len() > 0 and rt.port != null { rt.port.published(self) }
         let inc = g["incompat"].get(self.id)
         if inc != null and inc[0] > self.incompat_seen {
             let change = inc[0] - self.incompat_seen

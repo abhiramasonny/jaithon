@@ -1,5 +1,4 @@
-#: Inter-process latency (p50/p99/p99.9, one way) and throughput over the same-host transport, with
-#: the method of bench/ros2/bench_rclcpp_ipc.cpp: one message in flight, acked on a second topic.
+#: Inter-process one-way latency and throughput, one message in flight (as bench_rclcpp_ipc.cpp).
 #:     ./jaithon run packages/jairos/bench/bench_host.jai [-- --quick] [-- --only KIND SIZE]
 import jairos as ros
 from jairos import Context, Node, QoS, SingleThreadedExecutor

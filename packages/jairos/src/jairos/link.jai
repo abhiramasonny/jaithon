@@ -88,11 +88,19 @@ pub class HostGraph {
             g["host_txt"] = {}
             g["host_seen"] = -1
             g["host_inc"] = {}
+            g["host_a0"] = {}
         }
         let out = g["host_out"]
         let txt = g["host_txt"]
         let down = g.get("host_down") == true
         var want: dict[str, dict[str, any]] = {}
+        let a0s = g["host_a0"]
+        for (eid, e) in g["endpoints"].items() {
+            if e.get("remote") == true or e["kind"] != "pub" { continue }
+            let segment: dict[str, any] = {"k": "seg", "seg": self.segment_for(e["topic"], eid)}
+            want[f"s{eid}"] = segment
+            if not a0s.has(eid) { a0s[eid] = e["assert"].load() }
+        }
         if not down {
             for (nid, n) in g["nodes"].items() {
                 if n.get("remote") != true {
@@ -108,7 +116,9 @@ pub class HostGraph {
             for (eid, e) in g["endpoints"].items() {
                 if e.get("remote") == true { continue }
                 let seg = if e["kind"] == "pub" { self.segment_for(e["topic"], eid) } else { "" }
-                want[f"e{eid}"] = _export(e, e["kind"], seg)
+                let rec = _export(e, e["kind"], seg)
+                if e["kind"] == "pub" { rec["a0"] = a0s[eid] }
+                want[f"e{eid}"] = rec
             }
             for (peer, v) in g["incompat"].items() {
                 if peer < 1 << 32 { continue }
@@ -134,8 +144,9 @@ pub class HostGraph {
         for (key, rec) in want.items() {
             let text = stringify(rec)
             if txt.get(key) == text and self.reg.owns(out[key]) { continue }
-            if out.has(key) { self.reg.drop(out[key]) }
+            let old = out.get(key)
             out[key] = self.reg.put(rec)
+            if old != null { self.reg.drop(old) }
             txt[key] = text
             changed = true
         }
@@ -330,7 +341,7 @@ pub class HostPort {
             if held != null { w.release(held[1]) }
             self.staged.remove(p.id)
             ref = w.stage(msg.to_native(), ts, seq, expires, monotonic_ns(), timeout)
-            if ref < 0 { return PUSH_DROPPED }
+            if ref < 0 { return if w.keep_all(slot) { PUSH_FULL } else { PUSH_DROPPED } }
             self.staged[p.id] = (seq, ref)
         }
         return w.push(ref, slot, gen, max(p.qos.keep_all_timeout_ns, 0))
@@ -427,6 +438,9 @@ pub class HostPort {
         if changed { self.reg.bump() }
     }
 
+    #: How many publishers in other processes subscription `sub_id` is attached to.
+    pub fn attached(self, sub_id: int) -> int { return (self.readers.get(sub_id) ?? {}).len() }
+
     #: Leave every segment subscription `sub_id` is attached to.
     pub fn close_sub(self, sub_id: int) -> void {
         let mine = self.readers.get(sub_id)
@@ -443,6 +457,11 @@ pub class HostPort {
         w.close()
         self.writers.remove(pub_id)
         self.reg.bump()
+    }
+
+    #: Remove every segment this isolate's publishers created (on shutdown).
+    pub fn close_all(self) -> void {
+        for id in self.writers.keys() { self.close_pub(id) }
     }
 
     #: Move queued samples from other processes into their subscriptions. Returns how many.

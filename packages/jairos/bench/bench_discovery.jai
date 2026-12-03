@@ -1,5 +1,4 @@
-#: Discovery time between processes: from a subscriber's creation in a peer process to the moment
-#: this spinning process sees it in the graph.
+#: Discovery time from a subscriber's creation in a peer process to this process's graph.
 #:     ./jaithon run packages/jairos/bench/bench_discovery.jai
 from jairos import Context, Node, SingleThreadedExecutor
 from std.io import Path, read_file
@@ -7,7 +6,6 @@ from std.os import exe_path, pid, spawn, temp_dir
 from std.time import monotonic_ns
 
 fn peer_script() -> str {
-    let here = __prim__.traceback()[0]
     for line in __prim__.traceback() {
         let at = line.find("bench/bench_discovery.jai")
         if at >= 0 {
@@ -16,7 +14,7 @@ fn peer_script() -> str {
             return dir + "tests/host_peer.jai"
         }
     }
-    return here
+    throw RuntimeError("cannot locate host_peer.jai")
 }
 
 fn main() -> int {

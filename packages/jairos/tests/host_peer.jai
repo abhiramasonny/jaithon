@@ -1,7 +1,7 @@
 #: The other process in test_host.jai: `jaithon run host_peer.jai ROLE DOMAIN PREFIX N REPORT` runs
 #: one role and writes what it saw to the file REPORT, one `key value` line each.
 import jairos as ros
-from jairos import Context, Node, QoS, Durability, SingleThreadedExecutor
+from jairos import Context, Node, QoS, Durability, History, SingleThreadedExecutor
 from jairos.msg.std_msgs import String, Int32, Empty
 from jairos.msg.geometry_msgs import Twist
 from std.io import write_file
@@ -40,7 +40,9 @@ fn main() -> int {
         say("before", before)
         while not quit and got.len() < n and monotonic_ns() < deadline { ex.spin_once(0.05) }
         say("count", got.len())
-        say("last", if got.len() > 0 { got[got.len() - 1] } else { "-" })
+        let last = if got.len() > 0 { got[got.len() - 1] } else { "-" }
+        say("last", last.slice(0, min(last.len(), 12)))
+        say("lastlen", last.len())
         while not quit and monotonic_ns() < deadline { ex.spin_once(0.05) }
     } elif role == "best_effort_pub" {
         var incompatible = 0
@@ -67,6 +69,14 @@ fn main() -> int {
             p.publish(Int32(data: 1))
             ex.spin_once(0.01)
         }
+    } elif role == "stalled_sub" {
+        let q = if n == 1 { QoS(depth: 64, history: History.KEEP_ALL) } else { QoS(depth: 5) }
+        let s = node.subscribe(Int32, prefix + "/stall", |m| null, qos: q)
+        while ctx.runtime().port.attached(s.id) < 1 and monotonic_ns() < deadline {
+            ex.spin_once(0.01)
+        }
+        say("ready", 1)
+        __prim__.sleep(3.0)
     } elif role == "loan_listener" {
         var lines: list[str] = []
         let s = node.subscribe(Twist, prefix + "/loan", fn(m: any) -> void {

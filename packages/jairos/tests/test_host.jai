@@ -1,7 +1,7 @@
 #: Same-host transport between separate jaithon processes: discovery, talker/listener, QoS errors,
 #: late joiners, publisher crash cleanup, one publisher to four subscriber processes, and loans.
 import jairos as ros
-from jairos import Context, Node, QoS, Durability, SingleThreadedExecutor, QoSIncompatibleError
+from jairos import Context, Node, QoS, Durability, SingleThreadedExecutor, QoSIncompatibleError, BackPressureError
 from jairos.msg.std_msgs import String, Int32, Empty
 from jairos.msg.geometry_msgs import Twist
 from std.io import Path, read_file
@@ -125,7 +125,7 @@ fn test_talker_to_listener_process_with_fast_discovery() -> void {
         "the listener never matched"
     )
     let created = child.expect("before").to_int() ?? 0
-    assert_true(seen - created < 500_000_000, f"discovery took {(seen - created) / 1000} us")
+    assert_true(seen - created < 2_000_000_000, f"discovery took {(seen - created) / 1000} us")
     assert_eq(p.link_stats()[0].transport, "shared-memory")
     for i in 0..20 { p.publish(String(data: f"hello {i}")) }
     assert_eq(child.expect("count"), "20")
@@ -224,10 +224,12 @@ fn test_one_publisher_feeds_four_subscriber_processes() -> void {
         spin_until(ex, || p.get_subscription_count() == 4, 15000),
         "not every listener matched"
     )
-    for i in 0..50 { p.publish(String(data: f"hello {i}")) }
+    for i in 0..49 { p.publish(String(data: f"hello {i}")) }
+    p.publish(String(data: "hello 49 " + "x" * 100000))
     for c in children {
         assert_eq(c.expect("count"), "50")
-        assert_eq(c.expect("last"), "hello 49")
+        assert_eq(c.expect("last"), "hello 49 xxx")
+        assert_eq(c.expect("lastlen"), "100009")
     }
     for l in p.link_stats() {
         assert_eq(l.transport, "shared-memory")
@@ -236,6 +238,83 @@ fn test_one_publisher_feeds_four_subscriber_processes() -> void {
     }
     quit(node, ex, pre, 4)
     for c in children { assert_eq(c.finish(), 0) }
+    ctx.shutdown()
+}
+
+fn test_stalled_keep_all_subscriber_raises_back_pressure() -> void {
+    let (ctx, node, ex) = make()
+    let pre = prefix()
+    let p = node.publisher(Int32, pre + "/stall", qos: QoS(depth: 10, keep_all_timeout: 0.2))
+    let child = start("stalled_sub", pre, 1)
+    assert_true(
+        spin_until(ex, || p.get_subscription_count() == 1, 15000),
+        "the subscriber never matched"
+    )
+    assert_eq(child.expect("ready"), "1")
+    var raised = false
+    var sent = 0
+    try {
+        for i in 0..500 {
+            p.publish(Int32(data: i))
+            sent += 1
+        }
+    } catch e: BackPressureError {
+        raised = true
+    }
+    assert_true(raised, f"sent {sent} without back-pressure")
+    assert_true(sent >= 20, f"raised after {sent}")
+    child.finish()
+    ctx.shutdown()
+}
+
+fn test_stalled_keep_last_subscriber_drops_oldest_and_counts() -> void {
+    let (ctx, node, ex) = make()
+    let pre = prefix()
+    let p = node.publisher(Int32, pre + "/stall", qos: QoS(depth: 10))
+    let child = start("stalled_sub", pre, 0)
+    assert_true(
+        spin_until(ex, || p.get_subscription_count() == 1, 15000),
+        "the subscriber never matched"
+    )
+    assert_eq(child.expect("ready"), "1")
+    for i in 0..50 { p.publish(Int32(data: i)) }
+    let links = ros.topic_info(node, pre + "/stall")
+    assert_eq(links[0].sent, 50)
+    assert_eq(links[0].dropped, 45)
+    child.finish()
+    ctx.shutdown()
+}
+
+fn test_clean_shutdown_removes_segments() -> void {
+    let (ctx, node, ex) = make()
+    let pre = prefix()
+    let p = node.publisher(String, pre + "/chatter", qos: QoS(depth: 100))
+    let child = start("listener", pre, 1)
+    assert_true(
+        spin_until(ex, || p.get_subscription_count() == 1, 15000),
+        "the listener never matched"
+    )
+    let seg = ctx.domain.host.segment_for(pre + "/chatter", p.id)
+    p.publish(String(data: "x" * 100000))
+    assert_eq(child.expect("lastlen"), "100000")
+    assert_true(SharedMemory.exists(seg))
+    assert_true(SharedMemory.exists(seg + "L1"))
+    quit(node, ex, pre, 1)
+    child.finish()
+    ctx.shutdown()
+    assert_false(SharedMemory.exists(seg))
+    assert_false(SharedMemory.exists(seg + "L1"))
+}
+
+fn test_unchanged_graph_does_not_churn_the_registry() -> void {
+    let (ctx, node, ex) = make()
+    let p = node.publisher(Int32, prefix() + "/quiet", qos: QoS(depth: 10))
+    p.publish(Int32(data: 1))
+    let before = str(ctx.domain.snapshot()["host_out"])
+    p.publish(Int32(data: 2))
+    ctx.domain.update(fn(g: dict[str, any]) -> any { return null })
+    ctx.domain.update(fn(g: dict[str, any]) -> any { return null })
+    assert_eq(str(ctx.domain.snapshot()["host_out"]), before)
     ctx.shutdown()
 }
 

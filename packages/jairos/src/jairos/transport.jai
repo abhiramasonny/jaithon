@@ -528,6 +528,11 @@ pub class TopicWriter {
     #: Drop the writer's own reference to `ref`.
     pub fn release(self, ref: int) -> void { self.pools.release(ref) }
 
+    #: Whether reader slot `r` is KEEP_ALL.
+    pub fn keep_all(self, r: int) -> bool {
+        return __prim__.shm_load_u32(self.h, SG_HEADER + r * RD_BYTES + RD_FLAGS) & F_KEEP_ALL != 0
+    }
+
     #: `(sent, dropped)` counters of reader slot `r`.
     pub fn counters(self, r: int) -> (int, int) {
         let at = SG_HEADER + r * RD_BYTES

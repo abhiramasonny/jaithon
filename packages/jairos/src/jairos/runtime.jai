@@ -72,6 +72,8 @@ pub class Context {
     pub fn shutdown(self, reason: str = "user called shutdown") -> void {
         if not self.domain.down.cas(0, 1) { throw ContextError(f"context already shut down") }
         if self.domain.host != null {
+            let rt = _runtimes.get(self.domain.key())
+            if rt != null and rt.port != null { rt.port.close_all() }
             self.domain.update(fn(g: dict[str, any]) -> any {
                 g["host_down"] = true
                 return null
