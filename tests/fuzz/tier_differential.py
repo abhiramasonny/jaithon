@@ -122,6 +122,13 @@ class Gen:
                 return f"{self.pick(['min', 'max'])}({self.expr(FLOAT, scope, d + 1)}, {self.expr(FLOAT, scope, d + 1)})"
             if r < 0.94:
                 return f"-{self.expr(FLOAT, scope, d + 1)}"
+            if r < 0.97:
+                fn = self.pick(
+                    ["sin", "cos", "tan", "exp", "log", "asin", "acos", "atan"]
+                )
+                return f"{fn}({self.expr(FLOAT, scope, d + 1)})"
+            if r < 0.98:
+                return f"atan2({self.expr(FLOAT, scope, d + 1)}, {self.expr(FLOAT, scope, d + 1)})"
             return self.call(FLOAT, scope, d)
         if deep or r < 0.2:
             return (
@@ -315,7 +322,7 @@ class Gen:
 
     def program(self):
         parts = [
-            "from std.math import sqrt",
+            "from std.math import sqrt, sin, cos, tan, exp, log, asin, acos, atan, atan2",
             "",
             "@compile",
             "fn rec(n: int, x: float) -> float {",
@@ -340,6 +347,8 @@ class Gen:
             '        print(f"{label}: DivisionByZeroError {e.message}")',
             "    } catch e: ValueError {",
             '        print(f"{label}: ValueError {e.message}")',
+            "    } catch e: TypeError {",
+            '        print(f"{label}: TypeError {e.message}")',
             "    }",
             "}",
             "",

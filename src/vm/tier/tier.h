@@ -8,7 +8,9 @@
 #include "vm/value.h"
 #include "vm/object/object.h"
 
-bool jaiTierInstallWords(const uint32_t *words, size_t count, int *outHandle);
+// Patches the relocated helper slots in `words`, then loads the blob (shared, deduplicated).
+bool jaiTierInstallWords(uint32_t *words, size_t count, const int64_t *relocs, size_t npairs,
+                         int *outHandle);
 bool jaiTierMakeEntry(int handle, int64_t offset, ObjString *sig, ObjString *rets,
                       ObjString *written, Value fallback, Value *out);
 // Gives the entry made last a strict twin that runs when the entry's guards fail.

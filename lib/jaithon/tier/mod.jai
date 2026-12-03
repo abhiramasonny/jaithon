@@ -312,7 +312,7 @@ pub fn compile_fn(path: str, name: str, fallback: any) -> any {
     let (unit, _p) = front(path, read_text(path))
     if name not in unit.fns { throw ValueError(f"tier: no function `{name}` in {path}") }
     let c = compile_unit(unit, [name])
-    let handle = __prim__.tier_load(c.code.words)
+    let handle = __prim__.tier_load(c.code.words, c.code.relocs)
     let f = c.fns[0]
     return __prim__.tier_entry(handle, c.code.entries[0], f.sig, ret_code(f), written_code(f), fallback)
 }
@@ -331,6 +331,8 @@ pub class Prepared {
     pub var handles: list[int]
     #: Per entry: the strict twin's offset (or handle under the C backend), -1 for none.
     pub var slow: list[int]
+    #: Helper slots in `words` to patch at load: `(word index, helper)` pairs, flattened.
+    pub var relocs: list[int]
 
     pub fn init(self, text: str) {
         self.text = text
@@ -343,6 +345,7 @@ pub class Prepared {
         self.report = []
         self.handles = []
         self.slow = []
+        self.relocs = []
     }
 }
 
@@ -415,6 +418,7 @@ pub fn prepare(path: str, text: str) -> Prepared {
     let c = if with_c { gather(unit, roots, regions) } else { compile_unit(unit, roots, regions) }
     out.text = rewritten
     out.words = c.code.words
+    out.relocs = c.code.relocs
     var lib = ""
     if with_c { lib = _build_c(path, c) }
     for (k, name) in c.names.enumerate() {

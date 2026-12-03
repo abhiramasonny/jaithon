@@ -15,6 +15,8 @@ from .ir import O_LOAD, O_STORE, O_CALL, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO,
 from .ir import O_INDEX, O_F2I, O_ABSO, O_UCHK, O_IMIN, O_IMAX, O_FMIN, O_FMAX
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
 from .ir import S_FDIV0, S_SQRT, S_DIV0, S_SHIFT, S_F2I, S_NANCMP, C_UO
+from .ir import O_CCALL, S_MATH
+from .libm import unary_helper, binary_helper, D_FINITE, D_POSITIVE, D_UNIT
 
 #: Callees at most this many AST nodes are inlined at every call site.
 pub const INLINE_NODES: int = 400
@@ -2540,6 +2542,11 @@ pub class Builder {
             if self._st(a) == "f32" or self._st(b) == "f32" or self.kernel {
                 return self._linalg_values(f"{name}32", [self._to(a, "f32"), self._to(b, "f32")])
             }
+            let h = binary_helper(name)
+            if h >= 0 {
+                self.f.calls = true
+                return self._emit(O_CCALL, T_F64, [self._as_f(a), self._as_f(b)], h)
+            }
         }
         return self._math64(name, args, -1)
     }
@@ -2566,8 +2573,23 @@ pub class Builder {
         if name == "floor" { return self._emit(O_FFLOOR, T_F64, [x]) }
         if name == "ceil" { return self._emit(O_FCEIL, T_F64, [x]) }
         if name == "trunc" { return self._emit(O_FTRUNC, T_F64, [x]) }
-        _unsupported(f"math.{name}")
-        return -1
+        let (h, dom) = unary_helper(name)
+        if h < 0 or self.kernel { _unsupported(f"math.{name}") }
+        let code = self.ci(h)
+        if dom == D_FINITE {
+            let inf = self._emit(O_FCMP, T_BOOL, [self._emit(O_FABS, T_F64, [x]), self.cf(1e308 * 10.0)], C_EQ)
+            self._emit(O_UCHK, T_VOID, [inf, code, x], S_MATH)
+        } elif dom == D_POSITIVE {
+            let ok = self._emit(O_FCMP, T_BOOL, [x, self.cf(0.0)], C_GT)
+            self._emit(O_UCHK, T_VOID, [self._emit(O_NOT, T_BOOL, [ok]), code, x], S_MATH)
+        } elif dom == D_UNIT {
+            let lo = self._emit(O_FCMP, T_BOOL, [x, self.cf(-1.0)], C_GE)
+            self._emit(O_UCHK, T_VOID, [self._emit(O_NOT, T_BOOL, [lo]), code, x], S_MATH)
+            let hi = self._emit(O_FCMP, T_BOOL, [x, self.cf(1.0)], C_LE)
+            self._emit(O_UCHK, T_VOID, [self._emit(O_NOT, T_BOOL, [hi]), code, x], S_MATH)
+        }
+        self.f.calls = true
+        return self._emit(O_CCALL, T_F64, [x], h)
     }
 
     #: The `std.gpu` kernel intrinsics: thread indices and atomics.

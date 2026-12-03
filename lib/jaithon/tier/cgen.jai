@@ -9,6 +9,7 @@ from .ir import O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO, O_INDEX, O_F2I, 
 from .ir import O_UCHK, O_COPY, O_VLOAD, O_VSTORE, O_VADD, O_VSUB, O_VMUL, O_VDIV, O_VSPLAT
 from .ir import O_VPACK, O_VLANE, O_VMULL, O_VNEG, O_VSQRT, O_FRND, O_EXT, O_F2IS, O_ISHRU
 from .ir import E_F32, E_I32, E_U32
+from .ir import O_CCALL, O_POPCNT, O_CLZ, O_CTZ, O_ROR, O_SALLOC
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
 from .ir import S_INDEX, S_OVERFLOW, S_IDIV0, S_F2I, OV_ADD, OV_SUB, OV_MUL, OV_FLOORDIV, OV_NEG
 
@@ -69,6 +70,7 @@ fn _function(f: Func, name: str, prefix: str) -> str {
         for i in b.insts {
             let v = f.vals[i]
             if v.ty != T_VOID { out.push(f"    {_CTY[v.ty]} v{i};") }
+            if v.op == O_SALLOC { out.push(f"    int64_t sa{i}[{v.imm}];") }
         }
     }
     var first = true
@@ -131,6 +133,10 @@ fn _flush(f: Func, v: Val) -> str {
 fn _trap(f: Func, v: Val, status: int, payload: str) -> str {
     return f"{{ {_flush(f, v)}{payload}return {status}; }}"
 }
+
+let _HELPER_C: list[str] = ["", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "log"]
+
+fn _low(bits: int) -> str { return if bits == 32 { " & 0xFFFFFFFFull" } else { "" } }
 
 fn _inst(f: Func, v: Val, prefix: str) -> str {
     let op = v.op
@@ -259,6 +265,23 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
         }
         return s + "}"
     }
+    if op == O_CCALL {
+        var cargs: list[str] = []
+        for k in 0..a.len() { cargs.push(r(k)) }
+        return f"v{id} = {_HELPER_C[v.imm]}({', '.join(cargs)});"
+    }
+    if op == O_POPCNT { return f"v{id} = __builtin_popcountll((uint64_t){r(0)}{_low(v.imm)});" }
+    if op == O_CLZ and v.imm == 32 { return f"v{id} = (uint32_t){r(0)} == 0 ? 32 : __builtin_clz((uint32_t){r(0)});" }
+    if op == O_CLZ { return f"v{id} = {r(0)} == 0 ? 64 : __builtin_clzll((uint64_t){r(0)});" }
+    if op == O_CTZ and v.imm == 32 { return f"v{id} = (uint32_t){r(0)} == 0 ? 32 : __builtin_ctz((uint32_t){r(0)});" }
+    if op == O_CTZ { return f"v{id} = {r(0)} == 0 ? 64 : __builtin_ctzll((uint64_t){r(0)});" }
+    if op == O_ROR and v.imm == 32 {
+        return f"{{ uint32_t x = (uint32_t){r(0)}; unsigned k = (unsigned){r(1)} & 31; v{id} = (int64_t)(uint32_t)(k ? (x >> k) | (x << (32 - k)) : x); }}"
+    }
+    if op == O_ROR {
+        return f"{{ uint64_t x = (uint64_t){r(0)}; unsigned k = (unsigned){r(1)} & 63; v{id} = (int64_t)(k ? (x >> k) | (x << (64 - k)) : x); }}"
+    }
+    if op == O_SALLOC { return f"memset(sa{id}, 0, sizeof sa{id}); v{id} = (char *)sa{id};" }
     if op == O_VLOAD { return f"memcpy(&v{id}, ((double *){r(0)}) + {r(1)}, 16);" }
     if op == O_VSTORE { return f"{{ tier_v2 t = {r(2)}; memcpy(((double *){r(0)}) + {r(1)}, &t, 16); }}" }
     if op == O_VADD { return f"v{id} = {r(0)} + {r(1)};" }

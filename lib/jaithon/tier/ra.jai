@@ -1,7 +1,7 @@
 #: Linear-scan register allocation for the typed tier: block liveness, live intervals with
 #: holes, hints that coalesce block-parameter moves, splitting at calls and spilling.
 from .ir import Func, Val, Block, T_VOID, T_I64, T_F64, T_BOOL, T_PTR, T_V2
-from .ir import O_ARG, O_PARAM, O_CI, O_CF, O_CALL, O_NOP, is_trap
+from .ir import O_ARG, O_PARAM, O_CI, O_CF, O_CALL, O_NOP, O_CCALL, is_trap
 
 #: Registers are numbered 0-31 for x0-x30 and 32-63 for v0-v31; spill slots from 1000.
 pub const FPR: int = 32
@@ -193,7 +193,7 @@ pub fn allocate(f: Func, order: list[int]) -> Alloc {
         p += 2
         for i in blk.insts {
             al.pos[i] = p
-            if f.vals[i].op == O_CALL { calls.push(p) }
+            if f.vals[i].op == O_CALL or f.vals[i].op == O_CCALL { calls.push(p) }
             p += 2
         }
         bend[b] = p

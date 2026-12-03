@@ -1,6 +1,7 @@
 // Typed-tier install: a process-wide code arena (blobs shared by every isolate, deduplicated by content) and
 // one shared entry stub that unboxes arguments by signature, calls the code, and boxes results or raises its error.
 #include <dlfcn.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,8 +18,42 @@
 
 enum {
     S_OK = 0, S_FALLBACK, S_INDEX, S_OVERFLOW, S_IDIV0, S_FDIV0, S_SQRT, S_F2I, S_DIV0, S_SHIFT,
-    S_NANCMP,
+    S_NANCMP, S_MATH = 40,
 };
+
+// C helpers tier code calls through literal slots the loader fills (ids match the tier's `H_*`).
+static void *helperAddr(int64_t id) {
+    switch (id) {
+    case 1: return (void *)&sin;
+    case 2: return (void *)&cos;
+    case 3: return (void *)&tan;
+    case 4: return (void *)&asin;
+    case 5: return (void *)&acos;
+    case 6: return (void *)&atan;
+    case 7: return (void *)&atan2;
+    case 8: return (void *)&exp;
+    case 9: return (void *)&log;
+    default: return NULL;
+    }
+}
+
+static const char *helperMathName(int64_t id) {
+    static const char *const kNames[] = {"", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "ln"};
+    return id > 0 && id < (int64_t)(sizeof kNames / sizeof kNames[0]) ? kNames[id] : "?";
+}
+
+// Patches each relocation's two-word slot with its helper's address; false for an unknown helper.
+static bool applyRelocs(uint32_t *words, size_t count, const int64_t *relocs, size_t npairs) {
+    for (size_t k = 0; k < npairs; k++) {
+        int64_t at = relocs[2 * k];
+        void *addr = helperAddr(relocs[2 * k + 1]);
+        if (addr == NULL || at < 0 || (size_t)at + 1 >= count) return false;
+        uint64_t bits = (uint64_t)(uintptr_t)addr;
+        words[at] = (uint32_t)bits;
+        words[at + 1] = (uint32_t)(bits >> 32);
+    }
+    return true;
+}
 
 typedef int64_t (*TierEntryFn)(const int64_t *xs, const double *ds, int64_t *out);
 
@@ -122,6 +157,17 @@ static bool raiseStatus(int64_t status, const int64_t *out) {
         ObjString *text = jaiValueToStr(FLOAT_VAL(d0));
         return jaiThrow(vm.cValueError, "sqrt is undefined for a negative argument, got %s",
                         text != NULL ? text->chars : "?");
+    }
+    case S_MATH: {
+        const char *name = helperMathName(out[0]);
+        ObjModule *math = jaiImportModule("std.math", NULL);
+        if (math == NULL) return false;
+        Value fn, ignored;
+        if (!jaiModuleGet(math, jaiStringInternC(name), &fn))
+            return jaiThrow(vm.cRuntimeError, "tier: std.math.%s is missing", name);
+        if (jaiCallValue(fn, 1, (Value[]){FLOAT_VAL(d0)}, &ignored))
+            return jaiThrow(vm.cRuntimeError, "tier: math.%s(%g) did not raise", name, d0);
+        return false;
     }
     case S_F2I: {
         Value ignored;
@@ -302,12 +348,26 @@ static int codeHandle(uint8_t *p) {
 
 // tier_load(words) -> handle of the loaded, shared blob.
 static bool nTierLoad(int argc, Value *args, Value *out) {
-    (void)argc;
     ObjList *words;
     if (!jaiArgList(args[0], 0, "tier_load", &words)) return false;
     if (words->count <= 0) return jaiThrow(vm.cValueError, "tier_load: no code words");
     uint32_t *code;
     if (!wordsOf(words, &code)) return false;
+    if (argc > 1 && IS_LIST(args[1])) {
+        ObjList *rl = AS_LIST(args[1]);
+        size_t npairs = (size_t)rl->count / 2;
+        int64_t *relocs = malloc((npairs ? npairs : 1) * 2 * sizeof *relocs);
+        for (size_t k = 0; k < npairs * 2; k++) {
+            Value x = jaiListGet(rl, (int)k);
+            relocs[k] = IS_INT(x) ? AS_INT(x) : -1;
+        }
+        bool ok = applyRelocs(code, (size_t)words->count, relocs, npairs);
+        free(relocs);
+        if (!ok) {
+            free(code);
+            return jaiThrow(vm.cValueError, "tier_load: bad relocation");
+        }
+    }
     uint8_t *at = blobLoad(code, (size_t)words->count);
     free(code);
     if (at == NULL) return jaiThrow(vm.cValueError, "tier_load: no executable memory");
@@ -354,7 +414,9 @@ static bool nTierStats(int argc, Value *args, Value *out) {
     return true;
 }
 
-bool jaiTierInstallWords(const uint32_t *words, size_t count, int *outHandle) {
+bool jaiTierInstallWords(uint32_t *words, size_t count, const int64_t *relocs, size_t npairs,
+                         int *outHandle) {
+    if (!applyRelocs(words, count, relocs, npairs)) return false;
     uint8_t *at = blobLoad(words, count);
     if (at == NULL) return false;
     *outHandle = codeHandle(at);
@@ -375,7 +437,7 @@ void jaiTierSetSlow(Value entry, int handle, int64_t offset) {
 }
 
 void jaiRegisterTierPrimitives(void) {
-    jaiDefineNative("__prim__.tier_load", nTierLoad, 1, 1);
+    jaiDefineNative("__prim__.tier_load", nTierLoad, 1, 2);
     jaiDefineNative("__prim__.tier_dlsym", nTierDlsym, 2, 2);
     jaiDefineNative("__prim__.tier_entry", nTierEntry, 6, 7);
     jaiDefineNative("__prim__.tier_stats", nTierStats, 0, 0);

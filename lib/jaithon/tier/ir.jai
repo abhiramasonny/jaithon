@@ -101,7 +101,29 @@ pub const O_EXT: int = 117
 pub const O_F2IS: int = 118
 #: Atomic read-modify-write on a list element (GPU kernels only): imm 0 add, 1 min, 2 max, 3 cas.
 pub const O_ATOM: int = 119
-pub const O_LIMIT: int = 120
+#: Ops 150 to 169 widen the CPU tier: C helper calls, bit ops, stack lists.
+#: A call to C helper `imm` (see `H_*`): pure, no status, clobbers caller-saved registers.
+pub const O_CCALL: int = 150
+#: Bit ops on the low `imm` bits (64 or 32): population count, leading and trailing zeros.
+pub const O_POPCNT: int = 151
+pub const O_CLZ: int = 152
+pub const O_CTZ: int = 153
+#: Rotate right by `args[1]` modulo `imm` bits (64 or 32).
+pub const O_ROR: int = 154
+#: The address of a zeroed stack array of `imm` 8-byte slots, live for the whole call.
+pub const O_SALLOC: int = 155
+pub const O_LIMIT: int = 170
+
+#: C helpers `O_CCALL` reaches through the blob's relocated literal slots.
+pub const H_SIN: int = 1
+pub const H_COS: int = 2
+pub const H_TAN: int = 3
+pub const H_ASIN: int = 4
+pub const H_ACOS: int = 5
+pub const H_ATAN: int = 6
+pub const H_ATAN2: int = 7
+pub const H_EXP: int = 8
+pub const H_LOG: int = 9
 
 #: Conditions, numbered as the arm64 condition codes signed integer compares lower to.
 pub const C_EQ: int = 0
@@ -130,6 +152,8 @@ pub const S_F2I: int = 7
 pub const S_DIV0: int = 8
 pub const S_SHIFT: int = 9
 pub const S_NANCMP: int = 10
+#: A `std.math` domain error: x1 the helper, d0 the argument; the stub re-raises it.
+pub const S_MATH: int = 40
 
 #: Operator symbols for `S_OVERFLOW`, carried in x1.
 pub const OV_ADD: int = 0
@@ -171,6 +195,7 @@ fn _flags() -> list[int] {
     ] {
         f[op] = _F_TRAP
     }
+    f[O_SALLOC] = _F_EFFECT
     return f
 }
 
@@ -270,6 +295,12 @@ let _NAMES: dict[int, str] = {
     O_EXT: "ext",
     O_F2IS: "f2is",
     O_ATOM: "atom",
+    O_CCALL: "ccall",
+    O_POPCNT: "popcnt",
+    O_CLZ: "clz",
+    O_CTZ: "ctz",
+    O_ROR: "ror",
+    O_SALLOC: "salloc",
 }
 
 let _TY_NAMES: list[str] = ["void", "i64", "f64", "bool", "ptr", "v2"]

@@ -11,7 +11,7 @@
 #include "vm/gc.h"
 #include "vm/tier/tier.h"
 
-#define TIER_CACHE_VERSION 3u
+#define TIER_CACHE_VERSION 4u
 #define TIER_MAX_PENDING 64
 
 typedef struct {
@@ -236,9 +236,17 @@ static char *readImage(const uint8_t *data, size_t size, uint64_t srcHash, Pendi
     const uint8_t *words = r.p;
     r.p += (size_t)nwords * 4;
     r.left -= (size_t)nwords * 4;
+    uint32_t npairs = get32(&r);
+    if (!r.ok || npairs > (1u << 20) || r.left < (size_t)npairs * 16) {
+        free(text);
+        return NULL;
+    }
+    int64_t *relocs = malloc((npairs ? npairs : 1) * 2 * sizeof *relocs);
+    for (uint32_t k = 0; k < npairs * 2; k++) relocs[k] = (int64_t)get64(&r);
     uint32_t count = get32(&r);
     if (!r.ok || count > 4096) {
         free(text);
+        free(relocs);
         return NULL;
     }
     pending->count = (int)count;
@@ -255,6 +263,7 @@ static char *readImage(const uint8_t *data, size_t size, uint64_t srcHash, Pendi
     }
     if (!r.ok) {
         free(text);
+        free(relocs);
         freePending(pending);
         return NULL;
     }
@@ -262,14 +271,16 @@ static char *readImage(const uint8_t *data, size_t size, uint64_t srcHash, Pendi
     if (nwords > 0) {
         uint32_t *copy = malloc((size_t)nwords * 4);
         memcpy(copy, words, (size_t)nwords * 4);
-        bool loaded = jaiTierInstallWords(copy, nwords, &pending->handle);
+        bool loaded = jaiTierInstallWords(copy, nwords, relocs, npairs, &pending->handle);
         free(copy);
         if (!loaded) {
             free(text);
+            free(relocs);
             freePending(pending);
             return NULL;
         }
     }
+    free(relocs);
     *outLen = textLen;
     return text;
 }
@@ -304,7 +315,7 @@ static bool runPrepare(const char *path, const char *text, size_t length, uint64
     jaiPopRoots(2);
     if (!ok) return false;
     jaiPushRoot(result);
-    Value vtext, words, names, offsets, sigs, rets, written, report, handles, slow;
+    Value vtext, words, names, offsets, sigs, rets, written, report, handles, slow, relocs;
     bool shaped = jaiFrontEndField(result, "text", &vtext) && IS_STRING(vtext) &&
                   jaiFrontEndField(result, "words", &words) && IS_LIST(words) &&
                   jaiFrontEndField(result, "names", &names) && IS_LIST(names) &&
@@ -313,7 +324,8 @@ static bool runPrepare(const char *path, const char *text, size_t length, uint64
                   jaiFrontEndField(result, "written", &written) &&
                   jaiFrontEndField(result, "report", &report) &&
                   jaiFrontEndField(result, "handles", &handles) && IS_LIST(handles) &&
-                  jaiFrontEndField(result, "slow", &slow) && IS_LIST(slow);
+                  jaiFrontEndField(result, "slow", &slow) && IS_LIST(slow) &&
+                  jaiFrontEndField(result, "relocs", &relocs) && IS_LIST(relocs);
     if (!shaped) {
         jaiPopRoot();
         return false;
@@ -342,6 +354,12 @@ static bool runPrepare(const char *path, const char *text, size_t length, uint64
     for (int i = 0; i < w->count; i++) {
         Value x = jaiListGet(w, i);
         put32(out, IS_INT(x) ? (uint32_t)AS_INT(x) : 0);
+    }
+    ObjList *rl = AS_LIST(relocs);
+    put32(out, (uint32_t)(rl->count / 2));
+    for (int i = 0; i < rl->count / 2 * 2; i++) {
+        Value x = jaiListGet(rl, i);
+        put64(out, IS_INT(x) ? (uint64_t)AS_INT(x) : (uint64_t)-1);
     }
     put32(out, (uint32_t)n);
     for (int i = 0; i < n; i++) {
