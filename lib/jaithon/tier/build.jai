@@ -796,14 +796,20 @@ pub class Builder {
             return v
         }
         let lay = self.layout(view.et)
-        let base = self._emit(O_IMUL, T_I64, [idx, self.ci(view.stride)])
+        let base = self._slot(self._emit(O_IMUL, T_I64, [idx, self.ci(view.stride)]))
         var comps: list[int] = []
         for (k, c) in lay.comps.enumerate() {
-            let at = if lay.offs[k] == 0 { base } else { self._emit(O_IADD, T_I64, [base, self.ci(lay.offs[k])]) }
+            let at = if lay.offs[k] == 0 { base } else { self._slot(self._emit(O_IADD, T_I64, [base, self.ci(lay.offs[k])])) }
             let v = self._emit(O_LOAD, self._ir(c), [view.ptr, at], self._load_kind(view.elem, c))
             comps.push(self._mark(v, c))
         }
         return _Agg(view.et, comps)
+    }
+
+    #: A storage slot index of a checked element: below the list length, so it fits 32 bits.
+    fn _slot(self, v: int) -> int {
+        if not self.kernel { return v }
+        return self._emit(O_EXT, T_I64, [v], 32)
     }
 
     fn _store_elem(self, view: _View, idx: int, value: any) -> void {
@@ -816,9 +822,9 @@ pub class Builder {
         }
         let a: _Agg = value
         let lay = self.layout(view.et)
-        let base = self._emit(O_IMUL, T_I64, [idx, self.ci(view.stride)])
+        let base = self._slot(self._emit(O_IMUL, T_I64, [idx, self.ci(view.stride)]))
         for (k, c) in lay.comps.enumerate() {
-            let at = if lay.offs[k] == 0 { base } else { self._emit(O_IADD, T_I64, [base, self.ci(lay.offs[k])]) }
+            let at = if lay.offs[k] == 0 { base } else { self._slot(self._emit(O_IADD, T_I64, [base, self.ci(lay.offs[k])])) }
             self._emit(O_STORE, T_VOID, [view.ptr, at, self._to(a.comps[k], c)], view.elem)
         }
         self.f.written.add(view.param)
