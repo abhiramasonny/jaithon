@@ -8,7 +8,7 @@ from std.test import assert_eq, assert_true
 from jairos.cli.args import Parser
 from jairos.cli.msgfmt import resolve, build, parse_values, message_yaml, message_csv, Abbrev, py_repr
 
-const DOMAIN: int = 211
+let DOMAIN: int = 100 + os.pid() % 127
 
 fn tests_dir() -> str {
     for line in __prim__.traceback() {

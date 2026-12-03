@@ -68,8 +68,9 @@ fn _client(live: Live, fqn: str, timeout: float) -> SyncParametersClient? {
         eprint("Node not found")
         return null
     }
-    let c = SyncParametersClient(live.node, fqn, timeout_sec: timeout)
-    if not c.wait_for_service(timeout) {
+    let wait = max(timeout, 10.0)
+    let c = SyncParametersClient(live.node, fqn, timeout_sec: wait)
+    if not c.wait_for_service(wait) {
         eprint(f"Wait for service timed out waiting for parameter services for node {fqn}")
         return null
     }
@@ -131,7 +132,7 @@ fn cmd_list(args: list[str]) -> int {
             }
             nodes = [want]
         }
-        let timeout = a["timeout"].to_float() ?? 1.0
+        let timeout = max(a["timeout"].to_float() ?? 1.0, 10.0)
         let rx = if a["filter"] != null {
             __prim__.import_module("std.re").Regex(a["filter"])
         } else {

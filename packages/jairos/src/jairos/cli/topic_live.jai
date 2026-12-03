@@ -1,6 +1,5 @@
-#: `jros topic echo`, `pub`, `hz`, `bw` and `delay`: each joins the graph with one hidden node and
-#: subscribes with a profile every publisher can serve (keep last, best effort), so it never slows a
-#: publisher down.
+#: `jros topic echo`, `pub`, `hz`, `bw` and `delay`: one hidden node each, subscribing with a profile
+#: every publisher can serve (keep last, best effort), so it never slows a publisher down.
 from std.time import monotonic_ns
 from jairos.qos import QoS
 from jairos.endpoint import SerializedMessage

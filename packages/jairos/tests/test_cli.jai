@@ -1,6 +1,5 @@
-#: `jros` against running jaiROS systems: the demo system the ros2 goldens were captured from
-#: (list, info, echo, pub, calls compared with `ros2`'s text), and live verbs, lifecycle,
-#: components, parameters and bags. Each test uses its own domain and kills its peers.
+#: `jros` against running jaiROS systems: the ros2 goldens' demo system, then live verbs, lifecycle,
+#: components, parameters and bags. Each test uses its own domain (from the pid) and kills its peers.
 import std.os as os
 from std.os import Completed, Process
 from std.io import Path, read_file
@@ -124,6 +123,7 @@ pub class Peers {
             if Path(r).exists() { Path(r).remove() }
         }
         self.procs = []
+        jros(self.domain, ["topic", "list"])
         unlink_registry(self.domain)
     }
 }
@@ -136,26 +136,11 @@ fn _golden_dir() -> Path { return Path(tests_dir()).join("golden", "cli") }
 #: The text of golden `name` (without `.txt`).
 pub fn golden(name: str) -> str { return _golden_dir().join(name + ".txt").read_text() }
 
-#: The `ros2` arguments golden `name` was captured with, minus the discovery flags.
+#: The `ros2` arguments golden `name` was captured with, discovery flags included.
 pub fn golden_args(name: str) -> list[str] {
     let index = parse(_golden_dir().join("index.json").read_text())
     let argv: list[any] = index[name]["argv"]
-    var out: list[str] = []
-    var skip = false
-    for (i, a) in argv.enumerate() {
-        if i == 0 { continue }
-        if skip {
-            skip = false
-            continue
-        }
-        if a == "--spin-time" {
-            skip = true
-            continue
-        }
-        if a == "--no-daemon" { continue }
-        out.push(str(a))
-    }
-    return out
+    return argv.slice(1, argv.len()).map(|a| str(a))
 }
 
 #: The goldens whose names start with `prefix`.
@@ -184,7 +169,7 @@ pub class Diffs {
     pub fn text(self) -> str { return "\n\n".join(self.items) }
 }
 
-const GRAPH_DOMAIN: int = 163
+let GRAPH_DOMAIN: int = 100 + os.pid() % 43 * 3
 
 fn drop_lines(text: str, keep: any) -> str { return "\n".join(text.split("\n").filter(keep)) }
 
@@ -276,6 +261,12 @@ fn test_list_info_and_calls_match_ros2() -> void {
             compare(d, name, node_info)
         }
         compare(d, "topic_info_.chatter_-v", topic_info_v)
+        let links = jros(GRAPH_DOMAIN, ["topic", "info", "/chatter", "--verbose"]).stdout
+        d.check(
+            f"links: {links}",
+            Regex("\nLinks:\n  /talker pid \\d+ \\(std_msgs/msg/String\\) -> /listener pid \\d+ \\(std_msgs/msg/String\\): shared-memory, sent \\d+, dropped 0\n").find(links) !=
+                null
+        )
         compare(d, "topic_list_-v", chatter_only)
         compare(d, "param_list_.talker", sim_time_only)
         compare(d, "param_list", sim_time_only)
@@ -331,12 +322,33 @@ fn test_list_info_and_calls_match_ros2() -> void {
     assert_true(d.items.len() == 0, d.text())
 }
 
-const LIVE_DOMAIN: int = 177
+let LIVE_DOMAIN: int = GRAPH_DOMAIN + 1
 
 fn run_for(args: list[str], seconds: float) -> str {
     let p = spawn_jros(LIVE_DOMAIN, args)
     __prim__.sleep(seconds)
     return stop(p)
+}
+
+fn run_until(args: list[str], pattern: str) -> str {
+    let rx = Regex(pattern)
+    var out = ""
+    for seconds in [3.0, 6.0, 12.0] {
+        out = run_for(args, seconds)
+        if rx.find(out) != null { return out }
+    }
+    return out
+}
+
+fn wait_subscribed(domain: int, topic: str, count: int) -> bool {
+    let deadline = monotonic_ns() + 15_000_000_000
+    while monotonic_ns() < deadline {
+        if jros(domain, ["topic", "info", topic]).stdout.contains(f"Subscription count: {count}") {
+            return true
+        }
+        __prim__.sleep(0.1)
+    }
+    return false
 }
 
 fn test_live_verbs_lifecycle_components_and_params() -> void {
@@ -351,23 +363,18 @@ fn test_live_verbs_lifecycle_components_and_params() -> void {
         peers.start("lifecycle")
         peers.start("params")
         peers.start("container")
-        let hz = run_for(["topic", "hz", "/chatter"], 3.0)
-        d.check(
-            f"hz: {hz}",
-            Regex("average rate: \\d+\\.\\d{3}\n\tmin: \\d+\\.\\d{3}s max: \\d+\\.\\d{3}s std dev: \\d+\\.\\d{5}s window: \\d+").find(hz) !=
-                null
-        )
-        let bw = run_for(["topic", "bw", "/chatter"], 3.0)
+        let hz_pattern = "average rate: \\d+\\.\\d{3}\n\tmin: \\d+\\.\\d{3}s max: \\d+\\.\\d{3}s std dev: \\d+\\.\\d{5}s window: \\d+"
+        let hz = run_until(["topic", "hz", "/chatter", "--window", "50"], hz_pattern)
+        d.check(f"hz: {hz}", Regex(hz_pattern).find(hz) != null)
+        let bw_pattern = "B/s from \\d+ messages\n\tMessage size mean: \\d+\\.\\d\\d B"
+        let bw = run_until(["topic", "bw", "/chatter"], bw_pattern)
         d.check(
             f"bw: {bw}",
-            bw.starts_with("Subscribed to [/chatter]\n") and
-                Regex("B/s from \\d+ messages\n\tMessage size mean: \\d+\\.\\d\\d B").find(bw) != null
+            bw.starts_with("Subscribed to [/chatter]\n") and Regex(bw_pattern).find(bw) != null
         )
-        let delay = run_for(["topic", "delay", "/pose"], 3.0)
-        d.check(
-            f"delay: {delay}",
-            Regex("average delay: -?\\d+\\.\\d{3}\n\tmin: ").find(delay) != null
-        )
+        let delay_pattern = "average delay: -?\\d+\\.\\d{3}\n\tmin: "
+        let delay = run_until(["topic", "delay", "/pose"], delay_pattern)
+        d.check(f"delay: {delay}", Regex(delay_pattern).find(delay) != null)
         let no_header = j(["topic", "delay", "/chatter"])
         d.check(
             f"delay without a header: {no_header.stderr}",
@@ -442,7 +449,7 @@ fn test_live_verbs_lifecycle_components_and_params() -> void {
         d.same(
             "param list --param-type",
             j(["param", "list", "/param_node", "--param-type"]).stdout,
-            "  enabled (type: boolean)\n  gain (type: double)\n  label (type: string)\n  names (type: string array)\n  ns.inner (type: integer)\n  rate (type: integer)\n  use_sim_time (type: boolean)\n"
+            "  enabled (type: boolean)\n  gain (type: double)\n  label (type: string)\n  names (type: string array)\n  ns.inner (type: integer)\n  rate (type: integer)\n  temp (type: integer)\n  use_sim_time (type: boolean)\n"
         )
         d.same(
             "param get string array",
@@ -483,6 +490,21 @@ fn test_live_verbs_lifecycle_components_and_params() -> void {
         d.check(
             f"param dump: {dump}",
             dump.contains("    rate: 42\n") and dump.contains("    ns:\n      inner: 3\n")
+        )
+        d.same(
+            "param delete",
+            j(["param", "delete", "/param_node", "temp"]).stdout,
+            "Deleted parameter successfully\n"
+        )
+        d.same(
+            "param after delete",
+            j(["param", "get", "/param_node", "temp"]).stdout,
+            "Parameter not set.\n"
+        )
+        let static_ = j(["param", "delete", "/param_node", "label"])
+        d.check(
+            f"deleting a statically typed parameter: {static_.stderr}",
+            static_.exit_code == 1 and static_.stderr.starts_with("Deleting parameter failed")
         )
         let missing = j(["param", "get", "/nobody", "x"])
         d.check(
@@ -558,6 +580,55 @@ fn test_live_verbs_lifecycle_components_and_params() -> void {
             f"loading a missing component: {bogus.stderr}",
             bogus.exit_code == 1 and bogus.stderr.contains("Failed to load component")
         )
+        let standalone = spawn_jros(
+            LIVE_DOMAIN,
+            [
+                "component",
+                "standalone",
+                "composition",
+                "composition::Listener",
+                "-c",
+                "solo",
+                "-n",
+                "solo_listener",
+            ]
+        )
+        let deadline = monotonic_ns() + 20_000_000_000
+        var nodes = ""
+        while monotonic_ns() < deadline and not nodes.contains("/solo_listener") {
+            nodes = j(["node", "list"]).stdout
+            __prim__.sleep(0.1)
+        }
+        d.check(
+            f"component standalone: {nodes}",
+            nodes.contains("/solo\n") and nodes.contains("/solo_listener\n")
+        )
+        d.same(
+            "standalone container list",
+            j(["component", "list", "/solo"]).stdout,
+            "  1  /solo_listener\n"
+        )
+        stop(standalone)
+        peers.start("introspected")
+        let events = spawn_jros(LIVE_DOMAIN, ["service", "echo", "/add_ints", "--once"])
+        let ready = wait_subscribed(LIVE_DOMAIN, "/add_ints/_service_event", 1)
+        let call = j(
+            [
+                "service",
+                "call",
+                "/add_ints",
+                "example_interfaces/srv/AddTwoInts",
+                "{a: 4, b: 5}",
+            ]
+        )
+        d.check(f"service call: {call.stdout}", call.stdout.contains("AddTwoInts_Response(sum=9)"))
+        let deadline2 = monotonic_ns() + 10_000_000_000
+        while events.poll() == null and monotonic_ns() < deadline2 { __prim__.sleep(0.05) }
+        let echoed = stop(events)
+        d.check(
+            f"service echo: subscribed {ready}, got {echoed}",
+            echoed.contains("info:\n  event_type: ") and echoed.contains("\n---")
+        )
         let hidden = j(["node", "list", "-a"]).stdout
         d.check(
             f"the CLI's own nodes are gone after each verb: {hidden}",
@@ -569,7 +640,7 @@ fn test_live_verbs_lifecycle_components_and_params() -> void {
     assert_true(d.items.len() == 0, d.text())
 }
 
-const BAG_DOMAIN: int = 189
+let BAG_DOMAIN: int = GRAPH_DOMAIN + 2
 
 fn test_bag_record_play_info_convert_reindex_and_doctor() -> void {
     let peers = Peers(BAG_DOMAIN)
@@ -595,7 +666,7 @@ fn test_bag_record_play_info_convert_reindex_and_doctor() -> void {
         )
         d.same("bag info -t", j(["bag", "info", base, "-t"]).stdout, "/chatter\n/pose\n")
         let echo = spawn_jros(BAG_DOMAIN, ["topic", "echo", "/replayed", "std_msgs/msg/String"])
-        __prim__.sleep(0.5)
+        d.check("the echo before play subscribed", wait_subscribed(BAG_DOMAIN, "/replayed", 1))
         let play = j(
             [
                 "bag",

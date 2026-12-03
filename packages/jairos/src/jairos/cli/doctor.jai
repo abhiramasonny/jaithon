@@ -26,6 +26,7 @@ class _Check {
         self.report = []
     }
 
+    #: Add one `key : value` row to the report.
     pub fn add(self, key: str, value: any) -> void { self.report.push((key, str(value))) }
 }
 

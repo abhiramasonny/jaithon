@@ -2,7 +2,7 @@
 #: REPORT [RATE]` runs one demo_nodes_cpp-like node and writes `ready <role>` and what it saw to REPORT.
 import jairos as ros
 from jairos import Context, Node, QoS, Durability, SingleThreadedExecutor, ActionServer, ServerGoalHandle
-from jairos import LifecycleNode, ComponentContainer
+from jairos import LifecycleNode, ComponentContainer, ServiceIntrospectionState, ParameterDescriptor
 from jairos.msg.std_msgs import String
 from jairos.msg.geometry_msgs import PoseStamped
 from jairos.msg.example_interfaces import AddTwoInts, Fibonacci
@@ -55,6 +55,12 @@ fn build(role: str, ctx: Context, rate: float) -> list[Node] {
         }, qos: 10)
         return [n]
     }
+    if role == "introspected" {
+        let n = Node("introspected_server", context: ctx)
+        let s = n.service(AddTwoInts, "add_ints", add)
+        s.configure_introspection(n.get_clock(), QoS(10), ServiceIntrospectionState.CONTENTS)
+        return [n]
+    }
     if role == "add_two_ints_server" {
         let n = Node("add_two_ints_server", context: ctx)
         n.service(AddTwoInts, "add_two_ints", add)
@@ -77,6 +83,7 @@ fn build(role: str, ctx: Context, rate: float) -> list[Node] {
         n.declare_parameter("enabled", true)
         n.declare_parameter("names", ["a", "b"])
         n.declare_parameter("ns.inner", 3)
+        n.declare_parameter("temp", 1, ParameterDescriptor(dynamic_typing: true))
         return [n]
     }
     if role == "stamped" {
