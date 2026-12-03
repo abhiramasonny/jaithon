@@ -8,7 +8,8 @@ from jaithon.compile.check.universe import Universe
 from jaithon.compile.diag import DiagnosticBag
 from jaithon.compile.mod import read_text
 from .ir import Func, T_I64, T_F64, T_BOOL, O_CALL
-from .build import Builder, Unit, kind_code
+from .build import Builder, Unit, ClassInfo, kind_code, load_lib, LIB_LOADER
+from jaithon.compile.check.modsig.path import resolve_module_path
 from .opt import cleanup, gvn, licm, by_lane
 from .range import check_elim
 from .unroll import unroll
@@ -37,6 +38,8 @@ pub fn front(path: str, text: str) -> tuple[Unit, Node] {
     for stmt in program.child_list("stmts") {
         if stmt.kind == NodeKind.FnDecl {
             unit.add(stmt.text("name"), stmt)
+        } elif stmt.kind == NodeKind.ClassDecl {
+            unit.classes[stmt.text("name")] = ClassInfo(stmt.text("name"), stmt, unit)
         } elif stmt.kind == NodeKind.VarDecl {
             let kind: DeclKind = stmt.get("varDeclKind")
             let pat = stmt.child("pattern")
@@ -54,6 +57,23 @@ pub fn front(path: str, text: str) -> tuple[Unit, Node] {
                     unit.math[alias ?? name] = name
                 }
             }
+            if source == "std.linalg" or source == "std.gpu" {
+                for item in stmt.records("items") {
+                    let name: str = item["name"]
+                    let alias: str? = item.get("alias", null)
+                    let local = alias ?? name
+                    if name in _GPU_INTRINSICS {
+                        unit.gpu[local] = name
+                        continue
+                    }
+                    let lib = load_lib("std.linalg")
+                    if name in lib.classes {
+                        unit.classes[local] = lib.classes[name]
+                    } elif name in lib.fns {
+                        unit.imported[local] = (lib, name)
+                    }
+                }
+            }
         } elif stmt.kind == NodeKind.Import {
             let source: str = stmt.get("path")
             if source == "std.math" {
@@ -65,6 +85,20 @@ pub fn front(path: str, text: str) -> tuple[Unit, Node] {
     _mark_recursion(unit)
     return (unit, program)
 }
+
+let _GPU_INTRINSICS: list[str] = ["tid", "tid2", "tid3", "atomic_add", "atomic_min", "atomic_max", "atomic_cas"]
+
+fn _load_lib(name: str) -> Unit {
+    var search: list[str] = []
+    let given = __prim__.module_path()
+    for entry in given { search.push(entry) }
+    let path = resolve_module_path(name, "", search) ?? (throw ValueError(f"tier: cannot find {name}"))
+    let (unit, _p) = front(path, read_text(path))
+    unit.lib = name
+    return unit
+}
+
+LIB_LOADER.push(_load_lib)
 
 fn _calls_of(node: Node, out: set[str]) -> void {
     if node.kind == NodeKind.Call {
