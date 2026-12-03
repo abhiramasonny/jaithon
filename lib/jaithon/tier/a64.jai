@@ -449,3 +449,97 @@ pub fn fcvtzs_w(rd: int, rn: int) -> int { return 0x1E780000 | rn << 5 | rd }
 pub fn fcvtzu_w(rd: int, rn: int) -> int { return 0x1E790000 | rn << 5 | rd }
 
 pub fn lsrv(rd: int, rn: int, rm: int) -> int { return 0x9AC02400 | rm << 16 | rn << 5 | rd }
+
+#: SME and streaming SVE. Tiles are numbered per element size (f64: 0-7, f32: 0-3), `v`
+#: picks vertical slices, slice registers are w12-w15 given as 12-15, predicates p0-p7 for
+#: loads, stores and outer products. `smstart`/`smstop` switch streaming mode and ZA together.
+pub fn smstart() -> int { return 0xD503477F }
+
+pub fn smstop() -> int { return 0xD503467F }
+
+#: zero {za...}: `mask` has one bit per 64-bit tile (0xFF is all of ZA).
+pub fn sme_zero(mask: int) -> int { return 0xC0080000 | mask }
+
+#: fmopa (or fmops when `sub`) ZAda, pn/m, pm/m, zn, zm, non-widening, f64 or f32.
+pub fn fmopa(tile: int, pn: int, pm: int, zn: int, zm: int, f32: bool, sub: bool = false) -> int {
+    let base = if f32 { 0x80800000 } else { 0x80C00000 }
+    return base | zm << 16 | pm << 13 | pn << 10 | zn << 5 | (if sub { 16 } else { 0 }) | tile
+}
+
+#: ld1d/ld1w zt, pg/z, [xn, xm, lsl #3 or #2]
+pub fn sve_ld1(zt: int, pg: int, rn: int, rm: int, f32: bool) -> int {
+    return (if f32 { 0xA5404000 } else { 0xA5E04000 }) | rm << 16 | pg << 10 | rn << 5 | zt
+}
+
+#: ld1d/ld1w zt, pg/z, [xn, #imm, mul vl]
+pub fn sve_ld1_vl(zt: int, pg: int, rn: int, imm: int, f32: bool) -> int {
+    return (if f32 { 0xA540A000 } else { 0xA5E0A000 }) | (imm & 15) << 16 | pg << 10 | rn << 5 | zt
+}
+
+#: st1d/st1w zt, pg, [xn, xm, lsl #3 or #2]
+pub fn sve_st1(zt: int, pg: int, rn: int, rm: int, f32: bool) -> int {
+    return (if f32 { 0xE5404000 } else { 0xE5E04000 }) | rm << 16 | pg << 10 | rn << 5 | zt
+}
+
+#: st1d/st1w zt, pg, [xn, #imm, mul vl]
+pub fn sve_st1_vl(zt: int, pg: int, rn: int, imm: int, f32: bool) -> int {
+    return (if f32 { 0xE540E000 } else { 0xE5E0E000 }) | (imm & 15) << 16 | pg << 10 | rn << 5 | zt
+}
+
+fn _za_slice(f32: bool, tile: int, off: int) -> int {
+    if f32 { return tile << 2 | off }
+    return tile << 1 | off
+}
+
+#: ld1d/ld1w {ZAt<h|v>[ws, off]}, pg/z, [xn, xm, lsl #3 or #2]
+pub fn za_ld1(tile: int, v: bool, ws: int, off: int, pg: int, rn: int, rm: int, f32: bool) -> int {
+    let base = if f32 { 0xE0800000 } else { 0xE0C00000 }
+    return base | rm << 16 | (if v { 1 } else { 0 }) << 15 | ws - 12 << 13 | pg << 10 | rn << 5 | _za_slice(f32, tile, off)
+}
+
+#: st1d/st1w {ZAt<h|v>[ws, off]}, pg, [xn, xm, lsl #3 or #2]
+pub fn za_st1(tile: int, v: bool, ws: int, off: int, pg: int, rn: int, rm: int, f32: bool) -> int {
+    let base = if f32 { 0xE0A00000 } else { 0xE0E00000 }
+    return base | rm << 16 | (if v { 1 } else { 0 }) << 15 | ws - 12 << 13 | pg << 10 | rn << 5 | _za_slice(f32, tile, off)
+}
+
+#: mova zd, pg/m, ZAt<h|v>[ws, off] (tile slice to vector)
+pub fn mova_zt(zd: int, pg: int, tile: int, v: bool, ws: int, off: int, f32: bool) -> int {
+    let base = if f32 { 0xC0820000 } else { 0xC0C20000 }
+    return base | (if v { 1 } else { 0 }) << 15 | ws - 12 << 13 | pg << 10 | _za_slice(f32, tile, off) << 5 | zd
+}
+
+#: mova ZAt<h|v>[ws, off], pg/m, zn (vector to tile slice)
+pub fn mova_tz(tile: int, v: bool, ws: int, off: int, pg: int, zn: int, f32: bool) -> int {
+    let base = if f32 { 0xC0800000 } else { 0xC0C00000 }
+    return base | (if v { 1 } else { 0 }) << 15 | ws - 12 << 13 | pg << 10 | zn << 5 | _za_slice(f32, tile, off)
+}
+
+#: ptrue pd.d (or .s), all
+pub fn ptrue(pd: int, f32: bool) -> int { return (if f32 { 0x2598E3E0 } else { 0x25D8E3E0 }) | pd }
+
+#: whilelt pd.d (or .s), xn, xm
+pub fn whilelt(pd: int, rn: int, rm: int, f32: bool) -> int {
+    return (if f32 { 0x25A01400 } else { 0x25E01400 }) | rm << 16 | rn << 5 | pd
+}
+
+#: cntd xd, or cntw xd for f32: elements per streaming vector (streaming mode only on Apple).
+pub fn sve_cnt(rd: int, f32: bool) -> int { return (if f32 { 0x04A0E3E0 } else { 0x04E0E3E0 }) | rd }
+
+#: rdsvl xd, #imm: imm times the streaming vector length in bytes, legal outside streaming mode.
+pub fn rdsvl(rd: int, imm: int) -> int { return 0x04BF5800 | (imm & 63) << 5 | rd }
+
+#: addvl xd, xn, #imm
+pub fn addvl(rd: int, rn: int, imm: int) -> int { return 0x04205000 | rn << 16 | (imm & 63) << 5 | rd }
+
+#: fadd/fsub zd, zn, zm (unpredicated)
+pub fn sve_fadd(zd: int, zn: int, zm: int, f32: bool) -> int {
+    return (if f32 { 0x65800000 } else { 0x65C00000 }) | zm << 16 | zn << 5 | zd
+}
+
+pub fn sve_fsub(zd: int, zn: int, zm: int, f32: bool) -> int {
+    return (if f32 { 0x65800400 } else { 0x65C00400 }) | zm << 16 | zn << 5 | zd
+}
+
+#: mrs xt, tpidr2_el0 (nonzero while some caller has ZA saved lazily)
+pub fn mrs_tpidr2(rt: int) -> int { return 0xD53BD0A0 | rt }
