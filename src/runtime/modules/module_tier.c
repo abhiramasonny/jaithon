@@ -30,9 +30,9 @@ typedef struct {
     PendingEntry *entries;
 } Pending;
 
-static Pending sPending[TIER_MAX_PENDING];
-static int sPendingCount;
-static bool sPreparing;
+static _Thread_local Pending sPending[TIER_MAX_PENDING];
+static _Thread_local int sPendingCount;
+static _Thread_local bool sPreparing;
 
 static bool tierDisabled(void) {
     const char *s = getenv("JAITHON_TIER");

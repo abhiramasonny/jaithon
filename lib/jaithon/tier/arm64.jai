@@ -1291,23 +1291,25 @@ pub class Emitter {
         var tys: list[int] = []
         var ni = 0
         var nf = 0
-        var stack = 0
+        var over_i = 0
+        for x in v.args {
+            if not is_fpr(f.vals[x].ty) { over_i += 1 }
+        }
+        over_i = if over_i > 8 { over_i - 8 } else { 0 }
         for x in v.args {
             let ty = f.vals[x].ty
             if is_fpr(ty) {
                 if nf < 8 {
                     dsts.push(FPR + nf)
                 } else {
-                    dsts.push(-(20000 + stack * 8))
-                    stack += 1
+                    dsts.push(-(20000 + (over_i + nf - 8) * 8))
                 }
                 nf += 1
             } else {
                 if ni < 8 {
                     dsts.push(ni)
                 } else {
-                    dsts.push(-(20000 + stack * 8))
-                    stack += 1
+                    dsts.push(-(20000 + (ni - 8) * 8))
                 }
                 ni += 1
             }

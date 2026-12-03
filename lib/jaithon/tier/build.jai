@@ -145,6 +145,12 @@ fn _elem_ty(elem: int) -> int {
 
 fn _unsupported(what: str) -> void { throw ValueError(f"tier: {what}") }
 
+fn _inline_limit() -> int {
+    let s = __prim__.os_env("JAITHON_TIER_INLINE") ?? ""
+    if s == "" { return INLINE_NODES }
+    return int(s)
+}
+
 #: Builds one function's SSA from its checked declaration.
 pub class Builder {
     pub var f: Func
@@ -1277,7 +1283,7 @@ pub class Builder {
             }
         }
         if self.cur < 0 { return -1 }
-        let inline = name not in self.inlining and info.nodes <= INLINE_NODES and not info.recursive
+        let inline = name not in self.inlining and info.nodes <= _inline_limit() and not info.recursive
         if inline { return self._inline(info, scalars, lists) }
         var flat: list[int] = []
         var k_s = 0

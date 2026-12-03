@@ -681,10 +681,10 @@ pub fn check_elim(f: Func, strict: bool) -> bool {
             } elif op == O_ICMP {
                 let (ok, value) = r.decide(v)
                 if ok {
+                    needed = needed | r.dep(v.args[0]) | r.dep(v.args[1])
                     v.op = O_CI
                     v.imm = if value { 1 } else { 0 }
                     v.args = []
-                    needed = needed | r.dep(v.id)
                     changed = true
                 }
             } elif op == O_FCMP and v.imm == 6 {
@@ -698,11 +698,13 @@ pub fn check_elim(f: Func, strict: bool) -> bool {
                 let z = f.vals[v.args[1]]
                 if z.op == O_CF and z.imm == 0 {
                     if v.imm == C_LT and r.fnn(v.args[0]) {
+                        needed = needed | _fdeps(f, r, v.args[0], 0)
                         v.op = O_CI
                         v.imm = 0
                         v.args = []
                         changed = true
                     } elif v.imm == C_EQ and r.fpos(v.args[0]) {
+                        needed = needed | _fdeps(f, r, v.args[0], 0)
                         v.op = O_CI
                         v.imm = 0
                         v.args = []
@@ -820,6 +822,17 @@ pub fn check_elim(f: Func, strict: bool) -> bool {
     }
     _place_guards(f, sym.at, checks)
     return true
+}
+
+fn _fdeps(f: Func, r: Ranges, v: int, depth: int) -> int {
+    let x = f.vals[v]
+    if x.op == O_I2F { return r.dep(x.args[0]) }
+    if depth > 12 or x.op == O_PARAM { return 0 }
+    var d = 0
+    for a in x.args {
+        if f.vals[a].ty == T_F64 { d = d | _fdeps(f, r, a, depth + 1) }
+    }
+    return d
 }
 
 fn _never_nan(f: Func, v: int, depth: int) -> bool {

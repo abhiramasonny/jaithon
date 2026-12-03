@@ -70,7 +70,7 @@ static uint8_t *blobLoad(const uint32_t *words, size_t count) {
     return at;
 }
 
-static ObjNative *gEnter;
+static _Thread_local ObjNative *gEnter;
 
 static bool tierFallback(Value fallback, int argc, Value *args, Value *out) {
     gFallbacks++;

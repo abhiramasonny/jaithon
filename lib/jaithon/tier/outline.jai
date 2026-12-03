@@ -58,6 +58,7 @@ pub class Outliner {
     pub var fname: str
     pub var decls: list[_Decl]
     pub var regions: list[Region]
+    pub var guarded: int
 
     pub fn init(self, unit: Unit, source: str, fname: str) {
         self.unit = unit
@@ -65,6 +66,7 @@ pub class Outliner {
         self.fname = fname
         self.decls = []
         self.regions = []
+        self.guarded = 0
     }
 
     #: Collect the function's locals, then outline its loops.
@@ -108,7 +110,10 @@ pub class Outliner {
             if self._try(node) { return }
         }
         if kind == NodeKind.FnDecl or kind == NodeKind.Lambda or kind == NodeKind.AnonFn { return }
+        let protects = kind == NodeKind.Try or kind == NodeKind.Defer
+        if protects { self.guarded += 1 }
         for c in node.children() { self._walk(c) }
+        if protects { self.guarded -= 1 }
     }
 
     fn _try(self, loop_node: Node) -> bool {
@@ -162,6 +167,17 @@ pub class Outliner {
                 outs.push(name)
             }
         }
+        if outs.len() > 0 and self.guarded > 0 { return false }
+        var n_int = 0
+        var n_float = 0
+        for o in outs {
+            for (pn, pc) in params {
+                if pn == o {
+                    if pc == "F" { n_float += 1 } else { n_int += 1 }
+                }
+            }
+        }
+        if n_int > 6 or n_float > 8 { return false }
         let rname = f"__tier_{self.fname}_{self.regions.len()}"
         var func: Func? = null
         try {

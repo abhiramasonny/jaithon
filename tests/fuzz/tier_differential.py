@@ -34,6 +34,7 @@ JAITHON = os.environ.get("JAITHON", os.path.join(ROOT, "jaithon"))
 MODES = [
     ("interp", {"JAITHON_TIER": "0"}),
     ("tier", {"JAITHON_TIER_REPORT": "1"}),
+    ("direct", {"JAITHON_TIER_INLINE": "0"}),
     ("c", {"JAITHON_TIER_BACKEND": "c", "JAITHON_TIER_REPORT": "1"}),
 ]
 
@@ -312,7 +313,12 @@ class Gen:
         return self.pick([n for n, t in lists if t == ty])
 
     def program(self):
-        parts = ["from std.math import sqrt", ""]
+        parts = ["from std.math import sqrt", "",
+                 "@compile",
+                 "fn rec(n: int, x: float) -> float {",
+                 "    if n <= 0 { return x }",
+                 "    return rec(n - 1, x * 1.5 - float(n)) + 0.25",
+                 "}", ""]
         for k in range(self.r.randint(2, 4)):
             parts.append(self.function(k))
             parts.append("")
@@ -352,7 +358,18 @@ class Gen:
                 args = ", ".join(self.arg(t, lists) for t in params)
                 main.append(f'    show("{name}", || {name}({args}))')
                 main.append("    print(lf0, lf1, li0, li1)")
-        main += ["    print(acc, facc)", "    return 0", "}"]
+        main += ["    try {",
+                 f"        for t0 in 0..{self.r.randint(1, 6)} {{",
+                 f"            acc += t0 * {self.pick(['3', '4611686018427387904', '-2'])}",
+                 "            facc += float(t0) / float(acc)",
+                 "        }",
+                 "    } catch e: OverflowError {",
+                 "        print(f\"loop: OverflowError {e.message}\")",
+                 "    } catch e: DivisionByZeroError {",
+                 "        print(f\"loop: DivisionByZeroError {e.message}\")",
+                 "    }",
+                 "    show(\"rec\", || rec(5, 1.5))",
+                 "    print(acc, facc)", "    return 0", "}"]
         parts += main
         return "\n".join(parts) + "\n"
 
