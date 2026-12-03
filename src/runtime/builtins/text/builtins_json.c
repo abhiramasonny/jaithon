@@ -30,8 +30,8 @@ static const double kPow10[] = {
     1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22,
 };
 
-static bool pushVal(JsonIn *in, Value v) {
-    if (JAI_UNLIKELY(in->count == in->capacity)) {
+static bool roomFor(JsonIn *in, int slots) {
+    if (JAI_UNLIKELY(in->count + slots > in->capacity)) {
         int grown = in->capacity * 2;
         Value *vals = realloc(in->vals, (size_t)grown * sizeof(Value));
         if (vals == NULL) return false;
@@ -41,6 +41,11 @@ static bool pushVal(JsonIn *in, Value v) {
         in->vals = vals;
         in->capacity = grown;
     }
+    return true;
+}
+
+static bool pushVal(JsonIn *in, Value v) {
+    if (!roomFor(in, 1)) return false;
     in->vals[in->count++] = v;
     return true;
 }
@@ -251,12 +256,16 @@ static bool parseNumber(JsonIn *in, Value *out) {
             return true;
         }
     }
+    if (isFloat && mantissa == 0 && digits == 0) {
+        *out = FLOAT_VAL(negative ? -0.0 : 0.0);
+        return true;
+    }
     if (isFloat && digits <= 15) {
         int scale = exponent - fraction;
-        double value = (double)mantissa;
-        if (mantissa == 0 || (scale >= -22 && scale <= 22)) {
+        if (scale >= -22 && scale <= 22) {
+            double value = (double)mantissa;
             if (scale < 0) value /= kPow10[-scale];
-            else if (mantissa != 0) value *= kPow10[scale];
+            else value *= kPow10[scale];
             *out = FLOAT_VAL(negative ? -value : value);
             return true;
         }
@@ -283,6 +292,7 @@ static void releaseVals(JsonIn *in, int base) {
 }
 
 static bool closeArray(JsonIn *in, int base) {
+    if (!roomFor(in, 1)) return false;
     const int n = in->count - base;
     ObjList *list = jaiListNew(n);
     if (list == NULL) return false;
@@ -295,6 +305,7 @@ static bool closeArray(JsonIn *in, int base) {
 }
 
 static bool closeObject(JsonIn *in, int base) {
+    if (!roomFor(in, 1)) return false;
     const int n = (in->count - base) / 2;
     ObjDict *dict = jaiDictNew();
     jaiGCPushRoot(OBJ_VAL(dict));
