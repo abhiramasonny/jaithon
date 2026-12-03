@@ -155,7 +155,7 @@ fn _imm_ok(f: Func, user: Val, k: int, c: Val) -> bool {
     if op == O_IMUL or op == O_MULO { return k == 1 and x > 0 and x & (x - 1) == 0 }
     if op == O_IAND or op == O_IOR or op == O_IXOR { return k == 1 and logical_imm(x) >= 0 }
     if op == O_ISHL or op == O_ISHR { return k == 1 }
-    if op == O_DIVO or op == O_MODO { return k == 1 and x > 0 }
+    if op == O_DIVO or op == O_MODO or op == O_IDIVF or op == O_IMODF { return k == 1 and x > 0 }
     if op == O_INDEX or op == O_LDX or op == O_STX { return true }
     if op == O_UCHK or op == O_CALL or op == O_SEL { return x >= 0 and x < 65536 }
     return x == 0
