@@ -1,0 +1,16 @@
+Waiting for an action server to become available...
+Sending goal:
+     order: 5
+
+Goal accepted with ID: a16fcf9b1e4349c38f7b2c1168ab57c7
+
+Result:
+    sequence:
+- 0
+- 1
+- 1
+- 2
+- 3
+- 5
+
+Goal finished with status: SUCCEEDED

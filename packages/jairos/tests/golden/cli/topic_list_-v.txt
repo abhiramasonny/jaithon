@@ -1,0 +1,9 @@
+Published topics:
+ * /chatter [std_msgs/msg/String] 1 publisher
+ * /parameter_events [rcl_interfaces/msg/ParameterEvent] 5 publishers
+ * /rosout [rcl_interfaces/msg/Log] 5 publishers
+
+Subscribed topics:
+ * /chatter [std_msgs/msg/String] 1 subscriber
+ * /parameter_events [rcl_interfaces/msg/ParameterEvent] 4 subscribers
+

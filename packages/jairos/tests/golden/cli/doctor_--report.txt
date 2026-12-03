@@ -1,0 +1,109 @@
+
+   NETWORK CONFIGURATION
+   PACKAGE VERSIONS
+   PLATFORM INFORMATION
+   QOS COMPATIBILITY LIST
+topic [type]            : /chatter [std_msgs/msg/String]
+publisher node          : talker
+subscriber node         : listener
+compatibility status    : OK
+topic [type]            : /parameter_events [rcl_interfaces/msg/ParameterEvent]
+publisher node          : listener
+subscriber node         : listener
+compatibility status    : OK
+topic [type]            : /parameter_events [rcl_interfaces/msg/ParameterEvent]
+publisher node          : listener
+subscriber node         : add_two_ints_server
+compatibility status    : OK
+topic [type]            : /parameter_events [rcl_interfaces/msg/ParameterEvent]
+publisher node          : listener
+subscriber node         : talker
+compatibility status    : OK
+topic [type]            : /parameter_events [rcl_interfaces/msg/ParameterEvent]
+publisher node          : listener
+subscriber node         : minimal_action_server
+compatibility status    : OK
+topic [type]            : /parameter_events [rcl_interfaces/msg/ParameterEvent]
+publisher node          : add_two_ints_server
+subscriber node         : listener
+compatibility status    : OK
+topic [type]            : /parameter_events [rcl_interfaces/msg/ParameterEvent]
+publisher node          : add_two_ints_server
+subscriber node         : add_two_ints_server
+compatibility status    : OK
+topic [type]            : /parameter_events [rcl_interfaces/msg/ParameterEvent]
+publisher node          : add_two_ints_server
+subscriber node         : talker
+compatibility status    : OK
+topic [type]            : /parameter_events [rcl_interfaces/msg/ParameterEvent]
+publisher node          : add_two_ints_server
+subscriber node         : minimal_action_server
+compatibility status    : OK
+topic [type]            : /parameter_events [rcl_interfaces/msg/ParameterEvent]
+publisher node          : _ros2cli_daemon_187_1f903e53922545d5bbb6b66ffd7694c0
+subscriber node         : listener
+compatibility status    : OK
+topic [type]            : /parameter_events [rcl_interfaces/msg/ParameterEvent]
+publisher node          : _ros2cli_daemon_187_1f903e53922545d5bbb6b66ffd7694c0
+subscriber node         : add_two_ints_server
+compatibility status    : OK
+topic [type]            : /parameter_events [rcl_interfaces/msg/ParameterEvent]
+publisher node          : _ros2cli_daemon_187_1f903e53922545d5bbb6b66ffd7694c0
+subscriber node         : talker
+compatibility status    : OK
+topic [type]            : /parameter_events [rcl_interfaces/msg/ParameterEvent]
+publisher node          : _ros2cli_daemon_187_1f903e53922545d5bbb6b66ffd7694c0
+subscriber node         : minimal_action_server
+compatibility status    : OK
+topic [type]            : /parameter_events [rcl_interfaces/msg/ParameterEvent]
+publisher node          : talker
+subscriber node         : listener
+compatibility status    : OK
+topic [type]            : /parameter_events [rcl_interfaces/msg/ParameterEvent]
+publisher node          : talker
+subscriber node         : add_two_ints_server
+compatibility status    : OK
+topic [type]            : /parameter_events [rcl_interfaces/msg/ParameterEvent]
+publisher node          : talker
+subscriber node         : talker
+compatibility status    : OK
+topic [type]            : /parameter_events [rcl_interfaces/msg/ParameterEvent]
+publisher node          : talker
+subscriber node         : minimal_action_server
+compatibility status    : OK
+topic [type]            : /parameter_events [rcl_interfaces/msg/ParameterEvent]
+publisher node          : minimal_action_server
+subscriber node         : listener
+compatibility status    : OK
+topic [type]            : /parameter_events [rcl_interfaces/msg/ParameterEvent]
+publisher node          : minimal_action_server
+subscriber node         : add_two_ints_server
+compatibility status    : OK
+topic [type]            : /parameter_events [rcl_interfaces/msg/ParameterEvent]
+publisher node          : minimal_action_server
+subscriber node         : talker
+compatibility status    : OK
+topic [type]            : /parameter_events [rcl_interfaces/msg/ParameterEvent]
+publisher node          : minimal_action_server
+subscriber node         : minimal_action_server
+compatibility status    : OK
+
+   RMW MIDDLEWARE
+middleware name    : rmw_fastrtps_cpp
+
+   ROS 2 INFORMATION
+distribution name      : jazzy
+distribution type      : ros2
+distribution status    : active
+release platforms      : {'debian': ['bookworm'], 'rhel': ['9'], 'ubuntu': ['noble']}
+
+   TOPIC LIST
+topic               : /chatter
+publisher count     : 1
+subscriber count    : 1
+topic               : /fibonacci/_action/feedback
+publisher count     : 1
+subscriber count    : 0
+topic               : /fibonacci/_action/status
+publisher count     : 1
+subscriber count    : 0

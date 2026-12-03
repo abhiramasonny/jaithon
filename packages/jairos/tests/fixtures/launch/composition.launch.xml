@@ -1,0 +1,10 @@
+<launch>
+  <node_container pkg="rclcpp_components" exec="component_container" name="my_container" namespace="" output="screen">
+    <composable_node pkg="composition" plugin="composition::Talker" name="talker"/>
+    <composable_node pkg="composition" plugin="composition::Listener" name="listener"/>
+  </node_container>
+  <lifecycle_node pkg="lifecycle" exec="lifecycle_talker" name="lc_talker" namespace="" output="screen" autostart="true"/>
+  <timer period="5.0">
+    <shutdown reason="composition done"/>
+  </timer>
+</launch>

@@ -405,6 +405,7 @@ pub class Publisher[T] {
             "rid": node.rt.rid,
             "assert": self.assert_ns,
         }
+        node.rt.domain.check_open(f"publisher on {self.topic}")
         node.rt.pubs[self.id] = self
         node.rt.domain.update(fn(gr: dict[str, any]) -> any {
             gr["endpoints"][rec["id"]] = rec
@@ -882,6 +883,7 @@ pub class Subscription[T] {
             "ignore_local": ignore_local_publications,
             "adapter": id(adapter),
         }
+        node.rt.domain.check_open(f"subscription to {self.topic}")
         node.rt.subs[self.id] = self
         node.rt.domain.update(fn(gr: dict[str, any]) -> any {
             gr["endpoints"][rec["id"]] = rec

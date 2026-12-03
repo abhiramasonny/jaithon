@@ -218,6 +218,7 @@ pub class Node {
                 self.logger.warn(f"a node named {fqn} already exists in this process; names should be unique")
             }
         }
+        ctx.domain.check_open(f"node {fqn}")
         let me = self.id
         let isolate_rid = rt.rid
         let enclave = ctx.args.enclave ?? "/"
