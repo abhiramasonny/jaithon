@@ -26,10 +26,6 @@ let t1 = rows[rows.len() - 1][0]
 let model = f"{os.home_dir()}/Developer/forks/PX4-Autopilot/Tools/simulation/gz/models/x500/model.sdf"
 let b = load_sdf(model)
 b.gravity = [0.0, 0.0, 0.0]
-for g in b.geoms {
-    g.contype = 0
-    g.conaffinity = 0
-}
 let floor = b.add_geom("floor", 0, GEOM_PLANE, [0.0, 0.0, 1.0])
 floor.contype = 0
 floor.conaffinity = 0
