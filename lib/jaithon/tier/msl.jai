@@ -86,6 +86,13 @@ class _Msl {
         }
     }
 
+    #: True when `id` is a 32-bit signed value or a constant that fits one.
+    pub fn narrow(self, id: int) -> bool {
+        let v = self.f.vals[id]
+        if v.op == O_CI { return v.imm >= -2147483648 and v.imm <= 2147483647 }
+        return v.ty == T_I64 and self.int_type(id) == "int"
+    }
+
     pub fn ctype(self, id: int) -> str {
         let v = self.f.vals[id]
         if v.ty == T_F64 { return "float" }
@@ -111,9 +118,48 @@ class _Msl {
             t = if k == E_U32 { "uint" } else { "int" }
         } elif v.op == O_F2IS {
             t = if v.imm == 1 { "uint" } else { "int" }
+        } elif v.op == O_INDEX {
+            t = if self.int_type(v.args[0]) == "int" { "int" } else { "long" }
+        } elif v.op == O_PARAM {
+            t = self.param_type(id)
         }
         self.ity[id] = t
         return t
+    }
+
+    #: Block parameters are `int` when every incoming value is, assumed first and checked to a fixpoint.
+    pub fn param_type(self, id: int) -> str {
+        if id in self.ity { return self.ity[id] }
+        let f = self.f
+        var params: list[int] = []
+        for blk in f.blocks {
+            if blk.dead { continue }
+            for p in blk.params {
+                if f.vals[p].ty == T_I64 { params.push(p) }
+            }
+        }
+        for p in params { self.ity[p] = "int" }
+        var changed = true
+        while changed {
+            changed = false
+            for blk in f.blocks {
+                if blk.dead { continue }
+                for (k, target) in blk.succ.enumerate() {
+                    let ps = f.blocks[target].params
+                    for (j, a) in blk.succ_args[k].enumerate() {
+                        let p = ps[j]
+                        if f.vals[p].ty != T_I64 or self.ity[p] != "int" { continue }
+                        let av = f.vals[a]
+                        let fits = if av.op == O_CI { av.imm >= -2147483648 and av.imm <= 2147483647 } else { self.int_type(a) == "int" }
+                        if not fits {
+                            self.ity[p] = "long"
+                            changed = true
+                        }
+                    }
+                }
+            }
+        }
+        return self.ity[id]
     }
 
     pub fn ref(self, id: int) -> str {
@@ -266,7 +312,12 @@ class _Msl {
         if op == O_SEL { return f"{d} = {r(0)} ? {r(1)} : {r(2)};" }
         if op == O_FCMP and v.imm == C_UO { return f"{d} = isnan({r(0)}) || isnan({r(1)});" }
         if op == O_FCMP { return f"{d} = {r(0)} {_cop(v.imm)} {r(1)};" }
+        if op == O_ICMP and self.narrow(a[0]) and self.narrow(a[1]) { return f"{d} = {r(0)} {_cop(v.imm)} {r(1)};" }
         if op == O_ICMP { return f"{d} = {l(0)} {_cop(v.imm)} {l(1)};" }
+        if op == O_INDEX and self.int_type(id) == "int" {
+            let fail = self.fail(ERR_INDEX, l(0), l(1), 0)
+            return f"{d} = {r(0)}; if ({d} < 0) {d} += (int){r(1)}; if ((uint){d} >= (uint){r(1)}) {fail}"
+        }
         if op == O_INDEX {
             let fail = self.fail(ERR_INDEX, l(0), l(1), 0)
             return f"{d} = {r(0)}; if ({d} < 0) {d} += {r(1)}; if ((ulong){d} >= {u(1)}) {fail}"

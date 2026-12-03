@@ -232,15 +232,21 @@ pub fn atomic_cas[T](a: array[T], i: int, expected: T, v: T) -> T {
 }
 
 var _compiled: dict[str, dict[str, any]] = {}
-var _pipelines: dict[str, int] = {}
+var _by_fn: dict[any, dict[str, any]] = {}
 
 fn _info(k: any) -> dict[str, any] {
+    let hit = _by_fn.get(k, null)
+    if hit is not null { return hit }
     let (path, name) = __prim__.function_source(k)
     let key = f"{path}:{name}"
     if key not in _compiled {
         let tier = __prim__.import_module("jaithon.tier.kernel")
-        _compiled[key] = tier.compile_kernel(path, name)
+        let info = tier.compile_kernel(path, name)
+        info["name"] = name
+        info["pipeline"] = -1
+        _compiled[key] = info
     }
+    _by_fn[k] = _compiled[key]
     return _compiled[key]
 }
 
@@ -266,7 +272,7 @@ fn _dims(dim: any) -> list[int] {
 pub fn launch(k: any, dim: any, inputs: list[any], device: int = GPU) -> Launch {
     let info = _info(k)
     let params: list[list[any]] = info["params"]
-    let (_path, name) = __prim__.function_source(k)
+    let name: str = info["name"]
     if inputs.len() != params.len() {
         throw TypeError(f"launch: {name} takes {params.len()} inputs, got {inputs.len()}")
     }
@@ -316,13 +322,14 @@ pub fn launch(k: any, dim: any, inputs: list[any], device: int = GPU) -> Launch 
     for a in arrays {
         if a.device != GPU { throw TypeError(f"launch: an input of {name} is a CPU array; create it with device: GPU") }
     }
-    let msl: str = info["msl"]
-    let entry: str = info["entry"]
-    let key = f"{entry}:{msl.len()}:{hash(msl)}"
-    if key not in _pipelines { _pipelines[key] = __prim__.gpu_compile_safe(msl, entry) }
+    var pipeline: int = info["pipeline"]
+    if pipeline < 0 {
+        pipeline = __prim__.gpu_compile_safe(info["msl"], info["entry"])
+        info["pipeline"] = pipeline
+    }
     let params_bytes = __prim__.pack_params(info["fmt"], words)
     let group = if dims[2] > 1 { [8, 8, 4] } elif dims[1] > 1 { [16, 16] } else { [256] }
-    let handle = __prim__.gpu_launch(_pipelines[key], lists, params_bytes, dims, group)
+    let handle = __prim__.gpu_launch(pipeline, lists, params_bytes, dims, group)
     let l = Launch(name, handle, arrays)
     for a in arrays { a._mark(l) }
     return l
