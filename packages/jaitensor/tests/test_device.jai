@@ -5,6 +5,7 @@ import std.device as sched
 import std.gpu as gpu
 import std.gpu.host as accel
 from std.os import pid, set_env, temp_dir
+from std.time import realtime_ns
 from std.test import assert_eq, assert_lt, assert_throws, assert_true
 from std.time import Duration, Instant, sleep
 from jaitensor import Activation, Dataset, Dense, Sequential, SparseCategoricalCrossentropy, Tensor
@@ -16,7 +17,7 @@ from jaitensor.host import host_chain_wins, set_host_route
 
 fn here() -> bool {
     if not gpu.is_available() { return false }
-    set_env("JAITHON_COREML_CACHE", f"{temp_dir()}/jaithon-device-test-{pid()}")
+    set_env("JAITHON_COREML_CACHE", f"{temp_dir()}/jaithon-device-test-{pid()}-{realtime_ns()}")
     let builder = __prim__.graph_new()
     let x = __prim__.graph_input(builder, [1, 1])
     let program = CoreMLProgram.of(builder, [x], [__prim__.graph_unary(builder, x, 0)])
@@ -71,7 +72,7 @@ fn test_products_route_by_size_and_residency_alone() -> void {
 }
 
 fn test_chains_and_models_are_weighed_in_one_place() -> void {
-    set_env("JAITHON_COREML_CACHE", f"{temp_dir()}/jaithon-device-test-{pid()}")
+    set_env("JAITHON_COREML_CACHE", f"{temp_dir()}/jaithon-device-test-{pid()}-{realtime_ns()}")
     let small = [[4, 16, 1], [16, 3, 0]]
     assert_eq(sched.chain_device(small, 30, 3, 0.33, extra_kernels: 15), "cpu", "an iris step")
     assert_eq(sched.chain_device([[4096, 4096, 0]], 64, 1, 1.0), "gpu", "a wide product")
