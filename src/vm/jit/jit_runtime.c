@@ -192,7 +192,8 @@ int jitInvokeNative(JitCallDesc *d) {
 
 int jitBuildList(JitCallDesc *d) {
     jitRootsIn(d);
-    ObjList *list = jaiListNew((int)d->argc);
+    ObjList *list = jaiListNewStored((int)d->argc,
+                                     jaiListStoreOf(d->args, (int)d->argc));
     for (int64_t i = 0; i < d->argc; i++) jaiListPut(list, (int)i, d->args[i]);
     list->count = (int)d->argc;
     d->result = OBJ_VAL(list);

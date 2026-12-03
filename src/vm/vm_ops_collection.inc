@@ -2,8 +2,9 @@
 
     VM_CASE(OP_BUILD_LIST): {
         int count = READ_U16();
+        uint8_t stg = jaiListStoreOf(stackTop - count, count);
         SAVE_STATE();
-        ObjList *list = jaiListNew(count);
+        ObjList *list = jaiListNewStored(count, stg);
         LOAD_STATE();
         for (int i = 0; i < count; i++) jaiListPut(list, i, stackTop[-count + i]);
         list->count = count;

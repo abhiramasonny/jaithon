@@ -147,6 +147,8 @@ raw:
 }
 
 ObjList *jaiListNew(int initialCapacity);
+ObjList *jaiListNewStored(int capacity, uint8_t stg);
+uint8_t  jaiListStoreOf(const Value *vals, int n);
 void     jaiListPush(ObjList *list, Value v);
 Value    jaiListPop(ObjList *list);
 void     jaiListInsert(ObjList *list, int index, Value v);
