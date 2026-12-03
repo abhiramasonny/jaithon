@@ -1,6 +1,6 @@
 #: `std.shm`: segment lifecycle, typed and atomic access, owner pids, wait/wake
 #: inside one process, and a ping-pong with a second `jaithon` process.
-from std.shm import SharedMemory, ShmError
+from std.shm import SharedMemory, ShmError, HEADER_BYTES, pid_alive
 from std.io import write_file
 from std.os import exe_path, pid, run, spawn, temp_dir
 from std.time import monotonic_ns
@@ -33,6 +33,32 @@ fn test_create_write_read_and_unlink() -> void {
     seg.close()
     SharedMemory.unlink(name)
     assert_false(SharedMemory.exists(name))
+}
+
+fn test_buffer_views_share_the_segment_and_outlive_close() -> void {
+    let name = _name()
+    let seg = SharedMemory.create(name, 4096)
+    let buf = seg.buffer()
+    assert_eq(buf.len(), 4096 + HEADER_BYTES)
+    let xs = buf.f64(offset: HEADER_BYTES + 64, count: 4)
+    xs[2] = 2.5
+    assert_eq(seg.read_f64(80), 2.5)
+    seg.write_u64(8, 41)
+    let ns = buf.i64(offset: HEADER_BYTES, count: 2)
+    assert_eq(ns[1], 41)
+    seg.close()
+    SharedMemory.unlink(name)
+    ns[1] = 42
+    assert_eq(ns[1], 42)
+}
+
+fn test_pid_alive_sees_this_process_and_not_a_finished_one() -> void {
+    assert_true(pid_alive(pid()))
+    let child = spawn(["true"])
+    let gone = child.pid
+    child.wait()
+    assert_false(pid_alive(gone))
+    assert_false(pid_alive(0))
 }
 
 fn test_typed_access_round_trips() -> void {

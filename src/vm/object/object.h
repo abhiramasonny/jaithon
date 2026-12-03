@@ -589,6 +589,7 @@ typedef struct JaiSharedBuffer {
 
 ObjShared       *jaiSharedNew(JaiShared *ref);
 JaiSharedBuffer *jaiSharedBufferNew(size_t nbytes);
+JaiSharedBuffer *jaiSharedBufferAdopt(void *data, size_t size, size_t mapped);
 JaiSharedBuffer *jaiSharedBufferAt(const void *p);
 int64_t          jaiSharedBufferLive(void);
 ObjList         *jaiListNewView(JaiSharedBuffer *b, uint8_t stg, size_t offset, int count);

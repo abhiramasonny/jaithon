@@ -31,6 +31,14 @@
 #: SharedMemory.unlink("/jaithon.doc")
 #: ```
 
+from std.isolate import SharedBuffer
+
+#: Bytes in front of the usable area of every segment.
+pub const HEADER_BYTES: int = 128
+
+#: Whether a process with id `pid` exists (it may belong to another user).
+pub fn pid_alive(pid: int) -> bool { return __prim__.shm_pid_alive(pid) }
+
 #: A failed shared memory call. `errno` is the C error number.
 pub class ShmError extends OSError {
     #: The C `errno` of the failed call.
@@ -120,6 +128,13 @@ pub class SharedMemory {
 
     #: Whether `close` has not been called.
     pub fn is_open(self) -> bool { return self.handle > 0 }
+
+    #: The whole mapping, header included, as a `SharedBuffer` whose typed views read and write the
+    #: segment in place: usable offset `o` is byte `HEADER_BYTES + o` of the buffer. It is a mapping of
+    #: its own, so views stay valid after `close`.
+    pub fn buffer(self) -> SharedBuffer {
+        return SharedBuffer(0, adopt: __prim__.shm_buffer(self.handle))
+    }
 
     #: The usable size in bytes.
     pub fn size(self) -> int { return __prim__.shm_size(self.handle) }
