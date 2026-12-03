@@ -150,7 +150,9 @@ fn ping(kind: str, size: int, n: int) -> list[float] {
         if i == warmup(n) { start = monotonic_ns() }
         stamp(kind, msg, monotonic_ns())
         p.publish(msg)
-        while acked <= i { ex.spin_once(1.0) }
+        let sent_at = monotonic_ns()
+        while acked <= i and monotonic_ns() - sent_at < 30_000_000_000 { ex.spin_once(1.0) }
+        if acked <= i { throw RuntimeError(f"no answer to message {i} within 30 s") }
     }
     let rate = float(n) / (float(monotonic_ns() - start) / 1e9)
     child.wait()
