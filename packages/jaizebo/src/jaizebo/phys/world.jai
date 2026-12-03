@@ -79,6 +79,7 @@ pub class World {
     pub var search: list[float]
     pub var mv: list[float]
     pub var hc: list[float]
+    pub var hfirst: list[int]
     pub var solver_iters: int
     pub var use_aba: bool
     pub var opt_gravity: list[float]
@@ -139,6 +140,7 @@ pub class World {
         self.search = [0.0] * max(1, nv)
         self.mv = [0.0] * max(1, nv)
         self.hc = [0.0] * (36 + 6 * nv + nv * nv)
+        self.hfirst = [0] * max(1, nv)
         self.chain = [0] * max(1, nv)
         self.jac = [0.0] * (6 * max(1, nv))
         self.opt_gravity = [0.0, model.opt[1], model.opt[2], model.opt[3]]
@@ -593,7 +595,7 @@ pub class World {
             self.qfrc_constraint,
             self.hc,
             self.H,
-            self.chain,
+            self.hfirst,
             m.dof_parentid
         )
     }
@@ -757,6 +759,7 @@ pub class World {
                 self.search,
                 self.mv,
                 self.hc,
+                self.hfirst,
                 self.con_efc,
                 self.efc_type,
                 self.efc_id,

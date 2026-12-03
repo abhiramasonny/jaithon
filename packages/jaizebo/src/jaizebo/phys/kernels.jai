@@ -1451,7 +1451,8 @@ fn _cone_hess(r: int, dim: int, alpha: float, mu: float, efc_D: list[float], efc
 }
 
 #: `H = M + J' D J` over quadratic rows plus the cone blocks, factored in place as lower Cholesky within each row's
-#: envelope (`hfirst[i]` is row i's first nonzero column; fill-in stays inside it); false if not positive.
+#: envelope (`hfirst[i]` is row i's first structural nonzero; fill-in stays inside it). The previous call's envelope is
+#: cleared first, so `H` and `hfirst` must persist between calls. Returns false if not positive definite.
 @compile
 @fast_math
 pub fn hessian(
@@ -1470,9 +1471,22 @@ pub fn hessian(
     state: list[int],
     hc: list[float],
     H: list[float],
-    hfirst: list[int]
+    hfirst: list[int],
+    dof_parentid: list[int]
 ) -> bool {
-    for k in 0..nv * nv { H[k] = M[k] }
+    for i in 0..nv {
+        for c in hfirst[i]..i + 1 { H[i * nv + c] = 0.0 }
+    }
+    for i in 0..nv {
+        var j = i
+        var lo = i
+        while j >= 0 {
+            H[i * nv + j] = M[i * nv + j]
+            lo = j
+            j = dof_parentid[j]
+        }
+        hfirst[i] = lo
+    }
     var r = 0
     while r < nefc {
         if state[r] == 4 {
@@ -1541,15 +1555,15 @@ pub fn hessian(
         }
         r += 1
     }
-    for i in 0..nv {
-        var f = i
-        for c in 0..i {
-            if H[i * nv + c] != 0.0 {
-                f = c
-                break
-            }
+    for q in 0..nefc {
+        if state[q] != 1 and state[q] != 4 { continue }
+        let b = q * nv
+        let n = efc_nnz[q]
+        let lo = efc_ind[b + n - 1]
+        for a in 0..n {
+            let i = efc_ind[b + a]
+            if lo < hfirst[i] { hfirst[i] = lo }
         }
-        hfirst[i] = f
     }
     for j in 0..nv {
         let fj = hfirst[j]
@@ -1811,7 +1825,7 @@ pub fn newton(
             gn += grad[i] * grad[i]
         }
         if scale * sqrt(gn) < tolerance { break }
-        if not hessian(nv, nefc, impratio, M, efc_type, efc_id, efc_nnz, efc_ind, efc_J, efc_D, efc_mu, jaref, state, hc, H, hfirst) { break }
+        if not hessian(nv, nefc, impratio, M, efc_type, efc_id, efc_nnz, efc_ind, efc_J, efc_D, efc_mu, jaref, state, hc, H, hfirst, dof_parentid) { break }
         for i in 0..nv { search[i] = -grad[i] }
         chol_solve(nv, H, hfirst, search)
         mulm(nv, dof_parentid, M, search, mv)
@@ -2411,6 +2425,7 @@ pub fn step_fused(
     search: list[float],
     mv: list[float],
     hc: list[float],
+    hfirst: list[int],
     con_efc: list[int],
     efc_type: list[int],
     efc_id: list[int],
@@ -2479,7 +2494,7 @@ pub fn step_fused(
                 }
             } else {
                 warmstart(nv, nefc, impratio, M, efc_type, efc_id, efc_nnz, efc_ind, efc_J, efc_D, efc_aref, efc_floss, efc_mu, qfrc_smooth, qacc_smooth, qacc_warm, qacc, ma, efc_jaref, efc_force, efc_state, dof_parentid)
-                iters = newton(nv, nefc, iterations, tolerance, scale, impratio, M, efc_type, efc_id, efc_nnz, efc_ind, efc_J, efc_D, efc_aref, efc_floss, efc_mu, qfrc_smooth, qacc_smooth, qacc, ma, efc_jaref, efc_jv, efc_force, efc_state, grad, search, mv, qfrc_constraint, hc, H, chain, dof_parentid)
+                iters = newton(nv, nefc, iterations, tolerance, scale, impratio, M, efc_type, efc_id, efc_nnz, efc_ind, efc_J, efc_D, efc_aref, efc_floss, efc_mu, qfrc_smooth, qacc_smooth, qacc, ma, efc_jaref, efc_jv, efc_force, efc_state, grad, search, mv, qfrc_constraint, hc, H, hfirst, dof_parentid)
             }
             for i in 0..nv { qacc_warm[i] = qacc[i] }
             if implicit {
