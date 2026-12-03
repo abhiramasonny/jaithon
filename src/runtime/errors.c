@@ -12,7 +12,9 @@ static Value fieldAt(ObjInstance *inst, uint16_t slot) {
 }
 
 static void setFieldAt(ObjInstance *inst, uint16_t slot, Value v) {
-    if (slot < inst->fieldCount) inst->fields[slot] = v;
+    if (slot >= inst->fieldCount) return;
+    jaiGCBarrier(inst->fields[slot]);
+    inst->fields[slot] = v;
 }
 
 static const char *classNameOf(const ObjInstance *inst) {

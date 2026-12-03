@@ -1,0 +1,619 @@
+#: Bare-metal front end for the typed tier: checks the allocation-free subset and emits one C unit.
+#: `firmware_c` is what `scripts/baremetal/build.sh` runs; the unit links against the Cortex-M runtime.
+from jaithon.ast import Node, NodeKind, OpKind, DeclKind
+from jaithon.compile.mod import read_text
+from jaithon.compile.check.ctx import arg_value
+from .build import kind_code, Unit
+from .mod import front, gather
+from .cgen import emit_unit_with, C_PRELUDE
+
+let _ALLOWED_MODULES: list[str] = ["std.math", "std.linalg", "std.baremetal"]
+let _NO_MODULES: list[str] = ["std.gpu", "std.isolate", "std.thread", "std.device", "std.shm"]
+let _HEAP_BUILTINS: list[str] = [
+    "list",
+    "dict",
+    "set",
+    "str",
+    "tuple",
+    "sorted",
+    "reversed",
+    "zip",
+    "enumerate",
+    "map",
+    "filter",
+    "input",
+    "open",
+    "repr",
+    "spawn",
+    "Isolate",
+]
+let _HEAP_METHODS: list[str] = [
+    "append",
+    "push",
+    "pop",
+    "insert",
+    "extend",
+    "remove",
+    "clear",
+    "keys",
+    "values",
+    "items",
+    "add",
+    "join",
+    "split",
+    "format",
+    "copy",
+    "sort",
+    "reverse",
+]
+let _BANNED_KINDS: dict[NodeKind, str] = {
+    NodeKind.DictLit: "dicts need the heap",
+    NodeKind.SetLit: "sets need the heap",
+    NodeKind.Comprehension: "comprehensions allocate",
+    NodeKind.Lambda: "closures allocate",
+    NodeKind.AnonFn: "closures allocate",
+    NodeKind.Slice: "slices allocate",
+    NodeKind.Throw: "exceptions are limited to compiler-inserted guard failures",
+    NodeKind.ThrowExpr: "exceptions are limited to compiler-inserted guard failures",
+    NodeKind.Try: "exceptions are limited to compiler-inserted guard failures",
+    NodeKind.Defer: "exceptions are limited to compiler-inserted guard failures",
+    NodeKind.Assert: "exceptions are limited to compiler-inserted guard failures",
+    NodeKind.Yield: "generators and async need the heap",
+    NodeKind.Await: "generators and async need the heap",
+    NodeKind.NullLit: "optionals are not available",
+    NodeKind.Coalesce: "optionals are not available",
+    NodeKind.OptMember: "optionals are not available",
+    NodeKind.MatchExpr: "match is not available",
+    NodeKind.Match: "match is not available",
+    NodeKind.TupleLit: "tuples are not available",
+}
+let _INTRINSIC_DECL: dict[str, str] = {
+    "wait_tick": "fn wait_tick() -> void { return }",
+    "ticks": "fn ticks() -> int { return 0 }",
+    "cycles": "fn cycles() -> int { return 0 }",
+    "overruns": "fn overruns() -> int { return 0 }",
+    "__bm_puts": "fn __bm_puts(id: int) -> void { return }",
+    "__bm_putint": "fn __bm_putint(x: int) -> void { return }",
+    "__bm_putf": "fn __bm_putf(x: float, digits: int) -> void { return }",
+    "__bm_putnl": "fn __bm_putnl() -> void { return }",
+}
+let _INTRINSIC_C: dict[str, str] = {
+    "wait_tick": "bm_wait_tick(); return 0;",
+    "ticks": "out[0] = bm_ticks(); return 0;",
+    "cycles": "out[0] = bm_cycles(); return 0;",
+    "overruns": "out[0] = bm_overruns(); return 0;",
+    "__bm_puts": "bm_puts(bm_strings[xs[0]]); return 0;",
+    "__bm_putint": "bm_putint(xs[0]); return 0;",
+    "__bm_putf": "bm_putf(ds[0], xs[0]); return 0;",
+    "__bm_putnl": "bm_putnl(); return 0;",
+}
+let _LIST_TYPES: dict[str, str] = {"f": "list[float]", "i": "list[int]", "b": "list[bool]"}
+let _LIST_C: dict[str, str] = {"f": "double", "i": "int64_t", "b": "uint8_t"}
+
+class _Static {
+    pub var name: str
+    pub var code: str
+    pub var size: int
+
+    pub fn init(self, name: str, code: str, size: int) {
+        self.name = name
+        self.code = code
+        self.size = size
+    }
+}
+
+class _Lowering {
+    pub var path: str
+    pub var text: str
+    pub var unit: Unit
+    pub var errors: list[str]
+    pub var repls: list[tuple[int, int, str]]
+    pub var strings: list[str]
+    pub var used: set[str]
+    pub var statics: list[_Static]
+
+    pub fn init(self, path: str, text: str, unit: Unit) {
+        self.path = path
+        self.text = text
+        self.unit = unit
+        self.errors = []
+        self.repls = []
+        self.strings = []
+        self.used = set()
+        self.statics = []
+    }
+
+    fn err(self, node: Node, what: str) -> void {
+        let (line, col) = node.span.line_column(self.text)
+        self.errors.push(f"{self.path}:{line}:{col}: error: {what}")
+    }
+
+    fn blank(self, start: int, end: int) -> str {
+        var out = ""
+        for ch in self.text[start:end] {
+            if ch == "\n" { out += "\n" }
+        }
+        return out
+    }
+
+    fn string_id(self, chars: str) -> int {
+        for (k, s) in self.strings.enumerate() {
+            if s == chars { return k }
+        }
+        self.strings.push(chars)
+        return self.strings.len() - 1
+    }
+
+    fn const_int(self, node: Node) -> int? {
+        let kind = node.kind
+        if kind == NodeKind.IntLit { return node.number("intLit") }
+        if kind == NodeKind.Ident {
+            let name = node.text("name")
+            if name in self.unit.consts { return self.const_int(self.unit.consts[name]) }
+            return null
+        }
+        if kind == NodeKind.Unary and node.op() == OpKind.Neg {
+            let v = self.const_int(node.require("operand"))
+            if v is null { return null }
+            return -(v ?? 0)
+        }
+        if kind == NodeKind.Binary {
+            let a = self.const_int(node.require("left"))
+            let b = self.const_int(node.require("right"))
+            if a is null or b is null { return null }
+            let x = a ?? 0
+            let y = b ?? 0
+            let op = node.op()
+            if op == OpKind.Add { return x + y }
+            if op == OpKind.Sub { return x - y }
+            if op == OpKind.Mul { return x * y }
+            if op == OpKind.FloorDiv and y != 0 { return x // y }
+            if op == OpKind.Shl and y >= 0 and y < 32 { return x << y }
+        }
+        return null
+    }
+
+    fn is_zero(self, node: Node) -> bool {
+        if node.kind == NodeKind.IntLit { return node.number("intLit") == 0 }
+        if node.kind == NodeKind.BoolLit { return not node.flag("boolLit") }
+        if node.kind == NodeKind.FloatLit {
+            let v: float = node.get("floatLit")
+            return v == 0.0 and self.text[node.span.start:node.span.start + 1] != "-"
+        }
+        return false
+    }
+
+    fn is_list_init(self, init: Node) -> bool {
+        if init.kind == NodeKind.ListLit { return true }
+        if init.kind == NodeKind.Binary and init.op() == OpKind.Mul {
+            return init.require("left").kind == NodeKind.ListLit or
+                init.require("right").kind == NodeKind.ListLit
+        }
+        return false
+    }
+
+    fn static_list(self, decl: Node) -> bool {
+        let pat = decl.require("pattern")
+        let init = decl.require("init")
+        if pat.kind != NodeKind.PatBind {
+            self.err(decl, "list declarations must bind a single name")
+            return true
+        }
+        let name = pat.text("name")
+        let code = kind_code(self.unit.ctx.type_of(pat))
+        if code not in _LIST_TYPES {
+            self.err(decl, f"`{name}` must be a list of float, int or bool")
+            return true
+        }
+        var lit: Node = init
+        var size = -1
+        var fill: Node? = null
+        if init.kind == NodeKind.ListLit {
+            size = init.child_list("items").len()
+        } else {
+            var count: Node = init.require("right")
+            lit = init.require("left")
+            if lit.kind != NodeKind.ListLit {
+                lit = init.require("right")
+                count = init.require("left")
+            }
+            let items = lit.child_list("items")
+            let n = self.const_int(count)
+            if items.len() != 1 or n is null {
+                self.err(
+                    decl,
+                    f"the size of `{name}` must be a compile-time constant: write `[value] * SIZE` with a literal or const SIZE"
+                )
+                return true
+            }
+            size = n ?? 0
+            fill = items[0]
+        }
+        if size < 1 or size > 65536 {
+            self.err(decl, f"`{name}` must hold between 1 and 65536 elements, got {size}")
+            return true
+        }
+        var lines: list[str] = []
+        let items = lit.child_list("items")
+        if fill is null {
+            for (k, item) in items.enumerate() {
+                if not self.is_zero(item) {
+                    self.walk(item, "main")
+                    lines.push(f"{name}[{k}] = {self.text[item.span.start:item.span.end]}")
+                }
+            }
+        } else {
+            let f = fill ?? lit
+            self.walk(f, "main")
+            if not self.is_zero(f) {
+                lines.push(
+                    f"for __bm_i in 0..{size} {{ {name}[__bm_i] = {self.text[f.span.start:f.span.end]} }}"
+                )
+            }
+        }
+        self.statics.push(_Static(name, code, size))
+        self.repls.push(
+            (
+                decl.span.start,
+                decl.span.end,
+                "\n".join(lines) + self.blank(decl.span.start, decl.span.end)
+            )
+        )
+        return true
+    }
+
+    fn print_stmt(self, call: Node, stmt: Node) -> void {
+        let args = call.records("args")
+        var lines: list[str] = []
+        if args.len() > 1 {
+            self.err(call, "print() takes one string literal or f-string on bare metal")
+            return
+        }
+        if args.len() == 1 {
+            let a = arg_value(args[0]) ?? call
+            if a.kind == NodeKind.StrLit {
+                lines.push(f"__bm_puts({self.string_id(a.opt_text('chars') ?? '')})")
+            } elif a.kind == NodeKind.FString {
+                for part in a.child_list("parts") {
+                    self.interpolation(part, lines)
+                }
+            } else {
+                self.err(a, "print() takes a string literal or f-string on bare metal")
+                return
+            }
+        }
+        lines.push("__bm_putnl()")
+        for n in ["__bm_puts", "__bm_putint", "__bm_putf", "__bm_putnl"] { self.used.add(n) }
+        self.repls.push((stmt.span.start, stmt.span.end, "\n".join(lines)))
+    }
+
+    fn interpolation(self, part: Node, lines: list[str]) -> void {
+        if part.kind == NodeKind.StrLit {
+            let chars = part.opt_text("chars") ?? ""
+            if chars != "" { lines.push(f"__bm_puts({self.string_id(chars)})") }
+            return
+        }
+        var expr: Node = part
+        var spec = ""
+        if part.kind == NodeKind.Call {
+            let callee = part.child("callee")
+            if callee is not null {
+                let c = callee ?? part
+                if c.kind == NodeKind.Member and c.text("name") == "__format__" {
+                    expr = c.child("object") ?? part
+                    let spec_args = part.records("args")
+                    let sn = arg_value(spec_args[0])
+                    spec = (sn ?? part).opt_text("chars") ?? ""
+                }
+            }
+        }
+        self.walk(expr, "print")
+        let code = kind_code(self.unit.ctx.type_of(expr))
+        let source = self.text[expr.span.start:expr.span.end]
+        if spec.starts_with(".") and spec.ends_with("f") and spec.len() > 2 {
+            let digits = spec[1:spec.len() - 1]
+            for ch in digits {
+                if ch < "0" or ch > "9" {
+                    self.err(part, f"unsupported format spec `{spec}`")
+                    return
+                }
+            }
+            if code == "F" {
+                lines.push(f"__bm_putf({source}, {digits})")
+            } elif code == "I" {
+                lines.push(f"__bm_putf(float({source}), {digits})")
+            } else {
+                self.err(part, "only int and float values can be printed")
+            }
+        } elif spec == "" or spec == "d" {
+            if code == "I" {
+                lines.push(f"__bm_putint({source})")
+            } elif code == "F" {
+                self.err(
+                    part,
+                    "a float in print() needs an explicit precision, for example {x:.6f}"
+                )
+            } else {
+                self.err(part, "only int and float values can be printed")
+            }
+        } else {
+            self.err(part, f"unsupported format spec `{spec}`")
+        }
+    }
+
+    fn walk(self, n: Node, fname: str) -> void {
+        let kind = n.kind
+        if kind in _BANNED_KINDS {
+            self.err(n, f"{_BANNED_KINDS[kind]} (in `{fname}`)")
+            return
+        }
+        if kind == NodeKind.FnDecl or kind == NodeKind.ClassDecl {
+            self.err(n, "nested declarations are not available on bare metal")
+            return
+        }
+        if kind == NodeKind.StrLit {
+            self.err(n, f"strings are only allowed as print() literals (in `{fname}`)")
+            return
+        }
+        if kind == NodeKind.FString {
+            self.err(n, f"f-strings are only allowed inside print() (in `{fname}`)")
+            return
+        }
+        if kind == NodeKind.ListLit or
+            kind == NodeKind.Binary and n.op() == OpKind.Mul and self.is_list_init(n) {
+            self.err(
+                n,
+                f"lists are fixed-size statics: declare them at the top level of main with a literal size, not inside `{fname}`"
+            )
+            return
+        }
+        if kind == NodeKind.ExprStmt {
+            let e = n.require("expr")
+            if e.kind == NodeKind.Call and self.is_print(e) {
+                self.print_stmt(e, n)
+                return
+            }
+        }
+        if kind == NodeKind.Call {
+            let callee = n.require("callee")
+            if callee.kind == NodeKind.Ident {
+                let name = callee.text("name")
+                if name == "print" { self.err(n, "print() is only allowed as a statement") }
+                if name in _HEAP_BUILTINS and name not in self.unit.fns {
+                    self.err(
+                        n,
+                        f"`{name}` needs heap allocation, which is not available on bare metal"
+                    )
+                }
+            } elif callee.kind == NodeKind.Member and callee.text("name") in _HEAP_METHODS {
+                self.err(
+                    n,
+                    f"`.{callee.text('name')}()` needs heap allocation, which is not available on bare metal"
+                )
+            }
+        }
+        for c in n.children() { self.walk(c, fname) }
+    }
+
+    fn is_print(self, call: Node) -> bool {
+        let callee = call.require("callee")
+        return callee.kind == NodeKind.Ident and
+            callee.text("name") == "print" and
+            "print" not in self.unit.fns
+    }
+
+    fn calls_of(self, n: Node, out: set[str]) -> void {
+        if n.kind == NodeKind.Call {
+            let callee = n.require("callee")
+            if callee.kind == NodeKind.Ident { out.add(callee.text("name")) }
+        }
+        for c in n.children() { self.calls_of(c, out) }
+    }
+
+    fn imports(self, program: Node) -> void {
+        for stmt in program.child_list("stmts") {
+            let kind = stmt.kind
+            if kind != NodeKind.Import and kind != NodeKind.FromImport { continue }
+            let source: str = stmt.get("path")
+            if source in _NO_MODULES {
+                self.err(
+                    stmt,
+                    f"`{source}` (isolates, threads and GPU) is not available on bare metal"
+                )
+            } elif source not in _ALLOWED_MODULES {
+                self.err(
+                    stmt,
+                    f"module `{source}` is not available on bare metal; only {', '.join(_ALLOWED_MODULES)} are"
+                )
+            } elif source == "std.baremetal" {
+                if kind != NodeKind.FromImport {
+                    self.err(stmt, "use `from std.baremetal import ...`")
+                    continue
+                }
+                for item in stmt.records("items") {
+                    let name: str = item["name"]
+                    let alias: str? = item.get("alias", null)
+                    if alias is not null or name not in _INTRINSIC_DECL or name.starts_with("__") {
+                        self.err(stmt, f"`{name}` is not a std.baremetal function (or is aliased)")
+                    } else {
+                        self.used.add(name)
+                    }
+                }
+                self.repls.push(
+                    (stmt.span.start, stmt.span.end, self.blank(stmt.span.start, stmt.span.end))
+                )
+            }
+        }
+    }
+
+    pub fn run(self, program: Node) -> void {
+        self.imports(program)
+        var decls: dict[str, Node] = {}
+        var compiled: list[str] = []
+        var main_decl: Node? = null
+        for stmt in program.child_list("stmts") {
+            if stmt.kind == NodeKind.FnDecl {
+                let name = stmt.text("name")
+                decls[name] = stmt
+                let ds: list[str]? = if stmt.has("decorators") {
+                    stmt.get("decorators")
+                } else {
+                    null
+                }
+                for d in ds ?? [] {
+                    if d == "compile" {
+                        compiled.push(name)
+                    } elif d == "gpu_kernel" or d == "kernel" {
+                        self.err(stmt, "GPU kernels are not available on bare metal")
+                    }
+                }
+                if name == "main" { main_decl = stmt }
+            } elif stmt.kind == NodeKind.VarDecl {
+                let init = stmt.child("init")
+                if stmt.get("varDeclKind") != DeclKind.Const {
+                    self.err(stmt, "module-level state is not available on bare metal; use const")
+                } elif init is not null and (init ?? stmt).kind == NodeKind.ListLit {
+                    self.err(
+                        stmt,
+                        "module-level lists are not available; declare lists inside main"
+                    )
+                }
+            } elif stmt.kind != NodeKind.Import and
+                stmt.kind != NodeKind.FromImport and
+                stmt.kind != NodeKind.ClassDecl {
+                self.err(stmt, "only functions, consts and imports are allowed at the top level")
+            }
+        }
+        if main_decl is null {
+            self.errors.push(f"{self.path}: error: no `fn main() -> void` entry point")
+            return
+        }
+        let m = main_decl ?? program
+        let rt = m.type_field("returnType")
+        if m.records("params").len() > 0 or
+            rt is not null and (rt ?? (throw ValueError("returnType"))).to_source() != "void" {
+            self.err(m, "the entry point must be `fn main() -> void`")
+        }
+        var reach: set[str] = set()
+        var work: list[str] = ["main"]
+        for c in compiled { work.push(c) }
+        while work.len() > 0 {
+            let name = work.pop()
+            if name in reach or name not in decls { continue }
+            reach.add(name)
+            var out: set[str] = set()
+            self.calls_of(decls[name], out)
+            for c in out { work.push(c) }
+        }
+        for name in decls.keys() {
+            if name == "main" or name not in reach { continue }
+            self.walk(decls[name].require("body"), name)
+        }
+        let body = m.require("body")
+        for stmt in body.child_list("stmts") {
+            if stmt.kind == NodeKind.VarDecl {
+                let init = stmt.child("init")
+                if init is not null and self.is_list_init(init ?? stmt) {
+                    self.static_list(stmt)
+                    continue
+                }
+            }
+            self.walk(stmt, "main")
+        }
+    }
+
+    fn render(self, start: int, end: int, repls: list[tuple[int, int, str]]) -> str {
+        var inside = repls.copy()
+        inside.sort(|r| r[0])
+        var out = ""
+        var at = start
+        for (a, b, t) in inside {
+            if a < start or b > end or a < at { continue }
+            out += self.text[at:a] + t
+            at = b
+        }
+        return out + self.text[at:end]
+    }
+
+    pub fn source(self, program: Node) -> str {
+        let m = program.child_list("stmts").filter(|s| s.kind == NodeKind.FnDecl and s.text("name") == "main")[0]
+        let body = m.require("body")
+        let main_text = self.render(body.span.start, body.span.end, self.repls)
+        var outside: list[tuple[int, int, str]] = []
+        for r in self.repls {
+            if r[0] < m.span.start or r[1] > m.span.end { outside.push(r) }
+        }
+        outside.push((m.span.start, m.span.end, self.blank(m.span.start, m.span.end)))
+        var params: list[str] = []
+        for s in self.statics { params.push(f"{s.name}: {_LIST_TYPES[s.code]}") }
+        var tail = "\n"
+        for name in self.used { tail += _INTRINSIC_DECL[name] + "\n" }
+        tail += f"fn __bm_main({', '.join(params)}) -> void {main_text}\n"
+        return self.render(0, self.text.len(), outside) + tail
+    }
+}
+
+fn _is_ascii(text: str) -> bool {
+    for ch in text {
+        if ord(ch) > 127 { return false }
+    }
+    return true
+}
+
+fn _c_string(s: str) -> str {
+    var out = "\""
+    for ch in s {
+        let c = ord(ch)
+        if ch == "\\" {
+            out += "\\\\"
+        } elif ch == "\"" {
+            out += "\\\""
+        } elif ch == "\n" {
+            out += "\\n"
+        } elif c < 32 or c > 126 {
+            out += f"\\{c // 64}{c // 8 % 8}{c % 8}"
+        } else {
+            out += ch
+        }
+    }
+    return out + "\""
+}
+
+#: The C text of the firmware for the Jaithon file at `path`: the tier's C for `main` and
+#: everything it calls, the print and timer intrinsics, and `bm_main` that runs it over `.bss` lists.
+#: Throws a `ValueError` listing every use of a feature the bare-metal subset excludes.
+pub fn firmware_c(path: str) -> str {
+    let text = read_text(path)
+    if not _is_ascii(text) { throw ValueError(f"{path}: bare-metal sources must be ASCII") }
+    let (unit, program) = front(path, text)
+    let lw = _Lowering(path, text, unit)
+    lw.run(program)
+    if lw.errors.len() > 0 { throw ValueError("\n".join(lw.errors)) }
+    let source = lw.source(program)
+    let (unit2, _p) = front(path, source)
+    for name in lw.used { unit2.fns[name].recursive = true }
+    let c = gather(unit2, ["__bm_main"], [], true)
+    var bodies: dict[int, str] = {}
+    for (k, name) in c.names.enumerate() {
+        if name in _INTRINSIC_C { bodies[k] = _INTRINSIC_C[name] }
+    }
+    var out: list[str] = ["#include \"rt.h\""]
+    var quoted: list[str] = ["\"\""]
+    for s in lw.strings { quoted.push(_c_string(s)) }
+    if lw.strings.len() > 0 { quoted = quoted[1:] }
+    out.push("static const char *const bm_strings[] = {" + ", ".join(quoted) + "};")
+    out.push(C_PRELUDE + emit_unit_with(c.fns, "tier_fn_", bodies))
+    var setup: list[str] = []
+    for (k, s) in lw.statics.enumerate() {
+        out.push(f"static {_LIST_C[s.code]} bm_list_{k}[{s.size}];")
+        setup.push(f"    xs[{2 * k}] = (int64_t)(intptr_t)bm_list_{k}; xs[{2 * k + 1}] = {s.size};")
+    }
+    out.push(
+        f"int bm_main(void) {{\n    int64_t xs[{2 * lw.statics.len() + 1}]; double ds[1] = {{0.0}}; int64_t out[16];"
+    )
+    out.push("\n".join(setup))
+    out.push(
+        "    int64_t status = tier_fn_0(xs, ds, out);\n    if (status != 0) bm_panic_status(status, out);\n    return 0;\n}"
+    )
+    return "\n".join(out) + "\n"
+}

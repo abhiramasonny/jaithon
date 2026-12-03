@@ -16,10 +16,12 @@ pub const E_F32: int = 4
 pub const E_I32: int = 5
 #: A zero-extending load from 32-bit integer storage.
 pub const E_U32: int = 6
+#: A `bytes` object's data: read-only bytes, each loaded as an int in [0, 255].
+pub const E_B8: int = 7
 
 #: Bytes per element of storage kind `elem`.
 pub fn elem_width(elem: int) -> int {
-    if elem == E_U8 { return 1 }
+    if elem == E_U8 or elem == E_B8 { return 1 }
     if elem == E_F32 or elem == E_I32 or elem == E_U32 { return 4 }
     return 8
 }
@@ -101,13 +103,46 @@ pub const O_EXT: int = 117
 pub const O_F2IS: int = 118
 #: Atomic read-modify-write on a list element (GPU kernels only): imm 0 add, 1 min, 2 max, 3 cas.
 pub const O_ATOM: int = 119
-pub const O_LIMIT: int = 120
+#: SME matrix multiply over list storage (`sme.jai`); x0-style status 0 done, 1 declined.
+#: Args: A, A offset, A row and k strides, B, B offset, B k and column strides, C, C offset,
+#: C row stride, M, N, K. imm: bit 0 f32, bits 1-3 the store mode.
+pub const O_GEMM: int = 120
+#: Fused multiply-add of args (a, b, c): imm 0 is a*b + c, 1 is c - a*b, 2 is a*b - c.
+pub const O_FMA: int = 121
+#: Ops 150 to 169 widen the CPU tier: C helper calls, bit ops, stack lists.
+#: A call to C helper `imm` (see `H_*`): pure, no status, clobbers caller-saved registers.
+pub const O_CCALL: int = 150
+#: Bit ops on the low `imm` bits (64 or 32): population count, leading and trailing zeros.
+pub const O_POPCNT: int = 151
+pub const O_CLZ: int = 152
+pub const O_CTZ: int = 153
+#: Rotate right by `args[1]` modulo `imm` bits (64 or 32).
+pub const O_ROR: int = 154
+#: The address of a zeroed stack array of `imm` 8-byte slots, live for the whole call.
+pub const O_SALLOC: int = 155
+
+pub const O_LIMIT: int = 170
+
+#: C helpers `O_CCALL` reaches through the blob's relocated literal slots.
+pub const H_SIN: int = 1
+pub const H_COS: int = 2
+pub const H_TAN: int = 3
+pub const H_ASIN: int = 4
+pub const H_ACOS: int = 5
+pub const H_ATAN: int = 6
+pub const H_ATAN2: int = 7
+pub const H_EXP: int = 8
+pub const H_LOG: int = 9
 
 #: Conditions, numbered as the arm64 condition codes signed integer compares lower to.
 pub const C_EQ: int = 0
 pub const C_NE: int = 1
 #: Float only: true when either operand is NaN.
 pub const C_UO: int = 6
+#: Float only: less than, at most, greater than; each also true when an operand is NaN.
+pub const C_ULT: int = 7
+pub const C_ULE: int = 8
+pub const C_UGT: int = 9
 pub const C_GE: int = 10
 pub const C_LT: int = 11
 pub const C_GT: int = 12
@@ -130,6 +165,8 @@ pub const S_F2I: int = 7
 pub const S_DIV0: int = 8
 pub const S_SHIFT: int = 9
 pub const S_NANCMP: int = 10
+#: A `std.math` domain error: x1 the helper, d0 the argument; the stub re-raises it.
+pub const S_MATH: int = 40
 
 #: Operator symbols for `S_OVERFLOW`, carried in x1.
 pub const OV_ADD: int = 0
@@ -152,6 +189,7 @@ fn _flags() -> list[int] {
     for op in [O_STORE, O_VSTORE, O_STX, O_VSTX] { f[op] = _F_EFFECT }
     f[O_CALL] = _F_EFFECT | _F_TRAP | _F_READ
     f[O_ATOM] = _F_EFFECT | _F_READ
+    f[O_GEMM] = _F_EFFECT | _F_READ
     for op in [
         O_ADDO,
         O_SUBO,
@@ -171,6 +209,7 @@ fn _flags() -> list[int] {
     ] {
         f[op] = _F_TRAP
     }
+    f[O_SALLOC] = _F_EFFECT
     return f
 }
 
@@ -270,6 +309,14 @@ let _NAMES: dict[int, str] = {
     O_EXT: "ext",
     O_F2IS: "f2is",
     O_ATOM: "atom",
+    O_CCALL: "ccall",
+    O_POPCNT: "popcnt",
+    O_CLZ: "clz",
+    O_CTZ: "ctz",
+    O_ROR: "ror",
+    O_SALLOC: "salloc",
+    O_GEMM: "gemm",
+    O_FMA: "fma",
 }
 
 let _TY_NAMES: list[str] = ["void", "i64", "f64", "bool", "ptr", "v2"]
@@ -731,6 +778,7 @@ pub fn negate_cond(c: int) -> int { return c ^ 1 }
 #: two different list parameters are assumed apart and the pair is recorded for an entry guard.
 pub fn may_alias(f: Func, p: int, q: int) -> bool {
     if p == q { return true }
+    if f.vals[p].op == O_SALLOC or f.vals[q].op == O_SALLOC { return false }
     if f.strict { return true }
     if f.vals[p].op != O_ARG or f.vals[q].op != O_ARG { return true }
     let a = if p < q { p } else { q }

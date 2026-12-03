@@ -8,8 +8,8 @@ from .ir import O_FFLOOR, O_FCEIL, O_FTRUNC, O_I2F, O_ICMP, O_FCMP, O_NOT, O_SEL
 from .ir import O_LOAD, O_STORE, O_CALL, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO
 from .ir import O_INDEX, O_F2I, O_ABSO, O_UCHK, O_ADDR, O_LDX, O_STX, O_VLDX, O_VSTX, O_COPY
 from .ir import O_VLOAD, O_VSTORE, O_VADD, O_VSUB, O_VMUL, O_VDIV, O_VSPLAT, O_VPACK, O_VLANE
-from .ir import O_VMULL, O_VNEG, O_VSQRT, O_FRND, O_EXT, O_F2IS, O_ISHRU
-from .ir import E_F32, E_I32, E_U32, elem_width
+from .ir import O_VMULL, O_VNEG, O_VSQRT, O_FRND, O_EXT, O_F2IS, O_ISHRU, O_GEMM, O_FMA
+from .ir import E_F32, E_I32, E_U32, E_B8, elem_width
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
 from .ir import S_INDEX, S_OVERFLOW, S_IDIV0, S_F2I, OV_ADD, OV_SUB, OV_MUL, OV_FLOORDIV
 from .ir import OV_NEG
@@ -26,6 +26,13 @@ from .a64 import ldr_s, str_s, ldr_w, str_w, ldrsw, ldr_s_rr, str_s_rr, ldr_w_rr
 from .a64 import ldrsw_rr, fcvt_sd, fcvt_ds, ext_bits, fcvtzs_w, fcvtzu_w, lsrv, lsr_ri
 from .a64 import ret, vfadd, vfsub, vfmul, vfdiv, vfneg, vfsqrt, vfmul_elem, vmov, vzero, vdup
 from .a64 import dup_lane, ins_hi, ins_lo, tst_rr
+from .ir import O_CCALL, O_POPCNT, O_CLZ, O_CTZ, O_ROR, O_SALLOC
+from .a64x import ldr_lit_x, blr, clz_x, clz_w, rbit_x, rbit_w, rorv_x, rorv_w, ror_ri_x, ror_ri_w
+from .a64x import mov_w, cnt_8b, addv_8b, stp_zero, stp_zero_post, add_sp_x
+from .narrow import narrow32
+from .opt import dce
+from .a64 import fmadd
+from .sme import gemm_kernel
 
 let _X15: int = 15
 let _X16: int = 16
@@ -67,7 +74,9 @@ pub fn prepare(f: Func) -> void {
         }
     }
     f.analyze()
+    narrow32(f)
     _addressing(f)
+    dce(f)
     _hoist_consts(f)
     _fuse(f)
 }
@@ -97,6 +106,8 @@ fn _addressing(f: Func) -> void {
                 8
             } elif elem_width(v.elem) == 4 {
                 4
+            } elif v.elem == E_B8 {
+                1
             } elif op == O_LOAD {
                 _width(v.ty)
             } else {
@@ -286,7 +297,7 @@ class _Stub {
     }
 }
 
-let _FCOND: list[int] = [0, 1, 0, 0, 0, 0, 6, 0, 0, 0, 10, 4, 12, 9]
+let _FCOND: list[int] = [0, 1, 0, 0, 0, 0, 6, 11, 13, 8, 10, 4, 12, 9]
 
 #: Emits one function's code into a shared word list.
 pub class Emitter {
@@ -306,6 +317,12 @@ pub class Emitter {
     pub var flags_cond: int
     pub var forward: dict[int, int]
     pub var last_fcmp: tuple[int, int, int]
+    #: Literal slots to patch at load: `(word index, helper)` pairs, flattened.
+    pub var relocs: list[int]
+    pub var pool: list[tuple[int, int]]
+    pub var arrays: dict[int, int]
+    #: The label of each SME kernel variant the unit calls, by gemm immediate.
+    pub var gemm_labels: dict[int, int]
 
     pub fn init(self) {
         self.words = []
@@ -324,6 +341,10 @@ pub class Emitter {
         self.flags_cond = -1
         self.forward = {}
         self.last_fcmp = (-9, -1, -1)
+        self.relocs = []
+        self.pool = []
+        self.arrays = {}
+        self.gemm_labels = {}
     }
 
     pub fn put(self, w: int) -> void {
@@ -477,6 +498,15 @@ pub class Emitter {
         let total = self.save_at + self.a.saved.len() * 8
         self.frame = (total + 15) // 16 * 16
         self.link = f.calls
+        self.arrays = {}
+        for b in f.blocks {
+            if b.dead { continue }
+            for i in b.insts {
+                if f.vals[i].op != O_SALLOC { continue }
+                self.arrays[i] = self.frame
+                self.frame += (f.vals[i].imm * 8 + 15) // 16 * 16
+            }
+        }
     }
 
     fn prologue(self) -> void {
@@ -736,6 +766,7 @@ pub class Emitter {
         for s in self.stubs { self.emit_stub(s) }
         self.here(self.exit_label)
         self.epilogue()
+        self.emit_pool()
         var global: list[_Fix] = []
         var local: list[_Fix] = []
         for fx in self.fixes {
@@ -926,17 +957,18 @@ pub class Emitter {
         let x = self.gx(v.args[0], _X16)
         let rhs = f.vals[v.args[1]]
         var c = 1 << 20
+        let sf = if v.elem == 32 { 0x7FFFFFFF } else { 0xFFFFFFFF }
         if rhs.op == O_CI and rhs.imm > -4096 and rhs.imm < 4096 { c = if sub { -rhs.imm } else { rhs.imm } }
         if rhs.op == O_CI and c >= 0 and c < 4096 {
-            self.put(if checked { adds_ri(d, x, c) } else { add_ri(d, x, c) })
+            self.put(if checked { adds_ri(d, x, c) } else { add_ri(d, x, c) & sf })
         } elif rhs.op == O_CI and c < 0 and c > -4096 {
-            self.put(if checked { subs_ri(d, x, -c) } else { sub_ri(d, x, -c) })
+            self.put(if checked { subs_ri(d, x, -c) } else { sub_ri(d, x, -c) & sf })
         } else {
             let y = self.gx(v.args[1], _X17)
             if sub {
-                self.put(if checked { subs_rr(d, x, y) } else { sub_rr(d, x, y) })
+                self.put(if checked { subs_rr(d, x, y) } else { sub_rr(d, x, y) & sf })
             } else {
-                self.put(if checked { adds_rr(d, x, y) } else { add_rr(d, x, y) })
+                self.put(if checked { adds_rr(d, x, y) } else { add_rr(d, x, y) & sf })
             }
         }
         if checked {
@@ -1026,6 +1058,14 @@ pub class Emitter {
             self.call(v)
             return
         }
+        if op >= O_CCALL and op <= O_SALLOC {
+            self.ext_inst(v)
+            return
+        }
+        if op == O_GEMM {
+            self.gemm(v)
+            return
+        }
         if op == O_INDEX {
             let d = self.dx(id)
             let x = self.gx(args[0], _X16)
@@ -1076,12 +1116,12 @@ pub class Emitter {
             let base = self.gx(args[0], _X16)
             if args.len() == 2 {
                 let idx = self.gx(args[1], _X17)
-                if v.ty == T_BOOL {
+                if v.ty == T_BOOL or v.elem == E_B8 {
                     self.put(ldrb_rr(d, base, idx))
                 } else {
                     self.put(ldr_x_rr(d, base, idx))
                 }
-            } elif v.ty == T_BOOL {
+            } elif v.ty == T_BOOL or v.elem == E_B8 {
                 self.put(ldrb(d, base, v.imm))
             } else {
                 self.put(ldr_x(d, base, v.imm))
@@ -1090,7 +1130,12 @@ pub class Emitter {
             self.put(add_rr(d, self.gx(args[0], _X16), self.gx(args[1], _X17), v.imm))
         } elif op == O_COPY {
             let cv = f.vals[args[0]]
-            if cv.op == O_CI { self.imm_mov(d, cv.imm) } else { self.put(mov_rr(d, self.gx(args[0], _X16))) }
+            if cv.op == O_CI {
+                self.imm_mov(d, cv.imm)
+            } else {
+                let src = self.gx(args[0], _X16)
+                if src != d { self.put(mov_rr(d, src)) }
+            }
         } elif op == O_IMUL or op == O_MULO {
             let x = self.gx(args[0], _X16)
             let rhs = f.vals[args[1]]
@@ -1106,7 +1151,7 @@ pub class Emitter {
                     let s = self.ov_stub(v, if v.imm == 5 { 5 } else { OV_MUL })
                     self.jump(s.label, 1)
                 } else {
-                    self.put(mul_rr(d, x, y))
+                    self.put(mul_rr(d, x, y) & (if v.elem == 32 { 0x7FFFFFFF } else { 0xFFFFFFFF }))
                 }
             }
         } elif op == O_IAND or op == O_IOR or op == O_IXOR {
@@ -1277,7 +1322,12 @@ pub class Emitter {
             self.put(ldr_q(d, self.gx(args[0], _X16), v.imm))
         } elif op == O_COPY {
             let cv = f.vals[args[0]]
-            if cv.op == O_CF { self.fconst(d, cv) } else { self.put(fmov_dd(d, self.gd(args[0], _V30))) }
+            if cv.op == O_CF {
+                self.fconst(d, cv)
+            } else {
+                let src = self.gd(args[0], _V30)
+                if src != d { self.put(if v.ty == T_V2 { vmov(d, src) } else { fmov_dd(d, src) }) }
+            }
         } elif op == O_FADD {
             self.put(fadd(d, self.gd(args[0], _V30), self.gd(args[1], _V31)))
         } elif op == O_FSUB {
@@ -1303,6 +1353,28 @@ pub class Emitter {
             self.put(frintz(d, self.gd(args[0], _V30)))
         } elif op == O_I2F {
             self.put(scvtf(d, self.gx(args[0], _X16)))
+        } elif op == O_FMA {
+            let x = self.gd(args[0], _V30)
+            let y = self.gd(args[1], _V31)
+            let cv = f.vals[args[2]]
+            let cl = self.a.loc[args[2]]
+            if cv.op == O_CF or cl >= SLOT {
+                if d != x and d != y and d != _V30 {
+                    self.put(fmadd(d, x, y, self.gd(args[2], d), v.imm))
+                } else {
+                    self.put(fmul(_V30, x, y))
+                    let z = self.gd(args[2], _V31)
+                    if v.imm == 0 {
+                        self.put(fadd(d, _V30, z))
+                    } elif v.imm == 1 {
+                        self.put(fsub(d, z, _V30))
+                    } else {
+                        self.put(fsub(d, _V30, z))
+                    }
+                }
+            } else {
+                self.put(fmadd(d, x, y, cl - FPR, v.imm))
+            }
         } elif op == O_FMIN or op == O_FMAX {
             let x = self.gd(args[0], _V30)
             let y = self.gd(args[1], _V31)
@@ -1347,6 +1419,23 @@ pub class Emitter {
             throw ValueError(f"tier: no arm64 lowering for {f.show(v.id)}")
         }
         self.done(v.id, d)
+    }
+
+    fn gemm(self, v: Val) -> void {
+        var dsts: list[int] = []
+        var srcs: list[int] = []
+        var tys: list[int] = []
+        for (k, x) in v.args.enumerate() {
+            dsts.push(k)
+            srcs.push(self.src_of(x))
+            tys.push(T_I64)
+        }
+        self.parallel(dsts, srcs, tys)
+        if v.imm not in self.gemm_labels { self.gemm_labels[v.imm] = self.label() }
+        self.fixes.push(_Fix(self.words.len(), 3, -1, self.gemm_labels[v.imm], 0))
+        self.put(0)
+        let loc = self.a.loc[v.id]
+        if loc >= 0 { self.move1(loc, 0, T_I64) }
     }
 
     fn call(self, v: Val) -> void {
@@ -1410,6 +1499,112 @@ pub class Emitter {
             }
         }
     }
+
+    fn ext_inst(self, v: Val) -> void {
+        let f = self.f
+        let op = v.op
+        let id = v.id
+        if op == O_CCALL {
+            var dsts: list[int] = []
+            var srcs: list[int] = []
+            var tys: list[int] = []
+            var ni = 0
+            var nf = 0
+            for x in v.args {
+                let ty = f.vals[x].ty
+                if is_fpr(ty) {
+                    dsts.push(FPR + nf)
+                    nf += 1
+                } else {
+                    dsts.push(ni)
+                    ni += 1
+                }
+                srcs.push(self.src_of(x))
+                tys.push(ty)
+            }
+            self.parallel(dsts, srcs, tys)
+            self.pool.push((self.words.len(), v.imm))
+            self.put(0)
+            self.put(blr(_X16))
+            let loc = self.a.loc[id]
+            if loc >= 0 {
+                if is_fpr(v.ty) { self.move1(loc, FPR, v.ty) } else { self.move1(loc, 0, v.ty) }
+            }
+            return
+        }
+        if op == O_SALLOC {
+            let off = self.arrays[id]
+            let pairs = (v.imm + 1) // 2
+            self.sp_plus(_X16, off)
+            if pairs <= 16 {
+                for k in 0..pairs { self.put(stp_zero(_X16, k * 16)) }
+            } else {
+                self.imm_mov(_X17, pairs)
+                let top = self.label()
+                self.here(top)
+                self.put(stp_zero_post(_X16))
+                self.put(subs_ri(_X17, _X17, 1))
+                self.jump(top, C_NE)
+            }
+            let d = self.dx(id)
+            self.sp_plus(d, off)
+            self.done(id, d)
+            return
+        }
+        let d = self.dx(id)
+        let x = self.gx(v.args[0], _X16)
+        let w32 = v.imm == 32
+        if op == O_POPCNT {
+            if w32 {
+                self.put(mov_w(_X16, x))
+                self.put(fmov_dx(_V31, _X16))
+            } else {
+                self.put(fmov_dx(_V31, x))
+            }
+            self.put(cnt_8b(_V31, _V31))
+            self.put(addv_8b(_V31, _V31))
+            self.put(fmov_xd(d, _V31))
+        } elif op == O_CLZ {
+            self.put(if w32 { clz_w(d, x) } else { clz_x(d, x) })
+        } elif op == O_CTZ {
+            self.put(if w32 { rbit_w(_X16, x) } else { rbit_x(_X16, x) })
+            self.put(if w32 { clz_w(d, _X16) } else { clz_x(d, _X16) })
+        } elif op == O_ROR {
+            let k = f.vals[v.args[1]]
+            if k.op == O_CI {
+                let n = k.imm & (if w32 { 31 } else { 63 })
+                self.put(if w32 { ror_ri_w(d, x, n) } else { ror_ri_x(d, x, n) })
+            } else {
+                let y = self.gx(v.args[1], _X17)
+                self.put(if w32 { rorv_w(d, x, y) } else { rorv_x(d, x, y) })
+            }
+        }
+        self.done(id, d)
+    }
+
+    fn sp_plus(self, d: int, off: int) -> void {
+        if off < 4096 {
+            self.put(add_ri(d, 31, off))
+        } else {
+            self.imm_mov(_X17, off)
+            self.put(add_sp_x(d, _X17))
+        }
+    }
+
+    fn emit_pool(self) -> void {
+        var slot_of: dict[int, int] = {}
+        for (at, helper) in self.pool {
+            if helper not in slot_of {
+                slot_of[helper] = self.words.len()
+                self.relocs.push(self.words.len())
+                self.relocs.push(helper)
+                self.put(0)
+                self.put(0)
+            }
+            self.words[at] = ldr_lit_x(_X16, slot_of[helper] - at)
+        }
+        self.pool = []
+    }
 }
 
 fn _log2(x: int) -> int {
@@ -1424,11 +1619,14 @@ pub class Code {
     pub var words: list[int]
     pub var offsets: list[int]
     pub var entries: list[int]
+    #: `(word index, helper)` pairs, flattened: 8-byte slots the loader fills with helper addresses.
+    pub var relocs: list[int]
 
     pub fn init(self) {
         self.words = []
         self.offsets = []
         self.entries = []
+        self.relocs = []
     }
 }
 
@@ -1497,6 +1695,10 @@ pub fn lower_unit(fns: list[Func], exported: list[bool]) -> Code {
         code.offsets.push(e.words.len())
         e.function(f, al, body_labels[k])
     }
+    for (imm, lbl) in e.gemm_labels.items() {
+        e.here(lbl)
+        for w in gemm_kernel(imm) { e.put(w) }
+    }
     for fx in e.fixes {
         if fx.kind == 3 {
             let off = e.labels[fx.target] - fx.at
@@ -1514,5 +1716,6 @@ pub fn lower_unit(fns: list[Func], exported: list[bool]) -> Code {
         e.words[at] = bl(off) & 0xFFFFFFFF
     }
     code.words = e.words
+    code.relocs = e.relocs
     return code
 }

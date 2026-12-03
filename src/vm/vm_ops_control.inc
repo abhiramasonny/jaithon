@@ -279,6 +279,7 @@
                 ic->shapeId[0] = module->globals.keyVersion;
                 ic->payload[1] = (uint32_t)((uintptr_t)module >> 4);
                 ic->payload[0] = builtin ? 1u : 0u;
+                jaiGCBarrier(ic->cached[0]);
                 ic->cached[0] = NULL_VAL;
             }
         }

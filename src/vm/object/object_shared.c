@@ -64,15 +64,18 @@ JaiSharedBuffer *jaiSharedBufferNew(size_t nbytes) {
     size_t mapped = nbytes == 0 ? page : (nbytes + page - 1) / page * page;
     void *data = mmap(NULL, mapped, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
     if (data == MAP_FAILED) return NULL;
+    JaiSharedBuffer *b = jaiSharedBufferAdopt(data, nbytes, mapped);
+    if (b == NULL) munmap(data, mapped);
+    return b;
+}
+
+JaiSharedBuffer *jaiSharedBufferAdopt(void *data, size_t size, size_t mapped) {
     JaiSharedBuffer *b = (JaiSharedBuffer *)calloc(1, sizeof *b);
-    if (b == NULL) {
-        munmap(data, mapped);
-        return NULL;
-    }
+    if (b == NULL) return NULL;
     atomic_init(&b->base.refs, 1);
     b->base.kind = JAI_SHARED_BUFFER;
     b->base.destroy = destroyBuffer;
-    b->size = nbytes;
+    b->size = size;
     b->mapped = mapped;
     b->data = (uint8_t *)data;
 

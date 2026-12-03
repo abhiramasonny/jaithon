@@ -191,7 +191,7 @@ void jaiVMFree(void) {
     vm.cStopIteration = vm.cAssertionError = vm.cImportError = NULL;
     vm.cFileNotFoundError = vm.cPermissionError = vm.cParseError = NULL;
     vm.cLookupError = NULL;
-    vm.cIsolateError = vm.cChannelClosed = NULL;
+    vm.cIsolateError = vm.cChannelClosed = vm.cNoAllocError = NULL;
 
     GCState *gc = vm.gc;
     if (gc != NULL) {

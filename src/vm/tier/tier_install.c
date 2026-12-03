@@ -1,10 +1,16 @@
 // Typed-tier install: a process-wide code arena (blobs shared by every isolate, deduplicated by content) and
 // one shared entry stub that unboxes arguments by signature, calls the code, and boxes results or raises its error.
 #include <dlfcn.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
+#elif defined(__linux__) && defined(__aarch64__)
+#include <sys/auxv.h>
+#endif
 
 #include "runtime/runtime.h"
 #include "vm/gc.h"
@@ -17,8 +23,42 @@
 
 enum {
     S_OK = 0, S_FALLBACK, S_INDEX, S_OVERFLOW, S_IDIV0, S_FDIV0, S_SQRT, S_F2I, S_DIV0, S_SHIFT,
-    S_NANCMP,
+    S_NANCMP, S_MATH = 40,
 };
+
+// C helpers tier code calls through literal slots the loader fills (ids match the tier's `H_*`).
+static void *helperAddr(int64_t id) {
+    switch (id) {
+    case 1: return (void *)&sin;
+    case 2: return (void *)&cos;
+    case 3: return (void *)&tan;
+    case 4: return (void *)&asin;
+    case 5: return (void *)&acos;
+    case 6: return (void *)&atan;
+    case 7: return (void *)&atan2;
+    case 8: return (void *)&exp;
+    case 9: return (void *)&log;
+    default: return NULL;
+    }
+}
+
+static const char *helperMathName(int64_t id) {
+    static const char *const kNames[] = {"", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "ln", "sqrt"};
+    return id > 0 && id < (int64_t)(sizeof kNames / sizeof kNames[0]) ? kNames[id] : "?";
+}
+
+// Patches each relocation's two-word slot with its helper's address; false for an unknown helper.
+static bool applyRelocs(uint32_t *words, size_t count, const int64_t *relocs, size_t npairs) {
+    for (size_t k = 0; k < npairs; k++) {
+        int64_t at = relocs[2 * k];
+        void *addr = helperAddr(relocs[2 * k + 1]);
+        if (addr == NULL || at < 0 || (size_t)at + 1 >= count) return false;
+        uint64_t bits = (uint64_t)(uintptr_t)addr;
+        words[at] = (uint32_t)bits;
+        words[at + 1] = (uint32_t)(bits >> 32);
+    }
+    return true;
+}
 
 typedef int64_t (*TierEntryFn)(const int64_t *xs, const double *ds, int64_t *out);
 
@@ -33,7 +73,7 @@ static JaiCodeArena gArena;
 static bool gArenaTried;
 static TierBlob gBlobs[TIER_MAX_CODES];
 static int gBlobCount;
-static _Atomic long gCalls, gFallbacks;
+static _Atomic long gCalls, gFallbacks, gSlowRuns;
 
 static uint64_t fnv(const uint8_t *p, size_t n) {
     uint64_t h = 1469598103934665603ull;
@@ -123,6 +163,17 @@ static bool raiseStatus(int64_t status, const int64_t *out) {
         return jaiThrow(vm.cValueError, "sqrt is undefined for a negative argument, got %s",
                         text != NULL ? text->chars : "?");
     }
+    case S_MATH: {
+        const char *name = helperMathName(out[0]);
+        ObjModule *math = jaiImportModule("std.math", NULL);
+        if (math == NULL) return false;
+        Value fn, ignored;
+        if (!jaiModuleGet(math, jaiStringInternC(name), &fn))
+            return jaiThrow(vm.cRuntimeError, "tier: std.math.%s is missing", name);
+        if (jaiCallValue(fn, 1, (Value[]){FLOAT_VAL(d0)}, &ignored))
+            return jaiThrow(vm.cRuntimeError, "tier: math.%s(%g) did not raise", name, d0);
+        return false;
+    }
     case S_F2I: {
         Value ignored;
         if (callBuiltin("int", FLOAT_VAL(d0), &ignored))
@@ -137,6 +188,7 @@ static bool raiseStatus(int64_t status, const int64_t *out) {
 
 typedef struct {
     TierEntryFn fn;
+    TierEntryFn slow;
     char        params[TIER_MAX_PARAMS + 1];
     char        rets[8];
     char        written[TIER_MAX_PARAMS + 1];
@@ -150,6 +202,7 @@ static bool listOk(Value v, char code) {
     if (code == 'i') return stg == LIST_STORE_I64;
     if (code == 'g') return stg == LIST_STORE_F32;
     if (code == 'j') return stg == LIST_STORE_I32;
+    if (code == 'y') return false;
     return stg == LIST_STORE_U8;
 }
 
@@ -182,6 +235,11 @@ static bool nTierEnter(int argc, Value *args, Value *out) {
             if (!IS_FLOAT(v)) return tierFallback(fallback, n, a, out);
             ds[nf++] = AS_FLOAT(v);
             break;
+        case 'y':
+            if (!IS_BYTES(v)) return tierFallback(fallback, n, a, out);
+            xs[ni++] = (int64_t)(intptr_t)AS_BYTES(v)->data;
+            xs[ni++] = AS_BYTES(v)->length;
+            break;
         default:
             if (!listOk(v, d->params[i])) return tierFallback(fallback, n, a, out);
             xs[ni++] = (int64_t)(intptr_t)AS_LIST(v)->items;
@@ -194,6 +252,10 @@ static bool nTierEnter(int argc, Value *args, Value *out) {
     int64_t res[16] = {0};
     gCalls++;
     int64_t status = d->fn(xs, ds, res);
+    if (status == S_FALLBACK && d->slow != NULL) {
+        gSlowRuns++;
+        status = d->slow(xs, ds, res);
+    }
     for (int i = 0; i < n; i++) {
         if (d->written[i] == '1') jaiListTouch(AS_LIST(a[i]));
     }
@@ -230,7 +292,7 @@ static bool makeEntry(TierEntryFn fn, ObjString *sig, ObjString *rets, ObjString
     int ni = 0;
     for (uint32_t i = 0; i < sig->length; i++) {
         char c = sig->chars[i];
-        if (strchr("IFBfibgj", c) == NULL)
+        if (strchr("IFBfibgjy", c) == NULL)
             return jaiThrow(vm.cValueError, "tier: bad signature '%s'", sig->chars);
         ni += (c == 'f' || c == 'i' || c == 'b' || c == 'g' || c == 'j') ? 2 : (c == 'F' ? 0 : 1);
     }
@@ -297,12 +359,26 @@ static int codeHandle(uint8_t *p) {
 
 // tier_load(words) -> handle of the loaded, shared blob.
 static bool nTierLoad(int argc, Value *args, Value *out) {
-    (void)argc;
     ObjList *words;
     if (!jaiArgList(args[0], 0, "tier_load", &words)) return false;
     if (words->count <= 0) return jaiThrow(vm.cValueError, "tier_load: no code words");
     uint32_t *code;
     if (!wordsOf(words, &code)) return false;
+    if (argc > 1 && IS_LIST(args[1])) {
+        ObjList *rl = AS_LIST(args[1]);
+        size_t npairs = (size_t)rl->count / 2;
+        int64_t *relocs = malloc((npairs ? npairs : 1) * 2 * sizeof *relocs);
+        for (size_t k = 0; k < npairs * 2; k++) {
+            Value x = jaiListGet(rl, (int)k);
+            relocs[k] = IS_INT(x) ? AS_INT(x) : -1;
+        }
+        bool ok = applyRelocs(code, (size_t)words->count, relocs, npairs);
+        free(relocs);
+        if (!ok) {
+            free(code);
+            return jaiThrow(vm.cValueError, "tier_load: bad relocation");
+        }
+    }
     uint8_t *at = blobLoad(code, (size_t)words->count);
     free(code);
     if (at == NULL) return jaiThrow(vm.cValueError, "tier_load: no executable memory");
@@ -326,7 +402,6 @@ static bool nTierDlsym(int argc, Value *args, Value *out) {
 
 // tier_entry(handle, word_offset, sig, rets, written, fallback) -> callable.
 static bool nTierEntry(int argc, Value *args, Value *out) {
-    (void)argc;
     ObjString *sig, *rets, *written;
     if (!IS_INT(args[0]) || !IS_INT(args[1]))
         return jaiThrow(vm.cTypeError, "tier_entry: handle and offset must be ints");
@@ -337,18 +412,22 @@ static bool nTierEntry(int argc, Value *args, Value *out) {
     if (!jaiArgString(args[4], 4, "tier_entry", &written)) return false;
     if (!jaiArgCallable(args[5], 5, "tier_entry")) return false;
     TierEntryFn fn = (TierEntryFn)(void *)(gCodes[h] + AS_INT(args[1]) * 4);
-    return makeEntry(fn, sig, rets, written, args[5], out);
+    if (!makeEntry(fn, sig, rets, written, args[5], out)) return false;
+    if (argc > 6 && IS_INT(args[6]) && AS_INT(args[6]) >= 0) jaiTierSetSlow(*out, (int)h, AS_INT(args[6]));
+    return true;
 }
 
 static bool nTierStats(int argc, Value *args, Value *out) {
     (void)argc;
     (void)args;
-    Value items[3] = {INT_VAL(gCalls), INT_VAL(gFallbacks), INT_VAL(gBlobCount)};
-    *out = OBJ_VAL(jaiTupleNew(items, 3));
+    Value items[4] = {INT_VAL(gCalls), INT_VAL(gFallbacks), INT_VAL(gBlobCount), INT_VAL(gSlowRuns)};
+    *out = OBJ_VAL(jaiTupleNew(items, 4));
     return true;
 }
 
-bool jaiTierInstallWords(const uint32_t *words, size_t count, int *outHandle) {
+bool jaiTierInstallWords(uint32_t *words, size_t count, const int64_t *relocs, size_t npairs,
+                         int *outHandle) {
+    if (!applyRelocs(words, count, relocs, npairs)) return false;
     uint8_t *at = blobLoad(words, count);
     if (at == NULL) return false;
     *outHandle = codeHandle(at);
@@ -362,9 +441,49 @@ bool jaiTierMakeEntry(int handle, int64_t offset, ObjString *sig, ObjString *ret
     return makeEntry(fn, sig, rets, written, fallback, out);
 }
 
+void jaiTierSetSlow(Value entry, int handle, int64_t offset) {
+    if (handle < 0 || handle >= gCodeCount || !IS_BOUND(entry)) return;
+    ObjTuple *self = AS_TUPLE(AS_BOUND(entry)->receiver);
+    gDescs[AS_INT(self->items[0])]->slow = (TierEntryFn)(void *)(gCodes[handle] + offset * 4);
+}
+
+static bool cpuHasSme(void) {
+#if defined(__APPLE__) && defined(__aarch64__)
+    const char *keys[] = {"hw.optional.arm.FEAT_SME2", "hw.optional.arm.FEAT_SME_F64F64"};
+    for (size_t i = 0; i < 2; i++) {
+        int on = 0;
+        size_t len = sizeof on;
+        if (sysctlbyname(keys[i], &on, &len, NULL, 0) != 0 || on == 0) return false;
+    }
+    return true;
+#elif defined(__linux__) && defined(__aarch64__)
+    unsigned long caps = getauxval(AT_HWCAP2);
+    return (caps & (1UL << 37)) != 0 && (caps & (1UL << 25)) != 0;
+#else
+    return false;
+#endif
+}
+
+bool jaiTierHasSme(void) {
+    static int known = -1;
+    if (known < 0) {
+        const char *env = getenv("JAITHON_TIER_SME");
+        known = (env == NULL || strcmp(env, "0") != 0) && cpuHasSme();
+    }
+    return known == 1;
+}
+
+static bool nTierSme(int argc, Value *args, Value *out) {
+    (void)argc;
+    (void)args;
+    *out = BOOL_VAL(jaiTierHasSme());
+    return true;
+}
+
 void jaiRegisterTierPrimitives(void) {
-    jaiDefineNative("__prim__.tier_load", nTierLoad, 1, 1);
+    jaiDefineNative("__prim__.tier_load", nTierLoad, 1, 2);
     jaiDefineNative("__prim__.tier_dlsym", nTierDlsym, 2, 2);
-    jaiDefineNative("__prim__.tier_entry", nTierEntry, 6, 6);
+    jaiDefineNative("__prim__.tier_entry", nTierEntry, 6, 7);
     jaiDefineNative("__prim__.tier_stats", nTierStats, 0, 0);
+    jaiDefineNative("__prim__.tier_sme", nTierSme, 0, 0);
 }

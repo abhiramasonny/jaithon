@@ -71,6 +71,7 @@ struct JaiWindow {
     bool      keys[JAI_KEY_COUNT];
     bool      hits[JAI_KEY_COUNT];
     bool      open;
+    bool      external;
     JaiWindowEvent events[JAI_EVENT_CAPACITY];
     int            eventHead;
     int            eventCount;
@@ -118,7 +119,7 @@ static JaiWindowEvent *pushEvent(JaiWindow *w, int tag) {
 - (void)drawRect:(NSRect)dirty {
     (void)dirty;
     JaiWindow *w = self.owner;
-    if (w == NULL || w->state == NULL) return;
+    if (w == NULL || w->state == NULL || w->external) return;
     JaiWindowState *s = (__bridge JaiWindowState *)w->state;
 
     id<CAMetalDrawable> drawable = self.currentDrawable;
@@ -676,16 +677,15 @@ void jaiWindowPresent(JaiWindow *w) {
 
     @autoreleasepool {
         JaiWindowState *s = (__bridge JaiWindowState *)w->state;
-        MTLRegion region = MTLRegionMake2D(0, 0, (NSUInteger)w->width, (NSUInteger)w->height);
-        [s.texture replaceRegion:region
-                     mipmapLevel:0
-                       withBytes:w->pixels
-                     bytesPerRow:(NSUInteger)w->width * 4];
-
-        if ([NSThread isMainThread]) {
-            [s.view draw];
-            pumpEvents();
+        if (!w->external) {
+            MTLRegion region = MTLRegionMake2D(0, 0, (NSUInteger)w->width, (NSUInteger)w->height);
+            [s.texture replaceRegion:region
+                         mipmapLevel:0
+                           withBytes:w->pixels
+                         bytesPerRow:(NSUInteger)w->width * 4];
+            if ([NSThread isMainThread]) [s.view draw];
         }
+        if ([NSThread isMainThread]) pumpEvents();
     }
 
     double now = jaiClockMonotonic();
@@ -766,6 +766,15 @@ void jaiWindowSetTitle(JaiWindow *w, const char *title) {
         NSString *name = [NSString stringWithUTF8String:title];
         if (name != nil) [s.window setTitle:name];
     }
+}
+
+void *jaiWindowMetalLayer(JaiWindow *w) {
+    if (w == NULL || w->state == NULL || ![NSThread isMainThread]) return NULL;
+    JaiWindowState *s = (__bridge JaiWindowState *)w->state;
+    w->external = true;
+    s.view.layer.magnificationFilter = kCAFilterLinear;
+    s.view.layer.minificationFilter = kCAFilterLinear;
+    return (__bridge void *)s.view.layer;
 }
 
 int jaiWindowDrainEvents(JaiWindow *w, JaiWindowEvent *out, int max) {

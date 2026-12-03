@@ -7,6 +7,7 @@
 #include "vm/value.h"
 #include "vm/bytecode/chunk.h"
 #include "vm/table.h"
+#include "vm/gc.h"
 
 struct ObjString {
     Obj      obj;
@@ -168,6 +169,12 @@ raw:
 
 JAI_INLINE bool jaiListRefuseFixed(const ObjList *l) {
     return JAI_UNLIKELY(l->external) && jaiListRefuseFixedSlow();
+}
+
+JAI_INLINE void jaiListStore(ObjList *l, int i, Value v) {
+    if (JAI_UNLIKELY(jaiGCAnyMarking()) && l->stg == LIST_STORE_BOXED)
+        jaiGCBarrierSlow(((Value *)l->items)[i]);
+    jaiListPut(l, i, v);
 }
 
 ObjList *jaiListNew(int initialCapacity);
@@ -589,6 +596,7 @@ typedef struct JaiSharedBuffer {
 
 ObjShared       *jaiSharedNew(JaiShared *ref);
 JaiSharedBuffer *jaiSharedBufferNew(size_t nbytes);
+JaiSharedBuffer *jaiSharedBufferAdopt(void *data, size_t size, size_t mapped);
 JaiSharedBuffer *jaiSharedBufferAt(const void *p);
 int64_t          jaiSharedBufferLive(void);
 ObjList         *jaiListNewView(JaiSharedBuffer *b, uint8_t stg, size_t offset, int count);

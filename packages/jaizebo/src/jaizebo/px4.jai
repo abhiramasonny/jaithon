@@ -1,0 +1,101 @@
+#: Starting an unmodified PX4 SITL binary against jaiZebo (simulator_mavlink over TCP) or against
+#: stock Gazebo Harmonic (`gz_x500`), each in a fresh working directory with its log redirected.
+import std.os as os
+from std.os import Process
+
+#: Parameters set for both simulators so a scenario runs without a ground station or RC.
+pub let COMMON_PARAMS: dict[str, str] = {"NAV_DLL_ACT": "0", "MIS_TAKEOFF_ALT": "5"}
+
+#: Overrides that undo what `px4-rc.mavlinksim` changes, so PX4 behaves as it does under gz_x500.
+pub let MAVLINK_PARAMS: dict[str, str] = {
+    "SIM_GZ_EN": "0",
+    "PWM_MAIN_FUNC1": "101",
+    "PWM_MAIN_FUNC2": "102",
+    "PWM_MAIN_FUNC3": "103",
+    "PWM_MAIN_FUNC4": "104",
+    "SENS_GNSS0_DELAY": "110",
+    "SENS_GNSS1_DELAY": "110",
+    "EKF2_MULTI_IMU": "0",
+    "SENS_IMU_MODE": "1",
+}
+
+#: The same overrides as parameters set over MAVLink on a first boot: `param set` skips a value equal
+#: to the current one, so the environment cannot hold `SENS_IMU_MODE` at its firmware default of 1.
+pub let PRIMED_PARAMS: list[tuple[str, float, bool]] = [
+    ("SENS_IMU_MODE", 1.0, true),
+    ("EKF2_MULTI_IMU", 0.0, true),
+    ("SENS_GNSS0_DELAY", 110.0, true),
+    ("SENS_GNSS1_DELAY", 110.0, true),
+]
+
+#: The PX4-Autopilot checkout: `$PX4_ROOT`, else `~/Developer/forks/PX4-Autopilot`.
+pub fn root() -> str {
+    return os.env("PX4_ROOT") ?? f"{os.home_dir()}/Developer/forks/PX4-Autopilot"
+}
+
+#: The SITL build directory holding `bin/px4` and `etc`.
+pub fn build_dir() -> str { return f"{root()}/build/px4_sitl_default" }
+
+#: Environment variables that select the simulator: `jaizebo` (TCP 127.0.0.1:4560) or `gz`.
+pub fn environment(simulator: str) -> dict[str, str] {
+    let env: dict[str, str] = {"PX4_SYS_AUTOSTART": "4001"}
+    for (k, v) in COMMON_PARAMS.items() { env[f"PX4_PARAM_{k}"] = v }
+    if simulator == "gz" {
+        env["PX4_SIMULATOR"] = "gz"
+        env["PX4_SIM_MODEL"] = "gz_x500"
+        env["PX4_GZ_WORLD"] = "default"
+        env["HEADLESS"] = "1"
+    } else {
+        env["PX4_SIMULATOR"] = "jaizebo"
+        env["PX4_SIM_HOST_ADDR"] = "127.0.0.1"
+        for (k, v) in MAVLINK_PARAMS.items() { env[f"PX4_PARAM_{k}"] = v }
+    }
+    return env
+}
+
+#: The shell lines that start PX4 against jaiZebo by hand.
+pub fn command_text(workdir: str) -> str {
+    var lines: list[str] = [f"mkdir -p {workdir} && cd {workdir} && env \\"]
+    let env = environment("jaizebo")
+    for k in env.keys().sorted() { lines.push(f"  {k}={env[k]} \\") }
+    lines.push(f"  {build_dir()}/bin/px4 -d -i 0 -w {workdir} {build_dir()}/etc")
+    return "\n".join(lines)
+}
+
+#: Start PX4 for `simulator` in the empty directory `workdir`, writing its console to `workdir/px4.log`.
+pub fn launch(simulator: str, workdir: str) -> Process {
+    let _made = os.run_checked(["mkdir", "-p", workdir])
+    if simulator == "gz" {
+        let _linked = os.run_checked(
+            ["ln", "-sf", f"{build_dir()}/gz_env.sh", f"{workdir}/gz_env.sh"]
+        )
+    }
+    let env = os.environ()
+    for (k, v) in environment(simulator).items() { env[k] = v }
+    env["JAIZEBO_PX4_LOG"] = f"{workdir}/px4.log"
+    let px4 = f"{build_dir()}/bin/px4"
+    let script = "ulimit -n 2048; exec \"$0\" \"$@\" > \"$JAIZEBO_PX4_LOG\" 2>&1 < /dev/null"
+    return os.spawn(
+        ["/bin/sh", "-c", script, px4, "-d", "-i", "0", "-w", workdir, f"{build_dir()}/etc"],
+        workdir,
+        env
+    )
+}
+
+#: Stop PX4 and, for gz, the Gazebo server it started.
+pub fn stop(p: Process, simulator: str) -> void {
+    if p.poll() is null {
+        p.terminate()
+        var waited = 0
+        while p.poll() is null and waited < 50 {
+            let _r = os.run(["sleep", "0.1"])
+            waited += 1
+        }
+        if p.poll() is null { p.kill() }
+    }
+    let _done = p.wait()
+    if simulator == "gz" {
+        let _killed = os.run(["pkill", "-f", "gz sim --verbose"])
+        let _r = os.run(["sleep", "1"])
+    }
+}

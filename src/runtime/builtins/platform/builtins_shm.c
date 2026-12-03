@@ -611,6 +611,30 @@ static bool nShmWakeU32(int argc, Value *args, Value *out) {
     return true;
 }
 
+static bool nShmBuffer(int argc, Value *args, Value *out) {
+    (void)argc;
+    Segment *seg;
+    if (!segmentArg(args[0], "shm_buffer", &seg)) return false;
+    void *mem = mmap(NULL, seg->mapped, PROT_READ | PROT_WRITE, MAP_SHARED, seg->fd, 0);
+    if (mem == MAP_FAILED)
+        return jaiThrow(vm.cOSError, "shm_buffer(): cannot map %s: %s", seg->name, strerror(errno));
+    JaiSharedBuffer *b = jaiSharedBufferAdopt(mem, seg->size + HEADER_BYTES, seg->mapped);
+    if (b == NULL) {
+        munmap(mem, seg->mapped);
+        return jaiThrow(vm.cOSError, "shm_buffer(): out of memory");
+    }
+    *out = OBJ_VAL(jaiSharedNew(&b->base));
+    return true;
+}
+
+static bool nShmPidAlive(int argc, Value *args, Value *out) {
+    (void)argc;
+    int64_t pid;
+    if (!jaiArgInt(args[0], 1, "shm_pid_alive", &pid)) return false;
+    *out = BOOL_VAL(pid > 0 && pid <= INT_MAX && pidAlive((uint64_t)pid));
+    return true;
+}
+
 static bool nSelfExe(int argc, Value *args, Value *out) {
     (void)argc;
     (void)args;
@@ -661,5 +685,7 @@ void jaiRegisterShmPrimitives(void) {
     jaiDefineNative("__prim__.shm_write_bytes", nShmWriteBytes, 3, 3);
     jaiDefineNative("__prim__.shm_wait_u32", nShmWaitU32, 4, 4);
     jaiDefineNative("__prim__.shm_wake_u32", nShmWakeU32, 3, 3);
+    jaiDefineNative("__prim__.shm_buffer", nShmBuffer, 1, 1);
+    jaiDefineNative("__prim__.shm_pid_alive", nShmPidAlive, 1, 1);
     jaiDefineNative("__prim__.self_exe", nSelfExe, 0, 0);
 }

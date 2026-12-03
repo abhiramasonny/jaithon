@@ -274,6 +274,7 @@ void emitDictLeafSet(Emit *e, unsigned rDict, unsigned rKey,
         emit(e, jaiA64LdrHalf(9, rDict, (unsigned)offsetof(ObjDict, keyKind)));
         addMissBranch(e, &miss, 0x35000000u | 9u);
         emitDictSlotProbe(e, rDict, rKey, keyKind == SLOT_INT, &miss);
+        emitGCBarrier(e, 12, valAt, 10);
         emitTagFor(e, vk, rVal, 10, 11);
         emit(e, jaiA64StrW(10, 12, valAt));
         emit(e, jaiA64StrX(rVal, 12, valAt + 8u));

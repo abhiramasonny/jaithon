@@ -40,6 +40,7 @@ MODES = [
 ]
 
 INT, FLOAT, BOOL, LF, LI = "int", "float", "bool", "list[float]", "list[int]"
+BY = "bytes"
 
 
 class Gen:
@@ -75,6 +76,7 @@ class Gen:
         bools = [n for n, t in scope if t == BOOL]
         lfs = [n for n, t in scope if t == LF]
         lis = [n for n, t in scope if t == LI]
+        bys = [n for n, t in scope if t == BY]
         r = self.r.random()
         deep = d >= 3
         if ty == INT:
@@ -89,6 +91,9 @@ class Gen:
                 return f"({self.expr(INT, scope, d + 1)} {op} {self.expr(INT, scope, d + 1)})"
             if r < 0.68:
                 return f"({self.expr(INT, scope, d + 1)} {self.pick(['<<', '>>'])} {self.r.randint(0, 5)})"
+            if r < 0.3 and bys and self.r.random() < 0.3:
+                b = self.pick(bys)
+                return self.pick([f"{b}[{self.index(scope, d)}]", f"len({b})"])
             if r < 0.78 and lis:
                 return f"{self.pick(lis)}[{self.index(scope, d)}]"
             if r < 0.84:
@@ -101,6 +106,14 @@ class Gen:
                 return f"{self.pick(['min', 'max'])}({a}, {b})"
             if r < 0.94 and lis:
                 return f"len({self.pick(lis)})"
+            if r < 0.96:
+                fn = self.pick(
+                    ["popcount", "popcount32", "clz", "ctz", "wrap_u32", "wrap_i32"]
+                )
+                return f"{fn}({self.expr(INT, scope, d + 1)})"
+            if r < 0.98:
+                fn = self.pick(["rotl", "rotr", "rotl32", "rotr32", "ushr"])
+                return f"{fn}({self.expr(INT, scope, d + 1)}, {self.expr(INT, scope, d + 1)})"
             return self.call(INT, scope, d)
         if ty == FLOAT:
             if deep or r < 0.25:
@@ -122,6 +135,13 @@ class Gen:
                 return f"{self.pick(['min', 'max'])}({self.expr(FLOAT, scope, d + 1)}, {self.expr(FLOAT, scope, d + 1)})"
             if r < 0.94:
                 return f"-{self.expr(FLOAT, scope, d + 1)}"
+            if r < 0.97:
+                fn = self.pick(
+                    ["sin", "cos", "tan", "exp", "log", "asin", "acos", "atan"]
+                )
+                return f"{fn}({self.expr(FLOAT, scope, d + 1)})"
+            if r < 0.98:
+                return f"atan2({self.expr(FLOAT, scope, d + 1)}, {self.expr(FLOAT, scope, d + 1)})"
             return self.call(FLOAT, scope, d)
         if deep or r < 0.2:
             return (
@@ -153,7 +173,7 @@ class Gen:
         name, params, _ret = self.pick(cands)
         args = []
         for pty in params:
-            if pty in (LF, LI):
+            if pty in (LF, LI, BY):
                 lists = [n for n, t in scope if t == pty]
                 if not lists:
                     return self.int_lit() if ty == INT else self.float_lit()
@@ -176,6 +196,19 @@ class Gen:
             (n, t) for n, t in scope if t in (INT, FLOAT, BOOL) and n.startswith("v")
         ]
         lists = [(n, t) for n, t in scope if t in (LF, LI)]
+        if self.r.random() < 0.08:
+            t = self.pick([LF, LI])
+            et = FLOAT if t == LF else INT
+            name = self.fresh("loc")
+            if self.r.random() < 0.5:
+                items = ", ".join(
+                    self.expr(et, scope, 2) for _ in range(self.r.randint(1, 5))
+                )
+                init = f"[{items}]"
+            else:
+                init = f"[{self.expr(et, scope, 2)}] * {self.r.randint(0, 9)}"
+            scope.append((name, t))
+            return [f"{pad}var {name}: {t} = {init}"]
         if r < 0.22 or self.depth >= 3:
             t = self.pick([INT, FLOAT, INT, BOOL])
             name = self.fresh("v")
@@ -281,7 +314,7 @@ class Gen:
     def function(self, k):
         params = []
         for j in range(self.r.randint(1, 4)):
-            params.append((f"p{j}", self.pick([INT, INT, FLOAT, BOOL, LF, LI])))
+            params.append((f"p{j}", self.pick([INT, INT, FLOAT, BOOL, LF, LI, BY])))
         ret = self.pick([INT, FLOAT, BOOL, "void"])
         name = f"f{k}"
         self.depth = 0
@@ -315,7 +348,8 @@ class Gen:
 
     def program(self):
         parts = [
-            "from std.math import sqrt",
+            "from std.math import sqrt, sin, cos, tan, exp, log, asin, acos, atan, atan2",
+            "from std.bits import popcount, popcount32, clz, ctz, rotl, rotr, rotl32, rotr32, ushr, wrap_u32, wrap_i32",
             "",
             "@compile",
             "fn rec(n: int, x: float) -> float {",
@@ -327,7 +361,7 @@ class Gen:
         for k in range(self.r.randint(2, 4)):
             parts.append(self.function(k))
             parts.append("")
-        lists = [("lf0", LF), ("lf1", LF), ("li0", LI), ("li1", LI)]
+        lists = [("lf0", LF), ("lf1", LF), ("li0", LI), ("li1", LI), ("by0", BY), ("by1", BY)]
         main = [
             "fn show(label: str, f: fn() -> any) -> void {",
             "    try {",
@@ -340,6 +374,8 @@ class Gen:
             '        print(f"{label}: DivisionByZeroError {e.message}")',
             "    } catch e: ValueError {",
             '        print(f"{label}: ValueError {e.message}")',
+            "    } catch e: TypeError {",
+            '        print(f"{label}: TypeError {e.message}")',
             "    }",
             "}",
             "",
@@ -349,6 +385,8 @@ class Gen:
             f"    var lf1: list[float] = [1.0, -2.0, 3.5, 0.25, 4.0, -0.5, 8.0]",
             f"    var li0: list[int] = [3] * {self.r.randint(0, 9)}",
             f"    var li1: list[int] = [1, 2, 3, 4, 5, 6, 7, 8]",
+            '    let by0: bytes = bytes("tier\\x01\\xff")',
+            '    let by1: bytes = bytes("")',
             "    var acc: int = 0",
             "    var facc: float = 0.0",
         ]

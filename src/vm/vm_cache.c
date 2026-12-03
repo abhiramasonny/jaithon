@@ -160,6 +160,7 @@ bool jaiClassForShape(uint32_t shape, ObjClass **out) {
     for (ObjClass *c; (c = sShapeCache[i]) != NULL;
          i = (i + 1u) & (sShapeCap - 1u)) {
         if (c->shapeId == shape) {
+            jaiGCBarrierRef(c);
             *out = c;
             return true;
         }

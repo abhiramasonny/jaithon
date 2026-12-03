@@ -50,6 +50,8 @@ int jitListGrow(ObjList *list, uint64_t tag, int64_t payload,
                 int64_t mayShape);
 bool jitListShapeable(Value v);
 ObjInstance *jitInstanceAlloc(ObjClass *cls);
+void jitGCShadeSlot(const Value *slot);
+void jitGCBarrierStub(void);
 ObjIter *jitIterAlloc(Obj *source);
 bool jitIterAllocOn(void);
 ObjInstance *jitInstanceAllocBare(ObjClass *cls);

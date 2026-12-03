@@ -117,7 +117,10 @@
             ObjFunction *fn = IS_CLOSURE(method)    ? AS_CLOSURE(method)->fn
                               : IS_FUNCTION(method) ? AS_FUNCTION(method)
                                                     : NULL;
-            if (fn != NULL) fn->owner = AS_CLASS(owner);
+            if (fn != NULL) {
+                jaiGCBarrierRef(fn->owner);
+                fn->owner = AS_CLASS(owner);
+            }
         }
         if (IS_CLASS(owner)) {
             jaiClassAddMethod(AS_CLASS(owner), name, method, vis, flags);
@@ -264,6 +267,7 @@
                         }
                     }
                     vm.icHits++;
+                    jaiGCBarrier(instance->fields[ic->payload[w]]);
                     instance->fields[ic->payload[w]] = value;
                     DROP(2);
                     VM_NEXT();
@@ -288,6 +292,7 @@
                 if (ic->count < JAI_IC_WAYS) {
                     ic->shapeId[ic->count] = klass->shapeId;
                     ic->payload[ic->count] = field->slot;
+                    jaiGCBarrier(ic->cached[ic->count]);
                     ic->cached[ic->count] = NULL_VAL;
                     ic->count++;
                     ic->state = (ic->count == 1) ? IC_MONO : IC_POLY;

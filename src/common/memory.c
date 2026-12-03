@@ -60,6 +60,7 @@ static inline void smallFree(void *p, unsigned cls) {
 
 
 void jaiSlabRefill(size_t need) {
+    if (JAI_UNLIKELY(jaiNoAlloc)) jaiNoAlloc |= 2u;
     // Hand the unused tail to the bin it exactly fits rather than leaking it.
     unsigned tail = (unsigned)(jaiSlabLeft / JAI_SMALL_GRAIN);
     if (tail != 0) smallFree(jaiSlabNext, tail);
@@ -134,6 +135,7 @@ void *jaiRealloc(void *ptr, size_t oldSize, size_t newSize) {
         if (newCls != 0)
             return smallAlloc(newCls);
 
+        if (JAI_UNLIKELY(jaiNoAlloc)) jaiNoAlloc |= 2u;
         void *result = malloc(newSize);
         if (JAI_UNLIKELY(result == NULL)) {
             JAI_PANIC("out of memory: cannot allocate %zu bytes (%zu live)",
@@ -170,6 +172,7 @@ void *jaiRealloc(void *ptr, size_t oldSize, size_t newSize) {
         return result;
     }
 
+    if (JAI_UNLIKELY(jaiNoAlloc) && newSize > oldSize) jaiNoAlloc |= 2u;
     void *result = realloc(ptr, newSize);
     if (JAI_UNLIKELY(result == NULL)) {
         JAI_PANIC("out of memory: cannot allocate %zu bytes (%zu live)",

@@ -15,6 +15,7 @@
 #endif
 
 #include "runtime/runtime.h"
+#include "vm/gc.h"
 
 #define SPIN_WINDOW_NS 100000
 
@@ -60,6 +61,7 @@ static bool nSleepUntilNs(int argc, Value *args, Value *out) {
     (void)argc;
     int64_t target;
     if (!jaiArgInt(args[0], 1, "time_sleep_until_ns", &target)) return false;
+    jaiGCIdle(target - SPIN_WINDOW_NS - monotonicNs());
     for (;;) {
         int64_t left = target - monotonicNs();
         if (left <= 0) break;

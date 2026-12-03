@@ -336,6 +336,7 @@ static bool nCanvasFillConvex(int argc, Value *args, Value *out) {
         if (to > lastColumn) to = lastColumn;
         if (from > to) continue;
 
+        jaiGCBarrierObj(pixels);
         Value *line = jaiListBox(pixels) + (size_t)row * (size_t)width;
         for (int64_t column = from; column <= to; column++) {
             double coverage = 0.0;

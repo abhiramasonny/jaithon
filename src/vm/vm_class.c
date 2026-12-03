@@ -163,6 +163,7 @@ bool getPropertyInto(Value receiver, ObjString *name, Value *out,
                 } else if (ic->count < JAI_IC_WAYS) {
                     ic->shapeId[ic->count] = klass->shapeId;
                     ic->payload[ic->count] = info->slot;
+                    jaiGCBarrier(ic->cached[ic->count]);
                     ic->cached[ic->count] = NULL_VAL;
                     ic->count++;
                     ic->state = (ic->count == 1) ? IC_MONO : IC_POLY;
@@ -222,6 +223,7 @@ bool getPropertyInto(Value receiver, ObjString *name, Value *out,
                 if (ic->count < JAI_IC_WAYS) {
                     ic->shapeId[ic->count] = AS_ENUM(receiver)->shapeId;
                     ic->payload[ic->count] = 0;
+                    jaiGCBarrier(ic->cached[ic->count]);
                     ic->cached[ic->count] = *out;
                     ic->count++;
                     ic->state = (ic->count == 1) ? IC_MONO : IC_POLY;
@@ -319,6 +321,7 @@ bool jaiSetProperty(Value receiver, ObjString *name, Value value) {
         if (!jaiKindAccepts(info->typeId, value)) {
             return throwFieldKind(info, value);
         }
+        jaiGCBarrier(inst->fields[info->slot]);
         inst->fields[info->slot] = value;
         return true;
     }

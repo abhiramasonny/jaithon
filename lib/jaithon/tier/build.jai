@@ -6,7 +6,7 @@ from jaithon.compile.check.ctx import Ctx, arg_value, param_type
 from jaithon.compile.check.kinds import TyKind
 from jaithon.compile.check.ty import Type
 from jaithon.compile.jaic.bits import float_bits
-from .ir import Func, T_VOID, T_I64, T_F64, T_BOOL, T_PTR, E_I64, E_F64, E_U8
+from .ir import Func, T_VOID, T_I64, T_F64, T_BOOL, T_PTR, E_I64, E_F64, E_U8, E_B8
 from .ir import E_F32, E_I32, E_U32, O_FRND, O_EXT, O_F2IS, O_COPY, O_ISHRU, O_IDIVF, O_ATOM
 from .ir import O_ARG, O_CI, O_CF, O_IADD, O_ISUB, O_IMUL, O_IAND, O_IOR, O_IXOR
 from .ir import O_ISHL, O_ISHR, O_INEG, O_FADD, O_FSUB, O_FMUL, O_FDIV, O_FNEG, O_FABS
@@ -14,10 +14,20 @@ from .ir import O_FSQRT, O_FFLOOR, O_FCEIL, O_FTRUNC, O_I2F, O_ICMP, O_FCMP, O_N
 from .ir import O_LOAD, O_STORE, O_CALL, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO
 from .ir import O_INDEX, O_F2I, O_ABSO, O_UCHK, O_IMIN, O_IMAX, O_FMIN, O_FMAX
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
-from .ir import S_FDIV0, S_SQRT, S_DIV0, S_SHIFT, S_F2I, S_NANCMP, C_UO
+from .ir import S_FDIV0, S_SQRT, S_DIV0, S_SHIFT, S_F2I, S_NANCMP, C_UO, O_GEMM
+from .sme import G_ACC, G_SET, G_NEON, G_NEON_PACK
+from .gemm import Gemm, Term, match_gemm, match_zero
+from .ir import C_ULT, C_ULE, C_UGT
+from .ir import O_CCALL, S_MATH, O_POPCNT, O_CLZ, O_CTZ, O_ROR, O_SALLOC
+from .libm import unary_helper, binary_helper, D_FINITE, D_POSITIVE, D_UNIT, M_SQRT
 
 #: Callees at most this many AST nodes are inlined at every call site.
 pub const INLINE_NODES: int = 400
+#: Stack bytes one compiled function may give its local lists, and the most items in one.
+#: Bigger lists stay interpreted: inlining the loops over them makes functions the register
+#: allocator spills badly (it does not split live ranges yet).
+pub const LOCAL_LIST_BYTES: int = 16384
+pub const LOCAL_LIST_ITEMS: int = 64
 
 #: One function the unit compiles, with what the builder needs to call it.
 pub class FnInfo {
@@ -28,11 +38,14 @@ pub class FnInfo {
     pub var recursive: bool
     #: The unit that declares the function; other units only inline it.
     pub var owner: any
+    #: Whether the function builds on its own, for direct calls: -1 not yet known.
+    pub var builds: int
 
     pub fn init(self, name: str, decl: Node, index: int) {
         self.name = name
         self.decl = decl
         self.index = index
+        self.builds = -1
         self.nodes = 0
         self.recursive = false
         self.owner = null
@@ -269,6 +282,7 @@ pub fn kind_code(t: Type?) -> str {
         if e == TyKind.Int { return "i" }
         if e == TyKind.Bool { return "b" }
     }
+    if t.kind == TyKind.Bytes { return "y" }
     return ""
 }
 
@@ -279,6 +293,7 @@ fn _st_of_code(c: str) -> str {
     if c == "f" { return "[f64" }
     if c == "i" { return "[i64" }
     if c == "b" { return "[bool" }
+    if c == "y" { return "[b8" }
     return ""
 }
 
@@ -290,6 +305,7 @@ fn _ty_of_code(c: str) -> int {
 }
 
 fn _elem_of_code(c: str) -> int {
+    if c == "y" { return E_B8 }
     if c == "f" { return E_F64 }
     if c == "i" { return E_I64 }
     return E_U8
@@ -298,11 +314,36 @@ fn _elem_of_code(c: str) -> int {
 fn _elem_ty(elem: int) -> int {
     if elem == E_F64 or elem == E_F32 { return T_F64 }
     if elem == E_I32 or elem == E_U32 { return T_I64 }
-    if elem == E_I64 { return T_I64 }
+    if elem == E_I64 or elem == E_B8 { return T_I64 }
     return T_BOOL
 }
 
 fn _unsupported(what: str) -> void { throw ValueError(f"tier: {what}") }
+
+#: True when declaration `decl` carries decorator `name`.
+pub fn has_decorator(decl: Node, name: str) -> bool {
+    if not decl.has("decorators") { return false }
+    let ds: list[str]? = decl.get("decorators")
+    for d in ds ?? [] {
+        if d == name { return true }
+    }
+    return false
+}
+
+#: Nests with at least this many multiply-adds call the SME kernel (`JAITHON_TIER_SME_MIN`).
+pub const SME_MIN_WORK: int = 1500
+
+#: Smaller f64 nests with at least this many call the NEON kernel (`JAITHON_TIER_NEON_MIN`);
+#: below it the loops are compiled in place.
+pub const NEON_MIN_WORK: int = 256
+
+fn _env_int(name: str, fallback: int) -> int {
+    let s = __prim__.os_env(name) ?? ""
+    if s == "" { return fallback }
+    return int(s)
+}
+
+let _SME: bool = __prim__.tier_sme()
 
 fn _inline_limit() -> int {
     let s = __prim__.os_env("JAITHON_TIER_INLINE") ?? ""
@@ -353,6 +394,10 @@ pub class Builder {
     pub var argpos: int
     pub var param_pos: list[int]
     pub var ret_sts: list[str]
+    #: Stack bytes taken by local lists so far.
+    pub var stack_bytes: int
+    #: `@fast_math` on the function being lowered: FMA contraction and reassociation allowed.
+    pub var fast: bool
 
     pub fn init(self, unit: Unit, name: str) {
         self.f = Func(name)
@@ -385,6 +430,8 @@ pub class Builder {
         self.argpos = 0
         self.param_pos = []
         self.ret_sts = []
+        self.stack_bytes = 0
+        self.fast = name in unit.fns and has_decorator(unit.fns[name].decl, "fast_math")
     }
 
     #: Lower the function declaration `decl` into `self.f`.
@@ -400,7 +447,7 @@ pub class Builder {
                 _unsupported("a variadic parameter")
             }
             let st = self._param_st(record)
-            let lists_ok = st == "[f64" or st == "[i64" or st == "[bool"
+            let lists_ok = st == "[f64" or st == "[i64" or st == "[bool" or st == "[b8" or (st == "[f32" and self.fast)
             if st == "" or _is_agg(st) or (st.starts_with("[") and not lists_ok and not self.kernel) {
                 _unsupported(f"parameter `{name}` has a type the tier does not compile")
             }
@@ -538,6 +585,7 @@ pub class Builder {
         if t.kind == TypeKind.Name {
             if n == "float" { return if self.kernel { "f32" } else { "f64" } }
             if n == "int" { return if self.kernel { "i32" } else { "i64" } }
+            if n == "bytes" and not self.kernel { return "[b8" }
             if n in _SCALAR_NAMES { return _SCALAR_NAMES[n] }
             if n in u.classes { return "@" + class_key(u.classes[n]) }
             return ""
@@ -545,7 +593,7 @@ pub class Builder {
         if t.kind == TypeKind.Generic and t.args.len() == 1 {
             let e = self.tt(t.args[0], u)
             if e == "" { return "" }
-            if n == "list" and not self.kernel and (e == "f64" or e == "i64" or e == "bool") { return "[" + e }
+            if n == "list" and not self.kernel and (e == "f64" or e == "i64" or e == "bool" or (e == "f32" and self.fast)) { return "[" + e }
             if n == "array" and not e.starts_with("[") and e != "bool" { return "[" + e }
         }
         return ""
@@ -610,6 +658,7 @@ pub class Builder {
         if have == st { return v }
         let x = self.f.vals[v]
         if st == "f64" {
+            if have == "f32" { return self._mark(self._emit(O_COPY, T_F64, [v]), "f64") }
             if _is_float(have) { return v }
             return self._i2f(v)
         }
@@ -762,7 +811,9 @@ pub class Builder {
         var stg = -1
         for k in kinds {
             var s = -1
-            if k == "f32" {
+            if k == "b8" {
+                s = E_B8
+            } elif k == "f32" {
                 s = E_F32
             } elif k == "f64" {
                 s = E_F64
@@ -813,6 +864,7 @@ pub class Builder {
     }
 
     fn _store_elem(self, view: _View, idx: int, value: any) -> void {
+        if view.elem == E_B8 { _unsupported("a store into bytes") }
         if not _is_agg(view.et) {
             let v: int = value
             let st = if view.et == "" { _st_of_elem(view.elem) } else { view.et }
@@ -847,13 +899,14 @@ pub class Builder {
                 count = self._count_of(entry, length, stride)
             }
             self.param_pos.push(self.argpos)
-            let view = _View(ptr, length, stg, self.argpos, et, stride, count)
+            let view = _View(ptr, length, stg, self.argpos, if stg == E_B8 { "" } else { et }, stride, count)
             self.argpos += 1
             self._declare_list(name, view)
             self.arrays.push(view)
             self.nparams += 1
             if stg == E_F32 { return "g" }
             if stg == E_I32 { return "j" }
+            if stg == E_B8 { return "y" }
             if stg == E_F64 { return "f" }
             if stg == E_I64 { return "i" }
             return "b"
@@ -1092,13 +1145,13 @@ pub class Builder {
             var out: list[int] = []
             for a in t.args {
                 let c = kind_code(a)
-                if c == "" or c == "f" or c == "i" or c == "b" { _unsupported("a tuple result with a non-scalar part") }
+                if c == "" or c == "f" or c == "i" or c == "b" or c == "y" { _unsupported("a tuple result with a non-scalar part") }
                 out.push(_ty_of_code(c))
             }
             return out
         }
         let c = kind_code(t)
-        if c == "" or c == "f" or c == "i" or c == "b" { _unsupported("a result type the tier does not compile") }
+        if c == "" or c == "f" or c == "i" or c == "b" or c == "y" { _unsupported("a result type the tier does not compile") }
         return [_ty_of_code(c)]
     }
 
@@ -1246,11 +1299,22 @@ pub class Builder {
 
     fn _block(self, node: Node) -> void {
         self._push_scope()
-        for stmt in node.child_list("stmts") {
-            if self.cur < 0 { break }
-            self._stmt(stmt)
-        }
+        self._stmt_list(node.child_list("stmts"))
         self._pop_scope()
+    }
+
+    fn _stmt_list(self, stmts: list[Node]) -> void {
+        var k = 0
+        while k < stmts.len() {
+            if self.cur < 0 { break }
+            let st = stmts[k]
+            if self.fast and not self.kernel and k + 1 < stmts.len() and st.kind == NodeKind.For and stmts[k + 1].kind == NodeKind.For and self._gemm(stmts[k + 1], st) {
+                k += 2
+                continue
+            }
+            self._stmt(st)
+            k += 1
+        }
     }
 
     fn _body(self, node: Node?) -> void {
@@ -1367,6 +1431,7 @@ pub class Builder {
             self._declare_list(name, self.views[self.lnames[init_node.text("name")]])
             return
         }
+        if self._local_list(name, st, init_node) { return }
         if st.starts_with("[") { _unsupported("a list value other than a parameter") }
         if st == "" { st = self._agg_type(init_node) }
         if _is_agg(st) {
@@ -1377,7 +1442,7 @@ pub class Builder {
         }
         if st == "" and te is not null {
             let code = kind_code(self.ctx.type_of(pat))
-            if code == "" or code == "f" or code == "i" or code == "b" {
+            if code == "" or code == "f" or code == "i" or code == "b" or code == "y" {
                 _unsupported(f"local `{name}` has a type the tier does not compile")
             }
             st = _st_of_code(code)
@@ -1387,6 +1452,59 @@ pub class Builder {
         if st == "" { st = self._concrete(self._st(v)) }
         if st == "i64" and self._st(v) == "bool" and te is null { st = "bool" }
         self._declare(name, self._to(v, st))
+    }
+
+    fn _local_list(self, name: str, st: str, init: Node) -> bool {
+        if self.kernel or (st != "" and not st.starts_with("[")) { return false }
+        var items: list[Node] = []
+        var fill: Node? = null
+        var count = -1
+        if init.kind == NodeKind.ListLit {
+            items = init.child_list("items")
+            count = items.len()
+        } elif init.kind == NodeKind.Binary and init.op() == OpKind.Mul and init.require("left").kind == NodeKind.ListLit {
+            let one = init.require("left").child_list("items")
+            if one.len() != 1 { return false }
+            fill = one[0]
+            let n = self._expr(init.require("right"))
+            if not self.f.is_ci(n) { _unsupported("a local list whose length is not a constant") }
+            count = self.f.vals[n].imm
+            if count < 0 { count = 0 }
+        } else {
+            return false
+        }
+        if self.cur < 0 { return true }
+        var values: list[int] = []
+        for item in items { values.push(self._expr(item)) }
+        var fv = -1
+        if fill is not null { fv = self._expr(fill ?? (throw ValueError("tier: fill"))) }
+        var et = if st.starts_with("[") { st[1:] } else { "" }
+        if et == "" {
+            let probe = if fv >= 0 { fv } elif values.len() > 0 { values[0] } else { -1 }
+            if probe < 0 { _unsupported("an empty local list without a type") }
+            et = self._concrete(self._st(probe))
+        }
+        if et != "f64" and et != "i64" and et != "bool" { _unsupported(f"a local list of {et}") }
+        if count > LOCAL_LIST_ITEMS { _unsupported(f"a local list of {count} items") }
+        self.stack_bytes += (count + 1) // 2 * 16
+        if self.stack_bytes > LOCAL_LIST_BYTES { _unsupported("local lists larger than the stack allows") }
+        let elem = if et == "f64" { E_F64 } elif et == "i64" { E_I64 } else { E_U8 }
+        let p = self._emit(O_SALLOC, T_PTR, [], count)
+        let view = _View(p, self.ci(count), elem, -1)
+        for (k, v) in values.enumerate() { self._store_elem(view, self.ci(k), v) }
+        if fv >= 0 {
+            let x = self.f.vals[self._to(fv, et)]
+            let zero = (x.op == O_CI and x.imm == 0) or (x.op == O_CF and x.imm == 0)
+            if not zero and count <= 64 {
+                for k in 0..count { self._store_elem(view, self.ci(k), fv) }
+            } elif not zero {
+                let iv_name = f"__fill{self.f.vals.len()}"
+                fn emit() -> void { self._store_elem(view, self._ident(iv_name), fv) }
+                self.range_loop(self.ci(0), self.ci(count), iv_name, false, init, emit)
+            }
+        }
+        self._declare_list(name, view)
+        return true
     }
 
     fn _tuple_decl(self, pat: Node, init: Node) -> void {
@@ -1745,16 +1863,18 @@ pub class Builder {
 
     fn _block_or_stmt(self, node: Node) -> void {
         if node.kind == NodeKind.Block {
-            for stmt in node.child_list("stmts") {
-                if self.cur < 0 { break }
-                self._stmt(stmt)
-            }
+            self._stmt_list(node.child_list("stmts"))
         } else {
             self._stmt(node)
         }
     }
 
     fn _for(self, node: Node) -> void {
+        if self.fast and not self.kernel and self._gemm(node, null) { return }
+        self._for_plain(node)
+    }
+
+    fn _for_plain(self, node: Node) -> void {
         let pat = node.require("pattern")
         if pat.kind != NodeKind.PatBind { _unsupported("a for pattern") }
         let name = pat.text("name")
@@ -1786,6 +1906,176 @@ pub class Builder {
         if self.cur < 0 { return }
         if self._vty(start) != T_I64 or self._vty(stop) != T_I64 { _unsupported("a range over non-ints") }
         self.range_loop(start, stop, name, inclusive, node.require("body"), null)
+    }
+
+    fn _terms(self, terms: list[Term], conds: list[int]) -> int {
+        var acc = self.ci(0)
+        for t in terms {
+            var p = self.ci(1)
+            for leaf in t.factors {
+                let v = self._expr(leaf)
+                if self._vty(v) != T_I64 { return -1 }
+                if not self.f.is_ci(v) {
+                    conds.push(self._emit(O_ICMP, T_BOOL, [v, self.ci(-(1 << 24))], C_GT))
+                    conds.push(self._emit(O_ICMP, T_BOOL, [v, self.ci(1 << 24)], C_LT))
+                }
+                p = self._fold2(O_IMUL, p, v)
+            }
+            acc = self._fold2(if t.sign < 0 { O_ISUB } else { O_IADD }, acc, p)
+        }
+        return acc
+    }
+
+    fn _fold2(self, op: int, x: int, y: int) -> int {
+        if self.f.is_ci(x) and self.f.is_ci(y) {
+            let a = self.f.vals[x].imm
+            let b = self.f.vals[y].imm
+            if op == O_IMUL { return self.ci(a *% b) }
+            if op == O_IADD { return self.ci(a +% b) }
+            return self.ci(a -% b)
+        }
+        if op == O_IMUL and self.f.is_ci(x) and self.f.vals[x].imm == 1 { return y }
+        if op == O_IADD and self.f.is_ci(x) and self.f.vals[x].imm == 0 { return y }
+        return self._emit(op, T_I64, [x, y])
+    }
+
+    fn _within(self, v: int, lo: int, hi: int, conds: list[int]) -> void {
+        conds.push(self._emit(O_ICMP, T_BOOL, [v, self.ci(lo)], C_GE))
+        conds.push(self._emit(O_ICMP, T_BOOL, [v, self.ci(hi)], C_LE))
+    }
+
+    #: The largest index `base + c1 * (d1 - 1) + c2 * (d2 - 1)` must be below the length.
+    fn _fits(self, base: int, c1: int, d1: int, c2: int, d2: int, count: int, conds: list[int]) -> void {
+        let one = self.ci(1)
+        let x = self._fold2(O_IMUL, c1, self._fold2(O_ISUB, d1, one))
+        let y = self._fold2(O_IMUL, c2, self._fold2(O_ISUB, d2, one))
+        let top = self._fold2(O_IADD, self._fold2(O_IADD, base, x), y)
+        conds.push(self._emit(O_ICMP, T_BOOL, [top, count], C_LT))
+    }
+
+    #: Lower a recognised matrix-multiply nest as a guarded call to the SME kernel, with the
+    #: loops themselves as the path taken when a guard fails or the kernel declines. With
+    #: `zero`, a loop clearing exactly C right before an accumulating nest folds into a store.
+    fn _gemm(self, node: Node, zero: Node?) -> bool {
+        var lists: set[str] = set()
+        for name in self.lnames.keys() { lists.add(name) }
+        let found = match_gemm(node, lists)
+        if found is null { return false }
+        let g = found ?? (throw ValueError("tier: gemm"))
+        var cleared: list[Term] = []
+        if zero is not null {
+            if g.mode != G_ACC { return false }
+            let z = match_zero(zero ?? (throw ValueError("tier: zero")), g.c.list)
+            if z is null { return false }
+            cleared = z ?? []
+            g.mode = G_SET
+        }
+        let va = self.views[self.lnames[g.a.list]]
+        let vb = self.views[self.lnames[g.b.list]]
+        let vc = self.views[self.lnames[g.c.list]]
+        let elem = vc.elem
+        if elem != E_F64 and elem != E_F32 { return false }
+        let neon = elem == E_F64
+        if not _SME and not neon { return false }
+        for v in [va, vb, vc] {
+            if v.elem != elem or v.stride != 1 or _is_agg(v.et) { return false }
+        }
+        if g.acc is not null {
+            let decl = g.acc ?? (throw ValueError("tier: acc"))
+            var te = decl.type_field("declaredType")
+            if te is null { te = decl.require("pattern").type_field("type") }
+            var st = self.tt(te)
+            if st == "" and te is null and decl.require("init").kind == NodeKind.FloatLit { st = "f64" }
+            if st != (if elem == E_F32 { "f32" } else { "f64" }) { return false }
+        }
+        var conds: list[int] = []
+        let m = self._terms(g.stops[g.i], conds)
+        let n = self._terms(g.stops[g.j], conds)
+        let k = self._terms(g.stops[g.k], conds)
+        let a_off = self._terms(g.a.coef(""), conds)
+        let a_si = self._terms(g.a.coef(g.i), conds)
+        let a_sk = self._terms(g.a.coef(g.k), conds)
+        let b_off = self._terms(g.b.coef(""), conds)
+        let b_sk = self._terms(g.b.coef(g.k), conds)
+        let b_sj = self._terms(g.b.coef(g.j), conds)
+        let c_off = self._terms(g.c.coef(""), conds)
+        let c_si = self._terms(g.c.coef(g.i), conds)
+        for x in [m, n, k, a_off, a_si, a_sk, b_off, b_sk, b_sj, c_off, c_si] {
+            if x < 0 { return false }
+        }
+        for d in [m, n, k] { self._within(d, 1, 1 << 20, conds) }
+        for s in [a_si, a_sk, b_sk, b_sj, c_si] { self._within(s, 0, 1 << 26, conds) }
+        for o in [a_off, b_off, c_off] { self._within(o, 0, 1 << 40, conds) }
+        conds.push(self._emit(O_ICMP, T_BOOL, [c_si, n], C_GE))
+        if zero is not null {
+            let e = self._terms(cleared, conds)
+            if e < 0 { return false }
+            conds.push(self._emit(O_ICMP, T_BOOL, [e, self._fold2(O_IMUL, m, n)], C_EQ))
+            conds.push(self._emit(O_ICMP, T_BOOL, [c_si, n], C_EQ))
+            conds.push(self._emit(O_ICMP, T_BOOL, [c_off, self.ci(0)], C_EQ))
+        }
+        self._fits(a_off, a_si, m, a_sk, k, va.count, conds)
+        self._fits(b_off, b_sk, k, b_sj, n, vb.count, conds)
+        self._fits(c_off, c_si, m, self.ci(1), n, vc.count, conds)
+        let work = self._fold2(O_IMUL, self._fold2(O_IMUL, m, n), k)
+        let sme_min = _env_int("JAITHON_TIER_SME_MIN", SME_MIN_WORK)
+        let neon_min = _env_int("JAITHON_TIER_NEON_MIN", NEON_MIN_WORK)
+        let big = self._emit(O_ICMP, T_BOOL, [work, self.ci(sme_min)], C_GE)
+        var neon_conds: list[int] = []
+        if neon {
+            neon_conds.push(self._emit(O_ICMP, T_BOOL, [work, self.ci(neon_min)], C_GE))
+            let unit_b = self._emit(O_ICMP, T_BOOL, [b_sj, self.ci(1)], C_EQ)
+            let small_b = self._emit(O_ICMP, T_BOOL, [self._fold2(O_IMUL, n, k), self.ci(G_NEON_PACK)], C_LE)
+            neon_conds.push(self._emit(O_IOR, T_BOOL, [unit_b, small_b]))
+        }
+        if not _SME { conds.extend(neon_conds) }
+        if not neon { conds.push(big) }
+        let join = self._new_join()
+        let fallback = self.f.new_block()
+        self._guard_chain(conds, fallback)
+        let args = [va.ptr, a_off, a_si, a_sk, vb.ptr, b_off, b_sk, b_sj, vc.ptr, c_off, c_si, m, n, k]
+        let imm = (if elem == E_F32 { 1 } else { 0 }) | g.mode << 1
+        self.f.calls = true
+        self.f.written.add(vc.param)
+        if _SME and neon {
+            let on_sme = self.f.new_block()
+            let on_neon = self.f.new_block()
+            self._branch(big, on_sme, on_neon)
+            self.cur = on_sme
+            self._gemm_call(args, imm, join, fallback)
+            self.cur = on_neon
+            self._guard_chain(neon_conds, fallback)
+            self._gemm_call(args, imm | G_NEON, join, fallback)
+        } else {
+            self._gemm_call(args, if _SME { imm } else { imm | G_NEON }, join, fallback)
+        }
+        self.cur = fallback
+        if zero is not null { self._for_plain(zero ?? (throw ValueError("tier: zero"))) }
+        if self.cur >= 0 { self._for_plain(node) }
+        self._edge(join)
+        self._seal(join)
+        return true
+    }
+
+    #: Branch to `fallback` unless every condition in `conds` holds.
+    fn _guard_chain(self, conds: list[int], fallback: int) -> void {
+        for c in conds {
+            let next = self.f.new_block()
+            let src = self.cur
+            self._branch(c, next, fallback)
+            self.f.blocks[src].hint = 1
+            self.cur = next
+        }
+    }
+
+    #: Call the gemm kernel `imm`; on success continue at `join`, when it declines at `fallback`.
+    fn _gemm_call(self, args: list[int], imm: int, join: _Join, fallback: int) -> void {
+        let status = self._emit(O_GEMM, T_I64, args, imm)
+        let ok = self._emit(O_ICMP, T_BOOL, [status, self.ci(0)], C_EQ)
+        let done = self.f.new_block()
+        self._branch(ok, done, fallback)
+        self.cur = done
+        self._edge(join)
     }
 
     #: A counted loop of `name` over `start..stop`, its body a statement or a callback.
@@ -2176,9 +2466,10 @@ pub class Builder {
         if lt == T_F64 or rt == T_F64 or want == T_F64 {
             let a = self._as_f(left)
             let b = self._as_f(right)
-            if op == OpKind.Add { return self._emit(O_FADD, T_F64, [a, b]) }
-            if op == OpKind.Sub { return self._emit(O_FSUB, T_F64, [a, b]) }
-            if op == OpKind.Mul { return self._emit(O_FMUL, T_F64, [a, b]) }
+            let fast = if self.fast { 1 } else { 0 }
+            if op == OpKind.Add { return self._emit(O_FADD, T_F64, [a, b], fast) }
+            if op == OpKind.Sub { return self._emit(O_FSUB, T_F64, [a, b], fast) }
+            if op == OpKind.Mul { return self._emit(O_FMUL, T_F64, [a, b], fast) }
             if op == OpKind.Pow { return self._fpow(a, right) }
             _unsupported(f"float operator {op}")
         }
@@ -2460,6 +2751,8 @@ pub class Builder {
         }
         self.ret_join = join
         self.inlining.push(name)
+        let saved_fast = self.fast
+        self.fast = has_decorator(decl, "fast_math")
         let body = decl.require("body")
         if decl.flag("isExprBody") or body.kind != NodeKind.Block {
             self._return_values(body)
@@ -2470,6 +2763,7 @@ pub class Builder {
             if self.ret_tys.len() > 0 { _unsupported("a path that falls off the end without a return") }
             self._return([])
         }
+        self.fast = saved_fast
         self.inlining.pop()
         let recv_cls = if recv is not null { self.agg_of["self"] } else { "" }
         self._pop_scope()
@@ -2511,6 +2805,7 @@ pub class Builder {
     }
 
     fn _math(self, name: str, args: list[dict[str, any]]) -> any {
+        if name in _BIT_FNS { return self._bits(name, args) }
         if args.len() == 1 and name != "abs" {
             let probe = self._arg(args, 0)
             let st = self._st(probe)
@@ -2518,8 +2813,7 @@ pub class Builder {
                 let x = self._to(probe, "f32")
                 if name == "sqrt" {
                     if not self.kernel {
-                        let neg = self._emit(O_FCMP, T_BOOL, [x, self.cf(0.0)], C_LT)
-                        self._emit(O_UCHK, T_VOID, [neg, x], S_SQRT)
+                        self._sqrt_check(x)
                     }
                     return self._mark(self._emit(O_FRND, T_F64, [self._emit(O_FSQRT, T_F64, [x])]), "f32")
                 }
@@ -2540,8 +2834,41 @@ pub class Builder {
             if self._st(a) == "f32" or self._st(b) == "f32" or self.kernel {
                 return self._linalg_values(f"{name}32", [self._to(a, "f32"), self._to(b, "f32")])
             }
+            let h = binary_helper(name)
+            if h >= 0 {
+                self.f.calls = true
+                return self._emit(O_CCALL, T_F64, [self._as_f(a), self._as_f(b)], h)
+            }
         }
         return self._math64(name, args, -1)
+    }
+
+    fn _sqrt_check(self, x: int) -> void {
+        let bad = self._emit(O_FCMP, T_BOOL, [x, self.cf(0.0)], C_ULT)
+        self._emit(O_UCHK, T_VOID, [bad, self.ci(M_SQRT), x], S_MATH)
+    }
+
+    fn _bits(self, name: str, args: list[dict[str, any]]) -> int {
+        if self.kernel or args.len() != _BIT_FNS[name] { _unsupported(f"bits.{name} here") }
+        let x = self._arg(args, 0)
+        if self._vty(x) != T_I64 { _unsupported(f"bits.{name} of a non-int") }
+        if name == "popcount" or name == "popcount32" { return self._emit(O_POPCNT, T_I64, [x], if name == "popcount" { 64 } else { 32 }) }
+        if name == "clz" { return self._emit(O_CLZ, T_I64, [x], 64) }
+        if name == "ctz" { return self._emit(O_CTZ, T_I64, [x], 64) }
+        if name == "wrap_u32" { return self._emit(O_IAND, T_I64, [x, self.ci(0xFFFFFFFF)]) }
+        if name == "wrap_i32" { return self._emit(O_EXT, T_I64, [x], 32) }
+        let k = self._arg(args, 1)
+        if self._vty(k) != T_I64 { _unsupported(f"bits.{name} of a non-int") }
+        if name == "ushr" {
+            let neg = self._emit(O_ICMP, T_BOOL, [k, self.ci(0)], C_LT)
+            self._emit(O_UCHK, T_VOID, [neg], S_SHIFT)
+            let big = self._emit(O_ICMP, T_BOOL, [k, self.ci(64)], C_GE)
+            let kv = self.f.vals[k]
+            let amount = if kv.op == O_CI { self.ci(kv.imm & 63) } else { k }
+            return self._emit(O_SEL, T_I64, [big, self.ci(0), self._emit(O_ISHRU, T_I64, [x, amount])])
+        }
+        let amount = if name.starts_with("rotl") { self._emit(O_ISUB, T_I64, [self.ci(0), k]) } else { k }
+        return self._emit(O_ROR, T_I64, [x, amount], if name.ends_with("32") { 32 } else { 64 })
     }
 
     fn _linalg_values(self, name: str, values: list[int]) -> any {
@@ -2558,16 +2885,30 @@ pub class Builder {
         }
         let x = self._as_f(if probe >= 0 { probe } else { self._arg(args, 0) })
         if name == "sqrt" {
-            let neg = self._emit(O_FCMP, T_BOOL, [x, self.cf(0.0)], C_LT)
-            self._emit(O_UCHK, T_VOID, [neg, x], S_SQRT)
+            self._sqrt_check(x)
             return self._emit(O_FSQRT, T_F64, [x])
         }
         if name == "fabs" { return self._emit(O_FABS, T_F64, [x]) }
         if name == "floor" { return self._emit(O_FFLOOR, T_F64, [x]) }
         if name == "ceil" { return self._emit(O_FCEIL, T_F64, [x]) }
         if name == "trunc" { return self._emit(O_FTRUNC, T_F64, [x]) }
-        _unsupported(f"math.{name}")
-        return -1
+        let (h, dom) = unary_helper(name)
+        if h < 0 or self.kernel { _unsupported(f"math.{name}") }
+        let code = self.ci(h)
+        if dom == D_FINITE {
+            let inf = self._emit(O_FCMP, T_BOOL, [self._emit(O_FABS, T_F64, [x]), self.cf(1e308 * 10.0)], C_EQ)
+            self._emit(O_UCHK, T_VOID, [inf, code, x], S_MATH)
+        } elif dom == D_POSITIVE {
+            let bad = self._emit(O_FCMP, T_BOOL, [x, self.cf(0.0)], C_ULE)
+            self._emit(O_UCHK, T_VOID, [bad, code, x], S_MATH)
+        } elif dom == D_UNIT {
+            let lo = self._emit(O_FCMP, T_BOOL, [x, self.cf(-1.0)], C_ULT)
+            self._emit(O_UCHK, T_VOID, [lo, code, x], S_MATH)
+            let hi = self._emit(O_FCMP, T_BOOL, [x, self.cf(1.0)], C_UGT)
+            self._emit(O_UCHK, T_VOID, [hi, code, x], S_MATH)
+        }
+        self.f.calls = true
+        return self._emit(O_CCALL, T_F64, [x], h)
     }
 
     #: The `std.gpu` kernel intrinsics: thread indices and atomics.
@@ -2692,6 +3033,15 @@ pub class Builder {
             return self._inline_decl(decl, self.unit, name, null, args, false)
         }
         if wide { _unsupported(f"a direct call to `{name}`, which takes or returns aggregates") }
+        if info.builds < 0 {
+            info.builds = 1
+            try {
+                Builder(self.unit, name).build(decl)
+            } catch _e: ValueError {
+                info.builds = 0
+            }
+        }
+        if info.builds == 0 { _unsupported(f"a direct call to `{name}`, which the tier does not compile") }
         for a in args {
             if a.get("name", null) is not null { _unsupported("a keyword argument") }
         }
@@ -2703,7 +3053,7 @@ pub class Builder {
             let pname: str = record["name"]
             let code = kind_code(self.ctx.resolved_type(param_type(record)))
             if code == "" { _unsupported(f"`{name}` has a parameter the tier does not compile") }
-            if code == "f" or code == "i" or code == "b" {
+            if code == "f" or code == "i" or code == "b" or code == "y" {
                 let view = self._view(arg_value(args[k]) ?? (throw ValueError("tier: argument")))
                 if view.elem != _elem_of_code(code) { _unsupported("a list of the wrong element type") }
                 lists.push((pname, view))
@@ -2718,7 +3068,7 @@ pub class Builder {
         var k_l = 0
         for record in params {
             let code = kind_code(self.ctx.resolved_type(param_type(record)))
-            if code == "f" or code == "i" or code == "b" {
+            if code == "f" or code == "i" or code == "b" or code == "y" {
                 let (_n, view) = lists[k_l]
                 flat.push(view.ptr)
                 flat.push(view.len)
@@ -2749,6 +3099,20 @@ pub class Builder {
         }
         return false
     }
+}
+
+let _BIT_FNS: dict[str, int] = {
+    "popcount": 1,
+    "popcount32": 1,
+    "clz": 1,
+    "ctz": 1,
+    "wrap_u32": 1,
+    "wrap_i32": 1,
+    "rotl": 2,
+    "rotr": 2,
+    "rotl32": 2,
+    "rotr32": 2,
+    "ushr": 2,
 }
 
 fn _cond(op: OpKind) -> int {

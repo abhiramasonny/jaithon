@@ -68,6 +68,6 @@ fn main() -> int {
     small(out)
     print(out)
     let stats = __prim__.tier_stats()
-    print(stats[0] > 0, stats[1])
+    print(stats[0] > 0, stats[1] + stats[3])
     return 0
 }

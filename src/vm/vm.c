@@ -101,6 +101,11 @@ static bool enumPayloadNamed(Value receiver, ObjString *name) {
 }
 
 static bool safepoint(void) {
+    if (JAI_UNLIKELY(jaiNoAlloc)) {
+        if (JAI_UNLIKELY(jaiInterrupted == 1) && jaiInterruptTake())
+            return jaiThrow(vm.cRuntimeError, "interrupted");
+        return jaiGCNoAllocRaise();
+    }
     if (JAI_UNLIKELY(jaiJitTickEdges <= 0) && jaiJitTickDue()) {
         if (vm.frameCount > 0) {
             CallFrame *top = &vm.frames[vm.frameCount - 1];

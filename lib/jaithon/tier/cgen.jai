@@ -4,11 +4,13 @@ from .ir import Func, Val, T_VOID, T_I64, T_F64, T_BOOL, T_PTR, T_V2
 from .ir import O_ARG, O_PARAM, O_CI, O_CF, O_IADD, O_ISUB, O_IMUL, O_IAND, O_IOR, O_IXOR
 from .ir import O_ISHL, O_ISHR, O_INEG, O_IMIN, O_IMAX, O_IDIVF, O_IMODF, O_FADD, O_FSUB
 from .ir import O_FMUL, O_FDIV, O_FNEG, O_FABS, O_FSQRT, O_FMIN, O_FMAX, O_FFLOOR, O_FCEIL
+from .ir import O_GEMM, O_FMA
 from .ir import O_FTRUNC, O_I2F, O_ICMP, O_FCMP, O_NOT, O_SEL, O_LOAD, O_STORE, O_CALL
 from .ir import O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO, O_INDEX, O_F2I, O_ABSO
 from .ir import O_UCHK, O_COPY, O_VLOAD, O_VSTORE, O_VADD, O_VSUB, O_VMUL, O_VDIV, O_VSPLAT
 from .ir import O_VPACK, O_VLANE, O_VMULL, O_VNEG, O_VSQRT, O_FRND, O_EXT, O_F2IS, O_ISHRU
 from .ir import E_F32, E_I32, E_U32
+from .ir import O_CCALL, O_POPCNT, O_CLZ, O_CTZ, O_ROR, O_SALLOC
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
 from .ir import S_INDEX, S_OVERFLOW, S_IDIV0, S_F2I, OV_ADD, OV_SUB, OV_MUL, OV_FLOORDIV, OV_NEG
 
@@ -40,6 +42,7 @@ fn _elem(ty: int, kind: int = 0) -> str {
     if kind == E_F32 { return "float" }
     if kind == E_I32 { return "int32_t" }
     if kind == E_U32 { return "uint32_t" }
+    if kind == 7 { return "uint8_t" }
     if ty == T_F64 { return "double" }
     if ty == T_BOOL { return "uint8_t" }
     return "int64_t"
@@ -51,12 +54,21 @@ pub fn emit_c(f: Func, names: list[str]) -> str {
 }
 
 #: The C text of a whole unit; function k is `<prefix>k`.
-pub fn emit_unit(fns: list[Func], prefix: str) -> str {
+pub fn emit_unit(fns: list[Func], prefix: str) -> str { return emit_unit_with(fns, prefix, {}) }
+
+#: `emit_unit`, with the body of function k replaced by `bodies[k]` when it has an entry.
+pub fn emit_unit_with(fns: list[Func], prefix: str, bodies: dict[int, str]) -> str {
     var out: list[str] = []
     for k in 0..fns.len() {
         out.push(f"int64_t {prefix}{k}(const int64_t *xs, const double *ds, int64_t *out);")
     }
-    for (k, f) in fns.enumerate() { out.push(_function(f, f"{prefix}{k}", prefix)) }
+    for (k, f) in fns.enumerate() {
+        if k in bodies {
+            out.push(f"int64_t {prefix}{k}(const int64_t *xs, const double *ds, int64_t *out) {{ (void)xs; (void)ds; (void)out; {bodies[k]} }}")
+        } else {
+            out.push(_function(f, f"{prefix}{k}", prefix))
+        }
+    }
     return "\n".join(out) + "\n"
 }
 
@@ -69,6 +81,7 @@ fn _function(f: Func, name: str, prefix: str) -> str {
         for i in b.insts {
             let v = f.vals[i]
             if v.ty != T_VOID { out.push(f"    {_CTY[v.ty]} v{i};") }
+            if v.op == O_SALLOC { out.push(f"    int64_t sa{i}[{v.imm}];") }
         }
     }
     var first = true
@@ -132,11 +145,18 @@ fn _trap(f: Func, v: Val, status: int, payload: str) -> str {
     return f"{{ {_flush(f, v)}{payload}return {status}; }}"
 }
 
+let _UNORD_C: list[str] = [">=", ">", "<="]
+
+let _HELPER_C: list[str] = ["", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "log"]
+
+fn _low(bits: int) -> str { return if bits == 32 { " & 0xFFFFFFFFull" } else { "" } }
+
 fn _inst(f: Func, v: Val, prefix: str) -> str {
     let op = v.op
     let a = v.args
     let id = v.id
     fn r(k: int) -> str { return _ref(f, a[k]) }
+    fn i(k: int) -> str { return if f.vals[a[k]].ty == T_PTR { f"(int64_t)(intptr_t){r(k)}" } else { r(k) } }
     if op == O_CI or op == O_CF or op == O_PARAM { return f"/* v{id} */" }
     if op == O_ARG {
         if v.ty == T_F64 { return f"v{id} = ds[{v.imm - 1000}];" }
@@ -145,8 +165,8 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
     }
     if op == O_COPY { return f"v{id} = {r(0)};" }
     if op == O_IADD and v.ty == T_PTR { return f"v{id} = (char *)((uintptr_t){r(0)} + (uintptr_t){r(1)});" }
-    if op == O_IADD { return f"v{id} = (int64_t)((uint64_t){r(0)} + (uint64_t){r(1)});" }
-    if op == O_ISUB { return f"v{id} = (int64_t)((uint64_t){r(0)} - (uint64_t){r(1)});" }
+    if op == O_IADD { return f"v{id} = (int64_t)((uint64_t){i(0)} + (uint64_t){i(1)});" }
+    if op == O_ISUB { return f"v{id} = (int64_t)((uint64_t){i(0)} - (uint64_t){i(1)});" }
     if op == O_IMUL { return f"v{id} = (int64_t)((uint64_t){r(0)} * (uint64_t){r(1)});" }
     if op == O_IAND { return f"v{id} = {r(0)} & {r(1)};" }
     if op == O_IOR { return f"v{id} = {r(0)} | {r(1)};" }
@@ -187,7 +207,9 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
         return f"v{id} = {r(0)} != {r(0)} ? 0 : {r(0)} >= 2147483647.0 ? 2147483647LL : {r(0)} <= -2147483648.0 ? -2147483648LL : (int64_t)(int32_t){r(0)};"
     }
     if op == O_FCMP and v.imm == 6 { return f"v{id} = isnan({r(0)}) || isnan({r(1)});" }
-    if op == O_ICMP or op == O_FCMP { return f"v{id} = {r(0)} {_cop(v.imm)} {r(1)};" }
+    if op == O_FCMP and v.imm >= 7 and v.imm <= 9 { return f"v{id} = !({r(0)} {_UNORD_C[v.imm - 7]} {r(1)});" }
+    if op == O_FCMP { return f"v{id} = {r(0)} {_cop(v.imm)} {r(1)};" }
+    if op == O_ICMP { return f"v{id} = {i(0)} {_cop(v.imm)} {i(1)};" }
     if op == O_LOAD { return f"v{id} = (({_elem(v.ty, v.imm)} *){r(0)})[{r(1)}];" }
     if op == O_STORE {
         let ty = f.vals[a[2]].ty
@@ -234,6 +256,12 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
         }
         return f"if ({r(0)}) {_trap(f, v, v.imm, payload)}"
     }
+    if op == O_GEMM { return f"v{id} = 1;" }
+    if op == O_FMA {
+        if v.imm == 1 { return f"v{id} = fma(-{r(0)}, {r(1)}, {r(2)});" }
+        if v.imm == 2 { return f"v{id} = fma({r(0)}, {r(1)}, -{r(2)});" }
+        return f"v{id} = fma({r(0)}, {r(1)}, {r(2)});"
+    }
     if op == O_CALL {
         var s = "{ "
         var ki = 0
@@ -259,6 +287,23 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
         }
         return s + "}"
     }
+    if op == O_CCALL {
+        var cargs: list[str] = []
+        for k in 0..a.len() { cargs.push(r(k)) }
+        return f"v{id} = {_HELPER_C[v.imm]}({', '.join(cargs)});"
+    }
+    if op == O_POPCNT { return f"v{id} = __builtin_popcountll((uint64_t){r(0)}{_low(v.imm)});" }
+    if op == O_CLZ and v.imm == 32 { return f"v{id} = (uint32_t){r(0)} == 0 ? 32 : __builtin_clz((uint32_t){r(0)});" }
+    if op == O_CLZ { return f"v{id} = {r(0)} == 0 ? 64 : __builtin_clzll((uint64_t){r(0)});" }
+    if op == O_CTZ and v.imm == 32 { return f"v{id} = (uint32_t){r(0)} == 0 ? 32 : __builtin_ctz((uint32_t){r(0)});" }
+    if op == O_CTZ { return f"v{id} = {r(0)} == 0 ? 64 : __builtin_ctzll((uint64_t){r(0)});" }
+    if op == O_ROR and v.imm == 32 {
+        return f"{{ uint32_t x = (uint32_t){r(0)}; unsigned k = (unsigned){r(1)} & 31; v{id} = (int64_t)(uint32_t)(k ? (x >> k) | (x << (32 - k)) : x); }}"
+    }
+    if op == O_ROR {
+        return f"{{ uint64_t x = (uint64_t){r(0)}; unsigned k = (unsigned){r(1)} & 63; v{id} = (int64_t)(k ? (x >> k) | (x << (64 - k)) : x); }}"
+    }
+    if op == O_SALLOC { return f"memset(sa{id}, 0, sizeof sa{id}); v{id} = (char *)sa{id};" }
     if op == O_VLOAD { return f"memcpy(&v{id}, ((double *){r(0)}) + {r(1)}, 16);" }
     if op == O_VSTORE { return f"{{ tier_v2 t = {r(2)}; memcpy(((double *){r(0)}) + {r(1)}, &t, 16); }}" }
     if op == O_VADD { return f"v{id} = {r(0)} + {r(1)};" }

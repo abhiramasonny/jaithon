@@ -3,7 +3,7 @@
 GC_STRESS_EVERY       ?= 5000
 JAICV_GC_STRESS_EVERY ?= 50000
 
-.PHONY: test gc-stress-test check fmt fmt-check fmt-roundtrip bench-smoke
+.PHONY: test gc-stress-test gc-incremental-test check fmt fmt-check fmt-roundtrip bench-smoke
 
 test: $(GATES) check $(TARGET) $(UNIT_BINS)
 	@for bin in $(UNIT_RUN); do $$bin || exit 1; done
@@ -29,6 +29,11 @@ gc-stress-test: $(TARGET)
 	  status=$$?; \
 	  if [ $$status -ne 0 ]; then printf '%s\n' "$$out"; exit $$status; fi; \
 	  printf '%s\n' "$$out" | tail -1
+
+GC_INC_BIN ?= $(CURDIR)/$(TARGET)
+
+gc-incremental-test: $(TARGET)
+	@JAITHON_GC_INCREMENTAL_STRESS=1 JAITHON=$(GC_INC_BIN) ./scripts/run_tests.sh
 
 check: package-check $(TARGET)
 	@./$(TARGET) check lib tests/lang tests/stdlib tests/checker tests/bench examples packages

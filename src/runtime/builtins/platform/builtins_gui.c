@@ -2,6 +2,7 @@
 
 #include "runtime/runtime.h"
 #include "runtime/handles.h"
+#include "runtime/builtins/platform/builtins_gpu.h"
 
 #include "native/native.h"
 #include "vm/gc.h"
@@ -32,6 +33,13 @@ static bool requireWindow(Value v, int index, const char *fnName,
     void *ptr;
     if (!jaiHandleGet(v, index, HANDLE_WINDOW, fnName, &ptr)) return false;
     *out = (GuiWindow *)ptr;
+    return true;
+}
+
+bool jaiGuiWindowArg(Value v, int index, const char *fnName, JaiWindow **out) {
+    GuiWindow *w;
+    if (!requireWindow(v, index, fnName, &w)) return false;
+    *out = w->window;
     return true;
 }
 
@@ -111,7 +119,7 @@ static bool nGuiWindowClose(int argc, Value *args, Value *out) {
 
     jaiHandleRelease(AS_INT(args[0]));
     if (w->slot >= 0 && w->slot < gKeepAlive->count)
-        jaiListPut(gKeepAlive, w->slot, NULL_VAL);
+        jaiListStore(gKeepAlive, w->slot, NULL_VAL);
     jaiWindowClose(w->window);
     JAI_FREE(GuiWindow, w);
 

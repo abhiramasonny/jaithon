@@ -149,9 +149,35 @@ static JaiPage *newPage(JaiPageCursor *pc) {
     pg->cls = cls;
     pg->liveBlocks = 0;
     pg->fin = pc->fin;
+    pg->gen = jaiIsoCore()->pageSweepGen;
     pg->next = pc->pages;
     pc->pages = pg;
     return pg;
+}
+
+static void finalizeDead(JaiPage *pg);
+static void poisonFree(JaiPage *pg, unsigned cls);
+
+static _Thread_local size_t sSweptLive;
+
+static uint32_t sweepPage(JaiPage *pg) {
+    if (pg->fin) finalizeDead(pg);
+    uint32_t n = 0;
+    for (unsigned w = 0; w < JAI_PAGE_WORDS; w++) {
+        uint64_t m = pg->mark[w];
+        pg->live[w] = m;
+        pg->mark[w] = 0;
+        n += (uint32_t)__builtin_popcountll(m);
+    }
+    pg->liveBlocks = n;
+    pg->gen = jaiIsoCore()->pageSweepGen;
+    sSweptLive += (size_t)n * pg->cls * 16u;
+    if (gPoison) poisonFree(pg, pg->cls);
+    return n;
+}
+
+static inline void sweepIfStale(JaiPage *pg) {
+    if (JAI_UNLIKELY(pg->gen != jaiIsoCore()->pageSweepGen)) (void)sweepPage(pg);
 }
 
 static void *handOut(JaiPageCursor *pc, uint64_t m) {
@@ -163,6 +189,7 @@ static void *handOut(JaiPageCursor *pc, uint64_t m) {
         pc->stash = m & (m - 1u);
     }
     if (pc->fin) pc->page->inuse[pc->word] |= take;
+    if (JAI_UNLIKELY(jaiGCMarking)) pc->page->mark[pc->word] |= take;
     unsigned n = (unsigned)__builtin_popcountll(take);
     pc->handedOut += n;
     jaiHeapBytes += (size_t)n * cls * 16u;
@@ -198,7 +225,8 @@ void *jaiPageRefill(JaiPageCursor *pc) {
             }
         }
         pg = pc->nextPage;
-        while (pg != NULL && pg->liveBlocks >= gCapacity[cls]) pg = pg->next;
+        while (pg != NULL && (sweepIfStale(pg), pg->liveBlocks >= gCapacity[cls]))
+            pg = pg->next;
         pc->nextPage = pg != NULL ? pg->next : NULL;
         if (pg == NULL) {
             pg = newPage(pc);
@@ -229,22 +257,36 @@ static void resetCursor(JaiPageCursor *pc) {
     pc->word = 0;
 }
 
-void jaiPageCollectBegin(void) {
-    if (jaiPageSpan == 0) return;
-    size_t inUse = gLiveBytes;
+static size_t retireCursors(bool keepCount) {
+    size_t inUse = 0;
+    const uint64_t epochHi = (uint64_t)jaiGCEpoch << 32;
     FOR_EACH_CURSOR(pc) {
         const unsigned cls = pc->cls;
         uint64_t unused = (uint64_t)__builtin_popcountll(pc->freeMask);
-        if (pc->fin && pc->page != NULL) pc->page->inuse[pc->word] &= ~pc->freeMask;
+        if (pc->page != NULL) {
+            if (pc->fin) pc->page->inuse[pc->word] &= ~pc->freeMask;
+            pc->page->mark[pc->word] &= ~pc->freeMask;
+        }
         uint64_t used = pc->handedOut - unused;
         inUse += (size_t)used * cls * 16u;
         jaiHeapAccountFreed((size_t)unused * cls * 16u);
         vm.allocCount -= unused;
         pc->freeMask = 0;
         pc->stash = 0;
-        pc->handedOut = 0;
+        pc->handedOut = keepCount ? used : 0;
+        pc->epochHi = epochHi;
     }
-    gInUseAtBegin = inUse;
+    return inUse;
+}
+
+void jaiPageCollectBegin(void) {
+    if (jaiPageSpan == 0) return;
+    gInUseAtBegin = gLiveBytes + retireCursors(false);
+}
+
+void jaiPageMarkEnd(void) {
+    if (jaiPageSpan == 0) return;
+    gInUseAtBegin += retireCursors(false);
 }
 
 static void poisonFree(JaiPage *pg, unsigned cls) {
@@ -289,6 +331,7 @@ size_t jaiPageCollectEnd(void) {
                 pg->mark[w] = 0;
                 n += (uint32_t)__builtin_popcountll(m);
             }
+            pg->gen = jaiIsoCore()->pageSweepGen;
             if (n == 0) {
                 *link = pg->next;
                 if (gPoison) poisonFree(pg, cls);
@@ -340,4 +383,90 @@ size_t jaiPageSpaceReset(void) {
     gLiveBytes = 0;
     gInUseAtBegin = 0;
     return inUse;
+}
+
+static _Thread_local unsigned sSweepFin, sSweepCls;
+static _Thread_local JaiPage **sSweepLink;
+
+void jaiPageSweepBegin(void) {
+    if (jaiPageSpan == 0) return;
+    jaiIsoCore()->pageSweepGen++;
+    FOR_EACH_CURSOR(pc) resetCursor(pc);
+    sSweptLive = 0;
+    sSweepFin = 0;
+    sSweepCls = 1;
+    sSweepLink = &jaiPageCursor[1].pages;
+}
+
+bool jaiPageSweepStep(unsigned pages, size_t *freed) {
+    if (jaiPageSpan == 0) return true;
+    const uint32_t gen = jaiIsoCore()->pageSweepGen;
+    while (sSweepFin < 2u) {
+        JaiPageCursor *pc = sSweepFin ? &jaiPageCursorFin[sSweepCls] : &jaiPageCursor[sSweepCls];
+        while (*sSweepLink != NULL) {
+            JaiPage *pg = *sSweepLink;
+            if (pg->gen == gen) {
+                sSweepLink = &pg->next;
+                continue;
+            }
+            if (sweepPage(pg) == 0 && pg != pc->page) {
+                if (pc->nextPage == pg) pc->nextPage = pg->next;
+                *sSweepLink = pg->next;
+                pg->cls = 0;
+                pg->fin = 0;
+                pg->next = gPool;
+                gPool = pg;
+            } else {
+                sSweepLink = &pg->next;
+            }
+            if (--pages == 0) return false;
+        }
+        if (++sSweepCls > JAI_SMALL_CLASSES) {
+            sSweepCls = 1;
+            sSweepFin++;
+        }
+        if (sSweepFin < 2u)
+            sSweepLink = sSweepFin ? &jaiPageCursorFin[sSweepCls].pages
+                                   : &jaiPageCursor[sSweepCls].pages;
+    }
+    gLiveBytes = sSweptLive;
+    *freed = gInUseAtBegin > sSweptLive ? gInUseAtBegin - sSweptLive : 0;
+    return true;
+}
+
+static _Thread_local void *sSavedBin[JAI_SMALL_CLASSES + 1];
+static _Thread_local char *sSavedSlabNext;
+static _Thread_local size_t sSavedSlabLeft;
+
+void jaiPageNoAllocSwap(bool enter) {
+    if (enter) {
+        if (jaiPageSpan != 0) (void)retireCursors(true);
+        memcpy(sSavedBin, jaiSmallBin, sizeof sSavedBin);
+        memset(jaiSmallBin, 0, sizeof sSavedBin);
+        sSavedSlabNext = jaiSlabNext;
+        sSavedSlabLeft = jaiSlabLeft;
+        jaiSlabLeft = 0;
+        return;
+    }
+    for (unsigned c = 0; c <= JAI_SMALL_CLASSES; c++) {
+        void *saved = sSavedBin[c];
+        if (saved == NULL) continue;
+        void **tail = &jaiSmallBin[c];
+        while (*tail != NULL) tail = (void **)*tail;
+        *tail = saved;
+    }
+    if (jaiSlabNext == sSavedSlabNext && jaiSlabLeft == 0) jaiSlabLeft = sSavedSlabLeft;
+}
+
+void jaiPageNoAllocRearm(void) {
+    if (jaiPageSpan != 0) (void)retireCursors(true);
+    for (unsigned c = 0; c <= JAI_SMALL_CLASSES; c++) {
+        if (jaiSmallBin[c] == NULL) continue;
+        void **tail = &jaiSmallBin[c];
+        while (*tail != NULL) tail = (void **)*tail;
+        *tail = sSavedBin[c];
+        sSavedBin[c] = jaiSmallBin[c];
+        jaiSmallBin[c] = NULL;
+    }
+    jaiSlabLeft = 0;
 }

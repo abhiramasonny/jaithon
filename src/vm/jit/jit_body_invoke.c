@@ -15,6 +15,20 @@
 
 #if (defined(__aarch64__) || defined(__arm64__))
 
+static bool siteInvokeReturnsNull(const Chunk *chunk, uint16_t cacheIdx) {
+    if (chunk->caches == NULL || (int)cacheIdx >= chunk->cacheCount) {
+        return false;
+    }
+    const InlineCache *ic = &chunk->caches[cacheIdx];
+    bool any = false;
+    for (int w = 0; w < ic->count && w < JAI_IC_WAYS; w++) {
+        if (ic->resultKind[w] == JAI_FB_NONE) continue;
+        if (ic->resultKind[w] != JAI_FB_NULL) return false;
+        any = true;
+    }
+    return any;
+}
+
 JitArmResult emitClassMethodCall(Emit *e, ObjFunction *fn, Value method,
                                  ObjClass *rcls, ObjString *mname,
                                  unsigned ridx, unsigned argc,
@@ -314,9 +328,15 @@ JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
                 const DiscardKind udisc = discardedAfter(code, off + 7, count);
                 const bool discarded = udisc != DISCARD_NO;
                 const uint16_t invokeCache = jaiReadU16(code + off + 5);
-                const bool havePrediction =
+                bool havePrediction =
                     siteInvokeResultKind(&fn->chunk, invokeCache,
                                          &rkind, &rtag);
+                if (!havePrediction && udisc == DISCARD_POP &&
+                    siteInvokeReturnsNull(&fn->chunk, invokeCache)) {
+                    havePrediction = true;
+                    rkind = SLOT_NULL;
+                    rtag = VAL_NULL;
+                }
                 if (!havePrediction && !discarded) {
                     JitArmResult dr = emitDynamicInvoke(e, fn, nameIdx, argc);
                     if (dr == JIT_ARM_OK) { off += 7; break; }
@@ -457,6 +477,11 @@ JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
                 return subWhy(e, "`%s.%s` is not a builtin of the observed "
                                  "receiver's type",
                               jaiTypeNameStatic(oseen),
+                              AS_STRING(oname)->chars);
+            }
+            if (IS_MODULE(oseen) && IS_BOUND(obound)) {
+                return subWhy(e, "`%s` is a bound method stored in a module, "
+                                 "whose receiver is not the module",
                               AS_STRING(oname)->chars);
             }
             Value onative = IS_BOUND(obound) ? AS_BOUND(obound)->method

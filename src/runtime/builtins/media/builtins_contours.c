@@ -346,6 +346,7 @@ static bool borderWriteList(ObjList *list, const int64_t *items, size_t count) {
         return jaiThrow(vm.cRuntimeError, "grid_borders(): %zu results do not fit a list", count);
     }
     if (jaiListRefuseFixed(list)) return false;
+    jaiGCBarrierObj(list);
     list->count = 0;
     if (!jaiListReserveExact(list, (int)count)) {
         return jaiThrow(vm.cRuntimeError, "grid_borders(): out of memory for %zu results", count);

@@ -25,7 +25,7 @@
 #:
 #: The back buffer keeps the size it was created with for the window's whole
 #: life. Resizing the window scales the presented image instead of reallocating,
-#: so a pointer into `pixels` (and every cached width in the drawing code) 
+#: so a pointer into `pixels` (and every cached width in the drawing code)
 #: stays valid. `Event.Resize` still reports the new on-screen size for a
 #: program that wants to letterbox or re-lay out by hand.
 #:
@@ -157,6 +157,9 @@ pub class Window: PixelTarget {
 
     #: Back buffer size as `(width, height)`.
     pub fn size(self) -> tuple[int, int] { return (self.buffer_width, self.buffer_height) }
+
+    #: The runtime's handle for this window, for libraries that draw into it natively (`std.render`).
+    pub fn native_handle(self) -> int { return self.handle }
 
     #: Drain the OS event queue and report whether the window is still open.
     #:
