@@ -21,6 +21,108 @@ static bool storeFollows(ObjFunction *fn, const uint8_t *code, int next) {
     return !offsetIsBranchTarget(&fn->chunk, (uint32_t)next);
 }
 
+static JitArmResult emitClosureCallPoly(Emit *e, ObjFunction *fn,
+                                        ObjClosure *callee, unsigned cidx,
+                                        unsigned argc, unsigned rCallee,
+                                        uint32_t callOff) {
+    ObjFunction *cfn = callee->fn;
+    SlotKind rkind;
+    if (cfn->jitFunc != NULL && cfn->jitReturnKnown) {
+        rkind = (SlotKind)cfn->jitReturnKind;
+    } else {
+        uint32_t oshape;
+        if (!observedReturnKind(cfn, &rkind, &oshape, NULL)) {
+            return JIT_ARM_UNARMED;
+        }
+    }
+    if (rkind != SLOT_INT && rkind != SLOT_FLOAT && rkind != SLOT_BOOL) {
+        return JIT_ARM_UNARMED;
+    }
+    unsigned rtag = rkind == SLOT_INT ? VAL_INT
+                  : rkind == SLOT_FLOAT ? VAL_FLOAT : VAL_BOOL;
+    if (cidx + argc + 1u > JIT_MAX_STACK) return JIT_ARM_UNARMED;
+    settleAll(e);
+    fpReleaseAll(e);
+    if (e->fpLive != 0) return JIT_ARM_UNARMED;
+
+    unsigned  saveDepth      = e->depth;
+    unsigned  saveValueDepth = e->valueDepth;
+    SlotKind  saveKind [JIT_MAX_STACK];
+    uint32_t  saveShape[JIT_MAX_STACK];
+    ObjClass *saveClass[JIT_MAX_STACK];
+    Value     saveSeen [JIT_MAX_STACK];
+    memcpy(saveKind,  e->stack,      sizeof saveKind);
+    memcpy(saveShape, e->stackShape, sizeof saveShape);
+    memcpy(saveClass, e->stackClass, sizeof saveClass);
+    memcpy(saveSeen,  e->stackSeen,  sizeof saveSeen);
+
+    emit(e, jaiA64LdrX(JIT_SCRATCH_A, rCallee,
+                       (unsigned)offsetof(ObjClosure, fn)));
+    emitConstCmp(e, JIT_SCRATCH_B, (int64_t)(uintptr_t)cfn);
+    emit(e, jaiA64SubsXReg(31, JIT_SCRATCH_A, JIT_SCRATCH_B));
+    int miss = (int)e->count;
+    emit(e, jaiA64BCond(JAI_A64_NE, 0));
+
+    int join = -1;
+    bool arm = inlineGlobalCall(e, fn, callee, argc, callOff, (int)rCallee);
+    if (e->failed) return JIT_ARM_REFUSED;
+    if (arm) {
+        if (e->depth == 0 || e->stack[e->depth - 1] != rkind) {
+            gInlineFailed = true;
+            e->failed = true;
+            return JIT_ARM_REFUSED;
+        }
+        fpSyncAll(e);
+        settleAll(e);
+    } else if (cfn->jitFunc != NULL && cfn->jitReturnKind == (uint8_t)rkind) {
+        const char *saved = e->whyNot;
+        arm = emitDirectCall(e, fn, cfn, OBJ_VAL((Obj *)callee),
+                             (int)rCallee, cidx, argc, callOff, callOff + 2u,
+                             false);
+        if (e->failed) return JIT_ARM_REFUSED;
+        if (!arm) e->whyNot = saved;
+    }
+    if (arm) {
+        join = (int)e->count;
+        emit(e, jaiA64B(0));
+    }
+    if (e->count > JIT_MAX_INSTS) { e->failed = true; return JIT_ARM_REFUSED; }
+    e->code[miss] = jaiA64BCond(JAI_A64_NE, (int32_t)((int)e->count - miss));
+
+    e->depth      = saveDepth;
+    e->valueDepth = saveValueDepth;
+    memcpy(e->stack,      saveKind,  sizeof saveKind);
+    memcpy(e->stackShape, saveShape, sizeof saveShape);
+    memcpy(e->stackClass, saveClass, sizeof saveClass);
+    memcpy(e->stackSeen,  saveSeen,  sizeof saveSeen);
+
+    if (!emitDescriptorStatus(e, NULL_VAL, cidx + 1u, argc,
+                              (void *)&jitCallOut, false, (int)rCallee)) {
+        e->failed = true;
+        return JIT_ARM_REFUSED;
+    }
+    for (unsigned i = 0; i <= argc; i++) {
+        unsigned r;
+        if (!popValue(e, &r, NULL)) { e->failed = true; return JIT_ARM_REFUSED; }
+    }
+    if (!pushValue(e, rkind, 0, NULL)) { e->failed = true; return JIT_ARM_REFUSED; }
+    unsigned rat = e->descOffset + (unsigned)offsetof(JitCallDesc, result);
+    emit(e, jaiA64LdrW(JIT_SCRATCH_A, 31, rat));
+    emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_A, rtag));
+    branchOnDeoptAt(e, JAI_A64_NE, callOff + 2u, true);
+    if (rkind == SLOT_BOOL) {
+        emit(e, jaiA64LdrByte(pushReg(e) - 1, 31, rat + 8));
+    } else {
+        emit(e, jaiA64LdrX(pushReg(e) - 1, 31, rat + 8));
+    }
+    e->wroteHeap = true;
+    if (join >= 0) {
+        if (e->count > JIT_MAX_INSTS) { e->failed = true; return JIT_ARM_REFUSED; }
+        e->code[join] = jaiA64B((int32_t)((int)e->count - join));
+    }
+    return e->failed ? JIT_ARM_REFUSED : JIT_ARM_OK;
+}
+
 bool emitCall(Emit *e, ObjFunction *fn, const uint8_t *code, int *offp) {
     int off = *offp;
     if (e->sinkCount != 0) {
@@ -190,6 +292,16 @@ bool emitCall(Emit *e, ObjFunction *fn, const uint8_t *code, int *offp) {
                             ? e->stackLocal[cidx] : -1;
             int ch = closHoistFor(e, cslot, (uint32_t)off, cfn);
 
+            if (ch < 0 && cslot < 0) {
+                JitArmResult pr = emitClosureCallPoly(e, fn, AS_CLOSURE(cv),
+                                                      cidx, argc, rCallee0,
+                                                      (uint32_t)off);
+                if (pr == JIT_ARM_REFUSED) return false;
+                if (pr == JIT_ARM_OK) {
+                    off += 2;
+                    break;
+                }
+            }
             if (ch < 0) {
                 emit(e, jaiA64LdrX(JIT_SCRATCH_A, rCallee0,
                                    (unsigned)offsetof(ObjClosure, fn)));
