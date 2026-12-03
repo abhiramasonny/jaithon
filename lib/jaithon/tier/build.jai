@@ -1918,7 +1918,9 @@ pub class Builder {
     }
 
     fn _index(self, view: _View, raw: int) -> int {
-        return self._emit(O_INDEX, T_I64, [raw, view.count])
+        let id = self._emit(O_INDEX, T_I64, [raw, view.count])
+        if view.elem == E_B8 and id >= 0 and self.f.vals[id].op == O_INDEX { self.f.vals[id].elem = E_B8 }
+        return id
     }
 
     fn _view(self, node: Node) -> _View {

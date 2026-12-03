@@ -887,6 +887,10 @@ pub class Emitter {
             let r2 = self.gx(s.xs[1], _X17)
             self.put(mov_rr(2, r2))
             self.put(mov_rr(1, _X16))
+            if s.xs.len() > 2 {
+                let r3 = self.gx(s.xs[2], 3)
+                if r3 != 3 { self.put(mov_rr(3, r3)) }
+            }
         } elif s.xs.len() == 1 {
             let r1 = self.gx(s.xs[0], _X16)
             self.put(mov_rr(1, r1))
@@ -1129,7 +1133,7 @@ pub class Emitter {
             let n = self.gx(args[1], _X17)
             self.put(cmp_rr(x, n))
             let s = self.trap_with_flush(v, S_INDEX)
-            s.xs = [args[0], args[1]]
+            s.xs = [args[0], args[1], f.ci(if v.elem == E_B8 { 1 } else { 0 })]
             if v.imm == 1 {
                 self.jump(s.label, 2)
                 if d != x { self.put(mov_rr(d, x)) }

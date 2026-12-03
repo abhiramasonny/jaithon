@@ -9,7 +9,7 @@ from .ir import O_FTRUNC, O_I2F, O_ICMP, O_FCMP, O_NOT, O_SEL, O_LOAD, O_STORE, 
 from .ir import O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO, O_INDEX, O_F2I, O_ABSO
 from .ir import O_UCHK, O_COPY, O_VLOAD, O_VSTORE, O_VADD, O_VSUB, O_VMUL, O_VDIV, O_VSPLAT
 from .ir import O_VPACK, O_VLANE, O_VMULL, O_VNEG, O_VSQRT, O_FRND, O_EXT, O_F2IS, O_ISHRU
-from .ir import E_F32, E_I32, E_U32, T_F32, T_V4, O_FEXT
+from .ir import E_F32, E_I32, E_U32, E_B8, T_F32, T_V4, O_FEXT
 from .ir import O_CCALL, O_POPCNT, O_CLZ, O_CTZ, O_ROR, O_SALLOC
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
 from .ir import S_INDEX, S_OVERFLOW, S_IDIV0, S_F2I, OV_ADD, OV_SUB, OV_MUL, OV_FLOORDIV, OV_NEG
@@ -220,7 +220,7 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
         return f"(({_elem(ty, v.imm)} *){r(0)})[{r(1)}] = {r(2)};"
     }
     if op == O_INDEX {
-        let fail = _trap(f, v, S_INDEX, f"out[0] = {r(0)}; out[1] = {r(1)}; ")
+        let fail = _trap(f, v, S_INDEX, f"out[0] = {r(0)}; out[1] = {r(1)}; out[2] = {if v.elem == E_B8 { 1 } else { 0 }}; ")
         return f"v{id} = {r(0)}; if ((uint64_t)v{id} >= (uint64_t){r(1)}) {{ if (v{id} < 0 && v{id} + {r(1)} >= 0) v{id} += {r(1)}; else {fail} }}"
     }
     if op == O_ADDO or op == O_SUBO or op == O_MULO {

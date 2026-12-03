@@ -196,6 +196,7 @@ fn _unroll(f: Func, lp: Loop, c: Counted, trips: int) -> void {
                 var fl: list[int] = []
                 for (j, a) in v.flush.enumerate() { fl.push(if j % 4 == 3 { a } else { map.get(a, a) }) }
                 f.vals[ni].flush = fl
+                f.vals[ni].elem = v.elem
                 nb.insts.push(ni)
                 map[i] = ni
             }
