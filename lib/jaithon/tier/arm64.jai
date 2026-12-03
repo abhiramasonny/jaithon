@@ -30,6 +30,7 @@ from .ir import O_CCALL, O_POPCNT, O_CLZ, O_CTZ, O_ROR, O_SALLOC
 from .a64x import ldr_lit_x, blr, clz_x, clz_w, rbit_x, rbit_w, rorv_x, rorv_w, ror_ri_x, ror_ri_w
 from .a64x import mov_w, cnt_8b, addv_8b, stp_zero, stp_zero_post, add_sp_x
 from .narrow import narrow32
+from .opt import dce
 
 let _X15: int = 15
 let _X16: int = 16
@@ -73,6 +74,7 @@ pub fn prepare(f: Func) -> void {
     f.analyze()
     narrow32(f)
     _addressing(f)
+    dce(f)
     _hoist_consts(f)
     _fuse(f)
 }
@@ -291,7 +293,7 @@ class _Stub {
     }
 }
 
-let _FCOND: list[int] = [0, 1, 0, 0, 0, 0, 6, 0, 0, 0, 10, 4, 12, 9]
+let _FCOND: list[int] = [0, 1, 0, 0, 0, 0, 6, 11, 13, 8, 10, 4, 12, 9]
 
 #: Emits one function's code into a shared word list.
 pub class Emitter {
@@ -1117,7 +1119,12 @@ pub class Emitter {
             self.put(add_rr(d, self.gx(args[0], _X16), self.gx(args[1], _X17), v.imm))
         } elif op == O_COPY {
             let cv = f.vals[args[0]]
-            if cv.op == O_CI { self.imm_mov(d, cv.imm) } else { self.put(mov_rr(d, self.gx(args[0], _X16))) }
+            if cv.op == O_CI {
+                self.imm_mov(d, cv.imm)
+            } else {
+                let src = self.gx(args[0], _X16)
+                if src != d { self.put(mov_rr(d, src)) }
+            }
         } elif op == O_IMUL or op == O_MULO {
             let x = self.gx(args[0], _X16)
             let rhs = f.vals[args[1]]
@@ -1304,7 +1311,12 @@ pub class Emitter {
             self.put(ldr_q(d, self.gx(args[0], _X16), v.imm))
         } elif op == O_COPY {
             let cv = f.vals[args[0]]
-            if cv.op == O_CF { self.fconst(d, cv) } else { self.put(fmov_dd(d, self.gd(args[0], _V30))) }
+            if cv.op == O_CF {
+                self.fconst(d, cv)
+            } else {
+                let src = self.gd(args[0], _V30)
+                if src != d { self.put(if v.ty == T_V2 { vmov(d, src) } else { fmov_dd(d, src) }) }
+            }
         } elif op == O_FADD {
             self.put(fadd(d, self.gd(args[0], _V30), self.gd(args[1], _V31)))
         } elif op == O_FSUB {

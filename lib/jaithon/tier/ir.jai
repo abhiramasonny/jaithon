@@ -130,6 +130,10 @@ pub const C_EQ: int = 0
 pub const C_NE: int = 1
 #: Float only: true when either operand is NaN.
 pub const C_UO: int = 6
+#: Float only: less than, at most, greater than; each also true when an operand is NaN.
+pub const C_ULT: int = 7
+pub const C_ULE: int = 8
+pub const C_UGT: int = 9
 pub const C_GE: int = 10
 pub const C_LT: int = 11
 pub const C_GT: int = 12
@@ -762,6 +766,7 @@ pub fn negate_cond(c: int) -> int { return c ^ 1 }
 #: two different list parameters are assumed apart and the pair is recorded for an entry guard.
 pub fn may_alias(f: Func, p: int, q: int) -> bool {
     if p == q { return true }
+    if f.vals[p].op == O_SALLOC or f.vals[q].op == O_SALLOC { return false }
     if f.strict { return true }
     if f.vals[p].op != O_ARG or f.vals[q].op != O_ARG { return true }
     let a = if p < q { p } else { q }

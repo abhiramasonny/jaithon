@@ -134,6 +134,8 @@ fn _trap(f: Func, v: Val, status: int, payload: str) -> str {
     return f"{{ {_flush(f, v)}{payload}return {status}; }}"
 }
 
+let _UNORD_C: list[str] = [">=", ">", "<="]
+
 let _HELPER_C: list[str] = ["", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "log"]
 
 fn _low(bits: int) -> str { return if bits == 32 { " & 0xFFFFFFFFull" } else { "" } }
@@ -193,6 +195,7 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
         return f"v{id} = {r(0)} != {r(0)} ? 0 : {r(0)} >= 2147483647.0 ? 2147483647LL : {r(0)} <= -2147483648.0 ? -2147483648LL : (int64_t)(int32_t){r(0)};"
     }
     if op == O_FCMP and v.imm == 6 { return f"v{id} = isnan({r(0)}) || isnan({r(1)});" }
+    if op == O_FCMP and v.imm >= 7 and v.imm <= 9 { return f"v{id} = !({r(0)} {_UNORD_C[v.imm - 7]} {r(1)});" }
     if op == O_ICMP or op == O_FCMP { return f"v{id} = {r(0)} {_cop(v.imm)} {r(1)};" }
     if op == O_LOAD { return f"v{id} = (({_elem(v.ty, v.imm)} *){r(0)})[{r(1)}];" }
     if op == O_STORE {

@@ -15,11 +15,17 @@ from .ir import O_LOAD, O_STORE, O_CALL, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO,
 from .ir import O_INDEX, O_F2I, O_ABSO, O_UCHK, O_IMIN, O_IMAX, O_FMIN, O_FMAX
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
 from .ir import S_FDIV0, S_SQRT, S_DIV0, S_SHIFT, S_F2I, S_NANCMP, C_UO
-from .ir import O_CCALL, S_MATH, O_POPCNT, O_CLZ, O_CTZ, O_ROR
+from .ir import C_ULT, C_ULE, C_UGT
+from .ir import O_CCALL, S_MATH, O_POPCNT, O_CLZ, O_CTZ, O_ROR, O_SALLOC
 from .libm import unary_helper, binary_helper, D_FINITE, D_POSITIVE, D_UNIT, M_SQRT
 
 #: Callees at most this many AST nodes are inlined at every call site.
 pub const INLINE_NODES: int = 400
+#: Stack bytes one compiled function may give its local lists, and the most items in one.
+#: Bigger lists stay interpreted: inlining the loops over them makes functions the register
+#: allocator spills badly (it does not split live ranges yet).
+pub const LOCAL_LIST_BYTES: int = 16384
+pub const LOCAL_LIST_ITEMS: int = 64
 
 #: One function the unit compiles, with what the builder needs to call it.
 pub class FnInfo {
@@ -355,6 +361,8 @@ pub class Builder {
     pub var argpos: int
     pub var param_pos: list[int]
     pub var ret_sts: list[str]
+    #: Stack bytes taken by local lists so far.
+    pub var stack_bytes: int
 
     pub fn init(self, unit: Unit, name: str) {
         self.f = Func(name)
@@ -387,6 +395,7 @@ pub class Builder {
         self.argpos = 0
         self.param_pos = []
         self.ret_sts = []
+        self.stack_bytes = 0
     }
 
     #: Lower the function declaration `decl` into `self.f`.
@@ -1369,6 +1378,7 @@ pub class Builder {
             self._declare_list(name, self.views[self.lnames[init_node.text("name")]])
             return
         }
+        if self._local_list(name, st, init_node) { return }
         if st.starts_with("[") { _unsupported("a list value other than a parameter") }
         if st == "" { st = self._agg_type(init_node) }
         if _is_agg(st) {
@@ -1389,6 +1399,59 @@ pub class Builder {
         if st == "" { st = self._concrete(self._st(v)) }
         if st == "i64" and self._st(v) == "bool" and te is null { st = "bool" }
         self._declare(name, self._to(v, st))
+    }
+
+    fn _local_list(self, name: str, st: str, init: Node) -> bool {
+        if self.kernel or (st != "" and not st.starts_with("[")) { return false }
+        var items: list[Node] = []
+        var fill: Node? = null
+        var count = -1
+        if init.kind == NodeKind.ListLit {
+            items = init.child_list("items")
+            count = items.len()
+        } elif init.kind == NodeKind.Binary and init.op() == OpKind.Mul and init.require("left").kind == NodeKind.ListLit {
+            let one = init.require("left").child_list("items")
+            if one.len() != 1 { return false }
+            fill = one[0]
+            let n = self._expr(init.require("right"))
+            if not self.f.is_ci(n) { _unsupported("a local list whose length is not a constant") }
+            count = self.f.vals[n].imm
+            if count < 0 { count = 0 }
+        } else {
+            return false
+        }
+        if self.cur < 0 { return true }
+        var values: list[int] = []
+        for item in items { values.push(self._expr(item)) }
+        var fv = -1
+        if fill is not null { fv = self._expr(fill ?? (throw ValueError("tier: fill"))) }
+        var et = if st.starts_with("[") { st[1:] } else { "" }
+        if et == "" {
+            let probe = if fv >= 0 { fv } elif values.len() > 0 { values[0] } else { -1 }
+            if probe < 0 { _unsupported("an empty local list without a type") }
+            et = self._concrete(self._st(probe))
+        }
+        if et != "f64" and et != "i64" and et != "bool" { _unsupported(f"a local list of {et}") }
+        if count > LOCAL_LIST_ITEMS { _unsupported(f"a local list of {count} items") }
+        self.stack_bytes += (count + 1) // 2 * 16
+        if self.stack_bytes > LOCAL_LIST_BYTES { _unsupported("local lists larger than the stack allows") }
+        let elem = if et == "f64" { E_F64 } elif et == "i64" { E_I64 } else { E_U8 }
+        let p = self._emit(O_SALLOC, T_PTR, [], count)
+        let view = _View(p, self.ci(count), elem, -1)
+        for (k, v) in values.enumerate() { self._store_elem(view, self.ci(k), v) }
+        if fv >= 0 {
+            let x = self.f.vals[self._to(fv, et)]
+            let zero = (x.op == O_CI and x.imm == 0) or (x.op == O_CF and x.imm == 0)
+            if not zero and count <= 64 {
+                for k in 0..count { self._store_elem(view, self.ci(k), fv) }
+            } elif not zero {
+                let iv_name = f"__fill{self.f.vals.len()}"
+                fn emit() -> void { self._store_elem(view, self._ident(iv_name), fv) }
+                self.range_loop(self.ci(0), self.ci(count), iv_name, false, init, emit)
+            }
+        }
+        self._declare_list(name, view)
+        return true
     }
 
     fn _tuple_decl(self, pat: Node, init: Node) -> void {
@@ -2552,10 +2615,8 @@ pub class Builder {
     }
 
     fn _sqrt_check(self, x: int) -> void {
-        let neg = self._emit(O_FCMP, T_BOOL, [x, self.cf(0.0)], C_LT)
-        self._emit(O_UCHK, T_VOID, [neg, x], S_SQRT)
-        let nan = self._emit(O_FCMP, T_BOOL, [x, x], C_UO)
-        self._emit(O_UCHK, T_VOID, [nan, self.ci(M_SQRT), x], S_MATH)
+        let bad = self._emit(O_FCMP, T_BOOL, [x, self.cf(0.0)], C_ULT)
+        self._emit(O_UCHK, T_VOID, [bad, self.ci(M_SQRT), x], S_MATH)
     }
 
     fn _bits(self, name: str, args: list[dict[str, any]]) -> int {
@@ -2609,13 +2670,13 @@ pub class Builder {
             let inf = self._emit(O_FCMP, T_BOOL, [self._emit(O_FABS, T_F64, [x]), self.cf(1e308 * 10.0)], C_EQ)
             self._emit(O_UCHK, T_VOID, [inf, code, x], S_MATH)
         } elif dom == D_POSITIVE {
-            let ok = self._emit(O_FCMP, T_BOOL, [x, self.cf(0.0)], C_GT)
-            self._emit(O_UCHK, T_VOID, [self._emit(O_NOT, T_BOOL, [ok]), code, x], S_MATH)
+            let bad = self._emit(O_FCMP, T_BOOL, [x, self.cf(0.0)], C_ULE)
+            self._emit(O_UCHK, T_VOID, [bad, code, x], S_MATH)
         } elif dom == D_UNIT {
-            let lo = self._emit(O_FCMP, T_BOOL, [x, self.cf(-1.0)], C_GE)
-            self._emit(O_UCHK, T_VOID, [self._emit(O_NOT, T_BOOL, [lo]), code, x], S_MATH)
-            let hi = self._emit(O_FCMP, T_BOOL, [x, self.cf(1.0)], C_LE)
-            self._emit(O_UCHK, T_VOID, [self._emit(O_NOT, T_BOOL, [hi]), code, x], S_MATH)
+            let lo = self._emit(O_FCMP, T_BOOL, [x, self.cf(-1.0)], C_ULT)
+            self._emit(O_UCHK, T_VOID, [lo, code, x], S_MATH)
+            let hi = self._emit(O_FCMP, T_BOOL, [x, self.cf(1.0)], C_UGT)
+            self._emit(O_UCHK, T_VOID, [hi, code, x], S_MATH)
         }
         self.f.calls = true
         return self._emit(O_CCALL, T_F64, [x], h)

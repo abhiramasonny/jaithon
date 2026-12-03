@@ -191,6 +191,19 @@ class Gen:
             (n, t) for n, t in scope if t in (INT, FLOAT, BOOL) and n.startswith("v")
         ]
         lists = [(n, t) for n, t in scope if t in (LF, LI)]
+        if self.r.random() < 0.08:
+            t = self.pick([LF, LI])
+            et = FLOAT if t == LF else INT
+            name = self.fresh("loc")
+            if self.r.random() < 0.5:
+                items = ", ".join(
+                    self.expr(et, scope, 2) for _ in range(self.r.randint(1, 5))
+                )
+                init = f"[{items}]"
+            else:
+                init = f"[{self.expr(et, scope, 2)}] * {self.r.randint(0, 9)}"
+            scope.append((name, t))
+            return [f"{pad}var {name}: {t} = {init}"]
         if r < 0.22 or self.depth >= 3:
             t = self.pick([INT, FLOAT, INT, BOOL])
             name = self.fresh("v")
