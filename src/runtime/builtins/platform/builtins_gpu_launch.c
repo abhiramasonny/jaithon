@@ -108,6 +108,7 @@ static bool nGpuArrayNew(int argc, Value *args, Value *out) {
     deviceInsertLocked(list, buffer);
     pthread_mutex_unlock(&gDeviceLock);
     list->stg = (uint8_t)stg;
+    jaiWideListsSeen = true;
     list->items = contents;
     list->count = (int)count;
     list->capacity = (int)count;

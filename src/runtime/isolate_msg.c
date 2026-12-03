@@ -557,6 +557,7 @@ static bool decodeList(Decoder *d, Value *out, int depth) {
     *out = OBJ_VAL(l);
     (void)slotFor(d, *out);
     l->stg = head[0];
+    if (l->stg > LIST_STORE_U8) jaiWideListsSeen = true;
     l->elemKind = head[1];
     if (n > 0) jaiListReserve(l, (int)n);
     if (head[0] != LIST_STORE_BOXED) {

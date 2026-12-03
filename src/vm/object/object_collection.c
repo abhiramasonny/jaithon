@@ -43,6 +43,28 @@ ObjList *jaiListNew(int initialCapacity) {
 }
 
 void (*jaiListDeviceRelease)(ObjList *list);
+bool jaiWideListsSeen;
+
+JAI_NOINLINE Value jaiListGetWide(const ObjList *l, int i) {
+    if (l->stg == LIST_STORE_F32) return FLOAT_VAL((double)((const float *)l->items)[i]);
+    return INT_VAL((int64_t)((const int32_t *)l->items)[i]);
+}
+
+JAI_NOINLINE void jaiListSetWide(ObjList *l, int i, Value v) {
+    if (l->stg == LIST_STORE_F32) {
+        ((float *)l->items)[i] = (float)jaiAsDouble(v);
+    } else {
+        ((int32_t *)l->items)[i] = (int32_t)(uint32_t)AS_INT(v);
+    }
+}
+
+JAI_NOINLINE void jaiListPutWide(ObjList *l, int i, Value v) {
+    if (jaiListStoreAccepts(l, v)) {
+        jaiListSetWide(l, i, v);
+        return;
+    }
+    jaiListBox(l)[i] = v;
+}
 
 static void listDetach(ObjList *list) {
     if (!JAI_LIST_DEVICE_ITEMS(list)) return;
@@ -250,6 +272,7 @@ uint8_t jaiListStoreOf(const Value *vals, int n) {
 }
 
 ObjList *jaiListNewStored(int capacity, uint8_t stg) {
+    if (stg > LIST_STORE_U8) jaiWideListsSeen = true;
     ObjList *list = jaiListNew(0);
     list->stg = stg;
     if (capacity > 0) {

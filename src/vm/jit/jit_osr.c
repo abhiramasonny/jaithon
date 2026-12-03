@@ -149,6 +149,11 @@ bool compileOsrAny(ObjClosure *closure, uint32_t top, Value *slots,
                    uint8_t iterKind, Value elemSample, bool elemMixed,
                    uint8_t elemStg) {
     sColdWaited = false;
+    if (elemStg > LIST_STORE_U8) return osrNoB(closure->fn, top, "a loop over a list with 32-bit storage");
+    for (Value *v = slots; jaiWideListsSeen && v < vm.stackTop; v++) {
+        if (IS_LIST(*v) && AS_LIST(*v)->stg > LIST_STORE_U8)
+            return osrNoB(closure->fn, top, "a list with 32-bit storage in a slot");
+    }
     for (int v = 0; v < 4; v++) {
         sSinkAllowed = jitSinkOn();
         bool ok = compileOsr(closure, top, slots, iterKind, elemSample,
