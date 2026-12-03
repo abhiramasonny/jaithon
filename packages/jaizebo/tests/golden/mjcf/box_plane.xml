@@ -1,0 +1,16 @@
+<mujoco model="box on plane">
+  <option timestep="0.002" cone="elliptic" impratio="5" integrator="implicitfast">
+    <flag eulerdamp="disable"/>
+  </option>
+  <worldbody>
+    <geom name="floor" type="plane" size="5 5 0.1" friction="0.8"/>
+    <body name="box" pos="0 0 0.5" quat="0.9238795 0 0 0.3826834">
+      <freejoint name="root"/>
+      <geom type="box" size="0.1 0.2 0.3" condim="4" friction="0.7 0.01" priority="2" margin="0.002" gap="0.001"
+        solref="0.01 0.9" solimp="0.8 0.9 0.002 0.4 3" rgba="1 0 0 1"/>
+    </body>
+  </worldbody>
+  <keyframe>
+    <key name="up" qpos="0 0 1 1 0 0 0" qvel="0 0 0 0 0 1"/>
+  </keyframe>
+</mujoco>

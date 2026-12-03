@@ -279,9 +279,7 @@
         Value receiver = stackTop[-argc - 1];
         ObjString *name = AS_STRING(constants[nameIdx]);
 
-        ObjClass *start = NULL;
-        if (IS_INSTANCE(receiver)) start = AS_INSTANCE(receiver)->klass;
-        else if (IS_CLASS(receiver)) start = AS_CLASS(receiver);
+        ObjClass *start = superSearchStart(frame->closure->fn, receiver);
         if (start == NULL || start->superclass == NULL) {
             THROW(vm.cRuntimeError, "'super.%s' has no superclass to dispatch to",
                   name->chars);
@@ -391,8 +389,7 @@
     opReturn: {
         SAVE_STATE();
         ObjFunction *fn = frame->closure->fn;
-        if (((fn->flags & FN_INIT) || (fn->name != NULL && fn->name == vm.strInit)) &&
-            vm.frameCount - 1 != sThunkFrame) {
+        if ((fn->flags & FN_INIT) && vm.frameCount - 1 != sThunkFrame) {
             retval = frame->slots[0];
         }
         if (FRAME_HAS_DEFERS(frame)) (void)runFrameDefers(frame);
@@ -442,6 +439,11 @@
             THROW(vm.cRuntimeError, "CLOSURE operand is not a function");
         }
         ObjFunction *fn = AS_FUNCTION(fnValue);
+        ObjClass *lexicalOwner = frame->closure->fn->owner;
+        if (lexicalOwner != NULL && fn->owner != lexicalOwner) {
+            jaiGCBarrierRef(fn->owner);
+            fn->owner = lexicalOwner;
+        }
         ObjClosure *closure = jaiClosureNew(fn);
         LOAD_STATE();
         jaiGCPushRoot(OBJ_VAL(closure));

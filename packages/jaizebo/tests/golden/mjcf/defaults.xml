@@ -1,0 +1,67 @@
+<mujoco model="defaults">
+  <compiler angle="degree" eulerseq="zyx" autolimits="true"/>
+  <option gravity="0 0 -9.81">
+    <flag filterparent="disable"/>
+  </option>
+  <default>
+    <joint damping="0.5" armature="0.01"/>
+    <geom size="0.05 0.1 0.15" friction="0.9" rgba="0 1 0 1"/>
+    <motor ctrlrange="-3 3"/>
+    <default class="leg">
+      <joint axis="1 0 0" range="-45 45" stiffness="2"/>
+      <geom type="capsule" condim="1"/>
+      <position kp="25" ctrlrange="-1 1"/>
+      <default class="foot">
+        <geom type="sphere" size="0.03" priority="1" contype="2" conaffinity="3"/>
+        <joint damping="1.5"/>
+      </default>
+    </default>
+    <default class="heavy">
+      <geom density="3000"/>
+      <general gainprm="7" biasprm="1 -2 -3" biastype="affine" forcerange="-9 9"/>
+    </default>
+  </default>
+  <worldbody>
+    <geom name="ground" type="plane" size="0 0 1"/>
+    <body name="torso" pos="0 0 1" axisangle="0 0 1 30" childclass="leg">
+      <joint name="slider" type="slide" axis="0 0 1" class="main"/>
+      <geom name="torso_box" type="box" class="main"/>
+      <geom name="torso_ell" type="ellipsoid" size="0.1 0.05 0.04" pos="0 0 0.2" euler="10 20 30"/>
+      <frame pos="0.1 0 0" euler="0 0 90" childclass="foot">
+        <body name="thigh" pos="0 0.1 0" xyaxes="0 1 0 -1 0 0">
+          <joint name="hip" class="leg" range="-30 60"/>
+          <joint name="hip2" axis="0 1 0" class="leg" ref="10" springref="5"/>
+          <geom name="thigh_geom" class="leg" size="0.04" fromto="0 0 0 0 0 -0.3"/>
+          <body name="shin" pos="0 0 -0.3" zaxis="0 1 1">
+            <joint name="knee"/>
+            <geom name="foot_geom" pos="0 0 -0.2"/>
+            <geom name="shin_box" type="box" class="heavy" fromto="0 0 0 0.1 0 -0.2" size="0.02 0.03"/>
+          </body>
+        </body>
+      </frame>
+      <body name="arm" pos="0 0.2 0" euler="10 0 0">
+        <inertial pos="0 0.1 0" mass="2" fullinertia="0.3 0.25 0.2 0.01 0.02 0.03"/>
+        <joint name="ball" type="ball" range="0 60"/>
+        <geom name="arm_cyl" type="cylinder" fromto="0 0 0 0 0.3 0" size="0.03" class="heavy"/>
+        <body name="hand" pos="0 0.3 0">
+          <inertial pos="0 0.05 0" quat="1 0 0 0" mass="0.5" diaginertia="0.001 0.002 0.003"/>
+          <joint name="wrist" axis="0 0 1" range="-90 90" limited="false"/>
+          <geom name="hand_geom" type="sphere" size="0.04" class="main" mass="0"/>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <contact>
+    <exclude body1="torso" body2="arm"/>
+  </contact>
+  <actuator>
+    <motor name="slide_motor" joint="slider" gear="10"/>
+    <position name="hip_pos" joint="hip" class="leg"/>
+    <position name="knee_pos" joint="knee" kp="10" kv="1" inheritrange="0.5"/>
+    <general name="wrist_gen" joint="wrist" class="heavy" ctrlrange="0 1"/>
+    <velocity name="hip2_vel" joint="hip2" kv="4"/>
+  </actuator>
+  <keyframe>
+    <key name="bent" qpos="0.1 0.2 0.3 0.4 1 0 0 0 0.5" ctrl="1 0.5 0.1 0.5 0"/>
+  </keyframe>
+</mujoco>
