@@ -5,7 +5,6 @@
 #include "runtime/runtime.h"
 
 #include "vm/gc.h"
-#include "vm/jit/jit.h"
 
 static bool selfList(Value *args, const char *fnName, ObjList **out) {
     if (!IS_LIST(args[0])) return jaiSeqReceiverError(fnName, "list", args[0]);
