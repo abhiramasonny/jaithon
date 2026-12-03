@@ -9,6 +9,7 @@ from .qos import QoS, History, Reliability, Durability, Liveliness, PolicyKind, 
 from .qos import check_compatible, incompatible_message, best_available_for_publisher, best_available_for_subscription
 from .filter import ContentFilter
 from .runtime import DATA
+from .transport import Loan, ENC_LOAN, PUSH_EVICTED, PUSH_FULL, PUSH_DROPPED
 
 const ENC_OBJECT: int = 0
 const ENC_NATIVE: int = 1
@@ -196,7 +197,8 @@ pub class SubscriptionEventCallbacks {
 pub class LinkStats {
     #: The id of the endpoint at the other end.
     pub let peer: int
-    #: "same-isolate" (reference handoff) or "cross-isolate" (inbox).
+    #: "same-isolate" (reference handoff), "cross-isolate" (inbox) or "shared-memory" (another
+    #: process).
     pub let transport: str
     pub let sent: int
     #: Samples that never reached the peer's queue (full inbox) or were evicted from it.
@@ -230,6 +232,9 @@ class _Link {
     pub var sent: int
     pub var dropped: int
     pub var filtered: int
+    #: The subscriber's reader slot in this publisher's shared memory segment, or -1.
+    pub var shm: int
+    pub var shm_gen: int
 
     pub fn init(self, sub_id: int, local: any, inbox: any, pending: any, reliable: bool, keep_all: bool, cap: int, transient: bool, adapter_id: int) {
         self.sub_id = sub_id
@@ -246,6 +251,8 @@ class _Link {
         self.sent = 0
         self.dropped = 0
         self.filtered = 0
+        self.shm = -1
+        self.shm_gen = 0
     }
 }
 
@@ -426,12 +433,15 @@ pub class Publisher[T] {
             if link == null {
                 let local = if rec["rid"] == rt.rid { rt.subs.get(rec["id"]) } else { null }
                 let inbox = if local == null { g["inboxes"].get(rec["rid"]) } else { null }
-                if local == null and inbox == null { continue }
+                let shm = if rec.get("remote") == true { rt.port.link_for(self, rec) } else { (-1, 0) }
+                if local == null and inbox == null and shm[0] < 0 { continue }
                 let reliable = self.qos.reliability == Reliability.RELIABLE and requested.reliability != Reliability.BEST_EFFORT
                 let keep_all = requested.history == History.KEEP_ALL
                 let cap = if requested.depth > 0 { requested.depth } else { KEEP_ALL_DEFAULT_CAP }
                 let transient = self.qos.durability == Durability.TRANSIENT_LOCAL and requested.durability != Durability.VOLATILE
                 let made = _Link(rec["id"], local, inbox, rec["pending"], reliable, keep_all, cap, transient, rec["adapter"])
+                made.shm = shm[0]
+                made.shm_gen = shm[1]
                 fresh.push(made)
                 link = made
             }
@@ -460,6 +470,7 @@ pub class Publisher[T] {
                 for h in self.history { self.deliver(l, h[0], h[1], h[2], h[3], h[4]) }
             }
         }
+        if fresh.len() > 0 and rt.port != null { rt.port.published(self) }
         let inc = g["incompat"].get(self.id)
         if inc != null and inc[0] > self.incompat_seen {
             let change = inc[0] - self.incompat_seen
@@ -477,6 +488,19 @@ pub class Publisher[T] {
                 link.filtered += 1
                 return
             }
+        }
+        if link.shm >= 0 {
+            let status = self.rt.port.push(self, link.shm, link.shm_gen, ros_msg, ts, seq, expires)
+            if status == PUSH_FULL {
+                throw BackPressureError(f"KEEP_ALL subscription {link.sub_id} on {self.topic} in another process stayed full ({link.cap} unread) for {self.qos.keep_all_timeout_ns // 1_000_000} ms")
+            }
+            if status == PUSH_DROPPED {
+                link.dropped += 1
+                return
+            }
+            if status == PUSH_EVICTED { link.dropped += 1 }
+            link.sent += 1
+            return
         }
         let snap = if self.rt.ctx.debug and ros_msg != null { ros_msg.to_native() } else { null }
         if link.local != null {
@@ -528,15 +552,20 @@ pub class Publisher[T] {
         link.sent += 1
     }
 
-    #: Publish `msg` (a `T`, a `SerializedMessage`, or the adapted custom type). The message must not
-    #: change afterwards: subscriptions in this isolate receive this very object.
+    #: Publish `msg` (a `T`, a `SerializedMessage`, a `Loan` from `loan_slot`, or the adapted custom
+    #: type). The message must not change afterwards: subscriptions in this isolate receive this very
+    #: object, and a loan goes to other processes without a copy.
     pub fn publish(self, msg: any) -> void {
         if self.closed { throw RuntimeError(f"publisher on {self.topic} was destroyed") }
         let rt = self.rt
-        if rt.domain.version.load() != rt.seen_version { rt.refresh() }
+        if rt.domain.version.load() != rt.seen_version or rt.port != null and rt.port.poll() { rt.refresh() }
         var ros_msg: any = null
         var custom: any = null
-        if msg is SerializedMessage {
+        var loan: any = null
+        if msg is Loan {
+            loan = msg
+            if self.qos.durability == Durability.TRANSIENT_LOCAL or self.links.any(|l| l.shm < 0 or l.filter != null) { ros_msg = msg.get(self.msg_type) }
+        } elif msg is SerializedMessage {
             ros_msg = self.msg_type.from_cdr(msg.data)
         } elif self.adapter != null and not isinstance(msg, self.msg_type) {
             custom = msg
@@ -546,7 +575,7 @@ pub class Publisher[T] {
             }
             ros_msg = msg
         }
-        if ros_msg == null and (self.links.len() > 0 and self.needs_ros() or self.qos.durability == Durability.TRANSIENT_LOCAL) {
+        if ros_msg == null and loan == null and (self.links.len() > 0 and self.needs_ros() or self.qos.durability == Durability.TRANSIENT_LOCAL) {
             let a = self.adapter
             ros_msg = a.to_ros(custom)
         }
@@ -562,7 +591,13 @@ pub class Publisher[T] {
             self.history.push([ros_msg, null, ts, self.seq, expires])
             if self.qos.history == History.KEEP_LAST and self.history.len() > self.qos.depth { self.history = self.history.slice(1, self.history.len()) }
         }
-        for link in self.links { self.deliver(link, ros_msg, custom, ts, self.seq, expires) }
+        if loan != null { rt.port.stage_loan(self, loan, ts, self.seq, expires) }
+        try {
+            for link in self.links { self.deliver(link, ros_msg, custom, ts, self.seq, expires) }
+        } finally {
+            if rt.port != null { rt.port.published(self) }
+            if loan != null { loan.hand_off() }
+        }
         self.published += 1
     }
 
@@ -581,6 +616,18 @@ pub class Publisher[T] {
             throw LoanError(f"{self.type_name} has variable-size fields and cannot be loaned; publish a regular message")
         }
         return self.msg_type()
+    }
+
+    #: A slot of this publisher's shared memory segment, `size` bytes (default: the plain type's
+    #: native size), to fill in place (`set(msg)`, or the typed views) and pass to `publish`.
+    #: Subscribers in other processes read it where it is; nothing is copied.
+    pub fn loan_slot(self, size: int = 0) -> Loan {
+        if self.rt.port == null { throw LoanError(f"loan_slot needs the host transport, and this context is process-local") }
+        if size <= 0 and not self.plain {
+            throw LoanError(f"{self.type_name} has variable-size fields; pass loan_slot(size) and write its native encoding")
+        }
+        let n = if size > 0 { size } else { self.msg_type.NATIVE_SIZE }
+        return self.rt.port.loan(self, n)
     }
 
     #: rclcpp's `borrow_loaned_message`.
@@ -619,7 +666,16 @@ pub class Publisher[T] {
     #: Per-link counters, one per matched subscription.
     pub fn link_stats(self) -> list[LinkStats] {
         self.rt.refresh()
-        return self.links.map(|l| LinkStats(l.sub_id, if l.local != null { "same-isolate" } else { "cross-isolate" }, l.sent, l.dropped, l.filtered))
+        var out: list[LinkStats] = []
+        for l in self.links {
+            if l.shm >= 0 {
+                let (sent, dropped) = self.rt.port.counters(self, l.shm)
+                out.push(LinkStats(l.sub_id, "shared-memory", sent, dropped, l.filtered))
+            } else {
+                out.push(LinkStats(l.sub_id, if l.local != null { "same-isolate" } else { "cross-isolate" }, l.sent, l.dropped, l.filtered))
+            }
+        }
+        return out
     }
 
     #: How many messages `publish` accepted.
@@ -672,6 +728,7 @@ pub class Publisher[T] {
         self.closed = true
         let me = self.id
         self.rt.pubs.remove(me)
+        if self.rt.port != null { self.rt.port.close_pub(me) }
         self.rt.domain.update(fn(g: dict[str, any]) -> any {
             g["endpoints"].remove(me)
             return null
@@ -707,6 +764,8 @@ pub class Subscription[T] {
     pub let callback: any
     #: The callback group this subscription belongs to.
     pub var group: any
+    #: Whether messages from other processes arrive as `Loan`s read in place (see `receive_loans`).
+    pub var loaned: bool
     let node: any
     let rt: any
     let type_name: str
@@ -758,6 +817,7 @@ pub class Subscription[T] {
         self.topic = topic
         self.callback = callback
         self.group = group
+        self.loaned = false
         self.type_name = ros_type.TYPE_NAME
         self.with_info = with_info
         self.raw = raw
@@ -847,6 +907,7 @@ pub class Subscription[T] {
             self.queue[self.head] = null
             self.head += 1
             if old[9] == 1 { self.pending.add(-1) }
+            if old[6] == ENC_LOAN { old[2].release() }
             self.lost_total += 1
             let pub_id = old[4]
             self.drops_by_pub[pub_id] = (self.drops_by_pub.get(pub_id) ?? 0) + 1
@@ -883,6 +944,7 @@ pub class Subscription[T] {
             self.head += 1
             if e[9] == 1 { self.pending.add(-1) }
             if e[7] > 0 and self.rt.domain.time.system_ns() > e[7] {
+                if e[6] == ENC_LOAN { e[2].release() }
                 self.expired += 1
                 continue
             }
@@ -902,7 +964,9 @@ pub class Subscription[T] {
     fn decode(self, e: list[any]) -> any {
         let enc = e[6]
         if enc == ENC_CUSTOM { return e[2] }
+        if enc == ENC_LOAN and self.loaned { return e[2] }
         var msg = e[2]
+        if enc == ENC_LOAN { msg = e[2].get(self.msg_type) }
         if enc == ENC_NATIVE { msg = self.msg_type.from_native(msg) }
         if self.raw { return SerializedMessage(msg.to_cdr()) }
         if self.adapter != null {
@@ -936,10 +1000,19 @@ pub class Subscription[T] {
         let snap = e[8]
         if snap != null { self.check_frozen(e, e[2], "between publish and delivery") }
         let msg = self.decode(e)
-        if self.with_info { self.callback(msg, self.info(e)) } else { self.callback(msg) }
+        try {
+            if self.with_info { self.callback(msg, self.info(e)) } else { self.callback(msg) }
+        } finally {
+            if e[6] == ENC_LOAN { e[2].release() }
+        }
         if snap != null { self.check_frozen(e, e[2], "by a subscription callback") }
         return true
     }
+
+    #: Receive messages from other processes as `Loan`s that read the publisher's slot in place
+    #: (zero copy). The loan is valid during the callback; `take()` hands it over and the caller
+    #: releases it.
+    pub fn receive_loans(self, on: bool = true) -> void { self.loaned = on }
 
     #: Change the content filter (`""` clears it). Publishers pick it up at their next publish.
     pub fn set_content_filter(self, expression: str, parameters: list[str] = []) -> void {
@@ -1007,11 +1080,13 @@ pub class Subscription[T] {
         if self.closed { return }
         var now_ids: dict[int, bool] = {}
         var added = 0
+        var remote: list[dict[str, any]] = []
         for rec in endpoints_on(g, self.topic, "pub") {
             if rec["type"] != self.type_name { continue }
             let offered = QoS.from_dict(rec["qos"])
             if check_compatible(offered, self.qos).len() > 0 { continue }
             now_ids[rec["id"]] = true
+            if rec.get("remote") == true { remote.push(rec) }
             if not self.peers.has(rec["id"]) {
                 let manual = offered.liveliness == Liveliness.MANUAL_BY_TOPIC
                 self.peers[rec["id"]] = _PeerState(rec["assert"], offered.lease_ns, manual)
@@ -1020,6 +1095,7 @@ pub class Subscription[T] {
                 self.liveliness_event(1, 0)
             }
         }
+        if self.rt.port != null { self.rt.port.sync_sub(self, remote) }
         var removed = 0
         for pid in self.peers.keys() {
             if not now_ids.has(pid) {
@@ -1115,6 +1191,11 @@ pub class Subscription[T] {
         self.closed = true
         let me = self.id
         self.rt.subs.remove(me)
+        if self.rt.port != null { self.rt.port.close_sub(me) }
+        for i in self.head..self.queue.len() {
+            let e = self.queue[i]
+            if e != null and e[6] == ENC_LOAN { e[2].release() }
+        }
         self.rt.domain.update(fn(g: dict[str, any]) -> any {
             g["endpoints"].remove(me)
             return null

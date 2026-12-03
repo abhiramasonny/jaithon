@@ -352,8 +352,11 @@ pub class SharedBuffer {
     #: The shared block the primitives operate on.
     pub let handle: any
 
-    #: Map `nbytes` of zeroed shared memory.
-    pub fn init(self, nbytes: int) { self.handle = __prim__.shared_buffer_new(nbytes) }
+    #: Map `nbytes` of zeroed shared memory, or wrap `adopt`, a block another primitive mapped
+    #: (such as `SharedMemory.buffer`), in which case `nbytes` is ignored.
+    pub fn init(self, nbytes: int, adopt: any = null) {
+        self.handle = if adopt == null { __prim__.shared_buffer_new(nbytes) } else { adopt }
+    }
 
     #: The size in bytes.
     pub fn len(self) -> int { return __prim__.shared_buffer_len(self.handle) }

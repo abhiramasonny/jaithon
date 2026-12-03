@@ -181,7 +181,7 @@ fn wait_until(ex: any, cond: any, seconds: float = 10.0) -> bool {
 }
 
 fn test_multi_isolate_nodes_exchange_messages() -> void {
-    let ctx = Context(args: [])
+    let ctx = Context(args: [], host: false)
     let ex = MultiThreadedExecutor(context: ctx)
     let worker = ex.add_isolate(doubler_isolate, name: "doubler")
     let n = quiet(ctx, "driver")
@@ -202,7 +202,7 @@ fn test_multi_isolate_nodes_exchange_messages() -> void {
 }
 
 fn test_keep_all_across_isolates_loses_nothing() -> void {
-    let ctx = Context(args: [])
+    let ctx = Context(args: [], host: false)
     let ex = MultiThreadedExecutor(context: ctx)
     let n = quiet(ctx, "sink")
     var got: list[str] = []
@@ -222,7 +222,7 @@ fn guard_isolate(ctx: Context, handle: GuardHandle) -> int {
 }
 
 fn test_guard_condition_triggered_from_another_isolate() -> void {
-    let ctx = Context(args: [])
+    let ctx = Context(args: [], host: false)
     let n = quiet(ctx, "guarded")
     var hits = 0
     let g = n.create_guard_condition(fn() -> void { hits += 1 })
@@ -235,7 +235,7 @@ fn test_guard_condition_triggered_from_another_isolate() -> void {
 }
 
 fn test_spawned_isolate_without_context_is_an_error() -> void {
-    let ctx = Context(args: [])
+    let ctx = Context(args: [], host: false)
     let ex = MultiThreadedExecutor(context: ctx)
     let w = ex.add_isolate(orphan_isolate)
     var message = ""
