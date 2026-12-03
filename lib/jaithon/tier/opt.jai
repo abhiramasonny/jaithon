@@ -5,7 +5,7 @@ from .ir import T_VOID, T_I64, T_F64, T_BOOL
 from .ir import O_NOP, O_ARG, O_PARAM, O_CI, O_CF, O_IADD, O_ISUB, O_IMUL, O_IAND, O_IOR
 from .ir import O_IXOR, O_ISHL, O_ISHR, O_INEG, O_IMIN, O_IMAX, O_FADD, O_FSUB, O_FMUL
 from .ir import O_FDIV, O_FNEG, O_FABS, O_FSQRT, O_I2F, O_ICMP, O_FCMP, O_NOT, O_SEL
-from .ir import O_GEMM, O_FMA, O_FRND, O_FEXT, T_F32
+from .ir import O_GEMM, O_FMA, O_FRND, O_FEXT, T_F32, O_COPY
 from .ir import O_LOAD, O_STORE, O_CALL, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO
 from .ir import O_INDEX, O_UCHK, O_ABSO, O_IDIVF, O_IMODF, O_FMIN, O_FMAX, O_F2I
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
@@ -86,6 +86,11 @@ pub fn fold(f: Func, id: int) -> int {
         let c = f.vals[a[0]]
         if c.op == O_CI and c.imm == 0 { return f.ci(0) }
         return -1
+    }
+    if op == O_FRND and v.ty == T_F32 {
+        var w = f.vals[a[0]]
+        if w.op == O_COPY { w = f.vals[w.args[0]] }
+        if w.op == O_FEXT { return w.args[0] }
     }
     if not all_const { return _identity(f, v) }
     if op == O_I2F {
