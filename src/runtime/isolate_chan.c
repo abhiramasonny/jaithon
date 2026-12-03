@@ -11,6 +11,8 @@
 #include "runtime/isolate_chan.h"
 
 #define CHAN_SPIN_NS 20000u
+#define CHAN_SLOT (sizeof(JaiMsg) + JAI_MSG_SMALL)
+#define CHAN_INLINE_MAX 1024u
 
 typedef struct {
     _Atomic uint32_t word;
@@ -35,6 +37,7 @@ struct JaiChannel {
     ParkerList       recvWaiters;
     ParkerList       sendWaiters;
     JaiMsg         **slots;
+    uint8_t         *inlineArea;
 };
 
 static _Thread_local Parker sParker;
@@ -84,6 +87,7 @@ static void destroyChannel(JaiShared *s) {
     JaiChannel *c = (JaiChannel *)s;
     for (uint32_t i = 0; i < c->count; i++) jaiMsgFree(c->slots[(c->head + i) % c->cap]);
     free(c->slots);
+    free(c->inlineArea);
     free(c->recvWaiters.items);
     free(c->sendWaiters.items);
 #if !defined(__APPLE__)
@@ -97,6 +101,10 @@ JaiChannel *jaiChannelNew(uint32_t capacity, uint8_t policy) {
     if (c == NULL) JAI_PANIC("out of memory creating a channel");
     c->slots = (JaiMsg **)calloc(capacity, sizeof(JaiMsg *));
     if (c->slots == NULL) JAI_PANIC("out of memory creating a channel");
+    if (capacity <= CHAN_INLINE_MAX) {
+        c->inlineArea = (uint8_t *)malloc(capacity * CHAN_SLOT);
+        if (c->inlineArea == NULL) JAI_PANIC("out of memory creating a channel");
+    }
     atomic_init(&c->base.refs, 1);
     c->base.kind = JAI_SHARED_CHANNEL;
     c->base.destroy = destroyChannel;
@@ -110,8 +118,16 @@ JaiChannel *jaiChannelNew(uint32_t capacity, uint8_t policy) {
     return c;
 }
 
+bool jaiChannelHasInline(const JaiChannel *c) { return c->inlineArea != NULL; }
+
 static void push(JaiChannel *c, JaiMsg *msg) {
-    c->slots[(c->head + c->count) % c->cap] = msg;
+    uint32_t at = (c->head + c->count) % c->cap;
+    if (msg->borrowed) {
+        JaiMsg *slot = (JaiMsg *)(void *)(c->inlineArea + (size_t)at * CHAN_SLOT);
+        memcpy(slot, msg, sizeof(JaiMsg) + msg->len);
+        msg = slot;
+    }
+    c->slots[at] = msg;
     c->count++;
     atomic_store_explicit(&c->avail, c->count, memory_order_release);
     if (c->recvWaiters.count > 0) wakeAll(&c->recvWaiters);
@@ -215,13 +231,17 @@ JaiChanResult jaiChannelSend(JaiChannel *c, JaiMsg *msg, bool block,
     }
 }
 
-static JaiChanResult tryTake(JaiChannel *c, JaiMsg **out) {
+static JaiChanResult tryTake(JaiChannel *c, JaiMsg **out, JaiMsg *inbox) {
     if (atomic_load_explicit(&c->avail, memory_order_acquire) == 0 &&
         !atomic_load_explicit(&c->closed, memory_order_acquire))
         return JAI_CHAN_EMPTY;
     chanLock(c);
     if (c->count > 0) {
         *out = pop(c);
+        if ((*out)->borrowed) {
+            memcpy(inbox, *out, sizeof(JaiMsg) + (*out)->len);
+            *out = inbox;
+        }
         chanUnlock(c);
         return JAI_CHAN_OK;
     }
@@ -230,11 +250,12 @@ static JaiChanResult tryTake(JaiChannel *c, JaiMsg **out) {
     return closed ? JAI_CHAN_CLOSED : JAI_CHAN_EMPTY;
 }
 
-JaiChanResult jaiChannelRecv(JaiChannel *c, JaiMsg **out, bool block, uint64_t deadline) {
+JaiChanResult jaiChannelRecv(JaiChannel *c, JaiMsg **out, JaiMsg *inbox, bool block,
+                             uint64_t deadline) {
     *out = NULL;
     bool spun = false;
     for (;;) {
-        JaiChanResult r = tryTake(c, out);
+        JaiChanResult r = tryTake(c, out, inbox);
         if (r != JAI_CHAN_EMPTY) return r;
         if (!block) return JAI_CHAN_EMPTY;
         if (!spun) {
@@ -244,7 +265,7 @@ JaiChanResult jaiChannelRecv(JaiChannel *c, JaiMsg **out, bool block, uint64_t d
         JaiWait w = park(&c, 1, true, deadline);
         if (w == JAI_WAIT_INTERRUPTED) return JAI_CHAN_INTERRUPTED;
         if (w == JAI_WAIT_TIMEOUT) {
-            r = tryTake(c, out);
+            r = tryTake(c, out, inbox);
             return r == JAI_CHAN_EMPTY ? JAI_CHAN_TIMEOUT : r;
         }
     }

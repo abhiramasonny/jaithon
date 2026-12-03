@@ -262,10 +262,17 @@ static bool nChanNew(int argc, Value *args, Value *out) {
     return wrap((JaiShared *)jaiChannelNew((uint32_t)capacity, (uint8_t)policy), out);
 }
 
+typedef union {
+    JaiMsg  msg;
+    uint8_t bytes[sizeof(JaiMsg) + JAI_MSG_SMALL];
+} MsgBox;
+
 static bool sendOn(Value chan, Value v, bool block, const char *fnName, Value *out) {
     JaiChannel *c;
     if (!chanArg(chan, fnName, &c)) return false;
-    JaiMsg *msg = jaiMsgEncode(v, "message");
+    MsgBox box;
+    JaiMsg *msg = jaiChannelHasInline(c) ? jaiMsgEncodeSmall(v, "message", &box.msg)
+                                         : jaiMsgEncode(v, "message");
     if (msg == NULL) return false;
     JaiMsg *dropped = NULL;
     JaiChanResult r = jaiChannelSend(c, msg, block, 0, &dropped);
@@ -313,7 +320,8 @@ static bool nChanRecv(int argc, Value *args, Value *out) {
     JaiChannel *c;
     if (!chanArg(args[0], "chan_recv", &c)) return false;
     JaiMsg *msg;
-    switch (jaiChannelRecv(c, &msg, true, 0)) {
+    MsgBox box;
+    switch (jaiChannelRecv(c, &msg, &box.msg, true, 0)) {
     case JAI_CHAN_OK:     return decodeOwned(msg, out);
     case JAI_CHAN_CLOSED: return throwClosed("recv");
     default:              return throwInterrupted();
@@ -325,7 +333,8 @@ static bool nChanNext(int argc, Value *args, Value *out) {
     JaiChannel *c;
     if (!chanArg(args[0], "chan_next", &c)) return false;
     JaiMsg *msg;
-    switch (jaiChannelRecv(c, &msg, true, 0)) {
+    MsgBox box;
+    switch (jaiChannelRecv(c, &msg, &box.msg, true, 0)) {
     case JAI_CHAN_OK:     return decodeOwned(msg, out);
     case JAI_CHAN_CLOSED: *out = NULL_VAL; return true;
     default:              return throwInterrupted();
@@ -334,8 +343,9 @@ static bool nChanNext(int argc, Value *args, Value *out) {
 
 static bool recvPair(JaiChannel *c, bool block, uint64_t deadline, const char *what, Value *out) {
     JaiMsg *msg;
+    MsgBox box;
     Value v;
-    switch (jaiChannelRecv(c, &msg, block, deadline)) {
+    switch (jaiChannelRecv(c, &msg, &box.msg, block, deadline)) {
     case JAI_CHAN_OK:
         if (!decodeOwned(msg, &v)) return false;
         return pair(true, v, out);

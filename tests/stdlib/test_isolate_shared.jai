@@ -22,6 +22,27 @@ class Pose {
     pub fn norm2(self) -> float { return self.x * self.x + self.y * self.y }
 }
 
+class Sample {
+    pub var t: float
+    pub var n: int
+    pub var ok: bool
+
+    fn init(self, t: float, n: int, ok: bool) {
+        self.t = t
+        self.n = n
+        self.ok = ok
+    }
+}
+
+fn relay(inbox: Channel[any], outbox: Channel[any]) -> int {
+    var n = 0
+    for v in inbox {
+        outbox.send(v)
+        n += 1
+    }
+    return n
+}
+
 class Loose {
     pub var name: str
 }
@@ -238,4 +259,24 @@ fn test_cores_are_accepted() -> void {
         assert_eq(spawn_with(add, [2, 3], cores: cores).join(), 5)
     }
     assert_eq(spawn_with(add, [1, 1], priority: Priority.HIGH, cores: Cores.PERFORMANCE).join(), 2)
+}
+
+fn test_small_and_large_messages_round_trip() -> void {
+    for capacity in [1, 4, 2000] {
+        let inbox = Channel[any](capacity: capacity)
+        let outbox = Channel[any](capacity: capacity)
+        let w = spawn(relay, inbox, outbox)
+        for i in 0..300 {
+            inbox.send((i, i * 0.5, i % 2 == 0))
+            assert_eq(outbox.recv(), (i, i * 0.5, i % 2 == 0))
+            inbox.send(Sample(i * 1.5, i, true))
+            let back = outbox.recv()
+            assert_eq(back.n, i)
+            assert_eq(back.t, i * 1.5)
+            inbox.send("x" * (i * 3))
+            assert_eq(outbox.recv(), "x" * (i * 3))
+        }
+        inbox.close()
+        assert_eq(w.join(), 900)
+    }
 }

@@ -7,11 +7,15 @@
 typedef struct JaiMsg {
     size_t      len;
     uint32_t    sharedCount;
+    uint32_t    borrowed;
     JaiShared **shared;
     uint8_t     data[];
 } JaiMsg;
 
+#define JAI_MSG_SMALL 232
+
 JaiMsg *jaiMsgEncode(Value v, const char *root);
+JaiMsg *jaiMsgEncodeSmall(Value v, const char *root, JaiMsg *small);
 bool    jaiMsgDecode(const JaiMsg *msg, Value *out);
 void    jaiMsgFree(JaiMsg *msg);
 void    jaiMsgReleaseScratch(void);

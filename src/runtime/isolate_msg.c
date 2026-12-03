@@ -415,7 +415,7 @@ static bool encodeValue(Encoder *e, Value v) {
     return encodeObject(e, AS_OBJ(v), v);
 }
 
-JaiMsg *jaiMsgEncode(Value v, const char *root) {
+static bool encodeScratch(Value v, const char *root) {
     Encoder *e = &sEnc;
     e->len = 0;
     e->sharedCount = 0;
@@ -423,12 +423,16 @@ JaiMsg *jaiMsgEncode(Value v, const char *root) {
     e->depth = 0;
     e->root = root;
     if (e->indexCap != 0) memset(e->index, 0, e->indexCap * sizeof(uint32_t));
-    if (!encodeValue(e, v)) return NULL;
+    return encodeValue(e, v);
+}
 
+static JaiMsg *finishMsg(void) {
+    Encoder *e = &sEnc;
     JaiMsg *msg = (JaiMsg *)malloc(sizeof(JaiMsg) + e->len);
     if (msg == NULL) JAI_PANIC("out of memory encoding a message");
     msg->len = e->len;
     msg->sharedCount = e->sharedCount;
+    msg->borrowed = 0;
     msg->shared = NULL;
     memcpy(msg->data, e->buf, e->len);
     if (e->sharedCount > 0) {
@@ -442,8 +446,25 @@ JaiMsg *jaiMsgEncode(Value v, const char *root) {
     return msg;
 }
 
+JaiMsg *jaiMsgEncode(Value v, const char *root) {
+    if (!encodeScratch(v, root)) return NULL;
+    return finishMsg();
+}
+
+JaiMsg *jaiMsgEncodeSmall(Value v, const char *root, JaiMsg *small) {
+    if (!encodeScratch(v, root)) return NULL;
+    Encoder *e = &sEnc;
+    if (e->sharedCount != 0 || e->len > JAI_MSG_SMALL) return finishMsg();
+    small->len = e->len;
+    small->sharedCount = 0;
+    small->borrowed = 1;
+    small->shared = NULL;
+    memcpy(small->data, e->buf, e->len);
+    return small;
+}
+
 void jaiMsgFree(JaiMsg *msg) {
-    if (msg == NULL) return;
+    if (msg == NULL || msg->borrowed) return;
     for (uint32_t i = 0; i < msg->sharedCount; i++) jaiSharedRelease(msg->shared[i]);
     free(msg->shared);
     free(msg);
