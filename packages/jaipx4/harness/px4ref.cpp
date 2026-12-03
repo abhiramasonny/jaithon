@@ -435,6 +435,14 @@ static void gen_filters(const char *dir, int rows)
 		}
 	}
 
+	fprintf(f, "S wrap\n");
+
+	for (int k = 0; k < rows; k++) {
+		const float edges[] = {M_PI_F, -M_PI_F, 3.f * M_PI_F, 0.f, -0.f, NAN};
+		const float x = (k < 6) ? edges[k] : r.uniform(-60.f, 60.f);
+		fputs("R", f); put(f, x); fputs(" ;", f); put(f, matrix::wrap_pi(x)); fputs("\n", f);
+	}
+
 	fclose(f);
 }
 

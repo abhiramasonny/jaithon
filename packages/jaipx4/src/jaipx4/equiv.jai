@@ -2,7 +2,7 @@
 #: own C++ through JaiPX4 and scores every output, per module.
 from std.io import read_lines
 from std.linalg import round32
-from std.math import fabs, is_nan
+from std.math import copysign, fabs, is_nan
 from .params import Params, x500
 import .inner as inner
 import .outer as outer
@@ -25,12 +25,12 @@ pub class Stat {
     }
 
     #: Score `got` against PX4's `want`. The error is relative above magnitude 1 and absolute
-    #: below; NaN matches only NaN, and signed zeros count as equal.
+    #: below; NaN matches only NaN, and zeros must agree in sign.
     pub fn add(self, got: float, recorded: float, where: str) -> void {
         self.count += 1
         let g = round32(got)
         let want = round32(recorded)
-        if g == want or is_nan(g) and is_nan(want) {
+        if g == want and copysign(1.0, g) == copysign(1.0, want) or is_nan(g) and is_nan(want) {
             self.exact += 1
             return
         }
@@ -153,6 +153,8 @@ pub fn compare_file(path: str, report: Report) -> void {
                 loops.notch_parameters(b, 0, extra["fs"], extra["freq"], extra["bw"])
             } elif kind == "alpha" {
                 loops.alpha_time_constant(b, 0, extra["fc"])
+            } elif kind == "wrap" {
+                row = 0
             } elif kind == "alloc" or kind == "inner" {
                 let (c, i, f) = loops.allocator_state(p)
                 ca = c
@@ -211,6 +213,8 @@ pub fn compare_file(path: str, report: Report) -> void {
                 want[0],
                 at
             )
+        } elif kind == "wrap" {
+            report.stat("math wrap_pi").add(outer.wrap_pi(ins[0]), want[0], at)
         } elif kind == "alloc" {
             _put(io, inner.OUT_TORQUE, ins, 0, 3)
             _put(io, inner.IN_THRUST_SP, ins, 3, 3)

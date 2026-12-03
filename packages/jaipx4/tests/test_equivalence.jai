@@ -16,7 +16,7 @@ fn _bit_exact(name: str, modules: int) -> void {
     }
 }
 
-fn test_filters_match_px4() -> void { _bit_exact("filters", 3) }
+fn test_filters_match_px4() -> void { _bit_exact("filters", 4) }
 
 fn test_allocation_and_motor_outputs_match_px4() -> void { _bit_exact("alloc", 3) }
 

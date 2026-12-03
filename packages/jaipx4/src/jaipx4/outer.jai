@@ -631,6 +631,18 @@ pub fn position_update(pc: list[float], ob: list[bool], oo: list[float]) -> bool
     return ok
 }
 
+#: PX4 `matrix::wrap_pi`: `x` wrapped into [-pi, pi) by whole turns.
+@compile
+pub fn wrap_pi(x: f32) -> f32 {
+    let pi: f32 = 3.141592653589793
+    let low: f32 = -pi
+    if _le(low, x) and _lt(x, pi) { return x }
+    let range: f32 = pi - low
+    let inv: f32 = 1.0 / range
+    let turns: f32 = floor((x - low) * inv)
+    return x - range * turns
+}
+
 #: PX4 `PositionControl::updateHoverThrust`: set the hover thrust (clamped to [0.1, 0.9]) and move
 #: the vertical integrator so the thrust for the current acceleration setpoint is unchanged.
 @compile
