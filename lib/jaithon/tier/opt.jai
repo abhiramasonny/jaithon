@@ -23,6 +23,7 @@ fn _int_cond(c: int, x: int, y: int) -> bool {
 }
 
 fn _float_cond(c: int, x: float, y: float) -> bool {
+    if c == 6 { return x != x or y != y }
     if c == C_EQ { return x == y }
     if c == C_NE { return x != y }
     if c == C_LT { return x < y }

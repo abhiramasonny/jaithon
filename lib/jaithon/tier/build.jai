@@ -12,7 +12,7 @@ from .ir import O_FSQRT, O_FFLOOR, O_FCEIL, O_FTRUNC, O_I2F, O_ICMP, O_FCMP, O_N
 from .ir import O_LOAD, O_STORE, O_CALL, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO
 from .ir import O_INDEX, O_F2I, O_ABSO, O_UCHK, O_IMIN, O_IMAX, O_FMIN, O_FMAX
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
-from .ir import S_FDIV0, S_SQRT, S_DIV0, S_SHIFT, S_F2I
+from .ir import S_FDIV0, S_SQRT, S_DIV0, S_SHIFT, S_F2I, S_NANCMP, C_UO
 
 #: Callees at most this many AST nodes are inlined at every call site.
 pub const INLINE_NODES: int = 400
@@ -1061,7 +1061,11 @@ pub class Builder {
         if is_cmp {
             if lt == T_F64 or rt == T_F64 {
                 if (lt != T_F64 and lt != T_I64) or (rt != T_F64 and rt != T_I64) { _unsupported("a mixed comparison") }
-                return self._emit(O_FCMP, T_BOOL, [self._as_f(left), self._as_f(right)], _cond(op))
+                let fa = self._as_f(left)
+                let fb = self._as_f(right)
+                let c = _cond(op)
+                if c != C_EQ and c != C_NE { self._nan_check(fa, fb, c) }
+                return self._emit(O_FCMP, T_BOOL, [fa, fb], c)
             }
             if lt != rt { _unsupported("a comparison of different types") }
             return self._emit(O_ICMP, T_BOOL, [left, right], _cond(op))
@@ -1105,6 +1109,11 @@ pub class Builder {
         if op == OpKind.Pow { return self._ipow(left, right) }
         _unsupported(f"int operator {op}")
         return -1
+    }
+
+    fn _nan_check(self, a: int, b: int, code: int) -> void {
+        let u = self._emit(O_FCMP, T_BOOL, [a, b], C_UO)
+        self._emit(O_UCHK, T_VOID, [u, self.ci(code)], S_NANCMP)
     }
 
     fn _as_f(self, v: int) -> int {
@@ -1236,7 +1245,10 @@ pub class Builder {
             let b = self._arg(args, 1)
             let ta = self._vty(a)
             if ta != self._vty(b) { _unsupported(f"{name} of mixed types") }
-            if ta == T_F64 { return self._emit(if name == "min" { O_FMIN } else { O_FMAX }, T_F64, [a, b]) }
+            if ta == T_F64 {
+                self._nan_check(a, b, if name == "min" { 100 } else { 101 })
+                return self._emit(if name == "min" { O_FMIN } else { O_FMAX }, T_F64, [a, b])
+            }
             if ta == T_I64 { return self._emit(if name == "min" { O_IMIN } else { O_IMAX }, T_I64, [a, b]) }
             _unsupported(f"{name} of non-numbers")
         }

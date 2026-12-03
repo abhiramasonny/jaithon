@@ -687,6 +687,13 @@ pub fn check_elim(f: Func, strict: bool) -> bool {
                     needed = needed | r.dep(v.id)
                     changed = true
                 }
+            } elif op == O_FCMP and v.imm == 6 {
+                if _never_nan(f, v.args[0], 0) and _never_nan(f, v.args[1], 0) {
+                    v.op = O_CI
+                    v.imm = 0
+                    v.args = []
+                    changed = true
+                }
             } elif op == O_FCMP {
                 let z = f.vals[v.args[1]]
                 if z.op == O_CF and z.imm == 0 {
@@ -813,6 +820,15 @@ pub fn check_elim(f: Func, strict: bool) -> bool {
     }
     _place_guards(f, sym.at, checks)
     return true
+}
+
+fn _never_nan(f: Func, v: int, depth: int) -> bool {
+    let x = f.vals[v]
+    if x.op == O_CF { return x.fimm == x.fimm }
+    if x.op == O_I2F { return true }
+    if depth > 4 { return false }
+    if x.op == O_FABS or x.op == 34 { return _never_nan(f, x.args[0], depth + 1) }
+    return false
 }
 
 fn _place_guards(f: Func, computed: list[int], checks: list[int]) -> void {

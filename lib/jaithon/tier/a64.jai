@@ -250,6 +250,7 @@ pub fn ldr_d(rt: int, rn: int, off: int) -> int {
     if off >= 0 and off % 8 == 0 and off < 32768 {
         return 0xFD400000 | off // 8 << 10 | rn << 5 | rt
     }
+    _unscaled(off)
     return 0xFC400000 | (off & 0x1FF) << 12 | rn << 5 | rt
 }
 
@@ -257,6 +258,7 @@ pub fn str_d(rt: int, rn: int, off: int) -> int {
     if off >= 0 and off % 8 == 0 and off < 32768 {
         return 0xFD000000 | off // 8 << 10 | rn << 5 | rt
     }
+    _unscaled(off)
     return 0xFC000000 | (off & 0x1FF) << 12 | rn << 5 | rt
 }
 
@@ -264,6 +266,7 @@ pub fn ldr_q(rt: int, rn: int, off: int) -> int {
     if off >= 0 and off % 16 == 0 and off < 65536 {
         return 0x3DC00000 | off // 16 << 10 | rn << 5 | rt
     }
+    _unscaled(off)
     return 0x3CC00000 | (off & 0x1FF) << 12 | rn << 5 | rt
 }
 
@@ -271,6 +274,7 @@ pub fn str_q(rt: int, rn: int, off: int) -> int {
     if off >= 0 and off % 16 == 0 and off < 65536 {
         return 0x3D800000 | off // 16 << 10 | rn << 5 | rt
     }
+    _unscaled(off)
     return 0x3C800000 | (off & 0x1FF) << 12 | rn << 5 | rt
 }
 
@@ -278,6 +282,7 @@ pub fn ldr_x(rt: int, rn: int, off: int) -> int {
     if off >= 0 and off % 8 == 0 and off < 32768 {
         return 0xF9400000 | off // 8 << 10 | rn << 5 | rt
     }
+    _unscaled(off)
     return 0xF8400000 | (off & 0x1FF) << 12 | rn << 5 | rt
 }
 
@@ -285,7 +290,12 @@ pub fn str_x(rt: int, rn: int, off: int) -> int {
     if off >= 0 and off % 8 == 0 and off < 32768 {
         return 0xF9000000 | off // 8 << 10 | rn << 5 | rt
     }
+    _unscaled(off)
     return 0xF8000000 | (off & 0x1FF) << 12 | rn << 5 | rt
+}
+
+fn _unscaled(off: int) -> void {
+    if off < -256 or off > 255 { throw ValueError(f"tier: offset {off} does not fit an unscaled access") }
 }
 
 pub fn ldrb(rt: int, rn: int, off: int) -> int {

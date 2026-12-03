@@ -90,6 +90,8 @@ pub const O_LIMIT: int = 120
 #: Conditions, numbered as the arm64 condition codes signed integer compares lower to.
 pub const C_EQ: int = 0
 pub const C_NE: int = 1
+#: Float only: true when either operand is NaN.
+pub const C_UO: int = 6
 pub const C_GE: int = 10
 pub const C_LT: int = 11
 pub const C_GT: int = 12
@@ -111,6 +113,7 @@ pub const S_SQRT: int = 6
 pub const S_F2I: int = 7
 pub const S_DIV0: int = 8
 pub const S_SHIFT: int = 9
+pub const S_NANCMP: int = 10
 
 #: Operator symbols for `S_OVERFLOW`, carried in x1.
 pub const OV_ADD: int = 0

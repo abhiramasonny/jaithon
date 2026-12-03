@@ -217,6 +217,35 @@ class Gen:
             out.append(f"{pad}}}")
             self.depth -= 1
             return out
+        lfs = [n for n, t in scope if t == LF]
+        if r < 0.83 and lfs:
+            dst = self.pick(lfs)
+            src = self.pick(lfs)
+            iv = self.fresh("i")
+            k = self.fresh("k")
+            off = self.r.randint(0, 2)
+            fl = [n for n, t in scope if t == FLOAT]
+            kv = self.pick(fl) if fl and self.r.random() < 0.5 else self.float_lit()
+            op = self.pick(["+", "-", "*", "/"])
+            stop = (
+                f"len({dst}) - {off}"
+                if self.r.random() < 0.7
+                else f"min(len({dst}), len({src})) - {off}"
+            )
+            rhs = self.pick(
+                [
+                    f"{src}[{iv}] {op} {kv}",
+                    f"{dst}[{iv} + {off}] * {kv} {op} {src}[{iv}]",
+                    f"-{src}[{iv}]",
+                    kv,
+                ]
+            )
+            return [
+                f"{pad}let {k}: float = {kv}",
+                f"{pad}for {iv} in 0..{stop} {{",
+                f"{pad}    {dst}[{iv}] = {rhs}",
+                f"{pad}}}",
+            ]
         if r < 0.86:
             self.depth += 1
             w = self.fresh("w")

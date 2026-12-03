@@ -103,7 +103,8 @@ fn _addressing(f: Func) -> void {
             var base = ptr
             var off = c * w
             var reg_index = -1
-            let fits = off >= -256 and off < 32760
+            let vec0 = op == O_VLOAD or op == O_VSTORE
+            let fits = if vec0 { (off >= -256 and off < 256) or (off >= 0 and off % 16 == 0 and off < 65520) } else { off >= -256 and off < 32760 }
             if x >= 0 and fits and c != 0 {
                 let key = f"{ptr}:{x}"
                 if key not in bases {
@@ -278,7 +279,7 @@ class _Stub {
     }
 }
 
-let _FCOND: list[int] = [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 10, 4, 12, 9]
+let _FCOND: list[int] = [0, 1, 0, 0, 0, 0, 6, 0, 0, 0, 10, 4, 12, 9]
 
 #: Emits one function's code into a shared word list.
 pub class Emitter {
@@ -297,6 +298,7 @@ pub class Emitter {
     pub var exit_label: int
     pub var flags_cond: int
     pub var forward: dict[int, int]
+    pub var last_fcmp: tuple[int, int, int]
 
     pub fn init(self) {
         self.words = []
@@ -314,6 +316,7 @@ pub class Emitter {
         self.exit_label = -1
         self.flags_cond = -1
         self.forward = {}
+        self.last_fcmp = (-9, -1, -1)
     }
 
     pub fn put(self, w: int) -> void {
@@ -872,10 +875,16 @@ pub class Emitter {
         if v.op == O_FCMP {
             let a = self.gd(v.args[0], _V30)
             let bv = f.vals[v.args[1]]
-            if bv.op == O_CF and bv.imm == 0 {
+            let b2 = if bv.op == O_CF and bv.imm == 0 { -1 } else { self.gd(v.args[1], _V31) }
+            let (at, pa, pb) = self.last_fcmp
+            if at == self.words.len() - 2 and pa == a and pb == b2 and a != _V30 and b2 != _V31 and b2 != _V30 {
+                return _FCOND[v.imm]
+            }
+            self.last_fcmp = (self.words.len(), a, b2)
+            if b2 < 0 {
                 self.put(fcmp_zero(a))
             } else {
-                self.put(fcmp(a, self.gd(v.args[1], _V31)))
+                self.put(fcmp(a, b2))
             }
             return _FCOND[v.imm]
         }

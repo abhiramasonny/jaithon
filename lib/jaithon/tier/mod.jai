@@ -13,6 +13,7 @@ from .opt import cleanup, gvn, licm
 from .range import check_elim
 from .unroll import unroll
 from .mem import forward, promote, guard_distinct
+from .vec import vectorize
 from .cgen import emit_unit, C_PRELUDE
 from .arm64 import lower_unit, Code
 from .outline import Outliner, Region, region_source, call_source
@@ -113,6 +114,11 @@ pub fn optimize(f: Func, strict: bool = true) -> Func {
     if promote(f) {
         cleanup(f)
         forward(f)
+        gvn(f)
+        licm(f)
+    }
+    if vectorize(f) {
+        cleanup(f)
         gvn(f)
         licm(f)
     }
@@ -368,6 +374,6 @@ pub fn prepare(path: str, text: str) -> Prepared {
 fn _build_c(path: str, c: Compiled) -> str {
     let source = C_PRELUDE + emit_unit(c.fns, "tier_fn_")
     let lib = f"{temp_dir()}/jaitier_{pid()}_{__prim__.tier_stats()[2]}_{source.len()}.dylib"
-    run_checked(["clang", "-O1", "-ffp-contract=off", "-shared", "-x", "c", "-", "-o", lib], stdin_text: source)
+    run_checked(["clang", "-O0", "-ffp-contract=off", "-shared", "-x", "c", "-", "-o", lib], stdin_text: source)
     return lib
 }

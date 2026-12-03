@@ -54,7 +54,7 @@ pub fn counted(f: Func, lp: Loop) -> Counted? {
     return Counted(iv, k, start, stop, latch, next)
 }
 
-fn _uses_outside(f: Func, lp: Loop) -> list[tuple[int, int]] {
+pub fn _uses_outside(f: Func, lp: Loop) -> list[tuple[int, int]] {
     var out: list[tuple[int, int]] = []
     var defined: set[int] = set()
     for b in lp.blocks {

@@ -168,6 +168,7 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
     if op == O_FCEIL { return f"v{id} = ceil({r(0)});" }
     if op == O_FTRUNC { return f"v{id} = trunc({r(0)});" }
     if op == O_I2F { return f"v{id} = (double){r(0)};" }
+    if op == O_FCMP and v.imm == 6 { return f"v{id} = isnan({r(0)}) || isnan({r(1)});" }
     if op == O_ICMP or op == O_FCMP { return f"v{id} = {r(0)} {_cop(v.imm)} {r(1)};" }
     if op == O_LOAD { return f"v{id} = (({_elem(v.ty)} *){r(0)})[{r(1)}];" }
     if op == O_STORE {

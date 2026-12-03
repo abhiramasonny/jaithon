@@ -17,6 +17,7 @@
 
 enum {
     S_OK = 0, S_FALLBACK, S_INDEX, S_OVERFLOW, S_IDIV0, S_FDIV0, S_SQRT, S_F2I, S_DIV0, S_SHIFT,
+    S_NANCMP,
 };
 
 typedef int64_t (*TierEntryFn)(const int64_t *xs, const double *ds, int64_t *out);
@@ -109,6 +110,14 @@ static bool raiseStatus(int64_t status, const int64_t *out) {
     case S_FDIV0: return jaiThrow(vm.cDivisionByZeroError, "float division by zero");
     case S_DIV0: return jaiThrow(vm.cDivisionByZeroError, "division by zero");
     case S_SHIFT: return jaiThrow(vm.cValueError, "negative shift count");
+    case S_NANCMP: {
+        int64_t code = out[0];
+        if (code == 100 || code == 101)
+            return jaiThrow(vm.cTypeError, "%s(): cannot compare float with float",
+                            code == 100 ? "min" : "max");
+        const char *sym = code == 10 ? ">=" : code == 11 ? "<" : code == 12 ? ">" : "<=";
+        return jaiThrow(vm.cTypeError, "'%s' is not supported between 'float' and 'float'", sym);
+    }
     case S_SQRT: {
         ObjString *text = jaiValueToStr(FLOAT_VAL(d0));
         return jaiThrow(vm.cValueError, "sqrt is undefined for a negative argument, got %s",
