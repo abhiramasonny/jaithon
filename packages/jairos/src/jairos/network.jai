@@ -255,6 +255,7 @@ pub class NetSender {
     let sock: UdpSocket
     var batches: dict[str, Batch]
     var where_: dict[str, (str, int)]
+    var conns: dict[str, int]
     var staged: dict[int, _Staged]
 
     pub fn init(self, shared: NetShared) {
@@ -266,7 +267,20 @@ pub class NetSender {
         self.sock = s
         self.batches = {}
         self.where_ = {}
+        self.conns = {}
         self.staged = {}
+    }
+
+    fn conn(self, k: str, ip: str, port: int) -> int {
+        let found = self.conns.get(k)
+        if found != null { return found }
+        let s = UdpSocket()
+        s.bind(self.shared.ip, 0)
+        s.connect(ip, port)
+        s.set_nonblocking(true)
+        try { s.set_send_buffer(4 * 1024 * 1024) } catch _e: Error { }
+        self.conns[k] = s.fd
+        return s.fd
     }
 
     #: Open a stream from publisher `pub_id` to the remote subscription record `rec`.
@@ -353,8 +367,9 @@ pub class NetSender {
         for (k, b) in self.batches.items() {
             if not b.pending() { continue }
             let (ip, port) = self.where_[k]
+            let fd = self.conn(k, ip, port)
             for d in b.take() {
-                let n = __prim__.net_send_to(self.sock.fd, d, ip, port)
+                let n = __prim__.net_send(fd, d)
                 if n < 0 {
                     self.shared.commands.send([CMD_RAW, ip, port, d])
                     handed = true
@@ -371,6 +386,10 @@ pub class NetSender {
         }
     }
 
-    #: Close the socket.
-    pub fn close_socket(self) -> void { self.sock.close() }
+    #: Close the sockets.
+    pub fn close_socket(self) -> void {
+        self.sock.close()
+        for fd in self.conns.values() { let _closed = __prim__.net_close(fd) }
+        self.conns = {}
+    }
 }
