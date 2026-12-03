@@ -24,7 +24,9 @@ pub fn _class_decl(e: Emitter, node: Node) -> void {
     let super_name = superclass?.name
 
     if super_name != null {
-        e._op_cached(Op.GetGlobal, e._string(super_name), span)
+        let parts = super_name.split(".")
+        e._op_cached(Op.GetGlobal, e._string(parts[0]), span)
+        for part in parts[1:] { e._op_cached(Op.GetField, e._string(part), span) }
     }
     e._op_k(
         Op.Class,

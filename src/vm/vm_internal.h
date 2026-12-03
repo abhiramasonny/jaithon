@@ -85,6 +85,7 @@ bool getPropertyInto(Value receiver, ObjString *name, Value *out,
                      bool raise, InlineCache *ic);
 bool throwFieldKind(const FieldInfo *info, Value v);
 bool valueMatchesType(Value value, Value typeConstant);
+ObjClass *superSearchStart(const ObjFunction *fn, Value receiver);
 bool valueIsTest(Value subject, Value target);
 const char *typeConstantName(Value typeConstant);
 bool classDeclareField(ObjClass *klass, ObjString *name, uint8_t info);

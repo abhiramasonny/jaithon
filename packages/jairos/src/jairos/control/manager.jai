@@ -1132,7 +1132,9 @@ pub class ControllerManager extends Node {
         return ok
     }
 
-    pub fn pre_destroy(self) -> void {
+    #: Deactivate every controller, destroy their nodes, then the manager.
+    pub fn destroy_node(self) -> void {
+        if self.destroyed { return }
         self.stopping = true
         for n in self.load_order.slice(0, self.load_order.len()).reversed() {
             let c = self.controllers[n].controller
@@ -1143,5 +1145,6 @@ pub class ControllerManager extends Node {
             let node = c.get_node()
             if not node.is_destroyed() { node.destroy_node() }
         }
+        super.destroy_node()
     }
 }
