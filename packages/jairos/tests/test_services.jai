@@ -304,3 +304,23 @@ fn test_generic_client_and_service_by_type_name() -> void {
     assert_throws(KeyError, || n.create_generic_client("nope/srv/Missing", "x"))
     ctx.shutdown()
 }
+
+fn test_burst_beyond_depth_is_not_lost() -> void {
+    let ctx = fresh()
+    let n = quiet(ctx, "burst")
+    n.service(AddTwoInts, "add", add)
+    let cli = n.client(AddTwoInts, "add")
+    let ex = SingleThreadedExecutor(ctx)
+    ex.add_node(n)
+    var fs: list[Future] = []
+    for i in 0..25 { fs.push(cli.call_async(AddTwoInts.Request(a: i, b: 1))) }
+    fs[3].cancel()
+    ex.spin_all()
+    var sums: list[int] = []
+    for f in fs { if f.done() and not f.cancelled() { sums.push(f.result().sum) } }
+    var want: list[int] = []
+    for x in 1..26 { if x != 4 { want.push(x) } }
+    assert_eq(sums, want)
+    assert_eq(cli.pending_count(), 0)
+    ctx.shutdown()
+}

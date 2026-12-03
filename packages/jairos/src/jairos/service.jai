@@ -1,7 +1,7 @@
 #: Services and clients. A request and its reply travel as `<Srv>_Event` messages on two hidden
 #: topics per service, `rq<service>Request` and `rr<service>Reply`, over the ordinary topic links.
 from std.time import monotonic_ns
-from .qos import QoS
+from .qos import QoS, History
 from .time import Clock, Time, to_ns
 from .graph import endpoints_on
 from .endpoint import Publisher, Subscription, PublisherEventCallbacks, SubscriptionEventCallbacks, TypeMismatchError
@@ -233,7 +233,8 @@ class _Pending {
 #: A service client. Create with `node.client(...)` or rclpy's `node.create_client(...)`.
 #:
 #: `call_async` returns a `Future` and never blocks. Requests sent before any server exists are held
-#: and go out when one appears (ROS drops them). `call` blocks by spinning the node's executor and
+#: and go out when one appears (ROS drops them); with KEEP_LAST at most `depth` requests are in
+#: flight and later ones wait in the client, so a burst is never evicted from the server's queue. `call` blocks by spinning the node's executor and
 #: raises `SyncCallError` when used from inside a callback, where it could only deadlock.
 pub class Client {
     pub let srv_type: any
@@ -248,6 +249,8 @@ pub class Client {
     pub var introspection: any
     pub var pending: dict[int, any]
     pub var held: list[int]
+    #: Sequence numbers sent and not answered yet (requests the server may still hold).
+    pub var in_flight: dict[int, bool]
     pub var seq: int
     pub var closed: bool
 
@@ -261,6 +264,7 @@ pub class Client {
         self.introspection = null
         self.pending = {}
         self.held = []
+        self.in_flight = {}
         self.seq = 0
         self.closed = false
         self.reply_sub = Subscription[any](node, srv_type.Event, reply_topic(name), self.on_reply, qos, SubscriptionEventCallbacks(), group: group)
@@ -288,7 +292,8 @@ pub class Client {
         self.pending[seq] = p
         f.add_done_callback(fn(fu: Future) -> void { if fu.cancelled() { self.forget(seq) } })
         if callback != null { f.add_done_callback(callback) }
-        if self.request_pub.get_subscription_count() > 0 {
+        if self.held.len() == 0 and self.has_room() {
+            self.in_flight[seq] = true
             self.request_pub.publish(ev)
         } else {
             p.event = ev
@@ -317,6 +322,10 @@ pub class Client {
     pub fn on_reply(self, ev: any) -> void {
         if ev.info.client_gid != self.gid { return }
         let seq = ev.info.sequence_number
+        if self.in_flight.has(seq) {
+            self.in_flight.remove(seq)
+            self.flush()
+        }
         let p = self.pending.get(seq)
         if p == null { return }
         self.pending.remove(seq)
@@ -330,22 +339,31 @@ pub class Client {
 
     #: Send every held request if a server is matched now.
     pub fn flush(self) -> void {
-        if self.held.len() == 0 or self.request_pub.get_subscription_count() == 0 { return }
-        let seqs = self.held
-        self.held = []
-        for seq in seqs {
+        while self.held.len() > 0 and self.has_room() {
+            let seq = self.held[0]
+            self.held = self.held.slice(1, self.held.len())
             let p = self.pending.get(seq)
             if p == null or p.event == null { continue }
             let ev = p.event
             p.event = null
+            self.in_flight[seq] = true
             self.request_pub.publish(ev)
         }
+    }
+
+    #: Can one more request go out now? A server must be matched, and with KEEP_LAST at most
+    #: `depth` requests are in flight, so a burst never overruns the server's request queue.
+    pub fn has_room(self) -> bool {
+        if self.request_pub.get_subscription_count() == 0 { return false }
+        if self.qos.history == History.KEEP_ALL or self.qos.depth <= 0 { return true }
+        return self.in_flight.len() < self.qos.depth
     }
 
     #: Forget the request with sequence number `seq`.
     pub fn forget(self, seq: int) -> void {
         self.pending.remove(seq)
         self.held = self.held.filter(|s| s != seq)
+        self.flush()
     }
 
     #: Is a server matched, so a request sent now is delivered?
@@ -377,6 +395,7 @@ pub class Client {
             if id(p.future) == id(future) {
                 self.pending.remove(seq)
                 self.held = self.held.filter(|s| s != seq)
+                self.flush()
                 return true
             }
         }
@@ -388,6 +407,7 @@ pub class Client {
         let n = self.pending.len()
         self.pending = {}
         self.held = []
+        self.in_flight = {}
         return n
     }
 
