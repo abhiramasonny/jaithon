@@ -453,6 +453,8 @@ pub class ClientGoalHandle {
     pub var status: int
     pub var feedback_callback: any
     pub var result_future: any
+    #: Feedback that arrived before the goal was answered, delivered at the next feedback or status.
+    pub var early: list[any]
 
     pub fn init(self, client: any, goal_id: UUID, accepted: bool, stamp: Time, feedback_callback: any) {
         self.client = client
@@ -462,6 +464,15 @@ pub class ClientGoalHandle {
         self.status = if accepted { GoalStatus.STATUS_ACCEPTED } else { GoalStatus.STATUS_UNKNOWN }
         self.feedback_callback = feedback_callback
         self.result_future = null
+        self.early = []
+    }
+
+    #: Deliver feedback held back until the goal was answered.
+    pub fn flush_early(self) -> void {
+        if self.early.len() == 0 { return }
+        let held = self.early
+        self.early = []
+        if self.feedback_callback != null { for m in held { self.feedback_callback(m) } }
     }
 
     #: A future of the `GetResult` response (`status` and `result`), requested once.
@@ -485,8 +496,8 @@ pub class ActionClient {
     pub let action_type: any
     pub let name: str
     pub var handles: dict[str, ClientGoalHandle]
-    #: Feedback callbacks of goals sent and not answered yet: feedback can overtake the answer.
-    pub var early: dict[str, any]
+    #: Feedback of goals sent and not answered yet (it can overtake the answer), held for the handle.
+    pub var early: dict[str, list[any]]
     pub var send_goal_client: any
     pub var cancel_client: any
     pub var result_client: any
@@ -544,10 +555,11 @@ pub class ActionClient {
         }
         let gid = goal_uuid ?? new_goal_uuid()
         let req = self.action_type.SendGoal.Request(goal_id: gid, goal: goal)
-        if feedback_callback != null { self.early[_key(gid)] = feedback_callback }
+        if feedback_callback != null { self.early[_key(gid)] = [] }
         return self.send_goal_client.call_async(req).then(fn(resp: any) -> any {
-            self.early.remove(_key(gid))
             let h = _client_handle(self, gid, resp, feedback_callback)
+            h.early = self.early.get(_key(gid)) ?? []
+            self.early.remove(_key(gid))
             if resp.accepted { self.handles[_key(gid)] = h }
             if goal_response_callback != null { goal_response_callback(h) }
             if resp.accepted and result_callback != null { h.get_result_async().add_done_callback(|f| result_callback(f.result())) }
@@ -586,11 +598,12 @@ pub class ActionClient {
         let k = _key(msg.goal_id)
         let h = self.handles.get(k)
         if h != null {
+            h.flush_early()
             if h.feedback_callback != null { h.feedback_callback(msg) }
             return
         }
-        let early = self.early.get(k)
-        if early != null { early(msg) }
+        let held = self.early.get(k)
+        if held != null { held.push(msg) }
     }
 
     #: Update goal handles from a status array (the status subscription's callback); finished goals
@@ -601,7 +614,10 @@ pub class ActionClient {
             let k = _key(s.goal_info.goal_id)
             listed[k] = true
             let h = self.handles.get(k)
-            if h != null { h.status = s.status }
+            if h != null {
+                h.flush_early()
+                h.status = s.status
+            }
         }
         var gone: list[str] = []
         for (k, h) in self.handles.items() { if _terminal(h.status) and not listed.has(k) { gone.push(k) } }
