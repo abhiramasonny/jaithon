@@ -205,6 +205,7 @@ pub class NetAssert {
         self.created = created
     }
 
+    #: The assertion time in local steady nanoseconds.
     pub fn load(self) -> int { return max(self.created, self.atom.load()) }
 }
 

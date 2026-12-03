@@ -4,26 +4,36 @@ from std.isolate import Atomic
 
 #: The first two bytes of every jaiwire datagram ("JW").
 pub const MAGIC: int = 0x4A57
+#: The protocol version every datagram carries.
 pub const VERSION: int = 1
 #: Datagram header: magic, version, domain id, sender process key.
 pub const HEADER_FMT: str = "HBBI"
+#: Size of the datagram header.
 pub const HEADER_BYTES: int = 8
 #: A whole sample: kind, subscription, publisher, stream sequence, publish sequence, source stamp, payload.
 pub const DATA_FMT: str = "BIIIIq*B"
+#: Size of a DATA frame without its payload.
 pub const DATA_BYTES: int = 29
 #: One fragment: the DATA fields plus total length, index and count.
 pub const FRAG_FMT: str = "BIIIIqIHH*B"
+#: Size of a FRAG frame without its chunk.
 pub const FRAG_BYTES: int = 37
 #: Heartbeat: kind, subscription, publisher, first sequence still held, last sequence sent.
 pub const HB_FMT: str = "BIIII"
+#: Size of a heartbeat frame.
 pub const HB_BYTES: int = 17
 #: Acknack: kind, subscription, publisher, next expected sequence, entry count, then per entry the
 #: sequence, a fragment count and that many fragment indices (no indices: the whole sample).
 pub const ACKNACK_FMT: str = "BIIIH"
+#: Size of an acknack frame with no entries.
 pub const ACKNACK_BYTES: int = 15
+#: Frame kind: a whole sample.
 pub const K_DATA: int = 1
+#: Frame kind: one fragment of a sample.
 pub const K_FRAG: int = 2
+#: Frame kind: a heartbeat.
 pub const K_HB: int = 3
+#: Frame kind: an acknack.
 pub const K_ACKNACK: int = 4
 #: An empty frame a receiver sends to every remote process it knows, so stateful filters on its
 #: side (Tailscale, NAT) let that process's datagrams in.
@@ -480,6 +490,7 @@ class _Partial {
         self.have = 0
     }
 
+    #: Indices of the fragments not received yet, at most `limit`.
     pub fn missing(self, limit: int) -> list[int] {
         var out: list[int] = []
         for i in 0..self.count {
@@ -491,6 +502,7 @@ class _Partial {
         return out
     }
 
+    #: The reassembled payload.
     pub fn join(self) -> bytes {
         __prim__.bytes_wbegin(0)
         for c in self.chunks {

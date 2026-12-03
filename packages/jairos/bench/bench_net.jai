@@ -1,8 +1,4 @@
-#: Network latency and throughput between two hosts, one message in flight. Loopback (default): a
-#: second simulated host on 127.0.0.1, one-way latency from stamps, acked on a second topic (as
-#: bench_host.jai). With JAIROS_BENCH_REMOTE=user@host:dir, JAIROS_BENCH_LOCAL_IP and
-#: JAIROS_BENCH_REMOTE_IP the pong runs on that machine and echoes each message; latency is half the
-#: round trip measured on this clock. JAIROS_NET_MTU sets the datagram size on both ends.
+#: Network latency and throughput, one message in flight, between two simulated hosts on loopback or with a pong on another machine.
 #:     ./jaithon run packages/jairos/bench/bench_net.jai [-- --quick] [-- --only KIND SIZE]
 import jairos as ros
 from jairos import Context, Node, QoS, SingleThreadedExecutor, NetConfig

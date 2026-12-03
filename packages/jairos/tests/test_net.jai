@@ -1,8 +1,5 @@
-#: Network transport between two simulated hosts on loopback (separate host registries, jaiwire over
-#: 127.0.0.1): discovery, reliable and fragmented samples, late joiners, QoS and type errors,
-#: back-pressure, services, actions, tf, leases, domains and multicast scouting. With
-#: JAIROS_TEST_REMOTE=user@host:dir (plus JAIROS_TEST_LOCAL_IP and JAIROS_TEST_REMOTE_IP) the other
-#: host is a real machine reached over ssh, running net_peer.jai from its checkout in dir.
+#: The network transport end to end between two simulated hosts on 127.0.0.1, or a real second machine
+#: over ssh with JAIROS_TEST_REMOTE=user@host:dir, JAIROS_TEST_LOCAL_IP and JAIROS_TEST_REMOTE_IP.
 import jairos as ros
 from jairos import Context, Node, QoS, Durability, History, Liveliness, SingleThreadedExecutor, NetConfig
 from jairos import QoSIncompatibleError, TypeMismatchError, BackPressureError, ActionClient
