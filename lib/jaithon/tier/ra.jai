@@ -1,6 +1,6 @@
 #: Linear-scan register allocation for the typed tier: block liveness, live intervals with
 #: holes, hints that coalesce block-parameter moves, splitting at calls and spilling.
-from .ir import Func, Val, Block, T_VOID, T_I64, T_F64, T_BOOL, T_PTR, T_V2
+from .ir import Func, Val, Block, T_VOID, T_I64, T_F64, T_BOOL, T_PTR, T_V2, T_F32, T_V4
 from .ir import O_ARG, O_PARAM, O_CI, O_CF, O_CALL, O_NOP, O_CCALL, O_ADDO, O_SUBO, O_NEGO, O_GEMM, is_trap
 
 #: Registers are numbered 0-31 for x0-x30 and 32-63 for v0-v31; spill slots from 1000.
@@ -13,7 +13,7 @@ let _FPR_CALLER: list[int] = [32, 33, 34, 35, 36, 37, 38, 39, 48, 49, 50, 51, 52
 let _FPR_CALLEE: list[int] = [40, 41, 42, 43, 44, 45, 46, 47]
 
 #: True when values of type `ty` live in v registers.
-pub fn is_fpr(ty: int) -> bool { return ty == T_F64 or ty == T_V2 }
+pub fn is_fpr(ty: int) -> bool { return ty == T_F64 or ty == T_V2 or ty == T_F32 or ty == T_V4 }
 
 #: True when value `v` needs a register or slot of its own.
 pub fn needs_loc(v: Val) -> bool {
@@ -258,7 +258,7 @@ pub fn allocate(f: Func, order: list[int]) -> Alloc {
         let have = ivs[x]
         if have is not null { return have ?? (throw ValueError("tier: interval")) }
         let ty = f.vals[x].ty
-        let made = _Interval(x, is_fpr(ty), ty == T_V2)
+        let made = _Interval(x, is_fpr(ty), ty == T_V2 or ty == T_V4)
         ivs[x] = made
         return made
     }

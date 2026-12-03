@@ -1,7 +1,7 @@
 #: Tracking equivalence against PX4: replays the input rows `harness/px4ref` recorded from PX4's
 #: own C++ through JaiPX4 and scores every output, per module.
 from std.io import read_lines
-from std.linalg import round32
+from std.linalg import f32, round32, zeros32
 from std.math import copysign, fabs, is_nan
 from .params import Params, x500
 import .inner as inner
@@ -85,7 +85,7 @@ pub class Report {
 }
 
 fn _numbers(tokens: list[str]) -> list[float] {
-    var out: list[float] = []
+    var out: list[f32] = []
     for t in tokens {
         if t != "" { out.push(float(t)) }
     }
@@ -115,7 +115,7 @@ fn _config(words: list[str]) -> tuple[Params, dict[str, float]] {
     return (p, extra)
 }
 
-fn _put(dst: list[float], at: int, values: list[float], start: int, count: int) -> void {
+fn _put(dst: list[f32], at: int, values: list[float], start: int, count: int) -> void {
     for k in 0..count { dst[at + k] = values[start + k] }
 }
 
@@ -126,17 +126,17 @@ pub fn compare_file(path: str, report: Report) -> void {
     var row = 0
     var p = x500()
     var extra: dict[str, float] = {}
-    var b: list[float] = [0.0] * 32
-    var gy: list[float] = []
-    var rc: list[float] = []
-    var ca: list[float] = []
+    var b: list[f32] = zeros32(32)
+    var gy: list[f32] = []
+    var rc: list[f32] = []
+    var ca: list[f32] = []
     var iv: list[int] = []
     var bv: list[bool] = []
-    var io: list[float] = [0.0] * inner.IO_SIZE
-    var pc: list[float] = []
-    var ac: list[float] = []
+    var io: list[f32] = zeros32(inner.IO_SIZE)
+    var pc: list[f32] = []
+    var ac: list[f32] = []
     var ob: list[bool] = []
-    var oo: list[float] = [0.0] * outer.OO_SIZE
+    var oo: list[f32] = zeros32(outer.OO_SIZE)
     for line in read_lines(path) {
         if line.starts_with("S ") {
             let words = line.split(" ")
@@ -146,7 +146,7 @@ pub fn compare_file(path: str, report: Report) -> void {
             let (pp, ex) = _config(words[2:])
             p = pp
             extra = ex
-            b = [0.0] * 32
+            b = zeros32(32)
             if kind == "lpf" {
                 loops.lpf_cutoff(b, 0, extra["fs"], extra["fc"])
             } elif kind == "notch" {
@@ -160,7 +160,7 @@ pub fn compare_file(path: str, report: Report) -> void {
                 ca = c
                 iv = i
                 bv = f
-                io = [0.0] * inner.IO_SIZE
+                io = zeros32(inner.IO_SIZE)
                 if kind == "inner" {
                     gy = loops.gyro_buffer(p, extra["fs"])
                     rc = loops.rate_buffer(p)
@@ -170,7 +170,7 @@ pub fn compare_file(path: str, report: Report) -> void {
                 ac = loops.attitude_buffer(p)
                 ob = [false] * outer.OB_SIZE
                 ob[outer.OB_DECOUPLE] = p.get_int("MPC_ACC_DECOUPLE") != 0
-                oo = [0.0] * outer.OO_SIZE
+                oo = zeros32(outer.OO_SIZE)
             }
             continue
         }
