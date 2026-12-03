@@ -48,18 +48,24 @@ pub fn gaussian(r: list[int]) -> float {
     return u * math.sqrt(-2.0 * l / s)
 }
 
-#: IMU sample in PX4's FRD body frame: `out[0:3]` specific force (m/s^2), `out[3:6]` rate (rad/s),
-#: saturated at the +-16 g and +-2000 deg/s that simulator_mavlink's int16 FIFO holds.
+fn _count(v: float, scale: float) -> float {
+    let k = min(max(math.floor(v / scale + 0.5), -32768.0), 32767.0)
+    return (k + (if k >= 0.0 { 0.25 } else { -0.25 })) * scale
+}
+
+#: IMU sample in PX4's FRD body frame: `out[0:3]` specific force (m/s^2), `out[3:6]` rate (rad/s).
+#: Each value is rounded to the nearest count of simulator_mavlink's int16 FIFO (+-16 g, +-2000 deg/s),
+#: offset a quarter count so PX4's truncating cast lands on that count and never wraps.
 @compile
 pub fn imu(s: list[float], r: list[int], out: list[float]) -> void {
-    let ga = 156.9
-    let gw = 34.9
-    out[0] = min(max(s[17] + 0.00637 * gaussian(r), -ga), ga)
-    out[1] = min(max(-(s[18] + 0.00637 * gaussian(r)), -ga), ga)
-    out[2] = min(max(-(s[19] + 0.00686 * gaussian(r)), -ga), ga)
-    out[3] = min(max(s[10] + 0.0008726646 * gaussian(r), -gw), gw)
-    out[4] = min(max(-(s[11] + 0.0008726646 * gaussian(r)), -gw), gw)
-    out[5] = min(max(-(s[12] + 0.0008726646 * gaussian(r)), -gw), gw)
+    let ca = 9.80665 / 2048.0
+    let cw = 2000.0 / 32768.0 * 3.141592653589793 / 180.0
+    out[0] = _count(s[17] + 0.00637 * gaussian(r), ca)
+    out[1] = _count(-(s[18] + 0.00637 * gaussian(r)), ca)
+    out[2] = _count(-(s[19] + 0.00686 * gaussian(r)), ca)
+    out[3] = _count(s[10] + 0.0008726646 * gaussian(r), cw)
+    out[4] = _count(-(s[11] + 0.0008726646 * gaussian(r)), cw)
+    out[5] = _count(-(s[12] + 0.0008726646 * gaussian(r)), cw)
 }
 
 #: Rotation matrix (row-major, body FLU to world ENU) of state `s`.

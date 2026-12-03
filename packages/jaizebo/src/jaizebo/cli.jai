@@ -1,4 +1,4 @@
-#: The `jaizebo` command: `serve` waits for PX4 on TCP 4560, `fly` runs the scenario against PX4 on
+#: The `jaizebo` command: `serve` waits for PX4 on TCP 4560, `prime` readies a PX4 directory, `fly` runs the scenario against PX4 on
 #: jaiZebo or stock Gazebo, `bench` measures standalone speed with full sensors.
 import std.json as json
 import std.os as os
@@ -25,8 +25,13 @@ pub fn serve(seed: int = 1) -> void {
     for _k in 0..SETTLE_STEPS { sim.step() }
     let bridge = Bridge(sim)
     print("jaiZebo: x500 on the default world, listening on TCP 127.0.0.1:4560 (lockstep).")
-    print("Start PX4 against it with:\n")
-    print(px4.command_text(f"{os.temp_dir()}/jaizebo-px4"))
+    let dir = f"{os.temp_dir()}/jaizebo-px4"
+    print(
+        f"Once per PX4 working directory, before this server runs, set the parameters the env cannot:"
+    )
+    print(f"  jaizebo prime {dir}\n")
+    print("Then start PX4 against this server in that same directory:\n")
+    print(px4.command_text(dir))
     print("\nthen arm and fly from QGroundControl or MAVLink on UDP 14550/14540.")
     while not bridge.accept(5.0) { }
     print("PX4 connected")
@@ -179,10 +184,15 @@ fn main() {
         let out = if args.len() > 2 { args[2] } else { f"{os.temp_dir()}/jaizebo-{simulator}" }
         let seed = if args.len() > 3 { args[3].to_int() ?? 1 } else { 1 }
         if not fly(simulator, out, seed) { os.exit(1) }
+    } elif cmd == "prime" {
+        let out = if args.len() > 1 { args[1] } else { f"{os.temp_dir()}/jaizebo-px4" }
+        if not prime(out) { os.exit(1) }
     } elif cmd == "bench" {
         let _rtf = bench(if args.len() > 1 { args[1].to_float() ?? 60.0 } else { 60.0 })
     } else {
-        print("usage: jaizebo [serve | fly jaizebo|gz [out-dir] [seed] | bench [seconds]]")
+        print(
+            "usage: jaizebo [serve | prime [px4-dir] | fly jaizebo|gz [out-dir] [seed] | bench [seconds]]"
+        )
         os.exit(2)
     }
 }

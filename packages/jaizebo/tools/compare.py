@@ -16,6 +16,9 @@ TOPICS = [
     "actuator_motors",
     "sensor_combined",
     "hover_thrust_estimate",
+    "vehicle_command",
+    "vehicle_status",
+    "vehicle_land_detected",
 ]
 
 
@@ -31,6 +34,23 @@ class Run:
         for d in self.ulog.data_list:
             if d.multi_id == 0:
                 self.data[d.name] = d.data
+        self.events.update(self.log_events())
+
+    def first(self, topic, field, value, after):
+        d = self.data[topic]
+        sel = (d[field] == value) & (d["timestamp"] > after)
+        return int(d["timestamp"][sel][0])
+
+    def log_events(self):
+        out = {}
+        out["takeoff"] = self.first("vehicle_command", "command", 22, 0)
+        climbing = self.first("vehicle_status", "nav_state", 17, out["takeoff"])
+        out["hover"] = self.first("vehicle_status", "nav_state", 4, climbing)
+        out["mission"] = self.first("vehicle_command", "command", 176, out["hover"])
+        out["touchdown"] = self.first("vehicle_land_detected", "landed", 1, out["mission"])
+        out["landed"] = self.first("vehicle_status", "arming_state", 1, out["mission"])
+        out["armed"] = self.first("vehicle_status", "arming_state", 2, 0)
+        return out
 
     def series(self, topic, fields, t0):
         d = self.data[topic]
@@ -60,6 +80,11 @@ def phase_errors(a, b, start, end_a, end_b):
     out["pos_rms_m"] = float(np.sqrt(np.mean(np.sum(d * d, axis=1))))
     out["pos_max_m"] = float(np.max(np.sqrt(np.sum(d * d, axis=1))))
     out["z_rms_m"] = float(np.sqrt(np.mean(d[:, 2] ** 2)))
+    if "vehicle_local_position_groundtruth" in a.data and "vehicle_local_position_groundtruth" in b.data:
+        ta, pa = a.series("vehicle_local_position_groundtruth", ["x", "y", "z"], a.events[start])
+        tb, pb = b.series("vehicle_local_position_groundtruth", ["x", "y", "z"], b.events[start])
+        g = resample(ta, pa - pa[0], grid) - resample(tb, pb - pb[0], grid)
+        out["truth_pos_rms_m"] = float(np.sqrt(np.mean(np.sum(g * g, axis=1))))
     ta, ea = a.euler(a.events[start])
     tb, eb = b.euler(b.events[start])
     de = resample(ta, ea, grid) - resample(tb, eb, grid)
@@ -120,6 +145,7 @@ def describe(r):
         "climb_to_4.5m_s": climb_time(r),
         "takeoff_to_loiter_s": (e["hover"] - e["takeoff"]) / 1e6,
         "mission_s": (e["landed"] - e["mission"]) / 1e6,
+        "mission_to_touchdown_s": (e["touchdown"] - e["mission"]) / 1e6,
     }
     out.update(hover_throttle(r))
     out.update(ground_imu(r))
