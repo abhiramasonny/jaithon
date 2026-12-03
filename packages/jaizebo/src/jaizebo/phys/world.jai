@@ -1,5 +1,6 @@
 #: `World`: a built `Model` plus its state and scratch, stepped deterministically at a fixed step. Each step runs
 #: kinematics, collision, constraint rows, smooth dynamics (ABA when nothing is in contact, CRBA and LDL otherwise), Newton and the integrator.
+import std.math as math
 from .model import Model, Builder
 import .kernels as k
 from .collide import Collider
@@ -137,7 +138,7 @@ pub class World {
         self.grad = [0.0] * max(1, nv)
         self.search = [0.0] * max(1, nv)
         self.mv = [0.0] * max(1, nv)
-        self.hc = [0.0] * 36
+        self.hc = [0.0] * (36 + 6 * nv + nv * nv)
         self.chain = [0] * max(1, nv)
         self.jac = [0.0] * (6 * max(1, nv))
         self.opt_gravity = [0.0, model.opt[1], model.opt[2], model.opt[3]]
@@ -180,7 +181,18 @@ pub class World {
         self.qpos = [0.0] * m.nq
         for k in 0..m.nq { self.qpos[k] = m.qpos0[k] }
         self._position()
-        k.crb(m.nbody, nv, m.body_parent, m.dof_bodyid, m.dof_parentid, m.dof_armature, self.cinert, self.cdof, self.crb, self.M)
+        k.crb(
+            m.nbody,
+            nv,
+            m.body_parent,
+            m.dof_bodyid,
+            m.dof_parentid,
+            m.dof_armature,
+            self.cinert,
+            self.cdof,
+            self.crb,
+            self.M
+        )
         k.factor(nv, m.dof_parentid, self.M, self.zero_nv, self.L, self.Dinv)
         var tr = 0.0
         for i in 0..nv { tr += self.M[i * nv + i] }
@@ -193,18 +205,30 @@ pub class World {
             k.solve(nv, m.dof_parentid, self.L, self.Dinv, col, 0)
             for k in 0..nv { minv[k * nv + i] = col[k] }
         }
+        for p in m.plugins {
+            if p.get("kind", "") != "dampratio" { continue }
+            let a: int = p["actuator"]
+            let ratio: float = p["dampratio"]
+            let d = m.jnt_dofadr[m.actuator_jnt[a]]
+            let g = m.actuator_gear[a]
+            let mass = self.M[d * nv + d] / (g * g)
+            m.actuator_bias[3 * a + 2] = -ratio * 2.0 * math.sqrt(m.actuator_gain[a] * mass)
+        }
         for j in 0..m.njnt {
             let d = m.jnt_dofadr[j]
             let t = m.jnt_type[j]
             if t == 0 {
-                let a = (minv[d * nv + d] + minv[(d + 1) * nv + d + 1] + minv[(d + 2) * nv + d + 2]) / 3.0
-                let r = (minv[(d + 3) * nv + d + 3] + minv[(d + 4) * nv + d + 4] + minv[(d + 5) * nv + d + 5]) / 3.0
+                let a = (minv[d * nv + d] + minv[(d + 1) * nv + d + 1] + minv[(d + 2) * nv + d + 2]) /
+                    3.0
+                let r = (minv[(d + 3) * nv + d + 3] + minv[(d + 4) * nv + d + 4] + minv[(d + 5) * nv + d + 5]) /
+                    3.0
                 for k in 0..3 {
                     m.dof_invweight0[d + k] = a
                     m.dof_invweight0[d + 3 + k] = r
                 }
             } elif t == 1 {
-                let r = (minv[d * nv + d] + minv[(d + 1) * nv + d + 1] + minv[(d + 2) * nv + d + 2]) / 3.0
+                let r = (minv[d * nv + d] + minv[(d + 1) * nv + d + 1] + minv[(d + 2) * nv + d + 2]) /
+                    3.0
                 for k in 0..3 { m.dof_invweight0[d + k] = r }
             } else {
                 m.dof_invweight0[d] = minv[d * nv + d]
@@ -213,7 +237,14 @@ pub class World {
         for b in 1..m.nbody {
             let jp: list[float] = [0.0] * (3 * max(1, nv))
             let jr: list[float] = [0.0] * (3 * max(1, nv))
-            self.body_jacobian(b, self.xipos[3 * b], self.xipos[3 * b + 1], self.xipos[3 * b + 2], jp, jr)
+            self.body_jacobian(
+                b,
+                self.xipos[3 * b],
+                self.xipos[3 * b + 1],
+                self.xipos[3 * b + 2],
+                jp,
+                jr
+            )
             var tp = 0.0
             var trr = 0.0
             for r in 0..3 {
@@ -232,7 +263,15 @@ pub class World {
     }
 
     #: Translational and rotational Jacobians (3 x nv each, row-major) of world point `p` fixed to body `b`.
-    pub fn body_jacobian(self, b: int, px: float, py: float, pz: float, jp: list[float], jr: list[float]) -> void {
+    pub fn body_jacobian(
+        self,
+        b: int,
+        px: float,
+        py: float,
+        pz: float,
+        jp: list[float],
+        jr: list[float]
+    ) -> void {
         let m = self.model
         let nv = m.nv
         for k in 0..3 * nv {
@@ -302,7 +341,16 @@ pub class World {
             self.cinert,
             self.cdof
         )
-        k.geom_frames(m.ngeom, m.geom_bodyid, m.geom_pos, m.geom_quat, self.xpos, self.xquat, self.geom_xpos, self.geom_xmat)
+        k.geom_frames(
+            m.ngeom,
+            m.geom_bodyid,
+            m.geom_pos,
+            m.geom_quat,
+            self.xpos,
+            self.xquat,
+            self.geom_xpos,
+            self.geom_xmat
+        )
     }
 
     #: Run collision and fill the constraint rows for the current state (grows buffers on overflow).
@@ -364,7 +412,18 @@ pub class World {
 
     fn _velocity(self) -> void {
         let m = self.model
-        k.com_vel(m.nbody, m.body_parent, m.body_jntadr, m.body_jntnum, m.jnt_type, m.jnt_dofadr, self.qvel, self.cdof, self.cvel, self.cdof_dot)
+        k.com_vel(
+            m.nbody,
+            m.body_parent,
+            m.body_jntadr,
+            m.body_jntnum,
+            m.jnt_type,
+            m.jnt_dofadr,
+            self.qvel,
+            self.cdof,
+            self.cvel,
+            self.cdof_dot
+        )
         k.rne(
             m.nbody,
             m.nv,
@@ -456,7 +515,18 @@ pub class World {
             self.solver_iters = 0
             return
         }
-        k.crb(m.nbody, nv, m.body_parent, m.dof_bodyid, m.dof_parentid, m.dof_armature, self.cinert, self.cdof, self.crb, self.M)
+        k.crb(
+            m.nbody,
+            nv,
+            m.body_parent,
+            m.dof_bodyid,
+            m.dof_parentid,
+            m.dof_armature,
+            self.cinert,
+            self.cdof,
+            self.crb,
+            self.M
+        )
         k.factor(nv, m.dof_parentid, self.M, self.zero_nv, self.L, self.Dinv)
         for i in 0..nv { self.qacc_smooth[i] = self.qfrc_smooth[i] }
         k.solve(nv, m.dof_parentid, self.L, self.Dinv, self.qacc_smooth, 0)
@@ -750,7 +820,8 @@ pub class World {
         }
         for i in 0..2 * (dim - 1) { out[0] += self.efc_force[r0 + i] }
         for d in 1..dim {
-            out[d] = (self.efc_force[r0 + 2 * d - 2] - self.efc_force[r0 + 2 * d - 1]) * self.con[o + 12 + d]
+            out[d] = (self.efc_force[r0 + 2 * d - 2] - self.efc_force[r0 + 2 * d - 1]) *
+                self.con[o + 12 + d]
         }
         return out
     }
@@ -758,7 +829,13 @@ pub class World {
     #: Contact `c` as (geom1, geom2, dist, position, frame rows): normal points from geom1 to geom2.
     pub fn contact(self, c: int) -> (int, int, float, list[float], list[float]) {
         let o = k.CON_STRIDE * c
-        return (int(self.con[o + 28]), int(self.con[o + 29]), self.con[o], self.con[o + 1:o + 4], self.con[o + 4:o + 13])
+        return (
+            int(self.con[o + 28]),
+            int(self.con[o + 29]),
+            self.con[o],
+            self.con[o + 1:o + 4],
+            self.con[o + 4:o + 13]
+        )
     }
 
     #: World-frame (angular, linear) velocity of the point `p` fixed to body `b`, after the last step's velocity update.
@@ -791,7 +868,18 @@ pub class World {
     pub fn compute_mass(self) -> void {
         let m = self.model
         self._position()
-        k.crb(m.nbody, m.nv, m.body_parent, m.dof_bodyid, m.dof_parentid, m.dof_armature, self.cinert, self.cdof, self.crb, self.M)
+        k.crb(
+            m.nbody,
+            m.nv,
+            m.body_parent,
+            m.dof_bodyid,
+            m.dof_parentid,
+            m.dof_armature,
+            self.cinert,
+            self.cdof,
+            self.crb,
+            self.M
+        )
         k.factor(m.nv, m.dof_parentid, self.M, self.zero_nv, self.L, self.Dinv)
     }
 
@@ -800,7 +888,18 @@ pub class World {
         let m = self.model
         let nv = m.nv
         self._position()
-        k.crb(m.nbody, nv, m.body_parent, m.dof_bodyid, m.dof_parentid, m.dof_armature, self.cinert, self.cdof, self.crb, self.M)
+        k.crb(
+            m.nbody,
+            nv,
+            m.body_parent,
+            m.dof_bodyid,
+            m.dof_parentid,
+            m.dof_armature,
+            self.cinert,
+            self.cdof,
+            self.crb,
+            self.M
+        )
         k.mulm(nv, m.dof_parentid, self.M, self.qvel, self.tmp_nv)
         var e = 0.0
         for i in 0..nv { e += 0.5 * self.qvel[i] * self.tmp_nv[i] }

@@ -37,9 +37,25 @@ pub class Collider {
     pub fn collide(self, w: any) -> int {
         let m: Model = w.model
         if m.col_geoms.len() < 2 { return 0 }
-        k.col_aabb(m.col_geoms.len(), m.col_geoms, m.geom_type, m.geom_size, m.geom_rbound, m.geom_margin, w.geom_xpos, w.geom_xmat, self.aabb)
+        k.col_aabb(
+            m.col_geoms.len(),
+            m.col_geoms,
+            m.geom_type,
+            m.geom_size,
+            m.geom_rbound,
+            m.geom_margin,
+            w.geom_xpos,
+            w.geom_xmat,
+            self.aabb
+        )
         loop {
-            self.npair = k.sweep_and_prune(m.col_geoms.len(), self.aabb, self.order, self.pairs, self.pair_cap)
+            self.npair = k.sweep_and_prune(
+                m.col_geoms.len(),
+                self.aabb,
+                self.order,
+                self.pairs,
+                self.pair_cap
+            )
             if self.npair >= 0 { break }
             self.pair_cap *= 2
             self.pairs = [0] * (2 * self.pair_cap)

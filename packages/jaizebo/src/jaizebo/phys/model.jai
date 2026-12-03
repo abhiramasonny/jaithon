@@ -54,7 +54,7 @@ fn _quat_mul(a: list[float], b: list[float]) -> list[float] {
         a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
         a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
         a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
-        a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0]
+        a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
     ]
 }
 
@@ -62,9 +62,15 @@ fn _quat_mul(a: list[float], b: list[float]) -> list[float] {
 pub fn quat_to_mat(q: list[float]) -> list[float] {
     let (w, x, y, z) = (q[0], q[1], q[2], q[3])
     return [
-        w * w + x * x - y * y - z * z, 2.0 * (x * y - w * z), 2.0 * (x * z + w * y),
-        2.0 * (x * y + w * z), w * w - x * x + y * y - z * z, 2.0 * (y * z - w * x),
-        2.0 * (x * z - w * y), 2.0 * (y * z + w * x), w * w - x * x - y * y + z * z
+        w * w + x * x - y * y - z * z,
+        2.0 * (x * y - w * z),
+        2.0 * (x * z + w * y),
+        2.0 * (x * y + w * z),
+        w * w - x * x + y * y - z * z,
+        2.0 * (y * z - w * x),
+        2.0 * (x * z - w * y),
+        2.0 * (y * z + w * x),
+        w * w - x * x - y * y + z * z,
     ]
 }
 
@@ -103,7 +109,7 @@ fn _rot(q: list[float], v: list[float]) -> list[float] {
     return [
         m[0] * v[0] + m[1] * v[1] + m[2] * v[2],
         m[3] * v[0] + m[4] * v[1] + m[5] * v[2],
-        m[6] * v[0] + m[7] * v[1] + m[8] * v[2]
+        m[6] * v[0] + m[7] * v[1] + m[8] * v[2],
     ]
 }
 
@@ -118,7 +124,11 @@ pub fn eig3(a_in: list[float]) -> (list[float], list[float]) {
             let apq = a[3 * p + q]
             if math.fabs(apq) < 1e-300 { continue }
             let theta = (a[3 * q + q] - a[3 * p + p]) / (2.0 * apq)
-            let t = (if theta >= 0.0 { 1.0 } else { -1.0 }) / (math.fabs(theta) + math.sqrt(theta * theta + 1.0))
+            let t = (if theta >= 0.0 {
+                1.0
+            } else {
+                -1.0
+            }) / (math.fabs(theta) + math.sqrt(theta * theta + 1.0))
             let c = 1.0 / math.sqrt(t * t + 1.0)
             let s = t * c
             for k in 0..3 {
@@ -168,13 +178,19 @@ pub fn mesh_mass_props(vert: list[float], face: list[int]) -> (float, list[float
         let a: list[float] = [vert[ia], vert[ia + 1], vert[ia + 2]]
         let b: list[float] = [vert[ib], vert[ib + 1], vert[ib + 2]]
         let d: list[float] = [vert[ic], vert[ic + 1], vert[ic + 2]]
-        let v6 = a[0] * (b[1] * d[2] - b[2] * d[1]) - a[1] * (b[0] * d[2] - b[2] * d[0]) + a[2] * (b[0] * d[1] - b[1] * d[0])
+        let v6 = a[0] * (b[1] * d[2] - b[2] * d[1]) - a[1] * (b[0] * d[2] - b[2] * d[0]) +
+            a[2] * (b[0] * d[1] - b[1] * d[0])
         let v = v6 / 6.0
         vol += v
         for k in 0..3 { c[k] += v * (a[k] + b[k] + d[k]) / 4.0 }
         for (slot, (i, j)) in [(0, 0), (1, 1), (2, 2), (0, 1), (0, 2), (1, 2)].enumerate() {
-            let s = 2.0 * (a[i] * a[j] + b[i] * b[j] + d[i] * d[j]) + a[i] * b[j] + a[j] * b[i] + a[i] * d[j] +
-                a[j] * d[i] + b[i] * d[j] + b[j] * d[i]
+            let s = 2.0 * (a[i] * a[j] + b[i] * b[j] + d[i] * d[j]) +
+                a[i] * b[j] +
+                a[j] * b[i] +
+                a[i] * d[j] +
+                a[j] * d[i] +
+                b[i] * d[j] +
+                b[j] * d[i]
             p[slot] += v * s / 20.0
         }
     }
@@ -218,11 +234,17 @@ pub fn geom_unit_inertia(kind: int, size: list[float]) -> (float, list[float]) {
     }
     if kind == GEOM_ELLIPSOID {
         let (a, b, c) = (size[0], size[1], size[2])
-        return (4.0 / 3.0 * pi * a * b * c, [(b * b + c * c) / 5.0, (a * a + c * c) / 5.0, (a * a + b * b) / 5.0])
+        return (
+            4.0 / 3.0 * pi * a * b * c,
+            [(b * b + c * c) / 5.0, (a * a + c * c) / 5.0, (a * a + b * b) / 5.0]
+        )
     }
     if kind == GEOM_BOX {
         let (a, b, c) = (size[0], size[1], size[2])
-        return (8.0 * a * b * c, [(b * b + c * c) / 3.0, (a * a + c * c) / 3.0, (a * a + b * b) / 3.0])
+        return (
+            8.0 * a * b * c,
+            [(b * b + c * c) / 3.0, (a * a + c * c) / 3.0, (a * a + b * b) / 3.0]
+        )
     }
     return (0.0, [0.0, 0.0, 0.0])
 }
@@ -256,7 +278,13 @@ pub class BodySpec {
     }
 
     #: Set explicit inertial properties: mass, centre of mass, principal frame and principal moments.
-    pub fn set_inertial(self, mass: float, ipos: list[float], iquat: list[float], inertia: list[float]) -> void {
+    pub fn set_inertial(
+        self,
+        mass: float,
+        ipos: list[float],
+        iquat: list[float],
+        inertia: list[float]
+    ) -> void {
         self.inertial = true
         self.mass = mass
         self.ipos = ipos
@@ -265,7 +293,13 @@ pub class BodySpec {
     }
 
     #: Set explicit inertial properties from a full inertia tensor (xx, yy, zz, xy, xz, yz) in the frame `iquat`.
-    pub fn set_inertia_tensor(self, mass: float, ipos: list[float], iquat: list[float], t: list[float]) -> void {
+    pub fn set_inertia_tensor(
+        self,
+        mass: float,
+        ipos: list[float],
+        iquat: list[float],
+        t: list[float]
+    ) -> void {
         let (vals, vecs) = eig3([t[0], t[3], t[4], t[3], t[1], t[5], t[4], t[5], t[2]])
         self.set_inertial(mass, ipos, _quat_mul(normalize(iquat), mat_to_quat(vecs)), vals)
     }
@@ -465,7 +499,9 @@ pub class Builder {
 
     #: Add a body under `parent` (which must already exist) with pose relative to it; returns its index.
     pub fn add_body(self, name: str, parent: int, pos: list[float], quat: list[float]) -> int {
-        if parent < 0 or parent >= self.bodies.len() { throw ValueError(f"body {name}: bad parent {parent}") }
+        if parent < 0 or parent >= self.bodies.len() {
+            throw ValueError(f"body {name}: bad parent {parent}")
+        }
         self.bodies.push(BodySpec(name, parent, pos, quat))
         return self.bodies.len() - 1
     }
@@ -569,7 +605,11 @@ pub class Builder {
             let dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
             for i in 0..3 {
                 for j in 0..3 {
-                    t[3 * i + j] += world[3 * i + j] + gm * ((if i == j { dd } else { 0.0 }) - d[i] * d[j])
+                    t[3 * i + j] += world[3 * i + j] + gm * ((if i == j {
+                        dd
+                    } else {
+                        0.0
+                    }) - d[i] * d[j])
                 }
             }
         }
@@ -710,9 +750,21 @@ pub class Model {
         self._actuators(b)
         self.key_names = b.keys.map(|k| k.name)
         self.key_qpos = b.keys.map(|k| if k.qpos.len() == self.nq { k.qpos } else { self.qpos0[:] })
-        self.key_qvel = b.keys.map(|k| if k.qvel.len() == self.nv { k.qvel } else { [0.0] * self.nv })
-        self.key_ctrl = b.keys.map(|k| if k.ctrl.len() == self.nu { k.ctrl } else { [0.0] * self.nu })
-        self.opt = [b.timestep, b.gravity[0], b.gravity[1], b.gravity[2], b.impratio, b.tolerance, if b.eulerdamp { 1.0 } else { 0.0 }]
+        self.key_qvel = b.keys.map(|k| if k.qvel.len() == self.nv {
+            k.qvel
+        } else {
+            [0.0] * self.nv
+        })
+        self.key_ctrl = b.keys.map(|k| if k.ctrl.len() == self.nu {
+            k.ctrl
+        } else {
+            [0.0] * self.nu
+        })
+        self.opt = [b.timestep, b.gravity[0], b.gravity[1], b.gravity[2], b.impratio, b.tolerance, if b.eulerdamp {
+            1.0
+        } else {
+            0.0
+        }]
         self.cone = b.cone
         self.integrator = b.integrator
         self.iterations = b.iterations
@@ -740,9 +792,21 @@ pub class Model {
         self.body_invweight0 = [0.0] * (2 * n)
         for (i, s) in b.bodies.enumerate() {
             self.body_parent[i] = s.parent
-            if i > 0 and s.parent >= i { throw ValueError(f"body {s.name} comes before its parent") }
-            self.body_rootid[i] = if i == 0 or s.parent == 0 { i } else { self.body_rootid[s.parent] }
-            self.body_weldid[i] = if s.joints.len() > 0 { i } elif i == 0 { 0 } else { self.body_weldid[s.parent] }
+            if i > 0 and s.parent >= i {
+                throw ValueError(f"body {s.name} comes before its parent")
+            }
+            self.body_rootid[i] = if i == 0 or s.parent == 0 {
+                i
+            } else {
+                self.body_rootid[s.parent]
+            }
+            self.body_weldid[i] = if s.joints.len() > 0 {
+                i
+            } elif i == 0 {
+                0
+            } else {
+                self.body_weldid[s.parent]
+            }
             for k in 0..3 {
                 self.body_pos[3 * i + k] = s.pos[k]
                 self.body_ipos[3 * i + k] = s.ipos[k]
@@ -757,9 +821,17 @@ pub class Model {
         self.body_parent[0] = 0
         for i in (1..n).reversed() { self.body_subtreemass[i] += self.body_mass[i] }
         for i in (1..n).reversed() {
-            if self.body_parent[i] > 0 { self.body_subtreemass[self.body_parent[i]] += self.body_subtreemass[i] }
+            if self.body_parent[i] > 0 {
+                self.body_subtreemass[self.body_parent[i]] += self.body_subtreemass[i]
+            }
         }
-        for i in 1..n { self.body_subtreemass[0] += if self.body_parent[i] == 0 { self.body_subtreemass[i] } else { 0.0 } }
+        for i in 1..n {
+            self.body_subtreemass[0] += if self.body_parent[i] == 0 {
+                self.body_subtreemass[i]
+            } else {
+                0.0
+            }
+        }
     }
 
     fn _joints(self, b: Builder) -> void {
@@ -955,7 +1027,9 @@ pub class Model {
             let m = b.meshes[g.mesh]
             var r = 0.0
             for k in 0..m.vert.len() // 3 {
-                let d = m.vert[3 * k] * m.vert[3 * k] + m.vert[3 * k + 1] * m.vert[3 * k + 1] + m.vert[3 * k + 2] * m.vert[3 * k + 2]
+                let d = m.vert[3 * k] * m.vert[3 * k] +
+                    m.vert[3 * k + 1] * m.vert[3 * k + 1] +
+                    m.vert[3 * k + 2] * m.vert[3 * k + 2]
                 if d > r { r = d }
             }
             return math.sqrt(r)
@@ -988,17 +1062,27 @@ pub class Model {
     }
 
     #: Index of the body called `name`, or -1.
-    pub fn body_id(self, name: str) -> int { return if self.body_names.contains(name) { self.body_names.index(name) } else { -1 } }
+    pub fn body_id(self, name: str) -> int {
+        return if self.body_names.contains(name) { self.body_names.index(name) } else { -1 }
+    }
 
     #: Index of the joint called `name`, or -1.
-    pub fn joint_id(self, name: str) -> int { return if self.jnt_names.contains(name) { self.jnt_names.index(name) } else { -1 } }
+    pub fn joint_id(self, name: str) -> int {
+        return if self.jnt_names.contains(name) { self.jnt_names.index(name) } else { -1 }
+    }
 
     #: Index of the geom called `name`, or -1.
-    pub fn geom_id(self, name: str) -> int { return if self.geom_names.contains(name) { self.geom_names.index(name) } else { -1 } }
+    pub fn geom_id(self, name: str) -> int {
+        return if self.geom_names.contains(name) { self.geom_names.index(name) } else { -1 }
+    }
 
     #: Index of the actuator called `name`, or -1.
-    pub fn actuator_id(self, name: str) -> int { return if self.actuator_names.contains(name) { self.actuator_names.index(name) } else { -1 } }
+    pub fn actuator_id(self, name: str) -> int {
+        return if self.actuator_names.contains(name) { self.actuator_names.index(name) } else { -1 }
+    }
 
     #: Index of the keyframe called `name`, or -1.
-    pub fn key_id(self, name: str) -> int { return if self.key_names.contains(name) { self.key_names.index(name) } else { -1 } }
+    pub fn key_id(self, name: str) -> int {
+        return if self.key_names.contains(name) { self.key_names.index(name) } else { -1 }
+    }
 }

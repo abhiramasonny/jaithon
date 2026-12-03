@@ -51,13 +51,34 @@ fn main() -> void {
     let gp = _pd(load_mjcf(_MENAGERIE + "unitree_go2/scene.xml"))
     gp.cone = CONE_PYRAMIDAL
     _bench("go2_stand_pyramidal", gp, 0, true, steps, reps)
-    _bench("stack10", load_mjcf_string(parse_json(read_file(_DIR + "stack10.json"))["xml"]), -1, false, steps, reps)
-    _bench("box_slide", load_mjcf_string(parse_json(read_file(_DIR + "box_slide.json"))["xml"]), 0, false, steps, reps)
+    _bench(
+        "stack10",
+        load_mjcf_string(parse_json(read_file(_DIR + "stack10.json"))["xml"]),
+        -1,
+        false,
+        steps,
+        reps
+    )
+    _bench(
+        "box_slide",
+        load_mjcf_string(parse_json(read_file(_DIR + "box_slide.json"))["xml"]),
+        0,
+        false,
+        steps,
+        reps
+    )
     let p = load_mjcf(_MENAGERIE + "franka_emika_panda/panda_nohand.xml")
     for a in p.actuators {
         a.gain = 0.0
         a.bias = [0.0, 0.0, 0.0]
     }
     _bench("panda_zero_torque", p, 0, false, steps, reps)
-    _bench("panda_scene", load_mjcf(_MENAGERIE + "franka_emika_panda/scene.xml"), 0, false, steps, reps)
+    _bench(
+        "panda_scene",
+        load_mjcf(_MENAGERIE + "franka_emika_panda/scene.xml"),
+        0,
+        false,
+        steps,
+        reps
+    )
 }

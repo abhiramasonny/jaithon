@@ -57,7 +57,9 @@ pub fn compare(w: World, name: str, free_bodies: int) -> (float, float, float) {
 
 fn _report(label: str, r: (float, float, float)) -> void {
     let (p, j, l) = r
-    print(f"{label:<28} max position error {p:.3e} m, max joint error {j:.3e}, final position error {l:.3e} m")
+    print(
+        f"{label:<28} max position error {p:.3e} m, max joint error {j:.3e}, final position error {l:.3e} m"
+    )
 }
 
 fn main() -> void {
@@ -69,6 +71,9 @@ fn main() -> void {
     }
     if Path(_MENAGERIE).exists() {
         _report("go2 elliptic (PD stand)", compare(_go2(1, 60.0, 3.0), "go2_elliptic", 1))
-        _report("go2 pyramidal (PD stand)", compare(_go2(CONE_PYRAMIDAL, 60.0, 3.0), "go2_pyramidal", 1))
+        _report(
+            "go2 pyramidal (PD stand)",
+            compare(_go2(CONE_PYRAMIDAL, 60.0, 3.0), "go2_pyramidal", 1)
+        )
     }
 }

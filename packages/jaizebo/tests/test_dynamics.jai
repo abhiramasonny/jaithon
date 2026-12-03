@@ -28,7 +28,17 @@ fn _close(got: list[float], want: any, tol: float, what: str) -> void {
     assert_true(worst < tol, f"{what}: worst relative error {worst}")
 }
 
-fn _body(b: Builder, name: str, parent: int, pos: list[float], quat: list[float], m: float, ipos: list[float], iquat: list[float], inert: list[float]) -> int {
+fn _body(
+    b: Builder,
+    name: str,
+    parent: int,
+    pos: list[float],
+    quat: list[float],
+    m: float,
+    ipos: list[float],
+    iquat: list[float],
+    inert: list[float]
+) -> int {
     let i = b.add_body(name, parent, pos, quat)
     b.bodies[i].set_inertial(m, ipos, iquat, inert)
     return i
@@ -36,13 +46,33 @@ fn _body(b: Builder, name: str, parent: int, pos: list[float], quat: list[float]
 
 fn _chain() -> World {
     let b = Builder("chain")
-    let a = _body(b, "a", 0, [0.1, 0.2, 1.0], [0.9, 0.1, 0.2, 0.3], 1.3, [0.01, 0.02, -0.1], [0.8, 0.3, 0.1, 0.2], [0.03, 0.02, 0.01])
+    let a = _body(
+        b,
+        "a",
+        0,
+        [0.1, 0.2, 1.0],
+        [0.9, 0.1, 0.2, 0.3],
+        1.3,
+        [0.01, 0.02, -0.1],
+        [0.8, 0.3, 0.1, 0.2],
+        [0.03, 0.02, 0.01]
+    )
     let j1 = b.add_joint("j1", a, JNT_HINGE)
     j1.axis = [0.0, 1.0, 0.0]
     j1.pos = [0.0, 0.0, 0.05]
     j1.damping = 0.3
     j1.armature = 0.02
-    let bb = _body(b, "b", a, [0.0, 0.1, -0.3], [0.7, 0.7, 0.0, 0.0], 0.7, [0.0, 0.0, -0.12], [1.0, 0.0, 0.0, 0.0], [0.01, 0.012, 0.004])
+    let bb = _body(
+        b,
+        "b",
+        a,
+        [0.0, 0.1, -0.3],
+        [0.7, 0.7, 0.0, 0.0],
+        0.7,
+        [0.0, 0.0, -0.12],
+        [1.0, 0.0, 0.0, 0.0],
+        [0.01, 0.012, 0.004]
+    )
     let j2 = b.add_joint("j2", bb, JNT_HINGE)
     j2.axis = [1.0, 0.3, 0.0]
     j2.pos = [0.02, 0.0, 0.0]
@@ -50,13 +80,43 @@ fn _chain() -> World {
     j3.axis = [0.0, 0.0, 1.0]
     j3.stiffness = 20.0
     j3.springref = 0.05
-    let c = _body(b, "c", bb, [0.0, 0.0, -0.25], [1.0, 0.0, 0.0, 0.0], 0.4, [0.03, 0.0, -0.05], [1.0, 0.2, 0.0, 0.0], [0.004, 0.003, 0.002])
+    let c = _body(
+        b,
+        "c",
+        bb,
+        [0.0, 0.0, -0.25],
+        [1.0, 0.0, 0.0, 0.0],
+        0.4,
+        [0.03, 0.0, -0.05],
+        [1.0, 0.2, 0.0, 0.0],
+        [0.004, 0.003, 0.002]
+    )
     let j4 = b.add_joint("j4", c, JNT_BALL)
     j4.pos = [0.0, 0.0, 0.02]
     j4.damping = 0.1
-    let f = _body(b, "f", 0, [1.0, 0.0, 2.0], [1.0, 0.0, 0.0, 0.0], 2.0, [0.05, 0.0, 0.0], [0.9, 0.0, 0.4, 0.1], [0.05, 0.04, 0.03])
+    let f = _body(
+        b,
+        "f",
+        0,
+        [1.0, 0.0, 2.0],
+        [1.0, 0.0, 0.0, 0.0],
+        2.0,
+        [0.05, 0.0, 0.0],
+        [0.9, 0.0, 0.4, 0.1],
+        [0.05, 0.04, 0.03]
+    )
     b.add_joint("free", f, JNT_FREE)
-    let g = _body(b, "g", f, [0.3, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0], 0.5, [0.0, 0.0, -0.1], [1.0, 0.0, 0.0, 0.0], [0.005, 0.005, 0.001])
+    let g = _body(
+        b,
+        "g",
+        f,
+        [0.3, 0.0, 0.0],
+        [1.0, 0.0, 0.0, 0.0],
+        0.5,
+        [0.0, 0.0, -0.1],
+        [1.0, 0.0, 0.0, 0.0],
+        [0.005, 0.005, 0.001]
+    )
     let j5 = b.add_joint("j5", g, JNT_HINGE)
     j5.damping = 0.05
     return World(b.build())
@@ -65,10 +125,28 @@ fn _chain() -> World {
 fn _pendulum(double: bool) -> World {
     let b = Builder("pendulum")
     b.timestep = 0.001
-    let p1 = _body(b, "p1", 0, [0.0, 0.0, if double { 2.0 } else { 1.0 }], [1.0, 0.0, 0.0, 0.0], 1.0, [0.0, 0.0, -0.5], [1.0, 0.0, 0.0, 0.0], if double { [0.02, 0.02, 0.001] } else { [0.01, 0.01, 0.001] })
+    let p1 = _body(b, "p1", 0, [0.0, 0.0, if double {
+        2.0
+    } else {
+        1.0
+    }], [1.0, 0.0, 0.0, 0.0], 1.0, [0.0, 0.0, -0.5], [1.0, 0.0, 0.0, 0.0], if double {
+        [0.02, 0.02, 0.001]
+    } else {
+        [0.01, 0.01, 0.001]
+    })
     b.add_joint("h1", p1, JNT_HINGE).axis = [0.0, 1.0, 0.0]
     if double {
-        let p2 = _body(b, "p2", p1, [0.0, 0.0, -1.0], [1.0, 0.0, 0.0, 0.0], 1.0, [0.0, 0.0, -0.5], [1.0, 0.0, 0.0, 0.0], [0.02, 0.02, 0.001])
+        let p2 = _body(
+            b,
+            "p2",
+            p1,
+            [0.0, 0.0, -1.0],
+            [1.0, 0.0, 0.0, 0.0],
+            1.0,
+            [0.0, 0.0, -0.5],
+            [1.0, 0.0, 0.0, 0.0],
+            [0.02, 0.02, 0.001]
+        )
         b.add_joint("h2", p2, JNT_HINGE).axis = [0.0, 1.0, 0.0]
     }
     return World(b.build())
@@ -101,9 +179,18 @@ fn _check_consts(w: World, gold: any) -> void {
     let want = c["body_invweight0"]
     for b in 0..w.model.nbody {
         if w.model.body_mass[b] <= 0.0 { continue }
-        _close(w.model.body_invweight0[2 * b:2 * b + 2], want[2 * b:2 * b + 2], 1e-9, f"body_invweight0 of {b}")
+        _close(
+            w.model.body_invweight0[2 * b:2 * b + 2],
+            want[2 * b:2 * b + 2],
+            1e-9,
+            f"body_invweight0 of {b}"
+        )
     }
-    assert_near(w.model.meaninertia, float(c["meaninertia"]), 1e-9 * (1.0 + float(c["meaninertia"])))
+    assert_near(
+        w.model.meaninertia,
+        float(c["meaninertia"]),
+        1e-9 * (1.0 + float(c["meaninertia"]))
+    )
 }
 
 fn _check_traj(w: World, gold: any, tol: float) -> void {
@@ -171,7 +258,10 @@ fn test_energy_is_conserved_without_damping() -> void {
     let e0 = w.energy()
     w.run(10000)
     let e1 = w.energy()
-    assert_true(math.fabs(e1 - e0) < 0.02 * math.fabs(e0) + 0.05, f"energy drift {e1 - e0} from {e0}")
+    assert_true(
+        math.fabs(e1 - e0) < 0.02 * math.fabs(e0) + 0.05,
+        f"energy drift {e1 - e0} from {e0}"
+    )
 }
 
 fn test_double_pendulum_trajectory_matches_mujoco() -> void {

@@ -1475,21 +1475,52 @@ pub fn hessian(
             _cone_hess(r, dim, 0.0, mu, efc_D, efc_mu, jaref, jaref, hc)
             let b0 = r * nv
             let n = efc_nnz[r]
-            for a in 0..n {
-                let ia = efc_ind[b0 + a]
+            let wo = dim * dim
+            for i in 0..dim {
                 for c in 0..n {
-                    let ic = efc_ind[b0 + c]
-                    if ic > ia { continue }
                     var s = 0.0
-                    for i in 0..dim {
-                        let ji = efc_J[(r + i) * nv + a]
-                        if ji == 0.0 { continue }
-                        for j in 0..dim { s += ji * hc[i * dim + j] * efc_J[(r + j) * nv + c] }
-                    }
-                    H[ia * nv + ic] += s
+                    for j in 0..dim { s += hc[i * dim + j] * efc_J[(r + j) * nv + c] }
+                    hc[wo + i * n + c] = s
+                }
+            }
+            for a in 0..n {
+                let row = efc_ind[b0 + a] * nv
+                for c in a..n {
+                    var s = 0.0
+                    for i in 0..dim { s += efc_J[(r + i) * nv + a] * hc[wo + i * n + c] }
+                    H[row + efc_ind[b0 + c]] += s
                 }
             }
             r += dim
+            continue
+        }
+        let t = efc_type[r]
+        if t == 3 or t == 4 {
+            var e = r + 1
+            while e < nefc and efc_type[e] == t and efc_id[e] == efc_id[r] { e += 1 }
+            let n = efc_nnz[r]
+            var any = false
+            for q in r..e {
+                if state[q] == 1 { any = true }
+            }
+            if any {
+                for x in 0..n * n { hc[x] = 0.0 }
+                for q in r..e {
+                    if state[q] != 1 { continue }
+                    let d = efc_D[q]
+                    let b = q * nv
+                    for a in 0..n {
+                        let va = d * efc_J[b + a]
+                        for c in a..n { hc[a * n + c] += va * efc_J[b + c] }
+                    }
+                }
+                let b0 = r * nv
+                for a in 0..n {
+                    let row = efc_ind[b0 + a] * nv
+                    for c in a..n { H[row + efc_ind[b0 + c]] += hc[a * n + c] }
+                }
+            }
+            r = e
             continue
         }
         if state[r] == 1 {
