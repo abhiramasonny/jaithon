@@ -1,7 +1,7 @@
 #: The ROS node: names and remapping, publishers, subscriptions, timers, guard conditions, callback
 #: groups, the minimal parameter API, graph queries, its logger and `/rosout`, and sim time.
 from .names import validate_node_name, validate_namespace, node_fqn, expand_topic_name, remap_node, remap_topic
-from .names import parse_ros_args, is_hidden, RemapRule
+from .names import parse_ros_args, is_hidden, RemapRule, RosArgs
 from .qos import QoS
 from .time import Clock, ClockType, Duration, Time, Rate, to_ns
 from .graph import endpoints_on, endpoint_info, make_gid, TopicEndpointInfo
@@ -10,85 +10,48 @@ from .log import Logger, Severity, level_number, set_rosout_hook
 from .filter import ContentFilter
 from .endpoint import Publisher, Subscription, PublisherEventCallbacks, SubscriptionEventCallbacks, TypeAdapter
 from .entities import Timer, GuardCondition, CallbackGroup, CallbackGroupType
+from .service import Service, Client, service_of_topic, service_type_of
+from .params import Parameter, ParameterType, ParameterDescriptor, SetParametersResult, ParameterStore, ParameterCallbackHandle
+from .params import load_params_file, overrides_for, dump_params
+from .param_services import ParameterService, TypeDescriptionService, LoggerService
 from .registry import lookup
-from jairos.msg.rcl_interfaces import Log
+from jairos.msg.rcl_interfaces import Log, ParameterEvent, ListParametersResult
 from jairos.msg.rosgraph_msgs import Clock as ClockMsg
 
-#: The type of a parameter value, numbered like `rcl_interfaces/ParameterType`.
-pub enum ParameterType { NOT_SET, BOOL, INTEGER, DOUBLE, STRING, BYTE_ARRAY, BOOL_ARRAY, INTEGER_ARRAY, DOUBLE_ARRAY, STRING_ARRAY }
+#: What component containers pass to a node class: extra command-line arguments, parameter
+#: overrides and the context. `Node.init(name, options: opts)` applies them.
+pub class NodeOptions {
+    pub var cli_args: list[str]
+    pub var parameter_overrides: dict[str, any]
+    pub var context: Context?
+    pub var use_global_arguments: bool
+    pub var use_intra_process_comms: bool
+    pub var start_parameter_services: bool
+    pub var enable_rosout: bool
 
-#: Raised when getting or setting a parameter that was never declared.
-pub class ParameterNotDeclaredError extends KeyError {
-    pub fn init(self, message: str) { super(message) }
-}
-
-#: Raised when declaring a parameter twice.
-pub class ParameterAlreadyDeclaredError extends KeyError {
-    pub fn init(self, message: str) { super(message) }
-}
-
-#: Raised when a value does not fit the parameter's type, range or read-only flag.
-pub class InvalidParameterValueError extends ValueError {
-    pub fn init(self, message: str) { super(message) }
-}
-
-#: The parameter type of a Jaithon value.
-pub fn parameter_type_of(value: any) -> ParameterType {
-    if value == null { return ParameterType.NOT_SET }
-    if value is bool { return ParameterType.BOOL }
-    if value is int { return ParameterType.INTEGER }
-    if value is float { return ParameterType.DOUBLE }
-    if value is str { return ParameterType.STRING }
-    if value is bytes { return ParameterType.BYTE_ARRAY }
-    if value is list {
-        if value.len() == 0 { return ParameterType.STRING_ARRAY }
-        let first = value[0]
-        if first is bool { return ParameterType.BOOL_ARRAY }
-        if first is int { return ParameterType.INTEGER_ARRAY }
-        if first is float { return ParameterType.DOUBLE_ARRAY }
-        if first is str { return ParameterType.STRING_ARRAY }
-    }
-    throw InvalidParameterValueError(f"{type_of(value)} is not a parameter type")
-}
-
-#: A named parameter value.
-pub class Parameter {
-    pub let name: str
-    pub let value: any
-    pub let type_: ParameterType
-
-    pub fn init(self, name: str, value: any = null) {
-        self.name = name
-        self.value = value
-        self.type_ = parameter_type_of(value)
-    }
-
-    fn __repr__(self) -> str { return f"Parameter({self.name}={repr(self.value)})" }
-}
-
-#: Describes a parameter: description, read-only, dynamic typing and a numeric `range` (lo, hi).
-pub class ParameterDescriptor {
-    pub let description: str
-    pub let read_only: bool
-    pub let dynamic_typing: bool
-    pub let range: any
-
-    pub fn init(self, description: str = "", read_only: bool = false, dynamic_typing: bool = false, range: any = null) {
-        self.description = description
-        self.read_only = read_only
-        self.dynamic_typing = dynamic_typing
-        self.range = range
+    pub fn init(
+        self,
+        cli_args: list[str] = [],
+        parameter_overrides: dict[str, any] = {},
+        context: Context? = null,
+        use_global_arguments: bool = true,
+        use_intra_process_comms: bool = true,
+        start_parameter_services: bool = true,
+        enable_rosout: bool = true
+    ) {
+        self.cli_args = cli_args
+        self.parameter_overrides = parameter_overrides
+        self.context = context
+        self.use_global_arguments = use_global_arguments
+        self.use_intra_process_comms = use_intra_process_comms
+        self.start_parameter_services = start_parameter_services
+        self.enable_rosout = enable_rosout
     }
 }
 
-#: The outcome of setting one parameter.
-pub class SetParametersResult {
-    pub let successful: bool
-    pub let reason: str
-
-    pub fn init(self, successful: bool, reason: str = "") {
-        self.successful = successful
-        self.reason = reason
+fn _file_overrides(args: RosArgs, fqn: str, into: dict[str, any]) -> void {
+    for path in args.params_files {
+        for (k, v) in overrides_for(load_params_file(path), fqn).items() { into[k] = v }
     }
 }
 
@@ -133,11 +96,9 @@ pub class Node {
     var ns: str
     var rules: list[RemapRule]
     var logger: Logger
-    var params: dict[str, any]
-    var descriptors: dict[str, ParameterDescriptor]
-    var overrides: dict[str, any]
-    var allow_undeclared: bool
-    var on_set: list[any]
+    #: The node's parameters; the parameter methods below delegate to it.
+    pub var parameters: ParameterStore
+    pub var parameter_events: any
     var publishers: list[any]
     var subscriptions: list[any]
     var timers: list[Timer]
@@ -145,6 +106,8 @@ pub class Node {
     pub var rosout: any
     var clock_sub: any
     pub var destroyed: bool
+    #: Services, clients and other composite entities, destroyed with the node.
+    pub var owned: list[any]
 
     #: Create a node named `name` in `namespace` (relative namespaces get a leading `/`).
     #: `cli_args` hold node-local `--ros-args`; global arguments of the context apply too unless
@@ -162,9 +125,29 @@ pub class Node {
         automatically_declare_parameters_from_overrides: bool = false,
         clock_type: ClockType = ClockType.ROS_TIME,
         start_parameter_services: bool = true,
-        enable_logger_service: bool = false
+        enable_logger_service: bool = false,
+        start_parameter_event_publisher: bool = true,
+        start_type_description_service: bool = true,
+        options: NodeOptions? = null
     ) {
-        let ctx = context ?? default_context()
+        var extra_args = cli_args
+        var extra_overrides = parameter_overrides
+        var use_global = use_global_arguments
+        var with_rosout = enable_rosout
+        var with_services = start_parameter_services
+        var given_ctx = context
+        if options != null {
+            extra_args = options.cli_args + cli_args
+            var merged: dict[str, any] = {}
+            for (k, v) in options.parameter_overrides.items() { merged[k] = v }
+            for (k, v) in parameter_overrides.items() { merged[k] = v }
+            extra_overrides = merged
+            use_global = use_global and options.use_global_arguments
+            with_rosout = enable_rosout and options.enable_rosout
+            with_services = start_parameter_services and options.start_parameter_services
+            given_ctx = context ?? options.context
+        }
+        let ctx = given_ctx ?? default_context()
         let rt = ctx.runtime()
         rt.check_ok()
         self.rt = rt
@@ -174,9 +157,9 @@ pub class Node {
         var ns = if namespace == "" { "/" } else { namespace }
         if not ns.starts_with("/") { ns = "/" + ns }
         validate_namespace(ns)
-        let local = parse_ros_args(["--ros-args"] + cli_args.filter(|a| a != "--ros-args"))
+        let local = parse_ros_args(["--ros-args"] + extra_args.filter(|a| a != "--ros-args"))
         var rules: list[RemapRule] = local.remaps
-        if use_global_arguments { rules = rules + ctx.args.remaps }
+        if use_global { rules = rules + ctx.args.remaps }
         let (new_name, new_ns) = remap_node(rules, name, ns)
         self.name = new_name
         self.ns = new_ns
@@ -187,10 +170,7 @@ pub class Node {
         self.default_group = CallbackGroup()
         self.groups = [self.default_group]
         self.executor = null
-        self.params = {}
-        self.descriptors = {}
-        self.allow_undeclared = allow_undeclared_parameters
-        self.on_set = []
+        self.parameter_events = null
         self.publishers = []
         self.subscriptions = []
         self.timers = []
@@ -198,16 +178,18 @@ pub class Node {
         self.rosout = null
         self.clock_sub = null
         self.destroyed = false
+        self.owned = []
         var overrides: dict[str, any] = {}
         let fqn = node_fqn(new_name, new_ns)
-        let sources = if use_global_arguments { [ctx.args, local] } else { [local] }
+        let sources = if use_global { [ctx.args, local] } else { [local] }
         for args in sources {
+            _file_overrides(args, fqn, overrides)
             for p in args.params {
                 if p[0] == null or p[0] == name or p[0] == new_name or p[0] == fqn { overrides[p[1]] = p[2] }
             }
         }
-        for (k, v) in parameter_overrides.items() { overrides[k] = v }
-        self.overrides = overrides
+        for (k, v) in extra_overrides.items() { overrides[k] = v }
+        self.parameters = ParameterStore(fqn, overrides, allow_undeclared_parameters)
         let g = ctx.domain.snapshot()
         for n in g["nodes"].values() {
             if n["name"] == new_name and n["ns"] == new_ns {
@@ -222,7 +204,7 @@ pub class Node {
             return null
         })
         rt.nodes.push(self)
-        if enable_rosout and ctx.args.rosout_logs {
+        if with_rosout and ctx.args.rosout_logs {
             self.rosout = Publisher[Log](self, Log, "/rosout", QoS.rosout(), PublisherEventCallbacks())
             set_rosout_hook(logger_name, fn(severity: Severity, lname: str, text: str, file: str, function: str, line: int, stamp: int) -> void {
                 let r = self.rosout
@@ -232,10 +214,17 @@ pub class Node {
                 }
             })
         }
+        if start_parameter_event_publisher {
+            self.parameter_events = Publisher[ParameterEvent](self, ParameterEvent, "/parameter_events", QoS.parameter_events(), PublisherEventCallbacks())
+        }
+        self.parameters.listener = self.on_parameters_changed
         if automatically_declare_parameters_from_overrides {
             for (k, v) in overrides.items() { self.declare_parameter(k, v) }
         }
-        self.declare_parameter("use_sim_time", false)
+        if not self.parameters.has("use_sim_time") { self.declare_parameter("use_sim_time", false) }
+        if with_services { self.own(ParameterService(self)) }
+        if start_type_description_service { self.own(TypeDescriptionService(self)) }
+        if enable_logger_service { self.own(LoggerService(self)) }
     }
 
     #: The node name (after remapping).
@@ -405,6 +394,49 @@ pub class Node {
     #: Every callback group of this node.
     pub fn callback_groups(self) -> list[CallbackGroup] { return self.groups }
 
+    #: Serve `srv_type` on `name` (expanded and remapped like a topic). `callback(request,
+    #: response)` returns the response or a `Future` of it; see `Service` for `with_header` and
+    #: `deferred`. `qos` defaults to the services profile.
+    pub fn service(self, srv_type: any, name: str, callback: any, qos: any = null, group: CallbackGroup? = null, with_header: bool = false, deferred: bool = false) -> Service {
+        self.check_alive()
+        let s = Service(self, srv_type, self.resolve_topic_name(name), callback, _depth_or_qos(qos, QoS.services()), group ?? self.default_group, with_header, deferred)
+        self.owned.push(s)
+        return s
+    }
+
+    #: rclpy's `create_service(srv_type, srv_name, callback, qos_profile, callback_group)`.
+    pub fn create_service(self, srv_type: any, srv_name: str, callback: any, qos_profile: any = null, callback_group: CallbackGroup? = null) -> Service {
+        return self.service(srv_type, srv_name, callback, qos_profile, callback_group)
+    }
+
+    #: A client of service `name` of type `srv_type`.
+    pub fn client(self, srv_type: any, name: str, qos: any = null, group: CallbackGroup? = null) -> Client {
+        self.check_alive()
+        let c = Client(self, srv_type, self.resolve_topic_name(name), _depth_or_qos(qos, QoS.services()), group ?? self.default_group)
+        self.owned.push(c)
+        return c
+    }
+
+    #: rclpy's `create_client(srv_type, srv_name, qos_profile, callback_group)`.
+    pub fn create_client(self, srv_type: any, srv_name: str, qos_profile: any = null, callback_group: CallbackGroup? = null) -> Client {
+        return self.client(srv_type, srv_name, qos_profile, callback_group)
+    }
+
+    #: Remove a service, client or other owned entity.
+    pub fn destroy_owned(self, entity: any) -> void {
+        entity.destroy()
+        self.owned = self.owned.filter(|x| id(x) != id(entity))
+    }
+
+    #: Remove a service.
+    pub fn destroy_service(self, s: Service) -> void { self.destroy_owned(s) }
+
+    #: Remove a client.
+    pub fn destroy_client(self, c: Client) -> void { self.destroy_owned(c) }
+
+    #: Keep `entity` (anything with `destroy()`) alive with the node and destroy it with the node.
+    pub fn own(self, entity: any) -> void { self.owned.push(entity) }
+
     #: Remove a publisher.
     pub fn destroy_publisher(self, p: any) -> void {
         p.destroy()
@@ -444,8 +476,10 @@ pub class Node {
         for p in self.publishers { p.destroy() }
         for s in self.subscriptions { s.destroy() }
         if self.rosout != null { self.rosout.destroy() }
+        if self.parameter_events != null { self.parameter_events.destroy() }
         for t in self.timers { t.cancel() }
         for gc in self.guards { gc.destroy() }
+        for o in self.owned { o.destroy() }
         self.destroyed = true
         let me = self.id
         self.rt.nodes = self.rt.nodes.filter(|n| id(n) != id(self))
@@ -459,114 +493,125 @@ pub class Node {
     #: Has `destroy_node` run?
     pub fn is_destroyed(self) -> bool { return self.destroyed }
 
-    #: Declare a parameter. An override from the command line or `parameter_overrides` wins over
-    #: `default` unless `ignore_override`. Returns the parameter.
-    pub fn declare_parameter(self, name: str, default: any = null, descriptor: ParameterDescriptor? = null, ignore_override: bool = false) -> Parameter {
-        if self.params.has(name) { throw ParameterAlreadyDeclaredError(f"parameter '{name}' is already declared on {self.get_fully_qualified_name()}") }
-        let d = descriptor ?? ParameterDescriptor()
-        var value = default
-        if not ignore_override and self.overrides.has(name) { value = self.overrides[name] }
-        if default != null and value != null and not d.dynamic_typing { value = self.coerce(name, default, value) }
-        self.check_range(name, d, value)
-        self.params[name] = value
-        self.descriptors[name] = d
-        if name == "use_sim_time" { self.apply_sim_time(value == true) }
-        return Parameter(name, value)
+    #: Declare a parameter. `value` is the default, a `ParameterType` (typed, no default) or null
+    #: (dynamically typed). An override from a parameter file, `-p` or `parameter_overrides` wins
+    #: unless `ignore_override`. `descriptor` is a `ParameterDescriptor` or an
+    #: `rcl_interfaces/ParameterDescriptor`. Returns the parameter.
+    pub fn declare_parameter(self, name: str, value: any = null, descriptor: any = null, ignore_override: bool = false) -> Parameter {
+        return self.parameters.declare(name, value, descriptor, ignore_override)
     }
 
-    #: Declare several `(name, default)` pairs under `namespace.`.
-    pub fn declare_parameters(self, namespace: str, parameters: list[any]) -> list[Parameter] {
+    #: Declare several `(name, value)` or `(name, value, descriptor)` entries under `namespace.`.
+    pub fn declare_parameters(self, namespace: str, parameters: list[any], ignore_override: bool = false) -> list[Parameter] {
         let prefix = if namespace == "" { "" } else { namespace + "." }
-        return parameters.map(|p| self.declare_parameter(prefix + p[0], p[1]))
+        return parameters.map(|p| self.declare_parameter(prefix + p[0], p[1], if p.len() > 2 { p[2] } else { null }, ignore_override))
     }
 
-    #: The value of parameter `name`, declaring it with `default` first if needed. `desc` and
-    #: `range` (lo, hi) describe it.
-    pub fn param(self, name: str, default: any, desc: str = "", range: any = null, read_only: bool = false) -> any {
-        if not self.params.has(name) { self.declare_parameter(name, default, ParameterDescriptor(desc, read_only, false, range)) }
-        return self.params[name]
-    }
-
-    fn coerce(self, name: str, default: any, value: any) -> any {
-        let want = parameter_type_of(default)
-        let got = parameter_type_of(value)
-        if want == got { return value }
-        if want == ParameterType.DOUBLE and got == ParameterType.INTEGER { return float(value) }
-        throw InvalidParameterValueError(f"parameter '{name}' is {want} but got {got} ({repr(value)})")
-    }
-
-    fn check_range(self, name: str, d: ParameterDescriptor, value: any) -> void {
-        let r = d.range
-        if r == null or value == null { return }
-        if value < r[0] or value > r[1] {
-            throw InvalidParameterValueError(f"parameter '{name}' = {value} is outside its range [{r[0]}, {r[1]}]")
-        }
+    #: The value of parameter `name`, declaring it with `default` first if needed. `desc`, `range`
+    #: (from, to), `step` and `read_only` describe it.
+    pub fn param(self, name: str, default: any, desc: str = "", range: any = null, read_only: bool = false, step: any = null) -> any {
+        if not self.parameters.has(name) { self.declare_parameter(name, default, ParameterDescriptor(desc, read_only, false, range, step)) }
+        return self.parameters.get(name).value
     }
 
     #: Is `name` declared?
-    pub fn has_parameter(self, name: str) -> bool { return self.params.has(name) }
+    pub fn has_parameter(self, name: str) -> bool { return self.parameters.has(name) }
 
     #: The parameter `name`; raises `ParameterNotDeclaredError` unless undeclared parameters are allowed.
-    pub fn get_parameter(self, name: str) -> Parameter {
-        if self.params.has(name) { return Parameter(name, self.params[name]) }
-        if self.allow_undeclared { return Parameter(name, null) }
-        throw ParameterNotDeclaredError(f"parameter '{name}' is not declared on {self.get_fully_qualified_name()}")
-    }
+    pub fn get_parameter(self, name: str) -> Parameter { return self.parameters.get(name) }
 
     #: The parameter `name`, or `alternative` when it is not declared.
     pub fn get_parameter_or(self, name: str, alternative: Parameter) -> Parameter {
-        if self.params.has(name) { return Parameter(name, self.params[name]) }
+        if self.parameters.has(name) { return self.parameters.get(name) }
         return alternative
     }
 
     #: Several parameters by name.
-    pub fn get_parameters(self, names: list[str]) -> list[Parameter] { return names.map(|n| self.get_parameter(n)) }
+    pub fn get_parameters(self, names: list[str]) -> list[Parameter] { return names.map(|n| self.parameters.get(n)) }
 
-    #: Every declared name, sorted.
-    pub fn list_parameters(self) -> list[str] { return sorted(self.params.keys()) }
+    #: rclpy's `get_parameters_by_prefix`: parameters under `prefix.`, keyed by the rest of the name.
+    pub fn get_parameters_by_prefix(self, prefix: str) -> dict[str, Parameter] { return self.parameters.by_prefix(prefix) }
 
-    #: Remove a declared parameter.
-    pub fn undeclare_parameter(self, name: str) -> void {
-        if not self.params.has(name) { throw ParameterNotDeclaredError(f"parameter '{name}' is not declared") }
-        if self.descriptors[name].read_only { throw InvalidParameterValueError(f"parameter '{name}' is read-only") }
-        self.params.remove(name)
-        self.descriptors.remove(name)
+    #: Names under `prefixes` at most `depth` levels down (0: any), as an
+    #: `rcl_interfaces/ListParametersResult` with `names` and `prefixes`.
+    pub fn list_parameters(self, prefixes: list[str] = [], depth: int = 0) -> ListParametersResult {
+        let (names, found) = self.parameters.list(prefixes, depth)
+        return ListParametersResult(names, found)
     }
 
-    #: Validate each change with the type, range, read-only flag and `on_set` callbacks, then apply it.
-    pub fn set_parameters(self, parameters: list[Parameter]) -> list[SetParametersResult] {
-        var out: list[SetParametersResult] = []
-        for p in parameters { out.push(self.set_one(p)) }
-        return out
+    #: Remove a declared parameter (dynamically typed and not read-only).
+    pub fn undeclare_parameter(self, name: str) -> void { self.parameters.undeclare(name) }
+
+    #: Set each parameter on its own after the pre-set, on-set, type, range and read-only checks.
+    #: Undeclared names raise `ParameterNotDeclaredError` unless undeclared parameters are allowed.
+    pub fn set_parameters(self, parameters: list[Parameter]) -> list[SetParametersResult] { return self.parameters.set(parameters) }
+
+    #: Set all of `parameters` or none of them.
+    pub fn set_parameters_atomically(self, parameters: list[Parameter]) -> SetParametersResult { return self.parameters.set_atomically(parameters) }
+
+    #: The descriptor of `name`.
+    pub fn describe_parameter(self, name: str) -> ParameterDescriptor { return self.parameters.describe(name) }
+
+    #: The descriptors of `names`.
+    pub fn describe_parameters(self, names: list[str]) -> list[ParameterDescriptor] { return names.map(|n| self.parameters.describe(n)) }
+
+    #: The current types of `names`.
+    pub fn get_parameter_types(self, names: list[str]) -> list[ParameterType] { return names.map(|n| self.parameters.type_of(n)) }
+
+    #: Register `callback(parameters) -> SetParametersResult` to validate changes; the most recently
+    #: added runs first. Returns a handle for `remove_on_set_parameters_callback`.
+    pub fn add_on_set_parameters_callback(self, callback: any) -> ParameterCallbackHandle {
+        self.parameters.on_set = [callback] + self.parameters.on_set
+        return ParameterCallbackHandle(callback)
     }
 
-    fn set_one(self, p: Parameter) -> SetParametersResult {
-        if not self.params.has(p.name) {
-            if not self.allow_undeclared { return SetParametersResult(false, f"parameter '{p.name}' is not declared") }
-            self.descriptors[p.name] = ParameterDescriptor(dynamic_typing: true)
-            self.params[p.name] = null
-        }
-        let d = self.descriptors[p.name]
-        if d.read_only { return SetParametersResult(false, f"parameter '{p.name}' is read-only") }
-        var value = p.value
-        try {
-            let old = self.params[p.name]
-            if old != null and not d.dynamic_typing { value = self.coerce(p.name, old, value) }
-            self.check_range(p.name, d, value)
-        } catch e: InvalidParameterValueError {
-            return SetParametersResult(false, e.message)
-        }
-        for cb in self.on_set {
-            let r = cb([Parameter(p.name, value)])
-            if not r.successful { return r }
-        }
-        self.params[p.name] = value
-        if p.name == "use_sim_time" { self.apply_sim_time(value == true) }
-        return SetParametersResult(true)
+    #: Unregister an on-set callback.
+    pub fn remove_on_set_parameters_callback(self, handle: ParameterCallbackHandle) -> void {
+        self.parameters.on_set = self.parameters.on_set.filter(|c| id(c) != id(handle.callback))
     }
 
-    #: Register `callback(parameters) -> SetParametersResult` to validate changes.
-    pub fn add_on_set_parameters_callback(self, callback: any) -> void { self.on_set.push(callback) }
+    #: Register `callback(parameters) -> parameters`, which may change the list before validation.
+    pub fn add_pre_set_parameters_callback(self, callback: any) -> ParameterCallbackHandle {
+        self.parameters.pre_set.push(callback)
+        return ParameterCallbackHandle(callback)
+    }
+
+    #: Unregister a pre-set callback.
+    pub fn remove_pre_set_parameters_callback(self, handle: ParameterCallbackHandle) -> void {
+        self.parameters.pre_set = self.parameters.pre_set.filter(|c| id(c) != id(handle.callback))
+    }
+
+    #: Register `callback(parameters)`, run after a change is committed.
+    pub fn add_post_set_parameters_callback(self, callback: any) -> ParameterCallbackHandle {
+        self.parameters.post_set.push(callback)
+        return ParameterCallbackHandle(callback)
+    }
+
+    #: Unregister a post-set callback.
+    pub fn remove_post_set_parameters_callback(self, handle: ParameterCallbackHandle) -> void {
+        self.parameters.post_set = self.parameters.post_set.filter(|c| id(c) != id(handle.callback))
+    }
+
+    #: The node's parameters as parameter file YAML (`ros2 param dump`).
+    pub fn dump_parameters(self) -> str { return dump_params(self.get_fully_qualified_name(), self.parameters.as_tree()) }
+
+    #: Set the parameters a YAML parameter file gives this node (`ros2 param load`).
+    pub fn load_parameters(self, path: str) -> list[SetParametersResult] {
+        var params: list[Parameter] = []
+        for (k, v) in overrides_for(load_params_file(path), self.get_fully_qualified_name()).items() { params.push(Parameter(k, v)) }
+        return self.set_parameters(params)
+    }
+
+    #: Publish `/parameter_events` and follow `use_sim_time` (the parameter store's listener).
+    pub fn on_parameters_changed(self, new_: list[Parameter], changed: list[Parameter], deleted: list[Parameter]) -> void {
+        for p in new_ + changed {
+            if p.name == "use_sim_time" { self.apply_sim_time(p.value == true) }
+        }
+        let pe = self.parameter_events
+        if pe != null and not self.destroyed {
+            pe.publish(ParameterEvent(self.clock.now().to_msg(), self.get_fully_qualified_name(), new_.map(|p| p.to_parameter_msg()), changed.map(|p| p.to_parameter_msg()), deleted.map(|p| p.to_parameter_msg())))
+        }
+    }
 
     fn apply_sim_time(self, on: bool) -> void {
         if self.clock.clock_type != ClockType.ROS_TIME { return }
@@ -601,7 +646,7 @@ pub class Node {
     fn names_and_types(self, filter: any, include_hidden: bool) -> list[(str, list[str])] {
         var by_topic: dict[str, list[str]] = {}
         for e in self.context.domain.snapshot()["endpoints"].values() {
-            if not filter(e) { continue }
+            if not e["topic"].starts_with("/") or not filter(e) { continue }
             if not include_hidden and is_hidden(e["topic"]) { continue }
             let types = by_topic.get(e["topic"]) ?? []
             if not types.contains(e["type"]) { types.push(e["type"]) }
@@ -627,14 +672,44 @@ pub class Node {
         return self.names_and_types(|e| e["kind"] == "sub" and e["node_name"] == node_name and e["node_ns"] == node_namespace, include_hidden)
     }
 
-    #: Services arrive in phase 1e; until then the list is empty.
-    pub fn get_service_names_and_types(self) -> list[(str, list[str])] { return [] }
+    fn services_where(self, kind: str, filter: any) -> list[(str, list[str])] {
+        var by_name: dict[str, list[str]] = {}
+        for e in self.context.domain.snapshot()["endpoints"].values() {
+            if e["kind"] != kind or not filter(e) { continue }
+            let name = service_of_topic(e["topic"])
+            if name == null { continue }
+            let types = by_name.get(name) ?? []
+            let t = service_type_of(e["type"])
+            if not types.contains(t) { types.push(t) }
+            by_name[name] = types
+        }
+        var out: list[(str, list[str])] = []
+        for n in sorted(by_name.keys()) { out.push((n, sorted(by_name[n]))) }
+        return out
+    }
 
-    #: Services by node (empty until phase 1e).
-    pub fn get_service_names_and_types_by_node(self, node_name: str, node_namespace: str) -> list[(str, list[str])] { return [] }
+    #: `(service, [types])` for every service with a server, sorted.
+    pub fn get_service_names_and_types(self) -> list[(str, list[str])] { return self.services_where("sub", |e| true) }
 
-    #: Clients by node (empty until phase 1e).
-    pub fn get_client_names_and_types_by_node(self, node_name: str, node_namespace: str) -> list[(str, list[str])] { return [] }
+    #: Services the node `node_name` in `node_namespace` serves.
+    pub fn get_service_names_and_types_by_node(self, node_name: str, node_namespace: str) -> list[(str, list[str])] {
+        return self.services_where("sub", |e| e["node_name"] == node_name and e["node_ns"] == node_namespace)
+    }
+
+    #: Services the node `node_name` in `node_namespace` has clients for.
+    pub fn get_client_names_and_types_by_node(self, node_name: str, node_namespace: str) -> list[(str, list[str])] {
+        return self.services_where("pub", |e| e["node_name"] == node_name and e["node_ns"] == node_namespace)
+    }
+
+    #: How many servers `service` (expanded for this node) has.
+    pub fn count_services(self, service: str) -> int {
+        return endpoints_on(self.context.domain.snapshot(), "rq" + self.resolve_topic_name(service) + "Request", "sub").len()
+    }
+
+    #: How many clients `service` has.
+    pub fn count_clients(self, service: str) -> int {
+        return endpoints_on(self.context.domain.snapshot(), "rq" + self.resolve_topic_name(service) + "Request", "pub").len()
+    }
 
     #: How many publishers `topic` (expanded for this node) has.
     pub fn count_publishers(self, topic: str) -> int {

@@ -49,10 +49,17 @@ from .endpoint import DeadlineMissedStatus, LivelinessLostStatus, LivelinessChan
 from .endpoint import IncompatibleQoSStatus, MatchedStatus, PublisherEventCallbacks, SubscriptionEventCallbacks
 from .endpoint import TypeMismatchError, BackPressureError, MessageMutatedError, LoanError
 from .entities import Timer, TimerInfo, GuardCondition, GuardHandle, CallbackGroup, CallbackGroupType, Future
-from .node import Node, Parameter, ParameterType, ParameterDescriptor, SetParametersResult
-from .node import ParameterNotDeclaredError, ParameterAlreadyDeclaredError, InvalidParameterValueError
+from .node import Node, NodeOptions
+from .params import Parameter, ParameterType, ParameterDescriptor, SetParametersResult, ParameterCallbackHandle, ParameterStore
+from .params import ParameterNotDeclaredError, ParameterAlreadyDeclaredError, InvalidParameterValueError, InvalidParameterTypeError
+from .params import ParameterImmutableError, ParameterUninitializedError, ParameterFileError, parameter_type_of, parameter_type_from_int
+from .params import value_to_msg, value_from_msg, parse_params_text, load_params_file, overrides_for, node_pattern_matches, dump_params
+from .yaml import parse_yaml, dump_yaml, YamlError
+from .param_services import ParameterService, TypeDescriptionService, LoggerService, ParameterEventHandler, ParameterEventCallbackHandle
+from .param_services import AsyncParametersClient, SyncParametersClient, get_parameter_from_event, get_parameters_from_event
 from .executor import SingleThreadedExecutor, StaticSingleThreadedExecutor, EventsExecutor, MultiThreadedExecutor
 from .executor import WaitSet, WaitResult, spin, spin_once, spin_until_future_complete, run
+from .service import Service, Client, RequestHeader, ServiceIntrospectionState, Introspection, SyncCallError, ServiceTimeoutError
 from .msg.geometry_msgs import Vector3
 
 export { Duration, Time, Clock, ClockType, ClockChange, ClockMismatchError, TimeSource, JumpThreshold }
@@ -76,10 +83,17 @@ export { DeadlineMissedStatus, LivelinessLostStatus, LivelinessChangedStatus, Me
 export { IncompatibleQoSStatus, MatchedStatus, PublisherEventCallbacks, SubscriptionEventCallbacks }
 export { TypeMismatchError, BackPressureError, MessageMutatedError, LoanError }
 export { Timer, TimerInfo, GuardCondition, GuardHandle, CallbackGroup, CallbackGroupType, Future }
-export { Node, Parameter, ParameterType, ParameterDescriptor, SetParametersResult }
-export { ParameterNotDeclaredError, ParameterAlreadyDeclaredError, InvalidParameterValueError }
+export { Node, NodeOptions }
+export { Parameter, ParameterType, ParameterDescriptor, SetParametersResult, ParameterCallbackHandle, ParameterStore }
+export { ParameterNotDeclaredError, ParameterAlreadyDeclaredError, InvalidParameterValueError, InvalidParameterTypeError }
+export { ParameterImmutableError, ParameterUninitializedError, ParameterFileError, parameter_type_of, parameter_type_from_int }
+export { value_to_msg, value_from_msg, parse_params_text, load_params_file, overrides_for, node_pattern_matches, dump_params }
+export { parse_yaml, dump_yaml, YamlError }
+export { ParameterService, TypeDescriptionService, LoggerService, ParameterEventHandler, ParameterEventCallbackHandle }
+export { AsyncParametersClient, SyncParametersClient, get_parameter_from_event, get_parameters_from_event }
 export { SingleThreadedExecutor, StaticSingleThreadedExecutor, EventsExecutor, MultiThreadedExecutor }
 export { WaitSet, WaitResult, spin, spin_once, spin_until_future_complete, run }
+export { Service, Client, RequestHeader, ServiceIntrospectionState, Introspection, SyncCallError, ServiceTimeoutError }
 
 #: Serialize `message` as `"cdr"` or `"native"`.
 pub fn serialize(message: any, encoding: str = "cdr") -> bytes {

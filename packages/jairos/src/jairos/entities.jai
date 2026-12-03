@@ -200,6 +200,28 @@ pub class GuardCondition {
     pub fn destroy(self) -> void { self.rt.guards.remove(self.id) }
 }
 
+var _callback_depth = 0
+var _spin_until: any = null
+
+#: Mark that an executor is running a callback in this isolate (executors call this).
+pub fn enter_callback() -> void { _callback_depth += 1 }
+
+#: Mark that the callback started with `enter_callback` returned.
+pub fn exit_callback() -> void { _callback_depth -= 1 }
+
+#: Is an executor callback running in this isolate right now?
+pub fn in_callback() -> bool { return _callback_depth > 0 }
+
+#: Install the function blocking calls spin with: `fn(node, future, timeout_sec) -> bool`.
+pub fn set_spin_until(spinner: any) -> void { _spin_until = spinner }
+
+#: Spin `node` until `future` completes or `timeout_sec` passes, with the executor module's spinner.
+pub fn spin_node_until(node: any, future: any, timeout_sec: any) -> bool {
+    let spinner = _spin_until
+    if spinner == null { throw RuntimeError("import jairos (the executor module) before making blocking calls") }
+    return spinner(node, future, timeout_sec)
+}
+
 #: The result of an asynchronous operation, completed from a callback. `spin_until_future_complete`
 #: spins until it is done.
 pub class Future {
@@ -258,10 +280,52 @@ pub class Future {
         if self.finished { callback(self) } else { self.callbacks.push(callback) }
     }
 
+    #: A future of `callback(result)`, completed when this one is. When `callback` returns a
+    #: `Future`, the new future follows it; an exception or a cancel passes through.
+    pub fn then(self, callback: any) -> Future {
+        let out = Future()
+        self.add_done_callback(fn(f: Future) -> void { _chain(f, out, callback) })
+        return out
+    }
+
     fn finish(self) -> void {
         if self.finished { return }
         self.finished = true
         for cb in self.callbacks { cb(self) }
         self.callbacks = []
+    }
+}
+
+fn _chain(f: Future, out: Future, callback: any) -> void {
+    if f.cancelled() {
+        out.cancel()
+        return
+    }
+    if f.exception() != null {
+        out.set_exception(f.exception())
+        return
+    }
+    var next: any = null
+    try {
+        next = callback(f.result())
+    } catch err: Error {
+        out.set_exception(err)
+        return
+    }
+    if next is Future {
+        let inner: Future = next
+        inner.add_done_callback(fn(g: Future) -> void { _forward(g, out) })
+    } else {
+        out.set_result(next)
+    }
+}
+
+fn _forward(g: Future, out: Future) -> void {
+    if g.cancelled() {
+        out.cancel()
+    } elif g.exception() != null {
+        out.set_exception(g.exception())
+    } else {
+        out.set_result(g.result())
     }
 }
