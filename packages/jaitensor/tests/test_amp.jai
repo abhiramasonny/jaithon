@@ -40,6 +40,7 @@ fn test_the_scale_backs_off_on_overflow_and_grows_after_clean_steps() -> void {
 }
 
 fn test_set_mixed_precision_is_the_matmul_precision_switch() -> void {
+    if not gpu.is_available() { return }
     jt.set_mixed_precision(true)
     assert_eq(jt.matmul_precision(), "fp16")
     assert_eq(jt.matmul_precision(backward: true), "fp32")

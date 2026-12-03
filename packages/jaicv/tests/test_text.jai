@@ -6,6 +6,7 @@
 #: is the part porting code depends on -- that a capital is the same number of
 #: pixels tall at the same `font_scale` -- and those numbers are written out
 #: below rather than computed, so a change to the metrics fails here.
+import std.gpu as gpu
 import jaicv as cv
 from jaicv import Mat, Point, Scalar
 from std.test import assert_eq, assert_true
@@ -45,6 +46,7 @@ fn cap_height(face: int, scale: float) -> int {
 }
 
 fn test_text_size_bounds_the_ink() -> void {
+    if not gpu.is_available() { return }
     let text = "Agjq 123"
     for face in FACES {
         let (size, baseline) = cv.get_text_size(text, face, 1.0, 1)

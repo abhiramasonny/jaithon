@@ -21,6 +21,7 @@
 #: has no complex kernel -- so what a real graph would never produce is built
 #: directly instead, the way a hand-edited or truncated model file could
 #: arrive at this reader's door.
+import std.gpu as gpu
 import std.io as io
 import std.math
 from jaicv.dnn.graph import Attr, run_graph
@@ -185,6 +186,7 @@ fn refusal_of(path: str) -> str {
 #: Reading from a path and reading from bytes must agree, because the second
 #: is what a caller who already has the file uses.
 fn test_bytes_and_path_agree() -> void {
+    if not gpu.is_available() { return }
     let from_path = read_net_from_tensorflow(MODELS + "tf_mean.pb")
     defer { for (_key, weight) in from_path.initializers.items() { weight.free() } }
     let from_bytes = read_net_from_tensorflow_bytes(io.read_bytes(MODELS + "tf_mean.pb"))

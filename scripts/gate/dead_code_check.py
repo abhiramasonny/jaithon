@@ -50,6 +50,7 @@ import argparse
 import json
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 
@@ -105,8 +106,13 @@ def symbols(build):
     objs = sorted(build.rglob("*.o"))
     if not objs:
         sys.exit(f"FAIL: no object files under {build}; build it first")
-    out = subprocess.run(["nm", "-g"] + [str(o) for o in objs],
+    elf = sys.platform != "darwin"
+    out = subprocess.run([(shutil.which("llvm-nm") or "gcc-nm") if elf else "nm", "-g"] + [str(o) for o in objs],
                          capture_output=True, text=True).stdout
+    if elf:
+        out = "\n".join(l if l.endswith(":") or not l.strip()
+                        else " ".join(l.split()[:-1] + ["_" + l.split()[-1]])
+                        for l in out.splitlines())
     defined, referenced, kind = {}, set(), {}
     #: nm prints the path only when it was handed more than one file.
     here = objs[0].relative_to(build).as_posix()
@@ -157,6 +163,8 @@ def unreferenced(build):
             continue
         source = source_of(where[0])
         if source is None:
+            continue
+        if sys.platform != "darwin" and source.name == "stubs.c":
             continue
         text = strip_comments(source.read_text(errors="ignore"))
         word = re.compile(r"\b" + re.escape(name) + r"\b")

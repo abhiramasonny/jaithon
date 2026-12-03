@@ -57,6 +57,7 @@ src/vm -> src/vm/trace
 src/vm/bytecode -> src/common
 src/vm/bytecode -> src/vm
 src/vm/bytecode -> src/vm/object
+src/vm/jit -> src/common
 src/vm/jit -> src/runtime
 src/vm/jit -> src/vm
 src/vm/jit -> src/vm/bytecode
