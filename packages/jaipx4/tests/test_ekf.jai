@@ -23,7 +23,14 @@ fn test_ekf_aligns_at_rest() -> void {
     var t = 0
     for i in 0..1500 {
         t += 5000
-        e.set_imu(t, [0.0, 0.0, 0.0], [0.0, 0.0, -9.80665 * 0.005], 0.005, 0.005, [false, false, false])
+        e.set_imu(
+            t,
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, -9.80665 * 0.005],
+            0.005,
+            0.005,
+            [false, false, false]
+        )
         if i % 3 == 0 { e.set_baro(t, 100.0, false) }
         if i % 3 == 1 { e.set_mag(t, [0.2, 0.0, 0.4], false) }
         if i == 2 { e.set_at_rest(true) }

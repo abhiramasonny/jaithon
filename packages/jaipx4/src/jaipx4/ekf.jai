@@ -102,7 +102,6 @@ fn _sgn(x: f32) -> f32 {
     return 0.0
 }
 
-
 const PI_F: f32 = 3.14159274101257324
 const HALF_PI_F: f32 = 1.57079637050628662
 const DEG2RAD_F: f32 = 0.0174532923847436905
@@ -926,7 +925,6 @@ fn _update_yaw(f: list[float], o: int, yaw: f32, out: int) -> void {
     f[out + 7] = s1
 }
 
-
 const N_NZ: int = 330
 
 fn _radii_n(lat: float) -> float {
@@ -1044,7 +1042,16 @@ fn _dasin(x: float) -> float {
     return asin(x)
 }
 
-fn _reproj(d: list[float], rlat: float, rlon: float, rs: float, rc: float, x: f32, y: f32, out: int) -> void {
+fn _reproj(
+    d: list[float],
+    rlat: float,
+    rlon: float,
+    rs: float,
+    rc: float,
+    x: f32,
+    y: f32,
+    out: int
+) -> void {
     let xd: float = x
     let yd: float = y
     let x_rad: float = xd / EARTH_RADIUS
@@ -1053,7 +1060,7 @@ fn _reproj(d: list[float], rlat: float, rlon: float, rs: float, rc: float, x: f3
     if fabs(c) > 0.0 {
         let sin_c: float = sin(c)
         let cos_c: float = cos(c)
-        let lat_rad: float = _dasin(cos_c * rs + (x_rad * sin_c * rc) / c)
+        let lat_rad: float = _dasin(cos_c * rs + x_rad * sin_c * rc / c)
         let lon_rad: float = rlon + atan2(y_rad * sin_c, c * rc * cos_c - x_rad * rs * sin_c)
         d[out] = lat_rad * RAD2DEG_D
         d[out + 1] = lon_rad * RAD2DEG_D
@@ -1063,7 +1070,14 @@ fn _reproj(d: list[float], rlat: float, rlon: float, rs: float, rc: float, x: f3
     }
 }
 
-fn _origin_init(d: list[float], n: list[int], b: list[bool], lat: float, lon: float, t: int) -> void {
+fn _origin_init(
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    lat: float,
+    lon: float,
+    t: int
+) -> void {
     n[N_ORIGIN_T] = t
     let rl: float = lat * DEG2RAD_D
     d[D_ORIGIN] = rl
@@ -1074,12 +1088,16 @@ fn _origin_init(d: list[float], n: list[int], b: list[bool], lat: float, lon: fl
 }
 
 fn _local_x(d: list[float], b: list[bool], lat: float, lon: float) -> f32 {
-    if b[B_ORIGIN] { return _proj_x(d[D_ORIGIN], d[D_ORIGIN + 1], d[D_ORIGIN + 2], d[D_ORIGIN + 3], lat, lon) }
+    if b[B_ORIGIN] {
+        return _proj_x(d[D_ORIGIN], d[D_ORIGIN + 1], d[D_ORIGIN + 2], d[D_ORIGIN + 3], lat, lon)
+    }
     return _proj_x(0.0, 0.0, 0.0, 1.0, lat, lon)
 }
 
 fn _local_y(d: list[float], b: list[bool], lat: float, lon: float) -> f32 {
-    if b[B_ORIGIN] { return _proj_y(d[D_ORIGIN], d[D_ORIGIN + 1], d[D_ORIGIN + 2], d[D_ORIGIN + 3], lat, lon) }
+    if b[B_ORIGIN] {
+        return _proj_y(d[D_ORIGIN], d[D_ORIGIN + 1], d[D_ORIGIN + 2], d[D_ORIGIN + 3], lat, lon)
+    }
     return _proj_y(0.0, 0.0, 0.0, 1.0, lat, lon)
 }
 
@@ -1266,7 +1284,11 @@ fn _fuse(f: list[float], d: list[float], b: list[bool], k: int, innovation: f32)
     let lo: f32 = -1.0e3
     let hi: f32 = 1.0e3
     let vel = _vsub(_ld3(f, S_VEL), _vmul(_ld3(f, k + 3), innovation))
-    _st3(f, S_VEL, vec3(_constrain(vel.x, lo, hi), _constrain(vel.y, lo, hi), _constrain(vel.z, lo, hi)))
+    _st3(
+        f,
+        S_VEL,
+        vec3(_constrain(vel.x, lo, hi), _constrain(vel.y, lo, hi), _constrain(vel.z, lo, hi))
+    )
     let pc = _vmul(_ld3(f, k + 6), -innovation)
     _lla_add(d, f, D_GPOS, F_GPOS_ALT, pc.x, pc.y, pc.z)
     f[S_POS] = 0.0
@@ -1274,17 +1296,37 @@ fn _fuse(f: list[float], d: list[float], b: list[bool], k: int, innovation: f32)
     f[S_POS + 2] = -_f(f, F_GPOS_ALT)
     let gl: f32 = f[P_GYR_B_LIM]
     let gb = _vsub(_ld3(f, S_GB), _vmul(_ld3(f, k + 9), innovation))
-    _st3(f, S_GB, vec3(_constrain(gb.x, -gl, gl), _constrain(gb.y, -gl, gl), _constrain(gb.z, -gl, gl)))
+    _st3(
+        f,
+        S_GB,
+        vec3(_constrain(gb.x, -gl, gl), _constrain(gb.y, -gl, gl), _constrain(gb.z, -gl, gl))
+    )
     let al: f32 = f[P_ABL_LIM]
     let ab = _vsub(_ld3(f, S_AB), _vmul(_ld3(f, k + 12), innovation))
-    _st3(f, S_AB, vec3(_constrain(ab.x, -al, al), _constrain(ab.y, -al, al), _constrain(ab.z, -al, al)))
+    _st3(
+        f,
+        S_AB,
+        vec3(_constrain(ab.x, -al, al), _constrain(ab.y, -al, al), _constrain(ab.z, -al, al))
+    )
     if _cs(b, CS_MAG) {
         let one: f32 = 1.0
         let mi = _vsub(_ld3(f, S_MAGI), _vmul(_ld3(f, k + 15), innovation))
-        _st3(f, S_MAGI, vec3(_constrain(mi.x, -one, one), _constrain(mi.y, -one, one), _constrain(mi.z, -one, one)))
+        _st3(
+            f,
+            S_MAGI,
+            vec3(
+                _constrain(mi.x, -one, one),
+                _constrain(mi.y, -one, one),
+                _constrain(mi.z, -one, one)
+            )
+        )
         let ml: f32 = 0.5
         let mb = _vsub(_ld3(f, S_MAGB), _vmul(_ld3(f, k + 18), innovation))
-        _st3(f, S_MAGB, vec3(_constrain(mb.x, -ml, ml), _constrain(mb.y, -ml, ml), _constrain(mb.z, -ml, ml)))
+        _st3(
+            f,
+            S_MAGB,
+            vec3(_constrain(mb.x, -ml, ml), _constrain(mb.y, -ml, ml), _constrain(mb.z, -ml, ml))
+        )
     }
     if _cs(b, CS_WIND) {
         let wl: f32 = 1.0e2
@@ -1298,13 +1340,27 @@ fn _fuse(f: list[float], d: list[float], b: list[bool], k: int, innovation: f32)
     f[S_TERR] = _constrain(terr, -tl, tl)
 }
 
-fn _apply_correction(f: list[float], d: list[float], b: list[bool], sc: int) -> void { _fuse(f, d, b, sc, -1.0) }
+fn _apply_correction(f: list[float], d: list[float], b: list[bool], sc: int) -> void {
+    _fuse(f, d, b, sc, -1.0)
+}
 
 fn _zero24(f: list[float], o: int) -> void {
     for i in 0..NS { f[o + i] = 0.0 }
 }
 
-fn _accumulate_direct(f: list[float], d: list[float], n: list[int], b: list[bool], innov: f32, innov_var: f32, r: f32, si: int, k: int, sc: int, constrain: bool) -> void {
+fn _accumulate_direct(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    innov: f32,
+    innov_var: f32,
+    r: f32,
+    si: int,
+    k: int,
+    sc: int,
+    constrain: bool
+) -> void {
     for row in 0..NS { f[k + row] = _div(_pp(f, row, si), innov_var) }
     _clear_inhibited(f, b, k)
     for i in 0..NS { f[F_PH + i] = f[F_P + NS * si + i] }
@@ -1334,7 +1390,17 @@ fn _accumulate_direct(f: list[float], d: list[float], n: list[int], b: list[bool
     }
 }
 
-fn _fuse_direct(f: list[float], d: list[float], n: list[int], b: list[bool], innov: f32, innov_var: f32, r: f32, si: int, constrain: bool) -> void {
+fn _fuse_direct(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    innov: f32,
+    innov_var: f32,
+    r: f32,
+    si: int,
+    constrain: bool
+) -> void {
     let k = if constrain { F_K } else { F_K2 }
     let sc = if constrain { F_SC } else { F_SC2 }
     _zero24(f, sc)
@@ -1375,7 +1441,17 @@ fn _kalman_gain(f: list[float], n: list[int], h: int, innov_var: f32, out: int) 
     }
 }
 
-fn _accumulate_update(f: list[float], d: list[float], n: list[int], b: list[bool], k: int, h: int, r: f32, innovation: f32, sc: int) -> void {
+fn _accumulate_update(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    k: int,
+    h: int,
+    r: f32,
+    innovation: f32,
+    sc: int
+) -> void {
     _clear_inhibited(f, b, k)
     for i in 0..NS { f[F_KL + i] = f[k + i] }
     let cnt = _nonzero(f, n, h)
@@ -1412,13 +1488,31 @@ fn _accumulate_update(f: list[float], d: list[float], n: list[int], b: list[bool
     }
 }
 
-fn _measurement_update(f: list[float], d: list[float], n: list[int], b: list[bool], k: int, h: int, r: f32, innovation: f32) -> void {
+fn _measurement_update(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    k: int,
+    h: int,
+    r: f32,
+    innovation: f32
+) -> void {
     _zero24(f, F_SC)
     _accumulate_update(f, d, n, b, k, h, r, innovation, F_SC)
     _apply_correction(f, d, b, F_SC)
 }
 
-fn _constrain_var(f: list[float], d: list[float], n: list[int], b: list[bool], first: int, dof: int, lo: f32, hi: f32) -> void {
+fn _constrain_var(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    first: int,
+    dof: int,
+    lo: f32,
+    hi: f32
+) -> void {
     for i in first..first + dof {
         let p: f32 = _pp(f, i, i)
         if _lt(p, lo) {
@@ -1432,7 +1526,17 @@ fn _constrain_var(f: list[float], d: list[float], n: list[int], b: list[bool], f
     }
 }
 
-fn _constrain_var_ratio(f: list[float], d: list[float], n: list[int], b: list[bool], first: int, dof: int, lo: f32, hi: f32, ratio: f32) -> void {
+fn _constrain_var_ratio(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    first: int,
+    dof: int,
+    lo: f32,
+    hi: f32,
+    ratio: f32
+) -> void {
     var vmax: f32 = 0.0
     for i in first..first + dof {
         let p: f32 = _pp(f, i, i)
@@ -1464,7 +1568,6 @@ fn _constrain_variances(f: list[float], d: list[float], n: list[int], b: list[bo
     _constrain_var_ratio(f, d, n, b, 23, 1, 0.0, 1e4, 1.0e6)
 }
 
-
 fn _ds_reset(f: list[float], n: list[int], b: list[bool]) -> void {
     for i in 0..8 { f[F_DS + i] = 0.0 }
     n[N_DS] = 0
@@ -1489,7 +1592,19 @@ fn _ds_reset(f: list[float], n: list[int], b: list[bool]) -> void {
     f[F_DS_MIN] = _max(a, c)
 }
 
-fn _ds_update(f: list[float], n: list[int], b: list[bool], t: int, da: vec3, dv: vec3, dadt: f32, dvdt: f32, c0: bool, c1: bool, c2: bool) -> bool {
+fn _ds_update(
+    f: list[float],
+    n: list[int],
+    b: list[bool],
+    t: int,
+    da: vec3,
+    dv: vec3,
+    dadt: f32,
+    dvdt: f32,
+    c0: bool,
+    c1: bool,
+    c2: bool
+) -> bool {
     let avg: f32 = 0.9 * _f(f, F_DS_AVG) + 0.1 * dadt
     f[F_DS_AVG] = avg
     n[N_DS] = t
@@ -1509,7 +1624,7 @@ fn _ds_update(f: list[float], n: list[int], b: list[bool], t: int, da: vec3, dv:
     let inc = _vmul(_vadd(dv, _mv(f, F_T9, dv)), half)
     _st3(f, F_DS + 3, _vadd(rotated, inc))
     n[N_DS + 1] = n[N_DS + 1] + 1
-    if (n[N_DS + 1] >= n[N_DS + 2] and _gt(sdadt, _f(f, F_DS_MIN))) or _gt(sdadt, _f(f, F_DS_TARGET)) {
+    if n[N_DS + 1] >= n[N_DS + 2] and _gt(sdadt, _f(f, F_DS_MIN)) or _gt(sdadt, _f(f, F_DS_TARGET)) {
         _st3(f, F_DS, _rotvec_from_q(acc))
         return true
     }
@@ -1552,7 +1667,16 @@ fn _op_reset(f: list[float], n: list[int], b: list[bool]) -> void {
     }
 }
 
-fn _op_calc(f: list[float], d: list[float], n: list[int], t: int, da: vec3, dadt: f32, dv: vec3, dvdt: f32) -> void {
+fn _op_calc(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    t: int,
+    da: vec3,
+    dadt: f32,
+    dv: vec3,
+    dvdt: f32
+) -> void {
     let o = F_OP
     if n[N_OP_TU] != 0 {
         let dtu: f32 = _u64f(t - n[N_OP_TU])
@@ -1654,7 +1778,11 @@ fn _op_correct(f: list[float], d: list[float], n: list[int], b: list[bool], tdel
     let rlat: float = d[D_OPREF]
     let rlon: float = d[D_OPREF + 1]
     let ralt: f32 = f[o + OP_REFALT]
-    let ps = vec3(_lla_sub_n(glat, glon, galt, rlat), _lla_sub_e(glat, glon, galt, rlon), -(galt - ralt))
+    let ps = vec3(
+        _lla_sub_n(glat, glon, galt, rlat),
+        _lla_sub_e(glat, glon, galt, rlon),
+        -(galt - ralt)
+    )
     let vvd: f32 = f[o + OP_VBUF + 3 * tv]
     let vvid: f32 = f[o + OP_VBUF + 3 * tv + 1]
     let vel_err_z: f32 = _f(f, S_VEL + 2) - vvd
@@ -1780,7 +1908,6 @@ fn _op_reset_latlon(d: list[float], lat: float, lon: float) -> void {
     d[D_OPREF + 1] = lon * DEG2RAD_D
 }
 
-
 fn _aid_reset_zero(f: list[float], n: list[int], b: list[bool], a: int, dim: int) -> void {
     let o = F_AID + AF * a
     n[N_AID + 2 * a + 1] = n[N_TDELAYED]
@@ -1821,7 +1948,20 @@ fn _aid_tr(f: list[float], a: int, i: int) -> f32 {
     return v
 }
 
-fn _aid_update_axis(f: list[float], d: list[float], n: list[int], a: int, i: int, ts: int, obs: float, obs_var: f32, innov: f32, innov_var: f32, gate: f32, dt_s: f32) -> bool {
+fn _aid_update_axis(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    a: int,
+    i: int,
+    ts: int,
+    obs: float,
+    obs_var: f32,
+    innov: f32,
+    innov_var: f32,
+    gate: f32,
+    dt_s: f32
+) -> bool {
     let o = F_AID + AF * a
     let tr: f32 = _div(_sq(innov), _sq(gate) * innov_var)
     let prev_ts = n[N_AID + 2 * a]
@@ -1872,13 +2012,35 @@ fn _aid_finish(n: list[int], b: list[bool], a: int, ts: int, rejected: bool) -> 
     b[B_AID + 2 * a + 1] = false
 }
 
-fn _aid_update1(f: list[float], d: list[float], n: list[int], b: list[bool], a: int, ts: int, obs: f32, obs_var: f32, innov: f32, innov_var: f32, gate: f32) -> void {
+fn _aid_update1(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    a: int,
+    ts: int,
+    obs: f32,
+    obs_var: f32,
+    innov: f32,
+    innov_var: f32,
+    gate: f32
+) -> void {
     let dt: f32 = _aid_dt(n, a, ts)
     let r = _aid_update_axis(f, d, n, a, 0, ts, obs, obs_var, innov, innov_var, gate, dt)
     _aid_finish(n, b, a, ts, r)
 }
 
-fn _vert_pos_aid_status(f: list[float], d: list[float], n: list[int], b: list[bool], a: int, ts: int, obs: f32, obs_var: f32, gate: f32) -> void {
+fn _vert_pos_aid_status(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    a: int,
+    ts: int,
+    obs: f32,
+    obs_var: f32,
+    gate: f32
+) -> void {
     let innov: f32 = -_f(f, F_GPOS_ALT) - obs
     let iv: f32 = _pp(f, 8, 8) + obs_var
     _aid_update1(f, d, n, b, a, ts, obs, obs_var, innov, iv, gate)
@@ -1966,7 +2128,9 @@ fn _be_predict(f: list[float], n: list[int], b: list[bool], o: int, sensor: int,
     if not _be_active(n, b, o, sensor) { return }
     var dsv: f32 = _f(f, o + BE_PSD) * dt
     let tc: f32 = 10.0
-    let offset = _gt(fabs(_f(f, o + BE_LPF)), 0.2) or _gt(_f(f, o + BE_TPOS), tc) or _gt(_f(f, o + BE_TNEG), tc)
+    let offset = _gt(fabs(_f(f, o + BE_LPF)), 0.2) or
+        _gt(_f(f, o + BE_TPOS), tc) or
+        _gt(_f(f, o + BE_TNEG), tc)
     if offset {
         let boost: f32 = 1.0e3
         dsv = dsv * boost
@@ -1983,7 +2147,15 @@ fn _be_predict(f: list[float], n: list[int], b: list[bool], o: int, sensor: int,
     f[o + BE_S_BVAR] = f[o + BE_VAR]
 }
 
-fn _be_fuse(f: list[float], n: list[int], b: list[bool], o: int, sensor: int, meas: f32, meas_var: f32) -> void {
+fn _be_fuse(
+    f: list[float],
+    n: list[int],
+    b: list[bool],
+    o: int,
+    sensor: int,
+    meas: f32,
+    meas_var: f32
+) -> void {
     if not _be_active(n, b, o, sensor) { return }
     let sv: f32 = f[o + BE_VAR]
     let iv: f32 = sv + _max(_sq(0.01), meas_var)
@@ -2020,11 +2192,20 @@ fn _be_fuse(f: list[float], n: list[int], b: list[bool], o: int, sensor: int, me
     f[o + BE_S_RATIO] = ratio
 }
 
-fn _be_set_max_noise(f: list[float], o: int, noise: f32) -> void { f[o + BE_VARMAX] = _max(_sq(0.01), noise * noise) }
+fn _be_set_max_noise(f: list[float], o: int, noise: f32) -> void {
+    f[o + BE_VARMAX] = _max(_sq(0.01), noise * noise)
+}
 
 fn _be_set_psd(f: list[float], o: int, nsd: f32) -> void { f[o + BE_PSD] = nsd * nsd }
 
-fn _reset_altitude(f: list[float], d: list[float], n: list[int], b: list[bool], new_alt: f32, pvar: f32) -> void {
+fn _reset_altitude(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    new_alt: f32,
+    pvar: f32
+) -> void {
     let old: f32 = f[F_GPOS_ALT]
     f[F_GPOS_ALT] = new_alt
     if _finite(pvar) { _uncorr1(f, 8, _max(_sq(0.01), pvar)) }
@@ -2045,13 +2226,22 @@ fn _reset_altitude(f: list[float], d: list[float], n: list[int], b: list[bool], 
     n[N_T_HGT_FUSE] = n[N_TDELAYED]
 }
 
-fn _check_alt_valid(alt: f32) -> bool { return _finite(alt) and _gt(alt, -12000.0) and _lt(alt, 100000.0) }
+fn _check_alt_valid(alt: f32) -> bool {
+    return _finite(alt) and _gt(alt, -12000.0) and _lt(alt, 100000.0)
+}
 
 fn _check_latlon_valid(lat: float, lon: float) -> bool {
     return lat - lat == 0.0 and fabs(lat) <= 90.0 and lon - lon == 0.0 and fabs(lon) <= 180.0
 }
 
-fn _init_altitude_to(f: list[float], d: list[float], n: list[int], b: list[bool], alt: f32, pvar: f32) -> bool {
+fn _init_altitude_to(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    alt: f32,
+    pvar: f32
+) -> bool {
     if not _check_alt_valid(alt) { return false }
     let oa: f32 = f[F_ORIGIN_ALT]
     if not _finite(oa) {
@@ -2066,7 +2256,15 @@ fn _init_altitude_to(f: list[float], d: list[float], n: list[int], b: list[bool]
     return true
 }
 
-fn _reset_latlon_to(f: list[float], d: list[float], n: list[int], b: list[bool], lat: float, lon: float, pvar: f32) -> bool {
+fn _reset_latlon_to(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    lat: float,
+    lon: float,
+    pvar: f32
+) -> bool {
     if not _check_latlon_valid(lat, lon) { return false }
     var px: f32 = 0.0
     var py: f32 = 0.0
@@ -2075,7 +2273,16 @@ fn _reset_latlon_to(f: list[float], d: list[float], n: list[int], b: list[bool],
         py = _proj_y(0.0, 0.0, 0.0, 1.0, _gpos_lat_deg(d), _gpos_lon_deg(d))
         _origin_init(d, n, b, lat, lon, n[N_TDELAYED])
         if not b[B_HDR_EXC] {
-            _reproj(d, d[D_ORIGIN], d[D_ORIGIN + 1], d[D_ORIGIN + 2], d[D_ORIGIN + 3], -px, -py, D_IN + 2)
+            _reproj(
+                d,
+                d[D_ORIGIN],
+                d[D_ORIGIN + 1],
+                d[D_ORIGIN + 2],
+                d[D_ORIGIN + 3],
+                -px,
+                -py,
+                D_IN + 2
+            )
             _origin_init(d, n, b, d[D_IN + 2], d[D_IN + 3], n[N_TDELAYED])
         }
     } else {
@@ -2096,14 +2303,37 @@ fn _reset_latlon_to(f: list[float], d: list[float], n: list[int], b: list[bool],
     return true
 }
 
-fn _reset_hpos_to(f: list[float], d: list[float], n: list[int], b: list[bool], lat: float, lon: float, var0: f32, var1: f32) -> void {
+fn _reset_hpos_to(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    lat: float,
+    lon: float,
+    var0: f32,
+    var1: f32
+) -> void {
     var px: f32 = 0.0
     var py: f32 = 0.0
     var qx: f32 = 0.0
     var qy: f32 = 0.0
     if b[B_ORIGIN] {
-        px = _proj_x(d[D_ORIGIN], d[D_ORIGIN + 1], d[D_ORIGIN + 2], d[D_ORIGIN + 3], _gpos_lat_deg(d), _gpos_lon_deg(d))
-        py = _proj_y(d[D_ORIGIN], d[D_ORIGIN + 1], d[D_ORIGIN + 2], d[D_ORIGIN + 3], _gpos_lat_deg(d), _gpos_lon_deg(d))
+        px = _proj_x(
+            d[D_ORIGIN],
+            d[D_ORIGIN + 1],
+            d[D_ORIGIN + 2],
+            d[D_ORIGIN + 3],
+            _gpos_lat_deg(d),
+            _gpos_lon_deg(d)
+        )
+        py = _proj_y(
+            d[D_ORIGIN],
+            d[D_ORIGIN + 1],
+            d[D_ORIGIN + 2],
+            d[D_ORIGIN + 3],
+            _gpos_lat_deg(d),
+            _gpos_lon_deg(d)
+        )
         qx = _proj_x(d[D_ORIGIN], d[D_ORIGIN + 1], d[D_ORIGIN + 2], d[D_ORIGIN + 3], lat, lon)
         qy = _proj_y(d[D_ORIGIN], d[D_ORIGIN + 1], d[D_ORIGIN + 2], d[D_ORIGIN + 3], lat, lon)
     } else {
@@ -2181,7 +2411,14 @@ fn _propagate_quat_reset(f: list[float], n: list[int], qb: quat) -> void {
     _reset_count(n, 4)
 }
 
-fn _reset_quat_yaw(f: list[float], d: list[float], n: list[int], b: list[bool], yaw: f32, yaw_var: f32) -> void {
+fn _reset_quat_yaw(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    yaw: f32,
+    yaw_var: f32
+) -> void {
     let qb = _ldq(f, S_Q)
     if _finite(yaw_var) and _gt(yaw_var, FLT_EPS) { _uncorr1(f, 2, yaw_var) }
     _dcm_store(f, F_T9, qb)
@@ -2240,7 +2477,6 @@ fn _initialise_covariance(f: list[float], b: list[bool]) -> void {
     _uncorr2(f, 21, 1.0, 1.0)
     _uncorr1(f, 23, _sq(_f(f, P_MIN_RNG)))
 }
-
 
 fn _update_parameters(f: list[float]) -> void {
     f[P_GYR_NOISE] = _constrain(_f(f, P_GYR_NOISE), 0.0, 1.0)
@@ -2323,7 +2559,20 @@ fn _init(f: list[float], d: list[float], n: list[int], b: list[bool], t: int) ->
     _reset(f, d, n, b)
 }
 
-fn _set_imu(f: list[float], d: list[float], n: list[int], b: list[bool], t: int, da: vec3, dv: vec3, dadt: f32, dvdt: f32, c0: bool, c1: bool, c2: bool) -> void {
+fn _set_imu(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    t: int,
+    da: vec3,
+    dv: vec3,
+    dadt: f32,
+    dvdt: f32,
+    c0: bool,
+    c1: bool,
+    c2: bool
+) -> void {
     if not b[B_INIT] { _init(f, d, n, b, t) }
     n[N_TLATEST] = t
     _op_calc(f, d, n, t, da, dadt, dv, dvdt)
@@ -2352,7 +2601,17 @@ fn _obs_time(f: list[float], t: int, delay_ms: f32) -> int {
     return t - int(dms) - int(half)
 }
 
-fn _obs_alloc(f: list[float], n: list[int], b: list[bool], nb: int, fw: int, flag: int, fo: int, width: int, bo: int) -> void {
+fn _obs_alloc(
+    f: list[float],
+    n: list[int],
+    b: list[bool],
+    nb: int,
+    fw: int,
+    flag: int,
+    fo: int,
+    width: int,
+    bo: int
+) -> void {
     if b[flag] { return }
     let size = n[N_OBS_LEN]
     _rb_alloc(n, b, nb, fw, size)
@@ -2438,11 +2697,12 @@ fn _imu_bias_inhibit(f: list[float], b: list[bool], n: list[int], ti: int) -> vo
     let aa: f32 = _constrain(dvdt / tau, 0.0, 1.0)
     let ba: f32 = 1.0 - aa
     f[F_ACC_MAG_FILT] = _fmaxf(_vnorm(ac), ba * _f(f, F_ACC_MAG_FILT))
-    let high = _gt(_f(f, F_ANG_MAG_FILT), _f(f, P_ABL_GYRLIM)) or _gt(_f(f, F_ACC_MAG_FILT), _f(f, P_ABL_ACCLIM))
+    let high = _gt(_f(f, F_ANG_MAG_FILT), _f(f, P_ABL_GYRLIM)) or
+        _gt(_f(f, F_ACC_MAG_FILT), _f(f, P_ABL_ACCLIM))
     let ctrl = n[PN_IMU_CTRL]
-    let inhibit_gyro = (ctrl & 1) == 0
+    let inhibit_gyro = ctrl & 1 == 0
     for i in 0..3 { b[B_GBI + i] = inhibit_gyro }
-    let inhibit_acc = (ctrl & 2) == 0 or high or b[B_FS + FS_BAD_ACC_V]
+    let inhibit_acc = ctrl & 2 == 0 or high or b[B_FS + FS_BAD_ACC_V]
     for i in 0..3 {
         var observable = true
         if _cs(b, CS_AT_REST) {
@@ -2456,7 +2716,13 @@ fn _imu_bias_inhibit(f: list[float], b: list[bool], n: list[int], ti: int) -> vo
     }
 }
 
-fn _predict_covariance(f: list[float], d: list[float], n: list[int], b: list[bool], ti: int) -> void {
+fn _predict_covariance(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    ti: int
+) -> void {
     let dadt: f32 = f[F_IMUB + 8 * ti + 6]
     let dvdt: f32 = f[F_IMUB + 8 * ti + 7]
     let half: f32 = 0.5
@@ -2591,7 +2857,15 @@ fn _predict_state(f: list[float], d: list[float], n: list[int], b: list[bool], t
     _lla_add(d, f, D_GPOS, F_GPOS_ALT, dp.x, dp.y, dp.z)
     f[S_POS + 2] = -_f(f, F_GPOS_ALT)
     let lim: f32 = f[P_VEL_LIM]
-    _st3(f, S_VEL, vec3(_constrain(vel.x, -lim, lim), _constrain(vel.y, -lim, lim), _constrain(vel.z, -lim, lim)))
+    _st3(
+        f,
+        S_VEL,
+        vec3(
+            _constrain(vel.x, -lim, lim),
+            _constrain(vel.y, -lim, lim),
+            _constrain(vel.z, -lim, lim)
+        )
+    )
     let inv: f32 = _div(1.0, dvdt)
     let sx: f32 = cdv_ef.x * inv
     let sy: f32 = cdv_ef.y * inv
@@ -2607,14 +2881,13 @@ fn _predict_state(f: list[float], d: list[float], n: list[int], b: list[bool], t
     f[F_AHL + 1] = n1
 }
 
-
 fn _mag_declination(f: list[float], n: list[int], b: list[bool]) -> f32 {
     if _cs(b, CS_MAG_ALIGNED) { return _atan2f(_f(f, S_MAGI + 1), _f(f, S_MAGI)) }
     let dt = n[PN_DECL_TYPE]
     let wd: f32 = f[F_WMM_DECL]
-    if (dt & 1) != 0 and _finite(wd) { return wd }
+    if dt & 1 != 0 and _finite(wd) { return wd }
     let md: f32 = f[P_MAG_DECL]
-    if (dt & 2) != 0 and _finite(md) and _gt(fabs(md), 0.0) { return md * DEG2RAD_F }
+    if dt & 2 != 0 and _finite(md) and _gt(fabs(md), 0.0) { return md * DEG2RAD_F }
     return 0.0
 }
 
@@ -2636,7 +2909,13 @@ fn _measured_heading(f: list[float], n: list[int], b: list[bool], m: vec3) -> f3
     return -_atan2f(pred.y, pred.x) + decl
 }
 
-fn _reset_mag_heading(f: list[float], d: list[float], n: list[int], b: list[bool], m: vec3) -> void {
+fn _reset_mag_heading(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    m: vec3
+) -> void {
     let yaw_new: f32 = _measured_heading(f, n, b, m)
     let yv: f32 = _max(_sq(_f(f, P_HEAD_NOISE)), _sq(0.01))
     _reset_quat_yaw(f, d, n, b, yaw_new, yv)
@@ -2644,7 +2923,14 @@ fn _reset_mag_heading(f: list[float], d: list[float], n: list[int], b: list[bool
     b[B_CS + CS_MAG_HDG_CONS] = true
 }
 
-fn _reset_mag_states(f: list[float], d: list[float], n: list[int], b: list[bool], m: vec3, reset_heading: bool) -> void {
+fn _reset_mag_states(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    m: vec3,
+    reset_heading: bool
+) -> void {
     let kmin: f32 = 0.01
     let wf = _ld3(f, F_WMM_FIELD)
     if _vlonger(wf, 0.0) and _vfinite(wf) {
@@ -2678,7 +2964,9 @@ fn _stop_mag(f: list[float], b: list[bool]) -> void {
     _reset_mag_earth_cov(f)
     _reset_mag_bias_cov(f, b)
     if _cs(b, CS_YAW) and (_cs(b, CS_MAG_3D) or _cs(b, CS_MAG_HDG)) {
-        if not _cs(b, CS_IN_AIR) and not _ne_aiding(b) and not _cs(b, CS_YAW_MANUAL) { b[B_CS + CS_YAW] = false }
+        if not _cs(b, CS_IN_AIR) and not _ne_aiding(b) and not _cs(b, CS_YAW_MANUAL) {
+            b[B_CS + CS_YAW] = false
+        }
     }
     b[B_CS + CS_MAG] = false
     b[B_CS + CS_MAG_DEC] = false
@@ -2702,7 +2990,14 @@ fn _update_wmm(f: list[float], d: list[float], lat: float, lon: float) -> bool {
         let ic = _gt(fabs(ir - _f(f, F_WMM_INCL)), one_deg)
         let sc = _gt(fabs(sg - _f(f, F_WMM_STR)), 0.01)
         let wf = _ld3(f, F_WMM_FIELD)
-        if not _finite(_f(f, F_WMM_DECL)) or not _finite(_f(f, F_WMM_INCL)) or not _finite(_f(f, F_WMM_STR)) or not _vlonger(wf, 0.0) or not _vfinite(wf) or dc or ic or sc {
+        if not _finite(_f(f, F_WMM_DECL)) or
+            not _finite(_f(f, F_WMM_INCL)) or
+            not _finite(_f(f, F_WMM_STR)) or
+            not _vlonger(wf, 0.0) or
+            not _vfinite(wf) or
+            dc or
+            ic or
+            sc {
             f[F_WMM_DECL] = dr
             f[F_WMM_INCL] = ir
             f[F_WMM_STR] = sg
@@ -2722,14 +3017,14 @@ fn _check_mag_field(f: list[float], n: list[int], b: list[bool], m: vec3) -> boo
     if chk == 0 { return true }
     var failing = false
     f[F_MAG_STR] = _vnorm(m)
-    if (chk & 1) != 0 {
+    if chk & 1 != 0 {
         let ws: f32 = f[F_WMM_STR]
         if _finite(ws) {
             if not _matching(_f(f, F_MAG_STR), ws, _f(f, P_MAG_CHK_STR)) {
                 b[B_CS + CS_MAG_DIST] = true
                 failing = true
             }
-        } elif (chk & 4) != 0 {
+        } elif chk & 4 != 0 {
             failing = true
         } else {
             if not _matching(_vnorm(m), 0.45, 0.40) {
@@ -2740,7 +3035,7 @@ fn _check_mag_field(f: list[float], n: list[int], b: list[bool], m: vec3) -> boo
     }
     let me = _mv(f, F_R, m)
     f[F_MAG_INCL] = _asinf(me.z / _fmaxf(_vnorm(me), 1e-4))
-    if (chk & 2) != 0 {
+    if chk & 2 != 0 {
         let wi: f32 = f[F_WMM_INCL]
         if _finite(wi) {
             let tol: f32 = _f(f, P_MAG_CHK_INC) * DEG2RAD_F
@@ -2749,7 +3044,7 @@ fn _check_mag_field(f: list[float], n: list[int], b: list[bool], m: vec3) -> boo
                 b[B_CS + CS_MAG_DIST] = true
                 failing = true
             }
-        } elif (chk & 4) != 0 {
+        } elif chk & 4 != 0 {
             failing = true
         }
     }
@@ -2781,7 +3076,15 @@ fn _check_mag_heading_consistency(f: list[float], n: list[int], b: list[bool], m
     }
 }
 
-fn _fuse_mag(f: list[float], d: list[float], n: list[int], b: list[bool], r_mag: f32, update_all: bool, update_tilt: bool) -> bool {
+fn _fuse_mag(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    r_mag: f32,
+    update_all: bool,
+    update_tilt: bool
+) -> bool {
     let a = A_MAG
     if _aid_rejected(b, a) { return false }
     for i in 0..25 { f[F_SYM + 260 + i] = f[F_ST + i] }
@@ -2794,10 +3097,26 @@ fn _fuse_mag(f: list[float], d: list[float], n: list[int], b: list[bool], r_mag:
     _zero24(f, F_SC)
     for index in 0..3 {
         if index == 1 {
-            sym_compute_mag_y_innov_var_and_h(f, F_SYM + 260, F_P, r_mag, FLT_EPS, F_AID + AF * a + AF_IVAR + 1, F_H)
+            sym_compute_mag_y_innov_var_and_h(
+                f,
+                F_SYM + 260,
+                F_P,
+                r_mag,
+                FLT_EPS,
+                F_AID + AF * a + AF_IVAR + 1,
+                F_H
+            )
         } elif index == 2 {
             if _cs(b, CS_SYNT_MAG_Z) { continue }
-            sym_compute_mag_z_innov_var_and_h(f, F_SYM + 260, F_P, r_mag, FLT_EPS, F_AID + AF * a + AF_IVAR + 2, F_H)
+            sym_compute_mag_z_innov_var_and_h(
+                f,
+                F_SYM + 260,
+                F_P,
+                r_mag,
+                FLT_EPS,
+                F_AID + AF * a + AF_IVAR + 2,
+                F_H
+            )
         }
         if _lt(_aid_ivar(f, a, index), r_mag) {
             _apply_correction(f, d, b, F_SC)
@@ -2833,7 +3152,17 @@ fn _fuse_mag(f: list[float], d: list[float], n: list[int], b: list[bool], r_mag:
         } else {
             dhmax = dhmax - dha
         }
-        _accumulate_update(f, d, n, b, F_K, F_H, _aid_obsv(f, a, index), _aid_innov(f, a, index), F_SC)
+        _accumulate_update(
+            f,
+            d,
+            n,
+            b,
+            F_K,
+            F_H,
+            _aid_obsv(f, a, index),
+            _aid_innov(f, a, index),
+            F_SC
+        )
     }
     _apply_correction(f, d, b, F_SC)
     for i in 0..3 { b[B_FS + i] = false }
@@ -2843,8 +3172,26 @@ fn _fuse_mag(f: list[float], d: list[float], n: list[int], b: list[bool], r_mag:
     return true
 }
 
-fn _fuse_declination(f: list[float], d: list[float], n: list[int], b: list[bool], decl: f32, r: f32, update_all: bool, update_tilt: bool) -> bool {
-    sym_compute_mag_declination_pred_innov_var_and_h(f, F_ST, F_P, r, FLT_EPS, F_SYM + 290, F_SYM + 291, F_H)
+fn _fuse_declination(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    decl: f32,
+    r: f32,
+    update_all: bool,
+    update_tilt: bool
+) -> bool {
+    sym_compute_mag_declination_pred_innov_var_and_h(
+        f,
+        F_ST,
+        F_P,
+        r,
+        FLT_EPS,
+        F_SYM + 290,
+        F_SYM + 291,
+        F_H
+    )
     let pred: f32 = f[F_SYM + 290]
     let iv: f32 = f[F_SYM + 291]
     let innov: f32 = _wrap_pi(pred - decl)
@@ -2917,17 +3264,20 @@ fn _control_mag(f: list[float], d: list[float], n: list[int], b: list[bool], ti:
         var wmm_updated = false
         if b[B_ORIGIN] {
             let newer = n[N_ORIGIN_T] > _aid_tlf(n, a)
-            if newer or (not b[B_HDR_EXC] and _is_timed_out(n, n[N_WMM_CHECKED], 10000000)) {
+            if newer or not b[B_HDR_EXC] and _is_timed_out(n, n[N_WMM_CHECKED], 10000000) {
                 if _update_wmm(f, d, _gpos_lat_deg(d), _gpos_lon_deg(d)) { wmm_updated = true }
                 n[N_WMM_CHECKED] = n[N_TDELAYED]
             }
         }
         let wf = _ld3(f, F_WMM_FIELD)
-        if n[PN_SYNT_MAG_Z] != 0 and (n[PN_DECL_TYPE] & 1) != 0 and _vfinite(wf) and _vlonger(wf, 0.0) {
+        if n[PN_SYNT_MAG_Z] != 0 and n[PN_DECL_TYPE] & 1 != 0 and _vfinite(wf) and _vlonger(wf, 0.0) {
             let el: f32 = _vnorm(wf)
             let mz_abs: f32 = _sqrt(_max(_sq(el) - _sq(m.x) - _sq(m.y), 0.0))
             let zero: f32 = 0.0
-            let zp: f32 = zero + wf.x * _f(f, F_R + 2) + wf.y * _f(f, F_R + 5) + wf.z * _f(f, F_R + 8)
+            let zp: f32 = zero +
+                wf.x * _f(f, F_R + 2) +
+                wf.y * _f(f, F_R + 5) +
+                wf.z * _f(f, F_R + 8)
             m = vec3(m.x, m.y, if _lt(zp, 0.0) { -mz_abs } else { mz_abs })
             b[B_CS + CS_SYNT_MAG_Z] = true
         } else {
@@ -2936,38 +3286,109 @@ fn _control_mag(f: list[float], d: list[float], n: list[int], b: list[bool], ti:
         for i in 0..3 { b[B_FS + i] = false }
         let r_mag: f32 = _max(_sq(_f(f, P_MAG_NOISE)), _sq(0.01))
         _st3(f, F_MAGS, m)
-        sym_compute_mag_innov_innov_var_and_hx(f, F_ST, F_P, F_MAGS, r_mag, FLT_EPS, F_SYM + 250, F_SYM + 253, F_H)
+        sym_compute_mag_innov_innov_var_and_hx(
+            f,
+            F_ST,
+            F_P,
+            F_MAGS,
+            r_mag,
+            FLT_EPS,
+            F_SYM + 250,
+            F_SYM + 253,
+            F_H
+        )
         let dt_s: f32 = _aid_dt(n, a, mt)
         let gate: f32 = _max(_f(f, P_MAG_GATE), 1.0)
         let mf: float = m.x
-        let r0 = _aid_update_axis(f, d, n, a, 0, mt, mf, r_mag, _f(f, F_SYM + 250), _f(f, F_SYM + 253), gate, dt_s)
+        let r0 = _aid_update_axis(
+            f,
+            d,
+            n,
+            a,
+            0,
+            mt,
+            mf,
+            r_mag,
+            _f(f, F_SYM + 250),
+            _f(f, F_SYM + 253),
+            gate,
+            dt_s
+        )
         let mf1: float = m.y
-        let r1 = _aid_update_axis(f, d, n, a, 1, mt, mf1, r_mag, _f(f, F_SYM + 251), _f(f, F_SYM + 254), gate, dt_s)
+        let r1 = _aid_update_axis(
+            f,
+            d,
+            n,
+            a,
+            1,
+            mt,
+            mf1,
+            r_mag,
+            _f(f, F_SYM + 251),
+            _f(f, F_SYM + 254),
+            gate,
+            dt_s
+        )
         let mf2: float = m.z
-        let r2 = _aid_update_axis(f, d, n, a, 2, mt, mf2, r_mag, _f(f, F_SYM + 252), _f(f, F_SYM + 255), gate, dt_s)
+        let r2 = _aid_update_axis(
+            f,
+            d,
+            n,
+            a,
+            2,
+            mt,
+            mf2,
+            r_mag,
+            _f(f, F_SYM + 252),
+            _f(f, F_SYM + 255),
+            gate,
+            dt_s
+        )
         _aid_finish(n, b, a, mt, r0 or r1 or r2)
-        let cont = (mtype == 6 or mtype == 0 or mtype == 1) and _cs(b, CS_TILT) and (_cs(b, CS_YAW) or (not _cs(b, CS_EV_YAW) and not _cs(b, CS_YAW))) and _vlonger(m, 0.0) and _vfinite(m)
-        let start = cont and _check_mag_field(f, n, b, m) and n[N_MAG_CNT] > 3 and _cs(b, CS_YAW) == _csp(b, CS_YAW) and n[N_RC + 4] == n[N_RCP + 4] and _is_newest_recent(n, n[N_T_MAG_PUSH], 500000)
+        let cont = (mtype == 6 or mtype == 0 or mtype == 1) and
+            _cs(b, CS_TILT) and
+            (_cs(b, CS_YAW) or not _cs(b, CS_EV_YAW) and not _cs(b, CS_YAW)) and
+            _vlonger(m, 0.0) and
+            _vfinite(m)
+        let start = cont and
+            _check_mag_field(f, n, b, m) and
+            n[N_MAG_CNT] > 3 and
+            _cs(b, CS_YAW) == _csp(b, CS_YAW) and
+            n[N_RC + 4] == n[N_RCP + 4] and
+            _is_newest_recent(n, n[N_T_MAG_PUSH], 500000)
         _check_mag_heading_consistency(f, n, b, m)
-        if _cs(b, CS_MAG_FAULT) and _cs(b, CS_MAG_HDG_CONS) and _cs(b, CS_MAG) and _is_timed_out(n, n[N_T_HDG_FUSE], 7000000) {
+        if _cs(b, CS_MAG_FAULT) and
+            _cs(b, CS_MAG_HDG_CONS) and
+            _cs(b, CS_MAG) and
+            _is_timed_out(n, n[N_T_HDG_FUSE], 7000000) {
             b[B_CS + CS_MAG_FAULT] = false
         }
         let no_ne = not _ne_aiding(b) or _cs(b, CS_AT_REST)
         let cons_or = _cs(b, CS_MAG_HDG_CONS) or not _ne_aiding(b)
-        let common = _cs(b, CS_MAG) and ((_cs(b, CS_YAW) and cons_or) or (not _cs(b, CS_EV_YAW) and not _cs(b, CS_YAW))) and not _cs(b, CS_MAG_FAULT) and not _cs(b, CS_MAG_DIST) and not _cs(b, CS_EV_YAW) and not _cs(b, CS_GNSS_YAW) and (not _cs(b, CS_YAW_MANUAL) or _cs(b, CS_MAG_ALIGNED)) and not _cs(b, CS_CONST_POS)
+        let common = _cs(b, CS_MAG) and
+            (_cs(b, CS_YAW) and cons_or or not _cs(b, CS_EV_YAW) and not _cs(b, CS_YAW)) and
+            not _cs(b, CS_MAG_FAULT) and
+            not _cs(b, CS_MAG_DIST) and
+            not _cs(b, CS_EV_YAW) and
+            not _cs(b, CS_GNSS_YAW) and
+            (not _cs(b, CS_YAW_MANUAL) or _cs(b, CS_MAG_ALIGNED)) and
+            not _cs(b, CS_CONST_POS)
         b[B_CS + CS_MAG_3D] = common and mtype == 0 and _cs(b, CS_MAG_ALIGNED)
-        b[B_CS + CS_MAG_HDG] = common and (mtype == 1 or (mtype == 0 and not _cs(b, CS_MAG_3D)))
+        b[B_CS + CS_MAG_HDG] = common and (mtype == 1 or mtype == 0 and not _cs(b, CS_MAG_3D))
         b[B_CS + CS_MAG_DEC] = _cs(b, CS_MAG) and no_ne
         let mlpf = _ld3(f, F_MAG_LPF)
         if _cs(b, CS_MAG) {
             if cont and _cs(b, CS_YAW) {
-                if _mag_inflight_align_required(f, b) and (_cs(b, CS_MAG_HDG) or _cs(b, CS_MAG_3D) or _cs(b, CS_YAW_MANUAL)) {
+                if _mag_inflight_align_required(f, b) and
+                    (_cs(b, CS_MAG_HDG) or _cs(b, CS_MAG_3D) or _cs(b, CS_YAW_MANUAL)) {
                     _reset_mag_states(f, d, n, b, mlpf, false)
                     b[B_CS + CS_MAG_ALIGNED] = true
                     n[N_FLT_MAG_ALIGN] = n[N_TDELAYED]
                     _aid_set_tlf(n, a, t_imu)
                 } elif wmm_updated and no_ne {
-                    let rh = (_cs(b, CS_MAG_HDG) or _cs(b, CS_MAG_3D)) and not _cs(b, CS_IN_AIR) and not _cs(b, CS_YAW_MANUAL)
+                    let rh = (_cs(b, CS_MAG_HDG) or _cs(b, CS_MAG_3D)) and
+                        not _cs(b, CS_IN_AIR) and
+                        not _cs(b, CS_YAW_MANUAL)
                     _reset_mag_states(f, d, n, b, mlpf, rh)
                     _aid_set_tlf(n, a, t_imu)
                 } else {
@@ -2986,9 +3407,9 @@ fn _control_mag(f: list[float], d: list[float], n: list[int], b: list[bool], ti:
                         let rd: f32 = _sq(0.5)
                         let wd: f32 = f[F_WMM_DECL]
                         let md: f32 = f[P_MAG_DECL]
-                        if (n[PN_DECL_TYPE] & 1) != 0 and _finite(wd) {
+                        if n[PN_DECL_TYPE] & 1 != 0 and _finite(wd) {
                             _fuse_declination(f, d, n, b, wd, rd, ua, ut)
-                        } elif (n[PN_DECL_TYPE] & 2) != 0 and _finite(md) and _gt(fabs(md), 0.0) {
+                        } elif n[PN_DECL_TYPE] & 2 != 0 and _finite(md) and _gt(fabs(md), 0.0) {
                             _fuse_declination(f, d, n, b, md * DEG2RAD_F, rd, ua, ut)
                         } else {
                             _fuse_declination(f, d, n, b, 0.0, rd, false, false)
@@ -3011,7 +3432,11 @@ fn _control_mag(f: list[float], d: list[float], n: list[int], b: list[bool], ti:
                 let mi = _ld3(f, S_MAGI)
                 let imin: f32 = _min(_min(_pp(f, 15, 15), _pp(f, 16, 16)), _pp(f, 17, 17))
                 let bmin: f32 = _min(_min(_pp(f, 18, 18), _pp(f, 19, 19)), _pp(f, 20, 20))
-                if not _cs(b, CS_YAW) or wmm_updated or not _vlonger(mi, 0.0) or _lt(imin, 1e-6) or _lt(bmin, 1e-6) {
+                if not _cs(b, CS_YAW) or
+                    wmm_updated or
+                    not _vlonger(mi, 0.0) or
+                    _lt(imin, 1e-6) or
+                    _lt(bmin, 1e-6) {
                     let rh = not _cs(b, CS_YAW)
                     _reset_mag_states(f, d, n, b, mlpf, rh)
                     _aid_set_tlf(n, a, t_imu)
@@ -3029,7 +3454,6 @@ fn _control_mag(f: list[float], d: list[float], n: list[int], b: list[bool], ti:
         _stop_mag(f, b)
     }
 }
-
 
 fn _stop_gps_hgt(n: list[int], b: list[bool]) -> void {
     if _cs(b, CS_GPS_HGT) {
@@ -3082,7 +3506,10 @@ fn _update_gnss_vel(f: list[float], d: list[float], n: list[int], b: list[bool],
     let r1 = _aid_update_axis(f, d, n, a, 1, ts, o1, vv, sv.y - vel.y, _pp(f, 4, 4) + vv, gate, dt)
     let r2 = _aid_update_axis(f, d, n, a, 2, ts, o2, vz, sv.z - vel.z, _pp(f, 5, 5) + vz, gate, dt)
     _aid_finish(n, b, a, ts, r0 or r1 or r2)
-    let bad = b[B_FS + FS_BAD_ACC_V] and _gt(_aid_tr(f, a, 2), 1.0) and _lt(_aid_tr(f, a, 0), 1.0) and _lt(_aid_tr(f, a, 1), 1.0)
+    let bad = b[B_FS + FS_BAD_ACC_V] and
+        _gt(_aid_tr(f, a, 2), 1.0) and
+        _lt(_aid_tr(f, a, 0), 1.0) and
+        _lt(_aid_tr(f, a, 1), 1.0)
     if bad and b[B_GPSS + 3] {
         let lim: f32 = gate * _sqrt(_aid_ivar(f, a, 2))
         f[F_AID + AF * a + AF_INNOV + 2] = _constrain(_aid_innov(f, a, 2), -lim, lim)
@@ -3115,8 +3542,34 @@ fn _update_gnss_pos(f: list[float], d: list[float], n: list[int], b: list[bool])
     let gate: f32 = _max(_f(f, P_GPS_P_GATE), 1.0)
     let ts = n[N_GPSS]
     let dt: f32 = _aid_dt(n, a, ts)
-    let r0 = _aid_update_axis(f, d, n, a, 0, ts, clat * RAD2DEG_D, pv, ix, _pp(f, 6, 6) + pv, gate, dt)
-    let r1 = _aid_update_axis(f, d, n, a, 1, ts, clon * RAD2DEG_D, pv, iy, _pp(f, 7, 7) + pv, gate, dt)
+    let r0 = _aid_update_axis(
+        f,
+        d,
+        n,
+        a,
+        0,
+        ts,
+        clat * RAD2DEG_D,
+        pv,
+        ix,
+        _pp(f, 6, 6) + pv,
+        gate,
+        dt
+    )
+    let r1 = _aid_update_axis(
+        f,
+        d,
+        n,
+        a,
+        1,
+        ts,
+        clon * RAD2DEG_D,
+        pv,
+        iy,
+        _pp(f, 7, 7) + pv,
+        gate,
+        dt
+    )
     _aid_finish(n, b, a, ts, r0 or r1)
 }
 
@@ -3129,7 +3582,9 @@ fn _yaw_emergency_available(f: list[float]) -> bool {
 
 fn _is_yaw_failure(f: list[float], n: list[int], b: list[bool]) -> bool {
     if not _yaw_emergency_available(f) { return false }
-    if b[B_YE_RESTARTED] and (n[N_T_YAWEST] == 0 or not _is_timed_out(n, n[N_T_YAWEST], 10000000)) { return false }
+    if b[B_YE_RESTARTED] and (n[N_T_YAWEST] == 0 or not _is_timed_out(n, n[N_T_YAWEST], 10000000)) {
+        return false
+    }
     let err: f32 = _wrap_pi(_euler_yaw(f, F_R) - gsf_yaw(f, F_GSF))
     return _gt(fabs(err), 25.0 * DEG2RAD_F)
 }
@@ -3164,7 +3619,7 @@ fn _gnss_yaw_estimator(f: list[float], d: list[float], n: list[int], b: list[boo
             b[B_YE_RESTARTED] = false
         }
         let ctrl = n[PN_GPS_CTRL]
-        if ((ctrl & 4) != 0 or (ctrl & 1) != 0) and not _cs(b, CS_YAW) and _cs(b, CS_TILT) {
+        if (ctrl & 4 != 0 or ctrl & 1 != 0) and not _cs(b, CS_YAW) and _cs(b, CS_TILT) {
             _reset_yaw_to_gsf(f, d, n, b)
         }
     }
@@ -3185,7 +3640,19 @@ fn _fuse_velocity3(f: list[float], d: list[float], n: list[int], b: list[bool], 
     for i in 0..3 {
         let iv: f32 = _pp(f, 3 + i, 3 + i) + _f(f, o + AF_OBSV + i)
         f[o + AF_IVAR + i] = iv
-        _accumulate_direct(f, d, n, b, _f(f, o + AF_INNOV + i), iv, _f(f, o + AF_OBSV + i), 3 + i, F_K, F_SC, true)
+        _accumulate_direct(
+            f,
+            d,
+            n,
+            b,
+            _f(f, o + AF_INNOV + i),
+            iv,
+            _f(f, o + AF_OBSV + i),
+            3 + i,
+            F_K,
+            F_SC,
+            true
+        )
     }
     _apply_correction(f, d, b, F_SC)
     b[B_AID + 2 * a + 1] = true
@@ -3214,7 +3681,19 @@ fn _fuse_hpos_core(f: list[float], d: list[float], n: list[int], b: list[bool], 
     for i in 0..2 {
         let iv: f32 = _pp(f, 6 + i, 6 + i) + _f(f, o + AF_OBSV + i)
         f[o + AF_IVAR + i] = iv
-        _accumulate_direct(f, d, n, b, _f(f, o + AF_INNOV + i), iv, _f(f, o + AF_OBSV + i), 6 + i, F_K, F_SC, true)
+        _accumulate_direct(
+            f,
+            d,
+            n,
+            b,
+            _f(f, o + AF_INNOV + i),
+            iv,
+            _f(f, o + AF_OBSV + i),
+            6 + i,
+            F_K,
+            F_SC,
+            true
+        )
     }
     _apply_correction(f, d, b, F_SC)
     b[B_AID + 2 * a + 1] = true
@@ -3236,13 +3715,31 @@ fn _reset_vel_to_gnss(f: list[float], d: list[float], n: list[int], b: list[bool
 fn _reset_hpos_to_gnss(f: list[float], d: list[float], n: list[int], b: list[bool]) -> void {
     let a = A_GPOS
     b[B_IE + IE_RESET_POS_GPS] = true
-    _reset_latlon_to(f, d, n, b, d[D_AID + 3 * a], d[D_AID + 3 * a + 1], _aid_obsv(f, a, 0) + _aid_obsv(f, a, 1))
+    _reset_latlon_to(
+        f,
+        d,
+        n,
+        b,
+        d[D_AID + 3 * a],
+        d[D_AID + 3 * a + 1],
+        _aid_obsv(f, a, 0) + _aid_obsv(f, a, 1)
+    )
     _aid_reset_zero(f, n, b, a, 2)
 }
 
-fn _control_gnss_vel(f: list[float], d: list[float], n: list[int], b: list[bool], force_reset: bool) -> void {
+fn _control_gnss_vel(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    force_reset: bool
+) -> void {
     let a = A_GVEL
-    let cont = (n[PN_GPS_CTRL] & 4) != 0 and _cs(b, CS_TILT) and _cs(b, CS_YAW) and not _cs(b, CS_GNSS_FAULT) and not _cs(b, CS_GNSS_HGT_FAULT)
+    let cont = n[PN_GPS_CTRL] & 4 != 0 and
+        _cs(b, CS_TILT) and
+        _cs(b, CS_YAW) and
+        not _cs(b, CS_GNSS_FAULT) and
+        not _cs(b, CS_GNSS_HGT_FAULT)
     if _cs(b, CS_GNSS_VEL) {
         if cont {
             _fuse_velocity3(f, d, n, b, a)
@@ -3260,7 +3757,9 @@ fn _control_gnss_vel(f: list[float], d: list[float], n: list[int], b: list[bool]
     } elif cont {
         var fused = false
         let do_reset = force_reset or not _csp(b, CS_YAW)
-        if not do_reset and _lt(_aid_tr(f, a, 0), 1.0) and _lt(_aid_tr(f, a, 1), 1.0) { fused = _fuse_velocity3(f, d, n, b, a) }
+        if not do_reset and _lt(_aid_tr(f, a, 0), 1.0) and _lt(_aid_tr(f, a, 1), 1.0) {
+            fused = _fuse_velocity3(f, d, n, b, a)
+        }
         var reset = false
         if not fused and (_gnss_vel_reset_allowed(b, n) or force_reset) {
             _reset_vel_to_gnss(f, d, n, b)
@@ -3273,9 +3772,15 @@ fn _control_gnss_vel(f: list[float], d: list[float], n: list[int], b: list[bool]
     }
 }
 
-fn _control_gnss_pos(f: list[float], d: list[float], n: list[int], b: list[bool], force_reset: bool) -> void {
+fn _control_gnss_pos(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    force_reset: bool
+) -> void {
     let a = A_GPOS
-    let enabled = (n[PN_GPS_CTRL] & 1) != 0
+    let enabled = n[PN_GPS_CTRL] & 1 != 0
     let cont = enabled and _cs(b, CS_TILT) and _cs(b, CS_YAW) and not _cs(b, CS_GNSS_HGT_FAULT)
     let changed = n[N_GPSS + 3] != n[N_GPOS_SEL]
     n[N_GPOS_SEL] = n[N_GPSS + 3]
@@ -3303,12 +3808,15 @@ fn _control_gnss_pos(f: list[float], d: list[float], n: list[int], b: list[bool]
     } elif cont {
         var fused = false
         let do_reset = force_reset or not _csp(b, CS_YAW)
-        if b[B_ORIGIN] and not do_reset and _lt(_aid_tr(f, a, 0), 1.0) and _lt(_aid_tr(f, a, 1), 1.0) {
+        if b[B_ORIGIN] and
+            not do_reset and
+            _lt(_aid_tr(f, a, 0), 1.0) and
+            _lt(_aid_tr(f, a, 1), 1.0) {
             fused = _fuse_hpos_core(f, d, n, b, a)
             if fused { n[N_T_HPOS_FUSE] = n[N_TDELAYED] }
         }
         var reset = false
-        if (not fused and _gnss_pos_reset_allowed(b, n)) or not b[B_ORIGIN] {
+        if not fused and _gnss_pos_reset_allowed(b, n) or not b[B_ORIGIN] {
             _reset_hpos_to_gnss(f, d, n, b)
             reset = true
         }
@@ -3329,10 +3837,29 @@ fn _control_gps(f: list[float], d: list[float], n: list[int], b: list[bool], ti:
         return
     }
     if not (b[B_GBI] or b[B_GBI + 1] or b[B_GBI + 2]) {
-        gsf_set_gyro_bias(f, F_GSF, _f(f, S_GB), _f(f, S_GB + 1), _f(f, S_GB + 2), _cs(b, CS_AT_REST))
+        gsf_set_gyro_bias(
+            f,
+            F_GSF,
+            _f(f, S_GB),
+            _f(f, S_GB + 1),
+            _f(f, S_GB + 2),
+            _cs(b, CS_AT_REST)
+        )
     }
     let o = F_IMUB + 8 * ti
-    gsf_predict(f, F_GSF, _f(f, o), _f(f, o + 1), _f(f, o + 2), _f(f, o + 6), _f(f, o + 3), _f(f, o + 4), _f(f, o + 5), _f(f, o + 7), _cs(b, CS_IN_AIR) and not _cs(b, CS_AT_REST))
+    gsf_predict(
+        f,
+        F_GSF,
+        _f(f, o),
+        _f(f, o + 1),
+        _f(f, o + 2),
+        _f(f, o + 6),
+        _f(f, o + 3),
+        _f(f, o + 4),
+        _f(f, o + 5),
+        _f(f, o + 7),
+        _cs(b, CS_IN_AIR) and not _cs(b, CS_AT_REST)
+    )
     if not (b[B_FC_EN + FC_GPS] and b[B_FC_AV + FC_GPS]) {
         _stop_gnss(f, n, b)
         return
@@ -3367,9 +3894,13 @@ fn _control_gps(f: list[float], d: list[float], n: list[int], b: list[bool], ti:
         var do_reset = false
         if not _cs(b, CS_GNSS_FAULT) and _cs(b, CS_IN_AIR) and _is_yaw_failure(f, n, b) {
             let tlo = n[N_T_ON_GROUND]
-            let vff = _aid_rejected(b, A_GVEL) and _is_timed_out(n, n[N_T_HVEL_FUSE], 1000000) and n[N_T_HVEL_FUSE] > tlo
-            let pff = _aid_rejected(b, A_GPOS) and _is_timed_out(n, n[N_T_HPOS_FUSE], 1000000) and n[N_T_HPOS_FUSE] > tlo
-            if (_cs(b, CS_GNSS_VEL) and vff) or (_cs(b, CS_GNSS_POS) and pff) {
+            let vff = _aid_rejected(b, A_GVEL) and
+                _is_timed_out(n, n[N_T_HVEL_FUSE], 1000000) and
+                n[N_T_HVEL_FUSE] > tlo
+            let pff = _aid_rejected(b, A_GPOS) and
+                _is_timed_out(n, n[N_T_HPOS_FUSE], 1000000) and
+                n[N_T_HPOS_FUSE] > tlo
+            if _cs(b, CS_GNSS_VEL) and vff or _cs(b, CS_GNSS_POS) and pff {
                 if _reset_yaw_to_gsf(f, d, n, b) {
                     _uncorr1(f, 11, _sq(_f(f, P_GBIAS_INIT)))
                     if _cs(b, CS_MAG_HDG) or _cs(b, CS_MAG_3D) { b[B_CS + CS_MAG_FAULT] = true }
@@ -3384,7 +3915,17 @@ fn _control_gps(f: list[float], d: list[float], n: list[int], b: list[bool], ti:
 
 fn _fuse_vpos(f: list[float], d: list[float], n: list[int], b: list[bool], a: int) -> bool {
     if not _aid_rejected(b, a) {
-        _fuse_direct(f, d, n, b, _aid_innov(f, a, 0), _aid_ivar(f, a, 0), _aid_obsv(f, a, 0), 8, true)
+        _fuse_direct(
+            f,
+            d,
+            n,
+            b,
+            _aid_innov(f, a, 0),
+            _aid_ivar(f, a, 0),
+            _aid_obsv(f, a, 0),
+            8,
+            true
+        )
         b[B_AID + 2 * a + 1] = true
         _aid_set_tlf(n, a, n[N_TDELAYED])
         n[N_T_HGT_FUSE] = n[N_TDELAYED]
@@ -3399,7 +3940,8 @@ fn _height_reset_required(n: list[int]) -> bool {
 }
 
 fn _gnss_hgt_reset_allowed(f: list[float], n: list[int], b: list[bool]) -> bool {
-    return not (n[PN_GPS_MODE] == 1 and _other_than(_n_vpos_sources(b), _cs(b, CS_GPS_HGT))) or not _finite(_f(f, F_ORIGIN_ALT))
+    return not (n[PN_GPS_MODE] == 1 and _other_than(_n_vpos_sources(b), _cs(b, CS_GPS_HGT))) or
+        not _finite(_f(f, F_ORIGIN_ALT))
 }
 
 fn _control_gnss_hgt(f: list[float], d: list[float], n: list[int], b: list[bool]) -> void {
@@ -3421,13 +3963,26 @@ fn _control_gnss_hgt(f: list[float], d: list[float], n: list[int], b: list[bool]
         let mvar: f32 = _sq(noise)
         let valid = _finite(meas) and _finite(mvar)
         let bias: f32 = f[be + BE_STATE]
-        _vert_pos_aid_status(f, d, n, b, a, n[N_GPSS], -(meas - bias), mvar + _f(f, be + BE_VAR), _max(_f(f, P_GPS_P_GATE), 1.0))
+        _vert_pos_aid_status(
+            f,
+            d,
+            n,
+            b,
+            a,
+            n[N_GPSS],
+            -(meas - bias),
+            mvar + _f(f, be + BE_VAR),
+            _max(_f(f, P_GPS_P_GATE), 1.0)
+        )
         let common = valid and b[B_ORIGIN] and not _cs(b, CS_GNSS_FAULT)
-        let cont = (n[PN_GPS_CTRL] & 2) != 0 and common
+        let cont = n[PN_GPS_CTRL] & 2 != 0 and common
         let start = cont and _is_newest_recent(n, n[N_T_GPS_PUSH], 1000000)
         let changed = n[N_GPSS + 3] != n[N_GHGT_SEL]
         n[N_GHGT_SEL] = n[N_GPSS + 3]
-        let alt_init = common and not _finite(_f(f, F_ORIGIN_ALT)) and n[PN_HGT_REF] == HS_GNSS and _is_newest_recent(n, n[N_T_GPS_PUSH], 1000000)
+        let alt_init = common and
+            not _finite(_f(f, F_ORIGIN_ALT)) and
+            n[PN_HGT_REF] == HS_GNSS and
+            _is_newest_recent(n, n[N_T_GPS_PUSH], 1000000)
         if _cs(b, CS_GPS_HGT) {
             if cont and changed {
                 if n[N_HGT_REF] == HS_GNSS and _gnss_hgt_reset_allowed(f, n, b) {
@@ -3444,7 +3999,9 @@ fn _control_gnss_hgt(f: list[float], d: list[float], n: list[int], b: list[bool]
                 _be_fuse(f, n, b, be, HS_GNSS, meas - _f(f, F_GPOS_ALT), mvar + _pp(f, 8, 8))
                 _fuse_vpos(f, d, n, b, a)
                 let failing = _is_timed_out(n, _aid_tlf(n, a), 5000000)
-                if _height_reset_required(n) and n[N_HGT_REF] == HS_GNSS and _gnss_hgt_reset_allowed(f, n, b) {
+                if _height_reset_required(n) and
+                    n[N_HGT_REF] == HS_GNSS and
+                    _gnss_hgt_reset_allowed(f, n, b) {
                     b[B_IE + IE_RESET_HGT_GPS] = true
                     _reset_altitude(f, d, n, b, meas, mvar)
                     f[be + BE_STATE] = -_f(f, F_GPOS_ALT) + meas
@@ -3544,10 +4101,22 @@ fn _control_baro(f: list[float], d: list[float], n: list[int], b: list[bool], ti
                 f[F_BARO_LPF] = v
                 n[N_BARO_CNT] = n[N_BARO_CNT] + 1
             }
-            if n[N_BARO_CNT] <= n[N_OBS_LEN] { f[be + BE_STATE] = -_f(f, F_GPOS_ALT) + _f(f, F_BARO_LPF) }
+            if n[N_BARO_CNT] <= n[N_OBS_LEN] {
+                f[be + BE_STATE] = -_f(f, F_GPOS_ALT) + _f(f, F_BARO_LPF)
+            }
         }
         let bias: f32 = f[be + BE_STATE]
-        _vert_pos_aid_status(f, d, n, b, a, bt, -(meas - bias), mvar + _f(f, be + BE_VAR), _max(_f(f, P_BARO_GATE), 1.0))
+        _vert_pos_aid_status(
+            f,
+            d,
+            n,
+            b,
+            a,
+            bt,
+            -(meas - bias),
+            mvar + _f(f, be + BE_VAR),
+            _max(_f(f, P_BARO_GATE), 1.0)
+        )
         let dz: f32 = f[P_GND_EFF_DZ]
         if _cs(b, CS_GND_EFFECT) and _gt(dz, 0.0) {
             let ds: f32 = 0.0
@@ -3567,7 +4136,11 @@ fn _control_baro(f: list[float], d: list[float], n: list[int], b: list[bool], ti
             _be_set_psd(f, be, _f(f, P_BARO_BIAS_NSD))
             _be_fuse(f, n, b, be, HS_BARO, meas - _f(f, F_GPOS_ALT), mvar + _pp(f, 8, 8))
         }
-        let cont = b[B_FC_EN + FC_BARO] and b[B_FC_AV + FC_BARO] and valid and n[N_BARO_CNT] > n[N_OBS_LEN] and not _cs(b, CS_BARO_FAULT)
+        let cont = b[B_FC_EN + FC_BARO] and
+            b[B_FC_AV + FC_BARO] and
+            valid and
+            n[N_BARO_CNT] > n[N_OBS_LEN] and
+            not _cs(b, CS_BARO_FAULT)
         let start = cont and _is_newest_recent(n, n[N_T_BARO_PUSH], 400000)
         if _cs(b, CS_BARO_HGT) {
             if cont {
@@ -3578,7 +4151,7 @@ fn _control_baro(f: list[float], d: list[float], n: list[int], b: list[bool], ti
                     _reset_altitude(f, d, n, b, _f(f, F_BARO_LPF) - _f(f, be + BE_STATE), mvar)
                     f[be + BE_STATE] = -_f(f, F_GPOS_ALT) + _f(f, F_BARO_LPF)
                     _aid_reset_zero(f, n, b, a, 1)
-                    if not (_n_vvel_sources(b) > 0) { _reset_vvel_to(f, n, 0.0, 10.0) }
+                    if not _n_vvel_sources(b) > 0 { _reset_vvel_to(f, n, 0.0, 10.0) }
                     _aid_set_tlf(n, a, t_imu)
                 } elif failing {
                     _stop_baro_hgt(n, b)
@@ -3630,7 +4203,7 @@ fn _falling_likelihood(f: list[float], b: list[bool]) -> int {
         lim_g = lim_g or _ratio_check(f, A_GVEL, 2, 3.0)
         min_g = min_g or _ratio_check(f, A_GVEL, 2, 1.0)
     }
-    if (lim_p and min_g) or (lim_g and min_p) { return 2 }
+    if lim_p and min_g or lim_g and min_p { return 2 }
     if lim_p or lim_g { return 1 }
     return 0
 }
@@ -3656,9 +4229,9 @@ fn _check_vert_accel_health(f: list[float], n: list[int], b: list[bool], ti: int
         if axis == 2 { warn2 = w }
         if n[N_CLIP + axis] >= limit { crit = true }
     }
-    b[B_FS + FS_BAD_ACC_CLIP] = (warn0 and warn1 and warn2) or crit
+    b[B_FS + FS_BAD_ACC_CLIP] = warn0 and warn1 and warn2 or crit
     let frequent = warn2 or b[B_FS + FS_BAD_ACC_CLIP]
-    let bad = (frequent and likelihood == 1) or likelihood == 2
+    let bad = frequent and likelihood == 1 or likelihood == 2
     let t = n[N_IMUB + 3 + ti]
     if bad { n[N_T_BAD_VACC] = t } else { n[N_T_GOOD_VACC] = t }
     if b[B_FS + FS_BAD_ACC_V] {
@@ -3705,14 +4278,16 @@ fn _control_height(f: list[float], d: list[float], n: list[int], b: list[bool], 
         }
         for k in 0..4 {
             let s = if k == 0 { l0 } elif k == 1 { l1 } elif k == 2 { l2 } else { l3 }
-            if (s == HS_BARO and _cs(b, CS_BARO_HGT)) or (s == HS_GNSS and _cs(b, CS_GPS_HGT)) or (s == HS_RANGE and _cs(b, CS_RNG_HGT)) or (s == HS_EV and _cs(b, CS_EV_HGT)) {
+            if s == HS_BARO and _cs(b, CS_BARO_HGT) or
+                s == HS_GNSS and _cs(b, CS_GPS_HGT) or
+                s == HS_RANGE and _cs(b, CS_RNG_HGT) or
+                s == HS_EV and _cs(b, CS_EV_HGT) {
                 n[N_HGT_REF] = s
                 break
             }
         }
     }
 }
-
 
 fn _control_gravity(f: list[float], d: list[float], n: list[int], b: list[bool], ti: int) -> void {
     let a = A_GRAV
@@ -3725,7 +4300,10 @@ fn _control_gravity(f: list[float], d: list[float], n: list[int], b: list[bool],
     let lo: f32 = ONE_G * 0.9
     let nsq: f32 = _vdot(_ld3(f, F_ACC_LPF), _ld3(f, F_ACC_LPF))
     let good = _gt(nsq, _sq(lo)) and _lt(nsq, _sq(up))
-    b[B_CS + CS_GRAVITY] = (n[PN_IMU_CTRL] & 4) != 0 and (good or _cs(b, CS_AT_REST)) and not _horiz_aiding(b) and _cs(b, CS_TILT)
+    b[B_CS + CS_GRAVITY] = n[PN_IMU_CTRL] & 4 != 0 and
+        (good or _cs(b, CS_AT_REST)) and
+        not _horiz_aiding(b) and
+        _cs(b, CS_TILT)
     let zero: f32 = 0.0
     let m1: f32 = -1.0
     let innov = _vsub(_qrot_inv(_ldq(f, S_Q), vec3(zero, zero, m1)), meas)
@@ -3747,13 +4325,37 @@ fn _control_gravity(f: list[float], d: list[float], n: list[int], b: list[bool],
     let clip = b[B_IMUB + 1 + 3 * ti] or b[B_IMUB + 2 + 3 * ti] or b[B_IMUB + 3 + 3 * ti]
     for index in 0..3 {
         if index == 1 {
-            sym_compute_gravity_y_innov_var_and_h(f, F_ST, F_P, mvar, F_AID + AF * a + AF_IVAR + 1, F_H)
+            sym_compute_gravity_y_innov_var_and_h(
+                f,
+                F_ST,
+                F_P,
+                mvar,
+                F_AID + AF * a + AF_IVAR + 1,
+                F_H
+            )
         } elif index == 2 {
-            sym_compute_gravity_z_innov_var_and_h(f, F_ST, F_P, mvar, F_AID + AF * a + AF_IVAR + 2, F_H)
+            sym_compute_gravity_z_innov_var_and_h(
+                f,
+                F_ST,
+                F_P,
+                mvar,
+                F_AID + AF * a + AF_IVAR + 2,
+                F_H
+            )
         }
         if _cs(b, CS_GRAVITY) and not _aid_rejected(b, a) and not clip {
             _kalman_gain(f, n, F_H, _aid_ivar(f, a, index), F_K)
-            _accumulate_update(f, d, n, b, F_K, F_H, _aid_obsv(f, a, index), _aid_innov(f, a, index), F_SC)
+            _accumulate_update(
+                f,
+                d,
+                n,
+                b,
+                F_K,
+                F_H,
+                _aid_obsv(f, a, index),
+                _aid_innov(f, a, index),
+                F_SC
+            )
             if index == 0 { fused0 = true }
             if index == 1 { fused1 = true }
             if index == 2 { fused2 = true }
@@ -3782,15 +4384,25 @@ fn _control_terrain(f: list[float], n: list[int], b: list[bool]) -> void {
         _init_terrain(f)
     }
     if not _cs(b, CS_IN_AIR) {
-        let none = not _cs(b, CS_RNG_TERRAIN) and not _cs(b, CS_OF_TERRAIN) and _is_timed_out(n, n[N_T_TERR_FUSE], 1000000)
+        let none = not _cs(b, CS_RNG_TERRAIN) and
+            not _cs(b, CS_OF_TERRAIN) and
+            _is_timed_out(n, n[N_T_TERR_FUSE], 1000000)
         if none and n[N_HGT_REF] != HS_RANGE { _init_terrain(f) }
     }
 }
 
-fn _zero_velocity_update(f: list[float], d: list[float], n: list[int], b: list[bool], ti: int) -> void {
+fn _zero_velocity_update(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    ti: int
+) -> void {
     let t = n[N_IMUB + 3 + ti]
     if n[N_ZVU_T] + 200000 < t {
-        let cont = _cs(b, CS_AT_REST) and _csp(b, CS_AT_REST) and (not (_n_vvel_sources(b) > 0) or not _cs(b, CS_TILT))
+        let cont = _cs(b, CS_AT_REST) and
+            _csp(b, CS_AT_REST) and
+            (not _n_vvel_sources(b) > 0 or not _cs(b, CS_TILT))
         if cont {
             let ov: f32 = if _cs(b, CS_TILT) { _sq(0.2) } else { _sq(0.001) }
             _zero24(f, F_SC)
@@ -3846,7 +4458,14 @@ fn _reset_fake_pos(f: list[float], d: list[float], n: list[int], b: list[bool]) 
     _aid_set_tlf(n, A_FPOS, n[N_TDELAYED])
 }
 
-fn _fake_pos_machine(f: list[float], d: list[float], n: list[int], b: list[bool], enable: bool, status: bool) -> bool {
+fn _fake_pos_machine(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    enable: bool,
+    status: bool
+) -> bool {
     if status {
         if enable {
             _fuse_hpos_core(f, d, n, b, A_FPOS)
@@ -3882,13 +4501,49 @@ fn _control_fake_pos(f: list[float], d: list[float], n: list[int], b: list[bool]
         let ts = n[N_TDELAYED]
         let dt: f32 = _aid_dt(n, a, ts)
         let gate: f32 = 3.0
-        let r0 = _aid_update_axis(f, d, n, a, 0, ts, llat * RAD2DEG_D, ov, ix, _pp(f, 6, 6) + ov, gate, dt)
-        let r1 = _aid_update_axis(f, d, n, a, 1, ts, llon * RAD2DEG_D, ov, iy, _pp(f, 7, 7) + ov, gate, dt)
+        let r0 = _aid_update_axis(
+            f,
+            d,
+            n,
+            a,
+            0,
+            ts,
+            llat * RAD2DEG_D,
+            ov,
+            ix,
+            _pp(f, 6, 6) + ov,
+            gate,
+            dt
+        )
+        let r1 = _aid_update_axis(
+            f,
+            d,
+            n,
+            a,
+            1,
+            ts,
+            llon * RAD2DEG_D,
+            ov,
+            iy,
+            _pp(f, 7, 7) + ov,
+            gate,
+            dt
+        )
         _aid_finish(n, b, a, ts, r0 or r1)
         let valid = _cs(b, CS_CONST_POS) or _cs(b, CS_AT_REST)
-        let fake = not valid and _gt(_tilt_var(f), _sq(3.0 * DEG2RAD_F)) and not _cs(b, CS_GRAVITY) and b[B_HDR_EXC]
+        let fake = not valid and
+            _gt(_tilt_var(f), _sq(3.0 * DEG2RAD_F)) and
+            not _cs(b, CS_GRAVITY) and
+            b[B_HDR_EXC]
         b[B_CS + CS_FAKE_POS] = _fake_pos_machine(f, d, n, b, fake, _cs(b, CS_FAKE_POS))
-        b[B_CS + CS_VALID_FAKE_POS] = _fake_pos_machine(f, d, n, b, valid, _cs(b, CS_VALID_FAKE_POS))
+        b[B_CS + CS_VALID_FAKE_POS] = _fake_pos_machine(
+            f,
+            d,
+            n,
+            b,
+            valid,
+            _cs(b, CS_VALID_FAKE_POS)
+        )
     } elif (_cs(b, CS_FAKE_POS) or _cs(b, CS_VALID_FAKE_POS)) and _horiz_aiding(b) {
         b[B_CS + CS_FAKE_POS] = false
         b[B_CS + CS_VALID_FAKE_POS] = false
@@ -3917,7 +4572,17 @@ fn _control_fake_hgt(f: list[float], d: list[float], n: list[int], b: list[bool]
                 let hundred: f32 = 100.0
                 if _lt(_aid_tr(f, a, 0), _sq(hundred / gate)) {
                     if not _aid_rejected(b, a) {
-                        _fuse_direct(f, d, n, b, _aid_innov(f, a, 0), _aid_ivar(f, a, 0), _aid_obsv(f, a, 0), 8, true)
+                        _fuse_direct(
+                            f,
+                            d,
+                            n,
+                            b,
+                            _aid_innov(f, a, 0),
+                            _aid_ivar(f, a, 0),
+                            _aid_obsv(f, a, 0),
+                            8,
+                            true
+                        )
                         b[B_AID + 2 * a + 1] = true
                         _aid_set_tlf(n, a, n[N_TDELAYED])
                     }
@@ -3937,8 +4602,13 @@ fn _control_fake_hgt(f: list[float], d: list[float], n: list[int], b: list[bool]
 
 fn _dead_reckoning(f: list[float], n: list[int], b: list[bool]) -> void {
     var idr = true
-    if (_cs(b, CS_GNSS_VEL) or _cs(b, CS_EV_VEL)) and _is_recent(n, n[N_T_HVEL_FUSE], 1000000) { idr = false }
-    if (_cs(b, CS_GNSS_POS) or _cs(b, CS_EV_POS) or _cs(b, CS_AUX_GPOS) or _cs(b, CS_RNGBCN)) and _is_recent(n, n[N_T_HPOS_FUSE], 1000000) { idr = false }
+    if (_cs(b, CS_GNSS_VEL) or _cs(b, CS_EV_VEL)) and _is_recent(n, n[N_T_HVEL_FUSE], 1000000) {
+        idr = false
+    }
+    if (_cs(b, CS_GNSS_POS) or _cs(b, CS_EV_POS) or _cs(b, CS_AUX_GPOS) or _cs(b, CS_RNGBCN)) and
+        _is_recent(n, n[N_T_HPOS_FUSE], 1000000) {
+        idr = false
+    }
     b[B_CS + CS_WIND_DR] = false
     if idr {
         if _is_timed_out(n, n[N_T_HOR_AID], n[PN_NOAID_TOUT]) { b[B_HDR_EXC] = true }
@@ -3961,7 +4631,13 @@ fn _dead_reckoning(f: list[float], n: list[int], b: list[bool]) -> void {
     }
 }
 
-fn _control_fusion_modes(f: list[float], d: list[float], n: list[int], b: list[bool], ti: int) -> void {
+fn _control_fusion_modes(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    ti: int
+) -> void {
     for i in 0..52 { b[B_CSP + i] = b[B_CS + i] }
     for i in 0..6 { n[N_RCP + i] = n[N_RC + i] }
     if not _cs(b, CS_TILT) {
@@ -3981,12 +4657,15 @@ fn _control_fusion_modes(f: list[float], d: list[float], n: list[int], b: list[b
     _control_gravity(f, d, n, b, ti)
     _control_terrain(f, n, b)
     _zero_velocity_update(f, d, n, b, ti)
-    if (n[PN_IMU_CTRL] & 1) != 0 { _zero_gyro_update(f, d, n, b, ti) }
+    if n[PN_IMU_CTRL] & 1 != 0 { _zero_gyro_update(f, d, n, b, ti) }
     _control_fake_pos(f, d, n, b)
     _control_fake_hgt(f, d, n, b)
     _dead_reckoning(f, n, b)
-    let yaw_aiding = _cs(b, CS_MAG_HDG) or _cs(b, CS_MAG_3D) or _cs(b, CS_EV_YAW) or _cs(b, CS_GNSS_YAW)
-    b[B_CS + CS_HDG_OBS] = (_ne_aiding(b) and not _cs(b, CS_AT_REST)) or yaw_aiding
+    let yaw_aiding = _cs(b, CS_MAG_HDG) or
+        _cs(b, CS_MAG_3D) or
+        _cs(b, CS_EV_YAW) or
+        _cs(b, CS_GNSS_YAW)
+    b[B_CS + CS_HDG_OBS] = _ne_aiding(b) and not _cs(b, CS_AT_REST) or yaw_aiding
 }
 
 fn _initialise_filter(f: list[float], d: list[float], n: list[int], b: list[bool]) -> bool {
@@ -4102,14 +4781,29 @@ pub fn ekf_construct(f: list[float], d: list[float], n: list[int], b: list[bool]
 
 #: Apply PX4's parameter limits after the parameter slots changed (Ekf::updateParameters).
 @compile
-pub fn ekf_params_changed(f: list[float]) -> void { _update_parameters(f) }
+pub fn ekf_params_changed(f: list[float]) -> void {
+    _update_parameters(f)
+}
 
 #: Feed one IMU sample: time `n[N_IN + 6]`, delta angle and delta velocity in `f[F_IN + 16:F_IN + 22]`,
 #: their integration periods in `f[F_IN + 22]` and `f[F_IN + 23]`, clipping flags in `b[B_IN + 4:B_IN + 7]`.
 @compile
 pub fn ekf_set_imu(f: list[float], d: list[float], n: list[int], b: list[bool]) -> void {
     let o = F_IN + 16
-    _set_imu(f, d, n, b, n[N_IN + 6], _ld3(f, o), _ld3(f, o + 3), _f(f, o + 6), _f(f, o + 7), b[B_IN + 4], b[B_IN + 5], b[B_IN + 6])
+    _set_imu(
+        f,
+        d,
+        n,
+        b,
+        n[N_IN + 6],
+        _ld3(f, o),
+        _ld3(f, o + 3),
+        _f(f, o + 6),
+        _f(f, o + 7),
+        b[B_IN + 4],
+        b[B_IN + 5],
+        b[B_IN + 6]
+    )
 }
 
 #: Feed one magnetometer sample: time `n[N_IN + 6]`, field (Gauss) in `f[F_IN + 16:F_IN + 19]`, reset flag `b[B_IN + 4]`.
@@ -4126,11 +4820,19 @@ pub fn ekf_set_baro(f: list[float], d: list[float], n: list[int], b: list[bool])
 
 #: Feed one GNSS sample from the input slots (`F_IN`, `D_IN`, `N_IN`, `B_IN`; time in `n[N_IN + 6]`).
 @compile
-pub fn ekf_set_gps(f: list[float], d: list[float], n: list[int], b: list[bool]) -> void { _set_gps(f, d, n, b, n[N_IN + 6]) }
+pub fn ekf_set_gps(f: list[float], d: list[float], n: list[int], b: list[bool]) -> void {
+    _set_gps(f, d, n, b, n[N_IN + 6])
+}
 
 #: Set the landed state (Ekf::set_in_air_status).
 @compile
-pub fn ekf_set_in_air(f: list[float], d: list[float], n: list[int], b: list[bool], in_air: bool) -> void {
+pub fn ekf_set_in_air(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    in_air: bool
+) -> void {
     if not in_air {
         n[N_T_ON_GROUND] = n[N_TDELAYED]
     } else {
@@ -4141,11 +4843,21 @@ pub fn ekf_set_in_air(f: list[float], d: list[float], n: list[int], b: list[bool
 
 #: Set the at-rest state (Ekf::set_vehicle_at_rest).
 @compile
-pub fn ekf_set_at_rest(f: list[float], d: list[float], n: list[int], b: list[bool], at_rest: bool) -> void { b[B_CS + CS_AT_REST] = at_rest }
+pub fn ekf_set_at_rest(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    at_rest: bool
+) -> void {
+    b[B_CS + CS_AT_REST] = at_rest
+}
 
 #: Run one filter update at the delayed horizon if a downsampled IMU sample is ready (Ekf::update).
 @compile
-pub fn ekf_update(f: list[float], d: list[float], n: list[int], b: list[bool]) -> bool { return _update(f, d, n, b) }
+pub fn ekf_update(f: list[float], d: list[float], n: list[int], b: list[bool]) -> bool {
+    return _update(f, d, n, b)
+}
 
 #: Output predictor state at the IMU time: quaternion (w first), velocity NED, then latitude and longitude
 #: (degrees) in `d[D_IN + 4:D_IN + 6]` and altitude in `f[F_IN + 24]`; the four floats go to `f[F_IN + 25:]`.
@@ -4167,7 +4879,6 @@ pub fn ekf_output(f: list[float], d: list[float], n: list[int], b: list[bool]) -
     d[D_IN + 5] = lo * RAD2DEG_D
 }
 
-
 #: Recorded input calls stored after the state in `d` (14 values per record from `D_SIZE`) and `n` (10 per record
 #: from `N_SIZE`): kind (1 IMU, 2 mag, 3 baro, 4 GNSS, 5 in air, 6 at rest, 7 update), time, three ints, four flags.
 pub const TAPE_D: int = 14
@@ -4175,7 +4886,13 @@ pub const TAPE_N: int = 10
 
 #: Replay the `count` recorded calls at the end of `d` and `n` (see `TAPE_D`); returns the number of updates that ran.
 @compile
-pub fn ekf_run_tape(f: list[float], d: list[float], n: list[int], b: list[bool], count: int) -> int {
+pub fn ekf_run_tape(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    count: int
+) -> int {
     var ran = 0
     for k in 0..count {
         let ni = N_SIZE + TAPE_N * k
@@ -4185,7 +4902,20 @@ pub fn ekf_run_tape(f: list[float], d: list[float], n: list[int], b: list[bool],
         if kind == 1 {
             let da = vec3(_f(d, di), _f(d, di + 1), _f(d, di + 2))
             let dv = vec3(_f(d, di + 3), _f(d, di + 4), _f(d, di + 5))
-            _set_imu(f, d, n, b, t, da, dv, _f(d, di + 6), _f(d, di + 7), n[ni + 5] != 0, n[ni + 6] != 0, n[ni + 7] != 0)
+            _set_imu(
+                f,
+                d,
+                n,
+                b,
+                t,
+                da,
+                dv,
+                _f(d, di + 6),
+                _f(d, di + 7),
+                n[ni + 5] != 0,
+                n[ni + 6] != 0,
+                n[ni + 7] != 0
+            )
         } elif kind == 2 {
             _set_mag(f, n, b, t, vec3(_f(d, di), _f(d, di + 1), _f(d, di + 2)), n[ni + 5] != 0)
         } elif kind == 3 {
@@ -4305,7 +5035,18 @@ fn _gsf_qnormalize(f: list[float], o: int) -> void {
     f[o + 3] = d * k
 }
 
-fn _gsf_qmul(f: list[float], o: int, q0: f32, q1: f32, q2: f32, q3: f32, p0: f32, p1: f32, p2: f32, p3: f32) -> void {
+fn _gsf_qmul(
+    f: list[float],
+    o: int,
+    q0: f32,
+    q1: f32,
+    q2: f32,
+    q3: f32,
+    p0: f32,
+    p1: f32,
+    p2: f32,
+    p3: f32
+) -> void {
     let w: f32 = q0 * p0 - q1 * p1 - q2 * p2 - q3 * p3
     let x: f32 = q1 * p0 + q0 * p1 - q3 * p2 + q2 * p3
     let y: f32 = q2 * p0 + q3 * p1 + q0 * p2 - q1 * p3
@@ -4478,7 +5219,15 @@ fn _gsf_accel_gain(f: list[float], g: int) -> f32 {
     return tilt_gain * _sq(one - _min(attenuation * _fabsf(delta), one))
 }
 
-fn _gsf_ahrs_predict(f: list[float], g: int, m: int, dax: f32, day: f32, daz: f32, dadt: f32) -> void {
+fn _gsf_ahrs_predict(
+    f: list[float],
+    g: int,
+    m: int,
+    dax: f32,
+    day: f32,
+    daz: f32,
+    dadt: f32
+) -> void {
     let o = g + m * GSF_MODEL
     let inv_dt: f32 = _div(1.0, _fmaxf(dadt, 0.001))
     let gbx: f32 = f[o + GSF_GB]
@@ -4569,7 +5318,16 @@ fn _gsf_ahrs_predict(f: list[float], g: int, m: int, dax: f32, day: f32, daz: f3
     _gsf_qnormalize(f, o)
 }
 
-fn _gsf_quat_between(f: list[float], o: int, sx: f32, sy: f32, sz: f32, dx: f32, dy: f32, dz: f32) -> void {
+fn _gsf_quat_between(
+    f: list[float],
+    o: int,
+    sx: f32,
+    sy: f32,
+    sz: f32,
+    dx: f32,
+    dy: f32,
+    dz: f32
+) -> void {
     var cx: f32 = sy * dz - sz * dy
     var cy: f32 = -sx * dz + sz * dx
     var cz: f32 = sx * dy - sy * dx
@@ -4625,7 +5383,20 @@ fn _gsf_align_yaw(f: list[float], g: int) -> void {
     }
 }
 
-fn _gsf_predict_ekf(f: list[float], g: int, m: int, dax: f32, day: f32, daz: f32, dadt: f32, dvx: f32, dvy: f32, dvz: f32, dvdt: f32, in_air: bool) -> void {
+fn _gsf_predict_ekf(
+    f: list[float],
+    g: int,
+    m: int,
+    dax: f32,
+    day: f32,
+    daz: f32,
+    dadt: f32,
+    dvx: f32,
+    dvy: f32,
+    dvz: f32,
+    dvdt: f32,
+    in_air: bool
+) -> void {
     _gsf_ahrs_predict(f, g, m, dax, day, daz, dadt)
     if f[g + GSF_STARTED] == 0.0 { return }
     let o = g + m * GSF_MODEL
@@ -4869,7 +5640,19 @@ pub fn gsf_reset(f: list[float], g: int) -> void {
 
 #: `EKFGSF_yaw::predict` with delta angle and delta velocity integrals and their periods.
 @compile
-pub fn gsf_predict(f: list[float], g: int, dax: f32, day: f32, daz: f32, dadt: f32, dvx: f32, dvy: f32, dvz: f32, dvdt: f32, in_air: bool) -> void {
+pub fn gsf_predict(
+    f: list[float],
+    g: int,
+    dax: f32,
+    day: f32,
+    daz: f32,
+    dadt: f32,
+    dvx: f32,
+    dvy: f32,
+    dvz: f32,
+    dvdt: f32,
+    in_air: bool
+) -> void {
     if not _gt(dvdt, 0.001) { return }
     let k: f32 = _div(1.0, dvdt)
     let accx: f32 = dvx * k
@@ -4923,7 +5706,14 @@ pub fn gsf_predict(f: list[float], g: int, dax: f32, day: f32, daz: f32, dadt: f
 
 #: `EKFGSF_yaw::fuseVelocity` with the NE velocity, its 1-sigma accuracy and the in-air flag.
 @compile
-pub fn gsf_fuse_velocity(f: list[float], g: int, vn: f32, ve: f32, accuracy: f32, in_air: bool) -> void {
+pub fn gsf_fuse_velocity(
+    f: list[float],
+    g: int,
+    vn: f32,
+    ve: f32,
+    accuracy: f32,
+    in_air: bool
+) -> void {
     f[g + GSF_TSINCE] = 0.0
     if f[g + GSF_STARTED] == 0.0 {
         _gsf_initialise(f, g, vn, ve, accuracy)
@@ -4968,11 +5758,15 @@ pub fn gsf_set_gyro_bias(f: list[float], g: int, bx: f32, by: f32, bz: f32, forc
 
 #: `EKFGSF_yaw::setTrueAirspeed` (NaN disables centripetal compensation).
 @compile
-pub fn gsf_set_true_airspeed(f: list[float], g: int, tas: f32) -> void { f[g + GSF_TAS] = tas }
+pub fn gsf_set_true_airspeed(f: list[float], g: int, tas: f32) -> void {
+    f[g + GSF_TAS] = tas
+}
 
 #: True once velocity fusion has started (`EKFGSF_yaw::isActive`).
 @compile
-pub fn gsf_is_active(f: list[float], g: int) -> bool { return f[g + GSF_STARTED] != 0.0 }
+pub fn gsf_is_active(f: list[float], g: int) -> bool {
+    return f[g + GSF_STARTED] != 0.0
+}
 
 #: Composite yaw estimate (rad).
 @compile
@@ -5064,7 +5858,17 @@ pub fn get_mag_strength_gauss(t: list[float], base: int, lat: float, lon: float)
     return tesla * gauss
 }
 
-fn sym_predict_covariance(f: list[float], state: int, p: int, accel: int, accel_var: int, gyro: int, gyro_var: f32, dt: f32, o_res: int) -> void {
+fn sym_predict_covariance(
+    f: list[float],
+    state: int,
+    p: int,
+    accel: int,
+    accel_var: int,
+    gyro: int,
+    gyro_var: f32,
+    dt: f32,
+    o_res: int
+) -> void {
     let p_0_0: f32 = f[p + 0]
     let p_0_1: f32 = f[p + 1]
     let p_0_2: f32 = f[p + 2]
@@ -5422,334 +6226,527 @@ fn sym_predict_covariance(f: list[float], state: int, p: int, accel: int, accel_
     let state_13: f32 = f[state + 13]
     let state_14: f32 = f[state + 14]
     let state_15: f32 = f[state + 15]
-    let t0: f32 = (2.0 * state_1)
-    let t1: f32 = (t0 * state_3)
-    let t2: f32 = ((-t1) * dt)
-    let t3: f32 = (2.0 * state_0)
-    let t4: f32 = (t3 * state_2)
-    let t5: f32 = (t4 * dt)
-    let t6: f32 = (t2 - t5)
+    let t0: f32 = 2.0 * state_1
+    let t1: f32 = t0 * state_3
+    let t2: f32 = -t1 * dt
+    let t3: f32 = 2.0 * state_0
+    let t4: f32 = t3 * state_2
+    let t5: f32 = t4 * dt
+    let t6: f32 = t2 - t5
     let t7: f32 = _sq(state_3)
-    let t8: f32 = (t7 * dt)
+    let t8: f32 = t7 * dt
     let t9: f32 = _sq(state_0)
-    let t10: f32 = ((-t9) * dt)
+    let t10: f32 = -t9 * dt
     let t11: f32 = _sq(state_2)
-    let t12: f32 = (t11 * dt)
+    let t12: f32 = t11 * dt
     let t13: f32 = _sq(state_1)
-    let t14: f32 = (t13 * dt)
-    let t15: f32 = (((t10 + t12) - t14) + t8)
-    let t16: f32 = (t13 + t7)
-    let t17: f32 = (t11 + t9)
-    let t18: f32 = (t16 + t17)
-    let t19: f32 = (t0 * state_2)
-    let t20: f32 = ((-t19) * dt)
-    let t21: f32 = (t3 * state_3)
-    let t22: f32 = (t21 * dt)
-    let t23: f32 = (t20 + t22)
-    let t24: f32 = ((((p_0_11 * t18) + (p_10_11 * t23)) + (p_11_11 * t6)) + (p_9_11 * t15))
-    let t25: f32 = ((((p_0_10 * t18) + (p_10_10 * t23)) + (p_11_10 * t6)) + (p_9_10 * t15))
-    let t26: f32 = ((((p_0_0 * t18) + (p_10_0 * t23)) + (p_11_0 * t6)) + (p_9_0 * t15))
-    let t27: f32 = ((((p_0_9 * t18) + (p_10_9 * t23)) + (p_11_9 * t6)) + (p_9_9 * t15))
-    let t28: f32 = (t10 + t14)
-    let t29: f32 = (((-t12) + t28) + t8)
-    let t30: f32 = (t0 * state_0)
-    let t31: f32 = (t30 * dt)
-    let t32: f32 = ((2.0 * state_2) * state_3)
-    let t33: f32 = ((-t32) * dt)
-    let t34: f32 = (t31 + t33)
-    let t35: f32 = ((((p_0_1 * t18) + (p_10_1 * t23)) + (p_11_1 * t6)) + (p_9_1 * t15))
-    let t36: f32 = (t20 - t22)
-    let t37: f32 = (t23 * gyro_var)
-    let t38: f32 = (t36 * gyro_var)
-    let t39: f32 = (t6 * gyro_var)
-    let t40: f32 = ((((p_1_10 * t18) + (p_10_10 * t29)) + (p_11_10 * t34)) + (p_9_10 * t36))
-    let t41: f32 = ((((p_1_11 * t18) + (p_10_11 * t29)) + (p_11_11 * t34)) + (p_9_11 * t36))
-    let t42: f32 = ((((p_1_9 * t18) + (p_10_9 * t29)) + (p_11_9 * t34)) + (p_9_9 * t36))
-    let t43: f32 = ((((p_1_1 * t18) + (p_10_1 * t29)) + (p_11_1 * t34)) + (p_9_1 * t36))
-    let t44: f32 = ((t12 + t28) - t8)
-    let t45: f32 = ((-t31) + t33)
-    let t46: f32 = ((((p_0_2 * t18) + (p_10_2 * t23)) + (p_11_2 * t6)) + (p_9_2 * t15))
-    let t47: f32 = (t2 + t5)
-    let t48: f32 = ((((p_1_2 * t18) + (p_10_2 * t29)) + (p_11_2 * t34)) + (p_9_2 * t36))
-    let t49: f32 = ((((p_10_10 * t45) + (p_11_10 * t44)) + (p_2_10 * t18)) + (p_9_10 * t47))
-    let t50: f32 = ((((p_10_11 * t45) + (p_11_11 * t44)) + (p_2_11 * t18)) + (p_9_11 * t47))
-    let t51: f32 = ((((p_10_2 * t45) + (p_11_2 * t44)) + (p_2_2 * t18)) + (p_9_2 * t47))
-    let t52: f32 = ((((p_10_9 * t45) + (p_11_9 * t44)) + (p_2_9 * t18)) + (p_9_9 * t47))
-    let t53: f32 = ((((p_0_12 * t18) + (p_10_12 * t23)) + (p_11_12 * t6)) + (p_9_12 * t15))
-    let t54: f32 = (-2.0 * t7)
-    let t55: f32 = (-2.0 * t11)
-    let t56: f32 = ((t54 + t55) + 1.0)
-    let t57: f32 = (t56 * dt)
-    let t58: f32 = ((((p_0_13 * t18) + (p_10_13 * t23)) + (p_11_13 * t6)) + (p_9_13 * t15))
-    let t59: f32 = (-t21)
-    let t60: f32 = (t19 + t59)
-    let t61: f32 = (t60 * dt)
-    let t62: f32 = ((((p_0_14 * t18) + (p_10_14 * t23)) + (p_11_14 * t6)) + (p_9_14 * t15))
-    let t63: f32 = (t1 + t4)
-    let t64: f32 = (t63 * dt)
-    let t65: f32 = (-t4)
-    let t66: f32 = (t1 + t65)
-    let t67: f32 = (accel_0 - state_13)
-    let t68: f32 = (-t13)
-    let t69: f32 = (t68 + t7)
-    let t70: f32 = (-t11)
-    let t71: f32 = (t70 + t9)
-    let t72: f32 = (accel_2 - state_15)
-    let t73: f32 = (t30 + t32)
-    let t74: f32 = (accel_1 - state_14)
-    let t75: f32 = (dt * (((t66 * t67) + (t72 * (t69 + t71))) + (t73 * t74)))
-    let t76: f32 = (-t19)
-    let t77: f32 = (-t9)
-    let t78: f32 = (-t32)
-    let t79: f32 = (dt * (((t67 * (t59 + t76)) + (t72 * (t30 + t78))) + (t74 * ((t16 + t70) + t77))))
-    let t80: f32 = ((((p_0_3 * t18) + (p_10_3 * t23)) + (p_11_3 * t6)) + (p_9_3 * t15))
-    let t81: f32 = ((((p_1_12 * t18) + (p_10_12 * t29)) + (p_11_12 * t34)) + (p_9_12 * t36))
-    let t82: f32 = ((((p_1_13 * t18) + (p_10_13 * t29)) + (p_11_13 * t34)) + (p_9_13 * t36))
-    let t83: f32 = ((((p_1_14 * t18) + (p_10_14 * t29)) + (p_11_14 * t34)) + (p_9_14 * t36))
-    let t84: f32 = ((((p_1_3 * t18) + (p_10_3 * t29)) + (p_11_3 * t34)) + (p_9_3 * t36))
-    let t85: f32 = ((((p_10_12 * t45) + (p_11_12 * t44)) + (p_2_12 * t18)) + (p_9_12 * t47))
-    let t86: f32 = ((((p_10_1 * t45) + (p_11_1 * t44)) + (p_2_1 * t18)) + (p_9_1 * t47))
-    let t87: f32 = ((((p_10_13 * t45) + (p_11_13 * t44)) + (p_2_13 * t18)) + (p_9_13 * t47))
-    let t88: f32 = ((((p_10_14 * t45) + (p_11_14 * t44)) + (p_2_14 * t18)) + (p_9_14 * t47))
-    let t89: f32 = ((((p_10_3 * t45) + (p_11_3 * t44)) + (p_2_3 * t18)) + (p_9_3 * t47))
-    let t90: f32 = ((((((p_1_12 * t75) - (p_12_12 * t57)) - (p_13_12 * t61)) - (p_14_12 * t64)) + (p_2_12 * t79)) + p_3_12)
-    let t91: f32 = ((((((p_1_1 * t75) - (p_12_1 * t57)) - (p_13_1 * t61)) - (p_14_1 * t64)) + (p_2_1 * t79)) + p_3_1)
-    let t92: f32 = ((((((p_1_2 * t75) - (p_12_2 * t57)) - (p_13_2 * t61)) - (p_14_2 * t64)) + (p_2_2 * t79)) + p_3_2)
-    let t93: f32 = ((((((p_1_13 * t75) - (p_12_13 * t57)) - (p_13_13 * t61)) - (p_14_13 * t64)) + (p_2_13 * t79)) + p_3_13)
-    let t94: f32 = ((((((p_1_14 * t75) - (p_12_14 * t57)) - (p_13_14 * t61)) - (p_14_14 * t64)) + (p_2_14 * t79)) + p_3_14)
+    let t14: f32 = t13 * dt
+    let t15: f32 = t10 + t12 - t14 + t8
+    let t16: f32 = t13 + t7
+    let t17: f32 = t11 + t9
+    let t18: f32 = t16 + t17
+    let t19: f32 = t0 * state_2
+    let t20: f32 = -t19 * dt
+    let t21: f32 = t3 * state_3
+    let t22: f32 = t21 * dt
+    let t23: f32 = t20 + t22
+    let t24: f32 = p_0_11 * t18 + p_10_11 * t23 + p_11_11 * t6 + p_9_11 * t15
+    let t25: f32 = p_0_10 * t18 + p_10_10 * t23 + p_11_10 * t6 + p_9_10 * t15
+    let t26: f32 = p_0_0 * t18 + p_10_0 * t23 + p_11_0 * t6 + p_9_0 * t15
+    let t27: f32 = p_0_9 * t18 + p_10_9 * t23 + p_11_9 * t6 + p_9_9 * t15
+    let t28: f32 = t10 + t14
+    let t29: f32 = -t12 + t28 + t8
+    let t30: f32 = t0 * state_0
+    let t31: f32 = t30 * dt
+    let t32: f32 = 2.0 * state_2 * state_3
+    let t33: f32 = -t32 * dt
+    let t34: f32 = t31 + t33
+    let t35: f32 = p_0_1 * t18 + p_10_1 * t23 + p_11_1 * t6 + p_9_1 * t15
+    let t36: f32 = t20 - t22
+    let t37: f32 = t23 * gyro_var
+    let t38: f32 = t36 * gyro_var
+    let t39: f32 = t6 * gyro_var
+    let t40: f32 = p_1_10 * t18 + p_10_10 * t29 + p_11_10 * t34 + p_9_10 * t36
+    let t41: f32 = p_1_11 * t18 + p_10_11 * t29 + p_11_11 * t34 + p_9_11 * t36
+    let t42: f32 = p_1_9 * t18 + p_10_9 * t29 + p_11_9 * t34 + p_9_9 * t36
+    let t43: f32 = p_1_1 * t18 + p_10_1 * t29 + p_11_1 * t34 + p_9_1 * t36
+    let t44: f32 = t12 + t28 - t8
+    let t45: f32 = -t31 + t33
+    let t46: f32 = p_0_2 * t18 + p_10_2 * t23 + p_11_2 * t6 + p_9_2 * t15
+    let t47: f32 = t2 + t5
+    let t48: f32 = p_1_2 * t18 + p_10_2 * t29 + p_11_2 * t34 + p_9_2 * t36
+    let t49: f32 = p_10_10 * t45 + p_11_10 * t44 + p_2_10 * t18 + p_9_10 * t47
+    let t50: f32 = p_10_11 * t45 + p_11_11 * t44 + p_2_11 * t18 + p_9_11 * t47
+    let t51: f32 = p_10_2 * t45 + p_11_2 * t44 + p_2_2 * t18 + p_9_2 * t47
+    let t52: f32 = p_10_9 * t45 + p_11_9 * t44 + p_2_9 * t18 + p_9_9 * t47
+    let t53: f32 = p_0_12 * t18 + p_10_12 * t23 + p_11_12 * t6 + p_9_12 * t15
+    let t54: f32 = -2.0 * t7
+    let t55: f32 = -2.0 * t11
+    let t56: f32 = t54 + t55 + 1.0
+    let t57: f32 = t56 * dt
+    let t58: f32 = p_0_13 * t18 + p_10_13 * t23 + p_11_13 * t6 + p_9_13 * t15
+    let t59: f32 = -t21
+    let t60: f32 = t19 + t59
+    let t61: f32 = t60 * dt
+    let t62: f32 = p_0_14 * t18 + p_10_14 * t23 + p_11_14 * t6 + p_9_14 * t15
+    let t63: f32 = t1 + t4
+    let t64: f32 = t63 * dt
+    let t65: f32 = -t4
+    let t66: f32 = t1 + t65
+    let t67: f32 = accel_0 - state_13
+    let t68: f32 = -t13
+    let t69: f32 = t68 + t7
+    let t70: f32 = -t11
+    let t71: f32 = t70 + t9
+    let t72: f32 = accel_2 - state_15
+    let t73: f32 = t30 + t32
+    let t74: f32 = accel_1 - state_14
+    let t75: f32 = dt * (t66 * t67 + t72 * (t69 + t71) + t73 * t74)
+    let t76: f32 = -t19
+    let t77: f32 = -t9
+    let t78: f32 = -t32
+    let t79: f32 = dt * (t67 * (t59 + t76) + t72 * (t30 + t78) + t74 * (t16 + t70 + t77))
+    let t80: f32 = p_0_3 * t18 + p_10_3 * t23 + p_11_3 * t6 + p_9_3 * t15
+    let t81: f32 = p_1_12 * t18 + p_10_12 * t29 + p_11_12 * t34 + p_9_12 * t36
+    let t82: f32 = p_1_13 * t18 + p_10_13 * t29 + p_11_13 * t34 + p_9_13 * t36
+    let t83: f32 = p_1_14 * t18 + p_10_14 * t29 + p_11_14 * t34 + p_9_14 * t36
+    let t84: f32 = p_1_3 * t18 + p_10_3 * t29 + p_11_3 * t34 + p_9_3 * t36
+    let t85: f32 = p_10_12 * t45 + p_11_12 * t44 + p_2_12 * t18 + p_9_12 * t47
+    let t86: f32 = p_10_1 * t45 + p_11_1 * t44 + p_2_1 * t18 + p_9_1 * t47
+    let t87: f32 = p_10_13 * t45 + p_11_13 * t44 + p_2_13 * t18 + p_9_13 * t47
+    let t88: f32 = p_10_14 * t45 + p_11_14 * t44 + p_2_14 * t18 + p_9_14 * t47
+    let t89: f32 = p_10_3 * t45 + p_11_3 * t44 + p_2_3 * t18 + p_9_3 * t47
+    let t90: f32 = p_1_12 * t75 - p_12_12 * t57 - p_13_12 * t61 - p_14_12 * t64 +
+        p_2_12 * t79 +
+        p_3_12
+    let t91: f32 = p_1_1 * t75 - p_12_1 * t57 - p_13_1 * t61 - p_14_1 * t64 + p_2_1 * t79 + p_3_1
+    let t92: f32 = p_1_2 * t75 - p_12_2 * t57 - p_13_2 * t61 - p_14_2 * t64 + p_2_2 * t79 + p_3_2
+    let t93: f32 = p_1_13 * t75 - p_12_13 * t57 - p_13_13 * t61 - p_14_13 * t64 +
+        p_2_13 * t79 +
+        p_3_13
+    let t94: f32 = p_1_14 * t75 - p_12_14 * t57 - p_13_14 * t61 - p_14_14 * t64 +
+        p_2_14 * t79 +
+        p_3_14
     let t95: f32 = _sq(dt)
-    let t96: f32 = (t95 * accel_var_0)
-    let t97: f32 = (t95 * accel_var_1)
-    let t98: f32 = (t95 * accel_var_2)
-    let t99: f32 = ((((((p_1_3 * t75) - (p_12_3 * t57)) - (p_13_3 * t61)) - (p_14_3 * t64)) + (p_2_3 * t79)) + p_3_3)
-    let t100: f32 = (1.0 - (2.0 * t13))
-    let t101: f32 = (t100 + t54)
-    let t102: f32 = (t101 * dt)
-    let t103: f32 = (-t7)
-    let t104: f32 = (t103 + t13)
-    let t105: f32 = (dt * (((t60 * t74) + (t63 * t72)) + (t67 * (t104 + t71))))
-    let t106: f32 = (-t30)
-    let t107: f32 = (t106 + t32)
-    let t108: f32 = (t107 * dt)
-    let t109: f32 = (t19 + t21)
-    let t110: f32 = (t109 * dt)
-    let t111: f32 = (-t1)
-    let t112: f32 = (t11 + t77)
-    let t113: f32 = (dt * (((t67 * (t111 + t4)) + (t72 * (t104 + t112))) + (t74 * (t106 + t78))))
-    let t114: f32 = ((((p_0_4 * t18) + (p_10_4 * t23)) + (p_11_4 * t6)) + (p_9_4 * t15))
-    let t115: f32 = ((((p_1_0 * t18) + (p_10_0 * t29)) + (p_11_0 * t34)) + (p_9_0 * t36))
-    let t116: f32 = ((((p_1_4 * t18) + (p_10_4 * t29)) + (p_11_4 * t34)) + (p_9_4 * t36))
-    let t117: f32 = ((((p_10_0 * t45) + (p_11_0 * t44)) + (p_2_0 * t18)) + (p_9_0 * t47))
-    let t118: f32 = ((((p_10_4 * t45) + (p_11_4 * t44)) + (p_2_4 * t18)) + (p_9_4 * t47))
-    let t119: f32 = (t56 * t96)
-    let t120: f32 = (t60 * t97)
-    let t121: f32 = ((((((p_1_0 * t75) - (p_12_0 * t57)) - (p_13_0 * t61)) - (p_14_0 * t64)) + (p_2_0 * t79)) + p_3_0)
-    let t122: f32 = (t63 * t98)
-    let t123: f32 = ((((((p_1_4 * t75) - (p_12_4 * t57)) - (p_13_4 * t61)) - (p_14_4 * t64)) + (p_2_4 * t79)) + p_3_4)
-    let t124: f32 = ((((((p_0_0 * t113) - (p_12_0 * t110)) - (p_13_0 * t102)) - (p_14_0 * t108)) + (p_2_0 * t105)) + p_4_0)
-    let t125: f32 = ((((((p_0_13 * t113) - (p_12_13 * t110)) - (p_13_13 * t102)) - (p_14_13 * t108)) + (p_2_13 * t105)) + p_4_13)
-    let t126: f32 = ((((((p_0_14 * t113) - (p_12_14 * t110)) - (p_13_14 * t102)) - (p_14_14 * t108)) + (p_2_14 * t105)) + p_4_14)
-    let t127: f32 = ((((((p_0_12 * t113) - (p_12_12 * t110)) - (p_13_12 * t102)) - (p_14_12 * t108)) + (p_2_12 * t105)) + p_4_12)
-    let t128: f32 = ((((((p_0_4 * t113) - (p_12_4 * t110)) - (p_13_4 * t102)) - (p_14_4 * t108)) + (p_2_4 * t105)) + p_4_4)
-    let t129: f32 = (t100 + t55)
-    let t130: f32 = (t129 * dt)
-    let t131: f32 = (dt * (((t67 * (t112 + t69)) + (t72 * (t111 + t65))) + (t74 * (t21 + t76))))
-    let t132: f32 = (t73 * dt)
-    let t133: f32 = (t66 * dt)
-    let t134: f32 = (dt * (((t107 * t72) + (t109 * t67)) + (t74 * ((t103 + t17) + t68))))
-    let t135: f32 = ((((p_0_5 * t18) + (p_10_5 * t23)) + (p_11_5 * t6)) + (p_9_5 * t15))
-    let t136: f32 = ((((p_1_5 * t18) + (p_10_5 * t29)) + (p_11_5 * t34)) + (p_9_5 * t36))
-    let t137: f32 = ((((p_10_5 * t45) + (p_11_5 * t44)) + (p_2_5 * t18)) + (p_9_5 * t47))
-    let t138: f32 = ((((((p_1_5 * t75) - (p_12_5 * t57)) - (p_13_5 * t61)) - (p_14_5 * t64)) + (p_2_5 * t79)) + p_3_5)
-    let t139: f32 = ((((((p_0_5 * t113) - (p_12_5 * t110)) - (p_13_5 * t102)) - (p_14_5 * t108)) + (p_2_5 * t105)) + p_4_5)
-    let t140: f32 = ((((((p_0_14 * t134) + (p_1_14 * t131)) - (p_12_14 * t133)) - (p_13_14 * t132)) - (p_14_14 * t130)) + p_5_14)
-    let t141: f32 = ((((((p_0_13 * t134) + (p_1_13 * t131)) - (p_12_13 * t133)) - (p_13_13 * t132)) - (p_14_13 * t130)) + p_5_13)
-    let t142: f32 = ((((((p_0_12 * t134) + (p_1_12 * t131)) - (p_12_12 * t133)) - (p_13_12 * t132)) - (p_14_12 * t130)) + p_5_12)
-    let t143: f32 = ((((((p_0_5 * t134) + (p_1_5 * t131)) - (p_12_5 * t133)) - (p_13_5 * t132)) - (p_14_5 * t130)) + p_5_5)
+    let t96: f32 = t95 * accel_var_0
+    let t97: f32 = t95 * accel_var_1
+    let t98: f32 = t95 * accel_var_2
+    let t99: f32 = p_1_3 * t75 - p_12_3 * t57 - p_13_3 * t61 - p_14_3 * t64 + p_2_3 * t79 + p_3_3
+    let t100: f32 = 1.0 - 2.0 * t13
+    let t101: f32 = t100 + t54
+    let t102: f32 = t101 * dt
+    let t103: f32 = -t7
+    let t104: f32 = t103 + t13
+    let t105: f32 = dt * (t60 * t74 + t63 * t72 + t67 * (t104 + t71))
+    let t106: f32 = -t30
+    let t107: f32 = t106 + t32
+    let t108: f32 = t107 * dt
+    let t109: f32 = t19 + t21
+    let t110: f32 = t109 * dt
+    let t111: f32 = -t1
+    let t112: f32 = t11 + t77
+    let t113: f32 = dt * (t67 * (t111 + t4) + t72 * (t104 + t112) + t74 * (t106 + t78))
+    let t114: f32 = p_0_4 * t18 + p_10_4 * t23 + p_11_4 * t6 + p_9_4 * t15
+    let t115: f32 = p_1_0 * t18 + p_10_0 * t29 + p_11_0 * t34 + p_9_0 * t36
+    let t116: f32 = p_1_4 * t18 + p_10_4 * t29 + p_11_4 * t34 + p_9_4 * t36
+    let t117: f32 = p_10_0 * t45 + p_11_0 * t44 + p_2_0 * t18 + p_9_0 * t47
+    let t118: f32 = p_10_4 * t45 + p_11_4 * t44 + p_2_4 * t18 + p_9_4 * t47
+    let t119: f32 = t56 * t96
+    let t120: f32 = t60 * t97
+    let t121: f32 = p_1_0 * t75 - p_12_0 * t57 - p_13_0 * t61 - p_14_0 * t64 + p_2_0 * t79 + p_3_0
+    let t122: f32 = t63 * t98
+    let t123: f32 = p_1_4 * t75 - p_12_4 * t57 - p_13_4 * t61 - p_14_4 * t64 + p_2_4 * t79 + p_3_4
+    let t124: f32 = p_0_0 * t113 - p_12_0 * t110 - p_13_0 * t102 - p_14_0 * t108 +
+        p_2_0 * t105 +
+        p_4_0
+    let t125: f32 = p_0_13 * t113 - p_12_13 * t110 - p_13_13 * t102 - p_14_13 * t108 +
+        p_2_13 * t105 +
+        p_4_13
+    let t126: f32 = p_0_14 * t113 - p_12_14 * t110 - p_13_14 * t102 - p_14_14 * t108 +
+        p_2_14 * t105 +
+        p_4_14
+    let t127: f32 = p_0_12 * t113 - p_12_12 * t110 - p_13_12 * t102 - p_14_12 * t108 +
+        p_2_12 * t105 +
+        p_4_12
+    let t128: f32 = p_0_4 * t113 - p_12_4 * t110 - p_13_4 * t102 - p_14_4 * t108 +
+        p_2_4 * t105 +
+        p_4_4
+    let t129: f32 = t100 + t55
+    let t130: f32 = t129 * dt
+    let t131: f32 = dt * (t67 * (t112 + t69) + t72 * (t111 + t65) + t74 * (t21 + t76))
+    let t132: f32 = t73 * dt
+    let t133: f32 = t66 * dt
+    let t134: f32 = dt * (t107 * t72 + t109 * t67 + t74 * (t103 + t17 + t68))
+    let t135: f32 = p_0_5 * t18 + p_10_5 * t23 + p_11_5 * t6 + p_9_5 * t15
+    let t136: f32 = p_1_5 * t18 + p_10_5 * t29 + p_11_5 * t34 + p_9_5 * t36
+    let t137: f32 = p_10_5 * t45 + p_11_5 * t44 + p_2_5 * t18 + p_9_5 * t47
+    let t138: f32 = p_1_5 * t75 - p_12_5 * t57 - p_13_5 * t61 - p_14_5 * t64 + p_2_5 * t79 + p_3_5
+    let t139: f32 = p_0_5 * t113 - p_12_5 * t110 - p_13_5 * t102 - p_14_5 * t108 +
+        p_2_5 * t105 +
+        p_4_5
+    let t140: f32 = p_0_14 * t134 +
+        p_1_14 * t131 - p_12_14 * t133 - p_13_14 * t132 - p_14_14 * t130 +
+        p_5_14
+    let t141: f32 = p_0_13 * t134 +
+        p_1_13 * t131 - p_12_13 * t133 - p_13_13 * t132 - p_14_13 * t130 +
+        p_5_13
+    let t142: f32 = p_0_12 * t134 +
+        p_1_12 * t131 - p_12_12 * t133 - p_13_12 * t132 - p_14_12 * t130 +
+        p_5_12
+    let t143: f32 = p_0_5 * t134 +
+        p_1_5 * t131 - p_12_5 * t133 - p_13_5 * t132 - p_14_5 * t130 +
+        p_5_5
     for k in 0..216 { f[o_res + k] = 0.0 }
-    f[o_res + 0] = (((((((_sq(t15) * gyro_var) + (t15 * t27)) + (t18 * t26)) + (_sq(t23) * gyro_var)) + (t23 * t25)) + (t24 * t6)) + (_sq(t6) * gyro_var))
-    f[o_res + 1] = (((((((t15 * t38) + (t18 * t35)) + (t24 * t34)) + (t25 * t29)) + (t27 * t36)) + (t29 * t37)) + (t34 * t39))
-    f[o_res + 25] = (((((((t18 * t43) + (_sq(t29) * gyro_var)) + (t29 * t40)) + (_sq(t34) * gyro_var)) + (t34 * t41)) + (_sq(t36) * gyro_var)) + (t36 * t42))
-    f[o_res + 2] = ((((((((t15 * t47) * gyro_var) + (t18 * t46)) + (t24 * t44)) + (t25 * t45)) + (t27 * t47)) + (t37 * t45)) + (t39 * t44))
-    f[o_res + 26] = (((((((t18 * t48) + ((t29 * t45) * gyro_var)) + ((t34 * t44) * gyro_var)) + (t38 * t47)) + (t40 * t45)) + (t41 * t44)) + (t42 * t47))
-    f[o_res + 50] = (((((((t18 * t51) + (_sq(t44) * gyro_var)) + (t44 * t50)) + (_sq(t45) * gyro_var)) + (t45 * t49)) + (_sq(t47) * gyro_var)) + (t47 * t52))
-    f[o_res + 3] = ((((((t35 * t75) + (t46 * t79)) - (t53 * t57)) - (t58 * t61)) - (t62 * t64)) + t80)
-    f[o_res + 27] = ((((((t43 * t75) + (t48 * t79)) - (t57 * t81)) - (t61 * t82)) - (t64 * t83)) + t84)
-    f[o_res + 51] = ((((((t51 * t79) - (t57 * t85)) - (t61 * t87)) - (t64 * t88)) + (t75 * t86)) + t89)
-    f[o_res + 75] = (((((((((_sq(t56) * t96) - (t57 * t90)) + (_sq(t60) * t97)) - (t61 * t93)) + (_sq(t63) * t98)) - (t64 * t94)) + (t75 * t91)) + (t79 * t92)) + t99)
-    f[o_res + 4] = (((((((-t102) * t58) + (t105 * t46)) - (t108 * t62)) - (t110 * t53)) + (t113 * t26)) + t114)
-    f[o_res + 28] = (((((((-t102) * t82) + (t105 * t48)) - (t108 * t83)) - (t110 * t81)) + (t113 * t115)) + t116)
-    f[o_res + 52] = (((((((-t102) * t87) + (t105 * t51)) - (t108 * t88)) - (t110 * t85)) + (t113 * t117)) + t118)
-    f[o_res + 76] = (((((((((t101 * t120) - (t102 * t93)) + (t105 * t92)) + (t107 * t122)) - (t108 * t94)) + (t109 * t119)) - (t110 * t90)) + (t113 * t121)) + t123)
-    f[o_res + 100] = (((((((((_sq(t101) * t97) - (t102 * t125)) + (t105 * ((((((p_0_2 * t113) - (p_12_2 * t110)) - (p_13_2 * t102)) - (p_14_2 * t108)) + (p_2_2 * t105)) + p_4_2))) + (_sq(t107) * t98)) - (t108 * t126)) + (_sq(t109) * t96)) - (t110 * t127)) + (t113 * t124)) + t128)
-    f[o_res + 5] = (((((((-t130) * t62) + (t131 * t35)) - (t132 * t58)) - (t133 * t53)) + (t134 * t26)) + t135)
-    f[o_res + 29] = ((((((t115 * t134) - (t130 * t83)) + (t131 * t43)) - (t132 * t82)) - (t133 * t81)) + t136)
-    f[o_res + 53] = ((((((t117 * t134) - (t130 * t88)) + (t131 * t86)) - (t132 * t87)) - (t133 * t85)) + t137)
-    f[o_res + 77] = (((((((((t119 * t66) + (t120 * t73)) + (t121 * t134)) + (t122 * t129)) - (t130 * t94)) + (t131 * t91)) - (t132 * t93)) - (t133 * t90)) + t138)
-    f[o_res + 101] = ((((((((((t101 * t73) * t97) + ((t107 * t129) * t98)) + ((t109 * t66) * t96)) + (t124 * t134)) - (t125 * t132)) - (t126 * t130)) - (t127 * t133)) + (t131 * ((((((p_0_1 * t113) - (p_12_1 * t110)) - (p_13_1 * t102)) - (p_14_1 * t108)) + (p_2_1 * t105)) + p_4_1))) + t139)
-    f[o_res + 125] = (((((((((_sq(t129) * t98) - (t130 * t140)) + (t131 * ((((((p_0_1 * t134) + (p_1_1 * t131)) - (p_12_1 * t133)) - (p_13_1 * t132)) - (p_14_1 * t130)) + p_5_1))) - (t132 * t141)) - (t133 * t142)) + (t134 * ((((((p_0_0 * t134) + (p_1_0 * t131)) - (p_12_0 * t133)) - (p_13_0 * t132)) - (p_14_0 * t130)) + p_5_0))) + t143) + (_sq(t66) * t96)) + (_sq(t73) * t97))
-    f[o_res + 6] = (((((p_0_6 * t18) + (p_10_6 * t23)) + (p_11_6 * t6)) + (p_9_6 * t15)) + (t80 * dt))
-    f[o_res + 30] = (((((p_1_6 * t18) + (p_10_6 * t29)) + (p_11_6 * t34)) + (p_9_6 * t36)) + (t84 * dt))
-    f[o_res + 54] = (((((p_10_6 * t45) + (p_11_6 * t44)) + (p_2_6 * t18)) + (p_9_6 * t47)) + (t89 * dt))
-    f[o_res + 78] = (((((((p_1_6 * t75) - (p_12_6 * t57)) - (p_13_6 * t61)) - (p_14_6 * t64)) + (p_2_6 * t79)) + p_3_6) + (t99 * dt))
-    f[o_res + 102] = (((((((p_0_6 * t113) - (p_12_6 * t110)) - (p_13_6 * t102)) - (p_14_6 * t108)) + (p_2_6 * t105)) + p_4_6) + (dt * ((((((p_0_3 * t113) - (p_12_3 * t110)) - (p_13_3 * t102)) - (p_14_3 * t108)) + (p_2_3 * t105)) + p_4_3)))
-    f[o_res + 126] = (((((((p_0_6 * t134) + (p_1_6 * t131)) - (p_12_6 * t133)) - (p_13_6 * t132)) - (p_14_6 * t130)) + p_5_6) + (dt * ((((((p_0_3 * t134) + (p_1_3 * t131)) - (p_12_3 * t133)) - (p_13_3 * t132)) - (p_14_3 * t130)) + p_5_3)))
-    f[o_res + 150] = (((p_3_6 * dt) + p_6_6) + (dt * ((p_3_3 * dt) + p_6_3)))
-    f[o_res + 7] = (((((p_0_7 * t18) + (p_10_7 * t23)) + (p_11_7 * t6)) + (p_9_7 * t15)) + (t114 * dt))
-    f[o_res + 31] = (((((p_1_7 * t18) + (p_10_7 * t29)) + (p_11_7 * t34)) + (p_9_7 * t36)) + (t116 * dt))
-    f[o_res + 55] = (((((p_10_7 * t45) + (p_11_7 * t44)) + (p_2_7 * t18)) + (p_9_7 * t47)) + (t118 * dt))
-    f[o_res + 79] = (((((((p_1_7 * t75) - (p_12_7 * t57)) - (p_13_7 * t61)) - (p_14_7 * t64)) + (p_2_7 * t79)) + p_3_7) + (t123 * dt))
-    f[o_res + 103] = (((((((p_0_7 * t113) - (p_12_7 * t110)) - (p_13_7 * t102)) - (p_14_7 * t108)) + (p_2_7 * t105)) + p_4_7) + (t128 * dt))
-    f[o_res + 127] = (((((((p_0_7 * t134) + (p_1_7 * t131)) - (p_12_7 * t133)) - (p_13_7 * t132)) - (p_14_7 * t130)) + p_5_7) + (dt * ((((((p_0_4 * t134) + (p_1_4 * t131)) - (p_12_4 * t133)) - (p_13_4 * t132)) - (p_14_4 * t130)) + p_5_4)))
-    f[o_res + 151] = (((p_3_7 * dt) + p_6_7) + (dt * ((p_3_4 * dt) + p_6_4)))
-    f[o_res + 175] = (((p_4_7 * dt) + p_7_7) + (dt * ((p_4_4 * dt) + p_7_4)))
-    f[o_res + 8] = (((((p_0_8 * t18) + (p_10_8 * t23)) + (p_11_8 * t6)) + (p_9_8 * t15)) + (t135 * dt))
-    f[o_res + 32] = (((((p_1_8 * t18) + (p_10_8 * t29)) + (p_11_8 * t34)) + (p_9_8 * t36)) + (t136 * dt))
-    f[o_res + 56] = (((((p_10_8 * t45) + (p_11_8 * t44)) + (p_2_8 * t18)) + (p_9_8 * t47)) + (t137 * dt))
-    f[o_res + 80] = (((((((p_1_8 * t75) - (p_12_8 * t57)) - (p_13_8 * t61)) - (p_14_8 * t64)) + (p_2_8 * t79)) + p_3_8) + (t138 * dt))
-    f[o_res + 104] = (((((((p_0_8 * t113) - (p_12_8 * t110)) - (p_13_8 * t102)) - (p_14_8 * t108)) + (p_2_8 * t105)) + p_4_8) + (t139 * dt))
-    f[o_res + 128] = (((((((p_0_8 * t134) + (p_1_8 * t131)) - (p_12_8 * t133)) - (p_13_8 * t132)) - (p_14_8 * t130)) + p_5_8) + (t143 * dt))
-    f[o_res + 152] = (((p_3_8 * dt) + p_6_8) + (dt * ((p_3_5 * dt) + p_6_5)))
-    f[o_res + 176] = (((p_4_8 * dt) + p_7_8) + (dt * ((p_4_5 * dt) + p_7_5)))
-    f[o_res + 200] = (((p_5_8 * dt) + p_8_8) + (dt * ((p_5_5 * dt) + p_8_5)))
+    f[o_res + 0] = _sq(t15) * gyro_var +
+        t15 * t27 +
+        t18 * t26 +
+        _sq(t23) * gyro_var +
+        t23 * t25 +
+        t24 * t6 +
+        _sq(t6) * gyro_var
+    f[o_res + 1] = t15 * t38 + t18 * t35 + t24 * t34 + t25 * t29 + t27 * t36 + t29 * t37 + t34 * t39
+    f[o_res + 25] = t18 * t43 +
+        _sq(t29) * gyro_var +
+        t29 * t40 +
+        _sq(t34) * gyro_var +
+        t34 * t41 +
+        _sq(t36) * gyro_var +
+        t36 * t42
+    f[o_res + 2] = t15 * t47 * gyro_var +
+        t18 * t46 +
+        t24 * t44 +
+        t25 * t45 +
+        t27 * t47 +
+        t37 * t45 +
+        t39 * t44
+    f[o_res + 26] = t18 * t48 +
+        t29 * t45 * gyro_var +
+        t34 * t44 * gyro_var +
+        t38 * t47 +
+        t40 * t45 +
+        t41 * t44 +
+        t42 * t47
+    f[o_res + 50] = t18 * t51 +
+        _sq(t44) * gyro_var +
+        t44 * t50 +
+        _sq(t45) * gyro_var +
+        t45 * t49 +
+        _sq(t47) * gyro_var +
+        t47 * t52
+    f[o_res + 3] = t35 * t75 + t46 * t79 - t53 * t57 - t58 * t61 - t62 * t64 + t80
+    f[o_res + 27] = t43 * t75 + t48 * t79 - t57 * t81 - t61 * t82 - t64 * t83 + t84
+    f[o_res + 51] = t51 * t79 - t57 * t85 - t61 * t87 - t64 * t88 + t75 * t86 + t89
+    f[o_res + 75] = _sq(t56) * t96 - t57 * t90 +
+        _sq(t60) * t97 - t61 * t93 +
+        _sq(t63) * t98 - t64 * t94 +
+        t75 * t91 +
+        t79 * t92 +
+        t99
+    f[o_res + 4] = -t102 * t58 + t105 * t46 - t108 * t62 - t110 * t53 + t113 * t26 + t114
+    f[o_res + 28] = -t102 * t82 + t105 * t48 - t108 * t83 - t110 * t81 + t113 * t115 + t116
+    f[o_res + 52] = -t102 * t87 + t105 * t51 - t108 * t88 - t110 * t85 + t113 * t117 + t118
+    f[o_res + 76] = t101 * t120 - t102 * t93 +
+        t105 * t92 +
+        t107 * t122 - t108 * t94 +
+        t109 * t119 - t110 * t90 +
+        t113 * t121 +
+        t123
+    f[o_res + 100] = _sq(t101) * t97 - t102 * t125 +
+        t105 * (p_0_2 * t113 - p_12_2 * t110 - p_13_2 * t102 - p_14_2 * t108 + p_2_2 * t105 + p_4_2) +
+        _sq(t107) * t98 - t108 * t126 +
+        _sq(t109) * t96 - t110 * t127 +
+        t113 * t124 +
+        t128
+    f[o_res + 5] = -t130 * t62 + t131 * t35 - t132 * t58 - t133 * t53 + t134 * t26 + t135
+    f[o_res + 29] = t115 * t134 - t130 * t83 + t131 * t43 - t132 * t82 - t133 * t81 + t136
+    f[o_res + 53] = t117 * t134 - t130 * t88 + t131 * t86 - t132 * t87 - t133 * t85 + t137
+    f[o_res + 77] = t119 * t66 +
+        t120 * t73 +
+        t121 * t134 +
+        t122 * t129 - t130 * t94 +
+        t131 * t91 - t132 * t93 - t133 * t90 +
+        t138
+    f[o_res + 101] = t101 * t73 * t97 +
+        t107 * t129 * t98 +
+        t109 * t66 * t96 +
+        t124 * t134 - t125 * t132 - t126 * t130 - t127 * t133 +
+        t131 * (p_0_1 * t113 - p_12_1 * t110 - p_13_1 * t102 - p_14_1 * t108 + p_2_1 * t105 + p_4_1) +
+        t139
+    f[o_res + 125] = _sq(t129) * t98 - t130 * t140 +
+        t131 * (p_0_1 * t134 + p_1_1 * t131 - p_12_1 * t133 - p_13_1 * t132 - p_14_1 * t130 + p_5_1) - t132 * t141 - t133 * t142 +
+        t134 * (p_0_0 * t134 + p_1_0 * t131 - p_12_0 * t133 - p_13_0 * t132 - p_14_0 * t130 + p_5_0) +
+        t143 +
+        _sq(t66) * t96 +
+        _sq(t73) * t97
+    f[o_res + 6] = p_0_6 * t18 + p_10_6 * t23 + p_11_6 * t6 + p_9_6 * t15 + t80 * dt
+    f[o_res + 30] = p_1_6 * t18 + p_10_6 * t29 + p_11_6 * t34 + p_9_6 * t36 + t84 * dt
+    f[o_res + 54] = p_10_6 * t45 + p_11_6 * t44 + p_2_6 * t18 + p_9_6 * t47 + t89 * dt
+    f[o_res + 78] = p_1_6 * t75 - p_12_6 * t57 - p_13_6 * t61 - p_14_6 * t64 +
+        p_2_6 * t79 +
+        p_3_6 +
+        t99 * dt
+    f[o_res + 102] = p_0_6 * t113 - p_12_6 * t110 - p_13_6 * t102 - p_14_6 * t108 +
+        p_2_6 * t105 +
+        p_4_6 +
+        dt * (p_0_3 * t113 - p_12_3 * t110 - p_13_3 * t102 - p_14_3 * t108 + p_2_3 * t105 + p_4_3)
+    f[o_res + 126] = p_0_6 * t134 +
+        p_1_6 * t131 - p_12_6 * t133 - p_13_6 * t132 - p_14_6 * t130 +
+        p_5_6 +
+        dt * (p_0_3 * t134 + p_1_3 * t131 - p_12_3 * t133 - p_13_3 * t132 - p_14_3 * t130 + p_5_3)
+    f[o_res + 150] = p_3_6 * dt + p_6_6 + dt * (p_3_3 * dt + p_6_3)
+    f[o_res + 7] = p_0_7 * t18 + p_10_7 * t23 + p_11_7 * t6 + p_9_7 * t15 + t114 * dt
+    f[o_res + 31] = p_1_7 * t18 + p_10_7 * t29 + p_11_7 * t34 + p_9_7 * t36 + t116 * dt
+    f[o_res + 55] = p_10_7 * t45 + p_11_7 * t44 + p_2_7 * t18 + p_9_7 * t47 + t118 * dt
+    f[o_res + 79] = p_1_7 * t75 - p_12_7 * t57 - p_13_7 * t61 - p_14_7 * t64 +
+        p_2_7 * t79 +
+        p_3_7 +
+        t123 * dt
+    f[o_res + 103] = p_0_7 * t113 - p_12_7 * t110 - p_13_7 * t102 - p_14_7 * t108 +
+        p_2_7 * t105 +
+        p_4_7 +
+        t128 * dt
+    f[o_res + 127] = p_0_7 * t134 +
+        p_1_7 * t131 - p_12_7 * t133 - p_13_7 * t132 - p_14_7 * t130 +
+        p_5_7 +
+        dt * (p_0_4 * t134 + p_1_4 * t131 - p_12_4 * t133 - p_13_4 * t132 - p_14_4 * t130 + p_5_4)
+    f[o_res + 151] = p_3_7 * dt + p_6_7 + dt * (p_3_4 * dt + p_6_4)
+    f[o_res + 175] = p_4_7 * dt + p_7_7 + dt * (p_4_4 * dt + p_7_4)
+    f[o_res + 8] = p_0_8 * t18 + p_10_8 * t23 + p_11_8 * t6 + p_9_8 * t15 + t135 * dt
+    f[o_res + 32] = p_1_8 * t18 + p_10_8 * t29 + p_11_8 * t34 + p_9_8 * t36 + t136 * dt
+    f[o_res + 56] = p_10_8 * t45 + p_11_8 * t44 + p_2_8 * t18 + p_9_8 * t47 + t137 * dt
+    f[o_res + 80] = p_1_8 * t75 - p_12_8 * t57 - p_13_8 * t61 - p_14_8 * t64 +
+        p_2_8 * t79 +
+        p_3_8 +
+        t138 * dt
+    f[o_res + 104] = p_0_8 * t113 - p_12_8 * t110 - p_13_8 * t102 - p_14_8 * t108 +
+        p_2_8 * t105 +
+        p_4_8 +
+        t139 * dt
+    f[o_res + 128] = p_0_8 * t134 +
+        p_1_8 * t131 - p_12_8 * t133 - p_13_8 * t132 - p_14_8 * t130 +
+        p_5_8 +
+        t143 * dt
+    f[o_res + 152] = p_3_8 * dt + p_6_8 + dt * (p_3_5 * dt + p_6_5)
+    f[o_res + 176] = p_4_8 * dt + p_7_8 + dt * (p_4_5 * dt + p_7_5)
+    f[o_res + 200] = p_5_8 * dt + p_8_8 + dt * (p_5_5 * dt + p_8_5)
     f[o_res + 9] = t27
     f[o_res + 33] = t42
     f[o_res + 57] = t52
-    f[o_res + 81] = ((((((p_1_9 * t75) - (p_12_9 * t57)) - (p_13_9 * t61)) - (p_14_9 * t64)) + (p_2_9 * t79)) + p_3_9)
-    f[o_res + 105] = ((((((p_0_9 * t113) - (p_12_9 * t110)) - (p_13_9 * t102)) - (p_14_9 * t108)) + (p_2_9 * t105)) + p_4_9)
-    f[o_res + 129] = ((((((p_0_9 * t134) + (p_1_9 * t131)) - (p_12_9 * t133)) - (p_13_9 * t132)) - (p_14_9 * t130)) + p_5_9)
-    f[o_res + 153] = ((p_3_9 * dt) + p_6_9)
-    f[o_res + 177] = ((p_4_9 * dt) + p_7_9)
-    f[o_res + 201] = ((p_5_9 * dt) + p_8_9)
+    f[o_res + 81] = p_1_9 * t75 - p_12_9 * t57 - p_13_9 * t61 - p_14_9 * t64 + p_2_9 * t79 + p_3_9
+    f[o_res + 105] = p_0_9 * t113 - p_12_9 * t110 - p_13_9 * t102 - p_14_9 * t108 +
+        p_2_9 * t105 +
+        p_4_9
+    f[o_res + 129] = p_0_9 * t134 +
+        p_1_9 * t131 - p_12_9 * t133 - p_13_9 * t132 - p_14_9 * t130 +
+        p_5_9
+    f[o_res + 153] = p_3_9 * dt + p_6_9
+    f[o_res + 177] = p_4_9 * dt + p_7_9
+    f[o_res + 201] = p_5_9 * dt + p_8_9
     f[o_res + 10] = t25
     f[o_res + 34] = t40
     f[o_res + 58] = t49
-    f[o_res + 82] = ((((((p_1_10 * t75) - (p_12_10 * t57)) - (p_13_10 * t61)) - (p_14_10 * t64)) + (p_2_10 * t79)) + p_3_10)
-    f[o_res + 106] = ((((((p_0_10 * t113) - (p_12_10 * t110)) - (p_13_10 * t102)) - (p_14_10 * t108)) + (p_2_10 * t105)) + p_4_10)
-    f[o_res + 130] = ((((((p_0_10 * t134) + (p_1_10 * t131)) - (p_12_10 * t133)) - (p_13_10 * t132)) - (p_14_10 * t130)) + p_5_10)
-    f[o_res + 154] = ((p_3_10 * dt) + p_6_10)
-    f[o_res + 178] = ((p_4_10 * dt) + p_7_10)
-    f[o_res + 202] = ((p_5_10 * dt) + p_8_10)
+    f[o_res + 82] = p_1_10 * t75 - p_12_10 * t57 - p_13_10 * t61 - p_14_10 * t64 +
+        p_2_10 * t79 +
+        p_3_10
+    f[o_res + 106] = p_0_10 * t113 - p_12_10 * t110 - p_13_10 * t102 - p_14_10 * t108 +
+        p_2_10 * t105 +
+        p_4_10
+    f[o_res + 130] = p_0_10 * t134 +
+        p_1_10 * t131 - p_12_10 * t133 - p_13_10 * t132 - p_14_10 * t130 +
+        p_5_10
+    f[o_res + 154] = p_3_10 * dt + p_6_10
+    f[o_res + 178] = p_4_10 * dt + p_7_10
+    f[o_res + 202] = p_5_10 * dt + p_8_10
     f[o_res + 11] = t24
     f[o_res + 35] = t41
     f[o_res + 59] = t50
-    f[o_res + 83] = ((((((p_1_11 * t75) - (p_12_11 * t57)) - (p_13_11 * t61)) - (p_14_11 * t64)) + (p_2_11 * t79)) + p_3_11)
-    f[o_res + 107] = ((((((p_0_11 * t113) - (p_12_11 * t110)) - (p_13_11 * t102)) - (p_14_11 * t108)) + (p_2_11 * t105)) + p_4_11)
-    f[o_res + 131] = ((((((p_0_11 * t134) + (p_1_11 * t131)) - (p_12_11 * t133)) - (p_13_11 * t132)) - (p_14_11 * t130)) + p_5_11)
-    f[o_res + 155] = ((p_3_11 * dt) + p_6_11)
-    f[o_res + 179] = ((p_4_11 * dt) + p_7_11)
-    f[o_res + 203] = ((p_5_11 * dt) + p_8_11)
+    f[o_res + 83] = p_1_11 * t75 - p_12_11 * t57 - p_13_11 * t61 - p_14_11 * t64 +
+        p_2_11 * t79 +
+        p_3_11
+    f[o_res + 107] = p_0_11 * t113 - p_12_11 * t110 - p_13_11 * t102 - p_14_11 * t108 +
+        p_2_11 * t105 +
+        p_4_11
+    f[o_res + 131] = p_0_11 * t134 +
+        p_1_11 * t131 - p_12_11 * t133 - p_13_11 * t132 - p_14_11 * t130 +
+        p_5_11
+    f[o_res + 155] = p_3_11 * dt + p_6_11
+    f[o_res + 179] = p_4_11 * dt + p_7_11
+    f[o_res + 203] = p_5_11 * dt + p_8_11
     f[o_res + 12] = t53
     f[o_res + 36] = t81
     f[o_res + 60] = t85
     f[o_res + 84] = t90
     f[o_res + 108] = t127
     f[o_res + 132] = t142
-    f[o_res + 156] = ((p_3_12 * dt) + p_6_12)
-    f[o_res + 180] = ((p_4_12 * dt) + p_7_12)
-    f[o_res + 204] = ((p_5_12 * dt) + p_8_12)
+    f[o_res + 156] = p_3_12 * dt + p_6_12
+    f[o_res + 180] = p_4_12 * dt + p_7_12
+    f[o_res + 204] = p_5_12 * dt + p_8_12
     f[o_res + 13] = t58
     f[o_res + 37] = t82
     f[o_res + 61] = t87
     f[o_res + 85] = t93
     f[o_res + 109] = t125
     f[o_res + 133] = t141
-    f[o_res + 157] = ((p_3_13 * dt) + p_6_13)
-    f[o_res + 181] = ((p_4_13 * dt) + p_7_13)
-    f[o_res + 205] = ((p_5_13 * dt) + p_8_13)
+    f[o_res + 157] = p_3_13 * dt + p_6_13
+    f[o_res + 181] = p_4_13 * dt + p_7_13
+    f[o_res + 205] = p_5_13 * dt + p_8_13
     f[o_res + 14] = t62
     f[o_res + 38] = t83
     f[o_res + 62] = t88
     f[o_res + 86] = t94
     f[o_res + 110] = t126
     f[o_res + 134] = t140
-    f[o_res + 158] = ((p_3_14 * dt) + p_6_14)
-    f[o_res + 182] = ((p_4_14 * dt) + p_7_14)
-    f[o_res + 206] = ((p_5_14 * dt) + p_8_14)
-    f[o_res + 15] = ((((p_0_15 * t18) + (p_10_15 * t23)) + (p_11_15 * t6)) + (p_9_15 * t15))
-    f[o_res + 39] = ((((p_1_15 * t18) + (p_10_15 * t29)) + (p_11_15 * t34)) + (p_9_15 * t36))
-    f[o_res + 63] = ((((p_10_15 * t45) + (p_11_15 * t44)) + (p_2_15 * t18)) + (p_9_15 * t47))
-    f[o_res + 87] = ((((((p_1_15 * t75) - (p_12_15 * t57)) - (p_13_15 * t61)) - (p_14_15 * t64)) + (p_2_15 * t79)) + p_3_15)
-    f[o_res + 111] = ((((((p_0_15 * t113) - (p_12_15 * t110)) - (p_13_15 * t102)) - (p_14_15 * t108)) + (p_2_15 * t105)) + p_4_15)
-    f[o_res + 135] = ((((((p_0_15 * t134) + (p_1_15 * t131)) - (p_12_15 * t133)) - (p_13_15 * t132)) - (p_14_15 * t130)) + p_5_15)
-    f[o_res + 159] = ((p_3_15 * dt) + p_6_15)
-    f[o_res + 183] = ((p_4_15 * dt) + p_7_15)
-    f[o_res + 207] = ((p_5_15 * dt) + p_8_15)
-    f[o_res + 16] = ((((p_0_16 * t18) + (p_10_16 * t23)) + (p_11_16 * t6)) + (p_9_16 * t15))
-    f[o_res + 40] = ((((p_1_16 * t18) + (p_10_16 * t29)) + (p_11_16 * t34)) + (p_9_16 * t36))
-    f[o_res + 64] = ((((p_10_16 * t45) + (p_11_16 * t44)) + (p_2_16 * t18)) + (p_9_16 * t47))
-    f[o_res + 88] = ((((((p_1_16 * t75) - (p_12_16 * t57)) - (p_13_16 * t61)) - (p_14_16 * t64)) + (p_2_16 * t79)) + p_3_16)
-    f[o_res + 112] = ((((((p_0_16 * t113) - (p_12_16 * t110)) - (p_13_16 * t102)) - (p_14_16 * t108)) + (p_2_16 * t105)) + p_4_16)
-    f[o_res + 136] = ((((((p_0_16 * t134) + (p_1_16 * t131)) - (p_12_16 * t133)) - (p_13_16 * t132)) - (p_14_16 * t130)) + p_5_16)
-    f[o_res + 160] = ((p_3_16 * dt) + p_6_16)
-    f[o_res + 184] = ((p_4_16 * dt) + p_7_16)
-    f[o_res + 208] = ((p_5_16 * dt) + p_8_16)
-    f[o_res + 17] = ((((p_0_17 * t18) + (p_10_17 * t23)) + (p_11_17 * t6)) + (p_9_17 * t15))
-    f[o_res + 41] = ((((p_1_17 * t18) + (p_10_17 * t29)) + (p_11_17 * t34)) + (p_9_17 * t36))
-    f[o_res + 65] = ((((p_10_17 * t45) + (p_11_17 * t44)) + (p_2_17 * t18)) + (p_9_17 * t47))
-    f[o_res + 89] = ((((((p_1_17 * t75) - (p_12_17 * t57)) - (p_13_17 * t61)) - (p_14_17 * t64)) + (p_2_17 * t79)) + p_3_17)
-    f[o_res + 113] = ((((((p_0_17 * t113) - (p_12_17 * t110)) - (p_13_17 * t102)) - (p_14_17 * t108)) + (p_2_17 * t105)) + p_4_17)
-    f[o_res + 137] = ((((((p_0_17 * t134) + (p_1_17 * t131)) - (p_12_17 * t133)) - (p_13_17 * t132)) - (p_14_17 * t130)) + p_5_17)
-    f[o_res + 161] = ((p_3_17 * dt) + p_6_17)
-    f[o_res + 185] = ((p_4_17 * dt) + p_7_17)
-    f[o_res + 209] = ((p_5_17 * dt) + p_8_17)
-    f[o_res + 18] = ((((p_0_18 * t18) + (p_10_18 * t23)) + (p_11_18 * t6)) + (p_9_18 * t15))
-    f[o_res + 42] = ((((p_1_18 * t18) + (p_10_18 * t29)) + (p_11_18 * t34)) + (p_9_18 * t36))
-    f[o_res + 66] = ((((p_10_18 * t45) + (p_11_18 * t44)) + (p_2_18 * t18)) + (p_9_18 * t47))
-    f[o_res + 90] = ((((((p_1_18 * t75) - (p_12_18 * t57)) - (p_13_18 * t61)) - (p_14_18 * t64)) + (p_2_18 * t79)) + p_3_18)
-    f[o_res + 114] = ((((((p_0_18 * t113) - (p_12_18 * t110)) - (p_13_18 * t102)) - (p_14_18 * t108)) + (p_2_18 * t105)) + p_4_18)
-    f[o_res + 138] = ((((((p_0_18 * t134) + (p_1_18 * t131)) - (p_12_18 * t133)) - (p_13_18 * t132)) - (p_14_18 * t130)) + p_5_18)
-    f[o_res + 162] = ((p_3_18 * dt) + p_6_18)
-    f[o_res + 186] = ((p_4_18 * dt) + p_7_18)
-    f[o_res + 210] = ((p_5_18 * dt) + p_8_18)
-    f[o_res + 19] = ((((p_0_19 * t18) + (p_10_19 * t23)) + (p_11_19 * t6)) + (p_9_19 * t15))
-    f[o_res + 43] = ((((p_1_19 * t18) + (p_10_19 * t29)) + (p_11_19 * t34)) + (p_9_19 * t36))
-    f[o_res + 67] = ((((p_10_19 * t45) + (p_11_19 * t44)) + (p_2_19 * t18)) + (p_9_19 * t47))
-    f[o_res + 91] = ((((((p_1_19 * t75) - (p_12_19 * t57)) - (p_13_19 * t61)) - (p_14_19 * t64)) + (p_2_19 * t79)) + p_3_19)
-    f[o_res + 115] = ((((((p_0_19 * t113) - (p_12_19 * t110)) - (p_13_19 * t102)) - (p_14_19 * t108)) + (p_2_19 * t105)) + p_4_19)
-    f[o_res + 139] = ((((((p_0_19 * t134) + (p_1_19 * t131)) - (p_12_19 * t133)) - (p_13_19 * t132)) - (p_14_19 * t130)) + p_5_19)
-    f[o_res + 163] = ((p_3_19 * dt) + p_6_19)
-    f[o_res + 187] = ((p_4_19 * dt) + p_7_19)
-    f[o_res + 211] = ((p_5_19 * dt) + p_8_19)
-    f[o_res + 20] = ((((p_0_20 * t18) + (p_10_20 * t23)) + (p_11_20 * t6)) + (p_9_20 * t15))
-    f[o_res + 44] = ((((p_1_20 * t18) + (p_10_20 * t29)) + (p_11_20 * t34)) + (p_9_20 * t36))
-    f[o_res + 68] = ((((p_10_20 * t45) + (p_11_20 * t44)) + (p_2_20 * t18)) + (p_9_20 * t47))
-    f[o_res + 92] = ((((((p_1_20 * t75) - (p_12_20 * t57)) - (p_13_20 * t61)) - (p_14_20 * t64)) + (p_2_20 * t79)) + p_3_20)
-    f[o_res + 116] = ((((((p_0_20 * t113) - (p_12_20 * t110)) - (p_13_20 * t102)) - (p_14_20 * t108)) + (p_2_20 * t105)) + p_4_20)
-    f[o_res + 140] = ((((((p_0_20 * t134) + (p_1_20 * t131)) - (p_12_20 * t133)) - (p_13_20 * t132)) - (p_14_20 * t130)) + p_5_20)
-    f[o_res + 164] = ((p_3_20 * dt) + p_6_20)
-    f[o_res + 188] = ((p_4_20 * dt) + p_7_20)
-    f[o_res + 212] = ((p_5_20 * dt) + p_8_20)
-    f[o_res + 21] = ((((p_0_21 * t18) + (p_10_21 * t23)) + (p_11_21 * t6)) + (p_9_21 * t15))
-    f[o_res + 45] = ((((p_1_21 * t18) + (p_10_21 * t29)) + (p_11_21 * t34)) + (p_9_21 * t36))
-    f[o_res + 69] = ((((p_10_21 * t45) + (p_11_21 * t44)) + (p_2_21 * t18)) + (p_9_21 * t47))
-    f[o_res + 93] = ((((((p_1_21 * t75) - (p_12_21 * t57)) - (p_13_21 * t61)) - (p_14_21 * t64)) + (p_2_21 * t79)) + p_3_21)
-    f[o_res + 117] = ((((((p_0_21 * t113) - (p_12_21 * t110)) - (p_13_21 * t102)) - (p_14_21 * t108)) + (p_2_21 * t105)) + p_4_21)
-    f[o_res + 141] = ((((((p_0_21 * t134) + (p_1_21 * t131)) - (p_12_21 * t133)) - (p_13_21 * t132)) - (p_14_21 * t130)) + p_5_21)
-    f[o_res + 165] = ((p_3_21 * dt) + p_6_21)
-    f[o_res + 189] = ((p_4_21 * dt) + p_7_21)
-    f[o_res + 213] = ((p_5_21 * dt) + p_8_21)
-    f[o_res + 22] = ((((p_0_22 * t18) + (p_10_22 * t23)) + (p_11_22 * t6)) + (p_9_22 * t15))
-    f[o_res + 46] = ((((p_1_22 * t18) + (p_10_22 * t29)) + (p_11_22 * t34)) + (p_9_22 * t36))
-    f[o_res + 70] = ((((p_10_22 * t45) + (p_11_22 * t44)) + (p_2_22 * t18)) + (p_9_22 * t47))
-    f[o_res + 94] = ((((((p_1_22 * t75) - (p_12_22 * t57)) - (p_13_22 * t61)) - (p_14_22 * t64)) + (p_2_22 * t79)) + p_3_22)
-    f[o_res + 118] = ((((((p_0_22 * t113) - (p_12_22 * t110)) - (p_13_22 * t102)) - (p_14_22 * t108)) + (p_2_22 * t105)) + p_4_22)
-    f[o_res + 142] = ((((((p_0_22 * t134) + (p_1_22 * t131)) - (p_12_22 * t133)) - (p_13_22 * t132)) - (p_14_22 * t130)) + p_5_22)
-    f[o_res + 166] = ((p_3_22 * dt) + p_6_22)
-    f[o_res + 190] = ((p_4_22 * dt) + p_7_22)
-    f[o_res + 214] = ((p_5_22 * dt) + p_8_22)
-    f[o_res + 23] = ((((p_0_23 * t18) + (p_10_23 * t23)) + (p_11_23 * t6)) + (p_9_23 * t15))
-    f[o_res + 47] = ((((p_1_23 * t18) + (p_10_23 * t29)) + (p_11_23 * t34)) + (p_9_23 * t36))
-    f[o_res + 71] = ((((p_10_23 * t45) + (p_11_23 * t44)) + (p_2_23 * t18)) + (p_9_23 * t47))
-    f[o_res + 95] = ((((((p_1_23 * t75) - (p_12_23 * t57)) - (p_13_23 * t61)) - (p_14_23 * t64)) + (p_2_23 * t79)) + p_3_23)
-    f[o_res + 119] = ((((((p_0_23 * t113) - (p_12_23 * t110)) - (p_13_23 * t102)) - (p_14_23 * t108)) + (p_2_23 * t105)) + p_4_23)
-    f[o_res + 143] = ((((((p_0_23 * t134) + (p_1_23 * t131)) - (p_12_23 * t133)) - (p_13_23 * t132)) - (p_14_23 * t130)) + p_5_23)
-    f[o_res + 167] = ((p_3_23 * dt) + p_6_23)
-    f[o_res + 191] = ((p_4_23 * dt) + p_7_23)
-    f[o_res + 215] = ((p_5_23 * dt) + p_8_23)
+    f[o_res + 158] = p_3_14 * dt + p_6_14
+    f[o_res + 182] = p_4_14 * dt + p_7_14
+    f[o_res + 206] = p_5_14 * dt + p_8_14
+    f[o_res + 15] = p_0_15 * t18 + p_10_15 * t23 + p_11_15 * t6 + p_9_15 * t15
+    f[o_res + 39] = p_1_15 * t18 + p_10_15 * t29 + p_11_15 * t34 + p_9_15 * t36
+    f[o_res + 63] = p_10_15 * t45 + p_11_15 * t44 + p_2_15 * t18 + p_9_15 * t47
+    f[o_res + 87] = p_1_15 * t75 - p_12_15 * t57 - p_13_15 * t61 - p_14_15 * t64 +
+        p_2_15 * t79 +
+        p_3_15
+    f[o_res + 111] = p_0_15 * t113 - p_12_15 * t110 - p_13_15 * t102 - p_14_15 * t108 +
+        p_2_15 * t105 +
+        p_4_15
+    f[o_res + 135] = p_0_15 * t134 +
+        p_1_15 * t131 - p_12_15 * t133 - p_13_15 * t132 - p_14_15 * t130 +
+        p_5_15
+    f[o_res + 159] = p_3_15 * dt + p_6_15
+    f[o_res + 183] = p_4_15 * dt + p_7_15
+    f[o_res + 207] = p_5_15 * dt + p_8_15
+    f[o_res + 16] = p_0_16 * t18 + p_10_16 * t23 + p_11_16 * t6 + p_9_16 * t15
+    f[o_res + 40] = p_1_16 * t18 + p_10_16 * t29 + p_11_16 * t34 + p_9_16 * t36
+    f[o_res + 64] = p_10_16 * t45 + p_11_16 * t44 + p_2_16 * t18 + p_9_16 * t47
+    f[o_res + 88] = p_1_16 * t75 - p_12_16 * t57 - p_13_16 * t61 - p_14_16 * t64 +
+        p_2_16 * t79 +
+        p_3_16
+    f[o_res + 112] = p_0_16 * t113 - p_12_16 * t110 - p_13_16 * t102 - p_14_16 * t108 +
+        p_2_16 * t105 +
+        p_4_16
+    f[o_res + 136] = p_0_16 * t134 +
+        p_1_16 * t131 - p_12_16 * t133 - p_13_16 * t132 - p_14_16 * t130 +
+        p_5_16
+    f[o_res + 160] = p_3_16 * dt + p_6_16
+    f[o_res + 184] = p_4_16 * dt + p_7_16
+    f[o_res + 208] = p_5_16 * dt + p_8_16
+    f[o_res + 17] = p_0_17 * t18 + p_10_17 * t23 + p_11_17 * t6 + p_9_17 * t15
+    f[o_res + 41] = p_1_17 * t18 + p_10_17 * t29 + p_11_17 * t34 + p_9_17 * t36
+    f[o_res + 65] = p_10_17 * t45 + p_11_17 * t44 + p_2_17 * t18 + p_9_17 * t47
+    f[o_res + 89] = p_1_17 * t75 - p_12_17 * t57 - p_13_17 * t61 - p_14_17 * t64 +
+        p_2_17 * t79 +
+        p_3_17
+    f[o_res + 113] = p_0_17 * t113 - p_12_17 * t110 - p_13_17 * t102 - p_14_17 * t108 +
+        p_2_17 * t105 +
+        p_4_17
+    f[o_res + 137] = p_0_17 * t134 +
+        p_1_17 * t131 - p_12_17 * t133 - p_13_17 * t132 - p_14_17 * t130 +
+        p_5_17
+    f[o_res + 161] = p_3_17 * dt + p_6_17
+    f[o_res + 185] = p_4_17 * dt + p_7_17
+    f[o_res + 209] = p_5_17 * dt + p_8_17
+    f[o_res + 18] = p_0_18 * t18 + p_10_18 * t23 + p_11_18 * t6 + p_9_18 * t15
+    f[o_res + 42] = p_1_18 * t18 + p_10_18 * t29 + p_11_18 * t34 + p_9_18 * t36
+    f[o_res + 66] = p_10_18 * t45 + p_11_18 * t44 + p_2_18 * t18 + p_9_18 * t47
+    f[o_res + 90] = p_1_18 * t75 - p_12_18 * t57 - p_13_18 * t61 - p_14_18 * t64 +
+        p_2_18 * t79 +
+        p_3_18
+    f[o_res + 114] = p_0_18 * t113 - p_12_18 * t110 - p_13_18 * t102 - p_14_18 * t108 +
+        p_2_18 * t105 +
+        p_4_18
+    f[o_res + 138] = p_0_18 * t134 +
+        p_1_18 * t131 - p_12_18 * t133 - p_13_18 * t132 - p_14_18 * t130 +
+        p_5_18
+    f[o_res + 162] = p_3_18 * dt + p_6_18
+    f[o_res + 186] = p_4_18 * dt + p_7_18
+    f[o_res + 210] = p_5_18 * dt + p_8_18
+    f[o_res + 19] = p_0_19 * t18 + p_10_19 * t23 + p_11_19 * t6 + p_9_19 * t15
+    f[o_res + 43] = p_1_19 * t18 + p_10_19 * t29 + p_11_19 * t34 + p_9_19 * t36
+    f[o_res + 67] = p_10_19 * t45 + p_11_19 * t44 + p_2_19 * t18 + p_9_19 * t47
+    f[o_res + 91] = p_1_19 * t75 - p_12_19 * t57 - p_13_19 * t61 - p_14_19 * t64 +
+        p_2_19 * t79 +
+        p_3_19
+    f[o_res + 115] = p_0_19 * t113 - p_12_19 * t110 - p_13_19 * t102 - p_14_19 * t108 +
+        p_2_19 * t105 +
+        p_4_19
+    f[o_res + 139] = p_0_19 * t134 +
+        p_1_19 * t131 - p_12_19 * t133 - p_13_19 * t132 - p_14_19 * t130 +
+        p_5_19
+    f[o_res + 163] = p_3_19 * dt + p_6_19
+    f[o_res + 187] = p_4_19 * dt + p_7_19
+    f[o_res + 211] = p_5_19 * dt + p_8_19
+    f[o_res + 20] = p_0_20 * t18 + p_10_20 * t23 + p_11_20 * t6 + p_9_20 * t15
+    f[o_res + 44] = p_1_20 * t18 + p_10_20 * t29 + p_11_20 * t34 + p_9_20 * t36
+    f[o_res + 68] = p_10_20 * t45 + p_11_20 * t44 + p_2_20 * t18 + p_9_20 * t47
+    f[o_res + 92] = p_1_20 * t75 - p_12_20 * t57 - p_13_20 * t61 - p_14_20 * t64 +
+        p_2_20 * t79 +
+        p_3_20
+    f[o_res + 116] = p_0_20 * t113 - p_12_20 * t110 - p_13_20 * t102 - p_14_20 * t108 +
+        p_2_20 * t105 +
+        p_4_20
+    f[o_res + 140] = p_0_20 * t134 +
+        p_1_20 * t131 - p_12_20 * t133 - p_13_20 * t132 - p_14_20 * t130 +
+        p_5_20
+    f[o_res + 164] = p_3_20 * dt + p_6_20
+    f[o_res + 188] = p_4_20 * dt + p_7_20
+    f[o_res + 212] = p_5_20 * dt + p_8_20
+    f[o_res + 21] = p_0_21 * t18 + p_10_21 * t23 + p_11_21 * t6 + p_9_21 * t15
+    f[o_res + 45] = p_1_21 * t18 + p_10_21 * t29 + p_11_21 * t34 + p_9_21 * t36
+    f[o_res + 69] = p_10_21 * t45 + p_11_21 * t44 + p_2_21 * t18 + p_9_21 * t47
+    f[o_res + 93] = p_1_21 * t75 - p_12_21 * t57 - p_13_21 * t61 - p_14_21 * t64 +
+        p_2_21 * t79 +
+        p_3_21
+    f[o_res + 117] = p_0_21 * t113 - p_12_21 * t110 - p_13_21 * t102 - p_14_21 * t108 +
+        p_2_21 * t105 +
+        p_4_21
+    f[o_res + 141] = p_0_21 * t134 +
+        p_1_21 * t131 - p_12_21 * t133 - p_13_21 * t132 - p_14_21 * t130 +
+        p_5_21
+    f[o_res + 165] = p_3_21 * dt + p_6_21
+    f[o_res + 189] = p_4_21 * dt + p_7_21
+    f[o_res + 213] = p_5_21 * dt + p_8_21
+    f[o_res + 22] = p_0_22 * t18 + p_10_22 * t23 + p_11_22 * t6 + p_9_22 * t15
+    f[o_res + 46] = p_1_22 * t18 + p_10_22 * t29 + p_11_22 * t34 + p_9_22 * t36
+    f[o_res + 70] = p_10_22 * t45 + p_11_22 * t44 + p_2_22 * t18 + p_9_22 * t47
+    f[o_res + 94] = p_1_22 * t75 - p_12_22 * t57 - p_13_22 * t61 - p_14_22 * t64 +
+        p_2_22 * t79 +
+        p_3_22
+    f[o_res + 118] = p_0_22 * t113 - p_12_22 * t110 - p_13_22 * t102 - p_14_22 * t108 +
+        p_2_22 * t105 +
+        p_4_22
+    f[o_res + 142] = p_0_22 * t134 +
+        p_1_22 * t131 - p_12_22 * t133 - p_13_22 * t132 - p_14_22 * t130 +
+        p_5_22
+    f[o_res + 166] = p_3_22 * dt + p_6_22
+    f[o_res + 190] = p_4_22 * dt + p_7_22
+    f[o_res + 214] = p_5_22 * dt + p_8_22
+    f[o_res + 23] = p_0_23 * t18 + p_10_23 * t23 + p_11_23 * t6 + p_9_23 * t15
+    f[o_res + 47] = p_1_23 * t18 + p_10_23 * t29 + p_11_23 * t34 + p_9_23 * t36
+    f[o_res + 71] = p_10_23 * t45 + p_11_23 * t44 + p_2_23 * t18 + p_9_23 * t47
+    f[o_res + 95] = p_1_23 * t75 - p_12_23 * t57 - p_13_23 * t61 - p_14_23 * t64 +
+        p_2_23 * t79 +
+        p_3_23
+    f[o_res + 119] = p_0_23 * t113 - p_12_23 * t110 - p_13_23 * t102 - p_14_23 * t108 +
+        p_2_23 * t105 +
+        p_4_23
+    f[o_res + 143] = p_0_23 * t134 +
+        p_1_23 * t131 - p_12_23 * t133 - p_13_23 * t132 - p_14_23 * t130 +
+        p_5_23
+    f[o_res + 167] = p_3_23 * dt + p_6_23
+    f[o_res + 191] = p_4_23 * dt + p_7_23
+    f[o_res + 215] = p_5_23 * dt + p_8_23
 }
 
-fn sym_compute_mag_innov_innov_var_and_hx(f: list[float], state: int, p: int, meas: int, R: f32, epsilon: f32, o_innov: int, o_innov_var: int, o_Hx: int) -> void {
+fn sym_compute_mag_innov_innov_var_and_hx(
+    f: list[float],
+    state: int,
+    p: int,
+    meas: int,
+    R: f32,
+    epsilon: f32,
+    o_innov: int,
+    o_innov_var: int,
+    o_Hx: int
+) -> void {
     let p_0_0: f32 = f[p + 0]
     let p_0_1: f32 = f[p + 1]
     let p_0_2: f32 = f[p + 2]
@@ -5838,80 +6835,119 @@ fn sym_compute_mag_innov_innov_var_and_hx(f: list[float], state: int, p: int, me
     let state_19: f32 = f[state + 19]
     let state_20: f32 = f[state + 20]
     let state_21: f32 = f[state + 21]
-    let t0: f32 = (-2.0 * _sq(state_3))
-    let t1: f32 = (1.0 - (2.0 * _sq(state_2)))
-    let t2: f32 = (t0 + t1)
-    let t3: f32 = (2.0 * state_3)
-    let t4: f32 = (t3 * state_0)
-    let t5: f32 = (2.0 * state_2)
-    let t6: f32 = (t5 * state_1)
-    let t7: f32 = (t4 + t6)
-    let t8: f32 = (t5 * state_0)
-    let t9: f32 = (2.0 * state_1)
-    let t10: f32 = (t9 * state_3)
-    let t11: f32 = (t10 - t8)
-    let t12: f32 = (-2.0 * _sq(state_1))
-    let t13: f32 = ((t0 + t12) + 1.0)
-    let t14: f32 = (t5 * state_3)
-    let t15: f32 = (t9 * state_0)
-    let t16: f32 = (t14 + t15)
-    let t17: f32 = ((-t4) + t6)
-    let t18: f32 = (t1 + t12)
-    let t19: f32 = (t14 - t15)
-    let t20: f32 = (t10 + t8)
-    let t21: f32 = (t3 * state_18)
-    let t22: f32 = (t5 * state_17)
-    let t23: f32 = (t21 + t22)
-    let t24: f32 = (0.5 * state_2)
-    let t25: f32 = (2.0 * state_17)
-    let t26: f32 = (t25 * state_3)
-    let t27: f32 = (t5 * state_18)
-    let t28: f32 = (t26 - t27)
-    let t29: f32 = (0.5 * t28)
-    let t30: f32 = (4.0 * state_2)
-    let t31: f32 = (t9 * state_17)
-    let t32: f32 = (2.0 * state_0)
-    let t33: f32 = (t32 * state_18)
-    let t34: f32 = ((((-t30) * state_16) + t31) - t33)
-    let t35: f32 = (0.5 * state_1)
-    let t36: f32 = (t9 * state_18)
-    let t37: f32 = (t25 * state_0)
-    let t38: f32 = (((0.5 * t36) + (0.5 * t37)) - ((2.0 * state_16) * state_3))
-    let t39: f32 = (((((-t23) * t24) - (t29 * state_3)) + (t34 * t35)) + (t38 * state_0))
-    let t40: f32 = (0.5 * t23)
-    let t41: f32 = (0.5 * state_0)
-    let t42: f32 = (((((-t24) * t28) + (t34 * t41)) - (t38 * state_1)) + (t40 * state_3))
-    let t43: f32 = (0.5 * state_3)
-    let t44: f32 = (((((-t29) * state_1) - (t34 * t43)) + (t38 * state_2)) + (t40 * state_0))
-    let t45: f32 = (t3 * state_16)
-    let t46: f32 = (t36 - t45)
-    let t47: f32 = (0.5 * t46)
-    let t48: f32 = (t9 * state_16)
-    let t49: f32 = ((0.5 * t21) + (0.5 * t48))
-    let t50: f32 = (t5 * state_16)
-    let t51: f32 = (4.0 * state_17)
-    let t52: f32 = ((t33 + t50) - (t51 * state_1))
-    let t53: f32 = (t32 * state_16)
-    let t54: f32 = ((t27 - (t51 * state_3)) - t53)
-    let t55: f32 = ((((t24 * t54) + (t41 * t52)) - (t47 * state_1)) - (t49 * state_3))
-    let t56: f32 = (((((-t24) * t52) + (t41 * t54)) - (t47 * state_3)) + (t49 * state_1))
-    let t57: f32 = (((((-t24) * t46) - (t35 * t54)) + (t43 * t52)) + (t49 * state_0))
-    let t58: f32 = ((-t31) + t50)
-    let t59: f32 = (0.5 * t58)
-    let t60: f32 = (t22 + t48)
-    let t61: f32 = (0.5 * t60)
-    let t62: f32 = ((t26 - (t30 * state_18)) + t53)
-    let t63: f32 = (((-0.5 * t37) + (0.5 * t45)) - ((2.0 * state_1) * state_18))
-    let t64: f32 = ((((t35 * t62) - (t59 * state_3)) + (t61 * state_0)) - (t63 * state_2))
-    let t65: f32 = (0.5 * t62)
-    let t66: f32 = ((((t24 * t60) - (t59 * state_1)) + (t63 * state_0)) - (t65 * state_3))
-    let t67: f32 = (((((-t24) * t58) - (t61 * state_1)) + (t63 * state_3)) + (t65 * state_0))
-    f[o_innov + 0] = (((((t11 * state_18) + (t2 * state_16)) + (t7 * state_17)) - meas_0) + state_19)
-    f[o_innov + 1] = (((((t13 * state_17) + (t16 * state_18)) + (t17 * state_16)) - meas_1) + state_20)
-    f[o_innov + 2] = (((((t18 * state_18) + (t19 * state_17)) + (t20 * state_16)) - meas_2) + state_21)
-    f[o_innov_var + 0] = ((((((((((((((p_0_18 * t44) + (p_1_18 * t42)) + (p_15_18 * t2)) + (p_16_18 * t7)) + (p_17_18 * t11)) + p_18_18) + (p_2_18 * t39)) + R) + (t11 * (((((((p_0_17 * t44) + (p_1_17 * t42)) + (p_15_17 * t2)) + (p_16_17 * t7)) + (p_17_17 * t11)) + p_18_17) + (p_2_17 * t39)))) + (t2 * (((((((p_0_15 * t44) + (p_1_15 * t42)) + (p_15_15 * t2)) + (p_16_15 * t7)) + (p_17_15 * t11)) + p_18_15) + (p_2_15 * t39)))) + (t39 * (((((((p_0_2 * t44) + (p_1_2 * t42)) + (p_15_2 * t2)) + (p_16_2 * t7)) + (p_17_2 * t11)) + p_18_2) + (p_2_2 * t39)))) + (t42 * (((((((p_0_1 * t44) + (p_1_1 * t42)) + (p_15_1 * t2)) + (p_16_1 * t7)) + (p_17_1 * t11)) + p_18_1) + (p_2_1 * t39)))) + (t44 * (((((((p_0_0 * t44) + (p_1_0 * t42)) + (p_15_0 * t2)) + (p_16_0 * t7)) + (p_17_0 * t11)) + p_18_0) + (p_2_0 * t39)))) + (t7 * (((((((p_0_16 * t44) + (p_1_16 * t42)) + (p_15_16 * t2)) + (p_16_16 * t7)) + (p_17_16 * t11)) + p_18_16) + (p_2_16 * t39))))
-    f[o_innov_var + 1] = ((((((((((((((p_0_19 * t55) + (p_1_19 * t57)) + (p_15_19 * t17)) + (p_16_19 * t13)) + (p_17_19 * t16)) + p_19_19) + (p_2_19 * t56)) + R) + (t13 * (((((((p_0_16 * t55) + (p_1_16 * t57)) + (p_15_16 * t17)) + (p_16_16 * t13)) + (p_17_16 * t16)) + p_19_16) + (p_2_16 * t56)))) + (t16 * (((((((p_0_17 * t55) + (p_1_17 * t57)) + (p_15_17 * t17)) + (p_16_17 * t13)) + (p_17_17 * t16)) + p_19_17) + (p_2_17 * t56)))) + (t17 * (((((((p_0_15 * t55) + (p_1_15 * t57)) + (p_15_15 * t17)) + (p_16_15 * t13)) + (p_17_15 * t16)) + p_19_15) + (p_2_15 * t56)))) + (t55 * (((((((p_0_0 * t55) + (p_1_0 * t57)) + (p_15_0 * t17)) + (p_16_0 * t13)) + (p_17_0 * t16)) + p_19_0) + (p_2_0 * t56)))) + (t56 * (((((((p_0_2 * t55) + (p_1_2 * t57)) + (p_15_2 * t17)) + (p_16_2 * t13)) + (p_17_2 * t16)) + p_19_2) + (p_2_2 * t56)))) + (t57 * (((((((p_0_1 * t55) + (p_1_1 * t57)) + (p_15_1 * t17)) + (p_16_1 * t13)) + (p_17_1 * t16)) + p_19_1) + (p_2_1 * t56))))
-    f[o_innov_var + 2] = ((((((((((((((p_0_20 * t66) + (p_1_20 * t67)) + (p_15_20 * t20)) + (p_16_20 * t19)) + (p_17_20 * t18)) + (p_2_20 * t64)) + p_20_20) + R) + (t18 * (((((((p_0_17 * t66) + (p_1_17 * t67)) + (p_15_17 * t20)) + (p_16_17 * t19)) + (p_17_17 * t18)) + (p_2_17 * t64)) + p_20_17))) + (t19 * (((((((p_0_16 * t66) + (p_1_16 * t67)) + (p_15_16 * t20)) + (p_16_16 * t19)) + (p_17_16 * t18)) + (p_2_16 * t64)) + p_20_16))) + (t20 * (((((((p_0_15 * t66) + (p_1_15 * t67)) + (p_15_15 * t20)) + (p_16_15 * t19)) + (p_17_15 * t18)) + (p_2_15 * t64)) + p_20_15))) + (t64 * (((((((p_0_2 * t66) + (p_1_2 * t67)) + (p_15_2 * t20)) + (p_16_2 * t19)) + (p_17_2 * t18)) + (p_2_2 * t64)) + p_20_2))) + (t66 * (((((((p_0_0 * t66) + (p_1_0 * t67)) + (p_15_0 * t20)) + (p_16_0 * t19)) + (p_17_0 * t18)) + (p_2_0 * t64)) + p_20_0))) + (t67 * (((((((p_0_1 * t66) + (p_1_1 * t67)) + (p_15_1 * t20)) + (p_16_1 * t19)) + (p_17_1 * t18)) + (p_2_1 * t64)) + p_20_1)))
+    let t0: f32 = -2.0 * _sq(state_3)
+    let t1: f32 = 1.0 - 2.0 * _sq(state_2)
+    let t2: f32 = t0 + t1
+    let t3: f32 = 2.0 * state_3
+    let t4: f32 = t3 * state_0
+    let t5: f32 = 2.0 * state_2
+    let t6: f32 = t5 * state_1
+    let t7: f32 = t4 + t6
+    let t8: f32 = t5 * state_0
+    let t9: f32 = 2.0 * state_1
+    let t10: f32 = t9 * state_3
+    let t11: f32 = t10 - t8
+    let t12: f32 = -2.0 * _sq(state_1)
+    let t13: f32 = t0 + t12 + 1.0
+    let t14: f32 = t5 * state_3
+    let t15: f32 = t9 * state_0
+    let t16: f32 = t14 + t15
+    let t17: f32 = -t4 + t6
+    let t18: f32 = t1 + t12
+    let t19: f32 = t14 - t15
+    let t20: f32 = t10 + t8
+    let t21: f32 = t3 * state_18
+    let t22: f32 = t5 * state_17
+    let t23: f32 = t21 + t22
+    let t24: f32 = 0.5 * state_2
+    let t25: f32 = 2.0 * state_17
+    let t26: f32 = t25 * state_3
+    let t27: f32 = t5 * state_18
+    let t28: f32 = t26 - t27
+    let t29: f32 = 0.5 * t28
+    let t30: f32 = 4.0 * state_2
+    let t31: f32 = t9 * state_17
+    let t32: f32 = 2.0 * state_0
+    let t33: f32 = t32 * state_18
+    let t34: f32 = -t30 * state_16 + t31 - t33
+    let t35: f32 = 0.5 * state_1
+    let t36: f32 = t9 * state_18
+    let t37: f32 = t25 * state_0
+    let t38: f32 = 0.5 * t36 + 0.5 * t37 - 2.0 * state_16 * state_3
+    let t39: f32 = -t23 * t24 - t29 * state_3 + t34 * t35 + t38 * state_0
+    let t40: f32 = 0.5 * t23
+    let t41: f32 = 0.5 * state_0
+    let t42: f32 = -t24 * t28 + t34 * t41 - t38 * state_1 + t40 * state_3
+    let t43: f32 = 0.5 * state_3
+    let t44: f32 = -t29 * state_1 - t34 * t43 + t38 * state_2 + t40 * state_0
+    let t45: f32 = t3 * state_16
+    let t46: f32 = t36 - t45
+    let t47: f32 = 0.5 * t46
+    let t48: f32 = t9 * state_16
+    let t49: f32 = 0.5 * t21 + 0.5 * t48
+    let t50: f32 = t5 * state_16
+    let t51: f32 = 4.0 * state_17
+    let t52: f32 = t33 + t50 - t51 * state_1
+    let t53: f32 = t32 * state_16
+    let t54: f32 = t27 - t51 * state_3 - t53
+    let t55: f32 = t24 * t54 + t41 * t52 - t47 * state_1 - t49 * state_3
+    let t56: f32 = -t24 * t52 + t41 * t54 - t47 * state_3 + t49 * state_1
+    let t57: f32 = -t24 * t46 - t35 * t54 + t43 * t52 + t49 * state_0
+    let t58: f32 = -t31 + t50
+    let t59: f32 = 0.5 * t58
+    let t60: f32 = t22 + t48
+    let t61: f32 = 0.5 * t60
+    let t62: f32 = t26 - t30 * state_18 + t53
+    let t63: f32 = -0.5 * t37 + 0.5 * t45 - 2.0 * state_1 * state_18
+    let t64: f32 = t35 * t62 - t59 * state_3 + t61 * state_0 - t63 * state_2
+    let t65: f32 = 0.5 * t62
+    let t66: f32 = t24 * t60 - t59 * state_1 + t63 * state_0 - t65 * state_3
+    let t67: f32 = -t24 * t58 - t61 * state_1 + t63 * state_3 + t65 * state_0
+    f[o_innov + 0] = t11 * state_18 + t2 * state_16 + t7 * state_17 - meas_0 + state_19
+    f[o_innov + 1] = t13 * state_17 + t16 * state_18 + t17 * state_16 - meas_1 + state_20
+    f[o_innov + 2] = t18 * state_18 + t19 * state_17 + t20 * state_16 - meas_2 + state_21
+    f[o_innov_var + 0] = p_0_18 * t44 +
+        p_1_18 * t42 +
+        p_15_18 * t2 +
+        p_16_18 * t7 +
+        p_17_18 * t11 +
+        p_18_18 +
+        p_2_18 * t39 +
+        R +
+        t11 * (p_0_17 * t44 + p_1_17 * t42 + p_15_17 * t2 + p_16_17 * t7 + p_17_17 * t11 + p_18_17 + p_2_17 * t39) +
+        t2 * (p_0_15 * t44 + p_1_15 * t42 + p_15_15 * t2 + p_16_15 * t7 + p_17_15 * t11 + p_18_15 + p_2_15 * t39) +
+        t39 * (p_0_2 * t44 + p_1_2 * t42 + p_15_2 * t2 + p_16_2 * t7 + p_17_2 * t11 + p_18_2 + p_2_2 * t39) +
+        t42 * (p_0_1 * t44 + p_1_1 * t42 + p_15_1 * t2 + p_16_1 * t7 + p_17_1 * t11 + p_18_1 + p_2_1 * t39) +
+        t44 * (p_0_0 * t44 + p_1_0 * t42 + p_15_0 * t2 + p_16_0 * t7 + p_17_0 * t11 + p_18_0 + p_2_0 * t39) +
+        t7 * (p_0_16 * t44 + p_1_16 * t42 + p_15_16 * t2 + p_16_16 * t7 + p_17_16 * t11 + p_18_16 + p_2_16 * t39)
+    f[o_innov_var + 1] = p_0_19 * t55 +
+        p_1_19 * t57 +
+        p_15_19 * t17 +
+        p_16_19 * t13 +
+        p_17_19 * t16 +
+        p_19_19 +
+        p_2_19 * t56 +
+        R +
+        t13 * (p_0_16 * t55 + p_1_16 * t57 + p_15_16 * t17 + p_16_16 * t13 + p_17_16 * t16 + p_19_16 + p_2_16 * t56) +
+        t16 * (p_0_17 * t55 + p_1_17 * t57 + p_15_17 * t17 + p_16_17 * t13 + p_17_17 * t16 + p_19_17 + p_2_17 * t56) +
+        t17 * (p_0_15 * t55 + p_1_15 * t57 + p_15_15 * t17 + p_16_15 * t13 + p_17_15 * t16 + p_19_15 + p_2_15 * t56) +
+        t55 * (p_0_0 * t55 + p_1_0 * t57 + p_15_0 * t17 + p_16_0 * t13 + p_17_0 * t16 + p_19_0 + p_2_0 * t56) +
+        t56 * (p_0_2 * t55 + p_1_2 * t57 + p_15_2 * t17 + p_16_2 * t13 + p_17_2 * t16 + p_19_2 + p_2_2 * t56) +
+        t57 * (p_0_1 * t55 + p_1_1 * t57 + p_15_1 * t17 + p_16_1 * t13 + p_17_1 * t16 + p_19_1 + p_2_1 * t56)
+    f[o_innov_var + 2] = p_0_20 * t66 +
+        p_1_20 * t67 +
+        p_15_20 * t20 +
+        p_16_20 * t19 +
+        p_17_20 * t18 +
+        p_2_20 * t64 +
+        p_20_20 +
+        R +
+        t18 * (p_0_17 * t66 + p_1_17 * t67 + p_15_17 * t20 + p_16_17 * t19 + p_17_17 * t18 + p_2_17 * t64 + p_20_17) +
+        t19 * (p_0_16 * t66 + p_1_16 * t67 + p_15_16 * t20 + p_16_16 * t19 + p_17_16 * t18 + p_2_16 * t64 + p_20_16) +
+        t20 * (p_0_15 * t66 + p_1_15 * t67 + p_15_15 * t20 + p_16_15 * t19 + p_17_15 * t18 + p_2_15 * t64 + p_20_15) +
+        t64 * (p_0_2 * t66 + p_1_2 * t67 + p_15_2 * t20 + p_16_2 * t19 + p_17_2 * t18 + p_2_2 * t64 + p_20_2) +
+        t66 * (p_0_0 * t66 + p_1_0 * t67 + p_15_0 * t20 + p_16_0 * t19 + p_17_0 * t18 + p_2_0 * t64 + p_20_0) +
+        t67 * (p_0_1 * t66 + p_1_1 * t67 + p_15_1 * t20 + p_16_1 * t19 + p_17_1 * t18 + p_2_1 * t64 + p_20_1)
     for k in 0..24 { f[o_Hx + k] = 0.0 }
     f[o_Hx + 0] = t44
     f[o_Hx + 1] = t42
@@ -5922,7 +6958,15 @@ fn sym_compute_mag_innov_innov_var_and_hx(f: list[float], state: int, p: int, me
     f[o_Hx + 18] = 1.0
 }
 
-fn sym_compute_mag_y_innov_var_and_h(f: list[float], state: int, p: int, R: f32, epsilon: f32, o_innov_var: int, o_H: int) -> void {
+fn sym_compute_mag_y_innov_var_and_h(
+    f: list[float],
+    state: int,
+    p: int,
+    R: f32,
+    epsilon: f32,
+    o_innov_var: int,
+    o_H: int
+) -> void {
     let p_0_0: f32 = f[p + 0]
     let p_0_1: f32 = f[p + 1]
     let p_0_2: f32 = f[p + 2]
@@ -5979,25 +7023,38 @@ fn sym_compute_mag_y_innov_var_and_h(f: list[float], state: int, p: int, R: f32,
     let state_16: f32 = f[state + 16]
     let state_17: f32 = f[state + 17]
     let state_18: f32 = f[state + 18]
-    let t0: f32 = (2.0 * state_2)
-    let t1: f32 = (2.0 * state_1)
-    let t2: f32 = ((t0 * state_3) + (t1 * state_0))
-    let t3: f32 = (2.0 * state_3)
-    let t4: f32 = ((t0 * state_1) - (t3 * state_0))
-    let t5: f32 = (((-2.0 * _sq(state_1)) - (2.0 * _sq(state_3))) + 1.0)
-    let t6: f32 = ((t1 * state_18) - (t3 * state_16))
-    let t7: f32 = (0.5 * t6)
-    let t8: f32 = (((0.5 * t1) * state_16) + ((0.5 * t3) * state_18))
-    let t9: f32 = (4.0 * state_17)
-    let t10: f32 = (2.0 * state_0)
-    let t11: f32 = (((t0 * state_16) + (t10 * state_18)) - (t9 * state_1))
-    let t12: f32 = (0.5 * t11)
-    let t13: f32 = ((((0.5 * t0) * state_18) - ((0.5 * t10) * state_16)) - ((0.5 * t9) * state_3))
-    let t14: f32 = ((((t12 * state_0) + (t13 * state_2)) - (t7 * state_1)) - (t8 * state_3))
-    let t15: f32 = (0.5 * state_2)
-    let t16: f32 = (((((-t11) * t15) + (t13 * state_0)) - (t7 * state_3)) + (t8 * state_1))
-    let t17: f32 = ((((t12 * state_3) - (t13 * state_1)) - (t15 * t6)) + (t8 * state_0))
-    let innov_var_v: f32 = ((((((((((((((p_0_19 * t14) + (p_1_19 * t17)) + (p_15_19 * t4)) + (p_16_19 * t5)) + (p_17_19 * t2)) + p_19_19) + (p_2_19 * t16)) + R) + (t14 * (((((((p_0_0 * t14) + (p_1_0 * t17)) + (p_15_0 * t4)) + (p_16_0 * t5)) + (p_17_0 * t2)) + p_19_0) + (p_2_0 * t16)))) + (t16 * (((((((p_0_2 * t14) + (p_1_2 * t17)) + (p_15_2 * t4)) + (p_16_2 * t5)) + (p_17_2 * t2)) + p_19_2) + (p_2_2 * t16)))) + (t17 * (((((((p_0_1 * t14) + (p_1_1 * t17)) + (p_15_1 * t4)) + (p_16_1 * t5)) + (p_17_1 * t2)) + p_19_1) + (p_2_1 * t16)))) + (t2 * (((((((p_0_17 * t14) + (p_1_17 * t17)) + (p_15_17 * t4)) + (p_16_17 * t5)) + (p_17_17 * t2)) + p_19_17) + (p_2_17 * t16)))) + (t4 * (((((((p_0_15 * t14) + (p_1_15 * t17)) + (p_15_15 * t4)) + (p_16_15 * t5)) + (p_17_15 * t2)) + p_19_15) + (p_2_15 * t16)))) + (t5 * (((((((p_0_16 * t14) + (p_1_16 * t17)) + (p_15_16 * t4)) + (p_16_16 * t5)) + (p_17_16 * t2)) + p_19_16) + (p_2_16 * t16))))
+    let t0: f32 = 2.0 * state_2
+    let t1: f32 = 2.0 * state_1
+    let t2: f32 = t0 * state_3 + t1 * state_0
+    let t3: f32 = 2.0 * state_3
+    let t4: f32 = t0 * state_1 - t3 * state_0
+    let t5: f32 = -2.0 * _sq(state_1) - 2.0 * _sq(state_3) + 1.0
+    let t6: f32 = t1 * state_18 - t3 * state_16
+    let t7: f32 = 0.5 * t6
+    let t8: f32 = 0.5 * t1 * state_16 + 0.5 * t3 * state_18
+    let t9: f32 = 4.0 * state_17
+    let t10: f32 = 2.0 * state_0
+    let t11: f32 = t0 * state_16 + t10 * state_18 - t9 * state_1
+    let t12: f32 = 0.5 * t11
+    let t13: f32 = 0.5 * t0 * state_18 - 0.5 * t10 * state_16 - 0.5 * t9 * state_3
+    let t14: f32 = t12 * state_0 + t13 * state_2 - t7 * state_1 - t8 * state_3
+    let t15: f32 = 0.5 * state_2
+    let t16: f32 = -t11 * t15 + t13 * state_0 - t7 * state_3 + t8 * state_1
+    let t17: f32 = t12 * state_3 - t13 * state_1 - t15 * t6 + t8 * state_0
+    let innov_var_v: f32 = p_0_19 * t14 +
+        p_1_19 * t17 +
+        p_15_19 * t4 +
+        p_16_19 * t5 +
+        p_17_19 * t2 +
+        p_19_19 +
+        p_2_19 * t16 +
+        R +
+        t14 * (p_0_0 * t14 + p_1_0 * t17 + p_15_0 * t4 + p_16_0 * t5 + p_17_0 * t2 + p_19_0 + p_2_0 * t16) +
+        t16 * (p_0_2 * t14 + p_1_2 * t17 + p_15_2 * t4 + p_16_2 * t5 + p_17_2 * t2 + p_19_2 + p_2_2 * t16) +
+        t17 * (p_0_1 * t14 + p_1_1 * t17 + p_15_1 * t4 + p_16_1 * t5 + p_17_1 * t2 + p_19_1 + p_2_1 * t16) +
+        t2 * (p_0_17 * t14 + p_1_17 * t17 + p_15_17 * t4 + p_16_17 * t5 + p_17_17 * t2 + p_19_17 + p_2_17 * t16) +
+        t4 * (p_0_15 * t14 + p_1_15 * t17 + p_15_15 * t4 + p_16_15 * t5 + p_17_15 * t2 + p_19_15 + p_2_15 * t16) +
+        t5 * (p_0_16 * t14 + p_1_16 * t17 + p_15_16 * t4 + p_16_16 * t5 + p_17_16 * t2 + p_19_16 + p_2_16 * t16)
     f[o_innov_var] = innov_var_v
     for k in 0..24 { f[o_H + k] = 0.0 }
     f[o_H + 0] = t14
@@ -6009,7 +7066,15 @@ fn sym_compute_mag_y_innov_var_and_h(f: list[float], state: int, p: int, R: f32,
     f[o_H + 19] = 1.0
 }
 
-fn sym_compute_mag_z_innov_var_and_h(f: list[float], state: int, p: int, R: f32, epsilon: f32, o_innov_var: int, o_H: int) -> void {
+fn sym_compute_mag_z_innov_var_and_h(
+    f: list[float],
+    state: int,
+    p: int,
+    R: f32,
+    epsilon: f32,
+    o_innov_var: int,
+    o_H: int
+) -> void {
     let p_0_0: f32 = f[p + 0]
     let p_0_1: f32 = f[p + 1]
     let p_0_2: f32 = f[p + 2]
@@ -6066,22 +7131,35 @@ fn sym_compute_mag_z_innov_var_and_h(f: list[float], state: int, p: int, R: f32,
     let state_16: f32 = f[state + 16]
     let state_17: f32 = f[state + 17]
     let state_18: f32 = f[state + 18]
-    let t0: f32 = (2.0 * state_16)
-    let t1: f32 = (2.0 * state_17)
-    let t2: f32 = (((0.5 * t0) * state_2) - ((0.5 * t1) * state_1))
-    let t3: f32 = (2.0 * state_1)
-    let t4: f32 = (((0.5 * t1) * state_2) + ((0.5 * t3) * state_16))
-    let t5: f32 = (4.0 * state_18)
-    let t6: f32 = ((((0.5 * t0) * state_0) + ((0.5 * t1) * state_3)) - ((0.5 * t5) * state_2))
-    let t7: f32 = ((((0.5 * t0) * state_3) - ((0.5 * t1) * state_0)) - ((0.5 * t5) * state_1))
-    let t8: f32 = (((((-t2) * state_3) + (t4 * state_0)) + (t6 * state_1)) - (t7 * state_2))
-    let t9: f32 = (((((-t2) * state_1) + (t4 * state_2)) - (t6 * state_3)) + (t7 * state_0))
-    let t10: f32 = (((((-t2) * state_2) - (t4 * state_1)) + (t6 * state_0)) + (t7 * state_3))
-    let t11: f32 = (((-2.0 * _sq(state_1)) - (2.0 * _sq(state_2))) + 1.0)
-    let t12: f32 = (2.0 * state_2)
-    let t13: f32 = ((t12 * state_3) - (t3 * state_0))
-    let t14: f32 = ((t12 * state_0) + (t3 * state_3))
-    let innov_var_v: f32 = ((((((((((((((p_0_20 * t9) + (p_1_20 * t10)) + (p_15_20 * t14)) + (p_16_20 * t13)) + (p_17_20 * t11)) + (p_2_20 * t8)) + p_20_20) + R) + (t10 * (((((((p_0_1 * t9) + (p_1_1 * t10)) + (p_15_1 * t14)) + (p_16_1 * t13)) + (p_17_1 * t11)) + (p_2_1 * t8)) + p_20_1))) + (t11 * (((((((p_0_17 * t9) + (p_1_17 * t10)) + (p_15_17 * t14)) + (p_16_17 * t13)) + (p_17_17 * t11)) + (p_2_17 * t8)) + p_20_17))) + (t13 * (((((((p_0_16 * t9) + (p_1_16 * t10)) + (p_15_16 * t14)) + (p_16_16 * t13)) + (p_17_16 * t11)) + (p_2_16 * t8)) + p_20_16))) + (t14 * (((((((p_0_15 * t9) + (p_1_15 * t10)) + (p_15_15 * t14)) + (p_16_15 * t13)) + (p_17_15 * t11)) + (p_2_15 * t8)) + p_20_15))) + (t8 * (((((((p_0_2 * t9) + (p_1_2 * t10)) + (p_15_2 * t14)) + (p_16_2 * t13)) + (p_17_2 * t11)) + (p_2_2 * t8)) + p_20_2))) + (t9 * (((((((p_0_0 * t9) + (p_1_0 * t10)) + (p_15_0 * t14)) + (p_16_0 * t13)) + (p_17_0 * t11)) + (p_2_0 * t8)) + p_20_0)))
+    let t0: f32 = 2.0 * state_16
+    let t1: f32 = 2.0 * state_17
+    let t2: f32 = 0.5 * t0 * state_2 - 0.5 * t1 * state_1
+    let t3: f32 = 2.0 * state_1
+    let t4: f32 = 0.5 * t1 * state_2 + 0.5 * t3 * state_16
+    let t5: f32 = 4.0 * state_18
+    let t6: f32 = 0.5 * t0 * state_0 + 0.5 * t1 * state_3 - 0.5 * t5 * state_2
+    let t7: f32 = 0.5 * t0 * state_3 - 0.5 * t1 * state_0 - 0.5 * t5 * state_1
+    let t8: f32 = -t2 * state_3 + t4 * state_0 + t6 * state_1 - t7 * state_2
+    let t9: f32 = -t2 * state_1 + t4 * state_2 - t6 * state_3 + t7 * state_0
+    let t10: f32 = -t2 * state_2 - t4 * state_1 + t6 * state_0 + t7 * state_3
+    let t11: f32 = -2.0 * _sq(state_1) - 2.0 * _sq(state_2) + 1.0
+    let t12: f32 = 2.0 * state_2
+    let t13: f32 = t12 * state_3 - t3 * state_0
+    let t14: f32 = t12 * state_0 + t3 * state_3
+    let innov_var_v: f32 = p_0_20 * t9 +
+        p_1_20 * t10 +
+        p_15_20 * t14 +
+        p_16_20 * t13 +
+        p_17_20 * t11 +
+        p_2_20 * t8 +
+        p_20_20 +
+        R +
+        t10 * (p_0_1 * t9 + p_1_1 * t10 + p_15_1 * t14 + p_16_1 * t13 + p_17_1 * t11 + p_2_1 * t8 + p_20_1) +
+        t11 * (p_0_17 * t9 + p_1_17 * t10 + p_15_17 * t14 + p_16_17 * t13 + p_17_17 * t11 + p_2_17 * t8 + p_20_17) +
+        t13 * (p_0_16 * t9 + p_1_16 * t10 + p_15_16 * t14 + p_16_16 * t13 + p_17_16 * t11 + p_2_16 * t8 + p_20_16) +
+        t14 * (p_0_15 * t9 + p_1_15 * t10 + p_15_15 * t14 + p_16_15 * t13 + p_17_15 * t11 + p_2_15 * t8 + p_20_15) +
+        t8 * (p_0_2 * t9 + p_1_2 * t10 + p_15_2 * t14 + p_16_2 * t13 + p_17_2 * t11 + p_2_2 * t8 + p_20_2) +
+        t9 * (p_0_0 * t9 + p_1_0 * t10 + p_15_0 * t14 + p_16_0 * t13 + p_17_0 * t11 + p_2_0 * t8 + p_20_0)
     f[o_innov_var] = innov_var_v
     for k in 0..24 { f[o_H + k] = 0.0 }
     f[o_H + 0] = t9
@@ -6093,27 +7171,44 @@ fn sym_compute_mag_z_innov_var_and_h(f: list[float], state: int, p: int, R: f32,
     f[o_H + 20] = 1.0
 }
 
-fn sym_compute_mag_declination_pred_innov_var_and_h(f: list[float], state: int, p: int, R: f32, epsilon: f32, o_pred: int, o_innov_var: int, o_H: int) -> void {
+fn sym_compute_mag_declination_pred_innov_var_and_h(
+    f: list[float],
+    state: int,
+    p: int,
+    R: f32,
+    epsilon: f32,
+    o_pred: int,
+    o_innov_var: int,
+    o_H: int
+) -> void {
     let p_15_15: f32 = f[p + 375]
     let p_15_16: f32 = f[p + 376]
     let p_16_15: f32 = f[p + 399]
     let p_16_16: f32 = f[p + 400]
     let state_16: f32 = f[state + 16]
     let state_17: f32 = f[state + 17]
-    let t0: f32 = ((epsilon * (_sgn(state_16) + 0.5)) + state_16)
-    let t1: f32 = _div(1.0, (_sq(t0) + _sq(state_17)))
-    let t2: f32 = (t1 * state_17)
-    let t3: f32 = (t0 * t1)
+    let t0: f32 = epsilon * (_sgn(state_16) + 0.5) + state_16
+    let t1: f32 = _div(1.0, _sq(t0) + _sq(state_17))
+    let t2: f32 = t1 * state_17
+    let t3: f32 = t0 * t1
     let pred_v: f32 = _atan2f(state_17, t0)
     f[o_pred] = pred_v
-    let innov_var_v: f32 = ((R - (t2 * (((-p_15_15) * t2) + (p_16_15 * t3)))) + (t3 * (((-p_15_16) * t2) + (p_16_16 * t3))))
+    let innov_var_v: f32 = R - t2 * (-p_15_15 * t2 + p_16_15 * t3) +
+        t3 * (-p_15_16 * t2 + p_16_16 * t3)
     f[o_innov_var] = innov_var_v
     for k in 0..24 { f[o_H + k] = 0.0 }
-    f[o_H + 15] = (-t2)
+    f[o_H + 15] = -t2
     f[o_H + 16] = t3
 }
 
-fn sym_compute_gravity_xyz_innov_var_and_hx(f: list[float], state: int, p: int, R: f32, o_innov_var: int, o_Hx: int) -> void {
+fn sym_compute_gravity_xyz_innov_var_and_hx(
+    f: list[float],
+    state: int,
+    p: int,
+    R: f32,
+    o_innov_var: int,
+    o_Hx: int
+) -> void {
     let p_0_0: f32 = f[p + 0]
     let p_0_1: f32 = f[p + 1]
     let p_1_0: f32 = f[p + 24]
@@ -6122,28 +7217,35 @@ fn sym_compute_gravity_xyz_innov_var_and_hx(f: list[float], state: int, p: int, 
     let state_1: f32 = f[state + 1]
     let state_2: f32 = f[state + 2]
     let state_3: f32 = f[state + 3]
-    let t0: f32 = (2.0 * state_0)
-    let t1: f32 = ((-t0) * state_3)
-    let t2: f32 = (2.0 * state_2)
-    let t3: f32 = (t2 * state_1)
-    let t4: f32 = (t1 - t3)
+    let t0: f32 = 2.0 * state_0
+    let t1: f32 = -t0 * state_3
+    let t2: f32 = 2.0 * state_2
+    let t3: f32 = t2 * state_1
+    let t4: f32 = t1 - t3
     let t5: f32 = _sq(state_3)
     let t6: f32 = _sq(state_0)
-    let t7: f32 = (_sq(state_1) - _sq(state_2))
-    let t8: f32 = (((-t5) + t6) + t7)
-    let t9: f32 = (t1 + t3)
-    let t10: f32 = ((t5 - t6) + t7)
-    let t11: f32 = ((t0 * state_1) - (t2 * state_3))
-    let t12: f32 = ((t2 * state_0) + ((2.0 * state_1) * state_3))
-    f[o_innov_var + 0] = ((R + (t4 * ((p_0_0 * t4) + (p_1_0 * t8)))) + (t8 * ((p_0_1 * t4) + (p_1_1 * t8))))
-    f[o_innov_var + 1] = ((R + (t10 * ((p_0_0 * t10) + (p_1_0 * t9)))) + (t9 * ((p_0_1 * t10) + (p_1_1 * t9))))
-    f[o_innov_var + 2] = ((R + (t11 * ((p_0_0 * t11) + (p_1_0 * t12)))) + (t12 * ((p_0_1 * t11) + (p_1_1 * t12))))
+    let t7: f32 = _sq(state_1) - _sq(state_2)
+    let t8: f32 = -t5 + t6 + t7
+    let t9: f32 = t1 + t3
+    let t10: f32 = t5 - t6 + t7
+    let t11: f32 = t0 * state_1 - t2 * state_3
+    let t12: f32 = t2 * state_0 + 2.0 * state_1 * state_3
+    f[o_innov_var + 0] = R + t4 * (p_0_0 * t4 + p_1_0 * t8) + t8 * (p_0_1 * t4 + p_1_1 * t8)
+    f[o_innov_var + 1] = R + t10 * (p_0_0 * t10 + p_1_0 * t9) + t9 * (p_0_1 * t10 + p_1_1 * t9)
+    f[o_innov_var + 2] = R + t11 * (p_0_0 * t11 + p_1_0 * t12) + t12 * (p_0_1 * t11 + p_1_1 * t12)
     for k in 0..24 { f[o_Hx + k] = 0.0 }
     f[o_Hx + 0] = t4
     f[o_Hx + 1] = t8
 }
 
-fn sym_compute_gravity_y_innov_var_and_h(f: list[float], state: int, p: int, R: f32, o_innov_var: int, o_Hy: int) -> void {
+fn sym_compute_gravity_y_innov_var_and_h(
+    f: list[float],
+    state: int,
+    p: int,
+    R: f32,
+    o_innov_var: int,
+    o_Hy: int
+) -> void {
     let p_0_0: f32 = f[p + 0]
     let p_0_1: f32 = f[p + 1]
     let p_1_0: f32 = f[p + 24]
@@ -6152,16 +7254,23 @@ fn sym_compute_gravity_y_innov_var_and_h(f: list[float], state: int, p: int, R: 
     let state_1: f32 = f[state + 1]
     let state_2: f32 = f[state + 2]
     let state_3: f32 = f[state + 3]
-    let t0: f32 = (((-2.0 * state_0) * state_3) + ((2.0 * state_1) * state_2))
-    let t1: f32 = ((((-_sq(state_0)) + _sq(state_1)) - _sq(state_2)) + _sq(state_3))
-    let innov_var_v: f32 = ((R + (t0 * ((p_0_1 * t1) + (p_1_1 * t0)))) + (t1 * ((p_0_0 * t1) + (p_1_0 * t0))))
+    let t0: f32 = -2.0 * state_0 * state_3 + 2.0 * state_1 * state_2
+    let t1: f32 = -_sq(state_0) + _sq(state_1) - _sq(state_2) + _sq(state_3)
+    let innov_var_v: f32 = R + t0 * (p_0_1 * t1 + p_1_1 * t0) + t1 * (p_0_0 * t1 + p_1_0 * t0)
     f[o_innov_var] = innov_var_v
     for k in 0..24 { f[o_Hy + k] = 0.0 }
     f[o_Hy + 0] = t1
     f[o_Hy + 1] = t0
 }
 
-fn sym_compute_gravity_z_innov_var_and_h(f: list[float], state: int, p: int, R: f32, o_innov_var: int, o_Hz: int) -> void {
+fn sym_compute_gravity_z_innov_var_and_h(
+    f: list[float],
+    state: int,
+    p: int,
+    R: f32,
+    o_innov_var: int,
+    o_Hz: int
+) -> void {
     let p_0_0: f32 = f[p + 0]
     let p_0_1: f32 = f[p + 1]
     let p_1_0: f32 = f[p + 24]
@@ -6170,20 +7279,27 @@ fn sym_compute_gravity_z_innov_var_and_h(f: list[float], state: int, p: int, R: 
     let state_1: f32 = f[state + 1]
     let state_2: f32 = f[state + 2]
     let state_3: f32 = f[state + 3]
-    let t0: f32 = (2.0 * state_2)
-    let t1: f32 = (2.0 * state_1)
-    let t2: f32 = (((-t0) * state_3) + (t1 * state_0))
-    let t3: f32 = ((t0 * state_0) + (t1 * state_3))
-    let innov_var_v: f32 = ((R + (t2 * ((p_0_0 * t2) + (p_1_0 * t3)))) + (t3 * ((p_0_1 * t2) + (p_1_1 * t3))))
+    let t0: f32 = 2.0 * state_2
+    let t1: f32 = 2.0 * state_1
+    let t2: f32 = -t0 * state_3 + t1 * state_0
+    let t3: f32 = t0 * state_0 + t1 * state_3
+    let innov_var_v: f32 = R + t2 * (p_0_0 * t2 + p_1_0 * t3) + t3 * (p_0_1 * t2 + p_1_1 * t3)
     f[o_innov_var] = innov_var_v
     for k in 0..24 { f[o_Hz + k] = 0.0 }
     f[o_Hz + 0] = t2
     f[o_Hz + 1] = t3
 }
 
-fn sym_compute_yaw_innov_var_and_h(f: list[float], state: int, p: int, R: f32, o_innov_var: int, o_H: int) -> void {
+fn sym_compute_yaw_innov_var_and_h(
+    f: list[float],
+    state: int,
+    p: int,
+    R: f32,
+    o_innov_var: int,
+    o_H: int
+) -> void {
     let p_2_2: f32 = f[p + 50]
-    let innov_var_v: f32 = (p_2_2 + R)
+    let innov_var_v: f32 = p_2_2 + R
     f[o_innov_var] = innov_var_v
     for k in 0..24 { f[o_H + k] = 0.0 }
     f[o_H + 2] = 1.0

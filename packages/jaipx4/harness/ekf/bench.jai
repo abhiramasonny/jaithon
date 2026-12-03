@@ -35,7 +35,9 @@ fn main() -> void {
             best = min(best, float(t1 - t0))
             check = check + e.f[ekf.S_VEL] + e.f[ekf.F_P + 5 * 25]
         }
-        print(f"{tape}: imu_samples {imu} updates {ran} best_ns_per_imu {best / float(imu):.1f} check {check:.9g}")
+        print(
+            f"{tape}: imu_samples {imu} updates {ran} best_ns_per_imu {best / float(imu):.1f} check {check:.9g}"
+        )
     }
     print(f"tier {__prim__.tier_stats()}")
 }

@@ -45,7 +45,13 @@ pub class TapeReport {
     pub var imu: int
 
     pub fn init(self) {
-        self.groups = [Group("state"), Group("position"), Group("covariance"), Group("flags"), Group("output")]
+        self.groups = [
+            Group("state"),
+            Group("position"),
+            Group("covariance"),
+            Group("flags"),
+            Group("output"),
+        ]
         self.updates = 0
         self.imu = 0
     }
@@ -85,11 +91,15 @@ fn _cmp_out(e: Estimator, w: list[float], ok: bool, r: TapeReport, at: int) -> v
     let gs = r.groups
     gs[3].add(if ok { 1.0 } else { 0.0 }, w[0], f"update {at} ok")
     gs[3].add(float(e.n[ekf.N_TDELAYED]), w[1], f"update {at} time")
-    for i in 0..25 { gs[0].add(round32(e.f[ekf.F_ST + i]), round32(w[2 + i]), f"update {at} state[{i}]") }
+    for i in 0..25 {
+        gs[0].add(round32(e.f[ekf.F_ST + i]), round32(w[2 + i]), f"update {at} state[{i}]")
+    }
     gs[1].add(e.d[ekf.D_GPOS] * 57.29577951308232, w[27], f"update {at} lat")
     gs[1].add(e.d[ekf.D_GPOS + 1] * 57.29577951308232, w[28], f"update {at} lon")
     gs[1].add(round32(e.f[ekf.F_GPOS_ALT]), round32(w[29]), f"update {at} alt")
-    for i in 0..24 { gs[2].add(round32(e.f[ekf.F_P + 25 * i]), round32(w[30 + i]), f"update {at} P[{i}]") }
+    for i in 0..24 {
+        gs[2].add(round32(e.f[ekf.F_P + 25 * i]), round32(w[30 + i]), f"update {at} P[{i}]")
+    }
     gs[3].add(float(e.bits(ekf.B_CS, 52)), w[54], f"update {at} control status")
     gs[3].add(float(e.bits(ekf.B_FS, 12)), w[55], f"update {at} fault status")
     gs[3].add(float(e.bits(ekf.B_IE, 19)), w[56], f"update {at} information events")
@@ -137,7 +147,14 @@ pub fn compare_tape(tape: str, out: str, max_updates: int) -> TapeReport {
             ekf.ekf_params_changed(e.f)
         } elif kind == "I" {
             let v = _nums(line)
-            e.set_imu(int(v[0]), [v[1], v[2], v[3]], [v[4], v[5], v[6]], v[7], v[8], [_bit(v[9]), _bit(v[10]), _bit(v[11])])
+            e.set_imu(
+                int(v[0]),
+                [v[1], v[2], v[3]],
+                [v[4], v[5], v[6]],
+                v[7],
+                v[8],
+                [_bit(v[9]), _bit(v[10]), _bit(v[11])]
+            )
             if not sparse {
                 _cmp_output(e, _nums(ol[oi]), r, r.imu)
                 oi += 1
@@ -155,11 +172,22 @@ pub fn compare_tape(tape: str, out: str, max_updates: int) -> TapeReport {
             let parts = line.split(" ")
             let v = _nums(line)
             let fl = [v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[12], v[15], v[16], v[17], 0.0]
-            e.set_gps(int(parts[1]), float(parts[2]), float(parts[3]), fl, [int(v[10]), int(v[11]), int(v[20])], [_bit(v[13]), _bit(v[14]), _bit(v[18]), _bit(v[19])])
+            e.set_gps(
+                int(parts[1]),
+                float(parts[2]),
+                float(parts[3]),
+                fl,
+                [int(v[10]), int(v[11]), int(v[20])],
+                [_bit(v[13]), _bit(v[14]), _bit(v[18]), _bit(v[19])]
+            )
         } elif kind == "F" {
             let parts = line.split(" ")
             let on = parts[2] == "1"
-            if parts[1] == "in_air" { e.set_in_air(on) } elif parts[1] == "at_rest" { e.set_at_rest(on) }
+            if parts[1] == "in_air" {
+                e.set_in_air(on)
+            } elif parts[1] == "at_rest" {
+                e.set_at_rest(on)
+            }
         } elif kind == "U" {
             let ok = e.update()
             if not sparse {

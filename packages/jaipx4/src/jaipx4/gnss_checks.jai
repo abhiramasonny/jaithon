@@ -153,7 +153,14 @@ fn _gc_reset_drift(f: list[float]) -> void {
     f[GF_HVEL_FILT] = nan
 }
 
-fn _gc_init_ref(d: list[float], n: list[int], b: list[bool], lat: float, lon: float, t: int) -> void {
+fn _gc_init_ref(
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    lat: float,
+    lon: float,
+    t: int
+) -> void {
     n[GN_REF_TIME] = t
     let la: float = lat * DEG_TO_RAD
     let lo: float = lon * DEG_TO_RAD
@@ -201,10 +208,27 @@ fn _gc_k(raw: float) -> float {
     return 1.0
 }
 
-fn _gc_kinematic(f: list[float], d: list[float], n: list[int], b: list[bool], t: int, lat: float, lon: float, vn: f32, ve: f32, vel_valid: bool, fix: int) -> void {
+fn _gc_kinematic(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    t: int,
+    lat: float,
+    lon: float,
+    vn: f32,
+    ve: f32,
+    vel_valid: bool,
+    fix: int
+) -> void {
     let us: f32 = t - n[GN_REF_TIME]
     let dt: f32 = us * 1e-6
-    if b[GB_REF_INIT] and _gt(dt, 0.0) and _lt(dt, 1.0) and fix == n[GN_FIX_PREV] and vel_valid and b[GB_VEL_PREV_VALID] {
+    if b[GB_REF_INIT] and
+        _gt(dt, 0.0) and
+        _lt(dt, 1.0) and
+        fix == n[GN_FIX_PREV] and
+        vel_valid and
+        b[GB_VEL_PREV_VALID] {
         let px: f32 = _gc_project_x(d, lat, lon)
         let py: f32 = _gc_project_y(d, lat, lon)
         let inv: f32 = 1.0 / dt
@@ -233,7 +257,21 @@ fn _gc_kinematic(f: list[float], d: list[float], n: list[int], b: list[bool], t:
     _gc_set_fail(n, GN_STRICT_FAIL, CHECK_HKIN, _gt(kin, req))
 }
 
-fn _gc_on_ground(f: list[float], d: list[float], n: list[int], b: list[bool], t: int, lat: float, lon: float, alt: f32, vn: f32, ve: f32, vd: f32, in_air: bool, at_rest: bool) -> void {
+fn _gc_on_ground(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    t: int,
+    lat: float,
+    lon: float,
+    alt: f32,
+    vn: f32,
+    ve: f32,
+    vd: f32,
+    in_air: bool,
+    at_rest: bool
+) -> void {
     if in_air {
         let v = n[GN_STRICT_FAIL]
         n[GN_STRICT_FAIL] = v - (v & DRIFT_CHECKS)
@@ -308,7 +346,21 @@ fn _gc_on_ground(f: list[float], d: list[float], n: list[int], b: list[bool], t:
 #: One `GnssChecks::run` on the sample in the `GF_IN_*` and `GD_IN_*` slots and the integer and flag fields given here.
 #: Returns whether the receiver may be used.
 @compile
-pub fn gnss_checks_run(f: list[float], d: list[float], n: list[int], b: list[bool], t: int, fix: int, nsats: int, vel_valid: bool, spoofed: bool, jammed: bool, armed: bool, in_air: bool, at_rest: bool) -> bool {
+pub fn gnss_checks_run(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    t: int,
+    fix: int,
+    nsats: int,
+    vel_valid: bool,
+    spoofed: bool,
+    jammed: bool,
+    armed: bool,
+    in_air: bool,
+    at_rest: bool
+) -> bool {
     let lat: float = d[GD_IN_LAT]
     let lon: float = d[GD_IN_LON]
     let alt: f32 = f[GF_IN_ALT]
@@ -345,7 +397,7 @@ pub fn gnss_checks_run(f: list[float], d: list[float], n: list[int], b: list[boo
     _gc_kinematic(f, d, n, b, t, lat, lon, vn, ve, vel_valid, fix)
     _gc_on_ground(f, d, n, b, t, lat, lon, alt, vn, ve, vd, in_air, at_rest)
     let enabled = _gc_enabled(n)
-    let strict_pass = (n[GN_STRICT_FAIL] & ALL_CHECKS & enabled) == 0
+    let strict_pass = n[GN_STRICT_FAIL] & ALL_CHECKS & enabled == 0
 
     let fifty: f32 = 50.0
     let ten: f32 = 10.0
@@ -355,7 +407,7 @@ pub fn gnss_checks_run(f: list[float], d: list[float], n: list[int], b: list[boo
     _gc_set_fail(n, GN_RELAXED_FAIL, CHECK_SACC, _gt(sacc, ten))
     _gc_set_fail(n, GN_RELAXED_FAIL, CHECK_SPOOFED, spoofed)
     _gc_set_fail(n, GN_RELAXED_FAIL, CHECK_JAMMED, jammed)
-    let relaxed_pass = (n[GN_RELAXED_FAIL] & RELAXED_CHECKS & enabled) == 0
+    let relaxed_pass = n[GN_RELAXED_FAIL] & RELAXED_CHECKS & enabled == 0
 
     let health = n[GN_MIN_HEALTH_US]
     var relaxed_time = health // 10
@@ -386,11 +438,15 @@ pub fn gnss_checks_run(f: list[float], d: list[float], n: list[int], b: list[boo
 
 #: The strict fail flags restricted to the enabled checks (`getStrictFailFlags`).
 @compile
-pub fn strict_fail_flags(n: list[int]) -> int { return n[GN_STRICT_FAIL] & _gc_enabled(n) }
+pub fn strict_fail_flags(n: list[int]) -> int {
+    return n[GN_STRICT_FAIL] & _gc_enabled(n)
+}
 
 #: Whether the speed accuracy passes the strict check, as `gnssSample.sacc_passes_strict` is set from it.
 @compile
-pub fn sacc_passes_strict(n: list[int]) -> bool { return (n[GN_STRICT_FAIL] & _gc_enabled(n) & CHECK_SACC) == 0 }
+pub fn sacc_passes_strict(n: list[int]) -> bool {
+    return n[GN_STRICT_FAIL] & _gc_enabled(n) & CHECK_SACC == 0
+}
 
 #: The norm of the filtered horizontal kinematic inconsistency (m/s).
 @compile
@@ -402,7 +458,20 @@ pub fn horizontal_kinematic_inconsistency(f: list[float]) -> f32 {
 }
 
 #: Write a sample's float fields into the input slots (float32 values are rounded to float32).
-pub fn set_sample(f: list[float], d: list[float], lat: float, lon: float, alt: float, vn: float, ve: float, vd: float, hacc: float, vacc: float, sacc: float, pdop: float) -> void {
+pub fn set_sample(
+    f: list[float],
+    d: list[float],
+    lat: float,
+    lon: float,
+    alt: float,
+    vn: float,
+    ve: float,
+    vd: float,
+    hacc: float,
+    vacc: float,
+    sacc: float,
+    pdop: float
+) -> void {
     d[GD_IN_LAT] = lat
     d[GD_IN_LON] = lon
     f[GF_IN_ALT] = round32(alt)
