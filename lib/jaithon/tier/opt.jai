@@ -5,7 +5,7 @@ from .ir import T_VOID, T_I64, T_F64, T_BOOL
 from .ir import O_NOP, O_ARG, O_PARAM, O_CI, O_CF, O_IADD, O_ISUB, O_IMUL, O_IAND, O_IOR
 from .ir import O_IXOR, O_ISHL, O_ISHR, O_INEG, O_IMIN, O_IMAX, O_FADD, O_FSUB, O_FMUL
 from .ir import O_FDIV, O_FNEG, O_FABS, O_FSQRT, O_I2F, O_ICMP, O_FCMP, O_NOT, O_SEL
-from .ir import O_GEMM, O_FMA
+from .ir import O_GEMM, O_FMA, O_FRND, O_FEXT, T_F32, O_COPY
 from .ir import O_LOAD, O_STORE, O_CALL, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO
 from .ir import O_INDEX, O_UCHK, O_ABSO, O_IDIVF, O_IMODF, O_FMIN, O_FMAX, O_F2I
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
@@ -87,9 +87,39 @@ pub fn fold(f: Func, id: int) -> int {
         if c.op == O_CI and c.imm == 0 { return f.ci(0) }
         return -1
     }
+    if op == O_FRND and v.ty == T_F32 {
+        var w = f.vals[a[0]]
+        if w.op == O_COPY { w = f.vals[w.args[0]] }
+        if w.op == O_FEXT { return w.args[0] }
+    }
     if not all_const { return _identity(f, v) }
     if op == O_I2F {
         let x = float(f.vals[a[0]].imm)
+        return f.cf(x, float_bits(x))
+    }
+    if v.ty == T_F32 {
+        let x = f.vals[a[0]].fimm
+        var r = 0.0
+        if op == O_FRND {
+            r = x
+        } elif op == O_FNEG {
+            r = -x
+        } elif op == O_FADD or op == O_FSUB or op == O_FMUL {
+            let y = f.vals[a[1]].fimm
+            r = if op == O_FADD { x + y } elif op == O_FSUB { x - y } else { x * y }
+        } elif op == O_FDIV {
+            let y = f.vals[a[1]].fimm
+            if y == 0.0 { return -1 }
+            r = x / y
+        } else {
+            return -1
+        }
+        r = __prim__.f32_round(r)
+        if r != r { return -1 }
+        return f.cf32(r, float_bits(r))
+    }
+    if op == O_FEXT {
+        let x = f.vals[a[0]].fimm
         return f.cf(x, float_bits(x))
     }
     if v.ty == T_F64 and op != O_I2F {

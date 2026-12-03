@@ -1,7 +1,7 @@
 #: Outer-loop behaviour: position hold, tilt limit, vertical priority, invalid setpoints, hover
 #: thrust changes, and the attitude controller's error, yaw weight, limits and setpoint checks.
 import std.math as math
-from std.linalg import vec3, quat, round32
+from std.linalg import vec3, quat, round32, zeros32
 from std.test import assert_eq, assert_gt, assert_lt, assert_near, assert_true, assert_false
 from jaipx4.params import x500
 from jaipx4.loops import OuterLoop, position_buffer, attitude_buffer, radians32
@@ -73,7 +73,7 @@ fn test_velocity_integrator_winds_and_hover_change_keeps_thrust() -> void {
 fn _attitude() -> tuple[list[float], list[bool], list[float]] {
     let ac = attitude_buffer(x500())
     var ob: list[bool] = [false] * outer.OB_SIZE
-    var oo: list[float] = [0.0] * outer.OO_SIZE
+    var oo = zeros32(outer.OO_SIZE)
     return (ac, ob, oo)
 }
 

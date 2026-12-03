@@ -31,6 +31,7 @@ let _SPELL: dict[str, str] = {
     "F": "float",
     "B": "bool",
     "f": "list[float]",
+    "g": "list[float]",
     "i": "list[int]",
     "b": "list[bool]",
     "y": "bytes",
@@ -70,11 +71,37 @@ pub class Outliner {
         self.guarded = 0
     }
 
+    fn _probe(self) -> Builder { return Builder(self.unit, self.fname) }
+
+    #: True when declaration `node` of `pat` holds a float32 list: annotated so, or initialised
+    #: by a call whose declared result is one (`zeros32(n)`); the checker erases the alias.
+    fn _float32_list(self, node: Node, pat: Node) -> bool {
+        let probe = self._probe()
+        var te = node.type_field("declaredType")
+        if te is null { te = pat.type_field("type") }
+        if te is not null { return probe.tt(te) == "[f32" }
+        let init = node.child("init")
+        if init is null { return false }
+        let call = init ?? (throw ValueError("tier: init"))
+        if call.kind != NodeKind.Call or call.require("callee").kind != NodeKind.Ident { return false }
+        let callee = call.require("callee").text("name")
+        if callee in self.unit.fns {
+            return probe.tt(self.unit.fns[callee].decl.type_field("returnType")) == "[f32"
+        }
+        if callee in self.unit.imported {
+            let (owner, real) = self.unit.imported[callee]
+            let ou: Unit = owner
+            return probe.tt(ou.fns[real].decl.type_field("returnType"), ou) == "[f32"
+        }
+        return false
+    }
+
     #: Collect the function's locals, then outline its loops.
     pub fn run(self, decl: Node) -> list[Region] {
         for record in decl.records("params") {
             let name: str = record["name"]
-            let code = kind_code(self.unit.ctx.resolved_type(param_type(record)))
+            var code = kind_code(self.unit.ctx.resolved_type(param_type(record)))
+            if code == "f" and self._probe().tt(param_type(record)) == "[f32" { code = "g" }
             self.decls.push(_Decl(name, code, -1, -1, 1 << 60))
         }
         let body = decl.require("body")
@@ -89,7 +116,8 @@ pub class Outliner {
             if pat is not null {
                 let p = pat ?? (throw ValueError("tier: pattern"))
                 if p.kind == NodeKind.PatBind {
-                    let code = kind_code(self.unit.ctx.type_of(p))
+                    var code = kind_code(self.unit.ctx.type_of(p))
+                    if code == "f" and self._float32_list(node, p) { code = "g" }
                     self.decls.push(_Decl(p.text("name"), code, node.span.start, node.span.end, scope_end))
                 }
             }
@@ -170,7 +198,7 @@ pub class Outliner {
             if code == "" { return false }
             params.push((name, code))
             if name in assigned {
-                if code == "f" or code == "i" or code == "b" or code == "y" { return false }
+                if code == "f" or code == "g" or code == "i" or code == "b" or code == "y" { return false }
                 outs.push(name)
             }
         }
