@@ -140,6 +140,7 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
         return f"v{id} = xs[{v.imm}];"
     }
     if op == O_COPY { return f"v{id} = {r(0)};" }
+    if op == O_IADD and v.ty == T_PTR { return f"v{id} = (char *)((uintptr_t){r(0)} + (uintptr_t){r(1)});" }
     if op == O_IADD { return f"v{id} = (int64_t)((uint64_t){r(0)} + (uint64_t){r(1)});" }
     if op == O_ISUB { return f"v{id} = (int64_t)((uint64_t){r(0)} - (uint64_t){r(1)});" }
     if op == O_IMUL { return f"v{id} = (int64_t)((uint64_t){r(0)} * (uint64_t){r(1)});" }

@@ -137,9 +137,34 @@ fn _vectorize(f: Func, lp: Loop) -> bool {
     vgb.kind = K_BR
     vgb.cond = enter
     vgb.succ = [vh, rg]
-    vgb.succ_args = [[start], [start]]
     let j = f.add_param(vh, T_I64)
     let vb = f.blocks[vh]
+    var ptr_keys: list[str] = []
+    var ptr_param: dict[str, int] = {}
+    var entry_args: list[int] = [start]
+    fn key_of(i: int) -> str {
+        let v = f.vals[i]
+        let idx = v.args[1]
+        if idx == iv { return f"{v.args[0]}:-" }
+        let x = f.vals[idx]
+        if x.op == O_IADD and x.args[0] == iv and x.args[1] not in inside { return f"{v.args[0]}:{x.args[1]}" }
+        if x.op == O_IADD and x.args[1] == iv and x.args[0] not in inside { return f"{v.args[0]}:{x.args[0]}" }
+        return ""
+    }
+    for i in loads + stores {
+        let k = key_of(i)
+        if k == "" or k in ptr_param { continue }
+        let v = f.vals[i]
+        let inv_text = k.split(":")[1]
+        var first = start
+        if inv_text != "-" { first = f.emit(vg, O_IADD, T_I64, [int(inv_text), start]) }
+        let scaled = f.emit(vg, 16, T_I64, [first, f.ci(3)])
+        let base = f.emit(vg, O_IADD, 4, [v.args[0], scaled])
+        ptr_keys.push(k)
+        ptr_param[k] = f.add_param(vh, 4)
+        entry_args.push(base)
+    }
+    vgb.succ_args = [entry_args, [start]]
     for u in 0..INTERLEAVE {
         let ju = if u == 0 { j } else { f.emit(vh, O_IADD, T_I64, [j, f.ci(u * VF)]) }
         var map: dict[int, int] = {}
@@ -152,11 +177,21 @@ fn _vectorize(f: Func, lp: Loop) -> bool {
                 for a in v.args { args.push(map.get(a, a)) }
                 map[i] = f.emit(vh, O_IADD, T_I64, args)
             } elif v.op == O_LOAD {
-                map[i] = f.emit(vh, O_VLOAD, T_V2, [v.args[0], map[v.args[1]]])
+                let k = key_of(i)
+                if k != "" {
+                    map[i] = f.emit(vh, O_VLOAD, T_V2, [ptr_param[k], f.ci(u * VF)])
+                } else {
+                    map[i] = f.emit(vh, O_VLOAD, T_V2, [v.args[0], map[v.args[1]]])
+                }
             } elif v.op == O_STORE {
                 let x = v.args[2]
                 let val = if x in lanes { map[x] } else { uniform(x) }
-                f.emit(vh, O_VSTORE, T_VOID, [v.args[0], map[v.args[1]], val])
+                let k = key_of(i)
+                if k != "" {
+                    f.emit(vh, O_VSTORE, T_VOID, [ptr_param[k], f.ci(u * VF), val])
+                } else {
+                    f.emit(vh, O_VSTORE, T_VOID, [v.args[0], map[v.args[1]], val])
+                }
             } else {
                 var args: list[int] = []
                 for a in v.args { args.push(if a in lanes { map[a] } else { uniform(a) }) }
@@ -170,7 +205,9 @@ fn _vectorize(f: Func, lp: Loop) -> bool {
     vb.kind = K_BR
     vb.cond = again
     vb.succ = [vh, vx]
-    vb.succ_args = [[jn], [jn]]
+    var back: list[int] = [jn]
+    for k in ptr_keys { back.push(f.emit(vh, O_IADD, 4, [ptr_param[k], f.ci(step * 8)])) }
+    vb.succ_args = [back, [jn]]
     vb.hint = 1
     let jx = f.add_param(vx, T_I64)
     let vxb = f.blocks[vx]
