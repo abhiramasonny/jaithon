@@ -23,6 +23,7 @@ from .outline import Outliner, Region, region_source, call_source
 from .version import clone_func, has_fallback
 from .thread import thread
 from .f32 import native_f32
+from .ifconv import ifconv
 from std.os import run_checked, temp_dir, pid
 
 #: Parse and check `text`, then collect its functions, constants and math imports.
@@ -236,6 +237,7 @@ pub fn optimize(f: Func, strict: bool = true) -> Func {
     }
     guard_distinct(f)
     cleanup(f)
+    if ifconv(f) { cleanup(f) }
     by_lane(f)
     contract(f)
     return f

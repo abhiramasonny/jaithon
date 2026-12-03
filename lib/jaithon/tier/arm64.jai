@@ -247,7 +247,7 @@ fn _fuse(f: Func) -> void {
         while k < blk.insts.len() {
             let i = blk.insts[k]
             let v = f.vals[i]
-            if v.op == O_UCHK {
+            if v.op == O_UCHK or v.op == O_SEL {
                 let c = v.args[0]
                 let cv = f.vals[c]
                 if (cv.op == O_ICMP or cv.op == O_FCMP) and cv.block == blk.id and uses[c] == 1 {
@@ -419,8 +419,28 @@ pub class Emitter {
         self.put(fmov_dx(rd, _X16))
     }
 
+    #: The condition a select tests: the flags of a fused compare, else a test of the bool.
+    fn sel_cond(self, c: int) -> int {
+        if c in self.f.fused { return self.flags_cond }
+        let r = self.gx(c, _X16)
+        self.put(tst_rr(r, r))
+        return C_NE
+    }
+
+    #: The constant a spilled copy of a constant stands for, rebuilt at each use, or -1.
+    fn remat(self, id: int) -> int {
+        let v = self.f.vals[id]
+        if v.op != O_COPY or self.a.loc[id] < SLOT { return -1 }
+        let c = self.f.vals[v.args[0]]
+        if c.op == O_CI and mov_imm(0, c.imm).len() == 1 { return c.id }
+        if c.op == O_CF and (c.imm == 0 or fmov_imm(0, c.imm) >= 0) { return c.id }
+        return -1
+    }
+
     #: The x register holding `id`, materialising or reloading into `scratch` when needed.
-    fn gx(self, id: int, scratch: int) -> int {
+    fn gx(self, id0: int, scratch: int) -> int {
+        let r = self.remat(id0)
+        let id = if r >= 0 { r } else { id0 }
         let v = self.f.vals[id]
         if v.op == O_CI {
             if v.imm == 0 { return 31 }
@@ -437,7 +457,9 @@ pub class Emitter {
     }
 
     #: The v register holding `id` (as a number 0-31).
-    fn gd(self, id: int, scratch: int) -> int {
+    fn gd(self, id0: int, scratch: int) -> int {
+        let r = self.remat(id0)
+        let id = if r >= 0 { r } else { id0 }
         let v = self.f.vals[id]
         if v.op == O_CF {
             self.fconst(scratch, v)
@@ -707,6 +729,8 @@ pub class Emitter {
     fn src_of(self, id: int) -> int {
         let v = self.f.vals[id]
         if v.op == O_CI or v.op == O_CF { return -100 - id }
+        let r = self.remat(id)
+        if r >= 0 { return -100 - r }
         return self.a.loc[id]
     }
 
@@ -1007,6 +1031,7 @@ pub class Emitter {
         let op = v.op
         let args = v.args
         if op == O_CI or op == O_CF or op == O_PARAM or op == O_ARG or op == O_NOP { return }
+        if self.remat(id) >= 0 { return }
         if op == O_ICMP or op == O_FCMP {
             let cond = self.compare(v)
             if id in f.fused {
@@ -1251,11 +1276,10 @@ pub class Emitter {
         } elif op == O_NOT {
             self.put(eor_ri(d, self.gx(args[0], _X16), logical_imm(1)))
         } elif op == O_SEL {
-            let c = self.gx(args[0], _X16)
-            self.put(tst_rr(c, c))
+            let cc = self.sel_cond(args[0])
             let x = self.gx(args[1], _X16)
             let y = self.gx(args[2], _X17)
-            self.put(csel(d, x, y, C_NE))
+            self.put(csel(d, x, y, cc))
         } elif op == O_DIVO or op == O_MODO or op == O_IDIVF or op == O_IMODF {
             let r = self.divmod(v, if d == _X16 { _X15 } else { d })
             self.done(id, r)
@@ -1418,11 +1442,10 @@ pub class Emitter {
             self.put(_fp(v.ty, fcmp(y, x)))
             self.put(_fp(v.ty, fcsel(d, y, x, if op == O_FMIN { 4 } else { 12 })))
         } elif op == O_SEL {
-            let c = self.gx(args[0], _X16)
-            self.put(tst_rr(c, c))
+            let cc = self.sel_cond(args[0])
             let x = self.gd(args[1], _V30)
             let y = self.gd(args[2], _V31)
-            self.put(fcsel(d, x, y, C_NE))
+            self.put(fcsel(d, x, y, cc))
         } elif op == O_VADD {
             self.put(_vp(v.ty, vfadd(d, self.gd(args[0], _V30), self.gd(args[1], _V31))))
         } elif op == O_VSUB {
