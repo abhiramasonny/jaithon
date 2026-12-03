@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>demo_nodes_cpp</name>
+  <version>0.33.11</version>
+  <description>jaiROS equivalents of the ROS 2 demo_nodes_cpp executables; the launch files are vendored from ros2/demos (jazzy, Apache-2.0, see LICENSE).</description>
+  <maintainer email="noreply@jaithon.dev">jaiROS</maintainer>
+  <license>Apache License 2.0</license>
+  <export>
+    <jairos>
+      <module name="jairos.demos.nodes"/>
+      <executable name="talker" component="jairos.demos.nodes" plugin="demo_nodes_cpp::Talker"/>
+      <executable name="listener" component="jairos.demos.nodes" plugin="demo_nodes_cpp::Listener"/>
+      <executable name="listener_best_effort" component="jairos.demos.nodes" plugin="demo_nodes_cpp::ListenerBestEffort"/>
+      <executable name="add_two_ints_server" component="jairos.demos.nodes" plugin="demo_nodes_cpp::AddTwoIntsServer"/>
+      <executable name="add_two_ints_client" component="jairos.demos.nodes" plugin="demo_nodes_cpp::AddTwoIntsClient"/>
+    </jairos>
+  </export>
+</package>

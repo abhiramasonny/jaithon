@@ -20,7 +20,16 @@ pub class TopicEndpointInfo {
     pub let endpoint_gid: list[int]
     pub let qos_profile: QoS
 
-    pub fn init(self, node_name: str, node_namespace: str, topic_type: str, topic_type_hash: str, endpoint_type: EndpointType, endpoint_gid: list[int], qos_profile: QoS) {
+    pub fn init(
+        self,
+        node_name: str,
+        node_namespace: str,
+        topic_type: str,
+        topic_type_hash: str,
+        endpoint_type: EndpointType,
+        endpoint_gid: list[int],
+        qos_profile: QoS
+    ) {
         self.node_name = node_name
         self.node_namespace = node_namespace
         self.topic_type = topic_type
@@ -35,11 +44,16 @@ pub class TopicEndpointInfo {
     }
 }
 
+#: Raised when a sealed app (`ros.App(sealed: true)`) is asked to add a node or endpoint after start.
+pub class SealedError extends RuntimeError {
+    pub fn init(self, message: str) { RuntimeError.init(self, message) }
+}
+
 #: The 16-byte gid of entity `id` in process `pid`.
 pub fn make_gid(pid: int, id: int) -> list[int] {
     var out: list[int] = []
-    for i in 0..8 { out.push(pid >> (8 * i) & 255) }
-    for i in 0..8 { out.push(id >> (8 * i) & 255) }
+    for i in 0..8 { out.push(pid >> 8 * i & 255) }
+    for i in 0..8 { out.push(id >> 8 * i & 255) }
     return out
 }
 
@@ -107,9 +121,27 @@ pub class Domain {
         return g
     }
 
+    #: Refuse graph changes from now on: new nodes and endpoints raise `SealedError`.
+    pub fn seal(self) -> void {
+        self.update(fn(g: dict[str, any]) -> any {
+            g["sealed"] = true
+            return null
+        })
+    }
+
+    #: Raise `SealedError` naming `what` when the graph is sealed.
+    pub fn check_open(self, what: str) -> void {
+        if self.snapshot().get("sealed") == true {
+            throw SealedError(
+                f"cannot add {what}: this app is sealed (ros.App(sealed: true) fixes the graph at start); declare it in the app or drop sealed"
+            )
+        }
+    }
+
     #: Whether other processes changed the host registry since this isolate last looked.
     pub fn host_moved(self) -> bool {
-        return self.host_handle > 0 and __prim__.shm_load_u64(self.host_handle, 16) != self.host_seen
+        return self.host_handle > 0 and
+            __prim__.shm_load_u64(self.host_handle, 16) != self.host_seen
     }
 
     #: Run `change(graph)` with the graph locked, then publish the result, bump the version and wake
@@ -190,5 +222,13 @@ pub fn endpoints_on(graph: dict[str, any], topic: str, kind: str) -> list[dict[s
 #: The info view of an endpoint record.
 pub fn endpoint_info(e: dict[str, any]) -> TopicEndpointInfo {
     let kind = if e["kind"] == "pub" { EndpointType.PUBLISHER } else { EndpointType.SUBSCRIPTION }
-    return TopicEndpointInfo(e["node_name"], e["node_ns"], e["type"], e["hash"], kind, e["gid"], QoS.from_dict(e["qos"]))
+    return TopicEndpointInfo(
+        e["node_name"],
+        e["node_ns"],
+        e["type"],
+        e["hash"],
+        kind,
+        e["gid"],
+        QoS.from_dict(e["qos"])
+    )
 }
