@@ -60,6 +60,11 @@ from .param_services import AsyncParametersClient, SyncParametersClient, get_par
 from .executor import SingleThreadedExecutor, StaticSingleThreadedExecutor, EventsExecutor, MultiThreadedExecutor
 from .executor import WaitSet, WaitResult, spin, spin_once, spin_until_future_complete, run
 from .service import Service, Client, RequestHeader, ServiceIntrospectionState, Introspection, SyncCallError, ServiceTimeoutError
+from .lifecycle import LifecycleNode, LifecyclePublisher, LifecycleManager, LifecycleState, TransitionInfo, TransitionCallbackReturn
+from .lifecycle import InvalidTransitionError, lifecycle_state, TRANSITIONS
+from .action import ActionServer, ActionClient, ServerGoalHandle, ClientGoalHandle, GoalResponse, CancelResponse
+from .action import GoalTransitionError, goal_transition, status_name, new_goal_uuid
+from .action import get_action_names_and_types, get_action_server_names_and_types_by_node, get_action_client_names_and_types_by_node
 from .msg.geometry_msgs import Vector3
 
 export { Duration, Time, Clock, ClockType, ClockChange, ClockMismatchError, TimeSource, JumpThreshold }
@@ -93,6 +98,11 @@ export { ParameterService, TypeDescriptionService, LoggerService, ParameterEvent
 export { AsyncParametersClient, SyncParametersClient, get_parameter_from_event, get_parameters_from_event }
 export { SingleThreadedExecutor, StaticSingleThreadedExecutor, EventsExecutor, MultiThreadedExecutor }
 export { WaitSet, WaitResult, spin, spin_once, spin_until_future_complete, run }
+export { LifecycleNode, LifecyclePublisher, LifecycleManager, LifecycleState, TransitionInfo, TransitionCallbackReturn }
+export { InvalidTransitionError, lifecycle_state, TRANSITIONS }
+export { ActionServer, ActionClient, ServerGoalHandle, ClientGoalHandle, GoalResponse, CancelResponse }
+export { GoalTransitionError, goal_transition, status_name, new_goal_uuid }
+export { get_action_names_and_types, get_action_server_names_and_types_by_node, get_action_client_names_and_types_by_node }
 export { Service, Client, RequestHeader, ServiceIntrospectionState, Introspection, SyncCallError, ServiceTimeoutError }
 
 #: Serialize `message` as `"cdr"` or `"native"`.

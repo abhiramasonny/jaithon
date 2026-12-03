@@ -323,7 +323,7 @@ fn test_sync_client_and_guard() -> void {
         try { c.get_parameter("limit") } catch e: SyncCallError { message = e.message }
     })
     ctx.domain.time.advance(ros.ms(2))
-    ex.spin_once(0)
+    ex.spin_all()
     assert_true(message.contains("deadlock"))
     ctx.shutdown()
 }
