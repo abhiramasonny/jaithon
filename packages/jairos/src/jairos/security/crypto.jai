@@ -29,8 +29,12 @@ pub fn ed25519_verify(public: bytes, message: any, signature: bytes) -> bool {
     return __prim__.bytes_ed25519_verify(public, message, signature)
 }
 
-#: X25519 of the 32-byte `scalar` and the point `u` (the base point when `u` is empty).
-pub fn x25519(scalar: bytes, u: bytes = bytes([])) -> bytes { return __prim__.bytes_x25519(scalar, u) }
+#: The X25519 public key of the 32-byte secret `scalar`.
+pub fn x25519_base(scalar: bytes) -> bytes { return __prim__.bytes_x25519_base(scalar) }
+
+#: The X25519 shared secret of the 32-byte secret `scalar` and the peer's 32-byte public `u`;
+#: raises `ValueError` on a wrong length or a low-order peer point (all-zero secret).
+pub fn x25519(scalar: bytes, u: bytes) -> bytes { return __prim__.bytes_x25519(scalar, u) }
 
 #: ChaCha20-Poly1305: `plaintext` encrypted under the 32-byte `key` and 12-byte `nonce`, with
 #: `aad` authenticated too; the 16-byte tag is appended.

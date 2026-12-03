@@ -1,5 +1,5 @@
 // Crypto for jairos security: Ed25519, X25519 and SHA-512 ported from TweetNaCl 20140427 (public domain),
-// ChaCha20-Poly1305 per RFC 8439, and system entropy, as `__prim__.bytes_ed25519_*`, `bytes_x25519`, `bytes_aead_*`.
+// ChaCha20-Poly1305 per RFC 8439, and system entropy, as `__prim__.bytes_ed25519_*`, `bytes_x25519*`, `bytes_aead_*`.
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -885,17 +885,30 @@ static bool primEdVerify(int argc, Value *args, Value *out) {
 static bool primX25519(int argc, Value *args, Value *out) {
     (void)argc;
     const u8 *scalar, *point;
-    size_t pointLength;
     if (!argKey(args[0], 0, "bytes_x25519", 32, &scalar)) return false;
-    if (!argData(args[1], 1, "bytes_x25519", &point, &pointLength)) return false;
-    if (pointLength == 0) point = _9;
-    else if (pointLength != 32)
+    if (!argKey(args[1], 1, "bytes_x25519", 32, &point)) return false;
+    u8 shared[32];
+    crypto_scalarmult(shared, scalar, point);
+    u8 any = 0;
+    for (int i = 0; i < 32; i++) any |= shared[i];
+    if (any == 0) {
         return jaiThrow(vm.cValueError,
-                        "bytes_x25519(): the point must be 32 bytes (or empty for the base point), got %zu",
-                        pointLength);
+                        "bytes_x25519(): the peer point has low order (the shared secret is all zero); refusing it");
+    }
+    ObjBytes *b = jaiBytesNew(shared, 32);
+    memset(shared, 0, sizeof shared);
+    if (b == NULL) return false;
+    *out = OBJ_VAL(b);
+    return true;
+}
+
+static bool primX25519Base(int argc, Value *args, Value *out) {
+    (void)argc;
+    const u8 *scalar;
+    if (!argKey(args[0], 0, "bytes_x25519_base", 32, &scalar)) return false;
     ObjBytes *b;
     if (!newBytes(32, &b)) return false;
-    crypto_scalarmult(b->data, scalar, point);
+    crypto_scalarmult(b->data, scalar, _9);
     *out = OBJ_VAL(b);
     return true;
 }
@@ -951,6 +964,7 @@ void jaiCryptoRegisterPrimitives(ObjModule *ns) {
     jaiStrDefinePrim(ns, "bytes_ed25519_sign", primEdSign, 2, 2);
     jaiStrDefinePrim(ns, "bytes_ed25519_verify", primEdVerify, 3, 3);
     jaiStrDefinePrim(ns, "bytes_x25519", primX25519, 2, 2);
+    jaiStrDefinePrim(ns, "bytes_x25519_base", primX25519Base, 1, 1);
     jaiStrDefinePrim(ns, "bytes_aead_seal", primSeal, 4, 4);
     jaiStrDefinePrim(ns, "bytes_aead_open", primOpen, 4, 4);
 }

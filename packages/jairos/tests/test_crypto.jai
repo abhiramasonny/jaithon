@@ -1,7 +1,7 @@
 #: The security primitives against RFC 8032 (Ed25519), RFC 7748 (X25519) and RFC 8439
 #: (ChaCha20-Poly1305) test vectors, plus cross-checks generated with Python's `cryptography`.
 from jairos.security.crypto import random_bytes, sha512, ed25519_public, ed25519_sign, ed25519_verify
-from jairos.security.crypto import x25519, seal, open, unhex, derive, nonce, same
+from jairos.security.crypto import x25519, x25519_base, seal, open, unhex, derive, nonce, same
 from std.io import read_file
 from std.json import parse
 from std.test import assert_eq, assert_true, assert_false, assert_throws
@@ -72,8 +72,8 @@ fn test_x25519_rfc7748_vectors() -> void {
     }
     assert_eq(k.hex(), doc["x25519_iter"]["thousand"])
     let dh = doc["x25519_dh"]
-    assert_eq(x25519(unhex(dh["a"])).hex(), dh["A"])
-    assert_eq(x25519(unhex(dh["b"])).hex(), dh["B"])
+    assert_eq(x25519_base(unhex(dh["a"])).hex(), dh["A"])
+    assert_eq(x25519_base(unhex(dh["b"])).hex(), dh["B"])
     assert_eq(x25519(unhex(dh["a"]), unhex(dh["B"])).hex(), dh["K"])
     assert_eq(x25519(unhex(dh["b"]), unhex(dh["A"])).hex(), dh["K"])
 }
@@ -124,4 +124,22 @@ fn test_helpers() -> void {
     assert_false(same(derive("x", ["ab", "c"]), derive("x", ["a", "bc"])))
     assert_throws(ValueError, || ed25519_public(bytes([1])))
     assert_throws(ValueError, || seal(bytes([1]), nonce(0), "", ""))
+}
+
+fn test_x25519_refuses_missing_short_and_low_order_points() -> void {
+    let k = random_bytes(32)
+    assert_throws(ValueError, || x25519(k, bytes([])))
+    assert_throws(ValueError, || x25519(k, random_bytes(31)))
+    assert_throws(ValueError, || x25519(k, random_bytes(33)))
+    let low_order = [
+        "0000000000000000000000000000000000000000000000000000000000000000",
+        "0100000000000000000000000000000000000000000000000000000000000000",
+        "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800",
+        "5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157",
+        "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+        "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+        "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+    ]
+    for p in low_order { assert_throws(ValueError, || x25519(k, unhex(p))) }
+    assert_eq(x25519(k, x25519_base(random_bytes(32))).len(), 32)
 }
