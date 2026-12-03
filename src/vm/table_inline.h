@@ -92,12 +92,13 @@ JAI_INLINE ObjString *jaiInternProbeInline(const char *chars, size_t length,
             JAI_ASSERT(IS_STRING(e->key), "intern table holds only strings");
             ObjString *const s = (ObjString *)AS_OBJ(e->key);
 
-            if (length <= 7) return s;
-
-            if ((size_t)s->length == length &&
-                (viaMemcmp ? memcmp(s->chars, chars, length) == 0
-                           : jaiInternBytesEqual(s->chars, chars, length)))
+            if (length <= 7 ||
+                ((size_t)s->length == length &&
+                 (viaMemcmp ? memcmp(s->chars, chars, length) == 0
+                            : jaiInternBytesEqual(s->chars, chars, length)))) {
+                if (JAI_UNLIKELY(jaiGCMarking)) return jaiGCShadeHit(s);
                 return s;
+            }
         }
 
         index = (index + 1) & mask;

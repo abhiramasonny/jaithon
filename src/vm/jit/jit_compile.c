@@ -123,7 +123,16 @@ uint8_t *arenaEmit(JaiCodeArena *arena, const uint32_t *code,
     return entry;
 }
 
+static bool compileFunc(ObjClosure *closure, Value *slotBase);
+
 bool jaiJitCompileFunc(ObjClosure *closure, Value *slotBase) {
+    uint8_t noAlloc = jaiGCNoAllocSuspend();
+    bool ok = compileFunc(closure, slotBase);
+    jaiGCNoAllocResume(noAlloc);
+    return ok;
+}
+
+static bool compileFunc(ObjClosure *closure, Value *slotBase) {
     ObjFunction *fn = closure->fn;
     if (!eligible(fn)) return false;
     jitLoopInlineSeedRefusals(fn);
@@ -1195,6 +1204,8 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
                     unarmedDetail(fn, e->unarmedOp, e->unarmedAt), e->unarmedAt);
         }
     }
+
+    jaiGCBarrierRef(fn->jitBlockedOn);
 
     fn->jitBlockedOn = NULL;
     if (jitRecompileOn() && e->unarmedOp == OP_GET_GLOBAL &&

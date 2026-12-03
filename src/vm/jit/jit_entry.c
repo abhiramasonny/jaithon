@@ -43,10 +43,13 @@ static JAI_NOINLINE void jitRecompileBlocked(ObjClosure *closure,
         }
         if (fn->jitBlockedOn == blocker ||
             fn->jitRecompiles >= JAI_JIT_RECOMPILES) {
+            jaiGCBarrierRef(fn->jitBlockedOn);
             fn->jitBlockedOn = NULL;
         }
         return;
     }
+
+    jaiGCBarrierRef(fn->jitBlockedOn);
 
     fn->jitBlockedOn         = NULL;
     fn->jitFunc              = old;
@@ -150,6 +153,7 @@ static JAI_NOINLINE void polyParamDecline(ObjClosure *closure, ObjFunction *fn,
     fn->jitReturnShape       = oldRetS;
     fn->jitFuncNoWrite       = oldNoWr;
     fn->jitFuncModuleVersion = oldVer;
+    jaiGCBarrierRef(fn->jitBlockedOn);
     fn->jitBlockedOn         = oldBlk;
     memcpy(fn->jitParamKind,  oldKind,  sizeof oldKind);
     memcpy(fn->jitParamShape, oldShape, sizeof oldShape);
@@ -178,6 +182,7 @@ JaiJitOutcome jaiJitEnterFunc(ObjClosure *closure, Value *slotBase) {
     if (fn->jitFunc == NULL) return JAI_JIT_DECLINED;
     if (fn->module == NULL ||
         fn->module->version != fn->jitFuncModuleVersion) {
+        jaiGCBarrierRef(fn->jitBlockedOn);
         fn->jitBlockedOn = NULL;
         return JAI_JIT_DECLINED;
     }
@@ -221,6 +226,7 @@ static JAI_NOINLINE JaiJitOutcome jitEnterFuncFull(ObjClosure *closure,
     if (JAI_UNLIKELY(fn->jitBlockedOn != NULL)) {
         if (fn->module == NULL ||
             fn->module->version != fn->jitFuncModuleVersion) {
+            jaiGCBarrierRef(fn->jitBlockedOn);
             fn->jitBlockedOn = NULL;
             return JAI_JIT_DECLINED;
         }

@@ -216,7 +216,7 @@
         int64_t written = 0;
         for (int64_t i = start; (step > 0) ? (i < stop) : (i > stop); i += step) {
             if (i < 0 || i >= list->count) break;
-            jaiListPut(list, i, source[written++]);
+            jaiListStore(list, i, source[written++]);
         }
         if (written > 0) jaiListTouch(list);
         LOAD_STATE();

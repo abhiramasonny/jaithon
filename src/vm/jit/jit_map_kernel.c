@@ -99,6 +99,8 @@ uint8_t *jaiJitCompileMapKernel(ObjClosure *closure, Value *slotBase,
     uint8_t *entry = ok ? gMapKernelEntry : NULL;
     if (arena->used > usedBefore) kernelBytes += arena->used - usedBefore;
 
+    jaiGCBarrierRef(fn->jitBlockedOn);
+
     fn->jitBlockedOn   = oldBlk;
     fn->jitFunc        = old;
     fn->jitArgCount    = oldArgC;

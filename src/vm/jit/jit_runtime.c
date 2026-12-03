@@ -137,6 +137,7 @@ bool jaiJitApplyDeopt(ObjClosure *closure, Value *slotBase) {
          JAI_UNLIKELY(jitRepinNoteDeopt(fn, gDeopt.ip))) &&
         fn->jitFunc != NULL) {
         fn->jitFunc = NULL;
+        jaiGCBarrierRef(fn->jitBlockedOn);
         fn->jitBlockedOn = NULL;
     }
     if (jitReconTrace()) {
@@ -343,6 +344,7 @@ int jitMakeIter(JitCallDesc *d) {
         it = gJitIterSpare;
         gJitIterSpare = NULL;
         it->kind    = ITER_LIST;
+        jaiGCBarrier(it->source);
         it->source  = src;
         it->index   = 0;
         it->limit   = list->count;
@@ -469,6 +471,78 @@ JAI_INLINE ObjInstance *instanceAllocFast(ObjClass *cls, bool zero) {
     return jitInstanceAllocSlow(cls);
 }
 
+__attribute__((used, noinline)) void jitGCShadeSlot(const Value *slot) {
+    jaiGCBarrierSlow(*slot);
+}
+
+#if defined(__APPLE__)
+#define JIT_ASM_SYM(name) "_" #name
+#else
+#define JIT_ASM_SYM(name) #name
+#endif
+
+__attribute__((naked)) void jitGCBarrierStub(void) {
+    __asm__ volatile(
+        "sub sp, sp, #672\n"
+        "stp x1, x2, [sp, #0]\n"
+        "stp x3, x4, [sp, #16]\n"
+        "stp x5, x6, [sp, #32]\n"
+        "stp x7, x8, [sp, #48]\n"
+        "stp x9, x10, [sp, #64]\n"
+        "stp x11, x12, [sp, #80]\n"
+        "stp x13, x14, [sp, #96]\n"
+        "stp x15, x16, [sp, #112]\n"
+        "stp x17, x30, [sp, #128]\n"
+        "mrs x16, nzcv\n"
+        "str x16, [sp, #144]\n"
+        "stp q0, q1, [sp, #160]\n"
+        "stp q2, q3, [sp, #192]\n"
+        "stp q4, q5, [sp, #224]\n"
+        "stp q6, q7, [sp, #256]\n"
+        "stp q8, q9, [sp, #288]\n"
+        "stp q10, q11, [sp, #320]\n"
+        "stp q12, q13, [sp, #352]\n"
+        "stp q14, q15, [sp, #384]\n"
+        "stp q16, q17, [sp, #416]\n"
+        "stp q18, q19, [sp, #448]\n"
+        "stp q20, q21, [sp, #480]\n"
+        "stp q22, q23, [sp, #512]\n"
+        "stp q24, q25, [sp, #544]\n"
+        "stp q26, q27, [sp, #576]\n"
+        "stp q28, q29, [sp, #608]\n"
+        "stp q30, q31, [sp, #640]\n"
+        "bl " JIT_ASM_SYM(jitGCShadeSlot) "\n"
+        "ldp q0, q1, [sp, #160]\n"
+        "ldp q2, q3, [sp, #192]\n"
+        "ldp q4, q5, [sp, #224]\n"
+        "ldp q6, q7, [sp, #256]\n"
+        "ldp q8, q9, [sp, #288]\n"
+        "ldp q10, q11, [sp, #320]\n"
+        "ldp q12, q13, [sp, #352]\n"
+        "ldp q14, q15, [sp, #384]\n"
+        "ldp q16, q17, [sp, #416]\n"
+        "ldp q18, q19, [sp, #448]\n"
+        "ldp q20, q21, [sp, #480]\n"
+        "ldp q22, q23, [sp, #512]\n"
+        "ldp q24, q25, [sp, #544]\n"
+        "ldp q26, q27, [sp, #576]\n"
+        "ldp q28, q29, [sp, #608]\n"
+        "ldp q30, q31, [sp, #640]\n"
+        "ldr x16, [sp, #144]\n"
+        "msr nzcv, x16\n"
+        "ldp x1, x2, [sp, #0]\n"
+        "ldp x3, x4, [sp, #16]\n"
+        "ldp x5, x6, [sp, #32]\n"
+        "ldp x7, x8, [sp, #48]\n"
+        "ldp x9, x10, [sp, #64]\n"
+        "ldp x11, x12, [sp, #80]\n"
+        "ldp x13, x14, [sp, #96]\n"
+        "ldp x15, x16, [sp, #112]\n"
+        "ldp x17, x30, [sp, #128]\n"
+        "add sp, sp, #672\n"
+        "ret\n");
+}
+
 ObjInstance *jitInstanceAlloc(ObjClass *cls) {
     return instanceAllocFast(cls, true);
 }
@@ -557,6 +631,7 @@ ObjIter *jitIterAlloc(Obj *source) {
         it = (ObjIter *)jaiAllocateObject(sizeof(ObjIter), OBJ_ITER);
     }
     it->kind = kind;
+    jaiGCBarrier(it->source);
     it->source = OBJ_VAL(source);
     it->index = 0;
     it->limit = limit;
@@ -664,6 +739,7 @@ static JAI_NOINLINE int64_t dictSetStrSlow(ObjDict *d, ObjString *key,
     JaiEntry *e = jaiTableFindStr(&d->table, key);
     if (JAI_UNLIKELY(e == JAI_TABLE_SLOW)) return 1;
     if (e != NULL) {
+        jaiGCBarrier(e->value);
         e->value = v;
         ++d->table.version;
         return 0;
@@ -678,6 +754,7 @@ int64_t jitDictSetStr(ObjDict *d, ObjString *key, uint64_t tag,
                    d->valKind == FIELD_KIND_ANY)) {
         JaiEntry *e = jaiTableFindStrQuick(&d->table, key);
         if (JAI_LIKELY(e != NULL && e != JAI_TABLE_SLOW)) {
+            jaiGCBarrier(e->value);
             e->value.type = (ValueType)tag;
             e->value.as.integer = payload;
             ++d->table.version;
@@ -764,6 +841,7 @@ static JAI_NOINLINE int64_t dictSetIntSlow(ObjDict *d, int64_t key,
     JaiEntry *e = jaiTableFindIntQuick(&d->table, key, hash);
     if (JAI_UNLIKELY(e == JAI_TABLE_SLOW)) return 1;
     if (e != NULL) {
+        jaiGCBarrier(e->value);
         e->value = v;
         ++d->table.version;
         return 0;
@@ -784,6 +862,7 @@ int64_t jitDictSetInt(ObjDict *d, int64_t key, uint64_t tag, int64_t payload) {
     v.type = (ValueType)tag;
     v.as.integer = payload;
     if (e != NULL) {
+        jaiGCBarrier(e->value);
         e->value = v;
         ++d->table.version;
         return 0;

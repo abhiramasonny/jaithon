@@ -145,9 +145,22 @@ static bool compileOsr(ObjClosure *closure, uint32_t top, Value *slots,
     return false;
 }
 
+static bool compileOsrAnyBody(ObjClosure *closure, uint32_t top, Value *slots,
+                              uint8_t iterKind, Value elemSample, bool elemMixed,
+                              uint8_t elemStg);
+
 bool compileOsrAny(ObjClosure *closure, uint32_t top, Value *slots,
                    uint8_t iterKind, Value elemSample, bool elemMixed,
                    uint8_t elemStg) {
+    uint8_t noAlloc = jaiGCNoAllocSuspend();
+    bool ok = compileOsrAnyBody(closure, top, slots, iterKind, elemSample, elemMixed, elemStg);
+    jaiGCNoAllocResume(noAlloc);
+    return ok;
+}
+
+static bool compileOsrAnyBody(ObjClosure *closure, uint32_t top, Value *slots,
+                              uint8_t iterKind, Value elemSample, bool elemMixed,
+                              uint8_t elemStg) {
     sColdWaited = false;
     if (elemStg > LIST_STORE_U8) return osrNoB(closure->fn, top, "a loop over a list with 32-bit storage");
     for (Value *v = slots; jaiWideListsSeen && v < vm.stackTop; v++) {

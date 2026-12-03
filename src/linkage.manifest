@@ -13,6 +13,7 @@ file-local jaiFormatValue              src/runtime/builtins/text/builtins_format
 file-local jaiFrontEndCall0            src/runtime/modules/frontend.c
 file-local jaiGCMarkArray              src/vm/gc.c
 file-local emitDescriptorFull          src/vm/jit/jit_call_desc.c
+file-local jitGCShadeSlot              src/vm/jit/jit_runtime.c
 file-local jaiStringChar               src/vm/object/object_string.c
 file-local enumMember                  src/vm/vm_class.c
 file-local jaiVMPrintStack             src/vm/vm_lifecycle.c
