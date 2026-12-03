@@ -22,6 +22,25 @@ class Pose {
     pub fn norm2(self) -> float { return self.x * self.x + self.y * self.y }
 }
 
+@shared
+class Cell {
+    pub var v: int
+
+    fn init(self, v: int) { self.v = v }
+}
+
+fn build_cells(n: int) -> int {
+    var total = 0
+    for i in 0..n {
+        let c = Cell(i)
+        let p = Pose(i * 1.0, 1.0)
+        total += c.v + p.count
+        c.v = c.v + 1
+        total += c.v
+    }
+    return total
+}
+
 class Sample {
     pub var t: float
     pub var n: int
@@ -279,4 +298,9 @@ fn test_small_and_large_messages_round_trip() -> void {
         inbox.close()
         assert_eq(w.join(), 900)
     }
+}
+
+fn test_shared_instances_built_in_hot_code() -> void {
+    for _ in 0..3 { assert_eq(build_cells(3000), 2 * (2999 * 3000 // 2) + 3000) }
+    assert_eq(spawn(build_cells, 3000).join(), 2 * (2999 * 3000 // 2) + 3000)
 }

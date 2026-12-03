@@ -44,6 +44,7 @@
 from std.core import Iterable, Iterator
 from std.isolate import Channel as IsoChannel
 from std.isolate import ChannelClosed, Isolate, IsolateError, is_main, performance_cores, spawn_with
+from std.os import env_or
 
 const _SPIN_LIMIT = 40
 const _MIN_BACKOFF: float = 0.00002
@@ -420,7 +421,7 @@ pub class ThreadPool {
         if queue_capacity < 0 {
             throw ValueError(f"queue_capacity must be non-negative, got {queue_capacity}")
         }
-        let size = if workers > 0 { workers } else { performance_cores() }
+        let size = if workers > 0 { workers } else { _default_workers() }
         let capacity = if queue_capacity > 0 { queue_capacity } else { size * 4 }
         self.jobs = IsoChannel[any](capacity: capacity)
         self.workers = [spawn_with(_pool_worker, [self.jobs], name: "thread-pool") for _ in 0..size]
@@ -467,7 +468,8 @@ pub class ThreadPool {
 #: worker's copy only. An exception in `transform` is raised here as
 #: `IsolateError`.
 #:
-#: `workers` is the number of isolates, or 0 for one per performance core.
+#: `workers` is the number of isolates, or 0 for one per performance core
+#: (`--threads=N` overrides that default).
 #:
 #: ```
 #: fn square(x: int) -> int { return x * x }
@@ -578,7 +580,7 @@ fn _guarded(body: fn() -> any) -> fn() -> _Outcome {
 fn _worker_count(requested: int, total: int) -> int {
     if requested < 0 { throw ValueError(f"workers must be non-negative, got {requested}") }
     if total < MIN_PARALLEL_ITEMS { return 1 }
-    let wanted = if requested > 0 { requested } else { performance_cores() }
+    let wanted = if requested > 0 { requested } else { _default_workers() }
     return min(wanted, total)
 }
 
@@ -629,6 +631,12 @@ class _Pool {
 var _shared_pool: _Pool? = null
 var _loading = false
 
+fn _default_workers() -> int {
+    let forced = env_or("JAITHON_THREADS", "")
+    if forced != "" { return max(int(forced), 1) }
+    return performance_cores()
+}
+
 fn _parallel_workers(requested: int, total: int, what: str) -> int {
     if _loading {
         throw RuntimeError(
@@ -648,7 +656,7 @@ fn _run_chunks(target: any, mode: int, items: list[any], extra: any, count: int)
         pool = _Pool()
         _shared_pool = pool
     }
-    pool.grow(max(count, performance_cores()))
+    pool.grow(max(count, _default_workers()))
     let bounds = _split(items.len(), count)
     let reply = IsoChannel[any](capacity: bounds.len())
     for index in 0..bounds.len() {

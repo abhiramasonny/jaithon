@@ -7,7 +7,7 @@ race:defaultPolicy
 race:deferSeedSourceOn
 race:eagerLineIndex
 race:earlyBindTier
-race:emitOperands
+race:printPrefix
 race:enumInvokeIcOn
 race:fmtShortOn
 race:frontEndTuneOn
@@ -32,8 +32,7 @@ race:jitFTwo
 race:jitFieldDict
 race:jitFieldReadMemoOn
 race:jitFmtMemoOn
-race:jitFnHoist
-race:jitFnLabel
+race:jitPerfMapNote
 race:jitFpReread
 race:jitFusedDiscard
 race:jitGlobalEnum
