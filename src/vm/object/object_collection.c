@@ -108,6 +108,7 @@ void jaiListSpecialise(ObjList *list, uint8_t elemKind) {
     case FIELD_KIND_INT:   stg = LIST_STORE_I64; break;
     case FIELD_KIND_FLOAT: stg = LIST_STORE_F64; break;
     case FIELD_KIND_BOOL:  stg = LIST_STORE_U8;  break;
+    case FIELD_KIND_DECLARED: return;
     default:               stg = LIST_STORE_BOXED; break;
     }
     if (stg == list->stg) return;
