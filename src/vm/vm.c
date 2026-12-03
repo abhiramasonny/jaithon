@@ -16,7 +16,6 @@
 #include "vm/table.h"
 #include "runtime/runtime.h"
 
-VM vm;
 
 #define JAI_MAX_NESTED_RUN 128
 #define JAI_RUN_STACK_CHECK_DEPTH 8
@@ -253,6 +252,12 @@ vmThrow: {
         LOAD_STATE();
         VM_NEXT();
     }
+}
+
+static JaiIsolate sMainIsolate;
+
+__attribute__((constructor(102))) static void bindMainIsolate(void) {
+    jaiIsoBindThread(&sMainIsolate.core);
 }
 
 static _Thread_local uintptr_t sRunStackFloor;

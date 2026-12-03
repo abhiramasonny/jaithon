@@ -12,11 +12,7 @@
 #define JAI_PAGE_HEADER_GRAINS                                                  \
     ((unsigned)(((sizeof(JaiPage) + 127u) & ~(size_t)127u) >> 4))
 
-JaiPageCursor jaiPageCursor[JAI_SMALL_CLASSES + 1];
-JaiPageCursor jaiPageCursorFin[JAI_SMALL_CLASSES + 1];
 uint8_t       jaiPageKind[OBJ_TYPE_COUNT];
-uintptr_t     jaiPageBase;
-uintptr_t     jaiPageSpan;
 
 static char    *gCarve;
 static char    *gEnd;

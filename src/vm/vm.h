@@ -94,7 +94,13 @@ typedef struct VM {
     struct GCState *gc;
 } VM;
 
-extern VM vm;
+typedef struct JaiIsolate {
+    JaiIsoCore core;
+    VM         vm;
+} JaiIsolate;
+
+#define jaiIsolate() ((JaiIsolate *)jaiIsoCore())
+#define vm (jaiIsolate()->vm)
 
 typedef enum {
     JAI_RUN_OK,

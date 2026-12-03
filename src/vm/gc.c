@@ -26,11 +26,7 @@ static double gcGrowthEnvOverride(void) {
     return cached;
 }
 
-GCState *jaiGCActive;
-bool jaiGCInCollect;
-bool jaiGCEpoch;
 static GCState *activeGC(void) { return jaiGCActive != NULL ? jaiGCActive : vm.gc; }
-size_t jaiGCLimit;
 
 void jaiGCSyncLimit(void) {
     const GCState *g = jaiGCActive;

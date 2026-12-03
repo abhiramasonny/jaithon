@@ -85,16 +85,13 @@ void *jaiCalloc(size_t elemSize, size_t count);
 char *jaiStrdup(const char *s);
 char *jaiMemdup(const char *s, size_t n);
 
-extern size_t jaiHeapBytes;
-static inline size_t jaiAllocatedBytes(void) { return jaiHeapBytes; }
-
 #define JAI_SMALL_GRAIN   16u
 #define JAI_SMALL_MAX     512u
 #define JAI_SMALL_CLASSES (JAI_SMALL_MAX / JAI_SMALL_GRAIN)
 
-extern void  *jaiSmallBin[JAI_SMALL_CLASSES + 1];
-extern char  *jaiSlabNext;
-extern size_t jaiSlabLeft;
+#include "common/isolate_core.h"
+
+static inline size_t jaiAllocatedBytes(void) { return jaiHeapBytes; }
 
 void jaiSlabRefill(size_t need);
 
