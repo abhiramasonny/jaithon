@@ -350,6 +350,8 @@ pub class Func {
     pub var strict: bool
     #: List pointer pairs `(p, q)` that passes assumed do not overlap; guarded at entry.
     pub var distinct: list[tuple[int, int]]
+    #: Loop parameters that hold a promoted list element, as `(pointer, constant index)`.
+    pub var elem_params: dict[int, tuple[int, int]]
 
     pub fn init(self, name: str) {
         self.name = name
@@ -369,6 +371,7 @@ pub class Func {
         self.fused = set()
         self.strict = true
         self.distinct = []
+        self.elem_params = {}
     }
 
     #: Append a new empty block and return its id.

@@ -14,6 +14,7 @@ from .range import check_elim
 from .unroll import unroll
 from .mem import forward, promote, guard_distinct
 from .vec import vectorize
+from .slp import slp
 from .cgen import emit_unit, C_PRELUDE
 from .arm64 import lower_unit, Code
 from .outline import Outliner, Region, region_source, call_source
@@ -117,6 +118,7 @@ pub fn optimize(f: Func, strict: bool = true) -> Func {
         gvn(f)
         licm(f)
     }
+    if slp(f) { cleanup(f) }
     if vectorize(f) {
         cleanup(f)
         gvn(f)

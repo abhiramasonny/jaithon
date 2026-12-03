@@ -161,6 +161,7 @@ fn _promote_loop(f: Func, lp: Loop) -> bool {
         let init = f.make(O_LOAD, e.ty, [e.ptr, e.index], e.kind, 0.0, pre)
         pb.insts.push(init)
         e.param = f.add_param(h.id, e.ty)
+        if f.is_ci(e.index) { f.elem_params[e.param] = (e.ptr, f.vals[e.index].imm) }
         pb.succ_args[0].push(init)
         cur.push(e.param)
     }
