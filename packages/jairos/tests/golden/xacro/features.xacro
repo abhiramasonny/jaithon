@@ -1,0 +1,93 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="features">
+  <xacro:arg name="prefix" default="bot_"/>
+  <xacro:arg name="wheel_radius" default="0.1"/>
+  <xacro:property name="prefix" value="$(arg prefix)"/>
+  <xacro:property name="PI" value="3.1415926535897931"/>
+  <xacro:property name="radius" value="$(arg wheel_radius)"/>
+  <xacro:property name="width" value="${radius * 2}"/>
+  <xacro:property name="count" value="3"/>
+  <xacro:property name="name_text" value="wheel"/>
+  <xacro:property name="flag" value="true"/>
+  <xacro:property name="origin_block">
+    <origin xyz="0 0 1" rpy="0 0 ${PI / 2}"/>
+  </xacro:property>
+  <xacro:property name="items" value="${[1, 2, 3]}"/>
+  <xacro:include filename="inc.xacro"/>
+  <xacro:include filename="$(find testpkg)/urdf/pkg_inc.xacro"/>
+  <xacro:include filename="sub/deep.xacro"/>
+  <xacro:include filename="missing.xacro" optional="true"/>
+
+  <xacro:macro name="wheel" params="name side:=1 radius:=${radius} *geometry **body">
+    <link name="${prefix}${name}_link">
+      <visual>
+        <xacro:insert_block name="geometry"/>
+        <origin xyz="0 ${side * 0.5} 0"/>
+      </visual>
+      <xacro:insert_block name="body"/>
+    </link>
+    <joint name="${prefix}${name}_joint" type="continuous">
+      <parent link="${prefix}base"/>
+      <child link="${prefix}${name}_link"/>
+      <axis xyz="0 1 0"/>
+      <limit effort="${radius * 100}" velocity="${side * 10}"/>
+    </joint>
+  </xacro:macro>
+
+  <link name="${prefix}base">
+    <xacro:insert_block name="origin_block"/>
+  </link>
+  <xacro:wheel name="left" side="1">
+    <geometry><cylinder radius="${radius}" length="${width}"/></geometry>
+    <extra><mass value="1.5"/></extra>
+  </xacro:wheel>
+  <xacro:wheel name="right" side="-1" radius="0.25">
+    <geometry><sphere radius="0.25"/></geometry>
+    <extra2/>
+  </xacro:wheel>
+
+  <xacro:if value="${count > 2}">
+    <link name="many"/>
+  </xacro:if>
+  <xacro:unless value="${count > 2}">
+    <link name="few"/>
+  </xacro:unless>
+  <xacro:if value="${flag}"><link name="flag_true"/></xacro:if>
+  <xacro:if value="false"><link name="never"/></xacro:if>
+  <xacro:if value="1"><link name="one_is_true"/></xacro:if>
+
+  <xacro:macro name="chain" params="n prev">
+    <link name="seg${n}"/>
+    <joint name="seg_joint${n}" type="fixed">
+      <parent link="${prev}"/>
+      <child link="seg${n}"/>
+      <origin xyz="${n * 0.1} 0 0"/>
+    </joint>
+    <xacro:if value="${n &lt; 4}">
+      <xacro:chain n="${n + 1}" prev="seg${n}"/>
+    </xacro:if>
+  </xacro:macro>
+  <xacro:chain n="1" prev="${prefix}base"/>
+
+  <link name="math">
+    <inertial>
+      <mass value="${2 * 3}"/>
+      <inertia ixx="${6 / 3}" ixy="${10 // 3}" ixz="${2 ** 3}" iyy="${7 % 4}" iyz="${fabs(-2.5)}" izz="${round(2.567, 1)}"/>
+    </inertial>
+    <visual name="${name_text}_${count}">
+      <geometry><box size="${sin(PI / 2)} ${cos(0)} ${sqrt(16)}"/></geometry>
+      <origin xyz="${min(1, 2)} ${max(3, 4)} ${radians(180)}" rpy="${degrees(PI)} ${int(3.9)} ${float(2)}"/>
+    </visual>
+  </link>
+  <link name="strings" label="${'a' + 'b'}${'x' * 3}${str(1.5)}"/>
+  <link name="escapes" note="$${not_substituted} and $$(arg x)"/>
+  <link name="ternary" v="${'big' if count > 2 else 'small'}" list="${items[1]}" length="${len(items)}"/>
+
+  <xacro:element xacro:name="dynamic_tag">
+    <xacro:attribute name="made" value="by_xacro"/>
+    <xacro:attribute name="num" value="n${count + 1}"/>
+    <child_of_dynamic/>
+  </xacro:element>
+  <link name="env" home="$(optenv XACRO_NOT_SET fallback)"/>
+  <link name="evaluated" v="$(eval 1 + 2)"/>
+</robot>

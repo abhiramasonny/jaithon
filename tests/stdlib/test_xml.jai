@@ -96,6 +96,13 @@ fn test_round_trip_through_to_string() -> void {
     assert_eq(xml.to_string(root, 0), "<a k=\"&lt;1&gt;\"><b>t &amp; u</b><c/></a>")
 }
 
+fn test_names_are_validated() -> void {
+    assert_throws(XmlError, || xml.parse("<a b${x}=\"1\"/>"))
+    assert_throws(XmlError, || xml.parse("<a$b/>"))
+    assert_throws(XmlError, || xml.parse("<1a/>"))
+    assert_eq(xml.parse("<ns:a-b.c_d x:y=\"1\"/>").get("x:y"), "1")
+}
+
 fn test_parses_a_large_document_quickly() -> void {
     var parts: list[str] = ["<root>"]
     for i in 0..20000 {

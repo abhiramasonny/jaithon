@@ -209,6 +209,7 @@ class _Reader {
     var line: int
     var line_at: int
     var line_start: int
+    var good_names: set[str]
 
     fn init(self, text: str, keep_comments: bool) {
         self.text = text
@@ -217,6 +218,21 @@ class _Reader {
         self.line = 1
         self.line_at = 0
         self.line_start = 0
+        self.good_names = set()
+    }
+
+    fn check_name(self, name: str, pos: int) -> void {
+        if self.good_names.contains(name) { return }
+        let core = name.replace("_", "").replace(":", "").replace("-", "").replace(".", "")
+        let first = name[0]
+        if core == "" or
+            not core.is_alnum() or
+            first >= "0" and first <= "9" or
+            first == "-" or
+            first == "." {
+            throw self.fail(f"`{name}` is not a valid XML name", pos)
+        }
+        self.good_names.add(name)
     }
 
     fn line_of(self, pos: int) -> int {
@@ -336,6 +352,7 @@ class _Reader {
             if key == "" or key.contains(" ") or key.contains("\n") or key.contains("\t") {
                 throw self.fail(f"attribute `{key}` has no value", base + i)
             }
+            self.check_name(key, base + i)
             var v = eq + 1
             while v < n and _is_space(body[v]) { v += 1 }
             if v >= n or body[v] != "\"" and body[v] != "'" {
@@ -461,6 +478,7 @@ class _Reader {
                 if name == "" or name.contains("\"") or name.contains("=") {
                     throw self.fail("expected an element name after `<`", lt + 1)
                 }
+                self.check_name(name, lt + 1)
                 let node = Element(name)
                 node.line = self.line_of(lt)
                 node.column = self.column_of(lt)
