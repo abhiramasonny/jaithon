@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "name": "jaizebo",
+  "version": "0.1.0",
+  "description": "Drone simulation that flies an unmodified PX4 SITL binary: x500 rigid-body physics, Gazebo's multicopter motor model, IMU, baro, mag and GPS models, and a lockstep MAVLink bridge",
+  "source": "src",
+  "dependencies": {}
+}
