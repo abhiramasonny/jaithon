@@ -5,6 +5,7 @@
 #include "runtime/runtime.h"
 
 #include "vm/gc.h"
+#include "vm/jit/jit.h"
 
 static bool selfList(Value *args, const char *fnName, ObjList **out) {
     if (!IS_LIST(args[0])) return jaiSeqReceiverError(fnName, "list", args[0]);
@@ -588,8 +589,10 @@ static bool listReduce(int argc, Value *args, Value *out) {
         start = 1;
     }
 
-    jaiGCPushRoot(acc);
     bool ok = true;
+    start = jaiReduceIntRun(combine, self, start, &acc, &ok);
+    if (!ok) return false;
+    jaiGCPushRoot(acc);
     for (int i = start; i < self->count; i++) {
         Value callArgs[2] = {acc, jaiListGet(self, i)};
         Value next;
