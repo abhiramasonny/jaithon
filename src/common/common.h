@@ -94,6 +94,7 @@ char *jaiMemdup(const char *s, size_t n);
 static inline size_t jaiAllocatedBytes(void) { return jaiHeapBytes; }
 
 void jaiSlabRefill(size_t need);
+void jaiSlabReleaseAll(void);
 
 JAI_INLINE bool jaiSmallServes(size_t size) {
     return size != 0 && size <= JAI_SMALL_MAX;

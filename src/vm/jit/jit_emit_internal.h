@@ -397,10 +397,7 @@ typedef struct {
     unsigned  deferCarryCount;
 } Emit;
 
-static inline Emit *jitEmitScratch(Emit **slot) {
-    if (*slot == NULL) *slot = JAI_ALLOC_ZEROED(Emit, 1);
-    return *slot;
-}
+Emit *jitEmitScratch(Emit **slot);
 
 #define JIT_SLOTS_REG (JIT_FIRST_SAVED)
 #define JIT_IDX_REG   (JIT_FIRST_SAVED + 1u)

@@ -13,10 +13,11 @@ static bool sSignalInstalled;
 
 static void interruptHandler(int signum) {
     (void)signum;
-    jaiInterrupted = 1;
+    jaiInterruptRaise();
 }
 
 static void installInterruptHandler(void) {
+    if (!jaiIsMainIsolate()) return;
     // Leave SIGINT alone when a host or the CLI already handles it.
     void (*previous)(int) = signal(SIGINT, interruptHandler);
     if (previous == SIG_DFL) {
@@ -27,7 +28,7 @@ static void installInterruptHandler(void) {
 }
 
 static void removeInterruptHandler(void) {
-    if (!sSignalInstalled) return;
+    if (!sSignalInstalled || !jaiIsMainIsolate()) return;
     (void)signal(SIGINT, SIG_DFL);
     sSignalInstalled = false;
 }
@@ -127,7 +128,8 @@ void jaiVMInit(void) {
 
     sRunDepth = 0;
     vm.finallyPending.count = 0;
-    jaiInterrupted = 0;
+    if (jaiIsMainIsolate()) jaiInterrupted = 0;
+    else jaiInterruptSync();
 
     GCState *gc = JAI_ALLOC(GCState, 1);
     jaiGCInit(gc);
@@ -188,6 +190,7 @@ void jaiVMFree(void) {
     vm.cStopIteration = vm.cAssertionError = vm.cImportError = NULL;
     vm.cFileNotFoundError = vm.cPermissionError = vm.cParseError = NULL;
     vm.cLookupError = NULL;
+    vm.cIsolateError = vm.cChannelClosed = NULL;
 
     GCState *gc = vm.gc;
     if (gc != NULL) {
@@ -205,6 +208,14 @@ void jaiVMFree(void) {
     vm.stackTop = NULL;
     vm.frames = NULL;
     vm.frameCapacity = 0;
+}
+
+void jaiIsolateReleaseAll(void) {
+    jaiVMFree();
+    jaiJitReleaseIsolate();
+    jaiPageSpaceRelease();
+    jaiRuntimeReleaseIsolate();
+    jaiSlabReleaseAll();
 }
 
 JaiRunResult jaiVMRunModule(ObjModule *module, ObjFunction *body) {

@@ -41,6 +41,9 @@ typedef struct JaiIsoCore {
     size_t          pageInUseAtBegin;
     JaiPageCursor   pageCursor[JAI_SMALL_CLASSES + 1];
     JaiPageCursor   pageCursorFin[JAI_SMALL_CLASSES + 1];
+    char           *slabChain;
+    char           *pageRaw;
+    size_t          pageRawBytes;
 } JaiIsoCore;
 
 #if defined(__APPLE__) && defined(__aarch64__)

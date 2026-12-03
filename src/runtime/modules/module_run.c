@@ -49,6 +49,13 @@ bool jaiLoadPrelude(void) {
     return true;
 }
 
+ObjModule *jaiIsolateEnterModule(const char *path) {
+    if (!preludeDisabled()) (void)jaiLoadPrelude();
+    ObjModule *module = jaiImportPath(path);
+    if (module != NULL) jaiJitMainStarted();
+    return module;
+}
+
 static ObjList *installArgv(const char *scriptPath, int argc, char **argv) {
     int extra = argc > 0 ? argc : 0;
     ObjList *list = jaiListNew(extra + 1);

@@ -85,6 +85,10 @@ bool jaiCodeArenaUnseal(JaiCodeArena *arena);
 void jaiCodeArenaFree(JaiCodeArena *arena);
 
 JaiCodeArena *jaiJitArena(void);
+void jaiJitArenaRelease(void);
+void jaiJitReleaseIsolate(void);
+void jitDepthRelease(void);
+void jitEmitScratchRelease(void);
 
 const char *jitFnLabel(const ObjFunction *fn);
 void jitPerfMapNote(const void *entry, unsigned words, const ObjFunction *fn,

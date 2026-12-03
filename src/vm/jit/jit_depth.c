@@ -75,6 +75,17 @@ void jaiJitForgetFunction(const ObjFunction *fn) {
     sDepthLive--;
 }
 
+void jitDepthRelease(void) {
+    for (size_t i = 0; i < sDepthCap; i++) {
+        const ObjFunction *k = sDepthMemo[i].fn;
+        if (k != NULL && k != DEPTH_TOMB && sDepthMemo[i].depth != DEPTH_NONE)
+            free(sDepthMemo[i].depth);
+    }
+    free(sDepthMemo);
+    sDepthMemo = NULL;
+    sDepthCap = sDepthUsed = sDepthLive = 0;
+}
+
 void jitFree(int *map, int64_t *depths, int *chunkDepth, int count) {
     JAI_FREE_ARRAY(int, map, count);
     JAI_FREE_ARRAY(int64_t, depths, count);
@@ -114,5 +125,7 @@ int *chunkDepthTable(const ObjFunction *fn) {
 #else
 
 void jaiJitForgetFunction(const ObjFunction *fn) { (void)fn; }
+
+void jitDepthRelease(void) {}
 
 #endif

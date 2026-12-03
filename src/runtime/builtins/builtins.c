@@ -101,6 +101,7 @@ void jaiDefineNative(const char *name, JaiNativeFn fn, int minArity, int maxArit
     ObjModule *module = namespaceFor(&member);
     if (module == NULL || *member == '\0') return;
 
+    if (!jaiIsMainIsolate()) fn = jaiMainIsolateOnly(name, fn);
     ObjNative *native = jaiNativeNew(fn, member, minArity, maxArity, NULL);
     defineIn(module, member, OBJ_VAL(native));
 }
@@ -192,6 +193,7 @@ void jaiRegisterAllBuiltins(void) {
     jaiRegisterGraphPrimitives();
     jaiRegisterGpuReplayPrimitives();
     jaiRegisterCoreMLPrimitives();
+    jaiRegisterIsolatePrimitives();
 }
 
 typedef struct {

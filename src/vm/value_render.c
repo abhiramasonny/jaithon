@@ -527,6 +527,14 @@ bool renderValue(ValSink *s, Value v, bool repr, bool allowUser) {
             sinkStr(s, "'>");
             return true;
         }
+        case OBJ_SHARED: {
+            char text[64];
+            snprintf(text, sizeof text, "<%s %p>",
+                     jaiSharedKindName(AS_SHARED(v)->ref->kind),
+                     (void *)AS_SHARED(v)->ref);
+            sinkStr(s, text);
+            return true;
+        }
         case OBJ_ENUM_CTOR: {
             ObjEnumCtor *c = AS_ENUM_CTOR(v);
             const char *en = (c->type != NULL && c->type->name != NULL)

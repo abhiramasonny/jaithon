@@ -64,13 +64,29 @@ void jaiSlabRefill(size_t need) {
     unsigned tail = (unsigned)(jaiSlabLeft / JAI_SMALL_GRAIN);
     if (tail != 0) smallFree(jaiSlabNext, tail);
 
-    jaiSlabNext = (char *)malloc(JAI_SLAB_BYTES);
-    if (JAI_UNLIKELY(jaiSlabNext == NULL)) {
+    char *slab = (char *)malloc(JAI_SLAB_BYTES);
+    if (JAI_UNLIKELY(slab == NULL)) {
         JAI_PANIC("out of memory: cannot allocate %u bytes (%zu live)",
                   JAI_SLAB_BYTES, jaiHeapBytes);
     }
-    jaiSlabLeft = JAI_SLAB_BYTES;
+    *(char **)(void *)slab = jaiIsoCore()->slabChain;
+    jaiIsoCore()->slabChain = slab;
+    jaiSlabNext = slab + JAI_SMALL_GRAIN;
+    jaiSlabLeft = JAI_SLAB_BYTES - JAI_SMALL_GRAIN;
     (void)need;
+}
+
+void jaiSlabReleaseAll(void) {
+    char *slab = jaiIsoCore()->slabChain;
+    while (slab != NULL) {
+        char *next = *(char **)(void *)slab;
+        free(slab);
+        slab = next;
+    }
+    jaiIsoCore()->slabChain = NULL;
+    jaiSlabNext = NULL;
+    jaiSlabLeft = 0;
+    memset(jaiSmallBin, 0, sizeof jaiSmallBin);
 }
 
 static void *slabCarve(size_t need) {

@@ -62,6 +62,10 @@ void setOptions(const JaiRunOptions *opts) {
     sOptionsSet = true;
 }
 
+const JaiRunOptions *jaiRunOptionsCurrent(void) { return moduleOptions(); }
+
+void jaiRunOptionsAdopt(const JaiRunOptions *opts) { setOptions(opts); }
+
 bool importFailure(JaiDiagCode code, ObjClass *klass, const char *fmt, ...) {
     char message[512];
     va_list ap;
@@ -156,6 +160,7 @@ static uint64_t fnvMix(uint64_t h, const unsigned char *data, size_t n) {
 
 static void exportFrontEndIdentity(void) {
     static int exported = -1;
+    if (!jaiIsMainIsolate()) return;
     int want = (sFrontEndOffSeed || seedDisabled() || jaiSeedCount() == 0) ? 0 : 1;
     if (want == exported) return;
     exported = want;
@@ -173,6 +178,8 @@ static void exportFrontEndIdentity(void) {
     }
     (void)setenv("JAITHON_FRONT_END_ID", text, 1);
 }
+
+void jaiFrontEndIdentityExport(void) { exportFrontEndIdentity(); }
 
 static bool seedBuiltFrom(const JaiSeedEntry *seeded, uint64_t hash) {
     uint64_t recorded = 0;
@@ -467,11 +474,7 @@ void forgetModule(ObjString *pathKey) {
     (void)jaiTableDelete(&vm.modules, OBJ_VAL(pathKey));
 }
 
-bool runModuleBody(ObjModule *module, ObjFunction *body) {
-    if (vm.frameCount == 0) {
-        return jaiVMRunModule(module, body) == JAI_RUN_OK;
-    }
-
+static bool callModuleBody(ObjModule *module, ObjFunction *body) {
     body->module = module;
     ObjClosure *closure = jaiClosureNew(body);
     module->body = closure;
@@ -486,6 +489,16 @@ bool runModuleBody(ObjModule *module, ObjFunction *body) {
     return true;
 }
 
+bool runModuleBody(ObjModule *module, ObjFunction *body) {
+    if (vm.frameCount == 0) {
+        return jaiVMRunModule(module, body) == JAI_RUN_OK;
+    }
+    return callModuleBody(module, body);
+}
+
+static ObjModule *importResolved(const char *name, const char *path,
+                                 bool keepError);
+
 ObjModule *jaiImportModule(const char *dottedName, const char *fromDir) {
     jaiJitStartSampling();
     if (vm.builtins == NULL) JAI_PANIC("jaiImportModule before jaiVMInit");
@@ -493,8 +506,27 @@ ObjModule *jaiImportModule(const char *dottedName, const char *fromDir) {
 
     char path[JAI_MAX_PATH];
     if (!jaiResolveModulePath(dottedName, fromDir, path, sizeof path)) return NULL;
+    return importResolved(displayName(dottedName), path, false);
+}
 
-    const char *name = displayName(dottedName);
+ObjModule *jaiImportPath(const char *path) {
+    jaiJitStartSampling();
+    ensurePathReady();
+    char name[JAI_MAX_PATH];
+    jaiModuleNameFor(path, name, sizeof name);
+    return importResolved(name, path, true);
+}
+
+ObjModule *jaiModuleByPath(const char *path) {
+    ObjString *key = jaiStringIntern(path, strlen(path));
+    Value existing;
+    if (jaiTableGetInterned(&vm.modules, key, &existing) && IS_MODULE(existing))
+        return AS_MODULE(existing);
+    return NULL;
+}
+
+static ObjModule *importResolved(const char *name, const char *path,
+                                 bool keepError) {
     ObjString *pathKey = jaiStringIntern(path, strlen(path));
 
     ObjModule *module = NULL;
@@ -546,7 +578,8 @@ ObjModule *jaiImportModule(const char *dottedName, const char *fromDir) {
     bool ok = false;
     if (body != NULL) {
         jaiPushRoot(OBJ_VAL(body));
-        ok = runModuleBody(module, body);
+        ok = keepError ? callModuleBody(module, body)
+                       : runModuleBody(module, body);
         jaiPopRoot();
     }
 
@@ -556,7 +589,7 @@ ObjModule *jaiImportModule(const char *dottedName, const char *fromDir) {
         module->state = MOD_FAILED;
         forgetModule(pathKey);
         resolveMemoForgetAll();
-        if (!vm.hasException && vm.frameCount > 0) {
+        if (!vm.hasException && (vm.frameCount > 0 || keepError)) {
             (void)jaiThrow(vm.cImportError, "%s: module '%s' failed to load",
                            jaiDiagCodeString(E0800_MODULE_NOT_FOUND), name);
         }
@@ -565,6 +598,13 @@ ObjModule *jaiImportModule(const char *dottedName, const char *fromDir) {
 
     module->state = MOD_LOADED;
     return module;
+}
+
+void jaiModulesReleaseIsolate(void) {
+    while (sImportStack.count > 0) importStackPop();
+    JAI_VEC_FREE(ImportFrame, &sImportStack);
+    prefetchDrop();
+    jaiModulePathRelease();
 }
 
 ObjModule *jaiImportFrontEndModule(const char *dottedName) {

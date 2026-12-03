@@ -2,6 +2,8 @@
 #ifndef JAI_OBJECT_H
 #define JAI_OBJECT_H
 
+#include <stdatomic.h>
+
 #include "vm/value.h"
 #include "vm/bytecode/chunk.h"
 #include "vm/table.h"
@@ -401,6 +403,7 @@ struct ObjClass {
     Value       dunderAdd, dunderSub, dunderMul, dunderDiv, dunderMod, dunderPow;
     Value       dunderNeg, dunderLen, dunderGetItem, dunderSetItem;
     Value       dunderContains, dunderIter, dunderNext, dunderCall;
+    ObjModule  *module;
 };
 
 ObjClass *jaiClassNew(ObjString *name, ObjClass *superclass);
@@ -449,6 +452,7 @@ struct ObjEnum {
     uint16_t     variantCount;
     JaiTable     methods;
     uint32_t     shapeId;
+    ObjModule   *module;
 };
 
 struct ObjEnumVal {
@@ -520,6 +524,40 @@ struct ObjFile {
 
 ObjFile *jaiFileNew(FILE *handle, ObjString *path, const char *mode);
 
+typedef enum {
+    JAI_SHARED_CHANNEL,
+    JAI_SHARED_BUFFER,
+    JAI_SHARED_ATOMIC,
+    JAI_SHARED_MUTEX,
+    JAI_SHARED_COND,
+    JAI_SHARED_ISOLATE,
+} JaiSharedKind;
+
+typedef struct JaiShared {
+    _Atomic int64_t refs;
+    uint32_t        kind;
+    void          (*destroy)(struct JaiShared *);
+} JaiShared;
+
+struct ObjShared {
+    Obj        obj;
+    JaiShared *ref;
+};
+
+static inline void jaiSharedRetain(JaiShared *s) {
+    atomic_fetch_add_explicit(&s->refs, 1, memory_order_relaxed);
+}
+
+static inline void jaiSharedRelease(JaiShared *s) {
+    if (atomic_fetch_sub_explicit(&s->refs, 1, memory_order_acq_rel) == 1)
+        s->destroy(s);
+}
+
+#define JAI_SHARED_WEIGHT 4096u
+
+ObjShared *jaiSharedNew(JaiShared *ref);
+const char *jaiSharedKindName(uint32_t kind);
+
 Obj  *jaiAllocateObject(size_t size, ObjType type);
 Obj  *jaiAllocateObjectRaw(size_t size, ObjType type);
 #define JAI_ALLOCATE_OBJ(type, objType)                                        \
@@ -564,6 +602,7 @@ JAI_INLINE size_t jaiObjSoleBlock(const Obj *obj) {
     case OBJ_MODULE:
     case OBJ_ENUM:
     case OBJ_FILE:
+    case OBJ_SHARED:
     case OBJ_TYPE_COUNT:
         return 0;
     }

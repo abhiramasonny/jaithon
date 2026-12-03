@@ -119,6 +119,7 @@ uint64_t jaiPageUnpopped(void);
 void jaiObjFinalize(Obj *obj);
 
 void jaiPageSpaceInit(void);
+void jaiPageSpaceRelease(void);
 void jaiPageCollectBegin(void);
 size_t jaiPageCollectEnd(void);
 size_t jaiPageSpaceReset(void);

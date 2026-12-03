@@ -163,7 +163,7 @@ double   jaiGCRootSec, jaiGCTraceSec;
 #endif
 
 #ifdef JAI_GC_VERIFY
-static bool sVerifying;
+static _Thread_local bool sVerifying;
 #endif
 
 void jaiGCMarkObject(Obj *obj) {
@@ -254,6 +254,7 @@ static void blackenClass(ObjClass *c) {
     jaiGCMark((Obj *)c->name);
     jaiGCMark((Obj *)c->qualifiedName);
     jaiGCMark((Obj *)c->superclass);
+    jaiGCMark((Obj *)c->module);
 
     jaiTableMark(&c->methods);
     jaiTableMark(&c->statics);
@@ -288,6 +289,7 @@ static void blackenClass(ObjClass *c) {
 
 static void blackenEnum(ObjEnum *e) {
     jaiGCMark((Obj *)e->name);
+    jaiGCMark((Obj *)e->module);
     jaiTableMark(&e->methods);
     if (e->variants == NULL) return;
     for (int i = 0; i < (int)e->variantCount; i++) {
@@ -393,6 +395,8 @@ static void blackenObject(Obj *obj) {
     case OBJ_FILE:
         jaiGCMark((Obj *)((ObjFile *)obj)->path);
         break;
+    case OBJ_SHARED:
+        break;
 
     case OBJ_ENUM_CTOR:
         jaiGCMark((Obj *)((ObjEnumCtor *)obj)->type);
@@ -423,6 +427,7 @@ static void markWellKnownClasses(void) {
         vm.cRuntimeError, vm.cRecursionError, vm.cStopIteration,
         vm.cAssertionError, vm.cImportError, vm.cFileNotFoundError,
         vm.cPermissionError, vm.cParseError, vm.cLookupError,
+        vm.cIsolateError, vm.cChannelClosed,
     };
     for (size_t i = 0; i < sizeof classes / sizeof classes[0]; i++)
         jaiGCMark((Obj *)classes[i]);

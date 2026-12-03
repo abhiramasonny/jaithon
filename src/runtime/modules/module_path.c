@@ -422,6 +422,36 @@ void jaiModulePathAdd(const char *dir) {
     syncModulePathMirror();
 }
 
+char **jaiModulePathUserDirs(int *count) {
+    *count = sUserDirs.count;
+    char **dirs = (char **)malloc(sizeof(char *) * (size_t)(sUserDirs.count + 1));
+    if (dirs == NULL) {
+        *count = 0;
+        return NULL;
+    }
+    for (int i = 0; i < sUserDirs.count; i++) dirs[i] = strdup(sUserDirs.data[i]);
+    dirs[sUserDirs.count] = NULL;
+    return dirs;
+}
+
+void jaiModulePathRelease(void) {
+    dirListClear(&sUserDirs);
+    dirListClear(&sLibDirs);
+    JAI_VEC_FREE(char *, &sUserDirs);
+    JAI_VEC_FREE(char *, &sLibDirs);
+    memoClear(&sResolved);
+    memoClear(&sCanonical);
+    memoClear(&sCanonicalDirs);
+    JAI_FREE_ARRAY(MemoEntry, sResolved.slots, sResolved.cap);
+    JAI_FREE_ARRAY(MemoEntry, sCanonical.slots, sCanonical.cap);
+    JAI_FREE_ARRAY(MemoEntry, sCanonicalDirs.slots, sCanonicalDirs.cap);
+    memset(&sResolved, 0, sizeof sResolved);
+    memset(&sCanonical, 0, sizeof sCanonical);
+    memset(&sCanonicalDirs, 0, sizeof sCanonicalDirs);
+    sPathReady = false;
+    sPathComplete = true;
+}
+
 void ensurePathReady(void) {
     if (!sPathReady) jaiModulePathInit(NULL);
 }

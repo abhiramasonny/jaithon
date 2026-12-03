@@ -341,6 +341,10 @@ static void crcInit(void) {
     sCrcReady = true;
 }
 
+void jaiCrcWarm(void) {
+    if (!sCrcReady) crcInit();
+}
+
 static bool nCrc32(int argc, Value *args, Value *out) {
     (void)argc;
     if (!sCrcReady) crcInit();

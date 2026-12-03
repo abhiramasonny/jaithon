@@ -26,6 +26,7 @@ typedef struct ObjEnumVal ObjEnumVal;
 typedef struct ObjEnumCtor ObjEnumCtor;
 typedef struct ObjIter    ObjIter;
 typedef struct ObjFile    ObjFile;
+typedef struct ObjShared  ObjShared;
 
 typedef enum {
     VAL_NULL = 0,
@@ -73,7 +74,7 @@ typedef enum {
     OBJ_STRING, OBJ_BYTES, OBJ_LIST, OBJ_DICT, OBJ_SET, OBJ_TUPLE, OBJ_RANGE,
     OBJ_FUNCTION, OBJ_CLOSURE, OBJ_UPVALUE, OBJ_NATIVE, OBJ_BOUND,
     OBJ_CLASS, OBJ_TRAIT, OBJ_INSTANCE, OBJ_MODULE, OBJ_ENUM, OBJ_ENUM_VAL,
-    OBJ_ITER, OBJ_FILE, OBJ_ENUM_CTOR, OBJ_STRBUF, OBJ_TYPE_COUNT
+    OBJ_ITER, OBJ_FILE, OBJ_ENUM_CTOR, OBJ_STRBUF, OBJ_SHARED, OBJ_TYPE_COUNT
 } ObjType;
 
 struct Obj {
@@ -107,13 +108,14 @@ struct Obj {
 #define IS_ENUM_CTOR(v)   IS_OBJ_TYPE(v, OBJ_ENUM_CTOR)
 #define IS_ITER(v)        IS_OBJ_TYPE(v, OBJ_ITER)
 #define IS_FILE(v)        IS_OBJ_TYPE(v, OBJ_FILE)
+#define IS_SHARED(v)      IS_OBJ_TYPE(v, OBJ_SHARED)
 
 JAI_INLINE bool jaiValueIsInertGlobal(Value v) {
     if (!IS_OBJ(v)) return true;
     switch (AS_OBJ(v)->type) {
     case OBJ_STRING: case OBJ_BYTES:  case OBJ_LIST:  case OBJ_DICT:
     case OBJ_SET:    case OBJ_TUPLE:  case OBJ_RANGE: case OBJ_INSTANCE:
-    case OBJ_ITER:   case OBJ_FILE:   case OBJ_STRBUF:
+    case OBJ_ITER:   case OBJ_FILE:   case OBJ_STRBUF: case OBJ_SHARED:
         return true;
     default:
         return false;
@@ -141,6 +143,7 @@ JAI_INLINE bool jaiValueIsInertGlobal(Value v) {
 #define AS_ENUM_CTOR(v)   ((ObjEnumCtor *)AS_OBJ(v))
 #define AS_ITER(v)        ((ObjIter *)AS_OBJ(v))
 #define AS_FILE(v)        ((ObjFile *)AS_OBJ(v))
+#define AS_SHARED(v)      ((ObjShared *)AS_OBJ(v))
 
 typedef JAI_VEC(Value) ValueArray;
 

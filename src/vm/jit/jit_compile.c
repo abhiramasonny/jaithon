@@ -18,6 +18,27 @@
 #include <pthread.h>
 #include "common/thread_stack.h"
 
+#define JIT_SCRATCH_SLOTS 8
+
+static _Thread_local Emit **sScratchSlots[JIT_SCRATCH_SLOTS];
+static _Thread_local int    sScratchCount;
+
+Emit *jitEmitScratch(Emit **slot) {
+    if (*slot == NULL) {
+        *slot = JAI_ALLOC_ZEROED(Emit, 1);
+        if (sScratchCount < JIT_SCRATCH_SLOTS) sScratchSlots[sScratchCount++] = slot;
+    }
+    return *slot;
+}
+
+void jitEmitScratchRelease(void) {
+    for (int i = 0; i < sScratchCount; i++) {
+        JAI_FREE(Emit, *sScratchSlots[i]);
+        *sScratchSlots[i] = NULL;
+    }
+    sScratchCount = 0;
+}
+
 static bool jitRecompileOn(void) {
     return true;
 }
@@ -1190,5 +1211,7 @@ bool compileFuncOnce(ObjClosure *closure, Value *slotBase,
 bool jaiJitCompileFunc(ObjClosure *closure, Value *slotBase) {
     (void)closure; (void)slotBase; return false;
 }
+
+void jitEmitScratchRelease(void) {}
 
 #endif

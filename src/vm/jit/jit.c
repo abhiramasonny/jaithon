@@ -24,6 +24,14 @@ bool jaiJitEnabled(void) {
 static _Thread_local JaiCodeArena sArena;
 static _Thread_local bool sArenaReady;
 
+void jaiJitReleaseIsolate(void) {
+    if (sArenaReady) jaiCodeArenaFree(&sArena);
+    sArenaReady = false;
+    jaiJitArenaRelease();
+    jitEmitScratchRelease();
+    jitDepthRelease();
+}
+
 static bool arenaReady(void) {
     if (!sArenaReady) {
         if (!jaiCodeArenaInit(&sArena, jaiCodeArenaDefaultCapacity())) return false;

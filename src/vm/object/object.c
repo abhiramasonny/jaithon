@@ -227,6 +227,14 @@ void jaiFreeObject(Obj *obj) {
         JAI_FREE(ObjFile, obj);
         return;
     }
+    case OBJ_SHARED: {
+        ObjShared *sh = (ObjShared *)obj;
+        if (sh->ref != NULL) jaiSharedRelease(sh->ref);
+        sh->ref = NULL;
+        jaiHeapBytes = jaiHeapBytes > JAI_SHARED_WEIGHT ? jaiHeapBytes - JAI_SHARED_WEIGHT : 0;
+        JAI_FREE(ObjShared, obj);
+        return;
+    }
     case OBJ_STRING:
     case OBJ_STRBUF:
     case OBJ_BYTES:
@@ -306,6 +314,7 @@ const char *jaiObjTypeName(ObjType t) {
     case OBJ_ENUM_CTOR: return "function";
     case OBJ_ITER:      return "iterator";
     case OBJ_FILE:      return "file";
+    case OBJ_SHARED:    return "shared";
     case OBJ_TYPE_COUNT: break;
     }
     return "object";

@@ -59,6 +59,7 @@ const char *jaiTypeNameStatic(Value v) {
         [OBJ_MODULE] = "module",    [OBJ_ENUM] = "enum",
         [OBJ_ITER] = "iterator",    [OBJ_FILE] = "file",
         [OBJ_UPVALUE] = "upvalue",  [OBJ_ENUM_CTOR] = "fn",
+        [OBJ_SHARED] = "shared",
     };
 
     ValueType type = jaiValueType(v);
@@ -232,6 +233,8 @@ bool jaiValuesEqual(Value a, Value b) {
                                ra->step == rb->step &&
                                ra->inclusive == rb->inclusive;
                     }
+                    case OBJ_SHARED:
+                        return AS_SHARED(a)->ref == AS_SHARED(b)->ref;
                     case OBJ_LIST:
                     case OBJ_DICT:
                     case OBJ_SET:
@@ -407,6 +410,7 @@ uint64_t jaiValueHash(Value v, bool *ok) {
         case OBJ_SET:
             *ok = false;
             return 0;
+        case OBJ_SHARED: return hashPointer(AS_SHARED(v)->ref);
         default: return hashPointer(AS_OBJ(v));
     }
 

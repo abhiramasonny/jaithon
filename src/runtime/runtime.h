@@ -103,4 +103,20 @@ void jaiImportGraphFree(void);
 
 bool jaiLoadPrelude(void);
 
+const JaiRunOptions *jaiRunOptionsCurrent(void);
+void       jaiRunOptionsAdopt(const JaiRunOptions *opts);
+char     **jaiModulePathUserDirs(int *count);
+void       jaiModulePathRelease(void);
+ObjModule *jaiImportPath(const char *path);
+ObjModule *jaiModuleByPath(const char *path);
+ObjModule *jaiIsolateEnterModule(const char *path);
+void       jaiModulesReleaseIsolate(void);
+void       jaiFrontEndIdentityExport(void);
+void       jaiRuntimeReleaseIsolate(void);
+void       jaiRegisterIsolatePrimitives(void);
+JaiNativeFn jaiMainIsolateOnly(const char *name, JaiNativeFn fn);
+void       jaiStrMethodsWarm(void);
+void       jaiBytesMethodsWarm(void);
+void       jaiCrcWarm(void);
+
 #endif /* JAI_RUNTIME_H */

@@ -4,6 +4,7 @@
 #include <math.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 
 #include "vm/vm.h"
@@ -23,6 +24,30 @@
 
 
 volatile sig_atomic_t jaiInterrupted;
+static _Atomic uint32_t jaiInterruptEpoch;
+_Atomic int32_t jaiLiveIsolates = 1;
+static _Atomic int32_t sInterruptAcks;
+static _Thread_local uint32_t sInterruptSeen;
+
+void jaiInterruptRaise(void) {
+    atomic_fetch_add(&jaiInterruptEpoch, 1);
+    atomic_store(&sInterruptAcks, 0);
+    jaiInterrupted = 1;
+}
+
+void jaiInterruptSync(void) { sInterruptSeen = atomic_load(&jaiInterruptEpoch); }
+
+bool jaiInterruptTake(void) {
+    if (jaiInterrupted != 1) return false;
+    uint32_t epoch = atomic_load(&jaiInterruptEpoch);
+    if (sInterruptSeen == epoch) return false;
+    sInterruptSeen = epoch;
+    if (atomic_fetch_add(&sInterruptAcks, 1) + 1 >= atomic_load(&jaiLiveIsolates)) {
+        atomic_store(&sInterruptAcks, 0);
+        jaiInterrupted = 0;
+    }
+    return true;
+}
 
 void jaiPushRoot(Value v)   { jaiGCPushRoot(v); }
 void jaiPopRoot(void)       { jaiGCPopRoot(); }
@@ -121,8 +146,7 @@ static bool safepoint(void) {
             }
         }
     }
-    if (JAI_UNLIKELY(jaiInterrupted == 1)) {
-        jaiInterrupted = 0;
+    if (JAI_UNLIKELY(jaiInterrupted == 1) && jaiInterruptTake()) {
         return jaiThrow(vm.cRuntimeError, "interrupted");
     }
     jaiGCMaybeCollect();
@@ -255,12 +279,18 @@ vmThrow: {
 
 static JaiIsolate sMainIsolate;
 
+void jaiIsolateInitFields(JaiIsolate *iso) {
+    iso->jitTickEdges = INT32_MAX;
+    iso->thunkFrame = -1;
+    iso->jitThrowIp = -1;
+    iso->shapeIdNext = 1;
+}
+
+bool jaiIsMainIsolate(void) { return jaiIsolate() == &sMainIsolate; }
+
 __attribute__((constructor(102))) static void bindMainIsolate(void) {
     jaiIsoBindThread(&sMainIsolate.core);
-    sMainIsolate.jitTickEdges = INT32_MAX;
-    sMainIsolate.thunkFrame = -1;
-    sMainIsolate.jitThrowIp = -1;
-    sMainIsolate.shapeIdNext = 1;
+    jaiIsolateInitFields(&sMainIsolate);
 }
 
 static _Thread_local uintptr_t sRunStackFloor;

@@ -73,6 +73,7 @@ typedef struct VM {
                 *cRuntimeError, *cRecursionError, *cStopIteration,
                 *cAssertionError, *cImportError, *cFileNotFoundError,
                 *cPermissionError, *cParseError, *cLookupError;
+    ObjClass    *cIsolateError, *cChannelClosed;
 
     bool         debugTrace;
     bool         countInstructions;
@@ -148,6 +149,14 @@ typedef struct JaiIsolate {
 #define gJitIterSpare   (jaiIsolate()->jitIterSpare)
 
 static inline ObjString **jaiAsciiCharTable(void) { return jaiAsciiChars; }
+
+void jaiIsolateInitFields(JaiIsolate *iso);
+bool jaiIsMainIsolate(void);
+void jaiIsolateReleaseAll(void);
+extern _Atomic int32_t jaiLiveIsolates;
+void jaiInterruptRaise(void);
+void jaiInterruptSync(void);
+bool jaiInterruptTake(void);
 
 typedef enum {
     JAI_RUN_OK,
@@ -289,6 +298,8 @@ bool jaiThrowValue(Value exception);
 void jaiClearException(void);
 JaiFrameInfo *jaiBuildTraceback(int *outCount);
 void jaiReportUncaught(Value exception);
+void jaiDescribeUncaught(Value exception, char **type, char **message,
+                         char **traceback);
 
 void jaiPushRoot(Value v);
 void jaiPopRoot(void);
