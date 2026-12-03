@@ -345,6 +345,9 @@ pub class SingleThreadedExecutor {
     #: Make `spin` return after the current callback.
     pub fn cancel(self) -> void { self.canceled = true }
 
+    #: Whether `cancel()` was called since the last `spin`.
+    pub fn is_canceled(self) -> bool { return self.canceled }
+
     #: Remove every node.
     pub fn shutdown(self, timeout_sec: any = null) -> bool {
         for n in self.nodes { n.executor = null }

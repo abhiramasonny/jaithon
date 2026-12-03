@@ -128,7 +128,11 @@ pub fn app_isolate(
         if not ok or start != true { return 0 }
     }
     try {
-        ex.spin()
+        var driven = false
+        for n in built {
+            if not driven { driven = n.spin_driver(ex) }
+        }
+        if not driven { ex.spin() }
     } catch e: Error {
         report.send(["died", specs[0][0], e.message])
         return 1
