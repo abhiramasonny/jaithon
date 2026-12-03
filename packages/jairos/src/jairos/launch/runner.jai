@@ -452,7 +452,13 @@ pub class Launcher {
         if not env.has("RCUTILS_LOGGING_BUFFERED_STREAM") {
             env["RCUTILS_LOGGING_BUFFERED_STREAM"] = "0"
         }
-        let p = os.spawn(["/bin/sh", "-c", script, "sh"] + u.cmd, cwd: u.cwd, environment: env)
+        let perl = os.which("perl")
+        let wrapper = if perl != null {
+            [perl, "-e", _PERL_EXEC, out_path, err_path]
+        } else {
+            ["/bin/sh", "-c", script, "sh"]
+        }
+        let p = os.spawn(wrapper + u.cmd, cwd: u.cwd, environment: env)
         let r = self.running.get(u.id) ?? _Running(u)
         r.process = p
         r.pid = p.pid
@@ -958,3 +964,5 @@ fn _has_ros_steps(steps: list[Step]) -> bool {
 }
 
 fn _shq(text: str) -> str { return "'" + text.replace("'", "'\\''") + "'" }
+
+let _PERL_EXEC: str = "my ($o, $e) = splice(@ARGV, 0, 2); $SIG{INT} = 'DEFAULT'; open(STDOUT, '>>', $o) or die \"$o: $!\\n\"; open(STDERR, '>>', $e) or die \"$e: $!\\n\"; exec { $ARGV[0] } @ARGV or die \"cannot run $ARGV[0]: $!\\n\";"
