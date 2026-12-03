@@ -345,6 +345,7 @@ fn _ty_of_code(c: str) -> int {
 
 fn _elem_of_code(c: str) -> int {
     if c == "y" { return E_B8 }
+    if c == "g" { return E_F32 }
     if c == "f" { return E_F64 }
     if c == "i" { return E_I64 }
     return E_U8
@@ -718,7 +719,8 @@ pub class Builder {
                 let ptr = self.f.emit(entry, O_ARG, T_PTR, [], self.int_args)
                 let length = self.f.emit(entry, O_ARG, T_I64, [], self.int_args + 1)
                 self.int_args += 2
-                self._declare_list(name, _View(ptr, length, _elem_of_code(code), self.nparams))
+                let elem = _elem_of_code(code)
+                self._declare_list(name, _View(ptr, length, elem, self.nparams, if elem == E_F32 { "f32" } else { "" }))
             } elif ty == T_F64 {
                 self._declare(name, self.f.emit(entry, O_ARG, T_F64, [], 1000 + self.float_args))
                 self.float_args += 1
