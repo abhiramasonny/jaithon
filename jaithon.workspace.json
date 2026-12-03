@@ -6,6 +6,7 @@
     "packages/jailearn",
     "packages/jainum",
     "packages/jaiplot",
+    "packages/jairos",
     "packages/jaisci",
     "packages/jaitensor",
     "packages/jaitoml",

@@ -124,6 +124,7 @@ unit_args+=(
     "$ROOT/packages/jaisci/tests"
     "$ROOT/packages/jaitoml/tests"
     "$ROOT/packages/jaiyaml/tests"
+    "$ROOT/packages/jairos/tests"
 )
 
 unit_pid=""
