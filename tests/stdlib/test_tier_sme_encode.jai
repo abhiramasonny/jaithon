@@ -1,7 +1,7 @@
-#: The typed tier's SME and streaming SVE encoders against clang's assembler, word for word.
+#: The typed tier's SME, streaming SVE and fused multiply-add encoders against clang's assembler.
 from jaithon.tier.a64 import smstart, smstop, sme_zero, fmopa, sve_ld1, sve_ld1_vl, sve_st1, sve_st1_vl
 from jaithon.tier.a64 import za_ld1, za_st1, mova_zt, mova_tz, ptrue, whilelt, sve_cnt, rdsvl, addvl
-from jaithon.tier.a64 import sve_fadd, sve_fsub, mrs_tpidr2
+from jaithon.tier.a64 import sve_fadd, sve_fsub, mrs_tpidr2, fmadd, fmla_elem
 from std.os import run, which, platform
 from std.test import assert_eq, assert_true
 
@@ -50,6 +50,11 @@ fn _cases() -> list[tuple[int, str]] {
         (sve_fadd(4, 5, 6, true), "fadd z4.s, z5.s, z6.s"),
         (sve_fsub(7, 8, 9, true), "fsub z7.s, z8.s, z9.s"),
         (mrs_tpidr2(16), "mrs x16, tpidr2_el0"),
+        (fmadd(1, 2, 3, 4, 0), "fmadd d1, d2, d3, d4"),
+        (fmadd(31, 0, 30, 29, 1), "fmsub d31, d0, d30, d29"),
+        (fmadd(5, 6, 7, 8, 2), "fnmsub d5, d6, d7, d8"),
+        (fmla_elem(16, 3, 7, 0, false), "fmla v16.2d, v3.2d, v7.d[0]"),
+        (fmla_elem(31, 0, 20, 1, true), "fmls v31.2d, v0.2d, v20.d[1]"),
     ]
 }
 

@@ -1,5 +1,5 @@
-#: `@fast_math` matrix-multiply nests on the SME path against strict compiled references:
-#: every store mode and layout, odd and edge shapes, K blocking, aliasing and bounds fallbacks.
+#: `@fast_math` matrix-multiply nests on the SME and NEON kernels against strict compiled
+#: references: every store mode and layout, odd and edge shapes, K blocking, aliasing, bounds.
 from jaithon.tier import compile_fn
 from std.os import set_env, unset_env
 from std.linalg import float32
@@ -200,10 +200,13 @@ fn _here() -> str {
     return f"{root}/tests/stdlib/test_tier_sme.jai"
 }
 
-fn _compiled(name: str, fallback: any) -> any {
-    set_env("JAITHON_TIER_SME_MIN", "1")
+#: Compile `name` so every recognised nest takes the SME kernel, or with `neon` the NEON one.
+fn _compiled(name: str, fallback: any, neon: bool = false) -> any {
+    set_env("JAITHON_TIER_SME_MIN", if neon { "1000000000000" } else { "1" })
+    set_env("JAITHON_TIER_NEON_MIN", "1")
     let f = compile_fn(_here(), name, fallback)
     unset_env("JAITHON_TIER_SME_MIN")
+    unset_env("JAITHON_TIER_NEON_MIN")
     return f
 }
 
@@ -261,7 +264,15 @@ let SHAPES: list[tuple[int, int, int]] = [
 ]
 
 fn _check(fast_name: str, fast_fn: any, strict_name: str, strict_fn: any, shapes: list[tuple[int, int, int]], c_len: fn(int, int, int) -> int) -> void {
-    let fast = _compiled(fast_name, fast_fn)
+    _check_on(_compiled(fast_name, fast_fn), fast_name, strict_name, strict_fn, shapes, c_len)
+    var small: list[tuple[int, int, int]] = []
+    for (m, n, k) in shapes {
+        if n * k <= 4096 { small.push((m, n, k)) }
+    }
+    _check_on(_compiled(fast_name, fast_fn, true), fast_name + " neon", strict_name, strict_fn, small, c_len)
+}
+
+fn _check_on(fast: any, fast_name: str, strict_name: str, strict_fn: any, shapes: list[tuple[int, int, int]], c_len: fn(int, int, int) -> int) -> void {
     let strict = _strict(strict_name, strict_fn)
     for (m, n, k) in shapes {
         let a = _fill(m * k, m + 3 * n + 7 * k)

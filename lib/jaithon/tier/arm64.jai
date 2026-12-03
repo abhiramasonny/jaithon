@@ -8,7 +8,7 @@ from .ir import O_FFLOOR, O_FCEIL, O_FTRUNC, O_I2F, O_ICMP, O_FCMP, O_NOT, O_SEL
 from .ir import O_LOAD, O_STORE, O_CALL, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO
 from .ir import O_INDEX, O_F2I, O_ABSO, O_UCHK, O_ADDR, O_LDX, O_STX, O_VLDX, O_VSTX, O_COPY
 from .ir import O_VLOAD, O_VSTORE, O_VADD, O_VSUB, O_VMUL, O_VDIV, O_VSPLAT, O_VPACK, O_VLANE
-from .ir import O_VMULL, O_VNEG, O_VSQRT, O_FRND, O_EXT, O_F2IS, O_ISHRU, O_GEMM
+from .ir import O_VMULL, O_VNEG, O_VSQRT, O_FRND, O_EXT, O_F2IS, O_ISHRU, O_GEMM, O_FMA
 from .ir import E_F32, E_I32, E_U32, elem_width
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
 from .ir import S_INDEX, S_OVERFLOW, S_IDIV0, S_F2I, OV_ADD, OV_SUB, OV_MUL, OV_FLOORDIV
@@ -26,6 +26,7 @@ from .a64 import ldr_s, str_s, ldr_w, str_w, ldrsw, ldr_s_rr, str_s_rr, ldr_w_rr
 from .a64 import ldrsw_rr, fcvt_sd, fcvt_ds, ext_bits, fcvtzs_w, fcvtzu_w, lsrv, lsr_ri
 from .a64 import ret, vfadd, vfsub, vfmul, vfdiv, vfneg, vfsqrt, vfmul_elem, vmov, vzero, vdup
 from .a64 import dup_lane, ins_hi, ins_lo, tst_rr
+from .a64 import fmadd
 from .sme import gemm_kernel
 
 let _X15: int = 15
@@ -1311,6 +1312,28 @@ pub class Emitter {
             self.put(frintz(d, self.gd(args[0], _V30)))
         } elif op == O_I2F {
             self.put(scvtf(d, self.gx(args[0], _X16)))
+        } elif op == O_FMA {
+            let x = self.gd(args[0], _V30)
+            let y = self.gd(args[1], _V31)
+            let cv = f.vals[args[2]]
+            let cl = self.a.loc[args[2]]
+            if cv.op == O_CF or cl >= SLOT {
+                if d != x and d != y and d != _V30 {
+                    self.put(fmadd(d, x, y, self.gd(args[2], d), v.imm))
+                } else {
+                    self.put(fmul(_V30, x, y))
+                    let z = self.gd(args[2], _V31)
+                    if v.imm == 0 {
+                        self.put(fadd(d, _V30, z))
+                    } elif v.imm == 1 {
+                        self.put(fsub(d, z, _V30))
+                    } else {
+                        self.put(fsub(d, _V30, z))
+                    }
+                }
+            } else {
+                self.put(fmadd(d, x, y, cl - FPR, v.imm))
+            }
         } elif op == O_FMIN or op == O_FMAX {
             let x = self.gd(args[0], _V30)
             let y = self.gd(args[1], _V31)

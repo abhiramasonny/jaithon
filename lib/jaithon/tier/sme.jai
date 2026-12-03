@@ -1,10 +1,11 @@
-#: The SME matrix-multiply kernel the tier calls for recognised `@fast_math` loop nests:
-#: C (+)= A * B over ZA tiles with FMOPA, packing transposed panels through ZA0.
+#: The matrix-multiply kernels the tier calls for recognised `@fast_math` loop nests:
+#: SME (C (+)= A * B over ZA tiles with FMOPA) for large ones, NEON FMLA for small ones.
 from .a64 import add_rr, sub_rr, add_ri, sub_ri, cmp_rr, cmp_ri, madd, mov_rr, mov_sp, movz, csel
 from .a64 import mul_rr, lsl_ri, stp_x_pre, ldp_x_post, stp_x, ldp_x, stp_d, ldp_d, str_x, b, b_cond
 from .a64 import cbz, cbnz, ret, smstart, smstop, sme_zero, fmopa, sve_ld1_vl, sve_st1_vl, za_ld1
 from .a64 import za_st1, mova_zt, ptrue, whilelt, sve_cnt, rdsvl, addvl, sve_fadd, sve_fsub
-from .a64 import mrs_tpidr2, and_ri, logical_imm
+from .a64 import mrs_tpidr2, and_ri, logical_imm, ldr_q, str_q, ldr_d, str_d, ldr_x, vzero
+from .a64 import movi_d0, vfadd, vfsub, fadd, fsub, fmadd, fmla_elem
 
 #: Store modes, in bits 1-3 of the gemm op's immediate (bit 0 selects f32).
 #: SET: C = A*B. ACC: C += A*B one fused step per k. ACCS: C -= A*B likewise.
@@ -17,6 +18,12 @@ pub const G_SUB: int = 4
 
 #: Depth of one K block: the packed panels hold this many k values.
 pub const G_KC: int = 256
+
+#: Immediate bit selecting the NEON kernel (f64 only, for products below the SME crossover).
+pub const G_NEON: int = 16
+
+#: The NEON kernel packs a transposed B on the stack: callers keep N * K at most this.
+pub const G_NEON_PACK: int = 4096
 
 let _LT: int = 11
 let _GT: int = 12
@@ -200,24 +207,9 @@ fn _rows(a: _Asm, load: bool, nt: int, f32: bool, mode: int) -> void {
     }
 }
 
-#: Words of the kernel for `imm` (bit 0 f32, bits 1-3 the store mode). Called with
-#: x0 A, x1 A offset, x2 A row stride, x3 A k stride, x4 B, x5 B offset, x6 B k stride,
-#: x7 B column stride, x8 C, x9 C offset, x10 C row stride, x11 M, x12 N, x13 K (strides and
-#: offsets in elements, C columns contiguous, one of each A and B stride pair 1). Returns 0
-#: in x0, or 1 without touching memory when C overlaps A or B or a caller has ZA saved.
-#: Preserves x19-x29 and d8-d15; streaming mode is on only between its smstart and smstop.
-pub fn gemm_kernel(imm: int) -> list[int] {
-    let f32 = imm & 1 == 1
-    let mode = imm >> 1 & 7
-    let sh = if f32 { 2 } else { 3 }
-    let w = 1 << sh
-    let nt = if f32 { 2 } else { 4 }
-    let a = _Asm()
-    a.put(stp_x_pre(29, 30, 31, -16))
-    a.put(mov_sp(29, 31))
-    a.put(sub_ri(31, 31, 144))
-    for k in 0..5 { a.put(stp_x(19 + 2 * k, 20 + 2 * k, 31, 16 * k)) }
-    for k in 0..4 { a.put(stp_d(8 + 2 * k, 9 + 2 * k, 31, 80 + 16 * k)) }
+#: Move the arguments into their working registers (offsets folded into the pointers) and
+#: branch to `decline` when C overlaps A or B, or (`za`) when a caller holds ZA lazily.
+fn _prelude(a: _Asm, sh: int, decline: int, za: bool) -> void {
     a.put(add_rr(0, 0, 1, sh))
     a.put(mov_rr(1, 2))
     a.put(mov_rr(2, 3))
@@ -229,9 +221,10 @@ pub fn gemm_kernel(imm: int) -> list[int] {
     a.put(mov_rr(8, 11))
     a.put(mov_rr(9, 12))
     a.put(mov_rr(10, 13))
-    let decline = a.label()
-    a.put(mrs_tpidr2(16))
-    a.jump(decline, 1, 1, 16)
+    if za {
+        a.put(mrs_tpidr2(16))
+        a.jump(decline, 1, 1, 16)
+    }
     a.put(sub_ri(16, _M, 1))
     a.put(madd(11, 16, _CSI, _N))
     a.put(add_rr(11, _PC, 11, sh))
@@ -257,6 +250,29 @@ pub fn gemm_kernel(imm: int) -> list[int] {
     a.put(cmp_rr(_PB, 11))
     a.jump(decline, 3)
     a.here(b_ok)
+}
+
+#: Words of the kernel for `imm` (bit 0 f32, bits 1-3 the store mode, `G_NEON`). Called with
+#: x0 A, x1 A offset, x2 A row stride, x3 A k stride, x4 B, x5 B offset, x6 B k stride,
+#: x7 B column stride, x8 C, x9 C offset, x10 C row stride, x11 M, x12 N, x13 K (strides and
+#: offsets in elements, C columns contiguous, one of each A and B stride pair 1). Returns 0
+#: in x0, or 1 without touching memory when C overlaps A or B or a caller has ZA saved.
+#: Preserves x19-x29 and d8-d15; streaming mode is on only between its smstart and smstop.
+pub fn gemm_kernel(imm: int) -> list[int] {
+    if imm & G_NEON != 0 { return _neon_kernel(imm >> 1 & 7) }
+    let f32 = imm & 1 == 1
+    let mode = imm >> 1 & 7
+    let sh = if f32 { 2 } else { 3 }
+    let w = 1 << sh
+    let nt = if f32 { 2 } else { 4 }
+    let a = _Asm()
+    a.put(stp_x_pre(29, 30, 31, -16))
+    a.put(mov_sp(29, 31))
+    a.put(sub_ri(31, 31, 144))
+    for k in 0..5 { a.put(stp_x(19 + 2 * k, 20 + 2 * k, 31, 16 * k)) }
+    for k in 0..4 { a.put(stp_d(8 + 2 * k, 9 + 2 * k, 31, 80 + 16 * k)) }
+    let decline = a.label()
+    _prelude(a, sh, decline, true)
     for r in [_ASI, _ASK, _BSK, _BSJ, _CSI] { a.put(lsl_ri(r, r, sh)) }
     a.put(smstart())
     a.put(sve_cnt(_VL, f32))
@@ -395,6 +411,178 @@ pub fn gemm_kernel(imm: int) -> list[int] {
     for k in 0..5 { a.put(ldp_x(19 + 2 * k, 20 + 2 * k, 31, 16 * k)) }
     for k in 0..4 { a.put(ldp_d(8 + 2 * k, 9 + 2 * k, 31, 80 + 16 * k)) }
     a.put(add_ri(31, 31, 144))
+    a.put(ldp_x_post(29, 30, 31, 16))
+    a.put(ret())
+    return a.finish()
+}
+
+#: One register block of the NEON kernel: `rb` rows (1 or 4) by `cv` column pairs (4 or 1),
+#: or one column when `cv` is 0, at row x11 and column x12. A rows walk x19-x22, B walks x23.
+fn _neon_block(a: _Asm, rb: int, cv: int, mode: int) -> void {
+    let cols = if cv == 0 { 1 } else { cv }
+    a.put(madd(16, 11, _CSI, _PC))
+    a.put(add_rr(16, 16, 12, 3))
+    for r in 0..rb {
+        for t in 0..cols {
+            let acc = 16 + r * cols + t
+            if mode == G_ACC or mode == G_ACCS {
+                a.put(if cv == 0 { ldr_d(acc, 16, 0) } else { ldr_q(acc, 16, 16 * t) })
+            } else {
+                a.put(if cv == 0 { movi_d0(acc) } else { vzero(acc) })
+            }
+        }
+        if r + 1 < rb { a.put(add_rr(16, 16, _CSI)) }
+    }
+    a.put(madd(19, 11, _ASI, _PA))
+    for r in 1..rb { a.put(add_rr(19 + r, 18 + r, _ASI)) }
+    a.put(add_rr(23, _PB, 12, 3))
+    a.put(mov_rr(24, _K))
+    let lk = a.label()
+    a.here(lk)
+    for t in 0..cols { a.put(if cv == 0 { ldr_d(0, 23, 0) } else { ldr_q(t, 23, 16 * t) }) }
+    for r in 0..rb {
+        a.put(ldr_d(4 + r, 19 + r, 0))
+        a.put(add_rr(19 + r, 19 + r, _ASK))
+    }
+    for r in 0..rb {
+        for t in 0..cols {
+            let acc = 16 + r * cols + t
+            if cv == 0 {
+                a.put(fmadd(acc, 4 + r, 0, acc, if mode == G_ACCS { 1 } else { 0 }))
+            } else {
+                a.put(fmla_elem(acc, t, 4 + r, 0, mode == G_ACCS))
+            }
+        }
+    }
+    a.put(add_rr(23, 23, _BSK))
+    a.put(0xF1000000 | 1 << 10 | 24 << 5 | 24)
+    a.jump(lk, _NE)
+    a.put(madd(16, 11, _CSI, _PC))
+    a.put(add_rr(16, 16, 12, 3))
+    for r in 0..rb {
+        for t in 0..cols {
+            let acc = 16 + r * cols + t
+            if mode == G_ADD or mode == G_SUB {
+                if cv == 0 {
+                    a.put(ldr_d(0, 16, 0))
+                    a.put(if mode == G_ADD { fadd(0, 0, acc) } else { fsub(0, 0, acc) })
+                    a.put(str_d(0, 16, 0))
+                } else {
+                    a.put(ldr_q(0, 16, 16 * t))
+                    a.put(if mode == G_ADD { vfadd(0, 0, acc) } else { vfsub(0, 0, acc) })
+                    a.put(str_q(0, 16, 16 * t))
+                }
+            } else {
+                a.put(if cv == 0 { str_d(acc, 16, 0) } else { str_q(acc, 16, 16 * t) })
+            }
+        }
+        if r + 1 < rb { a.put(add_rr(16, 16, _CSI)) }
+    }
+}
+
+#: The columns of one row block: 8 at a time, then pairs, then a last odd column.
+fn _neon_cols(a: _Asm, rb: int, mode: int) -> void {
+    a.put(movz(12, 0, 0))
+    let lj = a.label()
+    let done = a.label()
+    a.here(lj)
+    a.put(sub_rr(16, _N, 12))
+    let pair = a.label()
+    let one = a.label()
+    let next = a.label()
+    a.put(cmp_ri(16, 8))
+    a.jump(pair, _LT)
+    _neon_block(a, rb, 4, mode)
+    a.put(add_ri(12, 12, 8))
+    a.jump(next)
+    a.here(pair)
+    a.put(cmp_ri(16, 2))
+    a.jump(one, _LT)
+    _neon_block(a, rb, 1, mode)
+    a.put(add_ri(12, 12, 2))
+    a.jump(next)
+    a.here(one)
+    _neon_block(a, rb, 0, mode)
+    a.put(add_ri(12, 12, 1))
+    a.here(next)
+    a.put(cmp_rr(12, _N))
+    a.jump(lj, _LT)
+    a.here(done)
+}
+
+#: The NEON kernel for f64: same arguments and result as the SME one, no streaming mode.
+#: Transposed B (column stride not 1) is first copied to the stack in k-major order.
+fn _neon_kernel(mode: int) -> list[int] {
+    let a = _Asm()
+    a.put(stp_x_pre(29, 30, 31, -16))
+    a.put(mov_sp(29, 31))
+    a.put(sub_ri(31, 31, 48))
+    for k in 0..3 { a.put(stp_x(19 + 2 * k, 20 + 2 * k, 31, 16 * k)) }
+    let decline = a.label()
+    _prelude(a, 3, decline, false)
+    for r in [_ASI, _ASK, _BSK, _BSJ, _CSI] { a.put(lsl_ri(r, r, 3)) }
+    let direct = a.label()
+    a.put(cmp_ri(_BSJ, 8))
+    a.jump(direct, 0)
+    a.put(mul_rr(16, _K, _N))
+    a.put(lsl_ri(16, 16, 3))
+    a.put(add_ri(16, 16, 4095))
+    a.put(and_ri(16, 16, logical_imm(-4096)))
+    let probe = a.label()
+    a.here(probe)
+    a.put(0xD1400000 | 1 << 10 | 31 << 5 | 31)
+    a.put(str_x(31, 31, 0))
+    a.put(0xF1400000 | 1 << 10 | 16 << 5 | 16)
+    a.jump(probe, _GT)
+    a.put(mov_sp(17, 31))
+    a.put(lsl_ri(15, _N, 3))
+    a.put(movz(11, 0, 0))
+    let lj = a.label()
+    a.here(lj)
+    a.put(madd(13, 11, _BSJ, _PB))
+    a.put(add_rr(14, 17, 11, 3))
+    a.put(mov_rr(12, _K))
+    let lk = a.label()
+    a.here(lk)
+    a.put(ldr_x(16, 13, 0))
+    a.put(str_x(16, 14, 0))
+    a.put(add_rr(13, 13, _BSK))
+    a.put(add_rr(14, 14, 15))
+    a.put(0xF1000000 | 1 << 10 | 12 << 5 | 12)
+    a.jump(lk, _NE)
+    a.put(add_ri(11, 11, 1))
+    a.put(cmp_rr(11, _N))
+    a.jump(lj, _LT)
+    a.put(mov_rr(_PB, 17))
+    a.put(mov_rr(_BSK, 15))
+    a.put(movz(_BSJ, 8, 0))
+    a.here(direct)
+    a.put(movz(11, 0, 0))
+    let li = a.label()
+    let rows1 = a.label()
+    let next = a.label()
+    a.here(li)
+    a.put(sub_rr(16, _M, 11))
+    a.put(cmp_ri(16, 4))
+    a.jump(rows1, _LT)
+    _neon_cols(a, 4, mode)
+    a.put(add_ri(11, 11, 4))
+    a.jump(next)
+    a.here(rows1)
+    _neon_cols(a, 1, mode)
+    a.put(add_ri(11, 11, 1))
+    a.here(next)
+    a.put(cmp_rr(11, _M))
+    a.jump(li, _LT)
+    a.put(movz(0, 0, 0))
+    let out = a.label()
+    a.jump(out)
+    a.here(decline)
+    a.put(movz(0, 1, 0))
+    a.here(out)
+    a.put(sub_ri(31, 29, 48))
+    for k in 0..3 { a.put(ldp_x(19 + 2 * k, 20 + 2 * k, 31, 16 * k)) }
+    a.put(add_ri(31, 31, 48))
     a.put(ldp_x_post(29, 30, 31, 16))
     a.put(ret())
     return a.finish()

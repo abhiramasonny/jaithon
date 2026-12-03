@@ -5,7 +5,7 @@ from .ir import T_VOID, T_I64, T_F64, T_BOOL
 from .ir import O_NOP, O_ARG, O_PARAM, O_CI, O_CF, O_IADD, O_ISUB, O_IMUL, O_IAND, O_IOR
 from .ir import O_IXOR, O_ISHL, O_ISHR, O_INEG, O_IMIN, O_IMAX, O_FADD, O_FSUB, O_FMUL
 from .ir import O_FDIV, O_FNEG, O_FABS, O_FSQRT, O_I2F, O_ICMP, O_FCMP, O_NOT, O_SEL
-from .ir import O_GEMM
+from .ir import O_GEMM, O_FMA
 from .ir import O_LOAD, O_STORE, O_CALL, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO
 from .ir import O_INDEX, O_UCHK, O_ABSO, O_IDIVF, O_IMODF, O_FMIN, O_FMAX, O_F2I
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
@@ -646,6 +646,32 @@ pub fn licm(f: Func) -> bool {
 }
 
 #: Multiply by a splatted scalar as a multiply by lane 0 of the scalar's register.
+#: `@fast_math` contraction: an add or subtract and a multiply both built under it (imm 1),
+#: the product used only there, become one O_FMA. The first operand is tried first, as clang does.
+pub fn contract(f: Func) -> bool {
+    let uses = f.use_counts()
+    var any = false
+    for b in f.blocks {
+        if b.dead { continue }
+        for i in b.insts {
+            let v = f.vals[i]
+            if (v.op != O_FADD and v.op != O_FSUB) or v.imm != 1 { continue }
+            for k in [0, 1] {
+                let m = f.vals[v.args[k]]
+                if m.op != O_FMUL or m.imm != 1 or uses[m.id] != 1 { continue }
+                let kind = if v.op == O_FADD { 0 } elif k == 1 { 1 } else { 2 }
+                v.args = [m.args[0], m.args[1], v.args[1 - k]]
+                v.op = O_FMA
+                v.imm = kind
+                any = true
+                break
+            }
+        }
+    }
+    if any { dce(f) }
+    return any
+}
+
 pub fn by_lane(f: Func) -> bool {
     var any = false
     for b in f.blocks {

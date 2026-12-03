@@ -105,7 +105,9 @@ pub const O_ATOM: int = 119
 #: Args: A, A offset, A row and k strides, B, B offset, B k and column strides, C, C offset,
 #: C row stride, M, N, K. imm: bit 0 f32, bits 1-3 the store mode.
 pub const O_GEMM: int = 120
-pub const O_LIMIT: int = 121
+#: Fused multiply-add of args (a, b, c): imm 0 is a*b + c, 1 is c - a*b, 2 is a*b - c.
+pub const O_FMA: int = 121
+pub const O_LIMIT: int = 122
 
 #: Conditions, numbered as the arm64 condition codes signed integer compares lower to.
 pub const C_EQ: int = 0
@@ -276,6 +278,7 @@ let _NAMES: dict[int, str] = {
     O_F2IS: "f2is",
     O_ATOM: "atom",
     O_GEMM: "gemm",
+    O_FMA: "fma",
 }
 
 let _TY_NAMES: list[str] = ["void", "i64", "f64", "bool", "ptr", "v2"]

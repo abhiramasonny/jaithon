@@ -450,6 +450,17 @@ pub fn fcvtzu_w(rd: int, rn: int) -> int { return 0x1E790000 | rn << 5 | rd }
 
 pub fn lsrv(rd: int, rn: int, rm: int) -> int { return 0x9AC02400 | rm << 16 | rn << 5 | rd }
 
+#: fmadd dd, dn, dm, da (`kind` 0); fmsub, da - dn*dm (1); fnmsub, dn*dm - da (2).
+pub fn fmadd(rd: int, rn: int, rm: int, ra: int, kind: int) -> int {
+    let base = if kind == 0 { 0x1F400000 } elif kind == 1 { 0x1F408000 } else { 0x1F608000 }
+    return base | rm << 16 | ra << 10 | rn << 5 | rd
+}
+
+#: fmla (or fmls when `sub`) vd.2d, vn.2d, vm.d[lane]
+pub fn fmla_elem(rd: int, rn: int, rm: int, lane: int, sub: bool) -> int {
+    return (if sub { 0x4FC05000 } else { 0x4FC01000 }) | lane << 11 | rm << 16 | rn << 5 | rd
+}
+
 #: SME and streaming SVE. Tiles are numbered per element size (f64: 0-7, f32: 0-3), `v`
 #: picks vertical slices, slice registers are w12-w15 given as 12-15, predicates p0-p7 for
 #: loads, stores and outer products. `smstart`/`smstop` switch streaming mode and ZA together.

@@ -15,7 +15,7 @@ from .ir import O_LOAD, O_STORE, O_CALL, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO,
 from .ir import O_INDEX, O_F2I, O_ABSO, O_UCHK, O_IMIN, O_IMAX, O_FMIN, O_FMAX
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
 from .ir import S_FDIV0, S_SQRT, S_DIV0, S_SHIFT, S_F2I, S_NANCMP, C_UO, O_GEMM
-from .sme import G_ACC, G_SET
+from .sme import G_ACC, G_SET, G_NEON, G_NEON_PACK
 from .gemm import Gemm, Term, match_gemm, match_zero
 
 #: Callees at most this many AST nodes are inlined at every call site.
@@ -316,12 +316,16 @@ pub fn has_decorator(decl: Node, name: str) -> bool {
     return false
 }
 
-#: Nests below this many multiply-adds stay on the NEON path (`JAITHON_TIER_SME_MIN` overrides).
+#: Nests with at least this many multiply-adds call the SME kernel (`JAITHON_TIER_SME_MIN`).
 pub const SME_MIN_WORK: int = 1500
 
-fn _sme_min() -> int {
-    let s = __prim__.os_env("JAITHON_TIER_SME_MIN") ?? ""
-    if s == "" { return SME_MIN_WORK }
+#: Smaller f64 nests with at least this many call the NEON kernel (`JAITHON_TIER_NEON_MIN`);
+#: below it the loops are compiled in place.
+pub const NEON_MIN_WORK: int = 256
+
+fn _env_int(name: str, fallback: int) -> int {
+    let s = __prim__.os_env(name) ?? ""
+    if s == "" { return fallback }
     return int(s)
 }
 
@@ -1281,7 +1285,7 @@ pub class Builder {
         while k < stmts.len() {
             if self.cur < 0 { break }
             let st = stmts[k]
-            if self.fast and _SME and not self.kernel and k + 1 < stmts.len() and st.kind == NodeKind.For and stmts[k + 1].kind == NodeKind.For and self._gemm(stmts[k + 1], st) {
+            if self.fast and not self.kernel and k + 1 < stmts.len() and st.kind == NodeKind.For and stmts[k + 1].kind == NodeKind.For and self._gemm(stmts[k + 1], st) {
                 k += 2
                 continue
             }
@@ -1789,7 +1793,7 @@ pub class Builder {
     }
 
     fn _for(self, node: Node) -> void {
-        if self.fast and _SME and not self.kernel and self._gemm(node, null) { return }
+        if self.fast and not self.kernel and self._gemm(node, null) { return }
         self._for_plain(node)
     }
 
@@ -1894,6 +1898,8 @@ pub class Builder {
         let vc = self.views[self.lnames[g.c.list]]
         let elem = vc.elem
         if elem != E_F64 and elem != E_F32 { return false }
+        let neon = elem == E_F64
+        if not _SME and not neon { return false }
         for v in [va, vb, vc] {
             if v.elem != elem or v.stride != 1 or _is_agg(v.et) { return false }
         }
@@ -1935,9 +1941,47 @@ pub class Builder {
         self._fits(b_off, b_sk, k, b_sj, n, vb.count, conds)
         self._fits(c_off, c_si, m, self.ci(1), n, vc.count, conds)
         let work = self._fold2(O_IMUL, self._fold2(O_IMUL, m, n), k)
-        conds.push(self._emit(O_ICMP, T_BOOL, [work, self.ci(_sme_min())], C_GE))
+        let sme_min = _env_int("JAITHON_TIER_SME_MIN", SME_MIN_WORK)
+        let neon_min = _env_int("JAITHON_TIER_NEON_MIN", NEON_MIN_WORK)
+        let big = self._emit(O_ICMP, T_BOOL, [work, self.ci(sme_min)], C_GE)
+        var neon_conds: list[int] = []
+        if neon {
+            neon_conds.push(self._emit(O_ICMP, T_BOOL, [work, self.ci(neon_min)], C_GE))
+            let unit_b = self._emit(O_ICMP, T_BOOL, [b_sj, self.ci(1)], C_EQ)
+            let small_b = self._emit(O_ICMP, T_BOOL, [self._fold2(O_IMUL, n, k), self.ci(G_NEON_PACK)], C_LE)
+            neon_conds.push(self._emit(O_IOR, T_BOOL, [unit_b, small_b]))
+        }
+        if not _SME { conds.extend(neon_conds) }
+        if not neon { conds.push(big) }
         let join = self._new_join()
         let fallback = self.f.new_block()
+        self._guard_chain(conds, fallback)
+        let args = [va.ptr, a_off, a_si, a_sk, vb.ptr, b_off, b_sk, b_sj, vc.ptr, c_off, c_si, m, n, k]
+        let imm = (if elem == E_F32 { 1 } else { 0 }) | g.mode << 1
+        self.f.calls = true
+        self.f.written.add(vc.param)
+        if _SME and neon {
+            let on_sme = self.f.new_block()
+            let on_neon = self.f.new_block()
+            self._branch(big, on_sme, on_neon)
+            self.cur = on_sme
+            self._gemm_call(args, imm, join, fallback)
+            self.cur = on_neon
+            self._guard_chain(neon_conds, fallback)
+            self._gemm_call(args, imm | G_NEON, join, fallback)
+        } else {
+            self._gemm_call(args, if _SME { imm } else { imm | G_NEON }, join, fallback)
+        }
+        self.cur = fallback
+        if zero is not null { self._for_plain(zero ?? (throw ValueError("tier: zero"))) }
+        if self.cur >= 0 { self._for_plain(node) }
+        self._edge(join)
+        self._seal(join)
+        return true
+    }
+
+    #: Branch to `fallback` unless every condition in `conds` holds.
+    fn _guard_chain(self, conds: list[int], fallback: int) -> void {
         for c in conds {
             let next = self.f.new_block()
             let src = self.cur
@@ -1945,22 +1989,16 @@ pub class Builder {
             self.f.blocks[src].hint = 1
             self.cur = next
         }
-        let args = [va.ptr, a_off, a_si, a_sk, vb.ptr, b_off, b_sk, b_sj, vc.ptr, c_off, c_si, m, n, k]
-        let imm = (if elem == E_F32 { 1 } else { 0 }) | g.mode << 1
+    }
+
+    #: Call the gemm kernel `imm`; on success continue at `join`, when it declines at `fallback`.
+    fn _gemm_call(self, args: list[int], imm: int, join: _Join, fallback: int) -> void {
         let status = self._emit(O_GEMM, T_I64, args, imm)
-        self.f.calls = true
-        self.f.written.add(vc.param)
         let ok = self._emit(O_ICMP, T_BOOL, [status, self.ci(0)], C_EQ)
         let done = self.f.new_block()
         self._branch(ok, done, fallback)
         self.cur = done
         self._edge(join)
-        self.cur = fallback
-        if zero is not null { self._for_plain(zero ?? (throw ValueError("tier: zero"))) }
-        if self.cur >= 0 { self._for_plain(node) }
-        self._edge(join)
-        self._seal(join)
-        return true
     }
 
     #: A counted loop of `name` over `start..stop`, its body a statement or a callback.
@@ -2351,9 +2389,10 @@ pub class Builder {
         if lt == T_F64 or rt == T_F64 or want == T_F64 {
             let a = self._as_f(left)
             let b = self._as_f(right)
-            if op == OpKind.Add { return self._emit(O_FADD, T_F64, [a, b]) }
-            if op == OpKind.Sub { return self._emit(O_FSUB, T_F64, [a, b]) }
-            if op == OpKind.Mul { return self._emit(O_FMUL, T_F64, [a, b]) }
+            let fast = if self.fast { 1 } else { 0 }
+            if op == OpKind.Add { return self._emit(O_FADD, T_F64, [a, b], fast) }
+            if op == OpKind.Sub { return self._emit(O_FSUB, T_F64, [a, b], fast) }
+            if op == OpKind.Mul { return self._emit(O_FMUL, T_F64, [a, b], fast) }
             if op == OpKind.Pow { return self._fpow(a, right) }
             _unsupported(f"float operator {op}")
         }
