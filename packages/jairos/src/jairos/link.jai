@@ -6,6 +6,8 @@ from std.time import monotonic_ns
 from .host import HostRegistry
 from .transport import TopicWriter, TopicReader, Loan, Inbox, segment_name, ENC_LOAN, ENC_NATIVE_BYTES
 from .transport import PUSH_OK, PUSH_EVICTED, PUSH_FULL, PUSH_DROPPED
+from .transport import SG_HEADER, READERS, RD_BYTES, RD_STATE, RD_PID, RD_SUB, RD_SENT, RD_DROPPED
+from .transport import RD_TAKEN, RD_AGE_SUM, RD_AGE_MAX, RD_FIRST, RD_LAST, RD_REJECTED
 from .qos import QoS, History, Reliability, check_compatible, policy_name
 
 const DATA: int = 0
@@ -475,6 +477,7 @@ pub class HostPort {
             let s = self.rt.subs.get(sub_id)
             if s == null { continue }
             let loaned = s.loaned
+            let time = self.rt.domain.time
             for (pub_id, a) in mine.items() {
                 let r = a.reader
                 loop {
@@ -482,6 +485,7 @@ pub class HostPort {
                     let ref = r.pop()
                     if ref < 0 { break }
                     let hd = r.header(ref)
+                    r.note(hd[1], time.system_ns())
                     let payload: any = if loaned {
                         r.take_loan(ref, hd[0])
                     } else {
@@ -595,6 +599,15 @@ pub class TopicLink {
     pub let sent: int
     #: Samples dropped on the link (-1 when this process cannot see the counter).
     pub let dropped: int
+    #: Samples the subscriber took, -1 when unknown (shared memory links count them).
+    pub var taken: int
+    #: Mean and largest publish-to-take age in milliseconds (shared memory links; -1 otherwise).
+    pub var age_ms: float
+    pub var age_max_ms: float
+    #: Take rate in Hz over the link's life (shared memory links; -1 otherwise).
+    pub var rate_hz: float
+    #: Samples the subscriber refused (security: failed authentication or decryption).
+    pub var rejected: int
 
     pub fn init(self, publisher: str, subscription: str, kind: str, sent: int, dropped: int) {
         self.publisher = publisher
@@ -602,10 +615,30 @@ pub class TopicLink {
         self.kind = kind
         self.sent = sent
         self.dropped = dropped
+        self.taken = -1
+        self.age_ms = -1.0
+        self.age_max_ms = -1.0
+        self.rate_hz = -1.0
+        self.rejected = 0
+    }
+
+    #: The counters as `ros2 topic info -v` style text (empty when none are visible).
+    pub fn counters(self) -> str {
+        if self.sent < 0 { return "" }
+        var out = f"sent {self.sent}, dropped {self.dropped}"
+        if self.taken >= 0 {
+            out = out + f", taken {self.taken}"
+            if self.taken > 0 { out = out + f", age {self.age_ms:.3f} ms (max {self.age_max_ms:.3f})" }
+            if self.rate_hz >= 0.0 { out = out + f", {self.rate_hz:.1f} Hz" }
+        }
+        if self.rejected > 0 { out = out + f", rejected {self.rejected}" }
+        return out
     }
 
     fn __repr__(self) -> str {
-        let counts = if self.sent < 0 { "" } else { f", sent={self.sent}, dropped={self.dropped}" }
+        var counts = if self.sent < 0 { "" } else { f", sent={self.sent}, dropped={self.dropped}" }
+        if self.taken >= 0 { counts = counts + f", taken={self.taken}" }
+        if self.rejected > 0 { counts = counts + f", rejected={self.rejected}" }
         return f"TopicLink({self.publisher} -> {self.subscription}: {self.kind}{counts})"
     }
 }
@@ -617,21 +650,28 @@ fn _fqn(e: dict[str, any]) -> str {
     return base + where_
 }
 
-fn _shm_counters(e_pub: dict[str, any], e_sub: dict[str, any], my_pid: int) -> (int, int) {
+fn _shm_link(who_p: str, who_s: str, e_pub: dict[str, any], e_sub: dict[str, any], my_pid: int) -> TopicLink {
     let seg = if e_pub.get("remote") == true { e_pub["seg"] } else { e_pub.get("seg_local") ?? "" }
-    if seg == "" { return (-1, -1) }
+    if seg == "" { return TopicLink(who_p, who_s, "shared-memory", -1, -1) }
     let h = __prim__.shm_open(seg, 0, 0)
-    if h < 0 { return (0, 0) }
+    if h < 0 { return TopicLink(who_p, who_s, "shared-memory", 0, 0) }
     let sub_pid = if e_sub.get("remote") == true { e_sub["pid"] } else { my_pid }
     let sub_id = if e_sub.get("remote") == true { e_sub["src_id"] } else { e_sub["id"] }
-    var out = (0, 0)
-    for r in 0..32 {
-        let at = 256 + r * 128
-        if __prim__.shm_load_u32(h, at) != 2 { continue }
-        if __prim__.shm_load_u64(h, at + 8) == sub_pid and
-            __prim__.shm_load_u64(h, at + 16) == sub_id {
-            out = (__prim__.shm_load_u64(h, at + 48), __prim__.shm_load_u64(h, at + 56))
+    var out = TopicLink(who_p, who_s, "shared-memory", 0, 0)
+    for r in 0..READERS {
+        let at = SG_HEADER + r * RD_BYTES
+        if __prim__.shm_load_u32(h, at + RD_STATE) != 2 { continue }
+        if __prim__.shm_load_u64(h, at + RD_PID) != sub_pid or __prim__.shm_load_u64(h, at + RD_SUB) != sub_id { continue }
+        out = TopicLink(who_p, who_s, "shared-memory", __prim__.shm_load_u64(h, at + RD_SENT), __prim__.shm_load_u64(h, at + RD_DROPPED))
+        let taken = __prim__.shm_load_u64(h, at + RD_TAKEN)
+        out.taken = taken
+        out.rejected = __prim__.shm_load_u64(h, at + RD_REJECTED)
+        if taken > 0 {
+            out.age_ms = float(__prim__.shm_load_u64(h, at + RD_AGE_SUM)) / float(taken) / 1e6
+            out.age_max_ms = float(__prim__.shm_load_u64(h, at + RD_AGE_MAX)) / 1e6
         }
+        let span = __prim__.shm_load_u64(h, at + RD_LAST) - __prim__.shm_load_u64(h, at + RD_FIRST)
+        if taken > 1 and span > 0 { out.rate_hz = float(taken - 1) * 1e9 / float(span) }
     }
     __prim__.shm_close(h)
     return out
@@ -681,8 +721,7 @@ pub fn topic_links(
                     copy["seg_local"] = host.segment_for(p["topic"], p["id"])
                     pe = copy
                 }
-                let (sent, dropped) = _shm_counters(pe, s, my_pid)
-                out.push(TopicLink(who_p, who_s, "shared-memory", sent, dropped))
+                out.push(_shm_link(who_p, who_s, pe, s, my_pid))
                 continue
             }
             let kind = if p_remote {

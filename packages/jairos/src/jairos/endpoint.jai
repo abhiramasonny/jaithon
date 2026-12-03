@@ -805,6 +805,8 @@ pub class Subscription[T] {
     pub var group: any
     #: Whether messages from other processes arrive as `Loan`s read in place (see `receive_loans`).
     pub var loaned: bool
+    #: Topic statistics fed after each callback (`topic_stats.SubscriptionStatistics`), or null.
+    pub var stats: any
     let node: any
     let rt: any
     let type_name: str
@@ -857,6 +859,7 @@ pub class Subscription[T] {
         self.callback = callback
         self.group = group
         self.loaned = false
+        self.stats = null
         self.type_name = ros_type.TYPE_NAME
         self.with_info = with_info
         self.raw = raw
@@ -1043,11 +1046,14 @@ pub class Subscription[T] {
         let snap = e[8]
         if snap != null { self.check_frozen(e, e[2], "between publish and delivery") }
         let msg = self.decode(e)
+        let stats = self.stats
+        let now = if stats != null { self.rt.domain.time.system_ns() } else { 0 }
         try {
             if self.with_info { self.callback(msg, self.info(e)) } else { self.callback(msg) }
         } finally {
             if e[6] == ENC_LOAN { e[2].release() }
         }
+        if stats != null { stats.record(e[3], now) }
         if snap != null { self.check_frozen(e, e[2], "by a subscription callback") }
         return true
     }
@@ -1245,6 +1251,7 @@ pub class Subscription[T] {
     pub fn destroy(self) -> void {
         if self.closed { return }
         self.closed = true
+        if self.stats != null { self.stats.destroy() }
         let me = self.id
         self.rt.subs.remove(me)
         if self.rt.port != null { self.rt.port.close_sub(me) }
