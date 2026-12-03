@@ -463,9 +463,9 @@ static bool listCopy(int argc, Value *args, Value *out) {
     ObjList *self;
     if (!selfList(args, "list.copy", &self)) return false;
 
-    ObjList *result = jaiListNew(self->count);
+    ObjList *result = jaiListNewStored(self->count, self->stg);
     for (int i = 0; i < self->count && result->count < result->capacity; i++) {
-        jaiListPut(result, result->count++, jaiListGet(self, i));
+        jaiListSetRaw(result, result->count++, jaiListGet(self, i));
     }
     *out = OBJ_VAL(result);
     return true;
