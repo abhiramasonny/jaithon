@@ -221,8 +221,8 @@ static bool shapeAtGrowthOn(void) {
 bool jaiListShapeGrownOn(void) { return shapeAtGrowthOn(); }
 
 bool jaiListShapeOnGrow(ObjList *list, Value v) {
-    if (JAI_LIKELY(list->capacity != JAI_LIST_SHAPE_AT) ||
-        list->count != JAI_LIST_SHAPE_AT ||
+    bool atShape = list->capacity == JAI_LIST_SHAPE_AT && list->count == JAI_LIST_SHAPE_AT;
+    if (JAI_LIKELY(!atShape && list->count != 0) ||
         list->stg != LIST_STORE_BOXED || list->elemKind != FIELD_KIND_ANY) {
         return false;
     }
