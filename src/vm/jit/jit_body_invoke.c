@@ -459,6 +459,11 @@ JitArmResult emitInvoke(Emit *e, ObjFunction *fn, ObjClosure *closure,
                               jaiTypeNameStatic(oseen),
                               AS_STRING(oname)->chars);
             }
+            if (IS_MODULE(oseen) && IS_BOUND(obound)) {
+                return subWhy(e, "`%s` is a bound method in a module, whose "
+                                 "receiver is not the module",
+                              AS_STRING(oname)->chars);
+            }
             Value onative = IS_BOUND(obound) ? AS_BOUND(obound)->method
                                              : obound;
             if (IS_MODULE(oseen) && !IS_BOUND(obound) &&
