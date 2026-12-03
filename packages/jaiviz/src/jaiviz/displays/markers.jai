@@ -4,7 +4,7 @@ from jairos.msg.visualization_msgs import Marker, MarkerArray
 from jairos.tf2 import TransformException, stamp_ns
 from std.render import Material, Mesh, MeshData, Node
 from jaiviz.context import Label, Pickable, VizContext
-from jaiviz.display import Display, ERROR, OK, WARN, lit_color, unlit_color
+from jaiviz.display import Display, ERROR, OK, WARN, lit_color, unlit_color, unlit_color_fast
 from jaiviz.geom import Batch, along_matrix, apply, identity, msg_pose_matrix, mul, pose_matrix, segment_matrix
 from jaiviz.resources import model_for
 
@@ -24,6 +24,27 @@ fn _color_int(c: list[float]) -> int {
     let g = int(min(max(c[1], 0.0), 1.0) * 255.0)
     let b = int(min(max(c[2], 0.0), 1.0) * 255.0)
     return 0xFF000000 | r << 16 | g << 8 | b
+}
+
+#: The per-instance color the shaders need for sRGB color `c`: linear for lit shapes, pre-tonemapped for
+#: unlit ones.
+pub fn shade(unlit: bool, c: list[float]) -> list[float] {
+    return if unlit { unlit_color_fast(c) } else { lit_color(c) }
+}
+
+fn _is_identity(m: list[float]) -> bool {
+    return m[0] == 1.0 and
+        m[5] == 1.0 and
+        m[10] == 1.0 and
+        m[3] == 0.0 and
+        m[7] == 0.0 and
+        m[11] == 0.0 and
+        m[1] == 0.0 and
+        m[2] == 0.0 and
+        m[4] == 0.0 and
+        m[6] == 0.0 and
+        m[8] == 0.0 and
+        m[9] == 0.0
 }
 
 #: Instanced batches by (shape, lit or unlit, opaque or translucent), shared by every marker of a
@@ -69,10 +90,14 @@ pub class ShapeBatches {
 
     #: Push one instance of `shape` at world matrix `m` with sRGB color `c`.
     pub fn push(self, shape: int, unlit: bool, m: list[float], c: list[float]) -> void {
-        let translucent = c[3] < 0.999 and not unlit
+        self.push_shaded(shape, unlit, m, shade(unlit, c))
+    }
+
+    #: Push one instance whose color `k` was already converted by `shade`.
+    pub fn push_shaded(self, shape: int, unlit: bool, m: list[float], k: list[float]) -> void {
+        let translucent = k[3] < 0.999 and not unlit
         let b = self.get(shape, unlit, translucent)
-        let k = if unlit { unlit_color(c) } else { lit_color(c) }
-        b.push(m, k[0], k[1], k[2], c[3])
+        b.push(m, k[0], k[1], k[2], k[3])
     }
 
     #: Push a ring at world matrix `m` with sRGB color `c`.
@@ -129,12 +154,12 @@ pub class MarkerEntry {
         self.radius = 0.1
     }
 
-    #: Add a primitive.
+    #: Add a primitive with sRGB color `c` (stored converted by `shade`).
     pub fn add(self, shape: int, unlit: bool, m: list[float], c: list[float]) -> void {
         self.shapes.push(shape)
         self.unlit.push(unlit)
         self.locals.push(m)
-        self.colors.push(c)
+        self.colors.push(shade(unlit, c))
     }
 
     #: Remove its own scene nodes (meshes and triangle lists).
@@ -450,8 +475,14 @@ pub class MarkerStore {
             for e in self.entries.values() {
                 let f = e.frame
                 if f is null or not self.namespaces.get(e.msg.ns, true) { continue }
-                for i in 0..e.shapes.len() {
-                    b.push(e.shapes[i], e.unlit[i], mul(f, e.locals[i]), e.colors[i])
+                if _is_identity(f) {
+                    for i in 0..e.shapes.len() {
+                        b.push_shaded(e.shapes[i], e.unlit[i], e.locals[i], e.colors[i])
+                    }
+                } else {
+                    for i in 0..e.shapes.len() {
+                        b.push_shaded(e.shapes[i], e.unlit[i], mul(f, e.locals[i]), e.colors[i])
+                    }
                 }
                 for (k, n) in e.nodes.enumerate() {
                     n.set_matrix(mul(f, e.node_locals[k]))

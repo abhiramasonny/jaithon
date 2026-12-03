@@ -60,7 +60,7 @@ pub class Rig {
     }
 
     #: Advance the clock by `ms` milliseconds.
-    pub fn advance(self, ms: int) -> void { self.ctx.domain.time.advance(ms * 1_000_000) }
+    pub fn advance(self, ms: int) -> void { self.ctx.domain.time.advance(ms / 1000.0) }
 
     #: Render `n` frames (waiting for the GPU) and capture the last.
     pub fn render(self, n: int = 2) -> void {

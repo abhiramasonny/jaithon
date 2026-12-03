@@ -811,8 +811,28 @@ static bool primBytesCopyInto(int argc, Value *args, Value *out) {
     return true;
 }
 
+static bool primBytesFromTyped(int argc, Value *args, Value *out) {
+    (void)argc;
+    ObjList *src;
+    int64_t at, count;
+    if (!jaiArgList(args[0], 1, "bytes_from_typed", &src)) return false;
+    if (!jaiStrWantInt(args[1], "bytes_from_typed", "the byte offset", &at)) return false;
+    if (!jaiStrWantInt(args[2], "bytes_from_typed", "the byte count", &count)) return false;
+    if (src->stg == LIST_STORE_BOXED)
+        return jaiThrow(vm.cTypeError, "bytes_from_typed(): the list must have typed storage");
+    int64_t room = (int64_t)src->count * (int64_t)jaiListStoreWidth(src->stg);
+    if (at < 0 || count < 0 || at > room || count > room - at || count > UINT32_MAX)
+        return jaiThrow(vm.cValueError, "bytes_from_typed(): %lld bytes at %lld run past the %lld bytes",
+                        (long long)count, (long long)at, (long long)room);
+    ObjBytes *b = jaiBytesNew((const uint8_t *)src->items + at, (size_t)count);
+    if (b == NULL) return false;
+    *out = OBJ_VAL(b);
+    return true;
+}
+
 void jaiBytesRegisterPrimitives(ObjModule *ns) {
     jaiStrDefinePrim(ns, "bytes_copy_into", primBytesCopyInto, 5, 5);
+    jaiStrDefinePrim(ns, "bytes_from_typed", primBytesFromTyped, 3, 3);
     jaiStrDefinePrim(ns, "bytes_f32_le",   primBytesF32Le,    3, 3);
     jaiStrDefinePrim(ns, "bytes_quantise", primBytesQuantise, 1, 2);
     jaiStrDefinePrim(ns, "list_filled",    primListFilled,    1, 2);

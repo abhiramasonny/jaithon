@@ -83,6 +83,7 @@ pub class VizContext {
     pub var width: int
     pub var height: int
     pub var panel_bottom: int
+    var _cache: dict[str, list[float]]
 
     #: A context for `node` drawing into `scene`, with `fixed_frame` as the world.
     pub fn init(self, node: Node, scene: Scene, fixed_frame: str = "map") {
@@ -100,10 +101,12 @@ pub class VizContext {
         self.width = 0
         self.height = 0
         self.panel_bottom = 0
+        self._cache = {}
     }
 
     #: Start a frame: read the clock and drop last frame's labels and pickables.
     pub fn begin_frame(self) -> void {
+        self._cache = {}
         self.now_ns = self.node.get_clock().now_ns()
         self.labels = []
         self.pickables = []
@@ -116,6 +119,15 @@ pub class VizContext {
     pub fn frame_matrix(self, frame: str, stamp: int = 0) -> list[float] {
         let source = if frame.len() == 0 { self.fixed_frame } else { frame }
         if source == self.fixed_frame or source == "/" + self.fixed_frame { return identity() }
+        let key = f"{source}@{stamp}"
+        let hit = self._cache.get(key)
+        if hit is not null { return hit }
+        let m = self._lookup(source, stamp)
+        self._cache[key] = m
+        return m
+    }
+
+    fn _lookup(self, source: str, stamp: int) -> list[float] {
         if not self.tf.frame_exists(self.fixed_frame) {
             throw TransformException(f"Fixed frame [{self.fixed_frame}] does not exist")
         }

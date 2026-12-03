@@ -89,10 +89,21 @@ pub fn texture_bytes() -> list[int] {
     return out
 }
 
-#: The linear albedo for a lit material of sRGB color `rgba` (alpha kept).
+let _LINEAR: list[float] = [srgb_to_linear(k / 1023.0) for k in 0..1024]
+let _UNLIT: list[float] = [_inverse_aces(srgb_to_linear(k / 1023.0)) for k in 0..1024]
+
+fn _index(c: float) -> int { return int(min(max(c, 0.0), 1.0) * 1023.0 + 0.5) }
+
+#: The linear albedo for a lit material of sRGB color `rgba` (alpha kept), from a 1024-step table.
 pub fn lit_color(rgba: list[float]) -> list[float] {
     let a = if rgba.len() > 3 { rgba[3] } else { 1.0 }
-    return [srgb_to_linear(rgba[0]), srgb_to_linear(rgba[1]), srgb_to_linear(rgba[2]), a]
+    return [_LINEAR[_index(rgba[0])], _LINEAR[_index(rgba[1])], _LINEAR[_index(rgba[2])], a]
+}
+
+#: `unlit_color` from a 1024-step table, for per-instance colors.
+pub fn unlit_color_fast(rgba: list[float]) -> list[float] {
+    let a = if rgba.len() > 3 { rgba[3] } else { 1.0 }
+    return [_UNLIT[_index(rgba[0])], _UNLIT[_index(rgba[1])], _UNLIT[_index(rgba[2])], a]
 }
 
 #: One display: a topic (or none), properties, status and its scene objects.

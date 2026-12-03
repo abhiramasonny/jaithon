@@ -491,7 +491,7 @@ pub class InteractiveMarkersDisplay extends Display {
                     build_marker(c, e, mk)
                     let base = if mk.header.frame_id.len() == 0 { w } else { world_of(c, mk) ?? w }
                     for i in 0..e.shapes.len() {
-                        sb.push(e.shapes[i], e.unlit[i], mul(base, e.locals[i]), e.colors[i])
+                        sb.push_shaded(e.shapes[i], e.unlit[i], mul(base, e.locals[i]), e.colors[i])
                     }
                     e.free()
                     let center = apply(base, e.center[0], e.center[1], e.center[2])

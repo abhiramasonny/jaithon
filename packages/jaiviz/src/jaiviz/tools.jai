@@ -52,7 +52,7 @@ pub class InteractTool extends Tool {
     #: Grab a control under the cursor, drag it, release it.
     pub fn mouse(self, app: any, kind: str, x: int, y: int, button: int) -> bool {
         if kind == "down" and button == 0 {
-            let hit = app.pick(float(x), float(y))
+            let hit = app.pick(float(x), float(y), true)
             if hit is not null {
                 let (p, point) = hit
                 let h = p.handle
@@ -329,9 +329,11 @@ pub class PublishPointTool extends Tool {
 pub class ToolManager {
     pub var tools: list[Tool]
     pub var active: int
+    let _node: Node
 
     #: The standard tools for `node`.
     pub fn init(self, node: Node) {
+        self._node = node
         self.tools = [
             InteractTool(),
             MoveCameraTool(),
@@ -343,6 +345,26 @@ pub class ToolManager {
             PublishPointTool(node, "/clicked_point"),
         ]
         self.active = 0
+    }
+
+    #: Publish the tool called `name` ("2D Pose Estimate", "2D Goal Pose" or "Publish Point") on `topic`.
+    pub fn set_topic(self, name: str, topic: str) -> void {
+        for (i, t) in self.tools.enumerate() {
+            if t.name != name { continue }
+            if name == "Publish Point" {
+                self.tools[i] = PublishPointTool(self._node, topic)
+            } else {
+                self.tools[i] = PoseTool(self._node, topic, name == "2D Pose Estimate")
+            }
+        }
+    }
+
+    #: The topic of the tool called `name`, or "".
+    pub fn topic_of(self, name: str) -> str {
+        let t = self.find(name)
+        if t is null { return "" }
+        let tool: any = t
+        return tool.topic
     }
 
     #: The active tool.

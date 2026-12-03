@@ -93,9 +93,15 @@ pub class MapDisplay extends Display {
         }
         let scheme = str(self.props["color_scheme"])
         let lut = texture_bytes()
+        let alpha = min(max(self.fprop("alpha"), 0.0), 1.0)
         var table: list[int] = []
         for v in -1..101 {
-            let c = map_color(v, scheme)
+            let raw = map_color(v, scheme)
+            let c = [
+                int(raw[0] * alpha + 48.0 * (1.0 - alpha)),
+                int(raw[1] * alpha + 48.0 * (1.0 - alpha)),
+                int(raw[2] * alpha + 48.0 * (1.0 - alpha)),
+            ]
             table.push(0xFF000000 | lut[c[2]] << 16 | lut[c[1]] << 8 | lut[c[0]])
         }
         let unknown = table[0]
@@ -345,6 +351,7 @@ pub class CameraDisplay extends Display {
             "max_width": 480,
             "max_height": 360,
             "overlay_alpha": 0.5,
+            "near_clip": 0.25,
         }
     }
 
@@ -400,7 +407,7 @@ pub class CameraDisplay extends Display {
         return Camera(
             transform(q, vec3(body[3], body[7], body[11])),
             fov_y: fov,
-            near: 0.02,
+            near: self.fprop("near_clip"),
             far: 500.0
         )
     }
@@ -454,7 +461,7 @@ pub class CameraDisplay extends Display {
         let r = self._renderer ?? (throw RuntimeError("no renderer"))
         let target = t ?? (throw RuntimeError("no target"))
         let c = self.context()
-        r.render(c.scene, self._camera(info, f), wait: false)
+        r.render(c.scene, self._camera(info, f), wait: true)
         let shot = target.capture(self._shot)
         let out = self._blend ?? (throw RuntimeError("no blend buffer"))
         blend(shot, img, out, w * h, self.fprop("overlay_alpha"), 48)

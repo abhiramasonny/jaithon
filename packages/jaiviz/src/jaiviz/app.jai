@@ -9,6 +9,7 @@ from std.render import Camera, Frame, FrameGraph, PointLight, Renderer, Scene, T
 from std.render import contact_sheet, encode_rgba, save_png
 import std.math
 import std.time.precise as precise
+from jaiviz.config import VizConfig, load_config, save_config
 from jaiviz.context import Pickable, VizContext
 from jaiviz.display import Display, unlit_color
 from jaiviz.overlay import TextCache, blit
@@ -164,6 +165,76 @@ pub class VizApp {
         return d
     }
 
+    #: Replace the displays, fixed frame, background, view and tool topics with `cfg`'s.
+    pub fn apply_config(self, cfg: VizConfig) -> void {
+        for d in self.displays { d.detach() }
+        self.displays = []
+        self.set_fixed_frame(cfg.fixed_frame)
+        self.set_background(cfg.background)
+        let v = cfg.view
+        self.view.kind = str(v.get("kind", "Orbit"))
+        if v.has("distance") { self.view.distance = float(v["distance"]) }
+        if v.has("yaw") { self.view.yaw = float(v["yaw"]) }
+        if v.has("pitch") { self.view.pitch = float(v["pitch"]) }
+        if v.has("scale") { self.view.scale = float(v["scale"]) }
+        if v.has("angle") { self.view.angle = float(v["angle"]) }
+        if v.has("focal") { self.view.focal = [float(x) for x in v["focal"]] }
+        for (name, topic) in cfg.tools.items() {
+            if self.tools.topic_of(name) != topic { self.tools.set_topic(name, topic) }
+        }
+        for d in cfg.displays {
+            var props: dict[str, any] = {}
+            let given = d.get("props")
+            if given is not null {
+                for (k, x) in given.items() { props[k] = x }
+            }
+            for (k, x) in d.items() {
+                if k != "kind" and k != "name" and k != "enabled" and k != "props" { props[k] = x }
+            }
+            self.add_display(
+                str(d["kind"]),
+                str(d.get("name", "")),
+                props,
+                bool(d.get("enabled", true))
+            )
+        }
+    }
+
+    #: The current state as a config.
+    pub fn to_config(self) -> VizConfig {
+        let cfg = VizConfig()
+        cfg.fixed_frame = self.ctx.fixed_frame
+        cfg.background = self.background
+        cfg.view = {
+            "kind": self.view.kind,
+            "distance": self.view.distance,
+            "yaw": self.view.yaw,
+            "pitch": self.view.pitch,
+            "scale": self.view.scale,
+            "angle": self.view.angle,
+            "focal": self.view.focal,
+        }
+        for name in ["2D Pose Estimate", "2D Goal Pose", "Publish Point"] {
+            cfg.tools[name] = self.tools.topic_of(name)
+        }
+        for d in self.displays {
+            cfg.displays.push(
+                {"kind": d.kind, "name": d.name, "enabled": d.enabled, "props": d.props}
+            )
+        }
+        return cfg
+    }
+
+    #: Load a `.jaiviz.yaml` or `.rviz` file; returns the RViz displays that were skipped.
+    pub fn load(self, path: str) -> list[str] {
+        let cfg = load_config(path)
+        self.apply_config(cfg)
+        return cfg.skipped
+    }
+
+    #: Save the current state as `.jaiviz.yaml`.
+    pub fn save(self, path: str) -> void { save_config(self.to_config(), path) }
+
     #: The display named `name`, or null.
     pub fn display(self, name: str) -> Display? {
         for d in self.displays {
@@ -242,16 +313,24 @@ pub class VizApp {
         self.view.feed("wheel", 0.0, dy)
     }
 
-    #: The nearest pickable object under pixel `(u, v)`, with the hit point, or null.
-    pub fn pick(self, u: float, v: float) -> tuple[Pickable, list[float]]? {
+    #: The pickable object under pixel `(u, v)` (the smallest one when several overlap, then the nearest),
+    #: with the hit point, or null; `controls_only` keeps interactive marker controls only.
+    pub fn pick(
+        self,
+        u: float,
+        v: float,
+        controls_only: bool = false
+    ) -> tuple[Pickable, list[float]]? {
         let (o, d) = self.view.ray(u, v, self.width, self.height)
         var best: Pickable? = null
         var best_t = 1e30
+        var best_r = 1e30
         var candidates = [p for p in self.ctx.pickables]
         for disp in self.displays {
             if disp.enabled { candidates.extend(disp.pick_objects()) }
         }
         for p in candidates {
+            if controls_only and p.handle is null { continue }
             let cx = p.center[0] - o[0]
             let cy = p.center[1] - o[1]
             let cz = p.center[2] - o[2]
@@ -264,8 +343,9 @@ pub class VizApp {
             let r2 = p.radius * p.radius
             if miss > r2 { continue }
             let hit_t = t - math.sqrt(r2 - miss)
-            if hit_t < best_t {
+            if p.radius < best_r * 0.999 or p.radius <= best_r * 1.001 and hit_t < best_t {
                 best_t = hit_t
+                best_r = p.radius
                 best = p
             }
         }
