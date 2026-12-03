@@ -292,3 +292,15 @@ fn test_cross_isolate_service() -> void {
     ctx.shutdown()
     assert_eq(ex.join(), [1])
 }
+
+fn test_generic_client_and_service_by_type_name() -> void {
+    let ctx = fresh()
+    let n = quiet(ctx, "generic")
+    n.create_generic_service("example_interfaces/srv/AddTwoInts", "gadd", add)
+    let cli = n.create_generic_client("example_interfaces/srv/AddTwoInts", "gadd")
+    let ex = SingleThreadedExecutor(ctx)
+    ex.add_node(n)
+    assert_eq(cli.call(AddTwoInts.Request(a: 4, b: 5), 1.0).sum, 9)
+    assert_throws(KeyError, || n.create_generic_client("nope/srv/Missing", "x"))
+    ctx.shutdown()
+}

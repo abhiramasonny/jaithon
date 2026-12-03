@@ -7,6 +7,7 @@ from .graph import endpoints_on
 from .endpoint import Publisher, Subscription, PublisherEventCallbacks, SubscriptionEventCallbacks, TypeMismatchError
 from .entities import Future, in_callback, spin_node_until
 from jairos.msg.service_msgs import ServiceEventInfo
+from jairos.msg.builtin_interfaces import Time as StampMsg
 
 #: How much a service or client publishes on `<service>/_service_event`.
 pub enum ServiceIntrospectionState { OFF, METADATA, CONTENTS }
@@ -59,6 +60,8 @@ pub class RequestHeader {
 
     fn __repr__(self) -> str { return f"RequestHeader({self.writer_guid.hex()}, seq={self.sequence_number})" }
 }
+
+fn _stamp(ns: int) -> any { return StampMsg(ns // 1_000_000_000, ns % 1_000_000_000) }
 
 fn _wire_types(node: any, name: str, wire: str, role: str) -> void {
     let g = node.rt.domain.snapshot()
@@ -179,7 +182,7 @@ pub class Service {
         if not isinstance(response, self.srv_type.Response) {
             throw TypeError(f"service {self.srv_name} answers with {self.srv_type.Response.TYPE_NAME}, got {type_of(response)}")
         }
-        let info = ServiceEventInfo(ServiceEventInfo.RESPONSE_SENT, Time(nanoseconds: self.node.rt.domain.time.system_ns()).to_msg(), header.writer_guid, header.sequence_number)
+        let info = ServiceEventInfo(ServiceEventInfo.RESPONSE_SENT, _stamp(self.node.rt.domain.time.system_ns()), header.writer_guid, header.sequence_number)
         self.reply_pub.publish(self.srv_type.Event(info: info, response: [response]))
         if self.introspection != null { self.introspection.emit(ServiceEventInfo.RESPONSE_SENT, header.writer_guid, header.sequence_number, null, response) }
     }
@@ -278,7 +281,7 @@ pub class Client {
         self.seq += 1
         let seq = self.seq
         let now = self.node.rt.domain.time.system_ns()
-        let info = ServiceEventInfo(ServiceEventInfo.REQUEST_SENT, Time(nanoseconds: now).to_msg(), self.gid, seq)
+        let info = ServiceEventInfo(ServiceEventInfo.REQUEST_SENT, _stamp(now), self.gid, seq)
         let ev = self.srv_type.Event(info: info, request: [request])
         let f = Future()
         let p = _Pending(f, now, null)

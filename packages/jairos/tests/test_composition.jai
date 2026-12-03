@@ -2,7 +2,7 @@
 #: component, the composition services, remaps and parameters for loaded nodes, and node options.
 import jairos as ros
 from jairos import Context, Node, NodeOptions, TimeSource, SingleThreadedExecutor, ComponentContainer, ComponentError, LoadRequest
-from jairos import Parameter
+from jairos import Parameter, LifecycleNode
 from jairos.msg.composition_interfaces import LoadNode, UnloadNode, ListNodes
 from jairos.msg.rcl_interfaces import Parameter as ParameterMsg
 from jairos.msg.std_msgs import String
@@ -129,5 +129,29 @@ fn test_isolated_container_runs_each_component_in_its_own_isolate() -> void {
     while add.service_is_ready() and monotonic_ns() - t1 < 5_000_000_000 { probe.wait_for_graph_change(timeout: 0.05) }
     assert_false(add.service_is_ready())
     assert_true(container.unload(tid))
+    ctx.shutdown()
+}
+
+class ManagedComponent extends LifecycleNode {
+    pub fn init(self) { super.init("managed_component") }
+}
+
+fn test_composable_lifecycle_node() -> void {
+    ros.register_component("test::Managed", ManagedComponent)
+    let ctx = fresh()
+    let container = ComponentContainer(context: ctx)
+    let (id, name) = container.load(LoadRequest("", "test::Managed", node_namespace: "/arm"))
+    assert_eq(name, "/arm/managed_component")
+    let user = Node("lc_user", context: ctx, enable_rosout: false)
+    container.executor.add_node(user)
+    let srv_type = ros.lookup("lifecycle_msgs/srv/ChangeState")
+    let change = user.client(srv_type, "/arm/managed_component/change_state")
+    let req = srv_type.Request()
+    req.transition.id = 1
+    assert_true(change.call(req, 2.0).success)
+    let n: any = container.loaded[id]
+    assert_eq(n.get_current_state().label, "inactive")
+    container.unload(id)
+    assert_eq(n.get_current_state().label, "finalized")
     ctx.shutdown()
 }

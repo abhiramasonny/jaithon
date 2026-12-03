@@ -453,6 +453,17 @@ pub class Node {
         return self.client(srv_type, srv_name, qos_profile, callback_group)
     }
 
+    #: rclcpp's `create_generic_client`: a client from a type name such as
+    #: `"example_interfaces/srv/AddTwoInts"` (the type's module must be imported).
+    pub fn create_generic_client(self, type_name: str, srv_name: str, qos: any = null) -> Client {
+        return self.client(lookup(type_name), srv_name, qos)
+    }
+
+    #: A service from a type name, like `create_generic_client`.
+    pub fn create_generic_service(self, type_name: str, srv_name: str, callback: any, qos: any = null) -> Service {
+        return self.service(lookup(type_name), srv_name, callback, qos)
+    }
+
     #: Remove a service, client or other owned entity.
     pub fn destroy_owned(self, entity: any) -> void {
         entity.destroy()
