@@ -3,7 +3,7 @@
 from std.gpu.launch import CPU, U32, array
 from std.io import Path
 from std.linalg import quat, transform, vec3
-from std.os import pid, run, temp_dir
+from std.os import pid, run, set_env, temp_dir, unset_env
 from std.render import Camera, Material, PointLight, Renderer, Scene, Target, VideoWriter, box
 from std.render import contact_sheet, extract_frames, is_available, look_at, plane, probe
 from std.render import read_frame, record_scene, sphere
@@ -148,4 +148,23 @@ fn test_video_writer_rejects_bad_use() -> void {
     assert_throws(RuntimeError, || video.write(wrong))
     video.close()
     assert_throws(RuntimeError, || video.write(pixels))
+}
+
+fn test_the_ffmpeg_pipe_fallback_writes_an_odd_sized_video() -> void {
+    let probe_tool = _ffprobe()
+    if probe_tool == "" or run(["ffmpeg", "-version"]).exit_code != 0 { return }
+    let dir = _work_dir("pipe")
+    defer { Path(dir).remove(recursive: true) }
+    let path = f"{dir}/pipe.mp4"
+    set_env("JAITHON_VIDEO_FFMPEG", "1")
+    defer { unset_env("JAITHON_VIDEO_FFMPEG") }
+    let video = VideoWriter(path, 101, 75, fps: 10.0, codec: "hevc")
+    let pixels = array(U32, 101 * 75, device: CPU)
+    for i in 0..(101 * 75) { pixels[i] = 0xFF2020F0 }
+    for _ in 0..5 { video.write(pixels) }
+    assert_eq(video.close(), 5)
+    assert_eq(_entry(probe_tool, path, "stream=codec_name"), "hevc")
+    assert_eq(_entry(probe_tool, path, "stream=nb_read_frames"), "5")
+    assert_eq(_entry(probe_tool, path, "stream=width"), "102")
+    assert_eq(_entry(probe_tool, path, "stream=height"), "76")
 }

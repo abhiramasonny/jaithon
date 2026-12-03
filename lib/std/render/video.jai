@@ -91,6 +91,7 @@ pub class VideoInfo {
     pub let duration: float
     pub let fps: float
 
+    #: Describe a video of `width` by `height` pixels lasting `duration` seconds at `fps`.
     pub fn init(self, width: int, height: int, duration: float, fps: float) {
         self.width = width
         self.height = height

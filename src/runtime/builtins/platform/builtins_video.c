@@ -1,6 +1,7 @@
 // __prim__.video_* primitives behind std.render.video: hardware or ffmpeg-piped video writing, probing and frame extraction.
 
 #include <math.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,6 +17,24 @@ typedef struct {
     int width, height;
     int64_t count;
 } VideoWriter;
+
+static bool pipeWrite(FILE *pipe, const void *data, size_t count) {
+    struct sigaction ignore = {0}, previous;
+    ignore.sa_handler = SIG_IGN;
+    bool restore = sigaction(SIGPIPE, &ignore, &previous) == 0;
+    bool ok = fwrite(data, 4, count, pipe) == count;
+    if (restore) sigaction(SIGPIPE, &previous, NULL);
+    return ok;
+}
+
+static int pipeClose(FILE *pipe) {
+    struct sigaction ignore = {0}, previous;
+    ignore.sa_handler = SIG_IGN;
+    bool restore = sigaction(SIGPIPE, &ignore, &previous) == 0;
+    int status = pclose(pipe);
+    if (restore) sigaction(SIGPIPE, &previous, NULL);
+    return status;
+}
 
 static bool ffmpegAvailable(void) { return system("command -v ffmpeg >/dev/null 2>&1") == 0; }
 
@@ -69,10 +88,11 @@ static bool nVideoOpen(int argc, Value *args, Value *out) {
     if (v == NULL) return jaiThrow(vm.cRuntimeError, "video_open(): out of memory");
     v->width = (int)w;
     v->height = (int)h;
-    v->native = jaiVideoOpen(jaiStringCStr(path), (int)w, (int)h, fps, (int)codec, quality, bitrate);
+    bool forcePipe = getenv("JAITHON_VIDEO_FFMPEG") != NULL;
+    v->native = forcePipe ? NULL : jaiVideoOpen(jaiStringCStr(path), (int)w, (int)h, fps, (int)codec, quality, bitrate);
     if (v->native == NULL) {
         char reason[512];
-        snprintf(reason, sizeof reason, "%s", jaiVideoError());
+        snprintf(reason, sizeof reason, "%s", forcePipe ? "the ffmpeg fallback was requested" : jaiVideoError());
         bool haveFfmpeg = ffmpegAvailable();
         if (haveFfmpeg) v->pipe = openFfmpeg(jaiStringCStr(path), (int)w, (int)h, fps, (int)codec, quality, bitrate);
         if (v->pipe == NULL) {
@@ -146,7 +166,7 @@ static bool nVideoWritePixels(int argc, Value *args, Value *out) {
     }
     bool ok;
     if (w->native != NULL) ok = jaiVideoWritePixels(w->native, pixels, (int)pw, (int)ph, seconds);
-    else ok = fwrite(pixels, 4, need, w->pipe) == need;
+    else ok = pipeWrite(w->pipe, pixels, need);
     free(owned);
     if (!ok)
         return jaiThrow(vm.cRuntimeError, "video_write_pixels(): %s",
@@ -171,7 +191,7 @@ static bool nVideoClose(int argc, Value *args, Value *out) {
             snprintf(reason, sizeof reason, "%s", jaiVideoError());
         }
         jaiVideoDrop(w->native);
-    } else if (w->pipe != NULL && pclose(w->pipe) != 0) {
+    } else if (w->pipe != NULL && pipeClose(w->pipe) != 0) {
         ok = false;
         snprintf(reason, sizeof reason, "ffmpeg failed");
     }
