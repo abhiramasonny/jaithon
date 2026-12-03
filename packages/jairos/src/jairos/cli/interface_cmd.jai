@@ -197,10 +197,17 @@ fn _show(
     let file = _file(pkg, kind, name)
     if not file.is_file() { throw RuntimeError(f"no interface file {file.to_str()}") }
     let pad = "\t" * indent
-    for raw in file.read_text().rstrip("\n").split("\n") {
-        let line = if comments { raw.rstrip() } else { _strip_comment(raw) }
-        if not comments and line.strip().is_empty() { continue }
-        out.push(pad + line)
+    var lines = file.read_text().split("\n")
+    if lines.len() > 0 and lines[-1].is_empty() { lines = lines.slice(0, lines.len() - 1) }
+    for raw in lines {
+        var line = raw.rstrip()
+        if not comments {
+            let code = _strip_comment(raw)
+            if code.strip().is_empty() { continue }
+            let cut = raw.slice(code.len(), raw.len()).find("#")
+            line = if cut >= 0 { raw.slice(0, code.len() + cut + 1) } else { code }
+        }
+        out.push(if line.is_empty() { "" } else { pad + line })
         let nested = _nested(raw, pkg)
         if nested != null {
             let parts = nested.split("/")

@@ -1,0 +1,20 @@
+/minimal_action_server
+  Subscribers:
+    /parameter_events: rcl_interfaces/msg/ParameterEvent
+  Publishers:
+    /parameter_events: rcl_interfaces/msg/ParameterEvent
+    /rosout: rcl_interfaces/msg/Log
+  Service Servers:
+    /minimal_action_server/describe_parameters: rcl_interfaces/srv/DescribeParameters
+    /minimal_action_server/get_parameter_types: rcl_interfaces/srv/GetParameterTypes
+    /minimal_action_server/get_parameters: rcl_interfaces/srv/GetParameters
+    /minimal_action_server/get_type_description: type_description_interfaces/srv/GetTypeDescription
+    /minimal_action_server/list_parameters: rcl_interfaces/srv/ListParameters
+    /minimal_action_server/set_parameters: rcl_interfaces/srv/SetParameters
+    /minimal_action_server/set_parameters_atomically: rcl_interfaces/srv/SetParametersAtomically
+  Service Clients:
+
+  Action Servers:
+    /fibonacci: example_interfaces/action/Fibonacci
+  Action Clients:
+

@@ -146,7 +146,9 @@ fn cmd_list(args: list[str]) -> int {
             if rx != null {
                 names = names.filter(|x| rx.find(x) != null)
             }
-            emit(f"{n}:")
+            if a["node_name"] == null {
+                emit(f"{n}:")
+            }
             if a["types"] and names.len() > 0 {
                 let types = c.get_parameter_types(names)
                 for (i, name) in names.enumerate() {

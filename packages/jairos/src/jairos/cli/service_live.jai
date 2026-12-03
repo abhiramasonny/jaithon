@@ -17,7 +17,6 @@ fn _service_type(live: Live, name: str, given: str?) -> str {
         }
         live.spin_for(0.1)
     }
-    return ""
 }
 
 #: `jros service call [-h] [-r RATE] service_name service_type [values]`.

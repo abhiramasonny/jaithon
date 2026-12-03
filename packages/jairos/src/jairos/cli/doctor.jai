@@ -135,9 +135,38 @@ fn _qos(c: _Check, g: GraphView, compat: list[(str, str, str, str)]) -> void {
             }
         }
     }
+    let policies = [
+        "INVALID",
+        "DURABILITY",
+        "DEADLINE",
+        "LIVELINESS",
+        "RELIABILITY",
+        "HISTORY",
+        "LIFESPAN",
+        "DEPTH",
+        "LIVELINESS_LEASE_DURATION",
+        "AVOID_ROS_NAMESPACE_CONVENTIONS",
+    ]
     for rec in g.incompat {
-        c.warnings.push(
-            f"process {rec["pid"]} counted {rec["count"]} incompatible QoS event(s) ({rec["policy"]}) with an endpoint of process {rec["target_pid"]}"
+        let at = int(rec["policy"])
+        let policy = if at >= 0 and at < policies.len() { policies[at] } else { str(rec["policy"]) }
+        var mine = ""
+        var theirs = ""
+        for e in g.endpoints {
+            if e["pid"] == rec["pid"] and mine.is_empty() {
+                mine = node_fqn(e["node_name"], e["node_ns"])
+            }
+            if e["pid"] == int(rec["target_pid"]) and e["id"] == int(rec["target"]) {
+                theirs = f"{node_fqn(e["node_name"], e["node_ns"])} on {e["topic"]}"
+            }
+        }
+        let other = if theirs.is_empty() {
+            f"an endpoint of process {rec["target_pid"]} that was refused"
+        } else {
+            theirs
+        }
+        c.errors.push(
+            f"QoS mismatch ({policy}): {other} and an endpoint of {mine} (process {rec["pid"]}) cannot match, {rec["count"]} time(s)"
         )
     }
 }
@@ -287,12 +316,13 @@ pub fn main_doctor(args: list[str]) -> int {
                 }), c.report)
             }
         }
-        print("")
     }
     if failed.len() == 0 {
-        print(f"All {checks.len()} checks passed")
+        print("")
+        print(f"All {checks.len()} checks passed\n")
         return 0
     }
+    print("")
     print(f"{failed.len()}/{checks.len()} check(s) failed")
     print(f"Failed modules:  {" ".join(failed)}")
     return 1

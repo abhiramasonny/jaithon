@@ -61,7 +61,7 @@ fn build(role: str, ctx: Context, rate: float) -> list[Node] {
         return [n]
     }
     if role == "fibonacci" {
-        let n = Node("fibonacci_action_server", context: ctx)
+        let n = Node("minimal_action_server", context: ctx)
         ActionServer(n, Fibonacci, "fibonacci", fibonacci)
         return [n]
     }
@@ -94,6 +94,20 @@ fn build(role: str, ctx: Context, rate: float) -> list[Node] {
         let n = Node("latched_talker", context: ctx)
         let p = n.publisher(String, "latched", qos: QoS(1, durability: Durability.TRANSIENT_LOCAL))
         p.publish(String(data: "kept"))
+        return [n]
+    }
+    if role == "be_pub" {
+        let n = Node("be_pub", context: ctx)
+        n.publisher(String, "mismatch", qos: QoS.sensor_data())
+        return [n]
+    }
+    if role == "rel_sub" {
+        let n = Node("rel_sub", context: ctx)
+        try {
+            n.subscribe(String, "mismatch", fn(_m: any) -> void {}, qos: QoS(10))
+        } catch e: Error {
+            say("refused", e.message.split("\n")[0])
+        }
         return [n]
     }
     if role == "sink" {

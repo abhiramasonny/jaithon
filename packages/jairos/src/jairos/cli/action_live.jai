@@ -44,6 +44,7 @@ pub fn cmd_send_goal(args: list[str]) -> int {
         emit(f"Goal accepted with ID: {bytes(handle.goal_id.uuid).hex()}\n")
         let f = handle.get_result_async()
         live.spin_until(|| f.done(), -1.0)
+        live.spin_for(0.1)
         let response = f.result()
         emit(f"Result:\n    {message_yaml(response.result, result_type, abbrev)}")
         emit(f"Goal finished with status: {status_name(response.status)}")

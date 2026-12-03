@@ -20,7 +20,6 @@ fn _wait_for_type(live: Live, topic: str) -> str {
         }
         live.spin_for(0.1)
     }
-    return ""
 }
 
 fn _plain(v: any) -> str {
