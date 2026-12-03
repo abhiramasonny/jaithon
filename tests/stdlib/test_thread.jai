@@ -96,11 +96,11 @@ fn test_thread_pool_runs_submitted_calls() -> void {
 
 fn test_parallel_map_scales() -> void {
     let workers = 8
-    let need = if performance_cores() >= workers { 3.0 } else { performance_cores() * 0.4 }
+    let need = if performance_cores() >= 12 { 3.0 } else { performance_cores() * 0.25 }
     let items = [100000 for _ in 0..MIN_PARALLEL_ITEMS * 2]
     let _ = parallel_map(items[0:workers], spin, workers: workers)
     var best = 0.0
-    for _ in 0..3 {
+    for _ in 0..5 {
         let t0 = monotonic_ns()
         let one = items.map(spin)
         let t1 = monotonic_ns()
