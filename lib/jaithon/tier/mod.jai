@@ -10,7 +10,7 @@ from jaithon.compile.mod import read_text
 from .ir import Func, T_I64, T_F64, T_BOOL, O_CALL
 from .build import Builder, Unit, ClassInfo, kind_code, load_lib, LIB_LOADER
 from jaithon.compile.check.modsig.path import resolve_module_path
-from .opt import cleanup, gvn, licm, by_lane
+from .opt import cleanup, gvn, licm, by_lane, contract
 from .range import check_elim
 from .unroll import unroll
 from .mem import forward, promote, guard_distinct
@@ -162,6 +162,7 @@ pub fn optimize(f: Func, strict: bool = true) -> Func {
     guard_distinct(f)
     cleanup(f)
     by_lane(f)
+    contract(f)
     return f
 }
 
@@ -192,8 +193,9 @@ pub class Compiled {
 }
 
 #: Build `roots`, take `regions` as built, add every unit function they call directly,
-#: and order them for lowering with calls renumbered to positions in the unit.
-pub fn gather(unit: Unit, roots: list[str], regions: list[Region]) -> Compiled {
+#: and order them for lowering with calls renumbered to positions in the unit. With `strict`,
+#: roots get no entry guards either, for callers with no interpreter to fall back to.
+pub fn gather(unit: Unit, roots: list[str], regions: list[Region], strict: bool = false) -> Compiled {
     let out = Compiled()
     var names: list[str] = []
     var fns: list[Func] = []
@@ -247,9 +249,9 @@ pub fn gather(unit: Unit, roots: list[str], regions: list[Region]) -> Compiled {
     var slow: list[int] = [-1] * n
     for j in 0..n {
         let f = fns[j]
-        let strict = j in called or not exported[j]
-        let twin = if strict { null } else { clone_func(f) }
-        optimize(f, strict)
+        let tight = strict or j in called or not exported[j]
+        let twin = if tight { null } else { clone_func(f) }
+        optimize(f, tight)
         if twin is not null and has_fallback(f) {
             slow[j] = fns.len()
             fns.push(optimize(twin ?? (throw ValueError("tier: twin")), true))

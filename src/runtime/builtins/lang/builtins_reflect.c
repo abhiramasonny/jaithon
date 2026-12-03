@@ -49,6 +49,7 @@ static ObjFunction *compileFragment(const char *source, size_t length,
         if (!vm.hasException) (void)throwCompileError(fnName);
         return NULL;
     }
+    jaiGCBarrierRef(fn->module);
     fn->module = module;
     return fn;
 }

@@ -4,6 +4,7 @@ from .ir import Func, Val, T_VOID, T_I64, T_F64, T_BOOL, T_PTR, T_V2
 from .ir import O_ARG, O_PARAM, O_CI, O_CF, O_IADD, O_ISUB, O_IMUL, O_IAND, O_IOR, O_IXOR
 from .ir import O_ISHL, O_ISHR, O_INEG, O_IMIN, O_IMAX, O_IDIVF, O_IMODF, O_FADD, O_FSUB
 from .ir import O_FMUL, O_FDIV, O_FNEG, O_FABS, O_FSQRT, O_FMIN, O_FMAX, O_FFLOOR, O_FCEIL
+from .ir import O_GEMM, O_FMA
 from .ir import O_FTRUNC, O_I2F, O_ICMP, O_FCMP, O_NOT, O_SEL, O_LOAD, O_STORE, O_CALL
 from .ir import O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO, O_INDEX, O_F2I, O_ABSO
 from .ir import O_UCHK, O_COPY, O_VLOAD, O_VSTORE, O_VADD, O_VSUB, O_VMUL, O_VDIV, O_VSPLAT
@@ -52,12 +53,21 @@ pub fn emit_c(f: Func, names: list[str]) -> str {
 }
 
 #: The C text of a whole unit; function k is `<prefix>k`.
-pub fn emit_unit(fns: list[Func], prefix: str) -> str {
+pub fn emit_unit(fns: list[Func], prefix: str) -> str { return emit_unit_with(fns, prefix, {}) }
+
+#: `emit_unit`, with the body of function k replaced by `bodies[k]` when it has an entry.
+pub fn emit_unit_with(fns: list[Func], prefix: str, bodies: dict[int, str]) -> str {
     var out: list[str] = []
     for k in 0..fns.len() {
         out.push(f"int64_t {prefix}{k}(const int64_t *xs, const double *ds, int64_t *out);")
     }
-    for (k, f) in fns.enumerate() { out.push(_function(f, f"{prefix}{k}", prefix)) }
+    for (k, f) in fns.enumerate() {
+        if k in bodies {
+            out.push(f"int64_t {prefix}{k}(const int64_t *xs, const double *ds, int64_t *out) {{ (void)xs; (void)ds; (void)out; {bodies[k]} }}")
+        } else {
+            out.push(_function(f, f"{prefix}{k}", prefix))
+        }
+    }
     return "\n".join(out) + "\n"
 }
 
@@ -145,6 +155,7 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
     let a = v.args
     let id = v.id
     fn r(k: int) -> str { return _ref(f, a[k]) }
+    fn i(k: int) -> str { return if f.vals[a[k]].ty == T_PTR { f"(int64_t)(intptr_t){r(k)}" } else { r(k) } }
     if op == O_CI or op == O_CF or op == O_PARAM { return f"/* v{id} */" }
     if op == O_ARG {
         if v.ty == T_F64 { return f"v{id} = ds[{v.imm - 1000}];" }
@@ -153,8 +164,8 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
     }
     if op == O_COPY { return f"v{id} = {r(0)};" }
     if op == O_IADD and v.ty == T_PTR { return f"v{id} = (char *)((uintptr_t){r(0)} + (uintptr_t){r(1)});" }
-    if op == O_IADD { return f"v{id} = (int64_t)((uint64_t){r(0)} + (uint64_t){r(1)});" }
-    if op == O_ISUB { return f"v{id} = (int64_t)((uint64_t){r(0)} - (uint64_t){r(1)});" }
+    if op == O_IADD { return f"v{id} = (int64_t)((uint64_t){i(0)} + (uint64_t){i(1)});" }
+    if op == O_ISUB { return f"v{id} = (int64_t)((uint64_t){i(0)} - (uint64_t){i(1)});" }
     if op == O_IMUL { return f"v{id} = (int64_t)((uint64_t){r(0)} * (uint64_t){r(1)});" }
     if op == O_IAND { return f"v{id} = {r(0)} & {r(1)};" }
     if op == O_IOR { return f"v{id} = {r(0)} | {r(1)};" }
@@ -196,7 +207,8 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
     }
     if op == O_FCMP and v.imm == 6 { return f"v{id} = isnan({r(0)}) || isnan({r(1)});" }
     if op == O_FCMP and v.imm >= 7 and v.imm <= 9 { return f"v{id} = !({r(0)} {_UNORD_C[v.imm - 7]} {r(1)});" }
-    if op == O_ICMP or op == O_FCMP { return f"v{id} = {r(0)} {_cop(v.imm)} {r(1)};" }
+    if op == O_FCMP { return f"v{id} = {r(0)} {_cop(v.imm)} {r(1)};" }
+    if op == O_ICMP { return f"v{id} = {i(0)} {_cop(v.imm)} {i(1)};" }
     if op == O_LOAD { return f"v{id} = (({_elem(v.ty, v.imm)} *){r(0)})[{r(1)}];" }
     if op == O_STORE {
         let ty = f.vals[a[2]].ty
@@ -242,6 +254,12 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
             }
         }
         return f"if ({r(0)}) {_trap(f, v, v.imm, payload)}"
+    }
+    if op == O_GEMM { return f"v{id} = 1;" }
+    if op == O_FMA {
+        if v.imm == 1 { return f"v{id} = fma(-{r(0)}, {r(1)}, {r(2)});" }
+        if v.imm == 2 { return f"v{id} = fma({r(0)}, {r(1)}, -{r(2)});" }
+        return f"v{id} = fma({r(0)}, {r(1)}, {r(2)});"
     }
     if op == O_CALL {
         var s = "{ "

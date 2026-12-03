@@ -7,6 +7,7 @@
 #if (defined(__aarch64__) || defined(__arm64__))
 
 void emitConst64(Emit *e, unsigned rd, int64_t value);
+void emitGCBarrier(Emit *e, unsigned rBase, unsigned off, unsigned rFlag);
 bool jitLitPoolOn(void);
 void emitConstCmp(Emit *e, unsigned rd, int64_t value);
 void emitChainHeadAddr(Emit *e, unsigned rd);

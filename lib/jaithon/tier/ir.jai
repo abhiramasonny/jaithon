@@ -101,6 +101,12 @@ pub const O_EXT: int = 117
 pub const O_F2IS: int = 118
 #: Atomic read-modify-write on a list element (GPU kernels only): imm 0 add, 1 min, 2 max, 3 cas.
 pub const O_ATOM: int = 119
+#: SME matrix multiply over list storage (`sme.jai`); x0-style status 0 done, 1 declined.
+#: Args: A, A offset, A row and k strides, B, B offset, B k and column strides, C, C offset,
+#: C row stride, M, N, K. imm: bit 0 f32, bits 1-3 the store mode.
+pub const O_GEMM: int = 120
+#: Fused multiply-add of args (a, b, c): imm 0 is a*b + c, 1 is c - a*b, 2 is a*b - c.
+pub const O_FMA: int = 121
 #: Ops 150 to 169 widen the CPU tier: C helper calls, bit ops, stack lists.
 #: A call to C helper `imm` (see `H_*`): pure, no status, clobbers caller-saved registers.
 pub const O_CCALL: int = 150
@@ -112,6 +118,7 @@ pub const O_CTZ: int = 153
 pub const O_ROR: int = 154
 #: The address of a zeroed stack array of `imm` 8-byte slots, live for the whole call.
 pub const O_SALLOC: int = 155
+
 pub const O_LIMIT: int = 170
 
 #: C helpers `O_CCALL` reaches through the blob's relocated literal slots.
@@ -180,6 +187,7 @@ fn _flags() -> list[int] {
     for op in [O_STORE, O_VSTORE, O_STX, O_VSTX] { f[op] = _F_EFFECT }
     f[O_CALL] = _F_EFFECT | _F_TRAP | _F_READ
     f[O_ATOM] = _F_EFFECT | _F_READ
+    f[O_GEMM] = _F_EFFECT | _F_READ
     for op in [
         O_ADDO,
         O_SUBO,
@@ -305,6 +313,8 @@ let _NAMES: dict[int, str] = {
     O_CTZ: "ctz",
     O_ROR: "ror",
     O_SALLOC: "salloc",
+    O_GEMM: "gemm",
+    O_FMA: "fma",
 }
 
 let _TY_NAMES: list[str] = ["void", "i64", "f64", "bool", "ptr", "v2"]

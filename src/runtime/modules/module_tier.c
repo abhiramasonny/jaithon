@@ -125,6 +125,7 @@ static uint64_t tierFingerprint(void) {
             }
         }
     }
+    h = mix(h, jaiTierHasSme() ? "sme" : "neon", 4);
     cached = h == 0 ? 1 : h;
     return cached;
 }

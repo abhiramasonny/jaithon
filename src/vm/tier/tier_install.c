@@ -6,6 +6,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
+#elif defined(__linux__) && defined(__aarch64__)
+#include <sys/auxv.h>
+#endif
 
 #include "runtime/runtime.h"
 #include "vm/gc.h"
@@ -436,9 +441,43 @@ void jaiTierSetSlow(Value entry, int handle, int64_t offset) {
     gDescs[AS_INT(self->items[0])]->slow = (TierEntryFn)(void *)(gCodes[handle] + offset * 4);
 }
 
+static bool cpuHasSme(void) {
+#if defined(__APPLE__) && defined(__aarch64__)
+    const char *keys[] = {"hw.optional.arm.FEAT_SME2", "hw.optional.arm.FEAT_SME_F64F64"};
+    for (size_t i = 0; i < 2; i++) {
+        int on = 0;
+        size_t len = sizeof on;
+        if (sysctlbyname(keys[i], &on, &len, NULL, 0) != 0 || on == 0) return false;
+    }
+    return true;
+#elif defined(__linux__) && defined(__aarch64__)
+    unsigned long caps = getauxval(AT_HWCAP2);
+    return (caps & (1UL << 37)) != 0 && (caps & (1UL << 25)) != 0;
+#else
+    return false;
+#endif
+}
+
+bool jaiTierHasSme(void) {
+    static int known = -1;
+    if (known < 0) {
+        const char *env = getenv("JAITHON_TIER_SME");
+        known = (env == NULL || strcmp(env, "0") != 0) && cpuHasSme();
+    }
+    return known == 1;
+}
+
+static bool nTierSme(int argc, Value *args, Value *out) {
+    (void)argc;
+    (void)args;
+    *out = BOOL_VAL(jaiTierHasSme());
+    return true;
+}
+
 void jaiRegisterTierPrimitives(void) {
     jaiDefineNative("__prim__.tier_load", nTierLoad, 1, 2);
     jaiDefineNative("__prim__.tier_dlsym", nTierDlsym, 2, 2);
     jaiDefineNative("__prim__.tier_entry", nTierEntry, 6, 7);
     jaiDefineNative("__prim__.tier_stats", nTierStats, 0, 0);
+    jaiDefineNative("__prim__.tier_sme", nTierSme, 0, 0);
 }

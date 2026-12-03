@@ -763,6 +763,7 @@ void jaiInvokeCacheLearn(InlineCache *ic, Value receiver, ObjString *name) {
     uint32_t recheck = jaiClassRestrictedMethod(klass, name, &restricted) ? 1u : 0u;
     ic->shapeId[ic->count]    = klass->shapeId;
     ic->payload[ic->count]    = recheck;
+    jaiGCBarrier(ic->cached[ic->count]);
     ic->cached[ic->count]     = method;
     ic->resultKind[ic->count] = JAI_FB_NONE;
     ic->count++;

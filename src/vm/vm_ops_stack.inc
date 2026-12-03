@@ -85,7 +85,10 @@
     VM_CASE(OP_SET_UPVALUE): {
         uint8_t index = READ_BYTE();
         ObjUpvalue *upvalue = frame->closure->upvalues[index];
-        if (upvalue != NULL) *upvalue->location = PEEK(0);
+        if (upvalue != NULL) {
+            jaiGCBarrier(*upvalue->location);
+            *upvalue->location = PEEK(0);
+        }
         VM_NEXT();
     }
 
@@ -124,6 +127,7 @@
                     ic->count = 1;
                     ic->shapeId[0] = 0;
                     ic->payload[0] = (uint32_t)index;
+                    jaiGCBarrier(ic->cached[0]);
                     ic->cached[0] = NULL_VAL;
                 }
                 PUSH(module->globals.entries[index].value);

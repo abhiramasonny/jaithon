@@ -111,7 +111,7 @@ static bool nGuiWindowClose(int argc, Value *args, Value *out) {
 
     jaiHandleRelease(AS_INT(args[0]));
     if (w->slot >= 0 && w->slot < gKeepAlive->count)
-        jaiListPut(gKeepAlive, w->slot, NULL_VAL);
+        jaiListStore(gKeepAlive, w->slot, NULL_VAL);
     jaiWindowClose(w->window);
     JAI_FREE(GuiWindow, w);
 

@@ -1,10 +1,18 @@
-// Native DEFLATE (RFC 1951, fixed Huffman) and the adler32 and crc32
-// checksums behind __prim__.deflate, adler32 and crc32.
+// Native DEFLATE (RFC 1951, fixed Huffman), the adler32 and crc32 checksums behind
+// __prim__.deflate, adler32 and crc32, and the optional zstd and lz4 frame codecs.
 
 #include "runtime/builtins/builtins.h"
 #include "runtime/runtime.h"
+#include "vm/gc.h"
 
 #include <zlib.h>
+
+#ifdef JAI_HAVE_ZSTD
+#include <zstd.h>
+#endif
+#ifdef JAI_HAVE_LZ4
+#include <lz4frame.h>
+#endif
 
 typedef struct {
     uint8_t *bytes;
@@ -346,16 +354,19 @@ void jaiCrcWarm(void) {
 }
 
 static bool nCrc32(int argc, Value *args, Value *out) {
-    (void)argc;
-    if (!sCrcReady) crcInit();
-
     ObjBytes *data;
     if (!compressArgBytes(args[0], 1, "crc32", &data)) return false;
-    uint32_t crc = 0xFFFFFFFFu;
-    for (uint32_t i = 0; i < data->length; i++) {
-        crc = sCrcTable[(crc ^ data->data[i]) & 0xFFu] ^ (crc >> 8);
+    int64_t seed = 0;
+    if (argc > 1 && !jaiArgInt(args[1], 2, "crc32", &seed)) return false;
+    uLong crc = (uLong)(uint32_t)seed;
+    size_t done = 0;
+    while (done < data->length) {
+        size_t block = data->length - done;
+        if (block > 0x40000000u) block = 0x40000000u;
+        crc = crc32(crc, (const Bytef *)data->data + done, (uInt)block);
+        done += block;
     }
-    *out = INT_VAL((int64_t)(crc ^ 0xFFFFFFFFu));
+    *out = INT_VAL((int64_t)(crc & 0xFFFFFFFFu));
     return true;
 }
 
@@ -418,9 +429,220 @@ static bool nInflate(int argc, Value *args, Value *out) {
     return true;
 }
 
+static bool nBytesJoin(int argc, Value *args, Value *out) {
+    (void)argc;
+    ObjList *list;
+    if (!jaiArgList(args[0], 1, "bytes_join", &list)) return false;
+    size_t total = 0;
+    for (int i = 0; i < list->count; i++) {
+        Value item = jaiListGet(list, i);
+        if (!IS_BYTES(item)) return jaiBuiltinArgTypeError(1, "bytes_join", "list of bytes", item);
+        total += AS_BYTES(item)->length;
+    }
+    size_t capacity = total ? total : 1;
+    uint8_t *buffer = JAI_GROW_ARRAY(uint8_t, NULL, 0, capacity);
+    if (buffer == NULL) return jaiThrow(vm.cRuntimeError, "bytes_join(): out of memory");
+    size_t at = 0;
+    for (int i = 0; i < list->count; i++) {
+        ObjBytes *item = AS_BYTES(jaiListGet(list, i));
+        memcpy(buffer + at, item->data, item->length);
+        at += item->length;
+    }
+    ObjBytes *result = jaiBytesNew(buffer, total);
+    JAI_FREE_ARRAY(uint8_t, buffer, capacity);
+    if (result == NULL) return false;
+    *out = OBJ_VAL(result);
+    return true;
+}
+
+static bool codecResult(uint8_t *buffer, size_t capacity, size_t length, Value *out) {
+    ObjBytes *result = jaiBytesNew(buffer, length);
+    JAI_FREE_ARRAY(uint8_t, buffer, capacity);
+    if (result == NULL) return false;
+    *out = OBJ_VAL(result);
+    return true;
+}
+
+static bool codecCapacity(int argc, Value *args, const char *fnName, ObjBytes *data, size_t *capacity) {
+    int64_t hint = 0;
+    if (argc > 1 && !IS_NULL(args[1])) {
+        if (!jaiArgInt(args[1], 2, fnName, &hint)) return false;
+        if (hint < 0) return jaiThrow(vm.cValueError, "%s(): the size hint must not be negative", fnName);
+    }
+    *capacity = hint > 0 ? (size_t)hint : (size_t)data->length * 4u + 1024u;
+    return true;
+}
+
+static bool nCodecs(int argc, Value *args, Value *out) {
+    (void)argc; (void)args;
+    ObjList *list = jaiListNew(2);
+    if (list == NULL) return false;
+    jaiGCPushRoot(OBJ_VAL(list));
+#ifdef JAI_HAVE_ZSTD
+    {
+        ObjString *name = jaiStringNew("zstd", 4);
+        if (name == NULL) { jaiGCPopRoot(); return false; }
+        jaiListPush(list, OBJ_VAL(name));
+    }
+#endif
+#ifdef JAI_HAVE_LZ4
+    {
+        ObjString *name = jaiStringNew("lz4", 3);
+        if (name == NULL) { jaiGCPopRoot(); return false; }
+        jaiListPush(list, OBJ_VAL(name));
+    }
+#endif
+    jaiGCPopRoot();
+    *out = OBJ_VAL(list);
+    return true;
+}
+
+#ifdef JAI_HAVE_ZSTD
+static bool nZstd(int argc, Value *args, Value *out) {
+    ObjBytes *data;
+    int64_t level = 3;
+    if (!compressArgBytes(args[0], 1, "bytes_zstd", &data)) return false;
+    if (argc > 1 && !jaiArgInt(args[1], 2, "bytes_zstd", &level)) return false;
+    size_t capacity = ZSTD_compressBound(data->length);
+    uint8_t *buffer = JAI_GROW_ARRAY(uint8_t, NULL, 0, capacity);
+    if (buffer == NULL) return jaiThrow(vm.cRuntimeError, "bytes_zstd(): out of memory");
+    size_t written = ZSTD_compress(buffer, capacity, data->data, data->length, (int)level);
+    if (ZSTD_isError(written)) {
+        JAI_FREE_ARRAY(uint8_t, buffer, capacity);
+        return jaiThrow(vm.cRuntimeError, "bytes_zstd(): %s", ZSTD_getErrorName(written));
+    }
+    return codecResult(buffer, capacity, written, out);
+}
+
+static bool nUnzstd(int argc, Value *args, Value *out) {
+    ObjBytes *data;
+    if (!compressArgBytes(args[0], 1, "bytes_unzstd", &data)) return false;
+    size_t capacity;
+    if (!codecCapacity(argc, args, "bytes_unzstd", data, &capacity)) return false;
+    uint8_t *buffer = JAI_GROW_ARRAY(uint8_t, NULL, 0, capacity);
+    if (buffer == NULL) return jaiThrow(vm.cRuntimeError, "bytes_unzstd(): out of memory");
+    ZSTD_DCtx *context = ZSTD_createDCtx();
+    if (context == NULL) {
+        JAI_FREE_ARRAY(uint8_t, buffer, capacity);
+        return jaiThrow(vm.cRuntimeError, "bytes_unzstd(): the decoder would not start");
+    }
+    ZSTD_inBuffer input = {data->data, data->length, 0};
+    size_t produced = 0;
+    for (;;) {
+        ZSTD_outBuffer output = {buffer, capacity, produced};
+        size_t status = ZSTD_decompressStream(context, &output, &input);
+        produced = output.pos;
+        if (ZSTD_isError(status)) {
+            ZSTD_freeDCtx(context);
+            JAI_FREE_ARRAY(uint8_t, buffer, capacity);
+            return jaiThrow(vm.cValueError, "bytes_unzstd(): %s", ZSTD_getErrorName(status));
+        }
+        if (status == 0) break;
+        if (output.pos == output.size) {
+            size_t grown = capacity * 2u;
+            uint8_t *bigger = JAI_GROW_ARRAY(uint8_t, buffer, capacity, grown);
+            if (bigger == NULL) {
+                ZSTD_freeDCtx(context);
+                JAI_FREE_ARRAY(uint8_t, buffer, capacity);
+                return jaiThrow(vm.cRuntimeError, "bytes_unzstd(): out of memory");
+            }
+            buffer = bigger;
+            capacity = grown;
+            continue;
+        }
+        if (input.pos >= input.size) {
+            ZSTD_freeDCtx(context);
+            JAI_FREE_ARRAY(uint8_t, buffer, capacity);
+            return jaiThrow(vm.cValueError, "bytes_unzstd(): the frame is truncated");
+        }
+    }
+    ZSTD_freeDCtx(context);
+    return codecResult(buffer, capacity, produced, out);
+}
+#endif
+
+#ifdef JAI_HAVE_LZ4
+static bool nLz4(int argc, Value *args, Value *out) {
+    (void)argc;
+    ObjBytes *data;
+    if (!compressArgBytes(args[0], 1, "bytes_lz4", &data)) return false;
+    LZ4F_preferences_t prefs;
+    memset(&prefs, 0, sizeof prefs);
+    prefs.frameInfo.contentSize = data->length;
+    size_t capacity = LZ4F_compressFrameBound(data->length, &prefs);
+    uint8_t *buffer = JAI_GROW_ARRAY(uint8_t, NULL, 0, capacity);
+    if (buffer == NULL) return jaiThrow(vm.cRuntimeError, "bytes_lz4(): out of memory");
+    size_t written = LZ4F_compressFrame(buffer, capacity, data->data, data->length, &prefs);
+    if (LZ4F_isError(written)) {
+        JAI_FREE_ARRAY(uint8_t, buffer, capacity);
+        return jaiThrow(vm.cRuntimeError, "bytes_lz4(): %s", LZ4F_getErrorName(written));
+    }
+    return codecResult(buffer, capacity, written, out);
+}
+
+static bool nUnlz4(int argc, Value *args, Value *out) {
+    ObjBytes *data;
+    if (!compressArgBytes(args[0], 1, "bytes_unlz4", &data)) return false;
+    size_t capacity;
+    if (!codecCapacity(argc, args, "bytes_unlz4", data, &capacity)) return false;
+    uint8_t *buffer = JAI_GROW_ARRAY(uint8_t, NULL, 0, capacity);
+    if (buffer == NULL) return jaiThrow(vm.cRuntimeError, "bytes_unlz4(): out of memory");
+    LZ4F_dctx *context = NULL;
+    if (LZ4F_isError(LZ4F_createDecompressionContext(&context, LZ4F_VERSION))) {
+        JAI_FREE_ARRAY(uint8_t, buffer, capacity);
+        return jaiThrow(vm.cRuntimeError, "bytes_unlz4(): the decoder would not start");
+    }
+    const uint8_t *source = data->data;
+    size_t remaining = data->length;
+    size_t produced = 0;
+    for (;;) {
+        if (produced == capacity) {
+            size_t grown = capacity * 2u;
+            uint8_t *bigger = JAI_GROW_ARRAY(uint8_t, buffer, capacity, grown);
+            if (bigger == NULL) {
+                LZ4F_freeDecompressionContext(context);
+                JAI_FREE_ARRAY(uint8_t, buffer, capacity);
+                return jaiThrow(vm.cRuntimeError, "bytes_unlz4(): out of memory");
+            }
+            buffer = bigger;
+            capacity = grown;
+        }
+        size_t outSize = capacity - produced;
+        size_t inSize = remaining;
+        size_t status = LZ4F_decompress(context, buffer + produced, &outSize, source, &inSize, NULL);
+        if (LZ4F_isError(status)) {
+            LZ4F_freeDecompressionContext(context);
+            JAI_FREE_ARRAY(uint8_t, buffer, capacity);
+            return jaiThrow(vm.cValueError, "bytes_unlz4(): %s", LZ4F_getErrorName(status));
+        }
+        produced += outSize;
+        source += inSize;
+        remaining -= inSize;
+        if (status == 0) break;
+        if (inSize == 0 && outSize == 0 && produced < capacity) {
+            LZ4F_freeDecompressionContext(context);
+            JAI_FREE_ARRAY(uint8_t, buffer, capacity);
+            return jaiThrow(vm.cValueError, "bytes_unlz4(): the frame is truncated");
+        }
+    }
+    LZ4F_freeDecompressionContext(context);
+    return codecResult(buffer, capacity, produced, out);
+}
+#endif
+
 void jaiRegisterCompressPrimitives(void) {
     jaiDefineNative("__prim__.deflate",  nDeflate,  2, 2);
     jaiDefineNative("__prim__.inflate",  nInflate,  1, 2);
-    jaiDefineNative("__prim__.crc32",   nCrc32,   1, 1);
+    jaiDefineNative("__prim__.crc32",   nCrc32,   1, 2);
+    jaiDefineNative("__prim__.bytes_join", nBytesJoin, 1, 1);
+    jaiDefineNative("__prim__.bytes_codecs", nCodecs, 0, 0);
+#ifdef JAI_HAVE_ZSTD
+    jaiDefineNative("__prim__.bytes_zstd",   nZstd,   1, 2);
+    jaiDefineNative("__prim__.bytes_unzstd", nUnzstd, 1, 2);
+#endif
+#ifdef JAI_HAVE_LZ4
+    jaiDefineNative("__prim__.bytes_lz4",    nLz4,    1, 1);
+    jaiDefineNative("__prim__.bytes_unlz4",  nUnlz4,  1, 2);
+#endif
     jaiDefineNative("__prim__.adler32",  nAdler32,  1, 1);
 }

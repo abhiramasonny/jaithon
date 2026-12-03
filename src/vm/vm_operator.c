@@ -569,7 +569,7 @@ bool indexSet(Value container, Value index, Value value) {
                             AS_INT(index), list->count);
         }
         if (!jaiCheckKind(list->elemKind, value, "an element")) return false;
-        jaiListPut(list, at, value);
+        jaiListStore(list, at, value);
         jaiListTouch(list);
         return true;
     }

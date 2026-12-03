@@ -8,7 +8,7 @@ from .ir import O_FFLOOR, O_FCEIL, O_FTRUNC, O_I2F, O_ICMP, O_FCMP, O_NOT, O_SEL
 from .ir import O_LOAD, O_STORE, O_CALL, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO
 from .ir import O_INDEX, O_F2I, O_ABSO, O_UCHK, O_ADDR, O_LDX, O_STX, O_VLDX, O_VSTX, O_COPY
 from .ir import O_VLOAD, O_VSTORE, O_VADD, O_VSUB, O_VMUL, O_VDIV, O_VSPLAT, O_VPACK, O_VLANE
-from .ir import O_VMULL, O_VNEG, O_VSQRT, O_FRND, O_EXT, O_F2IS, O_ISHRU
+from .ir import O_VMULL, O_VNEG, O_VSQRT, O_FRND, O_EXT, O_F2IS, O_ISHRU, O_GEMM, O_FMA
 from .ir import E_F32, E_I32, E_U32, elem_width
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
 from .ir import S_INDEX, S_OVERFLOW, S_IDIV0, S_F2I, OV_ADD, OV_SUB, OV_MUL, OV_FLOORDIV
@@ -31,6 +31,8 @@ from .a64x import ldr_lit_x, blr, clz_x, clz_w, rbit_x, rbit_w, rorv_x, rorv_w, 
 from .a64x import mov_w, cnt_8b, addv_8b, stp_zero, stp_zero_post, add_sp_x
 from .narrow import narrow32
 from .opt import dce
+from .a64 import fmadd
+from .sme import gemm_kernel
 
 let _X15: int = 15
 let _X16: int = 16
@@ -317,6 +319,8 @@ pub class Emitter {
     pub var relocs: list[int]
     pub var pool: list[tuple[int, int]]
     pub var arrays: dict[int, int]
+    #: The label of each SME kernel variant the unit calls, by gemm immediate.
+    pub var gemm_labels: dict[int, int]
 
     pub fn init(self) {
         self.words = []
@@ -338,6 +342,7 @@ pub class Emitter {
         self.relocs = []
         self.pool = []
         self.arrays = {}
+        self.gemm_labels = {}
     }
 
     pub fn put(self, w: int) -> void {
@@ -1055,6 +1060,10 @@ pub class Emitter {
             self.ext_inst(v)
             return
         }
+        if op == O_GEMM {
+            self.gemm(v)
+            return
+        }
         if op == O_INDEX {
             let d = self.dx(id)
             let x = self.gx(args[0], _X16)
@@ -1342,6 +1351,28 @@ pub class Emitter {
             self.put(frintz(d, self.gd(args[0], _V30)))
         } elif op == O_I2F {
             self.put(scvtf(d, self.gx(args[0], _X16)))
+        } elif op == O_FMA {
+            let x = self.gd(args[0], _V30)
+            let y = self.gd(args[1], _V31)
+            let cv = f.vals[args[2]]
+            let cl = self.a.loc[args[2]]
+            if cv.op == O_CF or cl >= SLOT {
+                if d != x and d != y and d != _V30 {
+                    self.put(fmadd(d, x, y, self.gd(args[2], d), v.imm))
+                } else {
+                    self.put(fmul(_V30, x, y))
+                    let z = self.gd(args[2], _V31)
+                    if v.imm == 0 {
+                        self.put(fadd(d, _V30, z))
+                    } elif v.imm == 1 {
+                        self.put(fsub(d, z, _V30))
+                    } else {
+                        self.put(fsub(d, _V30, z))
+                    }
+                }
+            } else {
+                self.put(fmadd(d, x, y, cl - FPR, v.imm))
+            }
         } elif op == O_FMIN or op == O_FMAX {
             let x = self.gd(args[0], _V30)
             let y = self.gd(args[1], _V31)
@@ -1386,6 +1417,23 @@ pub class Emitter {
             throw ValueError(f"tier: no arm64 lowering for {f.show(v.id)}")
         }
         self.done(v.id, d)
+    }
+
+    fn gemm(self, v: Val) -> void {
+        var dsts: list[int] = []
+        var srcs: list[int] = []
+        var tys: list[int] = []
+        for (k, x) in v.args.enumerate() {
+            dsts.push(k)
+            srcs.push(self.src_of(x))
+            tys.push(T_I64)
+        }
+        self.parallel(dsts, srcs, tys)
+        if v.imm not in self.gemm_labels { self.gemm_labels[v.imm] = self.label() }
+        self.fixes.push(_Fix(self.words.len(), 3, -1, self.gemm_labels[v.imm], 0))
+        self.put(0)
+        let loc = self.a.loc[v.id]
+        if loc >= 0 { self.move1(loc, 0, T_I64) }
     }
 
     fn call(self, v: Val) -> void {
@@ -1644,6 +1692,10 @@ pub fn lower_unit(fns: list[Func], exported: list[bool]) -> Code {
         let al = allocate(f, order)
         code.offsets.push(e.words.len())
         e.function(f, al, body_labels[k])
+    }
+    for (imm, lbl) in e.gemm_labels.items() {
+        e.here(lbl)
+        for w in gemm_kernel(imm) { e.put(w) }
     }
     for fx in e.fixes {
         if fx.kind == 3 {

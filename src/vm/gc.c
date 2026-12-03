@@ -1,6 +1,7 @@
 // Precise mark-sweep collector: root marking, tracing, sweeping and the heap growth policy.
 
 #include <stdlib.h>
+#include <time.h>
 
 #include "vm/gc.h"
 #include "vm/bytecode/chunk.h"
@@ -26,13 +27,55 @@ static double gcGrowthEnvOverride(void) {
     return cached;
 }
 
+static void setMarking(bool on);
+
 static GCState *activeGC(void) { return jaiGCActive != NULL ? jaiGCActive : vm.gc; }
 
 void jaiGCSyncLimit(void) {
     const GCState *g = jaiGCActive;
-    jaiGCLimit = (g != NULL && g->enabled && !jaiGCInCollect && !g->stress)
-                     ? g->nextGC
+    jaiGCLimit = (g != NULL && g->enabled && !jaiGCInCollect && !g->stress &&
+                  g->stressSlice == 0 && !jaiNoAlloc)
+                     ? (g->phase != JAI_GC_IDLE ? g->sliceAt : g->nextGC)
                      : 0;
+}
+
+static uint64_t gcNowNs(void) {
+#if defined(__APPLE__)
+    return clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+#else
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC_RAW, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
+#endif
+}
+
+static uint64_t gcCpuNs(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
+}
+
+static void recordPause(GCState *g, uint64_t ns) {
+    uint64_t now = gcCpuNs();
+    uint64_t cpu = now > g->pauseCpuStart ? now - g->pauseCpuStart : 0;
+    if (cpu > g->maxPauseCpuNs) g->maxPauseCpuNs = cpu;
+    g->pauses++;
+    g->totalPauseNs += ns;
+    if (ns > g->maxPauseNs) g->maxPauseNs = ns;
+    uint64_t us = ns / 1000u;
+    g->pauseHist[us < JAI_GC_HIST ? us : JAI_GC_HIST - 1]++;
+}
+
+uint64_t jaiGCPauseQuantile(const GCState *g, double q) {
+    if (g == NULL || g->pauses == 0) return 0;
+    uint64_t want = (uint64_t)((double)g->pauses * q);
+    if (want >= g->pauses) want = g->pauses - 1;
+    uint64_t seen = 0;
+    for (int i = 0; i < JAI_GC_HIST; i++) {
+        seen += g->pauseHist[i];
+        if (seen > want) return (uint64_t)(i + 1) * 1000u;
+    }
+    return g->maxPauseNs;
 }
 
 static bool gcStressDue(GCState *g) {
@@ -62,9 +105,19 @@ static size_t gcNextThreshold(const GCState *g, size_t live) {
     return next > floorBytes ? next : floorBytes;
 }
 
+static unsigned incrementalStressSlice(void) {
+    const char *s = getenv("JAITHON_GC_INCREMENTAL_STRESS");
+    if (s == NULL || s[0] == '\0' || s[0] == '0') return 0;
+    long n = strtol(s, NULL, 10);
+    return n > 1 ? (unsigned)n : 8u;
+}
+
 void jaiGCInit(GCState *gc) {
     if (gc == NULL) JAI_PANIC("jaiGCInit: NULL collector state");
 
+    memset(gc, 0, sizeof *gc);
+    gc->stressSlice = incrementalStressSlice();
+    gc->stressGap = 64;
     gc->objects = NULL;
     gc->grayStack = NULL;
     gc->grayCount = 0;
@@ -130,6 +183,12 @@ void jaiGCFree(GCState *gc) {
     gc->permanentRootCount = 0;
     gc->permanentRootCapacity = 0;
 
+    gc->phase = JAI_GC_IDLE;
+    setMarking(false);
+    free(gc->partial);
+    gc->partial = NULL;
+    gc->partialCount = gc->partialCapacity = 0;
+
     if (jaiGCActive == gc) jaiGCActive = NULL;
     if (vm.gc == gc) vm.gc = NULL;
     jaiGCSyncLimit();
@@ -164,9 +223,10 @@ double   jaiGCRootSec, jaiGCTraceSec;
 
 #ifdef JAI_GC_VERIFY
 static _Thread_local bool sVerifying;
+_Thread_local bool jaiGCVerifying;
 #endif
 
-void jaiGCMarkObject(Obj *obj) {
+JAI_INLINE void markObjectInline(Obj *obj) {
     if (obj == NULL || obj->isMarked == jaiGCEpoch) return;
 #ifdef JAI_GC_VERIFY
     if (sVerifying) JAI_PANIC("gc verify: a live object references a dead one");
@@ -213,6 +273,16 @@ void jaiGCMarkObject(Obj *obj) {
         sGrayHighWater = g->grayCount;
 }
 
+void jaiGCMarkObject(Obj *obj) {
+#ifdef JAI_GC_VERIFY
+    if (jaiGCVerifying) {
+        if (obj != NULL) jaiGCVerifyVisit(obj);
+        return;
+    }
+#endif
+    markObjectInline(obj);
+}
+
 void jaiGCMarkValue(Value v) { jaiGCMarkVal(v); }
 
 void jaiGCMarkArray(const ValueArray *a) {
@@ -220,9 +290,14 @@ void jaiGCMarkArray(const ValueArray *a) {
     for (int i = 0; i < a->count; i++) jaiGCMarkVal(a->data[i]);
 }
 
-static void markValues(const Value *values, int count) {
+JAI_INLINE void markValues(const Value *values, int count) {
     if (values == NULL) return;
+#ifdef JAI_GC_VERIFY
     for (int i = 0; i < count; i++) jaiGCMarkVal(values[i]);
+#else
+    for (int i = 0; i < count; i++)
+        if (IS_OBJ(values[i])) markObjectInline(AS_OBJ(values[i]));
+#endif
 }
 
 static void markStrings(ObjString *const *names, int count) {
@@ -301,7 +376,7 @@ static void blackenEnum(ObjEnum *e) {
     }
 }
 
-static void blackenObject(Obj *obj) {
+JAI_INLINE void blackenObject(Obj *obj) {
     switch (obj->type) {
     case OBJ_STRING:
     case OBJ_STRBUF:
@@ -427,7 +502,7 @@ static void markWellKnownClasses(void) {
         vm.cRuntimeError, vm.cRecursionError, vm.cStopIteration,
         vm.cAssertionError, vm.cImportError, vm.cFileNotFoundError,
         vm.cPermissionError, vm.cParseError, vm.cLookupError,
-        vm.cIsolateError, vm.cChannelClosed,
+        vm.cIsolateError, vm.cChannelClosed, vm.cNoAllocError,
     };
     for (size_t i = 0; i < sizeof classes / sizeof classes[0]; i++)
         jaiGCMark((Obj *)classes[i]);
@@ -471,6 +546,8 @@ static void markRoots(GCState *g) {
     markValues(g->permanentRoots, g->permanentRootCount);
 }
 
+static JAI_NOINLINE void blackenOne(Obj *obj) { blackenObject(obj); }
+
 static void traceReferences(GCState *g) {
     while (g->grayCount > 0) blackenObject(g->grayStack[--g->grayCount]);
 }
@@ -482,7 +559,7 @@ static void verifyHeap(GCState *g) {
     for (Obj *o = g->objects; o != NULL; o = o->next) {
         if ((unsigned)o->type >= OBJ_TYPE_COUNT || o->isMarked != jaiGCEpoch)
             JAI_PANIC("gc verify: corrupt object on the heap list");
-        blackenObject(o);
+        blackenOne(o);
     }
     sVerifying = false;
 }
@@ -529,10 +606,474 @@ static int sweep(GCState *g) {
     return freedObjects;
 }
 
+#ifdef JAI_GC_VERIFY
+static _Thread_local uint64_t sVerifyNs;
+static _Thread_local uint64_t sVerifyCpuNs;
+static _Thread_local Obj **sVerStack;
+static _Thread_local size_t sVerCount, sVerCap;
+static _Thread_local Obj **sVerSet;
+static _Thread_local size_t sVerSetCount, sVerSetCap;
+static _Thread_local const Obj *sVerParent;
+
+static bool verSetAdd(Obj *o) {
+    if ((sVerSetCount + 1) * 2 > sVerSetCap) {
+        size_t cap = sVerSetCap ? sVerSetCap * 2 : 4096;
+        Obj **grown = calloc(cap, sizeof *grown);
+        if (grown == NULL) JAI_PANIC("gc verify: out of memory");
+        for (size_t i = 0; i < sVerSetCap; i++) {
+            Obj *e = sVerSet[i];
+            if (e == NULL) continue;
+            size_t j = ((uintptr_t)e >> 4) * 0x9E3779B97F4A7C15ull & (cap - 1);
+            while (grown[j] != NULL) j = (j + 1) & (cap - 1);
+            grown[j] = e;
+        }
+        free(sVerSet);
+        sVerSet = grown;
+        sVerSetCap = cap;
+    }
+    size_t j = ((uintptr_t)o >> 4) * 0x9E3779B97F4A7C15ull & (sVerSetCap - 1);
+    while (sVerSet[j] != NULL) {
+        if (sVerSet[j] == o) return false;
+        j = (j + 1) & (sVerSetCap - 1);
+    }
+    sVerSet[j] = o;
+    sVerSetCount++;
+    return true;
+}
+
+void jaiGCVerifyVisit(Obj *obj) {
+    const char *from = sVerParent != NULL ? jaiObjTypeName(sVerParent->type) : "root";
+    if (obj->isMarked != jaiGCEpoch)
+        JAI_PANIC("gc verify: a white %s is reachable from a %s at the end of marking",
+                  jaiObjTypeName(obj->type), from);
+    if (jaiInPageSpace(obj)) {
+        uintptr_t a = (uintptr_t)obj;
+        const JaiPage *pg = (const JaiPage *)(a & ~(uintptr_t)(JAI_PAGE_BYTES - 1));
+        unsigned gr = (unsigned)((a >> 4) & (JAI_PAGE_GRAINS - 1));
+        if ((pg->mark[gr >> 6] & ((uint64_t)1 << (gr & 63u))) == 0)
+            JAI_PANIC("gc verify: a marked %s reachable from a %s has no page mark bit",
+                      jaiObjTypeName(obj->type), from);
+    }
+    if (!verSetAdd(obj)) return;
+    if (sVerCount == sVerCap) {
+        sVerCap = sVerCap ? sVerCap * 2 : 4096;
+        sVerStack = realloc(sVerStack, sVerCap * sizeof *sVerStack);
+        if (sVerStack == NULL) JAI_PANIC("gc verify: out of memory");
+    }
+    sVerStack[sVerCount++] = obj;
+}
+
+static void verifyReachable(GCState *g) {
+    uint64_t started = gcNowNs();
+    uint64_t startedCpu = gcCpuNs();
+    jaiGCVerifying = true;
+    sVerParent = NULL;
+    markRoots(g);
+    while (sVerCount > 0) {
+        Obj *o = sVerStack[--sVerCount];
+        sVerParent = o;
+        if (o->type == OBJ_STRING && ((ObjString *)o)->owner != NULL)
+            jaiGCVerifyVisit((Obj *)((ObjString *)o)->owner);
+        blackenOne(o);
+    }
+    jaiGCVerifying = false;
+    free(sVerSet);
+    sVerSet = NULL;
+    sVerSetCount = sVerSetCap = 0;
+    sVerifyNs += gcNowNs() - started;
+    sVerifyCpuNs += gcCpuNs() - startedCpu;
+}
+#endif
+
+#define JAI_GC_CHUNK 128
+
+static void purgeWeak(bool internDone) {
+    JaiTable *interned = jaiInternTable();
+    if (interned != NULL && !internDone) jaiTableRemoveWhite(interned);
+    jaiMethodCacheRemoveWhite();
+    jaiShapeCacheRemoveWhite();
+    jaiFmtMemoClear();
+}
+
+static void reserveGrayFor(GCState *g, int want) {
+    if (want <= g->grayCapacity) return;
+    Obj **grown = realloc(g->grayStack, sizeof(Obj *) * (size_t)want);
+    if (grown == NULL) return;
+    g->grayStack = grown;
+    g->grayCapacity = want;
+}
+
+static void reserveGray(GCState *g) {
+    if (g->grayCapacity >= sGrayHighWater) return;
+    int want = sGrayHighWater <= JAI_GC_GRAY_MAX_PRE ? sGrayHighWater : JAI_GC_GRAY_MAX_PRE;
+    if (want <= g->grayCapacity) return;
+    Obj **grown = realloc(g->grayStack, sizeof(Obj *) * (size_t)want);
+    if (grown == NULL) return;
+    g->grayStack = grown;
+    g->grayCapacity = want;
+}
+
+static JaiTable *chunkTable(Obj *o) {
+    if (o->type == OBJ_DICT) return &((ObjDict *)o)->table;
+    if (o->type == OBJ_SET) return &((ObjSet *)o)->table;
+    return NULL;
+}
+
+static bool chunked(Obj *o) {
+    if (o->type == OBJ_LIST)
+        return ((ObjList *)o)->stg == LIST_STORE_BOXED && ((ObjList *)o)->count > JAI_GC_CHUNK;
+    if (o->type == OBJ_MODULE)
+        return ((ObjModule *)o)->globals.orderCount + ((ObjModule *)o)->exports.orderCount >
+               JAI_GC_CHUNK;
+    const JaiTable *t = chunkTable(o);
+    return t != NULL && t->orderCount > JAI_GC_CHUNK;
+}
+
+static void pushPartial(GCState *g, Obj *o, JaiTable *t) {
+    if (g->partialCount == g->partialCapacity) {
+        int cap = g->partialCapacity ? g->partialCapacity * 2 : 64;
+        JaiGCPartial *grown = realloc(g->partial, sizeof *grown * (size_t)cap);
+        if (grown == NULL) JAI_PANIC("out of memory growing the GC partial stack");
+        g->partial = grown;
+        g->partialCapacity = cap;
+    }
+    g->partial[g->partialCount].obj = o;
+    g->partial[g->partialCount].table = t;
+    g->partial[g->partialCount].from = 0;
+    g->partialCount++;
+}
+
+static void pushChunked(GCState *g, Obj *o) {
+    if (o->type != OBJ_MODULE) {
+        pushPartial(g, o, chunkTable(o));
+        return;
+    }
+    ObjModule *m = (ObjModule *)o;
+    jaiGCMark((Obj *)m->name);
+    jaiGCMark((Obj *)m->path);
+    jaiGCMark((Obj *)m->body);
+    pushPartial(g, o, &m->exports);
+    pushPartial(g, o, &m->globals);
+}
+
+static void scanPartial(GCState *g, uint64_t deadline) {
+    JaiGCPartial *p = &g->partial[g->partialCount - 1];
+    int at = p->from, n, stop;
+    do {
+        if (p->table == NULL) {
+            ObjList *l = (ObjList *)p->obj;
+            n = l->stg == LIST_STORE_BOXED ? l->count : 0;
+            stop = at + 16 < n ? at + 16 : n;
+            if (stop > at) markValues((Value *)l->items + at, stop - at);
+        } else {
+            JaiTable *t = (JaiTable *)p->table;
+            n = t->orderCount;
+            stop = at + 16 < n ? at + 16 : n;
+            for (int i = at; i < stop; i++) {
+                int32_t slot = t->order[i];
+                if (slot < 0) continue;
+                jaiGCMarkVal(t->entries[slot].key);
+                jaiGCMarkVal(t->entries[slot].value);
+            }
+        }
+        at = stop;
+    } while (at < n && at - p->from < JAI_GC_CHUNK &&
+             (deadline == UINT64_MAX || gcNowNs() < deadline));
+    if (at >= n) g->partialCount--;
+    else p->from = at;
+}
+
+static bool markSlice(GCState *g, uint64_t deadline, unsigned objects) {
+    unsigned n = 0;
+    for (;;) {
+        unsigned step = 1;
+        if (g->partialCount > 0) {
+            scanPartial(g, objects != 0 ? UINT64_MAX : deadline);
+            step = 8;
+        } else if (g->grayCount > 0) {
+            Obj *o = g->grayStack[--g->grayCount];
+            if (chunked(o)) pushChunked(g, o);
+            else blackenOne(o);
+        } else {
+            return true;
+        }
+        if (g->grayCount > g->grayHighWater) g->grayHighWater = g->grayCount;
+        n += step;
+        if (objects != 0) {
+            if (n >= objects) return false;
+        } else if ((step > 1 || (n & 7u) == 0) && deadline != UINT64_MAX &&
+                   gcNowNs() >= deadline) {
+            return false;
+        }
+    }
+}
+
+uint32_t jaiGCMarkers;
+
+static void setMarking(bool on) {
+    if (jaiGCMarking == on) return;
+    jaiGCMarking = on;
+    if (on) __atomic_fetch_add(&jaiGCMarkers, 1u, __ATOMIC_RELAXED);
+    else __atomic_fetch_sub(&jaiGCMarkers, 1u, __ATOMIC_RELAXED);
+}
+
+void jaiGCShadeSlow(Value old) {
+    if (IS_OBJ(old)) jaiGCMark(AS_OBJ(old));
+}
+
+void jaiGCBarrierSlow(Value old) {
+    if (jaiGCMarking && IS_OBJ(old)) jaiGCMark(AS_OBJ(old));
+}
+
+void jaiGCBarrierRefSlow(const void *old) {
+    if (jaiGCMarking && old != NULL) jaiGCMark((Obj *)(void *)old);
+}
+
+ObjString *jaiGCShadeHit(ObjString *s) {
+    jaiGCMark((Obj *)s);
+    __asm__("" : "+r"(s));
+    return s;
+}
+
+void jaiGCBarrierObjSlow(Obj *obj) {
+    if (jaiGCMarking && obj != NULL) blackenOne(obj);
+}
+
+static size_t sliceBytes(const GCState *g) {
+    size_t b = (size_t)(g->budgetNs / 1000u) * 1024u;
+    return b > ((size_t)16 << 10) ? b : ((size_t)16 << 10);
+}
+
+static void finishPause(GCState *g, uint64_t t0) {
+    size_t step = sliceBytes(g);
+    size_t heap = gcLiveBytes(g);
+    if (g->phase == JAI_GC_MARK && heap > g->nextGC + g->nextGC / 4)
+        step = heap > g->nextGC + g->nextGC / 2 ? step / 16 : step / 4;
+    g->sliceAt = jaiHeapBytes > SIZE_MAX - step ? SIZE_MAX : jaiHeapBytes + step;
+    jaiGCInCollect = false;
+    jaiGCSyncLimit();
+    uint64_t ns = gcNowNs() - t0;
+#ifdef JAI_GC_VERIFY
+    ns = ns > sVerifyNs ? ns - sVerifyNs : 0;
+    g->pauseCpuStart += sVerifyCpuNs;
+    sVerifyNs = 0;
+    sVerifyCpuNs = 0;
+#endif
+    recordPause(g, ns);
+    g->totalPauseSeconds += (double)ns * 1e-9;
+}
+
+static JAI_NOINLINE void cycleBegin(GCState *g) {
+    g->pauseCpuStart = gcCpuNs();
+    uint64_t t0 = gcNowNs();
+    jaiGCInCollect = true;
+    jaiGCSyncLimit();
+    if (gcVerboseOn(g)) fprintf(stderr, "-- gc begin (incremental)\n");
+    g->cycleBefore = gcLiveBytes(g);
+    jaiGCEpoch = !jaiGCEpoch;
+    jaiPageCollectBegin();
+    reserveGrayFor(g, g->grayHighWater);
+    jaiFmtMemoClear();
+    markRoots(g);
+    g->phase = JAI_GC_MARK;
+    g->internPurged = false;
+    g->internPurgeAt = 0;
+    g->internPurgeOrder = 0;
+    g->internPurgeEntries = NULL;
+    g->incCycles++;
+    g->hardLimit = g->nextGC > SIZE_MAX / 2 ? SIZE_MAX : g->nextGC * 2;
+    setMarking(true);
+    finishPause(g, t0);
+}
+
+static void finishMark(GCState *g) {
+    markRoots(g);
+    (void)markSlice(g, UINT64_MAX, 0);
+    jaiPageMarkEnd();
+    setMarking(false);
+#ifdef JAI_GC_VERIFY
+    verifyReachable(g);
+#endif
+    purgeWeak(g->internPurged);
+    jaiPageSweepBegin();
+    g->sweepLink = &g->objects;
+    g->phase = JAI_GC_SWEEP;
+}
+
+static bool sweepSlice(GCState *g, uint64_t deadline, unsigned objects, size_t *pageFreed) {
+    const bool epoch = jaiGCEpoch;
+    unsigned n = 0;
+    size_t freedBytes = 0;
+    bool stop = false;
+    while (g->sweepLink != NULL && !stop) {
+        Obj *o = *g->sweepLink;
+        if (o == NULL) {
+            g->sweepLink = NULL;
+            break;
+        }
+        if (o->isMarked == epoch) {
+            g->sweepLink = &o->next;
+        } else {
+            *g->sweepLink = o->next;
+            size_t sole = jaiObjSoleBlock(o);
+            if (JAI_LIKELY(sole != 0 && jaiSmallServes(sole))) {
+                jaiSmallDeleteUnaccounted(o, sole);
+                freedBytes += sole;
+            } else {
+                jaiFreeObject(o);
+            }
+        }
+        n++;
+        if (objects != 0) stop = n >= objects;
+        else if ((n & 15u) == 0 && deadline != UINT64_MAX) stop = gcNowNs() >= deadline;
+    }
+    jaiHeapAccountFreed(freedBytes);
+    if (g->sweepLink != NULL) return false;
+    for (;;) {
+        if (jaiPageSweepStep(objects != 0 ? objects : 1u, pageFreed)) return true;
+        if (objects != 0) return false;
+        if (deadline != UINT64_MAX && gcNowNs() >= deadline) return false;
+    }
+}
+
+static void cycleEnd(GCState *g, size_t pageFreed) {
+    jaiHeapAccountFreed(pageFreed);
+    size_t after = gcLiveBytes(g);
+    g->nextGC = gcNextThreshold(g, after);
+    g->collections++;
+    g->totalFreed += g->cycleBefore > after ? g->cycleBefore - after : 0;
+    g->phase = JAI_GC_IDLE;
+    if (gcVerboseOn(g))
+        fprintf(stderr, "-- gc end (incremental): %zu -> %zu bytes (next at %zu)\n",
+                g->cycleBefore, after, g->nextGC);
+}
+
+static bool purgeInternSlice(GCState *g, uint64_t deadline, unsigned objects) {
+    JaiTable *t = jaiInternTable();
+    if (t == NULL) return true;
+    if (t->entries != g->internPurgeEntries || t->orderCount < g->internPurgeOrder)
+        g->internPurgeAt = 0;
+    for (;;) {
+        bool done = jaiTableRemoveWhiteStep(t, &g->internPurgeAt, 64);
+        g->internPurgeEntries = t->entries;
+        g->internPurgeOrder = t->orderCount;
+        if (done) return true;
+        if (objects != 0) return false;
+        if (deadline != UINT64_MAX && gcNowNs() >= deadline) return false;
+    }
+}
+
+static JAI_NOINLINE void gcStep(GCState *g, uint64_t budgetNs) {
+    g->pauseCpuStart = gcCpuNs();
+    uint64_t t0 = gcNowNs();
+    jaiGCInCollect = true;
+    jaiGCSyncLimit();
+    g->slices++;
+    unsigned objects = g->stressSlice;
+    uint64_t deadline = t0 + budgetNs - budgetNs * 2u / 5u;
+    bool overrun = objects == 0 && g->phase == JAI_GC_MARK && gcLiveBytes(g) > g->hardLimit;
+    if (overrun) {
+        g->overruns++;
+        deadline = UINT64_MAX;
+    }
+    if (g->phase == JAI_GC_MARK) {
+        if (g->grayCount != 0 || g->partialCount != 0) {
+            if (markSlice(g, deadline, objects) && overrun) finishMark(g);
+        } else if (!g->internPurged && !overrun) {
+            g->internPurged = purgeInternSlice(g, deadline, objects);
+        } else {
+            finishMark(g);
+        }
+    } else if (g->phase == JAI_GC_SWEEP) {
+        size_t pageFreed = 0;
+        if (sweepSlice(g, deadline, objects, &pageFreed)) cycleEnd(g, pageFreed);
+    }
+    finishPause(g, t0);
+}
+
+static JAI_NOINLINE void completeCycle(GCState *g) {
+    g->pauseCpuStart = gcCpuNs();
+    uint64_t t0 = gcNowNs();
+    jaiGCInCollect = true;
+    jaiGCSyncLimit();
+    if (g->phase == JAI_GC_MARK) finishMark(g);
+    size_t pageFreed = 0;
+    while (!sweepSlice(g, UINT64_MAX, 0, &pageFreed)) {}
+    cycleEnd(g, pageFreed);
+    finishPause(g, t0);
+}
+
+void jaiGCSetBudget(uint64_t budgetNs) {
+    GCState *g = activeGC();
+    if (g == NULL) return;
+    if (budgetNs == 0 && g->phase != JAI_GC_IDLE && g->stressSlice == 0 && !jaiGCInCollect)
+        completeCycle(g);
+    g->budgetNs = budgetNs;
+    if (budgetNs != 0) reserveGrayFor(g, JAI_GC_GRAY_INIT * 32);
+    jaiGCSyncLimit();
+}
+
+void jaiGCIdle(int64_t availableNs) {
+    GCState *g = activeGC();
+    if (g == NULL || g->budgetNs == 0 || !g->enabled || jaiGCInCollect || jaiNoAlloc ||
+        availableNs <= 0)
+        return;
+    uint64_t span = (uint64_t)availableNs < 4u * g->budgetNs ? (uint64_t)availableNs
+                                                             : 4u * g->budgetNs;
+    uint64_t end = gcNowNs() + span;
+    if (g->phase == JAI_GC_IDLE) reserveGrayFor(g, 2 * g->grayHighWater);
+    if (g->phase == JAI_GC_IDLE && gcLiveBytes(g) > g->nextGC / 2 &&
+        gcNowNs() + g->budgetNs <= end)
+        cycleBegin(g);
+    while (g->phase != JAI_GC_IDLE && gcNowNs() + g->budgetNs <= end) gcStep(g, g->budgetNs);
+}
+
+static _Thread_local unsigned sNoAllocDepth;
+
+void jaiGCNoAllocBegin(void) {
+    if (sNoAllocDepth++ > 0) return;
+    jaiPageNoAllocSwap(true);
+    jaiNoAlloc = 1;
+    jaiGCSyncLimit();
+}
+
+static void noAllocTrip(void) { jaiNoAlloc |= 2u; }
+
+void jaiGCNoAllocResume(uint8_t saved) {
+    jaiNoAlloc = saved;
+    if (saved == 0) return;
+    jaiPageNoAllocRearm();
+    jaiGCSyncLimit();
+}
+
+static void closeRegions(void) {
+    sNoAllocDepth = 0;
+    jaiNoAlloc = 0;
+    jaiPageNoAllocSwap(false);
+    jaiGCSyncLimit();
+}
+
+bool jaiGCNoAllocRaise(void) {
+    if ((jaiNoAlloc & 2u) == 0) return true;
+    closeRegions();
+    ObjClass *cls = vm.cNoAllocError != NULL ? vm.cNoAllocError : vm.cRuntimeError;
+    return jaiThrow(cls, "allocation on the managed heap inside a no_alloc region");
+}
+
+bool jaiGCNoAllocEnd(bool raise) {
+    if (sNoAllocDepth == 0) return true;
+    if (raise && (jaiNoAlloc & 2u) != 0) return jaiGCNoAllocRaise();
+    if (--sNoAllocDepth == 0) closeRegions();
+    return true;
+}
+
 void jaiGCCollect(void) {
     GCState *g = activeGC();
     if (g == NULL || !g->enabled || jaiGCInCollect) return;
+    if (g->phase != JAI_GC_IDLE) completeCycle(g);
 
+    g->pauseCpuStart = gcCpuNs();
+    uint64_t t0 = gcNowNs();
     jaiGCInCollect = true;
     jaiGCSyncLimit();
     double started = jaiClockMonotonic();
@@ -543,17 +1084,7 @@ void jaiGCCollect(void) {
     jaiGCEpoch = !jaiGCEpoch;
     jaiPageCollectBegin();
 
-    if (g->grayCapacity < sGrayHighWater) {
-        int want = sGrayHighWater <= JAI_GC_GRAY_MAX_PRE
-                       ? sGrayHighWater : JAI_GC_GRAY_MAX_PRE;
-        if (want > g->grayCapacity) {
-            Obj **grown = realloc(g->grayStack, sizeof(Obj *) * (size_t)want);
-            if (grown != NULL) {
-                g->grayStack = grown;
-                g->grayCapacity = want;
-            }
-        }
-    }
+    reserveGray(g);
 
 #ifdef JAI_ALLOC_CENSUS
     double t0 = jaiClockMonotonic();
@@ -569,11 +1100,7 @@ void jaiGCCollect(void) {
     jaiGCTraceSec += t1 - tRoot;
 #endif
 
-    JaiTable *interned = jaiInternTable();
-    if (interned != NULL) jaiTableRemoveWhite(interned);
-    jaiMethodCacheRemoveWhite();
-    jaiShapeCacheRemoveWhite();
-    jaiFmtMemoClear();
+    purgeWeak(false);
 #ifdef JAI_ALLOC_CENSUS
     double t2 = jaiClockMonotonic();
 #endif
@@ -599,6 +1126,7 @@ void jaiGCCollect(void) {
     g->collections++;
     g->totalFreed += freedBytes;
     g->totalPauseSeconds += jaiClockMonotonic() - started;
+    recordPause(g, gcNowNs() - t0);
 
     if (verbose) {
         fprintf(stderr, "-- gc sweep: freed %zu bytes in %d objects\n",
@@ -614,7 +1142,26 @@ void jaiGCCollect(void) {
 void jaiGCMaybeCollect(void) {
     GCState *g = activeGC();
     if (g == NULL || !g->enabled || jaiGCInCollect) return;
-    if (gcStressDue(g) || gcLiveBytes(g) > g->nextGC) jaiGCCollect();
+    if (JAI_UNLIKELY(jaiNoAlloc)) {
+        noAllocTrip();
+        return;
+    }
+    if (g->phase != JAI_GC_IDLE) {
+        if (g->stressSlice != 0 || jaiHeapBytes > g->sliceAt || gcStressDue(g))
+            gcStep(g, g->budgetNs);
+        return;
+    }
+    if (g->stressSlice != 0) {
+        if (++g->stressGapTick >= g->stressGap) {
+            g->stressGapTick = 0;
+            cycleBegin(g);
+        }
+        return;
+    }
+    if (gcStressDue(g) || gcLiveBytes(g) > g->nextGC) {
+        if (g->budgetNs != 0) cycleBegin(g);
+        else jaiGCCollect();
+    }
 }
 
 static void jaiGCGrowRoots(void);

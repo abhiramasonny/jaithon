@@ -29,6 +29,9 @@ typedef struct JaiIsoCore {
     struct GCState *gcActive;
     bool            gcInCollect;
     bool            gcEpoch;
+    bool            gcMarking;
+    uint8_t         noAlloc;
+    uint32_t        pageSweepGen;
     uintptr_t       pageBase;
     uintptr_t       pageSpan;
     char           *slabNext;
@@ -67,6 +70,8 @@ void jaiIsoBindThread(JaiIsoCore *core);
 #define jaiGCActive      (jaiIsoCore()->gcActive)
 #define jaiGCInCollect   (jaiIsoCore()->gcInCollect)
 #define jaiGCEpoch       (jaiIsoCore()->gcEpoch)
+#define jaiGCMarking     (jaiIsoCore()->gcMarking)
+#define jaiNoAlloc       (jaiIsoCore()->noAlloc)
 #define jaiPageBase      (jaiIsoCore()->pageBase)
 #define jaiPageSpan      (jaiIsoCore()->pageSpan)
 #define jaiSlabNext      (jaiIsoCore()->slabNext)

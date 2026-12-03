@@ -91,6 +91,7 @@ JAI_INLINE JaiJitOutcome jitResultOut(ObjFunction *fn, JitResult r,
     if (verdict) {
         fn->jitRefused = true;
         fn->jitFunc = NULL;
+        jaiGCBarrierRef(fn->jitBlockedOn);
         fn->jitBlockedOn = NULL;
         return JAI_JIT_DECLINED;
     }

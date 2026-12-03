@@ -471,6 +471,9 @@ bool emitSetField(Emit *e, ObjFunction *fn, const uint8_t *code, int *offp) {
                         kv == SLOT_BOOL) &&
                        knownFieldKind(e, recvLocal, info->slot) == kv;
         if (!tagHeld) {
+            if (info->typeId != FIELD_KIND_INT && info->typeId != FIELD_KIND_FLOAT &&
+                info->typeId != FIELD_KIND_BOOL)
+                emitGCBarrier(e, rr, base, JIT_SCRATCH_A);
             emitTagFor(e, kv, rv, JIT_SCRATCH_A, JIT_SCRATCH_B);
             emit(e, jaiA64StrW(JIT_SCRATCH_A, rr, base));
         }

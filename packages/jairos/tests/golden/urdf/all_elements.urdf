@@ -1,0 +1,138 @@
+<?xml version="1.0"?>
+<robot name="all_elements">
+  <material name="red">
+    <color rgba="1 0 0 1"/>
+  </material>
+  <material name="textured">
+    <texture filename="package://all/tex.png"/>
+  </material>
+  <link name="base_link">
+    <inertial>
+      <origin xyz="0 0 0.1" rpy="0 0 0.2"/>
+      <mass value="4.5"/>
+      <inertia ixx="0.1" ixy="0.01" ixz="0.02" iyy="0.2" iyz="0.03" izz="0.3"/>
+    </inertial>
+    <visual name="base_visual">
+      <origin xyz="0 0 0.05" rpy="0 0 0"/>
+      <geometry><box size="0.4 0.3 0.1"/></geometry>
+      <material name="red"/>
+    </visual>
+    <collision name="base_collision">
+      <geometry><cylinder radius="0.25" length="0.1"/></geometry>
+    </collision>
+  </link>
+  <link name="shoulder">
+    <visual>
+      <geometry><sphere radius="0.08"/></geometry>
+      <material name="green"><color rgba="0 1 0 0.5"/></material>
+    </visual>
+  </link>
+  <link name="upper_arm">
+    <visual>
+      <geometry><mesh filename="package://all/upper.dae" scale="1 2 3"/></geometry>
+      <material name="textured"/>
+    </visual>
+  </link>
+  <link name="slider"/>
+  <link name="forearm"/>
+  <link name="wrist"/>
+  <link name="finger_a"/>
+  <link name="finger_b"/>
+  <link name="floater"/>
+  <link name="planar_child"/>
+  <link name="mount"/>
+  <joint name="shoulder_pan" type="revolute">
+    <parent link="base_link"/>
+    <child link="shoulder"/>
+    <origin xyz="0.1 0.2 0.3" rpy="0.1 0.2 0.3"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-2.5" upper="2.5" effort="30" velocity="1.5"/>
+    <dynamics damping="0.7" friction="0.1"/>
+    <calibration rising="0.01" falling="0.02" reference_position="0.5"/>
+    <safety_controller soft_lower_limit="-2.4" soft_upper_limit="2.4" k_position="10" k_velocity="20"/>
+  </joint>
+  <joint name="shoulder_lift" type="revolute">
+    <parent link="shoulder"/>
+    <child link="upper_arm"/>
+    <origin xyz="0 0.05 0.1" rpy="1.5707963 0 0"/>
+    <axis xyz="0 1 1"/>
+    <limit lower="-1.2" upper="1.9" effort="40" velocity="2"/>
+  </joint>
+  <joint name="arm_slide" type="prismatic">
+    <parent link="upper_arm"/>
+    <child link="slider"/>
+    <origin xyz="0.3 0 0" rpy="0 0.4 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="0" upper="0.25" effort="100" velocity="0.5"/>
+  </joint>
+  <joint name="elbow" type="continuous">
+    <parent link="slider"/>
+    <child link="forearm"/>
+    <origin xyz="0.25 0 0.02" rpy="0 -0.3 0.7"/>
+    <axis xyz="0 1 0"/>
+    <limit effort="20" velocity="3"/>
+  </joint>
+  <joint name="wrist_fixed" type="fixed">
+    <parent link="forearm"/>
+    <child link="wrist"/>
+    <origin xyz="0.2 0 0" rpy="0 0 1.0"/>
+  </joint>
+  <joint name="finger_a_joint" type="prismatic">
+    <parent link="wrist"/>
+    <child link="finger_a"/>
+    <origin xyz="0 0.03 0" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="0" upper="0.04" effort="5" velocity="0.2"/>
+  </joint>
+  <joint name="finger_b_joint" type="prismatic">
+    <parent link="wrist"/>
+    <child link="finger_b"/>
+    <origin xyz="0 -0.03 0" rpy="0 0 0"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="0" upper="0.04" effort="5" velocity="0.2"/>
+    <mimic joint="finger_a_joint" multiplier="1.0" offset="0.001"/>
+  </joint>
+  <joint name="free" type="floating">
+    <parent link="base_link"/>
+    <child link="floater"/>
+    <origin xyz="1 0 0" rpy="0 0 0"/>
+  </joint>
+  <joint name="slide_xy" type="planar">
+    <parent link="base_link"/>
+    <child link="planar_child"/>
+    <origin xyz="0 1 0" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+  </joint>
+  <joint name="mount_fixed" type="fixed">
+    <parent link="base_link"/>
+    <child link="mount"/>
+    <origin xyz="-0.1 0 0.12" rpy="3.14159265 0 0"/>
+  </joint>
+  <transmission name="shoulder_pan_trans">
+    <type>transmission_interface/SimpleTransmission</type>
+    <joint name="shoulder_pan">
+      <hardwareInterface>hardware_interface/PositionJointInterface</hardwareInterface>
+      <hardwareInterface>hardware_interface/VelocityJointInterface</hardwareInterface>
+    </joint>
+    <actuator name="shoulder_pan_motor">
+      <hardwareInterface>hardware_interface/PositionJointInterface</hardwareInterface>
+      <mechanicalReduction>50</mechanicalReduction>
+    </actuator>
+  </transmission>
+  <gazebo reference="base_link">
+    <material>Gazebo/Red</material>
+    <mu1>0.2</mu1>
+  </gazebo>
+  <gazebo>
+    <plugin name="ctrl" filename="libctrl.so">
+      <robotNamespace>/all</robotNamespace>
+    </plugin>
+  </gazebo>
+  <ros2_control name="arm" type="system">
+    <hardware><plugin>mock_components/GenericSystem</plugin></hardware>
+    <joint name="shoulder_pan">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+    </joint>
+  </ros2_control>
+</robot>

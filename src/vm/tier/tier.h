@@ -15,5 +15,8 @@ bool jaiTierMakeEntry(int handle, int64_t offset, ObjString *sig, ObjString *ret
                       ObjString *written, Value fallback, Value *out);
 // Gives the entry made last a strict twin that runs when the entry's guards fail.
 void jaiTierSetSlow(Value entry, int handle, int64_t offset);
+// True when the tier may emit SME code: the CPU has SME2 with f64 outer products and
+// JAITHON_TIER_SME is not 0.
+bool jaiTierHasSme(void);
 
 #endif

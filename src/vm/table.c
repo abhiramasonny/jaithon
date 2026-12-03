@@ -44,7 +44,18 @@ static void clearEntries(JaiEntry *entries, int capacity) {
     }
 }
 
+static void shadeAll(JaiTable *t) {
+    if (JAI_LIKELY(!jaiGCAnyMarking()) || !jaiGCMarking || t->entries == NULL) return;
+    for (int i = 0; i < t->orderCount; ++i) {
+        const int32_t slot = t->order[i];
+        if (slot < 0) continue;
+        jaiGCShadeSlow(t->entries[slot].key);
+        jaiGCShadeSlow(t->entries[slot].value);
+    }
+}
+
 static void compactOrder(JaiTable *t) {
+    shadeAll(t);
     int32_t *const order = t->order;
     JaiEntry *const entries = t->entries;
     const int n = t->orderCount;
@@ -95,6 +106,7 @@ static inline JaiEntry *findEmptySlot(JaiEntry *entries, int capacity,
 }
 
 static void adjustCapacity(JaiTable *t, int capacity) {
+    shadeAll(t);
     JaiEntry *entries = JAI_ALLOC(JaiEntry, capacity);
     int32_t *order = JAI_ALLOC(int32_t, capacity);
 
@@ -289,6 +301,8 @@ static inline bool insertAt(JaiTable *t, JaiEntry *e, Value key,
         e->order = orderIndex;
         t->order[orderIndex] = (int32_t)(e - t->entries);
         ++t->keyVersion;
+    } else {
+        jaiGCBarrier(e->value);
     }
 
     e->value = value;
@@ -296,7 +310,7 @@ static inline bool insertAt(JaiTable *t, JaiEntry *e, Value key,
     return isNew;
 }
 
-static inline void removeEntry(JaiTable *t, JaiEntry *e) {
+static inline void removeEntryRaw(JaiTable *t, JaiEntry *e) {
     const int orderIndex = e->order;
     JAI_ASSERT(orderIndex >= 0, "removing a non-live table entry");
 
@@ -310,6 +324,12 @@ static inline void removeEntry(JaiTable *t, JaiEntry *e) {
     ++t->tombstones;
     ++t->version;
     ++t->keyVersion;
+}
+
+static inline void removeEntry(JaiTable *t, JaiEntry *e) {
+    jaiGCBarrier(e->key);
+    jaiGCBarrier(e->value);
+    removeEntryRaw(t, e);
 }
 
 static bool tableSetHashed(JaiTable *t, Value key, uint64_t hash, Value value) {
@@ -397,6 +417,7 @@ bool jaiTableDelete(JaiTable *t, Value key) {
 }
 
 void jaiTableClear(JaiTable *t) {
+    shadeAll(t);
     if (t->entries != NULL) clearEntries(t->entries, t->capacity);
     t->orderCount = 0;
     t->count = 0;
@@ -567,18 +588,36 @@ void jaiTableRemoveWhite(JaiTable *t) {
 
     const int n = t->orderCount;
     for (int i = 0; i < n; ++i) {
+        if (i + 8 < n && t->order[i + 8] >= 0) {
+            const JaiEntry *ahead = t->entries + t->order[i + 8];
+            if (IS_OBJ(ahead->key)) __builtin_prefetch(AS_OBJ(ahead->key), 0, 0);
+        }
         const int32_t slot = t->order[i];
         if (slot < 0) continue;
 
         JaiEntry *const e = t->entries + slot;
         if (IS_OBJ(e->key) && !jaiGCIsMarked(AS_OBJ(e->key)))
-            removeEntry(t, e);
+            removeEntryRaw(t, e);
     }
 
     if (t->count >= (t->capacity >> 2)) return;
 
     const int wanted = capacityFor((int64_t)t->count * 2 + 1);
     if (wanted < t->capacity) adjustCapacity(t, wanted);
+}
+
+bool jaiTableRemoveWhiteStep(JaiTable *t, int *at, int count) {
+    if (t->entries == NULL) return true;
+    int i = *at;
+    const int end = i + count < t->orderCount ? i + count : t->orderCount;
+    for (; i < end; ++i) {
+        const int32_t slot = t->order[i];
+        if (slot < 0) continue;
+        JaiEntry *const e = t->entries + slot;
+        if (IS_OBJ(e->key) && !jaiGCIsMarked(AS_OBJ(e->key))) removeEntryRaw(t, e);
+    }
+    *at = i;
+    return i >= t->orderCount;
 }
 
 #define internTable jaiInternTableStorage
