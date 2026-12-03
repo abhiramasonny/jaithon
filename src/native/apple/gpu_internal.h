@@ -112,6 +112,7 @@ void     encodeDispatch(id<MTLComputeCommandEncoder> encoder,
                         NSUInteger threads, NSUInteger groupSize);
 
 int  adoptCommands(id<MTLCommandBuffer> commands);
+id<MTLTexture> renderTargetOutput(void *target);
 
 bool replayCapturing(void);
 bool replayRecordLocked(id<MTLComputePipelineState> pipeline, JaiGpuBuffer **buffers, int count,

@@ -3,9 +3,9 @@
 import std.render as render
 from std.gpu import GPU, array
 from std.linalg import quat, transform, vec3
-from std.os import env_or
+from std.os import env_or, temp_dir
 from std.render import CameraSensor, Camera, Intrinsics, Lidar, Material, Mesh, Renderer, Scene, Target
-from std.render import box, look_at, plane
+from std.render import VideoWriter, box, look_at, plane
 from std.time.precise import monotonic_ns
 
 fn _median(xs: list[float]) -> float {
@@ -69,6 +69,28 @@ fn bench_frames(boxes: int, width: int, height: int, frames: int) -> void {
     )
 }
 
+fn bench_video(codec: str, width: int, height: int, frames: int) -> void {
+    let scene = _scene(10000)
+    defer { scene.free() }
+    let target = Target.offscreen_target(width, height)
+    defer { target.free() }
+    let r = Renderer(target)
+    let cam = Camera(look_at(vec3(-60.0, -45.0, 35.0), vec3(0.0, 0.0, 0.0)), fov_y: 0.8, far: 1000.0)
+    let path = f"{temp_dir()}/jaithon_bench_{codec}.mp4"
+    let video = VideoWriter(path, width, height, 60.0, codec, 0.7)
+    r.render(scene, cam)
+    video.write(target)
+    let t0 = monotonic_ns()
+    for i in 0..frames {
+        cam.pose = look_at(vec3(-60.0 + 0.1 * i, -45.0, 35.0), vec3(0.0, 0.0, 0.0))
+        r.render(scene, cam)
+        video.write(target)
+    }
+    video.close()
+    let per = (monotonic_ns() - t0) / 1e9 / frames
+    print(f"| {codec} encode from a GPU target, {width}x{height}, render + encode | {1.0 / per:.0f} fps | {per * 1000.0:.2f} ms/frame | |")
+}
+
 fn bench_camera(width: int, height: int, renders: int, depth: bool) -> void {
     let scene = _scene(400)
     defer { scene.free() }
@@ -129,11 +151,14 @@ fn main() {
     if easy {
         bench_frames(1000, 640, 360, 5)
         bench_camera(160, 120, 10, true)
+        bench_video("hevc", 640, 360, 30)
         if render.has_raytracing() { bench_lidar(16, 256, 10) }
         return
     }
     bench_frames(10000, 1920, 1080, 240)
     bench_frames(40000, 1920, 1080, 120)
+    bench_video("hevc", 1920, 1080, 600)
+    bench_video("h264", 1920, 1080, 600)
     bench_camera(640, 480, 500, false)
     bench_camera(640, 480, 500, true)
     if render.has_raytracing() { bench_lidar(128, 2048, 300) }

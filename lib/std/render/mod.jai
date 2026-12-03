@@ -4,7 +4,7 @@ from std.render.camera import Camera, Intrinsics, OrbitCamera, look_at, pose16, 
 from std.render.camera import VIEW_FLOATS, view_record
 from std.render.data import LINES, TRIANGLES, MaterialData, MeshData, ModelData, ModelPart
 from std.render.data import compute_normals, identity16, mul16
-from std.render.frame import Frame, FrameGraph, Pass, Renderer, Target, Viewer
+from std.render.frame import Frame, FrameGraph, Pass, Renderer, Target, Viewer, record_scene
 from std.render.image import encode_depth, encode_ids, encode_rgba, save_png
 from std.render.load import load_model
 from std.render.scene import INSTANCE_MAT44, INSTANCE_TRANSFORM, Material, Mesh, Node, PointLight
@@ -12,12 +12,14 @@ from std.render.scene import Scene, Sky, SpotLight, Texture, has_raytracing, is_
 from std.render.sensors import CameraSensor, Lidar
 from std.render.shapes import arrow, axes, axis_matrix, box, capsule, cone, cylinder, grid, lines
 from std.render.shapes import merged, plane, sphere, transformed, translation16
+from std.render.video import VideoInfo, VideoWriter, contact_sheet, extract_frames, probe, read_frame
 
 export { Camera, Intrinsics, OrbitCamera, look_at, pose16, quat_from_columns, VIEW_FLOATS }
 export { view_record }
 export { LINES, TRIANGLES, MaterialData, MeshData, ModelData, ModelPart, compute_normals }
 export { identity16, mul16 }
-export { Frame, FrameGraph, Pass, Renderer, Target, Viewer }
+export { Frame, FrameGraph, Pass, Renderer, Target, Viewer, record_scene }
+export { VideoInfo, VideoWriter, contact_sheet, extract_frames, probe, read_frame }
 export { encode_depth, encode_ids, encode_rgba, save_png }
 export { load_model }
 export { INSTANCE_MAT44, INSTANCE_TRANSFORM, Material, Mesh, Node, PointLight, Scene, Sky }
