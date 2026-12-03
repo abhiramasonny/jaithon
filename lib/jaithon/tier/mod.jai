@@ -38,6 +38,7 @@ pub fn front(path: str, text: str) -> tuple[Unit, Node] {
         throw ValueError(f"tier: {path} does not check: {first}")
     }
     let unit = Unit(ctx)
+    unit.text = text
     for stmt in program.child_list("stmts") {
         if stmt.kind == NodeKind.FnDecl {
             unit.add(stmt.text("name"), stmt)

@@ -94,9 +94,12 @@ pub class Unit {
     pub var gpu: dict[str, str]
     #: The module name for library units (`std.linalg`), empty for user code.
     pub var lib: str
+    #: The source text, for edits that need the characters around a node.
+    pub var text: str
 
     pub fn init(self, ctx: Ctx) {
         self.lib = ""
+        self.text = ""
         self.ctx = ctx
         self.fns = {}
         self.order = []
@@ -120,7 +123,37 @@ pub class Unit {
     }
 }
 
+#: The argument of a `__prim__.f32_round(float(x))` rounding the semantic rewrite added, or null.
+pub fn rounded_arg(at: Node) -> Node? {
+    let node = if at.kind == NodeKind.Cast { at.require("operand") } else { at }
+    if node.kind != NodeKind.Call { return null }
+    let callee = node.require("callee")
+    if callee.kind != NodeKind.Member or callee.text("name") != "f32_round" { return null }
+    let obj = callee.require("object")
+    if obj.kind != NodeKind.Ident or obj.text("name") != "__prim__" { return null }
+    let args = node.records("args")
+    if args.len() != 1 { return null }
+    let a = arg_value(args[0]) ?? (throw ValueError("tier: argument"))
+    if a.kind != NodeKind.Call { return null }
+    let fc = a.require("callee")
+    if fc.kind != NodeKind.Ident or fc.text("name") != "float" { return null }
+    let fargs = a.records("args")
+    if fargs.len() != 1 { return null }
+    return arg_value(fargs[0])
+}
+
+#: The size of `node` for inlining, counting the semantic rewrite's wrappers as the code they wrap.
 fn _count_nodes(node: Node) -> int {
+    let inner = rounded_arg(node)
+    if inner is not null { return _count_nodes(inner ?? (throw ValueError("tier: inner"))) }
+    if node.kind == NodeKind.Call {
+        let callee = node.require("callee")
+        if callee.kind == NodeKind.Ident and callee.text("name") in IEEE_OPS {
+            var n = 1
+            for a in node.records("args") { n += _count_nodes(arg_value(a) ?? (throw ValueError("tier: argument"))) }
+            return n
+        }
+    }
     var n = 1
     for c in node.children() { n += _count_nodes(c) }
     return n
@@ -482,9 +515,64 @@ pub class Builder {
         if self._recording() { self.edits.push((start, end, kind, text)) }
     }
 
+    #: The source range of `node` widened over the grouping parentheses its span leaves unbalanced.
+    fn _bal(self, node: Node) -> tuple[int, int] {
+        let text = self.home.text
+        var s = node.span.start
+        var e = node.span.end
+        var depth = 0
+        var lack = 0
+        for k in s..e {
+            let ch = text[k]
+            if ch == "(" {
+                depth += 1
+            } elif ch == ")" {
+                depth -= 1
+                if depth < 0 {
+                    lack += 1
+                    depth = 0
+                }
+            }
+        }
+        while lack > 0 {
+            var k = s - 1
+            while k >= 0 and (text[k] == " " or text[k] == "\n" or text[k] == "\r" or text[k] == "\t") { k -= 1 }
+            if k < 0 or text[k] != "(" { return (node.span.start, node.span.end) }
+            s = k
+            lack -= 1
+        }
+        while depth > 0 {
+            var k = e
+            while k < text.len() and (text[k] == " " or text[k] == "\n" or text[k] == "\r" or text[k] == "\t") { k += 1 }
+            if k >= text.len() or text[k] != ")" { return (node.span.start, node.span.end) }
+            e = k + 1
+            depth -= 1
+        }
+        return (s, e)
+    }
+
     fn _wrap_round(self, node: Node) -> void {
-        self._edit(node.span.start, node.span.end, 0, _ROUND_OPEN)
-        self._edit(node.span.start, node.span.end, 2, _ROUND_CLOSE)
+        if not self._recording() { return }
+        let (s, e) = self._bal(node)
+        self._edit(s, e, 0, _ROUND_OPEN)
+        self._edit(s, e, 2, _ROUND_CLOSE)
+    }
+
+    #: Route binary `node` through helper `name`: its operator becomes the argument comma.
+    fn _helper_binary(self, node: Node, name: str) -> void {
+        if not self._recording() { return }
+        let text = self.home.text
+        let left = node.require("left")
+        let right = node.require("right")
+        let (s, e) = self._bal(node)
+        var k = left.span.end
+        while k < right.span.start and (text[k] == " " or text[k] == ")" or text[k] == "\n" or text[k] == "\r" or text[k] == "\t") { k += 1 }
+        var j = k
+        while j < right.span.start and (text[j] == "<" or text[j] == ">" or text[j] == "=" or text[j] == "/") { j += 1 }
+        if j == k { _unsupported("an operator the rewrite cannot find") }
+        self._edit(s, e, 0, name + "(")
+        self._edit(k, j, 1, ",")
+        self._edit(s, e, 2, ")")
     }
 
     fn _commit(self) -> void {
@@ -1635,8 +1723,9 @@ pub class Builder {
                         head = " = " + _ROUND_OPEN + head[3:]
                         tail = tail + _ROUND_CLOSE
                     }
-                    self._edit(target.span.end, vn.span.start, 1, head)
-                    self._edit(target.span.start, vn.span.end, 2, tail)
+                    let (vs, ve) = self._bal(vn)
+                    self._edit(target.span.end, vs, 1, head)
+                    self._edit(target.span.start, ve, 2, tail)
                 }
             } else {
                 value = self._expr(node.require("value"))
@@ -2223,13 +2312,7 @@ pub class Builder {
             let op = node.op()
             let is_div = op == OpKind.Div and self._vty(r) == T_F64
             let is_cmp = op in _IEEE_NAMES and op != OpKind.Div and r >= before and x.op == O_FCMP
-            if is_div or is_cmp {
-                let left = node.require("left")
-                let right = node.require("right")
-                self._edit(node.span.start, node.span.end, 0, _IEEE_NAMES[op] + "(")
-                self._edit(left.span.end, right.span.start, 1, ", ")
-                self._edit(node.span.start, node.span.end, 2, ")")
-            }
+            if is_div or is_cmp { self._helper_binary(node, _IEEE_NAMES[op]) }
         }
         return r
     }
@@ -2244,6 +2327,7 @@ pub class Builder {
         if kind == NodeKind.BoolLit { return self.cb(node.flag("boolLit")) }
         if kind == NodeKind.Ident { return self._ident(node.text("name")) }
         if kind == NodeKind.Cast {
+            if rounded_arg(node) is not null { return self._expr(node.require("operand")) }
             let inner = self._expr(node.require("operand"))
             let st = self.tt(node.type_field("target"))
             if st != "" and not _is_agg(st) and not st.starts_with("[") { return self._to(inner, st) }
@@ -2681,6 +2765,8 @@ pub class Builder {
                 let oname = obj.text("name")
                 if oname in self.unit.math_mods and oname not in self.names { return self._math_call(mname, args, callee) }
                 if oname == "__prim__" and mname == "f32_round" and args.len() == 1 {
+                    let inner = rounded_arg(node)
+                    if inner is not null { return self._to(self._expr(inner ?? (throw ValueError("tier: inner"))), "f32") }
                     return self._to(self._float_of(self._arg(args, 0)), "f32")
                 }
                 if oname in self.lnames and mname == "len" and args.len() == 0 { return self._view(obj).count }
