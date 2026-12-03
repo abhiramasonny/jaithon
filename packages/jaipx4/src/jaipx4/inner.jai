@@ -2,6 +2,8 @@
 #: Allocation-free typed Jaithon in float32, written to match PX4's C++ operation by operation.
 from std.linalg import f32
 from std.math import fabs, sqrt
+from jaipx4.fmath import finite as _finite, lt as _lt, gt as _gt, fmin as _min, fmax as _max, constrain as _constrain
+from jaipx4.fmath import nan as _nan
 
 #: Most actuators an allocator drives, as PX4's `ActuatorEffectiveness::NUM_ACTUATORS`.
 pub const NUM_ACTUATORS: int = 16
@@ -114,38 +116,10 @@ pub const OUT_UNALLOC: int = 50
 pub const IO_SIZE: int = 56
 
 @ieee
-fn _finite(x: f32) -> bool { return x - x == 0.0 }
-
-@ieee
-fn _lt(a: f32, b: f32) -> bool { return a < b }
-
-@ieee
-fn _gt(a: f32, b: f32) -> bool { return a > b }
-
-@ieee
-fn _min(a: f32, b: f32) -> f32 { return if _lt(a, b) { a } else { b } }
-
-@ieee
-fn _max(a: f32, b: f32) -> f32 { return if _gt(a, b) { a } else { b } }
-
-@ieee
-fn _constrain(v: f32, lo: f32, hi: f32) -> f32 {
-    if _lt(v, lo) { return lo }
-    if _gt(v, hi) { return hi }
-    return v
-}
-
-@ieee
 fn _radians(deg: f32) -> f32 {
     let pi: f32 = 3.141592653589793
     let k: f32 = pi / 180.0
     return deg * k
-}
-
-@ieee
-fn _nan() -> f32 {
-    let inf: f32 = BIG * 10.0
-    return inf - inf
 }
 
 #: PX4 `AlphaFilter::setParameters(dt, tau)`.
