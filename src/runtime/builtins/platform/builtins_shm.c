@@ -157,7 +157,7 @@ static bool nShmOpen(int argc, Value *args, Value *out) {
         nameText->chars[0] != '/')
         return jaiThrow(vm.cValueError,
                         "shm_open(): the name must start with '/' and be under 64 bytes");
-    if (mode != 0 && (size <= 0 || size > ((int64_t)1 << 40)))
+    if ((mode & 3) != 0 && (size <= 0 || size > ((int64_t)1 << 40)))
         return jaiThrow(vm.cValueError, "shm_open(): size %lld is out of range",
                         (long long)size);
 
@@ -165,9 +165,19 @@ static bool nShmOpen(int argc, Value *args, Value *out) {
     memcpy(name, nameText->chars, nameText->length);
     name[nameText->length] = '\0';
 
-    int oflags = O_RDWR | (mode >= 1 ? O_CREAT : 0) | (mode == 2 ? O_EXCL : 0);
-    int fd = shm_open(name, oflags, 0600);
-    if (fd < 0) return failErrno(out);
+    int base_mode = (int)(mode & 3);
+    bool allowShared = (mode & 4) != 0;
+    int fd = -1;
+    bool fresh = false;
+    if (base_mode >= 1) {
+        fd = shm_open(name, O_RDWR | O_CREAT | O_EXCL, 0600);
+        if (fd >= 0) fresh = true;
+        else if (errno != EEXIST || base_mode == 2) return failErrno(out);
+    }
+    if (!fresh) {
+        fd = shm_open(name, O_RDWR, 0);
+        if (fd < 0) return failErrno(out);
+    }
     int fdFlags = fcntl(fd, F_GETFD);
     if (fdFlags >= 0) (void)fcntl(fd, F_SETFD, fdFlags | FD_CLOEXEC);
 
@@ -177,10 +187,19 @@ static bool nShmOpen(int argc, Value *args, Value *out) {
         close(fd);
         return failWith(err, out);
     }
-    bool fresh = st.st_size == 0;
-    if (fresh && mode == 0) {
-        close(fd);
-        return failWith(EPROTO, out);
+    if (!fresh) {
+        if (!allowShared && (st.st_uid != geteuid() || (st.st_mode & 077) != 0)) {
+            close(fd);
+            return failWith(EPERM, out);
+        }
+        for (int waited = 0; st.st_size == 0 && waited < 2000; waited++) {
+            usleep(100);
+            if (fstat(fd, &st) != 0) break;
+        }
+        if (st.st_size < (off_t)HEADER_BYTES) {
+            close(fd);
+            return failWith(EPROTO, out);
+        }
     }
     size_t mapped = (size_t)st.st_size;
     if (fresh) {
@@ -191,44 +210,45 @@ static bool nShmOpen(int argc, Value *args, Value *out) {
             shm_unlink(name);
             return failWith(err, out);
         }
-    } else if (mapped < HEADER_BYTES) {
-        close(fd);
-        return failWith(EPROTO, out);
     }
 
-    void *base = mmap(NULL, mapped, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-    if (base == MAP_FAILED) {
+    void *mem = mmap(NULL, mapped, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (mem == MAP_FAILED) {
         int err = errno;
         close(fd);
         if (fresh) shm_unlink(name);
         return failWith(err, out);
     }
 
-    Header *h = (Header *)(void *)base;
+    Header *h = (Header *)mem;
+    uint64_t headerSize;
     if (fresh) {
+        headerSize = (uint64_t)size;
         h->version = HEADER_VERSION;
-        h->size = (uint64_t)size;
+        h->size = headerSize;
         h->creatorPid = (uint64_t)getpid();
         __atomic_store_n(&h->magic, HEADER_MAGIC, __ATOMIC_RELEASE);
     } else {
-        int waited = 0;
-        while (__atomic_load_n(&h->magic, __ATOMIC_ACQUIRE) != HEADER_MAGIC && waited < 2000) {
+        uint32_t magic = __atomic_load_n(&h->magic, __ATOMIC_ACQUIRE);
+        for (int waited = 0; magic != HEADER_MAGIC && waited < 2000; waited++) {
             usleep(100);
-            waited++;
+            magic = __atomic_load_n(&h->magic, __ATOMIC_ACQUIRE);
         }
-        bool bad = __atomic_load_n(&h->magic, __ATOMIC_ACQUIRE) != HEADER_MAGIC ||
-                   h->size + HEADER_BYTES > mapped;
-        if (bad) {
-            munmap(base, mapped);
+        headerSize = __atomic_load_n(&h->size, __ATOMIC_RELAXED);
+        if (magic != HEADER_MAGIC || headerSize > mapped - HEADER_BYTES) {
+            munmap(mem, mapped);
             close(fd);
             return failWith(EPROTO, out);
         }
-        if (mode != 0 && (uint64_t)size > h->size) {
-            munmap(base, mapped);
+        if (base_mode != 0 && (uint64_t)size > headerSize) {
+            munmap(mem, mapped);
             close(fd);
             return failWith(EINVAL, out);
         }
     }
+    uint64_t limit = mapped - HEADER_BYTES;
+    if (headerSize > limit) headerSize = limit;
+    void *base = mem;
 
     Segment *seg = (Segment *)calloc(1, sizeof *seg);
     if (seg == NULL) {
@@ -239,7 +259,7 @@ static bool nShmOpen(int argc, Value *args, Value *out) {
     seg->fd = fd;
     seg->base = (uint8_t *)base;
     seg->mapped = mapped;
-    seg->size = (size_t)h->size;
+    seg->size = (size_t)headerSize;
     memcpy(seg->name, name, nameText->length + 1);
     addOwner(seg);
 
@@ -344,7 +364,7 @@ static bool locate(const char *fnName, Value *args, size_t width, bool aligned,
     int64_t offset;
     if (!segmentArg(args[0], fnName, &seg)) return false;
     if (!jaiArgInt(args[1], 2, fnName, &offset)) return false;
-    if (offset < 0 || (uint64_t)offset + width > seg->size)
+    if (offset < 0 || (uint64_t)offset > seg->size || width > seg->size - (uint64_t)offset)
         return jaiThrow(vm.cIndexError,
                         "%s(): offset %lld is out of range for a segment of %zu bytes",
                         fnName, (long long)offset, seg->size);
@@ -450,7 +470,8 @@ static bool nShmReadBytes(int argc, Value *args, Value *out) {
     if (!segmentArg(args[0], "shm_read_bytes", &seg)) return false;
     if (!jaiArgInt(args[1], 2, "shm_read_bytes", &offset)) return false;
     if (!jaiArgInt(args[2], 3, "shm_read_bytes", &count)) return false;
-    if (offset < 0 || count < 0 || (uint64_t)offset + (uint64_t)count > seg->size)
+    if (offset < 0 || count < 0 || (uint64_t)offset > seg->size ||
+        (uint64_t)count > seg->size - (uint64_t)offset)
         return jaiThrow(vm.cIndexError,
                         "shm_read_bytes(): range %lld+%lld is outside a segment of %zu bytes",
                         (long long)offset, (long long)count, seg->size);
@@ -470,7 +491,7 @@ static bool nShmWriteBytes(int argc, Value *args, Value *out) {
         return jaiThrow(vm.cTypeError, "shm_write_bytes() argument 3: expected bytes, got %s",
                         jaiTypeNameStatic(args[2]));
     ObjBytes *b = AS_BYTES(args[2]);
-    if (offset < 0 || (uint64_t)offset + b->length > seg->size)
+    if (offset < 0 || (uint64_t)offset > seg->size || b->length > seg->size - (uint64_t)offset)
         return jaiThrow(vm.cIndexError,
                         "shm_write_bytes(): range %lld+%u is outside a segment of %zu bytes",
                         (long long)offset, b->length, seg->size);

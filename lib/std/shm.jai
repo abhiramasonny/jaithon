@@ -11,6 +11,9 @@
 #: (4 bytes for `u32`, 8 for `u64` and `f64`) and raise `ValueError` otherwise.
 #: Out-of-range offsets raise `IndexError`.
 #:
+#: Segments are private to one user: every process sharing one must run as the
+#: same user, because `open` rejects segments owned by someone else.
+#:
 #: Every process that opens a segment records its pid as an owner and removes
 #: it on `close`. `reap` clears owners that died without closing, so a
 #: registry can tell when a segment is orphaned and `unlink` it.
@@ -65,16 +68,32 @@ pub class SharedMemory {
     #:
     #: If `name` already exists it is opened instead, unless `exclusive` is
     #: true, which raises `ShmError` (`EEXIST`) so a stale segment is noticed.
-    pub static fn create(name: str, size: int, exclusive: bool = false) -> SharedMemory {
+    #: A new segment is created with mode 0600 and `O_EXCL`. An existing one
+    #: must belong to this user with no group or other permission bits, or
+    #: `ShmError` (`EPERM`) is raised, unless `shared_with_group` is true.
+    pub static fn create(
+        name: str,
+        size: int,
+        exclusive: bool = false,
+        shared_with_group: bool = false
+    ) -> SharedMemory {
         var mode = 1
         if exclusive { mode = 2 }
+        if shared_with_group { mode += 4 }
         let handle = _check(__prim__.shm_open(name, size, mode), f"create({name})")
         return SharedMemory(handle, name)
     }
 
     #: Map the existing segment `name`. Raises `ShmError` (`ENOENT`) if absent.
-    pub static fn open(name: str) -> SharedMemory {
-        let handle = _check(__prim__.shm_open(name, 0, 0), f"open({name})")
+    #:
+    #: Refuses a segment owned by another user or with group or other
+    #: permission bits (`EPERM`), so a name cannot be squatted by someone
+    #: else, unless `shared_with_group` is true. A header that does not fit the
+    #: segment's real size raises `ShmError` (`EPROTO`).
+    pub static fn open(name: str, shared_with_group: bool = false) -> SharedMemory {
+        var mode = 0
+        if shared_with_group { mode = 4 }
+        let handle = _check(__prim__.shm_open(name, 0, mode), f"open({name})")
         return SharedMemory(handle, name)
     }
 

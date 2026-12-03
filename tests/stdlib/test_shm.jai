@@ -2,7 +2,7 @@
 #: inside one process, and a ping-pong with a second `jaithon` process.
 from std.shm import SharedMemory, ShmError
 from std.io import write_file
-from std.os import exe_path, pid, spawn, temp_dir
+from std.os import exe_path, pid, run, spawn, temp_dir
 from std.time import monotonic_ns
 from std.test import assert_eq, assert_false, assert_gt, assert_true
 
@@ -197,6 +197,90 @@ fn test_wait_and_wake_across_two_processes() -> void {
     assert_eq(child.wait(), 0, child.read_stderr())
     assert_eq(seg.read_u64(8), rounds * 2)
     assert_eq(seg.owners(), [pid()])
+    seg.close()
+    SharedMemory.unlink(name)
+}
+
+fn _raw_segment(name: str, header_size: int, file_size: int, mode: int) -> bool {
+    let code = "import _posixshmem, os, mmap, struct, sys\n" +
+        "fd = _posixshmem.shm_open(sys.argv[1], os.O_CREAT | os.O_RDWR, mode=0o600)\n" +
+        "os.ftruncate(fd, int(sys.argv[3]))\n" +
+        "os.fchmod(fd, int(sys.argv[4], 8))\n" +
+        "m = mmap.mmap(fd, int(sys.argv[3]))\n" +
+        "struct.pack_into('<IIQ', m, 0, 0x4D485341, 1, int(sys.argv[2]))\n"
+    let result = run(["python3", "-c", code, name, f"{header_size}", f"{file_size}", f"{mode}"])
+    return result.exit_code == 0
+}
+
+fn _open_raises(name: str, shared_with_group: bool = false) -> bool {
+    try {
+        let seg = SharedMemory.open(name, shared_with_group)
+        seg.close()
+    } catch e: ShmError {
+        return true
+    }
+    return false
+}
+
+fn test_truncated_segment_is_rejected_cleanly() -> void {
+    let name = _name()
+    if not _raw_segment(name, 1000000000000, 4096, 600) { return }
+    let raised = _open_raises(name)
+    SharedMemory.unlink(name)
+    assert_true(raised)
+}
+
+fn test_huge_header_size_cannot_wrap_the_bounds_check() -> void {
+    let name = _name()
+    if not _raw_segment(name, 9223372036854775807, 4096, 600) { return }
+    let raised = _open_raises(name)
+    SharedMemory.unlink(name)
+    assert_true(raised)
+}
+
+fn test_segment_open_to_group_or_others_needs_opt_in() -> void {
+    let name = _name()
+    if not _raw_segment(name, 64, 4096, 666) { return }
+    assert_true(_open_raises(name))
+    let seg = SharedMemory.open(name, true)
+    assert_eq(seg.size(), 64)
+    seg.close()
+    SharedMemory.unlink(name)
+}
+
+fn _read_raises(seg: SharedMemory, offset: int) -> bool {
+    try {
+        let _x = seg.read_u64(offset)
+    } catch e: IndexError {
+        return true
+    }
+    return false
+}
+
+fn _wake_raises(seg: SharedMemory, offset: int) -> bool {
+    try {
+        seg.wake_u32(offset, 1)
+    } catch e: IndexError {
+        return true
+    }
+    return false
+}
+
+fn test_out_of_range_offsets_raise_index_error() -> void {
+    let name = _name()
+    let seg = SharedMemory.create(name, 64)
+    for offset in [64, 100, 9223372036854775800, -8] {
+        assert_true(_read_raises(seg, offset), f"read_u64({offset})")
+        assert_true(_wake_raises(seg, offset), f"wake_u32({offset})")
+    }
+    var raised = false
+    try {
+        let _x = seg.read_bytes(8, 9223372036854775800)
+    } catch e: IndexError {
+        raised = true
+    }
+    assert_true(raised)
+    assert_eq(seg.read_u64(56), 0)
     seg.close()
     SharedMemory.unlink(name)
 }
