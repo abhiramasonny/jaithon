@@ -80,6 +80,8 @@ pub class Ctx {
     #: Every name an import bound in this file. A name in here that denotes no
     #: declaration this checker could load is `any` rather than E0402.
     pub var imported_names: set[str]
+    #: The module signature each `import` binding names, by that binding.
+    pub var module_aliases: dict[str, any]
     #: The directory of the file being checked, where an import resolves from.
     pub var source_dir: str
     var narrow_symbols: list[Symbol]
@@ -158,6 +160,7 @@ pub class Ctx {
         self.sig_loader = null
         self.foreign_origin = null
         self.imported_names = set()
+        self.module_aliases = {}
         self.source_dir = ""
         self.narrow_symbols = []
         self.narrow_saved = []
@@ -242,13 +245,32 @@ pub class Ctx {
         return self.decl_order
     }
 
-    #: The name `t` is bound to in this file, or null when nothing binds it. A
-    #: runtime guard names a class the way the module's globals do: the bare
-    #: name or the alias, never the qualified one.
+    #: The name a runtime guard checks `t` against here, or null when `t` has no
+    #: declaration. A guard names a class the way the module's globals reach
+    #: it: the bare name or alias that binds it, else `m.Name` through an
+    #: `import`, else `any`, since another module's bare name may mean another
+    #: class here.
     pub fn binding_name(self, t: Type?) -> str? {
         if t is null or not t.is_named() { return null }
         for declared in self.decl_order {
-            if declared.ty == t { return self.decl_aliases.get(id(declared), declared.name) }
+            if declared.ty != t { continue }
+            let bound = self.decl_aliases.get(id(declared), declared.name)
+            let holder = self.decls_by_name.get(bound, null)
+            if holder is not null and id(holder) == id(declared) { return bound }
+            return self._qualified_binding(declared) ?? "any"
+        }
+        return null
+    }
+
+    fn _qualified_binding(self, declared: TypeDecl) -> str? {
+        let loader = self.sig_loader
+        if loader is null { return null }
+        for alias in self.module_aliases.keys() {
+            let found = loader.find(self.module_aliases[alias], declared.name)
+            let node = found[0]
+            if node is not null and id(node) == id(declared.node) {
+                return f"{alias}.{declared.name}"
+            }
         }
         return null
     }
