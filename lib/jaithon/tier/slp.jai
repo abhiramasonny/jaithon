@@ -75,16 +75,18 @@ class _Packer {
         return id
     }
 
+    fn split(self, i: int) -> tuple[int, int] {
+        let v = self.f.vals[i]
+        if v.op == 3 { return (-1, v.imm) }
+        if v.op == 10 and self.f.is_ci(v.args[1]) { return (v.args[0], self.f.vals[v.args[1]].imm) }
+        return (i, 0)
+    }
+
     fn adjacent(self, x: Val, y: Val) -> bool {
         if x.args[0] != y.args[0] or x.imm != E_F64 or y.imm != E_F64 { return false }
-        let f = self.f
-        let a = f.vals[x.args[1]]
-        let b = f.vals[y.args[1]]
-        if a.op == 3 and b.op == 3 { return b.imm == a.imm + 1 }
-        if a.op == 10 and b.op == 10 and a.args[0] == b.args[0] and f.is_ci(a.args[1]) and f.is_ci(b.args[1]) {
-            return f.vals[b.args[1]].imm == f.vals[a.args[1]].imm + 1
-        }
-        return false
+        let (ba, ca) = self.split(x.args[1])
+        let (bb, cb) = self.split(y.args[1])
+        return ba == bb and cb == ca + 1
     }
 
     fn quiet_between(self, x: int, y: int) -> bool {
@@ -285,6 +287,7 @@ fn _slp_loop(f: Func, lp: Loop) -> bool {
         for vid in pk.after.get(i, []) { pre_out.push(vid) }
     }
     pb.insts = pre_out
+    var outside_lanes: list[tuple[int, int]] = []
     var position: dict[int, int] = {}
     for (k, i) in out.enumerate() { position[i] = k }
     for (x, rd) in replace.items() {
@@ -300,17 +303,20 @@ fn _slp_loop(f: Func, lp: Loop) -> bool {
                 if j % 4 != 3 and arg == x { v.flush[j] = rd }
             }
         }
+        let (vec, lane) = pk.lane_of[x]
         for blk in f.blocks {
             if blk.dead or blk.id == h.id { continue }
+            var local = -1
             for i in blk.insts {
                 let v = f.vals[i]
                 for (j, arg) in v.args.enumerate() {
-                    if arg == x { v.args[j] = rd }
-                }
-            }
-            for args in blk.succ_args {
-                for (j, arg) in args.enumerate() {
-                    if arg == x { args[j] = rd }
+                    if arg == x {
+                        if local < 0 {
+                            local = f.make(O_VLANE, T_F64, [vec], lane, 0.0, blk.id)
+                            outside_lanes.push((blk.id, local))
+                        }
+                        v.args[j] = local
+                    }
                 }
             }
         }
@@ -319,6 +325,7 @@ fn _slp_loop(f: Func, lp: Loop) -> bool {
         }
     }
     h.insts = out
+    for (bid, ln) in outside_lanes { f.blocks[bid].insts.insert(0, ln) }
     for (k, (a, b)) in pairs.enumerate() {
         pb.succ_args[0].push(init[k])
         h.succ_args[0].push(back[k])

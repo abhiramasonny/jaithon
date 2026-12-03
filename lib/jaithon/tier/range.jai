@@ -455,6 +455,11 @@ pub class Ranges {
         } else {
             d = 0
         }
+        let wraps = op == O_IADD or op == O_ISUB or op == O_IMUL or op == O_ISHL or op == O_INEG
+        if wraps and (l == _MIN or h == _MAX) {
+            l = _MIN
+            h = _MAX
+        }
         return self.set(i, l, h, d)
     }
 

@@ -5,7 +5,7 @@ from .ir import K_JMP, K_BR, K_RET, C_LT
 from .opt import preheader, cleanup
 
 #: Largest constant trip count unrolled completely.
-pub const UNROLL_TRIPS: int = 32
+pub const UNROLL_TRIPS: int = 64
 #: Most instructions a fully unrolled loop may grow to.
 pub const UNROLL_BUDGET: int = 1200
 

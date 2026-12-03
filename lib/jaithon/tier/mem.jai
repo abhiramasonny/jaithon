@@ -8,9 +8,18 @@ from .opt import preheader
 
 fn _width_shift(elem: int) -> int { return if elem == E_U8 { 0 } else { 3 } }
 
+fn _base_off(f: Func, i: int) -> tuple[int, int] {
+    let v = f.vals[i]
+    if v.op == O_CI { return (-1, v.imm) }
+    if v.op == O_IADD and f.is_ci(v.args[1]) { return (v.args[0], f.vals[v.args[1]].imm) }
+    return (i, 0)
+}
+
 fn _may_equal(f: Func, i: int, j: int) -> bool {
     if i == j { return true }
-    if f.is_ci(i) and f.is_ci(j) { return f.vals[i].imm == f.vals[j].imm }
+    let (bi, ci) = _base_off(f, i)
+    let (bj, cj) = _base_off(f, j)
+    if bi == bj { return ci == cj }
     return true
 }
 
@@ -146,7 +155,7 @@ fn _promote_loop(f: Func, lp: Loop) -> bool {
         }
         if v.op == O_STORE { elems[at[key]].written = true }
     }
-    if elems.len() > 40 { return false }
+    if elems.len() > 64 { return false }
     let exit = h.succ[1]
     let x = f.new_block()
     let xb = f.blocks[x]
@@ -161,7 +170,8 @@ fn _promote_loop(f: Func, lp: Loop) -> bool {
         let init = f.make(O_LOAD, e.ty, [e.ptr, e.index], e.kind, 0.0, pre)
         pb.insts.push(init)
         e.param = f.add_param(h.id, e.ty)
-        if f.is_ci(e.index) { f.elem_params[e.param] = (e.ptr, f.vals[e.index].imm) }
+        let (eb, ec) = _base_off(f, e.index)
+        f.elem_params[e.param] = (e.ptr * 1000003 + eb, ec)
         pb.succ_args[0].push(init)
         cur.push(e.param)
     }
