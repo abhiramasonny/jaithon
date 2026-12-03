@@ -6,7 +6,7 @@
  * boundary, and served in place from the binary's read-only data:
  * nothing is copied or inflated at run time.
  *
- * 113 modules, 890109 bytes of images, 891008 bytes with padding.
+ * 113 modules, 890206 bytes of images, 891104 bytes with padding.
  * Regenerate with `make reseed`.
  */
 
@@ -126,18 +126,18 @@ static const SeedSource kSources[] = {
     {"jaithon/compile/emit/wire.jai", 29, 800560, 1098},
     {"std/json/mapping.jai", 20, 801664, 4137},
     {"std/json/path.jai", 17, 805808, 1869},
-    {"std/json/reader.jai", 19, 807680, 16017},
-    {"std/json/writer.jai", 19, 823712, 4880},
-    {"std/str/builder.jai", 19, 828592, 1372},
-    {"std/str/casing.jai", 18, 829968, 2427},
-    {"std/str/chars.jai", 17, 832400, 987},
-    {"std/str/convert.jai", 19, 833392, 4126},
-    {"std/str/distance.jai", 20, 837520, 6130},
-    {"std/str/escape.jai", 18, 843664, 3643},
-    {"std/str/text.jai", 16, 847312, 5966},
-    {"jaithon/compile/check/modsig/cache.jai", 38, 853280, 8437},
-    {"jaithon/compile/check/modsig/path.jai", 37, 861728, 6624},
-    {"jaithon/compile/check/decl/layout.jai", 37, 868352, 22649},
+    {"std/json/reader.jai", 19, 807680, 16114},
+    {"std/json/writer.jai", 19, 823808, 4880},
+    {"std/str/builder.jai", 19, 828688, 1372},
+    {"std/str/casing.jai", 18, 830064, 2427},
+    {"std/str/chars.jai", 17, 832496, 987},
+    {"std/str/convert.jai", 19, 833488, 4126},
+    {"std/str/distance.jai", 20, 837616, 6130},
+    {"std/str/escape.jai", 18, 843760, 3643},
+    {"std/str/text.jai", 16, 847408, 5966},
+    {"jaithon/compile/check/modsig/cache.jai", 38, 853376, 8437},
+    {"jaithon/compile/check/modsig/path.jai", 37, 861824, 6624},
+    {"jaithon/compile/check/decl/layout.jai", 37, 868448, 22649},
 };
 
 #define JAI_SEED_N (sizeof kSources / sizeof kSources[0])
