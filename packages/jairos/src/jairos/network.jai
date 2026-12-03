@@ -162,10 +162,13 @@ pub class NetShared {
     pub let ip: str
     pub let port: int
     pub let mtu: int
+    #: The data socket's descriptor: every datagram this process sends to another host leaves from
+    #: it, so a peer that pinged it is let back in by stateful filters.
+    pub let fd: int
     #: The registry entry that publishes this process's data address.
     pub var slot: int
 
-    pub fn init(self, domain_id: int, key: int, ip: str, port: int, mtu: int) {
+    pub fn init(self, domain_id: int, key: int, ip: str, port: int, mtu: int, fd: int) {
         self.commands = Channel[any](capacity: 65536, policy: Policy.BLOCK)
         self.sleeping = Atomic(0)
         self.stop = Atomic(0)
@@ -174,6 +177,7 @@ pub class NetShared {
         self.ip = ip
         self.port = port
         self.mtu = mtu
+        self.fd = fd
         self.slot = -1
     }
 }
@@ -247,12 +251,11 @@ class _Staged {
     }
 }
 
-#: The publishing side of network links in one isolate: small samples go straight out of this
-#: isolate's own socket (batched per destination until the callback ends), large ones and the
-#: retransmit history go to the network isolate.
+#: The publishing side of network links in one isolate: small samples go straight out of the
+#: process's data socket (batched per destination until the callback ends; a connected socket of
+#: its own for loopback peers), large ones and the retransmit history go to the network isolate.
 pub class NetSender {
     pub let shared: NetShared
-    let sock: UdpSocket
     var batches: dict[str, Batch]
     var where_: dict[str, (str, int)]
     var conns: dict[str, int]
@@ -260,11 +263,6 @@ pub class NetSender {
 
     pub fn init(self, shared: NetShared) {
         self.shared = shared
-        let s = UdpSocket()
-        s.bind(shared.ip, 0)
-        s.set_nonblocking(true)
-        try { s.set_send_buffer(4 * 1024 * 1024) } catch _e: Error { }
-        self.sock = s
         self.batches = {}
         self.where_ = {}
         self.conns = {}
@@ -274,6 +272,10 @@ pub class NetSender {
     fn conn(self, k: str, ip: str, port: int) -> int {
         let found = self.conns.get(k)
         if found != null { return found }
+        if not ip.starts_with("127.") {
+            self.conns[k] = -1
+            return -1
+        }
         let s = UdpSocket()
         s.bind(self.shared.ip, 0)
         s.connect(ip, port)
@@ -369,7 +371,7 @@ pub class NetSender {
             let (ip, port) = self.where_[k]
             let fd = self.conn(k, ip, port)
             for d in b.take() {
-                let n = __prim__.net_send(fd, d)
+                let n = if fd >= 0 { __prim__.net_send(fd, d) } else { __prim__.net_send_to(self.shared.fd, d, ip, port) }
                 if n < 0 {
                     self.shared.commands.send([CMD_RAW, ip, port, d])
                     handed = true
@@ -382,14 +384,13 @@ pub class NetSender {
     #: Wake the network isolate if it sleeps in its poller.
     pub fn wake(self) -> void {
         if self.shared.sleeping.load() != 0 {
-            let _sent = __prim__.net_send_to(self.sock.fd, bytes("w"), self.shared.ip, self.shared.port)
+            let _sent = __prim__.net_send_to(self.shared.fd, bytes("w"), self.shared.ip, self.shared.port)
         }
     }
 
-    #: Close the sockets.
+    #: Close the loopback sockets.
     pub fn close_socket(self) -> void {
-        self.sock.close()
-        for fd in self.conns.values() { let _closed = __prim__.net_close(fd) }
+        for fd in self.conns.values() { if fd >= 0 { let _closed = __prim__.net_close(fd) } }
         self.conns = {}
     }
 }

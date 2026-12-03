@@ -74,7 +74,7 @@ class Peer {
     pub fn kill(self) -> void {
         if REMOTE != "" {
             let at = REMOTE.find(":")
-            let k = spawn(ssh_command(REMOTE.slice(0, at)) + [f"pkill -9 -f '{self.pattern}'"])
+            let k = spawn(ssh_command(REMOTE.slice(0, at)) + [f"pkill -9 -f '[n]{self.pattern.slice(1, self.pattern.len())}'"])
             k.close_stdin()
             k.wait()
         }
@@ -107,7 +107,7 @@ class Peer {
         }
         let status = self.process.wait()
         if Path(self.report).exists() { Path(self.report).remove() }
-        forget(registry_name(self.domain, self.tag))
+        if self.tag != "" { forget(registry_name(self.domain, self.tag)) }
         return status
     }
 }

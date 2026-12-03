@@ -4,7 +4,7 @@ from std.json import parse, stringify
 from std.net import UdpSocket, Poller, READABLE
 from std.time import monotonic_ns
 from .jaiwire import Batch, Sample, TxStream, RxStream, parse_header, parse_frames, sample_frames
-from .jaiwire import frag_datagrams, fits_one, mtu_for, MAGIC, VERSION
+from .jaiwire import frag_datagrams, fits_one, mtu_for, ping_frame, MAGIC, VERSION
 from .jaiwire import acknack_frame, K_DATA, K_FRAG, K_HB, K_ACKNACK
 from .log import Logger
 from .network import NetConfig, NetShared, CMD_OPEN, CMD_CLOSE, CMD_SAMPLE, CMD_RAW, net_id
@@ -20,6 +20,8 @@ const SCOUT_NS: int = 1_000_000_000
 const REQ_NS: int = 50_000_000
 const KEEP_ALL_DEFAULT_CAP: int = 1000
 const RECV_MAX: int = 65536
+const PING_NS: int = 2_000_000_000
+const GRAPH_NS: int = 20_000_000
 
 #: Entry point of the network isolate (spawned by `Context`).
 pub fn net_main(ctx: any, shared: NetShared, cfg: NetConfig, data: UdpSocket) -> void {
@@ -84,6 +86,8 @@ pub class NetDaemon {
     var backlog: dict[str, list[bytes]]
     var where_: dict[str, (str, int)]
     var procs: dict[int, _Proc]
+    var pinged: dict[int, int]
+    var next_graph: int
     var graph_version: int
     var spin: int
     var next_hb: int
@@ -107,6 +111,8 @@ pub class NetDaemon {
         self.backlog = {}
         self.where_ = {}
         self.procs = {}
+        self.pinged = {}
+        self.next_graph = 0
         self.graph_version = -1
         self.spin = 20_000
         self.next_hb = 0
@@ -267,6 +273,7 @@ pub class NetDaemon {
                 procs[addr[2]] = _Proc(e["host"], e["pid"], addr[0], addr[1])
             }
             self.procs = procs
+            for key in self.pinged.keys() { if not procs.has(key) { self.pinged.remove(key) } }
             for k in self.rx.keys() {
                 let key = k.slice(0, k.find(":")).to_int() ?? 0
                 if not procs.has(key) {
@@ -424,7 +431,22 @@ pub class NetDaemon {
         }
     }
 
+    fn ping(self, now: int) -> void {
+        for (key, p) in self.procs.items() {
+            let last = self.pinged.get(key) ?? 0
+            if last == 0 or now - last >= PING_NS {
+                self.pinged[key] = now
+                self.batch(p.ip, p.port).add(ping_frame())
+            }
+        }
+    }
+
     fn timers(self, now: int) -> void {
+        if now >= self.next_graph {
+            self.next_graph = now + GRAPH_NS
+            let _g = self.graph()
+            self.ping(now)
+        }
         if self.next_hb > 0 and now >= self.next_hb {
             var next = 0
             for s in self.tx.values() {

@@ -25,6 +25,9 @@ pub const K_DATA: int = 1
 pub const K_FRAG: int = 2
 pub const K_HB: int = 3
 pub const K_ACKNACK: int = 4
+#: An empty frame a receiver sends to every remote process it knows, so stateful filters on its
+#: side (Tailscale, NAT) let that process's datagrams in.
+pub const K_PING: int = 5
 #: Set on the kind byte when the sender wants an acknack right away.
 pub const ACK_REQ: int = 0x80
 #: Default datagram size limit in bytes (UDP payload).
@@ -152,6 +155,9 @@ pub fn acknack_frame(sub: int, pub_id: int, next: int, missing: list[(int, list[
     }
     return Frame(fmt, values, size)
 }
+
+#: A ping frame.
+pub fn ping_frame() -> Frame { return Frame("B", [K_PING], 1) }
 
 #: Frames bound for one destination, packed into datagrams of at most `mtu` bytes.
 pub class Batch {
@@ -282,6 +288,8 @@ pub fn parse_frames(data: bytes) -> list[Parsed] {
                     missing.push((e[0], frags))
                 }
                 out.push(Parsed(kind, req, v[1], v[2], v[3], 0, 0, null, 0, 0, 0, missing))
+            } elif kind == K_PING {
+                pos += 1
             } else {
                 break
             }
