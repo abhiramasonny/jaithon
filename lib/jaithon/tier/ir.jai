@@ -331,6 +331,7 @@ pub class Func {
     #: Result types, in order; empty for `void`.
     pub var rets: list[int]
     pub var ci_cache: dict[int, int]
+    pub var cb_cache: dict[int, int]
     pub var cf_cache: dict[int, int]
     pub var rpo: list[int]
     pub var idom: list[int]
@@ -354,6 +355,7 @@ pub class Func {
         self.sig = ""
         self.rets = []
         self.ci_cache = {}
+        self.cb_cache = {}
         self.cf_cache = {}
         self.rpo = []
         self.idom = []
@@ -396,11 +398,11 @@ pub class Func {
 
     #: The shared integer constant `value`. Constants live in no block; backends use them in place.
     pub fn ci(self, value: int, ty: int = T_I64) -> int {
-        let key = if ty == T_BOOL { value * 2 + 1 } else { value * 2 }
-        let hit = self.ci_cache.get(key, -1)
+        let cache = if ty == T_BOOL { self.cb_cache } else { self.ci_cache }
+        let hit = cache.get(value, -1)
         if hit >= 0 { return hit }
         let id = self.make(O_CI, ty, [], value, 0.0, 0)
-        self.ci_cache[key] = id
+        cache[value] = id
         return id
     }
 

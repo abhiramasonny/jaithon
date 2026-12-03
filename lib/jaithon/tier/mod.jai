@@ -16,14 +16,21 @@ from .mem import forward, promote, guard_distinct
 from .cgen import emit_unit, C_PRELUDE
 from .arm64 import lower_unit, Code
 from .outline import Outliner, Region, region_source, call_source
+from std.os import run_checked, temp_dir, pid
 
 #: Parse and check `text`, then collect its functions, constants and math imports.
 pub fn front(path: str, text: str) -> tuple[Unit, Node] {
-    let bag = DiagnosticBag()
+    let bag = DiagnosticBag(100000)
     let program = parse(text, 0, bag) ?? (throw ValueError(f"tier: {path} does not parse"))
     let resolution = resolve(program, bag)
     let ctx = check_program(Universe(), program, resolution, bag, true, path)
-    if bag.has_errors() { throw ValueError(f"tier: {path} does not check") }
+    if bag.has_errors() {
+        var first = ""
+        for d in bag.items {
+            if first == "" and d.code.starts_with("E") { first = f"{d.code} {d.message}" }
+        }
+        throw ValueError(f"tier: {path} does not check: {first}")
+    }
     let unit = Unit(ctx)
     for stmt in program.child_list("stmts") {
         if stmt.kind == NodeKind.FnDecl {
@@ -258,6 +265,8 @@ pub class Prepared {
     pub var rets: list[str]
     pub var written: list[str]
     pub var report: list[str]
+    #: Per-entry code handles when the C backend built the unit (not cacheable).
+    pub var handles: list[int]
 
     pub fn init(self, text: str) {
         self.text = text
@@ -268,6 +277,7 @@ pub class Prepared {
         self.rets = []
         self.written = []
         self.report = []
+        self.handles = []
     }
 }
 
@@ -316,7 +326,13 @@ pub fn prepare(path: str, text: str) -> Prepared {
             continue
         }
         let ol = Outliner(unit, text, name)
-        for r in ol.run(stmt) {
+        var found: list[Region] = []
+        try {
+            found = ol.run(stmt)
+        } catch e {
+            out.report.push(f"{name}: outlining failed: {e}")
+        }
+        for r in found {
             regions.push(r)
             out.report.push(f"outlined {r.name} from {name}")
         }
@@ -330,17 +346,28 @@ pub fn prepare(path: str, text: str) -> Prepared {
     }
     for r in regions { rewritten += region_source(r) }
     if regions.len() > 0 { front(path, rewritten) }
-    let c = compile_unit(unit, roots, regions)
+    let with_c = (__prim__.os_env("JAITHON_TIER_BACKEND") ?? "") == "c"
+    let c = if with_c { gather(unit, roots, regions) } else { compile_unit(unit, roots, regions) }
     out.text = rewritten
     out.words = c.code.words
+    var lib = ""
+    if with_c { lib = _build_c(path, c) }
     for (k, name) in c.names.enumerate() {
         if not c.exported[k] { continue }
         let f = c.fns[k]
         out.names.push(name)
-        out.offsets.push(c.code.entries[k])
+        out.offsets.push(if with_c { 0 } else { c.code.entries[k] })
         out.sigs.push(f.sig)
         out.rets.push(ret_code(f))
         out.written.push(written_code(f))
+        if with_c { out.handles.push(__prim__.tier_dlsym(lib, f"tier_fn_{k}")) }
     }
     return out
+}
+
+fn _build_c(path: str, c: Compiled) -> str {
+    let source = C_PRELUDE + emit_unit(c.fns, "tier_fn_")
+    let lib = f"{temp_dir()}/jaitier_{pid()}_{__prim__.tier_stats()[2]}_{source.len()}.dylib"
+    run_checked(["clang", "-O1", "-ffp-contract=off", "-shared", "-x", "c", "-", "-o", lib], stdin_text: source)
+    return lib
 }

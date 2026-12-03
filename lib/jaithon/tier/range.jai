@@ -26,6 +26,11 @@ fn _sat_mul(x: int, y: int) -> int {
     let lim = 3037000499
     if x > -lim and x < lim and y > -lim and y < lim { return x * y }
     let neg = (x < 0) != (y < 0)
+    if x == _MIN or y == _MIN {
+        if y == 1 { return x }
+        if x == 1 { return y }
+        return if neg { _MIN } else { _MAX }
+    }
     let ax = if x == _MIN { _MAX } elif x < 0 { -x } else { x }
     let ay = if y == _MIN { _MAX } elif y < 0 { -y } else { y }
     if ax > _MAX // ay { return if neg { _MIN } else { _MAX } }

@@ -95,7 +95,11 @@ fn _addressing(f: Func) -> void {
             } else {
                 _width(f.vals[v.args[2]].ty)
             }
-            let (x, c) = _split_index(f, v.args[1])
+            var (x, c) = _split_index(f, v.args[1])
+            if c > (1 << 40) or c < -(1 << 40) {
+                x = v.args[1]
+                c = 0
+            }
             var base = ptr
             var off = c * w
             var reg_index = -1
@@ -312,7 +316,10 @@ pub class Emitter {
         self.forward = {}
     }
 
-    pub fn put(self, w: int) -> void { self.words.push(w & 0xFFFFFFFF) }
+    pub fn put(self, w: int) -> void {
+        if w < 0 or w > 0xFFFFFFFF { throw ValueError(f"tier: bad instruction word {w}") }
+        self.words.push(w)
+    }
 
     pub fn label(self) -> int {
         self.next_label += 1
@@ -896,7 +903,7 @@ pub class Emitter {
         let x = self.gx(v.args[0], _X16)
         let rhs = f.vals[v.args[1]]
         var c = 1 << 20
-        if rhs.op == O_CI { c = if sub { -rhs.imm } else { rhs.imm } }
+        if rhs.op == O_CI and rhs.imm > -4096 and rhs.imm < 4096 { c = if sub { -rhs.imm } else { rhs.imm } }
         if rhs.op == O_CI and c >= 0 and c < 4096 {
             self.put(if checked { adds_ri(d, x, c) } else { add_ri(d, x, c) })
         } elif rhs.op == O_CI and c < 0 and c > -4096 {
@@ -1142,6 +1149,8 @@ pub class Emitter {
             if sh >= 0 {
                 if is_div {
                     self.put(asr_ri(d, x, sh))
+                } elif rhs.imm == 1 {
+                    self.put(movz(d, 0, 0))
                 } else {
                     self.put(and_ri(d, x, logical_imm(rhs.imm - 1)))
                 }

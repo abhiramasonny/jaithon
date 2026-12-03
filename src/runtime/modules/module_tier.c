@@ -11,7 +11,7 @@
 #include "vm/gc.h"
 #include "vm/tier/tier.h"
 
-#define TIER_CACHE_VERSION 1u
+#define TIER_CACHE_VERSION 2u
 #define TIER_MAX_PENDING 64
 
 typedef struct {
@@ -20,6 +20,7 @@ typedef struct {
     char   *rets;
     char   *written;
     int64_t offset;
+    int64_t handle;
 } PendingEntry;
 
 typedef struct {
@@ -240,6 +241,7 @@ static char *readImage(const uint8_t *data, size_t size, uint64_t srcHash, Pendi
     for (uint32_t i = 0; i < count; i++) {
         PendingEntry *e = &pending->entries[i];
         e->offset = (int64_t)get64(&r);
+        e->handle = (int64_t)get64(&r);
         e->name = getStr(&r, NULL);
         e->sig = getStr(&r, NULL);
         e->rets = getStr(&r, NULL);
@@ -277,7 +279,8 @@ static bool listOfStrings(Value v, int count) {
 static const char *strAt(Value list, int i) { return AS_STRING(jaiListGet(AS_LIST(list), i))->chars; }
 
 // Runs `jaithon.tier.prepare(path, text)` and serialises what it returns as a cache image.
-static bool runPrepare(const char *path, const char *text, size_t length, uint64_t srcHash, Buf *out) {
+static bool runPrepare(const char *path, const char *text, size_t length, uint64_t srcHash, Buf *out,
+                       bool *outLive) {
     ObjModule *tier = jaiImportModule("jaithon.tier", NULL);
     if (tier == NULL) return false;
     jaiPushRoot(OBJ_VAL(tier));
@@ -295,21 +298,23 @@ static bool runPrepare(const char *path, const char *text, size_t length, uint64
     jaiPopRoots(2);
     if (!ok) return false;
     jaiPushRoot(result);
-    Value vtext, words, names, offsets, sigs, rets, written, report;
+    Value vtext, words, names, offsets, sigs, rets, written, report, handles;
     bool shaped = jaiFrontEndField(result, "text", &vtext) && IS_STRING(vtext) &&
                   jaiFrontEndField(result, "words", &words) && IS_LIST(words) &&
                   jaiFrontEndField(result, "names", &names) && IS_LIST(names) &&
                   jaiFrontEndField(result, "offsets", &offsets) && IS_LIST(offsets) &&
                   jaiFrontEndField(result, "sigs", &sigs) && jaiFrontEndField(result, "rets", &rets) &&
                   jaiFrontEndField(result, "written", &written) &&
-                  jaiFrontEndField(result, "report", &report);
+                  jaiFrontEndField(result, "report", &report) &&
+                  jaiFrontEndField(result, "handles", &handles) && IS_LIST(handles);
     if (!shaped) {
         jaiPopRoot();
         return false;
     }
     int n = AS_LIST(names)->count;
     if (!listOfStrings(names, n) || !listOfStrings(sigs, n) || !listOfStrings(rets, n) ||
-        !listOfStrings(written, n) || AS_LIST(offsets)->count != n) {
+        !listOfStrings(written, n) || AS_LIST(offsets)->count != n ||
+        (AS_LIST(handles)->count != 0 && AS_LIST(handles)->count != n)) {
         jaiPopRoot();
         return false;
     }
@@ -335,6 +340,9 @@ static bool runPrepare(const char *path, const char *text, size_t length, uint64
     for (int i = 0; i < n; i++) {
         Value off = jaiListGet(AS_LIST(offsets), i);
         put64(out, IS_INT(off) ? (uint64_t)AS_INT(off) : 0);
+        Value h = AS_LIST(handles)->count == n ? jaiListGet(AS_LIST(handles), i) : INT_VAL(-1);
+        put64(out, IS_INT(h) ? (uint64_t)AS_INT(h) : (uint64_t)-1);
+        if (IS_INT(h) && AS_INT(h) >= 0) *outLive = true;
         const char *fields[4] = {strAt(names, i), strAt(sigs, i), strAt(rets, i), strAt(written, i)};
         for (int k = 0; k < 4; k++) putStr(out, fields[k], strlen(fields[k]));
     }
@@ -352,6 +360,8 @@ bool jaiTierRewrite(ObjModule *module, const char *path, char **text, size_t *le
     memset(&pending, 0, sizeof pending);
     size_t newLen = 0;
     char *swapped = NULL;
+    const char *backend = getenv("JAITHON_TIER_BACKEND");
+    if (backend != NULL && strcmp(backend, "c") == 0) cachePath[0] = '\0';
     if (cachePath[0] != '\0') {
         size_t size = 0;
         uint8_t *data = (uint8_t *)readAll(cachePath, &size);
@@ -362,8 +372,9 @@ bool jaiTierRewrite(ObjModule *module, const char *path, char **text, size_t *le
     }
     if (swapped == NULL) {
         Buf image = {NULL, 0, 0};
+        bool live = false;
         sPreparing = true;
-        bool made = runPrepare(path, *text, *length, srcHash, &image);
+        bool made = runPrepare(path, *text, *length, srcHash, &image, &live);
         sPreparing = false;
         if (!made) {
             if (vm.hasException) {
@@ -374,7 +385,7 @@ bool jaiTierRewrite(ObjModule *module, const char *path, char **text, size_t *le
             return false;
         }
         swapped = readImage(image.data, image.len, srcHash, &pending, &newLen);
-        if (swapped != NULL && cachePath[0] != '\0') {
+        if (swapped != NULL && cachePath[0] != '\0' && !live) {
             char dir[JAI_MAX_PATH];
             jaiPathDirname(dir, sizeof dir, cachePath);
             if (jaiMakeDirs(dir)) {
@@ -414,7 +425,8 @@ void jaiTierInstallPending(ObjModule *module) {
             ObjString *written = jaiStringNew(e->written, strlen(e->written));
             jaiPushRoot(OBJ_VAL(written));
             Value native;
-            if (jaiTierMakeEntry(p->handle, e->offset, sig, rets, written, fallback, &native)) {
+            int handle = e->handle >= 0 ? (int)e->handle : p->handle;
+            if (jaiTierMakeEntry(handle, e->offset, sig, rets, written, fallback, &native)) {
                 jaiPushRoot(native);
                 jaiModuleSet(module, name, native);
                 jaiPopRoot();

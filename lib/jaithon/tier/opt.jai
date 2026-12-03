@@ -432,7 +432,7 @@ pub fn dce(f: Func) -> void {
         }
         for i in blk.insts {
             let op = f.vals[i].op
-            if is_pinned(op) and op != O_PARAM and op != O_INDEX { work.push(i) }
+            if is_pinned(op) and op != O_PARAM { work.push(i) }
             if op == O_ARG { work.push(i) }
         }
         if blk.cond >= 0 { work.push(blk.cond) }

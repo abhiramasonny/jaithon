@@ -79,10 +79,10 @@ fn _function(f: Func, name: str, prefix: str) -> str {
             var parts = ""
             for r in b.rets {
                 if f.vals[r].ty == T_F64 {
-                    parts += f"memcpy(&out[{8 + kf}], &v{r}, 8); "
+                    parts += f"{{ double t = {_ref(f, r)}; memcpy(&out[{8 + kf}], &t, 8); }} "
                     kf += 1
                 } else {
-                    parts += f"out[{ki}] = v{r}; "
+                    parts += f"out[{ki}] = {_ref(f, r)}; "
                     ki += 1
                 }
             }
@@ -90,7 +90,7 @@ fn _function(f: Func, name: str, prefix: str) -> str {
         } elif b.kind == K_JMP {
             out.push("    " + _jump(f, b.succ[0], b.succ_args[0]))
         } else {
-            out.push(f"    if (v{b.cond}) {{ {_jump(f, b.succ[0], b.succ_args[0])} }}")
+            out.push(f"    if ({_ref(f, b.cond)}) {{ {_jump(f, b.succ[0], b.succ_args[0])} }}")
             out.push("    " + _jump(f, b.succ[1], b.succ_args[1]))
         }
     }
@@ -199,7 +199,7 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
         return f"if ({r(1)} == 0) {z} v{id} = ({r(1)} == -1) ? 0 : tier_fmod({r(0)}, {r(1)});"
     }
     if op == O_F2I {
-        let fail = _trap(f, v, S_F2I, f"memcpy(&out[8], &{r(0)}, 8); ")
+        let fail = _trap(f, v, S_F2I, f"{{ double t = {r(0)}; memcpy(&out[8], &t, 8); }} ")
         return f"if (!({r(0)} < 9223372036854775808.0 && {r(0)} >= -9223372036854775808.0)) {fail} v{id} = (int64_t){r(0)};"
     }
     if op == O_UCHK {
@@ -207,7 +207,7 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
         var ki = 0
         for x in a[1:] {
             if f.vals[x].ty == T_F64 {
-                payload += f"memcpy(&out[8], &{_ref(f, x)}, 8); "
+                payload += f"{{ double t = {_ref(f, x)}; memcpy(&out[8], &t, 8); }} "
             } else {
                 payload += f"out[{ki}] = {_ref(f, x)}; "
                 ki += 1
@@ -241,7 +241,7 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
         return s + "}"
     }
     if op == O_VLOAD { return f"memcpy(&v{id}, ((double *){r(0)}) + {r(1)}, 16);" }
-    if op == O_VSTORE { return f"memcpy(((double *){r(0)}) + {r(1)}, &{r(2)}, 16);" }
+    if op == O_VSTORE { return f"{{ tier_v2 t = {r(2)}; memcpy(((double *){r(0)}) + {r(1)}, &t, 16); }}" }
     if op == O_VADD { return f"v{id} = {r(0)} + {r(1)};" }
     if op == O_VSUB { return f"v{id} = {r(0)} - {r(1)};" }
     if op == O_VMUL { return f"v{id} = {r(0)} * {r(1)};" }
