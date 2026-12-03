@@ -18,9 +18,17 @@ pub class Collider {
     pub var iscratch: list[int]
 
     pub fn init(self, m: Model) {
-        self.bvh_adr = [0] * max(1, m.nmesh)
-        self.bvh_box = [0.0]
-        self.bvh_node = [0]
+        let (adr, box, node) = k.trimesh_bvh(
+            m.mesh_vertadr,
+            m.mesh_vertnum,
+            m.mesh_vert,
+            m.mesh_faceadr,
+            m.mesh_facenum,
+            m.mesh_face
+        )
+        self.bvh_adr = adr
+        self.bvh_box = box
+        self.bvh_node = node
         self.scratch = [0.0] * k.SCRATCH_F
         self.iscratch = [0] * k.SCRATCH_I
         let n = max(1, m.ngeom)
