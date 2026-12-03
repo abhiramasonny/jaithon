@@ -188,8 +188,9 @@ pub class Compiled {
 }
 
 #: Build `roots`, take `regions` as built, add every unit function they call directly,
-#: and order them for lowering with calls renumbered to positions in the unit.
-pub fn gather(unit: Unit, roots: list[str], regions: list[Region]) -> Compiled {
+#: and order them for lowering with calls renumbered to positions in the unit. With `strict`,
+#: roots get no entry guards either, for callers with no interpreter to fall back to.
+pub fn gather(unit: Unit, roots: list[str], regions: list[Region], strict: bool = false) -> Compiled {
     let out = Compiled()
     var names: list[str] = []
     var fns: list[Func] = []
@@ -239,7 +240,7 @@ pub fn gather(unit: Unit, roots: list[str], regions: list[Region]) -> Compiled {
             }
         }
     }
-    for (j, f) in fns.enumerate() { optimize(f, j in called or not exported[j]) }
+    for (j, f) in fns.enumerate() { optimize(f, strict or j in called or not exported[j]) }
     out.fns = fns
     out.names = names
     out.exported = exported
