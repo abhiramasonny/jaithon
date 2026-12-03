@@ -411,12 +411,12 @@ pub class Emitter {
             return
         }
         if v.ty == T_F32 {
-            self.imm_mov(_X16, f32_bits(v.fimm))
-            self.put(0x1E270000 | _X16 << 5 | rd)
+            self.imm_mov(_X15, f32_bits(v.fimm))
+            self.put(0x1E270000 | _X15 << 5 | rd)
             return
         }
-        self.imm_mov(_X16, v.imm)
-        self.put(fmov_dx(rd, _X16))
+        self.imm_mov(_X15, v.imm)
+        self.put(fmov_dx(rd, _X15))
     }
 
     #: The condition a select tests: the flags of a fused compare, else a test of the bool.
