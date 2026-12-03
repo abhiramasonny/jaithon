@@ -23,10 +23,10 @@ typedef struct {
 #define DEPTH_TOMB ((const ObjFunction *)(uintptr_t)1)
 #define DEPTH_NONE ((int *)(uintptr_t)1)
 
-static DepthMemo *sDepthMemo;
-static size_t     sDepthCap;
-static size_t     sDepthUsed;
-static size_t     sDepthLive;
+static _Thread_local DepthMemo *sDepthMemo;
+static _Thread_local size_t     sDepthCap;
+static _Thread_local size_t     sDepthUsed;
+static _Thread_local size_t     sDepthLive;
 
 static bool depthMemoOn(void) {
     return true;

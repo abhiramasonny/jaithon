@@ -75,10 +75,8 @@ void       jaiInternTableInit(void);
 void       jaiInternTableFree(void);
 JaiTable  *jaiInternTable(void);
 
-extern JaiTable jaiInternTableStorage;
-
 #define JAI_INTERN_MAX      32
 #define JAI_INTERN_SOFT_CAP (1 << 15)
-static inline int jaiInternTableCount(void) { return jaiInternTableStorage.count; }
+#define jaiInternTableCount() (jaiInternTableStorage.count)
 
 #endif

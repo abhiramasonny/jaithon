@@ -7,7 +7,6 @@
 #include "vm/table.h"
 #include "vm/vm.h"
 
-static uint32_t nextShapeId = 1;
 
 uint32_t jaiFreshShapeId(void) {
     uint32_t id = nextShapeId++;

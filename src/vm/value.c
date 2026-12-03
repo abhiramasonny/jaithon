@@ -131,9 +131,9 @@ _Static_assert(offsetof(JaiFmtMemoEntry, pre) == 0 &&
                    sizeof(JaiFmtMemoEntry) == 32,
                "a memo entry is the four words the JIT loads as two pairs");
 
-static JaiFmtSite *fmtOwners;
-static uint64_t    fmtEntries;
-static unsigned    fmtSites;
+static _Thread_local JaiFmtSite *fmtOwners;
+static _Thread_local uint64_t    fmtEntries;
+static _Thread_local unsigned    fmtSites;
 
 JaiFmtSite *jaiFmtSiteNew(void) {
     if (fmtSites >= FMT_SITE_CAP) return NULL;

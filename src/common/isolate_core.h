@@ -34,6 +34,11 @@ typedef struct JaiIsoCore {
     char           *slabNext;
     size_t          slabLeft;
     void           *smallBin[JAI_SMALL_CLASSES + 1];
+    char           *pageCarve;
+    char           *pageEnd;
+    struct JaiPage *pagePool;
+    size_t          pageLiveBytes;
+    size_t          pageInUseAtBegin;
     JaiPageCursor   pageCursor[JAI_SMALL_CLASSES + 1];
     JaiPageCursor   pageCursorFin[JAI_SMALL_CLASSES + 1];
 } JaiIsoCore;

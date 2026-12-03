@@ -36,7 +36,7 @@ typedef enum {
     REPL_DISASM,
 } ReplAction;
 
-static struct {
+static _Thread_local struct {
     ObjModule     *module;
     JaiBuf         pending;
     CodegenOptions codegen;
@@ -317,7 +317,7 @@ static void replExecute(const char *source, size_t length, ReplAction action,
 }
 
 static const char *nextLabel(void) {
-    static char label[32];
+    static _Thread_local char label[32];
     snprintf(label, sizeof label, "<repl:%d>", ++gRepl.inputCount);
     return label;
 }
@@ -585,10 +585,10 @@ static char *readlineOwnedCopy(const char *s) {
 
 static bool isBlank(const char *s) { return *skipSpace(s) == '\0'; }
 
-static int    gCompletionPhase;
-static int    gCompletionIndex;
-static size_t gCompletionMeta;
-static size_t gCompletionTextLength;
+static _Thread_local int    gCompletionPhase;
+static _Thread_local int    gCompletionIndex;
+static _Thread_local size_t gCompletionMeta;
+static _Thread_local size_t gCompletionTextLength;
 
 static char *completionGenerator(const char *text, int state) {
     if (state == 0) {

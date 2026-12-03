@@ -103,7 +103,7 @@ uint32_t findLoopEnd(const Chunk *c, uint32_t top, bool wholeBody) {
     return end;
 }
 
-uint8_t gLoopDepth[JIT_MAX_DEPTH_MAP];
+_Thread_local uint8_t gLoopDepth[JIT_MAX_DEPTH_MAP];
 
 unsigned loopDepthTable(const Chunk *c) {
     int n = c->count + 1 < JIT_MAX_DEPTH_MAP ? c->count + 1 : JIT_MAX_DEPTH_MAP;

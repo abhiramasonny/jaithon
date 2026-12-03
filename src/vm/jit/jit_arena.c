@@ -96,8 +96,8 @@ size_t jaiCodeArenaDefaultCapacity(void) {
 }
 
 JaiCodeArena *jaiJitArena(void) {
-    static JaiCodeArena arena;
-    static bool tried;
+    static _Thread_local JaiCodeArena arena;
+    static _Thread_local bool tried;
     if (!tried) {
         tried = true;
         if (!jaiCodeArenaInit(&arena, jaiCodeArenaDefaultCapacity())) return NULL;

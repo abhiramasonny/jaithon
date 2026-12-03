@@ -100,7 +100,7 @@ bool emitInvokePic1(Emit *e, ObjFunction *fn, unsigned ridx,
 void emitSelfSlowStubs(Emit *e, ObjClosure *closure);
 void emitGrowStubs(Emit *e);
 
-extern bool gInlineFailed;
+extern _Thread_local bool gInlineFailed;
 static inline unsigned jitFrameWindow(const ObjFunction *fn) {
     unsigned declared = 1u + (unsigned)fn->arity;
     if (fn->flags & FN_VARIADIC) declared++;
@@ -116,9 +116,9 @@ bool inlineMethod(Emit *e, ObjClosure *closure, uint32_t nameIdx,
                          unsigned argc, int callOff);
 
 enum { JIT_LOOP_REFUSED_MAX = 4 };
-extern bool gLoopInlineFailed;
-extern const ObjFunction *gLoopInlineRefused[JIT_LOOP_REFUSED_MAX];
-extern unsigned gLoopInlineRefusedCount;
+extern _Thread_local bool gLoopInlineFailed;
+extern _Thread_local const ObjFunction *gLoopInlineRefused[JIT_LOOP_REFUSED_MAX];
+extern _Thread_local unsigned gLoopInlineRefusedCount;
 void jitLoopInlineSeedRefusals(const ObjFunction *fn);
 bool jitLoopInlineNoteDeopt(const ObjFunction *fn, int64_t ip);
 bool inlineLoopReturn(Emit *e, bool last);

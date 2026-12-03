@@ -12,7 +12,7 @@ extern uint32_t jaiJitThresholdOverride;
 
 #define JAI_JIT_RECOMPILES 2
 #define JAI_JIT_COLD_RETRIES 16
-extern bool gJitColdDecline;
+extern _Thread_local bool gJitColdDecline;
 bool jaiJitColdRetryOn(void);
 
 static inline uint32_t jaiJitThreshold(const ObjFunction *fn) {
@@ -55,7 +55,6 @@ extern bool gJitLeanEntry;
 void jitLeanEntryInit(void);
 
 #define JAI_JIT_TICK_EDGES 2048
-extern int32_t jaiJitTickEdges;
 void jaiJitStartSampling(void);
 void jaiJitMainStarted(void);
 bool jaiJitTickDue(void);

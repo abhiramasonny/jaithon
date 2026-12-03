@@ -39,7 +39,6 @@ uint32_t builtinShapeTag(Value v) {
     }
 }
 
-MegaEntry sMegaCache[JAI_MEGA_WAYS];
 
 bool jaiChunkCachesNow(Chunk *chunk);
 
@@ -98,11 +97,10 @@ uint8_t jaiInvokeResultFeedback(const Chunk *chunk, uint16_t cacheIdx,
     return JAI_FB_NONE;
 }
 
-struct JaiResultSite sResultSite;
 
-static ObjClass **sShapeCache;
-static uint32_t sShapeCap;
-static uint32_t sShapeCount;
+static _Thread_local ObjClass **sShapeCache;
+static _Thread_local uint32_t sShapeCap;
+static _Thread_local uint32_t sShapeCount;
 
 static void shapeCachePlace(ObjClass **table, uint32_t cap, ObjClass *c) {
     uint32_t i = (c->shapeId * 2654435761u) & (cap - 1u);

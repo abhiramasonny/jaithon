@@ -412,7 +412,7 @@ bool modelAgreesWithChunk(const Emit *e, uint32_t off) {
 }
 
 static const char *borrowWhyFor(const Emit *e) {
-    static char why[80];
+    static _Thread_local char why[80];
     snprintf(why, sizeof why, "a float borrow reached %s's guard",
              jaiOpName((OpCode)e->lastOp));
     return why;

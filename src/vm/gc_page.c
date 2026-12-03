@@ -7,6 +7,12 @@
 #include "vm/object/object.h"
 #include "vm/vm.h"
 
+#define gCarve           (jaiIsoCore()->pageCarve)
+#define gEnd             (jaiIsoCore()->pageEnd)
+#define gPool            (jaiIsoCore()->pagePool)
+#define gLiveBytes       (jaiIsoCore()->pageLiveBytes)
+#define gInUseAtBegin    (jaiIsoCore()->pageInUseAtBegin)
+
 #define JAI_PAGE_RESERVE ((size_t)1 << 35)
 
 #define JAI_PAGE_HEADER_GRAINS                                                  \
@@ -14,11 +20,6 @@
 
 uint8_t       jaiPageKind[OBJ_TYPE_COUNT];
 
-static char    *gCarve;
-static char    *gEnd;
-static JaiPage *gPool;
-static size_t   gLiveBytes;
-static size_t   gInUseAtBegin;
 static bool     gPoison;
 static unsigned gPrefetch;
 
@@ -35,7 +36,7 @@ static void buildPattern(unsigned cls) {
 }
 
 void jaiPageSpaceInit(void) {
-    static bool done;
+    static _Thread_local bool done;
     if (done) return;
     done = true;
 

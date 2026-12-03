@@ -80,7 +80,6 @@ ObjString *jaiTypeName(Value v) {
     return jaiStringInternC(jaiTypeNameStatic(v));
 }
 
-static int eqDepth = 0;
 
 JAI_INLINE bool instanceHasEq(Value v) {
     if (!IS_OBJ(v)) return false;
@@ -279,7 +278,6 @@ bool jaiValuesIdentical(Value a, Value b) {
     return false;
 }
 
-static int hashDepth = 0;
 
 JAI_INLINE uint64_t hashDouble(double d) {
     int64_t i;

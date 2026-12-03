@@ -146,8 +146,8 @@ static ObjList *sortedList(ObjList *source, Value keyFn, bool reverse,
     return result;
 }
 
-static uint64_t gShuffleState[4];
-static bool     gShuffleSeeded;
+static _Thread_local uint64_t gShuffleState[4];
+static _Thread_local bool     gShuffleSeeded;
 
 static uint64_t splitmix64(uint64_t *state) {
     uint64_t z = (*state += 0x9E3779B97F4A7C15ULL);

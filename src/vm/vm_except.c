@@ -31,7 +31,7 @@ typedef struct {
     size_t        blobSize;
 } SavedTraceback;
 
-static SavedTraceback sSavedTb;
+static _Thread_local SavedTraceback sSavedTb;
 
 void freeSavedTraceback(void) {
     JAI_FREE_ARRAY(JaiFrameInfo, sSavedTb.frames, sSavedTb.count);

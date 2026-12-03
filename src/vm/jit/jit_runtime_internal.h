@@ -6,9 +6,7 @@
 
 #if (defined(__aarch64__) || defined(__arm64__))
 
-extern JitCallDesc *gJitFrames;
-extern JitDeoptRecord gDeopt;
-extern int64_t gJitThrowIp;
+extern _Thread_local JitDeoptRecord gDeopt;
 extern bool gJitRawRoots;
 JAI_INLINE Obj **jitRawRootArray(JitCallDesc *d) {
     return (Obj **)(void *)d->roots;
@@ -95,7 +93,6 @@ bool jitIterEmptySkip(void);
 bool jitPairInstance(void);
 bool jitOsrSelfGlobal(void);
 bool jitIterRecycle(void);
-extern ObjIter *gJitIterSpare;
 
 #endif
 

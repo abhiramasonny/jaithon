@@ -147,8 +147,8 @@ static ObjBytes *imageBytes(Value compiled) {
     return bytes;
 }
 
-static Value sSession = NULL_VAL;
-static bool  sSessionTried;
+static _Thread_local Value sSession = NULL_VAL;
+static _Thread_local bool  sSessionTried;
 
 static bool sessionReady(void) {
     if (!IS_NULL(sSession)) return true;

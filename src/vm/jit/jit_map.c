@@ -65,9 +65,9 @@ typedef struct {
     uint8_t      kind;
     uint8_t      compiles;
 } MapKernelSlot;
-static MapKernelSlot *gMapKernels;
-static uint32_t       gMapKernelCap;
-static uint32_t       gMapKernelCount;
+static _Thread_local MapKernelSlot *gMapKernels;
+static _Thread_local uint32_t       gMapKernelCap;
+static _Thread_local uint32_t       gMapKernelCount;
 
 #define MAP_KERNEL_COMPILES 4
 

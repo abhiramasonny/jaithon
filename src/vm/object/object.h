@@ -41,8 +41,6 @@ ObjString *jaiStringConcat(ObjString *a, ObjString *b);
 ObjString *jaiStringChar(unsigned char c);
 void       jaiAsciiCharsFill(void);
 void       jaiAsciiCharsReset(void);
-extern ObjString *jaiAsciiChars[128];
-static inline ObjString **jaiAsciiCharTable(void) { return jaiAsciiChars; }
 void       jaiMarkAsciiChars(void);
 ObjString *jaiStringFromParts(const char *const *runs, const uint32_t *lens,
                               int count, size_t total);

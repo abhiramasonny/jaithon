@@ -14,14 +14,14 @@
 #if (defined(__aarch64__) || defined(__arm64__))
 
 enum { BT_SLOTS = 4 };
-static struct {
+static _Thread_local struct {
     const uint8_t *code;
     int            count;
     bool           undecodable;
     uint8_t       *bits;
     size_t         cap;
 } gBranchTargets[BT_SLOTS];
-static unsigned gBranchTargetsNext;
+static _Thread_local unsigned gBranchTargetsNext;
 
 static bool jitBranchTargetCache(void) {
     return true;

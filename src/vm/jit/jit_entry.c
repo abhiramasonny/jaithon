@@ -75,8 +75,8 @@ typedef struct {
     bool               tried;
 } PolyParamFn;
 
-static PolyParamFn sPolyFns[POLY_PARAM_FNS];
-static unsigned    sPolyNext;
+static _Thread_local PolyParamFn sPolyFns[POLY_PARAM_FNS];
+static _Thread_local unsigned    sPolyNext;
 
 static bool polyParamOn(void) {
     return true;

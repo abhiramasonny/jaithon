@@ -35,7 +35,7 @@ static char *formatV(const char *fmt, va_list ap) {
     return buf;
 }
 
-static JAI_VEC(JaiSourceFile) gSources;
+static _Thread_local JAI_VEC(JaiSourceFile) gSources;
 
 static void buildLineIndex(JaiSourceFile *f) {
     const char *const source = f->source;
@@ -211,8 +211,8 @@ bool jaiDiagCodeIsWarning(JaiDiagCode code) {
 }
 
 const char *jaiDiagCodeString(JaiDiagCode code) {
-    static char bufs[4][16];
-    static unsigned next = 0;
+    static _Thread_local char bufs[4][16];
+    static _Thread_local unsigned next = 0;
 
     if (code == JAI_OK) return "";
 
@@ -255,8 +255,8 @@ JaiDiagCode jaiDiagCodeFromString(const char *text) {
     return (JaiDiagCode)value;
 }
 
-JaiDiagBag gDiags;
-static JaiDiag gSink;
+_Thread_local JaiDiagBag gDiags;
+static _Thread_local JaiDiag gSink;
 
 #define JAI_DEFAULT_MAX_ERRORS 25
 

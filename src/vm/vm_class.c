@@ -2,7 +2,7 @@
 #include "vm/vm_internal.h"
 #include "runtime/runtime.h"
 
-static JaiAccessScope sAccess;
+static _Thread_local JaiAccessScope sAccess;
 
 JaiAccessScope jaiAccessEnter(ObjClass *self) {
     JaiAccessScope prev = sAccess;

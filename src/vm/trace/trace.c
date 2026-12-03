@@ -5,10 +5,10 @@
 
 #include "vm/object/object.h"
 
-static JaiTraceSession gSession;
-static JaiTraceSession gCached;
-static bool            gReady;
-static int             gDepth;
+static _Thread_local JaiTraceSession gSession;
+static _Thread_local JaiTraceSession gCached;
+static _Thread_local bool            gReady;
+static _Thread_local int             gDepth;
 
 void jaiTraceInit(void) {
     memset(&gSession, 0, sizeof gSession);

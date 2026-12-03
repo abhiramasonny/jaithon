@@ -581,7 +581,6 @@ void jaiTableRemoveWhite(JaiTable *t) {
     if (wanted < t->capacity) adjustCapacity(t, wanted);
 }
 
-JaiTable jaiInternTableStorage;
 #define internTable jaiInternTableStorage
 
 void jaiInternTableInit(void) {

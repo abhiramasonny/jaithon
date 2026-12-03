@@ -8,8 +8,8 @@
 
 #include "common/diag.h"
 
-static bool sPreludeLoaded;
-static bool sPreludeTried;
+static _Thread_local bool sPreludeLoaded;
+static _Thread_local bool sPreludeTried;
 
 static bool preludeDisabled(void) {
     const char *flag = getenv("JAITHON_NO_PRELUDE");

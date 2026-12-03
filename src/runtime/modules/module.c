@@ -23,18 +23,18 @@ CodegenOptions jaiCodegenDefaults(void) {
 
 #define JAI_MAX_IMPORT_DEPTH 64
 
-static JaiRunOptions sOptions;
-static bool          sOptionsSet;
+static _Thread_local JaiRunOptions sOptions;
+static _Thread_local bool          sOptionsSet;
 
 void jaiSnapshotAudit(const char *when);
 
-static double gFeDeser;
-static int    gFeModules;
-static bool   gFeTiming;
+static _Thread_local double gFeDeser;
+static _Thread_local int    gFeModules;
+static _Thread_local bool   gFeTiming;
 
 /* Set while the self-hosted front end is itself being imported, so the C front end compiles it. */
-static bool          sLoadingFrontEnd;
-static bool          sFrontEndWarmed;
+static _Thread_local bool          sLoadingFrontEnd;
+static _Thread_local bool          sFrontEndWarmed;
 
 JaiRunOptions jaiRunDefaults(void) {
     JaiRunOptions o;
@@ -144,7 +144,7 @@ static FrontEndPause frontEndLoadBegin(void) {
     return p;
 }
 
-static bool sFrontEndOffSeed;
+static _Thread_local bool sFrontEndOffSeed;
 
 static uint64_t fnvMix(uint64_t h, const unsigned char *data, size_t n) {
     for (size_t i = 0; i < n; i++) {
@@ -202,7 +202,7 @@ static void warmFrontEnd(void) {
 }
 
 
-static struct {
+static _Thread_local struct {
     char    *path;
     uint8_t *data;
     size_t   length;
@@ -407,7 +407,7 @@ typedef struct {
     char *path;
 } ImportFrame;
 
-static JAI_VEC(ImportFrame) sImportStack;
+static _Thread_local JAI_VEC(ImportFrame) sImportStack;
 
 void importStackPush(const char *name, const char *path) {
     ImportFrame frame;

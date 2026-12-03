@@ -45,23 +45,6 @@ static inline InlineCache *cacheAt(Chunk *chunk, uint16_t index) {
 
 #define IC_BUILTIN_TAG 0x80000000u
 
-#define JAI_MEGA_WAYS 64u
-
-typedef struct {
-    ObjClass  *klass;
-    ObjString *name;
-    Value      method;
-    uint32_t   tableVersion;
-    bool       recheck;
-} MegaEntry;
-
-struct JaiResultSite {
-    InlineCache   *ic;
-    const uint8_t *resumeIp;
-    int            depth;
-    uint8_t        way;
-};
-
 #define JAI_FRAME_SLACK 256
 
 static inline bool ensureRoom(const Value *from, int slots) {
@@ -70,8 +53,6 @@ static inline bool ensureRoom(const Value *from, int slots) {
                     JAI_STACK_MAX);
 }
 
-extern int sRunDepth;
-extern int sThunkFrame;
 extern volatile sig_atomic_t jaiInterrupted;
 JaiRunResult run(int baseFrameCount);
 #ifdef JAI_OPCODE_STATS
@@ -83,9 +64,7 @@ extern uint8_t  jaiPrevOp;
 extern uint64_t jaiPropRecv[32];
 #endif
 
-extern MegaEntry sMegaCache[JAI_MEGA_WAYS];
 extern unsigned sMegaMask;
-extern struct JaiResultSite sResultSite;
 uint32_t builtinShapeTag(Value v);
 
 void describeValue(Value v, char *buf, size_t size);

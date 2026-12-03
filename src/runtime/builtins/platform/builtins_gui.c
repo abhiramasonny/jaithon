@@ -18,7 +18,7 @@ typedef struct {
     int        slot;
 } GuiWindow;
 
-static ObjList *gKeepAlive;
+static _Thread_local ObjList *gKeepAlive;
 
 static bool requireGui(const char *fnName) {
     if (jaiGuiAvailable()) return true;

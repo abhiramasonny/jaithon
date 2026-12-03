@@ -147,8 +147,8 @@ bool foldsIntLiteral(uint8_t op);
 bool fpBorrowSurvives(uint8_t op);
 bool fpFastOp(uint8_t op);
 
-extern bool gMatchUsed;
-extern bool gNoMatchArm;
+extern _Thread_local bool gMatchUsed;
+extern _Thread_local bool gNoMatchArm;
 bool popSkipTarget(const Emit *e, uint32_t at);
 JitArmResult emitMatchTypePop(Emit *e, ObjClosure *closure,
                               const uint8_t *code, int *offp);

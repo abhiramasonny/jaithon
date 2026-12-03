@@ -77,8 +77,8 @@ void jitRangeReset(void);
 bool jitOpWritesSlot(const Chunk *c, int off, unsigned slot);
 
 void emitVectorHead(Emit *e, ObjFunction *fn, uint32_t off);
-extern bool gVectorUsed;
-extern bool gNoVector;
+extern _Thread_local bool gVectorUsed;
+extern _Thread_local bool gNoVector;
 
 #endif /* __aarch64__ || __arm64__ */
 

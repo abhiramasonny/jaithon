@@ -39,11 +39,11 @@ typedef struct {
 #define OSR_UPGRADE_PATIENCE 64
 #define OSR_UPGRADE_GIVE_UP  4096
 
-static OsrShortForm sShortForms[OSR_UPGRADE_FORMS];
-static unsigned     sShortCount;
-static OsrShortSite sPending[OSR_UPGRADE_SITES];
-unsigned            sPendingCount;
-static uint8_t      sPendingRetries;
+static _Thread_local OsrShortForm sShortForms[OSR_UPGRADE_FORMS];
+static _Thread_local unsigned     sShortCount;
+static _Thread_local OsrShortSite sPending[OSR_UPGRADE_SITES];
+_Thread_local unsigned            sPendingCount;
+static _Thread_local uint8_t      sPendingRetries;
 
 bool jitPicUpgradeOn(void) {
     return true;
@@ -103,11 +103,11 @@ typedef struct {
     uint16_t           lastCount;
 } OsrColdHead;
 
-static OsrColdHead sColdHeads[OSR_COLD_HEADS];
-static unsigned    sColdNext;
-bool               sColdWaited;
-static OsrColdHead *sColdCur;
-static bool        sColdMayWait;
+static _Thread_local OsrColdHead sColdHeads[OSR_COLD_HEADS];
+static _Thread_local unsigned    sColdNext;
+_Thread_local bool               sColdWaited;
+static _Thread_local OsrColdHead *sColdCur;
+static _Thread_local bool        sColdMayWait;
 
 static bool osrColdWaitOn(void) {
     return true;

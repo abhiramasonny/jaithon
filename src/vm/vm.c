@@ -20,9 +20,7 @@
 
 #define JAI_MAX_NESTED_RUN 128
 #define JAI_RUN_STACK_CHECK_DEPTH 8
-int sRunDepth;
 
-int sThunkFrame = -1;
 
 volatile sig_atomic_t jaiInterrupted;
 
@@ -259,6 +257,10 @@ static JaiIsolate sMainIsolate;
 
 __attribute__((constructor(102))) static void bindMainIsolate(void) {
     jaiIsoBindThread(&sMainIsolate.core);
+    sMainIsolate.jitTickEdges = INT32_MAX;
+    sMainIsolate.thunkFrame = -1;
+    sMainIsolate.jitThrowIp = -1;
+    sMainIsolate.shapeIdNext = 1;
 }
 
 static _Thread_local uintptr_t sRunStackFloor;

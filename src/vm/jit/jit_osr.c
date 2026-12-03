@@ -96,8 +96,8 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
                            const bool *nullable, bool *needNullable,
                            const bool *dynamic, bool *needDynamic);
 
-static bool sSinkAllowed;
-static bool sSinkPlanned;
+static _Thread_local bool sSinkAllowed;
+static _Thread_local bool sSinkPlanned;
 
 static bool compileOsr(ObjClosure *closure, uint32_t top, Value *slots,
                        uint8_t iterKind, Value elemSample, bool elemMixed,
@@ -200,85 +200,86 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
     for (int i = 0; i <= fn->chunk.count; i++) { map[i] = -1; depths[i] = -1; }
 
     jitRangeReset();
-    static Emit e;
-    jitEmitReset(&e);
-    e.osr = true;
-    e.litPool = jitLitPoolOn();
-    e.loopDepth = gLoopDepth;
-    e.loopDepthCount = loopDepthTable(&fn->chunk);
-    e.hasIter = hasIter;
-    e.iterKind = iterKind;
-    e.elemSample = elemSample;
-    e.elemMixed  = elemMixed;
-    e.elemStg    = elemStg;
+    static _Thread_local Emit *eSlot;
+    Emit *const e = jitEmitScratch(&eSlot);
+    jitEmitReset(e);
+    e->osr = true;
+    e->litPool = jitLitPoolOn();
+    e->loopDepth = gLoopDepth;
+    e->loopDepthCount = loopDepthTable(&fn->chunk);
+    e->hasIter = hasIter;
+    e->iterKind = iterKind;
+    e->elemSample = elemSample;
+    e->elemMixed  = elemMixed;
+    e->elemStg    = elemStg;
     if (top + 9u <= (uint32_t)fn->chunk.count &&
         fn->chunk.code[top] == OP_FOR_RANGE_BIND) {
-        e.rangeHead = true;
-        e.rangeVar  = jaiReadU16(fn->chunk.code + top + 3);
-        e.rangeCur  = jaiReadU16(fn->chunk.code + top + 5);
-        e.rangeEnd  = jaiReadU16(fn->chunk.code + top + 7);
+        e->rangeHead = true;
+        e->rangeVar  = jaiReadU16(fn->chunk.code + top + 3);
+        e->rangeCur  = jaiReadU16(fn->chunk.code + top + 5);
+        e->rangeEnd  = jaiReadU16(fn->chunk.code + top + 7);
     }
-    e.osrTop = top;
-    e.osrEnd = end;
-    e.base = 0;
-    e.locals = (unsigned)fn->maxSlots;
-    e.limitLiteral = -1;
-    e.bailBlock = -1;
-    e.exceptionExit = -1;
-    e.callsOut = true;
-    e.scratchRoom = JIT_SCRATCH_BANK_COUNT;
-    e.noInline = noInline;
-    e.observed = slots;
-    e.offsetToInst = map;
-    e.offsetToDepth = depths;
-    e.chunkDepth = chunkDepth;
-    e.chunkDepthCount = fn->chunk.count + 1;
+    e->osrTop = top;
+    e->osrEnd = end;
+    e->base = 0;
+    e->locals = (unsigned)fn->maxSlots;
+    e->limitLiteral = -1;
+    e->bailBlock = -1;
+    e->exceptionExit = -1;
+    e->callsOut = true;
+    e->scratchRoom = JIT_SCRATCH_BANK_COUNT;
+    e->noInline = noInline;
+    e->observed = slots;
+    e->offsetToInst = map;
+    e->offsetToDepth = depths;
+    e->chunkDepth = chunkDepth;
+    e->chunkDepthCount = fn->chunk.count + 1;
     {
         int accSlot = 0;
         if (jitCompAcc() &&
-            findComprehensionAcc(fn, chunkDepth, top, end, e.locals, &accSlot)) {
-            e.accSlot = accSlot;
-            e.accWanted = true;
+            findComprehensionAcc(fn, chunkDepth, top, end, e->locals, &accSlot)) {
+            e->accSlot = accSlot;
+            e->accWanted = true;
         }
     }
-    e.savedCount = JIT_MAX_SAVED;
-    memcpy(e.nullableLocal, nullable, sizeof e.nullableLocal);
-    memcpy(e.dynamicLocal, dynamic, sizeof e.dynamicLocal);
-    for (unsigned i = 0; i < e.locals; i++) {
+    e->savedCount = JIT_MAX_SAVED;
+    memcpy(e->nullableLocal, nullable, sizeof e->nullableLocal);
+    memcpy(e->dynamicLocal, dynamic, sizeof e->dynamicLocal);
+    for (unsigned i = 0; i < e->locals; i++) {
         Value v = slots[i];
-        e.localTyped[i] = true;
+        e->localTyped[i] = true;
         if (IS_OBJ(v) && AS_OBJ(v) == NULL) {
-            e.localKind[i] = SLOT_OPAQUE;
-            e.localTyped[i] = false;
+            e->localKind[i] = SLOT_OPAQUE;
+            e->localTyped[i] = false;
             continue;
         }
-        if (IS_INT(v))        e.localKind[i] = SLOT_INT;
-        else if (IS_FLOAT(v)) e.localKind[i] = SLOT_FLOAT;
-        else if (IS_BOOL(v))  e.localKind[i] = SLOT_BOOL;
-        else if (IS_LIST(v))  e.localKind[i] = SLOT_LIST;
+        if (IS_INT(v))        e->localKind[i] = SLOT_INT;
+        else if (IS_FLOAT(v)) e->localKind[i] = SLOT_FLOAT;
+        else if (IS_BOOL(v))  e->localKind[i] = SLOT_BOOL;
+        else if (IS_LIST(v))  e->localKind[i] = SLOT_LIST;
         else if (IS_INSTANCE(v) && AS_INSTANCE(v)->klass != NULL) {
-            e.localKind[i]  = nullable[i] ? SLOT_MAYBE_INST : SLOT_INST;
-            e.localClass[i] = AS_INSTANCE(v)->klass;
-            e.localShape[i] = AS_INSTANCE(v)->klass->shapeId;
+            e->localKind[i]  = nullable[i] ? SLOT_MAYBE_INST : SLOT_INST;
+            e->localClass[i] = AS_INSTANCE(v)->klass;
+            e->localShape[i] = AS_INSTANCE(v)->klass->shapeId;
         } else if (IS_OBJ(v)) {
-            e.localKind[i] = SLOT_OBJ;
+            e->localKind[i] = SLOT_OBJ;
         } else {
-            e.localKind[i] = SLOT_OPAQUE;
-            e.localTyped[i] = false;
+            e->localKind[i] = SLOT_OPAQUE;
+            e->localTyped[i] = false;
         }
     }
 
     if (sSinkAllowed && !noInline) {
         bool sinkByRef[JIT_MAX_SLOTS + 1];
-        bool decoded = chunkByRefCaptures(&fn->chunk, sinkByRef, e.locals);
-        planSinks(&e, fn, top, end, slots, decoded ? sinkByRef : NULL);
-        for (unsigned j = 0; j < e.sinkCount; j++) {
-            e.localKind[e.sink[j].local]  = SLOT_OPAQUE;
-            e.localTyped[e.sink[j].local] = false;
-            e.localClass[e.sink[j].local] = NULL;
+        bool decoded = chunkByRefCaptures(&fn->chunk, sinkByRef, e->locals);
+        planSinks(e, fn, top, end, slots, decoded ? sinkByRef : NULL);
+        for (unsigned j = 0; j < e->sinkCount; j++) {
+            e->localKind[e->sink[j].local]  = SLOT_OPAQUE;
+            e->localTyped[e->sink[j].local] = false;
+            e->localClass[e->sink[j].local] = NULL;
         }
     }
-    sSinkPlanned = e.sinkCount != 0;
+    sSinkPlanned = e->sinkCount != 0;
 
     unsigned probeMaxValue = 0;
     unsigned probeMaxValueAll = 0;
@@ -286,303 +287,304 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
     unsigned probeClobberDepth = 0;
     bool probeRan = false;
     {
-        static Emit probe;
-        jitEmitReset(&probe);
-        probe.litPool = jitLitPoolOn();
-        probe.osr = true; probe.measuring = true; probe.hasIter = hasIter;
-        probe.iterKind = iterKind; probe.elemSample = elemSample;
-        probe.elemMixed = elemMixed;
-        probe.elemStg = elemStg;
-        probe.rangeHead = e.rangeHead;
-        probe.rangeVar  = e.rangeVar;
-        probe.rangeCur  = e.rangeCur;
-        probe.rangeEnd  = e.rangeEnd;
-        probe.osrTop = top; probe.osrEnd = end; probe.base = 0;
-        probe.noInline = noInline;
-        probe.locals = e.locals; probe.callsOut = true; probe.observed = slots;
-        probe.accSlot = e.accSlot; probe.accWanted = e.accWanted;
-        probe.scratchRoom = JIT_SCRATCH_BANK_COUNT;
-        probe.offsetToInst = map; probe.offsetToDepth = depths;
-        probe.chunkDepth = chunkDepth; probe.chunkDepthCount = fn->chunk.count + 1;
-        probe.limitLiteral = -1; probe.bailBlock = -1; probe.exceptionExit = -1;
-        probe.dynOffset = 16u;
-        probe.loopDepth = gLoopDepth;
-        probe.loopDepthCount = e.loopDepthCount;
+        static _Thread_local Emit *probeSlot;
+        Emit *const probe = jitEmitScratch(&probeSlot);
+        jitEmitReset(probe);
+        probe->litPool = jitLitPoolOn();
+        probe->osr = true; probe->measuring = true; probe->hasIter = hasIter;
+        probe->iterKind = iterKind; probe->elemSample = elemSample;
+        probe->elemMixed = elemMixed;
+        probe->elemStg = elemStg;
+        probe->rangeHead = e->rangeHead;
+        probe->rangeVar  = e->rangeVar;
+        probe->rangeCur  = e->rangeCur;
+        probe->rangeEnd  = e->rangeEnd;
+        probe->osrTop = top; probe->osrEnd = end; probe->base = 0;
+        probe->noInline = noInline;
+        probe->locals = e->locals; probe->callsOut = true; probe->observed = slots;
+        probe->accSlot = e->accSlot; probe->accWanted = e->accWanted;
+        probe->scratchRoom = JIT_SCRATCH_BANK_COUNT;
+        probe->offsetToInst = map; probe->offsetToDepth = depths;
+        probe->chunkDepth = chunkDepth; probe->chunkDepthCount = fn->chunk.count + 1;
+        probe->limitLiteral = -1; probe->bailBlock = -1; probe->exceptionExit = -1;
+        probe->dynOffset = 16u;
+        probe->loopDepth = gLoopDepth;
+        probe->loopDepthCount = e->loopDepthCount;
         for (unsigned i = 0; i <= JIT_MAX_SLOTS; i++) {
-            probe.slotWriteLo[i] = UINT32_MAX;
-            probe.slotIndexLo[i] = UINT32_MAX;
-            probe.slotEqLo[i] = UINT32_MAX;
-            probe.slotStoreLo[i] = UINT32_MAX;
-            probe.spanLo[i]   = INT32_MAX;
-            probe.spanHi[i]   = INT32_MIN;
-            probe.spanOk[i]   = true;
-            probe.spanSeen[i] = false;
+            probe->slotWriteLo[i] = UINT32_MAX;
+            probe->slotIndexLo[i] = UINT32_MAX;
+            probe->slotEqLo[i] = UINT32_MAX;
+            probe->slotStoreLo[i] = UINT32_MAX;
+            probe->spanLo[i]   = INT32_MAX;
+            probe->spanHi[i]   = INT32_MIN;
+            probe->spanOk[i]   = true;
+            probe->spanSeen[i] = false;
         }
-        memcpy(probe.nullableLocal, nullable, sizeof probe.nullableLocal);
-        memcpy(probe.dynamicLocal, dynamic, sizeof probe.dynamicLocal);
-        probe.sinkCount = e.sinkCount;
-        memcpy(probe.sinkOf, e.sinkOf, sizeof probe.sinkOf);
-        memcpy(probe.sink, e.sink, sizeof probe.sink);
-        for (unsigned i = 0; i < e.locals; i++) {
-            probe.localKind[i]  = e.localKind[i];
-            probe.localShape[i] = e.localShape[i];
-            probe.localClass[i] = e.localClass[i];
-            probe.localTyped[i] = e.localTyped[i];
-            probe.localSeen[i]  = e.localSeen[i];
+        memcpy(probe->nullableLocal, nullable, sizeof probe->nullableLocal);
+        memcpy(probe->dynamicLocal, dynamic, sizeof probe->dynamicLocal);
+        probe->sinkCount = e->sinkCount;
+        memcpy(probe->sinkOf, e->sinkOf, sizeof probe->sinkOf);
+        memcpy(probe->sink, e->sink, sizeof probe->sink);
+        for (unsigned i = 0; i < e->locals; i++) {
+            probe->localKind[i]  = e->localKind[i];
+            probe->localShape[i] = e->localShape[i];
+            probe->localClass[i] = e->localClass[i];
+            probe->localTyped[i] = e->localTyped[i];
+            probe->localSeen[i]  = e->localSeen[i];
         }
-        if (compileBody(&probe, closure) && !probe.failed) {
-            unsigned used = probe.maxSlotUsed + 1u;
-            if (used < e.locals) e.locals = used;
-            probeMaxValue = probe.maxValue;
-            probeMaxValueAll = probe.maxValueAll;
-            probeClobberDepth = probe.clobberDepth;
+        if (compileBody(probe, closure) && !probe->failed) {
+            unsigned used = probe->maxSlotUsed + 1u;
+            if (used < e->locals) e->locals = used;
+            probeMaxValue = probe->maxValue;
+            probeMaxValueAll = probe->maxValueAll;
+            probeClobberDepth = probe->clobberDepth;
             probeRan = true;
-            e.scratchValues = !probe.clobbersScratch &&
-                              probe.maxValueAll <= JIT_INL_COUNT;
-            if (jitSplitStress()) e.scratchValues = false;
-            unsigned wantSplit = probe.clobberDepth;
+            e->scratchValues = !probe->clobbersScratch &&
+                              probe->maxValueAll <= JIT_INL_COUNT;
+            if (jitSplitStress()) e->scratchValues = false;
+            unsigned wantSplit = probe->clobberDepth;
             if (jitSplitStress() && wantSplit == 0) wantSplit = 1;
-            if (jitGrowKeeps() && wantSplit == 0 && probe.clobbersScratch) {
+            if (jitGrowKeeps() && wantSplit == 0 && probe->clobbersScratch) {
                 wantSplit = 1;
             }
-            if (!e.scratchValues && !probe.inlined &&
-                (probe.clobbersScratch || jitSplitStress()) &&
-                probe.maxValue > wantSplit &&
-                probe.maxValue - wantSplit <= JIT_SCRATCH_BANK_COUNT) {
-                e.splitAt = wantSplit;
+            if (!e->scratchValues && !probe->inlined &&
+                (probe->clobbersScratch || jitSplitStress()) &&
+                probe->maxValue > wantSplit &&
+                probe->maxValue - wantSplit <= JIT_SCRATCH_BANK_COUNT) {
+                e->splitAt = wantSplit;
             }
-            unsigned overhead = osrReserved(&e) +
-                                (e.scratchValues ? 0u
-                                 : e.splitAt != 0 ? e.splitAt
-                                                  : probe.maxValue);
+            unsigned overhead = osrReserved(e) +
+                                (e->scratchValues ? 0u
+                                 : e->splitAt != 0 ? e->splitAt
+                                                  : probe->maxValue);
             unsigned availX = overhead < JIT_MAX_SAVED
                                   ? JIT_MAX_SAVED - overhead : 0u;
 
             bool byRef[JIT_MAX_SLOTS + 1];
-            bool decoded = chunkByRefCaptures(&fn->chunk, byRef, e.locals);
+            bool decoded = chunkByRefCaptures(&fn->chunk, byRef, e->locals);
             bool skip[JIT_MAX_SLOTS + 1];
             for (unsigned i = 0; i <= JIT_MAX_SLOTS; i++) {
-                skip[i] = !decoded || i >= e.locals || byRef[i] ||
-                          probe.dynamicLocal[i] || probe.slotUse[i] == 0;
+                skip[i] = !decoded || i >= e->locals || byRef[i] ||
+                          probe->dynamicLocal[i] || probe->slotUse[i] == 0;
             }
-            planSlotRegisters(&e, &probe, availX, skip, &probeStranded);
+            planSlotRegisters(e, probe, availX, skip, &probeStranded);
 
-            e.bodyCalls = probe.clobbersScratch;
+            e->bodyCalls = probe->clobbersScratch;
             for (unsigned i = 0; i <= JIT_MAX_SLOTS; i++) {
-                e.slotWriteLo[i]  = probe.slotWriteLo[i];
-                e.slotWriteHi[i]  = probe.slotWriteHi[i];
-                e.slotIndexLo[i]  = probe.slotIndexLo[i];
-                e.slotIndexHi[i]  = probe.slotIndexHi[i];
-                e.slotStoreLo[i]  = probe.slotStoreLo[i];
-                e.slotStoreHi[i]  = probe.slotStoreHi[i];
-                e.slotIndexUse[i] = probe.slotIndexUse[i];
-                e.slotEqLo[i]     = probe.slotEqLo[i];
-                e.slotEqHi[i]     = probe.slotEqHi[i];
-                e.slotEqUse[i]    = probe.slotEqUse[i];
-                e.spanLo[i]       = probe.spanLo[i];
-                e.spanHi[i]       = probe.spanHi[i];
-                e.spanOk[i]       = probe.spanOk[i];
-                e.spanBase[i]     = probe.spanBase[i];
-                e.spanSeen[i]     = probe.spanSeen[i];
+                e->slotWriteLo[i]  = probe->slotWriteLo[i];
+                e->slotWriteHi[i]  = probe->slotWriteHi[i];
+                e->slotIndexLo[i]  = probe->slotIndexLo[i];
+                e->slotIndexHi[i]  = probe->slotIndexHi[i];
+                e->slotStoreLo[i]  = probe->slotStoreLo[i];
+                e->slotStoreHi[i]  = probe->slotStoreHi[i];
+                e->slotIndexUse[i] = probe->slotIndexUse[i];
+                e->slotEqLo[i]     = probe->slotEqLo[i];
+                e->slotEqHi[i]     = probe->slotEqHi[i];
+                e->slotEqUse[i]    = probe->slotEqUse[i];
+                e->spanLo[i]       = probe->spanLo[i];
+                e->spanHi[i]       = probe->spanHi[i];
+                e->spanOk[i]       = probe->spanOk[i];
+                e->spanBase[i]     = probe->spanBase[i];
+                e->spanSeen[i]     = probe->spanSeen[i];
             }
-            e.clobberCount = probe.clobberCount;
-            e.clobberSpill = probe.clobberSpill;
-            for (unsigned i = 0; i < probe.clobberCount; i++) {
-                e.clobberOff[i] = probe.clobberOff[i];
+            e->clobberCount = probe->clobberCount;
+            e->clobberSpill = probe->clobberSpill;
+            for (unsigned i = 0; i < probe->clobberCount; i++) {
+                e->clobberOff[i] = probe->clobberOff[i];
             }
-            e.pushCount = probe.pushCount;
-            e.pushSpill = probe.pushSpill;
-            for (unsigned i = 0; i < probe.pushCount; i++) {
-                e.pushOff[i]  = probe.pushOff[i];
-                e.pushSlot[i] = probe.pushSlot[i];
+            e->pushCount = probe->pushCount;
+            e->pushSpill = probe->pushSpill;
+            for (unsigned i = 0; i < probe->pushCount; i++) {
+                e->pushOff[i]  = probe->pushOff[i];
+                e->pushSlot[i] = probe->pushSlot[i];
             }
-            memcpy(e.clobberAlloc, probe.clobberAlloc, sizeof e.clobberAlloc);
-            e.globalSiteCount = probe.globalSiteCount;
-            e.globalSiteSpill = probe.globalSiteSpill;
-            e.globalAccCount = probe.globalAccCount;
-            e.globalAccSpill = probe.globalAccSpill;
-            memcpy(e.globalAcc, probe.globalAcc, sizeof e.globalAcc);
-            memcpy(e.globalOff, probe.globalOff, sizeof e.globalOff);
-            if (e.globalsTable == NULL) {
-                e.globalsTable = probe.globalsTable;
-                e.globalsKeyVersion = probe.globalsKeyVersion;
+            memcpy(e->clobberAlloc, probe->clobberAlloc, sizeof e->clobberAlloc);
+            e->globalSiteCount = probe->globalSiteCount;
+            e->globalSiteSpill = probe->globalSiteSpill;
+            e->globalAccCount = probe->globalAccCount;
+            e->globalAccSpill = probe->globalAccSpill;
+            memcpy(e->globalAcc, probe->globalAcc, sizeof e->globalAcc);
+            memcpy(e->globalOff, probe->globalOff, sizeof e->globalOff);
+            if (e->globalsTable == NULL) {
+                e->globalsTable = probe->globalsTable;
+                e->globalsKeyVersion = probe->globalsKeyVersion;
             }
-            e.closSiteCount = probe.closSiteCount;
-            memcpy(e.closSite, probe.closSite, sizeof e.closSite);
-            e.stampCount = probe.stampCount;
-            e.stampSpill = probe.stampSpill;
-            for (unsigned i = 0; i < probe.stampCount; i++) {
-                e.stampOff[i] = probe.stampOff[i];
+            e->closSiteCount = probe->closSiteCount;
+            memcpy(e->closSite, probe->closSite, sizeof e->closSite);
+            e->stampCount = probe->stampCount;
+            e->stampSpill = probe->stampSpill;
+            for (unsigned i = 0; i < probe->stampCount; i++) {
+                e->stampOff[i] = probe->stampOff[i];
             }
 
-            bool bodyCallsOut = regionCalls(&e, top, end) ||
-                                (jitGrowKeeps() && regionStamps(&e, top, end));
+            bool bodyCallsOut = regionCalls(e, top, end) ||
+                                (jitGrowKeeps() && regionStamps(e, top, end));
             for (unsigned i = 0; i <= JIT_MAX_SLOTS; i++) {
-                e.localStgPin[i] =
+                e->localStgPin[i] =
                     !bodyCallsOut &&
-                    !(e.slotWriteHi[i] >= top && e.slotWriteLo[i] < end) &&
-                    !(i < e.locals && jitListShapeable(slots[i]));
+                    !(e->slotWriteHi[i] >= top && e->slotWriteLo[i] < end) &&
+                    !(i < e->locals && jitListShapeable(slots[i]));
             }
-            e.elemStgPin = !bodyCallsOut;
+            e->elemStgPin = !bodyCallsOut;
             for (unsigned r = 0; r < JIT_FREE_COUNT; r++) {
-                e.hoistPool[e.hoistPoolCount++] = (uint8_t)(JIT_FREE_FIRST + r);
+                e->hoistPool[e->hoistPoolCount++] = (uint8_t)(JIT_FREE_FIRST + r);
             }
-            if (e.scratchValues) {
-                for (unsigned r = probe.maxValueAll;
+            if (e->scratchValues) {
+                for (unsigned r = probe->maxValueAll;
                      r < JIT_SCRATCH_BANK_COUNT; r++) {
-                    e.hoistPool[e.hoistPoolCount++] =
+                    e->hoistPool[e->hoistPoolCount++] =
                         (uint8_t)(JIT_INL_BANK + r);
                 }
-            } else if (e.splitAt != 0 && jitSplitHoistsOn() &&
-                       probe.maxValue >= e.splitAt) {
-                for (unsigned r = probe.maxValue - e.splitAt;
+            } else if (e->splitAt != 0 && jitSplitHoistsOn() &&
+                       probe->maxValue >= e->splitAt) {
+                for (unsigned r = probe->maxValue - e->splitAt;
                      r < JIT_SCRATCH_BANK_COUNT; r++) {
-                    e.hoistPool[e.hoistPoolCount++] =
+                    e->hoistPool[e->hoistPoolCount++] =
                         (uint8_t)(JIT_INL_BANK + r);
                 }
             }
         } else {
-            memcpy(needNullable, probe.needNullable, sizeof probe.needNullable);
-            memcpy(needDynamic, probe.needDynamic, sizeof probe.needDynamic);
+            memcpy(needNullable, probe->needNullable, sizeof probe->needNullable);
+            memcpy(needDynamic, probe->needDynamic, sizeof probe->needDynamic);
         }
         for (int i = 0; i <= fn->chunk.count; i++) { map[i] = -1; depths[i] = -1; }
     }
 
-    sinkPlanFpHomes(&e);
+    sinkPlanFpHomes(e);
     unsigned frame = 16u + 8u * JIT_MAX_SAVED + (unsigned)sizeof(JitCallDesc);
-    e.descOffset = 16u + 8u * JIT_MAX_SAVED;
-    e.iterFrameOffset = (frame + 7u) & ~7u;
-    frame = e.iterFrameOffset + 16u;
-    e.fpSaveOffset = frame;
+    e->descOffset = 16u + 8u * JIT_MAX_SAVED;
+    e->iterFrameOffset = (frame + 7u) & ~7u;
+    frame = e->iterFrameOffset + 16u;
+    e->fpSaveOffset = frame;
     frame += 8u * JIT_FP_MAX_SAVED;
-    for (unsigned j = 0; j < e.sinkCount; j++) {
-        e.sink[j].homeOff = frame;
-        frame += 8u * (e.sink[j].nfields + 1u);
+    for (unsigned j = 0; j < e->sinkCount; j++) {
+        e->sink[j].homeOff = frame;
+        frame += 8u * (e->sink[j].nfields + 1u);
     }
-    e.dynOffset = (frame + 15u) & ~15u;
-    frame = e.dynOffset + 16u * JIT_MAX_STACK;
-    e.frameBytes = (frame + 15u) & ~15u;
+    e->dynOffset = (frame + 15u) & ~15u;
+    frame = e->dynOffset + 16u * JIT_MAX_STACK;
+    e->frameBytes = (frame + 15u) & ~15u;
 
-    emitFrameEnter(&e);
-    emitSaveRestore(&e, true);
-    emitFpSaveRestore(&e, true);
-    emit(&e, jaiA64MovX(JIT_SLOTS_REG, 0));
-    for (unsigned i = 0; i < e.locals; i++) {
-        if (e.slotXReg[i] != 0 && e.localKind[i] == SLOT_BOOL) {
-            emit(&e, jaiA64LdrByte(e.slotXReg[i], JIT_SLOTS_REG, i * 16u + 8u));
-        } else if (e.slotXReg[i] != 0) {
-            emit(&e, jaiA64LdrX(e.slotXReg[i], JIT_SLOTS_REG, i * 16u + 8u));
-        } else if (e.slotFpReg[i] != 0) {
-            emit(&e, jaiA64LdrD(e.slotFpReg[i], JIT_SLOTS_REG, i * 16u + 8u));
+    emitFrameEnter(e);
+    emitSaveRestore(e, true);
+    emitFpSaveRestore(e, true);
+    emit(e, jaiA64MovX(JIT_SLOTS_REG, 0));
+    for (unsigned i = 0; i < e->locals; i++) {
+        if (e->slotXReg[i] != 0 && e->localKind[i] == SLOT_BOOL) {
+            emit(e, jaiA64LdrByte(e->slotXReg[i], JIT_SLOTS_REG, i * 16u + 8u));
+        } else if (e->slotXReg[i] != 0) {
+            emit(e, jaiA64LdrX(e->slotXReg[i], JIT_SLOTS_REG, i * 16u + 8u));
+        } else if (e->slotFpReg[i] != 0) {
+            emit(e, jaiA64LdrD(e->slotFpReg[i], JIT_SLOTS_REG, i * 16u + 8u));
         }
     }
     if (hasIter && (iterKind == 3 || iterKind == 4)) {
-        emit(&e, jaiA64MovX(JIT_PAIR_ITER_REG, 1));
+        emit(e, jaiA64MovX(JIT_PAIR_ITER_REG, 1));
     } else if (hasIter) {
         unsigned rIter = iterKind == 1 ? 1u : JIT_ITER_REG;
         if (iterKind == 1) {
-            emit(&e, jaiA64StrX(1, 31, e.iterFrameOffset));
+            emit(e, jaiA64StrX(1, 31, e->iterFrameOffset));
         } else {
-            emit(&e, jaiA64MovX(JIT_ITER_REG, 1));
+            emit(e, jaiA64MovX(JIT_ITER_REG, 1));
         }
-        emit(&e, jaiA64LdrX(JIT_IDX_REG, rIter,
+        emit(e, jaiA64LdrX(JIT_IDX_REG, rIter,
                             (unsigned)offsetof(ObjIter, index)));
-        emit(&e, jaiA64LdrX(JIT_LIM_REG, rIter,
+        emit(e, jaiA64LdrX(JIT_LIM_REG, rIter,
                             (unsigned)offsetof(ObjIter, limit)));
         if (iterKind == 1) {
-            emit(&e, jaiA64LdrX(JIT_SCRATCH_A, rIter,
+            emit(e, jaiA64LdrX(JIT_SCRATCH_A, rIter,
                                 (unsigned)offsetof(ObjIter, source) + 8));
-            emit(&e, jaiA64LdrX(JIT_SCRATCH_A, JIT_SCRATCH_A,
+            emit(e, jaiA64LdrX(JIT_SCRATCH_A, JIT_SCRATCH_A,
                                 (unsigned)offsetof(ObjRange, start)));
-            emit(&e, jaiA64AddX(JIT_IDX_REG, JIT_IDX_REG, JIT_SCRATCH_A));
-            emit(&e, jaiA64AddX(JIT_LIM_REG, JIT_LIM_REG, JIT_SCRATCH_A));
+            emit(e, jaiA64AddX(JIT_IDX_REG, JIT_IDX_REG, JIT_SCRATCH_A));
+            emit(e, jaiA64AddX(JIT_LIM_REG, JIT_LIM_REG, JIT_SCRATCH_A));
         } else {
-            emit(&e, jaiA64LdrX(JIT_START_REG, rIter,
+            emit(e, jaiA64LdrX(JIT_START_REG, rIter,
                                 (unsigned)offsetof(ObjIter, source) + 8));
         }
     }
 
-    sinkEmitEntry(&e);
-    planHoists(&e, fn, e.localKind);
-    planStrFacts(&e, fn);
+    sinkEmitEntry(e);
+    planHoists(e, fn, e->localKind);
+    planStrFacts(e, fn);
     if (getenv("JAI_JIT_WHY")) {
         if (probeRan) fprintf(stderr,
                 "[jit] osr %s at %u registers: %u reserved, %u stack "
                 "(%u incl. inlined), %u deep at a call, %u x-locals, "
                 "%u fp-locals, %u stranded, bank %s, of %u; %s\n",
                 jitFnLabel(fn), top,
-                osrReserved(&e), probeMaxValue, probeMaxValueAll,
-                probeClobberDepth, e.xLocals, e.fpLocals, probeStranded,
-                e.scratchValues ? "x0"
-                                : e.splitAt != 0 ? "split" : "callee-saved",
-                JIT_MAX_SAVED, e.bodyCalls ? "calls" : "call-free");
-        for (unsigned i = 0; i < e.hoistCount; i++) {
+                osrReserved(e), probeMaxValue, probeMaxValueAll,
+                probeClobberDepth, e->xLocals, e->fpLocals, probeStranded,
+                e->scratchValues ? "x0"
+                                : e->splitAt != 0 ? "split" : "callee-saved",
+                JIT_MAX_SAVED, e->bodyCalls ? "calls" : "call-free");
+        for (unsigned i = 0; i < e->hoistCount; i++) {
             char cnt[8] = "-", ver[16] = "";
-            if (e.hoist[i].hasCount) {
-                snprintf(cnt, sizeof cnt, "x%u", e.hoist[i].countReg);
+            if (e->hoist[i].hasCount) {
+                snprintf(cnt, sizeof cnt, "x%u", e->hoist[i].countReg);
             }
-            if (e.hoist[i].hasVer) {
-                snprintf(ver, sizeof ver, ", version x%u", e.hoist[i].verReg);
+            if (e->hoist[i].hasVer) {
+                snprintf(ver, sizeof ver, ", version x%u", e->hoist[i].verReg);
             }
             fprintf(stderr,
                     "[jit] osr at %u hoists slot %u's header out of %u..%u "
                     "into x%u/%s%s%s\n",
-                    top, e.hoist[i].slot, e.hoist[i].top, e.hoist[i].end,
-                    e.hoist[i].itemsReg, cnt, ver,
-                    e.hoist[i].stgPin ? ", storage pinned" : "");
+                    top, e->hoist[i].slot, e->hoist[i].top, e->hoist[i].end,
+                    e->hoist[i].itemsReg, cnt, ver,
+                    e->hoist[i].stgPin ? ", storage pinned" : "");
         }
-        for (unsigned i = 0; i < e.closHoistCount; i++) {
+        for (unsigned i = 0; i < e->closHoistCount; i++) {
             fprintf(stderr, "[jit] osr at %u proves slot %u's closure over "
                     "%u..%u at the head, %u upvalue(s) in registers\n", top,
-                    e.closHoist[i].slot, e.closHoist[i].top,
-                    e.closHoist[i].end, e.closHoist[i].upCount);
+                    e->closHoist[i].slot, e->closHoist[i].top,
+                    e->closHoist[i].end, e->closHoist[i].upCount);
         }
-        for (unsigned i = 0; i < e.guardHoistCount; i++) {
+        for (unsigned i = 0; i < e->guardHoistCount; i++) {
             fprintf(stderr, "[jit] osr at %u proves the globals guard over "
-                    "%u..%u at the head\n", top, e.guardHoist[i].top,
-                    e.guardHoist[i].end);
+                    "%u..%u at the head\n", top, e->guardHoist[i].top,
+                    e->guardHoist[i].end);
         }
-        for (unsigned i = 0; i < e.tagProofCount; i++) {
+        for (unsigned i = 0; i < e->tagProofCount; i++) {
             fprintf(stderr, "[jit] osr at %u proves a global's tag over %u..%u%s\n",
-                    top, e.tagProof[i].top, e.tagProof[i].end,
-                    e.tagProof[i].reg ? " and keeps it in a register" : "");
+                    top, e->tagProof[i].top, e->tagProof[i].end,
+                    e->tagProof[i].reg ? " and keeps it in a register" : "");
         }
-        for (unsigned i = 0; i < e.pushHoistCount; i++) {
+        for (unsigned i = 0; i < e->pushHoistCount; i++) {
             fprintf(stderr, "[jit] osr at %u keeps slot %u's push count over "
-                    "%u..%u in x%u\n", top, e.pushHoist[i].slot,
-                    e.pushHoist[i].top, e.pushHoist[i].end,
-                    e.pushHoist[i].countReg);
+                    "%u..%u in x%u\n", top, e->pushHoist[i].slot,
+                    e->pushHoist[i].top, e->pushHoist[i].end,
+                    e->pushHoist[i].countReg);
         }
-        for (unsigned i = 0; i < e.iterHoistCount; i++) {
+        for (unsigned i = 0; i < e->iterHoistCount; i++) {
             fprintf(stderr, "[jit] osr at %u keeps the iterator index of "
-                    "%u..%u in x%u\n", top, e.iterHoist[i].top,
-                    e.iterHoist[i].end, e.iterHoist[i].reg);
+                    "%u..%u in x%u\n", top, e->iterHoist[i].top,
+                    e->iterHoist[i].end, e->iterHoist[i].reg);
         }
-        for (unsigned i = 0; i < e.strFactCount; i++) {
+        for (unsigned i = 0; i < e->strFactCount; i++) {
             fprintf(stderr,
                     "[jit] osr at %u proves slot %u a%s%s string over %u..%u\n",
-                    top, e.strFact[i].slot,
-                    e.strFact[i].ascii ? " one-byte" : "",
-                    e.strFact[i].interned ? " interned" : "",
-                    e.strFact[i].top, e.strFact[i].end);
+                    top, e->strFact[i].slot,
+                    e->strFact[i].ascii ? " one-byte" : "",
+                    e->strFact[i].interned ? " interned" : "",
+                    e->strFact[i].top, e->strFact[i].end);
         }
     }
 
-    if (!compileBody(&e, closure) || e.failed) {
+    if (!compileBody(e, closure) || e->failed) {
         for (unsigned i = 0; i <= JIT_MAX_SLOTS; i++) {
-            if (e.needNullable[i]) needNullable[i] = true;
-            if (e.needDynamic[i])  needDynamic[i]  = true;
+            if (e->needNullable[i]) needNullable[i] = true;
+            if (e->needDynamic[i])  needDynamic[i]  = true;
         }
         if (getenv("JAI_JIT_WHY")) {
             fprintf(stderr, "[jit] osr %s at %u stopped: %s\n",
                     jitFnLabel(fn), top,
-                    declineReason(&e));
+                    declineReason(e));
         }
         jitFree(map, depths, chunkDepth, fn->chunk.count + 1);
         return false;
     }
 
-    if (e.exitCount >= JIT_MAX_EXIT) { jitFree(map, depths, chunkDepth, fn->chunk.count + 1); return false; }
+    if (e->exitCount >= JIT_MAX_EXIT) { jitFree(map, depths, chunkDepth, fn->chunk.count + 1); return false; }
 
 #define OSR_SYNC_ITER()                                                        \
     do {                                                                       \
@@ -593,24 +595,24 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
             unsigned rIx = JIT_IDX_REG;                                        \
             if (iterKind == 1) {                                               \
                 rIt = JIT_SCRATCH_A;                                           \
-                emit(&e, jaiA64LdrX(rIt, 31, e.iterFrameOffset));              \
+                emit(e, jaiA64LdrX(rIt, 31, e->iterFrameOffset));              \
                                                                                \
-                emit(&e, jaiA64LdrX(JIT_SCRATCH_B, rIt,                        \
+                emit(e, jaiA64LdrX(JIT_SCRATCH_B, rIt,                        \
                                     (unsigned)offsetof(ObjIter, source) + 8)); \
-                emit(&e, jaiA64LdrX(JIT_SCRATCH_B, JIT_SCRATCH_B,              \
+                emit(e, jaiA64LdrX(JIT_SCRATCH_B, JIT_SCRATCH_B,              \
                                     (unsigned)offsetof(ObjRange, start)));     \
-                emit(&e, jaiA64SubsXReg(JIT_SCRATCH_B, JIT_IDX_REG,            \
+                emit(e, jaiA64SubsXReg(JIT_SCRATCH_B, JIT_IDX_REG,            \
                                         JIT_SCRATCH_B));                       \
                 rIx = JIT_SCRATCH_B;                                           \
             }                                                                  \
-            emit(&e, jaiA64StrX(rIx, rIt,                                      \
+            emit(e, jaiA64StrX(rIx, rIt,                                      \
                                 (unsigned)offsetof(ObjIter, index)));          \
         }                                                                      \
-        for (unsigned li = 0; li < e.locals; li++) {                           \
+        for (unsigned li = 0; li < e->locals; li++) {                           \
                                                                                \
-            unsigned lx = e.slotXReg[li], lf = e.slotFpReg[li];                \
+            unsigned lx = e->slotXReg[li], lf = e->slotFpReg[li];                \
             if (lx == 0 && lf == 0) continue;                                  \
-            SlotKind lk = e.localKind[li];                                     \
+            SlotKind lk = e->localKind[li];                                     \
             unsigned lt = lk == SLOT_INT   ? VAL_INT                           \
                         : lk == SLOT_FLOAT ? VAL_FLOAT                         \
                         : lk == SLOT_BOOL  ? VAL_BOOL                          \
@@ -621,125 +623,125 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
             if (lf != 0 && (lk == SLOT_MAYBE_INST ||                           \
                             lk == SLOT_MAYBE_OBJ || lt != VAL_FLOAT)) {        \
                 rp = JIT_SCRATCH_B;                                            \
-                emit(&e, jaiA64FmovXD(rp, lf));                                \
+                emit(e, jaiA64FmovXD(rp, lf));                                \
                 lf = 0;                                                        \
             }                                                                  \
             if (lk == SLOT_MAYBE_INST || lk == SLOT_MAYBE_OBJ) {               \
-                emitTagFor(&e, lk, rp, JIT_SCRATCH_D, JIT_SCRATCH_C);          \
-                emit(&e, jaiA64StrW(JIT_SCRATCH_D, JIT_SLOTS_REG, li * 16u));  \
-                emit(&e, jaiA64StrX(rp, JIT_SLOTS_REG, li * 16u + 8u));        \
+                emitTagFor(e, lk, rp, JIT_SCRATCH_D, JIT_SCRATCH_C);          \
+                emit(e, jaiA64StrW(JIT_SCRATCH_D, JIT_SLOTS_REG, li * 16u));  \
+                emit(e, jaiA64StrX(rp, JIT_SLOTS_REG, li * 16u + 8u));        \
                 continue;                                                      \
             }                                                                  \
             if (lt == VAL_NULL) continue;                                      \
-            emit(&e, jaiA64MovzX(JIT_SCRATCH_D, lt, 0));                       \
-            emit(&e, jaiA64StrW(JIT_SCRATCH_D, JIT_SLOTS_REG, li * 16u));      \
+            emit(e, jaiA64MovzX(JIT_SCRATCH_D, lt, 0));                       \
+            emit(e, jaiA64StrW(JIT_SCRATCH_D, JIT_SLOTS_REG, li * 16u));      \
             if (lf != 0) {                                                     \
-                emit(&e, jaiA64StrD(lf, JIT_SLOTS_REG, li * 16u + 8u));        \
+                emit(e, jaiA64StrD(lf, JIT_SLOTS_REG, li * 16u + 8u));        \
             } else {                                                           \
-                emit(&e, jaiA64StrX(rp, JIT_SLOTS_REG, li * 16u + 8u));        \
+                emit(e, jaiA64StrX(rp, JIT_SLOTS_REG, li * 16u + 8u));        \
             }                                                                  \
         }                                                                      \
-        sinkEmitSync(&e);                                                      \
+        sinkEmitSync(e);                                                      \
     } while (0)
 
-    const int64_t sunkRet = e.sinkCount != 0 ? JIT_OSR_SUNK_RET : 0;
+    const int64_t sunkRet = e->sinkCount != 0 ? JIT_OSR_SUNK_RET : 0;
 
-    e.bailBlock = (int)e.count;
+    e->bailBlock = (int)e->count;
     OSR_SYNC_ITER();
-    emitConst64(&e, 0, (int64_t)-1 + sunkRet);
-    emitEpilogue(&e, 0);
-    e.exceptionExit = (int)e.count;
+    emitConst64(e, 0, (int64_t)-1 + sunkRet);
+    emitEpilogue(e, 0);
+    e->exceptionExit = (int)e->count;
     OSR_SYNC_ITER();
-    emitConst64(&e, 0, (int64_t)-2 + sunkRet);
-    emitEpilogue(&e, 0);
+    emitConst64(e, 0, (int64_t)-2 + sunkRet);
+    emitEpilogue(e, 0);
 
     for (unsigned i = 0; i < 3; i++) {
-        if (!e.overflowUsed[i]) { e.overflowStub[i] = -1; continue; }
-        e.overflowStub[i] = (int)e.count;
+        if (!e->overflowUsed[i]) { e->overflowStub[i] = -1; continue; }
+        e->overflowStub[i] = (int)e->count;
         OSR_SYNC_ITER();
-        emit(&e, jaiA64MovzX(0, i, 0));
-        emitConst64(&e, JIT_SCRATCH_A, (int64_t)(uintptr_t)&jitThrowOverflow);
-        emit(&e, jaiA64Blr(JIT_SCRATCH_A));
-        emitConst64(&e, 0, (int64_t)-2 + sunkRet);
-        emitEpilogue(&e, 0);
+        emit(e, jaiA64MovzX(0, i, 0));
+        emitConst64(e, JIT_SCRATCH_A, (int64_t)(uintptr_t)&jitThrowOverflow);
+        emit(e, jaiA64Blr(JIT_SCRATCH_A));
+        emitConst64(e, 0, (int64_t)-2 + sunkRet);
+        emitEpilogue(e, 0);
     }
 
-    for (unsigned i = 0; i < e.exitCount; i++) {
-        e.exitStub[i] = (int)e.count;
+    for (unsigned i = 0; i < e->exitCount; i++) {
+        e->exitStub[i] = (int)e->count;
         OSR_SYNC_ITER();
-        emitConst64(&e, JIT_SCRATCH_A,
+        emitConst64(e, JIT_SCRATCH_A,
                     (int64_t)(uintptr_t)&gDeopt.nstack);
-        emitConst64(&e, JIT_SCRATCH_B, 0);
-        emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, 0));
-        emitConst64(&e, JIT_SCRATCH_A,
+        emitConst64(e, JIT_SCRATCH_B, 0);
+        emit(e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, 0));
+        emitConst64(e, JIT_SCRATCH_A,
                     (int64_t)(uintptr_t)&gDeopt.base);
-        emitConst64(&e, JIT_SCRATCH_B,
-                    (e.hasIter && e.exitOffset[i] == e.iterExit) ? 1 : 0);
-        emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, 0));
-        emitConst64(&e, 0, (int64_t)e.exitOffset[i] + sunkRet);
-        emitEpilogue(&e, 0);
+        emitConst64(e, JIT_SCRATCH_B,
+                    (e->hasIter && e->exitOffset[i] == e->iterExit) ? 1 : 0);
+        emit(e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, 0));
+        emitConst64(e, 0, (int64_t)e->exitOffset[i] + sunkRet);
+        emitEpilogue(e, 0);
     }
 
-    emitSelfSlowStubs(&e, closure);
+    emitSelfSlowStubs(e, closure);
 
-    emitGrowStubs(&e);
+    emitGrowStubs(e);
 
-    for (unsigned k = 0; k < e.deoptCount; k++) {
-        e.deopt[k].stub = (int)e.count;
+    for (unsigned k = 0; k < e->deoptCount; k++) {
+        e->deopt[k].stub = (int)e->count;
         OSR_SYNC_ITER();
-        emitConst64(&e, JIT_SCRATCH_A, (int64_t)(uintptr_t)&gDeopt);
+        emitConst64(e, JIT_SCRATCH_A, (int64_t)(uintptr_t)&gDeopt);
         unsigned valueSeen = 0;
         uint64_t sinkMask = 0;
-        for (unsigned i = 0; i < e.deopt[k].depth; i++) {
-            SlotKind kind = e.deopt[k].kinds[i];
+        for (unsigned i = 0; i < e->deopt[k].depth; i++) {
+            SlotKind kind = e->deopt[k].kinds[i];
             unsigned at = (unsigned)offsetof(JitDeoptRecord, stack) +
                           i * (unsigned)sizeof(Value);
             if (kind == SLOT_VREF) {
-                emit(&e, jaiA64MovzX(JIT_SCRATCH_B, VAL_NULL, 0));
-                emit(&e, jaiA64StrW(JIT_SCRATCH_B, JIT_SCRATCH_A, at));
-                emit(&e, jaiA64MovzX(JIT_SCRATCH_B, 0, 0));
-                emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, at + 8));
+                emit(e, jaiA64MovzX(JIT_SCRATCH_B, VAL_NULL, 0));
+                emit(e, jaiA64StrW(JIT_SCRATCH_B, JIT_SCRATCH_A, at));
+                emit(e, jaiA64MovzX(JIT_SCRATCH_B, 0, 0));
+                emit(e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, at + 8));
                 sinkMask |= (uint64_t)1
-                            << (i + 32u * (e.deopt[k].sunk[i] - 1u));
+                            << (i + 32u * (e->deopt[k].sunk[i] - 1u));
                 continue;
             }
             if (kind == SLOT_CLASS || kind == SLOT_SELF ||
                 kind == SLOT_FUNC || kind == SLOT_NATIVE) {
                 uintptr_t pv = kind != SLOT_SELF
-                                   ? (uintptr_t)e.deopt[k].classes[i]
+                                   ? (uintptr_t)e->deopt[k].classes[i]
                                    : (uintptr_t)closure;
-                emit(&e, jaiA64MovzX(JIT_SCRATCH_B, VAL_OBJ, 0));
-                emit(&e, jaiA64StrW(JIT_SCRATCH_B, JIT_SCRATCH_A, at));
-                emitConst64(&e, JIT_SCRATCH_B, (int64_t)pv);
-                emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, at + 8));
+                emit(e, jaiA64MovzX(JIT_SCRATCH_B, VAL_OBJ, 0));
+                emit(e, jaiA64StrW(JIT_SCRATCH_B, JIT_SCRATCH_A, at));
+                emitConst64(e, JIT_SCRATCH_B, (int64_t)pv);
+                emit(e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, at + 8));
                 continue;
             }
             if (kind == SLOT_DYNAMIC) {
-                unsigned h = dynHome(&e, i);
-                emit(&e, jaiA64LdrX(JIT_SCRATCH_B, 31, h));
-                emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, at));
-                emit(&e, jaiA64LdrX(JIT_SCRATCH_B, 31, h + 8u));
-                emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, at + 8u));
+                unsigned h = dynHome(e, i);
+                emit(e, jaiA64LdrX(JIT_SCRATCH_B, 31, h));
+                emit(e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, at));
+                emit(e, jaiA64LdrX(JIT_SCRATCH_B, 31, h + 8u));
+                emit(e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, at + 8u));
                 continue;
             }
-            if (e.deopt[k].lastFromDesc && i + 1 == e.deopt[k].depth) {
-                unsigned rat = e.descOffset +
+            if (e->deopt[k].lastFromDesc && i + 1 == e->deopt[k].depth) {
+                unsigned rat = e->descOffset +
                                (unsigned)offsetof(JitCallDesc, result);
-                emit(&e, jaiA64LdrW(JIT_SCRATCH_B, 31, rat));
-                emit(&e, jaiA64StrW(JIT_SCRATCH_B, JIT_SCRATCH_A, at));
-                emit(&e, jaiA64LdrX(JIT_SCRATCH_B, 31, rat + 8));
-                emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, at + 8));
+                emit(e, jaiA64LdrW(JIT_SCRATCH_B, 31, rat));
+                emit(e, jaiA64StrW(JIT_SCRATCH_B, JIT_SCRATCH_A, at));
+                emit(e, jaiA64LdrX(JIT_SCRATCH_B, 31, rat + 8));
+                emit(e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A, at + 8));
                 valueSeen++;
                 continue;
             }
-            unsigned reg0 = valueBankReg(&e, valueSeen);
-            if (e.deopt[k].fpLive & (1u << valueSeen)) {
-                emit(&e, jaiA64FmovXD(reg0, deoptFpSource(&e, k, valueSeen)));
+            unsigned reg0 = valueBankReg(e, valueSeen);
+            if (e->deopt[k].fpLive & (1u << valueSeen)) {
+                emit(e, jaiA64FmovXD(reg0, deoptFpSource(e, k, valueSeen)));
             }
             if (kind == SLOT_MAYBE_INST || kind == SLOT_MAYBE_OBJ) {
-                emitTagFor(&e, kind, reg0, JIT_SCRATCH_B, JIT_SCRATCH_C);
-                emit(&e, jaiA64StrW(JIT_SCRATCH_B, JIT_SCRATCH_A, at));
-                emit(&e, jaiA64StrX(reg0, JIT_SCRATCH_A, at + 8));
+                emitTagFor(e, kind, reg0, JIT_SCRATCH_B, JIT_SCRATCH_C);
+                emit(e, jaiA64StrW(JIT_SCRATCH_B, JIT_SCRATCH_A, at));
+                emit(e, jaiA64StrX(reg0, JIT_SCRATCH_A, at + 8));
                 valueSeen++;
                 continue;
             }
@@ -748,57 +750,57 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
                          : kind == SLOT_BOOL  ? VAL_BOOL
                          : kind == SLOT_NULL  ? VAL_NULL
                                               : VAL_OBJ;
-            unsigned reg = valueBankReg(&e, valueSeen);
+            unsigned reg = valueBankReg(e, valueSeen);
             valueSeen++;
-            emit(&e, jaiA64MovzX(JIT_SCRATCH_B, tag, 0));
-            emit(&e, jaiA64StrW(JIT_SCRATCH_B, JIT_SCRATCH_A, at));
-            emit(&e, jaiA64StrX(reg, JIT_SCRATCH_A, at + 8));
+            emit(e, jaiA64MovzX(JIT_SCRATCH_B, tag, 0));
+            emit(e, jaiA64StrW(JIT_SCRATCH_B, JIT_SCRATCH_A, at));
+            emit(e, jaiA64StrX(reg, JIT_SCRATCH_A, at + 8));
         }
-        emit(&e, jaiA64MovzX(JIT_SCRATCH_B, e.deopt[k].depth, 0));
-        emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A,
+        emit(e, jaiA64MovzX(JIT_SCRATCH_B, e->deopt[k].depth, 0));
+        emit(e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A,
                             (unsigned)offsetof(JitDeoptRecord, nstack)));
-        emit(&e, jaiA64MovzX(JIT_SCRATCH_B, 0, 0));
-        emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A,
+        emit(e, jaiA64MovzX(JIT_SCRATCH_B, 0, 0));
+        emit(e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A,
                             (unsigned)offsetof(JitDeoptRecord, base)));
         if (sinkMask != 0) {
-            emitConst64(&e, JIT_SCRATCH_B, (int64_t)sinkMask);
-            emit(&e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A,
+            emitConst64(e, JIT_SCRATCH_B, (int64_t)sinkMask);
+            emit(e, jaiA64StrX(JIT_SCRATCH_B, JIT_SCRATCH_A,
                                 (unsigned)offsetof(JitDeoptRecord,
                                                    sinkStackMask)));
         }
 #ifdef JAI_ALLOC_CENSUS
-        jaiDeoptHitEmit(&e, closure->fn->name ? closure->fn->name->chars : "?",
-                        top, k, (uint32_t)e.deopt[k].ip);
+        jaiDeoptHitEmit(e, closure->fn->name ? closure->fn->name->chars : "?",
+                        top, k, (uint32_t)e->deopt[k].ip);
 #endif
-        emitConst64(&e, 0, (int64_t)e.deopt[k].ip + sunkRet);
-        emitEpilogue(&e, 0);
+        emitConst64(e, 0, (int64_t)e->deopt[k].ip + sunkRet);
+        emitEpilogue(e, 0);
     }
 #undef OSR_SYNC_ITER
 
-    if (e.failed) { jitFree(map, depths, chunkDepth, fn->chunk.count + 1); return false; }
+    if (e->failed) { jitFree(map, depths, chunkDepth, fn->chunk.count + 1); return false; }
 
-    for (unsigned i = 0; i < e.fixupCount; i++) {
-        const Fixup *f = &e.fixups[i];
+    for (unsigned i = 0; i < e->fixupCount; i++) {
+        const Fixup *f = &e->fixups[i];
         int target;
-        if (f->targetOffset == FIXUP_BAIL) target = e.bailBlock;
-        else if (f->targetOffset == FIXUP_THREW) target = e.exceptionExit;
+        if (f->targetOffset == FIXUP_BAIL) target = e->bailBlock;
+        else if (f->targetOffset == FIXUP_THREW) target = e->exceptionExit;
         else if (f->targetOffset <= FIXUP_EXIT &&
                  f->targetOffset > FIXUP_EXIT - JIT_MAX_EXIT)
-            target = e.exitStub[FIXUP_EXIT - f->targetOffset];
+            target = e->exitStub[FIXUP_EXIT - f->targetOffset];
         else if (f->targetOffset <= FIXUP_SELFSLOW &&
                  f->targetOffset > FIXUP_SELFSLOW - JIT_MAX_SELF_SLOW)
-            target = e.selfSlow[FIXUP_SELFSLOW - f->targetOffset].stub;
+            target = e->selfSlow[FIXUP_SELFSLOW - f->targetOffset].stub;
         else if (f->targetOffset <= FIXUP_DEOPT &&
                  f->targetOffset > FIXUP_DEOPT - JIT_MAX_DEOPT)
-            target = e.deopt[FIXUP_DEOPT - f->targetOffset].stub;
+            target = e->deopt[FIXUP_DEOPT - f->targetOffset].stub;
         else if (f->targetOffset <= FIXUP_GROW &&
                  f->targetOffset > FIXUP_GROW - JIT_MAX_GROW)
-            target = e.grow[FIXUP_GROW - f->targetOffset].stub;
+            target = e->grow[FIXUP_GROW - f->targetOffset].stub;
         else if (f->targetOffset <= FIXUP_COLD &&
                  f->targetOffset > FIXUP_COLD - JIT_MAX_COLD)
-            target = e.cold[FIXUP_COLD - f->targetOffset].stub;
+            target = e->cold[FIXUP_COLD - f->targetOffset].stub;
         else if (f->targetOffset <= FIXUP_OVF && f->targetOffset >= FIXUP_OVF - 2u)
-            target = e.overflowStub[FIXUP_OVF - f->targetOffset];
+            target = e->overflowStub[FIXUP_OVF - f->targetOffset];
         else {
             if (f->targetOffset > (uint32_t)fn->chunk.count) { jitFree(map, depths, chunkDepth, fn->chunk.count + 1); return false; }
             target = map[f->targetOffset];
@@ -815,20 +817,20 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
         }
         if (target < 0) { jitFree(map, depths, chunkDepth, fn->chunk.count + 1); return false; }
         int rel = target - f->instIndex;
-        uint32_t word = e.code[f->instIndex];
-        if ((word & 0xfc000000u) == 0x94000000u) e.code[f->instIndex] = jaiA64Bl(rel);
+        uint32_t word = e->code[f->instIndex];
+        if ((word & 0xfc000000u) == 0x94000000u) e->code[f->instIndex] = jaiA64Bl(rel);
         else if (f->conditional && jaiA64IsCbz(word))
-            e.code[f->instIndex] = jaiA64CbzRetarget(word, rel);
-        else if (f->conditional) e.code[f->instIndex] = jaiA64BCond(word & 0xfu, rel);
-        else e.code[f->instIndex] = jaiA64B(rel);
+            e->code[f->instIndex] = jaiA64CbzRetarget(word, rel);
+        else if (f->conditional) e->code[f->instIndex] = jaiA64BCond(word & 0xfu, rel);
+        else e->code[f->instIndex] = jaiA64B(rel);
     }
     jitFree(map, depths, chunkDepth, fn->chunk.count + 1);
 
-    if (!emitLiteralPool(&e)) return false;
+    if (!emitLiteralPool(e)) return false;
     if (!jaiCodeArenaUnseal(arena)) return false;
-    uint8_t *entry = arenaEmit(arena, e.code, e.count);
+    uint8_t *entry = arenaEmit(arena, e->code, e->count);
     if (entry == NULL) return false;
-    jitPerfMapNote(entry, e.count, fn, (long)top);
+    jitPerfMapNote(entry, e->count, fn, (long)top);
 
     if (fn->osrCount >= osrFormCap()) return false;
     if (fn->osrForms == NULL)
@@ -837,23 +839,23 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
     *form = (JaiOsrForm){0};
     form->code  = entry;
     form->top   = top;
-    form->slots = (uint8_t)e.locals;
+    form->slots = (uint8_t)e->locals;
     form->iterKind = iterKind;
-    for (unsigned i = 0; i < e.locals; i++) {
-        uint8_t stg = e.localKind[i] == SLOT_LIST && e.localStgPin[i]
-                          ? localStgOf(&e, i)
+    for (unsigned i = 0; i < e->locals; i++) {
+        uint8_t stg = e->localKind[i] == SLOT_LIST && e->localStgPin[i]
+                          ? localStgOf(e, i)
                           : (uint8_t)LIST_STG_ANY;
-        SlotKind fk = e.localKind[i] == SLOT_DYNAMIC ? SLOT_OPAQUE
-                                                     : e.localKind[i];
+        SlotKind fk = e->localKind[i] == SLOT_DYNAMIC ? SLOT_OPAQUE
+                                                     : e->localKind[i];
         form->kinds[i] = (uint8_t)((unsigned)fk | ((unsigned)stg << 4));
     }
-    form->iterStg = e.elemStgPin ? e.elemStg : (uint8_t)LIST_STG_ANY;
+    form->iterStg = e->elemStgPin ? e->elemStg : (uint8_t)LIST_STG_ANY;
 
     form->shapeCount = 0;
-    for (unsigned i = 0; i < e.locals; i++) {
-        SlotKind k = e.localKind[i];
+    for (unsigned i = 0; i < e->locals; i++) {
+        SlotKind k = e->localKind[i];
         if (k != SLOT_INST && k != SLOT_MAYBE_INST) continue;
-        if (e.localShape[i] == 0) continue;
+        if (e->localShape[i] == 0) continue;
         if (form->shapeCount >= jitShapeLimit()) {
             if (getenv("JAI_JIT_WHY")) {
                 fprintf(stderr, "[jit] osr %s at %u stopped: more than %u "
@@ -864,7 +866,7 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
             return false;
         }
         form->shapeSlot[form->shapeCount] = (uint8_t)i;
-        form->shapeId[form->shapeCount]   = e.localShape[i];
+        form->shapeId[form->shapeCount]   = e->localShape[i];
         form->shapeCount++;
     }
 
@@ -874,20 +876,20 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
     fn->jitOsrModuleVersion = fn->module != NULL ? fn->module->version : 0;
     if (getenv("JAI_JIT_WHY")) {
         fprintf(stderr, "[jit] osr %s at %u: %u instructions iter=%u\n",
-                jitFnLabel(fn), top, e.count,
+                jitFnLabel(fn), top, e->count,
                 (unsigned)iterKind);
-        if (e.sinkCount != 0) {
+        if (e->sinkCount != 0) {
             fprintf(stderr, "[jit] osr %s at %u keeps %u local%s sunk\n",
-                    jitFnLabel(fn), top, e.sinkCount,
-                    e.sinkCount == 1 ? "" : "s");
+                    jitFnLabel(fn), top, e->sinkCount,
+                    e->sinkCount == 1 ? "" : "s");
         }
-        if (e.unarmedOp != 0) {
+        if (e->unarmedOp != 0) {
             fprintf(stderr,
                     "[jit] osr %s at %u walked only to %s%s at %u -- the rest of "
                     "the loop is interpreted\n",
                     jitFnLabel(fn), top,
-                    jaiOpName((OpCode)e.unarmedOp),
-                    unarmedDetail(fn, e.unarmedOp, e.unarmedAt), e.unarmedAt);
+                    jaiOpName((OpCode)e->unarmedOp),
+                    unarmedDetail(fn, e->unarmedOp, e->unarmedAt), e->unarmedAt);
         }
     }
     {
@@ -899,9 +901,9 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
                      fn->name->chars, top);
             FILE *fp = fopen(path, "wb");
             if (fp != NULL) {
-                fwrite(e.code, sizeof e.code[0], e.count, fp);
+                fwrite(e->code, sizeof e->code[0], e->count, fp);
                 fclose(fp);
-                fprintf(stderr, "[jit] %u words to %s\n", e.count, path);
+                fprintf(stderr, "[jit] %u words to %s\n", e->count, path);
                 for (unsigned i = 0; i <= (unsigned)fn->chunk.count; i++) {
                     if (map[i] >= 0) {
                         fprintf(stderr, "[jit] bc %u is inst %d\n", i, map[i]);

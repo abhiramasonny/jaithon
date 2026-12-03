@@ -27,7 +27,7 @@ bool findComprehensionAcc(const ObjFunction *fn, const int *chunkDepth,
                           int *slotOut);
 uint32_t findLoopEnd(const Chunk *c, uint32_t top, bool wholeBody);
 #define JIT_MAX_DEPTH_MAP 8192
-extern uint8_t gLoopDepth[JIT_MAX_DEPTH_MAP];
+extern _Thread_local uint8_t gLoopDepth[JIT_MAX_DEPTH_MAP];
 bool isInstructionStart(const Chunk *c, uint32_t top);
 unsigned loopDepthTable(const Chunk *c);
 
@@ -35,8 +35,8 @@ void jitOsrPicShort(int siteCache, unsigned ways, SlotKind rkind);
 bool jitOsrColdWait(Emit *e, const ObjFunction *cfn);
 bool jitPicUpgradeOn(void);
 void osrShortAttach(const uint8_t *code);
-extern bool     sColdWaited;
-extern unsigned sPendingCount;
+extern _Thread_local bool     sColdWaited;
+extern _Thread_local unsigned sPendingCount;
 
 bool jitSinkOn(void);
 void planSinks(Emit *e, const ObjFunction *fn, uint32_t top, uint32_t end,

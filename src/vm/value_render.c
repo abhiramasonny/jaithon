@@ -221,8 +221,7 @@ static void emitBytesLiteral(ValSink *s, const uint8_t *data, size_t length) {
     sinkWrite(s, "\"", 1);
 }
 
-static const Obj *renderStack[JAI_RENDER_MAX_DEPTH];
-static int renderDepth = 0;
+static _Thread_local const Obj *renderStack[JAI_RENDER_MAX_DEPTH];
 
 JAI_INLINE bool renderInProgress(const Obj *o) {
     for (int i = renderDepth - 1; i >= 0; i--) {

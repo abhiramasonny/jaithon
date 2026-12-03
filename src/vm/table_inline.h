@@ -4,6 +4,7 @@
 
 #include "vm/object/object.h"
 #include "vm/table.h"
+#include "vm/vm.h"
 
 #define JAI_ENTRY_EMPTY_ORDER (-2)
 

@@ -14,7 +14,7 @@
 
 #define JAI_GC_GRAY_INIT 1024
 #define JAI_GC_GRAY_MAX_PRE 65536
-static int sGrayHighWater = JAI_GC_GRAY_INIT;
+static _Thread_local int sGrayHighWater = JAI_GC_GRAY_INIT;
 
 static double gcGrowthEnvOverride(void) {
     static double cached = -1.0;

@@ -94,13 +94,60 @@ typedef struct VM {
     struct GCState *gc;
 } VM;
 
+#define JAI_MEGA_WAYS 64u
+
+typedef struct {
+    ObjClass  *klass;
+    ObjString *name;
+    Value      method;
+    uint32_t   tableVersion;
+    bool       recheck;
+} MegaEntry;
+
+struct JaiResultSite {
+    InlineCache   *ic;
+    const uint8_t *resumeIp;
+    int            depth;
+    uint8_t        way;
+};
+
 typedef struct JaiIsolate {
     JaiIsoCore core;
+    int32_t    jitTickEdges;
+    int        runDepth;
+    int        thunkFrame;
+    int        eqRecursion;
+    int        hashRecursion;
+    int        renderRecursion;
+    int64_t    jitThrowIp;
+    uint32_t   shapeIdNext;
+    struct JitCallDesc *jitFrames;
+    struct ObjIter     *jitIterSpare;
+    JaiTable   internTableStorage;
     VM         vm;
+    MegaEntry  megaCache[JAI_MEGA_WAYS];
+    struct JaiResultSite resultSite;
+    ObjString *asciiChars[128];
 } JaiIsolate;
 
 #define jaiIsolate() ((JaiIsolate *)jaiIsoCore())
 #define vm (jaiIsolate()->vm)
+#define jaiInternTableStorage (jaiIsolate()->internTableStorage)
+#define jaiJitTickEdges (jaiIsolate()->jitTickEdges)
+#define sRunDepth       (jaiIsolate()->runDepth)
+#define eqDepth         (jaiIsolate()->eqRecursion)
+#define hashDepth       (jaiIsolate()->hashRecursion)
+#define renderDepth     (jaiIsolate()->renderRecursion)
+#define sMegaCache      (jaiIsolate()->megaCache)
+#define sResultSite     (jaiIsolate()->resultSite)
+#define jaiAsciiChars   (jaiIsolate()->asciiChars)
+#define sThunkFrame     (jaiIsolate()->thunkFrame)
+#define gJitThrowIp     (jaiIsolate()->jitThrowIp)
+#define nextShapeId     (jaiIsolate()->shapeIdNext)
+#define gJitFrames      (jaiIsolate()->jitFrames)
+#define gJitIterSpare   (jaiIsolate()->jitIterSpare)
+
+static inline ObjString **jaiAsciiCharTable(void) { return jaiAsciiChars; }
 
 typedef enum {
     JAI_RUN_OK,

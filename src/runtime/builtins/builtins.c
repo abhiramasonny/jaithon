@@ -200,11 +200,11 @@ typedef struct {
     uint64_t    hash;
 } NativeCacheEntry;
 
-static NativeCacheEntry *gNativeCache;
-static int               gNativeCacheCap;
-static int               gNativeCacheCount;
-static ObjList          *gNativeAnchor;
-static ObjModule        *gNativeAnchorModule;
+static _Thread_local NativeCacheEntry *gNativeCache;
+static _Thread_local int               gNativeCacheCap;
+static _Thread_local int               gNativeCacheCount;
+static _Thread_local ObjList          *gNativeAnchor;
+static _Thread_local ObjModule        *gNativeAnchorModule;
 
 static const char kNativeAnchorName[] = "__natives__";
 

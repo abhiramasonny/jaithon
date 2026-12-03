@@ -21,9 +21,9 @@ typedef struct {
     bool               refused;
 } RepinSite;
 
-static RepinSite sRepinSites[REPIN_SITE_TABLE];
-static unsigned  sRepinNext;
-static const ObjFunction *sRepinRoot;
+static _Thread_local RepinSite sRepinSites[REPIN_SITE_TABLE];
+static _Thread_local unsigned  sRepinNext;
+static _Thread_local const ObjFunction *sRepinRoot;
 
 void jitRepinRoot(const ObjFunction *fn) {
     sRepinRoot = fn;
