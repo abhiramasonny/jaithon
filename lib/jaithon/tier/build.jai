@@ -14,7 +14,8 @@ from .ir import O_FSQRT, O_FFLOOR, O_FCEIL, O_FTRUNC, O_I2F, O_ICMP, O_FCMP, O_N
 from .ir import O_LOAD, O_STORE, O_CALL, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO
 from .ir import O_INDEX, O_F2I, O_ABSO, O_UCHK, O_IMIN, O_IMAX, O_FMIN, O_FMAX
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
-from .ir import S_FDIV0, S_SQRT, S_DIV0, S_SHIFT, S_F2I, S_NANCMP, C_UO
+from .ir import S_FDIV0, S_SQRT, S_DIV0, S_SHIFT, S_F2I, S_NANCMP, C_UO, O_GEMM
+from .gemm import Gemm, Term, match_gemm
 
 #: Callees at most this many AST nodes are inlined at every call site.
 pub const INLINE_NODES: int = 400
@@ -304,6 +305,27 @@ fn _elem_ty(elem: int) -> int {
 
 fn _unsupported(what: str) -> void { throw ValueError(f"tier: {what}") }
 
+#: True when declaration `decl` carries decorator `name`.
+pub fn has_decorator(decl: Node, name: str) -> bool {
+    if not decl.has("decorators") { return false }
+    let ds: list[str]? = decl.get("decorators")
+    for d in ds ?? [] {
+        if d == name { return true }
+    }
+    return false
+}
+
+#: Nests below this many multiply-adds stay on the NEON path (`JAITHON_TIER_SME_MIN` overrides).
+pub const SME_MIN_WORK: int = 1500
+
+fn _sme_min() -> int {
+    let s = __prim__.os_env("JAITHON_TIER_SME_MIN") ?? ""
+    if s == "" { return SME_MIN_WORK }
+    return int(s)
+}
+
+let _SME: bool = __prim__.tier_sme()
+
 fn _inline_limit() -> int {
     let s = __prim__.os_env("JAITHON_TIER_INLINE") ?? ""
     if s == "" { return INLINE_NODES }
@@ -353,6 +375,8 @@ pub class Builder {
     pub var argpos: int
     pub var param_pos: list[int]
     pub var ret_sts: list[str]
+    #: `@fast_math` on the function being lowered: FMA contraction and reassociation allowed.
+    pub var fast: bool
 
     pub fn init(self, unit: Unit, name: str) {
         self.f = Func(name)
@@ -385,6 +409,7 @@ pub class Builder {
         self.argpos = 0
         self.param_pos = []
         self.ret_sts = []
+        self.fast = name in unit.fns and has_decorator(unit.fns[name].decl, "fast_math")
     }
 
     #: Lower the function declaration `decl` into `self.f`.
@@ -400,7 +425,7 @@ pub class Builder {
                 _unsupported("a variadic parameter")
             }
             let st = self._param_st(record)
-            let lists_ok = st == "[f64" or st == "[i64" or st == "[bool"
+            let lists_ok = st == "[f64" or st == "[i64" or st == "[bool" or (st == "[f32" and self.fast)
             if st == "" or _is_agg(st) or (st.starts_with("[") and not lists_ok and not self.kernel) {
                 _unsupported(f"parameter `{name}` has a type the tier does not compile")
             }
@@ -1755,6 +1780,11 @@ pub class Builder {
     }
 
     fn _for(self, node: Node) -> void {
+        if self.fast and _SME and not self.kernel and self._gemm(node) { return }
+        self._for_plain(node)
+    }
+
+    fn _for_plain(self, node: Node) -> void {
         let pat = node.require("pattern")
         if pat.kind != NodeKind.PatBind { _unsupported("a for pattern") }
         let name = pat.text("name")
@@ -1786,6 +1816,125 @@ pub class Builder {
         if self.cur < 0 { return }
         if self._vty(start) != T_I64 or self._vty(stop) != T_I64 { _unsupported("a range over non-ints") }
         self.range_loop(start, stop, name, inclusive, node.require("body"), null)
+    }
+
+    fn _terms(self, terms: list[Term], conds: list[int]) -> int {
+        var acc = self.ci(0)
+        for t in terms {
+            var p = self.ci(1)
+            for leaf in t.factors {
+                let v = self._expr(leaf)
+                if self._vty(v) != T_I64 { return -1 }
+                if not self.f.is_ci(v) {
+                    conds.push(self._emit(O_ICMP, T_BOOL, [v, self.ci(-(1 << 24))], C_GT))
+                    conds.push(self._emit(O_ICMP, T_BOOL, [v, self.ci(1 << 24)], C_LT))
+                }
+                p = self._fold2(O_IMUL, p, v)
+            }
+            acc = self._fold2(if t.sign < 0 { O_ISUB } else { O_IADD }, acc, p)
+        }
+        return acc
+    }
+
+    fn _fold2(self, op: int, x: int, y: int) -> int {
+        if self.f.is_ci(x) and self.f.is_ci(y) {
+            let a = self.f.vals[x].imm
+            let b = self.f.vals[y].imm
+            if op == O_IMUL { return self.ci(a *% b) }
+            if op == O_IADD { return self.ci(a +% b) }
+            return self.ci(a -% b)
+        }
+        if op == O_IMUL and self.f.is_ci(x) and self.f.vals[x].imm == 1 { return y }
+        if op == O_IADD and self.f.is_ci(x) and self.f.vals[x].imm == 0 { return y }
+        return self._emit(op, T_I64, [x, y])
+    }
+
+    fn _within(self, v: int, lo: int, hi: int, conds: list[int]) -> void {
+        conds.push(self._emit(O_ICMP, T_BOOL, [v, self.ci(lo)], C_GE))
+        conds.push(self._emit(O_ICMP, T_BOOL, [v, self.ci(hi)], C_LE))
+    }
+
+    #: The largest index `base + c1 * (d1 - 1) + c2 * (d2 - 1)` must be below the length.
+    fn _fits(self, base: int, c1: int, d1: int, c2: int, d2: int, count: int, conds: list[int]) -> void {
+        let one = self.ci(1)
+        let x = self._fold2(O_IMUL, c1, self._fold2(O_ISUB, d1, one))
+        let y = self._fold2(O_IMUL, c2, self._fold2(O_ISUB, d2, one))
+        let top = self._fold2(O_IADD, self._fold2(O_IADD, base, x), y)
+        conds.push(self._emit(O_ICMP, T_BOOL, [top, count], C_LT))
+    }
+
+    #: Lower a recognised matrix-multiply nest as a guarded call to the SME kernel, with the
+    #: loops themselves as the path taken when a guard fails or the kernel declines.
+    fn _gemm(self, node: Node) -> bool {
+        var lists: set[str] = set()
+        for name in self.lnames.keys() { lists.add(name) }
+        let found = match_gemm(node, lists)
+        if found is null { return false }
+        let g = found ?? (throw ValueError("tier: gemm"))
+        let va = self.views[self.lnames[g.a.list]]
+        let vb = self.views[self.lnames[g.b.list]]
+        let vc = self.views[self.lnames[g.c.list]]
+        let elem = vc.elem
+        if elem != E_F64 and elem != E_F32 { return false }
+        for v in [va, vb, vc] {
+            if v.elem != elem or v.stride != 1 or _is_agg(v.et) { return false }
+        }
+        if g.acc is not null {
+            let decl = g.acc ?? (throw ValueError("tier: acc"))
+            var te = decl.type_field("declaredType")
+            if te is null { te = decl.require("pattern").type_field("type") }
+            var st = self.tt(te)
+            if st == "" and te is null and decl.require("init").kind == NodeKind.FloatLit { st = "f64" }
+            if st != (if elem == E_F32 { "f32" } else { "f64" }) { return false }
+        }
+        var conds: list[int] = []
+        let m = self._terms(g.stops[g.i], conds)
+        let n = self._terms(g.stops[g.j], conds)
+        let k = self._terms(g.stops[g.k], conds)
+        let a_off = self._terms(g.a.coef(""), conds)
+        let a_si = self._terms(g.a.coef(g.i), conds)
+        let a_sk = self._terms(g.a.coef(g.k), conds)
+        let b_off = self._terms(g.b.coef(""), conds)
+        let b_sk = self._terms(g.b.coef(g.k), conds)
+        let b_sj = self._terms(g.b.coef(g.j), conds)
+        let c_off = self._terms(g.c.coef(""), conds)
+        let c_si = self._terms(g.c.coef(g.i), conds)
+        for x in [m, n, k, a_off, a_si, a_sk, b_off, b_sk, b_sj, c_off, c_si] {
+            if x < 0 { return false }
+        }
+        for d in [m, n, k] { self._within(d, 1, 1 << 20, conds) }
+        for s in [a_si, a_sk, b_sk, b_sj, c_si] { self._within(s, 0, 1 << 26, conds) }
+        for o in [a_off, b_off, c_off] { self._within(o, 0, 1 << 40, conds) }
+        conds.push(self._emit(O_ICMP, T_BOOL, [c_si, n], C_GE))
+        self._fits(a_off, a_si, m, a_sk, k, va.count, conds)
+        self._fits(b_off, b_sk, k, b_sj, n, vb.count, conds)
+        self._fits(c_off, c_si, m, self.ci(1), n, vc.count, conds)
+        let work = self._fold2(O_IMUL, self._fold2(O_IMUL, m, n), k)
+        conds.push(self._emit(O_ICMP, T_BOOL, [work, self.ci(_sme_min())], C_GE))
+        let join = self._new_join()
+        let fallback = self.f.new_block()
+        for c in conds {
+            let next = self.f.new_block()
+            let src = self.cur
+            self._branch(c, next, fallback)
+            self.f.blocks[src].hint = 1
+            self.cur = next
+        }
+        let args = [va.ptr, a_off, a_si, a_sk, vb.ptr, b_off, b_sk, b_sj, vc.ptr, c_off, c_si, m, n, k]
+        let imm = (if elem == E_F32 { 1 } else { 0 }) | g.mode << 1
+        let status = self._emit(O_GEMM, T_I64, args, imm)
+        self.f.calls = true
+        self.f.written.add(vc.param)
+        let ok = self._emit(O_ICMP, T_BOOL, [status, self.ci(0)], C_EQ)
+        let done = self.f.new_block()
+        self._branch(ok, done, fallback)
+        self.cur = done
+        self._edge(join)
+        self.cur = fallback
+        self._for_plain(node)
+        self._edge(join)
+        self._seal(join)
+        return true
     }
 
     #: A counted loop of `name` over `start..stop`, its body a statement or a callback.
@@ -2460,6 +2609,8 @@ pub class Builder {
         }
         self.ret_join = join
         self.inlining.push(name)
+        let saved_fast = self.fast
+        self.fast = has_decorator(decl, "fast_math")
         let body = decl.require("body")
         if decl.flag("isExprBody") or body.kind != NodeKind.Block {
             self._return_values(body)
@@ -2470,6 +2621,7 @@ pub class Builder {
             if self.ret_tys.len() > 0 { _unsupported("a path that falls off the end without a return") }
             self._return([])
         }
+        self.fast = saved_fast
         self.inlining.pop()
         let recv_cls = if recv is not null { self.agg_of["self"] } else { "" }
         self._pop_scope()

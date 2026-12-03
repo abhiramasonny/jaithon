@@ -2,6 +2,7 @@
 #: elements across single-block loops (stores sunk to the exit, flushed on traps), and the
 #: entry guards that keep assumed-distinct lists apart.
 from .ir import Func, Val, Block, Loop, T_VOID, T_I64, T_F64, T_BOOL, T_PTR
+from .ir import O_GEMM
 from .ir import O_ARG, O_CI, O_LOAD, O_STORE, O_CALL, O_IADD, O_ISHL, O_ICMP, O_IOR, O_NOT
 from .ir import O_UCHK, K_JMP, K_BR, E_U8, C_LE, S_FALLBACK, is_trap, may_alias
 from .opt import preheader
@@ -60,7 +61,7 @@ pub fn forward(f: Func) -> bool {
                 }
                 keep.push((p, x, v.args[2]))
                 avail = keep
-            } elif v.op == O_CALL {
+            } elif v.op == O_CALL or v.op == O_GEMM {
                 avail = []
             }
             kept.push(i)
@@ -113,7 +114,7 @@ fn _promote_loop(f: Func, lp: Loop) -> bool {
     var bad: set[int] = set()
     for i in h.insts {
         let v = f.vals[i]
-        if v.op == O_CALL { return false }
+        if v.op == O_CALL or v.op == O_GEMM { return false }
         if v.op != O_LOAD and v.op != O_STORE { continue }
         let p = v.args[0]
         if p not in ptrs { ptrs.push(p) }

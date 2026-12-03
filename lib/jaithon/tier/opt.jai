@@ -5,6 +5,7 @@ from .ir import T_VOID, T_I64, T_F64, T_BOOL
 from .ir import O_NOP, O_ARG, O_PARAM, O_CI, O_CF, O_IADD, O_ISUB, O_IMUL, O_IAND, O_IOR
 from .ir import O_IXOR, O_ISHL, O_ISHR, O_INEG, O_IMIN, O_IMAX, O_FADD, O_FSUB, O_FMUL
 from .ir import O_FDIV, O_FNEG, O_FABS, O_FSQRT, O_I2F, O_ICMP, O_FCMP, O_NOT, O_SEL
+from .ir import O_GEMM
 from .ir import O_LOAD, O_STORE, O_CALL, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO
 from .ir import O_INDEX, O_UCHK, O_ABSO, O_IDIVF, O_IMODF, O_FMIN, O_FMAX, O_F2I
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
@@ -601,7 +602,7 @@ pub fn licm(f: Func) -> bool {
                 inside.add(i)
                 let v = f.vals[i]
                 if v.op == O_STORE and v.args[0] not in stored { stored.push(v.args[0]) }
-                if v.op == O_CALL { calls = true }
+                if v.op == O_CALL or v.op == O_GEMM { calls = true }
             }
         }
         var moved = true

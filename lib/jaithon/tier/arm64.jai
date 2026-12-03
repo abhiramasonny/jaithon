@@ -8,7 +8,7 @@ from .ir import O_FFLOOR, O_FCEIL, O_FTRUNC, O_I2F, O_ICMP, O_FCMP, O_NOT, O_SEL
 from .ir import O_LOAD, O_STORE, O_CALL, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO
 from .ir import O_INDEX, O_F2I, O_ABSO, O_UCHK, O_ADDR, O_LDX, O_STX, O_VLDX, O_VSTX, O_COPY
 from .ir import O_VLOAD, O_VSTORE, O_VADD, O_VSUB, O_VMUL, O_VDIV, O_VSPLAT, O_VPACK, O_VLANE
-from .ir import O_VMULL, O_VNEG, O_VSQRT, O_FRND, O_EXT, O_F2IS, O_ISHRU
+from .ir import O_VMULL, O_VNEG, O_VSQRT, O_FRND, O_EXT, O_F2IS, O_ISHRU, O_GEMM
 from .ir import E_F32, E_I32, E_U32, elem_width
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
 from .ir import S_INDEX, S_OVERFLOW, S_IDIV0, S_F2I, OV_ADD, OV_SUB, OV_MUL, OV_FLOORDIV
@@ -26,6 +26,7 @@ from .a64 import ldr_s, str_s, ldr_w, str_w, ldrsw, ldr_s_rr, str_s_rr, ldr_w_rr
 from .a64 import ldrsw_rr, fcvt_sd, fcvt_ds, ext_bits, fcvtzs_w, fcvtzu_w, lsrv, lsr_ri
 from .a64 import ret, vfadd, vfsub, vfmul, vfdiv, vfneg, vfsqrt, vfmul_elem, vmov, vzero, vdup
 from .a64 import dup_lane, ins_hi, ins_lo, tst_rr
+from .sme import gemm_kernel
 
 let _X15: int = 15
 let _X16: int = 16
@@ -306,6 +307,8 @@ pub class Emitter {
     pub var flags_cond: int
     pub var forward: dict[int, int]
     pub var last_fcmp: tuple[int, int, int]
+    #: The label of each SME kernel variant the unit calls, by gemm immediate.
+    pub var gemm_labels: dict[int, int]
 
     pub fn init(self) {
         self.words = []
@@ -324,6 +327,7 @@ pub class Emitter {
         self.flags_cond = -1
         self.forward = {}
         self.last_fcmp = (-9, -1, -1)
+        self.gemm_labels = {}
     }
 
     pub fn put(self, w: int) -> void {
@@ -1026,6 +1030,10 @@ pub class Emitter {
             self.call(v)
             return
         }
+        if op == O_GEMM {
+            self.gemm(v)
+            return
+        }
         if op == O_INDEX {
             let d = self.dx(id)
             let x = self.gx(args[0], _X16)
@@ -1349,6 +1357,23 @@ pub class Emitter {
         self.done(v.id, d)
     }
 
+    fn gemm(self, v: Val) -> void {
+        var dsts: list[int] = []
+        var srcs: list[int] = []
+        var tys: list[int] = []
+        for (k, x) in v.args.enumerate() {
+            dsts.push(k)
+            srcs.push(self.src_of(x))
+            tys.push(T_I64)
+        }
+        self.parallel(dsts, srcs, tys)
+        if v.imm not in self.gemm_labels { self.gemm_labels[v.imm] = self.label() }
+        self.fixes.push(_Fix(self.words.len(), 3, -1, self.gemm_labels[v.imm], 0))
+        self.put(0)
+        let loc = self.a.loc[v.id]
+        if loc >= 0 { self.move1(loc, 0, T_I64) }
+    }
+
     fn call(self, v: Val) -> void {
         let f = self.f
         var dsts: list[int] = []
@@ -1496,6 +1521,10 @@ pub fn lower_unit(fns: list[Func], exported: list[bool]) -> Code {
         let al = allocate(f, order)
         code.offsets.push(e.words.len())
         e.function(f, al, body_labels[k])
+    }
+    for (imm, lbl) in e.gemm_labels.items() {
+        e.here(lbl)
+        for w in gemm_kernel(imm) { e.put(w) }
     }
     for fx in e.fixes {
         if fx.kind == 3 {
