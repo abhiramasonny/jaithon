@@ -12,6 +12,10 @@ from .log import set_logger_level, set_default_level, parse_severity, set_consol
 from .host import host_enabled
 from .link import HostGraph, HostPort
 from .transport import Inbox
+from .network import NetConfig, NetShared, net_config_from_env
+from .netd import net_main
+from std.isolate import spawn_with
+from std.net import UdpSocket
 
 #: Inbox entry kind: a message for a subscription.
 pub const DATA: int = 0
@@ -19,6 +23,10 @@ pub const DATA: int = 0
 pub const WAKE: int = 1
 #: Inbox entry kind: a guard condition trigger.
 pub const GUARD: int = 2
+#: Inbox entry kind: a message from another host (the publisher's gid last).
+pub const NET: int = 3
+#: Inbox entry kind: samples from another host the network gave up on.
+pub const NET_LOST: int = 4
 
 #: Raised when an operation needs a context that is shut down, or a context that was never set up
 #: in this isolate.
@@ -37,12 +45,16 @@ pub class Context {
     pub let debug: bool
     #: How many inbox entries an isolate buffers before senders drop or wait.
     pub let inbox_capacity: int
+    #: The network isolate, or null when this context is off the network.
+    pub var net_isolate: any
 
     #: `args` are command-line arguments (ROS arguments go after `--ros-args`). `domain_id`
     #: defaults to `ROS_DOMAIN_ID` or 0; `time` defaults to the real clocks; `debug` defaults to
     #: `JAIROS_DEBUG=1`. `host` joins the host registry so other processes on this machine see the
     #: graph; it defaults to on, except with an injected manual time source (hermetic), with
-    #: `ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` or with `JAIROS_HOST=0`.
+    #: `ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` or with `JAIROS_HOST=0`. `net` puts the context on the
+    #: network (see `NetConfig`); it defaults to `network.net_config_from_env()`, which is off unless
+    #: `JAIROS_NET` or static peers are set, and is never on for a manual time source.
     pub fn init(
         self,
         args: list[str]? = null,
@@ -50,18 +62,70 @@ pub class Context {
         time: TimeSource? = null,
         debug: bool? = null,
         inbox_capacity: int = 4096,
-        host: bool? = null
+        host: bool? = null,
+        net: NetConfig? = null
     ) {
         let env_id = _env_int("ROS_DOMAIN_ID") ?? 0
         let id = domain_id ?? env_id
         if id < 0 or id > 232 { throw ValueError(f"domain id must be 0..232, got {id}") }
         let source = time ?? TimeSource()
         let me = pid()
-        let graph = if host_enabled(host, source.is_manual()) { HostGraph(id, me) } else { null }
+        var cfg = net
+        if cfg == null and not source.is_manual() and host != false { cfg = net_config_from_env() }
+        var want_host = host_enabled(host, source.is_manual())
+        var tag = __prim__.os_env().get("JAIROS_HOST_TAG") ?? ""
+        if cfg != null {
+            cfg.resolve_for(id)
+            if cfg.tag != "" { tag = cfg.tag }
+            if cfg.private {
+                tag = f"p{me}"
+                want_host = host != false
+            }
+            if not want_host { cfg = null }
+        }
+        let graph = if want_host { HostGraph(id, me, tag) } else { null }
         self.domain = Domain(id, source, me, graph)
         self.args = parse_ros_args(args ?? argv())
         self.debug = debug ?? __prim__.os_env().get("JAIROS_DEBUG") == "1"
         self.inbox_capacity = inbox_capacity
+        self.net_isolate = null
+        if cfg != null and graph != null { self.start_net(cfg, graph) }
+    }
+
+    fn start_net(self, cfg: NetConfig, graph: HostGraph) -> void {
+        let reg = graph.reg
+        for (_slot, owner, rec) in reg.entries() {
+            if owner == reg.pid and rec["k"] == "net" and rec.get("host") == null { return }
+        }
+        let data = UdpSocket()
+        data.bind(cfg.address, 0)
+        data.set_nonblocking(true)
+        try { data.set_recv_buffer(8 * 1024 * 1024) } catch _e: Error { }
+        try { data.set_send_buffer(4 * 1024 * 1024) } catch _e2: Error { }
+        let key = (__prim__.random_u64() & 0x7FFFFFFF) | 1
+        let shared = NetShared(self.domain.domain_id, key, cfg.address, data.local_addr()[1], cfg.mtu)
+        shared.slot = reg.put({"k": "net", "ip": shared.ip, "port": shared.port, "key": key})
+        self.domain.net = shared
+        reg.bump()
+        self.net_isolate = spawn_with(net_main, [self, shared, cfg, data], name: "jairos-net")
+    }
+
+    fn stop_net(self) -> void {
+        let shared = self.domain.net
+        if shared == null { return }
+        shared.stop.store(1)
+        let poke = UdpSocket()
+        try {
+            poke.bind(shared.ip, 0)
+            poke.send_to(bytes("w"), shared.ip, shared.port)
+        } catch _e: Error {
+        } finally {
+            poke.close()
+        }
+        let iso = self.net_isolate
+        if iso != null { let _done = iso.join_timeout(1000) }
+        if shared.slot >= 0 { self.domain.host.reg.drop(shared.slot) }
+        self.domain.host.reg.bump()
     }
 
     #: True until `shutdown` runs in any isolate.
@@ -73,7 +137,11 @@ pub class Context {
         if not self.domain.down.cas(0, 1) { throw ContextError(f"context already shut down") }
         if self.domain.host != null {
             let rt = _runtimes.get(self.domain.key())
-            if rt != null and rt.port != null { rt.port.close_all() }
+            if rt != null and rt.port != null {
+                rt.port.flush_net()
+                rt.port.close_all()
+            }
+            self.stop_net()
             self.domain.update(fn(g: dict[str, any]) -> any {
                 g["host_down"] = true
                 return null
@@ -204,6 +272,12 @@ pub class Runtime {
         } elif kind == GUARD {
             let g = self.guards.get(entry[1])
             if g != null { g.set_triggered() }
+        } elif kind == NET {
+            let sub = self.subs.get(entry[1])
+            if sub != null { sub.enqueue(entry.slice(0, 10), entry[10]) }
+        } elif kind == NET_LOST {
+            let sub = self.subs.get(entry[1])
+            if sub != null { sub.note_lost(entry[2]) }
         }
     }
 

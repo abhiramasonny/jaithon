@@ -13,6 +13,7 @@ const H_RT_HWM: int = 24
 const H_ENT_HWM: int = 32
 const H_ENT_HINT: int = 40
 const H_LAST_REAP: int = 48
+const H_HOST_ID: int = 64
 const HEADER: int = 4096
 const RT_SLOTS: int = 1024
 const RT_BYTES: int = 64
@@ -32,8 +33,12 @@ pub class RegistryError extends RuntimeError {
     pub fn init(self, message: str) { super(message) }
 }
 
-#: `/jairos.<domain>.registry`.
-pub fn registry_name(domain_id: int) -> str { return f"/jairos.{domain_id}.registry" }
+#: `/jairos.<domain>.registry`, or `/jairos.<domain>.<tag>.registry` for a host tag (several
+#: simulated hosts on one machine, or a process kept to itself).
+pub fn registry_name(domain_id: int, tag: str = "") -> str {
+    if tag == "" { return f"/jairos.{domain_id}.registry" }
+    return f"/jairos.{domain_id}.{tag}.registry"
+}
 
 #: Open (creating if needed) the shared memory segment `name` of `size` usable bytes; returns the
 #: handle the `__prim__.shm_*` accessors take.
@@ -74,9 +79,9 @@ pub class HostRegistry {
     pub let token: int
     pub let lease_ns: int
 
-    pub fn init(self, domain_id: int, pid: int) {
+    pub fn init(self, domain_id: int, pid: int, tag: str = "") {
         self.domain_id = domain_id
-        self.name = registry_name(domain_id)
+        self.name = registry_name(domain_id, tag)
         self.pid = pid
         self.token = __prim__.random_u64() & 0x7FFFFFFFFFFFFFFF
         self.lease_ns = _lease_ns()
@@ -96,6 +101,16 @@ pub class HostRegistry {
             )
         }
         self.reap(true)
+    }
+
+    #: The id every process on this host (registry) shares on the network, set by the first to ask.
+    pub fn host_id(self) -> int {
+        let h = self.handle
+        let have = __prim__.shm_load_u64(h, H_HOST_ID)
+        if have != 0 { return have }
+        let mine = (__prim__.random_u64() & 0x3FFFFFFFFFFFFFFF) | 1
+        __prim__.shm_cas_u64(h, H_HOST_ID, 0, mine)
+        return __prim__.shm_load_u64(h, H_HOST_ID)
     }
 
     #: How many graph changes the registry has seen.
@@ -234,6 +249,23 @@ pub class HostRegistry {
             if __prim__.shm_load_u32(h, at) != LIVE { continue }
             let owner = __prim__.shm_load_u64(h, at + 8)
             if owner == self.pid { continue }
+            let n = __prim__.shm_load_u32(h, at + 4)
+            let text = __prim__.shm_read_bytes(h, at + ENT_HEAD, n).decode()
+            if __prim__.shm_load_u32(h, at) != LIVE { continue }
+            out.push((i, owner, parse(text)))
+        }
+        return out
+    }
+
+    #: Every live entry, this process's included, as `(slot, pid, record)`.
+    pub fn entries(self) -> list[(int, int, dict[str, any])] {
+        let h = self.handle
+        var out: list[(int, int, dict[str, any])] = []
+        let top = __prim__.shm_load_u64(h, H_ENT_HWM)
+        for i in 0..top {
+            let at = ENT_BASE + i * ENT_BYTES
+            if __prim__.shm_load_u32(h, at) != LIVE { continue }
+            let owner = __prim__.shm_load_u64(h, at + 8)
             let n = __prim__.shm_load_u32(h, at + 4)
             let text = __prim__.shm_read_bytes(h, at + ENT_HEAD, n).decode()
             if __prim__.shm_load_u32(h, at) != LIVE { continue }
