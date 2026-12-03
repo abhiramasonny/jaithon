@@ -9,6 +9,9 @@ from .names import RosArgs, parse_ros_args
 export { RosArgs }
 from .time import TimeSource
 from .log import set_logger_level, set_default_level, parse_severity, set_console_enabled
+from .host import host_enabled
+from .link import HostGraph, HostPort
+from .transport import Inbox
 
 #: Inbox entry kind: a message for a subscription.
 pub const DATA: int = 0
@@ -37,19 +40,25 @@ pub class Context {
 
     #: `args` are command-line arguments (ROS arguments go after `--ros-args`). `domain_id`
     #: defaults to `ROS_DOMAIN_ID` or 0; `time` defaults to the real clocks; `debug` defaults to
-    #: `JAIROS_DEBUG=1`.
+    #: `JAIROS_DEBUG=1`. `host` joins the host registry so other processes on this machine see the
+    #: graph; it defaults to on, except with an injected manual time source (hermetic), with
+    #: `ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` or with `JAIROS_HOST=0`.
     pub fn init(
         self,
         args: list[str]? = null,
         domain_id: int? = null,
         time: TimeSource? = null,
         debug: bool? = null,
-        inbox_capacity: int = 4096
+        inbox_capacity: int = 4096,
+        host: bool? = null
     ) {
         let env_id = _env_int("ROS_DOMAIN_ID") ?? 0
         let id = domain_id ?? env_id
         if id < 0 or id > 232 { throw ValueError(f"domain id must be 0..232, got {id}") }
-        self.domain = Domain(id, time ?? TimeSource(), pid())
+        let source = time ?? TimeSource()
+        let me = pid()
+        let graph = if host_enabled(host, source.is_manual()) { HostGraph(id, me) } else { null }
+        self.domain = Domain(id, source, me, graph)
         self.args = parse_ros_args(args ?? argv())
         self.debug = debug ?? __prim__.os_env().get("JAIROS_DEBUG") == "1"
         self.inbox_capacity = inbox_capacity
@@ -62,6 +71,12 @@ pub class Context {
     #: on-shutdown callbacks run.
     pub fn shutdown(self, reason: str = "user called shutdown") -> void {
         if not self.domain.down.cas(0, 1) { throw ContextError(f"context already shut down") }
+        if self.domain.host != null {
+            self.domain.update(fn(g: dict[str, any]) -> any {
+                g["host_down"] = true
+                return null
+            })
+        }
         self.domain.wake_all()
         let rt = _runtimes.get(self.domain.key())
         if rt != null { rt.run_shutdown_callbacks(reason) }
@@ -108,6 +123,9 @@ pub class Runtime {
     #: This isolate's id in the graph.
     pub let rid: int
     pub let inbox: Channel[any]
+    #: The host transport of this isolate (`link.HostPort`), or null when the domain is
+    #: process-local.
+    pub let port: any
     pub var subs: dict[int, any]
     pub var pubs: dict[int, any]
     pub var guards: dict[int, any]
@@ -125,7 +143,16 @@ pub class Runtime {
         self.ctx = ctx
         self.domain = ctx.domain
         self.rid = ctx.domain.next_id()
-        self.inbox = Channel[any](capacity: ctx.inbox_capacity)
+        let graph = ctx.domain.host
+        if graph != null {
+            let reg = graph.reg
+            let box = Inbox(ctx.inbox_capacity, reg, reg.claim_runtime())
+            self.inbox = box
+            self.port = HostPort(self, graph, box)
+        } else {
+            self.inbox = Channel[any](capacity: ctx.inbox_capacity)
+            self.port = null
+        }
         self.subs = {}
         self.pubs = {}
         self.guards = {}
@@ -180,6 +207,7 @@ pub class Runtime {
 
     #: Bring every local endpoint up to date with the graph if it changed.
     pub fn refresh(self) -> void {
+        if self.port != null { self.domain.snapshot() }
         let v = self.domain.version.load()
         if v == self.seen_version or self.refreshing { return }
         self.refreshing = true
@@ -202,6 +230,7 @@ pub class Runtime {
             self.dispatch(entry)
             n += 1
         }
+        if self.port != null { n += self.port.drain() }
         self.refresh()
         return n
     }
@@ -210,6 +239,7 @@ pub class Runtime {
     #: forever, `null` does not block), then pump. With a manual time source the wait is at most
     #: `real_cap_ns` of real time.
     pub fn wait(self, until_ns: int, real_cap_ns: int = 50_000_000) -> int {
+        if self.port != null { return self.port.wait(until_ns) }
         let time = self.domain.time
         if time.is_manual() {
             let (got, entry) = self.inbox.recv_timeout(max(0, real_cap_ns // 1_000_000))

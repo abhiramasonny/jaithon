@@ -59,13 +59,17 @@ pub class Domain {
     pub let ids: Atomic
     pub let pid: int
     let uid: int
+    #: The host registry link (`link.HostGraph`), or null when this domain is process-local.
+    pub let host: any
+    #: The registry change count this isolate last took into the graph.
+    pub var host_seen: int
     let box: Channel[any]
     let lock: Mutex
     let changed: Condition
     var cache: dict[str, any]
     var cache_version: int
 
-    pub fn init(self, domain_id: int, time: TimeSource, pid: int) {
+    pub fn init(self, domain_id: int, time: TimeSource, pid: int, host: any = null) {
         self.domain_id = domain_id
         self.time = time
         self.version = Atomic(0)
@@ -73,6 +77,8 @@ pub class Domain {
         self.ids = Atomic(0)
         self.pid = pid
         self.uid = monotonic_ns()
+        self.host = host
+        self.host_seen = -1
         self.box = Channel[any](capacity: 1)
         self.lock = Mutex()
         self.changed = Condition()
@@ -89,6 +95,7 @@ pub class Domain {
 
     #: The graph as of now: a snapshot shared by readers in this isolate until the next change.
     pub fn snapshot(self) -> dict[str, any] {
+        if self.host != null and self.host.moved(self.host_seen) { self.update(fn(g: dict[str, any]) -> any { return null }) }
         let v = self.version.load()
         if v == self.cache_version { return self.cache }
         let g = self.box.recv()
@@ -107,6 +114,10 @@ pub class Domain {
         try {
             result = change(g)
             inboxes = g["inboxes"].values()
+            if self.host != null {
+                self.host.sync(g)
+                self.host_seen = g["host_seen"]
+            }
         } finally {
             self.version.add(1)
             self.box.send(g)
@@ -125,19 +136,26 @@ pub class Domain {
         self.lock.lock()
         var changed = true
         while self.version.load() == seen {
+            if self.host != null and self.host.moved(self.host_seen) {
+                self.lock.unlock()
+                self.snapshot()
+                self.lock.lock()
+                continue
+            }
             if self.down.load() != 0 {
                 changed = false
                 break
             }
+            let step = if self.host != null { 1 } else { 100 }
             if deadline < 0 {
-                self.changed.wait_timeout(self.lock, 100)
+                self.changed.wait_timeout(self.lock, step)
             } else {
                 let left = deadline - monotonic_ns()
                 if left <= 0 {
                     changed = false
                     break
                 }
-                self.changed.wait_timeout(self.lock, max(1, left // 1_000_000))
+                self.changed.wait_timeout(self.lock, max(1, min(step, left // 1_000_000)))
             }
         }
         self.lock.unlock()

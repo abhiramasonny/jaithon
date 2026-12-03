@@ -1,0 +1,581 @@
+#: Link selection between processes: mirroring this process's graph into the host registry and
+#: other processes' entries back, the per-isolate port that moves samples over shared memory, and
+#: the `ros2 topic info -v` view of every publisher/subscription pair.
+from std.json import stringify
+from std.time import monotonic_ns
+from .host import HostRegistry
+from .transport import TopicWriter, TopicReader, Loan, Inbox, segment_name, ENC_LOAN, ENC_NATIVE_BYTES
+from .transport import PUSH_OK, PUSH_EVICTED, PUSH_FULL, PUSH_DROPPED
+from .qos import QoS, History, Reliability, check_compatible, policy_name
+
+const DATA: int = 0
+const SPIN_START_NS: int = 20_000
+const SPIN_MIN_NS: int = 2_000
+const SPIN_MAX_NS: int = 50_000
+const HOUSEKEEP_NS: int = 50_000_000
+const KEEP_ALL_DEFAULT_CAP: int = 1000
+
+export { Loan }
+
+#: The graph id of entity `id` of process `pid` as other processes see it.
+pub fn remote_id(pid: int, id: int) -> int { return pid << 32 | id }
+
+fn _qos_json(q: dict[str, any]) -> dict[str, any] {
+    let out: dict[str, any] = {}
+    for (k, v) in q.items() { out[k] = v }
+    return out
+}
+
+fn _export(rec: dict[str, any], kind: str, seg: str) -> dict[str, any] {
+    let out: dict[str, any] = {"k": kind}
+    if kind == "node" {
+        out["id"] = rec["id"]
+        out["name"] = rec["name"]
+        out["ns"] = rec["ns"]
+        out["enclave"] = rec["enclave"]
+        return out
+    }
+    out["id"] = rec["id"]
+    out["topic"] = rec["topic"]
+    out["type"] = rec["type"]
+    out["hash"] = rec["hash"]
+    out["qos"] = _qos_json(rec["qos"])
+    out["node_id"] = rec["node_id"]
+    out["node_name"] = rec["node_name"]
+    out["node_ns"] = rec["node_ns"]
+    out["gid"] = rec["gid"]
+    if kind == "pub" {
+        out["seg"] = seg
+        out["a0"] = rec["assert"].load()
+    } else {
+        out["filter"] = rec["filter"]
+        out["ignore_local"] = rec["ignore_local"]
+    }
+    return out
+}
+
+fn _qos_ints(q: dict[str, any]) -> dict[str, any] {
+    let out: dict[str, any] = {}
+    for (k, v) in q.items() {
+        if v is float { out[k] = int(v) } else { out[k] = v }
+    }
+    return out
+}
+
+#: Joins a `Domain` to the host registry: local nodes and endpoints are listed there, and other
+#: processes' entries appear in the graph as records with `"remote": true`.
+pub class HostGraph {
+    pub let reg: HostRegistry
+    pub let pid: int
+    pub let domain_id: int
+
+    pub fn init(self, domain_id: int, pid: int) {
+        self.domain_id = domain_id
+        self.pid = pid
+        self.reg = HostRegistry(domain_id, pid)
+    }
+
+    #: The segment name publisher `id` of this process uses for `topic`.
+    pub fn segment_for(self, topic: str, id: int) -> str {
+        return segment_name(self.domain_id, topic, self.pid, id, self.reg.token)
+    }
+
+    #: Bring the registry and the graph `g` (locked by the caller) in step. Returns whether the
+    #: graph took in remote changes.
+    pub fn sync(self, g: dict[str, any]) -> bool {
+        if not g.has("host_out") {
+            g["host_out"] = {}
+            g["host_txt"] = {}
+            g["host_seen"] = -1
+            g["host_inc"] = {}
+        }
+        let out = g["host_out"]
+        let txt = g["host_txt"]
+        let down = g.get("host_down") == true
+        var want: dict[str, dict[str, any]] = {}
+        if not down {
+            for (nid, n) in g["nodes"].items() {
+                if n.get("remote") != true {
+                    let copy: dict[str, any] = {"id": nid, "name": n["name"], "ns": n["ns"], "enclave": n["enclave"]}
+                    want[f"n{nid}"] = _export(copy, "node", "")
+                }
+            }
+            for (eid, e) in g["endpoints"].items() {
+                if e.get("remote") == true { continue }
+                let seg = if e["kind"] == "pub" { self.segment_for(e["topic"], eid) } else { "" }
+                want[f"e{eid}"] = _export(e, e["kind"], seg)
+            }
+            for (peer, v) in g["incompat"].items() {
+                if peer < 1 << 32 { continue }
+                let rec: dict[str, any] = {"k": "incompat", "target_pid": peer >> 32, "target": peer & 0xFFFFFFFF, "count": v[0], "policy": v[1]}
+                want[f"i{peer}"] = rec
+            }
+        }
+        var changed = false
+        for key in out.keys() {
+            if not want.has(key) {
+                self.reg.drop(out[key])
+                out.remove(key)
+                txt.remove(key)
+                changed = true
+            }
+        }
+        for (key, rec) in want.items() {
+            let text = stringify(rec)
+            if txt.get(key) == text and self.reg.owns(out[key]) { continue }
+            if out.has(key) { self.reg.drop(out[key]) }
+            out[key] = self.reg.put(rec)
+            txt[key] = text
+            changed = true
+        }
+        if changed { self.reg.bump() }
+        let now = self.reg.changes()
+        if now == g["host_seen"] { return false }
+        g["host_seen"] = now
+        self.take_in(g)
+        return true
+    }
+
+    fn take_in(self, g: dict[str, any]) -> void {
+        for k in g["nodes"].keys() { if g["nodes"][k].get("remote") == true { g["nodes"].remove(k) } }
+        for k in g["endpoints"].keys() { if g["endpoints"][k].get("remote") == true { g["endpoints"].remove(k) } }
+        let inc_seen = g["host_inc"]
+        for (slot, owner, rec) in self.reg.others() {
+            let kind = rec["k"]
+            if kind == "node" {
+                let n: dict[str, any] = {"name": rec["name"], "ns": rec["ns"], "rid": -1, "enclave": rec["enclave"], "remote": true, "pid": owner}
+                g["nodes"][remote_id(owner, rec["id"])] = n
+            } elif kind == "pub" or kind == "sub" {
+                let cid = remote_id(owner, rec["id"])
+                let e: dict[str, any] = {
+                    "id": cid,
+                    "kind": kind,
+                    "topic": rec["topic"],
+                    "type": rec["type"],
+                    "hash": rec["hash"],
+                    "qos": _qos_ints(rec["qos"]),
+                    "node_id": remote_id(owner, rec["node_id"]),
+                    "node_name": rec["node_name"],
+                    "node_ns": rec["node_ns"],
+                    "gid": rec["gid"],
+                    "rid": -1,
+                    "remote": true,
+                    "pid": owner,
+                    "src_id": rec["id"],
+                    "pending": null,
+                    "adapter": 0,
+                    "filter": null,
+                    "ignore_local": false,
+                }
+                if kind == "pub" {
+                    e["seg"] = rec["seg"]
+                    e["assert"] = RemoteAssert(rec["seg"], rec["a0"])
+                } else {
+                    e["filter"] = rec["filter"]
+                    e["ignore_local"] = rec["ignore_local"]
+                }
+                g["endpoints"][cid] = e
+            } elif kind == "incompat" and rec["target_pid"] == self.pid {
+                let target = rec["target"]
+                let before = inc_seen.get(slot) ?? 0
+                if rec["count"] > before {
+                    let seen = g["incompat"].get(target) ?? [0, 0]
+                    g["incompat"][target] = [seen[0] + rec["count"] - before, rec["policy"]]
+                    inc_seen[slot] = rec["count"]
+                }
+            }
+        }
+    }
+
+    #: Whether the registry moved since `seen`.
+    pub fn moved(self, seen: int) -> bool { return self.reg.changes() != seen }
+}
+
+#: The liveliness assertion time of a publisher in another process: the steady time of its last
+#: publish as its segment records it, or its creation time before that.
+pub class RemoteAssert {
+    pub let segment: str
+    pub let created: int
+    var handle: int
+
+    pub fn init(self, segment: str, created: int) {
+        self.segment = segment
+        self.created = created
+        self.handle = 0
+    }
+
+    pub fn load(self) -> int {
+        if self.handle <= 0 {
+            let h = __prim__.shm_open(self.segment, 0, 0)
+            if h < 0 { return self.created }
+            self.handle = h
+        }
+        return max(self.created, __prim__.shm_load_u64(self.handle, 64))
+    }
+}
+
+class _Attached {
+    pub let reader: TopicReader
+    pub let gid: list[int]
+    pub let cap: int
+    pub let keep_all: bool
+
+    pub fn init(self, reader: TopicReader, gid: list[int], cap: int, keep_all: bool) {
+        self.reader = reader
+        self.gid = gid
+        self.cap = cap
+        self.keep_all = keep_all
+    }
+}
+
+#: One isolate's end of the host transport: its doorbell, the segments of its publishers that have
+#: subscribers in other processes, and its subscriptions' attachments to other processes' segments.
+pub class HostPort {
+    pub let reg: HostRegistry
+    pub let slot: int
+    let rt: any
+    let graph: HostGraph
+    let bell: int
+    var writers: dict[int, TopicWriter]
+    var staged: dict[int, int]
+    var readers: dict[int, dict[int, _Attached]]
+    var spin: int
+    var next_housekeep: int
+
+    pub fn init(self, rt: any, graph: HostGraph, inbox: Inbox) {
+        self.rt = rt
+        self.graph = graph
+        self.reg = graph.reg
+        self.slot = inbox.slot
+        self.bell = self.reg.bell(inbox.slot)
+        self.writers = {}
+        self.staged = {}
+        self.readers = {}
+        self.spin = SPIN_START_NS
+        self.next_housekeep = 0
+    }
+
+    #: The segment of publisher `p`, created on first use.
+    pub fn writer(self, p: any) -> TopicWriter {
+        let found = self.writers.get(p.id)
+        if found != null { return found }
+        let q = p.qos
+        let depth = if q.history == History.KEEP_ALL { max(q.depth, 16) } else { q.depth }
+        let plain_size = if p.msg_type.PLAIN { p.msg_type.NATIVE_SIZE } else { 0 }
+        let w = TopicWriter(self.reg, self.graph.segment_for(p.topic, p.id), plain_size, depth, self.slot)
+        self.writers[p.id] = w
+        self.reg.bump()
+        return w
+    }
+
+    #: The reader slot of the remote subscription `rec` in publisher `p`'s segment, creating the
+    #: segment first: `(slot, generation)`, or `(-1, 0)` until the subscriber attaches.
+    pub fn link_for(self, p: any, rec: dict[str, any]) -> (int, int) {
+        let w = self.writer(p)
+        w.reap_readers()
+        return w.reader_slot(rec["pid"], rec["src_id"])
+    }
+
+    #: Queue the sample being published by `p` for the reader slot `slot`/`gen`, writing it into
+    #: the segment once per publish. Returns a `PUSH_*` code.
+    pub fn push(self, p: any, slot: int, gen: int, msg: any, ts: int, seq: int, expires: int) -> int {
+        let w = self.writer(p)
+        let timeout = if p.qos.reliability == Reliability.RELIABLE { max(p.qos.keep_all_timeout_ns, 0) } else { 0 }
+        var ref = self.staged.get(p.id) ?? -1
+        if ref < 0 {
+            ref = w.stage(msg.to_native(), ts, seq, expires, monotonic_ns(), timeout)
+            if ref < 0 { return PUSH_DROPPED }
+            self.staged[p.id] = ref
+        }
+        return w.push(ref, slot, gen, max(p.qos.keep_all_timeout_ns, 0))
+    }
+
+    #: Use `loan` as the sample `p` is publishing now (no copy).
+    pub fn stage_loan(self, p: any, loan: Loan, ts: int, seq: int, expires: int) -> void {
+        let w = self.writer(p)
+        w.stamp(loan.ref, loan.length, ts, seq, expires, monotonic_ns())
+        w.loans += 1
+        self.staged[p.id] = loan.ref
+    }
+
+    #: A slot of publisher `p`'s segment to fill in place.
+    pub fn loan(self, p: any, size: int) -> Loan {
+        let w = self.writer(p)
+        return w.loan(size, max(p.qos.keep_all_timeout_ns, 0))
+    }
+
+    #: Finish `p`'s publish: drop the writer's reference and ring the subscribers' doorbells.
+    pub fn published(self, p: any) -> void {
+        let w = self.writers.get(p.id)
+        if w == null { return }
+        let ref = self.staged.get(p.id) ?? -1
+        if ref >= 0 {
+            self.staged.remove(p.id)
+            w.release(ref)
+        }
+        w.ring()
+    }
+
+    #: `(sent, dropped)` of `p`'s link to reader slot `slot`.
+    pub fn counters(self, p: any, slot: int) -> (int, int) {
+        let w = self.writers.get(p.id)
+        if w == null { return (0, 0) }
+        return w.counters(slot)
+    }
+
+    #: `(bytes copied, loans)` through `p`'s segment.
+    pub fn writer_stats(self, p: any) -> (int, int) {
+        let w = self.writers.get(p.id)
+        if w == null { return (0, 0) }
+        return (w.copied, w.loans)
+    }
+
+    #: `(bytes copied, loans)` into subscription `sub_id` from other processes.
+    pub fn reader_stats(self, sub_id: int) -> (int, int) {
+        var copied = 0
+        var loans = 0
+        for a in (self.readers.get(sub_id) ?? {}).values() {
+            copied += a.reader.copied
+            loans += a.reader.loans
+        }
+        return (copied, loans)
+    }
+
+    #: Attach subscription `s` to the segments of the remote publishers `recs` and leave those of
+    #: publishers that are gone.
+    pub fn sync_sub(self, s: any, recs: list[dict[str, any]]) -> void {
+        var mine = self.readers.get(s.id)
+        if mine == null {
+            mine = {}
+            self.readers[s.id] = mine
+        }
+        let attached: dict[int, _Attached] = mine
+        var changed = false
+        var live: dict[int, bool] = {}
+        let keep_all = s.qos.history == History.KEEP_ALL
+        let cap = if s.qos.depth > 0 { s.qos.depth } else { KEEP_ALL_DEFAULT_CAP }
+        let reliable = s.qos.reliability != Reliability.BEST_EFFORT
+        for rec in recs {
+            live[rec["id"]] = true
+            if attached.has(rec["id"]) { continue }
+            let r = TopicReader.attach(rec["seg"], self.reg.pid, self.slot, s.id, cap, keep_all, reliable)
+            if r == null { continue }
+            attached[rec["id"]] = _Attached(r, rec["gid"], cap, keep_all)
+            changed = true
+        }
+        for pid in attached.keys() {
+            if not live.has(pid) {
+                attached[pid].reader.detach()
+                attached.remove(pid)
+                changed = true
+            }
+        }
+        if changed { self.reg.bump() }
+    }
+
+    #: Leave every segment subscription `sub_id` is attached to.
+    pub fn close_sub(self, sub_id: int) -> void {
+        let mine = self.readers.get(sub_id)
+        if mine == null { return }
+        for a in mine.values() { a.reader.detach() }
+        self.readers.remove(sub_id)
+        self.reg.bump()
+    }
+
+    #: Remove publisher `pub_id`'s segment.
+    pub fn close_pub(self, pub_id: int) -> void {
+        let w = self.writers.get(pub_id)
+        if w == null { return }
+        w.close()
+        self.writers.remove(pub_id)
+        self.reg.bump()
+    }
+
+    #: Move queued samples from other processes into their subscriptions. Returns how many.
+    pub fn drain(self) -> int {
+        var n = 0
+        for (sub_id, mine) in self.readers.items() {
+            let s = self.rt.subs.get(sub_id)
+            if s == null { continue }
+            let loaned = s.loaned
+            for (pub_id, a) in mine.items() {
+                let r = a.reader
+                loop {
+                    if a.keep_all and s.queued() >= a.cap { break }
+                    let ref = r.pop()
+                    if ref < 0 { break }
+                    let hd = r.header(ref)
+                    let payload: any = if loaned { r.take_loan(ref, hd[0]) } else { r.take_bytes(ref, hd[0]) }
+                    let enc = if loaned { ENC_LOAN } else { ENC_NATIVE_BYTES }
+                    let entry: list[any] = [DATA, sub_id, payload, hd[1], pub_id, hd[2], enc, hd[3], null, 0]
+                    s.enqueue(entry, a.gid)
+                    n += 1
+                }
+            }
+        }
+        return n
+    }
+
+    fn any_ready(self) -> bool {
+        for mine in self.readers.values() {
+            for a in mine.values() { if a.reader.ready() { return true } }
+        }
+        return false
+    }
+
+    #: Housekeeping for isolates that publish without spinning; returns whether the registry moved
+    #: since this isolate last looked.
+    pub fn poll(self) -> bool {
+        let now = monotonic_ns()
+        if now >= self.next_housekeep { self.housekeep(now) }
+        return self.graph.moved(self.rt.domain.host_seen)
+    }
+
+    fn housekeep(self, now: int) -> void {
+        if now < self.next_housekeep { return }
+        self.next_housekeep = now + HOUSEKEEP_NS
+        self.reg.heartbeat(self.slot, now)
+        self.reg.reap()
+        for w in self.writers.values() { if w.reap_readers() > 0 { self.reg.bump() } }
+    }
+
+    #: Block until an inbox entry, a sample from another process or a graph change arrives, or the
+    #: steady clock reaches `until_ns` (negative waits forever). Spins briefly on the doorbell, then
+    #: sleeps on it. Returns how many entries were handled.
+    pub fn wait(self, until_ns: int) -> int {
+        let rt = self.rt
+        let h = self.reg.handle
+        let bell = self.bell
+        loop {
+            if not rt.ctx.ok() { return 0 }
+            let n = rt.pump()
+            if n > 0 { return n }
+            let now = monotonic_ns()
+            self.housekeep(now)
+            if until_ns >= 0 and now >= until_ns { return 0 }
+            let seen = __prim__.shm_load_u32(h, bell)
+            var end = now + self.spin
+            if until_ns >= 0 and until_ns < end { end = until_ns }
+            while __prim__.shm_load_u32(h, bell) == seen and monotonic_ns() < end {}
+            if __prim__.shm_load_u32(h, bell) != seen {
+                self.spin = min(SPIN_MAX_NS, self.spin * 2)
+                continue
+            }
+            if until_ns >= 0 and monotonic_ns() >= until_ns { continue }
+            __prim__.shm_store_u32(h, bell + 4, 1)
+            let word = __prim__.shm_fetch_add_u32(h, bell, 0)
+            if word == seen and rt.inbox.len() == 0 and not self.any_ready() and not self.graph.moved(rt.domain.host_seen) {
+                let cap = if until_ns < 0 { 100_000_000 } else { min(100_000_000, until_ns - monotonic_ns()) }
+                if cap > 0 { __prim__.shm_wait_u32(h, bell, word, cap) }
+            }
+            __prim__.shm_store_u32(h, bell + 4, 0)
+            self.spin = max(SPIN_MIN_NS, self.spin // 2)
+        }
+    }
+}
+
+#: One publisher/subscription pair on a topic as `topic_info` reports it.
+pub class TopicLink {
+    #: Fully qualified node name and type of the publisher.
+    pub let publisher: str
+    pub let subscription: str
+    #: "same-isolate", "cross-isolate", "shared-memory", or "incompatible (<policy>)".
+    pub let kind: str
+    #: Samples sent on the link (-1 when this process cannot see the counter).
+    pub let sent: int
+    #: Samples dropped on the link (-1 when this process cannot see the counter).
+    pub let dropped: int
+
+    pub fn init(self, publisher: str, subscription: str, kind: str, sent: int, dropped: int) {
+        self.publisher = publisher
+        self.subscription = subscription
+        self.kind = kind
+        self.sent = sent
+        self.dropped = dropped
+    }
+
+    fn __repr__(self) -> str {
+        let counts = if self.sent < 0 { "" } else { f", sent={self.sent}, dropped={self.dropped}" }
+        return f"TopicLink({self.publisher} -> {self.subscription}: {self.kind}{counts})"
+    }
+}
+
+fn _fqn(e: dict[str, any]) -> str {
+    let ns = e["node_ns"]
+    let base = if ns == "/" { "/" + e["node_name"] } else { ns + "/" + e["node_name"] }
+    let where_ = if e.get("remote") == true { f" pid {e["pid"]}" } else { "" }
+    return base + where_
+}
+
+fn _shm_counters(e_pub: dict[str, any], e_sub: dict[str, any], my_pid: int) -> (int, int) {
+    let seg = if e_pub.get("remote") == true { e_pub["seg"] } else { e_pub.get("seg_local") ?? "" }
+    if seg == "" { return (-1, -1) }
+    let h = __prim__.shm_open(seg, 0, 0)
+    if h < 0 { return (0, 0) }
+    let sub_pid = if e_sub.get("remote") == true { e_sub["pid"] } else { my_pid }
+    let sub_id = if e_sub.get("remote") == true { e_sub["src_id"] } else { e_sub["id"] }
+    var out = (0, 0)
+    for r in 0..32 {
+        let at = 256 + r * 128
+        if __prim__.shm_load_u32(h, at) != 2 { continue }
+        if __prim__.shm_load_u64(h, at + 8) == sub_pid and __prim__.shm_load_u64(h, at + 16) == sub_id {
+            out = (__prim__.shm_load_u64(h, at + 48), __prim__.shm_load_u64(h, at + 56))
+        }
+    }
+    __prim__.shm_close(h)
+    return out
+}
+
+#: Every publisher/subscription pair on `topic` in graph `g` with the link it uses and, where this
+#: process can see them, its counters (`ros2 topic info -v` plus links). `local_stats(pub_id)` maps
+#: a publisher of this isolate to its `link_stats()`.
+pub fn topic_links(g: dict[str, any], topic: str, my_pid: int, my_rid: int, host: any, local_stats: any) -> list[TopicLink] {
+    var pubs: list[dict[str, any]] = []
+    var subs: list[dict[str, any]] = []
+    for e in g["endpoints"].values() {
+        if e["topic"] != topic { continue }
+        if e["kind"] == "pub" { pubs.push(e) } else { subs.push(e) }
+    }
+    var out: list[TopicLink] = []
+    for p in sorted(pubs, |e| e["id"]) {
+        let stats = if p.get("remote") == true { null } else { local_stats(p["id"]) }
+        for s in sorted(subs, |e| e["id"]) {
+            let who_p = f"{_fqn(p)} ({p["type"]})"
+            let who_s = f"{_fqn(s)} ({s["type"]})"
+            let reasons = check_compatible(QoS.from_dict(p["qos"]), QoS.from_dict(s["qos"]))
+            if reasons.len() > 0 or p["type"] != s["type"] {
+                let why = if p["type"] != s["type"] { "type" } else { policy_name(reasons[0].policy) }
+                out.push(TopicLink(who_p, who_s, f"incompatible ({why})", 0, 0))
+                continue
+            }
+            let p_remote = p.get("remote") == true
+            let s_remote = s.get("remote") == true
+            let same_process = p_remote == s_remote and (not p_remote or p["pid"] == s["pid"])
+            if not same_process {
+                var pe = p
+                if not p_remote and host != null {
+                    let copy: dict[str, any] = {}
+                    for (k, v) in p.items() { copy[k] = v }
+                    copy["seg_local"] = host.segment_for(p["topic"], p["id"])
+                    pe = copy
+                }
+                let (sent, dropped) = _shm_counters(pe, s, my_pid)
+                out.push(TopicLink(who_p, who_s, "shared-memory", sent, dropped))
+                continue
+            }
+            let kind = if p_remote { "same-process" } elif p["rid"] == s["rid"] { "same-isolate" } else { "cross-isolate" }
+            var sent = -1
+            var dropped = -1
+            if stats != null {
+                for l in stats {
+                    if l.peer == s["id"] {
+                        sent = l.sent
+                        dropped = l.dropped
+                    }
+                }
+            }
+            out.push(TopicLink(who_p, who_s, kind, sent, dropped))
+        }
+    }
+    return out
+}
