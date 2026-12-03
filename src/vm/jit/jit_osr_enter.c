@@ -258,7 +258,7 @@ static bool osrOpSlots(const uint8_t *code, uint32_t at, uint64_t *use,
     }
 }
 
-static uint64_t osrDeadAtTop(const ObjFunction *fn, uint32_t top) {
+uint64_t osrDeadAtTop(const ObjFunction *fn, uint32_t top) {
     const Chunk *c = &fn->chunk;
     if (fn->exceptionCount != 0 || top >= (uint32_t)c->count) return 0;
     JaiChunkCfg *cfg = jaiChunkCfg(fn);

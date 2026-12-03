@@ -98,6 +98,7 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
 
 static _Thread_local bool sSinkAllowed;
 static _Thread_local bool sSinkPlanned;
+static _Thread_local uint64_t sDeadAtTop;
 
 static bool compileOsr(ObjClosure *closure, uint32_t top, Value *slots,
                        uint8_t iterKind, Value elemSample, bool elemMixed,
@@ -154,6 +155,7 @@ bool compileOsrAny(ObjClosure *closure, uint32_t top, Value *slots,
         if (IS_LIST(*v) && AS_LIST(*v)->stg > LIST_STORE_U8)
             return osrNoB(closure->fn, top, "a list with 32-bit storage in a slot");
     }
+    sDeadAtTop = osrDeadAtTop(closure->fn, top);
     for (int v = 0; v < 4; v++) {
         sSinkAllowed = jitSinkOn();
         bool ok = compileOsr(closure, top, slots, iterKind, elemSample,
@@ -253,7 +255,8 @@ static bool compileOsrOnce(ObjClosure *closure, uint32_t top, Value *slots,
     for (unsigned i = 0; i < e->locals; i++) {
         Value v = slots[i];
         e->localTyped[i] = true;
-        if (IS_OBJ(v) && AS_OBJ(v) == NULL) {
+        if ((IS_OBJ(v) && AS_OBJ(v) == NULL) ||
+            (i < 64 && (sDeadAtTop >> i) & 1u && IS_INSTANCE(v))) {
             e->localKind[i] = SLOT_OPAQUE;
             e->localTyped[i] = false;
             continue;
