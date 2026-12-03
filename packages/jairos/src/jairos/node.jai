@@ -155,8 +155,8 @@ pub class Node {
         enable_logger_service: bool = false,
         start_parameter_event_publisher: bool = true,
         start_type_description_service: bool = true,
-        enable_topic_statistics: bool = false,
-        options: NodeOptions? = null
+        options: NodeOptions? = null,
+        enable_topic_statistics: bool = false
     ) {
         var extra_args = cli_args
         var extra_overrides = parameter_overrides
