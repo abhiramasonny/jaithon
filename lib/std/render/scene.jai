@@ -334,6 +334,7 @@ pub class Scene {
     pub var sky: Sky
     pub var nodes: list[Node]
     var _lights: list[any]
+    var _instances: list[array[any]]
 
     #: An empty scene with the default `Sky`.
     pub fn init(self) {
@@ -341,6 +342,7 @@ pub class Scene {
         self.sky = Sky()
         self.nodes = []
         self._lights = []
+        self._instances = []
         self.update_sky()
     }
 
@@ -464,7 +466,13 @@ pub class Scene {
             fmt,
             cs
         )
+        self._instances.push(instances)
         return n
+    }
+
+    #: Wait for kernel launches still writing instance arrays; the lidar reads them on the CPU.
+    pub fn sync_instances(self) -> void {
+        for a in self._instances { a.sync() }
     }
 
     #: Point the instanced node `n` at the first `count` elements of its arrays (after the arrays change length).

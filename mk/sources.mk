@@ -31,7 +31,8 @@ ifeq ($(NATIVE_SPLIT),1)
   NATIVE_FW_gpu     := -framework Foundation -framework Metal \
                        -framework MetalPerformanceShaders \
                        -framework MetalPerformanceShadersGraph -framework CoreML \
-                       -framework Accelerate -framework MetalKit -framework QuartzCore
+                       -framework Accelerate -framework ImageIO -framework CoreGraphics \
+                       -framework QuartzCore
   NATIVE_FW_gui     := -framework AppKit -framework Foundation -framework Metal \
                        -framework MetalKit -framework QuartzCore
   NATIVE_FW_camera  := -framework AVFoundation -framework CoreMedia \

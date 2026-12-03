@@ -1,6 +1,5 @@
-#: Offscreen, deterministic sensors for std.render: an RGB / depth / segmentation camera with pinhole
-#: intrinsics and plumb-bob distortion, and a ray-traced lidar. Outputs are `std.gpu` arrays the GPU
-#: writes in place; reading one waits for the render.
+#: Offscreen, deterministic sensors: an RGB, depth and segmentation camera with plumb-bob distortion and a
+#: ray-traced lidar, writing `std.gpu` arrays in place (reading one waits for the render).
 from std.gpu.launch import F32, GPU, Launch, U32, adopt, array
 from std.linalg import transform, vec3
 from std.render.camera import Intrinsics, pose16, view_record
@@ -184,6 +183,7 @@ pub class Lidar {
 
     #: Cast every ray from `pose` (sensor to world) into `scene`.
     pub fn scan(self, scene: Scene, pose: transform, wait: bool = true) -> Launch {
+        scene.sync_instances()
         var rec = pose16(pose)
         rec.extend(
             [

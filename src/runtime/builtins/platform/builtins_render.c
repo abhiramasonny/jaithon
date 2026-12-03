@@ -132,11 +132,11 @@ static bool nRenderCacheDir(int argc, Value *args, Value *out) {
 static bool nRenderCacheStats(int argc, Value *args, Value *out) {
     (void)argc;
     (void)args;
-    int64_t stats[5];
-    jaiRenderCacheStats(stats, 5);
-    ObjList *list = jaiListNew(5);
+    int64_t stats[8];
+    jaiRenderCacheStats(stats, 8);
+    ObjList *list = jaiListNew(8);
     jaiGCPushRoot(OBJ_VAL(list));
-    for (int i = 0; i < 5; i++) jaiListPush(list, INT_VAL(stats[i]));
+    for (int i = 0; i < 8; i++) jaiListPush(list, INT_VAL(stats[i]));
     jaiGCPopRoot();
     *out = OBJ_VAL(list);
     return true;

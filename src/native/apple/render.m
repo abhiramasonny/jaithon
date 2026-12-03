@@ -3,7 +3,7 @@
 
 #include "gpu_internal.h"
 
-#import <MetalKit/MetalKit.h>
+#import <ImageIO/ImageIO.h>
 #import <QuartzCore/CAMetalLayer.h>
 #include <simd/simd.h>
 #include <sys/stat.h>
@@ -128,7 +128,7 @@ static id<MTLBinaryArchive> gArchive;
 static NSURL *gArchiveUrl;
 static bool gArchiveDirty;
 static char gCacheDir[1024];
-static int64_t gStats[5];
+static int64_t gStats[8];
 static dispatch_semaphore_t gSem;
 static id<MTLBuffer> gArena[R_FRAMES];
 static int gRing;
@@ -158,7 +158,7 @@ void jaiRenderSetCacheDir(const char *dir) {
 }
 
 void jaiRenderCacheStats(int64_t *out, int count) {
-    for (int i = 0; i < count && i < 5; i++) out[i] = gStats[i];
+    for (int i = 0; i < count && i < 8; i++) out[i] = __atomic_load_n(&gStats[i], __ATOMIC_RELAXED);
 }
 
 static uint64_t fnv64(const void *data, size_t n, uint64_t h) {
@@ -422,7 +422,7 @@ static JaiRFrame *frameNew(void) {
     f->cmd = [gQueue commandBuffer];
     dispatch_semaphore_t sem = gSem;
     [f->cmd addCompletedHandler:^(id<MTLCommandBuffer> done) {
-      (void)done;
+      if (done.status != MTLCommandBufferStatusCompleted) __atomic_fetch_add(&gStats[4], 1, __ATOMIC_RELAXED);
       dispatch_semaphore_signal(sem);
     }];
     return f;
@@ -789,21 +789,44 @@ void jaiRenderMeshFree(void *mesh) {
 void *jaiRenderTextureNew(const void *data, size_t length) {
     if (!ensureRender()) return NULL;
     @autoreleasepool {
-        MTKTextureLoader *loader = [[MTKTextureLoader alloc] initWithDevice:gDevice];
-        NSData *bytes = [NSData dataWithBytes:data length:length];
-        NSError *error = nil;
-        NSDictionary *options = @{
-            MTKTextureLoaderOptionSRGB : @YES,
-            MTKTextureLoaderOptionAllocateMipmaps : @YES,
-            MTKTextureLoaderOptionGenerateMipmaps : @YES,
-            MTKTextureLoaderOptionTextureStorageMode : @(MTLStorageModePrivate),
-        };
-        id<MTLTexture> t = [loader newTextureWithData:bytes options:options error:&error];
-        if (t == nil) {
-            rfail("the image did not decode: %s",
-                  error != nil ? [[error localizedDescription] UTF8String] : "unknown format");
+        CFDataRef bytes = CFDataCreate(NULL, data, (CFIndex)length);
+        CGImageSourceRef source = bytes != NULL ? CGImageSourceCreateWithData(bytes, NULL) : NULL;
+        CGImageRef image = source != NULL ? CGImageSourceCreateImageAtIndex(source, 0, NULL) : NULL;
+        if (source != NULL) CFRelease(source);
+        if (bytes != NULL) CFRelease(bytes);
+        if (image == NULL) {
+            rfail("the image did not decode as PNG or JPEG");
             return NULL;
         }
+        size_t w = CGImageGetWidth(image), h = CGImageGetHeight(image);
+        uint8_t *pixels = calloc(w * h, 4);
+        CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CGContextRef ctx = pixels != NULL ? CGBitmapContextCreate(pixels, w, h, 8, w * 4, space,
+                                                                  (CGBitmapInfo)kCGImageAlphaPremultipliedLast)
+                                          : NULL;
+        if (ctx != NULL) CGContextDrawImage(ctx, CGRectMake(0, 0, (CGFloat)w, (CGFloat)h), image);
+        CGImageRelease(image);
+        CGColorSpaceRelease(space);
+        if (ctx == NULL) {
+            free(pixels);
+            rfail("no room to decode a %zux%zu image", w, h);
+            return NULL;
+        }
+        CGContextRelease(ctx);
+        MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm_sRGB
+                                                                                     width:w
+                                                                                    height:h
+                                                                                 mipmapped:YES];
+        d.storageMode = MTLStorageModeShared;
+        d.usage = MTLTextureUsageShaderRead;
+        id<MTLTexture> t = [gDevice newTextureWithDescriptor:d];
+        [t replaceRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0 withBytes:pixels bytesPerRow:w * 4];
+        free(pixels);
+        id<MTLCommandBuffer> cmd = [gQueue commandBuffer];
+        id<MTLBlitCommandEncoder> b = [cmd blitCommandEncoder];
+        [b generateMipmapsForTexture:t];
+        [b endEncoding];
+        [cmd commit];
         return (__bridge_retained void *)t;
     }
 }
@@ -1273,6 +1296,7 @@ int jaiRenderCamera(void *scene, const JaiRenderView *view, void *rgb, void *dep
                                               MTLStorageModeMemoryless, MTLTextureUsageRenderTarget);
             encodeMain(f, s, v, in, samples, msaa, zb, hdr, shadow);
             id<MTLTexture> direct = warp ? nil : bufferTexture(rgbBuf, MTLPixelFormatRGBA8Unorm_sRGB, W, H);
+            gStats[direct != nil ? 5 : 6]++;
             if (direct != nil) {
                 [f->keep addObject:direct];
                 encodeTonemap(f, hdr, direct, v->exposure);
@@ -1290,6 +1314,7 @@ int jaiRenderCamera(void *scene, const JaiRenderView *view, void *rgb, void *dep
             bool copyBack[3] = {false, false, false};
             for (int i = 0; i < 3; i++) {
                 id<MTLTexture> direct = warp ? nil : bufferTexture(bufs[i], fmts[i], W, H);
+                if (bufs[i] != nil) gStats[direct != nil ? 5 : 6]++;
                 if (direct != nil) {
                     [f->keep addObject:direct];
                     idTex[i] = direct;

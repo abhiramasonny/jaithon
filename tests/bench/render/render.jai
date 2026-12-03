@@ -63,6 +63,7 @@ fn bench_frames(boxes: int, width: int, height: int, frames: int) -> void {
         r.render(scene, cam, wait: true)
         sync.push((monotonic_ns() - s0) / 1e6)
     }
+    if render.cache_stats()[4] != 0 { print("invalid: a frame failed on the GPU") }
     print(
         f"| {boxes} instanced boxes + shadows, {width}x{height}, 4x MSAA | {wall:.2f} ms/frame pipelined ({1000.0 / wall:.0f} fps) | gpu {_median(gpu):.2f} ms | {_median(sync):.2f} ms with wait |"
     )
@@ -132,6 +133,7 @@ fn main() {
         return
     }
     bench_frames(10000, 1920, 1080, 240)
+    bench_frames(40000, 1920, 1080, 120)
     bench_camera(640, 480, 500, false)
     bench_camera(640, 480, 500, true)
     if render.has_raytracing() { bench_lidar(128, 2048, 300) }

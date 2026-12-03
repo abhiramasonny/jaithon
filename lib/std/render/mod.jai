@@ -1,7 +1,5 @@
-#: Metal rendering for simulators and visualizers: PBR scenes with cascaded sun shadows, windows and
-#: offscreen targets, camera, depth and segmentation sensors, ray-traced lidar. Facade over `std/render/`.
-#:
-#: World and body frames are Z up, X forward (ROS REP 103). Poses are `std.linalg.transform`s.
+#: Metal rendering for simulators and visualizers (Z up, X forward): PBR scenes, cascaded sun shadows,
+#: window and offscreen targets, camera, depth, segmentation and lidar sensors. Facade over `std/render/`.
 from std.render.camera import Camera, Intrinsics, OrbitCamera, look_at, pose16, quat_from_columns
 from std.render.camera import VIEW_FLOATS, view_record
 from std.render.data import LINES, TRIANGLES, MaterialData, MeshData, ModelData, ModelPart
@@ -31,5 +29,6 @@ export { sphere, transformed, translation16 }
 #: Where compiled pipelines are cached (default `~/.cache/jaithon/render`, or `JAITHON_RENDER_CACHE`).
 pub fn set_cache_dir(path: str) -> void { __prim__.render_cache_dir(path) }
 
-#: Pipeline cache counters: `[compiled, archive_hits, archive_misses, shader_compile_us, 0]`.
+#: Renderer counters: `[pipelines compiled, archive hits, archive misses, shader compile us, failed
+#: command buffers, sensor outputs rendered in place, sensor outputs copied on the GPU, 0]`.
 pub fn cache_stats() -> list[int] { return __prim__.render_cache_stats() }

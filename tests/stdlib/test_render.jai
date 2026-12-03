@@ -1,11 +1,12 @@
-#: std.render: intrinsics and pose math, the frame graph, shapes and PNG encoding everywhere; on a
-#: Metal GPU, depth against a plane at a known distance, projection of rendered markers, segmentation
-#: ids, instancing, capture, and lidar ranges against analytic ray-box and ray-sphere distances.
+#: std.render: pose and intrinsics math, frame graph, shapes and PNG everywhere; on Metal, depth, marker
+#: projection, segmentation, instancing, textures, glTF models, capture and lidar against analytic ranges.
 from std.gpu.launch import CPU, F32, GPU, U32, array
 from std.linalg import mat44, quat, transform, vec3, vec4
 from std.render import Camera, CameraSensor, FrameGraph, Intrinsics, Lidar, Material, Mesh, Renderer
-from std.render import Scene, Target, box, cache_stats, capsule, cylinder, encode_depth, encode_ids, encode_rgba
-from std.render import grid, has_raytracing, is_available, look_at, plane, pose16, sphere
+from std.render import Scene, Target, Texture, box, cache_stats, capsule, cylinder, encode_depth, encode_ids, encode_rgba
+from std.render import grid, has_raytracing, is_available, load_model, look_at, plane, pose16, sphere
+from std.io import Path
+from std.os import cwd, exe_path
 import std.math
 from std.test import assert_eq, assert_near, assert_throws, assert_true
 
@@ -362,4 +363,92 @@ fn test_lidar_noise_is_seeded_and_range_limits_apply() -> void {
     let short = Lidar(1, 8, h_min: -0.1, h_max: 0.1, range_max: 5.0)
     short.scan(scene, transform())
     assert_eq(short.ranges[3], _INF)
+}
+
+fn test_depth_at_a_width_that_needs_a_copy() -> void {
+    if not _gpu() { return }
+    let scene = _floor_scene()
+    defer { scene.free() }
+    let before = cache_stats()
+    let k = Intrinsics(150, 50, 100.0, 100.0, 74.5, 24.5)
+    let cam = CameraSensor(k, rgb: true, depth: true, segmentation: true)
+    cam.render(scene, look_at(vec3(0.0, 0.0, 3.0), vec3(0.0, 0.0, 0.0)))
+    for (u, v) in [(0, 0), (149, 49), (75, 25)] { assert_near(cam.depth()[v * 150 + u], 3.0, 1e-5) }
+    let wide = CameraSensor(
+        Intrinsics(160, 48, 100.0, 100.0, 79.5, 23.5),
+        rgb: true,
+        depth: true,
+        segmentation: true
+    )
+    wide.render(scene, look_at(vec3(0.0, 0.0, 3.0), vec3(0.0, 0.0, 0.0)))
+    let after = cache_stats()
+    assert_eq(after[6] - before[6], 4, "a width of 150 copies all four outputs")
+    assert_eq(after[5] - before[5], 4, "a width of 160 renders all four outputs in place")
+    assert_eq(after[4], 0, "no command buffer failed")
+}
+
+fn test_textures_decode_and_sample() -> void {
+    if not _gpu() { return }
+    let px = array(U32, 4, device: CPU)
+    for i in 0..4 { px[i] = 0xFF00FF00 }
+    let tex = Texture(encode_rgba(px, 2, 2))
+    let scene = Scene()
+    defer { scene.free() }
+    scene.sky.sun_intensity = 0.0
+    scene.update_sky()
+    scene.add_mesh(plane(10.0, 10.0), Material([1.0, 1.0, 1.0, 1.0], texture: tex, unlit: true))
+    let cam = CameraSensor(Intrinsics(32, 32, 30.0, 30.0, 15.5, 15.5), samples: 1)
+    cam.render(scene, look_at(vec3(0.0, 0.0, 2.0), vec3(0.0, 0.0, 0.0)))
+    let c = cam.rgb()[16 * 32 + 16]
+    assert_eq(c & 0xFF, 0)
+    assert_true(c >> 8 & 0xFF > 200, "the texture is green")
+    assert_throws(RuntimeError, || Texture(bytes([1, 2, 3])))
+}
+
+fn _fixture(name: str) -> str {
+    let rel = "tests/stdlib/fixtures/render"
+    for root in [Path(cwd()), Path(exe_path()).parent()] {
+        let dir = root.join(rel)
+        if dir.is_dir() { return dir.join(name).to_str() }
+    }
+    return Path(rel).join(name).to_str()
+}
+
+fn test_a_y_up_gltf_model_lands_where_its_nodes_say() -> void {
+    if not _gpu() { return }
+    let model = load_model(_fixture("two_nodes.glb"))
+    assert_true(model.y_up)
+    let scene = Scene()
+    defer { scene.free() }
+    let base = transform()
+    let nodes = scene.add_model(model, base)
+    assert_eq(nodes.len(), model.parts.len())
+    for (i, n) in nodes.enumerate() { n.set_ids(50 + i, 9) }
+    let k = Intrinsics(320, 240, 300.0, 300.0, 159.5, 119.5)
+    let cam = CameraSensor(k, rgb: false, segmentation: true)
+    let eye = look_at(vec3(0.0, -12.0, 2.0), vec3(0.0, 0.0, 2.0))
+    cam.render(scene, eye)
+    for (i, part) in model.parts.enumerate() {
+        let (lo, hi) = part.mesh.bounds()
+        let c = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0, 1.0]
+        let m = part.matrix
+        var y = [0.0, 0.0, 0.0]
+        for r in 0..3 {
+            y[r] = m[r * 4] * c[0] + m[r * 4 + 1] * c[1] + m[r * 4 + 2] * c[2] + m[r * 4 + 3]
+        }
+        let world = vec3(y[0], -y[2], y[1])
+        let want = k.project_world(eye, world) ?? [0.0, 0.0]
+        let got = _centroid(cam.instances(), 320, 240, 50 + i)
+        assert_near(got[0], want[0], 3.0, f"part {i} u")
+        assert_near(got[1], want[1], 3.0, f"part {i} v")
+    }
+}
+
+fn test_lidar_over_an_empty_scene_sees_nothing() -> void {
+    if not _gpu() or not has_raytracing() { return }
+    let scene = Scene()
+    defer { scene.free() }
+    let lidar = Lidar(2, 16, with_points: true)
+    lidar.scan(scene, transform())
+    for i in 0..32 { assert_eq(lidar.ranges[i], _INF) }
 }
