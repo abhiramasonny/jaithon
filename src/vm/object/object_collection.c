@@ -50,7 +50,7 @@ JAI_NOINLINE Value jaiListGetWide(const ObjList *l, int i) {
     return INT_VAL((int64_t)((const int32_t *)l->items)[i]);
 }
 
-JAI_NOINLINE void jaiListSetWide(ObjList *l, int i, Value v) {
+static void listSetWide(ObjList *l, int i, Value v) {
     if (l->stg == LIST_STORE_F32) {
         ((float *)l->items)[i] = (float)jaiAsDouble(v);
     } else {
@@ -60,7 +60,7 @@ JAI_NOINLINE void jaiListSetWide(ObjList *l, int i, Value v) {
 
 JAI_NOINLINE void jaiListPutWide(ObjList *l, int i, Value v) {
     if (jaiListStoreAccepts(l, v)) {
-        jaiListSetWide(l, i, v);
+        listSetWide(l, i, v);
         return;
     }
     jaiListBox(l)[i] = v;

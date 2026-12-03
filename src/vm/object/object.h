@@ -105,7 +105,6 @@ struct ObjList {
 };
 
 Value jaiListGetWide(const ObjList *l, int i);
-void  jaiListSetWide(ObjList *l, int i, Value v);
 void  jaiListPutWide(ObjList *l, int i, Value v);
 
 JAI_INLINE Value jaiListGet(const ObjList *l, int i) {
@@ -136,7 +135,7 @@ JAI_INLINE void jaiListSetRaw(ObjList *l, int i, Value v) {
     case LIST_STORE_F64: ((double  *)l->items)[i] = jaiAsDouble(v); return;
     case LIST_STORE_U8:  ((uint8_t *)l->items)[i] = AS_BOOL(v);     return;
     case LIST_STORE_BOXED: break;
-    default: jaiListSetWide(l, i, v); return;
+    default: jaiListPutWide(l, i, v); return;
     }
     ((Value *)l->items)[i] = v;
 }
