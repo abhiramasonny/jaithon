@@ -2,7 +2,7 @@
 #: second simulated host on 127.0.0.1, one-way latency from stamps, acked on a second topic (as
 #: bench_host.jai). With JAIROS_BENCH_REMOTE=user@host:dir, JAIROS_BENCH_LOCAL_IP and
 #: JAIROS_BENCH_REMOTE_IP the pong runs on that machine and echoes each message; latency is half the
-#: round trip measured on this clock.
+#: round trip measured on this clock. JAIROS_NET_MTU sets the datagram size on both ends.
 #:     ./jaithon run packages/jairos/bench/bench_net.jai [-- --quick] [-- --only KIND SIZE]
 import jairos as ros
 from jairos import Context, Node, QoS, SingleThreadedExecutor, NetConfig
@@ -22,6 +22,7 @@ const WARM: int = 100
 let REMOTE = env("JAIROS_BENCH_REMOTE") ?? ""
 let LOCAL_IP = env("JAIROS_BENCH_LOCAL_IP") ?? "127.0.0.1"
 let REMOTE_IP = env("JAIROS_BENCH_REMOTE_IP") ?? "127.0.0.1"
+let MTU = (env("JAIROS_NET_MTU") ?? "1400").to_int() ?? 1400
 
 fn type_of_kind(kind: str) -> any {
     if kind == "twist" { return Twist }
@@ -107,7 +108,7 @@ fn ping(kind: str, size: int, n: int) -> list[float] {
     if echo {
         let at = REMOTE.find(":")
         let home = env("HOME") ?? ""
-        let line = f"cd {REMOTE.slice(at + 1, REMOTE.len())} && JAIROS_NET={REMOTE_IP} JAIROS_PEERS={LOCAL_IP} JAIROS_NET_MULTICAST=0 ./jaithon run packages/jairos/bench/bench_net.jai pong {kind} {size} {n} -"
+        let line = f"cd {REMOTE.slice(at + 1, REMOTE.len())} && JAIROS_NET={REMOTE_IP} JAIROS_PEERS={LOCAL_IP} JAIROS_NET_MULTICAST=0 JAIROS_NET_MTU={MTU} ./jaithon run packages/jairos/bench/bench_net.jai pong {kind} {size} {n} -"
         child = spawn(["ssh", "-o", "IdentityAgent=none", "-i", f"{home}/.ssh/id_ed25519", "-o", "BatchMode=yes", REMOTE.slice(0, at), line])
     } else {
         port_a = free_port()
@@ -122,7 +123,7 @@ fn ping(kind: str, size: int, n: int) -> list[float] {
         child = spawn([exe_path(), "run", argv()[0], "pong", kind, f"{size}", f"{n}", report], environment: e)
     }
     child.close_stdin()
-    let cfg = NetConfig(address: LOCAL_IP, port: port_a, peers: [f"{REMOTE_IP}:{port_b}"], tag: tag)
+    let cfg = NetConfig(address: LOCAL_IP, port: port_a, peers: [f"{REMOTE_IP}:{port_b}"], tag: tag, mtu: MTU)
     let ctx = Context(args: [], domain_id: DOMAIN, net: cfg)
     let node = Node("bench_net_ping", context: ctx, enable_rosout: false)
     let ex = SingleThreadedExecutor(ctx)
