@@ -93,11 +93,18 @@ pub fn control_loop(rate: int, cycles: int, budget_us: int) -> list[list[int]] {
     var cost: list[int] = []
     cm.stats.max_late_ns = 0
     cm.stats.max_cycle_ns = 0
-    cm.run_realtime(ex, cycles, late, cost)
+    var starts: list[int] = []
+    cm.run_realtime(ex, cycles, late, cost, starts)
     let g = gc.stats()
     let following = if jtc.is_holding() { 0 } else { 1 }
     ctx.shutdown()
-    return [late, cost, [g.collections, int(g.max_pause_us), following, cm.stats.missed]]
+    var deviation: list[int] = []
+    let period = 1_000_000_000 // rate
+    for i in 1..starts.len() {
+        let d = starts[i] - starts[i - 1] - period
+        deviation.push(if d < 0 { -d } else { d })
+    }
+    return [late, cost, [g.collections, int(g.max_pause_us), following, cm.stats.missed], deviation]
 }
 
 fn _pct(sorted_ns: list[int], p: float) -> float {
@@ -120,6 +127,7 @@ if is_main() {
     let r: list[list[int]] = iso.join()
     let late = sorted(r[0])
     let cost = sorted(r[1])
+    let dev = sorted(r[3])
     print(
         f"controller manager at {rate} Hz, 6 joints, joint_state_broadcaster + joint_trajectory_controller, {cycles} cycles, gc budget {budget} us"
     )
@@ -127,6 +135,9 @@ if is_main() {
     print("|---|---|---|---|---|")
     print(
         f"| tick lateness | {_pct(late, 0.5):.1f} | {_pct(late, 0.99):.1f} | {_pct(late, 0.999):.1f} | {float(late[late.len() - 1]) / 1000.0:.1f} |"
+    )
+    print(
+        f"| tick period error | {_pct(dev, 0.5):.1f} | {_pct(dev, 0.99):.1f} | {_pct(dev, 0.999):.1f} | {float(dev[dev.len() - 1]) / 1000.0:.1f} |"
     )
     print(
         f"| cycle (read+update+write) | {_pct(cost, 0.5):.1f} | {_pct(cost, 0.99):.1f} | {_pct(cost, 0.999):.1f} | {float(cost[cost.len() - 1]) / 1000.0:.1f} |"

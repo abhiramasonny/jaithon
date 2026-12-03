@@ -821,13 +821,14 @@ pub class ControllerManager extends Node {
     #: `executor` is cancelled: wait for the next tick on a std.time `Rate`, run `step`, then give the
     #: executor (services, topics, actions) the slack before the next tick. Sets `gc.pause_budget` so
     #: collection happens in slices while waiting. `cycles` > 0 stops after that many ticks; `record`
-    #: receives each tick's lateness in nanoseconds.
+    #: receives each tick's lateness, `cycle_ns` its cost and `starts` its start time, in nanoseconds.
     pub fn run_realtime(
         self,
         executor: any,
         cycles: int = -1,
         record: list[int]? = null,
-        cycle_ns: list[int]? = null
+        cycle_ns: list[int]? = null,
+        starts: list[int]? = null
     ) -> LoopStats {
         if self.loop_timer != null { self.loop_timer.cancel() }
         let budget: int = self.get_parameter("gc_pause_budget_us").value
@@ -852,6 +853,7 @@ pub class ControllerManager extends Node {
             if cost > self.stats.max_cycle_ns { self.stats.max_cycle_ns = cost }
             if record != null { (record ?? []).push(late) }
             if cycle_ns != null { (cycle_ns ?? []).push(cost) }
+            if starts != null { (starts ?? []).push(start) }
             n += 1
             if cycles > 0 and n >= cycles { break }
             let slack = start - late + period - margin - monotonic_ns()
