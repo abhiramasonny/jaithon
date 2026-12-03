@@ -1,6 +1,7 @@
 #: The compiled robot model: bodies, joints, geoms, meshes and actuators in flat arrays the typed tier reads,
 #: and `Builder`, which loaders fill in body order and which derives dof tables, inertia from geoms and defaults.
 import std.math as math
+from .appearance import MaterialSpec, TextureSpec
 
 pub const JNT_FREE: int = 0
 pub const JNT_BALL: int = 1
@@ -405,12 +406,21 @@ pub class MeshSpec {
     pub var vert: list[float]
     pub var face: list[int]
     pub var file: str
+    pub var scale: list[float]
 
-    pub fn init(self, name: str, vert: list[float], face: list[int], file: str = "") {
+    pub fn init(
+        self,
+        name: str,
+        vert: list[float],
+        face: list[int],
+        file: str = "",
+        scale: list[float] = [1.0, 1.0, 1.0]
+    ) {
         self.name = name
         self.vert = vert
         self.face = face
         self.file = file
+        self.scale = scale
     }
 }
 
@@ -474,6 +484,9 @@ pub class Builder {
     pub var eulerdamp: bool
     pub var filterparent: bool
     pub var plugins: list[dict[str, any]]
+    pub var materials: dict[str, MaterialSpec]
+    pub var textures: dict[str, TextureSpec]
+    pub var mesh_materials: bool
 
     pub fn init(self, name: str = "world") {
         self.name = name
@@ -495,6 +508,9 @@ pub class Builder {
         self.eulerdamp = true
         self.filterparent = true
         self.plugins = []
+        self.materials = {}
+        self.textures = {}
+        self.mesh_materials = false
     }
 
     #: Add a body under `parent` (which must already exist) with pose relative to it; returns its index.
@@ -522,9 +538,16 @@ pub class Builder {
         return g
     }
 
-    #: Add a mesh; returns its index for `GeomSpec.mesh`.
-    pub fn add_mesh(self, name: str, vert: list[float], face: list[int], file: str = "") -> int {
-        self.meshes.push(MeshSpec(name, vert, face, file))
+    #: Add a mesh (vertices already scaled by `scale` from `file`); returns its index for `GeomSpec.mesh`.
+    pub fn add_mesh(
+        self,
+        name: str,
+        vert: list[float],
+        face: list[int],
+        file: str = "",
+        scale: list[float] = [1.0, 1.0, 1.0]
+    ) -> int {
+        self.meshes.push(MeshSpec(name, vert, face, file, scale))
         return self.meshes.len() - 1
     }
 
@@ -642,6 +665,10 @@ pub class Model {
     pub var actuator_names: list[str]
     pub var mesh_names: list[str]
     pub var mesh_files: list[str]
+    pub var mesh_scales: list[list[float]]
+    pub var materials: dict[str, MaterialSpec]
+    pub var textures: dict[str, TextureSpec]
+    pub var mesh_materials: bool
     pub var geom_materials: list[str]
     pub var body_parent: list[int]
     pub var body_rootid: list[int]
@@ -743,7 +770,11 @@ pub class Model {
         self.actuator_names = b.actuators.map(|x| x.name)
         self.mesh_names = b.meshes.map(|x| x.name)
         self.mesh_files = b.meshes.map(|x| x.file)
+        self.mesh_scales = b.meshes.map(|x| x.scale)
         self.geom_materials = b.geoms.map(|x| x.material)
+        self.materials = b.materials
+        self.textures = b.textures
+        self.mesh_materials = b.mesh_materials
         self.plugins = b.plugins
         self._bodies(b)
         self._joints(b)

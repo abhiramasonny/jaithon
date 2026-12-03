@@ -63,7 +63,8 @@ fn _parse(text: str, base_dir: str?) -> ModelData {
         if head == "v" and words.len() >= 4 {
             vs.extend([float(words[1]), float(words[2]), float(words[3])])
         } elif head == "vt" and words.len() >= 2 {
-            vts.extend([float(words[1]), if words.len() >= 3 { float(words[2]) } else { 0.0 }])
+            let v = if words.len() >= 3 { float(words[2]) } else { 0.0 }
+            vts.extend([float(words[1]), 1.0 - v])
         } elif head == "vn" and words.len() >= 4 {
             vns.extend([float(words[1]), float(words[2]), float(words[3])])
         } elif head == "f" and words.len() >= 4 {

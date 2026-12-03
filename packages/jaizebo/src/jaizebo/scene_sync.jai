@@ -1,10 +1,13 @@
-#: Mirror a `World`'s geoms into a std.render `Scene`: one node per visual geom (instanced batches for runs of
-#: identical primitives on consecutive bodies), posed from `geom_xpos`/`geom_xmat`, segmented by body.
+#: Mirror a `World`'s geoms into a std.render `Scene`: visual meshes loaded from their files (normals, uvs and
+#: per-part materials kept), MJCF/SDF materials and textures as PBR materials, instanced runs of primitives,
+#: all posed from `geom_xpos`/`geom_xmat` (optionally under a root offset), segmented by body.
 from std.gpu.launch import CPU, GPU, U32, array
 from std.linalg import mat44
-from std.render import Material, Mesh, Node, Scene, Texture, box, capsule, cylinder, encode_rgba, plane
-from std.render import sphere
+from std.render import Material, Mesh, ModelData, Node, Scene, Texture, box, capsule, cylinder, encode_rgba
+from std.render import load_model, mul16, plane, sphere
 from std.render.data import MeshData
+from .looks import TextureCache, linear_rgba, material_of
+from .phys.appearance import MaterialSpec
 from .phys.multibody import GEOM_BOX, GEOM_CAPSULE, GEOM_CYLINDER, GEOM_ELLIPSOID, GEOM_HFIELD, GEOM_MESH
 from .phys.multibody import GEOM_PLANE, GEOM_SPHERE, GEOM_TRIMESH, Model
 from .phys.world import World
@@ -15,23 +18,30 @@ pub const INSTANCE_MIN: int = 8
 #: Side of an infinite (size 0) plane, in meters.
 pub const PLANE_EXTENT: float = 200.0
 
+#: Geom groups MuJoCo shows by default are below this one (menagerie puts collision geoms in group 3).
+pub const HIDDEN_GROUP: int = 3
+
 #: Whether geom `g` is visual only (no contacts), as MJCF's `contype=0 conaffinity=0` visual classes are.
 pub fn is_visual(m: Model, g: int) -> bool {
     return m.geom_contype[g] == 0 and m.geom_conaffinity[g] == 0
 }
 
-#: The geoms to draw: a body's visual geoms when it has any, otherwise its collision geoms; planes always;
-#: fully transparent geoms and height fields never.
+#: The geoms to draw: a body's visual geoms when it has any, otherwise its collision geoms; geoms in groups 3 and
+#: up only when their body has nothing else to show; planes always; fully transparent geoms and height fields never.
 pub fn render_geoms(m: Model) -> list[int] {
     let has_visual: list[bool] = [false] * m.nbody
+    let has_shown: list[bool] = [false] * m.nbody
     for g in 0..m.ngeom {
         if is_visual(m, g) { has_visual[m.geom_bodyid[g]] = true }
+        if m.geom_group[g] < HIDDEN_GROUP { has_shown[m.geom_bodyid[g]] = true }
     }
     var out: list[int] = []
     for g in 0..m.ngeom {
         let t = m.geom_type[g]
+        let b = m.geom_bodyid[g]
         if t == GEOM_HFIELD or m.geom_rgba[4 * g + 3] <= 0.0 { continue }
-        if t == GEOM_PLANE or is_visual(m, g) or not has_visual[m.geom_bodyid[g]] { out.push(g) }
+        if t != GEOM_PLANE and m.geom_group[g] >= HIDDEN_GROUP and has_shown[b] { continue }
+        if t == GEOM_PLANE or is_visual(m, g) or not has_visual[b] { out.push(g) }
     }
     return out
 }
@@ -97,16 +107,63 @@ fn _fill_matrices(
     sz: float,
     xpos: list[float],
     xmat: list[float],
+    root: list[float],
     out: list[float]
 ) -> void {
     for i in 0..count {
         let g = geoms[first + i]
         let o = 16 * i
         for r in 0..3 {
-            out[o + 4 * r] = xmat[9 * g + 3 * r] * sx
-            out[o + 4 * r + 1] = xmat[9 * g + 3 * r + 1] * sy
-            out[o + 4 * r + 2] = xmat[9 * g + 3 * r + 2] * sz
-            out[o + 4 * r + 3] = xpos[3 * g + r]
+            let a0 = root[4 * r]
+            let a1 = root[4 * r + 1]
+            let a2 = root[4 * r + 2]
+            out[o + 4 * r] = (a0 * xmat[9 * g] + a1 * xmat[9 * g + 3] + a2 * xmat[9 * g + 6]) * sx
+            out[o + 4 * r + 1] = (a0 * xmat[9 * g + 1] + a1 * xmat[9 * g + 4] + a2 * xmat[9 * g + 7]) *
+                sy
+            out[o + 4 * r + 2] = (a0 * xmat[9 * g + 2] + a1 * xmat[9 * g + 5] + a2 * xmat[9 * g + 8]) *
+                sz
+            out[o + 4 * r + 3] = a0 * xpos[3 * g] +
+                a1 * xpos[3 * g + 1] +
+                a2 * xpos[3 * g + 2] +
+                root[4 * r + 3]
+        }
+        out[o + 12] = 0.0
+        out[o + 13] = 0.0
+        out[o + 14] = 0.0
+        out[o + 15] = 1.0
+    }
+}
+
+@compile
+fn _part_matrices(
+    n: int,
+    geoms: list[int],
+    local: list[float],
+    xpos: list[float],
+    xmat: list[float],
+    root: list[float],
+    out: list[float]
+) -> void {
+    for i in 0..n {
+        let g = geoms[i]
+        let o = 16 * i
+        for r in 0..3 {
+            let a0 = root[4 * r]
+            let a1 = root[4 * r + 1]
+            let a2 = root[4 * r + 2]
+            let w0 = a0 * xmat[9 * g] + a1 * xmat[9 * g + 3] + a2 * xmat[9 * g + 6]
+            let w1 = a0 * xmat[9 * g + 1] + a1 * xmat[9 * g + 4] + a2 * xmat[9 * g + 7]
+            let w2 = a0 * xmat[9 * g + 2] + a1 * xmat[9 * g + 5] + a2 * xmat[9 * g + 8]
+            let w3 = a0 * xpos[3 * g] +
+                a1 * xpos[3 * g + 1] +
+                a2 * xpos[3 * g + 2] +
+                root[4 * r + 3]
+            for c in 0..4 {
+                out[o + 4 * r + c] = w0 * local[o + c] +
+                    w1 * local[o + 4 + c] +
+                    w2 * local[o + 8 + c] +
+                    w3 * local[o + 12 + c]
+            }
         }
         out[o + 12] = 0.0
         out[o + 13] = 0.0
@@ -135,37 +192,76 @@ fn _checker(size: int, light: int, dark: int) -> Texture {
     return Texture(encode_rgba(px, size, size))
 }
 
-#: The render scene of one world: `nodes[i]` draws geom `geoms[i]` (null when it is part of an instanced batch).
+fn _diag16(sx: float, sy: float, sz: float) -> list[float] {
+    return [sx, 0.0, 0.0, 0.0, 0.0, sy, 0.0, 0.0, 0.0, 0.0, sz, 0.0, 0.0, 0.0, 0.0, 1.0]
+}
+
+fn _scaled_uvs(data: MeshData, su: float, sv: float) -> MeshData {
+    data.ensure_uvs()
+    let uv: list[float] = [0.0] * data.uvs.len()
+    for i in 0..uv.len() // 2 {
+        uv[2 * i] = data.uvs[2 * i] * su
+        uv[2 * i + 1] = data.uvs[2 * i + 1] * sv
+    }
+    return MeshData(data.positions, data.indices, data.normals, uv, data.primitive)
+}
+
+let _MODEL_CACHE: dict[str, ModelData?] = {}
+
+#: The model file at `path` with its parts, materials and uvs (cached), or null when it cannot be loaded.
+pub fn visual_model(path: str) -> ModelData? {
+    if _MODEL_CACHE.has(path) { return _MODEL_CACHE[path] }
+    var out: ModelData? = null
+    try {
+        out = load_model(path)
+    } catch e {
+        out = null
+    }
+    _MODEL_CACHE[path] = out
+    return out
+}
+
+#: The render scene of one world: `nodes[i]` draws geom `geoms[i]` (its first part for multi-part mesh files;
+#: null when it is part of an instanced batch); `part_nodes[k]` draws geom `part_geoms[k]`.
 pub class SceneSync {
     pub let world: World
     pub let scene: Scene
     pub var geoms: list[int]
     pub var nodes: list[Node?]
+    pub var part_nodes: list[Node]
+    pub var part_geoms: list[int]
     pub var batches: list[Node]
     pub var batch_geoms: list[int]
     pub var batch_start: list[int]
     pub var batch_count: list[int]
     pub var batch_scale: list[float]
+    pub var root: list[float]
+    pub var textures: TextureCache
     var _batch_arrays: list[any]
     var _meshes: dict[str, Mesh]
-    var _scales: list[float]
-    var _m16: list[float]
+    var _local: list[float]
+    var _out: list[float]
 
-    #: Upload every drawn geom of `world` into a new scene (or `scene`) and place it at the current state.
-    pub fn init(self, world: World, scene: Scene? = null) {
+    #: Upload every drawn geom of `world` into a new scene (or `scene`), placed under the row-major 4x4 `root`
+    #: (identity by default), and pose it at the current state.
+    pub fn init(self, world: World, scene: Scene? = null, root: list[float]? = null) {
         self.world = world
         self.scene = scene ?? Scene()
+        self.root = root ?? _diag16(1.0, 1.0, 1.0)
         self.geoms = []
         self.nodes = []
+        self.part_nodes = []
+        self.part_geoms = []
         self.batches = []
         self.batch_geoms = []
         self.batch_start = []
         self.batch_count = []
         self.batch_scale = []
+        self.textures = TextureCache()
         self._batch_arrays = []
         self._meshes = {}
-        self._scales = []
-        self._m16 = [0.0] * 16
+        self._local = []
+        self._out = []
         self._build()
         world.sync()
         self.update()
@@ -175,7 +271,7 @@ pub class SceneSync {
         let m = self.world.model
         let s = m.geom_size
         let c = m.geom_rgba
-        return f"{m.geom_type[g]}|{s[3 * g]}|{s[3 * g + 1]}|{s[3 * g + 2]}|{m.geom_dataid[g]}|{c[4 * g]}|{c[4 * g + 1]}|{c[4 * g + 2]}|{c[4 * g + 3]}"
+        return f"{m.geom_type[g]}|{s[3 * g]}|{s[3 * g + 1]}|{s[3 * g + 2]}|{m.geom_dataid[g]}|{c[4 * g]}|{c[4 * g + 1]}|{c[4 * g + 2]}|{c[4 * g + 3]}|{m.geom_materials[g]}"
     }
 
     fn _mesh(self, key: str, make: fn() -> MeshData) -> Mesh {
@@ -186,19 +282,53 @@ pub class SceneSync {
         return m
     }
 
+    fn _spec(self, g: int) -> MaterialSpec? {
+        let m = self.world.model
+        let name = m.geom_materials[g]
+        if name == "" { return null }
+        return m.materials.get(name)
+    }
+
+    fn _rgba(self, g: int) -> list[float] {
+        let c = self.world.model.geom_rgba
+        return [c[4 * g], c[4 * g + 1], c[4 * g + 2], c[4 * g + 3]]
+    }
+
+    fn _uv_repeat(self, g: int, sx: float, sy: float) -> list[float] {
+        let spec = self._spec(g)
+        if spec is null { return [1.0, 1.0] }
+        let s = spec ?? MaterialSpec("")
+        let r = s.texrepeat
+        if s.texuniform { return [r[0] * sx, r[1] * sy] }
+        return [r[0], r[1]]
+    }
+
     fn _geom_mesh(self, g: int) -> (Mesh, list[float]) {
         let m = self.world.model
         let t = m.geom_type[g]
         let s0 = m.geom_size[3 * g]
         let s1 = m.geom_size[3 * g + 1]
         let s2 = m.geom_size[3 * g + 2]
-        if t == GEOM_SPHERE { return (self._mesh("sphere", || sphere(1.0, 32, 16)), [s0, s0, s0]) }
+        let textured = self._spec(g) is not null
+        if t == GEOM_SPHERE { return (self._mesh("sphere", || sphere(1.0, 48, 24)), [s0, s0, s0]) }
         if t == GEOM_ELLIPSOID {
-            return (self._mesh("sphere", || sphere(1.0, 32, 16)), [s0, s1, s2])
+            return (self._mesh("sphere", || sphere(1.0, 48, 24)), [s0, s1, s2])
         }
-        if t == GEOM_BOX { return (self._mesh("box", || box(2.0, 2.0, 2.0)), [s0, s1, s2]) }
+        if t == GEOM_BOX {
+            if textured {
+                let rep = self._uv_repeat(g, 2.0 * s0, 2.0 * s1)
+                return (
+                    self._mesh(
+                        f"box|{rep}",
+                        || _scaled_uvs(box(2.0, 2.0, 2.0), rep[0], rep[1])
+                    ),
+                    [s0, s1, s2]
+                )
+            }
+            return (self._mesh("box", || box(2.0, 2.0, 2.0)), [s0, s1, s2])
+        }
         if t == GEOM_CYLINDER {
-            return (self._mesh("cylinder", || cylinder(1.0, 2.0, 32)), [s0, s0, s1])
+            return (self._mesh("cylinder", || cylinder(1.0, 2.0, 48)), [s0, s0, s1])
         }
         if t == GEOM_CAPSULE {
             return (self._mesh(f"capsule|{s0}|{s1}", || capsule(s0, 2.0 * s1)), [1.0, 1.0, 1.0])
@@ -206,20 +336,90 @@ pub class SceneSync {
         if t == GEOM_PLANE {
             let sx = if s0 > 0.0 { 2.0 * s0 } else { PLANE_EXTENT }
             let sy = if s1 > 0.0 { 2.0 * s1 } else { PLANE_EXTENT }
-            return (self._mesh(f"plane|{sx}|{sy}", || plane(sx, sy, 1.0)), [1.0, 1.0, 1.0])
+            let spec = self._spec(g)
+            var tile = 1.0
+            if spec is not null {
+                let sp = spec ?? MaterialSpec("")
+                let r = max(1e-6, sp.texrepeat[0])
+                tile = if sp.texuniform { 1.0 / r } else { sx / r }
+            }
+            return (self._mesh(f"plane|{sx}|{sy}|{tile}", || plane(sx, sy, tile)), [1.0, 1.0, 1.0])
         }
         let id = m.geom_dataid[g]
         return (self._mesh(f"mesh|{id}", || _mesh_data(m, id)), [1.0, 1.0, 1.0])
     }
 
     fn _material(self, g: int) -> Material {
-        let c = self.world.model.geom_rgba
-        let rgba: list[float] = [c[4 * g], c[4 * g + 1], c[4 * g + 2], c[4 * g + 3]]
-        if self.world.model.geom_type[g] == GEOM_PLANE {
-            let tex = _checker(64, 0xFFC8C8C8, 0xFF8C8C8C)
-            return Material(rgba, 0.0, 0.9, texture: tex)
+        let m = self.world.model
+        let spec = self._spec(g)
+        if spec is not null {
+            return material_of(spec ?? MaterialSpec(""), m.textures, self.textures, self._rgba(g))
         }
-        return Material(rgba, 0.0, 0.55)
+        let rgba = linear_rgba(self._rgba(g))
+        if m.geom_type[g] == GEOM_PLANE {
+            let tex = _checker(64, 0xFFC8C8C8, 0xFF8C8C8C)
+            return Material(self._rgba(g), 0.0, 0.9, texture: tex)
+        }
+        return Material(rgba, 0.0, 0.5)
+    }
+
+    fn _file_parts(self, g: int) -> list[(Mesh, Material, list[float])]? {
+        let m = self.world.model
+        let t = m.geom_type[g]
+        if t != GEOM_MESH and t != GEOM_TRIMESH { return null }
+        let id = m.geom_dataid[g]
+        let file = m.mesh_files[id]
+        if file == "" { return null }
+        let data = visual_model(file)
+        if data is null { return null }
+        let model = data ?? ModelData()
+        let sc = m.mesh_scales[id]
+        var root = _diag16(sc[0], sc[1], sc[2])
+        if model.y_up {
+            root = mul16(
+                root,
+                [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    -1.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                ]
+            )
+        }
+        let spec = self._spec(g)
+        var out: list[(Mesh, Material, list[float])] = []
+        for (k, part) in model.parts.enumerate() {
+            let mesh = self._mesh(f"file|{file}|{k}", || part.mesh)
+            var mat = self._material(g)
+            let pm = part.material
+            let has_file_look = pm.name != "" or pm.base_color_texture is not null
+            if spec is null and m.mesh_materials and has_file_look { mat = Material.from_data(pm) }
+            out.push((mesh, mat, mul16(root, part.matrix)))
+        }
+        return out
+    }
+
+    fn _add_part(self, g: int, mesh: Mesh, mat: Material, local: list[float]) -> Node {
+        let m = self.world.model
+        let n = self.scene.add(mesh, mat)
+        let b = m.geom_bodyid[g]
+        n.set_ids(body_instance_id(b), body_instance_id(m.body_rootid[b]))
+        self.part_nodes.push(n)
+        self.part_geoms.push(g)
+        self._local.extend(local)
+        return n
     }
 
     fn _build(self) -> void {
@@ -251,16 +451,24 @@ pub class SceneSync {
             self.geoms.push(g)
             if used[g] {
                 self.nodes.push(null)
-                for _r in 0..3 { self._scales.push(1.0) }
+                continue
+            }
+            let parts = self._file_parts(g)
+            if parts is not null and (parts ?? []).len() > 0 {
+                var first: Node? = null
+                for (mesh, mat, local) in parts ?? [] {
+                    let n = self._add_part(g, mesh, mat, local)
+                    if first is null { first = n }
+                }
+                self.nodes.push(first)
                 continue
             }
             let (mesh, scale) = self._geom_mesh(g)
-            let n = self.scene.add(mesh, self._material(g))
-            let b = m.geom_bodyid[g]
-            n.set_ids(body_instance_id(b), body_instance_id(m.body_rootid[b]))
-            self.nodes.push(n)
-            self._scales.extend(scale)
+            self.nodes.push(
+                self._add_part(g, mesh, self._material(g), _diag16(scale[0], scale[1], scale[2]))
+            )
         }
+        self._out = [0.0] * self._local.len()
     }
 
     fn _add_batch(self, drawn: list[int], first: int, count: int) -> void {
@@ -282,27 +490,26 @@ pub class SceneSync {
         self._batch_arrays.push(arr)
     }
 
+    #: The nodes drawing body `b`'s geoms.
+    pub fn body_nodes(self, b: int) -> list[Node] {
+        let m = self.world.model
+        var out: list[Node] = []
+        for (k, g) in self.part_geoms.enumerate() {
+            if m.geom_bodyid[g] == b { out.push(self.part_nodes[k]) }
+        }
+        return out
+    }
+
     #: Move every node to the world's current geom frames (call `world.sync()` first after stepping).
     pub fn update(self) -> void {
         let w = self.world
         let gp = w.geom_xpos
         let gm = w.geom_xmat
-        let m16 = self._m16
-        for (i, maybe) in self.nodes.enumerate() {
-            if maybe is null { continue }
-            let n = maybe ?? (throw ValueError("unreachable"))
-            let g = self.geoms[i]
-            let sx = self._scales[3 * i]
-            let sy = self._scales[3 * i + 1]
-            let sz = self._scales[3 * i + 2]
-            for r in 0..3 {
-                m16[4 * r] = gm[9 * g + 3 * r] * sx
-                m16[4 * r + 1] = gm[9 * g + 3 * r + 1] * sy
-                m16[4 * r + 2] = gm[9 * g + 3 * r + 2] * sz
-                m16[4 * r + 3] = gp[3 * g + r]
-            }
-            m16[15] = 1.0
-            n.set_matrix(m16)
+        let n = self.part_nodes.len()
+        let out = self._out
+        _part_matrices(n, self.part_geoms, self._local, gp, gm, self.root, out)
+        for (k, node) in self.part_nodes.enumerate() {
+            node.set_matrix(out[16 * k:16 * k + 16])
         }
         for (bi, arr) in self._batch_arrays.enumerate() {
             arr.sync()
@@ -315,6 +522,7 @@ pub class SceneSync {
                 self.batch_scale[3 * bi + 2],
                 gp,
                 gm,
+                self.root,
                 arr._storage()
             )
         }
