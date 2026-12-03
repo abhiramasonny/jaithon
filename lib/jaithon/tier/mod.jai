@@ -19,6 +19,7 @@ from .slp import slp
 from .cgen import emit_unit, C_PRELUDE
 from .arm64 import lower_unit, Code
 from .outline import Outliner, Region, region_source, call_source
+from .version import clone_func, has_fallback
 from std.os import run_checked, temp_dir, pid
 
 #: Parse and check `text`, then collect its functions, constants and math imports.
@@ -178,12 +179,15 @@ pub class Compiled {
     pub var names: list[str]
     pub var exported: list[bool]
     pub var code: Code
+    #: Per function: the index of its strict twin, -1 for none, -2 for a twin itself.
+    pub var slow: list[int]
 
     pub fn init(self) {
         self.fns = []
         self.names = []
         self.exported = []
         self.code = Code()
+        self.slow = []
     }
 }
 
@@ -239,7 +243,22 @@ pub fn gather(unit: Unit, roots: list[str], regions: list[Region]) -> Compiled {
             }
         }
     }
-    for (j, f) in fns.enumerate() { optimize(f, j in called or not exported[j]) }
+    let n = fns.len()
+    var slow: list[int] = [-1] * n
+    for j in 0..n {
+        let f = fns[j]
+        let strict = j in called or not exported[j]
+        let twin = if strict { null } else { clone_func(f) }
+        optimize(f, strict)
+        if twin is not null and has_fallback(f) {
+            slow[j] = fns.len()
+            fns.push(optimize(twin ?? (throw ValueError("tier: twin")), true))
+            names.push(names[j])
+            exported.push(true)
+            slow.push(-2)
+        }
+    }
+    out.slow = slow
     out.fns = fns
     out.names = names
     out.exported = exported
@@ -310,6 +329,8 @@ pub class Prepared {
     pub var report: list[str]
     #: Per-entry code handles when the C backend built the unit (not cacheable).
     pub var handles: list[int]
+    #: Per entry: the strict twin's offset (or handle under the C backend), -1 for none.
+    pub var slow: list[int]
 
     pub fn init(self, text: str) {
         self.text = text
@@ -321,6 +342,7 @@ pub class Prepared {
         self.written = []
         self.report = []
         self.handles = []
+        self.slow = []
     }
 }
 
@@ -396,10 +418,18 @@ pub fn prepare(path: str, text: str) -> Prepared {
     var lib = ""
     if with_c { lib = _build_c(path, c) }
     for (k, name) in c.names.enumerate() {
-        if not c.exported[k] { continue }
+        if not c.exported[k] or c.slow[k] == -2 { continue }
         let f = c.fns[k]
         out.names.push(name)
         out.offsets.push(if with_c { 0 } else { c.code.entries[k] })
+        let twin = c.slow[k]
+        if twin < 0 {
+            out.slow.push(-1)
+        } elif with_c {
+            out.slow.push(__prim__.tier_dlsym(lib, f"tier_fn_{twin}"))
+        } else {
+            out.slow.push(c.code.entries[twin])
+        }
         out.sigs.push(f.sig)
         out.rets.push(ret_code(f))
         out.written.push(written_code(f))

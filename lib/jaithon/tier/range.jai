@@ -14,6 +14,7 @@ let _MIN: int = -9223372036854775807 - 1
 #: Int arguments are assumed to lie in [-ARG_BOUND, ARG_BOUND] when that removes a check;
 #: an entry guard then sends anything else to the ordinary function.
 pub const ARG_BOUND: int = 1 << 31
+let _MASK_GUARD: int = 1 << 16
 
 fn _sat_add(x: int, y: int) -> int {
     if y > 0 and x > _MAX - y { return _MAX }
@@ -633,7 +634,7 @@ class _Sym {
             if p < 0 { return -1 }
             return self.emit(O_IDIVF, [p, a[1]])
         }
-        if op == O_IAND and f.is_ci(a[1]) and f.vals[a[1]].imm >= 0 {
+        if op == O_IAND and f.is_ci(a[1]) and f.vals[a[1]].imm >= 0 and f.vals[a[1]].imm < _MASK_GUARD {
             return if up { a[1] } else { f.ci(0) }
         }
         return -1
@@ -733,6 +734,13 @@ pub fn check_elim(f: Func, strict: bool) -> bool {
                     }
                     continue
                 }
+                if not _every_pass(f, b) {
+                    if il >= 0 and v.imm == 0 {
+                        v.imm = 1
+                        changed = true
+                    }
+                    continue
+                }
                 let save = sym.at.len()
                 sym.deps = 0
                 let up = sym.bound(v.args[0], true)
@@ -826,6 +834,20 @@ pub fn check_elim(f: Func, strict: bool) -> bool {
         guard(f.make(O_ICMP, T_BOOL, [dn, f.ci(0)], C_LT, 0.0, 0))
     }
     _place_guards(f, sym.at, checks)
+    return true
+}
+
+fn _every_pass(f: Func, b: int) -> bool {
+    let li = if b < f.loop_of.len() { f.loop_of[b] } else { -1 }
+    if li >= 0 {
+        for l in f.loops[li].latches {
+            if not f.dominates(b, l) { return false }
+        }
+        return true
+    }
+    for blk in f.blocks {
+        if not blk.dead and blk.kind == K_RET and not f.dominates(b, blk.id) { return false }
+    }
     return true
 }
 

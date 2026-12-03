@@ -11,5 +11,7 @@
 bool jaiTierInstallWords(const uint32_t *words, size_t count, int *outHandle);
 bool jaiTierMakeEntry(int handle, int64_t offset, ObjString *sig, ObjString *rets,
                       ObjString *written, Value fallback, Value *out);
+// Gives the entry made last a strict twin that runs when the entry's guards fail.
+void jaiTierSetSlow(Value entry, int handle, int64_t offset);
 
 #endif

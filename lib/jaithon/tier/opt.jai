@@ -536,7 +536,8 @@ pub fn gvn(f: Func) -> bool {
         var kept: list[int] = []
         for i in blk.insts {
             let v = f.vals[i]
-            if not is_pure(v.op) or v.op == O_CI or v.op == O_CF or v.ty == T_VOID {
+            let dedup_trap = is_trap(v.op) and not is_effect(v.op) and not reads_mem(v.op) and v.flush.len() == 0
+            if (not is_pure(v.op) and not dedup_trap) or v.op == O_CI or v.op == O_CF or v.ty == T_VOID {
                 kept.push(i)
                 continue
             }

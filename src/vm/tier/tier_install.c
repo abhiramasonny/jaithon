@@ -33,7 +33,7 @@ static JaiCodeArena gArena;
 static bool gArenaTried;
 static TierBlob gBlobs[TIER_MAX_CODES];
 static int gBlobCount;
-static _Atomic long gCalls, gFallbacks;
+static _Atomic long gCalls, gFallbacks, gSlowRuns;
 
 static uint64_t fnv(const uint8_t *p, size_t n) {
     uint64_t h = 1469598103934665603ull;
@@ -137,6 +137,7 @@ static bool raiseStatus(int64_t status, const int64_t *out) {
 
 typedef struct {
     TierEntryFn fn;
+    TierEntryFn slow;
     char        params[TIER_MAX_PARAMS + 1];
     char        rets[8];
     char        written[TIER_MAX_PARAMS + 1];
@@ -194,6 +195,10 @@ static bool nTierEnter(int argc, Value *args, Value *out) {
     int64_t res[16] = {0};
     gCalls++;
     int64_t status = d->fn(xs, ds, res);
+    if (status == S_FALLBACK && d->slow != NULL) {
+        gSlowRuns++;
+        status = d->slow(xs, ds, res);
+    }
     for (int i = 0; i < n; i++) {
         if (d->written[i] == '1') jaiListTouch(AS_LIST(a[i]));
     }
@@ -326,7 +331,6 @@ static bool nTierDlsym(int argc, Value *args, Value *out) {
 
 // tier_entry(handle, word_offset, sig, rets, written, fallback) -> callable.
 static bool nTierEntry(int argc, Value *args, Value *out) {
-    (void)argc;
     ObjString *sig, *rets, *written;
     if (!IS_INT(args[0]) || !IS_INT(args[1]))
         return jaiThrow(vm.cTypeError, "tier_entry: handle and offset must be ints");
@@ -337,14 +341,16 @@ static bool nTierEntry(int argc, Value *args, Value *out) {
     if (!jaiArgString(args[4], 4, "tier_entry", &written)) return false;
     if (!jaiArgCallable(args[5], 5, "tier_entry")) return false;
     TierEntryFn fn = (TierEntryFn)(void *)(gCodes[h] + AS_INT(args[1]) * 4);
-    return makeEntry(fn, sig, rets, written, args[5], out);
+    if (!makeEntry(fn, sig, rets, written, args[5], out)) return false;
+    if (argc > 6 && IS_INT(args[6]) && AS_INT(args[6]) >= 0) jaiTierSetSlow(*out, (int)h, AS_INT(args[6]));
+    return true;
 }
 
 static bool nTierStats(int argc, Value *args, Value *out) {
     (void)argc;
     (void)args;
-    Value items[3] = {INT_VAL(gCalls), INT_VAL(gFallbacks), INT_VAL(gBlobCount)};
-    *out = OBJ_VAL(jaiTupleNew(items, 3));
+    Value items[4] = {INT_VAL(gCalls), INT_VAL(gFallbacks), INT_VAL(gBlobCount), INT_VAL(gSlowRuns)};
+    *out = OBJ_VAL(jaiTupleNew(items, 4));
     return true;
 }
 
@@ -362,9 +368,15 @@ bool jaiTierMakeEntry(int handle, int64_t offset, ObjString *sig, ObjString *ret
     return makeEntry(fn, sig, rets, written, fallback, out);
 }
 
+void jaiTierSetSlow(Value entry, int handle, int64_t offset) {
+    if (handle < 0 || handle >= gCodeCount || !IS_BOUND(entry)) return;
+    ObjTuple *self = AS_TUPLE(AS_BOUND(entry)->receiver);
+    gDescs[AS_INT(self->items[0])]->slow = (TierEntryFn)(void *)(gCodes[handle] + offset * 4);
+}
+
 void jaiRegisterTierPrimitives(void) {
     jaiDefineNative("__prim__.tier_load", nTierLoad, 1, 1);
     jaiDefineNative("__prim__.tier_dlsym", nTierDlsym, 2, 2);
-    jaiDefineNative("__prim__.tier_entry", nTierEntry, 6, 6);
+    jaiDefineNative("__prim__.tier_entry", nTierEntry, 6, 7);
     jaiDefineNative("__prim__.tier_stats", nTierStats, 0, 0);
 }

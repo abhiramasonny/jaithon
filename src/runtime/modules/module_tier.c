@@ -11,7 +11,7 @@
 #include "vm/gc.h"
 #include "vm/tier/tier.h"
 
-#define TIER_CACHE_VERSION 2u
+#define TIER_CACHE_VERSION 3u
 #define TIER_MAX_PENDING 64
 
 typedef struct {
@@ -21,6 +21,7 @@ typedef struct {
     char   *written;
     int64_t offset;
     int64_t handle;
+    int64_t slow;
 } PendingEntry;
 
 typedef struct {
@@ -246,6 +247,7 @@ static char *readImage(const uint8_t *data, size_t size, uint64_t srcHash, Pendi
         PendingEntry *e = &pending->entries[i];
         e->offset = (int64_t)get64(&r);
         e->handle = (int64_t)get64(&r);
+        e->slow = (int64_t)get64(&r);
         e->name = getStr(&r, NULL);
         e->sig = getStr(&r, NULL);
         e->rets = getStr(&r, NULL);
@@ -302,7 +304,7 @@ static bool runPrepare(const char *path, const char *text, size_t length, uint64
     jaiPopRoots(2);
     if (!ok) return false;
     jaiPushRoot(result);
-    Value vtext, words, names, offsets, sigs, rets, written, report, handles;
+    Value vtext, words, names, offsets, sigs, rets, written, report, handles, slow;
     bool shaped = jaiFrontEndField(result, "text", &vtext) && IS_STRING(vtext) &&
                   jaiFrontEndField(result, "words", &words) && IS_LIST(words) &&
                   jaiFrontEndField(result, "names", &names) && IS_LIST(names) &&
@@ -310,14 +312,15 @@ static bool runPrepare(const char *path, const char *text, size_t length, uint64
                   jaiFrontEndField(result, "sigs", &sigs) && jaiFrontEndField(result, "rets", &rets) &&
                   jaiFrontEndField(result, "written", &written) &&
                   jaiFrontEndField(result, "report", &report) &&
-                  jaiFrontEndField(result, "handles", &handles) && IS_LIST(handles);
+                  jaiFrontEndField(result, "handles", &handles) && IS_LIST(handles) &&
+                  jaiFrontEndField(result, "slow", &slow) && IS_LIST(slow);
     if (!shaped) {
         jaiPopRoot();
         return false;
     }
     int n = AS_LIST(names)->count;
     if (!listOfStrings(names, n) || !listOfStrings(sigs, n) || !listOfStrings(rets, n) ||
-        !listOfStrings(written, n) || AS_LIST(offsets)->count != n ||
+        !listOfStrings(written, n) || AS_LIST(offsets)->count != n || AS_LIST(slow)->count != n ||
         (AS_LIST(handles)->count != 0 && AS_LIST(handles)->count != n)) {
         jaiPopRoot();
         return false;
@@ -347,6 +350,8 @@ static bool runPrepare(const char *path, const char *text, size_t length, uint64
         Value h = AS_LIST(handles)->count == n ? jaiListGet(AS_LIST(handles), i) : INT_VAL(-1);
         put64(out, IS_INT(h) ? (uint64_t)AS_INT(h) : (uint64_t)-1);
         if (IS_INT(h) && AS_INT(h) >= 0) *outLive = true;
+        Value sl = jaiListGet(AS_LIST(slow), i);
+        put64(out, IS_INT(sl) ? (uint64_t)AS_INT(sl) : (uint64_t)-1);
         const char *fields[4] = {strAt(names, i), strAt(sigs, i), strAt(rets, i), strAt(written, i)};
         for (int k = 0; k < 4; k++) putStr(out, fields[k], strlen(fields[k]));
     }
@@ -431,6 +436,10 @@ void jaiTierInstallPending(ObjModule *module) {
             Value native;
             int handle = e->handle >= 0 ? (int)e->handle : p->handle;
             if (jaiTierMakeEntry(handle, e->offset, sig, rets, written, fallback, &native)) {
+                if (e->slow >= 0) {
+                    if (e->handle >= 0) jaiTierSetSlow(native, (int)e->slow, 0);
+                    else jaiTierSetSlow(native, p->handle, e->slow);
+                }
                 jaiPushRoot(native);
                 jaiModuleSet(module, name, native);
                 jaiPopRoot();
