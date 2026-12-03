@@ -34,6 +34,9 @@ pub class NetConfig {
     #: The multicast scouting port (0: the discovery port plus one).
     pub var scout_port: int
     pub var mtu: int
+    #: Ceiling of the paced send rate towards one remote process, in Mbit/s (fragments of large
+    #: samples and repairs; lowered on loss and raised again while acknacks come back clean).
+    pub var rate_mbps: int
     pub var lease_ms: int
     #: The host registry tag (several simulated hosts on one machine), or "".
     pub var tag: str
@@ -61,6 +64,7 @@ pub class NetConfig {
         self.group = DEFAULT_GROUP
         self.scout_port = 0
         self.mtu = mtu
+        self.rate_mbps = 200
         self.lease_ms = lease_ms
         self.tag = tag
         self.private = false
@@ -129,7 +133,7 @@ fn _split_peers(text: str) -> list[str] {
 #: `ROS_AUTOMATIC_DISCOVERY_RANGE`: OFF talks to static peers only, from a registry of its own;
 #: LOCALHOST talks to static peers only; SUBNET and SYSTEM_DEFAULT (the default) also scout by
 #: multicast on the interface (`JAIROS_NET_MULTICAST=0` turns that off). Also read:
-#: `JAIROS_DISCOVERY_PORT`, `JAIROS_SCOUT_PORT`, `JAIROS_NET_MTU`, `JAIROS_NET_LEASE_MS`, `JAIROS_HOST_TAG`.
+#: `JAIROS_DISCOVERY_PORT`, `JAIROS_SCOUT_PORT`, `JAIROS_NET_MTU`, `JAIROS_NET_RATE_MBPS`, `JAIROS_NET_LEASE_MS`, `JAIROS_HOST_TAG`.
 pub fn net_config_from_env() -> NetConfig? {
     let range = (env("ROS_AUTOMATIC_DISCOVERY_RANGE") ?? "SYSTEM_DEFAULT").upper()
     let own = env("JAIROS_PEERS") ?? ""
@@ -148,6 +152,7 @@ pub fn net_config_from_env() -> NetConfig? {
     )
     cfg.private = range == "OFF"
     cfg.scout_port = (env("JAIROS_SCOUT_PORT") ?? "0").to_int() ?? 0
+    cfg.rate_mbps = (env("JAIROS_NET_RATE_MBPS") ?? "200").to_int() ?? 200
     return cfg
 }
 

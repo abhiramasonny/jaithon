@@ -336,6 +336,10 @@ pub class TxStream {
     pub var hb_step: int
     pub var evicted: int
     pub var resent: int
+    #: Smoothed round trip from a heartbeat to the acknack it draws (0 until measured).
+    pub var rtt: int
+    var hb_sent_at: int
+    var resent_at: dict[int, int]
 
     pub fn init(self, sid: int, ip: str, port: int, sub: int, pub_id: int, reliable: bool, keep_all: bool, cap: int, acked: Atomic) {
         self.sid = sid
@@ -356,6 +360,9 @@ pub class TxStream {
         self.hb_step = HB_FIRST_NS
         self.evicted = 0
         self.resent = 0
+        self.rtt = 0
+        self.hb_sent_at = 0
+        self.resent_at = {}
     }
 
     #: Record sample `seq` as sent at `now`; RELIABLE streams keep it until acknowledged or, for
@@ -401,15 +408,26 @@ pub class TxStream {
         }
         self.hb_step = min(HB_MAX_NS, self.hb_step * 4)
         self.hb_due = now + self.hb_step
+        self.hb_sent_at = now
         return hb_frame(self.sub, self.pub_id, self.first_held(), self.last)
     }
 
     #: Apply an acknack: release acknowledged samples and return the frames to resend (fragments
-    #: only where the receiver listed them), at most `budget` frames.
+    #: only where the receiver listed them), at most `budget` frames. A sample resent less than one
+    #: and a half round trips ago is not resent again (its repair may still be on the way).
     pub fn on_acknack(self, next: int, missing: list[(int, list[int])], mtu: int, now: int, budget: int = 256) -> list[Frame] {
+        if self.hb_sent_at > 0 {
+            let sample = now - self.hb_sent_at
+            self.rtt = if self.rtt == 0 { sample } else { (7 * self.rtt + sample) // 8 }
+            self.hb_sent_at = 0
+        }
+        let gap = max(HB_FIRST_NS, self.rtt + self.rtt // 2)
         let upto = min(next - 1, self.last)
         if upto > self.acked_seq {
-            for s in (self.acked_seq + 1)..(upto + 1) { self.held.remove(s) }
+            for s in (self.acked_seq + 1)..(upto + 1) {
+                self.held.remove(s)
+                self.resent_at.remove(s)
+            }
             self.acked_seq = upto
             self.acked.store(upto)
             if self.first <= upto { self.first = upto + 1 }
@@ -423,6 +441,9 @@ pub class TxStream {
                 if seq <= self.last { gone = true }
                 continue
             }
+            let before = self.resent_at.get(seq)
+            if before != null and now - before < gap { continue }
+            self.resent_at[seq] = now
             let sample: Sample = s
             let only = if frags.len() == 0 { null } else { frags }
             if only == null and fits_one(sample.payload.len(), mtu) {
@@ -599,7 +620,7 @@ pub class RxStream {
     }
 
     #: Whether samples after a gap are waiting (a NACK is worth sending before the heartbeat).
-    pub fn has_gap(self) -> bool { return self.reliable and self.top >= self.next and not self.done.has(self.next) }
+    pub fn has_gap(self) -> bool { return self.reliable and self.top > self.next and not self.done.has(self.next) }
 
     #: The acknack for this stream: `(next, missing)`.
     pub fn acknack(self, now: int) -> (int, list[(int, list[int])]) {

@@ -21,6 +21,9 @@ const REQ_NS: int = 50_000_000
 const KEEP_ALL_DEFAULT_CAP: int = 1000
 const RECV_MAX: int = 65536
 const PING_NS: int = 2_000_000_000
+const RATE_MIN: float = 250_000.0
+const RATE_STEP: float = 250_000.0
+const RATE_BURST: float = 65_536.0
 const GRAPH_NS: int = 20_000_000
 
 #: Entry point of the network isolate (spawned by `Context`).
@@ -85,6 +88,11 @@ pub class NetDaemon {
     var out: dict[str, Batch]
     var backlog: dict[str, list[bytes]]
     var where_: dict[str, (str, int)]
+    var rate: dict[str, float]
+    var tokens: dict[str, float]
+    var refilled: dict[str, int]
+    var cut_at: dict[str, int]
+    let rate_max: float
     var procs: dict[int, _Proc]
     var pinged: dict[int, int]
     var next_graph: int
@@ -110,6 +118,11 @@ pub class NetDaemon {
         self.out = {}
         self.backlog = {}
         self.where_ = {}
+        self.rate = {}
+        self.tokens = {}
+        self.refilled = {}
+        self.cut_at = {}
+        self.rate_max = float(cfg.rate_mbps) * 125_000.0
         self.procs = {}
         self.pinged = {}
         self.next_graph = 0
@@ -244,20 +257,46 @@ pub class NetDaemon {
             for d in b.take() { self.queue_raw(ip, port, d) }
         }
         if self.backlog.len() == 0 { return }
+        let now = monotonic_ns()
         for k in self.backlog.keys() {
             let q: list[bytes] = self.backlog[k]
             let (ip, port) = self.where_[k]
+            let paced = not ip.starts_with("127.")
+            var budget = 0.0
+            if paced {
+                let r = self.rate.get(k) ?? self.rate_max
+                let last = self.refilled.get(k) ?? now
+                budget = min(RATE_BURST, (self.tokens.get(k) ?? RATE_BURST) + r * float(now - last) / 1_000_000_000.0)
+                self.refilled[k] = now
+            }
             var i = 0
             while i < q.len() and i < BURST {
+                if paced and budget < float(q[i].len()) { break }
                 let n = __prim__.net_send_to(self.data.fd, q[i], ip, port)
                 if n < 0 and __prim__.net_error_kind(-n) == 1 { break }
+                if paced { budget -= float(q[i].len()) }
                 i += 1
             }
+            if paced { self.tokens[k] = budget }
             if i >= q.len() {
                 self.backlog.remove(k)
             } else {
                 self.backlog[k] = q.slice(i, q.len())
             }
+        }
+    }
+
+    fn adapt_rate(self, s: TxStream, loss: bool) -> void {
+        let k = f"{s.ip}:{s.port}"
+        let r = self.rate.get(k) ?? self.rate_max
+        let now = monotonic_ns()
+        if loss {
+            if now - (self.cut_at.get(k) ?? 0) > max(s.rtt, 2_000_000) {
+                self.rate[k] = max(RATE_MIN, r * 0.7)
+                self.cut_at[k] = now
+            }
+        } else {
+            self.rate[k] = min(self.rate_max, r + RATE_STEP)
         }
     }
 
@@ -316,6 +355,7 @@ pub class NetDaemon {
                 if t == null { continue }
                 let s: TxStream = t
                 let resend = s.on_acknack(f.a, f.missing, s.mtu, monotonic_ns())
+                self.adapt_rate(s, f.missing.len() > 0)
                 if resend.len() > 0 {
                     let b = self.batch(s.ip, s.port)
                     for r in resend { b.add(r) }
