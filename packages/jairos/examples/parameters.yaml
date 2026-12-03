@@ -1,0 +1,13 @@
+# Parameter file for parameters_demo.jai, in the ROS 2 format.
+/**:
+  ros__parameters:
+    use_sim_time: false
+
+/demo/controller:
+  ros__parameters:
+    gain: 2
+    limits:
+      max_speed: 1.5
+      max_turn: 0.75
+    frames: [base_link, odom]
+    mode: "fast"
