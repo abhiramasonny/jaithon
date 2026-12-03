@@ -95,6 +95,36 @@ ifneq ($(READLINE_FLAGS),)
   LIBS        += $(filter-out -I% -L%,$(READLINE_FLAGS))
 endif
 
+CODEC_PROBE_zstd := $(HASH)include <zstd.h>\nint main(void) { return (int)ZSTD_versionNumber(); }\n
+CODEC_PROBE_lz4  := $(HASH)include <lz4frame.h>\nint main(void) { return (int)LZ4F_getVersion(); }\n
+
+define codec_probe
+$(shell \
+  dir=`mktemp -d 2>/dev/null` || exit 0; \
+  printf '%b' '$(CODEC_PROBE_$(1))' >$$dir/probe.c; \
+  for flags in $(foreach p,$(wildcard /opt/homebrew/opt/$(1) /usr/local/opt/$(1)),'-I$(p)/include -L$(p)/lib -l$(2)') '-l$(2)'; do \
+    if $(CC) -o $$dir/probe $$dir/probe.c $$flags >/dev/null 2>&1; then \
+      printf '%s' "$$flags"; break; \
+    fi; \
+  done; \
+  rm -rf $$dir)
+endef
+
+ZSTD_FLAGS := $(call codec_probe,zstd,zstd)
+LZ4_FLAGS  := $(call codec_probe,lz4,lz4)
+
+ifneq ($(ZSTD_FLAGS),)
+  BASE_CFLAGS += -DJAI_HAVE_ZSTD $(filter -I%,$(ZSTD_FLAGS))
+  LDFLAGS     += $(filter -L%,$(ZSTD_FLAGS))
+  LIBS        += $(filter-out -I% -L%,$(ZSTD_FLAGS))
+endif
+
+ifneq ($(LZ4_FLAGS),)
+  BASE_CFLAGS += -DJAI_HAVE_LZ4 $(filter -I%,$(LZ4_FLAGS))
+  LDFLAGS     += $(filter -L%,$(LZ4_FLAGS))
+  LIBS        += $(filter-out -I% -L%,$(LZ4_FLAGS))
+endif
+
 PGO_PROFILE ?= boot/jaithon.profdata
 PGO_CFLAGS  :=
 ifneq ($(PGO),0)

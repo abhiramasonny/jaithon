@@ -1,0 +1,16 @@
+
+Files:             real_deps_0.mcap
+Bag size:          31.9 KiB
+Storage id:        mcap
+ROS Distro:        jazzy
+Duration:          0.000000000s
+Start:             Apr 11 2262 18:47:16.854775807 (9223372036.854775807)
+End:               Apr 11 2262 18:47:16.854775807 (9223372036.854775807)
+Messages:          0
+Topic information: Topic: /fix | Type: sensor_msgs/msg/NavSatFix | Count: 0 | Serialization Format: cdr
+                   Topic: /imu | Type: sensor_msgs/msg/Imu | Count: 0 | Serialization Format: cdr
+                   Topic: /marker | Type: visualization_msgs/msg/MarkerArray | Count: 0 | Serialization Format: cdr
+                   Topic: /odom | Type: nav_msgs/msg/Odometry | Count: 0 | Serialization Format: cdr
+                   Topic: /pose | Type: geometry_msgs/msg/PoseStamped | Count: 0 | Serialization Format: cdr
+Service:           0
+Service information: 

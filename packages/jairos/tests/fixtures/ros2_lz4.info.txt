@@ -1,0 +1,13 @@
+
+Files:             real_lz4_0.mcap
+Bag size:          12.8 KiB
+Storage id:        mcap
+ROS Distro:        jazzy
+Duration:          4.600784000s
+Start:             Dec  3 2026 10:57:02.777254000 (1796317022.777254000)
+End:               Dec  3 2026 10:57:07.378038000 (1796317027.378038000)
+Messages:          139
+Topic information: Topic: /chatter | Type: std_msgs/msg/String | Count: 92 | Serialization Format: cdr
+                   Topic: /cmd_vel | Type: geometry_msgs/msg/Twist | Count: 47 | Serialization Format: cdr
+Service:           0
+Service information: 
