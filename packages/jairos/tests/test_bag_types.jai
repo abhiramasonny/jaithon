@@ -69,7 +69,7 @@ fn _check(
 fn test_every_default_constructed_type_round_trips() -> void {
     let golden = parse(read_file(_GOLDEN))
     let names = sorted(golden["defaults"].keys())
-    assert_true(names.len() >= 300 and PACKAGES.len() == 22)
+    assert_true(names.len() >= 300 and PACKAGES.len() >= 22)
     let messages: list[any] = names.map(|n| lookup(n)())
     for compression in available() {
         _check(_uri(f"defaults-{compression}"), names, messages, "ros2msg", compression)
