@@ -1,6 +1,6 @@
 #: The inner and outer loops configured from PX4 parameters, as PX4's modules configure them.
 #: Setup runs interpreted, rounding every float32 step and taking tan and cos from the f64 library.
-from std.linalg import f32, vec3, quat, round32
+from std.linalg import f32, vec3, quat, round32, zeros32
 import std.math as math
 from .params import Params, NUM_ROTORS_MAX, NUM_ESC_OUTPUTS
 import .inner as inner
@@ -26,24 +26,24 @@ fn _valid_cutoff(fs: float, fc: float) -> bool {
 }
 
 #: PX4 `AlphaFilter::setCutoffFreq(sample_freq, cutoff)` on the block at `o`.
-pub fn alpha_cutoff(b: list[float], o: int, fs: float, fc: float) -> bool {
+pub fn alpha_cutoff(b: list[f32], o: int, fs: float, fc: float) -> bool {
     if not _valid_cutoff(fs, fc) { return false }
     inner.alpha_set_parameters(b, o, _r(1.0 / _r(fs)), _r(1.0 / _r(_r(TWO_PI_F) * _r(fc))))
     return true
 }
 
 #: PX4 `AlphaFilter::setCutoffFreq(cutoff)`: only the time constant.
-pub fn alpha_time_constant(b: list[float], o: int, fc: float) -> void {
+pub fn alpha_time_constant(b: list[f32], o: int, fc: float) -> void {
     b[o + inner.AF_TAU] = if fc > FLT_EPS { _r(1.0 / _r(_r(TWO_PI_F) * _r(fc))) } else { 0.0 }
 }
 
-fn _lpf_disable(b: list[float], o: int) -> void {
+fn _lpf_disable(b: list[f32], o: int) -> void {
     for k in 0..inner.LP_SIZE { b[o + k] = 0.0 }
     b[o + inner.LP_B0] = 1.0
 }
 
 #: PX4 `LowPassFilter2p::set_cutoff_frequency` on the block at `o` (delays cleared).
-pub fn lpf_cutoff(b: list[float], o: int, fs: float, fc: float) -> void {
+pub fn lpf_cutoff(b: list[f32], o: int, fs: float, fc: float) -> void {
     if not _valid_cutoff(fs, fc) {
         _lpf_disable(b, o)
         return
@@ -75,13 +75,13 @@ pub fn lpf_cutoff(b: list[float], o: int, fs: float, fc: float) -> void {
     b[o + inner.LP_D2] = 0.0
 }
 
-fn _notch_disable(b: list[float], o: int) -> void {
+fn _notch_disable(b: list[f32], o: int) -> void {
     for k in 0..inner.NF_SIZE { b[o + k] = 0.0 }
     b[o + inner.NF_B0] = 1.0
 }
 
 #: PX4 `NotchFilter::setParameters` on a fresh block at `o`, which then resets on its next sample.
-pub fn notch_parameters(b: list[float], o: int, fs: float, freq: float, bw: float) -> void {
+pub fn notch_parameters(b: list[f32], o: int, fs: float, freq: float, bw: float) -> void {
     if fs <= 0.0 or
         freq <= 0.0 or
         bw <= 0.0 or
@@ -115,8 +115,8 @@ pub fn notch_parameters(b: list[float], o: int, fs: float, freq: float, bw: floa
 }
 
 #: The gyro filter buffer for a sensor at `fs` Hz: PX4 `VehicleAngularVelocity::ResetFilters`.
-pub fn gyro_buffer(p: Params, fs: float) -> list[float] {
-    var gy: list[float] = [0.0] * inner.GY_SIZE
+pub fn gyro_buffer(p: Params, fs: float) -> list[f32] {
+    var gy: list[f32] = zeros32(inner.GY_SIZE)
     gy[inner.GY_FS] = _r(fs)
     for axis in 0..3 {
         let base = axis * inner.GY_AXIS
@@ -145,8 +145,8 @@ pub fn gyro_buffer(p: Params, fs: float) -> list[float] {
 }
 
 #: The rate controller buffer: PX4 `MulticopterRateControl::parameters_updated`.
-pub fn rate_buffer(p: Params) -> list[float] {
-    var rc: list[float] = [0.0] * inner.RC_SIZE
+pub fn rate_buffer(p: Params) -> list[f32] {
+    var rc: list[f32] = zeros32(inner.RC_SIZE)
     let axes = ["ROLLRATE", "PITCHRATE", "YAWRATE"]
     let limits = ["MC_RR_INT_LIM", "MC_PR_INT_LIM", "MC_YR_INT_LIM"]
     for i in 0..3 {
@@ -176,8 +176,8 @@ pub fn rotor_rows(p: Params) -> list[float] {
 
 #: The allocator buffer, integer and flag state for a multirotor: effectiveness, pseudo-inverse,
 #: actuator limits, airmode, thrust model and the ESC output range.
-pub fn allocator_state(p: Params) -> tuple[list[float], list[int], list[bool]] {
-    var ca: list[float] = [0.0] * inner.CA_SIZE
+pub fn allocator_state(p: Params) -> tuple[list[f32], list[int], list[bool]] {
+    var ca: list[f32] = zeros32(inner.CA_SIZE)
     var iv: list[int] = [0] * inner.IV_SIZE
     var bv: list[bool] = [false] * inner.BV_SIZE
     let n = min(p.get_int("CA_ROTOR_COUNT"), NUM_ROTORS_MAX)
@@ -195,15 +195,15 @@ pub fn allocator_state(p: Params) -> tuple[list[float], list[int], list[bool]] {
         ca[inner.CA_ESC_DIS + i] = _r(p.get(f"SIM_GZ_EC_DIS{esc}"))
     }
     ca[inner.CA_THR_MDL] = _r(p.get("THR_MDL_FAC"))
-    var tmp: list[float] = [0.0] * inner.TMP_SIZE
+    var tmp: list[f32] = zeros32(inner.TMP_SIZE)
     inner.configure_allocator(ca, iv, bv, rotor_rows(p), tmp)
     bv[inner.BV_ARMED] = true
     return (ca, iv, bv)
 }
 
 #: The position controller buffer: PX4 `MulticopterPositionControl` gains and limits in flight.
-pub fn position_buffer(p: Params) -> list[float] {
-    var pc: list[float] = [0.0] * outer.PC_SIZE
+pub fn position_buffer(p: Params) -> list[f32] {
+    var pc: list[f32] = zeros32(outer.PC_SIZE)
     let xy_p = _r(p.get("MPC_XY_P"))
     pc[outer.PC_POS_P] = xy_p
     pc[outer.PC_POS_P + 1] = xy_p
@@ -226,8 +226,8 @@ pub fn position_buffer(p: Params) -> list[float] {
 }
 
 #: The attitude controller buffer: PX4 `MulticopterAttitudeControl::parameters_updated`.
-pub fn attitude_buffer(p: Params) -> list[float] {
-    var ac: list[float] = [0.0] * outer.AC_SIZE
+pub fn attitude_buffer(p: Params) -> list[f32] {
+    var ac: list[f32] = zeros32(outer.AC_SIZE)
     let yaw_w = _constrain(_r(p.get("MC_YAW_WEIGHT")), 0.0, 1.0)
     ac[outer.AC_GAIN] = _r(p.get("MC_ROLL_P"))
     ac[outer.AC_GAIN + 1] = _r(p.get("MC_PITCH_P"))
@@ -255,12 +255,12 @@ pub fn attitude_buffer(p: Params) -> list[float] {
 #: fc.motors()       # four values in [0, 1]
 #: ```
 pub class InnerLoop {
-    pub var gy: list[float]
-    pub var rc: list[float]
-    pub var ca: list[float]
+    pub var gy: list[f32]
+    pub var rc: list[f32]
+    pub var ca: list[f32]
     pub var iv: list[int]
     pub var bv: list[bool]
-    pub var io: list[float]
+    pub var io: list[f32]
 
     pub fn init(self, p: Params, gyro_rate_hz: float) {
         self.gy = gyro_buffer(p, gyro_rate_hz)
@@ -269,7 +269,7 @@ pub class InnerLoop {
         self.ca = ca
         self.iv = iv
         self.bv = bv
-        self.io = [0.0] * inner.IO_SIZE
+        self.io = zeros32(inner.IO_SIZE)
     }
 
     #: One cycle on a gyro sample stamped `ts_us`, with a rate setpoint (rad/s, NaN to hold the
@@ -323,17 +323,17 @@ pub class InnerLoop {
 
 #: The outer loop (position control, thrust to attitude, attitude control) from PX4 parameters.
 pub class OuterLoop {
-    pub var pc: list[float]
-    pub var ac: list[float]
+    pub var pc: list[f32]
+    pub var ac: list[f32]
     pub var ob: list[bool]
-    pub var oo: list[float]
+    pub var oo: list[f32]
 
     pub fn init(self, p: Params) {
         self.pc = position_buffer(p)
         self.ac = attitude_buffer(p)
         self.ob = [false] * outer.OB_SIZE
         self.ob[outer.OB_DECOUPLE] = p.get_int("MPC_ACC_DECOUPLE") != 0
-        self.oo = [0.0] * outer.OO_SIZE
+        self.oo = zeros32(outer.OO_SIZE)
     }
 
     #: One cycle: NED position, velocity and acceleration with heading, the trajectory setpoint

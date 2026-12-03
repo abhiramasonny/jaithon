@@ -1,14 +1,16 @@
 #: vsc category=numeric typed=yes tol=1e-3
-#: 256x256 f32 matmul, repeated. `f32` annotations drop out of the CPU tier, so lists are plain float (f64) here.
+#: 256x256 f32 matmul, repeated, over float32 lists.
+from std.linalg import float32, f32, zeros32
+
 const N: int = 256
 const REPS: int = 220
 
 @compile
-fn matmul(a: list[float], b: list[float], c: list[float], n: int) -> void {
+fn matmul(a: list[float32], b: list[float32], c: list[float32], n: int) -> void {
     for i in 0..n * n { c[i] = 0.0 }
     for i in 0..n {
         for k in 0..n {
-            let aik: float = a[i * n + k]
+            let aik: f32 = a[i * n + k]
             for j in 0..n { c[i * n + j] += aik * b[k * n + j] }
         }
     }
@@ -16,9 +18,9 @@ fn matmul(a: list[float], b: list[float], c: list[float], n: int) -> void {
 
 @compile
 fn main() -> int {
-    var a: list[float] = [0.0] * (N * N)
-    var b: list[float] = [0.0] * (N * N)
-    var c: list[float] = [0.0] * (N * N)
+    var a = zeros32(N * N)
+    var b = zeros32(N * N)
+    var c = zeros32(N * N)
     for i in 0..N {
         for j in 0..N {
             a[i * N + j] = float((i * 7 + j * 3) % 13 - 6) / 7.0

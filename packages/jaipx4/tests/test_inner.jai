@@ -1,13 +1,13 @@
 #: Inner-loop behaviour: filter responses, rate controller steps and anti-windup, and control
 #: allocation with saturation, airmode, slew limiting and the motor output mapping.
 import std.math as math
-from std.linalg import vec3, round32
+from std.linalg import f32, vec3, round32, zeros32
 from std.test import assert_eq, assert_gt, assert_lt, assert_near, assert_true, assert_false
 from jaipx4.params import x500
 from jaipx4.loops import InnerLoop, lpf_cutoff, notch_parameters, alpha_time_constant, allocator_state, rate_buffer
 import jaipx4.inner as inner
 
-fn _block(n: int) -> list[float] { return [0.0] * n }
+fn _block(n: int) -> list[f32] { return zeros32(n) }
 
 fn test_lowpass_settles_on_a_step_and_resets_without_transient() -> void {
     var b = _block(inner.LP_SIZE)
@@ -58,7 +58,7 @@ fn _rate_state() -> tuple[list[float], list[float], list[int], list[bool], list[
     let p = x500()
     let rc = rate_buffer(p)
     let (ca, iv, bv) = allocator_state(p)
-    var io: list[float] = [0.0] * inner.IO_SIZE
+    var io = zeros32(inner.IO_SIZE)
     return (rc, ca, iv, bv, io)
 }
 
@@ -126,7 +126,7 @@ fn _allocate(
     torque: vec3,
     thrust_z: float
 ) -> list[float] {
-    var io: list[float] = [0.0] * inner.IO_SIZE
+    var io = zeros32(inner.IO_SIZE)
     io[inner.OUT_TORQUE] = torque.x
     io[inner.OUT_TORQUE + 1] = torque.y
     io[inner.OUT_TORQUE + 2] = torque.z

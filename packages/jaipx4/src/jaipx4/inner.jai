@@ -2,6 +2,8 @@
 #: Allocation-free typed Jaithon in float32, written to match PX4's C++ operation by operation.
 from std.linalg import f32
 from std.math import fabs, sqrt
+from jaipx4.fmath import finite as _finite, lt as _lt, gt as _gt, fmin as _min, fmax as _max, constrain as _constrain
+from jaipx4.fmath import nan as _nan
 
 #: Most actuators an allocator drives, as PX4's `ActuatorEffectiveness::NUM_ACTUATORS`.
 pub const NUM_ACTUATORS: int = 16
@@ -113,36 +115,21 @@ pub const OUT_ESC: int = 34
 pub const OUT_UNALLOC: int = 50
 pub const IO_SIZE: int = 56
 
-fn _finite(x: f32) -> bool { return x - x == 0.0 }
-
-fn _lt(a: f32, b: f32) -> bool { return a == a and b == b and a < b }
-
-fn _gt(a: f32, b: f32) -> bool { return a == a and b == b and a > b }
-
-fn _min(a: f32, b: f32) -> f32 { return if _lt(a, b) { a } else { b } }
-
-fn _max(a: f32, b: f32) -> f32 { return if _gt(a, b) { a } else { b } }
-
-fn _constrain(v: f32, lo: f32, hi: f32) -> f32 {
-    if _lt(v, lo) { return lo }
-    if _gt(v, hi) { return hi }
-    return v
-}
-
+@ieee
 fn _radians(deg: f32) -> f32 {
     let pi: f32 = 3.141592653589793
     let k: f32 = pi / 180.0
     return deg * k
 }
 
-fn _nan() -> f32 {
-    let inf: f32 = BIG * 10.0
-    return inf - inf
-}
+#: The allocator's actuator count, kept within PX4's fixed `NUM_ACTUATORS`-sized arrays.
+@ieee
+fn _actuators(iv: list[int]) -> int { return min(max(iv[IV_N], 0), NUM_ACTUATORS) }
 
 #: PX4 `AlphaFilter::setParameters(dt, tau)`.
 @compile
-pub fn alpha_set_parameters(b: list[float], o: int, dt: f32, tau: f32) -> void {
+@ieee
+pub fn alpha_set_parameters(b: list[f32], o: int, dt: f32, tau: f32) -> void {
     let den: f32 = tau + dt
     if _gt(den, FLT_EPS) { b[o + AF_ALPHA] = dt / den }
     b[o + AF_TAU] = tau
@@ -150,7 +137,8 @@ pub fn alpha_set_parameters(b: list[float], o: int, dt: f32, tau: f32) -> void {
 
 #: PX4 `AlphaFilter::update(sample)`.
 @compile
-pub fn alpha_update(b: list[float], o: int, x: f32) -> f32 {
+@ieee
+pub fn alpha_update(b: list[f32], o: int, x: f32) -> f32 {
     let s: f32 = b[o + AF_STATE]
     let a: f32 = b[o + AF_ALPHA]
     let y: f32 = s + a * (x - s)
@@ -160,7 +148,8 @@ pub fn alpha_update(b: list[float], o: int, x: f32) -> f32 {
 
 #: PX4 `AlphaFilter::update(sample, dt)`: retune for `dt`, then filter.
 @compile
-pub fn alpha_update_dt(b: list[float], o: int, x: f32, dt: f32) -> f32 {
+@ieee
+pub fn alpha_update_dt(b: list[f32], o: int, x: f32, dt: f32) -> f32 {
     let tau: f32 = b[o + AF_TAU]
     alpha_set_parameters(b, o, dt, tau)
     return alpha_update(b, o, x)
@@ -168,7 +157,8 @@ pub fn alpha_update_dt(b: list[float], o: int, x: f32, dt: f32) -> f32 {
 
 #: PX4 `LowPassFilter2p::apply`: one sample through the direct form II biquad.
 @compile
-pub fn lpf_apply(b: list[float], o: int, x: f32) -> f32 {
+@ieee
+pub fn lpf_apply(b: list[f32], o: int, x: f32) -> f32 {
     let a1: f32 = b[o + LP_A1]
     let a2: f32 = b[o + LP_A2]
     let b0: f32 = b[o + LP_B0]
@@ -185,7 +175,8 @@ pub fn lpf_apply(b: list[float], o: int, x: f32) -> f32 {
 
 #: PX4 `LowPassFilter2p::reset(sample)`: settle the delays at `sample`, then filter it.
 @compile
-pub fn lpf_reset(b: list[float], o: int, sample: f32) -> f32 {
+@ieee
+pub fn lpf_reset(b: list[f32], o: int, sample: f32) -> f32 {
     var input: f32 = 0.0
     if _finite(sample) { input = sample }
     let a1: f32 = b[o + LP_A1]
@@ -203,7 +194,8 @@ pub fn lpf_reset(b: list[float], o: int, sample: f32) -> f32 {
 
 #: PX4 `NotchFilter::reset(sample)`.
 @compile
-pub fn notch_reset(b: list[float], o: int, sample: f32) -> void {
+@ieee
+pub fn notch_reset(b: list[f32], o: int, sample: f32) -> void {
     var input: f32 = 0.0
     if _finite(sample) { input = sample }
     let a1: f32 = b[o + NF_A1]
@@ -222,7 +214,8 @@ pub fn notch_reset(b: list[float], o: int, sample: f32) -> void {
 
 #: PX4 `NotchFilter::apply`: reset on the first sample, then the direct form I biquad.
 @compile
-pub fn notch_apply(b: list[float], o: int, x: f32) -> f32 {
+@ieee
+pub fn notch_apply(b: list[f32], o: int, x: f32) -> f32 {
     let init: f32 = b[o + NF_INIT]
     if init == 0.0 { notch_reset(b, o, x) }
     let a1: f32 = b[o + NF_A1]
@@ -245,7 +238,8 @@ pub fn notch_apply(b: list[float], o: int, x: f32) -> f32 {
 #: PX4 `VehicleAngularVelocity` for one gyro sample (identity calibration, no dynamic notches):
 #: notches and low-pass on each axis, then the filtered derivative for the D-term.
 @compile
-pub fn gyro_update(gy: list[float], iv: list[int], io: list[float]) -> void {
+@ieee
+pub fn gyro_update(gy: list[f32], iv: list[int], io: list[f32]) -> void {
     let ts = iv[IV_TS]
     var last = iv[IV_GYRO_LAST]
     if last == 0 or ts <= last {
@@ -276,8 +270,9 @@ pub fn gyro_update(gy: list[float], iv: list[int], io: list[float]) -> void {
 
 #: PX4 `RateControl::update` plus `updateIntegral` for one axis: returns the axis torque.
 @compile
+@ieee
 pub fn rate_axis(
-    rc: list[float],
+    rc: list[f32],
     bv: list[bool],
     i: int,
     rate: f32,
@@ -310,7 +305,8 @@ pub fn rate_axis(
 #: PX4 `MulticopterRateControl::Run` after the setpoint is chosen: dt from the sample time, the
 #: PID with saturation-aware integrator, the yaw torque low-pass and the non-finite guard.
 @compile
-pub fn rate_update(rc: list[float], iv: list[int], bv: list[bool], io: list[float]) -> void {
+@ieee
+pub fn rate_update(rc: list[f32], iv: list[int], bv: list[bool], io: list[f32]) -> void {
     let now = iv[IV_TS]
     let last = iv[IV_RATE_LAST]
     var span: f32 = now - last
@@ -335,7 +331,8 @@ pub fn rate_update(rc: list[float], iv: list[int], bv: list[bool], io: list[floa
     }
 }
 
-fn _desat_gain(ca: list[float], n: int, col: int, yaw_margin: bool) -> f32 {
+@ieee
+fn _desat_gain(ca: list[f32], n: int, col: int, yaw_margin: bool) -> f32 {
     var k_min: f32 = 0.0
     var k_max: f32 = 0.0
     for i in 0..n {
@@ -359,7 +356,8 @@ fn _desat_gain(ca: list[float], n: int, col: int, yaw_margin: bool) -> f32 {
     return k_min + k_max
 }
 
-fn _desaturate(ca: list[float], n: int, col: int, increase_only: bool, yaw_margin: bool) -> void {
+@ieee
+fn _desaturate(ca: list[f32], n: int, col: int, increase_only: bool, yaw_margin: bool) -> void {
     var gain: f32 = _desat_gain(ca, n, col, yaw_margin)
     if increase_only and gain < 0.0 { return }
     for i in 0..n {
@@ -376,7 +374,8 @@ fn _desaturate(ca: list[float], n: int, col: int, increase_only: bool, yaw_margi
     }
 }
 
-fn _mix_axes(ca: list[float], n: int, with_yaw: bool) -> void {
+@ieee
+fn _mix_axes(ca: list[f32], n: int, with_yaw: bool) -> void {
     let c0: f32 = ca[CA_C]
     let c1: f32 = ca[CA_C + 1]
     let c2: f32 = ca[CA_C + 2]
@@ -417,7 +416,8 @@ fn _mix_axes(ca: list[float], n: int, with_yaw: bool) -> void {
     }
 }
 
-fn _mix_yaw(ca: list[float], n: int) -> void {
+@ieee
+fn _mix_yaw(ca: list[f32], n: int) -> void {
     let c2: f32 = ca[CA_C + 2]
     let t2: f32 = ca[CA_CTRIM + 2]
     for i in 0..n {
@@ -431,8 +431,9 @@ fn _mix_yaw(ca: list[float], n: int) -> void {
 
 #: PX4 `ControlAllocationSequentialDesaturation::allocate` for `MC_AIRMODE` 0, 1 or 2.
 @compile
-pub fn allocate(ca: list[float], iv: list[int]) -> void {
-    let n = iv[IV_N]
+@ieee
+pub fn allocate(ca: list[f32], iv: list[int]) -> void {
+    let n = _actuators(iv)
     let mode = iv[IV_AIRMODE]
     for i in 0..n { ca[CA_PREV + i] = ca[CA_SP + i] }
     if mode == 1 {
@@ -454,8 +455,9 @@ pub fn allocate(ca: list[float], iv: list[int]) -> void {
 
 #: PX4 `ControlAllocation::applySlewRateLimit`, where NaN means a stopped motor.
 @compile
-pub fn slew_limit(ca: list[float], iv: list[int], dt: f32) -> void {
-    let n = iv[IV_N]
+@ieee
+pub fn slew_limit(ca: list[f32], iv: list[int], dt: f32) -> void {
+    let n = _actuators(iv)
     for i in 0..n {
         let slew: f32 = ca[CA_SLEW + i]
         if not slew > FLT_EPS { continue }
@@ -481,8 +483,9 @@ pub fn slew_limit(ca: list[float], iv: list[int], dt: f32) -> void {
 
 #: PX4 `ControlAllocation::clipActuatorSetpoint` on the allocator's setpoint.
 @compile
-pub fn clip_setpoint(ca: list[float], iv: list[int]) -> void {
-    let n = iv[IV_N]
+@ieee
+pub fn clip_setpoint(ca: list[f32], iv: list[int]) -> void {
+    let n = _actuators(iv)
     for i in 0..n {
         let lo: f32 = ca[CA_MIN + i]
         let hi: f32 = ca[CA_MAX + i]
@@ -500,8 +503,9 @@ pub fn clip_setpoint(ca: list[float], iv: list[int]) -> void {
 #: PX4 `ControlAllocator::publish_control_allocator_status`: the unallocated control into `io`, and
 #: the per-axis torque saturation flags the rate controller reads back.
 @compile
-pub fn allocator_status(ca: list[float], iv: list[int], bv: list[bool], io: list[float]) -> void {
-    let n = iv[IV_N]
+@ieee
+pub fn allocator_status(ca: list[f32], iv: list[int], bv: list[bool], io: list[f32]) -> void {
+    let n = _actuators(iv)
     for j in 0..NUM_AXES {
         var acc: f32 = 0.0
         for i in 0..n {
@@ -530,8 +534,9 @@ pub fn allocator_status(ca: list[float], iv: list[int], bv: list[bool], io: list
 #: PX4's motor output path: `actuator_motors` (NaN for a stopped motor), the `THR_MDL_FAC` thrust
 #: model and the [-1, 1] remap of `FunctionMotors::updateValues`, then `output_limit_calc_single`.
 @compile
-pub fn motor_outputs(ca: list[float], iv: list[int], io: list[float]) -> void {
-    let n = iv[IV_N]
+@ieee
+pub fn motor_outputs(ca: list[f32], iv: list[int], io: list[f32]) -> void {
+    let n = _actuators(iv)
     let reversible = iv[IV_REVERSIBLE]
     let factor: f32 = ca[CA_THR_MDL]
     let use_model = factor > FLT_EPS and factor <= 1.0
@@ -585,7 +590,8 @@ pub fn motor_outputs(ca: list[float], iv: list[int], io: list[float]) -> void {
 #: PX4 `ControlAllocator::Run` for one torque setpoint: the control vector (non-finite torque and
 #: thrust zeroed), allocation, clipping, then status and motor outputs.
 @compile
-pub fn allocator_update(ca: list[float], iv: list[int], bv: list[bool], io: list[float]) -> void {
+@ieee
+pub fn allocator_update(ca: list[f32], iv: list[int], bv: list[bool], io: list[f32]) -> void {
     for j in 0..3 {
         var t: f32 = io[OUT_TORQUE + j]
         if not _finite(t) { t = 0.0 }
@@ -603,13 +609,14 @@ pub fn allocator_update(ca: list[float], iv: list[int], bv: list[bool], io: list
 #: One inner-loop cycle as PX4 runs it on a gyro sample: angular velocity filtering, the rate
 #: controller and the control allocator, with the allocator's saturation fed back next cycle.
 @compile
+@ieee
 pub fn inner_step(
-    gy: list[float],
-    rc: list[float],
-    ca: list[float],
+    gy: list[f32],
+    rc: list[f32],
+    ca: list[f32],
     iv: list[int],
     bv: list[bool],
-    io: list[float]
+    io: list[f32]
 ) -> void {
     gyro_update(gy, iv, io)
     rate_update(rc, iv, bv, io)
@@ -619,13 +626,14 @@ pub fn inner_step(
 #: `steps` inner cycles over recorded inputs: row `k` of `inputs` holds the gyro sample, rate
 #: setpoint and thrust setpoint, and `stamps[k]` its time. Returns the sum of motor outputs.
 @compile
+@ieee
 pub fn inner_run(
-    gy: list[float],
-    rc: list[float],
-    ca: list[float],
+    gy: list[f32],
+    rc: list[f32],
+    ca: list[f32],
     iv: list[int],
     bv: list[bool],
-    io: list[float],
+    io: list[f32],
     inputs: list[float],
     stamps: list[int],
     steps: int
@@ -643,7 +651,8 @@ pub fn inner_run(
     return total
 }
 
-fn _row_dot(ca: list[float], a: int, b: int) -> f32 {
+@ieee
+fn _row_dot(ca: list[f32], a: int, b: int) -> f32 {
     var s: f32 = 0.0
     for i in 0..NUM_ACTUATORS {
         let x: f32 = ca[CA_EFF + a * NUM_ACTUATORS + i]
@@ -656,7 +665,8 @@ fn _row_dot(ca: list[float], a: int, b: int) -> f32 {
 #: PX4 `ControlAllocationPseudoInverse::dropDependentAxes`: zero the effectiveness rows that are
 #: not independent of higher-priority ones. Returns the bitmask of dropped axes.
 @compile
-pub fn drop_dependent_axes(ca: list[float], tmp: list[float]) -> int {
+@ieee
+pub fn drop_dependent_axes(ca: list[f32], tmp: list[f32]) -> int {
     let chol = 0
     let inv_norm = 36
     let accepted = 42
@@ -703,7 +713,8 @@ pub fn drop_dependent_axes(ca: list[float], tmp: list[float]) -> int {
     return dropped
 }
 
-fn _mm(t: list[float], d: int, a: int, at: bool, b: int, bt: bool) -> void {
+@ieee
+fn _mm(t: list[f32], d: int, a: int, at: bool, b: int, bt: bool) -> void {
     for i in 0..NUM_AXES {
         for k in 0..NUM_AXES {
             var s: f32 = 0.0
@@ -717,7 +728,8 @@ fn _mm(t: list[float], d: int, a: int, at: bool, b: int, bt: bool) -> void {
     }
 }
 
-fn _swap_rows(t: list[float], m: int, a: int, b: int) -> void {
+@ieee
+fn _swap_rows(t: list[f32], m: int, a: int, b: int) -> void {
     for j in 0..NUM_AXES {
         let x = t[m + a * NUM_AXES + j]
         t[m + a * NUM_AXES + j] = t[m + b * NUM_AXES + j]
@@ -725,7 +737,8 @@ fn _swap_rows(t: list[float], m: int, a: int, b: int) -> void {
     }
 }
 
-fn _swap_cols(t: list[float], m: int, a: int, b: int) -> void {
+@ieee
+fn _swap_cols(t: list[f32], m: int, a: int, b: int) -> void {
     for i in 0..NUM_AXES {
         let x = t[m + i * NUM_AXES + a]
         t[m + i * NUM_AXES + a] = t[m + i * NUM_AXES + b]
@@ -733,13 +746,15 @@ fn _swap_cols(t: list[float], m: int, a: int, b: int) -> void {
     }
 }
 
-fn _identity(t: list[float], m: int) -> void {
+@ieee
+fn _identity(t: list[f32], m: int) -> void {
     for i in 0..NUM_AXES {
         for j in 0..NUM_AXES { t[m + i * NUM_AXES + j] = if i == j { 1.0 } else { 0.0 } }
     }
 }
 
-fn _inv(t: list[float], a: int, x: int, l: int, u: int, rank: int) -> bool {
+@ieee
+fn _inv(t: list[f32], a: int, x: int, l: int, u: int, rank: int) -> bool {
     _identity(t, l)
     _identity(t, x)
     for k in 0..36 { t[u + k] = t[a + k] }
@@ -803,7 +818,8 @@ fn _inv(t: list[float], a: int, x: int, l: int, u: int, rank: int) -> bool {
     return true
 }
 
-fn _full_rank_cholesky(t: list[float], a: int, l: int) -> int {
+@ieee
+fn _full_rank_cholesky(t: list[f32], a: int, l: int) -> int {
     var dmax: f32 = t[a]
     for i in 0..NUM_AXES {
         let v: f32 = t[a + i * NUM_AXES + i]
@@ -845,7 +861,8 @@ fn _full_rank_cholesky(t: list[float], a: int, l: int) -> int {
 #: PX4 `matrix::geninv` of the effectiveness into the allocator's mix (`M <= N` branch).
 #: Returns the rank, or -1 when the inverse failed and the mix was zeroed.
 @compile
-pub fn pseudo_inverse(ca: list[float], tmp: list[float]) -> int {
+@ieee
+pub fn pseudo_inverse(ca: list[f32], tmp: list[f32]) -> int {
     let a = 0
     let l = 36
     let x = 72
@@ -889,8 +906,9 @@ pub fn pseudo_inverse(ca: list[float], tmp: list[float]) -> int {
 #: PX4 `updateControlAllocationMatrixScale` with `normalize_rpy` (multirotors), then
 #: `normalizeControlAllocationMatrix`.
 @compile
-pub fn normalize_mix(ca: list[float], iv: list[int], normalize_rpy: bool) -> void {
-    let n = iv[IV_N]
+@ieee
+pub fn normalize_mix(ca: list[f32], iv: list[int], normalize_rpy: bool) -> void {
+    let n = _actuators(iv)
     if normalize_rpy {
         var roll_n = 0
         var pitch_n = 0
@@ -976,7 +994,8 @@ pub fn normalize_mix(ca: list[float], iv: list[int], normalize_rpy: bool) -> voi
     }
 }
 
-fn _scale_col(ca: list[float], col: int, k: f32) -> void {
+@ieee
+fn _scale_col(ca: list[f32], col: int, k: f32) -> void {
     for i in 0..NUM_ACTUATORS {
         let v: f32 = ca[CA_MIX + i * NUM_AXES + col]
         ca[CA_MIX + i * NUM_AXES + col] = v * k
@@ -986,8 +1005,9 @@ fn _scale_col(ca: list[float], col: int, k: f32) -> void {
 #: PX4 `ActuatorEffectivenessRotors::computeEffectivenessMatrix` for `n` rotors given as rows
 #: `[px, py, pz, ax, ay, az, ct, km]` in `rotors`, then the allocator's weak-row pruning.
 @compile
-pub fn rotor_effectiveness(ca: list[float], iv: list[int], rotors: list[float]) -> void {
-    let n = iv[IV_N]
+@ieee
+pub fn rotor_effectiveness(ca: list[f32], iv: list[int], rotors: list[float]) -> void {
+    let n = _actuators(iv)
     for k in 0..NUM_AXES * NUM_ACTUATORS { ca[CA_EFF + k] = 0.0 }
     for i in 0..n {
         let r = i * 8
@@ -1032,12 +1052,13 @@ pub fn rotor_effectiveness(ca: list[float], iv: list[int], rotors: list[float]) 
 #: The allocator's configuration pass for a multirotor: effectiveness from `rotors`, dependent
 #: axes dropped, the pseudo-inverse and its normalization. Trim and control trim are zero.
 @compile
+@ieee
 pub fn configure_allocator(
-    ca: list[float],
+    ca: list[f32],
     iv: list[int],
     bv: list[bool],
     rotors: list[float],
-    tmp: list[float]
+    tmp: list[f32]
 ) -> void {
     rotor_effectiveness(ca, iv, rotors)
     for i in 0..NUM_ACTUATORS { ca[CA_TRIM + i] = 0.0 }

@@ -1,7 +1,9 @@
 #: JaiPX4 outer loop: PX4's multicopter position controller, ControlMath and attitude controller.
 #: Allocation-free typed Jaithon in float32; quaternions are `std.linalg.quat` with PX4's w-first math.
-from std.linalg import f32, vec3, quat, sin32, cos32
-from std.math import fabs, floor, sqrt
+from std.linalg import f32, vec3, quat
+from std.math import fabs, floor, sqrt, sin, cos, exp, asin, acos, atan2
+from jaipx4.fmath import finite as _finite, lt as _lt, gt as _gt, fmin as _min, fmax as _max, constrain as _constrain
+from jaipx4.fmath import nan as _nan
 
 const FLT_EPS: f32 = 1.1920928955078125e-07
 const ONE_G: f32 = 9.80665
@@ -68,211 +70,79 @@ pub const OB_SP_OK: int = 2
 pub const OB_REF_INIT: int = 3
 pub const OB_SIZE: int = 4
 
-fn _finite(x: f32) -> bool { return x - x == 0.0 }
+@ieee
+fn _sqrt(x: f32) -> f32 { return sqrt(x) }
 
-fn _lt(a: f32, b: f32) -> bool { return a == a and b == b and a < b }
+@ieee
+fn _le(a: f32, b: f32) -> bool { return a <= b }
 
-fn _gt(a: f32, b: f32) -> bool { return a == a and b == b and a > b }
+@ieee
+fn _ge(a: f32, b: f32) -> bool { return a >= b }
 
-fn _min(a: f32, b: f32) -> f32 { return if _lt(a, b) { a } else { b } }
+@ieee
+fn _div(a: f32, b: f32) -> f32 { return a / b }
 
-fn _max(a: f32, b: f32) -> f32 { return if _gt(a, b) { a } else { b } }
-
-fn _constrain(v: f32, lo: f32, hi: f32) -> f32 {
-    if _lt(v, lo) { return lo }
-    if _gt(v, hi) { return hi }
-    return v
-}
-
-fn _nan() -> f32 {
-    let inf: f32 = BIG * 10.0
-    return inf - inf
-}
-
-fn _sqrt(x: f32) -> f32 {
-    if x == x and x >= 0.0 { return sqrt(x) }
-    return _nan()
-}
-
-fn _le(a: f32, b: f32) -> bool { return a == a and b == b and a <= b }
-
-fn _ge(a: f32, b: f32) -> bool { return a == a and b == b and a >= b }
-
-fn _div(a: f32, b: f32) -> f32 {
-    if b == 0.0 {
-        let inf: f32 = BIG * 10.0
-        if a == 0.0 or a != a { return _nan() }
-        return if a < 0.0 { -inf } else { inf }
-    }
-    return a / b
-}
-
-fn _sin_poly(r: float) -> float {
-    let z: float = r * r
-    let p: float = -1.0 / 6.0 +
-        z * (1.0 / 120.0 + z * (-1.0 / 5040.0 + z * (1.0 / 362880.0 + z * (-1.0 / 39916800.0 + z * (1.0 / 6227020800.0 + z * (-1.0 / 1307674368000.0))))))
-    return r + r * z * p
-}
-
-fn _cos_poly(r: float) -> float {
-    let z: float = r * r
-    let p: float = 1.0 / 24.0 +
-        z * (-1.0 / 720.0 + z * (1.0 / 40320.0 + z * (-1.0 / 3628800.0 + z * (1.0 / 479001600.0 + z * (-1.0 / 87178291200.0 + z * (1.0 / 20922789888000.0))))))
-    return 1.0 + z * (-0.5 + z * p)
-}
-
-fn _sincos_cr(x: f32, cosine: bool) -> f32 {
-    if not fabs(x) < 100000.0 { return if cosine { cos32(x) } else { sin32(x) } }
-    let d: float = x
-    let k: float = floor(d * 0.6366197723675814 + 0.5)
-    let r: float = d - k * 1.5707963267341256 - k * 6.077100506506192e-11
-    var q = int(k) & 3
-    if cosine { q = q + 1 & 3 }
-    if q == 0 { return _sin_poly(r) }
-    if q == 1 { return _cos_poly(r) }
-    if q == 2 { return -_sin_poly(r) }
-    return -_cos_poly(r)
-}
-
-fn _pow2(n: int) -> float {
-    var e = n
-    var base: float = 2.0
-    if e < 0 {
-        e = -e
-        base = 0.5
-    }
-    var out: float = 1.0
-    while e > 0 {
-        if e % 2 == 1 { out = out * base }
-        base = base * base
-        e = e // 2
-    }
-    return out
-}
-
-fn _exp_cr(x: f32) -> f32 {
-    if x > 100.0 { return BIG * 10.0 }
-    if x < -110.0 { return 0.0 }
-    let d: float = x
-    let k: float = floor(d * 1.4426950408889634 + 0.5)
-    let r: float = d - k * 0.6931471803691238 - k * 1.9082149292705877e-10
-    let p: float = 1.0 +
-        r * (1.0 + r * (1.0 / 2.0 + r * (1.0 / 6.0 + r * (1.0 / 24.0 + r * (1.0 / 120.0 + r * (1.0 / 720.0 + r * (1.0 / 5040.0 + r * (1.0 / 40320.0 + r * (1.0 / 362880.0 + r * (1.0 / 3628800.0 + r * (1.0 / 39916800.0 + r * (1.0 / 479001600.0 + r / 6227020800.0))))))))))))
-    return p * _pow2(int(k))
-}
-
-fn _atan64(t: float) -> float {
-    var x: float = fabs(t)
-    if x > 7.378697629483821e19 {
-        return if t < 0.0 { -1.5707963267948966 } else { 1.5707963267948966 }
-    }
-    var id = -1
-    if x >= 0.4375 {
-        if x < 1.1875 {
-            if x < 0.6875 {
-                id = 0
-                x = (2.0 * x - 1.0) / (2.0 + x)
-            } else {
-                id = 1
-                x = (x - 1.0) / (x + 1.0)
-            }
-        } elif x < 2.4375 {
-            id = 2
-            x = (x - 1.5) / (1.0 + 1.5 * x)
-        } else {
-            id = 3
-            x = -1.0 / x
-        }
-    } elif x < 7.450580596923828e-09 {
-        return t
-    }
-    let z: float = x * x
-    let w: float = z * z
-    let s1: float = z *
-        (0.333333333333329318027 + w * (0.142857142725034663711 + w * (0.0909088713343650656196 + w * (0.0666107313738753120669 + w * (0.0497687799461593236017 + w * 0.0162858201153657823623)))))
-    let s2: float = w *
-        (-0.199999999998764832476 + w * (-0.111111104054623557880 + w * (-0.0769187620504482999495 + w * (-0.0583357013379057348645 + w * -0.0365315727442169155270))))
-    if id < 0 { return t - t * (s1 + s2) }
-    var hi: float = 0.463647609000806093515
-    var lo: float = 2.26987774529616870924e-17
-    if id == 1 {
-        hi = 0.785398163397448278999
-        lo = 3.06161699786838301793e-17
-    } elif id == 2 {
-        hi = 0.982793723247329054082
-        lo = 1.39033110312309984516e-17
-    } elif id == 3 {
-        hi = 1.57079632679489655800
-        lo = 6.12323399573676603587e-17
-    }
-    let a: float = hi - (x * (s1 + s2) - lo - x)
-    return if t < 0.0 { -a } else { a }
-}
-
-fn _atan2_64(y: float, x: float) -> float {
-    if x > 0.0 { return _atan64(y / x) }
-    if x < 0.0 {
-        let z: float = _atan64(fabs(y / x))
-        let a: float = 3.141592653589793 - (z - 1.2246467991473532e-16)
-        return if y < 0.0 { -a } else { a }
-    }
-    if y > 0.0 { return 1.5707963267948966 }
-    if y < 0.0 { return -1.5707963267948966 }
-    return y
-}
-
-#: `sinf` as C's libm gives it: computed in f64 and rounded once, so correctly rounded in practice.
+#: `sinf` as the crlibm reference computes it: the f64 libm `sin`, rounded once.
 @compile
+@ieee
 pub fn sinf(x: f32) -> f32 {
-    return if _finite(x) { _sincos_cr(x, false) } else { _nan() }
+    return if _finite(x) { sin(x) } else { _nan() }
 }
 
 #: `cosf`, computed like `sinf`.
 @compile
+@ieee
 pub fn cosf(x: f32) -> f32 {
-    return if _finite(x) { _sincos_cr(x, true) } else { _nan() }
+    return if _finite(x) { cos(x) } else { _nan() }
 }
 
-#: `expf`, computed in f64 and rounded once.
+#: `expf`, the f64 libm `exp` rounded once.
 @compile
+@ieee
 pub fn expf(x: f32) -> f32 {
-    return if x == x { _exp_cr(x) } else { x }
+    if x != x { return x }
+    if x > 100.0 { return BIG * 10.0 }
+    if x < -110.0 { return 0.0 }
+    return exp(x)
 }
 
-#: `acosf`, as `atan2(sqrt((1 - x)(1 + x)), x)` in f64.
+#: `acosf`, the f64 libm `acos` rounded once.
 @compile
+@ieee
 pub fn acosf(x: f32) -> f32 {
     if x != x or fabs(x) > 1.0 { return _nan() }
-    let d: float = x
-    return _atan2_64(sqrt((1.0 - d) * (1.0 + d)), d)
+    return acos(x)
 }
 
-#: `asinf`, as `atan2(x, sqrt((1 - x)(1 + x)))` in f64.
+#: `asinf`, the f64 libm `asin` rounded once.
 @compile
+@ieee
 pub fn asinf(x: f32) -> f32 {
     if x != x or fabs(x) > 1.0 { return _nan() }
-    let d: float = x
-    return _atan2_64(d, sqrt((1.0 - d) * (1.0 + d)))
+    return asin(x)
 }
 
-#: `atan2f` through fdlibm's double `atan`, rounded once; a zero `x` counts as +0.
+#: `atan2f`, the f64 libm `atan2` rounded once.
 @compile
+@ieee
 pub fn atan2f(y: f32, x: f32) -> f32 {
     if y != y or x != x { return _nan() }
-    let yd: float = y
-    let xd: float = x
-    return _atan2_64(yd, xd)
+    return atan2(y, x)
 }
 
+@ieee
 fn _dot(a: vec3, b: vec3) -> f32 {
     let s: f32 = 0.0
     return s + a.x * b.x + a.y * b.y + a.z * b.z
 }
 
+@ieee
 fn _norm(a: vec3) -> f32 { return _sqrt(_dot(a, a)) }
 
+@ieee
 fn _unit(a: vec3) -> vec3 { return a * _div(1.0, _norm(a)) }
 
+@ieee
 fn _cross(a: vec3, b: vec3) -> vec3 {
     let x: f32 = a.y * b.z - a.z * b.y
     let y: f32 = -a.x * b.z + a.z * b.x
@@ -280,8 +150,10 @@ fn _cross(a: vec3, b: vec3) -> vec3 {
     return vec3(x, y, z)
 }
 
+@ieee
 fn _q(w: f32, x: f32, y: f32, z: f32) -> quat { return quat(x, y, z, w) }
 
+@ieee
 fn _qmul(q: quat, p: quat) -> quat {
     let w: f32 = q.w * p.w - q.x * p.x - q.y * p.y - q.z * p.z
     let x: f32 = q.x * p.w + q.w * p.x - q.z * p.y + q.y * p.z
@@ -290,20 +162,25 @@ fn _qmul(q: quat, p: quat) -> quat {
     return _q(w, x, y, z)
 }
 
+@ieee
 fn _qdot(q: quat) -> f32 {
     let s: f32 = 0.0
     return s + q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z
 }
 
+@ieee
 fn _qinv(q: quat) -> quat {
     let n: f32 = _qdot(q)
     return _q(_div(q.w, n), _div(-q.x, n), _div(-q.y, n), _div(-q.z, n))
 }
 
+@ieee
 fn _qscale(q: quat, k: f32) -> quat { return _q(q.w * k, q.x * k, q.y * k, q.z * k) }
 
+@ieee
 fn _qnormalized(q: quat) -> quat { return _qscale(q, _div(1.0, _sqrt(_qdot(q)))) }
 
+@ieee
 fn _sign_of_first(q: quat) -> f32 {
     if _gt(fabs(q.w), FLT_EPS) { return if q.w < 0.0 { -1.0 } else { 1.0 } }
     if _gt(fabs(q.x), FLT_EPS) { return if q.x < 0.0 { -1.0 } else { 1.0 } }
@@ -312,12 +189,14 @@ fn _sign_of_first(q: quat) -> f32 {
     return 0.0
 }
 
+@ieee
 fn _qcanonical(q: quat) -> quat {
     let s = _sign_of_first(q)
     if s == 0.0 { return q }
     return _qscale(q, s)
 }
 
+@ieee
 fn _dcm_z(q: quat) -> vec3 {
     let a = q.w
     let b = q.x
@@ -330,12 +209,14 @@ fn _dcm_z(q: quat) -> vec3 {
     return vec3(x, y, z)
 }
 
+@ieee
 fn _rotate(q: quat, v: vec3) -> vec3 {
     let zero: f32 = 0.0
     let r = _qmul(_qmul(q, _q(zero, v.x, v.y, v.z)), _qinv(q))
     return vec3(r.x, r.y, r.z)
 }
 
+@ieee
 fn _quat_between(src: vec3, dst: vec3) -> quat {
     var cr = _cross(src, dst)
     let d: f32 = _dot(src, dst)
@@ -357,6 +238,7 @@ fn _quat_between(src: vec3, dst: vec3) -> quat {
     return _qnormalized(_q(w, cr.x, cr.y, cr.z))
 }
 
+@ieee
 fn _quat_from_rotvec(v: vec3) -> quat {
     let angle: f32 = _norm(v)
     if _lt(angle, 1e-10) { return _q(1.0, 0.0, 0.0, 0.0) }
@@ -366,6 +248,7 @@ fn _quat_from_rotvec(v: vec3) -> quat {
     return _q(cosf(half), axis.x * mag, axis.y * mag, axis.z * mag)
 }
 
+@ieee
 fn _quat_from_axes(bx: vec3, by: vec3, bz: vec3) -> quat {
     var t: f32 = 0.0
     t = t + bx.x + by.y + bz.z
@@ -393,20 +276,23 @@ fn _quat_from_axes(bx: vec3, by: vec3, bz: vec3) -> quat {
     return _q((bx.y - by.x) * t, (bz.x + bx.z) * t, (by.z + bz.y) * t, z)
 }
 
-fn _load3(b: list[float], o: int) -> vec3 {
+@ieee
+fn _load3(b: list[f32], o: int) -> vec3 {
     let x: f32 = b[o]
     let y: f32 = b[o + 1]
     let z: f32 = b[o + 2]
     return vec3(x, y, z)
 }
 
-fn _store3(b: list[float], o: int, v: vec3) -> void {
+@ieee
+fn _store3(b: list[f32], o: int, v: vec3) -> void {
     b[o] = v.x
     b[o + 1] = v.y
     b[o + 2] = v.z
 }
 
-fn _loadq(b: list[float], o: int) -> quat {
+@ieee
+fn _loadq(b: list[f32], o: int) -> quat {
     let w: f32 = b[o]
     let x: f32 = b[o + 1]
     let y: f32 = b[o + 2]
@@ -414,25 +300,29 @@ fn _loadq(b: list[float], o: int) -> quat {
     return _q(w, x, y, z)
 }
 
-fn _storeq(b: list[float], o: int, q: quat) -> void {
+@ieee
+fn _storeq(b: list[f32], o: int, q: quat) -> void {
     b[o] = q.w
     b[o + 1] = q.x
     b[o + 2] = q.y
     b[o + 3] = q.z
 }
 
+@ieee
 fn _add_if_not_nan(sp: f32, add: f32) -> f32 {
     if _finite(sp) and _finite(add) { return sp + add }
     if not _finite(sp) { return add }
     return sp
 }
 
+@ieee
 fn _vnorm2(x: f32, y: f32) -> f32 {
     let s: f32 = 0.0
     return _sqrt(s + x * x + y * y)
 }
 
 #: PX4 `ControlMath::constrainXY` on `(v0x, v0y)` and `(v1x, v1y)`, as a vec3 with z = 0.
+@ieee
 fn constrain_xy(v0x: f32, v0y: f32, v1x: f32, v1y: f32, limit: f32) -> vec3 {
     let sx: f32 = v0x + v1x
     let sy: f32 = v0y + v1y
@@ -463,6 +353,7 @@ fn constrain_xy(v0x: f32, v0y: f32, v1x: f32, v1y: f32, limit: f32) -> vec3 {
 }
 
 #: PX4 `ControlMath::limitTilt` of `body` against the world z axis.
+@ieee
 fn limit_tilt(body: vec3, max_angle: f32) -> vec3 {
     let world = vec3(0.0, 0.0, 1.0)
     let d: f32 = _dot(body, world)
@@ -474,6 +365,7 @@ fn limit_tilt(body: vec3, max_angle: f32) -> vec3 {
 }
 
 #: PX4 `ControlMath::bodyzToAttitude`: the attitude with body z along `body_z` and heading `yaw`.
+@ieee
 fn bodyz_to_attitude(body_z_in: vec3, yaw: f32) -> quat {
     var bz = body_z_in
     if _lt(_dot(bz, bz), FLT_EPS) { bz = vec3(bz.x, bz.y, 1.0) }
@@ -491,7 +383,8 @@ fn bodyz_to_attitude(body_z_in: vec3, yaw: f32) -> quat {
 #: velocity with tracking anti-windup, thrust vector with tilt limit and vertical priority.
 #: Returns whether the outputs are valid, as `update` does.
 @compile
-pub fn position_update(pc: list[float], ob: list[bool], oo: list[float]) -> bool {
+@ieee
+pub fn position_update(pc: list[f32], ob: list[bool], oo: list[f32]) -> bool {
     let pos = _load3(oo, OI_POS)
     let vel = _load3(oo, OI_VEL)
     let vel_dot = _load3(oo, OI_ACC)
@@ -633,6 +526,7 @@ pub fn position_update(pc: list[float], ob: list[bool], oo: list[float]) -> bool
 
 #: PX4 `matrix::wrap_pi`: `x` wrapped into [-pi, pi) by whole turns.
 @compile
+@ieee
 pub fn wrap_pi(x: f32) -> f32 {
     let pi: f32 = 3.141592653589793
     let low: f32 = -pi
@@ -646,7 +540,8 @@ pub fn wrap_pi(x: f32) -> f32 {
 #: PX4 `PositionControl::updateHoverThrust`: set the hover thrust (clamped to [0.1, 0.9]) and move
 #: the vertical integrator so the thrust for the current acceleration setpoint is unchanged.
 @compile
-pub fn update_hover_thrust(pc: list[float], oo: list[float], hover: f32) -> void {
+@ieee
+pub fn update_hover_thrust(pc: list[f32], oo: list[f32], hover: f32) -> void {
     let previous: f32 = pc[PC_HOVER]
     let lo: f32 = 0.1
     let hi: f32 = 0.9
@@ -662,7 +557,8 @@ pub fn update_hover_thrust(pc: list[float], oo: list[float], hover: f32) -> void
 
 #: PX4 `ControlMath::thrustToAttitude` of the last thrust setpoint: `q_d` and body thrust z.
 @compile
-pub fn thrust_to_attitude(oo: list[float]) -> void {
+@ieee
+pub fn thrust_to_attitude(oo: list[f32]) -> void {
     let thr = _load3(oo, OO_THR_SP)
     let yaw: f32 = oo[OO_YAW_SP]
     let q = bodyz_to_attitude(-thr, yaw)
@@ -670,7 +566,8 @@ pub fn thrust_to_attitude(oo: list[float]) -> void {
     oo[OO_THRUST_Z] = -_norm(thr)
 }
 
-fn _propagate_reference(ac: list[float], qd: quat, yawspeed: f32, dt: f32) -> void {
+@ieee
+fn _propagate_reference(ac: list[f32], qd: quat, yawspeed: f32, dt: f32) -> void {
     let q_ref = _loadq(ac, AC_QREF)
     let q_ref_inv = _qinv(q_ref)
     let yaw_axis = _dcm_z(q_ref_inv)
@@ -702,7 +599,8 @@ fn _propagate_reference(ac: list[float], qd: quat, yawspeed: f32, dt: f32) -> vo
 #: PX4 `AttitudeControl::setAttitudeSetpoint`: rejects a setpoint without attitude, snaps the
 #: reference model on the first call or a non-positive `dt`, otherwise propagates it.
 @compile
-pub fn attitude_set_setpoint(ac: list[float], ob: list[bool], oo: list[float]) -> bool {
+@ieee
+pub fn attitude_set_setpoint(ac: list[f32], ob: list[bool], oo: list[f32]) -> bool {
     let qd = _loadq(oo, OO_QD)
     let yawspeed: f32 = oo[OO_YAWSPEED_SP]
     let dt: f32 = oo[OI_SP_DT]
@@ -727,7 +625,8 @@ pub fn attitude_set_setpoint(ac: list[float], ob: list[bool], oo: list[float]) -
 #: PX4 `AttitudeControl::update(q)`: the body rate setpoint from the reference attitude, with the
 #: yaw weight, the reference rates fed forward and the rate limits.
 @compile
-pub fn attitude_update(ac: list[float], oo: list[float]) -> void {
+@ieee
+pub fn attitude_update(ac: list[f32], oo: list[f32]) -> void {
     let q = _loadq(oo, OI_Q)
     let q_ref = _loadq(ac, AC_QREF)
     var qd = q_ref
@@ -779,7 +678,8 @@ pub fn attitude_update(ac: list[float], oo: list[float]) -> void {
 #: One outer-loop cycle: position control, the attitude setpoint it implies, and the attitude
 #: controller's rate setpoint for the current attitude.
 @compile
-pub fn outer_step(pc: list[float], ac: list[float], ob: list[bool], oo: list[float]) -> void {
+@ieee
+pub fn outer_step(pc: list[f32], ac: list[f32], ob: list[bool], oo: list[f32]) -> void {
     position_update(pc, ob, oo)
     thrust_to_attitude(oo)
     attitude_set_setpoint(ac, ob, oo)
@@ -789,11 +689,12 @@ pub fn outer_step(pc: list[float], ac: list[float], ob: list[bool], oo: list[flo
 #: `steps` outer cycles over recorded inputs (row `k` of `inputs` holds the 27 input slots).
 #: Returns the sum of roll rate setpoints.
 @compile
+@ieee
 pub fn outer_run(
-    pc: list[float],
-    ac: list[float],
+    pc: list[f32],
+    ac: list[f32],
     ob: list[bool],
-    oo: list[float],
+    oo: list[f32],
     inputs: list[float],
     rows: int,
     steps: int

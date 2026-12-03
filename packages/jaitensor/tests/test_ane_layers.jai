@@ -3,6 +3,7 @@
 #: and the half-precision one has to stay inside the router's tolerance.
 import std.gpu as gpu
 from std.os import pid, set_env, temp_dir
+from std.time import realtime_ns
 from std.test import assert_eq, assert_lt, assert_true
 from jaitensor import Dataset, Sequential, Tensor
 from jaitensor.ane import CoreMLProgram, CoreMLRunner, CPU_ONLY, NEURAL_ENGINE, TOLERANCE, relative_error
@@ -16,7 +17,7 @@ from jaitensor.losses import SparseCategoricalCrossentropy
 
 fn here() -> bool {
     if not gpu.is_available() { return false }
-    set_env("JAITHON_COREML_CACHE", f"{temp_dir()}/jaithon-ane-layers-test-{pid()}")
+    set_env("JAITHON_COREML_CACHE", f"{temp_dir()}/jaithon-ane-layers-test-{pid()}-{realtime_ns()}")
     let builder = __prim__.graph_new()
     let x = __prim__.graph_input(builder, [1, 1])
     let program = CoreMLProgram.of(builder, [x], [__prim__.graph_unary(builder, x, 0)])
