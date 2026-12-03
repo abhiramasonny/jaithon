@@ -4167,6 +4167,52 @@ pub fn ekf_output(f: list[float], d: list[float], n: list[int], b: list[bool]) -
     d[D_IN + 5] = lo * RAD2DEG_D
 }
 
+
+#: Recorded input calls stored after the state in `d` (14 values per record from `D_SIZE`) and `n` (10 per record
+#: from `N_SIZE`): kind (1 IMU, 2 mag, 3 baro, 4 GNSS, 5 in air, 6 at rest, 7 update), time, three ints, four flags.
+pub const TAPE_D: int = 14
+pub const TAPE_N: int = 10
+
+#: Replay the `count` recorded calls at the end of `d` and `n` (see `TAPE_D`); returns the number of updates that ran.
+@compile
+pub fn ekf_run_tape(f: list[float], d: list[float], n: list[int], b: list[bool], count: int) -> int {
+    var ran = 0
+    for k in 0..count {
+        let ni = N_SIZE + TAPE_N * k
+        let di = D_SIZE + TAPE_D * k
+        let kind = n[ni]
+        let t = n[ni + 1]
+        if kind == 1 {
+            let da = vec3(_f(d, di), _f(d, di + 1), _f(d, di + 2))
+            let dv = vec3(_f(d, di + 3), _f(d, di + 4), _f(d, di + 5))
+            _set_imu(f, d, n, b, t, da, dv, _f(d, di + 6), _f(d, di + 7), n[ni + 5] != 0, n[ni + 6] != 0, n[ni + 7] != 0)
+        } elif kind == 2 {
+            _set_mag(f, n, b, t, vec3(_f(d, di), _f(d, di + 1), _f(d, di + 2)), n[ni + 5] != 0)
+        } elif kind == 3 {
+            _set_baro(f, n, b, t, _f(d, di), n[ni + 5] != 0)
+        } elif kind == 4 {
+            for j in 0..12 { f[F_IN + j] = d[di + j] }
+            d[D_IN] = d[di + 12]
+            d[D_IN + 1] = d[di + 13]
+            for j in 0..3 { n[N_IN + j] = n[ni + 2 + j] }
+            for j in 0..4 { b[B_IN + j] = n[ni + 5 + j] != 0 }
+            _set_gps(f, d, n, b, t)
+        } elif kind == 5 {
+            if n[ni + 5] == 0 {
+                n[N_T_ON_GROUND] = n[N_TDELAYED]
+            } else {
+                n[N_T_IN_AIR] = n[N_TDELAYED]
+            }
+            b[B_CS + CS_IN_AIR] = n[ni + 5] != 0
+        } elif kind == 6 {
+            b[B_CS + CS_AT_REST] = n[ni + 5] != 0
+        } elif kind == 7 {
+            if _update(f, d, n, b) { ran += 1 }
+        }
+    }
+    return ran
+}
+
 #: Per-model block stride and offsets within a model block: AHRS quaternion (w first), AHRS gyro bias,
 #: EKF state (vel N, vel E, yaw), EKF covariance (3x3 row-major), NIS, inverse innovation determinant,
 #: velocity innovation and model weight.

@@ -11,6 +11,7 @@
 #undef Ekf
 
 #include <chrono>
+#include <unistd.h>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -233,6 +234,19 @@ static void scenario_sim(SensorSimulator &sim, EkfTap &ekf, const std::string &n
 		sim.setTrajectoryTargetVelocity(Vector3f(0.f, 0.f, 0.f));
 		sim.runTrajectorySeconds(10);
 
+	} else if (name == "sim_short") {
+		sim._gps.setMinRequiredGnssHealthTime(1000000);
+		sim.startGps();
+		sim.runSeconds(3);
+		ekf.set_in_air_status(true);
+		ekf.set_vehicle_at_rest(false);
+		sim.setTrajectoryTargetVelocity(Vector3f(1.5f, -1.f, -1.f));
+		sim.runTrajectorySeconds(3);
+		sim.stopGps();
+		sim.runTrajectorySeconds(1.5f);
+		sim.startGps();
+		sim.runTrajectorySeconds(1.5f);
+
 	} else if (name == "sim_nogps") {
 		sim.runSeconds(15);
 		ekf.set_vehicle_at_rest(false);
@@ -419,6 +433,9 @@ int main(int argc, char **argv)
 	if (argc >= 4 && !strcmp(argv[1], "bench")) {
 		const auto calls = load_tape(argv[2]);
 		const int reps = atoi(argv[3]);
+		fflush(stdout);
+		FILE *saved = fdopen(dup(fileno(stdout)), "w");
+		freopen("/dev/null", "w", stdout);
 		size_t imu = 0;
 		for (const Call &c : calls) { imu += c.kind == 'I'; }
 		double best = 1e30;
@@ -432,11 +449,11 @@ int main(int argc, char **argv)
 			best = std::min(best, std::chrono::duration<double, std::nano>(t1 - t0).count());
 			check += e->_state.vector()(4) + e->P(5, 5);
 		}
-		printf("imu_samples %zu best_ns_per_imu %.1f check %.9g\n", imu, best / imu, check);
+		fprintf(saved, "imu_samples %zu best_ns_per_imu %.1f check %.9g\n", imu, best / imu, check);
 		return 0;
 	}
 
-	fprintf(stderr, "usage: ekfref gen <sim_ground|sim_flight|sim_nogps|replay.csv> <dir> [seconds]\n"
+	fprintf(stderr, "usage: ekfref gen <sim_ground|sim_flight|sim_nogps|sim_short|replay.csv> <dir> [seconds]\n"
 		"       ekfref replay <tape> <out>\n       ekfref bench <tape> <reps>\n");
 	return 2;
 }

@@ -105,13 +105,28 @@ fn _cmp_output(e: Estimator, w: list[float], r: TapeReport, at: int) -> void {
     g.add(round32(e.f[ekf.F_IN + 24]), round32(w[9]), f"imu {at} output alt")
 }
 
-#: Replay `tape` (ekfref's input calls) through JaiPX4 and score it against `out` (PX4's outputs).
-#: `max_updates` limits the run (0 for the whole tape).
+fn _out_index(lines: list[str], tag: str) -> dict[int, str] {
+    var m: dict[int, str] = {}
+    for line in lines {
+        if line.starts_with(tag) {
+            let sp = line.find(" ", 2)
+            m[int(line[2:sp])] = "X" + line[sp:]
+        }
+    }
+    return m
+}
+
+#: Replay `tape` (ekfref's input calls) through JaiPX4 and score it against `out` (PX4's outputs: every line, or
+#: a thinned file whose `o <update>` and `y <imu sample>` lines carry their index). `max_updates` limits the run
+#: (0 for the whole tape).
 pub fn compare_tape(tape: str, out: str, max_updates: int) -> TapeReport {
     let r = TapeReport()
     let e = Estimator()
     let tl = read_lines(tape)
     let ol = read_lines(out)
+    let sparse = ol.len() > 0 and (ol[0].starts_with("o ") or ol[0].starts_with("y "))
+    let om = _out_index(ol, "o ")
+    let ym = _out_index(ol, "y ")
     var oi = 0
     for line in tl {
         if line == "" { continue }
@@ -123,8 +138,12 @@ pub fn compare_tape(tape: str, out: str, max_updates: int) -> TapeReport {
         } elif kind == "I" {
             let v = _nums(line)
             e.set_imu(int(v[0]), [v[1], v[2], v[3]], [v[4], v[5], v[6]], v[7], v[8], [_bit(v[9]), _bit(v[10]), _bit(v[11])])
-            _cmp_output(e, _nums(ol[oi]), r, r.imu)
-            oi += 1
+            if not sparse {
+                _cmp_output(e, _nums(ol[oi]), r, r.imu)
+                oi += 1
+            } elif r.imu in ym {
+                _cmp_output(e, _nums(ym[r.imu]), r, r.imu)
+            }
             r.imu += 1
         } elif kind == "M" {
             let v = _nums(line)
@@ -143,11 +162,87 @@ pub fn compare_tape(tape: str, out: str, max_updates: int) -> TapeReport {
             if parts[1] == "in_air" { e.set_in_air(on) } elif parts[1] == "at_rest" { e.set_at_rest(on) }
         } elif kind == "U" {
             let ok = e.update()
-            _cmp_out(e, _nums(ol[oi]), ok, r, r.updates)
-            oi += 1
+            if not sparse {
+                _cmp_out(e, _nums(ol[oi]), ok, r, r.updates)
+                oi += 1
+            } elif r.updates in om {
+                _cmp_out(e, _nums(om[r.updates]), ok, r, r.updates)
+            }
             r.updates += 1
             if max_updates > 0 and r.updates >= max_updates { return r }
         }
     }
     return r
+}
+
+#: Load the input calls of `tape` into `e`'s buffers (after the state, see `ekf.TAPE_D`) for `ekf.ekf_run_tape`;
+#: parameter lines are applied directly. Returns the number of records and of IMU samples.
+pub fn load_tape(e: Estimator, tape: str) -> tuple[int, int] {
+    let lines = read_lines(tape)
+    var count = 0
+    for line in lines {
+        if line != "" and line[0] != "P" and line[0] != "X" { count += 1 }
+    }
+    let d = [0.0] * (ekf.D_SIZE + ekf.TAPE_D * count)
+    for i in 0..ekf.D_SIZE { d[i] = e.d[i] }
+    let n = [0] * (ekf.N_SIZE + ekf.TAPE_N * count)
+    for i in 0..ekf.N_SIZE { n[i] = e.n[i] }
+    var k = 0
+    var imu = 0
+    for line in lines {
+        if line == "" or line[0] == "X" { continue }
+        let kind = line[0]
+        if kind == "P" {
+            let parts = line.split(" ")
+            e.set_param(parts[1], float(parts[2]))
+            ekf.ekf_params_changed(e.f)
+            continue
+        }
+        let ni = ekf.N_SIZE + ekf.TAPE_N * k
+        let di = ekf.D_SIZE + ekf.TAPE_D * k
+        k += 1
+        if kind == "U" {
+            n[ni] = 7
+            continue
+        }
+        if kind == "F" {
+            let parts = line.split(" ")
+            n[ni] = if parts[1] == "in_air" { 5 } else { 6 }
+            n[ni + 5] = int(parts[2])
+            continue
+        }
+        let v = _nums(line)
+        n[ni + 1] = int(v[0])
+        if kind == "I" {
+            n[ni] = 1
+            imu += 1
+            for j in 0..8 { d[di + j] = round32(v[1 + j]) }
+            for j in 0..3 { n[ni + 5 + j] = int(v[9 + j]) }
+        } elif kind == "M" {
+            n[ni] = 2
+            for j in 0..3 { d[di + j] = round32(v[1 + j]) }
+            n[ni + 5] = int(v[4])
+        } elif kind == "B" {
+            n[ni] = 3
+            d[di] = round32(v[1])
+            n[ni + 5] = int(v[2])
+        } elif kind == "G" {
+            n[ni] = 4
+            let parts = line.split(" ")
+            let fl = [v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[12], v[15], v[16], v[17], 0.0]
+            for j in 0..12 { d[di + j] = round32(fl[j]) }
+            d[di + 12] = float(parts[2])
+            d[di + 13] = float(parts[3])
+            n[ni + 2] = int(v[10])
+            n[ni + 3] = int(v[11])
+            n[ni + 4] = int(v[20])
+            n[ni + 5] = int(v[13])
+            n[ni + 6] = int(v[14])
+            n[ni + 7] = int(v[18])
+            n[ni + 8] = int(v[19])
+        }
+    }
+    e.d = d
+    e.n = n
+    return (count, imu)
 }
