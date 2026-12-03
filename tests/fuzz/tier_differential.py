@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Differential fuzzer for the typed tier: random fully typed `@compile` programs must print
-exactly what the interpreter prints, under the arm64 backend and the C backend.
+exactly what the interpreter prints, under the arm64 backend and the C backend; random
+`@kernel` programs over float32, i32 and vec3 must leave the same bits on the GPU and the CPU.
 
 Each program has a few typed functions (int, float and bool scalars, list[float] and
 list[int] views, loops, branches, early returns, calls between them) and a `@compile`
@@ -313,12 +314,16 @@ class Gen:
         return self.pick([n for n, t in lists if t == ty])
 
     def program(self):
-        parts = ["from std.math import sqrt", "",
-                 "@compile",
-                 "fn rec(n: int, x: float) -> float {",
-                 "    if n <= 0 { return x }",
-                 "    return rec(n - 1, x * 1.5 - float(n)) + 0.25",
-                 "}", ""]
+        parts = [
+            "from std.math import sqrt",
+            "",
+            "@compile",
+            "fn rec(n: int, x: float) -> float {",
+            "    if n <= 0 { return x }",
+            "    return rec(n - 1, x * 1.5 - float(n)) + 0.25",
+            "}",
+            "",
+        ]
         for k in range(self.r.randint(2, 4)):
             parts.append(self.function(k))
             parts.append("")
@@ -358,18 +363,22 @@ class Gen:
                 args = ", ".join(self.arg(t, lists) for t in params)
                 main.append(f'    show("{name}", || {name}({args}))')
                 main.append("    print(lf0, lf1, li0, li1)")
-        main += ["    try {",
-                 f"        for t0 in 0..{self.r.randint(1, 6)} {{",
-                 f"            acc += t0 * {self.pick(['3', '4611686018427387904', '-2'])}",
-                 "            facc += float(t0) / float(acc)",
-                 "        }",
-                 "    } catch e: OverflowError {",
-                 "        print(f\"loop: OverflowError {e.message}\")",
-                 "    } catch e: DivisionByZeroError {",
-                 "        print(f\"loop: DivisionByZeroError {e.message}\")",
-                 "    }",
-                 "    show(\"rec\", || rec(5, 1.5))",
-                 "    print(acc, facc)", "    return 0", "}"]
+        main += [
+            "    try {",
+            f"        for t0 in 0..{self.r.randint(1, 6)} {{",
+            f"            acc += t0 * {self.pick(['3', '4611686018427387904', '-2'])}",
+            "            facc += float(t0) / float(acc)",
+            "        }",
+            "    } catch e: OverflowError {",
+            '        print(f"loop: OverflowError {e.message}")',
+            "    } catch e: DivisionByZeroError {",
+            '        print(f"loop: DivisionByZeroError {e.message}")',
+            "    }",
+            '    show("rec", || rec(5, 1.5))',
+            "    print(acc, facc)",
+            "    return 0",
+            "}",
+        ]
         parts += main
         return "\n".join(parts) + "\n"
 
@@ -430,6 +439,251 @@ def one(seed, timeout, keep):
     return seed, off, results, wanted, compiled, path
 
 
+F32, I32, V3 = "float32", "i32", "vec3"
+
+
+class KernelGen:
+    """Random `@kernel` programs over float32, i32 and vec3 values; GPU and CPU must agree."""
+
+    def __init__(self, rng):
+        self.r = rng
+        self.serial = 0
+
+    def fresh(self):
+        self.serial += 1
+        return f"t{self.serial}"
+
+    def pick(self, xs):
+        return self.r.choice(xs)
+
+    def flit(self):
+        return self.pick(
+            [
+                "0.0",
+                "0.5",
+                "1.0",
+                "-1.5",
+                "2.25",
+                "3.0",
+                "0.1",
+                "-0.75",
+                "1e-30",
+                "1e30",
+            ]
+        )
+
+    def ilit(self):
+        return str(self.r.choice([0, 1, 2, 3, -1, 7, 100, -100000, 2147483647]))
+
+    def expr(self, ty, scope, d=0):
+        names = [n for n, t in scope if t == ty]
+        r = self.r.random()
+        deep = d >= 3
+        if ty == F32:
+            if deep or r < 0.25:
+                return (
+                    self.pick(names) if names and self.r.random() < 0.7 else self.flit()
+                )
+            if r < 0.55:
+                op = self.pick(["+", "-", "*", "/", "*"])
+                return f"({self.expr(F32, scope, d + 1)} {op} {self.expr(F32, scope, d + 1)})"
+            if r < 0.62:
+                return f"a[{self.idx(scope)}]"
+            if r < 0.68:
+                return f"sqrt(abs({self.expr(F32, scope, d + 1)}))"
+            if r < 0.74:
+                return f"{self.pick(['min', 'max'])}({self.expr(F32, scope, d + 1)}, {self.expr(F32, scope, d + 1)})"
+            if r < 0.8:
+                return f"float({self.expr(I32, scope, d + 1)})"
+            if r < 0.86:
+                return f"{self.expr(V3, scope, d + 1)}.{self.pick(['x', 'y', 'z'])}"
+            if r < 0.9:
+                return (
+                    f"dot({self.expr(V3, scope, d + 1)}, {self.expr(V3, scope, d + 1)})"
+                )
+            if r < 0.93:
+                return f"length({self.expr(V3, scope, d + 1)})"
+            if r < 0.96:
+                return f"floor({self.expr(F32, scope, d + 1)})"
+            return f"-{self.expr(F32, scope, d + 1)}"
+        if ty == I32:
+            if deep or r < 0.25:
+                return (
+                    self.pick(names) if names and self.r.random() < 0.7 else self.ilit()
+                )
+            if r < 0.6:
+                op = self.pick(["+", "-", "*", "&", "|", "^", "+", "-"])
+                return f"({self.expr(I32, scope, d + 1)} {op} {self.expr(I32, scope, d + 1)})"
+            if r < 0.66:
+                return f"({self.expr(I32, scope, d + 1)} {self.pick(['<<', '>>'])} {self.r.randint(0, 40)})"
+            if r < 0.72:
+                return f"c[{self.idx(scope)}]"
+            if r < 0.8:
+                return f"int({self.expr(F32, scope, d + 1)})"
+            if r < 0.86:
+                return f"({self.expr(I32, scope, d + 1)} {self.pick(['//', '%'])} {self.pick(['3', '7', '-5', '16'])})"
+            if r < 0.92:
+                return f"{self.pick(['min', 'max'])}({self.expr(I32, scope, d + 1)}, {self.expr(I32, scope, d + 1)})"
+            return f"abs({self.expr(I32, scope, d + 1)})"
+        if deep or r < 0.3:
+            if names and self.r.random() < 0.7:
+                return self.pick(names)
+            return f"vec3({self.expr(F32, scope, 3)}, {self.expr(F32, scope, 3)}, {self.expr(F32, scope, 3)})"
+        if r < 0.55:
+            op = self.pick(["+", "-"])
+            return f"({self.expr(V3, scope, d + 1)} {op} {self.expr(V3, scope, d + 1)})"
+        if r < 0.7:
+            return f"({self.expr(V3, scope, d + 1)} * {self.expr(F32, scope, d + 1)})"
+        if r < 0.8:
+            return (
+                f"cross({self.expr(V3, scope, d + 1)}, {self.expr(V3, scope, d + 1)})"
+            )
+        if r < 0.9:
+            return f"v[{self.idx(scope)}]"
+        return f"-{self.expr(V3, scope, d + 1)}"
+
+    def idx(self, scope):
+        return self.pick(["i", "(i + 1) % n", "(i * 7) % n", "n - 1 - i"])
+
+    def cond(self, scope):
+        t = self.pick([F32, I32])
+        return f"{self.expr(t, scope)} {self.pick(['<', '<=', '>', '>=', '==', '!='])} {self.expr(t, scope)}"
+
+    def block(self, scope, ind, n):
+        lines = []
+        scope = list(scope)
+        pad = "    " * ind
+        for _ in range(n):
+            r = self.r.random()
+            if r < 0.45 or ind > 2:
+                t = self.pick([F32, I32, V3])
+                name = self.fresh()
+                lines.append(f"{pad}var {name}: {t} = {self.expr(t, scope)}")
+                scope.append((name, t))
+            elif r < 0.6:
+                muts = [(n, t) for n, t in scope if n.startswith("t")]
+                if muts:
+                    name, t = self.pick(muts)
+                    lines.append(f"{pad}{name} = {self.expr(t, scope)}")
+            elif r < 0.75:
+                lines.append(f"{pad}if {self.cond(scope)} {{")
+                lines += self.block(scope, ind + 1, self.r.randint(1, 3))
+                lines.append(f"{pad}}}")
+            elif r < 0.88:
+                iv = "j" + self.fresh()
+                lines.append(f"{pad}for {iv} in 0..{self.r.randint(0, 4)} {{")
+                lines += self.block(scope + [(iv, I32)], ind + 1, self.r.randint(1, 3))
+                lines.append(f"{pad}}}")
+            else:
+                lines.append(f"{pad}if {self.cond(scope)} {{ return }}")
+        outs = {F32: "of", I32: "oi", V3: "ov"}
+        for name, t in scope:
+            if name.startswith("t") and t in outs and self.r.random() < 0.5:
+                op = "+" if t != I32 else self.pick(["+", "^"])
+                lines.append(f"{pad}{outs[t]}[i] = {outs[t]}[i] {op} {name}")
+        return lines
+
+    def program(self):
+        scope = [("i", I32), ("n", I32), ("s", F32), ("k", I32), ("p", F32), ("q", I32)]
+        body = [f"    let i = tid()", "    let p = a[i] * s", "    let q = c[i] + k"]
+        body += self.block(scope, 1, self.r.randint(3, 8))
+        n = self.r.randint(1, 300)
+        src = (
+            [
+                "from std.gpu import kernel, launch, array, tid, F32, I32, CPU, GPU, is_available",
+                "from std.linalg import vec3, float32, i32, dot, cross, length",
+                "from std.math import sqrt, floor",
+                "",
+                "@kernel",
+                "fn fz(a: array[float32], c: array[i32], v: array[vec3], of: array[float32], oi: array[i32], ov: array[vec3], n: int, s: float32, k: int) {",
+            ]
+            + body
+            + [
+                "}",
+                "",
+                "fn fill(dev: int, seed: int) -> list[array[any]] {",
+                f"    let n = {n}",
+                "    let a = array(F32, n, device: dev)",
+                "    let c = array(I32, n, device: dev)",
+                "    let v = array(vec3, n, device: dev)",
+                "    var x = seed",
+                "    for j in 0..n {",
+                "        x = (x * 1103515245 + 12345) % 2147483648",
+                "        a[j] = float(x % 2001 - 1000) * 0.0137",
+                "        c[j] = x % 100003 - 50000",
+                "        v[j] = vec3(float(x % 97) * 0.25, float(x % 89) - 40.0, float(x % 13) * -0.5)",
+                "    }",
+                "    return [a, c, v, array(F32, n, device: dev), array(I32, n, device: dev), array(vec3, n, device: dev)]",
+                "}",
+                "",
+                "fn main() {",
+                "    if not is_available() {",
+                '        print("no gpu")',
+                "        return",
+                "    }",
+                f"    let n = {n}",
+                f"    let s = {self.flit()}",
+                f"    let k = {self.ilit()}",
+                "    let g = fill(GPU, 7)",
+                "    let h = fill(CPU, 7)",
+                '    var gerr = ""',
+                '    var cerr = ""',
+                "    try {",
+                "        launch(fz, dim: n, inputs: [g[0], g[1], g[2], g[3], g[4], g[5], n, s, k], device: GPU).wait()",
+                "    } catch e: Error {",
+                '        gerr = f"{type_of(e)}: {e.message}"',
+                "    }",
+                "    try {",
+                "        launch(fz, dim: n, inputs: [h[0], h[1], h[2], h[3], h[4], h[5], n, s, k], device: CPU)",
+                "    } catch e: Error {",
+                '        cerr = f"{type_of(e)}: {e.message}"',
+                "    }",
+                '    if gerr != "" or cerr != "" { print(f"error {gerr} vs {cerr}") }',
+                '    if gerr == "" {',
+                "        for slot in 3..6 {",
+                "            let x = g[slot].raw()",
+                "            let y = h[slot].raw()",
+                "            for j in 0..x.len() {",
+                '                if x[j] != y[j] and not (x[j] != x[j] and y[j] != y[j]) { print(f"slot {slot} item {j}: {x[j]} vs {y[j]}") }',
+                "            }",
+                "        }",
+                "    }",
+                '    print("done")',
+                "}",
+            ]
+        )
+        return "\n".join(src) + "\n"
+
+
+def one_kernel(seed, timeout, keep):
+    src = KernelGen(random.Random(seed)).program()
+    work = tempfile.mkdtemp(prefix="tierkz")
+    path = os.path.join(work, "case.jai")
+    with open(path, "w") as fh:
+        fh.write(src)
+    env = dict(os.environ)
+    env["JAITHON_PATH"] = os.path.join(ROOT, "lib")
+    try:
+        done = subprocess.run(
+            [JAITHON, "run", path], capture_output=True, env=env, timeout=timeout
+        )
+        out = done.stdout.decode("utf-8", "replace").strip()
+        err = done.stderr.decode("utf-8", "replace")
+        ok = (
+            done.returncode == 0
+            and out.endswith("done")
+            and out.count("\n") == 0
+            or out == "no gpu"
+        )
+        if not ok:
+            out = f"exit={done.returncode} {out}"
+    except subprocess.TimeoutExpired:
+        out, err, ok = "<timeout>", "", False
+    if ok and not keep:
+        shutil.rmtree(work, ignore_errors=True)
+    return seed, ok, out, err, path
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--count", type=int, default=150)
@@ -439,6 +693,7 @@ def main():
     ap.add_argument("--timeout", type=float, default=60.0)
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--min-rate", type=float, default=0.6)
+    ap.add_argument("--kernels", type=int, default=None)
     args = ap.parse_args()
     seeds = (
         [args.seed]
@@ -461,6 +716,22 @@ def main():
                 )
                 for name in results:
                     print(f"  {name:7s} {results[name][0][:300]!r}")
+    kernels = args.kernels if args.kernels is not None else max(1, len(seeds) // 3)
+    kbad = 0
+    with concurrent.futures.ThreadPoolExecutor(
+        max_workers=max(1, args.jobs // 2)
+    ) as pool:
+        for seed, ok, out, err, path in pool.map(
+            lambda s: one_kernel(s, args.timeout, args.keep),
+            range(args.start, args.start + kernels),
+        ):
+            if not ok:
+                kbad += 1
+                print(f"KERNEL MISMATCH seed {seed} ({path})")
+                print(f"  {out[:400]!r}")
+                print(f"  {err.strip()[-400:]!r}")
+    print(f"tier-fuzz: {kernels} kernels on GPU and CPU, {kbad} mismatches")
+    bad += kbad
     rate = compiled / wanted if wanted else 0.0
     print(
         f"tier-fuzz: {len(seeds)} programs, {bad} mismatches, {compiled}/{wanted} @compile functions compiled ({rate:.0%})"

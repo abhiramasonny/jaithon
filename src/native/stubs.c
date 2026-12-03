@@ -203,6 +203,53 @@ int jaiGpuMaxThreadsPerGroup(JaiGpuKernel *k) {
     return 0;
 }
 
+void *jaiGpuArrayNew(size_t bytes, void **contents) {
+    (void)bytes;
+    (void)contents;
+    return NULL;
+}
+
+void jaiGpuArrayFree(void *buffer) {
+    (void)buffer;
+}
+
+JaiGpuKernel *jaiGpuCompileSafe(const char *source, const char *entryPoint,
+                                char *errBuf, size_t errBufSize) {
+    return jaiGpuCompile(source, entryPoint, errBuf, errBufSize);
+}
+
+int jaiGpuLaunch(JaiGpuKernel *k, void *const *buffers, int count, const void *params,
+                 size_t paramBytes, const uint32_t *dims, int dimCount,
+                 const uint32_t *group, int groupCount, char *errBuf, size_t errBufSize) {
+    (void)k;
+    (void)buffers;
+    (void)count;
+    (void)params;
+    (void)paramBytes;
+    (void)dims;
+    (void)dimCount;
+    (void)group;
+    (void)groupCount;
+    if (errBuf != NULL && errBufSize > 0) {
+        snprintf(errBuf, errBufSize, "no GPU device is available on this platform");
+    }
+    return -1;
+}
+
+bool jaiGpuLaunchWait(int slot, uint32_t *words, char *errBuf, size_t errBufSize) {
+    (void)slot;
+    (void)words;
+    if (errBuf != NULL && errBufSize > 0) {
+        snprintf(errBuf, errBufSize, "no GPU device is available on this platform");
+    }
+    return false;
+}
+
+int jaiGpuLaunchDone(int slot) {
+    (void)slot;
+    return -1;
+}
+
 bool jaiGpuDispatch(JaiGpuKernel *k, JaiGpuBuffer **buffers, int count,
                     const uint32_t *scalars, int scalarCount,
                     int threads, int groupSize, const size_t *byteOffsets) {

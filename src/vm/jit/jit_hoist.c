@@ -467,6 +467,7 @@ void planHoists(Emit *e, ObjFunction *fn, const SlotKind *kinds) {
             unsigned hs = cand[pick].slot;
             if (jitHoistPinOn() && !e->localStgPin[hs] &&
                 e->observed != NULL && IS_LIST(e->observed[hs]) &&
+                AS_LIST(e->observed[hs])->stg <= LIST_STORE_U8 &&
                 !regionStamps(e, cand[pick].top, cand[pick].end)) {
                 e->hoist[e->hoistCount].stgPin = true;
                 e->hoist[e->hoistCount].stg = AS_LIST(e->observed[hs])->stg;

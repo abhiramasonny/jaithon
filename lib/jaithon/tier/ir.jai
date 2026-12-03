@@ -12,6 +12,17 @@ pub const T_V2: int = 5
 pub const E_I64: int = 1
 pub const E_F64: int = 2
 pub const E_U8: int = 3
+pub const E_F32: int = 4
+pub const E_I32: int = 5
+#: A zero-extending load from 32-bit integer storage.
+pub const E_U32: int = 6
+
+#: Bytes per element of storage kind `elem`.
+pub fn elem_width(elem: int) -> int {
+    if elem == E_U8 { return 1 }
+    if elem == E_F32 or elem == E_I32 or elem == E_U32 { return 4 }
+    return 8
+}
 
 pub const O_NOP: int = 0
 pub const O_ARG: int = 1
@@ -85,6 +96,11 @@ pub const O_STX: int = 112
 pub const O_VLDX: int = 113
 pub const O_VSTX: int = 114
 pub const O_COPY: int = 115
+pub const O_FRND: int = 116
+pub const O_EXT: int = 117
+pub const O_F2IS: int = 118
+#: Atomic read-modify-write on a list element (GPU kernels only): imm 0 add, 1 min, 2 max, 3 cas.
+pub const O_ATOM: int = 119
 pub const O_LIMIT: int = 120
 
 #: Conditions, numbered as the arm64 condition codes signed integer compares lower to.
@@ -135,6 +151,7 @@ fn _flags() -> list[int] {
     for op in [O_LOAD, O_VLOAD, O_LDX, O_VLDX] { f[op] = _F_READ }
     for op in [O_STORE, O_VSTORE, O_STX, O_VSTX] { f[op] = _F_EFFECT }
     f[O_CALL] = _F_EFFECT | _F_TRAP | _F_READ
+    f[O_ATOM] = _F_EFFECT | _F_READ
     for op in [
         O_ADDO,
         O_SUBO,
@@ -249,6 +266,10 @@ let _NAMES: dict[int, str] = {
     O_VLDX: "vldx",
     O_VSTX: "vstx",
     O_COPY: "copy",
+    O_FRND: "frnd",
+    O_EXT: "ext",
+    O_F2IS: "f2is",
+    O_ATOM: "atom",
 }
 
 let _TY_NAMES: list[str] = ["void", "i64", "f64", "bool", "ptr", "v2"]
@@ -264,6 +285,8 @@ pub class Val {
     pub var block: int
     #: For a trap: `(pointer, index, value, storage)` stores to flush before leaving.
     pub var flush: list[int]
+    #: For a load or store: the storage kind, kept after addressing reuses `imm`.
+    pub var elem: int
 
     pub fn init(self, id: int, op: int, ty: int, args: list[int], imm: int, fimm: float, block: int) {
         self.id = id
@@ -274,6 +297,7 @@ pub class Val {
         self.fimm = fimm
         self.block = block
         self.flush = []
+        self.elem = 0
     }
 }
 

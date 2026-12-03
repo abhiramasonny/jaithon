@@ -407,3 +407,45 @@ pub fn ins_hi(rd: int, rn: int) -> int { return 0x6E180400 | rn << 5 | rd }
 
 #: ins vd.d[0], vn.d[0]
 pub fn ins_lo(rd: int, rn: int) -> int { return 0x6E080400 | rn << 5 | rd }
+
+fn _mem4(scaled: int, unscaled: int, rt: int, rn: int, off: int) -> int {
+    if off >= 0 and off % 4 == 0 and off < 16384 { return scaled | off // 4 << 10 | rn << 5 | rt }
+    if off < -256 or off > 255 { throw ValueError(f"tier: offset {off} has no 4-byte encoding") }
+    return unscaled | (off & 0x1FF) << 12 | rn << 5 | rt
+}
+
+pub fn ldr_s(rt: int, rn: int, off: int) -> int { return _mem4(0xBD400000, 0xBC400000, rt, rn, off) }
+
+pub fn str_s(rt: int, rn: int, off: int) -> int { return _mem4(0xBD000000, 0xBC000000, rt, rn, off) }
+
+pub fn ldr_w(rt: int, rn: int, off: int) -> int { return _mem4(0xB9400000, 0xB8400000, rt, rn, off) }
+
+pub fn str_w(rt: int, rn: int, off: int) -> int { return _mem4(0xB9000000, 0xB8000000, rt, rn, off) }
+
+pub fn ldrsw(rt: int, rn: int, off: int) -> int { return _mem4(0xB9800000, 0xB8800000, rt, rn, off) }
+
+pub fn ldr_s_rr(rt: int, rn: int, rm: int) -> int { return 0xBC607800 | rm << 16 | rn << 5 | rt }
+
+pub fn str_s_rr(rt: int, rn: int, rm: int) -> int { return 0xBC207800 | rm << 16 | rn << 5 | rt }
+
+pub fn ldr_w_rr(rt: int, rn: int, rm: int) -> int { return 0xB8607800 | rm << 16 | rn << 5 | rt }
+
+pub fn str_w_rr(rt: int, rn: int, rm: int) -> int { return 0xB8207800 | rm << 16 | rn << 5 | rt }
+
+pub fn ldrsw_rr(rt: int, rn: int, rm: int) -> int { return 0xB8A07800 | rm << 16 | rn << 5 | rt }
+
+pub fn fcvt_sd(rd: int, rn: int) -> int { return 0x1E624000 | rn << 5 | rd }
+
+pub fn fcvt_ds(rd: int, rn: int) -> int { return 0x1E22C000 | rn << 5 | rd }
+
+#: Sign-extend (`signed`) or zero-extend the low `bits` bits of `rn` into `rd`.
+pub fn ext_bits(rd: int, rn: int, bits: int, signed: bool) -> int {
+    let base = if signed { 0x93400000 } else { 0xD3400000 }
+    return base | bits - 1 << 10 | rn << 5 | rd
+}
+
+pub fn fcvtzs_w(rd: int, rn: int) -> int { return 0x1E780000 | rn << 5 | rd }
+
+pub fn fcvtzu_w(rd: int, rn: int) -> int { return 0x1E790000 | rn << 5 | rd }
+
+pub fn lsrv(rd: int, rn: int, rm: int) -> int { return 0x9AC02400 | rm << 16 | rn << 5 | rd }

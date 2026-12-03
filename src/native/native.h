@@ -219,6 +219,15 @@ JaiGpuKernel *jaiGpuCompile(const char *source, const char *entryPoint,
                             char *errBuf, size_t errBufSize);
 void          jaiGpuKernelFree(JaiGpuKernel *k);
 int           jaiGpuMaxThreadsPerGroup(JaiGpuKernel *k);
+void         *jaiGpuArrayNew(size_t bytes, void **contents);
+void          jaiGpuArrayFree(void *buffer);
+JaiGpuKernel *jaiGpuCompileSafe(const char *source, const char *entryPoint,
+                                char *errBuf, size_t errBufSize);
+int           jaiGpuLaunch(JaiGpuKernel *k, void *const *buffers, int count, const void *params,
+                           size_t paramBytes, const uint32_t *dims, int dimCount,
+                           const uint32_t *group, int groupCount, char *errBuf, size_t errBufSize);
+bool          jaiGpuLaunchWait(int slot, uint32_t *words, char *errBuf, size_t errBufSize);
+int           jaiGpuLaunchDone(int slot);
 bool          jaiGpuDispatch(JaiGpuKernel *k, JaiGpuBuffer **buffers, int count,
                              const uint32_t *scalars, int scalarCount,
                              int threads, int groupSize, const size_t *byteOffsets);

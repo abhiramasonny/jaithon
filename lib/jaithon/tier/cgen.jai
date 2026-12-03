@@ -7,7 +7,8 @@ from .ir import O_FMUL, O_FDIV, O_FNEG, O_FABS, O_FSQRT, O_FMIN, O_FMAX, O_FFLOO
 from .ir import O_FTRUNC, O_I2F, O_ICMP, O_FCMP, O_NOT, O_SEL, O_LOAD, O_STORE, O_CALL
 from .ir import O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO, O_INDEX, O_F2I, O_ABSO
 from .ir import O_UCHK, O_COPY, O_VLOAD, O_VSTORE, O_VADD, O_VSUB, O_VMUL, O_VDIV, O_VSPLAT
-from .ir import O_VPACK, O_VLANE, O_VMULL, O_VNEG, O_VSQRT
+from .ir import O_VPACK, O_VLANE, O_VMULL, O_VNEG, O_VSQRT, O_FRND, O_EXT, O_F2IS, O_ISHRU
+from .ir import E_F32, E_I32, E_U32
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
 from .ir import S_INDEX, S_OVERFLOW, S_IDIV0, S_F2I, OV_ADD, OV_SUB, OV_MUL, OV_FLOORDIV, OV_NEG
 
@@ -35,7 +36,10 @@ fn _hex(bits: int) -> str {
     return "0x" + out + "ULL"
 }
 
-fn _elem(ty: int) -> str {
+fn _elem(ty: int, kind: int = 0) -> str {
+    if kind == E_F32 { return "float" }
+    if kind == E_I32 { return "int32_t" }
+    if kind == E_U32 { return "uint32_t" }
     if ty == T_F64 { return "double" }
     if ty == T_BOOL { return "uint8_t" }
     return "int64_t"
@@ -118,7 +122,7 @@ fn _flush(f: Func, v: Val) -> str {
     var k = 0
     while k < v.flush.len() {
         let ty = f.vals[v.flush[k + 2]].ty
-        s += f"(({_elem(ty)} *){_ref(f, v.flush[k])})[{_ref(f, v.flush[k + 1])}] = {_ref(f, v.flush[k + 2])}; "
+        s += f"(({_elem(ty, v.flush[k + 3])} *){_ref(f, v.flush[k])})[{_ref(f, v.flush[k + 1])}] = {_ref(f, v.flush[k + 2])}; "
         k += 4
     }
     return s
@@ -169,12 +173,25 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
     if op == O_FCEIL { return f"v{id} = ceil({r(0)});" }
     if op == O_FTRUNC { return f"v{id} = trunc({r(0)});" }
     if op == O_I2F { return f"v{id} = (double){r(0)};" }
+    if op == O_FRND { return f"v{id} = (double)(float){r(0)};" }
+    if op == O_ISHRU { return f"v{id} = (int64_t)((uint64_t){r(0)} >> ({r(1)} & 63));" }
+    if op == O_EXT {
+        let w = v.imm & 63
+        let cty = if v.imm < 64 { f"int{w}_t" } else { f"uint{w}_t" }
+        return f"v{id} = (int64_t)({cty}){r(0)};"
+    }
+    if op == O_F2IS and v.imm == 1 {
+        return f"v{id} = !({r(0)} > 0.0) ? 0 : {r(0)} >= 4294967295.0 ? 4294967295LL : (int64_t)(uint32_t){r(0)};"
+    }
+    if op == O_F2IS {
+        return f"v{id} = {r(0)} != {r(0)} ? 0 : {r(0)} >= 2147483647.0 ? 2147483647LL : {r(0)} <= -2147483648.0 ? -2147483648LL : (int64_t)(int32_t){r(0)};"
+    }
     if op == O_FCMP and v.imm == 6 { return f"v{id} = isnan({r(0)}) || isnan({r(1)});" }
     if op == O_ICMP or op == O_FCMP { return f"v{id} = {r(0)} {_cop(v.imm)} {r(1)};" }
-    if op == O_LOAD { return f"v{id} = (({_elem(v.ty)} *){r(0)})[{r(1)}];" }
+    if op == O_LOAD { return f"v{id} = (({_elem(v.ty, v.imm)} *){r(0)})[{r(1)}];" }
     if op == O_STORE {
         let ty = f.vals[a[2]].ty
-        return f"(({_elem(ty)} *){r(0)})[{r(1)}] = {r(2)};"
+        return f"(({_elem(ty, v.imm)} *){r(0)})[{r(1)}] = {r(2)};"
     }
     if op == O_INDEX {
         let fail = _trap(f, v, S_INDEX, f"out[0] = {r(0)}; out[1] = {r(1)}; ")

@@ -125,6 +125,16 @@ static void borderFillRows(void *context, size_t start, size_t end) {
             for (size_t x = 0; x < cols; x++) row[x] = s[x] != 0;
             break;
         }
+        case LIST_STORE_F32: {
+            const float *s = (const float *)work->src + from;
+            for (size_t x = 0; x < cols; x++) row[x] = s[x] != 0.0f;
+            break;
+        }
+        case LIST_STORE_I32: {
+            const int32_t *s = (const int32_t *)work->src + from;
+            for (size_t x = 0; x < cols; x++) row[x] = s[x] != 0;
+            break;
+        }
         case LIST_STORE_BOXED: {
             const Value *s = (const Value *)work->src + from;
             uint32_t bad = 0;

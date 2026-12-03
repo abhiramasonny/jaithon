@@ -8,7 +8,8 @@ from .ir import O_FFLOOR, O_FCEIL, O_FTRUNC, O_I2F, O_ICMP, O_FCMP, O_NOT, O_SEL
 from .ir import O_LOAD, O_STORE, O_CALL, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO
 from .ir import O_INDEX, O_F2I, O_ABSO, O_UCHK, O_ADDR, O_LDX, O_STX, O_VLDX, O_VSTX, O_COPY
 from .ir import O_VLOAD, O_VSTORE, O_VADD, O_VSUB, O_VMUL, O_VDIV, O_VSPLAT, O_VPACK, O_VLANE
-from .ir import O_VMULL, O_VNEG, O_VSQRT
+from .ir import O_VMULL, O_VNEG, O_VSQRT, O_FRND, O_EXT, O_F2IS, O_ISHRU
+from .ir import E_F32, E_I32, E_U32, elem_width
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
 from .ir import S_INDEX, S_OVERFLOW, S_IDIV0, S_F2I, OV_ADD, OV_SUB, OV_MUL, OV_FLOORDIV
 from .ir import OV_NEG
@@ -21,6 +22,8 @@ from .a64 import fmul, fdiv, fneg, fabs_d, fsqrt, frintm, frintp, frintz, fmov_d
 from .a64 import fmov_xd, fmov_imm, movi_d0, fcmp, fcmp_zero, fcsel, ldr_d, str_d, ldr_q
 from .a64 import str_q, ldr_x, str_x, ldrb, strb, ldr_x_rr, str_x_rr, ldr_d_rr, str_d_rr
 from .a64 import ldrb_rr, strb_rr, stp_x_pre, ldp_x_post, b, bl, b_cond, cbz, cbnz, tbz, tbnz
+from .a64 import ldr_s, str_s, ldr_w, str_w, ldrsw, ldr_s_rr, str_s_rr, ldr_w_rr, str_w_rr
+from .a64 import ldrsw_rr, fcvt_sd, fcvt_ds, ext_bits, fcvtzs_w, fcvtzu_w, lsrv, lsr_ri
 from .a64 import ret, vfadd, vfsub, vfmul, vfdiv, vfneg, vfsqrt, vfmul_elem, vmov, vzero, vdup
 from .a64 import dup_lane, ins_hi, ins_lo, tst_rr
 
@@ -38,6 +41,7 @@ fn _width(ty: int) -> int {
 
 fn _shift(w: int) -> int {
     if w == 1 { return 0 }
+    if w == 4 { return 2 }
     if w == 16 { return 4 }
     return 3
 }
@@ -88,8 +92,11 @@ fn _addressing(f: Func) -> void {
                 continue
             }
             let ptr = v.args[0]
+            v.elem = v.imm
             let w = if op == O_VLOAD or op == O_VSTORE {
                 8
+            } elif elem_width(v.elem) == 4 {
+                4
             } elif op == O_LOAD {
                 _width(v.ty)
             } else {
@@ -104,7 +111,7 @@ fn _addressing(f: Func) -> void {
             var off = c * w
             var reg_index = -1
             let vec0 = op == O_VLOAD or op == O_VSTORE
-            let fits = if vec0 { (off >= -256 and off < 256) or (off >= 0 and off % 16 == 0 and off < 65520) } else { off >= -256 and off < 32760 }
+            let fits = if vec0 { (off >= -256 and off < 256) or (off >= 0 and off % 16 == 0 and off < 65520) } else { off >= -256 and off < (if w == 4 { 16380 } else { 32760 }) }
             if x >= 0 and fits and c != 0 {
                 let key = f"{ptr}:{x}"
                 if key not in bases {
@@ -764,17 +771,24 @@ pub class Emitter {
             let idx = s.flush[k + 1]
             let val = s.flush[k + 2]
             let ty = f.vals[val].ty
+            let kind = s.flush[k + 3]
+            let w = if elem_width(kind) == 4 { 4 } else { _width(ty) }
             let p = self.gx(ptr, _X16)
             if p != _X16 { self.put(mov_rr(_X16, p)) }
             let iv = f.vals[idx]
             if iv.op == O_CI {
-                self.imm_mov(_X17, iv.imm * _width(ty))
+                self.imm_mov(_X17, iv.imm * w)
                 self.put(add_rr(_X16, _X16, _X17))
             } else {
                 let i = self.gx(idx, _X17)
-                self.put(add_rr(_X16, _X16, i, _shift(_width(ty))))
+                self.put(add_rr(_X16, _X16, i, _shift(w)))
             }
-            if ty == T_F64 {
+            if kind == E_F32 {
+                self.put(fcvt_sd(_V31, self.gd(val, _V31)))
+                self.put(str_s(_V31, _X16, 0))
+            } elif kind == E_I32 or kind == E_U32 {
+                self.put(str_w(self.gx(val, _X17), _X16, 0))
+            } elif ty == T_F64 {
                 self.put(str_d(self.gd(val, _V31), _X16, 0))
             } elif ty == T_BOOL {
                 self.put(strb(self.gx(val, _X17), _X16, 0))
@@ -964,6 +978,23 @@ pub class Emitter {
         if op == O_STX {
             let ty = f.vals[args[1]].ty
             let base = self.gx(args[0], _X16)
+            if v.elem == E_F32 {
+                self.put(fcvt_sd(_V31, self.gd(args[1], _V31)))
+                if args.len() == 3 {
+                    self.put(str_s_rr(_V31, base, self.gx(args[2], _X17)))
+                } else {
+                    self.put(str_s(_V31, base, v.imm))
+                }
+                return
+            }
+            if v.elem == E_I32 or v.elem == E_U32 {
+                if args.len() == 3 {
+                    self.put(str_w_rr(self.gx(args[1], _X15), base, self.gx(args[2], _X17)))
+                } else {
+                    self.put(str_w(self.gx(args[1], _X17), base, v.imm))
+                }
+                return
+            }
             if args.len() == 3 {
                 let idx = self.gx(args[2], _X17)
                 if ty == T_F64 {
@@ -1032,7 +1063,16 @@ pub class Emitter {
             return
         }
         let d = self.dx(id)
-        if op == O_LDX {
+        if op == O_LDX and (v.elem == E_I32 or v.elem == E_U32) {
+            let base = self.gx(args[0], _X16)
+            let signed = v.elem == E_I32
+            if args.len() == 2 {
+                let idx = self.gx(args[1], _X17)
+                self.put(if signed { ldrsw_rr(d, base, idx) } else { ldr_w_rr(d, base, idx) })
+            } else {
+                self.put(if signed { ldrsw(d, base, v.imm) } else { ldr_w(d, base, v.imm) })
+            }
+        } elif op == O_LDX {
             let base = self.gx(args[0], _X16)
             if args.len() == 2 {
                 let idx = self.gx(args[1], _X17)
@@ -1099,6 +1139,20 @@ pub class Emitter {
             } else {
                 let y = self.gx(args[1], _X17)
                 self.put(if op == O_ISHL { lslv(d, x, y) } else { asrv(d, x, y) })
+            }
+        } elif op == O_ISHRU {
+            let x = self.gx(args[0], _X16)
+            let rhs = f.vals[args[1]]
+            if rhs.op == O_CI { self.put(lsr_ri(d, x, rhs.imm)) } else { self.put(lsrv(d, x, self.gx(args[1], _X17))) }
+        } elif op == O_EXT {
+            self.put(ext_bits(d, self.gx(args[0], _X16), v.imm & 63, v.imm < 64))
+        } elif op == O_F2IS {
+            let x = self.gd(args[0], _V30)
+            if v.imm == 1 {
+                self.put(fcvtzu_w(d, x))
+            } else {
+                self.put(fcvtzs_w(d, x))
+                self.put(ext_bits(d, d, 32, true))
             }
         } elif op == O_INEG {
             self.put(neg_r(d, self.gx(args[0], _X16)))
@@ -1204,7 +1258,15 @@ pub class Emitter {
         let op = v.op
         let args = v.args
         let d = self.dd(v.id)
-        if op == O_LDX {
+        if op == O_LDX and v.elem == E_F32 {
+            let base = self.gx(args[0], _X16)
+            if args.len() == 2 {
+                self.put(ldr_s_rr(d, base, self.gx(args[1], _X17)))
+            } else {
+                self.put(ldr_s(d, base, v.imm))
+            }
+            self.put(fcvt_ds(d, d))
+        } elif op == O_LDX {
             let base = self.gx(args[0], _X16)
             if args.len() == 2 {
                 self.put(ldr_d_rr(d, base, self.gx(args[1], _X17)))
@@ -1230,6 +1292,9 @@ pub class Emitter {
             self.put(fabs_d(d, self.gd(args[0], _V30)))
         } elif op == O_FSQRT {
             self.put(fsqrt(d, self.gd(args[0], _V30)))
+        } elif op == O_FRND {
+            self.put(fcvt_sd(d, self.gd(args[0], _V30)))
+            self.put(fcvt_ds(d, d))
         } elif op == O_FFLOOR {
             self.put(frintm(d, self.gd(args[0], _V30)))
         } elif op == O_FCEIL {

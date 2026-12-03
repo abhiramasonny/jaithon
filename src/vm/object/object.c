@@ -115,6 +115,10 @@ void jaiObjFinalize(Obj *obj) {
             jaiListViewRelease(l);
             return;
         }
+        if (JAI_UNLIKELY(JAI_LIST_DEVICE_OWNED(l))) {
+            jaiListDeviceRelease(l);
+            if (JAI_LIST_DEVICE_ITEMS(l)) return;
+        }
         JAI_FREE_ARRAY(char, l->items,
                        (size_t)l->capacity * jaiListStoreWidth(l->stg));
         return;
@@ -148,9 +152,14 @@ void jaiFreeObject(Obj *obj) {
     switch (obj->type) {
     case OBJ_LIST: {
         ObjList *l = (ObjList *)obj;
-        if (JAI_UNLIKELY(l->external)) jaiListViewRelease(l);
-        else JAI_FREE_ARRAY(char, l->items,
-                            (size_t)l->capacity * jaiListStoreWidth(l->stg));
+        if (JAI_UNLIKELY(l->external)) {
+            jaiListViewRelease(l);
+        } else {
+            if (JAI_UNLIKELY(JAI_LIST_DEVICE_OWNED(l))) jaiListDeviceRelease(l);
+            if (!JAI_LIST_DEVICE_ITEMS(l))
+                JAI_FREE_ARRAY(char, l->items,
+                               (size_t)l->capacity * jaiListStoreWidth(l->stg));
+        }
         JAI_FREE(ObjList, obj);
         return;
     }

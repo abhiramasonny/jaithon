@@ -50,6 +50,7 @@ void jaiRegisterGpuPrimitives(void);
 void jaiRegisterHostPrimitives(void);
 void jaiRegisterGraphPrimitives(void);
 void jaiRegisterGpuReplayPrimitives(void);
+void jaiRegisterGpuLaunchPrimitives(void);
 void jaiRegisterCoreMLPrimitives(void);
 void jaiRegisterTierPrimitives(void);
 struct JaiGpuBuffer;

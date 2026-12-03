@@ -47,9 +47,43 @@ bool jaiListRefuseFixedSlow(void) {
     return true;
 }
 
+void (*jaiListDeviceRelease)(ObjList *list);
+bool jaiWideListsSeen;
+
+JAI_NOINLINE Value jaiListGetWide(const ObjList *l, int i) {
+    if (l->stg == LIST_STORE_F32) return FLOAT_VAL((double)((const float *)l->items)[i]);
+    return INT_VAL((int64_t)((const int32_t *)l->items)[i]);
+}
+
+static void listSetWide(ObjList *l, int i, Value v) {
+    if (l->stg == LIST_STORE_F32) {
+        ((float *)l->items)[i] = (float)jaiAsDouble(v);
+    } else {
+        ((int32_t *)l->items)[i] = (int32_t)(uint32_t)AS_INT(v);
+    }
+}
+
+JAI_NOINLINE void jaiListPutWide(ObjList *l, int i, Value v) {
+    if (jaiListStoreAccepts(l, v)) {
+        listSetWide(l, i, v);
+        return;
+    }
+    jaiListBox(l)[i] = v;
+}
+
+static void listDetach(ObjList *list) {
+    if (!JAI_LIST_DEVICE_ITEMS(list)) return;
+    size_t bytes = jaiListStoreWidth(list->stg) * (size_t)list->capacity;
+    void *fresh = bytes > 0 ? jaiRealloc(NULL, 0, bytes) : NULL;
+    if (bytes > 0) memcpy(fresh, list->items, bytes);
+    list->items = fresh;
+    JAI_LIST_DEVICE_ITEMS(list) = false;
+}
+
 void jaiListReserve(ObjList *list, int capacity) {
     if (capacity <= list->capacity) return;
     if (jaiListRefuseFixed(list)) return;
+    listDetach(list);
     size_t w = jaiListStoreWidth(list->stg);
     list->items = jaiRealloc(list->items, w * (size_t)list->capacity,
                              w * (size_t)capacity);
@@ -81,6 +115,7 @@ void jaiListSpecialise(ObjList *list, uint8_t elemKind) {
 
     if (list->count != 0) return;
 
+    listDetach(list);
     if (list->capacity != 0) {
         JAI_FREE_ARRAY(char, list->items,
                        (size_t)list->capacity * jaiListStoreWidth(list->stg));
@@ -127,6 +162,7 @@ Value *jaiListBox(ObjList *list) {
     if (list->stg == LIST_STORE_BOXED) return (Value *)list->items;
     if (JAI_UNLIKELY(list->external)) return viewBoxed(list);
 
+    listDetach(list);
     uint8_t was = list->stg;
     int n = list->count, cap = list->capacity;
     jaiGCPushRoot(OBJ_VAL(list));
@@ -152,6 +188,10 @@ bool jaiListReserveExact(ObjList *list, int count) {
 
 static bool listGrowFor(ObjList *list, Value pending) {
     if (jaiListRefuseFixed(list)) return false;
+    if (JAI_UNLIKELY(JAI_LIST_DEVICE_ITEMS(list))) {
+        jaiThrow(vm.cValueError, "fixed-size GPU array");
+        return false;
+    }
     if (list->capacity > INT32_MAX / 2) {
         jaiThrow(vm.cRuntimeError,
                  "list cannot grow beyond %d items", INT32_MAX);
@@ -273,6 +313,7 @@ uint8_t jaiListStoreOf(const Value *vals, int n) {
 }
 
 ObjList *jaiListNewStored(int capacity, uint8_t stg) {
+    if (stg > LIST_STORE_U8) jaiWideListsSeen = true;
     ObjList *list = jaiListNew(0);
     list->stg = stg;
     if (capacity > 0) {
@@ -404,21 +445,6 @@ ObjList *jaiListConcat(ObjList *a, ObjList *b) {
     jaiGCPushRoot(OBJ_VAL(a));
     jaiGCPushRoot(OBJ_VAL(b));
     uint8_t stg = a->stg == b->stg ? a->stg : LIST_STORE_BOXED;
-    if (stg == LIST_STORE_BOXED && (a->external || b->external)) {
-        ObjList *out = jaiListNew(0);
-        jaiGCPushRoot(OBJ_VAL(out));
-        jaiListReserve(out, (int)total);
-        jaiGCPopRoot();
-        for (int i = 0; i < aCount; i++) ((Value *)out->items)[i] = jaiListGet(a, i);
-        for (int i = 0; i < bCount; i++) ((Value *)out->items)[aCount + i] = jaiListGet(b, i);
-        out->count = (int)total;
-        jaiGCPopRoots(2);
-        return out;
-    }
-    if (stg == LIST_STORE_BOXED) {
-        (void)jaiListBox(a);
-        (void)jaiListBox(b);
-    }
     ObjList *out = jaiListNew(0);
     if (stg != LIST_STORE_BOXED) {
         out->elemKind = a->elemKind == b->elemKind ? a->elemKind
@@ -430,12 +456,18 @@ ObjList *jaiListConcat(ObjList *a, ObjList *b) {
     jaiGCPopRoot();
 
     size_t w = jaiListStoreWidth(stg);
-    if (aCount != 0)
-        memcpy(out->items, a->items, w * (size_t)aCount);
+    if (stg == LIST_STORE_BOXED && (a->stg | b->stg) != LIST_STORE_BOXED) {
+        Value *dst = (Value *)out->items;
+        for (int i = 0; i < aCount; i++) dst[i] = jaiListGet(a, i);
+        for (int i = 0; i < bCount; i++) dst[aCount + i] = jaiListGet(b, i);
+    } else {
+        if (aCount != 0)
+            memcpy(out->items, a->items, w * (size_t)aCount);
 
-    if (bCount != 0)
-        memcpy((char *)out->items + w * (size_t)aCount, b->items,
-               w * (size_t)bCount);
+        if (bCount != 0)
+            memcpy((char *)out->items + w * (size_t)aCount, b->items,
+                   w * (size_t)bCount);
+    }
 
     out->count = (int)total;
     jaiGCPopRoots(2);

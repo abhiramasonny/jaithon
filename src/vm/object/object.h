@@ -76,6 +76,8 @@ typedef enum {
     LIST_STORE_I64   = 1,
     LIST_STORE_F64   = 2,
     LIST_STORE_U8    = 3,
+    LIST_STORE_F32   = 4,
+    LIST_STORE_I32   = 5,
 } ListStore;
 
 #define LIST_STG_ANY 0x0Fu
@@ -85,6 +87,8 @@ JAI_INLINE size_t jaiListStoreWidth(uint8_t stg) {
     case LIST_STORE_I64: return sizeof(int64_t);
     case LIST_STORE_F64: return sizeof(double);
     case LIST_STORE_U8:  return 1;
+    case LIST_STORE_F32:
+    case LIST_STORE_I32: return 4;
     case LIST_STORE_BOXED: break;
     }
     return sizeof(Value);
@@ -101,12 +105,16 @@ struct ObjList {
     uint8_t  external;
 };
 
+Value jaiListGetWide(const ObjList *l, int i);
+void  jaiListPutWide(ObjList *l, int i, Value v);
+
 JAI_INLINE Value jaiListGet(const ObjList *l, int i) {
     switch ((ListStore)l->stg) {
     case LIST_STORE_I64: return INT_VAL(((const int64_t *)l->items)[i]);
     case LIST_STORE_F64: return FLOAT_VAL(((const double *)l->items)[i]);
     case LIST_STORE_U8:  return BOOL_VAL(((const uint8_t *)l->items)[i] != 0);
     case LIST_STORE_BOXED: break;
+    default: return jaiListGetWide(l, i);
     }
     return ((const Value *)l->items)[i];
 }
@@ -117,6 +125,7 @@ JAI_INLINE bool jaiListStoreAccepts(const ObjList *l, Value v) {
     case LIST_STORE_F64: return IS_FLOAT(v);
     case LIST_STORE_U8:  return IS_BOOL(v);
     case LIST_STORE_BOXED: break;
+    default: return IS_INT(v) || (l->stg == LIST_STORE_F32 && IS_FLOAT(v));
     }
     return true;
 }
@@ -127,10 +136,15 @@ JAI_INLINE void jaiListSetRaw(ObjList *l, int i, Value v) {
     case LIST_STORE_F64: ((double  *)l->items)[i] = jaiAsDouble(v); return;
     case LIST_STORE_U8:  ((uint8_t *)l->items)[i] = AS_BOOL(v);     return;
     case LIST_STORE_BOXED: break;
+    default: jaiListPutWide(l, i, v); return;
     }
     ((Value *)l->items)[i] = v;
 }
 
+#define JAI_LIST_DEVICE_ITEMS(l) ((l)->obj.subFlag)
+#define JAI_LIST_DEVICE_OWNED(l) ((l)->obj.subFlag2)
+extern void (*jaiListDeviceRelease)(ObjList *list);
+extern bool jaiWideListsSeen;
 Value   *jaiListBox(ObjList *list);
 void     jaiListPutSlow(ObjList *list, int i, Value v);
 bool     jaiListRefuseFixedSlow(void);
@@ -144,6 +158,7 @@ JAI_INLINE void jaiListPut(ObjList *l, int i, Value v) {
     case LIST_STORE_F64: if (!IS_FLOAT(v))  break; goto raw;
     case LIST_STORE_U8:  if (!IS_BOOL(v))   break; goto raw;
     case LIST_STORE_BOXED: ((Value *)l->items)[i] = v; return;
+    default: jaiListPutWide(l, i, v); return;
     }
     jaiListPutSlow(l, i, v);
     return;

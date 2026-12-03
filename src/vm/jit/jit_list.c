@@ -92,6 +92,8 @@ unsigned listStgShift(uint8_t stg) {
     case LIST_STORE_I64:
     case LIST_STORE_F64: return 3;
     case LIST_STORE_U8:  return 0;
+    case LIST_STORE_F32:
+    case LIST_STORE_I32: return 2;
     case LIST_STORE_BOXED: break;
     }
     return 4;
@@ -102,6 +104,8 @@ SlotKind listStgKind(uint8_t stg) {
     case LIST_STORE_I64: return SLOT_INT;
     case LIST_STORE_F64: return SLOT_FLOAT;
     case LIST_STORE_U8:  return SLOT_BOOL;
+    case LIST_STORE_F32:
+    case LIST_STORE_I32:
     case LIST_STORE_BOXED: break;
     }
     return SLOT_OPAQUE;
