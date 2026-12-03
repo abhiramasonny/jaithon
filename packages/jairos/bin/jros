@@ -3,4 +3,4 @@
 here="$(cd "$(dirname "$0")" && pwd -P)"
 jaithon="${JAITHON:-$here/../../../jaithon}"
 [ -x "$jaithon" ] || jaithon=jaithon
-exec "$jaithon" run "$here/../src/jairos/cli/main.jai" "$@"
+exec "$jaithon" run "$here/../src/jairos/cli/main.jai" -- "$@"

@@ -18,6 +18,76 @@ let VERBS: dict[str, (str, str, str)] = {
         "main_run",
         "Run a package specific executable"
     ),
+    "action": (
+        "jairos.cli.action_cmd",
+        "main_action",
+        "Various action related sub-commands"
+    ),
+    "bag": (
+        "jairos.cli.bag_cmd",
+        "main_bag",
+        "Various rosbag related sub-commands"
+    ),
+    "component": (
+        "jairos.cli.component_cmd",
+        "main_component",
+        "Various component related sub-commands"
+    ),
+    "daemon": (
+        "jairos.cli.misc_cmd",
+        "main_daemon",
+        "Various daemon related sub-commands"
+    ),
+    "doctor": (
+        "jairos.cli.doctor",
+        "main_doctor",
+        "Check jaiROS setup and other potential issues"
+    ),
+    "interface": (
+        "jairos.cli.interface_cmd",
+        "main_interface",
+        "Show information about jaiROS interfaces"
+    ),
+    "lifecycle": (
+        "jairos.cli.lifecycle_cmd",
+        "main_lifecycle",
+        "Various lifecycle related sub-commands"
+    ),
+    "multicast": (
+        "jairos.cli.misc_cmd",
+        "main_multicast",
+        "Various multicast related sub-commands"
+    ),
+    "node": (
+        "jairos.cli.node_cmd",
+        "main_node",
+        "Various node related sub-commands"
+    ),
+    "param": (
+        "jairos.cli.param_cmd",
+        "main_param",
+        "Various param related sub-commands"
+    ),
+    "security": (
+        "jairos.cli.misc_cmd",
+        "main_security",
+        "Various security related sub-commands"
+    ),
+    "service": (
+        "jairos.cli.service_cmd",
+        "main_service",
+        "Various service related sub-commands"
+    ),
+    "topic": (
+        "jairos.cli.topic",
+        "main_topic",
+        "Various topic related sub-commands"
+    ),
+    "wtf": (
+        "jairos.cli.doctor",
+        "main_doctor",
+        "Use `wtf` as alias to `doctor`"
+    ),
 }
 
 fn _args() -> list[str] {
