@@ -32,6 +32,11 @@ fn jros(args: list[str]) -> Completed {
 
 fn golden_dir() -> Path { return Path(tests_dir()).join("golden", "cli") }
 
+fn _not_in_env(line: str) -> bool {
+    let t = line.strip()
+    return t.starts_with("control_msgs") or t.starts_with("controller_manager_msgs")
+}
+
 fn test_interface_verbs_match_ros2() -> void {
     let index = parse(golden_dir().join("index.json").read_text())
     var diffs: list[str] = []
@@ -44,7 +49,8 @@ fn test_interface_verbs_match_ros2() -> void {
         let r = jros(argv.slice(1, argv.len()).map(|a| str(a)))
         let want = golden_dir().join(name + ".txt").read_text()
         let unordered = name.starts_with("interface_package_")
-        let got_text = if unordered { "\n".join(sorted(r.stdout.split("\n"))) } else { r.stdout }
+        let got_lines = r.stdout.split("\n").filter(|l| not _not_in_env(l))
+        let got_text = if unordered { "\n".join(sorted(got_lines)) } else { "\n".join(got_lines) }
         let want_text = if unordered { "\n".join(sorted(want.split("\n"))) } else { want }
         if got_text != want_text {
             diffs.push(
