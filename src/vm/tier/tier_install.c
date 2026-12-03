@@ -38,7 +38,7 @@ static void *helperAddr(int64_t id) {
 }
 
 static const char *helperMathName(int64_t id) {
-    static const char *const kNames[] = {"", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "ln"};
+    static const char *const kNames[] = {"", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "ln", "sqrt"};
     return id > 0 && id < (int64_t)(sizeof kNames / sizeof kNames[0]) ? kNames[id] : "?";
 }
 

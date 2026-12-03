@@ -15,8 +15,8 @@ from .ir import O_LOAD, O_STORE, O_CALL, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO,
 from .ir import O_INDEX, O_F2I, O_ABSO, O_UCHK, O_IMIN, O_IMAX, O_FMIN, O_FMAX
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
 from .ir import S_FDIV0, S_SQRT, S_DIV0, S_SHIFT, S_F2I, S_NANCMP, C_UO
-from .ir import O_CCALL, S_MATH
-from .libm import unary_helper, binary_helper, D_FINITE, D_POSITIVE, D_UNIT
+from .ir import O_CCALL, S_MATH, O_POPCNT, O_CLZ, O_CTZ, O_ROR
+from .libm import unary_helper, binary_helper, D_FINITE, D_POSITIVE, D_UNIT, M_SQRT
 
 #: Callees at most this many AST nodes are inlined at every call site.
 pub const INLINE_NODES: int = 400
@@ -2513,6 +2513,7 @@ pub class Builder {
     }
 
     fn _math(self, name: str, args: list[dict[str, any]]) -> any {
+        if name in _BIT_FNS { return self._bits(name, args) }
         if args.len() == 1 and name != "abs" {
             let probe = self._arg(args, 0)
             let st = self._st(probe)
@@ -2520,8 +2521,7 @@ pub class Builder {
                 let x = self._to(probe, "f32")
                 if name == "sqrt" {
                     if not self.kernel {
-                        let neg = self._emit(O_FCMP, T_BOOL, [x, self.cf(0.0)], C_LT)
-                        self._emit(O_UCHK, T_VOID, [neg, x], S_SQRT)
+                        self._sqrt_check(x)
                     }
                     return self._mark(self._emit(O_FRND, T_F64, [self._emit(O_FSQRT, T_F64, [x])]), "f32")
                 }
@@ -2551,6 +2551,36 @@ pub class Builder {
         return self._math64(name, args, -1)
     }
 
+    fn _sqrt_check(self, x: int) -> void {
+        let neg = self._emit(O_FCMP, T_BOOL, [x, self.cf(0.0)], C_LT)
+        self._emit(O_UCHK, T_VOID, [neg, x], S_SQRT)
+        let nan = self._emit(O_FCMP, T_BOOL, [x, x], C_UO)
+        self._emit(O_UCHK, T_VOID, [nan, self.ci(M_SQRT), x], S_MATH)
+    }
+
+    fn _bits(self, name: str, args: list[dict[str, any]]) -> int {
+        if self.kernel or args.len() != _BIT_FNS[name] { _unsupported(f"bits.{name} here") }
+        let x = self._arg(args, 0)
+        if self._vty(x) != T_I64 { _unsupported(f"bits.{name} of a non-int") }
+        if name == "popcount" or name == "popcount32" { return self._emit(O_POPCNT, T_I64, [x], if name == "popcount" { 64 } else { 32 }) }
+        if name == "clz" { return self._emit(O_CLZ, T_I64, [x], 64) }
+        if name == "ctz" { return self._emit(O_CTZ, T_I64, [x], 64) }
+        if name == "wrap_u32" { return self._emit(O_IAND, T_I64, [x, self.ci(0xFFFFFFFF)]) }
+        if name == "wrap_i32" { return self._emit(O_EXT, T_I64, [x], 32) }
+        let k = self._arg(args, 1)
+        if self._vty(k) != T_I64 { _unsupported(f"bits.{name} of a non-int") }
+        if name == "ushr" {
+            let neg = self._emit(O_ICMP, T_BOOL, [k, self.ci(0)], C_LT)
+            self._emit(O_UCHK, T_VOID, [neg], S_SHIFT)
+            let big = self._emit(O_ICMP, T_BOOL, [k, self.ci(64)], C_GE)
+            let kv = self.f.vals[k]
+            let amount = if kv.op == O_CI { self.ci(kv.imm & 63) } else { k }
+            return self._emit(O_SEL, T_I64, [big, self.ci(0), self._emit(O_ISHRU, T_I64, [x, amount])])
+        }
+        let amount = if name.starts_with("rotl") { self._emit(O_ISUB, T_I64, [self.ci(0), k]) } else { k }
+        return self._emit(O_ROR, T_I64, [x, amount], if name.ends_with("32") { 32 } else { 64 })
+    }
+
     fn _linalg_values(self, name: str, values: list[int]) -> any {
         let lib: Unit = load_lib("std.linalg")
         return self._inline_decl(lib.fns[name].decl, lib, name, null, [], false, values)
@@ -2565,8 +2595,7 @@ pub class Builder {
         }
         let x = self._as_f(if probe >= 0 { probe } else { self._arg(args, 0) })
         if name == "sqrt" {
-            let neg = self._emit(O_FCMP, T_BOOL, [x, self.cf(0.0)], C_LT)
-            self._emit(O_UCHK, T_VOID, [neg, x], S_SQRT)
+            self._sqrt_check(x)
             return self._emit(O_FSQRT, T_F64, [x])
         }
         if name == "fabs" { return self._emit(O_FABS, T_F64, [x]) }
@@ -2771,6 +2800,20 @@ pub class Builder {
         }
         return false
     }
+}
+
+let _BIT_FNS: dict[str, int] = {
+    "popcount": 1,
+    "popcount32": 1,
+    "clz": 1,
+    "ctz": 1,
+    "wrap_u32": 1,
+    "wrap_i32": 1,
+    "rotl": 2,
+    "rotr": 2,
+    "rotl32": 2,
+    "rotr32": 2,
+    "ushr": 2,
 }
 
 fn _cond(op: OpKind) -> int {

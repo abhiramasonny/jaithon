@@ -101,6 +101,14 @@ class Gen:
                 return f"{self.pick(['min', 'max'])}({a}, {b})"
             if r < 0.94 and lis:
                 return f"len({self.pick(lis)})"
+            if r < 0.96:
+                fn = self.pick(
+                    ["popcount", "popcount32", "clz", "ctz", "wrap_u32", "wrap_i32"]
+                )
+                return f"{fn}({self.expr(INT, scope, d + 1)})"
+            if r < 0.98:
+                fn = self.pick(["rotl", "rotr", "rotl32", "rotr32", "ushr"])
+                return f"{fn}({self.expr(INT, scope, d + 1)}, {self.expr(INT, scope, d + 1)})"
             return self.call(INT, scope, d)
         if ty == FLOAT:
             if deep or r < 0.25:
@@ -323,6 +331,7 @@ class Gen:
     def program(self):
         parts = [
             "from std.math import sqrt, sin, cos, tan, exp, log, asin, acos, atan, atan2",
+            "from std.bits import popcount, popcount32, clz, ctz, rotl, rotr, rotl32, rotr32, ushr, wrap_u32, wrap_i32",
             "",
             "@compile",
             "fn rec(n: int, x: float) -> float {",

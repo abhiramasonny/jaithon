@@ -1,7 +1,7 @@
 #: Linear-scan register allocation for the typed tier: block liveness, live intervals with
 #: holes, hints that coalesce block-parameter moves, splitting at calls and spilling.
 from .ir import Func, Val, Block, T_VOID, T_I64, T_F64, T_BOOL, T_PTR, T_V2
-from .ir import O_ARG, O_PARAM, O_CI, O_CF, O_CALL, O_NOP, O_CCALL, is_trap
+from .ir import O_ARG, O_PARAM, O_CI, O_CF, O_CALL, O_NOP, O_CCALL, O_ADDO, O_SUBO, O_NEGO, is_trap
 
 #: Registers are numbered 0-31 for x0-x30 and 32-63 for v0-v31; spill slots from 1000.
 pub const FPR: int = 32
@@ -299,7 +299,7 @@ pub fn allocate(f: Func, order: list[int]) -> Alloc {
             let ip = al.pos[i]
             if _nl(f, i) {
                 let me = iv(i)
-                me.define(bs, if is_trap(v.op) or v.op == O_ARG { ip } else { ip + 1 })
+                me.define(bs, if (is_trap(v.op) and not _reuses_operand(v)) or v.op == O_ARG { ip } else { ip + 1 })
                 if i in live { live.remove(i) }
                 if v.op == O_ARG and v.imm < 8 { me.hint = v.imm }
                 if v.op == O_ARG and v.imm >= 1000 and v.imm < 1008 { me.hint = FPR + v.imm - 1000 }
@@ -350,6 +350,14 @@ pub fn allocate(f: Func, order: list[int]) -> Alloc {
     list_ivs.sort(|it| it.start() * 4096 + (it.v & 4095))
     _scan(f, al, list_ivs)
     return al
+}
+
+fn _reuses_operand(v: Val) -> bool {
+    if v.op != O_ADDO and v.op != O_SUBO and v.op != O_NEGO { return false }
+    for a in v.args {
+        if a in v.flush { return false }
+    }
+    return true
 }
 
 fn _scan(f: Func, al: Alloc, ivs: list[_Interval]) -> void {

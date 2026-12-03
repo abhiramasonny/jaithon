@@ -305,8 +305,76 @@ static bool nF64IsFinite(int argc, Value *args, Value *out) {
     return true;
 }
 
+// Bit primitives on the 64-bit two's complement pattern of an int; `bits` 32 uses the low 32 bits.
+static bool bitArgs(int argc, Value *args, const char *name, uint64_t *x, int64_t *k) {
+    int64_t v;
+    if (!argIntFast(args[0], 1, name, &v)) return false;
+    *x = (uint64_t)v;
+    if (argc > 1 && !argIntFast(args[1], 2, name, k)) return false;
+    return true;
+}
+
+static bool nI64Popcount(int argc, Value *args, Value *out) {
+    uint64_t x;
+    int64_t k = 0;
+    if (!bitArgs(argc, args, "i64_popcount", &x, &k)) return false;
+    *out = INT_VAL(__builtin_popcountll(x));
+    return true;
+}
+
+static bool nI64Clz(int argc, Value *args, Value *out) {
+    uint64_t x;
+    int64_t k = 0;
+    if (!bitArgs(argc, args, "i64_clz", &x, &k)) return false;
+    *out = INT_VAL(x == 0 ? 64 : __builtin_clzll(x));
+    return true;
+}
+
+static bool nI64Ctz(int argc, Value *args, Value *out) {
+    uint64_t x;
+    int64_t k = 0;
+    if (!bitArgs(argc, args, "i64_ctz", &x, &k)) return false;
+    *out = INT_VAL(x == 0 ? 64 : __builtin_ctzll(x));
+    return true;
+}
+
+static bool nI64Rotr(int argc, Value *args, Value *out) {
+    uint64_t x;
+    int64_t k = 0;
+    if (!bitArgs(argc, args, "i64_rotr", &x, &k)) return false;
+    unsigned n = (unsigned)k & 63;
+    *out = INT_VAL((int64_t)(n ? (x >> n) | (x << (64 - n)) : x));
+    return true;
+}
+
+static bool nI32Rotr(int argc, Value *args, Value *out) {
+    uint64_t x;
+    int64_t k = 0;
+    if (!bitArgs(argc, args, "i32_rotr", &x, &k)) return false;
+    uint32_t w = (uint32_t)x;
+    unsigned n = (unsigned)k & 31;
+    *out = INT_VAL((int64_t)(uint32_t)(n ? (w >> n) | (w << (32 - n)) : w));
+    return true;
+}
+
+static bool nI64Ushr(int argc, Value *args, Value *out) {
+    uint64_t x;
+    int64_t k = 0;
+    if (!bitArgs(argc, args, "i64_ushr", &x, &k)) return false;
+    if (k < 0) return jaiThrow(vm.cValueError, "negative shift count");
+    *out = INT_VAL(k >= 64 ? 0 : (int64_t)(x >> k));
+    return true;
+}
+
 void jaiRegisterMathPrimitives(void) {
     if (vm.builtins == NULL) return;
+
+    jaiDefineNative("__prim__.i64_popcount", nI64Popcount, 1, 1);
+    jaiDefineNative("__prim__.i64_clz",      nI64Clz,      1, 1);
+    jaiDefineNative("__prim__.i64_ctz",      nI64Ctz,      1, 1);
+    jaiDefineNative("__prim__.i64_rotr",     nI64Rotr,     2, 2);
+    jaiDefineNative("__prim__.i32_rotr",     nI32Rotr,     2, 2);
+    jaiDefineNative("__prim__.i64_ushr",     nI64Ushr,     2, 2);
 
     jaiDefineNative("__prim__.f64_sqrt",  nF64Sqrt,  1, 1);
     jaiDefineNative("__prim__.f64_exp",   nF64Exp,   1, 1);

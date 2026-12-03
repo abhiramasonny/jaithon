@@ -1,5 +1,7 @@
 #: vsc category=integer typed=yes
-#: xxhash32-style mixing of a counter stream with rotates, multiplies and a SWAR popcount of every state.
+#: xxhash32-style mixing of a counter stream with rotates, multiplies and a popcount of every state (clang turns the C's SWAR count into CNT).
+from std.bits import rotl32, popcount32
+
 const N: int = 200000000
 const M32: int = 0xFFFFFFFF
 const P1: int = 2654435761
@@ -14,15 +16,10 @@ fn mix(n: int) -> tuple[int, int] {
     for i in 0..n {
         let v: int = (i *% P3) & M32
         h = (h +% ((v *% P2) & M32)) & M32
-        h = ((h << 13) | (h >> 19)) & M32
+        h = rotl32(h, 13)
         h = (h *% P1) & M32
         h ^= h >> 15
-        var x: int = h
-        x = x - ((x >> 1) & 0x55555555)
-        x = (x & 0x33333333) + ((x >> 2) & 0x33333333)
-        x = (x + (x >> 4)) & 0x0F0F0F0F
-        x = ((x *% 0x01010101) & M32) >> 24
-        ones += x
+        ones += popcount32(h)
         acc = (acc +% h) & M32
     }
     return (ones, acc)

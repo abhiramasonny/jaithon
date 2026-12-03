@@ -7,6 +7,8 @@ pub const D_NONE: int = 0
 pub const D_FINITE: int = 1
 pub const D_POSITIVE: int = 2
 pub const D_UNIT: int = 3
+#: The `S_MATH` code for `sqrt`, which raises on NaN by comparing it; it has no helper.
+pub const M_SQRT: int = 10
 
 let _ONE: dict[str, tuple[int, int]] = {
     "sin": (H_SIN, D_FINITE),

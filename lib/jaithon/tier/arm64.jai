@@ -29,6 +29,7 @@ from .a64 import dup_lane, ins_hi, ins_lo, tst_rr
 from .ir import O_CCALL, O_POPCNT, O_CLZ, O_CTZ, O_ROR, O_SALLOC
 from .a64x import ldr_lit_x, blr, clz_x, clz_w, rbit_x, rbit_w, rorv_x, rorv_w, ror_ri_x, ror_ri_w
 from .a64x import mov_w, cnt_8b, addv_8b, stp_zero, stp_zero_post, add_sp_x
+from .narrow import narrow32
 
 let _X15: int = 15
 let _X16: int = 16
@@ -70,6 +71,7 @@ pub fn prepare(f: Func) -> void {
         }
     }
     f.analyze()
+    narrow32(f)
     _addressing(f)
     _hoist_consts(f)
     _fuse(f)
@@ -946,17 +948,18 @@ pub class Emitter {
         let x = self.gx(v.args[0], _X16)
         let rhs = f.vals[v.args[1]]
         var c = 1 << 20
+        let sf = if v.elem == 32 { 0x7FFFFFFF } else { 0xFFFFFFFF }
         if rhs.op == O_CI and rhs.imm > -4096 and rhs.imm < 4096 { c = if sub { -rhs.imm } else { rhs.imm } }
         if rhs.op == O_CI and c >= 0 and c < 4096 {
-            self.put(if checked { adds_ri(d, x, c) } else { add_ri(d, x, c) })
+            self.put(if checked { adds_ri(d, x, c) } else { add_ri(d, x, c) & sf })
         } elif rhs.op == O_CI and c < 0 and c > -4096 {
-            self.put(if checked { subs_ri(d, x, -c) } else { sub_ri(d, x, -c) })
+            self.put(if checked { subs_ri(d, x, -c) } else { sub_ri(d, x, -c) & sf })
         } else {
             let y = self.gx(v.args[1], _X17)
             if sub {
-                self.put(if checked { subs_rr(d, x, y) } else { sub_rr(d, x, y) })
+                self.put(if checked { subs_rr(d, x, y) } else { sub_rr(d, x, y) & sf })
             } else {
-                self.put(if checked { adds_rr(d, x, y) } else { add_rr(d, x, y) })
+                self.put(if checked { adds_rr(d, x, y) } else { add_rr(d, x, y) & sf })
             }
         }
         if checked {
@@ -1130,7 +1133,7 @@ pub class Emitter {
                     let s = self.ov_stub(v, if v.imm == 5 { 5 } else { OV_MUL })
                     self.jump(s.label, 1)
                 } else {
-                    self.put(mul_rr(d, x, y))
+                    self.put(mul_rr(d, x, y) & (if v.elem == 32 { 0x7FFFFFFF } else { 0xFFFFFFFF }))
                 }
             }
         } elif op == O_IAND or op == O_IOR or op == O_IXOR {

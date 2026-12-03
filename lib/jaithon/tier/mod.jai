@@ -51,7 +51,7 @@ pub fn front(path: str, text: str) -> tuple[Unit, Node] {
             }
         } elif stmt.kind == NodeKind.FromImport {
             let source: str = stmt.get("path")
-            if source == "std.math" {
+            if source == "std.math" or source == "std.bits" {
                 for item in stmt.records("items") {
                     let name: str = item["name"]
                     let alias: str? = item.get("alias", null)
@@ -77,9 +77,9 @@ pub fn front(path: str, text: str) -> tuple[Unit, Node] {
             }
         } elif stmt.kind == NodeKind.Import {
             let source: str = stmt.get("path")
-            if source == "std.math" {
+            if source == "std.math" or source == "std.bits" {
                 let alias: str? = if stmt.has("alias") { stmt.get("alias") } else { null }
-                unit.math_mods.add(alias ?? "math")
+                unit.math_mods.add(alias ?? source[4:])
             }
         }
     }
