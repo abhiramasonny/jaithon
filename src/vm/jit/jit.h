@@ -39,6 +39,8 @@ bool jaiJitCompileFunc(ObjClosure *closure, Value *slotBase);
 uint8_t *jaiJitCompileMapKernel(ObjClosure *closure, Value *slotBase,
                                 uint8_t kind);
 bool jaiJitMapKernelOn(void);
+int jaiReduceIntRun(Value combine, ObjList *src, int from, Value *acc,
+                    bool *ok);
 
 bool jaiJitApplyDeopt(ObjClosure *closure, Value *slotBase);
 
