@@ -334,6 +334,9 @@ pub fn platform() -> str {
 #: ```
 pub fn cpu_count() -> int { return __prim__.cpu_count() }
 
+#: Return the absolute path of the running `jaithon` executable, for spawning a peer process.
+pub fn exe_path() -> str { return __prim__.self_exe() }
+
 #: Return the machine's host name, from `uname -n`, cached after the first call.
 pub fn hostname() -> str {
     let cached = _host_name
