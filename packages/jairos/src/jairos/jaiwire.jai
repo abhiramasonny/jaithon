@@ -29,12 +29,47 @@ pub const K_ACKNACK: int = 4
 pub const ACK_REQ: int = 0x80
 #: Default datagram size limit in bytes (UDP payload).
 pub const DEFAULT_MTU: int = 1400
+#: Datagram size limit towards loopback addresses, where the kernel moves large datagrams whole.
+pub const LOOPBACK_MTU: int = 60000
 const MAX_NACK_SEQS: int = 64
 const MAX_NACK_FRAGS: int = 256
 const MAX_PARTS: int = 64
 const HB_FIRST_NS: int = 2_000_000
 const HB_MAX_NS: int = 250_000_000
 const NACK_GAP_NS: int = 2_000_000
+
+#: The datagram size limit towards `ip`: `LOOPBACK_MTU` for 127.0.0.0/8, else `mtu`.
+pub fn mtu_for(ip: str, mtu: int) -> int {
+    if ip.starts_with("127.") { return max(mtu, LOOPBACK_MTU) }
+    return mtu
+}
+
+#: Every fragment of a sample (or those in `only`) as finished datagrams, one fragment each:
+#: `head` is the datagram header values (magic, version, domain id, sender key).
+pub fn frag_datagrams(
+    head: list[any],
+    sub: int,
+    pub_id: int,
+    seq: int,
+    pseq: int,
+    ts: int,
+    payload: bytes,
+    mtu: int,
+    flags: int = 0
+) -> list[bytes] {
+    let size = frag_size(mtu)
+    let total = payload.len()
+    let count = (total + size - 1) // size
+    let fmt = HEADER_FMT + FRAG_FMT
+    var out: list[bytes] = []
+    for i in 0..count {
+        let start = i * size
+        let kind = if i == count - 1 { K_FRAG | flags } else { K_FRAG }
+        let chunk = payload.slice(start, min(total, start + size))
+        out.push(__prim__.bytes_pack(0, fmt, [head[0], head[1], head[2], head[3], kind, sub, pub_id, seq, pseq & 0xFFFFFFFF, ts, total, i, count, chunk]))
+    }
+    return out
+}
 
 #: Payload bytes that fit one fragment in a datagram of `mtu` bytes.
 pub fn frag_size(mtu: int) -> int { return mtu - HEADER_BYTES - FRAG_BYTES }
@@ -283,6 +318,8 @@ pub class TxStream {
     pub let keep_all: bool
     pub let cap: int
     pub let acked: Atomic
+    #: The datagram size limit towards the subscriber.
+    pub var mtu: int
     pub var held: dict[int, Sample]
     pub var first: int
     pub var last: int
@@ -302,6 +339,7 @@ pub class TxStream {
         self.keep_all = keep_all
         self.cap = max(cap, 1)
         self.acked = acked
+        self.mtu = DEFAULT_MTU
         self.held = {}
         self.first = 1
         self.last = 0

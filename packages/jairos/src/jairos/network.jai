@@ -4,7 +4,7 @@ from std.isolate import Atomic, Channel, Policy
 from std.net import UdpSocket, resolve
 from std.os import env
 from std.time import monotonic_ns, sleep_until_ns
-from .jaiwire import Batch, data_frame, fits_one, ACK_REQ
+from .jaiwire import Batch, data_frame, fits_one, mtu_for, ACK_REQ
 
 #: Network isolate command: open a stream to a subscription in another host.
 pub const CMD_OPEN: int = 1
@@ -284,7 +284,7 @@ pub class NetSender {
         let k = f"{ip}:{port}"
         let found = self.batches.get(k)
         if found != null { return found }
-        let b = Batch(self.shared.domain_id, self.shared.key, self.shared.mtu)
+        let b = Batch(self.shared.domain_id, self.shared.key, mtu_for(ip, self.shared.mtu))
         self.batches[k] = b
         self.where_[k] = (ip, port)
         return b
@@ -316,7 +316,7 @@ pub class NetSender {
             }
         }
         link.seq += 1
-        let direct = fits_one(s.payload.len(), self.shared.mtu)
+        let direct = fits_one(s.payload.len(), mtu_for(link.ip, self.shared.mtu))
         if direct {
             let ask = link.reliable and link.keep_all and link.seq - link.acked.load() >= max(1, link.cap // 2)
             self.batch(link.ip, link.port).add(data_frame(link.sub, pub_id, link.seq, pseq, ts, s.payload, if ask { ACK_REQ } else { 0 }))

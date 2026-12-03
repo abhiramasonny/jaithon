@@ -4,6 +4,7 @@ from std.json import parse, stringify
 from std.net import UdpSocket, Poller, READABLE
 from std.time import monotonic_ns
 from .jaiwire import Batch, Sample, TxStream, RxStream, parse_header, parse_frames, sample_frames
+from .jaiwire import frag_datagrams, fits_one, mtu_for, MAGIC, VERSION
 from .jaiwire import acknack_frame, K_DATA, K_FRAG, K_HB, K_ACKNACK
 from .log import Logger
 from .network import NetConfig, NetShared, CMD_OPEN, CMD_CLOSE, CMD_SAMPLE, CMD_RAW, net_id
@@ -167,7 +168,7 @@ pub class NetDaemon {
         let k = f"{ip}:{port}"
         let found = self.out.get(k)
         if found != null { return found }
-        let b = Batch(self.shared.domain_id, self.shared.key, self.cfg.mtu)
+        let b = Batch(self.shared.domain_id, self.shared.key, mtu_for(ip, self.cfg.mtu))
         self.out[k] = b
         self.where_[k] = (ip, port)
         return b
@@ -190,13 +191,19 @@ pub class NetDaemon {
                     let s: TxStream = t
                     s.store(d[1], sample, now)
                     if not d[2] {
-                        let b = self.batch(s.ip, s.port)
-                        for f in sample_frames(s.sub, s.pub_id, d[1], sample.pseq, sample.ts, sample.payload, self.cfg.mtu) { b.add(f) }
+                        if fits_one(sample.payload.len(), s.mtu) {
+                            let b = self.batch(s.ip, s.port)
+                            for f in sample_frames(s.sub, s.pub_id, d[1], sample.pseq, sample.ts, sample.payload, s.mtu) { b.add(f) }
+                        } else {
+                            let head: list[any] = [MAGIC, VERSION, self.shared.domain_id, self.shared.key]
+                            for dg in frag_datagrams(head, s.sub, s.pub_id, d[1], sample.pseq, sample.ts, sample.payload, s.mtu) { self.queue_raw(s.ip, s.port, dg) }
+                        }
                     }
                     if s.hb_due >= 0 and (self.next_hb == 0 or s.hb_due < self.next_hb) { self.next_hb = s.hb_due }
                 }
             } elif kind == CMD_OPEN {
                 let s = TxStream(c[1], c[2], c[3], c[5], c[6], c[7], c[8], c[9], c[10])
+                s.mtu = mtu_for(s.ip, self.cfg.mtu)
                 self.tx[c[1]] = s
                 self.tx_by_key[f"{c[4]}:{c[5]}:{c[6]}"] = s
             } elif kind == CMD_CLOSE {
@@ -301,7 +308,7 @@ pub class NetDaemon {
                 let t = self.tx_by_key.get(f"{key}:{f.sub}:{f.pub_id}")
                 if t == null { continue }
                 let s: TxStream = t
-                let resend = s.on_acknack(f.a, f.missing, self.cfg.mtu, monotonic_ns())
+                let resend = s.on_acknack(f.a, f.missing, s.mtu, monotonic_ns())
                 if resend.len() > 0 {
                     let b = self.batch(s.ip, s.port)
                     for r in resend { b.add(r) }
