@@ -536,10 +536,12 @@ pub class Builder {
     }
 
     #: The source range of `node` widened over the grouping parentheses its span leaves unbalanced.
-    fn _bal(self, node: Node) -> tuple[int, int] {
+    fn _bal(self, node: Node) -> tuple[int, int] { return self._bal_range(node.span.start, node.span.end) }
+
+    fn _bal_range(self, s0: int, e0: int) -> tuple[int, int] {
         let text = self.home.text
-        var s = node.span.start
-        var e = node.span.end
+        var s = s0
+        var e = e0
         var depth = 0
         var lack = 0
         for k in s..e {
@@ -557,14 +559,14 @@ pub class Builder {
         while lack > 0 {
             var k = s - 1
             while k >= 0 and (text[k] == " " or text[k] == "\n" or text[k] == "\r" or text[k] == "\t") { k -= 1 }
-            if k < 0 or text[k] != "(" { return (node.span.start, node.span.end) }
+            if k < 0 or text[k] != "(" { return (s0, e0) }
             s = k
             lack -= 1
         }
         while depth > 0 {
             var k = e
             while k < text.len() and (text[k] == " " or text[k] == "\n" or text[k] == "\r" or text[k] == "\t") { k += 1 }
-            if k >= text.len() or text[k] != ")" { return (node.span.start, node.span.end) }
+            if k >= text.len() or text[k] != ")" { return (s0, e0) }
             e = k + 1
             depth -= 1
         }
@@ -1818,8 +1820,10 @@ pub class Builder {
                         head = " = " + _ROUND_OPEN + head[3:]
                         tail = tail + _ROUND_CLOSE
                     }
-                    let (vs, ve) = self._bal(vn)
-                    self._edit(target.span.end, vs, 1, head)
+                    var eq = target.span.end
+                    while eq < vn.span.start and self.home.text[eq] != "=" { eq += 1 }
+                    let (_vs, ve) = self._bal_range(eq + 1, vn.span.end)
+                    self._edit(target.span.end, eq + 1, 1, head)
                     self._edit(target.span.start, ve, 2, tail)
                 }
             } else {

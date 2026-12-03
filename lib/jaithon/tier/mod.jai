@@ -529,6 +529,11 @@ pub fn semantic_text(path: str, text: str) -> str {
     used.sort()
     if used.len() > 0 and not out.ends_with("\n") { out += "\n" }
     for name in used { out += "\n" + _HELPERS[name] + "\n" }
+    try {
+        front(path, out)
+    } catch e {
+        throw ValueError(f"the semantic rewrite does not check: {e}")
+    }
     return out
 }
 
@@ -541,7 +546,13 @@ pub fn prepare(path: str, text: str) -> Prepared {
         out.report.push("skipped: the source is not ASCII")
         return out
     }
-    let source = semantic_text(path, text)
+    var source = text
+    try {
+        source = semantic_text(path, text)
+    } catch e: ValueError {
+        out.report.push(f"skipped: {e.message}")
+        return out
+    }
     out.text = source
     if (__prim__.os_env("JAITHON_TIER") ?? "") == "0" { return out }
     let (unit, program) = front(path, source)

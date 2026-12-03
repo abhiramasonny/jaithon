@@ -7,7 +7,10 @@ Each program has a few typed functions (int, float and bool scalars, list[float]
 list[int] views, loops, branches, early returns, calls between them) and a `@compile`
 main whose typed loops the tier outlines. Arguments are chosen to hit the guards too:
 short lists, negative and out-of-range indices, zero divisors, values near overflow, and
-the same list passed twice. Some programs move the first functions into a `helpers` module
+the same list passed twice. Functions also take float32 scalars and `list[f32]` buffers (native
+single-precision arithmetic, rounded per operation in the interpreter too), and some are
+`@ieee`, where NaN compares false and division by zero gives infinities on both sides.
+Some programs move the first functions into a `helpers` module
 that main imports, so compiled code calls compiled code of another module. Every call is wrapped so an exception prints its class and
 message, and every list is printed afterwards, so a trap that loses a store shows up.
 
@@ -41,6 +44,7 @@ MODES = [
 ]
 
 INT, FLOAT, BOOL, LF, LI = "int", "float", "bool", "list[float]", "list[int]"
+F32, LG = "f32", "list[f32]"
 BY = "bytes"
 
 
@@ -51,6 +55,7 @@ class Gen:
         self.depth = 0
         self.serial = 0
         self.helpers = None
+        self.ieee = False
 
     def fresh(self, stem):
         self.serial += 1
@@ -67,9 +72,16 @@ class Gen:
             return str(self.r.randint(-1000, 1000))
         return self.pick(["4611686018427387904", "9223372036854775807", "3037000500"])
 
+    def lit(self, ty):
+        if ty == INT:
+            return self.int_lit()
+        if ty == BOOL:
+            return self.pick(["true", "false"])
+        return self.float_lit()
+
     def float_lit(self):
         return self.pick(
-            ["0.0", "0.5", "1.0", "-1.5", "2.25", "3.0", "0.125", "-0.75", "10.0"]
+            ["0.0", "0.5", "1.0", "-1.5", "2.25", "3.0", "0.125", "-0.75", "10.0", "0.1", "1e-39", "3.4e38"]
         )
 
     def expr(self, ty, scope, d=0):
@@ -79,8 +91,30 @@ class Gen:
         lfs = [n for n, t in scope if t == LF]
         lis = [n for n, t in scope if t == LI]
         bys = [n for n, t in scope if t == BY]
+        f32s = [n for n, t in scope if t == F32]
+        lgs = [n for n, t in scope if t == LG]
         r = self.r.random()
         deep = d >= 3
+        if ty == F32:
+            if deep or r < 0.25:
+                return self.pick(f32s) if f32s and self.r.random() < 0.7 else self.float_lit()
+            if r < 0.6:
+                op = self.pick(["+", "-", "*", "/", "*", "+"])
+                other = self.expr(F32, scope, d + 1) if self.r.random() < 0.85 else str(self.r.randint(-3, 9))
+                return f"({self.expr(F32, scope, d + 1)} {op} {other})"
+            if r < 0.72 and lgs:
+                return f"{self.pick(lgs)}[{self.index(scope, d)}]"
+            if r < 0.78:
+                return f"sqrt({'abs(' if not self.ieee else '('}{self.expr(F32, scope, d + 1)}))"
+            if r < 0.83:
+                return f"{self.pick(['min', 'max'])}({self.expr(F32, scope, d + 1)}, {self.expr(F32, scope, d + 1)})"
+            if r < 0.88:
+                return f"-{self.expr(F32, scope, d + 1)}"
+            if r < 0.92:
+                return f"{self.pick(['sin', 'cos', 'atan', 'exp'])}({self.expr(F32, scope, d + 1)})"
+            if r < 0.96 and floats:
+                return self.pick(floats)
+            return self.call(F32, scope, d)
         if ty == INT:
             if deep or r < 0.25:
                 return (
@@ -129,6 +163,8 @@ class Gen:
                 return f"({self.expr(FLOAT, scope, d + 1)} {op} {self.expr(FLOAT, scope, d + 1)})"
             if r < 0.72 and lfs:
                 return f"{self.pick(lfs)}[{self.index(scope, d)}]"
+            if r < 0.76 and (f32s or lgs):
+                return self.expr(F32, scope, d + 1)
             if r < 0.8:
                 return f"float({self.expr(INT, scope, d + 1)})"
             if r < 0.86:
@@ -152,7 +188,7 @@ class Gen:
                 else self.pick(["true", "false"])
             )
         if r < 0.6:
-            t = self.pick([INT, FLOAT])
+            t = self.pick([INT, FLOAT, F32] if f32s or lgs else [INT, FLOAT])
             op = self.pick(["<", "<=", ">", ">=", "==", "!="])
             return f"({self.expr(t, scope, d + 1)} {op} {self.expr(t, scope, d + 1)})"
         if r < 0.8:
@@ -171,14 +207,14 @@ class Gen:
     def call(self, ty, scope, d):
         cands = [f for f in self.fns if f[2] == ty]
         if not cands or d >= 2:
-            return self.int_lit() if ty == INT else self.float_lit()
+            return self.lit(ty)
         name, params, _ret = self.pick(cands)
         args = []
         for pty in params:
-            if pty in (LF, LI, BY):
+            if pty in (LF, LI, BY, LG):
                 lists = [n for n, t in scope if t == pty]
                 if not lists:
-                    return self.int_lit() if ty == INT else self.float_lit()
+                    return self.lit(ty)
                 args.append(self.pick(lists))
             else:
                 args.append(self.expr(pty, scope, d + 2))
@@ -195,9 +231,9 @@ class Gen:
         pad = "    " * ind
         r = self.r.random()
         mut = [
-            (n, t) for n, t in scope if t in (INT, FLOAT, BOOL) and n.startswith("v")
+            (n, t) for n, t in scope if t in (INT, FLOAT, BOOL, F32) and n.startswith("v")
         ]
-        lists = [(n, t) for n, t in scope if t in (LF, LI)]
+        lists = [(n, t) for n, t in scope if t in (LF, LI, LG)]
         if self.r.random() < 0.08:
             t = self.pick([LF, LI])
             et = FLOAT if t == LF else INT
@@ -219,7 +255,7 @@ class Gen:
             scope.append((name, t))
             return [f"{pad}var {name}: {t} = {init}"]
         if r < 0.22 or self.depth >= 3:
-            t = self.pick([INT, FLOAT, INT, BOOL])
+            t = self.pick([INT, FLOAT, INT, BOOL, F32])
             name = self.fresh("v")
             line = f"{pad}var {name}: {t} = {self.expr(t, scope)}"
             scope.append((name, t))
@@ -227,12 +263,12 @@ class Gen:
         if r < 0.42 and mut:
             name, t = self.pick(mut)
             if t != BOOL and self.r.random() < 0.5:
-                op = self.pick(["+=", "-=", "*="])
+                op = self.pick(["+=", "-=", "*="] + (["/="] if self.ieee and t != INT else []))
                 return [f"{pad}{name} {op} {self.expr(t, scope)}"]
             return [f"{pad}{name} = {self.expr(t, scope)}"]
         if r < 0.54 and lists:
             name, t = self.pick(lists)
-            et = FLOAT if t == LF else INT
+            et = FLOAT if t == LF else F32 if t == LG else INT
             op = self.pick(["=", "=", "+="])
             return [f"{pad}{name}[{self.index(scope, 0)}] {op} {self.expr(et, scope)}"]
         if r < 0.66:
@@ -323,15 +359,18 @@ class Gen:
     def function(self, k):
         params = []
         for j in range(self.r.randint(1, 4)):
-            params.append((f"p{j}", self.pick([INT, INT, FLOAT, BOOL, LF, LI, BY])))
-        ret = self.pick([INT, FLOAT, BOOL, "void"])
+            params.append((f"p{j}", self.pick([INT, INT, FLOAT, BOOL, LF, LI, BY, F32, LG])))
+        ret = self.pick([INT, FLOAT, BOOL, "void", F32])
         name = f"f{k}"
         self.depth = 0
+        self.ieee = self.r.random() < 0.3
         body = self.block(params, ret, 1, self.r.randint(2, 6), False)
         if ret != "void":
             body.append(f"    return {self.expr(ret, params)}")
         sig = ", ".join(f"{n}: {t}" for n, t in params)
-        src = ["@compile", f"fn {name}({sig}) -> {ret} {{"] + body + ["}"]
+        head = ["@compile", "@ieee"] if self.ieee else ["@compile"]
+        self.ieee = False
+        src = head + [f"fn {name}({sig}) -> {ret} {{"] + body + ["}"]
         self.fns.append((name, [t for _, t in params], ret))
         return "\n".join(src)
 
@@ -349,8 +388,8 @@ class Gen:
                     "-9223372036854775807",
                 ]
             )
-        if ty == FLOAT:
-            return self.pick(["0.0", "1.5", "-2.0", "0.25", "1e300"])
+        if ty in (FLOAT, F32):
+            return self.pick(["0.0", "1.5", "-2.0", "0.25", "1e300", "0.1", "1e-40"])
         if ty == BOOL:
             return self.pick(["true", "false"])
         return self.pick([n for n, t in lists if t == ty])
@@ -359,6 +398,7 @@ class Gen:
         parts = [
             "from std.math import sqrt, sin, cos, tan, exp, log, asin, acos, atan, atan2",
             "from std.bits import popcount, popcount32, clz, ctz, rotl, rotr, rotl32, rotr32, ushr, wrap_u32, wrap_i32",
+            "from std.linalg import f32, float32, zeros32",
             "",
             "@compile",
             "fn rec(n: int, x: float) -> float {",
@@ -370,13 +410,13 @@ class Gen:
         made = [self.function(k) for k in range(self.r.randint(2, 4))]
         moved = self.r.randint(1, len(made) - 1) if self.r.random() < 0.4 else 0
         if moved:
-            self.helpers = "\n".join(parts[:2] + [""] + [m + "\n" for m in made[:moved]])
+            self.helpers = "\n".join(parts[:3] + [""] + [m + "\n" for m in made[:moved]])
             parts.append("from helpers import " + ", ".join(f"f{k}" for k in range(moved)))
             parts.append("")
         for m in made[moved:]:
             parts.append(m)
             parts.append("")
-        lists = [("lf0", LF), ("lf1", LF), ("lf2", LF), ("li0", LI), ("li1", LI), ("li2", LI), ("by0", BY), ("by1", BY)]
+        lists = [("lf0", LF), ("lf1", LF), ("lf2", LF), ("li0", LI), ("li1", LI), ("li2", LI), ("by0", BY), ("by1", BY), ("lg0", LG), ("lg1", LG)]
         main = [
             "fn show(label: str, f: fn() -> any) -> void {",
             "    try {",
@@ -404,6 +444,9 @@ class Gen:
             f"    var li1: list[int] = [1, 2, 3, 4, 5, 6, 7, 8]",
             '    let by0: bytes = bytes("tier\\x01\\xff")',
             '    let by1: bytes = bytes("")',
+            f"    var lg0: list[f32] = zeros32({self.r.randint(0, 9)})",
+            "    var lg1 = zeros32(6)",
+            "    for c in 0..6 { lg1[c] = float(c) * 0.3 - 0.7 }",
             "    var acc: int = 0",
             "    var facc: float = 0.0",
         ]
@@ -417,7 +460,7 @@ class Gen:
             for _rep in range(self.r.randint(1, 3)):
                 args = ", ".join(self.arg(t, lists) for t in params)
                 main.append(f'    show("{name}", || {name}({args}))')
-                main.append("    print(lf0, lf1, lf2, li0, li1, li2)")
+                main.append("    print(lf0, lf1, lf2, li0, li1, li2, lg0, lg1)")
         main += [
             "    try {",
             f"        for t0 in 0..{self.r.randint(1, 6)} {{",
