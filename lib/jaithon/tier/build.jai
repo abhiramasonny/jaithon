@@ -1,6 +1,6 @@
 #: Checked AST to typed SSA: structured control flow to a CFG with block parameters,
 #: checked arithmetic and list accesses as trapping ops, and inlining of small typed callees.
-from jaithon.ast import Node, NodeKind, OpKind
+from jaithon.ast import Node, NodeKind, OpKind, CompKind
 from jaithon.ast.types import TypeExpr, TypeKind
 from jaithon.compile.check.ctx import Ctx, arg_value, param_type
 from jaithon.compile.check.kinds import TyKind
@@ -1138,7 +1138,7 @@ pub class Builder {
     fn _set_agg_var(self, name: str, a: _Agg, first: int = 0) -> void {
         for (k, c) in a.comps.enumerate() {
             let key = self.names[f"{name}.{first + k}"]
-            self.env[key] = self._to(c, self._st(self.env[key]))
+            self.env[key] = self._to(c, self._concrete(self._st(self.env[key])))
         }
     }
 
@@ -1173,6 +1173,8 @@ pub class Builder {
             if rt != "" and op == OpKind.Mul { return self._method_ret(rt, "__rmul__") }
             return ""
         }
+        if kind == NodeKind.Ternary { return self._agg_type(node.require("thenExpr")) }
+        if kind == NodeKind.IfExpr or kind == NodeKind.If { return self._agg_type(self._branch_node(node.require("thenBranch"))) }
         if kind == NodeKind.Unary and node.op() == OpKind.Neg {
             let t = self._agg_type(node.require("operand"))
             return if t == "" { "" } else { self._method_ret(t, "__neg__") }
@@ -1615,6 +1617,8 @@ pub class Builder {
         if init.kind == NodeKind.ListLit {
             items = init.child_list("items")
             count = items.len()
+        } elif init.kind == NodeKind.Comprehension {
+            return self._local_comp(name, st, init)
         } elif init.kind == NodeKind.Binary and init.op() == OpKind.Mul and init.require("left").kind == NodeKind.ListLit {
             let one = init.require("left").child_list("items")
             if one.len() != 1 { return false }
@@ -1658,6 +1662,76 @@ pub class Builder {
         }
         self._declare_list(name, view)
         return true
+    }
+
+    #: `[e for v in a..b]` (or `range`) with constant bounds as a stack list filled by a loop.
+    fn _local_comp(self, name: str, st: str, init: Node) -> bool {
+        let ck: CompKind = init.get("compKind")
+        if ck != CompKind.List { _unsupported("a dict, set or generator comprehension") }
+        let clauses = init.records("clauses")
+        if clauses.len() != 1 { _unsupported("a comprehension with more than one `for`") }
+        let clause = clauses[0]
+        let conds: list[Node] = clause.get("conditions", [])
+        if conds.len() > 0 { _unsupported("a comprehension with an `if` filter") }
+        let pat: Node = clause["pattern"]
+        if pat.kind != NodeKind.PatBind { _unsupported("a comprehension over a destructuring pattern") }
+        let it: Node = clause["iterable"]
+        var lo = -1
+        var hi = -1
+        var inclusive = false
+        if it.kind == NodeKind.Range {
+            lo = self._expr(it.require("start"))
+            hi = self._expr(it.require("stop"))
+            inclusive = it.flag("inclusive")
+        } elif it.kind == NodeKind.Call and it.require("callee").kind == NodeKind.Ident and it.require("callee").text("name") == "range" and "range" not in self.unit.fns {
+            let args = it.records("args")
+            if args.len() == 1 {
+                lo = self.ci(0)
+                hi = self._arg(args, 0)
+            } elif args.len() == 2 {
+                lo = self._arg(args, 0)
+                hi = self._arg(args, 1)
+            } else {
+                _unsupported("a comprehension over a stepped range")
+            }
+        } else {
+            _unsupported("a comprehension over something other than a range")
+        }
+        if self.cur < 0 { return true }
+        if not self.f.is_ci(lo) or not self.f.is_ci(hi) { _unsupported("a comprehension whose length is not a constant") }
+        let a = self.f.vals[lo].imm
+        let b = self.f.vals[hi].imm + (if inclusive { 1 } else { 0 })
+        let count = if b > a { b - a } else { 0 }
+        let element = init.require("element")
+        var et = if st.starts_with("[") { st[1:] } else { "" }
+        if count > LOCAL_LIST_ITEMS { _unsupported(f"a comprehension of {count} items") }
+        if count == 0 and et == "" { _unsupported("an empty comprehension without a type") }
+        self.stack_bytes += (count + 1) // 2 * 16
+        if self.stack_bytes > LOCAL_LIST_BYTES { _unsupported("local lists larger than the stack allows") }
+        let p = self._emit(O_SALLOC, T_PTR, [], count)
+        let view = _View(p, self.ci(count), E_F64, -1)
+        if et != "" { comp_settle(view, et) }
+        let var_name = pat.text("name")
+        fn emit() -> void { et = self.comp_store(var_name, a, element, view, et) }
+        if count > 0 { self.range_loop(self.ci(a), self.ci(b), var_name, false, init, emit) }
+        self._declare_list(name, view)
+        return true
+    }
+
+    #: One element of a local comprehension: evaluate it for loop variable `var_name` and store it
+    #: at its offset from `first`. Returns the element type, fixed by the first element.
+    pub fn comp_store(self, var_name: str, first: int, element: Node, view: _View, et: str) -> str {
+        let iv = self._ident(var_name)
+        let at = if first == 0 { iv } else { self._emit(O_ISUB, T_I64, [iv, self.ci(first)]) }
+        let v = self._expr(element)
+        if self.cur < 0 { return et }
+        var t = et
+        if t == "" {
+            t = self._concrete(self._st(v))
+            comp_settle(view, t)
+        }
+        self._store_elem(view, at, v)
+        return t
     }
 
     fn _tuple_decl(self, pat: Node, init: Node) -> void {
@@ -2405,6 +2479,8 @@ pub class Builder {
             r = self._operator(node.op(), self._agg_or_expr(node.require("left")), node.require("right"))
         } elif kind == NodeKind.Unary {
             r = self._agg_unary(node)
+        } elif kind == NodeKind.Ternary or kind == NodeKind.IfExpr or kind == NodeKind.If {
+            r = self._agg_select(node)
         } else {
             _unsupported(f"an aggregate expression {kind}")
         }
@@ -2562,11 +2638,53 @@ pub class Builder {
         return out
     }
 
-    fn _branch_value(self, node: Node) -> int {
-        if node.kind != NodeKind.Block { return self._expr(node) }
+    #: A conditional whose value is an aggregate: one join parameter per component.
+    fn _agg_select(self, node: Node) -> _Agg {
+        let cls = self._agg_type(node)
+        if not _is_agg(cls) { _unsupported("a conditional aggregate of unknown type") }
+        let width = self.layout(cls).comps.len()
+        let then_node = if node.kind == NodeKind.Ternary { node.child("thenExpr") } else { node.child("thenBranch") }
+        let else_node = if node.kind == NodeKind.Ternary { node.child("elseExpr") } else { node.child("elseBranch") }
+        let join = self._new_join()
+        let t = self.f.new_block()
+        let e = self.f.new_block()
+        var keys: list[str] = []
+        for k in 0..width { keys.push(f"#asel{self.counter}.{k}") }
+        self.counter += 1
+        self._cond(node.require("cond"), t, e)
+        for (blk, branch) in [(t, then_node), (e, else_node)] {
+            self.cur = blk
+            let a = self._agg_to(self._agg(self._branch_node(branch ?? (throw ValueError("tier: branch")))), cls)
+            if self.cur >= 0 {
+                for (k, key) in keys.enumerate() { self.env[key] = a.comps[k] }
+                self._edge(join)
+            }
+        }
+        for key in keys { join.keys.push(key) }
+        self._seal(join)
+        if self.cur < 0 { return _Agg("", []) }
+        var comps: list[int] = []
+        for key in keys {
+            comps.push(self.env[key])
+            self.env.remove(key)
+        }
+        return _Agg(cls, comps)
+    }
+
+    #: The value expression of an if-expression branch: an expression, a block holding one,
+    #: or a nested `if` with both branches.
+    fn _branch_node(self, node: Node) -> Node {
+        if node.kind != NodeKind.Block { return node }
         let stmts = node.child_list("stmts")
+        if stmts.len() == 1 and stmts[0].kind == NodeKind.If and stmts[0].child("elseBranch") is not null { return stmts[0] }
         if stmts.len() != 1 or stmts[0].kind != NodeKind.ExprStmt { _unsupported("an if-expression branch with statements") }
-        return self._expr(stmts[0].require("expr"))
+        return stmts[0].require("expr")
+    }
+
+    fn _branch_value(self, node: Node) -> int {
+        let n = self._branch_node(node)
+        if n.kind == NodeKind.If { return self._select_expr(n) }
+        return self._expr(n)
     }
 
     fn _chain(self, node: Node) -> int {
@@ -3361,6 +3479,11 @@ let _OP_TEXT: dict[OpKind, str] = {
     OpKind.Sub: "-",
     OpKind.Mul: "*",
     OpKind.Div: "/",
+}
+
+fn comp_settle(view: _View, et: str) -> void {
+    if et != "f64" and et != "i64" and et != "bool" { _unsupported(f"a comprehension of {et}") }
+    view.elem = if et == "f64" { E_F64 } elif et == "i64" { E_I64 } else { E_U8 }
 }
 
 fn _cond(op: OpKind) -> int {

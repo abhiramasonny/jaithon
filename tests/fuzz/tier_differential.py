@@ -205,8 +205,15 @@ class Gen:
                     self.expr(et, scope, 2) for _ in range(self.r.randint(1, 5))
                 )
                 init = f"[{items}]"
-            else:
+            elif self.r.random() < 0.5:
                 init = f"[{self.expr(et, scope, 2)}] * {self.r.randint(0, 9)}"
+            else:
+                cv = self.fresh("c")
+                lo = self.r.randint(-2, 3)
+                hi = lo + self.r.randint(0, 9)
+                it = f"{lo}..{hi}" if self.r.random() < 0.7 else f"range({lo}, {hi})"
+                body = self.expr(et, scope + [(cv, INT)], 2)
+                init = f"[{body} for {cv} in {it}]"
             scope.append((name, t))
             return [f"{pad}var {name}: {t} = {init}"]
         if r < 0.22 or self.depth >= 3:
@@ -361,7 +368,7 @@ class Gen:
         for k in range(self.r.randint(2, 4)):
             parts.append(self.function(k))
             parts.append("")
-        lists = [("lf0", LF), ("lf1", LF), ("li0", LI), ("li1", LI), ("by0", BY), ("by1", BY)]
+        lists = [("lf0", LF), ("lf1", LF), ("lf2", LF), ("li0", LI), ("li1", LI), ("li2", LI), ("by0", BY), ("by1", BY)]
         main = [
             "fn show(label: str, f: fn() -> any) -> void {",
             "    try {",
@@ -384,6 +391,8 @@ class Gen:
             f"    var lf0: list[float] = [0.5] * {self.r.randint(0, 9)}",
             f"    var lf1: list[float] = [1.0, -2.0, 3.5, 0.25, 4.0, -0.5, 8.0]",
             f"    var li0: list[int] = [3] * {self.r.randint(0, 9)}",
+            f"    var lf2: list[float] = [float(c) * 0.5 - 1.0 for c in 0..{self.r.randint(0, 9)}]",
+            f"    var li2: list[int] = [c * 3 - 4 for c in 0..{self.r.randint(0, 9)}]",
             f"    var li1: list[int] = [1, 2, 3, 4, 5, 6, 7, 8]",
             '    let by0: bytes = bytes("tier\\x01\\xff")',
             '    let by1: bytes = bytes("")',
@@ -400,7 +409,7 @@ class Gen:
             for _rep in range(self.r.randint(1, 3)):
                 args = ", ".join(self.arg(t, lists) for t in params)
                 main.append(f'    show("{name}", || {name}({args}))')
-                main.append("    print(lf0, lf1, li0, li1)")
+                main.append("    print(lf0, lf1, lf2, li0, li1, li2)")
         main += [
             "    try {",
             f"        for t0 in 0..{self.r.randint(1, 6)} {{",
