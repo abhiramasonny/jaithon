@@ -54,6 +54,9 @@ fn _sp(w: int) -> int { return w & ~(1 << 22) }
 #: `w` in single precision when `ty` is float32.
 fn _fp(ty: int, w: int) -> int { return if ty == T_F32 { _sp(w) } else { w } }
 
+#: A two-lane double vector instruction `w` as four float32 lanes when `ty` is `T_V4` (sz 1 to 0).
+fn _vp(ty: int, w: int) -> int { return if ty == T_V4 { _sp(w) } else { w } }
+
 fn _shift(w: int) -> int {
     if w == 1 { return 0 }
     if w == 4 { return 2 }
@@ -111,7 +114,7 @@ fn _addressing(f: Func) -> void {
             let ptr = v.args[0]
             v.elem = v.imm
             let w = if op == O_VLOAD or op == O_VSTORE {
-                8
+                if v.elem == E_F32 { 4 } else { 8 }
             } elif elem_width(v.elem) == 4 {
                 4
             } elif v.elem == E_B8 {
@@ -148,7 +151,7 @@ fn _addressing(f: Func) -> void {
             }
             let vec = op == O_VLOAD or op == O_VSTORE
             if vec and reg_index >= 0 {
-                let a = f.make(O_ADDR, T_PTR, [ptr, reg_index], 3, 0.0, blk.id)
+                let a = f.make(O_ADDR, T_PTR, [ptr, reg_index], _shift(w), 0.0, blk.id)
                 out.push(a)
                 base = a
                 reg_index = -1
@@ -1421,19 +1424,24 @@ pub class Emitter {
             let y = self.gd(args[2], _V31)
             self.put(fcsel(d, x, y, C_NE))
         } elif op == O_VADD {
-            self.put(vfadd(d, self.gd(args[0], _V30), self.gd(args[1], _V31)))
+            self.put(_vp(v.ty, vfadd(d, self.gd(args[0], _V30), self.gd(args[1], _V31))))
         } elif op == O_VSUB {
-            self.put(vfsub(d, self.gd(args[0], _V30), self.gd(args[1], _V31)))
+            self.put(_vp(v.ty, vfsub(d, self.gd(args[0], _V30), self.gd(args[1], _V31))))
         } elif op == O_VMUL {
-            self.put(vfmul(d, self.gd(args[0], _V30), self.gd(args[1], _V31)))
+            self.put(_vp(v.ty, vfmul(d, self.gd(args[0], _V30), self.gd(args[1], _V31))))
         } elif op == O_VDIV {
-            self.put(vfdiv(d, self.gd(args[0], _V30), self.gd(args[1], _V31)))
+            self.put(_vp(v.ty, vfdiv(d, self.gd(args[0], _V30), self.gd(args[1], _V31))))
         } elif op == O_VNEG {
-            self.put(vfneg(d, self.gd(args[0], _V30)))
+            self.put(_vp(v.ty, vfneg(d, self.gd(args[0], _V30))))
         } elif op == O_VSQRT {
-            self.put(vfsqrt(d, self.gd(args[0], _V30)))
+            self.put(_vp(v.ty, vfsqrt(d, self.gd(args[0], _V30))))
+        } elif op == O_VMULL and v.ty == T_V4 {
+            if v.imm != 0 { throw ValueError("tier: a float32 lane multiply by a lane other than 0") }
+            self.put(_sp(vfmul_elem(d, self.gd(args[0], _V30), self.gd(args[1], _V31), 0)))
         } elif op == O_VMULL {
             self.put(vfmul_elem(d, self.gd(args[0], _V30), self.gd(args[1], _V31), v.imm))
+        } elif op == O_VSPLAT and v.ty == T_V4 {
+            self.put(0x4E040400 | self.gd(args[0], _V30) << 5 | d)
         } elif op == O_VSPLAT {
             self.put(vdup(d, self.gd(args[0], _V30)))
         } elif op == O_VLANE {

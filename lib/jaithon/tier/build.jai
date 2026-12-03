@@ -594,7 +594,7 @@ pub class Builder {
                 _unsupported("a variadic parameter")
             }
             let st = self._param_st(record)
-            let lists_ok = st == "[f64" or st == "[i64" or st == "[bool" or st == "[b8" or (st == "[f32" and self.fast)
+            let lists_ok = st == "[f64" or st == "[i64" or st == "[bool" or st == "[b8" or st == "[f32"
             if st == "" or _is_agg(st) or (st.starts_with("[") and not lists_ok and not self.kernel) {
                 _unsupported(f"parameter `{name}` has a type the tier does not compile")
             }
@@ -627,6 +627,7 @@ pub class Builder {
     #: Both take the kernel's parameters (aggregates flattened) and then the grid size.
     pub fn build_kernel(self, decl: Node, driver: bool) -> Func {
         self.kernel = true
+        self.f.kernel = true
         self.gpu_atomics = not driver
         let entry = self.f.new_block()
         self.cur = entry
@@ -742,7 +743,7 @@ pub class Builder {
         if t.kind == TypeKind.Generic and t.args.len() == 1 {
             let e = self.tt(t.args[0], u)
             if e == "" { return "" }
-            if n == "list" and not self.kernel and (e == "f64" or e == "i64" or e == "bool" or (e == "f32" and self.fast)) { return "[" + e }
+            if n == "list" and not self.kernel and (e == "f64" or e == "i64" or e == "bool" or e == "f32") { return "[" + e }
             if n == "array" and not e.starts_with("[") and e != "bool" { return "[" + e }
         }
         return ""
@@ -3296,7 +3297,8 @@ pub class Builder {
             if code == "" { _unsupported(f"`{name}` has a parameter the tier does not compile") }
             if code == "f" or code == "i" or code == "b" or code == "y" {
                 let view = self._view(arg_value(args[k]) ?? (throw ValueError("tier: argument")))
-                if view.elem != _elem_of_code(code) { _unsupported("a list of the wrong element type") }
+                let want = if self.tt(param_type(record)) == "[f32" { E_F32 } else { _elem_of_code(code) }
+                if view.elem != want { _unsupported("a list of the wrong element type") }
                 lists.push((pname, view))
             } else {
                 let v = self._coerce(self._arg(args, k), _ty_of_code(code))

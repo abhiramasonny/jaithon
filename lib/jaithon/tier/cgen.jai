@@ -9,7 +9,7 @@ from .ir import O_FTRUNC, O_I2F, O_ICMP, O_FCMP, O_NOT, O_SEL, O_LOAD, O_STORE, 
 from .ir import O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO, O_INDEX, O_F2I, O_ABSO
 from .ir import O_UCHK, O_COPY, O_VLOAD, O_VSTORE, O_VADD, O_VSUB, O_VMUL, O_VDIV, O_VSPLAT
 from .ir import O_VPACK, O_VLANE, O_VMULL, O_VNEG, O_VSQRT, O_FRND, O_EXT, O_F2IS, O_ISHRU
-from .ir import E_F32, E_I32, E_U32, T_F32, O_FEXT
+from .ir import E_F32, E_I32, E_U32, T_F32, T_V4, O_FEXT
 from .ir import O_CCALL, O_POPCNT, O_CLZ, O_CTZ, O_ROR, O_SALLOC
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
 from .ir import S_INDEX, S_OVERFLOW, S_IDIV0, S_F2I, OV_ADD, OV_SUB, OV_MUL, OV_FLOORDIV, OV_NEG
@@ -313,15 +313,19 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
         return f"{{ uint64_t x = (uint64_t){r(0)}; unsigned k = (unsigned){r(1)} & 63; v{id} = (int64_t)(k ? (x >> k) | (x << (64 - k)) : x); }}"
     }
     if op == O_SALLOC { return f"memset(sa{id}, 0, sizeof sa{id}); v{id} = (char *)sa{id};" }
+    if op == O_VLOAD and v.ty == T_V4 { return f"memcpy(&v{id}, ((float *){r(0)}) + {r(1)}, 16);" }
+    if op == O_VSTORE and f.vals[a[2]].ty == T_V4 { return f"{{ tier_v4 t = {r(2)}; memcpy(((float *){r(0)}) + {r(1)}, &t, 16); }}" }
     if op == O_VLOAD { return f"memcpy(&v{id}, ((double *){r(0)}) + {r(1)}, 16);" }
     if op == O_VSTORE { return f"{{ tier_v2 t = {r(2)}; memcpy(((double *){r(0)}) + {r(1)}, &t, 16); }}" }
+    if op == O_VSQRT and v.ty == T_V4 { return f"v{id} = (tier_v4){{sqrtf({r(0)}[0]), sqrtf({r(0)}[1]), sqrtf({r(0)}[2]), sqrtf({r(0)}[3])}};" }
+    if op == O_VSPLAT and v.ty == T_V4 { return f"v{id} = (tier_v4){{{r(0)}, {r(0)}, {r(0)}, {r(0)}}};" }
     if op == O_VADD { return f"v{id} = {r(0)} + {r(1)};" }
     if op == O_VSUB { return f"v{id} = {r(0)} - {r(1)};" }
     if op == O_VMUL { return f"v{id} = {r(0)} * {r(1)};" }
     if op == O_VDIV { return f"v{id} = {r(0)} / {r(1)};" }
     if op == O_VNEG { return f"v{id} = -{r(0)};" }
     if op == O_VSQRT { return f"v{id} = (tier_v2){{sqrt({r(0)}[0]), sqrt({r(0)}[1])}};" }
-    if op == O_VMULL and f.vals[a[1]].ty == T_F64 { return f"v{id} = {r(0)} * {r(1)};" }
+    if op == O_VMULL and (f.vals[a[1]].ty == T_F64 or f.vals[a[1]].ty == T_F32) { return f"v{id} = {r(0)} * {r(1)};" }
     if op == O_VMULL { return f"v{id} = {r(0)} * {r(1)}[{v.imm}];" }
     if op == O_VSPLAT { return f"v{id} = (tier_v2){{{r(0)}, {r(0)}}};" }
     if op == O_VPACK { return f"v{id} = (tier_v2){{{r(0)}, {r(1)}}};" }

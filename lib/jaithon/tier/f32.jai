@@ -129,7 +129,7 @@ class _Rewrite {
 #: operation into its single-precision form, and convert where float32 meets double.
 #: Returns true if anything changed.
 pub fn native_f32(f: Func) -> bool {
-    if f.f32s.len() == 0 { return false }
+    if f.f32s.len() == 0 or f.kernel { return false }
     let n = f.vals.len()
     let uses = f.use_counts()
     var marked: list[bool] = [false] * n
@@ -251,5 +251,18 @@ pub fn native_f32(f: Func) -> bool {
         for (k, r) in blk.rets.enumerate() { blk.rets[k] = rw.as64(r) }
     }
     rw.commit()
+    var consts: list[int] = [-1] * f.vals.len()
+    var folded = false
+    for blk in f.blocks {
+        if blk.dead { continue }
+        for i in blk.insts {
+            let v = f.vals[i]
+            if v.op == O_COPY and v.ty == T_F32 and f.vals[v.args[0]].op == O_CF {
+                consts[i] = v.args[0]
+                folded = true
+            }
+        }
+    }
+    if folded { f.apply_fwd(consts) }
     return true
 }

@@ -440,6 +440,8 @@ pub class Func {
     #: Values the builder typed float32 (held as `T_F64` until `native_f32` retypes them).
     pub var f32s: set[int]
     pub var cf32_cache: dict[int, int]
+    #: Kernel code: float32 must flush denormals the way the conversions do, so it stays in doubles.
+    pub var kernel: bool
 
     pub fn init(self, name: str) {
         self.name = name
@@ -462,6 +464,7 @@ pub class Func {
         self.elem_params = {}
         self.f32s = set()
         self.cf32_cache = {}
+        self.kernel = false
     }
 
     #: Append a new empty block and return its id.
