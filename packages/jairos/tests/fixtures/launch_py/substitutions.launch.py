@@ -68,7 +68,7 @@ def generate_launch_description():
             LogInfo(msg=ExecutableInPackage("talker", "demo_nodes_cpp")),
             LogInfo(
                 msg=Command(
-                    ["xacro", PathJoinSubstitution([ThisLaunchFileDir(), "r.xacro"])]
+                    ["xacro ", PathJoinSubstitution([ThisLaunchFileDir(), "r.xacro"])]
                 )
             ),
             LogInfo(msg=subs.Command("ls -l")),

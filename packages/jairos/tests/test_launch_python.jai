@@ -588,6 +588,15 @@ fn test_dynamic_python_is_rejected() -> void {
         fix
     )
     _expect_error(
+        head +
+            "from launch.actions import TimerAction\n" +
+            "def later():\n    return []\n" +
+            gen +
+            "    return LaunchDescription([TimerAction(period=1.0, actions=later)])\n",
+        "bad.launch.py:8: a Python callback (function later()) given as actions cannot be translated",
+        fix
+    )
+    _expect_error(
         head + "class Helper:\n    pass\n" + gen + "    Helper()\n",
         "bad.launch.py:7: calling a class definition (line 4) cannot be translated",
         fix

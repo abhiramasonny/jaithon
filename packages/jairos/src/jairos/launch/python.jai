@@ -2684,6 +2684,8 @@ class _PyEval {
         } elif v is _PyLD or v is list {
             let items: list[any] = if v is _PyLD { v.entities } else { v }
             for x in items { self.collect(x, line, out) }
+        } elif v is _PyFunc or v is _PyBound {
+            throw self.dynamic(line, f"a Python callback ({self.describe(v)}) given as actions")
         } else {
             throw self.fail(line, f"{self.describe(v)} is not a launch action")
         }
@@ -2964,14 +2966,7 @@ class _PyEval {
         }
         if last == "Command" {
             let b = self.bind(last, args, kwargs, ["command"], ["on_stderr"], line)
-            let cmd = self.need(b, "command", last, line)
-            if not cmd is list { return Sub.call("command", [self.sub(cmd, line)]) }
-            var joined = Sub([])
-            for i in 0..cmd.len() {
-                if i > 0 { joined = _cat(joined, Sub.text(" ")) }
-                joined = _cat(joined, self.sub(cmd[i], line))
-            }
-            return Sub.call("command", [joined])
+            return Sub.call("command", [self.sub(self.need(b, "command", last, line), line)])
         }
         if last == "Parameter" and qual.contains("substitutions") {
             let b = self.bind(last, args, kwargs, ["name"], ["default"], line)
