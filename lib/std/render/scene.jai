@@ -244,10 +244,10 @@ pub class Sky {
         self.sun_direction = vec3(-0.45, -0.35, -0.82)
         self.sun_color = [1.0, 0.96, 0.9]
         self.sun_intensity = 3.0
-        self.zenith = [0.22, 0.42, 0.85]
-        self.horizon = [0.72, 0.8, 0.9]
-        self.ground = [0.28, 0.26, 0.24]
-        self.ambient = 0.9
+        self.zenith = [0.12, 0.3, 0.72]
+        self.horizon = [0.55, 0.65, 0.8]
+        self.ground = [0.2, 0.18, 0.16]
+        self.ambient = 0.5
         self.shadow_distance = 60.0
         self.shadow_bias = 0.0005
         self.cascades = 3

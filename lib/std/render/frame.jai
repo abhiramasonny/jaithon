@@ -234,10 +234,11 @@ pub class Viewer {
         self._label = Image(220, 22, 0x00000000)
         self._last = precise.monotonic_ns()
         self._fps = 0.0
-        self.renderer.graph.add("overlay", |f| self._overlay(f), after: ["post"])
+        self.renderer.graph.add("overlay", |f| self.draw_overlay(f), after: ["post"])
     }
 
-    fn _overlay(self, f: Frame) -> void {
+    #: The overlay pass: the FPS and GPU-time readout in the top-left corner.
+    pub fn draw_overlay(self, f: Frame) -> void {
         if not self.show_fps { return }
         let canvas = Canvas(self._label)
         canvas.clear(0x80000000)

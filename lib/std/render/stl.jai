@@ -105,3 +105,31 @@ fn _model(positions: list[float], normals: list[float]) -> ModelData {
     let indices = [i for i in 0..positions.len() // 3]
     return ModelData([ModelPart(MeshData(positions, indices, normals))], false)
 }
+
+#: Binary STL bytes for the triangles of `mesh`, with facet normals from the vertex order.
+pub fn encode_stl(mesh: MeshData) -> bytes {
+    let p = mesh.positions
+    let idx = mesh.indices
+    let count = idx.len() // 3
+    var values: list[any] = [count]
+    var fmt: list[str] = ["80xI"]
+    for t in 0..count {
+        let a = idx[3 * t] * 3
+        let b = idx[3 * t + 1] * 3
+        let c = idx[3 * t + 2] * 3
+        var normals: list[float] = []
+        _push_normal(
+            normals,
+            0.0,
+            0.0,
+            0.0,
+            [p[a], p[a + 1], p[a + 2], p[b], p[b + 1], p[b + 2], p[c], p[c + 1], p[c + 2]]
+        )
+        var record = normals[0:3]
+        for v in [a, b, c] { record.extend([p[v], p[v + 1], p[v + 2]]) }
+        values.push(record)
+        values.push(0)
+        fmt.push("12fH")
+    }
+    return __prim__.bytes_pack(0, "".join(fmt), values)
+}
