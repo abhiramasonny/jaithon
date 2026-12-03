@@ -425,7 +425,7 @@ fn _quat_from_axes(bx: vec3, by: vec3, bz: vec3) -> quat {
 }
 
 @ieee
-fn _load3(b: list[float], o: int) -> vec3 {
+fn _load3(b: list[f32], o: int) -> vec3 {
     let x: f32 = b[o]
     let y: f32 = b[o + 1]
     let z: f32 = b[o + 2]
@@ -433,14 +433,14 @@ fn _load3(b: list[float], o: int) -> vec3 {
 }
 
 @ieee
-fn _store3(b: list[float], o: int, v: vec3) -> void {
+fn _store3(b: list[f32], o: int, v: vec3) -> void {
     b[o] = v.x
     b[o + 1] = v.y
     b[o + 2] = v.z
 }
 
 @ieee
-fn _loadq(b: list[float], o: int) -> quat {
+fn _loadq(b: list[f32], o: int) -> quat {
     let w: f32 = b[o]
     let x: f32 = b[o + 1]
     let y: f32 = b[o + 2]
@@ -449,7 +449,7 @@ fn _loadq(b: list[float], o: int) -> quat {
 }
 
 @ieee
-fn _storeq(b: list[float], o: int, q: quat) -> void {
+fn _storeq(b: list[f32], o: int, q: quat) -> void {
     b[o] = q.w
     b[o + 1] = q.x
     b[o + 2] = q.y
@@ -532,7 +532,7 @@ fn bodyz_to_attitude(body_z_in: vec3, yaw: f32) -> quat {
 #: Returns whether the outputs are valid, as `update` does.
 @compile
 @ieee
-pub fn position_update(pc: list[float], ob: list[bool], oo: list[float]) -> bool {
+pub fn position_update(pc: list[f32], ob: list[bool], oo: list[f32]) -> bool {
     let pos = _load3(oo, OI_POS)
     let vel = _load3(oo, OI_VEL)
     let vel_dot = _load3(oo, OI_ACC)
@@ -689,7 +689,7 @@ pub fn wrap_pi(x: f32) -> f32 {
 #: the vertical integrator so the thrust for the current acceleration setpoint is unchanged.
 @compile
 @ieee
-pub fn update_hover_thrust(pc: list[float], oo: list[float], hover: f32) -> void {
+pub fn update_hover_thrust(pc: list[f32], oo: list[f32], hover: f32) -> void {
     let previous: f32 = pc[PC_HOVER]
     let lo: f32 = 0.1
     let hi: f32 = 0.9
@@ -706,7 +706,7 @@ pub fn update_hover_thrust(pc: list[float], oo: list[float], hover: f32) -> void
 #: PX4 `ControlMath::thrustToAttitude` of the last thrust setpoint: `q_d` and body thrust z.
 @compile
 @ieee
-pub fn thrust_to_attitude(oo: list[float]) -> void {
+pub fn thrust_to_attitude(oo: list[f32]) -> void {
     let thr = _load3(oo, OO_THR_SP)
     let yaw: f32 = oo[OO_YAW_SP]
     let q = bodyz_to_attitude(-thr, yaw)
@@ -715,7 +715,7 @@ pub fn thrust_to_attitude(oo: list[float]) -> void {
 }
 
 @ieee
-fn _propagate_reference(ac: list[float], qd: quat, yawspeed: f32, dt: f32) -> void {
+fn _propagate_reference(ac: list[f32], qd: quat, yawspeed: f32, dt: f32) -> void {
     let q_ref = _loadq(ac, AC_QREF)
     let q_ref_inv = _qinv(q_ref)
     let yaw_axis = _dcm_z(q_ref_inv)
@@ -748,7 +748,7 @@ fn _propagate_reference(ac: list[float], qd: quat, yawspeed: f32, dt: f32) -> vo
 #: reference model on the first call or a non-positive `dt`, otherwise propagates it.
 @compile
 @ieee
-pub fn attitude_set_setpoint(ac: list[float], ob: list[bool], oo: list[float]) -> bool {
+pub fn attitude_set_setpoint(ac: list[f32], ob: list[bool], oo: list[f32]) -> bool {
     let qd = _loadq(oo, OO_QD)
     let yawspeed: f32 = oo[OO_YAWSPEED_SP]
     let dt: f32 = oo[OI_SP_DT]
@@ -774,7 +774,7 @@ pub fn attitude_set_setpoint(ac: list[float], ob: list[bool], oo: list[float]) -
 #: yaw weight, the reference rates fed forward and the rate limits.
 @compile
 @ieee
-pub fn attitude_update(ac: list[float], oo: list[float]) -> void {
+pub fn attitude_update(ac: list[f32], oo: list[f32]) -> void {
     let q = _loadq(oo, OI_Q)
     let q_ref = _loadq(ac, AC_QREF)
     var qd = q_ref
@@ -827,7 +827,7 @@ pub fn attitude_update(ac: list[float], oo: list[float]) -> void {
 #: controller's rate setpoint for the current attitude.
 @compile
 @ieee
-pub fn outer_step(pc: list[float], ac: list[float], ob: list[bool], oo: list[float]) -> void {
+pub fn outer_step(pc: list[f32], ac: list[f32], ob: list[bool], oo: list[f32]) -> void {
     position_update(pc, ob, oo)
     thrust_to_attitude(oo)
     attitude_set_setpoint(ac, ob, oo)
@@ -839,10 +839,10 @@ pub fn outer_step(pc: list[float], ac: list[float], ob: list[bool], oo: list[flo
 @compile
 @ieee
 pub fn outer_run(
-    pc: list[float],
-    ac: list[float],
+    pc: list[f32],
+    ac: list[f32],
     ob: list[bool],
-    oo: list[float],
+    oo: list[f32],
     inputs: list[float],
     rows: int,
     steps: int
