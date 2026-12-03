@@ -20,6 +20,7 @@ let _PRELUDE: str = """#pragma METAL fp math_mode(safe)
 using namespace metal;
 static inline long jfdiv(long a, long b) { long q = a / b; return (q * b != a && ((a < 0) != (b < 0))) ? q - 1 : q; }
 static inline long jfmod(long a, long b) { long r = a % b; return (r != 0 && ((r < 0) != (b < 0))) ? r + b : r; }
+static inline float jftz(float x) { uint b = as_type<uint>(x); return (b & 0x7f800000u) == 0u ? as_type<float>(b & 0x80000000u) : x; }
 static inline int jf2i(float x) { return isnan(x) ? 0 : x >= 2147483647.0f ? 2147483647 : x <= -2147483648.0f ? (-2147483647 - 1) : (int)x; }
 static inline uint jf2u(float x) { return !(x > 0.0f) ? 0u : x >= 4294967295.0f ? 4294967295u : (uint)x; }
 static inline void jfail(device atomic_uint* e, uint code, long a, long b, uint at) {
@@ -201,7 +202,7 @@ class _Msl {
             let (w, kind) = slot
             let v = f.vals[id]
             if v.ty == T_F64 {
-                out.push(f"    v{id} = as_type<float>(P[{w}]);")
+                out.push(f"    v{id} = jftz(as_type<float>(P[{w}]));")
             } elif v.ty == T_BOOL {
                 out.push(f"    v{id} = P[{w}] != 0;")
             } elif kind == "u" {
@@ -323,6 +324,7 @@ class _Msl {
             return f"{d} = {r(0)}; if ({d} < 0) {d} += {r(1)}; if ((ulong){d} >= {u(1)}) {fail}"
         }
         if op == O_UCHK { return f"if ({r(0)}) {self.fail(ERR_OTHER, "0", "0", v.imm)}" }
+        if op == O_LOAD and v.imm == E_F32 { return f"{d} = jftz({r(0)}[{r(1)}]);" }
         if op == O_LOAD {
             let cast = if v.imm == E_U32 { "(uint)" } else { "" }
             return f"{d} = {cast}{r(0)}[{r(1)}];"
@@ -336,7 +338,7 @@ class _Msl {
             if v.elem == E_F32 {
                 let cmp = if v.imm == 3 { r(2) } else { "0.0f" }
                 let val = if v.imm == 3 { r(3) } else { r(2) }
-                return f"{d} = jfatom((device atomic_uint*){p}, {val}, {v.imm}, {cmp});"
+                return f"{d} = jftz(jfatom((device atomic_uint*){p}, {val}, {v.imm}, {cmp}));"
             }
             let at = if v.elem == E_U32 { "atomic_uint" } else { "atomic_int" }
             let t = if v.elem == E_U32 { "uint" } else { "int" }

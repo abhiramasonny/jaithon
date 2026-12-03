@@ -424,3 +424,71 @@ fn test_comparison_catches_a_flipped_slot() -> void {
     b[17] = 1.0
     assert_throws(AssertionError, || _same(a, b))
 }
+
+class Spring {
+    pub var anchor: vec3
+    pub var k: float32
+
+    pub fn init(self, anchor: vec3, k: float32) {
+        self.anchor = anchor
+        self.k = k
+    }
+
+    pub fn pull(self, p: vec3) -> vec3 { return (self.anchor - p) * self.k }
+}
+
+@kernel
+fn struct_local(pos: array[vec3], out: array[vec3], anchor: vec3) {
+    let i = tid()
+    let s = Spring(anchor, 0.5)
+    out[i] = s.pull(pos[i])
+}
+
+@kernel
+fn copy_neg(x: array[float32], out: array[float32]) {
+    let i = tid()
+    out[2 * i] = x[i]
+    out[2 * i + 1] = -x[i]
+}
+
+@kernel
+fn bump(y: array[float32], k: int) {
+    let i = tid()
+    y[i + k] = y[i + k] + 1.0
+}
+
+fn test_user_struct_as_kernel_local() -> void {
+    let n = 100
+    let (pg, pc) = _pair(vec3, n, 16, 4.0)
+    let oc = array(vec3, n)
+    launch(struct_local, dim: n, inputs: [pc, oc, vec3(1.0, 2.0, 3.0)], device: CPU)
+    assert_eq(oc[7], Spring(vec3(1.0, 2.0, 3.0), 0.5).pull(pc[7]))
+    if not _gpu() { return }
+    let og = array(vec3, n, device: GPU)
+    launch(struct_local, dim: n, inputs: [pg, og, vec3(1.0, 2.0, 3.0)], device: GPU).wait()
+    _same(og, oc)
+}
+
+fn test_denormal_inputs_flush_on_both_devices() -> void {
+    let values: list[any] = [1e-40, -1e-40, 1.5, 1.1754942e-38]
+    let xc = array.of(F32, values)
+    let oc = array(F32, 8)
+    launch(copy_neg, dim: 4, inputs: [xc, oc], device: CPU)
+    assert_eq(oc[0], 0.0)
+    if not _gpu() { return }
+    let xg = array.of(F32, values, device: GPU)
+    let og = array(F32, 8, device: GPU)
+    launch(copy_neg, dim: 4, inputs: [xg, og], device: GPU).wait()
+    _same(og, oc)
+}
+
+fn test_unwaited_launches_are_reaped_and_keep_their_errors() -> void {
+    if not _gpu() { return }
+    let y = array(F32, 64, device: GPU)
+    for _r in 0..1000 { launch(bump, dim: 64, inputs: [y, 0]) }
+    assert_eq(y[3], 1000.0)
+    launch(bump, dim: 64, inputs: [y, 1])
+    launch(bump, dim: 64, inputs: [y, 0])
+    assert_throws(IndexError, || y[3])
+    assert_eq(y[3], 1002.0)
+}

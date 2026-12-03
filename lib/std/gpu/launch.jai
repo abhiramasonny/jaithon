@@ -59,6 +59,7 @@ pub class array[T] {
     let _n: int
     let _data: list[any]
     var _pending: any
+    var _failed: any
 
     #: `n` zeroed elements of kind `elem` (`F32`, `I32`, `U32`, `F64`, `I64` or a linalg class).
     pub fn init(self, elem: any, n: int, device: int = CPU) {
@@ -67,6 +68,7 @@ pub class array[T] {
         self.device = device
         self._n = n
         self._pending = null
+        self._failed = null
         let slots = n * self.elem.stride
         if device == GPU {
             if self.elem.stg != 4 and self.elem.stg != 5 { throw ValueError("GPU arrays hold 32-bit elements") }
@@ -89,9 +91,11 @@ pub class array[T] {
 
     #: Wait for any launch still using this array.
     pub fn sync(self) -> void {
-        if self._pending is not null {
-            let p = self._pending
-            p.wait()
+        if self._pending is not null { _drain(self._pending) }
+        if self._failed is not null {
+            let f = self._failed
+            self._failed = null
+            f._raise()
         }
     }
 
@@ -103,7 +107,7 @@ pub class array[T] {
     }
 
     pub fn __getitem__(self, i: int) -> T {
-        if self._pending is not null { self.sync() }
+        if self._pending is not null or self._failed is not null { self.sync() }
         let at = self._at(i)
         let e = self.elem
         if e.cls is null {
@@ -118,7 +122,7 @@ pub class array[T] {
     }
 
     pub fn __setitem__(self, i: int, v: T) -> void {
-        if self._pending is not null { self.sync() }
+        if self._pending is not null or self._failed is not null { self.sync() }
         let at = self._at(i)
         let e = self.elem
         if e.cls is null {
@@ -149,6 +153,14 @@ pub class array[T] {
     pub fn _clear(self, l: any) -> void {
         if self._pending is l { self._pending = null }
     }
+
+    pub fn _fail(self, l: any) -> void {
+        if self._failed is null { self._failed = l }
+    }
+
+    pub fn _forget(self, l: any) -> void {
+        if self._failed is l { self._failed = null }
+    }
 }
 
 #: A launched kernel. `wait()` blocks until it finishes and raises the first error a thread hit.
@@ -157,28 +169,50 @@ pub class Launch {
     let _arrays: list[array[any]]
     let _name: str
     var _done: bool
+    var _code: int
+    var _a: int
+    var _b: int
 
     pub fn init(self, name: str, handle: int, arrays: list[array[any]]) {
         self._name = name
         self._handle = handle
         self._arrays = arrays
         self._done = handle < 0
+        self._code = 0
+        self._a = 0
+        self._b = 0
+    }
+
+    #: Collect the finished kernel's error words without raising; arrays it failed on remember it.
+    pub fn _collect(self) -> void {
+        if self._done { return }
+        self._done = true
+        let words = __prim__.gpu_launch_wait(self._handle)
+        self._code = words[0]
+        self._a = words[1]
+        self._b = words[2]
+        for a in self._arrays {
+            a._clear(self)
+            if self._code != 0 { a._fail(self) }
+        }
+    }
+
+    #: Raise the error the kernel stopped with, if any.
+    pub fn _raise(self) -> void {
+        if self._code == 1 {
+            var i = self._a
+            if i >= 2147483648 { i -= 4294967296 }
+            throw IndexError(f"list index {i} out of range for length {self._b}")
+        }
+        if self._code == 2 { throw DivisionByZeroError("integer division by zero") }
+        if self._code != 0 { throw RuntimeError(f"kernel {self._name} failed with code {self._code}") }
     }
 
     #: Block until the kernel finishes; raises `IndexError` or `DivisionByZeroError` from it.
     pub fn wait(self) -> void {
-        if self._done { return }
-        self._done = true
-        let words = __prim__.gpu_launch_wait(self._handle)
-        for a in self._arrays { a._clear(self) }
-        let code = words[0]
-        if code == 1 {
-            var i = words[1]
-            if i >= 2147483648 { i -= 4294967296 }
-            throw IndexError(f"list index {i} out of range for length {words[2]}")
-        }
-        if code == 2 { throw DivisionByZeroError("integer division by zero") }
-        if code != 0 { throw RuntimeError(f"kernel {self._name} failed with code {code}") }
+        self._collect()
+        for a in self._arrays { a._forget(self) }
+        self._raise()
     }
 
     #: True once the kernel has finished, without waiting.
@@ -186,6 +220,34 @@ pub class Launch {
         if self._done { return true }
         return __prim__.gpu_launch_done(self._handle)
     }
+}
+
+var _inflight: list[Launch] = []
+
+#: Collect every launch queued up to and including `last`; the queue runs them in order.
+fn _drain(last: any) -> void {
+    var k = 0
+    while k < _inflight.len() {
+        let l = _inflight[k]
+        l._collect()
+        k += 1
+        if l is last { break }
+    }
+    _inflight = _inflight[k:]
+    let lt: Launch = last
+    lt._collect()
+}
+
+fn _reap() -> void {
+    var keep: list[Launch] = []
+    for l in _inflight {
+        if l.done() { l._collect() } else { keep.push(l) }
+    }
+    while keep.len() >= 256 {
+        keep[0]._collect()
+        keep = keep[1:]
+    }
+    _inflight = keep
 }
 
 #: Marks a function as a kernel. Kernels take arrays, scalars and linalg values, read their
@@ -327,11 +389,13 @@ pub fn launch(k: any, dim: any, inputs: list[any], device: int = GPU) -> Launch 
         pipeline = __prim__.gpu_compile_safe(info["msl"], info["entry"])
         info["pipeline"] = pipeline
     }
+    if _inflight.len() >= 64 { _reap() }
     let params_bytes = __prim__.pack_params(info["fmt"], words)
     let group = if dims[2] > 1 { [8, 8, 4] } elif dims[1] > 1 { [16, 16] } else { [256] }
     let handle = __prim__.gpu_launch(pipeline, lists, params_bytes, dims, group)
     let l = Launch(name, handle, arrays)
     for a in arrays { a._mark(l) }
+    _inflight.push(l)
     return l
 }
 
