@@ -90,6 +90,7 @@ fn pong(kind: str, size: int, n: int, report: str) -> int {
     }, qos: QoS(depth: 10))
     let deadline = monotonic_ns() + 600_000_000_000
     while seen < warmup(n) + n and monotonic_ns() < deadline { ex.spin_once(0.1) }
+    if echo { let _acked = back.wait_for_all_acked(ros.sec(10.0)) }
     if not echo {
         let tail = sorted(lat.slice(warmup(n), lat.len()))
         write_file(report, f"{pct(tail, 0.5)} {pct(tail, 0.99)} {pct(tail, 0.999)}\n")
