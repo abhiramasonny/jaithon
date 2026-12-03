@@ -49,6 +49,26 @@ pub class NodeOptions {
     }
 }
 
+var _scoped_options: NodeOptions? = null
+
+#: Run `build()` so that the first node it constructs takes `options`, even when its class does not
+#: pass options on. Component containers build components this way.
+pub fn with_node_options(options: NodeOptions, build: any) -> any {
+    let saved = _scoped_options
+    _scoped_options = options
+    try {
+        return build()
+    } finally {
+        _scoped_options = saved
+    }
+}
+
+fn _take_scoped_options() -> NodeOptions? {
+    let o = _scoped_options
+    _scoped_options = null
+    return o
+}
+
 fn _file_overrides(args: RosArgs, fqn: str, into: dict[str, any]) -> void {
     for path in args.params_files {
         for (k, v) in overrides_for(load_params_file(path), fqn).items() { into[k] = v }
@@ -136,16 +156,18 @@ pub class Node {
         var with_rosout = enable_rosout
         var with_services = start_parameter_services
         var given_ctx = context
-        if options != null {
-            extra_args = options.cli_args + cli_args
+        let scoped = _take_scoped_options()
+        let opts = options ?? scoped
+        if opts != null {
+            extra_args = opts.cli_args + cli_args
             var merged: dict[str, any] = {}
-            for (k, v) in options.parameter_overrides.items() { merged[k] = v }
+            for (k, v) in opts.parameter_overrides.items() { merged[k] = v }
             for (k, v) in parameter_overrides.items() { merged[k] = v }
             extra_overrides = merged
-            use_global = use_global and options.use_global_arguments
-            with_rosout = enable_rosout and options.enable_rosout
-            with_services = start_parameter_services and options.start_parameter_services
-            given_ctx = context ?? options.context
+            use_global = use_global and opts.use_global_arguments
+            with_rosout = enable_rosout and opts.enable_rosout
+            with_services = start_parameter_services and opts.start_parameter_services
+            given_ctx = context ?? opts.context
         }
         let ctx = given_ctx ?? default_context()
         let rt = ctx.runtime()

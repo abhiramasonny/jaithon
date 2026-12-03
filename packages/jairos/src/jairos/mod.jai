@@ -65,6 +65,9 @@ from .lifecycle import InvalidTransitionError, lifecycle_state, TRANSITIONS
 from .action import ActionServer, ActionClient, ServerGoalHandle, ClientGoalHandle, GoalResponse, CancelResponse
 from .action import GoalTransitionError, goal_transition, status_name, new_goal_uuid
 from .action import get_action_names_and_types, get_action_server_names_and_types_by_node, get_action_client_names_and_types_by_node
+from .component import ComponentContainer, ComponentError, LoadRequest, register_component, component_types, find_component
+from .component import load_component, component_isolate
+from .node import with_node_options
 from .msg.geometry_msgs import Vector3
 
 export { Duration, Time, Clock, ClockType, ClockChange, ClockMismatchError, TimeSource, JumpThreshold }
@@ -103,6 +106,8 @@ export { InvalidTransitionError, lifecycle_state, TRANSITIONS }
 export { ActionServer, ActionClient, ServerGoalHandle, ClientGoalHandle, GoalResponse, CancelResponse }
 export { GoalTransitionError, goal_transition, status_name, new_goal_uuid }
 export { get_action_names_and_types, get_action_server_names_and_types_by_node, get_action_client_names_and_types_by_node }
+export { ComponentContainer, ComponentError, LoadRequest, register_component, component_types, find_component }
+export { load_component, component_isolate, with_node_options }
 export { Service, Client, RequestHeader, ServiceIntrospectionState, Introspection, SyncCallError, ServiceTimeoutError }
 
 #: Serialize `message` as `"cdr"` or `"native"`.

@@ -22,7 +22,7 @@ fn test_runtime_hashes_match_the_embedded_ones() -> void {
     for name in jairos.names() {
         assert_eq(jairos.type_hash(name), jairos.lookup(name).TYPE_HASH, name)
     }
-    assert_true(jairos.names().len() >= 340 and PACKAGES.len() == 22)
+    assert_true(jairos.names().len() >= 352 and PACKAGES.len() == 23)
 }
 
 fn test_service_and_action_descriptors() -> void {
