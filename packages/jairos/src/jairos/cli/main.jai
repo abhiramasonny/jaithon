@@ -1,6 +1,7 @@
 #: The `jros` command: every `ros2` verb, each in its own module under `jairos.cli`, imported only
 #: when its verb runs so `jros topic list` starts fast.
 import std.os as os
+from std.io import stderr
 
 let VERBS: dict[str, (str, str, str)] = {
     "launch": (
@@ -131,7 +132,13 @@ pub fn main(args: list[str]) -> int {
     }
     let m = __prim__.import_module(entry[0])
     let f = __prim__.obj_get_field(m, entry[1])
-    return f(args[1:])
+    try {
+        return f(args[1:])
+    } catch e: Error {
+        if (os.env("JROS_TRACEBACK") ?? "") != "" { throw e }
+        stderr.write(f"jros {args[0]}: {type_of(e)}: {e.message}\n")
+        return 1
+    }
 }
 
 os.exit(main(_args()))

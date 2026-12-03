@@ -172,6 +172,14 @@ pub class Parser {
         return null
     }
 
+    fn _is_option(self, a: str) -> bool {
+        if not a.starts_with("-") or a == "-" { return false }
+        let eq = a.find("=")
+        let name = if a.starts_with("--") and eq > 0 { a.slice(0, eq) } else { a }
+        if self._find(name) != null or a == "-h" or a == "--help" or a == "--" { return true }
+        return not _is_number(a)
+    }
+
     #: Parse `args`; null when the caller should return `status`.
     pub fn parse(self, args: list[str]) -> dict[str, any]? {
         var out: dict[str, any] = {}
@@ -184,7 +192,7 @@ pub class Parser {
         while i < args.len() {
             let a = args[i]
             i += 1
-            if only_positional or not a.starts_with("-") or a == "-" or _is_number(a) {
+            if only_positional or not self._is_option(a) {
                 positionals.push(a)
                 continue
             }
@@ -221,8 +229,7 @@ pub class Parser {
                 }
                 continue
             }
-            if i >= args.len() or
-                args[i].starts_with("-") and not _is_number(args[i]) and args[i] != "-" {
+            if i >= args.len() or self._is_option(args[i]) {
                 self.error(f"argument {"/".join(o.names)}: expected one argument")
                 return null
             }
@@ -230,7 +237,7 @@ pub class Parser {
                 out[o.dest].push(args[i])
                 i += 1
             } elif o.kind == "many" {
-                while i < args.len() and not (args[i].starts_with("-") and not _is_number(args[i])) {
+                while i < args.len() and not self._is_option(args[i]) {
                     out[o.dest].push(args[i])
                     i += 1
                 }
@@ -302,4 +309,28 @@ pub fn dispatch(prog: str, args: list[str], table: dict[str, any], help: dict[st
         return 2
     }
     return f(args.slice(1, args.len()))
+}
+
+#: Add the discovery options every graph verb accepts (`--spin-time`, `-s/--use-sim-time`,
+#: `--no-daemon`); jaiROS discovery is immediate, so they are accepted and ignored.
+pub fn discovery(p: Parser) -> Parser {
+    p.value(
+        "--spin-time",
+        "spin_time",
+        help: "Spin time in seconds to wait for discovery (ignored: discovery is immediate)"
+    )
+    p.flag("-s --use-sim-time", "use_sim_time", help: "Enable ROS simulation time (ignored here)")
+    p.flag(
+        "--no-daemon",
+        "no_daemon",
+        help: "Do not spawn nor use an already running daemon (jaiROS has none)"
+    )
+    return p
+}
+
+#: Expand a topic name given on the command line (`chatter` is `/chatter`).
+pub fn expand(name: str) -> str {
+    if name.starts_with("/") { return name }
+    if name.starts_with("~/") { return "/" + name.slice(2, name.len()) }
+    return "/" + name
 }

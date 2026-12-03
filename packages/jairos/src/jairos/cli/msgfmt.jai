@@ -4,32 +4,9 @@ from jairos.registry import lookup
 from jairos.typedesc import parse_fields, DescField, FIELD_NESTED, ARRAY_OFFSET
 from jairos.yaml import yaml_scalar, parse_yaml
 from jairos.idl.gen import py_name
+from std.io import Path
 
-let _PACKAGES: list[str] = [
-    "action_msgs",
-    "actionlib_msgs",
-    "builtin_interfaces",
-    "composition_interfaces",
-    "diagnostic_msgs",
-    "example_interfaces",
-    "geometry_msgs",
-    "lifecycle_msgs",
-    "nav_msgs",
-    "rcl_interfaces",
-    "rosgraph_msgs",
-    "sensor_msgs",
-    "service_msgs",
-    "shape_msgs",
-    "statistics_msgs",
-    "std_msgs",
-    "std_srvs",
-    "stereo_msgs",
-    "tf2_msgs",
-    "trajectory_msgs",
-    "type_description_interfaces",
-    "unique_identifier_msgs",
-    "visualization_msgs",
-]
+var _packages: list[str]? = null
 
 let _TYPE_NAMES: dict[int, str] = {
     2: "int8",
@@ -56,8 +33,26 @@ pub class MessageError extends ValueError {
     pub fn init(self, message: str) { ValueError.init(self, message) }
 }
 
-#: Every interface package jaiROS generates.
-pub fn packages() -> list[str] { return _PACKAGES }
+#: Every interface package jaiROS generates: the modules under `jairos/msg` on the module path.
+pub fn packages() -> list[str] {
+    let have = _packages
+    if have != null { return have }
+    var found: list[str] = []
+    for entry in __prim__.module_path() {
+        let dir = Path(entry).join("jairos", "msg")
+        if not dir.is_dir() { continue }
+        for f in dir.list() {
+            let name = f.name()
+            if name.ends_with(".jai") and name != "mod.jai" {
+                found.push(name.slice(0, name.len() - 4))
+            }
+        }
+        break
+    }
+    let out = sorted(found)
+    _packages = out
+    return out
+}
 
 #: `pkg/msg/Name` for `pkg/Name` or `pkg/msg/Name` (`kinds` lists which of msg, srv and action to try).
 pub fn full_name(name: str, kinds: list[str] = ["msg", "srv", "action"]) -> str {
@@ -77,7 +72,7 @@ pub fn full_name(name: str, kinds: list[str] = ["msg", "srv", "action"]) -> str 
 }
 
 fn _load(package: str) -> void {
-    if not _PACKAGES.contains(package) {
+    if not packages().contains(package) {
         throw MessageError(f"The passed message type is invalid: unknown package '{package}'")
     }
     __prim__.import_module("jairos.msg." + package)
@@ -422,4 +417,47 @@ fn _value_for(msg: any, f: DescField, v: any) -> any {
     let current = __prim__.obj_get_field(msg, py_name(f.name))
     if current is bytes { return __prim__.bytes_new(items.map(|x| _primitive_value(f, x))) }
     return items.map(|x| _primitive_value(f, x))
+}
+
+let _ARRAY_CODES: dict[int, str] = {
+    2: "b",
+    3: "B",
+    4: "h",
+    5: "H",
+    6: "i",
+    7: "I",
+    8: "q",
+    9: "Q",
+    10: "f",
+    11: "d",
+}
+
+fn _py_scalar(v: any, f: DescField) -> str {
+    if _base(f) == FIELD_NESTED { return py_repr(v, f.nested) }
+    if v is bool { return if v { "True" } else { "False" } }
+    if v is str { return "'" + v.replace("\\", "\\\\").replace("'", "\\'") + "'" }
+    return str(v)
+}
+
+#: The message as rclpy's repr prints it: `std_msgs.msg.String(data='hi')`.
+pub fn py_repr(msg: any, type_name: str) -> str {
+    var parts: list[str] = []
+    for f in fields_of(type_name) {
+        let v = __prim__.obj_get_field(msg, py_name(f.name))
+        var text = ""
+        if _shape(f) == 0 {
+            text = _py_scalar(v, f)
+        } else {
+            let items: list[any] = if v is bytes { list(v) } else { v }
+            let inner = ", ".join(items.map(|x| _py_scalar(x, f)))
+            let code = _ARRAY_CODES.get(_base(f))
+            text = if code != null and _shape(f) != 1 {
+                f"array('{code}', [{inner}])"
+            } else {
+                f"[{inner}]"
+            }
+        }
+        parts.push(f"{py_name(f.name)}={text}")
+    }
+    return type_name.replace("/", ".") + "(" + ", ".join(parts) + ")"
 }

@@ -1,34 +1,12 @@
 #: `jros topic`: list, info, type and find read the host registry; echo, pub, hz, bw and delay
 #: (in `topic_live`) join the graph with one hidden node.
-from .args import Parser, dispatch, eprint
+from .args import Parser, dispatch, eprint, discovery, expand
 from .graphview import snapshot, qos_lines, gid_text
-
-#: Expand a topic name given on the command line (`chatter` is `/chatter`).
-pub fn expand(name: str) -> str {
-    if name.starts_with("/") { return name }
-    if name.starts_with("~/") { return "/" + name.slice(2, name.len()) }
-    return "/" + name
-}
-
-fn _discovery(p: Parser) -> Parser {
-    p.value(
-        "-s --spin-time",
-        "spin_time",
-        help: "Spin time in seconds to wait for discovery (ignored: discovery is immediate)"
-    )
-    p.flag("--use-sim-time", "use_sim_time", help: "Enable ROS simulation time (ignored here)")
-    p.flag(
-        "--no-daemon",
-        "no_daemon",
-        help: "Do not spawn nor use an already running daemon (jaiROS has none)"
-    )
-    return p
-}
 
 fn _plural(n: int, word: str) -> str { return if n == 1 { f"{n} {word}" } else { f"{n} {word}s" } }
 
 fn cmd_list(args: list[str]) -> int {
-    let p = _discovery(Parser("jros topic list", "Output a list of available topics"))
+    let p = discovery(Parser("jros topic list", "Output a list of available topics"))
     p.flag("-t --show-types", "types", help: "Additionally show the topic type")
     p.flag("-c --count-topics", "count", help: "Only display the number of topics discovered")
     p.flag("--include-hidden-topics", "hidden", help: "Consider hidden topics as well")
@@ -60,7 +38,7 @@ fn cmd_list(args: list[str]) -> int {
 }
 
 fn cmd_info(args: list[str]) -> int {
-    let p = _discovery(Parser("jros topic info", "Print information about a topic"))
+    let p = discovery(Parser("jros topic info", "Print information about a topic"))
     p.flag(
         "-v --verbose",
         "verbose",
@@ -115,7 +93,7 @@ fn cmd_info(args: list[str]) -> int {
 }
 
 fn cmd_type(args: list[str]) -> int {
-    let p = _discovery(Parser("jros topic type", "Print a topic's type"))
+    let p = discovery(Parser("jros topic type", "Print a topic's type"))
     p.flag("--include-hidden-topics", "hidden", help: "Consider hidden topics as well")
     p.positional("topic_name", help: "Name of the ROS topic to get type (e.g. '/chatter')")
     let a = p.parse(args)
@@ -127,7 +105,7 @@ fn cmd_type(args: list[str]) -> int {
 }
 
 fn cmd_find(args: list[str]) -> int {
-    let p = _discovery(
+    let p = discovery(
         Parser("jros topic find", "Output a list of available topics of a given type")
     )
     p.flag("-c --count-topics", "count", help: "Only display the number of topics discovered")
