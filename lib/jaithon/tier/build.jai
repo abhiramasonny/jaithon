@@ -96,10 +96,16 @@ pub class Unit {
     pub var lib: str
     #: The source text, for edits that need the characters around a node.
     pub var text: str
+    #: Local names bound to other compiled user modules (`import a.b as m`), to their units.
+    pub var user_mods: dict[str, any]
+    #: Source paths of the user modules this unit's compiled code may reach, transitively.
+    pub var deps: list[str]
 
     pub fn init(self, ctx: Ctx) {
         self.lib = ""
         self.text = ""
+        self.user_mods = {}
+        self.deps = []
         self.ctx = ctx
         self.fns = {}
         self.order = []
@@ -382,6 +388,20 @@ let _SME: bool = __prim__.tier_sme()
 #: kind 0 an opening inserted at `start`, 1 `[start, end)` replaced, 2 a closing inserted at `end`.
 #: They give interpreted code the float32 rounding and `@ieee` semantics compiled code has.
 pub var REWRITE: list[bool] = [false]
+#: The unit `semantic_text` is rewriting; builders of other units record nothing.
+pub var REWRITE_HOME: list[any] = [null]
+
+#: `O_CALL` targets, process-wide: an `O_CALL`'s `imm` indexes this list of `(unit, name)`.
+pub var CALLEES: list[tuple[any, str]] = []
+
+#: The `O_CALL` key of function `name` in unit `u`.
+pub fn callee_key(u: Unit, name: str) -> int {
+    for (k, (cu, cn)) in CALLEES.enumerate() {
+        if cn == name and cu is u { return k }
+    }
+    CALLEES.push((u, name))
+    return CALLEES.len() - 1
+}
 pub var EDITS: list[tuple[int, int, int, str]] = []
 
 #: The `@ieee` helpers the edits call, by name.
@@ -508,7 +528,7 @@ pub class Builder {
     }
 
     fn _recording(self) -> bool {
-        return REWRITE[0] and self.quiet == 0 and not self.kernel and self.unit is self.home
+        return REWRITE[0] and self.quiet == 0 and not self.kernel and self.unit is self.home and self.home is REWRITE_HOME[0]
     }
 
     fn _edit(self, start: int, end: int, kind: int, text: str) -> void {
@@ -2889,6 +2909,11 @@ pub class Builder {
                     return self._to(self._float_of(self._arg(args, 0)), "f32")
                 }
                 if oname in self.lnames and mname == "len" and args.len() == 0 { return self._view(obj).count }
+                if oname in self.unit.user_mods and oname not in self.names and oname not in self.agg_of {
+                    let mu: Unit = self.unit.user_mods[oname]
+                    if mname not in mu.fns { _unsupported(f"`{oname}` has no compiled function `{mname}`") }
+                    return self._user_call_in(mu, mname, args)
+                }
                 if oname in self.unit.classes and oname not in self.names and oname not in self.agg_of {
                     let ci = self.unit.classes[oname]
                     if mname not in ci.methods { _unsupported(f"`{oname}` has no method `{mname}`") }
@@ -2917,6 +2942,7 @@ pub class Builder {
         if name in self.unit.imported {
             let (owner, real) = self.unit.imported[name]
             let ou: Unit = owner
+            if ou.lib == "" { return self._user_call_in(ou, real, args) }
             return self._inline_decl(ou.fns[real].decl, ou, real, null, args, false)
         }
         for a in args {
@@ -3385,18 +3411,23 @@ pub class Builder {
         return -1
     }
 
-    fn _user_call(self, name: str, args: list[dict[str, any]]) -> any {
-        let info = self.unit.fns[name]
+    fn _user_call(self, name: str, args: list[dict[str, any]]) -> any { return self._user_call_in(self.unit, name, args) }
+
+    #: A call to function `name` of unit `u`: inlined when small, else a direct call to its compiled copy.
+    fn _user_call_in(self, u: Unit, name: str, args: list[dict[str, any]]) -> any {
+        let info = u.fns[name]
         let decl = info.decl
-        let wide = self.kernel or self._has_agg(decl)
+        let callee = Builder(u, name)
+        callee.kernel = self.kernel
+        let wide = self.kernel or callee._has_agg(decl)
         if name not in self.inlining and (info.nodes <= _inline_limit() or wide) and not info.recursive {
-            return self._inline_decl(decl, self.unit, name, null, args, false)
+            return self._inline_decl(decl, u, name, null, args, false)
         }
         if wide { _unsupported(f"a direct call to `{name}`, which takes or returns aggregates") }
         if info.builds < 0 {
             info.builds = 1
             try {
-                Builder(self.unit, name).build(decl)
+                Builder(u, name).build(decl)
             } catch _e: ValueError {
                 info.builds = 0
             }
@@ -3411,7 +3442,7 @@ pub class Builder {
         var lists: list[tuple[str, _View]] = []
         for (k, record) in params.enumerate() {
             let pname: str = record["name"]
-            let code = kind_code(self.ctx.resolved_type(param_type(record)))
+            let code = kind_code(u.ctx.resolved_type(param_type(record)))
             if code == "" { _unsupported(f"`{name}` has a parameter the tier does not compile") }
             if code == "f" or code == "i" or code == "b" or code == "y" {
                 let view = self._view(arg_value(args[k]) ?? (throw ValueError("tier: argument")))
@@ -3428,7 +3459,7 @@ pub class Builder {
         var k_s = 0
         var k_l = 0
         for record in params {
-            let code = kind_code(self.ctx.resolved_type(param_type(record)))
+            let code = kind_code(u.ctx.resolved_type(param_type(record)))
             if code == "f" or code == "i" or code == "b" or code == "y" {
                 let (_n, view) = lists[k_l]
                 flat.push(view.ptr)
@@ -3440,14 +3471,14 @@ pub class Builder {
                 k_s += 1
             }
         }
-        let rets = Builder(self.unit, name)._ret_tys(decl)
+        let rets = Builder(u, name)._ret_tys(decl)
         if rets.len() > 1 { _unsupported("a direct call to a function with a tuple result") }
         let ty = if rets.len() == 0 { T_VOID } else { rets[0] }
         self.f.calls = true
         for (_n, view) in lists { self.f.written.add(view.param) }
-        let r = self._emit(O_CALL, ty, flat, info.index)
+        let r = self._emit(O_CALL, ty, flat, callee_key(u, name))
         if ty == T_VOID { return null }
-        return self._mark(r, Builder(self.unit, name)._ret_sts(decl)[0])
+        return self._mark(r, Builder(u, name)._ret_sts(decl)[0])
     }
 
     fn _has_agg(self, decl: Node) -> bool {

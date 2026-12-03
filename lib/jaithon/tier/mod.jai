@@ -9,6 +9,7 @@ from jaithon.compile.diag import DiagnosticBag
 from jaithon.compile.mod import read_text
 from .ir import Func, T_I64, T_F64, T_BOOL, O_CALL
 from .build import Builder, Unit, ClassInfo, kind_code, load_lib, LIB_LOADER, REWRITE, EDITS
+from .build import REWRITE_HOME, CALLEES, callee_key
 from jaithon.compile.check.modsig.path import resolve_module_path
 from .opt import cleanup, gvn, licm, by_lane, contract
 from .range import check_elim
@@ -54,6 +55,15 @@ pub fn front(path: str, text: str) -> tuple[Unit, Node] {
             }
         } elif stmt.kind == NodeKind.FromImport {
             let source: str = stmt.get("path")
+            let mu = _user_unit(unit, path, source)
+            if mu is not null {
+                let m: Unit = mu ?? (throw ValueError("tier: unit"))
+                for item in stmt.records("items") {
+                    let name: str = item["name"]
+                    let alias: str? = item.get("alias", null)
+                    if name in m.fns { unit.imported[alias ?? name] = (m, name) }
+                }
+            }
             if source == "std.math" or source == "std.bits" {
                 for item in stmt.records("items") {
                     let name: str = item["name"]
@@ -80,6 +90,11 @@ pub fn front(path: str, text: str) -> tuple[Unit, Node] {
             }
         } elif stmt.kind == NodeKind.Import {
             let source: str = stmt.get("path")
+            let mu = _user_unit(unit, path, source)
+            if mu is not null and stmt.has("alias") {
+                let alias: str? = stmt.get("alias")
+                if alias is not null { unit.user_mods[alias ?? ""] = mu }
+            }
             if source == "std.math" or source == "std.bits" {
                 let alias: str? = if stmt.has("alias") { stmt.get("alias") } else { null }
                 unit.math_mods.add(alias ?? source[4:])
@@ -88,6 +103,58 @@ pub fn front(path: str, text: str) -> tuple[Unit, Node] {
     }
     _mark_recursion(unit)
     return (unit, program)
+}
+
+var _USER_UNITS: dict[str, Unit] = {}
+
+fn _dir_of(path: str) -> str {
+    var k = path.len() - 1
+    while k >= 0 and path[k] != "/" { k -= 1 }
+    return if k <= 0 { "" } else { path[:k] }
+}
+var _LOADING: set[str] = set()
+
+#: True when `text` has a line starting with `@compile` or `@ieee`, so its module goes through
+#: the tier hook and its interpreted code has the semantics compiled code has.
+pub fn has_tier_marks(text: str) -> bool {
+    for line in text.split("\n") {
+        let t = line.rstrip()
+        if t == "@compile" or t == "@ieee" or t.starts_with("@compile ") or t.starts_with("@ieee ") { return true }
+    }
+    return false
+}
+
+#: The unit of user module `source` imported from the file at `path`, recording it and its own
+#: dependencies in `unit.deps`; null for library modules, modules without tier marks and cycles.
+fn _user_unit(unit: Unit, path: str, source: str) -> Unit? {
+    if source.starts_with("std.") or source.starts_with("jaithon.") { return null }
+    var search: list[str] = []
+    for entry in __prim__.module_path() { search.push(entry) }
+    let found = resolve_module_path(source, _dir_of(path), search)
+    if found is null { return null }
+    let p = found ?? ""
+    if p in _LOADING { return null }
+    if p not in _USER_UNITS {
+        let text = read_text(p)
+        if not has_tier_marks(text) or not _is_ascii(text) { return null }
+        _LOADING.add(p)
+        var made: Unit? = null
+        try {
+            let (u, _prog) = front(p, text)
+            made = u
+        } catch _e {
+            made = null
+        }
+        _LOADING.remove(p)
+        if made is null { return null }
+        _USER_UNITS[p] = made ?? (throw ValueError("tier: unit"))
+    }
+    let m = _USER_UNITS[p]
+    if p not in unit.deps { unit.deps.push(p) }
+    for d in m.deps {
+        if d not in unit.deps { unit.deps.push(d) }
+    }
+    return m
 }
 
 let _GPU_INTRINSICS: list[str] = ["tid", "tid2", "tid3", "atomic_add", "atomic_min", "atomic_max", "atomic_cas"]
@@ -214,7 +281,7 @@ pub fn gather(unit: Unit, roots: list[str], regions: list[Region], strict: bool 
         names.push(name)
         fns.push(_raw(unit, name))
         exported.push(true)
-        index_of[unit.fns[name].index] = names.len() - 1
+        index_of[callee_key(unit, name)] = names.len() - 1
     }
     for r in regions {
         names.push(r.name)
@@ -231,9 +298,10 @@ pub fn gather(unit: Unit, roots: list[str], regions: list[Region], strict: bool 
                 let v = f.vals[i]
                 if v.op != O_CALL { continue }
                 if v.imm not in index_of {
-                    let callee = unit.order[v.imm]
+                    let (cu, callee) = CALLEES[v.imm]
+                    let owner: Unit = cu
                     names.push(callee)
-                    fns.push(_raw(unit, callee))
+                    fns.push(_raw(owner, callee))
                     exported.push(false)
                     index_of[v.imm] = names.len() - 1
                 }
@@ -343,6 +411,8 @@ pub class Prepared {
     pub var slow: list[int]
     #: Helper slots in `words` to patch at load: `(word index, helper)` pairs, flattened.
     pub var relocs: list[int]
+    #: Source paths of the other modules the compiled code was built from; the cache checks them.
+    pub var deps: list[str]
 
     pub fn init(self, text: str) {
         self.text = text
@@ -356,6 +426,7 @@ pub class Prepared {
         self.handles = []
         self.slow = []
         self.relocs = []
+        self.deps = []
     }
 }
 
@@ -423,6 +494,7 @@ pub fn apply_edits(text: str, edits: list[tuple[int, int, int, str]]) -> str {
 pub fn semantic_text(path: str, text: str) -> str {
     let (unit, program) = front(path, text)
     REWRITE[0] = true
+    REWRITE_HOME[0] = unit
     EDITS.clear()
     for stmt in program.child_list("stmts") {
         if stmt.kind != NodeKind.FnDecl { continue }
@@ -444,6 +516,7 @@ pub fn semantic_text(path: str, text: str) -> str {
         }
     }
     REWRITE[0] = false
+    REWRITE_HOME[0] = null
     if EDITS.len() == 0 { return text }
     var out = apply_edits(text, EDITS)
     var used: list[str] = []
@@ -472,6 +545,7 @@ pub fn prepare(path: str, text: str) -> Prepared {
     out.text = source
     if (__prim__.os_env("JAITHON_TIER") ?? "") == "0" { return out }
     let (unit, program) = front(path, source)
+    out.deps = unit.deps
     var roots: list[str] = []
     var regions: list[Region] = []
     for stmt in program.child_list("stmts") {

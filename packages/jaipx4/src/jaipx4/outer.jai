@@ -2,6 +2,8 @@
 #: Allocation-free typed Jaithon in float32; quaternions are `std.linalg.quat` with PX4's w-first math.
 from std.linalg import f32, vec3, quat
 from std.math import fabs, floor, sqrt, sin, cos, exp, asin, acos, atan2
+from jaipx4.fmath import finite as _finite, lt as _lt, gt as _gt, fmin as _min, fmax as _max, constrain as _constrain
+from jaipx4.fmath import nan as _nan
 
 const FLT_EPS: f32 = 1.1920928955078125e-07
 const ONE_G: f32 = 9.80665
@@ -67,34 +69,6 @@ pub const OB_VALID: int = 1
 pub const OB_SP_OK: int = 2
 pub const OB_REF_INIT: int = 3
 pub const OB_SIZE: int = 4
-
-@ieee
-fn _finite(x: f32) -> bool { return x - x == 0.0 }
-
-@ieee
-fn _lt(a: f32, b: f32) -> bool { return a < b }
-
-@ieee
-fn _gt(a: f32, b: f32) -> bool { return a > b }
-
-@ieee
-fn _min(a: f32, b: f32) -> f32 { return if _lt(a, b) { a } else { b } }
-
-@ieee
-fn _max(a: f32, b: f32) -> f32 { return if _gt(a, b) { a } else { b } }
-
-@ieee
-fn _constrain(v: f32, lo: f32, hi: f32) -> f32 {
-    if _lt(v, lo) { return lo }
-    if _gt(v, hi) { return hi }
-    return v
-}
-
-@ieee
-fn _nan() -> f32 {
-    let inf: f32 = BIG * 10.0
-    return inf - inf
-}
 
 @ieee
 fn _sqrt(x: f32) -> f32 { return sqrt(x) }
