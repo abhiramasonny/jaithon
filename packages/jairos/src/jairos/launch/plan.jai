@@ -351,7 +351,7 @@ pub class Planner {
         p.sealed = self.options.sealed
         p.log_dir = if self.options.log_dir == "" { _ros_log_dir() } else { self.options.log_dir }
         self.global_args = args
-        let scope = Scope(args.copy(), os.environ(), "", [], {}, [], desc.source)
+        let scope = Scope(args.copy(), os.environ(), "", [], {}, [], _abs(desc.source))
         p.steps = self.actions(desc.actions, scope, true)
         for (k, v) in args.items() {
             if not self.declared_names.has(k) {
@@ -696,7 +696,7 @@ pub class Planner {
             throw LaunchError(["includes nest more than 32 deep; is a file including itself?"])
         }
         let inner = scope.copy()
-        inner.file = desc.source
+        inner.file = _abs(desc.source)
         var passed: list[str] = []
         for (k, v) in a.get("arguments") ?? [] {
             inner.configs[k] = self.resolve(v, scope)
@@ -1172,14 +1172,15 @@ pub class Planner {
         }
         if n == "ros-log-dir" or n == "launch-log-dir" { return self.plan.log_dir }
         if n == "param" {
-            _arity(n, args, 1, 1)
+            _arity(n, args, 1, 2)
             let v = scope.params.get(args[0])
+            if v == null and args.len() == 2 { return args[1] }
             if v == null {
                 throw LaunchError([f"$(param {args[0]}): no global parameter of that name is set"])
             }
             return if v is bool { _bool_text(v) } else { str(v) }
         }
-        if n == "path-join" { return "/".join(args).replace("//", "/") }
+        if n == "path-join" { return _path_join(args) }
         if n == "concat" { return "".join(args) }
         throw LaunchError([f"unknown substitution $({n})"])
     }
@@ -1282,4 +1283,27 @@ pub fn make_plan(
     options: PlanOptions? = null
 ) -> Plan {
     return Planner(options ?? PlanOptions()).run(desc, args)
+}
+
+fn _abs(path: str) -> str {
+    let is_file = path.ends_with(".xml") or
+        path.ends_with(".yaml") or
+        path.ends_with(".yml") or
+        path.ends_with(".py")
+    if path == "" or path.starts_with("/") or not is_file { return path }
+    return Path(os.cwd()).join(path).normalize().text
+}
+
+fn _path_join(parts: list[str]) -> str {
+    var out = ""
+    for p in parts {
+        if p.starts_with("/") or out == "" {
+            out = p
+        } elif out.ends_with("/") {
+            out = out + p
+        } else {
+            out = out + "/" + p
+        }
+    }
+    return out
 }

@@ -11,6 +11,7 @@ from jairos.launch.files import load_launch_file
 from jairos.launch.frontend import load_xml_text, load_yaml_text
 from jairos.launch.packages import package_index, jairos_root
 from jairos.launch.runner import Launcher, RunOptions
+from jairos.cli.launch_cmd import show_args
 
 const DOMAIN: int = 211
 
@@ -439,4 +440,67 @@ fn test_run_vendored_demos_across_processes() -> void {
         has_line(out, "[INFO] [add_two_ints_client-2]: process has finished cleanly"),
         f"{out}"
     )
+}
+
+fn test_run_container_and_lifecycle_autostart() -> void {
+    os.set_env("ROS_DOMAIN_ID", f"{DOMAIN + 1}")
+    defer { __prim__.shm_unlink(f"/jairos.{DOMAIN + 1}.registry") }
+    let p = make_plan(load_launch_file(fixture("composition.launch.xml")), {}, opts())
+    let lines = run_plan(p, 15.0)
+    for needle in [
+        "Loaded node '/talker' in container '/my_container'",
+        "Loaded node '/listener' in container '/my_container'",
+        "[component_container-1] [INFO]",
+        "I heard: [Hello World: 1]",
+        "[INFO] [lifecycle_talker-2]: Transition from state activating to active",
+        "Lifecycle publisher is active",
+        "shutting down: composition done",
+    ] {
+        assert_true(has_line(lines, needle), f"missing {needle}: {lines}")
+    }
+}
+
+fn test_show_args_matches_ros2() -> void {
+    let golden = f"{here()}/golden/launch"
+    for (file, name) in [
+        (fixture("all_tags.launch.xml"), "all_tags"),
+        (fixture("required_arg.launch.yaml"), "required_arg"),
+        (share("demo_nodes_cpp/launch/topics/talker_listener_launch.xml"), "talker_listener"),
+    ] {
+        assert_eq(
+            show_args(load_launch_file(file)) + "\n",
+            read_file(f"{golden}/{name}.show_args.txt")
+        )
+    }
+}
+
+fn test_run_python_demo_launch_files() -> void {
+    os.set_env("ROS_DOMAIN_ID", "215")
+    defer { __prim__.shm_unlink("/jairos.215.registry") }
+    let s = make_plan(
+        load_launch_file(share("demo_nodes_cpp/launch/services/add_two_ints_launch.py")),
+        {},
+        opts()
+    )
+    let out = run_plan(s, 20.0)
+    assert_true(has_line(out, "Result of add_two_ints: 5"), f"{out}")
+    assert_true(has_line(out, "shutting down: Shutdown action"), f"{out}")
+    assert_true(
+        has_line(out, "[INFO] [add_two_ints_server-1]: process has finished cleanly"),
+        f"{out}"
+    )
+    let lc = make_plan(
+        load_launch_file(share("lifecycle/launch/lifecycle_demo_launch.py")),
+        {},
+        opts()
+    )
+    let lines = run_plan(lc, 40.0)
+    for needle in [
+        "Transition from state activating to active",
+        "data_callback: Lifecycle HelloWorld",
+        "Node lc_talker has current state finalized.",
+        "shutting down: Shutdown action",
+    ] {
+        assert_true(has_line(lines, needle), f"missing {needle}: {lines}")
+    }
 }

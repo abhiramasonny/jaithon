@@ -95,7 +95,7 @@ fn test_nodes_isolates_order_events_and_timers() -> void {
         autostart: true
     )
     let counter = app.node(Counter, params: {"gain": gain}, after: [talker_lc])
-    app.component(
+    let talker = app.component(
         "jairos.demos.nodes",
         "demo_nodes_cpp::Talker",
         isolate: "talk",
@@ -105,8 +105,8 @@ fn test_nodes_isolates_order_events_and_timers() -> void {
     )
     app.on_transition(talker_lc, goal: "active").log("lc talker is active")
     app.on_start(counter).log("counter is up")
-    app.timer(2.6).shutdown("test over")
-    let lines = run_app(app, {"gain": 4.0}, 15.0)
+    app.on_start(talker).timer(0.5).shutdown("test over")
+    let lines = run_app(app, {"gain": 4.0}, 30.0)
     let order = [
         "Transition from state activating to active",
         "lc talker is active",

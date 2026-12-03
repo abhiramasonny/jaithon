@@ -194,6 +194,7 @@ pub class Launcher {
     pub var log_file: File?
     pub var shutting_down: bool
     pub var shutdown_reason: str
+    pub var shutdown_at: int
     pub var ctx: Context?
     pub var node: Node?
     pub var executor: any
@@ -219,6 +220,7 @@ pub class Launcher {
         self.log_file = null
         self.shutting_down = false
         self.shutdown_reason = ""
+        self.shutdown_at = 0
         self.ctx = null
         self.node = null
         self.executor = null
@@ -678,6 +680,7 @@ pub class Launcher {
                     other.stop = msg[2]
                 }
             }
+            if self.shutting_down { msg[2].trigger() }
         } elif msg[0] == "died" {
             self.say("ERROR", r.unit.name, f"isolate '{r.unit.isolate}' died: {msg[2]}")
         }
@@ -737,7 +740,16 @@ pub class Launcher {
                 if code != null { self.exited(r, code) } else { self.escalate(r, now) }
             } elif r.isolate != null {
                 let iso: Isolate = r.isolate
-                if not iso.is_alive() { self.exited(r, 0) }
+                if not iso.is_alive() {
+                    self.exited(r, 0)
+                } elif self.shutting_down and now - self.shutdown_at > 15_000_000_000 {
+                    self.say(
+                        "ERROR",
+                        r.unit.name,
+                        f"isolate '{r.unit.isolate}' did not stop within 15 s of shutdown; leaving it"
+                    )
+                    self.exited(r, 1)
+                }
             }
         }
         var due: list[Step] = []
@@ -886,6 +898,7 @@ pub class Launcher {
         self.emit("shutdown", null, text: reason)
         self.shutting_down = true
         self.shutdown_reason = reason
+        self.shutdown_at = monotonic_ns()
         self.pending = []
         self.timers = []
         self.loads = []

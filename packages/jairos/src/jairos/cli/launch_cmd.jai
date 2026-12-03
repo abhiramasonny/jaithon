@@ -8,6 +8,7 @@ from jairos.launch.packages import package_index, Package, Executable, jairos_ro
 from jairos.launch.files import load_launch_file
 from jairos.launch.plan import make_plan, PlanOptions, Plan, split_words
 from jairos.launch.runner import Launcher, RunOptions
+from std.re import Regex
 
 fn _err(text: str) -> void {
     stderr.write(text + "\n")
@@ -155,28 +156,26 @@ pub fn find_launch_file(pkg: Package, name: str) -> str? {
 
 #: The `--show-args` text for the arguments `desc` declares.
 pub fn show_args(desc: Description) -> str {
-    var lines: list[str] = ["Arguments (pass arguments as '<name>:=<value>'):", ""]
+    let head = "Arguments (pass arguments as '<name>:=<value>'):\n\n"
     let args = desc.arguments()
-    if args.len() == 0 { lines.push("  No arguments.") }
+    if args.len() == 0 { return head + "  No arguments." }
+    var entries: list[str] = []
     for a in args {
-        lines.push(f"    '{a.get("name")}':")
-        let d = a.get("description") ?? ""
-        lines.push(f"        {if d == "" { "no description given" } else { d }}")
+        let d: str = a.get("description") ?? ""
+        var text = if d == "" { "no description given" } else { d }
         let choices = a.get("choices")
         if choices != null {
-            lines.push(
-                f"        Valid choices are: [{', '.join(choices.map(|c| "'" + c.source() + "'"))}]"
-            )
+            text = text +
+                ". Valid choices are: [" +
+                ", ".join(choices.map(|c| "'" + c.source() + "'")) +
+                "]"
         }
+        var lines: list[str] = [f"    '{a.get("name")}':", f"        {text}"]
         let dflt = a.get("default")
-        lines.push(if dflt == null {
-            "        (default: none)"
-        } else {
-            f"        (default: '{dflt.source()}')"
-        })
-        lines.push("")
+        if dflt != null { lines.push(f"        (default: '{dflt.source()}')") }
+        entries.push("\n".join(lines))
     }
-    return "\n".join(lines)
+    return head + "\n\n".join(entries)
 }
 
 fn _describe(p: Plan) -> str {
@@ -331,11 +330,10 @@ pub fn main_launch(args: list[str]) -> int {
 }
 
 fn _apply_prefix(plan: Plan, prefix: str, filter: str) -> void {
+    let pattern = if filter == "" { null } else { Regex.compile(filter) }
     for u in plan.units {
         if u.kind != "process" { continue }
-        if filter != "" and not u.cmd[0].contains(filter) and not " ".join(u.cmd).contains(filter) {
-            continue
-        }
+        if pattern != null and not pattern.is_match(" ".join(u.cmd)) { continue }
         u.cmd = split_words(prefix) + u.cmd
     }
 }
