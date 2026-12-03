@@ -1122,7 +1122,10 @@ bool jaiRenderFrameEnd(void *target, bool wait, double *gpuMs) {
         t->drawable = nil;
         [f->cmd commit];
         saveArchive();
-        if (wait) [f->cmd waitUntilCompleted];
+        if (wait) {
+            [f->cmd waitUntilCompleted];
+            t->gpuMs = (f->cmd.GPUEndTime - f->cmd.GPUStartTime) * 1000.0;
+        }
         if (gpuMs != NULL) *gpuMs = t->gpuMs;
         if ([f->cmd status] == MTLCommandBufferStatusError)
             return rfail("the frame failed: %s", [[[f->cmd error] localizedDescription] UTF8String]);
