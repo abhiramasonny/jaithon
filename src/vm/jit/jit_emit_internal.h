@@ -5,6 +5,8 @@
 
 #include "vm/jit/jit_layout_internal.h"
 
+#include <stdlib.h>
+
 #if (defined(__aarch64__) || defined(__arm64__))
 
 typedef struct {
@@ -396,6 +398,8 @@ typedef struct {
     uint32_t  deferCarry[JIT_MAX_CARRY];
     unsigned  deferCarryCount;
 } Emit;
+
+Emit *jitEmitScratch(Emit **slot);
 
 #define JIT_SLOTS_REG (JIT_FIRST_SAVED)
 #define JIT_IDX_REG   (JIT_FIRST_SAVED + 1u)

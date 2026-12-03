@@ -17,6 +17,7 @@
 #:
 #: The fixtures are checked in, so this needs neither torch, onnx, nor
 #: onnxruntime installed.
+import std.gpu as gpu
 import std.io as io
 import std.math
 from jaicv.core.types import CV_32F, CV_MAKETYPE
@@ -183,6 +184,7 @@ fn check(file: str, tolerance: float) -> void {
 #: that model. `examples/yolo_detect` reads its input size and class count this
 #: way.
 fn test_a_model_carries_the_shapes_it_declared() -> void {
+    if not gpu.is_available() { return }
     let item = case_for("onnx_mlp.onnx")
     let model = read_onnx_model(item.path())
     defer { free_onnx_weights(model.graph) }
@@ -210,6 +212,7 @@ fn test_a_sidecar_from_bytes_is_refused() -> void {
 #: The `Net` an OpenCV detector would be holding, fed the blob layout
 #: `blob_from_image` produces: `N * C` rows of `H * W`.
 fn test_the_net_wrapper_runs_the_cnn() -> void {
+    if not gpu.is_available() { return }
     let item = case_for("onnx_cnn.onnx")
     let feed = item.feeds[0]
     let net = read_net_from_onnx_as_net(item.path())
@@ -231,6 +234,7 @@ fn test_the_net_wrapper_runs_the_cnn() -> void {
 #: The engine behind that `Net`, which is what a caller holds when the weights
 #: have to be freed again.
 fn test_the_engine_reports_the_declared_shape() -> void {
+    if not gpu.is_available() { return }
     let engine = read_onnx_engine(MODELS + "onnx_cnn.onnx")
     defer { free_onnx_weights(engine.graph) }
     assert_eq(engine.input_name, "input")

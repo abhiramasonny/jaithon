@@ -31,7 +31,7 @@ typedef struct {
     size_t        blobSize;
 } SavedTraceback;
 
-static SavedTraceback sSavedTb;
+static _Thread_local SavedTraceback sSavedTb;
 
 void freeSavedTraceback(void) {
     JAI_FREE_ARRAY(JaiFrameInfo, sSavedTb.frames, sSavedTb.count);
@@ -203,6 +203,36 @@ void jaiReportUncaught(Value exception) {
     jaiPrintTraceback(stderr, frames, count, exceptionTypeName(exception),
                       message, gDiags.colorOutput);
 
+    if (ownFrames) JAI_FREE_ARRAY(JaiFrameInfo, frames, count);
+    freeSavedTraceback();
+}
+
+void jaiDescribeUncaught(Value exception, char **type, char **message,
+                         char **traceback) {
+    char fallback[256];
+    const char *text = exceptionMessage(exception);
+    if (text == NULL) {
+        describeValue(exception, fallback, sizeof fallback);
+        text = fallback;
+    }
+    *type = strdup(exceptionTypeName(exception));
+    *message = strdup(text);
+
+    bool ownFrames = false;
+    JaiFrameInfo *frames = sSavedTb.frames;
+    int count = sSavedTb.count;
+    if (frames == NULL) {
+        frames = jaiBuildTraceback(&count);
+        ownFrames = true;
+    }
+    char *buf = NULL;
+    size_t len = 0;
+    FILE *out = open_memstream(&buf, &len);
+    if (out != NULL) {
+        jaiPrintTraceback(out, frames, count, *type, *message, false);
+        fclose(out);
+    }
+    *traceback = buf != NULL ? buf : strdup("");
     if (ownFrames) JAI_FREE_ARRAY(JaiFrameInfo, frames, count);
     freeSavedTraceback();
 }

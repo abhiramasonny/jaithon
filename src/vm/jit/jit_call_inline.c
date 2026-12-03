@@ -12,7 +12,7 @@
 
 #if (defined(__aarch64__) || defined(__arm64__))
 
-bool gInlineFailed;
+_Thread_local bool gInlineFailed;
 
 static bool jitInlineMethodsOn(void) {
     return true;

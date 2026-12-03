@@ -92,11 +92,11 @@ typedef struct {
     int64_t     n;
     int64_t     j;
 } JitMapRun;
-extern JitMapRun gJitMapRun;
+extern _Thread_local JitMapRun gJitMapRun;
 void emitMapKernelNext(Emit *e, SlotKind k);
-extern bool    gMapKernel;
-extern uint8_t gMapKernelKind;
-extern uint8_t *gMapKernelEntry;
+extern _Thread_local bool    gMapKernel;
+extern _Thread_local uint8_t gMapKernelKind;
+extern _Thread_local uint8_t *gMapKernelEntry;
 
 uint32_t jitPolyParamMask(const ObjFunction *fn);
 JAI_NOINLINE bool callFn1Rerun(Value *base, Value *out);

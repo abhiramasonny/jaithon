@@ -7,7 +7,6 @@
 #include "vm/table.h"
 #include "vm/vm.h"
 
-static uint32_t nextShapeId = 1;
 
 uint32_t jaiFreshShapeId(void) {
     uint32_t id = nextShapeId++;
@@ -61,6 +60,7 @@ ObjClass *jaiClassNew(ObjString *name, ObjClass *superclass) {
     c->name = name;
     c->qualifiedName = name;
     c->superclass = superclass;
+    c->module = NULL;
     c->shapeId = jaiFreshShapeId();
     jaiTableInit(&c->methods);
     jaiTableInit(&c->statics);
@@ -316,6 +316,7 @@ ObjEnum *jaiEnumNew(ObjString *name) {
     jaiGCPopRoot();
 
     e->name = name;
+    e->module = NULL;
     jaiTableInit(&e->methods);
     e->shapeId = jaiFreshShapeId();
     return e;

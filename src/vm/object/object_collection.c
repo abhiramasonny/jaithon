@@ -215,6 +215,33 @@ bool jaiListShapeFor(ObjList *list, uint8_t stg) {
     return true;
 }
 
+uint8_t jaiListStoreOf(const Value *vals, int n) {
+    if (n <= 0 || !unboxEnabled() || !shapeAtGrowthOn()) {
+        return LIST_STORE_BOXED;
+    }
+    ValueType t = vals[0].type;
+    uint8_t stg = t == VAL_INT   ? LIST_STORE_I64
+                : t == VAL_FLOAT ? LIST_STORE_F64
+                : t == VAL_BOOL  ? LIST_STORE_U8
+                                 : LIST_STORE_BOXED;
+    if (stg == LIST_STORE_BOXED) return stg;
+    for (int i = 1; i < n; i++) {
+        if (vals[i].type != t) return LIST_STORE_BOXED;
+    }
+    return stg;
+}
+
+ObjList *jaiListNewStored(int capacity, uint8_t stg) {
+    ObjList *list = jaiListNew(0);
+    list->stg = stg;
+    if (capacity > 0) {
+        jaiGCPushRoot(OBJ_VAL(list));
+        jaiListReserve(list, capacity);
+        jaiGCPopRoot();
+    }
+    return list;
+}
+
 void jaiListPush(ObjList *list, Value v) {
     if (JAI_UNLIKELY(list->elemKind != FIELD_KIND_ANY) &&
         !jaiCheckKind(list->elemKind, v, "an element")) {

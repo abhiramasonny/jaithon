@@ -1,5 +1,6 @@
 // Page space for small GC objects: bitmap-carved pages, per-class cursors and page sweeping.
 
+#include <pthread.h>
 #include <stdlib.h>
 #include <sys/mman.h>
 
@@ -7,27 +8,32 @@
 #include "vm/object/object.h"
 #include "vm/vm.h"
 
-#define JAI_PAGE_RESERVE ((size_t)1 << 35)
+#define gCarve           (jaiIsoCore()->pageCarve)
+#define gEnd             (jaiIsoCore()->pageEnd)
+#define gPool            (jaiIsoCore()->pagePool)
+#define gLiveBytes       (jaiIsoCore()->pageLiveBytes)
+#define gInUseAtBegin    (jaiIsoCore()->pageInUseAtBegin)
+
+#if defined(__APPLE__)
+#define JAI_PAGE_RESERVE_DEFAULT ((size_t)32 << 30)
+#else
+#define JAI_PAGE_RESERVE_DEFAULT ((size_t)8 << 30)
+#endif
 
 #define JAI_PAGE_HEADER_GRAINS                                                  \
     ((unsigned)(((sizeof(JaiPage) + 127u) & ~(size_t)127u) >> 4))
 
-JaiPageCursor jaiPageCursor[JAI_SMALL_CLASSES + 1];
-JaiPageCursor jaiPageCursorFin[JAI_SMALL_CLASSES + 1];
 uint8_t       jaiPageKind[OBJ_TYPE_COUNT];
-uintptr_t     jaiPageBase;
-uintptr_t     jaiPageSpan;
 
-static char    *gCarve;
-static char    *gEnd;
-static JaiPage *gPool;
-static size_t   gLiveBytes;
-static size_t   gInUseAtBegin;
 static bool     gPoison;
 static unsigned gPrefetch;
+static bool     gPagesOff;
+static size_t   gReserve;
 
 static uint64_t gPattern[JAI_SMALL_CLASSES + 1][JAI_PAGE_WORDS];
 static uint32_t gCapacity[JAI_SMALL_CLASSES + 1];
+
+static pthread_once_t gSpaceOnce = PTHREAD_ONCE_INIT;
 
 static void buildPattern(unsigned cls) {
     unsigned n = 0;
@@ -38,37 +44,27 @@ static void buildPattern(unsigned cls) {
     gCapacity[cls] = n;
 }
 
-void jaiPageSpaceInit(void) {
-    static bool done;
-    if (done) return;
-    done = true;
+static size_t reserveBytes(void) {
+    const char *r = getenv("JAITHON_HEAP_RESERVE");
+    if (r == NULL || r[0] == '\0') return JAI_PAGE_RESERVE_DEFAULT;
+    unsigned long long n = strtoull(r, NULL, 10);
+    size_t floor = (size_t)64 * JAI_PAGE_BYTES;
+    if (n < floor) return floor;
+    return (size_t)n & ~(size_t)(JAI_PAGE_BYTES - 1);
+}
 
+static void spaceOnce(void) {
     const char *e = getenv("JAITHON_GC_PAGES");
-    if (e != NULL && e[0] == '0') return;
-    if (getenv("JAITHON_SNAPSHOT_AUDIT") != NULL) return;
+    gPagesOff = (e != NULL && e[0] == '0') ||
+                getenv("JAITHON_SNAPSHOT_AUDIT") != NULL;
+    if (gPagesOff) return;
     gPoison = getenv("JAITHON_GC_POISON") != NULL;
     {
         const char *pf = getenv("JAITHON_GC_PREFETCH");
         gPrefetch = pf != NULL ? (unsigned)atoi(pf) : 2u;
     }
-
-    size_t want = JAI_PAGE_RESERVE + JAI_PAGE_BYTES;
-    void *raw = mmap(NULL, want, PROT_READ | PROT_WRITE,
-                     MAP_PRIVATE | MAP_ANON, -1, 0);
-    if (raw == MAP_FAILED) return;
-
-    uintptr_t base = ((uintptr_t)raw + JAI_PAGE_BYTES - 1) &
-                     ~(uintptr_t)(JAI_PAGE_BYTES - 1);
-    gCarve = (char *)base;
-    gEnd = (char *)base + JAI_PAGE_RESERVE;
-    jaiPageBase = base;
-    jaiPageSpan = JAI_PAGE_RESERVE;
-
-    for (unsigned c = 0; c <= JAI_SMALL_CLASSES; c++) {
-        jaiPageCursor[c].cls = (uint16_t)c;
-        jaiPageCursorFin[c].cls = (uint16_t)c;
-        jaiPageCursorFin[c].fin = 1;
-    }
+    gReserve = reserveBytes();
+    for (unsigned c = 1; c <= JAI_SMALL_CLASSES; c++) buildPattern(c);
 
     jaiPageKind[OBJ_STRING] = JAI_PAGE_PLAIN;
     jaiPageKind[OBJ_STRBUF] = JAI_PAGE_PLAIN;
@@ -92,6 +88,47 @@ void jaiPageSpaceInit(void) {
     }
 }
 
+void jaiPageSpaceInit(void) {
+    static _Thread_local bool done;
+    if (done) return;
+    done = true;
+
+    (void)pthread_once(&gSpaceOnce, spaceOnce);
+    if (gPagesOff) return;
+
+    size_t want = gReserve + JAI_PAGE_BYTES;
+    void *raw = mmap(NULL, want, PROT_READ | PROT_WRITE,
+                     MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+    if (raw == MAP_FAILED) return;
+    jaiIsoCore()->pageRaw = (char *)raw;
+    jaiIsoCore()->pageRawBytes = want;
+
+    uintptr_t base = ((uintptr_t)raw + JAI_PAGE_BYTES - 1) &
+                     ~(uintptr_t)(JAI_PAGE_BYTES - 1);
+    gCarve = (char *)base;
+    gEnd = (char *)base + gReserve;
+    jaiPageBase = base;
+    jaiPageSpan = gReserve;
+
+    for (unsigned c = 0; c <= JAI_SMALL_CLASSES; c++) {
+        jaiPageCursor[c].cls = (uint16_t)c;
+        jaiPageCursorFin[c].cls = (uint16_t)c;
+        jaiPageCursorFin[c].fin = 1;
+    }
+}
+
+void jaiPageSpaceRelease(void) {
+    JaiIsoCore *core = jaiIsoCore();
+    if (core->pageRaw != NULL) munmap(core->pageRaw, core->pageRawBytes);
+    core->pageRaw = NULL;
+    core->pageRawBytes = 0;
+    gCarve = NULL;
+    gEnd = NULL;
+    gPool = NULL;
+    jaiPageBase = 0;
+    jaiPageSpan = 0;
+}
+
 #define FOR_EACH_CURSOR(pc)                                                     \
     for (unsigned fi_ = 0; fi_ < 2u; fi_++)                                     \
         for (unsigned c_ = 1; c_ <= JAI_SMALL_CLASSES; c_++)                    \
@@ -109,7 +146,6 @@ static JaiPage *newPage(JaiPageCursor *pc) {
         pg = (JaiPage *)(void *)gCarve;
         gCarve += JAI_PAGE_BYTES;
     }
-    if (gCapacity[cls] == 0) buildPattern(cls);
     pg->cls = cls;
     pg->liveBlocks = 0;
     pg->fin = pc->fin;

@@ -10,8 +10,8 @@
 #include <string.h>
 #include "vm/jit/jit_internal.h"
 
-bool gVectorUsed;
-bool gNoVector;
+_Thread_local bool gVectorUsed;
+_Thread_local bool gNoVector;
 
 #if (defined(__aarch64__) || defined(__arm64__))
 

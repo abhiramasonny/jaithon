@@ -23,10 +23,10 @@ typedef struct {
 #define DEPTH_TOMB ((const ObjFunction *)(uintptr_t)1)
 #define DEPTH_NONE ((int *)(uintptr_t)1)
 
-static DepthMemo *sDepthMemo;
-static size_t     sDepthCap;
-static size_t     sDepthUsed;
-static size_t     sDepthLive;
+static _Thread_local DepthMemo *sDepthMemo;
+static _Thread_local size_t     sDepthCap;
+static _Thread_local size_t     sDepthUsed;
+static _Thread_local size_t     sDepthLive;
 
 static bool depthMemoOn(void) {
     return true;
@@ -75,6 +75,17 @@ void jaiJitForgetFunction(const ObjFunction *fn) {
     sDepthLive--;
 }
 
+void jitDepthRelease(void) {
+    for (size_t i = 0; i < sDepthCap; i++) {
+        const ObjFunction *k = sDepthMemo[i].fn;
+        if (k != NULL && k != DEPTH_TOMB && sDepthMemo[i].depth != DEPTH_NONE)
+            free(sDepthMemo[i].depth);
+    }
+    free(sDepthMemo);
+    sDepthMemo = NULL;
+    sDepthCap = sDepthUsed = sDepthLive = 0;
+}
+
 void jitFree(int *map, int64_t *depths, int *chunkDepth, int count) {
     JAI_FREE_ARRAY(int, map, count);
     JAI_FREE_ARRAY(int64_t, depths, count);
@@ -114,5 +125,7 @@ int *chunkDepthTable(const ObjFunction *fn) {
 #else
 
 void jaiJitForgetFunction(const ObjFunction *fn) { (void)fn; }
+
+void jitDepthRelease(void) {}
 
 #endif

@@ -39,11 +39,11 @@ typedef struct {
 #define OSR_UPGRADE_PATIENCE 64
 #define OSR_UPGRADE_GIVE_UP  4096
 
-static OsrShortForm sShortForms[OSR_UPGRADE_FORMS];
-static unsigned     sShortCount;
-static OsrShortSite sPending[OSR_UPGRADE_SITES];
-unsigned            sPendingCount;
-static uint8_t      sPendingRetries;
+static _Thread_local OsrShortForm sShortForms[OSR_UPGRADE_FORMS];
+static _Thread_local unsigned     sShortCount;
+static _Thread_local OsrShortSite sPending[OSR_UPGRADE_SITES];
+_Thread_local unsigned            sPendingCount;
+static _Thread_local uint8_t      sPendingRetries;
 
 bool jitPicUpgradeOn(void) {
     return true;
@@ -101,13 +101,14 @@ typedef struct {
     uint8_t            waits;
     const ObjFunction *callee;
     uint16_t           lastCount;
+    bool               waitedLast;
 } OsrColdHead;
 
-static OsrColdHead sColdHeads[OSR_COLD_HEADS];
-static unsigned    sColdNext;
-bool               sColdWaited;
-static OsrColdHead *sColdCur;
-static bool        sColdMayWait;
+static _Thread_local OsrColdHead sColdHeads[OSR_COLD_HEADS];
+static _Thread_local unsigned    sColdNext;
+_Thread_local bool               sColdWaited;
+static _Thread_local OsrColdHead *sColdCur;
+static _Thread_local bool        sColdMayWait;
 
 static bool osrColdWaitOn(void) {
     return true;
@@ -155,10 +156,15 @@ static bool osrColdWaiting(const ObjFunction *fn, uint32_t top) {
     for (unsigned i = 0; i < OSR_COLD_HEADS; i++) {
         if (sColdHeads[i].fn == fn && sColdHeads[i].top == top) {
             return sColdHeads[i].waits > 0 &&
-                   sColdHeads[i].waits < OSR_COLD_WAITS;
+                   sColdHeads[i].waits < OSR_COLD_WAITS &&
+                   sColdHeads[i].waitedLast;
         }
     }
     return false;
+}
+
+static void osrColdNoteOutcome(OsrColdHead *h, bool waited) {
+    if (h != NULL) h->waitedLast = waited;
 }
 
 static OsrColdHead *osrColdHead(const ObjFunction *fn, uint32_t top) {
@@ -173,6 +179,7 @@ static OsrColdHead *osrColdHead(const ObjFunction *fn, uint32_t top) {
     h->waits = 0;
     h->callee = NULL;
     h->lastCount = 0;
+    h->waitedLast = false;
     return h;
 }
 
@@ -578,6 +585,7 @@ int jaiJitEnterOsr(ObjClosure *closure, uint32_t top, uint32_t *resumeAt) {
             built = compileOsrAny(closure, top, frame->slots, iterKind,
                                   elemSample, elemMixed, elemStg);
             bool waited = !built && sColdWaited;
+            osrColdNoteOutcome(cold, waited);
             sColdMayWait = false;
             sColdCur = NULL;
             sColdWaited = false;

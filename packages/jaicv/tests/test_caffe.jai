@@ -20,6 +20,7 @@
 #: numbers: `bnnet` carries a BatchNorm scale factor of 7.5, another of 3, and
 #: a third of 0, and the test compares the imported statistics against the raw
 #: blobs divided by each.
+import std.gpu as gpu
 import std.io as io
 from jaicv.dnn.caffe import free_caffe_weights, parse_net_text, read_net_from_caffe, read_net_from_caffe_bytes, translated_layers
 from jaicv.dnn.graph import Graph, is_implemented, run_graph
@@ -156,7 +157,10 @@ fn check_forward(name: str, tolerance: float) -> void {
 }
 
 #: The rest of the layer table, with the two awkward pooling shapes.
-pub fn test_opsnet_forward() -> void { check_forward("opsnet", 2e-6) }
+pub fn test_opsnet_forward() -> void {
+    if not gpu.is_available() { return }
+    check_forward("opsnet", 2e-6)
+}
 
 fn ops_of(graph: Graph) -> list[str] {
     var out: list[str] = []

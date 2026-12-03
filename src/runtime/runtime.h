@@ -37,6 +37,9 @@ void jaiRegisterProcessPrimitives(void);
 void jaiRegisterCanvasPrimitives(void);
 void jaiRegisterCompressPrimitives(void);
 void jaiRegisterTimePrimitives(void);
+void jaiRegisterClockPrimitives(void);
+void jaiRegisterNetPrimitives(void);
+void jaiRegisterShmPrimitives(void);
 void jaiRegisterRandomPrimitives(void);
 void jaiRegisterThreadPrimitives(void);
 void jaiRegisterGCPrimitives(void);
@@ -48,6 +51,7 @@ void jaiRegisterHostPrimitives(void);
 void jaiRegisterGraphPrimitives(void);
 void jaiRegisterGpuReplayPrimitives(void);
 void jaiRegisterCoreMLPrimitives(void);
+void jaiRegisterTierPrimitives(void);
 struct JaiGpuBuffer;
 bool jaiGpuBufferOf(Value v, int index, const char *fnName,
                     struct JaiGpuBuffer **buffer, int64_t *origin);
@@ -102,5 +106,22 @@ int jaiCheckFile(const char *path, const JaiRunOptions *opts);
 void jaiImportGraphFree(void);
 
 bool jaiLoadPrelude(void);
+
+const JaiRunOptions *jaiRunOptionsCurrent(void);
+void       jaiRunOptionsAdopt(const JaiRunOptions *opts);
+char     **jaiModulePathUserDirs(int *count);
+void       jaiModulePathRelease(void);
+ObjModule *jaiImportPath(const char *path);
+ObjModule *jaiModuleByPath(const char *path);
+ObjModule *jaiIsolateEnterModule(const char *path);
+void       jaiModulesReleaseIsolate(void);
+void       jaiFrontEndIdentityExport(void);
+void       jaiRuntimeReleaseIsolate(void);
+void       jaiNativeCacheRelease(void);
+void       jaiRegisterIsolatePrimitives(void);
+JaiNativeFn jaiMainIsolateOnly(const char *name, JaiNativeFn fn);
+void       jaiStrMethodsWarm(void);
+void       jaiBytesMethodsWarm(void);
+void       jaiCrcWarm(void);
 
 #endif /* JAI_RUNTIME_H */

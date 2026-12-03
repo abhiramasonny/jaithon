@@ -18,13 +18,13 @@
 
 typedef JAI_VEC(char *) DirList;
 
-static DirList sUserDirs;
-static DirList sLibDirs;
-static bool    sPathReady;
+static _Thread_local DirList sUserDirs;
+static _Thread_local DirList sLibDirs;
+static _Thread_local bool    sPathReady;
 
-static bool    sPathComplete = true;
-static char    sDeferredExecDir[JAI_MAX_PATH];
-static bool    sDeferredDefaults;
+static _Thread_local bool    sPathComplete = true;
+static _Thread_local char    sDeferredExecDir[JAI_MAX_PATH];
+static _Thread_local bool    sDeferredDefaults;
 
 static bool dirListHas(const DirList *list, const char *dir) {
     for (int i = 0; i < list->count; i++) {
@@ -138,8 +138,8 @@ typedef struct {
     size_t     count;
 } Memo;
 
-static Memo sResolved;
-static Memo sCanonical;
+static _Thread_local Memo sResolved;
+static _Thread_local Memo sCanonical;
 
 static bool memoEnabled(void) {
     static int cached = -1;
@@ -223,7 +223,7 @@ static void memoClear(Memo *m) {
     m->count = 0;
 }
 
-static Memo sCanonicalDirs;
+static _Thread_local Memo sCanonicalDirs;
 
 static void noteCanonicalDir(const char *dir) {
     if (dir[0] == '\0') return;
@@ -422,6 +422,36 @@ void jaiModulePathAdd(const char *dir) {
     syncModulePathMirror();
 }
 
+char **jaiModulePathUserDirs(int *count) {
+    *count = sUserDirs.count;
+    char **dirs = (char **)malloc(sizeof(char *) * (size_t)(sUserDirs.count + 1));
+    if (dirs == NULL) {
+        *count = 0;
+        return NULL;
+    }
+    for (int i = 0; i < sUserDirs.count; i++) dirs[i] = strdup(sUserDirs.data[i]);
+    dirs[sUserDirs.count] = NULL;
+    return dirs;
+}
+
+void jaiModulePathRelease(void) {
+    dirListClear(&sUserDirs);
+    dirListClear(&sLibDirs);
+    JAI_VEC_FREE(char *, &sUserDirs);
+    JAI_VEC_FREE(char *, &sLibDirs);
+    memoClear(&sResolved);
+    memoClear(&sCanonical);
+    memoClear(&sCanonicalDirs);
+    JAI_FREE_ARRAY(MemoEntry, sResolved.slots, sResolved.cap);
+    JAI_FREE_ARRAY(MemoEntry, sCanonical.slots, sCanonical.cap);
+    JAI_FREE_ARRAY(MemoEntry, sCanonicalDirs.slots, sCanonicalDirs.cap);
+    memset(&sResolved, 0, sizeof sResolved);
+    memset(&sCanonical, 0, sizeof sCanonical);
+    memset(&sCanonicalDirs, 0, sizeof sCanonicalDirs);
+    sPathReady = false;
+    sPathComplete = true;
+}
+
 void ensurePathReady(void) {
     if (!sPathReady) jaiModulePathInit(NULL);
 }
@@ -520,7 +550,7 @@ bool storeResolved(char *out, size_t outSize, const char *candidate) {
     return true;
 }
 
-static bool sSawRelativeDir;
+static _Thread_local bool sSawRelativeDir;
 
 static bool tryDirectory(const char *dir, const char *relative, char *out,
                          size_t outSize) {

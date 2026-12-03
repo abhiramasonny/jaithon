@@ -2,6 +2,11 @@
 
 CC          ?= cc
 UNAME_S     := $(shell uname -s)
+ifeq ($(UNAME_S),Linux)
+  ifeq ($(origin CC),default)
+    CC := $(if $(shell command -v clang),clang,cc)
+  endif
+endif
 
 WARNINGS    := -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes \
                -Wpointer-arith -Wcast-align -Wwrite-strings -Wno-unused-parameter
@@ -16,6 +21,15 @@ LIBS     := -lm -lpthread -lz
 
 EXTRA_CFLAGS  ?=
 EXTRA_LDFLAGS ?=
+
+ifeq ($(UNAME_S),Linux)
+  LINUX_ARM_ARCH ?= -march=armv8.2-a+crc+crypto+fp16+dotprod+rcpc -mtune=cortex-a78
+  BASE_CFLAGS += -D_GNU_SOURCE $(if $(filter aarch64,$(shell uname -m)),$(LINUX_ARM_ARCH))
+  ifeq ($(CC),clang)
+    LDFLAGS += -fuse-ld=lld
+  endif
+  LIBS += -ldl
+endif
 
 ifeq ($(UNAME_S),Darwin)
   ifeq ($(strip $(SDKROOT)),)

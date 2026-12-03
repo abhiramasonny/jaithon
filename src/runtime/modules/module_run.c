@@ -8,8 +8,8 @@
 
 #include "common/diag.h"
 
-static bool sPreludeLoaded;
-static bool sPreludeTried;
+static _Thread_local bool sPreludeLoaded;
+static _Thread_local bool sPreludeTried;
 
 static bool preludeDisabled(void) {
     const char *flag = getenv("JAITHON_NO_PRELUDE");
@@ -47,6 +47,13 @@ bool jaiLoadPrelude(void) {
 
     sPreludeLoaded = true;
     return true;
+}
+
+ObjModule *jaiIsolateEnterModule(const char *path) {
+    if (!preludeDisabled()) (void)jaiLoadPrelude();
+    ObjModule *module = jaiImportPath(path);
+    if (module != NULL) jaiJitMainStarted();
+    return module;
 }
 
 static ObjList *installArgv(const char *scriptPath, int argc, char **argv) {

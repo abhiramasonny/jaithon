@@ -22,6 +22,7 @@ static size_t snapshotHeaderSize(const Obj *o) {
     case OBJ_MODULE:   return sizeof(ObjModule);
     case OBJ_ENUM:     return sizeof(ObjEnum);
     case OBJ_FILE:     return sizeof(ObjFile);
+    case OBJ_SHARED:   return sizeof(ObjShared);
     default:           return 0;
     }
 }
@@ -81,6 +82,7 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                 case OBJ_CLASS: {
                     ObjClass *c = (ObjClass *)o;
                     ROUND(o, c->name); ROUND(o, c->superclass);
+                    ROUND(o, c->module);
                     break;
                 }
                 case OBJ_NATIVE: ROUND(o, ((ObjNative *)o)->name); break;
@@ -151,7 +153,7 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                         case OBJ_CLASS: {
                             ObjClass *cc = (ObjClass *)co;
                             PIN(cc->name); PIN(cc->qualifiedName);
-                            PIN(cc->superclass);
+                            PIN(cc->superclass); PIN(cc->module);
                             cc->fields = NULL; cc->traits = NULL; break;
                         }
                         case OBJ_MODULE: {
@@ -161,7 +163,8 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                         }
                         case OBJ_ENUM: {
                             ObjEnum *ce = (ObjEnum *)co;
-                            PIN(ce->name); ce->variants = NULL; break;
+                            PIN(ce->name); PIN(ce->module);
+                            ce->variants = NULL; break;
                         }
                         case OBJ_LIST: ((ObjList *)co)->items = NULL; break;
                         case OBJ_NATIVE: {
@@ -705,7 +708,8 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                                     case OBJ_CLASS: {
                                         ObjClass *rc = (ObjClass *)r;
                                         RELOC(rc->name); RELOC(rc->qualifiedName);
-                                        RELOC(rc->superclass); break;
+                                        RELOC(rc->superclass);
+                                        RELOC(rc->module); break;
                                     }
                                     case OBJ_MODULE: {
                                         ObjModule *rm = (ObjModule *)r;
@@ -713,7 +717,8 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                                         RELOC(rm->body); break;
                                     }
                                     case OBJ_ENUM:
-                                        RELOC(((ObjEnum *)r)->name); break;
+                                        RELOC(((ObjEnum *)r)->name);
+                                        RELOC(((ObjEnum *)r)->module); break;
                                     case OBJ_NATIVE:
                                         RELOC(((ObjNative *)r)->name);
                                         break;

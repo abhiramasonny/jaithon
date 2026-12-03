@@ -4,9 +4,11 @@
 #include <math.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 
 #include "vm/vm.h"
+#include "common/thread_stack.h"
 #include "vm/vm_internal.h"
 #include "vm/jit/jit.h"
 #include "vm/trace/trace.h"
@@ -16,15 +18,36 @@
 #include "vm/table.h"
 #include "runtime/runtime.h"
 
-VM vm;
 
 #define JAI_MAX_NESTED_RUN 128
 #define JAI_RUN_STACK_CHECK_DEPTH 8
-int sRunDepth;
 
-int sThunkFrame = -1;
 
 volatile sig_atomic_t jaiInterrupted;
+static _Atomic uint32_t jaiInterruptEpoch;
+_Atomic int32_t jaiLiveIsolates = 1;
+static _Atomic int32_t sInterruptAcks;
+static _Thread_local uint32_t sInterruptSeen;
+
+void jaiInterruptRaise(void) {
+    atomic_fetch_add(&jaiInterruptEpoch, 1);
+    atomic_store(&sInterruptAcks, 0);
+    jaiInterrupted = 1;
+}
+
+void jaiInterruptSync(void) { sInterruptSeen = atomic_load(&jaiInterruptEpoch); }
+
+bool jaiInterruptTake(void) {
+    if (jaiInterrupted != 1) return false;
+    uint32_t epoch = atomic_load(&jaiInterruptEpoch);
+    if (sInterruptSeen == epoch) return false;
+    sInterruptSeen = epoch;
+    if (atomic_fetch_add(&sInterruptAcks, 1) + 1 >= atomic_load(&jaiLiveIsolates)) {
+        atomic_store(&sInterruptAcks, 0);
+        jaiInterrupted = 0;
+    }
+    return true;
+}
 
 void jaiPushRoot(Value v)   { jaiGCPushRoot(v); }
 void jaiPopRoot(void)       { jaiGCPopRoot(); }
@@ -123,8 +146,7 @@ static bool safepoint(void) {
             }
         }
     }
-    if (JAI_UNLIKELY(jaiInterrupted == 1)) {
-        jaiInterrupted = 0;
+    if (JAI_UNLIKELY(jaiInterrupted == 1) && jaiInterruptTake()) {
         return jaiThrow(vm.cRuntimeError, "interrupted");
     }
     jaiGCMaybeCollect();
@@ -255,14 +277,29 @@ vmThrow: {
     }
 }
 
+static JaiIsolate sMainIsolate;
+
+void jaiIsolateInitFields(JaiIsolate *iso) {
+    iso->jitTickEdges = INT32_MAX;
+    iso->thunkFrame = -1;
+    iso->jitThrowIp = -1;
+    iso->shapeIdNext = 1;
+}
+
+bool jaiIsMainIsolate(void) { return jaiIsolate() == &sMainIsolate; }
+
+__attribute__((constructor(102))) static void bindMainIsolate(void) {
+    jaiIsoBindThread(&sMainIsolate.core);
+    jaiIsolateInitFields(&sMainIsolate);
+}
+
 static _Thread_local uintptr_t sRunStackFloor;
 
 static uintptr_t runStackFloor(void) {
     if (sRunStackFloor != 0) return sRunStackFloor;
-#if defined(__APPLE__)
-    pthread_t self = pthread_self();
-    uintptr_t top  = (uintptr_t)pthread_get_stackaddr_np(self);
-    size_t    size = pthread_get_stacksize_np(self);
+    uintptr_t top;
+    size_t    size;
+    jaiThreadStack(&top, &size);
     if (top == 0 || size == 0 || size > top) {
         sRunStackFloor = 1;
         return 1;
@@ -271,9 +308,6 @@ static uintptr_t runStackFloor(void) {
     if (margin < 64u * 1024u) margin = 64u * 1024u;
     if (margin > 1024u * 1024u) margin = 1024u * 1024u;
     sRunStackFloor = (margin >= size) ? 1 : top - size + margin;
-#else
-    sRunStackFloor = 1;
-#endif
     return sRunStackFloor;
 }
 

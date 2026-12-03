@@ -11,7 +11,6 @@ file-local jaiSourceLineText           src/common/diag.c
 file-local jaiMethodTablesInit         src/runtime/builtins/builtins.c
 file-local jaiFormatValue              src/runtime/builtins/text/builtins_format.c
 file-local jaiFrontEndCall0            src/runtime/modules/frontend.c
-file-local jaiFrontEndField            src/runtime/modules/frontend.c
 file-local jaiGCMarkArray              src/vm/gc.c
 file-local emitDescriptorFull          src/vm/jit/jit_call_desc.c
 file-local jaiStringChar               src/vm/object/object_string.c

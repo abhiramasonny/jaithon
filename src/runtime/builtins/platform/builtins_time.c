@@ -25,8 +25,8 @@
 #include "runtime/builtins/numeric/builtins_math.h"
 #include "vm/gc.h"
 
-static uint64_t gRngState[4];
-static bool     gRngSeeded;
+static _Thread_local uint64_t gRngState[4];
+static _Thread_local bool     gRngSeeded;
 
 static inline uint64_t splitMix64(uint64_t *state) {
     *state += 0x9E3779B97F4A7C15ULL;

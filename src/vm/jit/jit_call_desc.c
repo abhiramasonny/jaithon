@@ -195,11 +195,17 @@ static bool jitLeafCallRoots(void) {
     return true;
 }
 
-static uintptr_t *gNoCollect;
-static size_t     gNoCollectCap, gNoCollectCount;
+static _Thread_local uintptr_t *gNoCollect;
+static _Thread_local size_t     gNoCollectCap, gNoCollectCount;
 
 static size_t noCollectSlot(uintptr_t key, size_t cap) {
     return (size_t)((key >> 4) * 0x9E3779B97F4A7C15ull) & (cap - 1u);
+}
+
+void jitNoCollectRelease(void) {
+    free(gNoCollect);
+    gNoCollect = NULL;
+    gNoCollectCap = gNoCollectCount = 0;
 }
 
 void jitNoCollectRecord(const uint8_t *code, bool noCollect) {

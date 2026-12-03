@@ -101,6 +101,7 @@ void jaiDefineNative(const char *name, JaiNativeFn fn, int minArity, int maxArit
     ObjModule *module = namespaceFor(&member);
     if (module == NULL || *member == '\0') return;
 
+    if (!jaiIsMainIsolate()) fn = jaiMainIsolateOnly(name, fn);
     ObjNative *native = jaiNativeNew(fn, member, minArity, maxArity, NULL);
     defineIn(module, member, OBJ_VAL(native));
 }
@@ -181,6 +182,9 @@ void jaiRegisterAllBuiltins(void) {
     jaiRegisterOSPrimitives();
     jaiRegisterProcessPrimitives();
     jaiRegisterTimePrimitives();
+    jaiRegisterClockPrimitives();
+    jaiRegisterNetPrimitives();
+    jaiRegisterShmPrimitives();
     jaiRegisterRandomPrimitives();
     jaiRegisterThreadPrimitives();
     jaiRegisterGCPrimitives();
@@ -192,6 +196,8 @@ void jaiRegisterAllBuiltins(void) {
     jaiRegisterGraphPrimitives();
     jaiRegisterGpuReplayPrimitives();
     jaiRegisterCoreMLPrimitives();
+    jaiRegisterIsolatePrimitives();
+    jaiRegisterTierPrimitives();
 }
 
 typedef struct {
@@ -200,11 +206,11 @@ typedef struct {
     uint64_t    hash;
 } NativeCacheEntry;
 
-static NativeCacheEntry *gNativeCache;
-static int               gNativeCacheCap;
-static int               gNativeCacheCount;
-static ObjList          *gNativeAnchor;
-static ObjModule        *gNativeAnchorModule;
+static _Thread_local NativeCacheEntry *gNativeCache;
+static _Thread_local int               gNativeCacheCap;
+static _Thread_local int               gNativeCacheCount;
+static _Thread_local ObjList          *gNativeAnchor;
+static _Thread_local ObjModule        *gNativeAnchorModule;
 
 static const char kNativeAnchorName[] = "__natives__";
 
@@ -367,6 +373,8 @@ Value jaiBindNative(Value receiver, const char *name, JaiNativeFn fn,
 #ifdef JAI_DEBUG
 static void assertMethodTablesInSync(void);
 #endif
+
+void jaiNativeCacheRelease(void) { resetNativeCache(); }
 
 void jaiMethodTablesInit(void) {
     resetNativeCache();

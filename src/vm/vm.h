@@ -73,6 +73,7 @@ typedef struct VM {
                 *cRuntimeError, *cRecursionError, *cStopIteration,
                 *cAssertionError, *cImportError, *cFileNotFoundError,
                 *cPermissionError, *cParseError, *cLookupError;
+    ObjClass    *cIsolateError, *cChannelClosed;
 
     bool         debugTrace;
     bool         countInstructions;
@@ -94,7 +95,68 @@ typedef struct VM {
     struct GCState *gc;
 } VM;
 
-extern VM vm;
+#define JAI_MEGA_WAYS 64u
+
+typedef struct {
+    ObjClass  *klass;
+    ObjString *name;
+    Value      method;
+    uint32_t   tableVersion;
+    bool       recheck;
+} MegaEntry;
+
+struct JaiResultSite {
+    InlineCache   *ic;
+    const uint8_t *resumeIp;
+    int            depth;
+    uint8_t        way;
+};
+
+typedef struct JaiIsolate {
+    JaiIsoCore core;
+    int32_t    jitTickEdges;
+    int        runDepth;
+    int        thunkFrame;
+    int        eqRecursion;
+    int        hashRecursion;
+    int        renderRecursion;
+    int64_t    jitThrowIp;
+    uint32_t   shapeIdNext;
+    struct JitCallDesc *jitFrames;
+    struct ObjIter     *jitIterSpare;
+    JaiTable   internTableStorage;
+    VM         vm;
+    MegaEntry  megaCache[JAI_MEGA_WAYS];
+    struct JaiResultSite resultSite;
+    ObjString *asciiChars[128];
+} JaiIsolate;
+
+#define jaiIsolate() ((JaiIsolate *)jaiIsoCore())
+#define vm (jaiIsolate()->vm)
+#define jaiInternTableStorage (jaiIsolate()->internTableStorage)
+#define jaiJitTickEdges (jaiIsolate()->jitTickEdges)
+#define sRunDepth       (jaiIsolate()->runDepth)
+#define eqDepth         (jaiIsolate()->eqRecursion)
+#define hashDepth       (jaiIsolate()->hashRecursion)
+#define renderDepth     (jaiIsolate()->renderRecursion)
+#define sMegaCache      (jaiIsolate()->megaCache)
+#define sResultSite     (jaiIsolate()->resultSite)
+#define jaiAsciiChars   (jaiIsolate()->asciiChars)
+#define sThunkFrame     (jaiIsolate()->thunkFrame)
+#define gJitThrowIp     (jaiIsolate()->jitThrowIp)
+#define nextShapeId     (jaiIsolate()->shapeIdNext)
+#define gJitFrames      (jaiIsolate()->jitFrames)
+#define gJitIterSpare   (jaiIsolate()->jitIterSpare)
+
+static inline ObjString **jaiAsciiCharTable(void) { return jaiAsciiChars; }
+
+void jaiIsolateInitFields(JaiIsolate *iso);
+bool jaiIsMainIsolate(void);
+void jaiIsolateReleaseAll(void);
+extern _Atomic int32_t jaiLiveIsolates;
+void jaiInterruptRaise(void);
+void jaiInterruptSync(void);
+bool jaiInterruptTake(void);
 
 typedef enum {
     JAI_RUN_OK,
@@ -115,6 +177,7 @@ JaiRunResult jaiVMRunModule(ObjModule *module, ObjFunction *body);
 void jaiClassRememberShape(ObjClass *c);
 bool jaiClassForShape(uint32_t shape, ObjClass **out);
 void jaiShapeCacheRemoveWhite(void);
+void jaiShapeCacheRelease(void);
 bool jaiClassFindMethod(ObjClass *klass, ObjString *name, Value *out);
 bool jaiCallMethodWithReceiver(Value method, Value *argsWithReceiver,
                                int count, Value *out);
@@ -139,6 +202,7 @@ typedef struct JaiFmtSite {
     uint64_t           fills;
     struct JaiFmtSite *nextOwner;
     bool               dirty;
+    struct JaiFmtSite *nextSite;
 } JaiFmtSite;
 #define JAI_FMT_SITE_ENTRIES 0
 #define JAI_FMT_SITE_BUDGET  16
@@ -158,6 +222,7 @@ static inline uint64_t jaiFmtMemoIndex(const Obj *pre, int64_t n,
 }
 JaiFmtSite *jaiFmtSiteNew(void);
 void jaiFmtMemoClear(void);
+void jaiFmtSitesRelease(void);
 ObjString *jaiFmtMemoFill(JaiFmtSite *site, Obj *pre, int64_t n, Obj *post,
                           ObjString *s);
 ObjString *jaiStringSliceLeaf(ObjString *s, int64_t start, int64_t stop,
@@ -236,6 +301,8 @@ bool jaiThrowValue(Value exception);
 void jaiClearException(void);
 JaiFrameInfo *jaiBuildTraceback(int *outCount);
 void jaiReportUncaught(Value exception);
+void jaiDescribeUncaught(Value exception, char **type, char **message,
+                         char **traceback);
 
 void jaiPushRoot(Value v);
 void jaiPopRoot(void);

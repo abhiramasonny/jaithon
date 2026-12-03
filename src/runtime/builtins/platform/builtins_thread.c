@@ -14,9 +14,9 @@ typedef struct {
     volatile int64_t finished;
 } ThreadTask;
 
-static ThreadTask **gDetached;
-static int           gDetachedCount;
-static int           gDetachedCapacity;
+static _Thread_local ThreadTask **gDetached;
+static _Thread_local int           gDetachedCount;
+static _Thread_local int           gDetachedCapacity;
 
 static void freeTask(ThreadTask *task) {
     if (task->payload != NULL)

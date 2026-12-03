@@ -14,14 +14,14 @@
 #if (defined(__aarch64__) || defined(__arm64__))
 
 enum { BT_SLOTS = 4 };
-static struct {
+static _Thread_local struct {
     const uint8_t *code;
     int            count;
     bool           undecodable;
     uint8_t       *bits;
     size_t         cap;
 } gBranchTargets[BT_SLOTS];
-static unsigned gBranchTargetsNext;
+static _Thread_local unsigned gBranchTargetsNext;
 
 static bool jitBranchTargetCache(void) {
     return true;
@@ -29,6 +29,15 @@ static bool jitBranchTargetCache(void) {
 
 void jitBranchTargetsReset(void) {
     for (unsigned i = 0; i < BT_SLOTS; i++) gBranchTargets[i].code = NULL;
+}
+
+void jitBranchTargetsRelease(void) {
+    for (unsigned i = 0; i < BT_SLOTS; i++) {
+        free(gBranchTargets[i].bits);
+        gBranchTargets[i].bits = NULL;
+        gBranchTargets[i].cap = 0;
+        gBranchTargets[i].code = NULL;
+    }
 }
 
 static bool offsetIsBranchTargetScan(const Chunk *c, uint32_t off);

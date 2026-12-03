@@ -248,6 +248,20 @@ static void initStrMethodIndex(void) {
     gStrIndexReady = true;
 }
 
+static void hashTable(JaiStrMethodTable *table) {
+    for (size_t i = 0; i < table->count; ++i) {
+        const char *const methodName = table->entries[i].name;
+        table->hashes[i] = jaiHashBytes(methodName, strlen(methodName));
+    }
+    table->ready = true;
+}
+
+void jaiStrMethodsWarm(void) { initStrMethodIndex(); }
+
+void jaiStrTableWarm(JaiStrMethodTable *table) {
+    if (!table->ready) hashTable(table);
+}
+
 bool jaiStrLookupMethod(JaiStrMethodTable *table, Value receiver,
                         ObjString *name, Value *out) {
     if (name == NULL) return false;
@@ -282,14 +296,7 @@ bool jaiStrLookupMethod(JaiStrMethodTable *table, Value receiver,
         }
     }
 
-    if (!table->ready) {
-        for (size_t i = 0; i < table->count; ++i) {
-            const char *const methodName = table->entries[i].name;
-            table->hashes[i] =
-                jaiHashBytes(methodName, strlen(methodName));
-        }
-        table->ready = true;
-    }
+    if (!table->ready) hashTable(table);
 
     for (size_t i = 0; i < table->count; ++i) {
         if (table->hashes[i] != name->hash)

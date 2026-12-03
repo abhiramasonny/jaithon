@@ -15,7 +15,6 @@
 
 #if (defined(__aarch64__) || defined(__arm64__))
 
-JitCallDesc *gJitFrames;
 
 bool gJitRawRoots = true;
 __attribute__((constructor)) static void jitRawRootsInit(void) {
@@ -23,14 +22,13 @@ __attribute__((constructor)) static void jitRawRootsInit(void) {
     gJitRawRoots = !(v != NULL && v[0] == '0');
 }
 
-static ObjDict *gDictExemplar;
+static _Thread_local ObjDict *gDictExemplar;
 
 ObjDict *jitDictExemplar(void) {
     if (gDictExemplar == NULL) gDictExemplar = jaiDictNew();
     return gDictExemplar;
 }
 
-ObjIter *gJitIterSpare;
 
 void jaiJitExemplarsReset(void) {
     gDictExemplar = NULL;
@@ -111,8 +109,7 @@ void jitThrowOverflow(int64_t which) {
                    "integer overflow in '%s'; use '%s' to wrap", ops[i], wrap[i]);
 }
 
-JitDeoptRecord gDeopt;
-int64_t gJitThrowIp = -1;
+_Thread_local JitDeoptRecord gDeopt;
 
 static bool jitReconTrace(void) {
     static int cached = -1;
@@ -195,7 +192,8 @@ int jitInvokeNative(JitCallDesc *d) {
 
 int jitBuildList(JitCallDesc *d) {
     jitRootsIn(d);
-    ObjList *list = jaiListNew((int)d->argc);
+    ObjList *list = jaiListNewStored((int)d->argc,
+                                     jaiListStoreOf(d->args, (int)d->argc));
     for (int64_t i = 0; i < d->argc; i++) jaiListPut(list, (int)i, d->args[i]);
     list->count = (int)d->argc;
     d->result = OBJ_VAL(list);
@@ -604,7 +602,7 @@ bool jitDictProbeOn(void) {
 }
 
 ObjDict *jitDictProbe(void) {
-    static ObjDict *probe;
+    static _Thread_local ObjDict *probe;
     if (probe == NULL) {
         probe = jaiDictNew();
         jaiGCAddPermanentRoot(OBJ_VAL((Obj *)probe));

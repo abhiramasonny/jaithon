@@ -65,9 +65,9 @@ typedef struct {
     uint8_t      kind;
     uint8_t      compiles;
 } MapKernelSlot;
-static MapKernelSlot *gMapKernels;
-static uint32_t       gMapKernelCap;
-static uint32_t       gMapKernelCount;
+static _Thread_local MapKernelSlot *gMapKernels;
+static _Thread_local uint32_t       gMapKernelCap;
+static _Thread_local uint32_t       gMapKernelCount;
 
 #define MAP_KERNEL_COMPILES 4
 
@@ -77,6 +77,12 @@ static uint32_t mapKernelHash(const ObjFunction *fn, uint8_t kind) {
     uint64_t h = ((uint64_t)(uintptr_t)fn >> 4) ^ ((uint64_t)kind << 56);
     h *= 0x9E3779B97F4A7C15ull;
     return (uint32_t)(h >> 32);
+}
+
+void jitMapKernelsRelease(void) {
+    free(gMapKernels);
+    gMapKernels = NULL;
+    gMapKernelCap = gMapKernelCount = 0;
 }
 
 static MapKernelSlot *mapKernelSlot(ObjFunction *fn, uint8_t kind) {

@@ -305,6 +305,8 @@ static JaiStrMethodTable gBytesTable = {kBytesMethods,
                                         JAI_COUNT_OF(kBytesMethods),
                                         gBytesHashes, false};
 
+void jaiBytesMethodsWarm(void) { jaiStrTableWarm(&gBytesTable); }
+
 bool jaiBytesMethod(Value receiver, ObjString *name, Value *out) {
     if (!IS_BYTES(receiver)) return false;
     return jaiStrLookupMethod(&gBytesTable, receiver, name, out);

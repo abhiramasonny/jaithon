@@ -197,9 +197,9 @@ static void guardBound(const Emit *e, const ObjFunction *fn, const JaiBlock *p,
     else if (b == slot) boundFromLocal(cmp, truth, false, lo, hi);
 }
 
-static const ObjFunction *sCfgFn;
-static JaiChunkCfg        *sCfg;
-static bool                sCfgClosures;
+static _Thread_local const ObjFunction *sCfgFn;
+static _Thread_local JaiChunkCfg        *sCfg;
+static _Thread_local bool                sCfgClosures;
 
 void jitRangeReset(void) {
     if (sCfg != NULL) jaiChunkCfgFree(sCfg);

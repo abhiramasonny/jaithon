@@ -34,6 +34,12 @@ jit-fuzz: $(TARGET)
 	@python3 tests/fuzz/differential.py --count $(FUZZ_COUNT) \
 	    --warm $(FUZZ_WARM)
 
+TIER_FUZZ_COUNT ?= 150
+
+.PHONY: tier-fuzz
+tier-fuzz: $(TARGET)
+	@python3 tests/fuzz/tier_differential.py --count $(TIER_FUZZ_COUNT)
+
 .PHONY: match-fuzz
 match-fuzz: $(TARGET)
 	@python3 tests/fuzz/match_differential.py --count $(MATCH_FUZZ_COUNT)

@@ -35,7 +35,6 @@ JAI_NORETURN void jaiPanic(const char *file, int line, const char *fmt, ...) {
     abort();
 }
 
-size_t jaiHeapBytes = 0;
 
 static inline void accountDelta(size_t oldSize, size_t newSize) {
     if (newSize >= oldSize) {
@@ -46,7 +45,6 @@ static inline void accountDelta(size_t oldSize, size_t newSize) {
     }
 }
 
-void *jaiSmallBin[JAI_SMALL_CLASSES + 1];
 
 static inline unsigned smallClass(size_t n) {
     if (n == 0 || n > JAI_SMALL_MAX) return 0u;
@@ -60,21 +58,35 @@ static inline void smallFree(void *p, unsigned cls) {
 
 #define JAI_SLAB_BYTES (64u * 1024u)
 
-char  *jaiSlabNext;
-size_t jaiSlabLeft;
 
 void jaiSlabRefill(size_t need) {
     // Hand the unused tail to the bin it exactly fits rather than leaking it.
     unsigned tail = (unsigned)(jaiSlabLeft / JAI_SMALL_GRAIN);
     if (tail != 0) smallFree(jaiSlabNext, tail);
 
-    jaiSlabNext = (char *)malloc(JAI_SLAB_BYTES);
-    if (JAI_UNLIKELY(jaiSlabNext == NULL)) {
+    char *slab = (char *)malloc(JAI_SLAB_BYTES);
+    if (JAI_UNLIKELY(slab == NULL)) {
         JAI_PANIC("out of memory: cannot allocate %u bytes (%zu live)",
                   JAI_SLAB_BYTES, jaiHeapBytes);
     }
-    jaiSlabLeft = JAI_SLAB_BYTES;
+    *(char **)(void *)slab = jaiIsoCore()->slabChain;
+    jaiIsoCore()->slabChain = slab;
+    jaiSlabNext = slab + JAI_SMALL_GRAIN;
+    jaiSlabLeft = JAI_SLAB_BYTES - JAI_SMALL_GRAIN;
     (void)need;
+}
+
+void jaiSlabReleaseAll(void) {
+    char *slab = jaiIsoCore()->slabChain;
+    while (slab != NULL) {
+        char *next = *(char **)(void *)slab;
+        free(slab);
+        slab = next;
+    }
+    jaiIsoCore()->slabChain = NULL;
+    jaiSlabNext = NULL;
+    jaiSlabLeft = 0;
+    memset(jaiSmallBin, 0, sizeof jaiSmallBin);
 }
 
 static void *slabCarve(size_t need) {
@@ -892,3 +904,20 @@ double jaiClockMonotonic(void) {
     if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0.0;
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 }
+
+#if defined(__APPLE__) && defined(__aarch64__)
+#include <pthread.h>
+unsigned long jaiIsoKey;
+
+void jaiIsoBindThread(JaiIsoCore *core) { pthread_setspecific((pthread_key_t)jaiIsoKey, core); }
+
+__attribute__((constructor(101))) static void createIsolateKey(void) {
+    pthread_key_t key;
+    if (pthread_key_create(&key, NULL) != 0) abort();
+    jaiIsoKey = (unsigned long)key;
+}
+#else
+__thread JaiIsoCore *jaiIsoCur __attribute__((tls_model("initial-exec")));
+
+void jaiIsoBindThread(JaiIsoCore *core) { jaiIsoCur = core; }
+#endif

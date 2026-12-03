@@ -88,7 +88,6 @@ static inline bool runtimeInternable(size_t length) {
            jaiInternTableCount() < JAI_INTERN_SOFT_CAP;
 }
 
-ObjString *jaiAsciiChars[128];
 
 void jaiMarkAsciiChars(void) {
     for (unsigned i = 0; i < 128; ++i) {

@@ -14,8 +14,8 @@
 
 const char *jitFnLabel(const ObjFunction *fn) {
     enum { WAYS = 4, WIDTH = 160 };
-    static char ring[WAYS][WIDTH];
-    static unsigned next;
+    static _Thread_local char ring[WAYS][WIDTH];
+    static _Thread_local unsigned next;
     char *out = ring[next++ % WAYS];
     const char *base = (fn != NULL && fn->name != NULL) ? fn->name->chars
                                                         : "<anon>";
@@ -66,7 +66,8 @@ bool jitChainOn(void) {
 
 void reportChain(const Emit *proto, Emit *first, ObjClosure *closure,
                         ObjFunction *fn) {
-    static Emit probe;
+    static _Thread_local Emit *probeSlot;
+    Emit *const probe = jitEmitScratch(&probeSlot);
     uint32_t skips[JIT_MAX_CHAIN];
     unsigned n = 0;
     const char *name = jitFnLabel(fn);
@@ -80,28 +81,28 @@ void reportChain(const Emit *proto, Emit *first, ObjClosure *closure,
     skips[n++] = first->curOffset;
 
     for (unsigned link = 2; link <= JIT_MAX_CHAIN; link++) {
-        memcpy(&probe, proto, sizeof probe);
-        memcpy(probe.chainSkip, skips, n * sizeof skips[0]);
-        probe.chainSkipCount = n;
-        if (compileBody(&probe, closure)) {
+        memcpy(probe, proto, sizeof *probe);
+        memcpy(probe->chainSkip, skips, n * sizeof skips[0]);
+        probe->chainSkipCount = n;
+        if (compileBody(probe, closure)) {
             fprintf(stderr, "[jit]   %u. compiles, once the %u above %s "
                             "cleared\n", link, n, n == 1 ? "is" : "are");
             return;
         }
-        if (probe.curOffset == skips[n - 1]) {
+        if (probe->curOffset == skips[n - 1]) {
             fprintf(stderr,
                     "[jit]   ... cannot look past link %u: stepping over it "
-                    "gives \"%s\"\n", n, declineReason(&probe));
+                    "gives \"%s\"\n", n, declineReason(probe));
             return;
         }
         fprintf(stderr, "[jit]   %u. %s  (at %u)\n", link,
-                declineReason(&probe), probe.curOffset);
+                declineReason(probe), probe->curOffset);
         if (n >= JIT_MAX_CHAIN) {
             fprintf(stderr, "[jit]   ... and the chain runs longer than %u\n",
                     JIT_MAX_CHAIN);
             return;
         }
-        skips[n++] = probe.curOffset;
+        skips[n++] = probe->curOffset;
     }
 }
 
@@ -140,7 +141,7 @@ const char *unarmedDetail(const ObjFunction *fn, uint8_t op,
     if (idx >= (uint32_t)fn->chunk.constants.count) return "";
     Value name = fn->chunk.constants.data[idx];
     if (!IS_STRING(name)) return "";
-    static char buf[96];
+    static _Thread_local char buf[96];
     snprintf(buf, sizeof buf, " (`%s`)", AS_STRING(name)->chars);
     return buf;
 }

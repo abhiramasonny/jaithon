@@ -131,17 +131,32 @@ _Static_assert(offsetof(JaiFmtMemoEntry, pre) == 0 &&
                    sizeof(JaiFmtMemoEntry) == 32,
                "a memo entry is the four words the JIT loads as two pairs");
 
-static JaiFmtSite *fmtOwners;
-static uint64_t    fmtEntries;
-static unsigned    fmtSites;
+static _Thread_local JaiFmtSite *fmtOwners;
+static _Thread_local uint64_t    fmtEntries;
+static _Thread_local unsigned    fmtSites;
+static _Thread_local JaiFmtSite *fmtAllSites;
 
 JaiFmtSite *jaiFmtSiteNew(void) {
     if (fmtSites >= FMT_SITE_CAP) return NULL;
     JaiFmtSite *site = calloc(1, sizeof *site);
     if (site == NULL) return NULL;
     site->leaf = (void *)&jaiValueFormatIntLeafMemo;
+    site->nextSite = fmtAllSites;
+    fmtAllSites = site;
     fmtSites++;
     return site;
+}
+
+void jaiFmtSitesRelease(void) {
+    while (fmtAllSites != NULL) {
+        JaiFmtSite *site = fmtAllSites;
+        fmtAllSites = site->nextSite;
+        free(site->table);
+        free(site);
+    }
+    fmtOwners = NULL;
+    fmtEntries = 0;
+    fmtSites = 0;
 }
 
 static void fmtMemoEmpty(JaiFmtMemoEntry *entries, uint64_t count) {

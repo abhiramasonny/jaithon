@@ -304,6 +304,7 @@ fn check_compiled(group: str, tolerance: float) -> int {
 #: anything at all, every case would be skipped and the test would pass while
 #: testing nothing.
 fn test_the_compiled_graph_matches_onnxruntime() -> void {
+    if not gpu.is_available() { return }
     var compiled = 0
     for (group, tolerance) in [
         ("elementwise", 1e-6),

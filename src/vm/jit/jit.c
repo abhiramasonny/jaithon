@@ -21,8 +21,16 @@ bool jaiJitEnabled(void) {
     return cached != 0;
 }
 
-static JaiCodeArena sArena;
-static bool sArenaReady;
+static _Thread_local JaiCodeArena sArena;
+static _Thread_local bool sArenaReady;
+
+void jaiJitReleaseIsolate(void) {
+    if (sArenaReady) jaiCodeArenaFree(&sArena);
+    sArenaReady = false;
+    jaiJitArenaRelease();
+    jitScratchRelease();
+    jitDepthRelease();
+}
 
 static bool arenaReady(void) {
     if (!sArenaReady) {
@@ -132,11 +140,10 @@ static void jaiJitReadThresholdOverride(void) {
     if (n > 0 && n < 100000) jaiJitThresholdOverride = (uint32_t)n;
 }
 
-int32_t jaiJitTickEdges = INT32_MAX;
-static int32_t sTickPeriod = JAI_JIT_TICK_EDGES;
-static bool sTicking;
-static bool sWarmPending;
-static bool sWarmTick;
+static _Thread_local int32_t sTickPeriod = JAI_JIT_TICK_EDGES;
+static _Thread_local bool sTicking;
+static _Thread_local bool sWarmPending;
+static _Thread_local bool sWarmTick;
 
 static int32_t envEdges(const char *name, int32_t fallback, int32_t lo) {
     const char *v = getenv(name);
@@ -178,8 +185,8 @@ static bool jitOsrPromote(void) {
     return true;
 }
 
-static const ObjFunction *gOsrWantFn;
-static uint32_t gOsrWantTop;
+static _Thread_local const ObjFunction *gOsrWantFn;
+static _Thread_local uint32_t gOsrWantTop;
 
 #if defined(__aarch64__) || defined(__arm64__)
 int instructionLength(const Chunk *c, int off);

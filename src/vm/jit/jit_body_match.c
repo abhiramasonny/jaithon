@@ -10,8 +10,8 @@
 
 #if (defined(__aarch64__) || defined(__arm64__))
 
-bool gMatchUsed;
-bool gNoMatchArm;
+_Thread_local bool gMatchUsed;
+_Thread_local bool gNoMatchArm;
 
 static bool matchArmOn(const Emit *e) {
     return !e->osr && !e->inlining && !gNoMatchArm && jitMatchArm();

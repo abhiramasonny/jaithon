@@ -12,9 +12,9 @@
 
 #if (defined(__aarch64__) || defined(__arm64__))
 
-bool gLoopInlineFailed;
-const ObjFunction *gLoopInlineRefused[JIT_LOOP_REFUSED_MAX];
-unsigned gLoopInlineRefusedCount;
+_Thread_local bool gLoopInlineFailed;
+_Thread_local const ObjFunction *gLoopInlineRefused[JIT_LOOP_REFUSED_MAX];
+_Thread_local unsigned gLoopInlineRefusedCount;
 
 enum { LOOP_SITE_TABLE = 64, LOOP_SITE_DEOPTS = 64 };
 
@@ -26,8 +26,8 @@ typedef struct {
     bool               refused;
 } LoopInlineSite;
 
-static LoopInlineSite sLoopSites[LOOP_SITE_TABLE];
-static unsigned       sLoopSiteNext;
+static _Thread_local LoopInlineSite sLoopSites[LOOP_SITE_TABLE];
+static _Thread_local unsigned       sLoopSiteNext;
 
 static bool jitInlineRetireOn(void) {
     static int on = -1;

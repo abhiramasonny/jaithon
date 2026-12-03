@@ -15,10 +15,10 @@
 
 #if (defined(__aarch64__) || defined(__arm64__))
 
-JitMapRun gJitMapRun;
-bool    gMapKernel;
-uint8_t gMapKernelKind;
-uint8_t *gMapKernelEntry;
+_Thread_local JitMapRun gJitMapRun;
+_Thread_local bool    gMapKernel;
+_Thread_local uint8_t gMapKernelKind;
+_Thread_local uint8_t *gMapKernelEntry;
 
 void emitMapKernelNext(Emit *e, SlotKind k) {
     if (k != (SlotKind)e->mapKernelKind) {
@@ -59,7 +59,7 @@ uint8_t *jaiJitCompileMapKernel(ObjClosure *closure, Value *slotBase,
     }
     if (fn->upvalueCount != 0 || fn->arity != 1) return NULL;
     if (!eligible(fn)) return NULL;
-    static size_t kernelBytes;
+    static _Thread_local size_t kernelBytes;
     JaiCodeArena *arena = jaiJitArena();
     if (arena == NULL || kernelBytes >= arena->capacity / 8 ||
         arena->used >= arena->capacity / 4 * 3) {

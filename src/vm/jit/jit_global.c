@@ -466,8 +466,8 @@ bool objResultKind(uint8_t fb, SlotKind *k, uint8_t *objType) {
     return true;
 }
 
-bool gNullableFbUsed;
-bool gNoNullableFb;
+_Thread_local bool gNullableFbUsed;
+_Thread_local bool gNoNullableFb;
 
 bool observedReturnKind(const ObjFunction *cfn, SlotKind *k,
                                uint32_t *shape, uint8_t *objType) {

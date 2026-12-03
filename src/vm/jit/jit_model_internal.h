@@ -123,8 +123,8 @@ bool buildListExemplar(const Emit *e, unsigned first, unsigned n,
                               Value *out);
 bool dictUniformValue(ObjDict *dict, Value *out);
 
-extern bool gNullableFbUsed;
-extern bool gNoNullableFb;
+extern _Thread_local bool gNullableFbUsed;
+extern _Thread_local bool gNoNullableFb;
 ObjClass *globalClass(ObjClosure *closure, uint32_t nameIdx);
 bool firstLiveEntry(const JaiTable *t, Value *key, Value *value);
 ObjFunction *globalFunction(ObjClosure *closure, uint32_t nameIdx,

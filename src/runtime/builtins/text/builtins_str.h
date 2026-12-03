@@ -23,6 +23,7 @@ typedef struct {
     bool                     ready;
 } JaiStrMethodTable;
 
+void jaiStrTableWarm(JaiStrMethodTable *table);
 bool jaiStrLookupMethod(JaiStrMethodTable *table, Value receiver,
                         ObjString *name, Value *out);
 

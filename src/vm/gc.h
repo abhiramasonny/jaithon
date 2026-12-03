@@ -48,9 +48,6 @@ void jaiGCCollect(void);
 void jaiGCEnable(bool enabled);
 void jaiGCCredit(size_t permanentBytes);
 
-extern GCState *jaiGCActive;
-extern bool     jaiGCInCollect;
-extern size_t jaiGCLimit;
 
 static inline bool jaiGCWanted(void) {
     return jaiHeapBytes > jaiGCLimit;
@@ -59,7 +56,6 @@ static inline bool jaiGCWanted(void) {
 void jaiGCSyncLimit(void);
 void jaiGCTrackObject(Obj *obj);
 
-extern bool jaiGCEpoch;
 
 JAI_INLINE bool jaiGCIsMarked(const Obj *obj) {
     return obj->isMarked == jaiGCEpoch;
@@ -88,27 +84,9 @@ typedef struct JaiPage {
     uint32_t        fin;
 } JaiPage;
 
-typedef struct {
-    uint64_t freeMask;
-    char    *wordBase;
-    uint64_t epochHi;
-    JaiPage *page;
-    JaiPage *nextPage;
-    JaiPage *pages;
-    uint64_t handedOut;
-    uint64_t stash;
-    uint32_t word;
-    uint16_t cls;
-    uint16_t fin;
-} JaiPageCursor;
-
-extern JaiPageCursor jaiPageCursor[JAI_SMALL_CLASSES + 1];
-extern JaiPageCursor jaiPageCursorFin[JAI_SMALL_CLASSES + 1];
 #define JAI_PAGE_PLAIN 1u
 #define JAI_PAGE_FIN   2u
 extern uint8_t   jaiPageKind[OBJ_TYPE_COUNT];
-extern uintptr_t jaiPageBase;
-extern uintptr_t jaiPageSpan;
 
 void *jaiPageRefill(JaiPageCursor *pc);
 
@@ -141,6 +119,7 @@ uint64_t jaiPageUnpopped(void);
 void jaiObjFinalize(Obj *obj);
 
 void jaiPageSpaceInit(void);
+void jaiPageSpaceRelease(void);
 void jaiPageCollectBegin(void);
 size_t jaiPageCollectEnd(void);
 size_t jaiPageSpaceReset(void);

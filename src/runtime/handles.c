@@ -1,5 +1,8 @@
 // The one handle table, shared by std.thread, std.gui and std.gpu.
 
+#include <pthread.h>
+#include <stdlib.h>
+
 #include "runtime/handles.h"
 
 #include "common/common.h"
@@ -14,6 +17,7 @@ typedef struct {
 static HandleSlot *gHandles;
 static int         gHandleCount;
 static int         gHandleCapacity;
+static pthread_mutex_t gHandleLock = PTHREAD_MUTEX_INITIALIZER;
 
 static const char *handleKindName(HandleKind kind) {
     switch (kind) {
@@ -37,37 +41,49 @@ static const char *handleKindName(HandleKind kind) {
 }
 
 int64_t jaiHandleAdd(HandleKind kind, void *ptr) {
+    pthread_mutex_lock(&gHandleLock);
     for (int i = 0; i < gHandleCount; i++) {
         if (gHandles[i].kind != HANDLE_FREE) continue;
         gHandles[i].kind = kind;
         gHandles[i].ptr = ptr;
+        pthread_mutex_unlock(&gHandleLock);
         return i + 1;
     }
     if (gHandleCount + 1 > gHandleCapacity) {
-        int oldCapacity = gHandleCapacity;
-        gHandleCapacity = JAI_GROW_CAP(oldCapacity);
-        gHandles = JAI_GROW_ARRAY(HandleSlot, gHandles, oldCapacity,
-                                  gHandleCapacity);
+        int grown = JAI_GROW_CAP(gHandleCapacity);
+        HandleSlot *slots = (HandleSlot *)realloc(gHandles, sizeof(HandleSlot) * (size_t)grown);
+        if (slots == NULL) JAI_PANIC("out of memory growing the handle table");
+        gHandles = slots;
+        gHandleCapacity = grown;
     }
     gHandles[gHandleCount].kind = kind;
     gHandles[gHandleCount].ptr = ptr;
-    return ++gHandleCount;
+    int64_t id = ++gHandleCount;
+    pthread_mutex_unlock(&gHandleLock);
+    return id;
 }
 
 bool jaiHandleGet(Value v, int index, HandleKind kind, const char *fnName,
                   void **out) {
     int64_t id;
     if (!jaiArgInt(v, index, fnName, &id)) return false;
-    if (id < 1 || id > gHandleCount || gHandles[id - 1].kind != kind ||
-        gHandles[id - 1].ptr == NULL)
+    pthread_mutex_lock(&gHandleLock);
+    void *ptr = NULL;
+    if (id >= 1 && id <= gHandleCount && gHandles[id - 1].kind == kind)
+        ptr = gHandles[id - 1].ptr;
+    pthread_mutex_unlock(&gHandleLock);
+    if (ptr == NULL)
         return jaiThrow(vm.cValueError, "%s(): %lld is not a live %s handle",
                         fnName, (long long)id, handleKindName(kind));
-    *out = gHandles[id - 1].ptr;
+    *out = ptr;
     return true;
 }
 
 void jaiHandleRelease(int64_t id) {
-    if (id < 1 || id > gHandleCount) return;
-    gHandles[id - 1].kind = HANDLE_FREE;
-    gHandles[id - 1].ptr = NULL;
+    pthread_mutex_lock(&gHandleLock);
+    if (id >= 1 && id <= gHandleCount) {
+        gHandles[id - 1].kind = HANDLE_FREE;
+        gHandles[id - 1].ptr = NULL;
+    }
+    pthread_mutex_unlock(&gHandleLock);
 }

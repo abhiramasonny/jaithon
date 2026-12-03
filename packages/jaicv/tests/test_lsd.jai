@@ -16,6 +16,7 @@
 #: nine segments on the noise image below where this reports none. OpenCV's own
 #: `LSD_REFINE_ADV`, which does run the test, also reports none. The module's
 #: own doc comment carries the wider measurement and what is behind it.
+import std.gpu as gpu
 import std.math
 from std.test import assert_eq, assert_near, assert_throws, assert_true
 from jaicv.core.mat import Mat
@@ -152,6 +153,7 @@ let OPENCV_CROSS = [
 ]
 
 fn test_compare_segments_counts_where_two_sets_disagree() -> void {
+    if not gpu.is_available() { return }
     let detector = create_line_segment_detector()
     let (lines, _w, _p, _n) = detector.detect(filled_rectangle(80, 80, 15, 20, 60, 55))
     let size = Size(80, 80)

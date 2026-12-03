@@ -2,7 +2,7 @@
 #include "vm/vm_internal.h"
 #include "runtime/runtime.h"
 
-static JaiAccessScope sAccess;
+static _Thread_local JaiAccessScope sAccess;
 
 JaiAccessScope jaiAccessEnter(ObjClass *self) {
     JaiAccessScope prev = sAccess;
@@ -506,6 +506,13 @@ bool classDeclareField(ObjClass *klass, ObjString *name, uint8_t info) {
 #define SPEC_KIND_TRAIT 1
 #define SPEC_KIND_ENUM  2
 
+static ObjModule *definingModule(void) {
+    if (vm.frameCount == 0) return NULL;
+    const CallFrame *frame = &vm.frames[vm.frameCount - 1];
+    if (frame->module != NULL) return frame->module;
+    return frame->closure != NULL ? frame->closure->fn->module : NULL;
+}
+
 Obj *classSpecInstantiate(Value spec) {
     if (!IS_TUPLE(spec) || AS_TUPLE(spec)->count != 6) {
         jaiThrow(vm.cRuntimeError, "CLASS operand is not a class spec");
@@ -523,6 +530,7 @@ Obj *classSpecInstantiate(Value spec) {
     case SPEC_KIND_CLASS: {
         ObjClass *klass = jaiClassNew(name, NULL);
         klass->isAbstract = IS_BOOL(items[3]) && AS_BOOL(items[3]);
+        klass->module = definingModule();
         return (Obj *)klass;
     }
 
@@ -559,6 +567,7 @@ Obj *classSpecInstantiate(Value spec) {
             return NULL;
         }
         ObjEnum *e = jaiEnumNew(name);
+        e->module = definingModule();
         jaiGCPushRoot(OBJ_VAL(e));
         e->variants = count > 0 ? JAI_ALLOC(EnumVariant, count) : NULL;
         e->variantCount = (uint16_t)count;

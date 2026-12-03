@@ -171,7 +171,7 @@ typedef struct {
     bool  quiet;
 } JaiDiagBag;
 
-extern JaiDiagBag gDiags;
+extern _Thread_local JaiDiagBag gDiags;
 
 void jaiDiagInit(JaiDiagBag *bag);
 void jaiDiagFree(JaiDiagBag *bag);

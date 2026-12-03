@@ -60,8 +60,8 @@ typedef struct {
     bool  ok;
 } SeedVerdict;
 
-static JAI_VEC(SeedVerdict) sSeedFileVerdicts;
-static JAI_VEC(SeedVerdict) sSeedDirVerdicts;
+static _Thread_local JAI_VEC(SeedVerdict) sSeedFileVerdicts;
+static _Thread_local JAI_VEC(SeedVerdict) sSeedDirVerdicts;
 
 static const SeedVerdict *verdictFind(const SeedVerdict *v, int count,
                                       const char *key) {
