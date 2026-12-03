@@ -10,7 +10,7 @@ from jaithon.compile.mod import read_text
 from .ir import Func, T_I64, T_F64, T_BOOL, O_CALL
 from .build import Builder, Unit, ClassInfo, kind_code, load_lib, LIB_LOADER
 from jaithon.compile.check.modsig.path import resolve_module_path
-from .opt import cleanup, gvn, licm, by_lane
+from .opt import cleanup, gvn, licm, by_lane, contract
 from .range import check_elim
 from .unroll import unroll
 from .mem import forward, promote, guard_distinct
@@ -161,6 +161,7 @@ pub fn optimize(f: Func, strict: bool = true) -> Func {
     guard_distinct(f)
     cleanup(f)
     by_lane(f)
+    contract(f)
     return f
 }
 

@@ -11,5 +11,8 @@
 bool jaiTierInstallWords(const uint32_t *words, size_t count, int *outHandle);
 bool jaiTierMakeEntry(int handle, int64_t offset, ObjString *sig, ObjString *rets,
                       ObjString *written, Value fallback, Value *out);
+// True when the tier may emit SME code: the CPU has SME2 with f64 outer products and
+// JAITHON_TIER_SME is not 0.
+bool jaiTierHasSme(void);
 
 #endif

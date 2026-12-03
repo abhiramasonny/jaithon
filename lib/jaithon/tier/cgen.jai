@@ -4,6 +4,7 @@ from .ir import Func, Val, T_VOID, T_I64, T_F64, T_BOOL, T_PTR, T_V2
 from .ir import O_ARG, O_PARAM, O_CI, O_CF, O_IADD, O_ISUB, O_IMUL, O_IAND, O_IOR, O_IXOR
 from .ir import O_ISHL, O_ISHR, O_INEG, O_IMIN, O_IMAX, O_IDIVF, O_IMODF, O_FADD, O_FSUB
 from .ir import O_FMUL, O_FDIV, O_FNEG, O_FABS, O_FSQRT, O_FMIN, O_FMAX, O_FFLOOR, O_FCEIL
+from .ir import O_GEMM, O_FMA
 from .ir import O_FTRUNC, O_I2F, O_ICMP, O_FCMP, O_NOT, O_SEL, O_LOAD, O_STORE, O_CALL
 from .ir import O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO, O_INDEX, O_F2I, O_ABSO
 from .ir import O_UCHK, O_COPY, O_VLOAD, O_VSTORE, O_VADD, O_VSUB, O_VMUL, O_VDIV, O_VSPLAT
@@ -244,6 +245,12 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
             }
         }
         return f"if ({r(0)}) {_trap(f, v, v.imm, payload)}"
+    }
+    if op == O_GEMM { return f"v{id} = 1;" }
+    if op == O_FMA {
+        if v.imm == 1 { return f"v{id} = fma(-{r(0)}, {r(1)}, {r(2)});" }
+        if v.imm == 2 { return f"v{id} = fma({r(0)}, {r(1)}, -{r(2)});" }
+        return f"v{id} = fma({r(0)}, {r(1)}, {r(2)});"
     }
     if op == O_CALL {
         var s = "{ "

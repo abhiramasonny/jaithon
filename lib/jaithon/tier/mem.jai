@@ -2,6 +2,7 @@
 #: elements across single-block loops (stores sunk to the exit, flushed on traps), and the
 #: entry guards that keep assumed-distinct lists apart.
 from .ir import Func, Val, Block, Loop, T_VOID, T_I64, T_F64, T_BOOL, T_PTR
+from .ir import O_GEMM, elem_width
 from .ir import O_ARG, O_CI, O_LOAD, O_STORE, O_CALL, O_IADD, O_ISHL, O_ICMP, O_IOR, O_NOT
 from .ir import O_UCHK, K_JMP, K_BR, E_U8, C_LE, S_FALLBACK, is_trap, may_alias
 from .opt import preheader
@@ -60,7 +61,7 @@ pub fn forward(f: Func) -> bool {
                 }
                 keep.push((p, x, v.args[2]))
                 avail = keep
-            } elif v.op == O_CALL {
+            } elif v.op == O_CALL or v.op == O_GEMM {
                 avail = []
             }
             kept.push(i)
@@ -113,7 +114,7 @@ fn _promote_loop(f: Func, lp: Loop) -> bool {
     var bad: set[int] = set()
     for i in h.insts {
         let v = f.vals[i]
-        if v.op == O_CALL { return false }
+        if v.op == O_CALL or v.op == O_GEMM { return false }
         if v.op != O_LOAD and v.op != O_STORE { continue }
         let p = v.args[0]
         if p not in ptrs { ptrs.push(p) }
@@ -229,8 +230,8 @@ pub fn guard_distinct(f: Func) -> void {
         let lp = _len_of(f, p)
         let lq = _len_of(f, q)
         if lp < 0 or lq < 0 { continue }
-        let end_p = mk(O_IADD, T_I64, [p, mk(O_ISHL, T_I64, [lp, f.ci(3)])])
-        let end_q = mk(O_IADD, T_I64, [q, mk(O_ISHL, T_I64, [lq, f.ci(3)])])
+        let end_p = mk(O_IADD, T_I64, [p, mk(O_ISHL, T_I64, [lp, f.ci(_shift_of(f, p))])])
+        let end_q = mk(O_IADD, T_I64, [q, mk(O_ISHL, T_I64, [lq, f.ci(_shift_of(f, q))])])
         let below = mk(O_ICMP, T_BOOL, [end_p, q], C_LE)
         let above = mk(O_ICMP, T_BOOL, [end_q, p], C_LE)
         let apart = mk(O_IOR, T_BOOL, [below, above])
@@ -241,6 +242,18 @@ pub fn guard_distinct(f: Func) -> void {
     for c in code { rebuilt.push(c) }
     for i in entry.insts[at:] { rebuilt.push(i) }
     entry.insts = rebuilt
+}
+
+fn _shift_of(f: Func, p: int) -> int {
+    for v in f.vals {
+        if (v.op == O_LOAD or v.op == O_STORE) and v.args.len() > 0 and v.args[0] == p {
+            let w = elem_width(if v.elem != 0 { v.elem } else { v.imm })
+            if w == 1 { return 0 }
+            if w == 4 { return 2 }
+            return 3
+        }
+    }
+    return 3
 }
 
 fn _len_of(f: Func, p: int) -> int {
