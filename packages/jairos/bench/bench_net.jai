@@ -53,6 +53,8 @@ fn read_stamp(kind: str, msg: any) -> int {
     return msg.layout.dim[0].label.to_int() ?? 0
 }
 
+fn warmup(n: int) -> int { return min(WARM, max(5, n // 2)) }
+
 fn pct(sorted_ns: list[int], p: float) -> float {
     var i = int(float(sorted_ns.len()) * p)
     if i >= sorted_ns.len() { i = sorted_ns.len() - 1 }
@@ -87,9 +89,9 @@ fn pong(kind: str, size: int, n: int, report: str) -> int {
         }
     }, qos: QoS(depth: 10))
     let deadline = monotonic_ns() + 600_000_000_000
-    while seen < WARM + n and monotonic_ns() < deadline { ex.spin_once(0.1) }
+    while seen < warmup(n) + n and monotonic_ns() < deadline { ex.spin_once(0.1) }
     if not echo {
-        let tail = sorted(lat.slice(WARM, lat.len()))
+        let tail = sorted(lat.slice(warmup(n), lat.len()))
         write_file(report, f"{pct(tail, 0.5)} {pct(tail, 0.99)} {pct(tail, 0.999)}\n")
     }
     ex.spin_once(0.3)
@@ -143,8 +145,8 @@ fn ping(kind: str, size: int, n: int) -> list[float] {
         ex.spin_once(0.01)
     }
     var start = 0
-    for i in 0..WARM + n {
-        if i == WARM { start = monotonic_ns() }
+    for i in 0..warmup(n) + n {
+        if i == warmup(n) { start = monotonic_ns() }
         stamp(kind, msg, monotonic_ns())
         p.publish(msg)
         while acked <= i { ex.spin_once(1.0) }
@@ -153,7 +155,7 @@ fn ping(kind: str, size: int, n: int) -> list[float] {
     child.wait()
     var out: list[float] = []
     if echo {
-        let tail = sorted(rtts.slice(WARM, rtts.len()).map(|r| r // 2))
+        let tail = sorted(rtts.slice(warmup(n), rtts.len()).map(|r| r // 2))
         out = [pct(tail, 0.5), pct(tail, 0.99), pct(tail, 0.999), rate]
     } else {
         let parts = read_file(report).strip().split(" ")
