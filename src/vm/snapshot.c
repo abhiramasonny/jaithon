@@ -212,8 +212,7 @@ void jaiSnapshotAudit(const char *when) {
             switch (o->type) {
             case OBJ_LIST: {
                 ObjList *l = (ObjList *)o;
-                size_t w = l->stg == LIST_STORE_BOXED ? sizeof(Value)
-                         : l->stg == LIST_STORE_U8    ? 1u : 8u;
+                size_t w = jaiListStoreWidth(l->stg);
                 listBytes += (unsigned long long)l->capacity * w;
                 break;
             }

@@ -451,6 +451,7 @@ bool inlineLoopCall(Emit *e, ObjFunction *caller, ObjClosure *callee,
         if (!IS_LIST(seen) || AS_LIST(seen) == NULL) continue;
         if (calleeWritesSlot(&cfn->chunk, idx - cidx)) continue;
         uint8_t stg = AS_LIST(seen)->stg;
+        if (stg > LIST_STORE_U8) continue;
         unsigned r = localIn(e, slot, JIT_SCRATCH_C);
         emit(e, jaiA64LdrByte(JIT_SCRATCH_D, r, (unsigned)offsetof(ObjList, stg)));
         emit(e, jaiA64SubsXImm(31, JIT_SCRATCH_D, stg));

@@ -451,6 +451,8 @@ JAI_INLINE bool gridSourceSet(const GridNonzeroWork *work, size_t i) {
     case LIST_STORE_I64: return ((const int64_t *)work->src)[i] != 0;
     case LIST_STORE_F64: return ((const double *)work->src)[i] != 0.0;
     case LIST_STORE_U8:  return ((const uint8_t *)work->src)[i] != 0;
+    case LIST_STORE_F32: return ((const float *)work->src)[i] != 0.0f;
+    case LIST_STORE_I32: return ((const int32_t *)work->src)[i] != 0;
     case LIST_STORE_BOXED: break;
     }
     const Value item = ((const Value *)work->src)[i];

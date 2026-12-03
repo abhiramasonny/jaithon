@@ -304,6 +304,7 @@ static bool listExtend(int argc, Value *args, Value *out) {
     (void)argc;
     ObjList *self;
     if (!selfList(args, "list.extend", &self)) return false;
+    if (JAI_LIST_DEVICE_ITEMS(self)) return jaiThrow(vm.cValueError, "fixed-size GPU array");
 
     ObjList *items = jaiSeqCollectIterable(args[1]);
     if (items == NULL) return false;

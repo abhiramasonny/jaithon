@@ -148,6 +148,8 @@ static bool listOk(Value v, char code) {
     uint8_t stg = AS_LIST(v)->stg;
     if (code == 'f') return stg == LIST_STORE_F64;
     if (code == 'i') return stg == LIST_STORE_I64;
+    if (code == 'g') return stg == LIST_STORE_F32;
+    if (code == 'j') return stg == LIST_STORE_I32;
     return stg == LIST_STORE_U8;
 }
 
@@ -228,9 +230,9 @@ static bool makeEntry(TierEntryFn fn, ObjString *sig, ObjString *rets, ObjString
     int ni = 0;
     for (uint32_t i = 0; i < sig->length; i++) {
         char c = sig->chars[i];
-        if (strchr("IFBfib", c) == NULL)
+        if (strchr("IFBfibgj", c) == NULL)
             return jaiThrow(vm.cValueError, "tier: bad signature '%s'", sig->chars);
-        ni += (c == 'f' || c == 'i' || c == 'b') ? 2 : (c == 'F' ? 0 : 1);
+        ni += (c == 'f' || c == 'i' || c == 'b' || c == 'g' || c == 'j') ? 2 : (c == 'F' ? 0 : 1);
     }
     (void)ni;
     desc.fn = fn;

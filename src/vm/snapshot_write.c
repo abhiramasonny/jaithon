@@ -301,7 +301,7 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                             uint32_t stg = (uint32_t)l->stg;
                             uint32_t blen = 4u + (l->stg == LIST_STORE_BOXED
                                     ? n * 12u
-                                    : n * (l->stg == LIST_STORE_U8 ? 1u : 8u));
+                                    : n * (uint32_t)jaiListStoreWidth(l->stg));
                             fwrite(&lix, sizeof lix, 1, f);
                             fwrite(&lkind, sizeof lkind, 1, f);
                             fwrite(&n, sizeof n, 1, f);
@@ -313,7 +313,7 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                                     WRITE_VALUE(ev);
                                 }
                             } else {
-                                size_t w = l->stg == LIST_STORE_U8 ? 1u : 8u;
+                                size_t w = jaiListStoreWidth((uint8_t)l->stg);
                                 fwrite(l->items, w, n, f);
                             }
                             tblRecs++;
@@ -461,7 +461,7 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                                             }
                                         }
                                     } else {
-                                        size_t w = stg == LIST_STORE_U8 ? 1u : 8u;
+                                        size_t w = jaiListStoreWidth((uint8_t)stg);
                                         if (memcmp(q, lo->items, w * an) != 0) amis++;
                                     }
                                 } else if (akind >= 4 && akind <= 11) {
@@ -664,7 +664,7 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                                                 }
                                                 rl->items = iv;
                                             } else {
-                                                size_t w = stg2 == LIST_STORE_U8 ? 1u : 8u;
+                                                size_t w = jaiListStoreWidth((uint8_t)stg2);
                                                 void *iv = malloc(an * w ? an * w : 1);
                                                 memcpy(iv, q2, an * w);
                                                 rl->items = iv;
@@ -801,7 +801,7 @@ void jaiSnapshotWriteTrial(unsigned long long total) {
                                         ObjList *ol2 = (ObjList *)o2;
                                         if (rl2->count != ol2->count) topoBad++;
                                         else if (ol2->count && ol2->stg != LIST_STORE_BOXED) {
-                                            size_t w = ol2->stg == LIST_STORE_U8 ? 1u : 8u;
+                                            size_t w = jaiListStoreWidth((uint8_t)ol2->stg);
                                             if (rl2->items == NULL || ol2->items == NULL ||
                                                 memcmp(rl2->items, ol2->items,
                                                        w * (size_t)ol2->count) != 0)

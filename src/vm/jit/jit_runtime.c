@@ -411,6 +411,10 @@ int jitListGrow(ObjList *list, uint64_t tag, int64_t payload,
     pending.type = (ValueType)tag;
     pending.as.integer = payload;
     if (mayShape != 0 && jaiListShapeOnGrow(list, pending)) return 0;
+    if (JAI_LIST_DEVICE_ITEMS(list)) {
+        (void)jaiThrow(vm.cValueError, "fixed-size GPU array");
+        return 1;
+    }
     jaiGCPushRoot(OBJ_VAL(list));
     jaiGCPushRoot(pending);
     if (list->capacity > INT32_MAX / 2) {

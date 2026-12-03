@@ -200,6 +200,31 @@ static bool nF64Frexp(int argc, Value *args, Value *out) {
     return true;
 }
 
+static bool nF32Round(int argc, Value *args, Value *out) {
+    (void)argc;
+    double x;
+    if (!argNumberFast(args[0], 1, "f32_round", &x)) return false;
+    *out = FLOAT_VAL((double)(float)x);
+    return true;
+}
+
+static bool nFpFlushDenormals(int argc, Value *args, Value *out) {
+    (void)argc;
+    if (!IS_BOOL(args[0]))
+        return jaiThrow(vm.cTypeError, "fp_flush_denormals() argument 1: expected a bool");
+#if defined(__aarch64__) || defined(__arm64__)
+    uint64_t fpcr;
+    __asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
+    bool was = ((fpcr >> 24) & 1u) != 0;
+    fpcr = AS_BOOL(args[0]) ? (fpcr | (1ull << 24)) : (fpcr & ~(1ull << 24));
+    __asm__ volatile("msr fpcr, %0" : : "r"(fpcr));
+    *out = BOOL_VAL(was);
+#else
+    *out = BOOL_VAL(false);
+#endif
+    return true;
+}
+
 static bool nF64Ldexp(int argc, Value *args, Value *out) {
     (void)argc;
     double mantissa;
@@ -315,6 +340,8 @@ void jaiRegisterMathPrimitives(void) {
     jaiDefineNative("__prim__.f64_copysign", nF64Copysign, 2, 2);
     jaiDefineNative("__prim__.f64_frexp",    nF64Frexp,    1, 1);
     jaiDefineNative("__prim__.f64_ldexp",    nF64Ldexp,    2, 2);
+    jaiDefineNative("__prim__.f32_round",    nF32Round,    1, 1);
+    jaiDefineNative("__prim__.fp_flush_denormals", nFpFlushDenormals, 1, 1);
     jaiDefineNative("__prim__.f64_modf",     nF64Modf,     1, 1);
 
     jaiDefineNative("__prim__.f64_erf",    nF64Erf,    1, 1);

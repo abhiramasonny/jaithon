@@ -9,6 +9,9 @@
 #include "vm/gc.h"
 #include "vm/object/object.h"
 #include "vm/trace/trace.h"
+#include "runtime/isolate.h"
+
+#include <string.h>
 
 bool jaiBuiltinAddI64(int64_t a, int64_t b, int64_t *out) {
     if ((b > 0 && a > INT64_MAX - b) || (b < 0 && a < INT64_MIN - b)) return false;
@@ -494,6 +497,118 @@ static bool nPrimFunctionFlags(int argc, Value *args, Value *out) {
     return true;
 }
 
+static bool nPrimFunctionSource(int argc, Value *args, Value *out) {
+    (void)argc;
+    ObjFunction *fn = NULL;
+    Value target = args[0];
+    while (IS_BOUND(target)) target = AS_BOUND(target)->method;
+    if (IS_CLOSURE(target)) fn = AS_CLOSURE(target)->fn;
+    else if (IS_FUNCTION(target)) fn = AS_FUNCTION(target);
+    else return jaiThrow(vm.cTypeError, "function_source(): expected a function");
+    char path[JAI_MAX_PATH];
+    if (!jaiSourcePathOf(fn->module, path, sizeof path))
+        return jaiThrow(vm.cValueError, "function_source(): the function has no source file");
+    Value pair[2];
+    pair[0] = OBJ_VAL(jaiStringNew(path, strlen(path)));
+    jaiGCPushRoot(pair[0]);
+    pair[1] = fn->name != NULL ? OBJ_VAL(fn->name) : OBJ_VAL(jaiStringNew("", 0));
+    jaiGCPushRoot(pair[1]);
+    *out = OBJ_VAL(jaiTupleNew(pair, 2));
+    jaiGCPopRoots(2);
+    return true;
+}
+
+static bool nPrimImportModule(int argc, Value *args, Value *out) {
+    (void)argc;
+    ObjString *name;
+    if (!jaiArgString(args[0], 1, "import_module", &name)) return false;
+    ObjString *text = jaiStringTerminated(name);
+    if (text == NULL) return false;
+    jaiGCPushRoot(OBJ_VAL((Obj *)text));
+    ObjModule *module = jaiImportModule(text->chars, NULL);
+    jaiGCPopRoot();
+    if (module == NULL) {
+        if (!vm.hasException)
+            (void)jaiThrow(vm.cImportError, "cannot import module '%s'", text->chars);
+        return false;
+    }
+    *out = OBJ_VAL(module);
+    return true;
+}
+
+static bool nPrimListTyped(int argc, Value *args, Value *out) {
+    (void)argc;
+    int64_t stg, n;
+    if (!jaiArgInt(args[0], 1, "list_typed", &stg) || !jaiArgInt(args[1], 2, "list_typed", &n))
+        return false;
+    if (stg < LIST_STORE_I64 || stg > LIST_STORE_I32)
+        return jaiThrow(vm.cValueError, "list_typed(): unknown storage %lld", (long long)stg);
+    if (n < 0 || n > INT32_MAX / 2)
+        return jaiThrow(vm.cValueError, "list_typed(): bad length %lld", (long long)n);
+    ObjList *list = jaiListNewStored((int)n, (uint8_t)stg);
+    if (n > 0) memset(list->items, 0, (size_t)n * jaiListStoreWidth((uint8_t)stg));
+    list->count = (int)n;
+    *out = OBJ_VAL(list);
+    return true;
+}
+
+static bool nPrimListStorage(int argc, Value *args, Value *out) {
+    (void)argc;
+    ObjList *list;
+    if (!jaiArgList(args[0], 1, "list_storage", &list)) return false;
+    *out = INT_VAL(list->stg);
+    return true;
+}
+
+static bool nPrimPackParams(int argc, Value *args, Value *out) {
+    (void)argc;
+    ObjString *fmt;
+    ObjList *values;
+    if (!jaiArgString(args[0], 1, "pack_params", &fmt) ||
+        !jaiArgList(args[1], 2, "pack_params", &values))
+        return false;
+    if ((int)fmt->length != values->count)
+        return jaiThrow(vm.cValueError, "pack_params(): %u formats for %d values",
+                        fmt->length, values->count);
+    size_t size = 0;
+    for (uint32_t i = 0; i < fmt->length; i++) {
+        char c = fmt->chars[i];
+        if (c == 'q') size = ((size + 7u) & ~(size_t)7u) + 8u;
+        else if (c == 'f' || c == 'i' || c == 'u') size += 4u;
+        else return jaiThrow(vm.cValueError, "pack_params(): unknown format '%c'", c);
+    }
+    ObjBytes *b = jaiBytesNew(NULL, size);
+    size_t at = 0;
+    for (uint32_t i = 0; i < fmt->length; i++) {
+        char c = fmt->chars[i];
+        Value v = jaiListGet(values, (int)i);
+        if (c == 'f') {
+            if (!IS_FLOAT(v) && !IS_INT(v))
+                return jaiThrow(vm.cTypeError, "pack_params(): value %u is not a number", i);
+            float f = (float)jaiAsDouble(v);
+            memcpy(b->data + at, &f, 4);
+            at += 4;
+            continue;
+        }
+        int64_t x;
+        if (IS_INT(v)) x = AS_INT(v);
+        else if (IS_BOOL(v)) x = AS_BOOL(v) ? 1 : 0;
+        else if (IS_FLOAT(v) && AS_FLOAT(v) == (double)(int64_t)AS_FLOAT(v)) x = (int64_t)AS_FLOAT(v);
+        else return jaiThrow(vm.cTypeError, "pack_params(): value %u is not an int", i);
+        if (c == 'q') {
+            at = (at + 7u) & ~(size_t)7u;
+            memcpy(b->data + at, &x, 8);
+            at += 8;
+        } else {
+            uint32_t w = (uint32_t)x;
+            memcpy(b->data + at, &w, 4);
+            at += 4;
+        }
+    }
+    *out = OBJ_VAL(b);
+    return true;
+}
+
 void jaiRegisterOperatorPrimitives(void) {
     jaiDefineNative("__prim__.add",      nPrimAdd,      2, 2);
     jaiDefineNative("__prim__.sub",      nPrimSub,      2, 2);
@@ -535,4 +650,9 @@ void jaiRegisterOperatorPrimitives(void) {
     jaiDefineNative("__prim__.trace_record_op",   nPrimTraceRecordOp,    1, 2);
     jaiDefineNative("__prim__.function_has_flag", nPrimFunctionHasFlag,    2, 2);
     jaiDefineNative("__prim__.function_flags",    nPrimFunctionFlags,     1, 1);
+    jaiDefineNative("__prim__.function_source",   nPrimFunctionSource,    1, 1);
+    jaiDefineNative("__prim__.import_module",     nPrimImportModule,      1, 1);
+    jaiDefineNative("__prim__.list_typed",        nPrimListTyped,         2, 2);
+    jaiDefineNative("__prim__.list_storage",      nPrimListStorage,       1, 1);
+    jaiDefineNative("__prim__.pack_params",       nPrimPackParams,        2, 2);
 }

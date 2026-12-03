@@ -556,6 +556,12 @@ int jaiJitEnterOsr(ObjClosure *closure, uint32_t top, uint32_t *resumeAt) {
         }
     }
     if (form == NULL) {
+        if (elemStg > LIST_STORE_U8)
+            return osrNo(fn, top, "a loop over a list with 32-bit storage");
+        for (Value *v = frame->slots; v < vm.stackTop; v++) {
+            if (IS_LIST(*v) && AS_LIST(*v)->stg > LIST_STORE_U8)
+                return osrNo(fn, top, "a list with 32-bit storage in a slot");
+        }
         if (fn->osrRefused)
             return osrNo(fn, top, "the tier has given up on this body's loops");
         if (fn->osrCount >= osrFormCap())

@@ -552,7 +552,7 @@ static bool decodeList(Decoder *d, Value *out, int depth) {
     uint8_t head[2];
     uint32_t n;
     if (!take(d, head, 2) || !take(d, &n, 4)) return false;
-    if (head[0] > LIST_STORE_U8) return corrupt();
+    if (head[0] > LIST_STORE_I32) return corrupt();
     ObjList *l = jaiListNew(0);
     *out = OBJ_VAL(l);
     (void)slotFor(d, *out);
