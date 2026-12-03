@@ -1,0 +1,7 @@
+mid false 1
+leaf false 2
+mid defer: base leaf?
+leaf>mid>base leaf~
+spread true 5
+bare true 0
+6000
