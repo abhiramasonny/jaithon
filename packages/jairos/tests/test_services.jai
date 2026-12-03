@@ -237,7 +237,7 @@ fn test_introspection_publishes_service_events() -> void {
     cli.call(AddTwoInts.Request(a: 1, b: 2), 1.0)
     ex.spin_all()
     let kinds = events.map(|e| e.info.event_type)
-    assert_eq(sorted(kinds), [ServiceEventInfo.REQUEST_SENT, ServiceEventInfo.REQUEST_RECEIVED, ServiceEventInfo.RESPONSE_SENT, ServiceEventInfo.RESPONSE_RECEIVED])
+    assert_eq(kinds, [ServiceEventInfo.REQUEST_SENT, ServiceEventInfo.REQUEST_RECEIVED, ServiceEventInfo.RESPONSE_SENT, ServiceEventInfo.RESPONSE_RECEIVED])
     for e in events {
         assert_eq(e.info.client_gid, cli.gid)
         assert_eq(e.info.sequence_number, 1)

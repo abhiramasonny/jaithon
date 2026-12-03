@@ -7,7 +7,7 @@ from jairos.security.keystore import SecurityError, create_keystore, create_encl
 from jairos.security.keystore import list_enclaves, load_enclave, generate_artifacts, enclave_dir
 from jairos.security.guard import AccessDeniedError, seal_payload, open_payload, PROTECT_SIGN, PROTECT_ENCRYPT
 from jairos.security.policy import fnmatch, classify, parse_policy, parse_governance, default_governance_xml, Permissions
-from jairos.security.crypto import random_bytes
+from jairos.security.crypto import random_bytes, ed25519_sign
 from jairos.transport import SG_PROTECT, SG_N, SG_STRIDE, CHUNK_BASE, CH_HEAD
 from std.io import Path, read_file, write_file
 from std.os import environ, exe_path, pid, spawn, temp_dir, Process
@@ -329,6 +329,34 @@ fn test_tampered_samples_are_dropped_and_counted() -> void {
     quit(node, ex, t)
     talker.stop()
     ctx.shutdown()
+}
+
+fn test_forged_and_malformed_identity_records_are_refused_without_raising() -> void {
+    let ctx = Context(args: [], host: false, security_env: env("/demo/listener"))
+    let other = Context(args: [], host: false, security_env: env("/demo/talker"))
+    let sec = ctx.security
+    let good = other.security.id_record(7, 4242, 99)
+    assert_true(sec.peer_from(7, 4242, good) != null)
+    assert_eq(sec.peer_from(7, 4243, good), null, "a record copied to another pid does not verify")
+    var forged: dict[str, any] = {}
+    for (k, v) in good.items() { forged[k] = v }
+    forged["enclave"] = "/demo/other"
+    assert_eq(sec.peer_from(7, 4242, forged), null)
+    assert_eq(sec.peer_from(7, 1, {"k": "id"}), null)
+    assert_eq(sec.peer_from(7, 2, {"k": "id", "sig": "zz", "x": "00", "cert": "{", "csig": "", "enclave": "/x", "token": 1}), null)
+    let zero = "00" * 32
+    let statement = f"7|4244|99|/demo/talker|{zero}"
+    var low: dict[str, any] = {}
+    for (k, v) in good.items() { low[k] = v }
+    low["x"] = zero
+    low["sig"] = ed25519_sign(other.security.identity.seed, statement).hex()
+    let peer = sec.peer_from(7, 4244, low)
+    assert_true(peer != null, "a validly signed record with a low-order key still verifies")
+    assert_eq(sec.wrap(peer.x_public, "/seg", 0, 1, random_bytes(32)), null)
+    assert_eq(sec.unwrap(peer.x_public, "/seg", 0, 1, random_bytes(48)), null)
+    assert_eq(sec.wrap(bytes([1, 2, 3]), "/seg", 0, 1, random_bytes(32)), null)
+    ctx.shutdown()
+    other.shutdown()
 }
 
 fn test_zz_cleanup() -> void {

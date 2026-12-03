@@ -342,8 +342,8 @@ pub class HostPort {
         w.reap_readers()
         let found = w.reader_slot(rec["pid"], rec["src_id"])
         if found[0] >= 0 and w.mode > 0 and peer != null {
-            let sec = self.rt.ctx.security
-            w.grant(found[0], sec.wrap(peer.x_public, w.name, found[0], found[1], w.key))
+            let wrapped = self.rt.ctx.security.wrap(peer.x_public, w.name, found[0], found[1], w.key)
+            if wrapped != null { w.grant(found[0], wrapped) }
         }
         return found
     }

@@ -213,13 +213,12 @@ pub class Service {
             throw TypeError(f"service {self.srv_name} answers with {self.srv_type.Response.TYPE_NAME}, got {type_of(response)}")
         }
         let direct = header.reply_to
-        if direct != null {
-            if not direct.closed { direct.complete(header.sequence_number, response) }
-        } else {
+        if direct == null {
             let info = ServiceEventInfo(ServiceEventInfo.RESPONSE_SENT, _stamp(self.node.rt.domain.time.system_ns()), header.writer_guid, header.sequence_number)
             self.reply_pub.publish(self.srv_type.Event(info: info, response: [response]))
         }
         if self.introspection != null { self.introspection.emit(ServiceEventInfo.RESPONSE_SENT, header.writer_guid, header.sequence_number, null, response) }
+        if direct != null and not direct.closed { direct.complete(header.sequence_number, response) }
     }
 
     #: Publish call events on `<service>/_service_event` (Jazzy's service introspection).

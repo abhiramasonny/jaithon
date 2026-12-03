@@ -85,6 +85,8 @@ pub class Security {
     pub var rejected: int
     var peers: dict[str, any]
     var warned: dict[str, bool]
+    var record_key: str
+    var record: dict[str, any]
 
     pub fn init(self, identity: Identity, keystore: str, strategy: Strategy) {
         self.identity = identity
@@ -95,6 +97,8 @@ pub class Security {
         self.rejected = 0
         self.peers = {}
         self.warned = {}
+        self.record_key = ""
+        self.record = {}
     }
 
     #: The security of a context from the environment, like rcl: `ROS_SECURITY_ENABLE=true` turns
@@ -159,9 +163,12 @@ pub class Security {
 
     #: The registry record that proves which enclave process `pid` runs as.
     pub fn id_record(self, domain_id: int, pid: int, token: int) -> dict[str, any] {
+        let cache_key = f"{domain_id}|{pid}|{token}"
+        if self.record_key == cache_key { return self.record }
         let x = self.x_public.hex()
         let statement = f"{domain_id}|{pid}|{token}|{self.identity.enclave}|{x}"
-        return {
+        self.record_key = cache_key
+        self.record = {
             "k": "id",
             "enclave": self.identity.enclave,
             "cert": self.identity.cert,
@@ -170,6 +177,7 @@ pub class Security {
             "token": token,
             "sig": ed25519_sign(self.identity.seed, statement).hex(),
         }
+        return self.record
     }
 
     #: The verified peer behind identity record `rec` of process `pid`, or null when it does not
@@ -177,10 +185,11 @@ pub class Security {
     pub fn peer_from(self, domain_id: int, pid: int, rec: dict[str, any]?) -> Peer? {
         if rec == null { return null }
         let r: dict[str, any] = rec
-        let key = f"{pid}:{r["sig"]}"
+        let key = f"{pid}|{r.get("sig")}|{r.get("x")}|{r.get("enclave")}|{r.get("token")}|{r.get("csig")}|{r.get("cert")}"
         if self.peers.has(key) { return self.peers[key] }
         var found: Peer? = null
         try {
+            if unhex(r["x"]).len() != 32 { throw SecurityError("its X25519 key is not 32 bytes") }
             let doc = verify_cert(self.identity.ca, r["cert"], unhex(r["csig"]), __prim__.time_wall() // 1_000_000_000)
             let statement = f"{domain_id}|{pid}|{r["token"]}|{r["enclave"]}|{r["x"]}"
             if doc["enclave"] == r["enclave"] and ed25519_verify(unhex(doc["public"]), statement, unhex(r["sig"])) {
@@ -218,13 +227,24 @@ pub class Security {
         return derive("jairos link key", [x25519(self.x_secret, peer_x), segment, slot, gen])
     }
 
-    #: `key` encrypted for the reader in `slot`/`gen` of `segment`, whose process key is `peer_x`.
-    pub fn wrap(self, peer_x: bytes, segment: str, slot: int, gen: int, key: bytes) -> bytes {
-        return seal(self.link_key(peer_x, segment, slot, gen), nonce(gen, 1), segment, key)
+    #: `key` encrypted for the reader in `slot`/`gen` of `segment`, whose process key is `peer_x`,
+    #: or null when that key is unusable (wrong length or a low-order point).
+    pub fn wrap(self, peer_x: bytes, segment: str, slot: int, gen: int, key: bytes) -> bytes? {
+        try {
+            return seal(self.link_key(peer_x, segment, slot, gen), nonce(gen, 1), segment, key)
+        } catch e: ValueError {
+            self.rejected += 1
+            return null
+        }
     }
 
     #: The data key a writer with process key `peer_x` wrapped for us, or null.
     pub fn unwrap(self, peer_x: bytes, segment: str, slot: int, gen: int, wrapped: bytes) -> bytes? {
-        return open(self.link_key(peer_x, segment, slot, gen), nonce(gen, 1), segment, wrapped)
+        try {
+            return open(self.link_key(peer_x, segment, slot, gen), nonce(gen, 1), segment, wrapped)
+        } catch e: ValueError {
+            self.rejected += 1
+            return null
+        }
     }
 }
