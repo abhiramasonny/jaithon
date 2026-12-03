@@ -1,6 +1,5 @@
-#: ros2_control end to end: a 2-DOF arm on mock hardware, the controller manager in a real-time isolate,
-#: a spawner for joint_state_broadcaster and a trajectory controller, and a client that runs a trajectory.
-#:     ./jaithon run packages/jairos/examples/control_arm/control_arm.jai [-- hold:=true]
+#: ros2_control end to end: a 2-DOF mock arm, the controller manager in a real-time isolate, a spawner and
+#: a client running a trajectory through the action. Run: ./jaithon run packages/jairos/examples/control_arm/control_arm.jai [-- hold:=true]
 import jairos as ros
 from jairos import Node, App, ActionClient
 from jairos.control import ControllerManager, Spawner

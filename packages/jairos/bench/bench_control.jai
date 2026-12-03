@@ -1,6 +1,5 @@
-#: Controller manager loop jitter: a 6-joint arm on mock hardware, joint_state_broadcaster and a trajectory
-#: controller following a 6-joint spline, run at 1 kHz in a real-time isolate; tick lateness and cycle cost.
-#:     ./jaithon run packages/jairos/bench/bench_control.jai [-- --seconds 10 --rate 1000]
+#: Controller manager jitter at 1 kHz in a real-time isolate: 6-joint mock arm, joint_state_broadcaster and a
+#: trajectory controller; tick lateness and cycle cost. Run: ./jaithon run packages/jairos/bench/bench_control.jai [-- --seconds 10 --rate 1000]
 import jairos as ros
 from jairos import Context, Node, SingleThreadedExecutor, Parameter
 from jairos.control import ControllerManager

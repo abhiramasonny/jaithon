@@ -1,6 +1,5 @@
-#: image_transport: publish an Image once and serve it raw on `<base>`, JPEG or PNG on `<base>/compressed`
-#: and zstd on `<base>/zstd` (each encoded only while it has subscribers); subscribe through any of them;
-#: camera publishers and subscribers that pair each Image with its CameraInfo.
+#: image_transport: one publish serves raw `<base>`, JPEG/PNG `<base>/compressed` and `<base>/zstd` (encoded only
+#: while subscribed); subscribers for each transport; camera publishers and subscribers pairing Image and CameraInfo.
 from ..node import Node
 from ..qos import QoS
 from ..msg.sensor_msgs import Image, CompressedImage, CameraInfo

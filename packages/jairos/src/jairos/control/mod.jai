@@ -1,11 +1,5 @@
 #: jaiROS ros2_control: hardware components, the resource manager, controllers, the controller manager
 #: with its services and real-time loop, mock hardware, and the standard controllers (registered on import).
-#:
-#: ```
-#: import jairos.control as control
-#: let cm = control.ControllerManager(robot_description: urdf)
-#: cm.spawn(["joint_state_broadcaster", "arm_controller"])
-#: ```
 from .description import HardwareDescriptionError, InterfaceInfo, ComponentInfo, TransmissionInfo, HardwareInfo
 from .description import parse_hardware, parse_control_resources_from_urdf, parse_bool
 from .hardware import ReturnType, HardwareComponent, SystemInterface, ActuatorInterface, SensorInterface

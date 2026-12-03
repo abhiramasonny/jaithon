@@ -1,6 +1,5 @@
-#: image_transport and message_filters: PNG and JPEG against files OpenCV wrote (tests/golden/image),
-#: round trips through every transport, camera publisher/subscriber pairing, and the synchronizers
-#: against rclpy's message_filters on the same scripted stamps.
+#: image_transport and message_filters: PNG/JPEG against OpenCV files (tests/golden/image), round trips through
+#: every transport, camera pairing, and the synchronizers against rclpy on the same scripted stamps.
 import std.os as os
 from std.io import Path, read_file, read_bytes
 from std.json import parse
