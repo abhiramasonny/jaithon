@@ -84,7 +84,7 @@ fn main() -> int {
         node.subscribe(Image, prefix + "/image", fn(m: any) -> void {
             count += 1
             size = m.data.len()
-        }, qos: QoS(depth: 4))
+        }, qos: QoS(depth: 4, history: History.KEEP_ALL))
         say("ready", 1)
         while not quit and count < n and monotonic_ns() < deadline { ex.spin_once(0.05) }
         say("count", count)

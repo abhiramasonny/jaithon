@@ -444,7 +444,7 @@ fn test_image_stream_and_tf_across_hosts() -> void {
         for t in m.transforms { buffer.set_transform(t, "net", false) }
         transforms += 1
     }, qos: QoS(depth: 100))
-    let p = node.publisher(Image, pre + "/image", qos: QoS(depth: 4))
+    let p = node.publisher(Image, pre + "/image", qos: QoS(depth: 4, history: History.KEEP_ALL, keep_all_timeout: 30.0))
     let child = h.start("image_sub", pre, 20)
     assert_true(spin_until(ex, || p.get_subscription_count() == 1 and transforms >= 5, 20000), f"tf {transforms}")
     let frame = __prim__.bytes_new([9] * (512 * 2048))
