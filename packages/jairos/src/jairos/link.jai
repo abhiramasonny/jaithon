@@ -274,6 +274,7 @@ pub class HostPort {
     var readers: dict[int, dict[int, _Attached]]
     var spin: int
     var next_housekeep: int
+    var polls: int
 
     pub fn init(self, rt: any, graph: HostGraph, inbox: Inbox) {
         self.rt = rt
@@ -286,6 +287,7 @@ pub class HostPort {
         self.readers = {}
         self.spin = SPIN_START_NS
         self.next_housekeep = 0
+        self.polls = 0
     }
 
     #: The segment of publisher `p`, created on first use.
@@ -403,6 +405,7 @@ pub class HostPort {
     pub fn sync_sub(self, s: any, recs: list[dict[str, any]]) -> void {
         var mine = self.readers.get(s.id)
         if mine == null {
+            if recs.len() == 0 { return }
             mine = {}
             self.readers[s.id] = mine
         }
@@ -466,6 +469,7 @@ pub class HostPort {
 
     #: Move queued samples from other processes into their subscriptions. Returns how many.
     pub fn drain(self) -> int {
+        if self.readers.len() == 0 { return 0 }
         var n = 0
         for (sub_id, mine) in self.readers.items() {
             let s = self.rt.subs.get(sub_id)
@@ -514,9 +518,12 @@ pub class HostPort {
     #: Housekeeping for isolates that publish without spinning; returns whether the registry moved
     #: since this isolate last looked.
     pub fn poll(self) -> bool {
-        let now = monotonic_ns()
-        if now >= self.next_housekeep { self.housekeep(now) }
-        return self.graph.moved(self.rt.domain.host_seen)
+        self.polls += 1
+        if self.polls & 63 == 0 {
+            let now = monotonic_ns()
+            if now >= self.next_housekeep { self.housekeep(now) }
+        }
+        return self.rt.domain.host_moved()
     }
 
     fn housekeep(self, now: int) -> void {
