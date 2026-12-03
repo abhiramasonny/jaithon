@@ -16,6 +16,8 @@ pub const SPHERE: int = 1
 pub const CYLINDER: int = 2
 #: Primitive shape: cone along +Z from its base.
 pub const CONE: int = 3
+#: Primitive shape: a thin ring around Z of diameter 1.
+pub const RING: int = 4
 
 fn _color_int(c: list[float]) -> int {
     let r = int(min(max(c[0], 0.0), 1.0) * 255.0)
@@ -48,6 +50,8 @@ pub class ShapeBatches {
             s.sphere
         } elif shape == CYLINDER {
             s.cylinder
+        } elif shape == RING {
+            s.ring
         } else {
             s.cone
         }
@@ -70,6 +74,9 @@ pub class ShapeBatches {
         let k = if unlit { unlit_color(c) } else { lit_color(c) }
         b.push(m, k[0], k[1], k[2], c[3])
     }
+
+    #: Push a ring at world matrix `m` with sRGB color `c`.
+    pub fn push_ring(self, m: list[float], c: list[float]) -> void { self.push(RING, false, m, c) }
 
     #: Upload every batch.
     pub fn commit(self) -> void {

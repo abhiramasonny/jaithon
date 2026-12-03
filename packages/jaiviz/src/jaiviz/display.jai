@@ -69,6 +69,26 @@ pub fn unlit_color(rgba: list[float]) -> list[float] {
     ]
 }
 
+#: The HDR multiplier `texture_bytes` assumes: the base color of an unlit textured material.
+pub fn texture_gain() -> float { return _inverse_aces(0.985) }
+
+fn _linear_to_srgb(c: float) -> float {
+    if c <= 0.0031308 { return c * 12.92 }
+    return 1.055 * c ** (1.0 / 2.4) - 0.055
+}
+
+#: For each sRGB byte, the texel byte an unlit texture with base color `texture_gain()` needs so the
+#: screen shows that byte after the tonemap.
+pub fn texture_bytes() -> list[int] {
+    let gain = texture_gain()
+    var out: list[int] = []
+    for k in 0..256 {
+        let hdr = _inverse_aces(srgb_to_linear(k / 255.0))
+        out.push(int(min(max(_linear_to_srgb(hdr / gain), 0.0), 1.0) * 255.0 + 0.5))
+    }
+    return out
+}
+
 #: The linear albedo for a lit material of sRGB color `rgba` (alpha kept).
 pub fn lit_color(rgba: list[float]) -> list[float] {
     let a = if rgba.len() > 3 { rgba[3] } else { 1.0 }

@@ -1,37 +1,10 @@
 #: What every display shares: the ROS node, the tf2 buffer fed from `/tf` and `/tf_static`, the scene,
 #: the fixed frame, the shared unit meshes, and the per-frame text labels and pickable objects.
-from jairos import Node, QoS
-from jairos.msg.tf2_msgs import TFMessage
+from jairos import Node
+from jairos.tf2.ros import TransformListener
 from jairos.tf2 import BufferCore, TransformException, stamp_ns
 from std.render import Scene
 from jaiviz.geom import Shapes, identity, msg_transform_matrix
-
-#: Feeds a tf2 `BufferCore` from `/tf` (depth 100) and `/tf_static` (transient local), like
-#: tf2_ros's `TransformListener`.
-pub class TfListener {
-    pub let buffer: BufferCore
-    pub var received: int
-
-    #: Subscribe `node` to both topics, filling `buffer`.
-    pub fn init(self, node: Node, buffer: BufferCore) {
-        self.buffer = buffer
-        self.received = 0
-        node.subscribe(TFMessage, "/tf", self.on_tf, qos: QoS.reliable(100))
-        node.subscribe(TFMessage, "/tf_static", self.on_static, qos: QoS.latched(100))
-    }
-
-    #: Callback for `/tf`.
-    pub fn on_tf(self, msg: TFMessage) -> void {
-        self.received += 1
-        self.buffer.set_transforms(msg.transforms, "tf", false)
-    }
-
-    #: Callback for `/tf_static`.
-    pub fn on_static(self, msg: TFMessage) -> void {
-        self.received += 1
-        self.buffer.set_transforms(msg.transforms, "tf_static", true)
-    }
-}
 
 #: A text label anchored at a point in the fixed frame, drawn facing the viewer.
 pub class Label {
@@ -98,7 +71,7 @@ pub class Pickable {
 pub class VizContext {
     pub let node: Node
     pub let tf: BufferCore
-    pub let listener: TfListener
+    pub let listener: TransformListener
     pub let scene: Scene
     pub let shapes: Shapes
     pub var fixed_frame: str
@@ -107,13 +80,16 @@ pub class VizContext {
     pub var pickables: list[Pickable]
     pub var frame_count: int
     pub var last_error: str
+    pub var width: int
+    pub var height: int
+    pub var panel_bottom: int
 
     #: A context for `node` drawing into `scene`, with `fixed_frame` as the world.
     pub fn init(self, node: Node, scene: Scene, fixed_frame: str = "map") {
         self.node = node
         self.scene = scene
         self.tf = BufferCore()
-        self.listener = TfListener(node, self.tf)
+        self.listener = TransformListener(self.tf, node)
         self.shapes = Shapes()
         self.fixed_frame = fixed_frame
         self.now_ns = node.get_clock().now_ns()
@@ -121,6 +97,9 @@ pub class VizContext {
         self.pickables = []
         self.frame_count = 0
         self.last_error = ""
+        self.width = 0
+        self.height = 0
+        self.panel_bottom = 0
     }
 
     #: Start a frame: read the clock and drop last frame's labels and pickables.
@@ -165,6 +144,13 @@ pub class VizContext {
             self.last_error = e.message
             return null
         }
+    }
+
+    #: Reserve a `w` by `h` image panel stacked up from the bottom-right corner; returns its top-left.
+    pub fn take_panel(self, w: int, h: int) -> list[int] {
+        let y = self.panel_bottom - h - 8
+        self.panel_bottom = y
+        return [self.width - w - 8, y]
     }
 
     #: Add a text label for this frame.

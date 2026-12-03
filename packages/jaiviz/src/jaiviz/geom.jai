@@ -374,7 +374,7 @@ pub class PointSet {
     pub let scene: Scene
     pub var node: Node
     pub var count: int
-    pub let stride: int
+    pub var stride: int
     pub var visible: bool
     var _ring: list[array[any]]
     var _colors: list[array[any]]
@@ -408,6 +408,12 @@ pub class PointSet {
             self._colors[self._slot] = array(vec4, cap, device: GPU)
         }
         return (self._ring[self._slot], self._colors[self._slot])
+    }
+
+    #: Change the floats per point (the arrays are reallocated on the next `next_arrays`).
+    pub fn set_stride(self, stride: int) -> void {
+        self.stride = stride
+        for k in 0..self._ring.len() { self._ring[k] = array(F32, 16 * stride, device: GPU) }
     }
 
     #: Draw the first `n` points of the arrays `next_arrays` returned last.

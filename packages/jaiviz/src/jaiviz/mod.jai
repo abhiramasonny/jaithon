@@ -9,14 +9,14 @@
 #: app.record(5.0, video: "view.mp4")
 #: ```
 from jaiviz.app import FrameStats, VizApp
-from jaiviz.context import Label, Pickable, TfListener, VizContext
+from jaiviz.context import Label, Pickable, VizContext
 from jaiviz.display import Display, ERROR, OK, WARN, parse_color
 from jaiviz.registry import KINDS, make_display
 from jaiviz.tools import Tool, ToolManager
 from jaiviz.views import ViewController
 
 export { FrameStats, VizApp }
-export { Label, Pickable, TfListener, VizContext }
+export { Label, Pickable, VizContext }
 export { Display, ERROR, OK, WARN, parse_color }
 export { KINDS, make_display }
 export { Tool, ToolManager }

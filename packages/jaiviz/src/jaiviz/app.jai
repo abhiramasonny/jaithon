@@ -314,6 +314,9 @@ pub class VizApp {
             }
             blit(f, img, x, y)
         }
+        self.ctx.width = self.width
+        self.ctx.height = self.height
+        self.ctx.panel_bottom = self.height - (if self.show_panels { 28 } else { 0 })
         for d in self.displays {
             if d.enabled { d.draw_2d(f, self.width, self.height) }
         }
