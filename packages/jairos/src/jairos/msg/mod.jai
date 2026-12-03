@@ -3,6 +3,7 @@
 import jairos.msg.action_msgs as _action_msgs
 import jairos.msg.actionlib_msgs as _actionlib_msgs
 import jairos.msg.builtin_interfaces as _builtin_interfaces
+import jairos.msg.composition_interfaces as _composition_interfaces
 import jairos.msg.diagnostic_msgs as _diagnostic_msgs
 import jairos.msg.example_interfaces as _example_interfaces
 import jairos.msg.geometry_msgs as _geometry_msgs
@@ -24,4 +25,4 @@ import jairos.msg.unique_identifier_msgs as _unique_identifier_msgs
 import jairos.msg.visualization_msgs as _visualization_msgs
 
 #: The package names whose interfaces are generated, sorted.
-pub let PACKAGES: list[str] = ["action_msgs", "actionlib_msgs", "builtin_interfaces", "diagnostic_msgs", "example_interfaces", "geometry_msgs", "lifecycle_msgs", "nav_msgs", "rcl_interfaces", "rosgraph_msgs", "sensor_msgs", "service_msgs", "shape_msgs", "statistics_msgs", "std_msgs", "std_srvs", "stereo_msgs", "tf2_msgs", "trajectory_msgs", "type_description_interfaces", "unique_identifier_msgs", "visualization_msgs"]
+pub let PACKAGES: list[str] = ["action_msgs", "actionlib_msgs", "builtin_interfaces", "composition_interfaces", "diagnostic_msgs", "example_interfaces", "geometry_msgs", "lifecycle_msgs", "nav_msgs", "rcl_interfaces", "rosgraph_msgs", "sensor_msgs", "service_msgs", "shape_msgs", "statistics_msgs", "std_msgs", "std_srvs", "stereo_msgs", "tf2_msgs", "trajectory_msgs", "type_description_interfaces", "unique_identifier_msgs", "visualization_msgs"]

@@ -10,7 +10,7 @@ from std.time import monotonic_ns
 from .time import ClockType, to_ns
 from .runtime import Context, Runtime, default_context
 from .endpoint import Publisher, Subscription
-from .entities import Timer, GuardCondition, CallbackGroup, Future
+from .entities import Timer, GuardCondition, CallbackGroup, Future, enter_callback, exit_callback, set_spin_until
 from .node import Node
 
 const KIND_TIMER: int = 0
@@ -175,6 +175,15 @@ pub class SingleThreadedExecutor {
     }
 
     fn run(self, item: (int, any)) -> bool {
+        enter_callback()
+        try {
+            return self.run_item(item)
+        } finally {
+            exit_callback()
+        }
+    }
+
+    fn run_item(self, item: (int, any)) -> bool {
         let kind = item[0]
         let e = item[1]
         if kind == KIND_TIMER { return e.execute() }
@@ -530,6 +539,8 @@ pub fn spin_once(node: Node, timeout_sec: any = null, executor: any = null) -> b
 pub fn spin_until_future_complete(node: Node, future: Future, timeout_sec: any = null, executor: any = null) -> bool {
     return _executor_for(node, executor).spin_until_future_complete(future, timeout_sec)
 }
+
+set_spin_until(spin_until_future_complete)
 
 #: Run `nodes` (one node or a list) on a single-threaded executor until the context shuts down,
 #: then destroy them.

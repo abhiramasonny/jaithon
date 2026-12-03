@@ -144,8 +144,8 @@ fn test_unknown_nested_type_is_reported_at_its_field() -> void {
 
 fn test_vendored_set_loads_whole() -> void {
     let set = load_interfaces(_INTERFACES)
-    assert_eq(set.messages.len(), 305)
-    assert_eq(set.services.len(), 33)
+    assert_eq(set.messages.len(), 314)
+    assert_eq(set.services.len(), 36)
     assert_eq(set.actions.len(), 2)
     assert_eq(set.lookup("geometry_msgs/msg/Quaternion").fields[3].default, 1.0)
 }

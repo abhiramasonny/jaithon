@@ -41,7 +41,7 @@ pub class Duration {
     pub static fn of(value: any) -> Duration { return Duration(nanoseconds: _to_ns(value)) }
 
     #: Read a `builtin_interfaces/Duration`.
-    pub static fn from_msg(msg: DurationMsg) -> Duration { return Duration(nanoseconds: msg.sec * NS + msg.nanosec) }
+    pub static fn from_msg(msg: any) -> Duration { return Duration(nanoseconds: msg.sec * NS + msg.nanosec) }
 
     #: The span in seconds.
     pub fn seconds(self) -> float { return float(self.nanoseconds) / 1e9 }
@@ -93,7 +93,7 @@ pub class Time {
     }
 
     #: Read a `builtin_interfaces/Time`.
-    pub static fn from_msg(msg: TimeMsg, clock_type: ClockType = ClockType.ROS_TIME) -> Time {
+    pub static fn from_msg(msg: any, clock_type: ClockType = ClockType.ROS_TIME) -> Time {
         return Time(msg.sec, msg.nanosec, clock_type)
     }
 
