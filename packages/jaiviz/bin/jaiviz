@@ -1,0 +1,6 @@
+#!/bin/sh
+# jaiviz, the RViz2 replacement: `jaiviz -d view.rviz`, `jaiviz --headless --duration 5 --video out.mp4`, `jaiviz --help`.
+here="$(cd "$(dirname "$0")" && pwd -P)"
+jaithon="${JAITHON:-$here/../../../jaithon}"
+[ -x "$jaithon" ] || jaithon=jaithon
+exec "$jaithon" run "$here/../src/jaiviz/cli.jai" -- "$@"

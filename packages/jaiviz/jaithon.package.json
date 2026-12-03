@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "name": "jaiviz",
+  "version": "0.1.0",
+  "description": "jaiviz: the RViz2 replacement for jaiROS, drawn with Metal through std.render: displays for tf, markers, point clouds, scans, maps, robot models, images and interactive markers, RViz tools, panels, .rviz config loading and headless recording",
+  "source": "src",
+  "dependencies": {
+    "jairos": "^0.1.0",
+    "jaiyaml": "^0.1.0"
+  }
+}
