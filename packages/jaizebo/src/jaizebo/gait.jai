@@ -1,6 +1,5 @@
-#: A trot controller for MuJoCo-style quadrupeds (Go2, Spot, ANYmal): foot trajectories in a heading frame,
-#: Raibert foot placement for speed and lateral balance, body leveling and height feedback, yaw hold, and numeric
-#: leg IK on the model's own kinematics; joint PD for torque motors, direct targets for position actuators.
+#: A trot controller for Menagerie quadrupeds (Go2, Spot, ANYmal): foot trajectories with Raibert placement, height
+#: and yaw feedback, and numeric leg IK on the model's own kinematics.
 import std.math as math
 from .phys.multibody import GEOM_SPHERE, JNT_FREE
 from .phys.world import World

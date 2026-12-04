@@ -1,6 +1,5 @@
-#: Unitree Go2 (MuJoCo Menagerie) standing up from a crouch and trotting at its standing height under the `Trot`
-#: controller (joint PD, torques clipped to the motors' ranges). Simulates first, then renders at 1080p60.
-#: Run: `jaithon run packages/jaizebo/tools/record_go2.jai <out.mp4> [--sim-only]`.
+#: Unitree Go2 (Menagerie) standing up and trotting under `Trot`; simulates, then renders 1080p60.
+#: Run: `jaithon run packages/jaizebo/tools/record_go2.jai -- <out.mp4> [--sim-only]`.
 import std.math as math
 import std.os as os
 from std.linalg import vec3

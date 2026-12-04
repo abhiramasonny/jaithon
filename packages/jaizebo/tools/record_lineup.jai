@@ -1,6 +1,5 @@
-#: Several MuJoCo Menagerie robots merged into one physics world: Go2, Spot and ANYmal C trotting circles under
-#: `Trot`, a Panda and a UR5e moving in the middle; one `World`, one step, shared ground and contacts. Simulates, then renders
-#: 1080p60. Run: `jaithon run packages/jaizebo/tools/record_lineup.jai -- <out.mp4> [--sim-only]`.
+#: Go2, Spot and ANYmal trotting circles around a Panda and a UR5e, all merged into one physics world.
+#: Run: `jaithon run packages/jaizebo/tools/record_lineup.jai -- <out.mp4> [--sim-only]` (simulates, then renders 1080p60).
 import std.math as math
 import std.os as os
 from std.linalg import vec3

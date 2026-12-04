@@ -1,6 +1,5 @@
-#: Mirror a `World`'s geoms into a std.render `Scene`: visual meshes loaded from their files (normals, uvs and
-#: per-part materials kept), MJCF/SDF materials and textures as PBR materials, instanced runs of primitives,
-#: all posed from `geom_xpos`/`geom_xmat` (optionally under a root offset), segmented by body.
+#: Mirror a `World`'s geoms into a std.render `Scene`: visual meshes from their files with per-part materials and uvs,
+#: MJCF/SDF materials as PBR, instanced runs of primitives, posed from the geom frames and segmented by body.
 from std.gpu.launch import CPU, GPU, U32, array
 from std.linalg import mat44
 from std.render import Material, Mesh, ModelData, Node, Scene, Texture, box, capsule, cylinder, encode_rgba
