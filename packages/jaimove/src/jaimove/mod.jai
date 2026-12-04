@@ -32,3 +32,6 @@ from .interface import MoveGroupInterface, PlanningSceneInterface, MoveResult
 
 export { PlanningPipeline, PlanResponse, solve_ik, compute_cartesian_path, cartesian_states, CartesianResult }
 export { MoveGroupNode, MoveGroupInterface, PlanningSceneInterface, MoveResult }
+from .optimize import CHOMP, STOMP, ObstacleField
+
+export { CHOMP, STOMP, ObstacleField }

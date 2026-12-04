@@ -5,6 +5,7 @@ from std.json import parse
 from std.time import monotonic_ns
 from jaimove import PlanningScene, RobotState, RobotTrajectory, panda_model
 from jaimove.planning import GroupSpace, RRTConnect, PRMstar, PathSimplifier, interpolate_path
+from jaimove.optimize import CHOMP, STOMP
 from jairos.msg.moveit_msgs import CollisionObject
 from jairos.msg.shape_msgs import SolidPrimitive
 from jairos.msg.geometry_msgs import Pose, Point, Quaternion
@@ -44,13 +45,18 @@ fn main() -> void {
         let scene = _scene(sc["objects"])
         let arm = scene.model.group("panda_arm")
         let space = GroupSpace(scene, arm)
-        for (pipeline, planner, budget) in [("ompl", "RRTConnectkConfigDefault", 5.0), ("ompl", "PRMstarkConfigDefault", 1.0)] {
+        for (pipeline, planner, budget, short_name) in [
+            ("ompl", "RRTConnectkConfigDefault", 5.0, "RRTConnect"),
+            ("ompl", "PRMstarkConfigDefault", 1.0, "PRM*"),
+            ("chomp", "", 5.0, "CHOMP"),
+            ("stomp", "", 5.0, "STOMP"),
+        ] {
             var m_ok = 0
             var m_n = 0
             var m_t = 0.0
             var m_l = 0.0
             for r in sc["results"] {
-                if r["planner"] != planner { continue }
+                if r["pipeline"] != pipeline or r["planner"] != planner { continue }
                 m_n += 1
                 if r["success"] == true {
                     m_ok += 1
@@ -69,13 +75,21 @@ fn main() -> void {
                     let goal = _floats(g)
                     let seed = 1000 * gi + run + 1
                     let t0 = monotonic_ns()
-                    let res = if planner == "RRTConnectkConfigDefault" {
+                    let res = if short_name == "RRTConnect" {
                         RRTConnect(space, seed: seed).solve(ready, goal, budget)
-                    } else {
+                    } elif short_name == "PRM*" {
                         PRMstar(space, seed: seed).solve(ready, goal, budget)
+                    } elif short_name == "CHOMP" {
+                        CHOMP(space).solve(ready, goal, budget)
+                    } else {
+                        STOMP(space, seed: seed).solve(ready, goal, budget)
                     }
                     if res.path == null { continue }
-                    let short = PathSimplifier(space, seed: seed).simplify(res.path ?? [], 1.0)
+                    let short = if pipeline == "ompl" {
+                        PathSimplifier(space, seed: seed).simplify(res.path ?? [], 1.0)
+                    } else {
+                        res.path ?? []
+                    }
                     let dense = interpolate_path(space, short)
                     let traj = RobotTrajectory(scene.model, arm)
                     for q in dense {
@@ -88,11 +102,6 @@ fn main() -> void {
                     ok += 1
                     ll += _euclid(traj)
                 }
-            }
-            let short_name = if planner == "RRTConnectkConfigDefault" {
-                "RRTConnect"
-            } else {
-                "PRM*"
             }
             print(
                 f"{name:<7} {short_name:<12} {m_ok:>3}/{m_n:<3} {1000.0 * m_t / float(max(m_ok, 1)):>8.1f} {m_l / float(max(m_ok, 1)):>7.3f} | {ok:>3}/{n:<3} {1000.0 * tt / float(max(ok, 1)):>8.1f} {ll / float(max(ok, 1)):>7.3f}"

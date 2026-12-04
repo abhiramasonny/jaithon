@@ -10,6 +10,7 @@ from .state import RobotState
 from .ik import IKSolver
 from .planning_scene import PlanningScene, pose_to_12, mul_12
 from .planning import GroupSpace, RRTConnect, PRMstar, PathSimplifier, interpolate_path
+from .optimize import CHOMP, STOMP
 from .trajectory import RobotTrajectory
 
 #: What the pipeline returns: a MoveIt error code, the start state, the timed trajectory and the planning time.
@@ -114,9 +115,9 @@ pub fn goal_state(
     return (q, MoveItErrorCodes.SUCCESS)
 }
 
-#: The planning pipeline: planners by `planner_id` (RRTConnect by default, PRM*), each of `num_planning_attempts`
-#: simplified and the shortest kept (as MoveIt picks among parallel attempts), interpolation
-#: and TOTG, as MoveIt's OMPL pipeline with its default adapters.
+#: The planning pipeline: planners by `pipeline_id` and `planner_id` (RRTConnect by default, PRM*, CHOMP,
+#: STOMP), each of `num_planning_attempts` run (sampling planners simplified) and the shortest kept, as MoveIt
+#: picks among parallel attempts, then interpolation and TOTG, as MoveIt's pipelines with their default adapters.
 pub class PlanningPipeline {
     pub var seed: int
     pub var simplify: bool
@@ -194,14 +195,20 @@ pub class PlanningPipeline {
         let attempts = max(1, req.num_planning_attempts)
         var path: list[list[float]]? = null
         for a in 0..attempts {
-            let res = if req.planner_id.contains("PRMstar") {
+            let pid = req.pipeline_id.lower() + " " + req.planner_id.lower()
+            let optimizer = pid.contains("chomp") or pid.contains("stomp")
+            let res = if pid.contains("chomp") {
+                CHOMP(space).solve(sq, gq, left / float(attempts))
+            } elif pid.contains("stomp") {
+                STOMP(space, seed: self.seed + a).solve(sq, gq, left / float(attempts))
+            } elif pid.contains("prmstar") {
                 PRMstar(space, seed: self.seed + a).solve(sq, gq, left / float(attempts))
             } else {
                 RRTConnect(space, seed: self.seed + a).solve(sq, gq, left / float(attempts))
             }
             if res.path != null {
                 var p = res.path ?? []
-                if self.simplify {
+                if self.simplify and not optimizer {
                     p = PathSimplifier(space, seed: self.seed + a).simplify(
                         p,
                         max(0.0, min(1.0, budget - elapsed()))

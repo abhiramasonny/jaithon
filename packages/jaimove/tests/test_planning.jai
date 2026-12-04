@@ -1,9 +1,11 @@
 #: Planners on the MoveIt benchmark scenes (the Panda arm from "ready" to goals MoveIt also planned): every
-#: returned path is checked densely for collisions, and RRTConnect solves what MoveIt's RRTConnect solved.
+#: returned path is checked densely for collisions, RRTConnect solves what MoveIt's RRTConnect solved, and PRM*,
+#: CHOMP and STOMP return valid paths.
 from std.io import Path, read_file
 from std.json import parse
 from jaimove import PlanningScene, RobotState, panda_model
 from jaimove.planning import GroupSpace, RRTConnect, PRMstar, PathSimplifier, interpolate_path
+from jaimove.optimize import CHOMP, STOMP
 from jairos.msg.moveit_msgs import CollisionObject
 from jairos.msg.shape_msgs import SolidPrimitive
 from jairos.msg.geometry_msgs import Pose, Point, Quaternion
@@ -77,4 +79,18 @@ fn test_prmstar_finds_a_valid_path() -> void {
     let res = PRMstar(space, seed: 3).solve(_floats(b["ready"]), goal, 1.0)
     assert_true(res.path != null)
     assert_true(_dense_valid(space, res.path ?? []))
+}
+
+fn test_chomp_and_stomp_find_valid_paths_on_the_shelf() -> void {
+    let b = _bench()
+    let scene = bench_scene(b, "shelf")
+    let space = GroupSpace(scene, scene.model.group("panda_arm"))
+    let ready = _floats(b["ready"])
+    let goal = _floats(b["scenes"]["shelf"]["goals"][1])
+    let c = CHOMP(space).solve(ready, goal, 10.0)
+    assert_true(c.path != null)
+    assert_true(_dense_valid(space, c.path ?? []))
+    let s = STOMP(space, seed: 2).solve(ready, goal, 10.0)
+    assert_true(s.path != null)
+    assert_true(_dense_valid(space, s.path ?? []))
 }
