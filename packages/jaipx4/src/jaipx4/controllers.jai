@@ -1,7 +1,7 @@
 #: PX4's multicopter control modules around the typed control core: mc_pos_control (MulticopterPositionControl
 #: with TakeoffHandling, failsafe setpoints, EKF reset handling, velocity filters, tilt slew), mc_att_control
 #: (MulticopterAttitudeControl) and mc_rate_control plus control_allocator (MulticopterRateControl, ControlAllocator).
-from std.linalg import vec3, round32
+from std.linalg import vec3, round32, zeros32
 import std.math as math
 from .paramstore import ParamStore
 from .loops import InnerLoop, position_buffer, attitude_buffer, radians32
@@ -92,7 +92,7 @@ pub class PositionControlModule {
         self.pversion = -1
         self.pc = position_buffer(p.to_params())
         self.ob = [false] * outer.OB_SIZE
-        self.oo = [0.0] * outer.OO_SIZE
+        self.oo = zeros32(outer.OO_SIZE)
         self.takeoff = Takeoff(
             p.get("COM_SPOOLUP_TIME"),
             p.get("MPC_TKO_RAMP_T"),
@@ -470,7 +470,7 @@ pub class AttitudeControlModule {
         self.pversion = p.version
         self.ac = attitude_buffer(p.to_params())
         self.ob = [false] * outer.OB_SIZE
-        self.oo = [0.0] * outer.OO_SIZE
+        self.oo = zeros32(outer.OO_SIZE)
         self.rates_sp = [0.0, 0.0, 0.0]
         self.thrust_body = [0.0, 0.0, 0.0]
         self.published = false
