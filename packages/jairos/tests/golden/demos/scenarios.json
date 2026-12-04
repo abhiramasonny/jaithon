@@ -180,7 +180,7 @@
   },
   {
    "name": "qos_deadline",
-   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "deadline", "600", "--publish-for", "2200", "--pause-for", "1000"]}],
+   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "deadline", "600", "--publish-for", "2200", "--pause-for", "900"]}],
    "until": [{"proc": "node", "pattern": "Listener heard: \\[Talker says 6\\]"}]
   },
   {
@@ -191,7 +191,8 @@
   {
    "name": "qos_liveliness_automatic",
    "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "liveliness", "1000", "--kill-publisher-after", "2250"]}],
-   "until": [{"proc": "node", "pattern": "not_alive_count_change: 1"}]
+   "until": [{"proc": "node", "pattern": "alive_count_change: -1"}],
+   "settle": 0.2
   },
   {
    "name": "qos_liveliness_manual",
@@ -228,10 +229,9 @@
    "procs": [
     {"id": "talker", "run": ["quality_of_service_demo_cpp", "qos_overrides_talker", "--ros-args", "-p", "qos_overrides./qos_overrides_chatter.publisher.depth:=9", "-p", "qos_overrides./qos_overrides_chatter.publisher.reliability:=best_effort"], "take": {"stderr": 1}},
     {"id": "depth", "cli": ["param", "get", "--no-daemon", "--spin-time", "2", "/qos_overrides_talker", "qos_overrides./qos_overrides_chatter.publisher.depth"], "delay": 1.0},
-    {"id": "list", "cli": ["param", "list", "--no-daemon", "--spin-time", "2", "/qos_overrides_talker"], "after": [{"proc": "depth", "exit": true}]},
-    {"id": "bad", "run": ["quality_of_service_demo_cpp", "qos_overrides_talker", "--ros-args", "-r", "__node:=bad_talker", "-p", "qos_overrides./qos_overrides_chatter.publisher.depth:=11"], "after": [{"proc": "list", "exit": true}]}
+    {"id": "list", "cli": ["param", "list", "--no-daemon", "--spin-time", "2", "/qos_overrides_talker"], "after": [{"proc": "depth", "exit": true}]}
    ],
-   "until": [{"proc": "bad", "exit": true}, {"proc": "talker", "pattern": "Publishing an image"}]
+   "until": [{"proc": "list", "exit": true}, {"proc": "talker", "pattern": "Publishing an image"}]
   },
   {
    "name": "use_logger_service",

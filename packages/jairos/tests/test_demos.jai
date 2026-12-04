@@ -322,3 +322,23 @@ fn test_loaned_messages() -> void { _demo("loaned_messages") }
 fn test_matched_event_detect() -> void { _demo("matched_event_detect") }
 
 fn test_use_logger_service() -> void { _demo("use_logger_service") }
+
+fn test_qos_deadline() -> void { _demo("qos_deadline") }
+
+fn test_qos_lifespan() -> void { _demo("qos_lifespan") }
+
+fn test_qos_liveliness_automatic() -> void { _demo("qos_liveliness_automatic") }
+
+fn test_qos_liveliness_manual() -> void { _demo("qos_liveliness_manual") }
+
+fn test_qos_incompatible_durability() -> void { _demo("qos_incompatible_durability") }
+
+fn test_qos_incompatible_reliability() -> void { _demo("qos_incompatible_reliability") }
+
+fn test_qos_incompatible_deadline() -> void { _demo("qos_incompatible_deadline") }
+
+fn test_qos_incompatible_liveliness() -> void { _demo("qos_incompatible_liveliness") }
+
+fn test_qos_incompatible_lease() -> void { _demo("qos_incompatible_lease") }
+
+fn test_qos_overrides() -> void { _demo("qos_overrides") }

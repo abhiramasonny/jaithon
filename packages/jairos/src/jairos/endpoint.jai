@@ -144,7 +144,8 @@ pub class MessageLostStatus {
     }
 }
 
-#: A peer with incompatible QoS tried to match.
+#: A peer with incompatible QoS tried to match. A lease mismatch is reported as LIVELINESS, as
+#: DDS (and so every ROS 2 RMW) reports it.
 pub class IncompatibleQoSStatus {
     pub let total_count: int
     pub let total_count_change: int
@@ -153,7 +154,11 @@ pub class IncompatibleQoSStatus {
     pub fn init(self, total_count: int, total_count_change: int, last_policy_kind: PolicyKind) {
         self.total_count = total_count
         self.total_count_change = total_count_change
-        self.last_policy_kind = last_policy_kind
+        self.last_policy_kind = if last_policy_kind == PolicyKind.LIVELINESS_LEASE_DURATION {
+            PolicyKind.LIVELINESS
+        } else {
+            last_policy_kind
+        }
     }
 }
 
