@@ -5,10 +5,15 @@ from std.render.camera import VIEW_FLOATS, view_record
 from std.render.data import LINES, TRIANGLES, MaterialData, MeshData, ModelData, ModelPart
 from std.render.data import compute_normals, identity16, mul16
 from std.render.frame import Frame, FrameGraph, Pass, Renderer, Target, Viewer, record_scene
+from std.render.frame import BASIC, PATHTRACE, RASTER, RenderSettings, TONEMAP_ACES, TONEMAP_AGX
+from std.render.frame import TONEMAP_AGX_PUNCHY
 from std.render.image import encode_depth, encode_ids, encode_rgba, save_png
 from std.render.load import load_model
 from std.render.scene import INSTANCE_MAT44, INSTANCE_TRANSFORM, Material, Mesh, Node, PointLight
 from std.render.scene import Scene, Sky, SpotLight, Texture, has_raytracing, is_available
+from std.render.scene import EnvironmentMap, SKY_GRADIENT, SKY_MAP, SKY_PHYSICAL, SKY_STUDIO, SKY_WAREHOUSE
+from std.render.scene import SURFACE_ASPHALT, SURFACE_CARBON, SURFACE_CONCRETE, SURFACE_DIRT, SURFACE_GRASS
+from std.render.scene import procedural_textures
 from std.render.sensors import CameraSensor, Lidar
 from std.render.shapes import arrow, axes, axis_matrix, box, capsule, cone, cylinder, grid, lines
 from std.render.shapes import merged, plane, sphere, transformed, translation16
@@ -19,6 +24,9 @@ export { view_record }
 export { LINES, TRIANGLES, MaterialData, MeshData, ModelData, ModelPart, compute_normals }
 export { identity16, mul16 }
 export { Frame, FrameGraph, Pass, Renderer, Target, Viewer, record_scene }
+export { BASIC, PATHTRACE, RASTER, RenderSettings, TONEMAP_ACES, TONEMAP_AGX, TONEMAP_AGX_PUNCHY }
+export { EnvironmentMap, SKY_GRADIENT, SKY_MAP, SKY_PHYSICAL, SKY_STUDIO, SKY_WAREHOUSE }
+export { SURFACE_ASPHALT, SURFACE_CARBON, SURFACE_CONCRETE, SURFACE_DIRT, SURFACE_GRASS, procedural_textures }
 export { VideoInfo, VideoWriter, contact_sheet, extract_frames, probe, read_frame }
 export { encode_depth, encode_ids, encode_rgba, save_png }
 export { load_model }

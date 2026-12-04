@@ -73,7 +73,9 @@ pub class MeshData {
     }
 }
 
-#: Metallic-roughness material parameters, as glTF 2.0 defines them.
+#: Metallic-roughness material parameters, as glTF 2.0 defines them. Textures are encoded image bytes
+#: (PNG or JPEG): base color and emissive in sRGB, the normal, metallic-roughness (G, B) and occlusion (R)
+#: maps linear. `alpha_mode` is "auto", "opaque", "mask" or "blend".
 pub class MaterialData {
     pub var name: str
     pub var base_color: list[float]
@@ -81,6 +83,19 @@ pub class MaterialData {
     pub var roughness: float
     pub var emissive: list[float]
     pub var base_color_texture: bytes?
+    pub var normal_texture: bytes?
+    pub var metallic_roughness_texture: bytes?
+    pub var occlusion_texture: bytes?
+    pub var emissive_texture: bytes?
+    pub var normal_scale: float
+    pub var occlusion_strength: float
+    pub var alpha_mode: str
+    pub var alpha_cutoff: float
+    pub var double_sided: bool
+    pub var clearcoat: float
+    pub var clearcoat_roughness: float
+    pub var transmission: float
+    pub var ior: float
 
     #: A material with `base_color` RGBA in linear space.
     pub fn init(
@@ -97,6 +112,19 @@ pub class MaterialData {
         self.roughness = roughness
         self.emissive = emissive
         self.base_color_texture = null
+        self.normal_texture = null
+        self.metallic_roughness_texture = null
+        self.occlusion_texture = null
+        self.emissive_texture = null
+        self.normal_scale = 1.0
+        self.occlusion_strength = 1.0
+        self.alpha_mode = "auto"
+        self.alpha_cutoff = 0.5
+        self.double_sided = true
+        self.clearcoat = 0.0
+        self.clearcoat_roughness = 0.05
+        self.transmission = 0.0
+        self.ior = 1.5
     }
 }
 
