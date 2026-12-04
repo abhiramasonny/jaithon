@@ -178,7 +178,8 @@ fn sec_generate_artifacts(args: list[str]) -> int {
     let a = p.parse(args)
     if a == null { return p.status }
     return _guarded(fn() -> int {
-        let root = a["keystore"] ?? (__prim__.os_env().get("ROS_SECURITY_KEYSTORE") ?? "")
+        let from_env = __prim__.os_env().get("ROS_SECURITY_KEYSTORE") ?? ""
+        let root = a["keystore"] ?? from_env
         if root == "" { throw RuntimeError("give the keystore with -k or ROS_SECURITY_KEYSTORE") }
         for e in _keystore().generate_artifacts(root, a["enclaves"], a["policies"]) { print(f"generated {e}") }
         return 0
