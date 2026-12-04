@@ -319,7 +319,9 @@ fn _coerce(fd: FieldDef, v: any) -> any {
 
 fn _is_default(fd: FieldDef, v: any) -> bool {
     let k = fd.kind
-    if k == T_DOUBLE or k == T_FLOAT { return v == 0.0 and not 1.0 / v < 0.0 }
+    if k == T_DOUBLE or k == T_FLOAT {
+        return v == 0.0 and __prim__.bytes_pack(0, "d", [v])[7] < 128
+    }
     if k == T_BOOL { return v == false }
     if k == T_STRING { return v == "" }
     if k == T_BYTES { return v.len() == 0 }

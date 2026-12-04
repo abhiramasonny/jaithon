@@ -4,15 +4,19 @@
 #: The null entity, as gz's `kNullEntity`.
 pub let NULL_ENTITY = 0
 
-#: What a system sees each step, as gz's `UpdateInfo`; times in seconds.
+#: What a system sees each step, as gz's `UpdateInfo`: times in seconds, and sim time and dt in integer nanoseconds.
 pub class UpdateInfo {
     pub var sim_time: float
     pub var real_time: float
     pub var dt: float
     pub var iterations: int
     pub var paused: bool
+    pub var sim_ns: int
+    pub var dt_ns: int
 
     pub fn init(self) {
+        self.sim_ns = 0
+        self.dt_ns = 0
         self.sim_time = 0.0
         self.real_time = 0.0
         self.dt = 0.0
