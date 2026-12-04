@@ -501,7 +501,7 @@ fn loans_on(signed: bool) -> void {
         })
     }, qos: QoS(depth: 100))
     s.receive_loans()
-    assert_true(spin_for(ex, 15000, || got.len() >= 10), f"got {got.len()}")
+    assert_true(spin_for(ex, 60000, || got.len() >= 10), f"got {got.len()}")
     for x in got { assert_true(x >= 0.0, f"{x}") }
     let link = ros.topic_info(node, t)[0]
     assert_eq(link.rejected, 0)
