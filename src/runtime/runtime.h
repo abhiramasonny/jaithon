@@ -35,6 +35,7 @@ void jaiRegisterDictPrimitives(void);
 void jaiRegisterIOPrimitives(void);
 void jaiRegisterOSPrimitives(void);
 void jaiRegisterProcessPrimitives(void);
+void jaiRegisterTtyPrimitives(void);
 void jaiRegisterCanvasPrimitives(void);
 void jaiRegisterCompressPrimitives(void);
 void jaiRegisterTimePrimitives(void);
