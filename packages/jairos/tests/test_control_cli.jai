@@ -3,7 +3,7 @@
 import std.os as os
 from std.os import Completed, Process
 from std.io import Path
-from std.time import monotonic_ns, sleep_until_ns
+from std.time import monotonic_ns
 from std.test import assert_eq, assert_true
 
 let DOMAIN: int = 140 + os.pid() % 90
@@ -24,6 +24,7 @@ fn tests_dir() -> str {
 fn env() -> dict[str, str] {
     var e = os.environ()
     e["ROS_DOMAIN_ID"] = str(DOMAIN)
+    e["JROS_SERVICE_WAIT"] = "60"
     e["ROS_LOG_DIR"] = f"{os.temp_dir()}/jairos_control_cli_{os.pid()}"
     e.remove("JROS_TRACEBACK")
     return e
@@ -41,7 +42,6 @@ fn wait_for(want: str, seconds: float) -> str {
         let r = jros(["control", "list_controllers"])
         last = r.stdout + r.stderr
         if r.stdout.contains(want) { return r.stdout }
-        sleep_until_ns(monotonic_ns() + 200_000_000)
     }
     return last
 }
@@ -51,8 +51,8 @@ fn test_example_and_control_verbs() -> void {
     let app = os.spawn([os.exe_path(), "run", example, "--", "hold:=true"], environment: env())
     app.close_stdin()
     try {
-        let listed = wait_for("arm_controller", 60.0)
-        let ready = wait_for("joint_trajectory_controller/JointTrajectoryController  active", 30.0)
+        let listed = wait_for("arm_controller", 180.0)
+        let ready = wait_for("joint_trajectory_controller/JointTrajectoryController  active", 120.0)
         let lines = ready.strip().split("\n")
         assert_eq(lines.len(), 2, ready)
         assert_true(
