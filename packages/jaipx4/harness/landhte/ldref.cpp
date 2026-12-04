@@ -192,7 +192,16 @@ static std::string fmt(const char *f, ...)
 	return buf;
 }
 
-static std::string g9(float v) { return fmt("%.9g", (double)v); }
+static std::string g9(float v)
+{
+	for (int p = 1; p < 9; p++) {
+		const std::string s = fmt("%.*g", p, (double)v);
+
+		if (strtof(s.c_str(), nullptr) == v) { return s; }
+	}
+
+	return fmt("%.9g", (double)v);
+}
 
 struct Exec {
 	land_detector::MulticopterLandDetector *ld{nullptr};
@@ -440,7 +449,7 @@ struct Scenario {
 	Scenario(uint64_t seed, uint64_t tick_us, uint64_t t0) : rng(seed), now(t0), tick(tick_us) {}
 
 	void emit(const std::string &s) { L.push_back(s); }
-	float n(float s) { return nd(rng) * s; }
+	float n(float s) { return roundf(nd(rng) * s * 1000.f) / 1000.f; }
 	bool chance(float p) { return ud(rng) < p; }
 
 	void set_armed(bool a)
@@ -526,18 +535,18 @@ struct Scenario {
 
 	void hold(float seconds, float acc_up_cmd = 0.f)
 	{
-		for (int i = 0; i < (int)(seconds * 1e6f / tick); i++) { fly(acc_up_cmd); }
+		for (int i = 0; i < std::max(1, (int)(seconds * 1e6f / tick)); i++) { fly(acc_up_cmd); }
 	}
 
 	void idle(float seconds)
 	{
-		for (int i = 0; i < (int)(seconds * 1e6f / tick); i++) { step(); }
+		for (int i = 0; i < std::max(1, (int)(seconds * 1e6f / tick)); i++) { step(); }
 	}
 
 	// Velocity loop: track vz_target with a first-order response.
 	void track(float seconds, float vz_target, float gain = 2.f)
 	{
-		for (int i = 0; i < (int)(seconds * 1e6f / tick); i++) { fly(-(vz_target - vz) * gain); }
+		for (int i = 0; i < std::max(1, (int)(seconds * 1e6f / tick)); i++) { fly(-(vz_target - vz) * gain); }
 	}
 };
 
@@ -616,7 +625,7 @@ static std::vector<std::string> ld_edge(uint64_t tick, float scale)
 	s.thr = 0.07f;
 	s.idle(1.f * scale);
 	s.v_z_valid = false;
-	s.idle(9.f * scale);
+	s.idle(9.f);
 	s.v_z_valid = true;
 	s.set_climb(true);
 	s.set_vz_sp(-2.f);
