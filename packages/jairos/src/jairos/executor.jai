@@ -10,7 +10,7 @@ from std.time import monotonic_ns
 from .time import ClockType, to_ns
 from .runtime import Context, Runtime, default_context
 from .endpoint import Publisher, Subscription
-from .entities import Timer, GuardCondition, CallbackGroup, Future, enter_callback, exit_callback, set_spin_until
+from .entities import Timer, GuardCondition, CallbackGroup, Future, enter_callback, exit_callback, set_spin_until, in_callback
 from .node import Node
 
 const KIND_TIMER: int = 0
@@ -185,6 +185,7 @@ pub class SingleThreadedExecutor {
             return self.run_item(item)
         } finally {
             exit_callback()
+            if self.rt.port != null and not in_callback() { self.rt.port.flush_net() }
         }
     }
 

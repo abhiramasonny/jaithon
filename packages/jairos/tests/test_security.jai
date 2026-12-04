@@ -1,7 +1,7 @@
 #: Security: keystores, enclaves and SROS2 policies, local access checks under Enforce and
 #: Permissive, encrypted links between processes, refused publishers and tampered samples.
 import jairos as ros
-from jairos import Context, Node, QoS, SingleThreadedExecutor
+from jairos import Context, Node, QoS, SingleThreadedExecutor, NetConfig
 from jairos.msg.std_msgs import String, Empty
 from jairos.security.keystore import SecurityError, create_keystore, create_enclave, create_permission
 from jairos.security.keystore import list_enclaves, load_enclave, generate_artifacts, enclave_dir
@@ -357,6 +357,23 @@ fn test_forged_and_malformed_identity_records_are_refused_without_raising() -> v
     assert_eq(sec.wrap(bytes([1, 2, 3]), "/seg", 0, 1, random_bytes(32)), null)
     ctx.shutdown()
     other.shutdown()
+}
+
+#: The network transport is not secured yet: a secured context refuses it under Enforce and stays
+#: off it under Permissive, so protected topics never leave the host unprotected.
+fn test_secured_context_refuses_the_unsecured_network() -> void {
+    let cfg = NetConfig(address: "127.0.0.1", port: 0, peers: ["127.0.0.1:9"], tag: f"sn{pid() % 100000}")
+    var message = ""
+    try {
+        Context(args: [], domain_id: DOMAIN, net: cfg, security_env: env("/demo/listener"))
+    } catch e: SecurityError {
+        message = e.message
+    }
+    assert_true(message.contains("not secured"), message)
+    let lax_cfg = NetConfig(address: "127.0.0.1", port: 0, peers: ["127.0.0.1:9"], tag: f"sn{pid() % 100000}")
+    let lax = Context(args: [], domain_id: DOMAIN, net: lax_cfg, security_env: env("/demo/listener", "Permissive"))
+    assert_eq(lax.domain.net, null)
+    lax.shutdown()
 }
 
 fn test_zz_cleanup() -> void {

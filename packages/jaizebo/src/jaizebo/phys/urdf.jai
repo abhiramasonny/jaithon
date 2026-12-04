@@ -6,6 +6,7 @@ from jairos.urdf import parse_file, Robot, Link, Joint, Geometry, Origin
 from .multibody import Builder, GeomSpec, normalize
 from .multibody import JNT_FREE, JNT_SLIDE, JNT_HINGE
 from .multibody import GEOM_SPHERE, GEOM_CYLINDER, GEOM_BOX, GEOM_MESH, GEOM_TRIMESH
+from .appearance import MaterialSpec
 from .mjcf import load_mesh_file
 
 fn _rpy_quat(rpy: list[float]) -> list[float] {
@@ -47,6 +48,7 @@ pub class UrdfImporter {
         self.b = Builder()
         self.moving = [false]
         self.dir = Path(path).parent().to_str()
+        self.b.mesh_materials = true
         self.robot = parse_file(path)
         let r = self.robot
         self.b.name = r.name
@@ -119,6 +121,10 @@ pub class UrdfImporter {
                 } else {
                     let named = self.robot.materials.get(mat.name)
                     if named is not null and named.has_color { g.rgba = named.rgba[:] }
+                }
+                if g.rgba != [0.5, 0.5, 0.5, 1.0] {
+                    g.material = g.name
+                    self.b.materials[g.name] = MaterialSpec(g.name, g.rgba[:])
                 }
             }
         }
@@ -253,7 +259,7 @@ pub class UrdfImporter {
             let (v, f) = load_mesh_file(path)
             let vert: list[float] = [0.0] * v.len()
             for i in 0..v.len() { vert[i] = v[i] * geo.scale[i % 3] }
-            mesh = self.b.add_mesh(Path(path).stem(), vert, f[:], path)
+            mesh = self.b.add_mesh(Path(path).stem(), vert, f[:], path, geo.scale[:])
             kind = if moving { GEOM_MESH } else { GEOM_TRIMESH }
         } else {
             self._issue(f"geometry {geo.kind} is not supported; geom skipped")

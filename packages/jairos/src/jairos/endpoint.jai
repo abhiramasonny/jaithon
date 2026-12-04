@@ -11,6 +11,7 @@ from .filter import ContentFilter
 from .log import get_logger
 from .runtime import DATA
 from .transport import Loan, ENC_LOAN, PUSH_EVICTED, PUSH_FULL, PUSH_DROPPED
+from .entities import in_callback
 
 const ENC_OBJECT: int = 0
 const ENC_NATIVE: int = 1
@@ -251,6 +252,8 @@ class _Link {
     #: The subscriber's reader slot in this publisher's shared memory segment, or -1.
     pub var shm: int
     pub var shm_gen: int
+    #: The network stream (`network.NetLink`) to a subscription on another host, or null.
+    pub var net: any
 
     pub fn init(self, sub_id: int, local: any, inbox: any, pending: any, reliable: bool, keep_all: bool, cap: int, transient: bool, adapter_id: int) {
         self.sub_id = sub_id
@@ -269,6 +272,7 @@ class _Link {
         self.filtered = 0
         self.shm = -1
         self.shm_gen = 0
+        self.net = null
     }
 }
 
@@ -288,6 +292,23 @@ fn _who(rec: dict[str, any]) -> str {
     let ns = rec["node_ns"]
     let fq = if ns == "/" { "/" + rec["node_name"] } else { ns + "/" + rec["node_name"] }
     return f"{fq} ({rec["type"]})"
+}
+
+fn _late_mismatch(node: any, warned: dict[int, bool], topic: str, pub_rec: any, sub_rec: any, mine_is_pub: bool, my_type: str, my_hash: str, offered: QoS, requested: QoS) -> void {
+    let other = if mine_is_pub { sub_rec } else { pub_rec }
+    if other.get("host") == null or warned.has(other["id"]) { return }
+    let me = f"{node.get_fully_qualified_name()} ({my_type})"
+    let them = _who(other)
+    let (who_pub, who_sub) = if mine_is_pub { (me, them) } else { (them, me) }
+    if other["type"] != my_type or other["hash"] != my_hash {
+        warned[other["id"]] = true
+        node.get_logger().error(f"topic {topic}: {them} on another host uses {other["type"]} ({other["hash"]}), this side {my_type} ({my_hash}); they will not connect. Use the same type and interface version")
+        return
+    }
+    let reasons = check_compatible(offered, requested)
+    if reasons.len() == 0 { return }
+    warned[other["id"]] = true
+    node.get_logger().error(incompatible_message(topic, who_pub, offered, who_sub, requested, reasons))
 }
 
 fn _record_incompat(node: any, peer: int, policy: PolicyKind) -> void {
@@ -346,6 +367,7 @@ pub class Publisher[T] {
     var incompat_seen: int
     var published: int
     var refreshed: int
+    var warned: dict[int, bool]
 
     pub fn init(
         self,
@@ -385,6 +407,7 @@ pub class Publisher[T] {
         self.incompat_seen = 0
         self.published = 0
         self.refreshed = -1
+        self.warned = {}
         let g = node.rt.domain.snapshot()
         let peers = endpoints_on(g, topic, "sub")
         var resolved = qos.resolve()
@@ -444,7 +467,10 @@ pub class Publisher[T] {
         var by_sub: dict[int, _Link] = {}
         var fresh: list[_Link] = []
         for rec in endpoints_on(g, self.topic, "sub") {
-            if rec["type"] != self.type_name { continue }
+            if rec.get("host") != null and not self.warned.has(rec["id"]) {
+                _late_mismatch(self.node, self.warned, self.topic, null, rec, true, self.type_name, self.type_hash, self.qos, QoS.from_dict(rec["qos"]))
+            }
+            if rec["type"] != self.type_name or rec["hash"] != self.type_hash { continue }
             let requested = QoS.from_dict(rec["qos"])
             if check_compatible(self.qos, requested).len() > 0 { continue }
             if rec["ignore_local"] and rec["node_id"] == self.node.id { continue }
@@ -454,20 +480,24 @@ pub class Publisher[T] {
                 var peer: any = null
                 let sec = rt.ctx.security
                 if remote and sec != null {
+                    if rec.get("net") != null { continue }
                     peer = sec.peer_from(rt.domain.domain_id, rec["pid"], (g.get("ids") ?? {}).get(rec["pid"]))
                     if not sec.admit(peer, rec, false) { continue }
                 }
-                let local = if rec["rid"] == rt.rid { rt.subs.get(rec["id"]) } else { null }
-                let inbox = if local == null { g["inboxes"].get(rec["rid"]) } else { null }
-                let shm = if remote { rt.port.link_for(self, rec, peer) } else { (-1, 0) }
-                if local == null and inbox == null and shm[0] < 0 { continue }
                 let reliable = self.qos.reliability == Reliability.RELIABLE and requested.reliability != Reliability.BEST_EFFORT
                 let keep_all = requested.history == History.KEEP_ALL
                 let cap = if requested.depth > 0 { requested.depth } else { KEEP_ALL_DEFAULT_CAP }
+                let over_net = rec.get("net") != null
+                let local = if rec["rid"] == rt.rid { rt.subs.get(rec["id"]) } else { null }
+                let inbox = if local == null { g["inboxes"].get(rec["rid"]) } else { null }
+                let shm = if remote and not over_net { rt.port.link_for(self, rec, peer) } else { (-1, 0) }
+                let net = if over_net and rt.port != null { rt.port.net_link(self, rec, reliable, keep_all, cap) } else { null }
+                if local == null and inbox == null and shm[0] < 0 and net == null { continue }
                 let transient = self.qos.durability == Durability.TRANSIENT_LOCAL and requested.durability != Durability.VOLATILE
                 let made = _Link(rec["id"], local, inbox, rec["pending"], reliable, keep_all, cap, transient, rec["adapter"])
                 made.shm = shm[0]
                 made.shm_gen = shm[1]
+                made.net = net
                 fresh.push(made)
                 link = made
             }
@@ -482,7 +512,13 @@ pub class Publisher[T] {
         }
         let before = self.links.len()
         var removed = 0
-        for sid in self.by_sub.keys() { if not by_sub.has(sid) { removed += 1 } }
+        for sid in self.by_sub.keys() {
+            if not by_sub.has(sid) {
+                removed += 1
+                let gone = self.by_sub[sid]
+                if gone.net != null { rt.port.net_close(gone.net) }
+            }
+        }
         self.links = links
         self.by_sub = by_sub
         if fresh.len() > 0 or removed > 0 {
@@ -514,6 +550,14 @@ pub class Publisher[T] {
                 link.filtered += 1
                 return
             }
+        }
+        if link.net != null {
+            let status = self.rt.port.net_push(self, link.net, ros_msg, ts, seq)
+            if status == PUSH_FULL {
+                throw BackPressureError(f"KEEP_ALL subscription {link.sub_id} on {self.topic} on another host stayed {link.cap} samples behind for {self.qos.keep_all_timeout_ns // 1_000_000} ms")
+            }
+            link.sent += 1
+            return
         }
         if link.shm >= 0 {
             let status = self.rt.port.push(self, link.shm, link.shm_gen, ros_msg, ts, seq, expires)
@@ -621,7 +665,7 @@ pub class Publisher[T] {
         try {
             for link in self.links { self.deliver(link, ros_msg, custom, ts, self.seq, expires) }
         } finally {
-            if rt.port != null { rt.port.published(self) }
+            if rt.port != null { rt.port.published(self, in_callback()) }
             if loan != null { loan.hand_off() }
         }
         self.published += 1
@@ -719,7 +763,13 @@ pub class Publisher[T] {
         let deadline = if timeout == null { -1 } else { monotonic_ns() + timeout.nanoseconds }
         loop {
             var busy = false
-            for l in self.links { if l.local == null and l.keep_all and l.pending.load() > 0 { busy = true } }
+            for l in self.links {
+                if l.net != null {
+                    if l.reliable and l.net.acked.load() < l.net.seq { busy = true }
+                } elif l.local == null and l.keep_all and l.pending.load() > 0 {
+                    busy = true
+                }
+            }
             if not busy { return true }
             if deadline >= 0 and monotonic_ns() > deadline { return false }
             sleep_until_ns(monotonic_ns() + 100_000)
@@ -731,7 +781,9 @@ pub class Publisher[T] {
         self.rt.refresh()
         var out: list[LinkStats] = []
         for l in self.links {
-            if l.shm >= 0 {
+            if l.net != null {
+                out.push(LinkStats(l.sub_id, "network", l.sent, l.dropped, l.filtered))
+            } elif l.shm >= 0 {
                 let (sent, dropped) = self.rt.port.counters(self, l.shm)
                 out.push(LinkStats(l.sub_id, "shared-memory", sent, dropped, l.filtered))
             } else {
@@ -802,7 +854,10 @@ pub class Publisher[T] {
         self.closed = true
         let me = self.id
         self.rt.pubs.remove(me)
-        if self.rt.port != null { self.rt.port.close_pub(me) }
+        if self.rt.port != null {
+            for l in self.links { if l.net != null { self.rt.port.net_close(l.net) } }
+            self.rt.port.close_pub(me)
+        }
         self.rt.domain.update(fn(g: dict[str, any]) -> any {
             g["endpoints"].remove(me)
             return null
@@ -870,6 +925,7 @@ pub class Subscription[T] {
     var received: int
     var drops_by_pub: dict[int, int]
     var closed: bool
+    var warned: dict[int, bool]
 
     pub fn init(
         self,
@@ -920,6 +976,7 @@ pub class Subscription[T] {
         self.received = 0
         self.drops_by_pub = {}
         self.closed = false
+        self.warned = {}
         self.id = node.rt.domain.next_id()
         self.gid = make_gid(node.rt.domain.pid, self.id)
         let resolved = qos.resolve()
@@ -1003,6 +1060,12 @@ pub class Subscription[T] {
     #: Accept an entry that arrived through the inbox.
     pub fn receive_remote(self, entry: list[any]) -> void {
         self.enqueue(entry, make_gid(self.rt.domain.pid, entry[4]))
+    }
+
+    #: Count `n` samples from another host that the network gave up on (`message_lost`).
+    pub fn note_lost(self, n: int) -> void {
+        self.lost_total += n
+        if self.cb_lost != null { self.events.push([self.cb_lost, MessageLostStatus(self.lost_total, n)]) }
     }
 
     fn compact(self) -> void {
@@ -1169,16 +1232,20 @@ pub class Subscription[T] {
         var remote: list[dict[str, any]] = []
         let sec = self.rt.ctx.security
         for rec in endpoints_on(g, self.topic, "pub") {
-            if rec["type"] != self.type_name { continue }
+            if rec.get("host") != null and not self.warned.has(rec["id"]) {
+                _late_mismatch(self.node, self.warned, self.topic, rec, null, false, self.type_name, self.msg_type.TYPE_HASH, QoS.from_dict(rec["qos"]), self.qos)
+            }
+            if rec["type"] != self.type_name or rec["hash"] != self.msg_type.TYPE_HASH { continue }
             let offered = QoS.from_dict(rec["qos"])
             if check_compatible(offered, self.qos).len() > 0 { continue }
             if sec != null and rec.get("remote") == true {
+                if rec.get("net") != null { continue }
                 let peer = sec.peer_from(self.rt.domain.domain_id, rec["pid"], (g.get("ids") ?? {}).get(rec["pid"]))
                 if not sec.admit(peer, rec, true) { continue }
                 rec["xpub"] = if peer != null { peer.x_public } else { null }
             }
             now_ids[rec["id"]] = true
-            if rec.get("remote") == true { remote.push(rec) }
+            if rec.get("remote") == true and rec.get("net") == null { remote.push(rec) }
             if not self.peers.has(rec["id"]) {
                 let manual = offered.liveliness == Liveliness.MANUAL_BY_TOPIC
                 self.peers[rec["id"]] = _PeerState(rec["assert"], offered.lease_ns, manual)

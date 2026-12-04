@@ -1,14 +1,17 @@
 #: Minimal Collada (.dae) loader: triangle, polylist and polygon meshes, common-profile colors
 #: and the visual scene's node tree, scaled to meters.
-from std.io import read_file
+from std.io import Path, read_bytes, read_file
 from std.math import cos, radians, sin
 from std.render.data import MaterialData, MeshData, ModelData, ModelPart, identity16, mul16
 
-#: Load a Collada file.
-pub fn load_dae(path: str) -> ModelData { return parse_dae(read_file(path)) }
+#: Load a Collada file; diffuse texture images resolve against its directory.
+pub fn load_dae(path: str) -> ModelData {
+    return parse_dae(read_file(path), Path(path).parent().to_str())
+}
 
-#: Parse Collada XML text; positions and node translations are converted to meters.
-pub fn parse_dae(text: str) -> ModelData {
+#: Parse Collada XML text; positions and node translations are converted to meters. With `base_dir`, a
+#: diffuse `<texture>` loads its `library_images` file (relative to `base_dir`) as the base color texture.
+pub fn parse_dae(text: str, base_dir: str? = null) -> ModelData {
     let root = _parse_xml(text)
     let asset = root.child("asset")
     var meter = 1.0
@@ -20,7 +23,7 @@ pub fn parse_dae(text: str) -> ModelData {
         let axis = a.child("up_axis")
         if axis is not null { up = (axis ?? a).text.strip() }
     }
-    let effects = _effects(root)
+    let effects = _effects(root, _images(root), base_dir)
     let materials = _materials(root, effects)
     let geometries = _geometries(root, meter)
     var base = identity16()
@@ -190,7 +193,53 @@ fn _color(holder: _Element?) -> list[float]? {
     return [values[0], values[1], values[2], if values.len() >= 4 { values[3] } else { 1.0 }]
 }
 
-fn _effects(root: _Element) -> dict[str, MaterialData] {
+fn _images(root: _Element) -> dict[str, str] {
+    var out: dict[str, str] = {}
+    let library = root.child("library_images")
+    if library is null { return out }
+    for image in (library ?? root).all("image") {
+        let init = image.child("init_from")
+        if init is null { continue }
+        let at = init ?? root
+        let nested = at.child("ref")
+        let file = if nested is not null { (nested ?? at).text.strip() } else { at.text.strip() }
+        out[image.id()] = file
+    }
+    return out
+}
+
+fn _texture_file(profile: _Element, sampler: str, images: dict[str, str]) -> str? {
+    if images.has(sampler) { return images[sampler] }
+    var params: dict[str, _Element] = {}
+    for p in profile.all("newparam") { params[p.attrs.get("sid") ?? ""] = p }
+    var key = sampler
+    for _hop in 0..4 {
+        let p = params.get(key)
+        if p is null { return images.get(key) }
+        let param = p ?? profile
+        let s2d = param.child("sampler2D")
+        if s2d is not null {
+            let src = (s2d ?? param).child("source")
+            if src is not null {
+                key = (src ?? param).text.strip()
+                continue
+            }
+            let inst = (s2d ?? param).child("instance_image")
+            if inst is not null { return images.get(_ref((inst ?? param).attrs.get("url") ?? "")) }
+            return null
+        }
+        let surface = param.child("surface")
+        if surface is not null {
+            let init = (surface ?? param).child("init_from")
+            if init is null { return null }
+            return images.get((init ?? param).text.strip())
+        }
+        return null
+    }
+    return null
+}
+
+fn _effects(root: _Element, images: dict[str, str], base_dir: str?) -> dict[str, MaterialData] {
     var out: dict[str, MaterialData] = {}
     let library = root.child("library_effects")
     if library is null { return out }
@@ -198,7 +247,8 @@ fn _effects(root: _Element) -> dict[str, MaterialData] {
         let material = MaterialData(effect.attrs.get("name") ?? effect.id())
         let profile = effect.child("profile_COMMON")
         if profile is not null {
-            let technique = (profile ?? root).child("technique")
+            let prof = profile ?? root
+            let technique = prof.child("technique")
             if technique is not null {
                 for shading in (technique ?? root).children {
                     let diffuse = _color(shading.child("diffuse"))
@@ -207,6 +257,30 @@ fn _effects(root: _Element) -> dict[str, MaterialData] {
                     if emission is not null {
                         let e = emission ?? []
                         material.emissive = [e[0], e[1], e[2]]
+                    }
+                    let shine = shading.child("shininess")
+                    if shine is not null {
+                        let f = (shine ?? root).child("float")
+                        if f is not null {
+                            let n = max(0.0, float((f ?? root).text.strip()))
+                            material.roughness = min(1.0, max(0.05, (2.0 / (n + 2.0)) ** 0.5))
+                        }
+                    }
+                    let holder = shading.child("diffuse")
+                    if holder is null or base_dir is null { continue }
+                    let tex = (holder ?? root).child("texture")
+                    if tex is null { continue }
+                    let file = _texture_file(prof, (tex ?? root).attrs.get("texture") ?? "", images)
+                    if file is null { continue }
+                    let name = (file ?? "").replace("file://", "")
+                    let path = if Path(name).is_absolute() {
+                        Path(name)
+                    } else {
+                        Path(base_dir ?? ".").join(name)
+                    }
+                    if path.is_file() {
+                        material.base_color_texture = read_bytes(path.to_str())
+                        material.base_color = [1.0, 1.0, 1.0, 1.0]
                     }
                 }
             }
@@ -229,6 +303,7 @@ fn _materials(root: _Element, effects: dict[str, MaterialData]) -> dict[str, Mat
             if effect is not null {
                 let e = effect ?? made
                 made = MaterialData(name, e.base_color, e.metallic, e.roughness, e.emissive)
+                made.base_color_texture = e.base_color_texture
             }
         }
         out[material.id()] = made
@@ -395,6 +470,7 @@ fn _primitive(
         }
         for k in 1..corners.len() - 1 { indices.extend([corners[0], corners[k], corners[k + 1]]) }
     }
+    for k in 0..uvs.len() // 2 { uvs[2 * k + 1] = 1.0 - uvs[2 * k + 1] }
     let mesh = MeshData(positions, indices, normals, uvs)
     mesh.ensure_normals()
     return _Prim(mesh, element.attrs.get("material") ?? "")
