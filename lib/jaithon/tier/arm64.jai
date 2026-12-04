@@ -1243,7 +1243,7 @@ pub class Emitter {
             let x = self.gx(args[0], _X16)
             let rhs = f.vals[args[1]]
             if rhs.op == O_CI {
-                if op == O_ISHL { self.put(lsl_ri(d, x, rhs.imm)) } else { self.put(asr_ri(d, x, rhs.imm)) }
+                if op == O_ISHL { self.put(lsl_ri(d, x, rhs.imm & 63)) } else { self.put(asr_ri(d, x, rhs.imm & 63)) }
             } else {
                 let y = self.gx(args[1], _X17)
                 self.put(if op == O_ISHL { lslv(d, x, y) } else { asrv(d, x, y) })
@@ -1251,7 +1251,7 @@ pub class Emitter {
         } elif op == O_ISHRU {
             let x = self.gx(args[0], _X16)
             let rhs = f.vals[args[1]]
-            if rhs.op == O_CI { self.put(lsr_ri(d, x, rhs.imm)) } else { self.put(lsrv(d, x, self.gx(args[1], _X17))) }
+            if rhs.op == O_CI { self.put(lsr_ri(d, x, rhs.imm & 63)) } else { self.put(lsrv(d, x, self.gx(args[1], _X17))) }
         } elif op == O_EXT {
             self.put(ext_bits(d, self.gx(args[0], _X16), v.imm & 63, v.imm < 64))
         } elif op == O_F2IS {
