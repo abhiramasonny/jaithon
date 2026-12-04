@@ -125,10 +125,11 @@ fn main() {
             }
             i += 1
         }
+        if root == "" { root = f"{os.temp_dir()}/jaipx4-{local}" }
         serve(seconds, realtime, remote, logs, local, onboard, root)
     } else {
         print(
-            "usage: jaipx4 fly <mission|steps|wind> <out-dir> [seed] | reference <mission|steps|wind> <out-dir> [seed] | serve [--seconds S] [--fast] [--gcs-port P] [--gcs-local P] [--onboard-local P (-1 disables)] [--log DIR] [--root DIR]"
+            "usage: jaipx4 fly <mission|steps|wind> <out-dir> [seed] | reference <mission|steps|wind> <out-dir> [seed] | serve [--seconds S] [--fast] [--gcs-port P] [--gcs-local P] [--onboard-local P (-1 disables)] [--log DIR] [--root DIR (default $TMPDIR/jaipx4-<gcs-local>)]"
         )
         os.exit(2)
     }
