@@ -26,17 +26,41 @@ pub const VTOL_STATE_MC: int = 3
 pub const VTOL_STATE_FW: int = 4
 
 let _INSTANT_COMMANDS: list[int] = [
-    NAV_CMD_DO_SET_ACTUATOR, NAV_CMD_DO_LAND_START, NAV_CMD_DO_TRIGGER_CONTROL, NAV_CMD_DO_DIGICAM_CONTROL,
-    NAV_CMD_IMAGE_START_CAPTURE, NAV_CMD_IMAGE_STOP_CAPTURE, NAV_CMD_VIDEO_START_CAPTURE, NAV_CMD_VIDEO_STOP_CAPTURE,
-    NAV_CMD_DO_CONTROL_VIDEO, NAV_CMD_DO_MOUNT_CONFIGURE, NAV_CMD_DO_MOUNT_CONTROL, NAV_CMD_DO_GIMBAL_MANAGER_CONFIGURE,
-    NAV_CMD_COMPONENT_ARM_DISARM, NAV_CMD_DO_AUTOTUNE_ENABLE, NAV_CMD_DO_SET_ROI, NAV_CMD_DO_SET_ROI_LOCATION,
-    NAV_CMD_DO_SET_ROI_WPNEXT_OFFSET, NAV_CMD_DO_SET_ROI_NONE, NAV_CMD_DO_SET_CAM_TRIGG_DIST, NAV_CMD_OBLIQUE_SURVEY,
-    NAV_CMD_DO_SET_CAM_TRIGG_INTERVAL, NAV_CMD_SET_CAMERA_MODE, NAV_CMD_SET_CAMERA_SOURCE, NAV_CMD_SET_CAMERA_ZOOM,
-    NAV_CMD_SET_CAMERA_FOCUS, NAV_CMD_DO_CHANGE_SPEED, NAV_CMD_DO_SET_HOME, NAV_CMD_RETURN_TO_LAUNCH, NAV_CMD_DO_JUMP,
+    NAV_CMD_DO_SET_ACTUATOR,
+    NAV_CMD_DO_LAND_START,
+    NAV_CMD_DO_TRIGGER_CONTROL,
+    NAV_CMD_DO_DIGICAM_CONTROL,
+    NAV_CMD_IMAGE_START_CAPTURE,
+    NAV_CMD_IMAGE_STOP_CAPTURE,
+    NAV_CMD_VIDEO_START_CAPTURE,
+    NAV_CMD_VIDEO_STOP_CAPTURE,
+    NAV_CMD_DO_CONTROL_VIDEO,
+    NAV_CMD_DO_MOUNT_CONFIGURE,
+    NAV_CMD_DO_MOUNT_CONTROL,
+    NAV_CMD_DO_GIMBAL_MANAGER_CONFIGURE,
+    NAV_CMD_COMPONENT_ARM_DISARM,
+    NAV_CMD_DO_AUTOTUNE_ENABLE,
+    NAV_CMD_DO_SET_ROI,
+    NAV_CMD_DO_SET_ROI_LOCATION,
+    NAV_CMD_DO_SET_ROI_WPNEXT_OFFSET,
+    NAV_CMD_DO_SET_ROI_NONE,
+    NAV_CMD_DO_SET_CAM_TRIGG_DIST,
+    NAV_CMD_OBLIQUE_SURVEY,
+    NAV_CMD_DO_SET_CAM_TRIGG_INTERVAL,
+    NAV_CMD_SET_CAMERA_MODE,
+    NAV_CMD_SET_CAMERA_SOURCE,
+    NAV_CMD_SET_CAMERA_ZOOM,
+    NAV_CMD_SET_CAMERA_FOCUS,
+    NAV_CMD_DO_CHANGE_SPEED,
+    NAV_CMD_DO_SET_HOME,
+    NAV_CMD_RETURN_TO_LAUNCH,
+    NAV_CMD_DO_JUMP,
 ]
 
 #: A vehicle_command zero-initialised as `vehicle_command_s{}` is.
-pub fn zero_command(command: int) -> VehicleCommand { return VehicleCommand(command, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]) }
+pub fn zero_command(command: int) -> VehicleCommand {
+    return VehicleCommand(command, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+}
 
 #: A position setpoint zero-initialised as `position_setpoint_s{}` is.
 pub fn zero_setpoint() -> PositionSetpoint {
@@ -83,7 +107,9 @@ pub fn assign_setpoint(dst: PositionSetpoint, src: PositionSetpoint) -> void {
 
 #: `|loiter_radius|` when finite and non-zero, else NAV_LOITER_RAD.
 pub fn loiter_radius_abs(nav: any, item: NavItem) -> float {
-    if ie.finite(item.loiter_radius) and ie.gt(math.fabs(item.loiter_radius), FLT_EPSILON) { return math.fabs(item.loiter_radius) }
+    if ie.finite(item.loiter_radius) and ie.gt(math.fabs(item.loiter_radius), FLT_EPSILON) {
+        return math.fabs(item.loiter_radius)
+    }
     return nav.get_default_loiter_rad()
 }
 
@@ -125,15 +151,15 @@ pub class NavigatorMode {
 
     pub fn is_active(self) -> bool { return self.active }
 
-    pub fn on_inactive(self) -> void {}
+    pub fn on_inactive(self) -> void { }
 
     pub fn on_activation(self) -> void { self.nav.triplet.current.valid = false }
 
-    pub fn on_inactivation(self) -> void {}
+    pub fn on_inactivation(self) -> void { }
 
-    pub fn on_active(self) -> void {}
+    pub fn on_active(self) -> void { }
 
-    pub fn update_failsafe_checks(self) -> void {}
+    pub fn update_failsafe_checks(self) -> void { }
 }
 
 #: MissionBlock: one mission item in flight.
@@ -173,7 +199,9 @@ pub class MissionBlock extends NavigatorMode {
     pub fn update_failsafe_checks(self) -> void { self.update_max_hagl_failsafe() }
 
     #: Absolute altitude of `item` against Home.
-    pub fn abs_alt(self, item: NavItem) -> float { return absolute_altitude_for_item(item, self.nav.home.alt) }
+    pub fn abs_alt(self, item: NavItem) -> float {
+        return absolute_altitude_for_item(item, self.nav.home.alt)
+    }
 
     #: Whether the current mission item is reached (position, heading, loiter time) or its command completed.
     pub fn is_mission_item_reached_or_completed(self) -> bool {
@@ -199,39 +227,67 @@ pub class MissionBlock extends NavigatorMode {
             self.waypoint_yaw_reached = true
             if self.time_wp_reached == 0 { self.time_wp_reached = now }
         }
-        if c == NAV_CMD_DO_WINCH or c == NAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW or c == NAV_CMD_DO_GRIPPER {
+        if c == NAV_CMD_DO_WINCH or
+            c == NAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW or
+            c == NAV_CMD_DO_GRIPPER {
             return now > self.timestamp_command_timeout + int(self.command_timeout * 1000000.0)
         }
         let gpos = nav.gpos
         if not nav.land_detected.landed and not self.waypoint_position_reached {
             let alt_amsl = self.abs_alt(item)
             let loiter_rad = loiter_radius_abs(nav, item)
-            let (dist0, dxy0, dz0) = geo.get_distance_to_point_global_wgs84(item.lat, item.lon, alt_amsl, gpos.lat, gpos.lon, gpos.alt)
+            let (dist0, dxy0, dz0) = geo.get_distance_to_point_global_wgs84(
+                item.lat,
+                item.lon,
+                alt_amsl,
+                gpos.lat,
+                gpos.lon,
+                gpos.alt
+            )
             var dist = dist0
             var dist_xy = dxy0
             var dist_z = dz0
             if (c == NAV_CMD_TAKEOFF or c == NAV_CMD_VTOL_TAKEOFF) and mc {
-                let takeoff_alt = if item.altitude_is_relative { item.altitude } else { item.altitude - nav.home.alt }
+                let takeoff_alt = if item.altitude_is_relative {
+                    item.altitude
+                } else {
+                    item.altitude - nav.home.alt
+                }
                 var alt_acc = nav.get_altitude_acceptance_radius()
-                if ie.gt(takeoff_alt, 0.0) and ie.lt(takeoff_alt, alt_acc) { alt_acc = takeoff_alt / 2.0 }
+                if ie.gt(takeoff_alt, 0.0) and ie.lt(takeoff_alt, alt_acc) {
+                    alt_acc = takeoff_alt / 2.0
+                }
                 if ie.gt(gpos.alt, alt_amsl - alt_acc) { self.waypoint_position_reached = true }
-            } else if c == NAV_CMD_TAKEOFF {
-                if ie.ge(dist, 0.0) and ie.le(dist, nav.get_acceptance_radius()) and ie.le(dist_z, nav.get_altitude_acceptance_radius()) {
+            } elif c == NAV_CMD_TAKEOFF {
+                if ie.ge(dist, 0.0) and
+                    ie.le(dist, nav.get_acceptance_radius()) and
+                    ie.le(dist_z, nav.get_altitude_acceptance_radius()) {
                     self.waypoint_position_reached = true
                 }
-            } else if c == NAV_CMD_LOITER_TO_ALT {
+            } elif c == NAV_CMD_LOITER_TO_ALT {
                 let curr = nav.triplet.current
                 if ie.ge(math.fabs(curr.alt - alt_amsl), FLT_EPSILON) {
-                    let (d1, dxy1, dz1) = geo.get_distance_to_point_global_wgs84(item.lat, item.lon, curr.alt, gpos.lat, gpos.lon, gpos.alt)
-                    if ie.ge(d1, 0.0) and ie.le(dxy1, nav.get_acceptance_radius() + loiter_rad) and ie.le(dz1, nav.get_altitude_acceptance_radius()) {
+                    let (d1, dxy1, dz1) = geo.get_distance_to_point_global_wgs84(
+                        item.lat,
+                        item.lon,
+                        curr.alt,
+                        gpos.lat,
+                        gpos.lon,
+                        gpos.alt
+                    )
+                    if ie.ge(d1, 0.0) and
+                        ie.le(dxy1, nav.get_acceptance_radius() + loiter_rad) and
+                        ie.le(dz1, nav.get_altitude_acceptance_radius()) {
                         curr.alt = alt_amsl
                         curr.type_ = SETPOINT_TYPE_LOITER
                         nav.set_position_setpoint_triplet_updated()
                     }
-                } else if ie.ge(dist, 0.0) and ie.le(dist_xy, nav.get_acceptance_radius() + loiter_rad) and ie.le(dist_z, nav.get_altitude_acceptance_radius()) {
+                } elif ie.ge(dist, 0.0) and
+                    ie.le(dist_xy, nav.get_acceptance_radius() + loiter_rad) and
+                    ie.le(dist_z, nav.get_altitude_acceptance_radius()) {
                     self.waypoint_position_reached = true
                 }
-            } else if c == NAV_CMD_CONDITION_GATE {
+            } elif c == NAV_CMD_CONDITION_GATE {
                 let curr = nav.triplet.current
                 if curr.valid {
                     let proj = geo.MapProjection()
@@ -247,11 +303,15 @@ pub class MissionBlock extends NavigatorMode {
                 }
             } else {
                 var acceptance_radius = nav.get_acceptance_radius()
-                if mc and ie.finite(item.acceptance_radius) and ie.gt(item.acceptance_radius, FLT_EPSILON) {
+                if mc and
+                    ie.finite(item.acceptance_radius) and
+                    ie.gt(item.acceptance_radius, FLT_EPSILON) {
                     acceptance_radius = item.acceptance_radius
                 }
                 let alt_acc_rad = nav.get_altitude_acceptance_radius()
-                if ie.ge(dist_xy, 0.0) and ie.le(dist_xy, acceptance_radius) and ie.le(dist_z, alt_acc_rad) {
+                if ie.ge(dist_xy, 0.0) and
+                    ie.le(dist_xy, acceptance_radius) and
+                    ie.le(dist_z, alt_acc_rad) {
                     self.waypoint_position_reached = true
                 }
             }
@@ -263,13 +323,15 @@ pub class MissionBlock extends NavigatorMode {
             if mc and ie.finite(item.yaw) and lpos.heading_good_for_control {
                 let yaw_err = geo.wrap_pi(item.yaw - lpos.heading)
                 let yaw_timeout: float = nav.get_yaw_timeout()
-                let timed_out = ie.ge(yaw_timeout, 0.0) and now > self.time_item_started + int(yaw_timeout * 1000000.0)
-                if ie.lt(math.fabs(yaw_err), nav.get_yaw_threshold()) or (status.is_vtol and not item.force_heading) {
+                let timed_out = ie.ge(yaw_timeout, 0.0) and
+                    now > self.time_item_started + int(yaw_timeout * 1000000.0)
+                if ie.lt(math.fabs(yaw_err), nav.get_yaw_threshold()) or
+                    status.is_vtol and not item.force_heading {
                     self.waypoint_yaw_reached = true
-                } else if timed_out {
+                } elif timed_out {
                     if not item.force_heading {
                         self.waypoint_yaw_reached = true
-                    } else if status.nav_state == NAV_AUTO_MISSION {
+                    } elif status.nav_state == NAV_AUTO_MISSION {
                         nav.set_mission_failure_heading_timeout()
                     }
                 }
@@ -279,18 +341,40 @@ pub class MissionBlock extends NavigatorMode {
         }
         if self.waypoint_position_reached and self.waypoint_yaw_reached {
             let time_inside = self.get_time_inside(item)
-            let time_inside_reached = ie.lt(time_inside, FLT_EPSILON) or now >= int(time_inside * 1000000.0) + self.time_wp_reached
+            let time_inside_reached = ie.lt(time_inside, FLT_EPSILON) or
+                now >= int(time_inside * 1000000.0) + self.time_wp_reached
             if time_inside_reached {
                 let curr = nav.triplet.current
                 let next = nav.triplet.next
-                let range = geo.get_distance_to_next_waypoint(curr.lat, curr.lon, next.lat, next.lon)
-                if (item.loiter_exit_xtrack and next.valid and ie.finite(range)
-                    and (c == NAV_CMD_LOITER_TIME_LIMIT or c == NAV_CMD_LOITER_TO_ALT)) {
-                    var bearing = geo.get_bearing_to_next_waypoint(curr.lat, curr.lon, next.lat, next.lon)
+                let range = geo.get_distance_to_next_waypoint(
+                    curr.lat,
+                    curr.lon,
+                    next.lat,
+                    next.lon
+                )
+                if item.loiter_exit_xtrack and
+                    next.valid and
+                    ie.finite(range) and
+                    (c == NAV_CMD_LOITER_TIME_LIMIT or c == NAV_CMD_LOITER_TO_ALT) {
+                    var bearing = geo.get_bearing_to_next_waypoint(
+                        curr.lat,
+                        curr.lon,
+                        next.lat,
+                        next.lon
+                    )
                     let inner_angle = math.acos(ie.fmin(math.fabs(curr.loiter_radius / range), 1.0))
-                    bearing = if curr.loiter_direction_counter_clockwise { bearing + inner_angle } else { bearing - inner_angle }
+                    bearing = if curr.loiter_direction_counter_clockwise {
+                        bearing + inner_angle
+                    } else {
+                        bearing - inner_angle
+                    }
                     curr.type_ = SETPOINT_TYPE_POSITION
-                    let (lat, lon) = geo.waypoint_from_heading_and_distance(curr.lat, curr.lon, bearing, math.fabs(curr.loiter_radius))
+                    let (lat, lon) = geo.waypoint_from_heading_and_distance(
+                        curr.lat,
+                        curr.lon,
+                        bearing,
+                        math.fabs(curr.loiter_radius)
+                    )
                     curr.lat = lat
                     curr.lon = lon
                 }
@@ -310,8 +394,14 @@ pub class MissionBlock extends NavigatorMode {
 
     #: Publish a non-position mission item as a vehicle_command.
     pub fn issue_command(self, item: NavItem) -> void {
-        if item_contains_position(item) or item.nav_cmd == NAV_CMD_CONDITION_GATE or item.nav_cmd == NAV_CMD_DO_LAND_START { return }
-        let to_fw = item.nav_cmd == NAV_CMD_DO_VTOL_TRANSITION and ie.finite(item.time_inside) and int(item.time_inside) == VTOL_STATE_FW
+        if item_contains_position(item) or
+            item.nav_cmd == NAV_CMD_CONDITION_GATE or
+            item.nav_cmd == NAV_CMD_DO_LAND_START {
+            return
+        }
+        let to_fw = item.nav_cmd == NAV_CMD_DO_VTOL_TRANSITION and
+            ie.finite(item.time_inside) and
+            int(item.time_inside) == VTOL_STATE_FW
         if to_fw and self.nav.front_transition_inhibited() { return }
         if item.nav_cmd == NAV_CMD_DO_MOUNT_CONTROL { self.nav.acquire_gimbal_control() }
         let cmd = zero_command(item.nav_cmd)
@@ -333,15 +423,18 @@ pub class MissionBlock extends NavigatorMode {
 
     #: Hold time at the item (s): waypoints (multicopter), timed loiters and delays.
     pub fn get_time_inside(self, item: NavItem) -> float {
-        if ((item.nav_cmd == NAV_CMD_WAYPOINT and self.nav.status.vehicle_type == VEHICLE_TYPE_ROTARY_WING)
-            or item.nav_cmd == NAV_CMD_LOITER_TIME_LIMIT or item.nav_cmd == NAV_CMD_DELAY) {
+        if item.nav_cmd == NAV_CMD_WAYPOINT and self.nav.status.vehicle_type == VEHICLE_TYPE_ROTARY_WING or
+            item.nav_cmd == NAV_CMD_LOITER_TIME_LIMIT or
+            item.nav_cmd == NAV_CMD_DELAY {
             return ie.fmax(item.time_inside, 0.0)
         }
         return 0.0
     }
 
     pub fn item_has_timeout(self, item: NavItem) -> bool {
-        return item.nav_cmd == NAV_CMD_DO_WINCH or item.nav_cmd == NAV_CMD_DO_GRIPPER or item.nav_cmd == NAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW
+        return item.nav_cmd == NAV_CMD_DO_WINCH or
+            item.nav_cmd == NAV_CMD_DO_GRIPPER or
+            item.nav_cmd == NAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW
     }
 
     #: Convert a position item into `sp`; false (and `sp` untouched) for other items.
@@ -352,7 +445,11 @@ pub class MissionBlock extends NavigatorMode {
         sp.lon = item.lon
         sp.alt = self.abs_alt(item)
         sp.yaw = item.yaw
-        sp.loiter_radius = if ie.gt(math.fabs(item.loiter_radius), FLT_EPSILON) { math.fabs(item.loiter_radius) } else { nav.get_default_loiter_rad() }
+        sp.loiter_radius = if ie.gt(math.fabs(item.loiter_radius), FLT_EPSILON) {
+            math.fabs(item.loiter_radius)
+        } else {
+            nav.get_default_loiter_rad()
+        }
         sp.loiter_direction_counter_clockwise = ie.lt(item.loiter_radius, 0.0)
         sp.acceptance_radius = if ie.gt(item.acceptance_radius, FLT_EPSILON) and ie.finite(item.acceptance_radius) {
             item.acceptance_radius
@@ -366,21 +463,25 @@ pub class MissionBlock extends NavigatorMode {
         let c = item.nav_cmd
         if c == NAV_CMD_IDLE {
             sp.type_ = SETPOINT_TYPE_IDLE
-        } else if c == NAV_CMD_TAKEOFF or c == NAV_CMD_VTOL_TAKEOFF {
-            var already_flying = nav.status.arming_state == ARMING_STATE_ARMED and not nav.land_detected.landed and not nav.land_detected.maybe_landed
-            if nav.status.vehicle_type == VEHICLE_TYPE_ROTARY_WING { already_flying = already_flying and nav.takeoff_state == TAKEOFF_STATE_FLIGHT }
+        } elif c == NAV_CMD_TAKEOFF or c == NAV_CMD_VTOL_TAKEOFF {
+            var already_flying = nav.status.arming_state == ARMING_STATE_ARMED and
+                not nav.land_detected.landed and
+                not nav.land_detected.maybe_landed
+            if nav.status.vehicle_type == VEHICLE_TYPE_ROTARY_WING {
+                already_flying = already_flying and nav.takeoff_state == TAKEOFF_STATE_FLIGHT
+            }
             if already_flying {
                 sp.type_ = SETPOINT_TYPE_POSITION
             } else {
                 sp.type_ = SETPOINT_TYPE_TAKEOFF
                 sp.yaw = math.NAN
             }
-        } else if c == NAV_CMD_LAND or c == NAV_CMD_VTOL_LAND {
+        } elif c == NAV_CMD_LAND or c == NAV_CMD_VTOL_LAND {
             sp.type_ = SETPOINT_TYPE_LAND
-        } else if c == NAV_CMD_LOITER_TO_ALT {
+        } elif c == NAV_CMD_LOITER_TO_ALT {
             sp.alt = nav.gpos.alt
             sp.type_ = SETPOINT_TYPE_LOITER
-        } else if c == NAV_CMD_LOITER_TIME_LIMIT or c == NAV_CMD_LOITER_UNLIMITED {
+        } elif c == NAV_CMD_LOITER_TIME_LIMIT or c == NAV_CMD_LOITER_UNLIMITED {
             sp.type_ = SETPOINT_TYPE_LOITER
         } else {
             sp.type_ = SETPOINT_TYPE_POSITION
@@ -400,12 +501,20 @@ pub class MissionBlock extends NavigatorMode {
         item.origin = ORIGIN_ONBOARD
     }
 
-    pub fn set_loiter_item_from_current_position_setpoint(self, item: NavItem, ref: PositionSetpoint) -> void {
+    pub fn set_loiter_item_from_current_position_setpoint(
+        self,
+        item: NavItem,
+        ref: PositionSetpoint
+    ) -> void {
         self.set_loiter_item_common_fields(item)
         item.lat = ref.lat
         item.lon = ref.lon
         item.altitude = ref.alt
-        item.loiter_radius = if ref.loiter_direction_counter_clockwise { -ref.loiter_radius } else { ref.loiter_radius }
+        item.loiter_radius = if ref.loiter_direction_counter_clockwise {
+            -ref.loiter_radius
+        } else {
+            ref.loiter_radius
+        }
         item.yaw = ref.yaw
     }
 
@@ -502,7 +611,15 @@ pub class MissionBlock extends NavigatorMode {
         item.autocontinue = true
     }
 
-    pub fn set_loiter_to_alt_mission_item(self, item: NavItem, lat: float, lon: float, alt: float, yaw: float, loiter_radius: float) -> void {
+    pub fn set_loiter_to_alt_mission_item(
+        self,
+        item: NavItem,
+        lat: float,
+        lon: float,
+        alt: float,
+        yaw: float,
+        loiter_radius: float
+    ) -> void {
         item.nav_cmd = NAV_CMD_LOITER_TO_ALT
         item.lat = lat
         item.lon = lon
@@ -516,9 +633,21 @@ pub class MissionBlock extends NavigatorMode {
         item.loiter_radius = loiter_radius
     }
 
-    pub fn set_loiter_hold_mission_item(self, item: NavItem, lat: float, lon: float, alt: float, loiter_time: float, loiter_radius: float) -> void {
+    pub fn set_loiter_hold_mission_item(
+        self,
+        item: NavItem,
+        lat: float,
+        lon: float,
+        alt: float,
+        loiter_time: float,
+        loiter_radius: float
+    ) -> void {
         let autocontinue = ie.gt(loiter_time, -FLT_EPSILON)
-        item.nav_cmd = if autocontinue { NAV_CMD_LOITER_TIME_LIMIT } else { NAV_CMD_LOITER_UNLIMITED }
+        item.nav_cmd = if autocontinue {
+            NAV_CMD_LOITER_TIME_LIMIT
+        } else {
+            NAV_CMD_LOITER_UNLIMITED
+        }
         item.lat = lat
         item.lon = lon
         item.altitude = alt
@@ -531,7 +660,14 @@ pub class MissionBlock extends NavigatorMode {
         item.loiter_radius = loiter_radius
     }
 
-    pub fn set_move_to_position_mission_item(self, item: NavItem, lat: float, lon: float, alt: float, yaw: float) -> void {
+    pub fn set_move_to_position_mission_item(
+        self,
+        item: NavItem,
+        lat: float,
+        lon: float,
+        alt: float,
+        yaw: float
+    ) -> void {
         item.nav_cmd = NAV_CMD_WAYPOINT
         item.lat = lat
         item.lon = lon
@@ -544,7 +680,14 @@ pub class MissionBlock extends NavigatorMode {
         item.yaw = yaw
     }
 
-    pub fn set_land_mission_item(self, item: NavItem, lat: float, lon: float, alt: float, yaw: float) -> void {
+    pub fn set_land_mission_item(
+        self,
+        item: NavItem,
+        lat: float,
+        lon: float,
+        alt: float,
+        yaw: float
+    ) -> void {
         item.nav_cmd = NAV_CMD_LAND
         item.lat = lat
         item.lon = lon
@@ -561,9 +704,14 @@ pub class MissionBlock extends NavigatorMode {
         let nav = self.nav
         let min_gnd: float = nav.params.get("NAV_MIN_GND_DIST")
         let lpos = nav.lpos
-        if (ie.gt(min_gnd, FLT_EPSILON) and self.mission_item.nav_cmd != NAV_CMD_LAND and self.mission_item.nav_cmd != NAV_CMD_VTOL_LAND
-            and item_contains_position(item) and lpos.dist_bottom_valid and ie.lt(lpos.dist_bottom, min_gnd)
-            and ie.gt(lpos.vz, FLT_EPSILON) and ie.gt(nav.gpos.alt - self.abs_alt(item), 2.0)) {
+        if ie.gt(min_gnd, FLT_EPSILON) and
+            self.mission_item.nav_cmd != NAV_CMD_LAND and
+            self.mission_item.nav_cmd != NAV_CMD_VTOL_LAND and
+            item_contains_position(item) and
+            lpos.dist_bottom_valid and
+            ie.lt(lpos.dist_bottom, min_gnd) and
+            ie.gt(lpos.vz, FLT_EPSILON) and
+            ie.gt(nav.gpos.alt - self.abs_alt(item), 2.0) {
             nav.mavlink_log(2, "Terrain collision risk, descent is stopped")
             nav.triplet.current.alt = nav.gpos.alt
             nav.set_position_setpoint_triplet_updated()
@@ -577,7 +725,9 @@ pub class MissionBlock extends NavigatorMode {
         let target_alt: float = nav.triplet.current.alt
         let max_alt = ie.fmin(nav.lpos.hagl_max_z, nav.lpos.hagl_max_xy)
         let gpos = nav.gpos
-        if not nav.status_in_transition_to_fw() and gpos.terrain_alt_valid and ie.gt(target_alt - gpos.terrain_alt, max_alt) {
+        if not nav.status_in_transition_to_fw() and
+            gpos.terrain_alt_valid and
+            ie.gt(target_alt - gpos.terrain_alt, max_alt) {
             nav.mavlink_log(6, "Target altitude higher than max HAGL")
             nav.trigger_hagl_failsafe(self.state_id)
             self.set_loiter_item_from_current_position(self.mission_item)

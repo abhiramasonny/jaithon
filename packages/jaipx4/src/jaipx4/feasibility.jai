@@ -27,26 +27,82 @@ const JUMP_POSITION: int = 0
 const JUMP_JUMP: int = 1
 
 let _SUPPORTED: list[int] = [
-    NAV_CMD_IDLE, NAV_CMD_WAYPOINT, NAV_CMD_LOITER_UNLIMITED, NAV_CMD_LOITER_TIME_LIMIT, NAV_CMD_RETURN_TO_LAUNCH, NAV_CMD_LAND,
-    NAV_CMD_TAKEOFF, NAV_CMD_LOITER_TO_ALT, NAV_CMD_VTOL_TAKEOFF, NAV_CMD_VTOL_LAND, NAV_CMD_DELAY, NAV_CMD_CONDITION_GATE,
-    NAV_CMD_DO_WINCH, NAV_CMD_DO_GRIPPER, NAV_CMD_DO_AUTOTUNE_ENABLE, NAV_CMD_DO_JUMP, NAV_CMD_DO_CHANGE_SPEED, NAV_CMD_DO_SET_HOME,
-    NAV_CMD_DO_LAND_START, NAV_CMD_DO_TRIGGER_CONTROL, NAV_CMD_DO_DIGICAM_CONTROL, NAV_CMD_COMPONENT_ARM_DISARM,
-    NAV_CMD_IMAGE_START_CAPTURE, NAV_CMD_IMAGE_STOP_CAPTURE, NAV_CMD_VIDEO_START_CAPTURE, NAV_CMD_VIDEO_STOP_CAPTURE,
-    NAV_CMD_DO_CONTROL_VIDEO, NAV_CMD_DO_MOUNT_CONFIGURE, NAV_CMD_DO_MOUNT_CONTROL, NAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW,
-    NAV_CMD_DO_GIMBAL_MANAGER_CONFIGURE, NAV_CMD_DO_SET_ACTUATOR, NAV_CMD_DO_SET_ROI, NAV_CMD_DO_SET_ROI_LOCATION,
-    NAV_CMD_DO_SET_ROI_WPNEXT_OFFSET, NAV_CMD_DO_SET_ROI_NONE, NAV_CMD_DO_SET_CAM_TRIGG_DIST, NAV_CMD_OBLIQUE_SURVEY,
-    NAV_CMD_DO_SET_CAM_TRIGG_INTERVAL, NAV_CMD_SET_CAMERA_MODE, NAV_CMD_SET_CAMERA_SOURCE, NAV_CMD_SET_CAMERA_ZOOM,
-    NAV_CMD_SET_CAMERA_FOCUS, NAV_CMD_DO_VTOL_TRANSITION,
+    NAV_CMD_IDLE,
+    NAV_CMD_WAYPOINT,
+    NAV_CMD_LOITER_UNLIMITED,
+    NAV_CMD_LOITER_TIME_LIMIT,
+    NAV_CMD_RETURN_TO_LAUNCH,
+    NAV_CMD_LAND,
+    NAV_CMD_TAKEOFF,
+    NAV_CMD_LOITER_TO_ALT,
+    NAV_CMD_VTOL_TAKEOFF,
+    NAV_CMD_VTOL_LAND,
+    NAV_CMD_DELAY,
+    NAV_CMD_CONDITION_GATE,
+    NAV_CMD_DO_WINCH,
+    NAV_CMD_DO_GRIPPER,
+    NAV_CMD_DO_AUTOTUNE_ENABLE,
+    NAV_CMD_DO_JUMP,
+    NAV_CMD_DO_CHANGE_SPEED,
+    NAV_CMD_DO_SET_HOME,
+    NAV_CMD_DO_LAND_START,
+    NAV_CMD_DO_TRIGGER_CONTROL,
+    NAV_CMD_DO_DIGICAM_CONTROL,
+    NAV_CMD_COMPONENT_ARM_DISARM,
+    NAV_CMD_IMAGE_START_CAPTURE,
+    NAV_CMD_IMAGE_STOP_CAPTURE,
+    NAV_CMD_VIDEO_START_CAPTURE,
+    NAV_CMD_VIDEO_STOP_CAPTURE,
+    NAV_CMD_DO_CONTROL_VIDEO,
+    NAV_CMD_DO_MOUNT_CONFIGURE,
+    NAV_CMD_DO_MOUNT_CONTROL,
+    NAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW,
+    NAV_CMD_DO_GIMBAL_MANAGER_CONFIGURE,
+    NAV_CMD_DO_SET_ACTUATOR,
+    NAV_CMD_DO_SET_ROI,
+    NAV_CMD_DO_SET_ROI_LOCATION,
+    NAV_CMD_DO_SET_ROI_WPNEXT_OFFSET,
+    NAV_CMD_DO_SET_ROI_NONE,
+    NAV_CMD_DO_SET_CAM_TRIGG_DIST,
+    NAV_CMD_OBLIQUE_SURVEY,
+    NAV_CMD_DO_SET_CAM_TRIGG_INTERVAL,
+    NAV_CMD_SET_CAMERA_MODE,
+    NAV_CMD_SET_CAMERA_SOURCE,
+    NAV_CMD_SET_CAMERA_ZOOM,
+    NAV_CMD_SET_CAMERA_FOCUS,
+    NAV_CMD_DO_VTOL_TRANSITION,
 ]
 
 let _NOT_POSITION_FOR_TAKEOFF: list[int] = [
-    NAV_CMD_IDLE, NAV_CMD_DELAY, NAV_CMD_DO_JUMP, NAV_CMD_DO_CHANGE_SPEED, NAV_CMD_DO_SET_HOME, NAV_CMD_DO_LAND_START,
-    NAV_CMD_DO_TRIGGER_CONTROL, NAV_CMD_DO_DIGICAM_CONTROL, NAV_CMD_IMAGE_START_CAPTURE, NAV_CMD_IMAGE_STOP_CAPTURE,
-    NAV_CMD_VIDEO_START_CAPTURE, NAV_CMD_VIDEO_STOP_CAPTURE, NAV_CMD_DO_CONTROL_VIDEO, NAV_CMD_DO_MOUNT_CONFIGURE,
-    NAV_CMD_DO_MOUNT_CONTROL, NAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW, NAV_CMD_DO_GIMBAL_MANAGER_CONFIGURE, NAV_CMD_DO_SET_ROI,
-    NAV_CMD_DO_SET_ROI_LOCATION, NAV_CMD_DO_SET_ROI_WPNEXT_OFFSET, NAV_CMD_DO_SET_ROI_NONE, NAV_CMD_DO_SET_CAM_TRIGG_DIST,
-    NAV_CMD_OBLIQUE_SURVEY, NAV_CMD_DO_SET_CAM_TRIGG_INTERVAL, NAV_CMD_SET_CAMERA_MODE, NAV_CMD_SET_CAMERA_SOURCE,
-    NAV_CMD_SET_CAMERA_ZOOM, NAV_CMD_SET_CAMERA_FOCUS, NAV_CMD_DO_VTOL_TRANSITION,
+    NAV_CMD_IDLE,
+    NAV_CMD_DELAY,
+    NAV_CMD_DO_JUMP,
+    NAV_CMD_DO_CHANGE_SPEED,
+    NAV_CMD_DO_SET_HOME,
+    NAV_CMD_DO_LAND_START,
+    NAV_CMD_DO_TRIGGER_CONTROL,
+    NAV_CMD_DO_DIGICAM_CONTROL,
+    NAV_CMD_IMAGE_START_CAPTURE,
+    NAV_CMD_IMAGE_STOP_CAPTURE,
+    NAV_CMD_VIDEO_START_CAPTURE,
+    NAV_CMD_VIDEO_STOP_CAPTURE,
+    NAV_CMD_DO_CONTROL_VIDEO,
+    NAV_CMD_DO_MOUNT_CONFIGURE,
+    NAV_CMD_DO_MOUNT_CONTROL,
+    NAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW,
+    NAV_CMD_DO_GIMBAL_MANAGER_CONFIGURE,
+    NAV_CMD_DO_SET_ROI,
+    NAV_CMD_DO_SET_ROI_LOCATION,
+    NAV_CMD_DO_SET_ROI_WPNEXT_OFFSET,
+    NAV_CMD_DO_SET_ROI_NONE,
+    NAV_CMD_DO_SET_CAM_TRIGG_DIST,
+    NAV_CMD_OBLIQUE_SURVEY,
+    NAV_CMD_DO_SET_CAM_TRIGG_INTERVAL,
+    NAV_CMD_SET_CAMERA_MODE,
+    NAV_CMD_SET_CAMERA_SOURCE,
+    NAV_CMD_SET_CAMERA_ZOOM,
+    NAV_CMD_SET_CAMERA_FOCUS,
+    NAV_CMD_DO_VTOL_TRANSITION,
 ]
 
 #: FeasibilityChecker: per-item checks run in mission order; `nav` supplies params, Home, status and messages.
@@ -112,9 +168,13 @@ pub class FeasibilityChecker {
 
     #: Whether any check failed.
     pub fn some_check_failed(self) -> bool {
-        return (self.mission_validity_failed or self.takeoff_failed or self.land_pattern_validity_failed
-            or self.distance_between_waypoints_failed or self.fixed_wing_land_approach_failed
-            or self.takeoff_land_available_failed or self.items_fit_to_vehicle_type_failed)
+        return self.mission_validity_failed or
+            self.takeoff_failed or
+            self.land_pattern_validity_failed or
+            self.distance_between_waypoints_failed or
+            self.fixed_wing_land_approach_failed or
+            self.takeoff_land_available_failed or
+            self.items_fit_to_vehicle_type_failed
     }
 
     fn update_data(self) -> void {
@@ -126,9 +186,9 @@ pub class FeasibilityChecker {
         let status = nav.status
         if status.is_vtol {
             self.vehicle_type = VT_VTOL
-        } else if status.vehicle_type == VEHICLE_TYPE_ROTARY_WING {
+        } elif status.vehicle_type == VEHICLE_TYPE_ROTARY_WING {
             self.vehicle_type = VT_ROTARY
-        } else if status.vehicle_type == VEHICLE_TYPE_FIXED_WING {
+        } elif status.vehicle_type == VEHICLE_TYPE_FIXED_WING {
             self.vehicle_type = VT_FIXED
         } else {
             self.vehicle_type = VT_OTHER
@@ -146,33 +206,46 @@ pub class FeasibilityChecker {
             self.reset()
             self.update_data()
         }
-        if not self.mission_validity_failed { self.mission_validity_failed = not self.check_mission_item_validity(item, current_index) }
+        if not self.mission_validity_failed {
+            self.mission_validity_failed = not self.check_mission_item_validity(item, current_index)
+        }
         if self.mission_validity_failed { return false }
-        if not self.distance_between_waypoints_failed { self.distance_between_waypoints_failed = not self.check_distances_between_waypoints(item) }
-        if not self.first_waypoint_found { let _r = self.check_horizontal_distance_to_first_waypoint(item) }
+        if not self.distance_between_waypoints_failed {
+            self.distance_between_waypoints_failed = not self.check_distances_between_waypoints(item)
+        }
+        if not self.first_waypoint_found {
+            let _r = self.check_horizontal_distance_to_first_waypoint(item)
+        }
         if not self.takeoff_failed { self.takeoff_failed = not self.check_takeoff(item) }
-        if not self.items_fit_to_vehicle_type_failed { self.items_fit_to_vehicle_type_failed = not self.check_items_fit_to_vehicle_type(item) }
+        if not self.items_fit_to_vehicle_type_failed {
+            self.items_fit_to_vehicle_type_failed = not self.check_items_fit_to_vehicle_type(item)
+        }
         if self.vehicle_type == VT_VTOL or self.vehicle_type == VT_FIXED {
             if not self.land_pattern_validity_failed {
                 self.land_pattern_validity_failed = not self.check_land_pattern_validity(item, current_index, total_count - 1)
             }
-        } else if self.vehicle_type == VT_ROTARY {
+        } elif self.vehicle_type == VT_ROTARY {
             self.landing_valid = self.landing_valid or item.nav_cmd == NAV_CMD_LAND
         }
-        if current_index == total_count - 1 { self.takeoff_land_available_failed = not self.check_takeoff_land_available() }
+        if current_index == total_count - 1 {
+            self.takeoff_land_available_failed = not self.check_takeoff_land_available()
+        }
         return true
     }
 
     fn check_mission_item_validity(self, item: NavItem, current_index: int) -> bool {
-        if item.altitude_is_relative and not ie.finite(self.home_alt_msl) and item_contains_position(item) {
+        if item.altitude_is_relative and
+            not ie.finite(self.home_alt_msl) and
+            item_contains_position(item) {
             self.log(f"Mission rejected: No home pos, WP {current_index + 1} uses rel alt")
             return false
         }
-        if not (item.nav_cmd in _SUPPORTED) {
+        if not item.nav_cmd in _SUPPORTED {
             self.log(f"Mission rejected: item {current_index + 1}: unsupported cmd: {item.nav_cmd}")
             return false
         }
-        if item.nav_cmd == NAV_CMD_DO_JUMP and (item.do_jump_mission_index < 0 or item.do_jump_mission_index >= current_index) {
+        if item.nav_cmd == NAV_CMD_DO_JUMP and
+            (item.do_jump_mission_index < 0 or item.do_jump_mission_index >= current_index) {
             self.log(f"Mission rejected: DO_JUMP {current_index + 1} must target an earlier item")
             return false
         }
@@ -185,23 +258,36 @@ pub class FeasibilityChecker {
 
     fn check_takeoff(self, item: NavItem) -> bool {
         if item.nav_cmd == NAV_CMD_TAKEOFF or item.nav_cmd == NAV_CMD_VTOL_TAKEOFF {
-            let takeoff_alt = if item.altitude_is_relative { item.altitude } else { item.altitude - self.home_alt_msl }
+            let takeoff_alt = if item.altitude_is_relative {
+                item.altitude
+            } else {
+                item.altitude - self.home_alt_msl
+            }
             if ie.lt(takeoff_alt, FLT_EPSILON) {
                 self.log("Mission rejected: Takeoff altitude below home altitude!")
                 return false
             }
-            if not self.has_vtol_takeoff { self.has_vtol_takeoff = item.nav_cmd == NAV_CMD_VTOL_TAKEOFF }
+            if not self.has_vtol_takeoff {
+                self.has_vtol_takeoff = item.nav_cmd == NAV_CMD_VTOL_TAKEOFF
+            }
             self.has_takeoff = true
             if self.found_item_with_position {
                 self.log("Mission rejected: takeoff not first waypoint item")
                 return false
             }
         }
-        if not self.found_item_with_position { self.found_item_with_position = not (item.nav_cmd in _NOT_POSITION_FOR_TAKEOFF) }
+        if not self.found_item_with_position {
+            self.found_item_with_position = not item.nav_cmd in _NOT_POSITION_FOR_TAKEOFF
+        }
         return true
     }
 
-    fn check_land_pattern_validity(self, item: NavItem, current_index: int, last_index: int) -> bool {
+    fn check_land_pattern_validity(
+        self,
+        item: NavItem,
+        current_index: int,
+        last_index: int
+    ) -> bool {
         if item.nav_cmd == NAV_CMD_DO_LAND_START {
             if self.do_land_start_index >= 0 {
                 self.log("Mission rejected: more than one land start.")
@@ -217,13 +303,15 @@ pub class FeasibilityChecker {
                 self.log("Mission rejected: starts with land waypoint.")
                 return false
             }
-        } else if item.nav_cmd == NAV_CMD_RETURN_TO_LAUNCH {
+        } elif item.nav_cmd == NAV_CMD_RETURN_TO_LAUNCH {
             if land_start_found and self.do_land_start_index < current_index {
                 self.log("Mission rejected: land start item before Return item is not possible.")
                 return false
             }
         }
-        if current_index == last_index and land_start_found and self.do_land_start_index > self.landing_approach_index {
+        if current_index == last_index and
+            land_start_found and
+            self.do_land_start_index > self.landing_approach_index {
             self.log("Mission rejected: invalid land start.")
             return false
         }
@@ -235,7 +323,7 @@ pub class FeasibilityChecker {
         let result = self.has_takeoff == self.landing_valid
         if not result and self.has_takeoff {
             self.log("Mission rejected: Add Landing item or remove Takeoff.")
-        } else if not result and self.landing_valid {
+        } elif not result and self.landing_valid {
             self.log("Mission rejected: Add Takeoff item or remove Landing.")
         }
         return result
@@ -248,7 +336,9 @@ pub class FeasibilityChecker {
             return self.has_takeoff
         }
         if req == 2 {
-            if not self.landing_valid { self.log("Mission rejected: Landing waypoint/pattern required.") }
+            if not self.landing_valid {
+                self.log("Mission rejected: Landing waypoint/pattern required.")
+            }
             return self.landing_valid
         }
         if req == 3 {
@@ -259,16 +349,26 @@ pub class FeasibilityChecker {
         if req == 4 { return self.both_or_neither() }
         if req == 5 {
             if self.is_landed { return self.both_or_neither() }
-            if not self.landing_valid { self.log("Mission rejected: Landing waypoint/pattern required.") }
+            if not self.landing_valid {
+                self.log("Mission rejected: Landing waypoint/pattern required.")
+            }
             return self.landing_valid
         }
         return true
     }
 
     fn check_horizontal_distance_to_first_waypoint(self, item: NavItem) -> bool {
-        if ie.gt(self.dist_1wp, FLT_EPSILON) and ie.finite(self.home_lat) and ie.finite(self.home_lon) and item_contains_position(item) {
+        if ie.gt(self.dist_1wp, FLT_EPSILON) and
+            ie.finite(self.home_lat) and
+            ie.finite(self.home_lon) and
+            item_contains_position(item) {
             self.first_waypoint_found = true
-            let d = geo.get_distance_to_next_waypoint(item.lat, item.lon, self.home_lat, self.home_lon)
+            let d = geo.get_distance_to_next_waypoint(
+                item.lat,
+                item.lon,
+                self.home_lat,
+                self.home_lon
+            )
             if ie.lt(d, self.dist_1wp) { return true }
             self.log(f"First waypoint far away from home: {int(d)}m. Correct mission loaded?")
             return false
@@ -279,8 +379,14 @@ pub class FeasibilityChecker {
     fn check_distances_between_waypoints(self, item: NavItem) -> bool {
         if not item_contains_position(item) { return true }
         if ie.finite(self.last_lat) and ie.finite(self.last_lon) {
-            let d = geo.get_distance_to_next_waypoint(item.lat, item.lon, self.last_lat, self.last_lon)
-            if ie.lt(d, 0.05) and (item.nav_cmd == NAV_CMD_CONDITION_GATE or self.last_cmd == NAV_CMD_CONDITION_GATE) {
+            let d = geo.get_distance_to_next_waypoint(
+                item.lat,
+                item.lon,
+                self.last_lat,
+                self.last_lon
+            )
+            if ie.lt(d, 0.05) and
+                (item.nav_cmd == NAV_CMD_CONDITION_GATE or self.last_cmd == NAV_CMD_CONDITION_GATE) {
                 self.log(f"Distance between waypoint and gate too close: {int(d)} meters")
                 return false
             }
@@ -293,7 +399,8 @@ pub class FeasibilityChecker {
 
     fn check_items_fit_to_vehicle_type(self, item: NavItem) -> bool {
         let c = item.nav_cmd
-        if self.vehicle_type != VT_VTOL and (c == NAV_CMD_VTOL_TAKEOFF or c == NAV_CMD_VTOL_LAND or c == NAV_CMD_DO_VTOL_TRANSITION) {
+        if self.vehicle_type != VT_VTOL and
+            (c == NAV_CMD_VTOL_TAKEOFF or c == NAV_CMD_VTOL_LAND or c == NAV_CMD_DO_VTOL_TRANSITION) {
             self.log("Mission rejected: Mission contains VTOL items but vehicle is not a VTOL")
             return false
         }
@@ -351,7 +458,12 @@ pub class MissionFeasibilityChecker {
         return not failed
     }
 
-    fn find_jump_target(self, items: list[NavItem], target_index: int, jump_index: int) -> tuple[int, int] {
+    fn find_jump_target(
+        self,
+        items: list[NavItem],
+        target_index: int,
+        jump_index: int
+    ) -> tuple[int, int] {
         var i = target_index
         while i >= 0 and i < jump_index {
             let item = items[i]
@@ -365,7 +477,10 @@ pub class MissionFeasibilityChecker {
     fn check_jump_target(self, items: list[NavItem], jump: NavItem, jump_index: int) -> bool {
         let (kind, _i) = self.find_jump_target(items, jump.do_jump_mission_index, jump_index)
         if kind == JUMP_POSITION { return true }
-        self.nav.mavlink_log(2, f"Mission rejected: DO_JUMP {jump_index + 1} target reaches a DO_JUMP before a waypoint")
+        self.nav.mavlink_log(
+            2,
+            f"Mission rejected: DO_JUMP {jump_index + 1} target reaches a DO_JUMP before a waypoint"
+        )
         return false
     }
 
@@ -388,8 +503,11 @@ pub class MissionFeasibilityChecker {
             if not r[i] {
                 let waypoint = batch.indices[i] + 1
                 if ie.gt(batch.paths[i].end_radius, 0.0) {
-                    self.nav.mavlink_log(2, f"Geofence breach by loiter circle of waypoint {waypoint}")
-                } else if batch.is_jump[i] {
+                    self.nav.mavlink_log(
+                        2,
+                        f"Geofence breach by loiter circle of waypoint {waypoint}"
+                    )
+                } elif batch.is_jump[i] {
                     self.nav.mavlink_log(2, f"Geofence breach on DO_JUMP {waypoint} path")
                 } else {
                     self.nav.mavlink_log(2, f"Geofence breach on path to waypoint {waypoint}")
@@ -403,7 +521,12 @@ pub class MissionFeasibilityChecker {
         return true
     }
 
-    fn check_mission_against_geofence(self, items: list[NavItem], home_alt: float, home_valid: bool) -> bool {
+    fn check_mission_against_geofence(
+        self,
+        items: list[NavItem],
+        home_alt: float,
+        home_valid: bool
+    ) -> bool {
         let nav = self.nav
         let fence = nav.geofence
         if fence.is_home_required() and not home_valid {
@@ -430,7 +553,9 @@ pub class MissionFeasibilityChecker {
                 let (kind, idx) = self.find_jump_target(items, item.do_jump_mission_index, i)
                 if kind == JUMP_POSITION {
                     let t = items[idx]
-                    if not self.add_path(batch, PathCheck(prev_lat, prev_lon, t.lat, t.lon, 0.0), i, true) { return false }
+                    if not self.add_path(batch, PathCheck(prev_lat, prev_lon, t.lat, t.lon, 0.0), i, true) {
+                        return false
+                    }
                 }
                 continue
             }
@@ -440,15 +565,27 @@ pub class MissionFeasibilityChecker {
                 failed_item = i
                 break
             }
-            let altitude = if item.altitude_is_relative { item.altitude + home_alt } else { item.altitude }
-            var point_valid = (ie.finite(item.lat) and ie.finite(item.lon) and ie.finite(altitude)
-                and ie.le(math.fabs(item.lat), 90.0) and ie.le(math.fabs(item.lon), 180.0))
+            let altitude = if item.altitude_is_relative {
+                item.altitude + home_alt
+            } else {
+                item.altitude
+            }
+            var point_valid = ie.finite(item.lat) and
+                ie.finite(item.lon) and
+                ie.finite(altitude) and
+                ie.le(math.fabs(item.lat), 90.0) and
+                ie.le(math.fabs(item.lon), 180.0)
             if point_valid {
                 if not have_previous {
-                    point_valid = fence.check_point_against_all_geofences(item.lat, item.lon, altitude)
+                    point_valid = fence.check_point_against_all_geofences(
+                        item.lat,
+                        item.lon,
+                        altitude
+                    )
                 } else {
-                    point_valid = (fence.is_closer_than_max_dist_to_home(item.lat, item.lon, altitude)
-                        and fence.is_below_max_altitude(altitude) and fence.is_within_altitude_band(altitude))
+                    point_valid = fence.is_closer_than_max_dist_to_home(item.lat, item.lon, altitude) and
+                        fence.is_below_max_altitude(altitude) and
+                        fence.is_within_altitude_band(altitude)
                 }
             }
             if not point_valid {
@@ -461,14 +598,26 @@ pub class MissionFeasibilityChecker {
                 prev_lon = item.lon
                 have_previous = true
             }
-            if not self.add_path(batch, PathCheck(prev_lat, prev_lon, item.lat, item.lon, 0.0), i, false) { return false }
+            if not self.add_path(batch, PathCheck(prev_lat, prev_lon, item.lat, item.lon, 0.0), i, false) {
+                return false
+            }
             prev_lat = item.lat
             prev_lon = item.lon
             end_loiter_radius = 0.0
-            if not circling or item.nav_cmd == NAV_CMD_LAND or item.nav_cmd == NAV_CMD_VTOL_LAND { continue }
-            let radius = if ie.gt(math.fabs(item.loiter_radius), FLT_EPSILON) { math.fabs(item.loiter_radius) } else { nav.get_default_loiter_rad() }
-            if item.nav_cmd == NAV_CMD_LOITER_UNLIMITED or item.nav_cmd == NAV_CMD_LOITER_TIME_LIMIT or item.nav_cmd == NAV_CMD_LOITER_TO_ALT {
-                if not self.add_path(batch, PathCheck(item.lat, item.lon, item.lat, item.lon, radius), i, false) { return false }
+            if not circling or item.nav_cmd == NAV_CMD_LAND or item.nav_cmd == NAV_CMD_VTOL_LAND {
+                continue
+            }
+            let radius = if ie.gt(math.fabs(item.loiter_radius), FLT_EPSILON) {
+                math.fabs(item.loiter_radius)
+            } else {
+                nav.get_default_loiter_rad()
+            }
+            if item.nav_cmd == NAV_CMD_LOITER_UNLIMITED or
+                item.nav_cmd == NAV_CMD_LOITER_TIME_LIMIT or
+                item.nav_cmd == NAV_CMD_LOITER_TO_ALT {
+                if not self.add_path(batch, PathCheck(item.lat, item.lon, item.lat, item.lon, radius), i, false) {
+                    return false
+                }
             } else {
                 end_loiter_radius = radius
                 end_loiter_item = i

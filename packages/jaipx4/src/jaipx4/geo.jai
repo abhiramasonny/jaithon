@@ -29,7 +29,12 @@ pub fn wrap_pi(x: float) -> float { return wrap(x, -PI, PI) }
 pub fn wrap_2pi(x: float) -> float { return wrap(x, 0.0, 2.0 * PI) }
 
 #: Haversine distance (m) between two positions in degrees.
-pub fn get_distance_to_next_waypoint(lat_now: float, lon_now: float, lat_next: float, lon_next: float) -> float {
+pub fn get_distance_to_next_waypoint(
+    lat_now: float,
+    lon_now: float,
+    lat_next: float,
+    lon_next: float
+) -> float {
     let lat_now_rad = radians(lat_now)
     let lat_next_rad = radians(lat_next)
     let d_lat = lat_next_rad - lat_now_rad
@@ -42,43 +47,65 @@ pub fn get_distance_to_next_waypoint(lat_now: float, lon_now: float, lat_next: f
 }
 
 #: Initial great-circle bearing (rad, wrapped to [-pi, pi)) from now to next.
-pub fn get_bearing_to_next_waypoint(lat_now: float, lon_now: float, lat_next: float, lon_next: float) -> float {
+pub fn get_bearing_to_next_waypoint(
+    lat_now: float,
+    lon_now: float,
+    lat_next: float,
+    lon_next: float
+) -> float {
     let lat_now_rad = radians(lat_now)
     let lat_next_rad = radians(lat_next)
     let cos_lat_next = math.cos(lat_next_rad)
     let d_lon = radians(lon_next - lon_now)
     let y = math.sin(d_lon) * cos_lat_next
-    let x = math.cos(lat_now_rad) * math.sin(lat_next_rad) - math.sin(lat_now_rad) * cos_lat_next * math.cos(d_lon)
+    let x = math.cos(lat_now_rad) * math.sin(lat_next_rad) -
+        math.sin(lat_now_rad) * cos_lat_next * math.cos(d_lon)
     return wrap_pi(math.atan2(y, x))
 }
 
 #: The position `dist` metres from the start along `bearing` (rad), as `(lat, lon)` in degrees.
-pub fn waypoint_from_heading_and_distance(lat_start: float, lon_start: float, bearing: float, dist: float) -> tuple[float, float] {
+pub fn waypoint_from_heading_and_distance(
+    lat_start: float,
+    lon_start: float,
+    bearing: float,
+    dist: float
+) -> tuple[float, float] {
     let b = wrap_2pi(bearing)
     let ratio = dist / RADIUS_OF_EARTH
     let lat_start_rad = radians(lat_start)
     let lon_start_rad = radians(lon_start)
-    let lat_t = math.asin(math.sin(lat_start_rad) * math.cos(ratio) + math.cos(lat_start_rad) * math.sin(ratio) * math.cos(b))
-    let lon_t = lon_start_rad + math.atan2(
-        math.sin(b) * math.sin(ratio) * math.cos(lat_start_rad),
-        math.cos(ratio) - math.sin(lat_start_rad) * math.sin(lat_t)
+    let lat_t = math.asin(
+        math.sin(lat_start_rad) * math.cos(ratio) +
+            math.cos(lat_start_rad) * math.sin(ratio) * math.cos(b)
     )
+    let lon_t = lon_start_rad +
+        math.atan2(math.sin(b) * math.sin(ratio) * math.cos(lat_start_rad), math.cos(ratio) - math.sin(lat_start_rad) * math.sin(lat_t))
     return (degrees(lat_t), degrees(lon_t))
 }
 
 #: North and east components (m) of the great-circle vector from now to next.
-pub fn get_vector_to_next_waypoint(lat_now: float, lon_now: float, lat_next: float, lon_next: float) -> tuple[float, float] {
+pub fn get_vector_to_next_waypoint(
+    lat_now: float,
+    lon_now: float,
+    lat_next: float,
+    lon_next: float
+) -> tuple[float, float] {
     let lat_now_rad = radians(lat_now)
     let lat_next_rad = radians(lat_next)
     let d_lon = radians(lon_next) - radians(lon_now)
-    let v_n = RADIUS_OF_EARTH * (math.cos(lat_now_rad) * math.sin(lat_next_rad)
-        - math.sin(lat_now_rad) * math.cos(lat_next_rad) * math.cos(d_lon))
+    let v_n = RADIUS_OF_EARTH *
+        (math.cos(lat_now_rad) * math.sin(lat_next_rad) - math.sin(lat_now_rad) * math.cos(lat_next_rad) * math.cos(d_lon))
     let v_e = RADIUS_OF_EARTH * math.sin(d_lon) * math.cos(lat_next_rad)
     return (v_n, v_e)
 }
 
 #: Flat-earth north and east components (m) from now to next.
-pub fn get_vector_to_next_waypoint_fast(lat_now: float, lon_now: float, lat_next: float, lon_next: float) -> tuple[float, float] {
+pub fn get_vector_to_next_waypoint_fast(
+    lat_now: float,
+    lon_now: float,
+    lat_next: float,
+    lon_next: float
+) -> tuple[float, float] {
     let lat_now_rad = radians(lat_now)
     let d_lat = radians(lat_next) - lat_now_rad
     let d_lon = radians(lon_next) - radians(lon_now)
@@ -86,7 +113,12 @@ pub fn get_vector_to_next_waypoint_fast(lat_now: float, lon_now: float, lat_next
 }
 
 #: The position `(v_n, v_e)` metres from now on a flat earth, as `(lat, lon)` in degrees.
-pub fn add_vector_to_global_position(lat_now: float, lon_now: float, v_n: float, v_e: float) -> tuple[float, float] {
+pub fn add_vector_to_global_position(
+    lat_now: float,
+    lon_now: float,
+    v_n: float,
+    v_e: float
+) -> tuple[float, float] {
     let lat_now_rad = radians(lat_now)
     let lon_now_rad = radians(lon_now)
     return (
@@ -154,11 +186,17 @@ pub class MapProjection {
         let sin_lat = math.sin(lat_rad)
         let cos_lat = math.cos(lat_rad)
         let cos_d_lon = math.cos(lon_rad - self.ref_lon)
-        let arg = ie.constrain(self.ref_sin_lat * sin_lat + self.ref_cos_lat * cos_lat * cos_d_lon, -1.0, 1.0)
+        let arg = ie.constrain(
+            self.ref_sin_lat * sin_lat + self.ref_cos_lat * cos_lat * cos_d_lon,
+            -1.0,
+            1.0
+        )
         let c = math.acos(arg)
         var k = 1.0
         if ie.gt(math.fabs(c), 0.0) { k = c / math.sin(c) }
-        let x = k * (self.ref_cos_lat * sin_lat - self.ref_sin_lat * cos_lat * cos_d_lon) * RADIUS_OF_EARTH
+        let x = k *
+            (self.ref_cos_lat * sin_lat - self.ref_sin_lat * cos_lat * cos_d_lon) *
+            RADIUS_OF_EARTH
         let y = k * cos_lat * math.sin(lon_rad - self.ref_lon) * RADIUS_OF_EARTH
         return (x, y)
     }
@@ -171,8 +209,9 @@ pub class MapProjection {
         if ie.gt(math.fabs(c), 0.0) {
             let sin_c = math.sin(c)
             let cos_c = math.cos(c)
-            let lat_rad = math.asin(cos_c * self.ref_sin_lat + (x_rad * sin_c * self.ref_cos_lat) / c)
-            let lon_rad = self.ref_lon + math.atan2(y_rad * sin_c, c * self.ref_cos_lat * cos_c - x_rad * self.ref_sin_lat * sin_c)
+            let lat_rad = math.asin(cos_c * self.ref_sin_lat + x_rad * sin_c * self.ref_cos_lat / c)
+            let lon_rad = self.ref_lon +
+                math.atan2(y_rad * sin_c, c * self.ref_cos_lat * cos_c - x_rad * self.ref_sin_lat * sin_c)
             return (degrees(lat_rad), degrees(lon_rad))
         }
         return (degrees(self.ref_lat), degrees(self.ref_lon))

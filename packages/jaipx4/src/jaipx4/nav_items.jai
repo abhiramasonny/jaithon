@@ -154,15 +154,15 @@ pub class NavItem {
     pub fn set_param(self, i: int, v: float) -> void {
         if i == 0 {
             self.time_inside = v
-        } else if i == 1 {
+        } elif i == 1 {
             self.acceptance_radius = v
-        } else if i == 2 {
+        } elif i == 2 {
             self.loiter_radius = v
-        } else if i == 3 {
+        } elif i == 3 {
             self.yaw = v
-        } else if i == 4 {
+        } elif i == 4 {
             self.p4 = v
-        } else if i == 5 {
+        } elif i == 5 {
             self.p5 = v
         } else {
             self.altitude = v
@@ -198,13 +198,21 @@ pub class NavItem {
 #: mission_item_utils.h `mission_item_contains_position`.
 pub fn item_contains_position(item: NavItem) -> bool {
     let c = item.nav_cmd
-    return (c == NAV_CMD_WAYPOINT or c == NAV_CMD_LOITER_UNLIMITED or c == NAV_CMD_LOITER_TIME_LIMIT or c == NAV_CMD_LAND
-        or c == NAV_CMD_TAKEOFF or c == NAV_CMD_LOITER_TO_ALT or c == NAV_CMD_VTOL_TAKEOFF or c == NAV_CMD_VTOL_LAND)
+    return c == NAV_CMD_WAYPOINT or
+        c == NAV_CMD_LOITER_UNLIMITED or
+        c == NAV_CMD_LOITER_TIME_LIMIT or
+        c == NAV_CMD_LAND or
+        c == NAV_CMD_TAKEOFF or
+        c == NAV_CMD_LOITER_TO_ALT or
+        c == NAV_CMD_VTOL_TAKEOFF or
+        c == NAV_CMD_VTOL_LAND
 }
 
 fn _is_global(frame: int) -> bool {
-    return (frame == NAV_FRAME_GLOBAL or frame == NAV_FRAME_GLOBAL_RELATIVE_ALT or frame == NAV_FRAME_GLOBAL_INT
-        or frame == NAV_FRAME_GLOBAL_RELATIVE_ALT_INT)
+    return frame == NAV_FRAME_GLOBAL or
+        frame == NAV_FRAME_GLOBAL_RELATIVE_ALT or
+        frame == NAV_FRAME_GLOBAL_INT or
+        frame == NAV_FRAME_GLOBAL_RELATIVE_ALT_INT
 }
 
 fn _int_param_is_unset(v: int) -> bool { return v == INT32_MAX or v == INT32_MIN }
@@ -217,13 +225,33 @@ fn _u16(v: float) -> int {
 }
 
 let _PLAIN_MISSION_COMMANDS: list[int] = [
-    NAV_CMD_DO_CHANGE_SPEED, NAV_CMD_DO_SET_HOME, NAV_CMD_DO_LAND_START, NAV_CMD_DO_TRIGGER_CONTROL,
-    NAV_CMD_DO_DIGICAM_CONTROL, NAV_CMD_DO_MOUNT_CONFIGURE, NAV_CMD_DO_MOUNT_CONTROL, NAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW,
-    NAV_CMD_SET_CAMERA_FOCUS, NAV_CMD_DO_GIMBAL_MANAGER_CONFIGURE, NAV_CMD_IMAGE_START_CAPTURE, NAV_CMD_IMAGE_STOP_CAPTURE,
-    NAV_CMD_VIDEO_START_CAPTURE, NAV_CMD_VIDEO_STOP_CAPTURE, NAV_CMD_DO_CONTROL_VIDEO, NAV_CMD_DO_SET_CAM_TRIGG_DIST,
-    NAV_CMD_OBLIQUE_SURVEY, NAV_CMD_DO_SET_CAM_TRIGG_INTERVAL, NAV_CMD_SET_CAMERA_MODE, NAV_CMD_SET_CAMERA_SOURCE,
-    NAV_CMD_DO_VTOL_TRANSITION, NAV_CMD_DELAY, NAV_CMD_RETURN_TO_LAUNCH, NAV_CMD_DO_SET_ROI_WPNEXT_OFFSET,
-    NAV_CMD_DO_SET_ROI_NONE, NAV_CMD_DO_AUTOTUNE_ENABLE, NAV_CMD_COMPONENT_ARM_DISARM,
+    NAV_CMD_DO_CHANGE_SPEED,
+    NAV_CMD_DO_SET_HOME,
+    NAV_CMD_DO_LAND_START,
+    NAV_CMD_DO_TRIGGER_CONTROL,
+    NAV_CMD_DO_DIGICAM_CONTROL,
+    NAV_CMD_DO_MOUNT_CONFIGURE,
+    NAV_CMD_DO_MOUNT_CONTROL,
+    NAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW,
+    NAV_CMD_SET_CAMERA_FOCUS,
+    NAV_CMD_DO_GIMBAL_MANAGER_CONFIGURE,
+    NAV_CMD_IMAGE_START_CAPTURE,
+    NAV_CMD_IMAGE_STOP_CAPTURE,
+    NAV_CMD_VIDEO_START_CAPTURE,
+    NAV_CMD_VIDEO_STOP_CAPTURE,
+    NAV_CMD_DO_CONTROL_VIDEO,
+    NAV_CMD_DO_SET_CAM_TRIGG_DIST,
+    NAV_CMD_OBLIQUE_SURVEY,
+    NAV_CMD_DO_SET_CAM_TRIGG_INTERVAL,
+    NAV_CMD_SET_CAMERA_MODE,
+    NAV_CMD_SET_CAMERA_SOURCE,
+    NAV_CMD_DO_VTOL_TRANSITION,
+    NAV_CMD_DELAY,
+    NAV_CMD_RETURN_TO_LAUNCH,
+    NAV_CMD_DO_SET_ROI_WPNEXT_OFFSET,
+    NAV_CMD_DO_SET_ROI_NONE,
+    NAV_CMD_DO_AUTOTUNE_ENABLE,
+    NAV_CMD_COMPONENT_ARM_DISARM,
 ]
 
 #: MavlinkMissionManager::parse_mavlink_mission_item: `(MAV_MISSION result, item)`. The per-command parameter
@@ -235,67 +263,71 @@ pub fn parse_mission_item(m: MissionItem) -> tuple[int, NavItem] {
         item.lat = float(m.x) * 1e-7
         item.lon = float(m.y) * 1e-7
         item.altitude = m.z
-        item.altitude_is_relative = m.frame == NAV_FRAME_GLOBAL_RELATIVE_ALT or m.frame == NAV_FRAME_GLOBAL_RELATIVE_ALT_INT
+        item.altitude_is_relative = m.frame == NAV_FRAME_GLOBAL_RELATIVE_ALT or
+            m.frame == NAV_FRAME_GLOBAL_RELATIVE_ALT_INT
         if c == NAV_CMD_WAYPOINT {
             item.nav_cmd = NAV_CMD_WAYPOINT
             item.time_inside = m.param1
             item.acceptance_radius = m.param2
             item.yaw = _yaw_deg(m.param4)
-        } else if c == NAV_CMD_LOITER_UNLIMITED {
+        } elif c == NAV_CMD_LOITER_UNLIMITED {
             item.nav_cmd = c
             item.loiter_radius = m.param3
             item.yaw = _yaw_deg(m.param4)
-        } else if c == NAV_CMD_LOITER_TIME_LIMIT {
+        } elif c == NAV_CMD_LOITER_TIME_LIMIT {
             item.nav_cmd = c
             item.time_inside = m.param1
             item.force_heading = ie.gt(m.param2, 0.0)
             item.loiter_radius = m.param3
             item.loiter_exit_xtrack = ie.gt(m.param4, 0.0)
             item.yaw = math.NAN
-        } else if c == NAV_CMD_LAND {
+        } elif c == NAV_CMD_LAND {
             item.nav_cmd = c
             item.time_inside = m.param1
             item.yaw = _yaw_deg(m.param4)
             item.do_jump_current_count = _u16(m.param2)
-        } else if c == NAV_CMD_TAKEOFF {
+        } elif c == NAV_CMD_TAKEOFF {
             item.nav_cmd = c
             item.yaw = _yaw_deg(m.param4)
-        } else if c == NAV_CMD_LOITER_TO_ALT {
+        } elif c == NAV_CMD_LOITER_TO_ALT {
             item.nav_cmd = c
             item.force_heading = ie.gt(m.param1, 0.0)
             item.loiter_radius = m.param2
             item.loiter_exit_xtrack = ie.gt(m.param4, 0.0)
             item.yaw = math.NAN
-        } else if c == NAV_CMD_ROI or c == NAV_CMD_DO_SET_ROI {
+        } elif c == NAV_CMD_ROI or c == NAV_CMD_DO_SET_ROI {
             let mode = if ie.finite(m.param1) { int(m.param1) } else { -1 }
             if mode == MAV_ROI_LOCATION {
                 item.nav_cmd = NAV_CMD_DO_SET_ROI
                 item.time_inside = float(MAV_ROI_LOCATION)
                 item.altitude = m.z
-            } else if mode == MAV_ROI_NONE {
+            } elif mode == MAV_ROI_NONE {
                 item.nav_cmd = NAV_CMD_DO_SET_ROI
                 item.time_inside = float(MAV_ROI_NONE)
             } else {
                 return (MAV_MISSION_INVALID_PARAM1, item)
             }
-        } else if c == NAV_CMD_DO_SET_ROI_LOCATION {
+        } elif c == NAV_CMD_DO_SET_ROI_LOCATION {
             item.nav_cmd = c
             item.altitude = m.z
-        } else if c == NAV_CMD_VTOL_TAKEOFF or c == NAV_CMD_VTOL_LAND {
+        } elif c == NAV_CMD_VTOL_TAKEOFF or c == NAV_CMD_VTOL_LAND {
             item.nav_cmd = c
             item.yaw = _yaw_deg(m.param4)
-        } else if c == NAV_CMD_CONDITION_GATE or c == NAV_CMD_FENCE_RETURN_POINT or c == NAV_CMD_RALLY_POINT {
+        } elif c == NAV_CMD_CONDITION_GATE or
+            c == NAV_CMD_FENCE_RETURN_POINT or
+            c == NAV_CMD_RALLY_POINT {
             item.nav_cmd = c
-        } else if c == NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION or c == NAV_CMD_FENCE_POLYGON_VERTEX_EXCLUSION {
+        } elif c == NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION or
+            c == NAV_CMD_FENCE_POLYGON_VERTEX_EXCLUSION {
             item.nav_cmd = c
             item.do_jump_current_count = _u16(m.param1 + 0.5)
-        } else if c == NAV_CMD_FENCE_CIRCLE_INCLUSION or c == NAV_CMD_FENCE_CIRCLE_EXCLUSION {
+        } elif c == NAV_CMD_FENCE_CIRCLE_INCLUSION or c == NAV_CMD_FENCE_CIRCLE_EXCLUSION {
             item.nav_cmd = c
             item.time_inside = m.param1
-        } else if c == NAV_CMD_COMPONENT_ARM_DISARM {
+        } elif c == NAV_CMD_COMPONENT_ARM_DISARM {
             item.nav_cmd = c
             item.time_inside = float(_u16(m.param1))
-        } else if c == NAV_CMD_DO_AUTOTUNE_ENABLE {
+        } elif c == NAV_CMD_DO_AUTOTUNE_ENABLE {
             item.nav_cmd = c
             item.time_inside = float(_u16(m.param1))
             item.acceptance_radius = float(_u16(m.param2))
@@ -304,7 +336,7 @@ pub fn parse_mission_item(m: MissionItem) -> tuple[int, NavItem] {
             return (MAV_MISSION_UNSUPPORTED, item)
         }
         item.frame = m.frame
-    } else if m.frame == NAV_FRAME_MISSION {
+    } elif m.frame == NAV_FRAME_MISSION {
         item.time_inside = m.param1
         item.acceptance_radius = m.param2
         item.loiter_radius = m.param3
@@ -313,26 +345,30 @@ pub fn parse_mission_item(m: MissionItem) -> tuple[int, NavItem] {
         item.p5 = float(m.y)
         item.altitude = m.z
         if c == NAV_CMD_DO_JUMP {
-            if not (ie.ge(m.param1, 0.0) and ie.lt(m.param1, float(m.seq))) { return (MAV_MISSION_INVALID_PARAM1, item) }
-            if not (ie.ge(m.param2, 0.0) and ie.le(m.param2, 65535.0)) { return (MAV_MISSION_INVALID_PARAM2, item) }
+            if not (ie.ge(m.param1, 0.0) and ie.lt(m.param1, float(m.seq))) {
+                return (MAV_MISSION_INVALID_PARAM1, item)
+            }
+            if not (ie.ge(m.param2, 0.0) and ie.le(m.param2, 65535.0)) {
+                return (MAV_MISSION_INVALID_PARAM2, item)
+            }
             item.nav_cmd = NAV_CMD_DO_JUMP
             item.do_jump_mission_index = int(m.param1)
             item.do_jump_current_count = 0
             item.do_jump_repeat_count = int(m.param2)
-        } else if c == NAV_CMD_ROI or c == NAV_CMD_DO_SET_ROI {
+        } elif c == NAV_CMD_ROI or c == NAV_CMD_DO_SET_ROI {
             let mode = if ie.finite(m.param1) { int(m.param1) } else { -1 }
             if mode == MAV_ROI_NONE or mode == MAV_ROI_WPNEXT or mode == MAV_ROI_WPINDEX {
                 item.nav_cmd = NAV_CMD_DO_SET_ROI
             } else {
                 return (MAV_MISSION_INVALID_PARAM1, item)
             }
-        } else if c == NAV_CMD_DO_WINCH or c == NAV_CMD_DO_GRIPPER or c in _PLAIN_MISSION_COMMANDS {
+        } elif c == NAV_CMD_DO_WINCH or c == NAV_CMD_DO_GRIPPER or c in _PLAIN_MISSION_COMMANDS {
             item.nav_cmd = c
-        } else if c == NAV_CMD_DO_SET_ACTUATOR {
+        } elif c == NAV_CMD_DO_SET_ACTUATOR {
             item.nav_cmd = c
             item.p4 = if _int_param_is_unset(m.x) { math.NAN } else { float(m.x) / 1e7 }
             item.p5 = if _int_param_is_unset(m.y) { math.NAN } else { float(m.y) / 1e7 }
-        } else if c == NAV_CMD_CONDITION_DELAY {
+        } elif c == NAV_CMD_CONDITION_DELAY {
             item.nav_cmd = NAV_CMD_DELAY
         } else {
             item.nav_cmd = NAV_CMD_INVALID

@@ -80,12 +80,23 @@ pub class RtlDirect extends MissionBlock {
             self.update_rtl_state()
             self.set_rtl_item()
         }
-        if self.rtl_state != RTL_STATE_IDLE and self.rtl_state != RTL_STATE_LAND { self.update_alt_to_avoid_terrain_collision(self.mission_item) }
+        if self.rtl_state != RTL_STATE_IDLE and self.rtl_state != RTL_STATE_LAND {
+            self.update_alt_to_avoid_terrain_collision(self.mission_item)
+        }
         if self.rtl_state == RTL_STATE_IDLE { nav.mode_completed(self.state_id) }
     }
 
     #: Set the destination and landing approach while inactive (`setRtlPosition`).
-    pub fn set_rtl_position(self, lat: float, lon: float, alt: float, yaw: float, approach_lat: float, approach_lon: float, is_current_position: bool) -> void {
+    pub fn set_rtl_position(
+        self,
+        lat: float,
+        lon: float,
+        alt: float,
+        yaw: float,
+        approach_lat: float,
+        approach_lon: float,
+        is_current_position: bool
+    ) -> void {
         if self.is_active() { return }
         self.dest_lat = lat
         self.dest_lon = lon
@@ -98,7 +109,12 @@ pub class RtlDirect extends MissionBlock {
         self.approach_height = math.NAN
         self.approach_loiter_radius = math.NAN
         self.sanitize_land_approach()
-        let d = geo.get_distance_to_next_waypoint(self.approach_lat, self.approach_lon, self.dest_lat, self.dest_lon)
+        let d = geo.get_distance_to_next_waypoint(
+            self.approach_lat,
+            self.approach_lon,
+            self.dest_lat,
+            self.dest_lon
+        )
         if ie.gt(d, self.nav.get_acceptance_radius()) { self.force_heading = true }
     }
 
@@ -108,20 +124,29 @@ pub class RtlDirect extends MissionBlock {
             self.approach_lat = self.dest_lat
             self.approach_lon = self.dest_lon
         }
-        if not ie.finite(self.approach_height) { self.approach_height = self.dest_alt + p.get("RTL_DESCEND_ALT") }
-        if not ie.finite(self.approach_loiter_radius) or ie.le(math.fabs(self.approach_loiter_radius), FLT_EPSILON) {
+        if not ie.finite(self.approach_height) {
+            self.approach_height = self.dest_alt + p.get("RTL_DESCEND_ALT")
+        }
+        if not ie.finite(self.approach_loiter_radius) or
+            ie.le(math.fabs(self.approach_loiter_radius), FLT_EPSILON) {
             self.approach_loiter_radius = p.get("RTL_LOITER_RAD")
         }
     }
 
     fn land_delay(self) -> float {
         let s = self.nav.status
-        if self.destination_is_current_position and not s.is_vtol and s.vehicle_type == VEHICLE_TYPE_FIXED_WING { return -1.0 }
+        if self.destination_is_current_position and
+            not s.is_vtol and
+            s.vehicle_type == VEHICLE_TYPE_FIXED_WING {
+            return -1.0
+        }
         return self.nav.params.get("RTL_LAND_DELAY")
     }
 
     #: Landing phase (`isLanding`).
-    pub fn is_landing(self) -> bool { return self.rtl_state != RTL_STATE_IDLE and self.rtl_state >= RTL_STATE_LOITER_DOWN }
+    pub fn is_landing(self) -> bool {
+        return self.rtl_state != RTL_STATE_IDLE and self.rtl_state >= RTL_STATE_LOITER_DOWN
+    }
 
     fn get_activation_state(self) -> int {
         let nav = self.nav
@@ -139,17 +164,21 @@ pub class RtlDirect extends MissionBlock {
         var new_state = RTL_STATE_IDLE
         if st == RTL_STATE_CLIMBING or st == RTL_STATE_AVOID_GEOFENCE {
             new_state = RTL_STATE_MOVE_TO_LOITER
-        } else if st == RTL_STATE_MOVE_TO_LOITER {
+        } elif st == RTL_STATE_MOVE_TO_LOITER {
             new_state = if not mc or wait { RTL_STATE_LOITER_DOWN } else { RTL_STATE_LAND }
-        } else if st == RTL_STATE_LOITER_DOWN {
+        } elif st == RTL_STATE_LOITER_DOWN {
             new_state = RTL_STATE_LOITER_HOLD
-        } else if st == RTL_STATE_LOITER_HOLD {
-            new_state = if s.is_vtol and s.vehicle_type == VEHICLE_TYPE_FIXED_WING { RTL_STATE_MOVE_TO_LAND } else { RTL_STATE_MOVE_TO_LAND_HOVER }
-        } else if st == RTL_STATE_MOVE_TO_LAND {
+        } elif st == RTL_STATE_LOITER_HOLD {
+            new_state = if s.is_vtol and s.vehicle_type == VEHICLE_TYPE_FIXED_WING {
+                RTL_STATE_MOVE_TO_LAND
+            } else {
+                RTL_STATE_MOVE_TO_LAND_HOVER
+            }
+        } elif st == RTL_STATE_MOVE_TO_LAND {
             new_state = RTL_STATE_TRANSITION_TO_MC
-        } else if st == RTL_STATE_TRANSITION_TO_MC {
+        } elif st == RTL_STATE_TRANSITION_TO_MC {
             new_state = RTL_STATE_MOVE_TO_LAND_HOVER
-        } else if st == RTL_STATE_MOVE_TO_LAND_HOVER {
+        } elif st == RTL_STATE_MOVE_TO_LAND_HOVER {
             new_state = RTL_STATE_LAND
         }
         self.rtl_state = new_state
@@ -160,10 +189,16 @@ pub class RtlDirect extends MissionBlock {
         let t = nav.triplet
         let gpos = nav.gpos
         let wv_en = nav.params.get_int("WV_EN") != 0
-        let destination_dist = geo.get_distance_to_next_waypoint(self.dest_lat, self.dest_lon, gpos.lat, gpos.lon)
+        let destination_dist = geo.get_distance_to_next_waypoint(
+            self.dest_lat,
+            self.dest_lon,
+            gpos.lat,
+            gpos.lon
+        )
         let loiter_altitude = ie.fmin(self.approach_height, self.rtl_alt)
         let is_close = ie.lt(destination_dist, nav.params.get("RTL_MIN_DIST"))
-        let force_exit_course = self.force_heading and nav.status.vehicle_type != VEHICLE_TYPE_ROTARY_WING
+        let force_exit_course = self.force_heading and
+            nav.status.vehicle_type != VEHICLE_TYPE_ROTARY_WING
         let item = self.mission_item
         item.force_heading = false
         var alt_acc = math.NAN
@@ -176,61 +211,104 @@ pub class RtlDirect extends MissionBlock {
             if prev is not null and nav.is_established_on_loiter(prev) {
                 c_lat = prev.lat
                 c_lon = prev.lon
-                radius = if prev.loiter_direction_counter_clockwise { -prev.loiter_radius } else { prev.loiter_radius }
+                radius = if prev.loiter_direction_counter_clockwise {
+                    -prev.loiter_radius
+                } else {
+                    prev.loiter_radius
+                }
             }
             let yaw = if wv_en { math.NAN } else { nav.lpos.heading }
             self.set_loiter_to_alt_mission_item(item, c_lat, c_lon, self.rtl_alt, yaw, radius)
-        } else if st == RTL_STATE_MOVE_TO_LOITER {
+        } elif st == RTL_STATE_MOVE_TO_LOITER {
             t.previous = t.current.copy()
             if nav.status.vehicle_type == VEHICLE_TYPE_FIXED_WING {
-                self.set_loiter_hold_mission_item(item, self.approach_lat, self.approach_lon, self.rtl_alt, 0.0, self.approach_loiter_radius)
+                self.set_loiter_hold_mission_item(
+                    item,
+                    self.approach_lat,
+                    self.approach_lon,
+                    self.rtl_alt,
+                    0.0,
+                    self.approach_loiter_radius
+                )
             } else {
                 let yaw = if is_close and not wv_en { self.dest_yaw } else { math.NAN }
-                self.set_move_to_position_mission_item(item, self.approach_lat, self.approach_lon, self.rtl_alt, yaw)
+                self.set_move_to_position_mission_item(
+                    item,
+                    self.approach_lat,
+                    self.approach_lon,
+                    self.rtl_alt,
+                    yaw
+                )
             }
-        } else if st == RTL_STATE_LOITER_DOWN {
+        } elif st == RTL_STATE_LOITER_DOWN {
             let yaw = if not wv_en { self.dest_yaw } else { math.NAN }
-            self.set_loiter_to_alt_mission_item(item, self.approach_lat, self.approach_lon, loiter_altitude, yaw, self.approach_loiter_radius)
+            self.set_loiter_to_alt_mission_item(
+                item,
+                self.approach_lat,
+                self.approach_lon,
+                loiter_altitude,
+                yaw,
+                self.approach_loiter_radius
+            )
             t.next.valid = true
             t.next.lat = self.dest_lat
             t.next.lon = self.dest_lon
             t.next.type_ = SETPOINT_TYPE_LAND
             if force_exit_course { item.force_heading = true }
             t.previous.valid = false
-        } else if st == RTL_STATE_LOITER_HOLD {
-            self.set_loiter_hold_mission_item(item, self.approach_lat, self.approach_lon, loiter_altitude, self.land_delay(), self.approach_loiter_radius)
+        } elif st == RTL_STATE_LOITER_HOLD {
+            self.set_loiter_hold_mission_item(
+                item,
+                self.approach_lat,
+                self.approach_lon,
+                loiter_altitude,
+                self.land_delay(),
+                self.approach_loiter_radius
+            )
             if ie.lt(self.land_delay(), -FLT_EPSILON) {
                 nav.mavlink_log(6, "Return: completed, loitering")
             } else {
                 alt_acc = FLT_MAX
                 if force_exit_course { item.force_heading = true }
             }
-        } else if st == RTL_STATE_MOVE_TO_LAND {
-            self.set_move_to_position_mission_item(item, self.dest_lat, self.dest_lon, loiter_altitude, math.NAN)
+        } elif st == RTL_STATE_MOVE_TO_LAND {
+            self.set_move_to_position_mission_item(
+                item,
+                self.dest_lat,
+                self.dest_lon,
+                loiter_altitude,
+                math.NAN
+            )
             item.vtol_back_transition = true
             t.previous.lat = self.approach_lat
             t.previous.lon = self.approach_lon
             t.previous.alt = self.abs_alt(item)
             t.previous.valid = true
-        } else if st == RTL_STATE_TRANSITION_TO_MC {
+        } elif st == RTL_STATE_TRANSITION_TO_MC {
             self.set_vtol_transition_item(item, VTOL_STATE_MC)
-        } else if st == RTL_STATE_MOVE_TO_LAND_HOVER {
+        } elif st == RTL_STATE_MOVE_TO_LAND_HOVER {
             let yaw = if not wv_en { self.dest_yaw } else { math.NAN }
             alt_acc = FLT_MAX
-            self.set_move_to_position_mission_item(item, self.dest_lat, self.dest_lon, loiter_altitude, yaw)
+            self.set_move_to_position_mission_item(
+                item,
+                self.dest_lat,
+                self.dest_lon,
+                loiter_altitude,
+                yaw
+            )
             nav.reset_position_setpoint(t.previous)
-        } else if st == RTL_STATE_LAND {
+        } elif st == RTL_STATE_LAND {
             let yaw = if not wv_en { self.dest_yaw } else { math.NAN }
             self.set_land_mission_item(item, self.dest_lat, self.dest_lon, self.dest_alt, yaw)
             item.do_jump_current_count = nav.params.get_int("RTL_PLD_MD")
             nav.mavlink_log(6, "Return: land at destination")
-        } else if st == RTL_STATE_IDLE {
+        } elif st == RTL_STATE_IDLE {
             self.set_idle_item(item)
         }
         self.reset_mission_item_reached()
         if not item_contains_position(item) {
             self.issue_command(item)
-        } else if self.mission_item_to_position_setpoint(item, t.current) {
+        } elif self.mission_item_to_position_setpoint(item, t.current) {
             t.current.alt_acceptance_radius = alt_acc
             nav.set_position_setpoint_triplet_updated()
         }
@@ -277,7 +355,9 @@ pub class Rtl extends NavigatorMode {
     pub fn on_active(self) -> void {
         self.rtl_direct.run(true)
         let now: int = self.nav.now
-        if now - self.destination_check_time > RTL_REPLAN_INTERVAL { self.destination_check_time = now }
+        if now - self.destination_check_time > RTL_REPLAN_INTERVAL {
+            self.destination_check_time = now
+        }
     }
 
     #: Landing phase of the return.
@@ -312,7 +392,11 @@ pub class Rtl extends NavigatorMode {
         self.rtl_status = s
     }
 
-    fn find_closest_safe_point(self, min_dist_in: float, skip_near_home: bool) -> tuple[int, float, float, float] {
+    fn find_closest_safe_point(
+        self,
+        min_dist_in: float,
+        skip_near_home: bool
+    ) -> tuple[int, float, float, float] {
         let nav = self.nav
         let home = nav.home
         var min_dist = min_dist_in
@@ -325,14 +409,23 @@ pub class Rtl extends NavigatorMode {
             let p = points[i]
             if p.nav_cmd != NAV_CMD_RALLY_POINT { continue }
             var alt = p.altitude
-            if p.frame == NAV_FRAME_GLOBAL_RELATIVE_ALT or p.frame == NAV_FRAME_GLOBAL_RELATIVE_ALT_INT {
+            if p.frame == NAV_FRAME_GLOBAL_RELATIVE_ALT or
+                p.frame == NAV_FRAME_GLOBAL_RELATIVE_ALT_INT {
                 if not ie.finite(home.alt) { continue }
                 alt = p.altitude + home.alt
-            } else if p.frame != NAV_FRAME_GLOBAL and p.frame != NAV_FRAME_GLOBAL_INT {
+            } elif p.frame != NAV_FRAME_GLOBAL and p.frame != NAV_FRAME_GLOBAL_INT {
                 continue
             }
             if not (ie.finite(p.lat) and ie.finite(p.lon) and ie.finite(alt)) { continue }
-            let far_from_home = ie.gt(geo.get_distance_to_next_waypoint(home.lat, home.lon, p.lat, p.lon), LAND_APPROACH_ASSOCIATION_DISTANCE)
+            let far_from_home = ie.gt(
+                geo.get_distance_to_next_waypoint(
+                    home.lat,
+                    home.lon,
+                    p.lat,
+                    p.lon
+                ),
+                LAND_APPROACH_ASSOCIATION_DISTANCE
+            )
             if far_from_home or not skip_near_home {
                 let d = geo.get_distance_to_next_waypoint(nav.gpos.lat, nav.gpos.lon, p.lat, p.lon)
                 if ie.lt(d + MIN_DIST_THRESHOLD, min_dist) {

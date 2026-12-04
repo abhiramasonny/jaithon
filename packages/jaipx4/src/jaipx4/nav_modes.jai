@@ -45,13 +45,13 @@ pub class Takeoff extends MissionBlock {
         let rep: PositionSetpointTriplet = nav.takeoff_triplet
         if rep.current.valid {
             self.set_takeoff_position()
-        } else if self.is_mission_item_reached_or_completed() and not nav.mission_result.finished {
+        } elif self.is_mission_item_reached_or_completed() and not nav.mission_result.finished {
             nav.mission_result.finished = true
             nav.set_mission_result_updated()
             let current = nav.triplet.current
             if nav.land_detected.landed {
                 self.mission_item.nav_cmd = NAV_CMD_IDLE
-            } else if current.valid and nav.status.vehicle_type == VEHICLE_TYPE_ROTARY_WING {
+            } elif current.valid and nav.status.vehicle_type == VEHICLE_TYPE_ROTARY_WING {
                 self.set_loiter_item_from_current_position_setpoint(self.mission_item, current)
             }
             self.mission_item_to_position_setpoint(self.mission_item, nav.triplet.current)
@@ -78,7 +78,12 @@ pub class Takeoff extends MissionBlock {
         if not ie.finite(self.loiter_altitude_msl) {
             self.loiter_altitude_msl = takeoff_altitude_amsl
             let min_alt = float(nav.get_loiter_min_alt())
-            if ie.gt(min_alt, FLT_EPSILON) { self.loiter_altitude_msl = ie.fmax(self.loiter_altitude_msl, takeoff_altitude_amsl + min_alt) }
+            if ie.gt(min_alt, FLT_EPSILON) {
+                self.loiter_altitude_msl = ie.fmax(
+                    self.loiter_altitude_msl,
+                    takeoff_altitude_amsl + min_alt
+                )
+            }
         }
         self.set_takeoff_item(self.mission_item, takeoff_altitude_amsl)
         nav.mission_result.finished = false
@@ -129,7 +134,9 @@ pub class Loiter extends MissionBlock {
     pub fn on_active(self) -> void {
         let nav = self.nav
         if self.reposition_pending() { self.reposition() }
-        if nav.params.get_int("NAV_LTR_LAST_DL") != 0 and nav.status.failsafe and nav.status.gcs_connection_lost {
+        if nav.params.get_int("NAV_LTR_LAST_DL") != 0 and
+            nav.status.failsafe and
+            nav.status.gcs_connection_lost {
             if not self.loiter_at_last_link_position_executed {
                 self.set_loiter_position(nav.triplet.current.copy())
                 self.loiter_at_last_link_position_executed = true
@@ -145,8 +152,10 @@ pub class Loiter extends MissionBlock {
     fn update_heading_to_roi(self) -> void {
         let nav = self.nav
         let roi = nav.vroi
-        if (nav.params.get_int("MIS_MNT_YAW_CTL") != 0 or nav.status.vehicle_type != VEHICLE_TYPE_ROTARY_WING
-            or nav.land_detected.landed or roi.mode != ROI_LOCATION) {
+        if nav.params.get_int("MIS_MNT_YAW_CTL") != 0 or
+            nav.status.vehicle_type != VEHICLE_TYPE_ROTARY_WING or
+            nav.land_detected.landed or
+            roi.mode != ROI_LOCATION {
             return
         }
         let current = nav.triplet.current
@@ -154,7 +163,12 @@ pub class Loiter extends MissionBlock {
         if self.reposition_yaw_timestamp > roi.timestamp { return }
         let lat: float = nav.gpos.lat
         let lon: float = nav.gpos.lon
-        if ie.le(geo.get_distance_to_next_waypoint(lat, lon, roi.lat, roi.lon), nav.get_acceptance_radius()) { return }
+        if ie.le(
+            geo.get_distance_to_next_waypoint(lat, lon, roi.lat, roi.lon),
+            nav.get_acceptance_radius()
+        ) {
+            return
+        }
         current.yaw = geo.get_bearing_to_next_waypoint(lat, lon, roi.lat, roi.lon)
         nav.set_position_setpoint_triplet_updated()
     }
@@ -170,15 +184,24 @@ pub class Loiter extends MissionBlock {
             self.mission_item.nav_cmd = NAV_CMD_IDLE
         } else {
             var on_loiter = false
-            if ref.valid and ref.type_ == SETPOINT_TYPE_LOITER and ref.loiter_pattern == LOITER_TYPE_ORBIT {
-                let d = geo.get_distance_to_next_waypoint(ref.lat, ref.lon, nav.gpos.lat, nav.gpos.lon)
+            if ref.valid and
+                ref.type_ == SETPOINT_TYPE_LOITER and
+                ref.loiter_pattern == LOITER_TYPE_ORBIT {
+                let d = geo.get_distance_to_next_waypoint(
+                    ref.lat,
+                    ref.lon,
+                    nav.gpos.lat,
+                    nav.gpos.lon
+                )
                 on_loiter = ie.le(d, nav.get_acceptance_radius() + ref.loiter_radius)
             }
-            if nav.status.failsafe and nav.status.gcs_connection_lost and nav.params.get_int("NAV_LTR_LAST_DL") != 0 {
+            if nav.status.failsafe and
+                nav.status.gcs_connection_lost and
+                nav.params.get_int("NAV_LTR_LAST_DL") != 0 {
                 self.set_loiter_from_last_link(self.mission_item)
-            } else if on_loiter {
+            } elif on_loiter {
                 self.set_loiter_item_from_current_position_setpoint(self.mission_item, ref)
-            } else if nav.status.vehicle_type == VEHICLE_TYPE_ROTARY_WING {
+            } elif nav.status.vehicle_type == VEHICLE_TYPE_ROTARY_WING {
                 self.set_loiter_item_from_current_position_with_braking(self.mission_item)
             } else {
                 self.set_loiter_item_from_current_position(self.mission_item)
@@ -196,7 +219,11 @@ pub class Loiter extends MissionBlock {
         if nav.status.arming_state != ARMING_STATE_ARMED { return }
         let rep: PositionSetpointTriplet = nav.reposition_triplet
         if rep.current.valid {
-            self.reposition_yaw_timestamp = if ie.finite(rep.current.yaw) { rep.current.timestamp } else { 0 }
+            self.reposition_yaw_timestamp = if ie.finite(rep.current.yaw) {
+                rep.current.timestamp
+            } else {
+                0
+            }
             let t = nav.triplet
             t.previous.yaw = nav.lpos.heading
             t.previous.lat = nav.gpos.lat

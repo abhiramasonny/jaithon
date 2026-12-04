@@ -194,8 +194,11 @@ pub class Navigator {
             if res != MAV_MISSION_ACCEPTED { return res }
             crc = crc32_for_mission_item(m, crc)
             let c = item.nav_cmd
-            if (c == NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION or c == NAV_CMD_FENCE_POLYGON_VERTEX_EXCLUSION
-                or c == NAV_CMD_FENCE_CIRCLE_INCLUSION or c == NAV_CMD_FENCE_CIRCLE_EXCLUSION or c == NAV_CMD_RALLY_POINT) {
+            if c == NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION or
+                c == NAV_CMD_FENCE_POLYGON_VERTEX_EXCLUSION or
+                c == NAV_CMD_FENCE_CIRCLE_INCLUSION or
+                c == NAV_CMD_FENCE_CIRCLE_EXCLUSION or
+                c == NAV_CMD_RALLY_POINT {
                 return MAV_MISSION_ERROR
             }
             if c == NAV_CMD_DO_LAND_START and land_start == -1 { land_start = k }
@@ -257,7 +260,8 @@ pub class Navigator {
             crc = crc32_for_mission_item(m, crc)
             let p = FencePoint(item.nav_cmd, item.lat, item.lon, item.frame)
             p.alt = item.altitude
-            if item.nav_cmd == NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION or item.nav_cmd == NAV_CMD_FENCE_POLYGON_VERTEX_EXCLUSION {
+            if item.nav_cmd == NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION or
+                item.nav_cmd == NAV_CMD_FENCE_POLYGON_VERTEX_EXCLUSION {
                 p.vertex_count = item.do_jump_current_count
                 if p.vertex_count < 3 { return MAV_MISSION_ERROR }
             } else {
@@ -335,6 +339,7 @@ pub class Navigator {
         self.land_detected = land_detected
         if self.mission_generation != self.seen_mission_generation {
             self.seen_mission_generation = self.mission_generation
+            if self.mission_topic.timestamp == 0 { self.mission_topic.timestamp = now_us }
             if self.mission_topic.geofence_id != self.seen_geofence_id {
                 self.seen_geofence_id = self.mission_topic.geofence_id
                 self.geofence.update_fence()
@@ -342,10 +347,12 @@ pub class Navigator {
         }
         for c in commands_in { self.cmd_queue.push(c) }
         var handled = 0
-        while self.wait_for_vehicle_status_timestamp == 0 and self.cmd_queue.len() > 0 and handled < ORB_QUEUE_LENGTH {
+        while self.wait_for_vehicle_status_timestamp == 0 and
+            self.cmd_queue.len() > 0 and
+            handled < ORB_QUEUE_LENGTH {
             handled += 1
             let cmd = self.cmd_queue[0]
-            self.cmd_queue.remove(0)
+            self.cmd_queue.remove_at(0)
             self.handle_command(cmd)
         }
         self.geofence_breach_check()
@@ -354,32 +361,36 @@ pub class Navigator {
         if ns == NAV_AUTO_MISSION {
             self.pos_sp_triplet_published_invalid_once = false
             new_mode = self.mission
-        } else if ns == NAV_AUTO_LOITER {
+        } elif ns == NAV_AUTO_LOITER {
             self.pos_sp_triplet_published_invalid_once = false
             new_mode = self.loiter
-        } else if ns == NAV_AUTO_RTL {
+        } elif ns == NAV_AUTO_RTL {
             if self.navigation_mode is self.mission and self.mission.is_landing() {
                 new_mode = self.mission
             } else {
                 self.pos_sp_triplet_published_invalid_once = false
                 new_mode = self.rtl
             }
-        } else if ns == NAV_AUTO_TAKEOFF {
+        } elif ns == NAV_AUTO_TAKEOFF {
             self.pos_sp_triplet_published_invalid_once = false
             new_mode = self.takeoff
-        } else if ns == NAV_AUTO_LAND {
+        } elif ns == NAV_AUTO_LAND {
             self.pos_sp_triplet_published_invalid_once = false
             new_mode = self.land
         }
         if status.arming_state != ARMING_STATE_ARMED { new_mode = null }
-        if ns == NAV_DESCEND and status.is_vtol and status.vehicle_type == VEHICLE_TYPE_FIXED_WING and self.force_vtol() {
+        if ns == NAV_DESCEND and
+            status.is_vtol and
+            status.vehicle_type == VEHICLE_TYPE_FIXED_WING and
+            self.force_vtol() {
             let cmd = zero_command(NAV_CMD_DO_VTOL_TRANSITION)
             cmd.param1 = float(VTOL_STATE_MC)
             self.publish_vehicle_command(cmd)
             self.mavlink_log(6, "Transition to hover mode and descend.")
         }
         self.navigation_mode = new_mode
-        if self.wait_for_vehicle_status_timestamp != 0 and status.timestamp > self.wait_for_vehicle_status_timestamp {
+        if self.wait_for_vehicle_status_timestamp != 0 and
+            status.timestamp > self.wait_for_vehicle_status_timestamp {
             self.wait_for_vehicle_status_timestamp = 0
         }
         for m in self.modes { m.run(new_mode is m) }
@@ -397,18 +408,24 @@ pub class Navigator {
     fn handle_command(self, cmd: VehicleCommand) -> void {
         let armed = self.status.arming_state == ARMING_STATE_ARMED
         let c = cmd.command
-        let change_mode_bit = ie.finite(cmd.param2) and ie.ge(cmd.param2, 0.0) and int(cmd.param2) & 1 != 0
+        let change_mode_bit = ie.finite(cmd.param2) and
+            ie.ge(cmd.param2, 0.0) and
+            int(cmd.param2) & 1 != 0
         if c == VEHICLE_CMD_DO_GO_AROUND {
             self.publish_vehicle_command_ack(cmd, VEHICLE_CMD_RESULT_ACCEPTED)
-        } else if c == VEHICLE_CMD_DO_REPOSITION and armed and (change_mode_bit or self.status.nav_state == NAV_AUTO_LOITER) {
+        } elif c == VEHICLE_CMD_DO_REPOSITION and
+            armed and
+            (change_mode_bit or self.status.nav_state == NAV_AUTO_LOITER) {
             self.handle_reposition(cmd)
-        } else if c == VEHICLE_CMD_DO_CHANGE_ALTITUDE and armed and self.status.nav_state == NAV_AUTO_LOITER {
+        } elif c == VEHICLE_CMD_DO_CHANGE_ALTITUDE and
+            armed and
+            self.status.nav_state == NAV_AUTO_LOITER {
             self.handle_change_altitude(cmd)
-        } else if c == VEHICLE_CMD_GUIDED_CHANGE_HEADING and armed {
+        } elif c == VEHICLE_CMD_GUIDED_CHANGE_HEADING and armed {
             self.publish_vehicle_command_ack(cmd, VEHICLE_CMD_RESULT_DENIED)
-        } else if c == VEHICLE_CMD_NAV_TAKEOFF {
+        } elif c == VEHICLE_CMD_NAV_TAKEOFF {
             self.handle_takeoff(cmd)
-        } else if c == VEHICLE_CMD_DO_LAND_START {
+        } elif c == VEHICLE_CMD_DO_LAND_START {
             var result = VEHICLE_CMD_RESULT_ACCEPTED
             if self.mission.get_land_start_available() {
                 let start = zero_command(VEHICLE_CMD_MISSION_START)
@@ -418,19 +435,24 @@ pub class Navigator {
                 result = VEHICLE_CMD_RESULT_CANCELLED
             }
             self.publish_vehicle_command_ack(cmd, result)
-        } else if c == VEHICLE_CMD_DO_SET_MISSION_CURRENT {
+        } elif c == VEHICLE_CMD_DO_SET_MISSION_CURRENT {
             var result = VEHICLE_CMD_RESULT_DENIED
-            let p2_valid = ie.finite(cmd.param2) and (ie.lt(math.fabs(cmd.param2), FLT_EPSILON) or ie.lt(math.fabs(cmd.param2 - 1.0), FLT_EPSILON))
+            let p2_valid = ie.finite(cmd.param2) and
+                (ie.lt(math.fabs(cmd.param2), FLT_EPSILON) or ie.lt(math.fabs(cmd.param2 - 1.0), FLT_EPSILON))
             if ie.finite(cmd.param1) and ie.ge(cmd.param1, -1.0) and p2_valid {
                 let reset_jumps = ie.gt(cmd.param2, 0.5)
-                result = if self.mission.set_current_mission_index(int(cmd.param1), reset_jumps) { VEHICLE_CMD_RESULT_ACCEPTED } else { VEHICLE_CMD_RESULT_FAILED }
+                result = if self.mission.set_current_mission_index(int(cmd.param1), reset_jumps) {
+                    VEHICLE_CMD_RESULT_ACCEPTED
+                } else {
+                    VEHICLE_CMD_RESULT_FAILED
+                }
             }
             self.publish_vehicle_command_ack(cmd, result)
-        } else if c == VEHICLE_CMD_MISSION_START {
+        } elif c == VEHICLE_CMD_MISSION_START {
             if self.mission_result.valid and ie.finite(cmd.param1) and ie.ge(cmd.param1, 0.0) {
                 let _ok = self.mission.set_current_mission_index(int(cmd.param1), false)
             }
-        } else if c == VEHICLE_CMD_DO_CHANGE_SPEED {
+        } elif c == VEHICLE_CMD_DO_CHANGE_SPEED {
             if ie.gt(cmd.param2, FLT_EPSILON) {
                 self.set_cruising_speed(cmd.param2)
             } else {
@@ -442,17 +464,20 @@ pub class Navigator {
                 }
             }
             self.publish_vehicle_command_ack(cmd, VEHICLE_CMD_RESULT_ACCEPTED)
-        } else if (c == VEHICLE_CMD_DO_SET_ROI or c == VEHICLE_CMD_NAV_ROI or c == VEHICLE_CMD_DO_SET_ROI_LOCATION
-            or c == VEHICLE_CMD_DO_SET_ROI_WPNEXT_OFFSET or c == VEHICLE_CMD_DO_SET_ROI_NONE) {
+        } elif c == VEHICLE_CMD_DO_SET_ROI or
+            c == VEHICLE_CMD_NAV_ROI or
+            c == VEHICLE_CMD_DO_SET_ROI_LOCATION or
+            c == VEHICLE_CMD_DO_SET_ROI_WPNEXT_OFFSET or
+            c == VEHICLE_CMD_DO_SET_ROI_NONE {
             let roi = VehicleRoi()
             if c == VEHICLE_CMD_DO_SET_ROI or c == VEHICLE_CMD_NAV_ROI {
                 roi.mode = if ie.finite(cmd.param1) { int(cmd.param1) } else { 0 }
-            } else if c == VEHICLE_CMD_DO_SET_ROI_LOCATION {
+            } elif c == VEHICLE_CMD_DO_SET_ROI_LOCATION {
                 roi.mode = ROI_LOCATION
                 roi.lat = cmd.param5
                 roi.lon = cmd.param6
                 roi.alt = cmd.param7
-            } else if c == VEHICLE_CMD_DO_SET_ROI_WPNEXT_OFFSET {
+            } elif c == VEHICLE_CMD_DO_SET_ROI_WPNEXT_OFFSET {
                 roi.mode = ROI_WPNEXT
                 roi.pitch_offset = cmd.param5 * DEG_TO_RAD
                 roi.roll_offset = cmd.param6 * DEG_TO_RAD
@@ -461,14 +486,20 @@ pub class Navigator {
             roi.timestamp = self.now
             self.vroi = roi
             self.publish_vehicle_command_ack(cmd, VEHICLE_CMD_RESULT_ACCEPTED)
-        } else if c == VEHICLE_CMD_DO_VTOL_TRANSITION {
+        } elif c == VEHICLE_CMD_DO_VTOL_TRANSITION {
             self.reset_cruising_speed()
             self.set_cruising_throttle(math.NAN)
-        } else if c == VEHICLE_CMD_DO_AUTOTUNE_ENABLE {
+        } elif c == VEHICLE_CMD_DO_AUTOTUNE_ENABLE {
             if ie.gt(math.fabs(cmd.param1 - 1.0), FLT_EPSILON) {
-                self.message(4, "Provided autotune command is not supported. To enable autotune in mission, set param1 to 1")
-            } else if ie.gt(math.fabs(cmd.param2), FLT_EPSILON) {
-                self.message(6, "Autotune axis selection not supported through Mission. Use FW_AT_AXES to set axes for fixed-wing vehicles")
+                self.message(
+                    4,
+                    "Provided autotune command is not supported. To enable autotune in mission, set param1 to 1"
+                )
+            } elif ie.gt(math.fabs(cmd.param2), FLT_EPSILON) {
+                self.message(
+                    6,
+                    "Autotune axis selection not supported through Mission. Use FW_AT_AXES to set axes for fixed-wing vehicles"
+                )
             }
         }
     }
@@ -493,7 +524,11 @@ pub class Navigator {
         rep.current.type_ = SETPOINT_TYPE_LOITER
         var only_alt_change = false
         if ie.le(cmd.param1, 0.0) or not ie.finite(cmd.param1) {
-            rep.current.cruising_speed = if self.navigation_mode is self.loiter { self.get_cruising_speed() } else { -1.0 }
+            rep.current.cruising_speed = if self.navigation_mode is self.loiter {
+                self.get_cruising_speed()
+            } else {
+                -1.0
+            }
         } else {
             rep.current.cruising_speed = cmd.param1
         }
@@ -504,7 +539,7 @@ pub class Navigator {
             rep.current.lat = cmd.param5
             rep.current.lon = cmd.param6
             rep.current.alt = if ie.finite(cmd.param7) { cmd.param7 } else { g.alt }
-        } else if ie.finite(cmd.param7) or ie.finite(cmd.param4) {
+        } elif ie.finite(cmd.param7) or ie.finite(cmd.param4) {
             rep.current.lat = if ie.finite(curr.lat) { curr.lat } else { g.lat }
             rep.current.lon = if ie.finite(curr.lon) { curr.lon } else { g.lon }
             if ie.finite(cmd.param7) {
@@ -521,7 +556,8 @@ pub class Navigator {
                 rep.current.loiter_radius = curr.loiter_radius
                 rep.current.loiter_pattern = curr.loiter_pattern
                 rep.current.loiter_direction_counter_clockwise = curr.loiter_direction_counter_clockwise
-            } else if self.status.vehicle_type == VEHICLE_TYPE_ROTARY_WING and self.triplet.current.type_ != SETPOINT_TYPE_TAKEOFF {
+            } elif self.status.vehicle_type == VEHICLE_TYPE_ROTARY_WING and
+                self.triplet.current.type_ != SETPOINT_TYPE_TAKEOFF {
                 rep.current.loiter_pattern = 0
                 let (plat, plon) = self.preproject_stop_point()
                 rep.current.lat = plat
@@ -533,11 +569,28 @@ pub class Navigator {
             }
         }
         if only_alt_change {
-            rep.current.loiter_radius = if ie.finite(curr.loiter_radius) and ie.gt(curr.loiter_radius, FLT_EPSILON) { curr.loiter_radius } else { self.get_default_loiter_rad() }
-            let minor_ok = ie.finite(curr.loiter_minor_radius) and ie.gt(math.fabs(curr.loiter_minor_radius), FLT_EPSILON)
-            rep.current.loiter_minor_radius = if minor_ok { curr.loiter_minor_radius } else { math.NAN }
-            rep.current.loiter_orientation = if ie.finite(curr.loiter_orientation) and minor_ok { curr.loiter_orientation } else { 0.0 }
-            rep.current.loiter_pattern = if curr.loiter_pattern > 0 { curr.loiter_pattern } else { 0 }
+            rep.current.loiter_radius = if ie.finite(curr.loiter_radius) and ie.gt(curr.loiter_radius, FLT_EPSILON) {
+                curr.loiter_radius
+            } else {
+                self.get_default_loiter_rad()
+            }
+            let minor_ok = ie.finite(curr.loiter_minor_radius) and
+                ie.gt(math.fabs(curr.loiter_minor_radius), FLT_EPSILON)
+            rep.current.loiter_minor_radius = if minor_ok {
+                curr.loiter_minor_radius
+            } else {
+                math.NAN
+            }
+            rep.current.loiter_orientation = if ie.finite(curr.loiter_orientation) and minor_ok {
+                curr.loiter_orientation
+            } else {
+                0.0
+            }
+            rep.current.loiter_pattern = if curr.loiter_pattern > 0 {
+                curr.loiter_pattern
+            } else {
+                0
+            }
             rep.current.loiter_direction_counter_clockwise = curr.loiter_direction_counter_clockwise
         }
         rep.previous.timestamp = self.now
@@ -562,14 +615,22 @@ pub class Navigator {
         rep.previous.lon = g.lon
         rep.previous.alt = g.alt
         rep.current.type_ = SETPOINT_TYPE_LOITER
-        rep.current.cruising_speed = if self.navigation_mode is self.loiter { self.get_cruising_speed() } else { -1.0 }
+        rep.current.cruising_speed = if self.navigation_mode is self.loiter {
+            self.get_cruising_speed()
+        } else {
+            -1.0
+        }
         rep.current.cruising_throttle = self.get_cruising_throttle()
         rep.current.acceptance_radius = self.get_acceptance_radius()
         rep.current.yaw = math.NAN
         rep.current.lat = if ie.finite(curr.lat) { curr.lat } else { g.lat }
         rep.current.lon = if ie.finite(curr.lon) { curr.lon } else { g.lon }
         rep.current.alt = alt
-        rep.current.loiter_radius = if ie.finite(curr.loiter_radius) and ie.gt(curr.loiter_radius, FLT_EPSILON) { curr.loiter_radius } else { self.get_default_loiter_rad() }
+        rep.current.loiter_radius = if ie.finite(curr.loiter_radius) and ie.gt(curr.loiter_radius, FLT_EPSILON) {
+            curr.loiter_radius
+        } else {
+            self.get_default_loiter_rad()
+        }
         rep.current.loiter_direction_counter_clockwise = curr.loiter_direction_counter_clockwise
         rep.previous.timestamp = self.now
         rep.current.valid = true
@@ -596,8 +657,9 @@ pub class Navigator {
             rep.previous.valid = false
         }
         rep.current.yaw = math.NAN
-        let pos_valid = (ie.finite(cmd.param5) and ie.finite(cmd.param6)
-            and (ie.gt(math.fabs(cmd.param5), DBL_EPSILON) or ie.gt(math.fabs(cmd.param6), DBL_EPSILON)))
+        let pos_valid = ie.finite(cmd.param5) and
+            ie.finite(cmd.param6) and
+            (ie.gt(math.fabs(cmd.param5), DBL_EPSILON) or ie.gt(math.fabs(cmd.param6), DBL_EPSILON))
         if pos_valid {
             rep.current.lat = cmd.param5
             rep.current.lon = cmd.param6
@@ -617,7 +679,8 @@ pub class Navigator {
 
     fn geofence_breach_check(self) -> void {
         let now = self.now
-        if self.status.nav_state != NAV_AUTO_LOITER and now - self.time_loitering_after_gf_breach > 100000 {
+        if self.status.nav_state != NAV_AUTO_LOITER and
+            now - self.time_loitering_after_gf_breach > 100000 {
             self.time_loitering_after_gf_breach = 0
         }
         if now - self.last_geofence_check <= GEOFENCE_CHECK_INTERVAL_US { return }
@@ -641,10 +704,13 @@ pub class Navigator {
         self.last_geofence_check = now
         r.timestamp = now
         r.geofence_action = fence.get_geofence_action()
-        let breach = r.geofence_max_dist_triggered or r.geofence_max_alt_triggered or r.geofence_custom_fence_triggered
+        let breach = r.geofence_max_dist_triggered or
+            r.geofence_max_alt_triggered or
+            r.geofence_custom_fence_triggered
         if breach {
-            if (not self.geofence_reposition_sent and self.status.arming_state == ARMING_STATE_ARMED
-                and fence.get_geofence_action() == GF_ACTION_LOITER) {
+            if not self.geofence_reposition_sent and
+                self.status.arming_state == ARMING_STATE_ARMED and
+                fence.get_geofence_action() == GF_ACTION_LOITER {
                 let current = self.triplet.current
                 var c_lat = g.lat
                 var c_lon = g.lon
@@ -675,7 +741,9 @@ pub class Navigator {
     fn geofence_allows_position(self, lat: float, lon: float, alt: float) -> bool {
         let action = self.geofence.get_geofence_action()
         if action != GF_ACTION_NONE and action != GF_ACTION_WARN {
-            if ie.finite(lat) and ie.finite(lon) and ie.finite(alt) { return self.geofence.check_point_against_all_geofences(lat, lon, alt) }
+            if ie.finite(lat) and ie.finite(lon) and ie.finite(alt) {
+                return self.geofence.check_point_against_all_geofences(lat, lon, alt)
+            }
         }
         return true
     }
@@ -720,7 +788,9 @@ pub class Navigator {
     }
 
     #: Mark the triplet for publication at the end of the cycle.
-    pub fn set_position_setpoint_triplet_updated(self) -> void { self.pos_sp_triplet_updated = true }
+    pub fn set_position_setpoint_triplet_updated(self) -> void {
+        self.pos_sp_triplet_updated = true
+    }
 
     #: Mark mission_result for publication at the end of the cycle.
     pub fn set_mission_result_updated(self) -> void { self.mission_result_updated = true }
@@ -756,12 +826,12 @@ pub class Navigator {
                 self.is_capturing_images = true
             }
             cmd.target_component = self.camera_component(cmd.param1)
-        } else if c == NAV_CMD_IMAGE_STOP_CAPTURE {
+        } elif c == NAV_CMD_IMAGE_STOP_CAPTURE {
             self.is_capturing_images = false
             cmd.target_component = self.camera_component(cmd.param1)
-        } else if c == NAV_CMD_SET_CAMERA_MODE or c == NAV_CMD_SET_CAMERA_SOURCE {
+        } elif c == NAV_CMD_SET_CAMERA_MODE or c == NAV_CMD_SET_CAMERA_SOURCE {
             cmd.target_component = self.camera_component(cmd.param1)
-        } else if c == NAV_CMD_VIDEO_START_CAPTURE or c == NAV_CMD_VIDEO_STOP_CAPTURE {
+        } elif c == NAV_CMD_VIDEO_START_CAPTURE or c == NAV_CMD_VIDEO_STOP_CAPTURE {
             cmd.target_component = 100
         } else {
             cmd.target_component = 0
@@ -834,9 +904,13 @@ pub class Navigator {
         sp.cruising_throttle = z.cruising_throttle
     }
 
-    pub fn get_default_loiter_rad(self) -> float { return math.fabs(self.params.get("NAV_LOITER_RAD")) }
+    pub fn get_default_loiter_rad(self) -> float {
+        return math.fabs(self.params.get("NAV_LOITER_RAD"))
+    }
 
-    pub fn get_default_loiter_ccw(self) -> bool { return ie.lt(self.params.get("NAV_LOITER_RAD"), -FLT_EPSILON) }
+    pub fn get_default_loiter_ccw(self) -> bool {
+        return ie.lt(self.params.get("NAV_LOITER_RAD"), -FLT_EPSILON)
+    }
 
     pub fn get_default_acceptance_radius(self) -> float { return self.params.get("NAV_ACC_RAD") }
 
@@ -847,11 +921,16 @@ pub class Navigator {
     pub fn get_altitude_acceptance_radius(self) -> float {
         let curr = self.triplet.current
         if self.status.vehicle_type == VEHICLE_TYPE_FIXED_WING {
-            if ie.finite(curr.alt_acceptance_radius) and ie.gt(curr.alt_acceptance_radius, FLT_EPSILON) { return curr.alt_acceptance_radius }
+            if ie.finite(curr.alt_acceptance_radius) and
+                ie.gt(curr.alt_acceptance_radius, FLT_EPSILON) {
+                return curr.alt_acceptance_radius
+            }
             return self.params.get("NAV_FW_ALT_RAD")
         }
         var r: float = self.params.get("NAV_MC_ALT_RAD")
-        if ie.finite(curr.alt_acceptance_radius) and ie.gt(curr.alt_acceptance_radius, FLT_EPSILON) { r = curr.alt_acceptance_radius }
+        if ie.finite(curr.alt_acceptance_radius) and ie.gt(curr.alt_acceptance_radius, FLT_EPSILON) {
+            r = curr.alt_acceptance_radius
+        }
         return r
     }
 
@@ -861,7 +940,13 @@ pub class Navigator {
 
     pub fn reset_cruising_speed(self) -> void { self.cruising_speed_current_mode = -1.0 }
 
-    pub fn get_cruising_throttle(self) -> float { return if ie.gt(self.mission_throttle, FLT_EPSILON) { self.mission_throttle } else { math.NAN } }
+    pub fn get_cruising_throttle(self) -> float {
+        return if ie.gt(self.mission_throttle, FLT_EPSILON) {
+            self.mission_throttle
+        } else {
+            math.NAN
+        }
+    }
 
     pub fn set_cruising_throttle(self, throttle: float) -> void { self.mission_throttle = throttle }
 
@@ -873,10 +958,14 @@ pub class Navigator {
 
     pub fn home_alt_valid(self) -> bool { return self.home.valid_alt }
 
-    pub fn home_global_position_valid(self) -> bool { return self.home.valid_alt and self.home.valid_hpos }
+    pub fn home_global_position_valid(self) -> bool {
+        return self.home.valid_alt and self.home.valid_hpos
+    }
 
     pub fn force_vtol(self) -> bool {
-        return self.status.is_vtol and self.status.vehicle_type == VEHICLE_TYPE_FIXED_WING and self.params.get_int("NAV_FORCE_VT") != 0
+        return self.status.is_vtol and
+            self.status.vehicle_type == VEHICLE_TYPE_FIXED_WING and
+            self.params.get_int("NAV_FORCE_VT") != 0
     }
 
     pub fn front_transition_inhibited(self) -> bool { return false }
@@ -887,7 +976,9 @@ pub class Navigator {
 
     #: Whether `sp` is a valid circular loiter the vehicle is on (within acceptance plus its radius).
     pub fn is_established_on_loiter(self, sp: PositionSetpoint) -> bool {
-        if not sp.valid or sp.type_ != SETPOINT_TYPE_LOITER or sp.loiter_pattern != 0 { return false }
+        if not sp.valid or sp.type_ != SETPOINT_TYPE_LOITER or sp.loiter_pattern != 0 {
+            return false
+        }
         let d = geo.get_distance_to_next_waypoint(sp.lat, sp.lon, self.gpos.lat, self.gpos.lon)
         return ie.le(d, self.get_acceptance_radius() + math.fabs(sp.loiter_radius))
     }
@@ -912,7 +1003,9 @@ pub class Navigator {
         }
     }
 
-    pub fn trigger_hagl_failsafe(self, nav_state: int) -> void { self.hagl_failure_nav_state = nav_state }
+    pub fn trigger_hagl_failsafe(self, nav_state: int) -> void {
+        self.hagl_failure_nav_state = nav_state
+    }
 
     pub fn acquire_gimbal_control(self) -> void {
         let cmd = zero_command(NAV_CMD_DO_GIMBAL_MANAGER_CONFIGURE)
@@ -944,11 +1037,14 @@ pub class Navigator {
 
     #: Arm the 250 ms timer after which the gimbal is set neutral.
     pub fn activate_set_gimbal_neutral_timer(self, timestamp: int) -> void {
-        if self.gimbal_neutral_activation_time < 0 { self.gimbal_neutral_activation_time = timestamp }
+        if self.gimbal_neutral_activation_time < 0 {
+            self.gimbal_neutral_activation_time = timestamp
+        }
     }
 
     fn neutralize_gimbal_if_control_activated(self) -> void {
-        if self.gimbal_neutral_activation_time >= 0 and self.now > self.gimbal_neutral_activation_time + 250000 {
+        if self.gimbal_neutral_activation_time >= 0 and
+            self.now > self.gimbal_neutral_activation_time + 250000 {
             self.acquire_gimbal_control()
             self.set_gimbal_neutral()
             self.release_gimbal_control()
