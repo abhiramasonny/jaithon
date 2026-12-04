@@ -128,6 +128,13 @@ pub fn params() -> list[float] {
     return p
 }
 
+#: Wind (ENU, m/s) and ground elevation (m) of the PX4 gz world `name`: `default` or `windy`.
+pub fn world_settings(name: str) -> (list[float], float) {
+    if name == "default" { return ([0.0, 0.0, 0.0], 488.0) }
+    if name == "windy" { return ([5.0, 2.0, 0.0], 0.0) }
+    throw ValueError(f"unknown world {name}: expected default or windy")
+}
+
 #: Rotor speed command (rad/s) for a normalized PX4 motor output `m`, as `SIM_GZ_EC_MIN/MAX` map it.
 pub fn motor_speed(m: float, armed: bool) -> float {
     if not armed { return 0.0 }

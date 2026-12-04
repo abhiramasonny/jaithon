@@ -1,0 +1,156 @@
+{
+ "runs": {
+  "gzm3": {
+   "climb_to_4.5m_s": 9.756,
+   "takeoff_to_loiter_s": 8.888,
+   "mission_s": 29.716,
+   "mission_to_touchdown_s": 27.616,
+   "hover_motor_mean": 0.7282606541325023,
+   "hover_thrust_estimate": 0.7291990518569946,
+   "hover_roll_deg": 0.021679939061362428,
+   "hover_pitch_deg": 0.00799064732632976,
+   "acc_z_mean": -9.80021792044248,
+   "acc_xy_std": 0.004529224186910917,
+   "gyro_std": 0.00061413703646413,
+   "rtf": 0.8431463497745898
+  },
+  "gzm1": {
+   "climb_to_4.5m_s": 9.744,
+   "takeoff_to_loiter_s": 8.852,
+   "mission_s": 30.676,
+   "mission_to_touchdown_s": 28.56,
+   "hover_motor_mean": 0.7282872878989823,
+   "hover_thrust_estimate": 0.7291702032089233,
+   "hover_roll_deg": 0.004005678259819012,
+   "hover_pitch_deg": 0.009044084818169243,
+   "acc_z_mean": -9.799758061818666,
+   "acc_xy_std": 0.004521543972394883,
+   "gyro_std": 0.000604447273220887,
+   "rtf": 0.8312880254174067
+  },
+  "gzm2": {
+   "climb_to_4.5m_s": 9.856,
+   "takeoff_to_loiter_s": 8.852,
+   "mission_s": 29.908,
+   "mission_to_touchdown_s": 27.8,
+   "hover_motor_mean": 0.7295671217852271,
+   "hover_thrust_estimate": 0.7298082709312439,
+   "hover_roll_deg": -0.022410663468067978,
+   "hover_pitch_deg": 0.02133997173085042,
+   "acc_z_mean": -9.799828911595402,
+   "acc_xy_std": 0.004557773362688821,
+   "gyro_std": 0.0006264285378292555,
+   "rtf": 0.7945144383613353
+  },
+  "jzm1": {
+   "climb_to_4.5m_s": 9.784,
+   "takeoff_to_loiter_s": 8.852,
+   "mission_s": 29.868,
+   "mission_to_touchdown_s": 27.772,
+   "hover_motor_mean": 0.7283091230974696,
+   "hover_thrust_estimate": 0.7291276454925537,
+   "hover_roll_deg": -0.02382870103170119,
+   "hover_pitch_deg": -0.006379950114832172,
+   "acc_z_mean": -9.800234954380322,
+   "acc_xy_std": 0.003927083307773618,
+   "gyro_std": 0.0005658276183005556,
+   "rtf": 7.732507516407977
+  },
+  "jzm2": {
+   "climb_to_4.5m_s": 9.764,
+   "takeoff_to_loiter_s": 8.888,
+   "mission_s": 29.66,
+   "mission_to_touchdown_s": 27.572,
+   "hover_motor_mean": 0.7282860984501495,
+   "hover_thrust_estimate": 0.7291843295097351,
+   "hover_roll_deg": 0.014604540384216913,
+   "hover_pitch_deg": -0.006685977564102082,
+   "acc_z_mean": -9.800280825624199,
+   "acc_xy_std": 0.003954516487501679,
+   "gyro_std": 0.0005566529289108284,
+   "rtf": 4.2836193574232535
+  }
+ },
+ "vs_ref": {
+  "gzm1": {
+   "takeoff_hover": {
+    "duration_s": 29.14,
+    "pos_rms_m": 0.049160709875110536,
+    "pos_max_m": 0.08651972317510809,
+    "z_rms_m": 0.03090245603079285,
+    "truth_pos_rms_m": 0.039825989723049675,
+    "roll_pitch_rms_deg": 0.21222343063682814,
+    "yaw_rms_deg": 0.4556361501768541
+   },
+   "mission": {
+    "duration_s": 29.716,
+    "pos_rms_m": 1.4845326185796257,
+    "pos_max_m": 3.184429983234847,
+    "z_rms_m": 0.28814251759146686,
+    "truth_pos_rms_m": 1.4595249054079165,
+    "roll_pitch_rms_deg": 8.07903971431118,
+    "yaw_rms_deg": 15.677206582540613
+   }
+  },
+  "gzm2": {
+   "takeoff_hover": {
+    "duration_s": 29.14,
+    "pos_rms_m": 0.12801818983112334,
+    "pos_max_m": 0.33969120769766437,
+    "z_rms_m": 0.11740517509768056,
+    "truth_pos_rms_m": 0.27931912464077374,
+    "roll_pitch_rms_deg": 0.2156365749101107,
+    "yaw_rms_deg": 0.3976221421095628
+   },
+   "mission": {
+    "duration_s": 29.716,
+    "pos_rms_m": 0.06918591400993632,
+    "pos_max_m": 0.13447678761578352,
+    "z_rms_m": 0.03872528660171674,
+    "truth_pos_rms_m": 0.13177416951857016,
+    "roll_pitch_rms_deg": 0.4424829472979676,
+    "yaw_rms_deg": 2.3026491003663168
+   }
+  },
+  "jzm1": {
+   "takeoff_hover": {
+    "duration_s": 29.14,
+    "pos_rms_m": 0.08251362531540438,
+    "pos_max_m": 0.11438869165731985,
+    "z_rms_m": 0.0641567530494036,
+    "truth_pos_rms_m": 0.08279767568679901,
+    "roll_pitch_rms_deg": 0.1904521164183151,
+    "yaw_rms_deg": 0.12053821479827291
+   },
+   "mission": {
+    "duration_s": 29.716,
+    "pos_rms_m": 0.11878441000625882,
+    "pos_max_m": 0.2065913588793193,
+    "z_rms_m": 0.07474770987044173,
+    "truth_pos_rms_m": 0.10679336166179104,
+    "roll_pitch_rms_deg": 0.6108427040420161,
+    "yaw_rms_deg": 2.220255252917609
+   }
+  },
+  "jzm2": {
+   "takeoff_hover": {
+    "duration_s": 29.064,
+    "pos_rms_m": 0.12732833398250346,
+    "pos_max_m": 0.1779629371701264,
+    "z_rms_m": 0.09528644289734742,
+    "truth_pos_rms_m": 0.07903870549961942,
+    "roll_pitch_rms_deg": 0.20596584472837884,
+    "yaw_rms_deg": 0.4200389257717905
+   },
+   "mission": {
+    "duration_s": 29.66,
+    "pos_rms_m": 0.18418901483943745,
+    "pos_max_m": 0.3781840468665458,
+    "z_rms_m": 0.11601800450157736,
+    "truth_pos_rms_m": 0.13415870482167047,
+    "roll_pitch_rms_deg": 0.9966211929668787,
+    "yaw_rms_deg": 2.262675264595198
+   }
+  }
+ }
+}

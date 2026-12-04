@@ -96,7 +96,16 @@ fn _num_list(xs: any) -> list[float] { return xs.map(|x| float(x)) }
 fn _joint_actuators(w: any) -> list[int] {
     let out: list[int] = []
     for (i, t) in w["actuator_trntype"].enumerate() {
-        if int(t) == 0 { out.push(i) }
+        if int(t) == 0 or int(t) == 3 { out.push(i) }
+    }
+    return out
+}
+
+fn _trnid(w: any, idx: list[int]) -> list[any] {
+    let out: list[any] = []
+    for i in idx {
+        let id = int(w["actuator_trnid"][i])
+        out.push(if int(w["actuator_trntype"][i]) == 3 { -1 - id } else { id })
     }
     return out
 }
@@ -191,7 +200,7 @@ fn _compare(m: Model, w: any) -> _Diff {
     d.floats("geom_solimp", m.geom_solimp, w["geom_solimp"], 1e-9)
     d.floats("geom_rgba", m.geom_rgba, w["geom_rgba"], 1e-6, painted, 4)
     let ja = _joint_actuators(w)
-    d.ints("actuator_trnid", m.actuator_jnt, _pick(w["actuator_trnid"], ja, 1))
+    d.ints("actuator_trnid", m.actuator_jnt, _trnid(w, ja))
     d.floats("actuator_gear", m.actuator_gear, _pick(w["actuator_gear"], ja, 1), 1e-9)
     d.floats(
         "actuator_ctrlrange",
@@ -283,7 +292,8 @@ fn test_string_loader_resolves_against_dir() -> void {
 fn test_unsupported_elements_become_issues_and_plugins() -> void {
     let text = "<mujoco><worldbody><body name=\"b\"><joint name=\"j\"/><geom size=\"0.1\"/>" +
         "<site name=\"s\" pos=\"0 0 1\"/><camera name=\"c\"/></body></worldbody>" +
-        "<tendon><fixed name=\"t\"><joint joint=\"j\" coef=\"1\"/></fixed></tendon>" +
+        "<tendon><fixed name=\"t\"><joint joint=\"j\" coef=\"1\"/></fixed>" +
+        "<spatial name=\"sp\"><site site=\"s\"/><site site=\"s\"/></spatial></tendon>" +
         "<sensor><jointpos joint=\"j\"/></sensor><actuator><muscle joint=\"j\"/></actuator></mujoco>"
     let loader = MjcfLoader()
     let b = loader.load_string(text)
@@ -291,6 +301,8 @@ fn test_unsupported_elements_become_issues_and_plugins() -> void {
     for k in ["site", "camera", "tendon", "sensor", "issue"] { assert_true(kinds.contains(k), k) }
     assert_true(loader.issues.len() >= 2)
     assert_eq(b.actuators.len(), 0)
+    assert_eq(b.tendons.len(), 1)
+    assert_eq(b.tendons[0].coefs, [1.0])
 }
 
 fn _menagerie_case(rel: str, golden: str) -> void {
