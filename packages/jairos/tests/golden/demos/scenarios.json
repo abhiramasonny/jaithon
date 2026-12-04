@@ -193,7 +193,7 @@
   },
   {
    "name": "qos_deadline",
-   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "deadline", "600", "--publish-for", "2200", "--pause-for", "900"]}],
+   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "deadline", "600", "--publish-for", "2200", "--pause-for", "900"], "take": {"stderr": 18}}],
    "until": [{"proc": "node", "pattern": "Listener heard: \\[Talker says 6\\]"}]
   },
   {
@@ -286,7 +286,7 @@
   },
   {
    "name": "composition_manual",
-   "procs": [{"id": "node", "run": ["composition", "manual_composition"]}],
+   "procs": [{"id": "node", "run": ["composition", "manual_composition"], "take": {"stderr": 12}}],
    "until": [{"proc": "node", "pattern": "Got result", "count": 2}]
   },
   {
