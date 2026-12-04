@@ -459,6 +459,7 @@ fn _primitive(
         }
         for k in 1..corners.len() - 1 { indices.extend([corners[0], corners[k], corners[k + 1]]) }
     }
+    for k in 0..uvs.len() // 2 { uvs[2 * k + 1] = 1.0 - uvs[2 * k + 1] }
     let mesh = MeshData(positions, indices, normals, uvs)
     mesh.ensure_normals()
     return _Prim(mesh, element.attrs.get("material") ?? "")
