@@ -267,6 +267,13 @@ pub class Node {
             for (k, v) in overrides.items() { self.declare_parameter(k, v) }
         }
         if not self.parameters.has("use_sim_time") { self.declare_parameter("use_sim_time", false) }
+        if not self.parameters.has("start_type_description_service") {
+            self.declare_parameter(
+                "start_type_description_service",
+                start_type_description_service,
+                ParameterDescriptor(read_only: true)
+            )
+        }
     }
 
     fn build(
@@ -323,16 +330,9 @@ pub class Node {
             )
         }
         if with_services { self.own(ParameterService(self)) }
-        if not self.parameters.has("start_type_description_service") {
-            self.declare_parameter(
-                "start_type_description_service",
-                start_type_description_service,
-                ParameterDescriptor(read_only: true)
-            )
-        }
-        if self.parameters.get("start_type_description_service").value == true {
-            self.own(TypeDescriptionService(self))
-        }
+        let override = self.parameters.overrides.get("start_type_description_service")
+        let describe = if override is bool { override } else { start_type_description_service }
+        if describe { self.own(TypeDescriptionService(self)) }
         if enable_logger_service { self.own(LoggerService(self)) }
     }
 
