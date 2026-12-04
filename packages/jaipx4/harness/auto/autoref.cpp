@@ -1,5 +1,6 @@
 // autoref: drives PX4's own motion planning, takeoff, geo and multicopter auto flight task classes and
-// records their inputs and outputs: `autoref gen <dir> <scale>` writes vs, hs, ps, takeoff, geo and auto.
+// records their inputs and outputs (`=` repeats the previous row's value): `autoref gen <dir> <scale>` writes vs, hs,
+// ps, takeoff, geo and auto; `autoref fixture <dir>` writes the small set the tests use (auto at 10 Hz).
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -59,12 +60,24 @@ static void puti(FILE *f, long long x) { fprintf(f, " %lld", x); }
 struct Row {
 	struct Item { std::string name; char kind; double d; long long i; };
 	std::vector<Item> in, out;
+	static std::vector<Item> prev;
 	void f(const char *n, float v) { in.push_back({n, 'f', v, 0}); }
 	void d(const char *n, double v) { in.push_back({n, 'd', v, 0}); }
 	void i(const char *n, long long v) { in.push_back({n, 'i', 0, v}); }
 	void of(const char *n, float v) { out.push_back({n, 'f', v, 0}); }
 	void od(const char *n, double v) { out.push_back({n, 'd', v, 0}); }
 	void oi(const char *n, long long v) { out.push_back({n, 'i', 0, v}); }
+
+	static bool same(const Item &a, const Item &b)
+	{
+		if (a.kind != b.kind) { return false; }
+
+		if (a.kind == 'i') { return a.i == b.i; }
+
+		if (a.kind == 'f') { const float x = (float)a.d, y = (float)b.d; return memcmp(&x, &y, sizeof(x)) == 0; }
+
+		return memcmp(&a.d, &b.d, sizeof(a.d)) == 0;
+	}
 
 	void write(FILE *fp, bool header)
 	{
@@ -80,19 +93,44 @@ struct Row {
 			fputc('\n', fp);
 		}
 
+		std::vector<Item> all = in;
+		all.insert(all.end(), out.begin(), out.end());
+
+		if (header) { prev.clear(); }
+
 		fputs("R", fp);
 
-		for (auto &x : in) { x.kind == 'f' ? put(fp, (float)x.d) : x.kind == 'd' ? putd(fp, x.d) : puti(fp, x.i); }
+		size_t run = 0;
 
-		fputs(" ;", fp);
+		for (size_t k = 0; k <= all.size(); k++) {
+			const bool repeat = k < all.size() && k != in.size() && k < prev.size() && same(prev[k], all[k]);
 
-		for (auto &x : out) { x.kind == 'f' ? put(fp, (float)x.d) : x.kind == 'd' ? putd(fp, x.d) : puti(fp, x.i); }
+			if (repeat) { run++; continue; }
+
+			if (run == 1) { fputs(" =", fp); }
+
+			else if (run > 1) { fprintf(fp, " =%zu", run); }
+
+			run = 0;
+
+			if (k == all.size()) { break; }
+
+			if (k == in.size()) { fputs(" ;", fp); }
+
+			if (k < prev.size() && same(prev[k], all[k])) { run = 1; continue; }
+
+			const Item &x = all[k];
+			x.kind == 'f' ? put(fp, (float)x.d) : x.kind == 'd' ? putd(fp, x.d) : puti(fp, x.i);
+		}
 
 		fputc('\n', fp);
+		prev = all;
 		in.clear();
 		out.clear();
 	}
 };
+
+std::vector<Row::Item> Row::prev;
 
 static float maybe_nan(float v, float p) { return coin(p) ? NAN : v; }
 
@@ -691,7 +729,9 @@ struct AutoSim {
 	float horizontal_to(float n, float e) const { return Vector2f(veh.p(0) - n, veh.p(1) - e).norm(); }
 };
 
-static uint64_t jitter() { return 20000 + pick(2001) - 1000; }
+static int g_div = 1;
+
+static uint64_t jitter() { return (uint64_t)(20000 + pick(2001) - 1000) * g_div; }
 
 static void scenario_mission(FILE *fp, int yaw_mode, bool range)
 {
@@ -708,22 +748,22 @@ static void scenario_mission(FILE *fp, int yaw_mode, bool range)
 	int leg = -1, landed_cycles = 0;
 	uint64_t t0 = sim.now;
 
-	for (int k = 0; k < 6000; k++) {
-		if (k == 25) { sim.armed = true; }
+	for (int k = 0; k < 6000 / g_div; k++) {
+		if (k == 25 / g_div) { sim.armed = true; }
 
 		const float t = (sim.now - t0) * 1e-6f;
 
-		if (k == 900) { sim.reset_xy(0.5f, -0.3f); }
+		if (k == 900 / g_div) { sim.reset_xy(0.5f, -0.3f); }
 
-		if (k == 1100) { sim.reset_z(0.2f); }
+		if (k == 1100 / g_div) { sim.reset_z(0.2f); }
 
-		if (k == 1250) { sim.reset_vxy(0.1f, -0.1f); }
+		if (k == 1250 / g_div) { sim.reset_vxy(0.1f, -0.1f); }
 
-		if (k == 1400) { sim.reset_vz(0.05f); }
+		if (k == 1400 / g_div) { sim.reset_vz(0.05f); }
 
-		if (k == 1600) { sim.reset_heading(0.1f); }
+		if (k == 1600 / g_div) { sim.reset_heading(0.1f); }
 
-		if (k == 1700) { sim.reset_hagl(0.3f); }
+		if (k == 1700 / g_div) { sim.reset_hagl(0.3f); }
 
 		if (leg == -1 && -sim.veh.p(2) > alt - 0.8f) {
 			leg = 0;
@@ -756,17 +796,17 @@ static void scenario_mission(FILE *fp, int yaw_mode, bool range)
 		if (leg == 4 && sim.veh.p(2) > -0.05f && fabsf(sim.veh.v(2)) < 0.2f) {
 			landed_cycles++;
 
-			if (landed_cycles == 50) {
+			if (landed_cycles == 50 / g_div) {
 				sim.veh.landed = true;
 			}
 
-			if (landed_cycles == 100) {
+			if (landed_cycles == 100 / g_div) {
 				sim.trip.current.type = position_setpoint_s::SETPOINT_TYPE_IDLE;
 			}
 
-			if (landed_cycles == 150) { sim.armed = false; }
+			if (landed_cycles == 150 / g_div) { sim.armed = false; }
 
-			if (landed_cycles == 200) { break; }
+			if (landed_cycles == 200 / g_div) { break; }
 		}
 
 		(void)t;
@@ -774,7 +814,7 @@ static void scenario_mission(FILE *fp, int yaw_mode, bool range)
 	}
 }
 
-static void scenario_changes(FILE *fp, int yaw_mode, unsigned seed)
+static void scenario_changes(FILE *fp, int yaw_mode, unsigned seed, int cycles = 3000)
 {
 	rng.seed(seed);
 	autoref_params.clear();
@@ -798,12 +838,12 @@ static void scenario_changes(FILE *fp, int yaw_mode, unsigned seed)
 	bool flying = false;
 	int descend_left = 0;
 
-	for (int k = 0; k < 3000; k++) {
+	for (int k = 0; k < cycles / g_div; k++) {
 		uint64_t step = jitter();
 
 		if (!flying && -sim.veh.p(2) > 5.2f) { flying = true; }
 
-		if (flying && k % 100 == 0) {
+		if (flying && k % (100 / g_div) == 0) {
 			const int what = pick(14);
 			position_setpoint_s cur = make_sp(sim.proj, true, coin(0.7f) ? 0 : 2, uni(-30.f, 30.f), uni(-30.f, 30.f),
 							  home_alt + uni(3.f, 15.f), coin(0.5f) ? NAN : uni(-3.f, 3.f), uni(0.5f, 5.f),
@@ -818,7 +858,7 @@ static void scenario_changes(FILE *fp, int yaw_mode, unsigned seed)
 
 			if (what == 3) { cur.type = position_setpoint_s::SETPOINT_TYPE_VELOCITY; }
 
-			if (what == 4) { descend_left = 120; sim.nav = vehicle_status_s::NAVIGATION_STATE_DESCEND; }
+			if (what == 4) { descend_left = 120 / g_div; sim.nav = vehicle_status_s::NAVIGATION_STATE_DESCEND; }
 
 			if (what == 5) { sim.stale = 3; }
 
@@ -869,8 +909,8 @@ static void scenario_braking(FILE *fp, unsigned seed)
 	sim.nav = vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER;
 	sim.trip.current = make_sp(sim.proj, true, 2, 0.f, 0.f, 488.f + 20.f, NAN, 2.f, NAN, 1);
 
-	for (int k = 0; k < 800; k++) {
-		if (k == 400) {
+	for (int k = 0; k < 800 / g_div; k++) {
+		if (k == 400 / g_div) {
 			sim.veh.v = Vector3f(uni(-20.f, 20.f), uni(-20.f, 20.f), uni(-6.f, 6.f));
 		}
 
@@ -889,8 +929,34 @@ static FILE *open_out(const std::string &dir, const char *name)
 
 int main(int argc, char *argv[])
 {
+	if (argc == 3 && strcmp(argv[1], "fixture") == 0) {
+		const std::string dir = argv[2];
+		FILE *f = open_out(dir, "vs");
+		gen_vs(f, 2, 60);
+		fclose(f);
+		f = open_out(dir, "hs");
+		gen_hs(f, 1, 100);
+		fclose(f);
+		f = open_out(dir, "ps");
+		gen_ps(f, 1, 150);
+		fclose(f);
+		f = open_out(dir, "takeoff");
+		gen_takeoff(f, 2, 100);
+		fclose(f);
+		f = open_out(dir, "geo");
+		gen_geo(f, 50);
+		fclose(f);
+		g_div = 5;
+		f = open_out(dir, "auto");
+		scenario_mission(f, 0, true);
+		scenario_changes(f, 3, 103, 2000);
+		scenario_braking(f, 200);
+		fclose(f);
+		return 0;
+	}
+
 	if (argc < 4 || strcmp(argv[1], "gen") != 0) {
-		fprintf(stderr, "usage: autoref gen <dir> <scale>\n");
+		fprintf(stderr, "usage: autoref gen <dir> <scale> | autoref fixture <dir>\n");
 		return 2;
 	}
 

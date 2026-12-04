@@ -33,10 +33,16 @@ pub class Row {
     pub fn flag(self, name: str) -> bool { return self.get(name) != 0.0 }
 }
 
-fn _numbers(tokens: list[str]) -> list[float] {
+fn _numbers(tokens: list[str], prev: list[float]) -> list[float] {
     var out: list[float] = []
     for t in tokens {
-        if t != "" { out.push(float(t)) }
+        if t == "" { continue }
+        if t.starts_with("=") {
+            let n = if t == "=" { 1 } else { int(t[1:]) }
+            for _k in 0..n { out.push(prev[out.len()]) }
+        } else {
+            out.push(float(t))
+        }
     }
     return out
 }
@@ -287,6 +293,8 @@ pub fn compare_file(path: str, report: Report) -> void {
     var at: dict[str, int] = {}
     var kinds: list[str] = []
     var row_n = 0
+    var prev_in: list[float] = []
+    var prev_out: list[float] = []
     var vs = zeros32(3 * mo.VS_SIZE)
     var hs = zeros32(mo.VS_SIZE)
     var ps = zeros32(mo.PS_SIZE + mo.PIO_SIZE)
@@ -331,7 +339,14 @@ pub fn compare_file(path: str, report: Report) -> void {
         if not line.starts_with("R ") { continue }
         let body = line[2:]
         let cut = body.find(" ;")
-        let r = Row(_numbers(body[:cut].split(" ")), _numbers(body[cut + 2:].split(" ")), at, kinds)
+        let r = Row(
+            _numbers(body[:cut].split(" "), prev_in),
+            _numbers(body[cut + 2:].split(" "), prev_out),
+            at,
+            kinds
+        )
+        prev_in = r.ins
+        prev_out = r.outs
         let place = f"{where} row {row_n}"
         row_n += 1
         if kind == "vs" {
