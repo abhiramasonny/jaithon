@@ -106,6 +106,7 @@ class _Rx {
     pub var secret: bytes
     pub var alg: int
     pub var macs: any
+    pub var ctl_last: int
     pub var last_pseq: int
 
     pub fn init(self, stream: RxStream, ip: str, port: int, sub: int, pub_id: int, gid_id: int) {
@@ -126,6 +127,7 @@ class _Rx {
         self.secret = bytes("")
         self.alg = 0
         self.macs = null
+        self.ctl_last = 0
         self.last_pseq = 0
     }
 
@@ -318,11 +320,15 @@ pub class NetReceiver {
                     st.on_data(f.a, f.b, f.ts, f.payload, f.ack_req)
                 } elif f.kind == K_FRAG {
                     st.on_frag(f.a, f.b, f.ts, f.total, f.index, f.count, f.payload, f.off, f.n, f.ack_req)
-                } elif rx.macs != null and not f.authentic(rx.macs, d) {
-                    self.rt.ctx.security.rejected += 1
-                    continue
-                } elif st.on_heartbeat(f.a, f.b) {
-                    acks[rk] = true
+                } else {
+                    if rx.macs != null {
+                        if not f.fresh(rx.macs, d, rx.ctl_last) {
+                            self.rt.ctx.security.rejected += 1
+                            continue
+                        }
+                        rx.ctl_last = f.counter
+                    }
+                    if st.on_heartbeat(f.a, f.b) { acks[rk] = true }
                 }
                 touched[rk] = rx
             }

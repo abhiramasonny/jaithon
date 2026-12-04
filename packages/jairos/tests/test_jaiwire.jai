@@ -143,6 +143,10 @@ fn test_control_frames_carry_a_mac_that_any_change_breaks() -> void {
     other_sender[4] = other_sender[4] ^ 1
     let moved = bytes(other_sender)
     assert_false(parse_frames(moved)[1].authentic(keys, moved), "another sender key in the header")
+    assert_true(fs[0].counter > 0 and fs[1].counter > fs[0].counter, "control counters increase")
+    assert_true(fs[0].fresh(keys, d, 0))
+    assert_false(fs[0].fresh(keys, d, fs[0].counter), "a replayed heartbeat")
+    assert_false(fs[0].fresh(keys, d, fs[1].counter), "an older heartbeat after a newer frame")
 }
 
 fn test_frames_round_trip_and_batch_small_messages() -> void {

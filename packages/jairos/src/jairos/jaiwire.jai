@@ -1,7 +1,10 @@
 #: jaiwire, the UDP protocol between hosts: datagram and frame codecs, batching per destination,
 #: fragmentation, and the per-stream reliability state machines (no sockets, time passed in).
 from std.isolate import Atomic
+from std.time import monotonic_ns
 from .netsec import mac16, mac_ok
+
+var _counter = 0
 
 #: The first two bytes of every jaiwire datagram ("JW").
 pub const MAGIC: int = 0x4A57
@@ -45,10 +48,11 @@ pub const K_ACKNACK: int = 4
 pub const K_PING: int = 5
 #: Frame kind: the MAC of the frame before it (secured streams' heartbeats and acknacks).
 pub const K_MAC: int = 6
-#: MAC frame: kind and the 16-byte tag.
-pub const MAC_FMT: str = "B*B"
+#: MAC frame: kind, the sender's control counter (strictly increasing, inside the MAC) and the
+#: 16-byte tag.
+pub const MAC_FMT: str = "Bq*B"
 #: Size of a MAC frame.
-pub const MAC_BYTES: int = 21
+pub const MAC_BYTES: int = 29
 #: Set on the kind byte when the sender wants an acknack right away.
 pub const ACK_REQ: int = 0x80
 #: Default datagram size limit in bytes (UDP payload) towards other hosts: fits a 1280-byte path
@@ -244,10 +248,12 @@ pub class Batch {
             return
         }
         if self.size > 0 and self.size + f.size + MAC_BYTES > self.mtu - HEADER_BYTES { self.close() }
+        _counter = max(_counter + 1, monotonic_ns())
         let head = __prim__.bytes_pack(0, HEADER_FMT, self.head)
         let body = __prim__.bytes_pack(0, f.fmt, f.values)
+        let ctr = __prim__.bytes_pack(0, "q", [_counter])
         self.add(f)
-        self.add(Frame(MAC_FMT, [K_MAC, mac16(keys, head.concat(body))], MAC_BYTES))
+        self.add(Frame(MAC_FMT, [K_MAC, _counter, mac16(keys, head.concat(body).concat(ctr))], MAC_BYTES))
     }
 
     #: Add a whole-sample frame (what `data_frame` builds) without building it first.
@@ -309,6 +315,7 @@ pub class Parsed {
     pub var start: int
     pub var end: int
     pub var tag: bytes?
+    pub var counter: int
 
     pub fn init(self, kind: int, ack_req: bool, sub: int, pub_id: int, a: int, b: int, ts: int, payload: any, total: int, index: int, count: int, missing: list[(int, list[int])]) {
         self.kind = kind
@@ -328,11 +335,19 @@ pub class Parsed {
         self.start = 0
         self.end = 0
         self.tag = null
+        self.counter = 0
     }
 
     #: Whether this frame of datagram `data` carries a valid MAC under `keys`.
     pub fn authentic(self, keys: list[bytes], data: bytes) -> bool {
-        return mac_ok(keys, data.slice(0, HEADER_BYTES).concat(data.slice(self.start, self.end)), self.tag)
+        let ctr = __prim__.bytes_pack(0, "q", [self.counter])
+        return mac_ok(keys, data.slice(0, HEADER_BYTES).concat(data.slice(self.start, self.end)).concat(ctr), self.tag)
+    }
+
+    #: Whether this frame carries a valid MAC under `keys` and a control counter above `last`
+    #: (the highest accepted so far from that sender on that stream), so replays are refused.
+    pub fn fresh(self, keys: list[bytes], data: bytes, last: int) -> bool {
+        return self.counter > last and self.authentic(keys, data)
     }
 }
 
@@ -389,8 +404,11 @@ pub fn parse_frames(data: bytes) -> list[Parsed] {
                 pos = v[5]
             } elif kind == K_MAC {
                 let v = __prim__.bytes_unpack(MAC_FMT, data, pos, 0)
-                if out.len() > 0 and v[1].len() == 16 { out[out.len() - 1].tag = v[1] }
-                pos = v[2]
+                if out.len() > 0 and v[2].len() == 16 {
+                    out[out.len() - 1].tag = v[2]
+                    out[out.len() - 1].counter = v[1]
+                }
+                pos = v[3]
             } elif kind == K_ACKNACK {
                 let start = pos
                 let v = __prim__.bytes_unpack(ACKNACK_FMT, data, pos, 0)
@@ -449,8 +467,10 @@ pub class TxStream {
     pub let keep_all: bool
     pub let cap: int
     pub let acked: Atomic
-    #: Control frame MAC keys of a secured stream (`netsec.control_keys`), or null.
+    #: Control frame MAC keys of a secured stream (`netsec.control_keys`), or null, and the
+    #: highest control counter accepted from the subscriber.
     pub var macs: any
+    pub var ctl_last: int
     #: The datagram size limit towards the subscriber.
     pub var mtu: int
     pub var held: dict[int, Sample]
@@ -481,6 +501,7 @@ pub class TxStream {
         self.cap = max(cap, 1)
         self.acked = acked
         self.macs = null
+        self.ctl_last = 0
         self.mtu = DEFAULT_MTU
         self.held = {}
         self.first = 1

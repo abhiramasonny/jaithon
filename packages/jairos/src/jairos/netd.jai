@@ -26,6 +26,9 @@ const RATE_BURST: float = 65_536.0
 const GRAPH_NS: int = 20_000_000
 
 #: Entry point of the network isolate (spawned by `Context`).
+const REPLAY_WINDOW_NS: int = 2_000_000_000
+const REPLAY_FIRST_NS: int = 30_000_000_000
+
 pub fn net_main(ctx: any, shared: NetShared, cfg: NetConfig, data: UdpSocket, poller: Poller) -> void {
     let d = NetDaemon(ctx, shared, cfg, data, poller)
     try {
@@ -306,7 +309,10 @@ pub class NetDaemon {
                 let t = self.tx_by_key.get(f"{key}:{f.sub}:{f.pub_id}")
                 if t == null { continue }
                 let s: TxStream = t
-                if s.macs != null and not f.authentic(s.macs, d) { continue }
+                if s.macs != null {
+                    if not f.fresh(s.macs, d, s.ctl_last) { continue }
+                    s.ctl_last = f.counter
+                }
                 let resend = s.on_acknack(f.a, f.missing, s.mtu, monotonic_ns(), 256, self.queue_delay(s.ip, s.port))
                 self.adapt_rate(s)
                 if resend.len() > 0 {
@@ -421,6 +427,9 @@ pub class Gossip {
     #: proved their speaker's identity (in `signers`) are believed only when signed.
     pub var sec: any
     var signers: dict[int, dict[str, any]]
+    var sent_n: int
+    var heard_n: dict[int, int]
+    var recent_n: dict[int, dict[int, bool]]
 
     pub fn init(self, reg: any, cfg: NetConfig, domain_id: int, sock: UdpSocket, msock: UdpSocket?) {
         self.reg = reg
@@ -444,10 +453,14 @@ pub class Gossip {
         self.next_due = 0
         self.sec = null
         self.signers = {}
+        self.sent_n = 0
+        self.heard_n = {}
+        self.recent_n = {}
     }
 
     #: Take the discovery port if it is free; null when another process on this host has it.
     pub static fn try_start(reg: any, cfg: NetConfig, domain_id: int, poller: Poller, sec: any = null) -> Gossip? {
+        if sec != null and not sec.speaks() { return null }
         let s = UdpSocket(is_ipv6(cfg.address))
         try {
             s.bind(cfg.address, cfg.port)
@@ -491,6 +504,10 @@ pub class Gossip {
     fn send(self, msg: dict[str, any], ip: str, port: int) -> void {
         msg["d"] = self.domain_id
         msg["h"] = self.host
+        if self.sec != null {
+            self.sent_n = max(self.sent_n + 1, __prim__.time_wall())
+            msg["n"] = self.sent_n
+        }
         var text = stringify(msg)
         if self.sec != null { text = text + "\n" + self.sec.sign_text(text) }
         let _n = __prim__.net_send_to(self.sock.fd, bytes(text), ip, port)
@@ -625,10 +642,30 @@ pub class Gossip {
         if sig == null { return known == null }
         let who = msg.get("who")
         if who is dict and sec.signed_by(who, text, sig, false) {
+            if not sec.may_speak(who) or not self.fresh_n(h, msg.get("n")) { return false }
             if known == null or known.get("csig") != who.get("csig") { self.signers[h] = who }
             return true
         }
-        return known != null and sec.signed_by(known, text, sig, false)
+        return known != null and sec.signed_by(known, text, sig, false) and self.fresh_n(h, msg.get("n"))
+    }
+
+    fn fresh_n(self, h: int, n: any) -> bool {
+        if not (n is int) { return false }
+        let last = self.heard_n.get(h)
+        if last == null {
+            if n < __prim__.time_wall() - REPLAY_FIRST_NS { return false }
+            self.heard_n[h] = n
+            self.recent_n[h] = {n: true}
+            return true
+        }
+        let recent = self.recent_n[h]
+        if n <= last - REPLAY_WINDOW_NS or recent.has(n) { return false }
+        recent[n] = true
+        if n > last {
+            self.heard_n[h] = n
+            for k in recent.keys() { if k <= n - REPLAY_WINDOW_NS { recent.remove(k) } }
+        }
+        return true
     }
 
     fn remote(self, h: int, addr: list[any]) -> _Remote {
