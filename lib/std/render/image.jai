@@ -3,8 +3,19 @@ from std.gpu.launch import array
 from std.io import write_bytes
 
 #: PNG bytes for `pixels`, packed RGBA8 per element (red in the low byte); alpha is dropped unless `alpha`.
-pub fn encode_rgba(pixels: array[any], width: int, height: int, alpha: bool = false) -> bytes {
-    return __prim__.render_png(pixels.raw(), width, height, if alpha { 3 } else { 0 }, 0.0, 0.0)
+#: `offset` skips that many pixels first (one image of a world-major batch).
+pub fn encode_rgba(
+    pixels: array[any],
+    width: int,
+    height: int,
+    alpha: bool = false,
+    offset: int = 0
+) -> bytes {
+    return __prim__.render_png(pixels.raw(), width, height, if alpha {
+        3
+    } else {
+        0
+    }, 0.0, 0.0, offset)
 }
 
 #: 16-bit grayscale PNG bytes for float `values`, `low` black and `high` (and anything beyond,

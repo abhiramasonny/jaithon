@@ -307,8 +307,8 @@ static bool tile(Builder *b, const Terrain *t, const Grass *g, const double *ex,
             if (cx < g->x0 || cx >= g->x1 || cy < g->y0 || cy >= g->y1) continue;
             double edge = exCount > 0 ? edgeDistance(ex, exCount, cx, cy) : 1e30;
             if (edge < 0) continue;
-            double near = g->edge > 0 ? clamp01(edge / g->edge) : 1.0;
-            if (hash2(i, j, sd + 2u) > 0.25 + 0.75 * near * near) continue;
+            double near = g->edge > 0 ? smoothstep(0.0, 2.5 * g->edge, edge) : 1.0;
+            if (hash2(i, j, sd + 2u) > 0.12 + 0.88 * near * near) continue;
             double patch = vnoise(cx / 3.1, cy / 3.1, g->seed + 3u);
             double dense = 1.0 - 0.6 * g->clumping * (1.0 - smoothstep(0.25, 0.65, patch));
             double ch = g->height * (1.0 + g->heightVar * (hash2(i, j, sd + 3u) * 2.0 - 1.0)) *
@@ -339,7 +339,7 @@ static bool tile(Builder *b, const Terrain *t, const Grass *g, const double *ex,
                          k * 6.2831853 / n + hash2(i, j, sd + 7u), 0.35, 7.5 / 8.0);
                 continue;
             }
-            int count = (int)(perClump * dense * (0.6 + 0.8 * hash2(i, j, sd + 8u)) + 0.5);
+            int count = (int)(perClump * dense * (0.35 + 0.65 * near) * (0.6 + 0.8 * hash2(i, j, sd + 8u)) + 0.5);
             for (int k = 0; k < count; k++) {
                 uint32_t kk = (uint32_t)k * 13u;
                 double u1 = hash2(i, j, sd + 100u + kk), u2 = hash2(i, j, sd + 101u + kk);
