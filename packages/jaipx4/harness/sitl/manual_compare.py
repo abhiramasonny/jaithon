@@ -91,7 +91,11 @@ class Run:
 
 def mode_timeline(r):
     t0 = r.events["armed"]
-    return [(round(float(t - t0), 2), NAV.get(n, str(n))) for t, n in r.modes if t >= r.events["ready"]]
+    return [
+        (round(float(t - t0), 2), NAV.get(n, str(n)))
+        for t, n in r.modes
+        if t >= r.events["ready"]
+    ]
 
 
 def step(a, b, start, end, extra):
@@ -132,6 +136,8 @@ def times(r):
         "climb_to_5m_s": climb,
         "touchdown_s": touch,
         "disarm_s": disarm,
+        "gesture_to_disarm_s": r.first_change(r.arming, 1, r.events["touchdown"])
+        - r.events["touchdown"],
     }
 
 
