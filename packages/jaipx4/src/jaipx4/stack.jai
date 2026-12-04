@@ -76,6 +76,7 @@ pub class FlightStack {
     var next_commander: int
     var last_fmm: int
     var last_nav: int
+    var nav_mission_seen: int
     var nav_commands: list[VehicleCommand]
     var pversion: int
 
@@ -126,6 +127,7 @@ pub class FlightStack {
         self.next_commander = 0
         self.last_fmm = -1000000
         self.last_nav = -1000000
+        self.nav_mission_seen = -1
         self.nav_commands = []
     }
 
@@ -253,6 +255,7 @@ pub class FlightStack {
         n.takeoff_state = self.pos.takeoff.state()
         let cmds = self.nav_commands
         self.nav_commands = []
+        self.nav_mission_seen = n.mission_generation
         let _t = n.run(
             self.now,
             self.commander.status,
@@ -476,6 +479,15 @@ pub class FlightStack {
                 self.stage = "navigator"
                 self._navigator()
             }
+        }
+        var wakes = 0
+        while self.navigator.mission_generation != self.nav_mission_seen and
+            self.ekf2.lpos.timestamp > 0 and
+            wakes < 8 {
+            wakes += 1
+            self.last_nav = _interval_advance(self.last_nav, 50000, now)
+            self.stage = "navigator"
+            self._navigator()
         }
     }
 
