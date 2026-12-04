@@ -210,12 +210,14 @@ pub class Gcs {
             let got = self.sock.try_recv_from(65535, wait)
             if got is null { break }
             let (data, host, port) = got ?? (throw ValueError("unreachable"))
-            if self.peer_port == 0 {
-                self.peer_host = host
-                self.peer_port = port
-                self.heard = true
+            for m in self.parser.feed(data) {
+                if self.peer_port == 0 and m.sysid == 1 {
+                    self.peer_host = host
+                    self.peer_port = port
+                    self.heard = true
+                }
+                if self.peer_port == port { self._handle(m) }
             }
-            for m in self.parser.feed(data) { self._handle(m) }
             wait = 0.0
         }
         if self.peer_port != 0 and self.time_ms - self.last_heartbeat_ms >= 1000 {
