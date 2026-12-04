@@ -193,6 +193,7 @@ pub class Camera {
     pub var far: float
     pub var ortho_height: float
     pub var exposure: float
+    pub var lens: Intrinsics?
 
     #: A perspective camera with vertical field of view `fov_y` radians.
     pub fn init(
@@ -210,10 +211,13 @@ pub class Camera {
         self.far = far
         self.ortho_height = ortho_height
         self.exposure = exposure
+        self.lens = null
     }
 
-    #: Square-pixel intrinsics for a `width` by `height` target.
+    #: Square-pixel intrinsics for a `width` by `height` target, or the pinhole part of `lens` when set.
     pub fn intrinsics(self, width: int, height: int) -> Intrinsics {
+        let k = self.lens
+        if k is not null { return Intrinsics(width, height, k.fx, k.fy, k.cx, k.cy) }
         let f = height / 2.0 / math.tan(self.fov_y / 2.0)
         return Intrinsics(width, height, f, f, (width - 1) / 2.0, (height - 1) / 2.0)
     }

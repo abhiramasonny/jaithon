@@ -489,6 +489,7 @@ typedef struct {
     int   alphaMode, doubleSided;
     float clearcoat, clearcoatRoughness, transmission, ior, specular;
     float uv[4];
+    float detail, translucency, wind;
 } JaiRenderMaterial;
 
 typedef struct {
@@ -501,6 +502,7 @@ typedef struct {
     float intensity, rotation, turbidity, sunRadius, blur, background;
     float groundAlbedo[3];
     float fog;
+    float wind[2], gust, fogHeight;
 } JaiRenderEnv;
 
 typedef struct {
@@ -508,6 +510,7 @@ typedef struct {
     int   maxBounces, sppPerFrame, tonemap;
     float bloomStrength, motionBlurScale, aoRadius, aoStrength, exposureComp, vignette, grain, clampRadiance;
     float aperture, focusDistance, sharpen;
+    float noiseShot, noiseRead, noiseSeed;
 } JaiRenderSettings;
 
 typedef struct {
@@ -552,6 +555,7 @@ bool        jaiRenderNodePoints(void *scene, int node, void *buffer, uint32_t co
 bool        jaiRenderNodeRemove(void *scene, int node);
 void        jaiRenderSceneLights(void *scene, const float *lights, int count);
 void        jaiRenderSceneEnv(void *scene, const JaiRenderEnv *env, void *map);
+void        jaiRenderSceneTime(void *scene, float seconds);
 void       *jaiRenderTargetLayer(void *layer);
 void       *jaiRenderTargetTexture(int width, int height, int samples);
 void        jaiRenderTargetFree(void *target);
@@ -567,6 +571,8 @@ bool        jaiRenderPassOverlay(void *target, const uint32_t *argb, int width, 
                                  int x, int y);
 bool        jaiRenderFrameEnd(void *target, bool wait, double *gpuMs);
 int         jaiRenderCapture(void *target, void *buffer, size_t bytes);
+void        jaiRenderSourceIntrinsics(const JaiRenderView *view, float *out);
+int         jaiRenderTargetRemap(void *target, const JaiRenderView *view, void *rgb);
 int         jaiRenderCamera(void *scene, const JaiRenderView *view, void *rgb, void *depth,
                             void *instances, void *classes);
 int         jaiRenderLidarScan(void *scene, const JaiRenderLidar *lidar, void *ranges,
