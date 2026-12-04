@@ -13,6 +13,8 @@ single-precision arithmetic, rounded per operation in the interpreter too), and 
 Some programs move the first functions into a `helpers` module
 that main imports, so compiled code calls compiled code of another module. Every call is wrapped so an exception prints its class and
 message, and every list is printed afterwards, so a trap that loses a store shows up.
+Every third seed is an object program instead (`progen_tier_obj.py`): a class hierarchy,
+instances, lists of instances and int-keyed dicts, with their compile rate reported apart.
 
     python3 tests/fuzz/tier_differential.py                 # 150 programs
     python3 tests/fuzz/tier_differential.py --count 1000
@@ -32,6 +34,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from progen_tier_obj import ObjGen  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 JAITHON = os.environ.get("JAITHON", os.path.join(ROOT, "jaithon"))
@@ -519,7 +524,7 @@ def run(path, extra, timeout):
 
 
 def one(seed, timeout, keep):
-    gen = Gen(random.Random(seed))
+    gen = ObjGen(random.Random(seed)) if seed % 3 == 0 else Gen(random.Random(seed))
     src = gen.program()
     work = tempfile.mkdtemp(prefix="tierfz")
     path = os.path.join(work, "case.jai")
@@ -805,12 +810,17 @@ def main():
     bad = 0
     wanted = 0
     compiled = 0
+    obj_wanted = 0
+    obj_compiled = 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         for seed, off, results, w, c, path in pool.map(
             lambda s: one(s, args.timeout, args.keep), seeds
         ):
             wanted += w
             compiled += c
+            if seed % 3 == 0:
+                obj_wanted += w
+                obj_compiled += c
             if off:
                 bad += 1
                 print(
@@ -835,6 +845,8 @@ def main():
     print(f"tier-fuzz: {kernels} kernels on GPU and CPU, {kbad} mismatches")
     bad += kbad
     rate = compiled / wanted if wanted else 0.0
+    obj_rate = obj_compiled / obj_wanted if obj_wanted else 0.0
+    print(f"tier-fuzz: object programs: {obj_compiled}/{obj_wanted} @compile functions compiled ({obj_rate:.0%})")
     print(
         f"tier-fuzz: {len(seeds)} programs, {bad} mismatches, {compiled}/{wanted} @compile functions compiled ({rate:.0%})"
     )

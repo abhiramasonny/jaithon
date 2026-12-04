@@ -1,0 +1,17 @@
+jaiZebo reimplements behavior from these projects; the corresponding parts follow their licenses.
+
+Gazebo (gz-sim, gz-sensors, sdformat), Copyright Open Source Robotics Foundation,
+licensed under the Apache License, Version 2.0: the multicopter motor model, lift-drag, wind,
+sensor noise models and SDF semantics reproduced for PX4 SITL equivalence.
+
+MuJoCo, Copyright DeepMind Technologies Limited, licensed under the Apache License, Version 2.0:
+the multibody dynamics conventions, soft convex contact model, constraint solver (Newton, line
+search), tendons, equality constraints and heightfield handling, ported for bit-level agreement.
+
+PX4 Autopilot, Copyright PX4 Development Team, BSD 3-Clause License: the x500 airframe model
+parameters and the PX4 SITL simulator bridge conventions. See packages/jaipx4/NOTICE for the
+full PX4 license text.
+
+Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+Robot models (MuJoCo Menagerie, PX4 gz models) are loaded from their own repositories at run
+time and are not redistributed here, except small test fixtures written for this repository.

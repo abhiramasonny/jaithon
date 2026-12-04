@@ -1,0 +1,23 @@
+{
+ "scenario": "ex_py_executors_custom_callback_group",
+ "procs": {
+  "node": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [intermittent_talker]: Publishing: \"Hello World: 0\"",
+    "[INFO] [T] [intermittent_talker]: Publishing: \"Hello World: 1\"",
+    "[INFO] [T] [intermittent_talker]: Publishing: \"Hello World: 2\"",
+    "[INFO] [T] [intermittent_talker]: Publishing: \"Hello World: 3\"",
+    "[INFO] [T] [intermittent_talker]: Publishing: \"Hello World: 4\"",
+    "[INFO] [T] [intermittent_talker]: Publishing: \"Hello World: 5\"",
+    "[INFO] [T] [intermittent_talker]: Publishing: \"Hello World: 6\"",
+    "[INFO] [T] [intermittent_talker]: Publishing: \"Hello World: 7\"",
+    "[INFO] [T] [intermittent_talker]: Publishing: \"Hello World: 8\"",
+    "[INFO] [T] [intermittent_talker]: Publishing: \"Hello World: 9\"",
+    "[INFO] [T] [intermittent_talker]: Publishing: \"Hello World: 10\"",
+    "[INFO] [T] [intermittent_talker]: Publishing: \"Hello World: 11\""
+   ],
+   "exit": null
+  }
+ }
+}

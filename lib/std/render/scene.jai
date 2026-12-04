@@ -47,6 +47,9 @@ pub class Mesh {
 
     #: Release the GPU buffers; nodes already using the mesh keep it alive.
     pub fn free(self) -> void { __prim__.render_mesh_free(self.handle) }
+
+    #: The axis-aligned bounds of the vertices as `[min x, min y, min z, max x, max y, max z]`.
+    pub fn bounds(self) -> list[float] { return __prim__.render_mesh_bounds(self.handle) }
 }
 
 #: Sky models for `Sky.model`: the legacy three-color gradient, a physically based atmosphere lit by the
@@ -617,6 +620,13 @@ pub class Node {
     #: `per_instance`) and `cls`. The default instance id is the node index plus one.
     pub fn set_ids(self, instance: int, cls: int = 0, per_instance: bool = false) -> void {
         __prim__.render_node_ids(self.scene, self.index, instance, cls, per_instance)
+    }
+
+    #: Draw this node once per world in `BatchCamera` renders, posed by body `body` of each world: its own
+    #: transform becomes the body-to-node offset. With `random_texture` a randomized render gives it one of the
+    #: randomization's textures per world. `body` < 0 makes it shared again.
+    pub fn bind_body(self, body: int, random_texture: bool = false) -> void {
+        __prim__.render_node_body(self.scene, self.index, body, random_texture)
     }
 
     #: Remove the node from the scene.

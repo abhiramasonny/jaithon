@@ -259,7 +259,7 @@ pub class GrassPreset {
     pub static fn airfield() -> GrassPreset {
         return GrassPreset(
             0.06,
-            0.004,
+            0.0026,
             2800.0,
             height_var: 0.3,
             segments: 1,

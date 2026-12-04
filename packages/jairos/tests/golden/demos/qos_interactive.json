@@ -1,0 +1,77 @@
+{
+ "scenario": "qos_interactive",
+ "procs": {
+  "sub": {
+   "stdout": [
+    "HISTORY POLICY: keep last (depth: 10)",
+    "RELIABILITY POLICY: reliable",
+    "DURABILITY POLICY: volatile",
+    "DEADLINE: 9.22337e+09",
+    "LIFESPAN: 9.22337e+09",
+    "LIVELINESS POLICY: automatic (lease duration: 9.22337e+09)",
+    "HISTORY POLICY: keep last (depth: 10)",
+    "RELIABILITY POLICY: reliable",
+    "DURABILITY POLICY: volatile",
+    "DEADLINE: 9.22337e+09",
+    "LIFESPAN: 9.22337e+09",
+    "LIVELINESS POLICY: automatic (lease duration: 9.22337e+09)"
+   ],
+   "stderr": [
+    "[INFO] [T] [listener]: Listener starting up"
+   ],
+   "exit": 0
+  },
+  "pub": {
+   "stdout": [
+    "HISTORY POLICY: keep last (depth: 10)",
+    "RELIABILITY POLICY: reliable",
+    "DURABILITY POLICY: volatile",
+    "DEADLINE: 9.22337e+09",
+    "LIFESPAN: 9.22337e+09",
+    "LIVELINESS POLICY: automatic (lease duration: 9.22337e+09)",
+    "HISTORY POLICY: keep last (depth: 10)",
+    "RELIABILITY POLICY: reliable",
+    "DURABILITY POLICY: volatile",
+    "DEADLINE: 9.22337e+09",
+    "LIFESPAN: 9.22337e+09",
+    "LIVELINESS POLICY: automatic (lease duration: 9.22337e+09)",
+    "asserting publisher liveliness",
+    "stop sending messages"
+   ],
+   "stderr": [
+    "[INFO] [T] [talker]: Talker starting up"
+   ],
+   "exit": 0
+  },
+  "pub_qos": {
+   "stdout": [],
+   "stderr": [],
+   "exit": 0
+  },
+  "pub_assert": {
+   "stdout": [],
+   "stderr": [],
+   "exit": 0
+  },
+  "pub_stop": {
+   "stdout": [],
+   "stderr": [],
+   "exit": 0
+  },
+  "sub_qos": {
+   "stdout": [],
+   "stderr": [],
+   "exit": 0
+  },
+  "pub_exit": {
+   "stdout": [],
+   "stderr": [],
+   "exit": 0
+  },
+  "sub_exit": {
+   "stdout": [],
+   "stderr": [],
+   "exit": 0
+  }
+ }
+}

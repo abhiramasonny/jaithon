@@ -1,0 +1,53 @@
+{
+ "scenario": "ex_cpp_action_client_not_composable_with_feedback",
+ "procs": {
+  "server": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [server]: Got goal request with order 10",
+    "[INFO] [T] [server]: Executing goal",
+    "[INFO] [T] [server]: Publish Feedback",
+    "[INFO] [T] [server]: Publish Feedback",
+    "[INFO] [T] [server]: Publish Feedback",
+    "[INFO] [T] [server]: Publish Feedback",
+    "[INFO] [T] [server]: Publish Feedback",
+    "[INFO] [T] [server]: Publish Feedback",
+    "[INFO] [T] [server]: Publish Feedback",
+    "[INFO] [T] [server]: Publish Feedback",
+    "[INFO] [T] [server]: Publish Feedback",
+    "[INFO] [T] [server]: Goal Succeeded",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  },
+  "client": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [minimal_action_client]: Sending goal",
+    "[INFO] [T] [minimal_action_client]: Waiting for result",
+    "[INFO] [T] [minimal_action_client]: Next number in sequence received: 1",
+    "[INFO] [T] [minimal_action_client]: Next number in sequence received: 2",
+    "[INFO] [T] [minimal_action_client]: Next number in sequence received: 3",
+    "[INFO] [T] [minimal_action_client]: Next number in sequence received: 5",
+    "[INFO] [T] [minimal_action_client]: Next number in sequence received: 8",
+    "[INFO] [T] [minimal_action_client]: Next number in sequence received: 13",
+    "[INFO] [T] [minimal_action_client]: Next number in sequence received: 21",
+    "[INFO] [T] [minimal_action_client]: Next number in sequence received: 34",
+    "[INFO] [T] [minimal_action_client]: Next number in sequence received: 55",
+    "[INFO] [T] [minimal_action_client]: result received",
+    "[INFO] [T] [minimal_action_client]: 0",
+    "[INFO] [T] [minimal_action_client]: 1",
+    "[INFO] [T] [minimal_action_client]: 1",
+    "[INFO] [T] [minimal_action_client]: 2",
+    "[INFO] [T] [minimal_action_client]: 3",
+    "[INFO] [T] [minimal_action_client]: 5",
+    "[INFO] [T] [minimal_action_client]: 8",
+    "[INFO] [T] [minimal_action_client]: 13",
+    "[INFO] [T] [minimal_action_client]: 21",
+    "[INFO] [T] [minimal_action_client]: 34",
+    "[INFO] [T] [minimal_action_client]: 55"
+   ],
+   "exit": 0
+  }
+ }
+}

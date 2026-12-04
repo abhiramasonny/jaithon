@@ -65,6 +65,7 @@ ObjClass *jaiClassNew(ObjString *name, ObjClass *superclass) {
     c->superclass = superclass;
     c->module = NULL;
     c->shapeId = jaiFreshShapeId();
+    c->tierKey = 0;
     jaiTableInit(&c->methods);
     jaiTableInit(&c->statics);
     jaiTableInit(&c->getters);

@@ -1,0 +1,23 @@
+{
+ "scenario": "ex_py_publisher_local_function",
+ "procs": {
+  "sub": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [minimal_subscriber]: I heard: \"Hello World: 0\"",
+    "[INFO] [T] [minimal_subscriber]: I heard: \"Hello World: 1\"",
+    "[INFO] [T] [minimal_subscriber]: I heard: \"Hello World: 2\""
+   ],
+   "exit": null
+  },
+  "pub": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [minimal_publisher]: Publishing: \"Hello World: 0\"",
+    "[INFO] [T] [minimal_publisher]: Publishing: \"Hello World: 1\"",
+    "[INFO] [T] [minimal_publisher]: Publishing: \"Hello World: 2\""
+   ],
+   "exit": null
+  }
+ }
+}

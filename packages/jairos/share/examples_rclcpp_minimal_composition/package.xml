@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>examples_rclcpp_minimal_composition</name>
+  <version>0.19.7</version>
+  <description>jaiROS equivalents of the examples_rclcpp_minimal_composition executables of ros2/examples (jazzy, Apache-2.0, see LICENSE).</description>
+  <maintainer email="noreply@jaithon.dev">jaiROS</maintainer>
+  <license>Apache License 2.0</license>
+  <export>
+    <jairos>
+      <module name="jairos.demos.examples"/>
+      <executable name="composition_publisher" component="jairos.demos.examples" plugin="examples_rclcpp_minimal_composition::Publisher"/>
+      <executable name="composition_subscriber" component="jairos.demos.examples" plugin="examples_rclcpp_minimal_composition::Subscriber"/>
+      <executable name="composition_composed" component="jairos.demos.examples" plugin="examples_rclcpp_minimal_composition::Composed"/>
+    </jairos>
+  </export>
+</package>

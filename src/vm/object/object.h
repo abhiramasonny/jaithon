@@ -419,6 +419,7 @@ struct ObjClass {
     ObjString  *qualifiedName;
     ObjClass   *superclass;
     uint32_t    shapeId;
+    uint32_t    tierKey;
     FieldInfo  *fields;
     uint16_t    fieldCount;
     JaiTable    methods;

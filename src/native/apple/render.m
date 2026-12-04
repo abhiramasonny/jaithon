@@ -866,6 +866,8 @@ void *jaiRenderMeshNew(const float *vertices, uint32_t vertexCount, const uint32
             hi = simd_max(hi, p);
         }
         m->center = vertexCount ? (lo + hi) * 0.5f : simd_make_float3(0, 0, 0);
+        m->lo = vertexCount ? lo : simd_make_float3(0, 0, 0);
+        m->hi = vertexCount ? hi : simd_make_float3(0, 0, 0);
         m->tb = meshTangents(vertices, vertexCount, indices, primitive == 0 ? indexCount : 0);
         if (m->tb == nil) {
             jrFail("could not allocate mesh tangents");
@@ -1747,4 +1749,14 @@ int jaiRenderLidarScan(void *scene, const JaiRenderLidar *lidar, void *ranges, v
         jrSaveArchive();
         return adoptCommands(f->cmd);
     }
+}
+
+bool jaiRenderMeshBounds(void *mesh, float out[6]) {
+    JaiRMesh *m = (__bridge JaiRMesh *)mesh;
+    if (m == nil) return jrFail("no such mesh");
+    for (int i = 0; i < 3; i++) {
+        out[i] = m->lo[i];
+        out[3 + i] = m->hi[i];
+    }
+    return true;
 }

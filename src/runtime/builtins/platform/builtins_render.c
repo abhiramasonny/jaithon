@@ -1,6 +1,7 @@
 // __prim__.render_* primitives behind std.render: meshes, scenes, targets, frame passes, sensors and PNG encoding.
 // Arrays are std.gpu arrays whose shared MTLBuffer the renderer writes in place.
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <zlib.h>
@@ -741,20 +742,157 @@ static bool nRenderSourceIntrinsics(int argc, Value *args, Value *out) {
 
 static bool nRenderBatch(int argc, Value *args, Value *out) {
     (void)argc;
-    void *scene, *poses, *rgb, *depth, *ids;
+    const char *fn = "render_batch";
+    void *scene, *cams, *body, *seeds, *params;
     JaiRenderView view;
-    int64_t fmt, worlds;
-    if (!handleArg(args[0], 1, HANDLE_RENDER_SCENE, "render_batch", &scene)) return false;
-    if (!viewArg(args[1], 2, "render_batch", &view)) return false;
-    if (!jaiArgInt(args[3], 4, "render_batch", &fmt) || !jaiArgInt(args[4], 5, "render_batch", &worlds)) return false;
-    if (worlds <= 0 || worlds > 1000000 || (fmt != 1 && fmt != 2))
-        return jaiThrow(vm.cValueError, "render_batch(): bad world count or pose format");
-    size_t per = (size_t)view.width * (size_t)view.height * 4 * (size_t)worlds;
-    if (!arrayArg(args[2], 3, "render_batch", (size_t)worlds * (fmt == 1 ? 64 : 32), false, &poses) ||
-        !arrayArg(args[5], 6, "render_batch", per, true, &rgb) || !arrayArg(args[6], 7, "render_batch", per, true, &depth) ||
-        !arrayArg(args[7], 8, "render_batch", per, true, &ids))
+    int64_t fmt, bodies, worlds;
+    float opts[JAI_RENDER_BATCH_OPTIONS];
+    if (!handleArg(args[0], 1, HANDLE_RENDER_SCENE, fn, &scene) || !viewArg(args[1], 2, fn, &view)) return false;
+    if (!jaiArgInt(args[3], 4, fn, &fmt) || !jaiArgInt(args[5], 6, fn, &bodies) || !jaiArgInt(args[6], 7, fn, &worlds))
         return false;
-    return slotResult(jaiRenderBatch(scene, &view, poses, (int)fmt, (uint32_t)worlds, rgb, depth, ids), "render_batch", out);
+    if (worlds <= 0 || worlds > 1000000 || bodies < 0 || bodies > 65536 || (fmt != 1 && fmt != 2))
+        return jaiThrow(vm.cValueError, "%s(): bad world count, body count or pose format", fn);
+    size_t px = (size_t)view.width * (size_t)view.height * (size_t)worlds;
+    if (!arrayArg(args[2], 3, fn, (size_t)worlds * (fmt == 1 ? 64 : 32), false, &cams) ||
+        !arrayArg(args[4], 5, fn, (size_t)worlds * (size_t)bodies * 32, true, &body))
+        return false;
+    if (bodies > 0 && body == NULL) return jaiThrow(vm.cValueError, "%s(): bodies need a pose array", fn);
+    ObjList *ol;
+    if (!jaiArgList(args[7], 8, fn, &ol)) return false;
+    if (ol->count != 6) return jaiThrow(vm.cValueError, "%s(): expected 6 output slots", fn);
+    void *outs[6];
+    for (int k = 0; k < 6; k++)
+        if (!arrayArg(jaiListGet(ol, k), 8, fn, px * (k == 5 ? 8 : 4), true, &outs[k])) return false;
+    if (!floatsArg(args[8], 9, fn, JAI_RENDER_BATCH_OPTIONS, opts)) return false;
+    if (!arrayArg(args[9], 10, fn, (size_t)worlds * 4, true, &seeds) ||
+        !arrayArg(args[10], 11, fn, (size_t)worlds * 64, true, &params))
+        return false;
+    ObjList *pl;
+    if (!jaiArgList(args[11], 12, fn, &pl)) return false;
+    void *pool[8] = {0};
+    int poolCount = pl->count < 8 ? pl->count : 8;
+    for (int k = 0; k < poolCount; k++)
+        if (!handleArg(jaiListGet(pl, k), 12, HANDLE_RENDER_TEXTURE, fn, &pool[k])) return false;
+    return slotResult(jaiRenderBatch(scene, &view, cams, (int)fmt, body, (uint32_t)bodies, (uint32_t)worlds, outs, opts,
+                                     seeds, params, pool, poolCount),
+                      fn, out);
+}
+
+static bool nRenderMeshBounds(int argc, Value *args, Value *out) {
+    (void)argc;
+    void *mesh;
+    float b[6];
+    if (!handleArg(args[0], 1, HANDLE_RENDER_MESH, "render_mesh_bounds", &mesh)) return false;
+    if (!jaiRenderMeshBounds(mesh, b)) return renderFail("render_mesh_bounds");
+    ObjList *list = jaiListNew(6);
+    *out = OBJ_VAL(list);
+    for (int i = 0; i < 6; i++) jaiListPush(list, FLOAT_VAL(b[i]));
+    return true;
+}
+
+static bool idImageArg(Value v, int index, const char *fn, int64_t w, int64_t h, int64_t world, const uint32_t **out) {
+    ObjList *list;
+    *out = NULL;
+    if (IS_NULL(v)) return true;
+    if (!jaiArgList(v, index, fn, &list)) return false;
+    if (list->stg != LIST_STORE_I32) return jaiThrow(vm.cTypeError, "%s(): ids must be a raw U32 array", fn);
+    if ((int64_t)list->count < (world + 1) * w * h) return jaiThrow(vm.cValueError, "%s(): ids hold no world %lld", fn, (long long)world);
+    *out = (const uint32_t *)list->items + world * w * h;
+    return true;
+}
+
+static bool nRenderLabels(int argc, Value *args, Value *out) {
+    (void)argc;
+    const char *fn = "render_labels";
+    int64_t w, h, world;
+    const uint32_t *ids, *cls;
+    if (!jaiArgInt(args[2], 3, fn, &w) || !jaiArgInt(args[3], 4, fn, &h) || !jaiArgInt(args[4], 5, fn, &world)) return false;
+    if (w <= 0 || h <= 0 || world < 0) return jaiThrow(vm.cValueError, "%s(): bad size or world", fn);
+    if (!idImageArg(args[0], 1, fn, w, h, world, &ids) || !idImageArg(args[1], 2, fn, w, h, world, &cls)) return false;
+    if (ids == NULL) return jaiThrow(vm.cValueError, "%s(): ids are required", fn);
+    int cap = 64, n = 0;
+    int64_t *rec = malloc(sizeof(int64_t) * 7 * (size_t)cap);
+    if (rec == NULL) return jaiThrow(vm.cRuntimeError, "%s(): out of memory", fn);
+    for (int64_t y = 0; y < h; y++)
+        for (int64_t x = 0; x < w; x++) {
+            uint32_t id = ids[y * w + x];
+            if (id == 0) continue;
+            int k = 0;
+            while (k < n && rec[k * 7] != (int64_t)id) k++;
+            if (k == n) {
+                if (n == cap) {
+                    cap *= 2;
+                    int64_t *r2 = realloc(rec, sizeof(int64_t) * 7 * (size_t)cap);
+                    if (r2 == NULL) {
+                        free(rec);
+                        return jaiThrow(vm.cRuntimeError, "%s(): out of memory", fn);
+                    }
+                    rec = r2;
+                }
+                int64_t *r = rec + 7 * n++;
+                r[0] = id;
+                r[1] = cls != NULL ? cls[y * w + x] : 0;
+                r[2] = x;
+                r[3] = y;
+                r[4] = x;
+                r[5] = y;
+                r[6] = 0;
+            }
+            int64_t *r = rec + 7 * k;
+            if (x < r[2]) r[2] = x;
+            if (x > r[4]) r[4] = x;
+            if (y < r[3]) r[3] = y;
+            if (y > r[5]) r[5] = y;
+            r[6]++;
+        }
+    ObjList *list = jaiListNew(n * 7);
+    *out = OBJ_VAL(list);
+    for (int i = 0; i < n * 7; i++) jaiListPush(list, INT_VAL(rec[i]));
+    free(rec);
+    return true;
+}
+
+static bool nRenderRle(int argc, Value *args, Value *out) {
+    (void)argc;
+    const char *fn = "render_rle";
+    int64_t w, h, world, inst;
+    const uint32_t *ids;
+    if (!jaiArgInt(args[1], 2, fn, &w) || !jaiArgInt(args[2], 3, fn, &h) || !jaiArgInt(args[3], 4, fn, &world) ||
+        !jaiArgInt(args[4], 5, fn, &inst))
+        return false;
+    if (w <= 0 || h <= 0 || world < 0) return jaiThrow(vm.cValueError, "%s(): bad size or world", fn);
+    if (!idImageArg(args[0], 1, fn, w, h, world, &ids)) return false;
+    if (ids == NULL) return jaiThrow(vm.cValueError, "%s(): ids are required", fn);
+    ObjList *list = jaiListNew(16);
+    *out = OBJ_VAL(list);
+    bool on = false;
+    int64_t run = 0;
+    for (int64_t x = 0; x < w; x++)
+        for (int64_t y = 0; y < h; y++) {
+            bool hit = ids[y * w + x] == (uint32_t)inst;
+            if (hit != on) {
+                jaiListPush(list, INT_VAL(run));
+                run = 0;
+                on = hit;
+            }
+            run++;
+        }
+    jaiListPush(list, INT_VAL(run));
+    return true;
+}
+
+static bool nRenderNodeBody(int argc, Value *args, Value *out) {
+    (void)argc;
+    void *scene;
+    int64_t node, body;
+    bool rnd;
+    if (!handleArg(args[0], 1, HANDLE_RENDER_SCENE, "render_node_body", &scene)) return false;
+    if (!jaiArgInt(args[1], 2, "render_node_body", &node) || !jaiArgInt(args[2], 3, "render_node_body", &body) ||
+        !jaiArgBool(args[3], 4, "render_node_body", &rnd))
+        return false;
+    if (!jaiRenderNodeBody(scene, (int)node, (int)body, rnd)) return renderFail("render_node_body");
+    *out = NULL_VAL;
+    return true;
 }
 
 static bool nRenderCopyBytes(int argc, Value *args, Value *out) {
@@ -861,7 +999,6 @@ static uint32_t idColor(uint32_t id) {
 }
 
 static bool nRenderPng(int argc, Value *args, Value *out) {
-    (void)argc;
     ObjList *list;
     int64_t w, h, mode;
     double lo, hi;
@@ -869,12 +1006,15 @@ static bool nRenderPng(int argc, Value *args, Value *out) {
         !jaiArgInt(args[2], 3, "render_png", &h) || !jaiArgInt(args[3], 4, "render_png", &mode) ||
         !jaiArgNumber(args[4], 5, "render_png", &lo) || !jaiArgNumber(args[5], 6, "render_png", &hi))
         return false;
-    if (w <= 0 || h <= 0 || w > 16384 || h > 16384 || mode < 0 || mode > 3)
+    int64_t off = 0;
+    if (argc > 6 && !jaiArgInt(args[6], 7, "render_png", &off)) return false;
+    if (off < 0) return jaiThrow(vm.cValueError, "render_png(): negative offset");
+    if (w <= 0 || h <= 0 || w > 16384 || h > 16384 || mode < 0 || mode > 5)
         return jaiThrow(vm.cValueError, "render_png(): bad size or mode");
-    if ((int64_t)list->count < w * h)
+    if ((int64_t)list->count < (off + w * h) * (mode == 5 ? 2 : 1))
         return jaiThrow(vm.cValueError, "render_png(): %d values do not fill %lldx%lld", list->count, (long long)w,
                         (long long)h);
-    int channels = mode == 1 ? 2 : mode == 3 ? 4 : 3;
+    int channels = mode == 1 || mode == 4 ? 2 : mode == 5 ? 6 : mode == 3 ? 4 : 3;
     size_t rowBytes = 1 + (size_t)w * (size_t)channels;
     size_t rawBytes = rowBytes * (size_t)h;
     uint8_t *raw = malloc(rawBytes);
@@ -884,8 +1024,38 @@ static bool nRenderPng(int argc, Value *args, Value *out) {
         uint8_t *row = raw + (size_t)y * rowBytes;
         row[0] = 0;
         for (int64_t x = 0; x < w; x++) {
-            int64_t i = y * w + x;
+            int64_t i = off + y * w + x;
             uint8_t *px = row + 1 + (size_t)x * (size_t)channels;
+            if (mode == 4 || mode == 5) {
+                int n = mode == 5 ? 2 : 1;
+                double d[2] = {0, 0};
+                bool ok = true;
+                for (int c = 0; c < n; c++) {
+                    if (f32) d[c] = ((const float *)list->items)[i * n + c];
+                    else {
+                        Value v = jaiListGet(list, (int)(i * n + c));
+                        d[c] = IS_FLOAT(v) ? AS_FLOAT(v) : IS_INT(v) ? (double)AS_INT(v) : NAN;
+                    }
+                    if (!isfinite(d[c])) ok = false;
+                }
+                if (mode == 4) {
+                    double q = d[0] * hi;
+                    uint32_t g = ok && q > 0.5 && q < 65535.5 ? (uint32_t)(q + 0.5) : 0u;
+                    px[0] = (uint8_t)(g >> 8);
+                    px[1] = (uint8_t)g;
+                } else {
+                    for (int c = 0; c < 2; c++) {
+                        double q = d[c] * 64.0 + 32768.0;
+                        uint32_t g = ok && q >= 0.0 && q <= 65535.0 ? (uint32_t)(q + 0.5) : 0u;
+                        if (!(q >= 0.0 && q <= 65535.0)) ok = false;
+                        px[c * 2] = (uint8_t)(g >> 8);
+                        px[c * 2 + 1] = (uint8_t)g;
+                    }
+                    px[4] = 0;
+                    px[5] = ok ? 1 : 0;
+                }
+                continue;
+            }
             if (mode == 1) {
                 double d;
                 if (f32) d = ((const float *)list->items)[i];
@@ -937,8 +1107,8 @@ static bool nRenderPng(int argc, Value *args, Value *out) {
     uint8_t ihdr[13];
     put32(ihdr, (uint32_t)w);
     put32(ihdr + 4, (uint32_t)h);
-    ihdr[8] = mode == 1 ? 16 : 8;
-    ihdr[9] = mode == 1 ? 0 : mode == 3 ? 6 : 2;
+    ihdr[8] = mode == 1 || mode == 4 || mode == 5 ? 16 : 8;
+    ihdr[9] = mode == 1 || mode == 4 ? 0 : mode == 3 ? 6 : 2;
     ihdr[10] = 0;
     ihdr[11] = 0;
     ihdr[12] = 0;
@@ -1068,9 +1238,13 @@ void jaiRegisterRenderPrimitives(void) {
     jaiDefineNative("__prim__.render_source_intrinsics", nRenderSourceIntrinsics, 1, 1);
     jaiDefineNative("__prim__.render_target_remap", nRenderTargetRemap, 3, 3);
     jaiDefineNative("__prim__.render_copy_bytes", nRenderCopyBytes, 4, 4);
-    jaiDefineNative("__prim__.render_batch", nRenderBatch, 8, 8);
+    jaiDefineNative("__prim__.render_batch", nRenderBatch, 12, 12);
+    jaiDefineNative("__prim__.render_node_body", nRenderNodeBody, 4, 4);
+    jaiDefineNative("__prim__.render_mesh_bounds", nRenderMeshBounds, 1, 1);
+    jaiDefineNative("__prim__.render_labels", nRenderLabels, 5, 5);
+    jaiDefineNative("__prim__.render_rle", nRenderRle, 5, 5);
     jaiDefineNative("__prim__.render_lidar", nRenderLidar, 6, 6);
-    jaiDefineNative("__prim__.render_png", nRenderPng, 6, 6);
+    jaiDefineNative("__prim__.render_png", nRenderPng, 6, 7);
     jaiDefineNative("__prim__.render_image_encode", nRenderImageEncode, 7, 7);
     jaiDefineNative("__prim__.render_image_size", nRenderImageSize, 1, 1);
     jaiDefineNative("__prim__.render_image_decode", nRenderImageDecode, 3, 3);

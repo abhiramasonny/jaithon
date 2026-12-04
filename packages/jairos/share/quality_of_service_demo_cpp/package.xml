@@ -16,6 +16,8 @@
       <executable name="qos_overrides_listener" component="jairos.demos.qos" plugin="quality_of_service_demo::QosOverridesListener"/>
       <executable name="message_lost_talker" component="jairos.demos.qos" plugin="quality_of_service_demo::MessageLostTalker"/>
       <executable name="message_lost_listener" component="jairos.demos.qos" plugin="quality_of_service_demo::MessageLostListener"/>
+      <executable name="interactive_publisher" component="jairos.demos.qos" plugin="quality_of_service_demo::InteractivePublisher"/>
+      <executable name="interactive_subscriber" component="jairos.demos.qos" plugin="quality_of_service_demo::InteractiveSubscriber"/>
     </jairos>
   </export>
 </package>
