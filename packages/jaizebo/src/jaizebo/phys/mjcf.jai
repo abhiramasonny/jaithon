@@ -8,6 +8,7 @@ from .multibody import Builder, JointSpec, GeomSpec, ActuatorSpec, KeySpec, norm
 from .multibody import EqSpec, EQ_CONNECT, EQ_WELD, EQ_JOINT, EQ_TENDON
 from .multibody import JNT_FREE, JNT_BALL, JNT_SLIDE, JNT_HINGE
 from .multibody import GEOM_PLANE, GEOM_SPHERE, GEOM_CAPSULE, GEOM_ELLIPSOID, GEOM_CYLINDER, GEOM_BOX, GEOM_MESH
+from .multibody import GEOM_HFIELD
 from .multibody import CONE_PYRAMIDAL, CONE_ELLIPTIC
 
 let _ORIENT = ["quat", "axisangle", "euler", "xyaxes", "zaxis"]
@@ -26,6 +27,7 @@ let _ACTUATORS = [
 ]
 let _GEOM_TYPES: dict[str, int] = {
     "plane": GEOM_PLANE,
+    "hfield": GEOM_HFIELD,
     "sphere": GEOM_SPHERE,
     "capsule": GEOM_CAPSULE,
     "ellipsoid": GEOM_ELLIPSOID,
@@ -297,6 +299,7 @@ pub class MjcfLoader {
     var classes: dict[str, _Class]
     var materials: dict[str, list[float]]
     var mesh_ids: dict[str, int]
+    var hfield_ids: dict[str, int]
     var nact: int
     var kept: list[int]
 
@@ -312,6 +315,7 @@ pub class MjcfLoader {
         self.classes = {}
         self.materials = {}
         self.mesh_ids = {}
+        self.hfield_ids = {}
         self.nact = 0
         self.kept = []
     }
@@ -330,6 +334,7 @@ pub class MjcfLoader {
         self.classes = {"main": _Class("main", null)}
         self.materials = {}
         self.mesh_ids = {}
+        self.hfield_ids = {}
         self.nact = 0
         self.kept = []
         let root = parse_xml(text)
@@ -557,6 +562,8 @@ pub class MjcfLoader {
                 self.materials[a.get("name") ?? ""] = _vec(a, "rgba", [1.0, 1.0, 1.0, 1.0])
             } elif c.name == "mesh" {
                 self._mesh(self._attrs(c, "main"))
+            } elif c.name == "hfield" {
+                self._hfield(c.attrs)
             } elif c.name not in ["texture"] {
                 self._issue(f"asset <{c.name}> is not supported")
             }
@@ -601,6 +608,34 @@ pub class MjcfLoader {
             self._issue(f"mesh {name}: refpos/refquat are ignored")
         }
         self.mesh_ids[name] = self.b.add_mesh(name, vert, face, path)
+    }
+
+    fn _hfield(self, a: dict[str, str]) -> void {
+        let name = a.get("name") ?? ""
+        if a.has("file") {
+            self._issue(f"hfield {name}: file= is not supported; hfield skipped")
+            self.hfield_ids[name] = -1
+            return
+        }
+        let nrow = _int(a, "nrow", 0)
+        let ncol = _int(a, "ncol", 0)
+        let given = _floats(a.get("elevation") ?? "")
+        var elevation: list[float] = [0.0] * (nrow * ncol)
+        if given.len() > 0 {
+            if given.len() != nrow * ncol {
+                throw ValueError(f"MJCF: hfield {name}: elevation data length must match nrow*ncol")
+            }
+            for r in 0..nrow {
+                for c in 0..ncol { elevation[(nrow - 1 - r) * ncol + c] = given[r * ncol + c] }
+            }
+        }
+        self.hfield_ids[name] = self.b.add_hfield(
+            name,
+            nrow,
+            ncol,
+            _vec(a, "size", [0.0] * 4),
+            elevation
+        )
     }
 
     fn _own_items(
@@ -778,7 +813,20 @@ pub class MjcfLoader {
             pos = p
             quat = q
         }
+        var hid = -1
+        if k == GEOM_HFIELD {
+            let hname = a.get("hfield") ?? ""
+            hid = self.hfield_ids.get(hname) ?? -2
+            if hid == -2 {
+                throw ValueError(f"MJCF: geom {a.get("name") ?? ""} uses unknown hfield {hname}")
+            }
+            if hid < 0 {
+                self._issue(f"geom {a.get("name") ?? ""} uses skipped hfield {hname}; geom skipped")
+                return
+            }
+        }
         let g = self.b.add_geom(a.get("name") ?? "", body, k, size)
+        if k == GEOM_HFIELD { g.mesh = hid }
         g.pos = pos
         g.quat = quat
         if k == GEOM_MESH {

@@ -1,6 +1,7 @@
 #: The compiled robot model: bodies, joints, geoms, meshes and actuators in flat arrays the typed tier reads,
 #: and `Builder`, which loaders fill in body order and which derives dof tables, inertia from geoms and defaults.
 import std.math as math
+from std.linalg import round32
 
 pub const JNT_FREE: int = 0
 pub const JNT_BALL: int = 1
@@ -583,6 +584,42 @@ pub class Builder {
         return self.meshes.len() - 1
     }
 
+    #: Add a height field (`size` = x, y half extents, top, bottom; `elevation` row-major from -y), normalized to [0, 1]
+    #: in float32 as MuJoCo does, as a faceless mesh of (nrow, ncol, size, elevation, pad); returns its mesh index.
+    pub fn add_hfield(
+        self,
+        name: str,
+        nrow: int,
+        ncol: int,
+        size: list[float],
+        elevation: list[float]
+    ) -> int {
+        if nrow < 2 or ncol < 2 {
+            throw ValueError(f"hfield {name}: dimensions must be at least 2")
+        }
+        if elevation.len() != nrow * ncol {
+            throw ValueError(f"hfield {name}: elevation data length must match nrow*ncol")
+        }
+        if size.len() != 4 or size.any(|s| s <= 0.0) {
+            throw ValueError(f"hfield {name}: size needs 4 positive values")
+        }
+        var lo = round32(1e10)
+        var hi = round32(-1e10)
+        let data = elevation.map(|x| round32(x))
+        for x in data {
+            lo = min(lo, x)
+            hi = max(hi, x)
+        }
+        let span = round32(hi - lo)
+        let vert: list[float] = [float(nrow), float(ncol), size[0], size[1], size[2], size[3]]
+        for x in data {
+            let e = round32(x - lo)
+            vert.push(if span > 1e-14 { round32(e / span) } else { e })
+        }
+        while vert.len() % 3 != 0 { vert.push(0.0) }
+        return self.add_mesh(name, vert, [])
+    }
+
     #: Add an actuator on joint index `joint`.
     pub fn add_actuator(self, name: str, joint: int) -> ActuatorSpec {
         let a = ActuatorSpec(name, joint)
@@ -1090,6 +1127,21 @@ pub class Model {
             for k in 0..2 { self.geom_solref[2 * i + k] = g.solref[k] }
             for k in 0..5 { self.geom_solimp[5 * i + k] = g.solimp[k] }
             self.geom_rbound[i] = self._rbound(g, b)
+            if g.kind == GEOM_HFIELD {
+                let h = b.meshes[g.mesh].vert
+                self.geom_size[3 * i] = h[2]
+                self.geom_size[3 * i + 1] = h[3]
+                self.geom_size[3 * i + 2] = 0.25 * h[4] + 0.5 * h[5]
+                let box: list[float] = [
+                    0.0,
+                    0.0,
+                    0.5 * (h[4] - h[5]),
+                    h[2],
+                    h[3],
+                    0.5 * (h[4] + h[5]),
+                ]
+                for a in 0..6 { self.geom_lbox[6 * i + a] = box[a] }
+            }
             if g.kind == GEOM_MESH {
                 let mv = b.meshes[g.mesh].vert
                 var lo: list[float] = [1e300, 1e300, 1e300]
@@ -1131,6 +1183,11 @@ pub class Model {
         if g.kind == GEOM_CYLINDER { return math.sqrt(s[0] * s[0] + s[1] * s[1]) }
         if g.kind == GEOM_ELLIPSOID { return max(s[0], max(s[1], s[2])) }
         if g.kind == GEOM_BOX { return math.sqrt(s[0] * s[0] + s[1] * s[1] + s[2] * s[2]) }
+        if g.kind == GEOM_HFIELD {
+            let h = b.meshes[g.mesh].vert
+            let z = max(h[4], h[5])
+            return math.sqrt(h[2] * h[2] + h[3] * h[3] + z * z)
+        }
         if g.kind == GEOM_MESH or g.kind == GEOM_TRIMESH {
             let m = b.meshes[g.mesh]
             var r = 0.0
