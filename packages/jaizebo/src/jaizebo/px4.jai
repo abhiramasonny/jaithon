@@ -53,6 +53,7 @@ pub fn environment(
     let v = vehicles.get(vehicle)
     let env: dict[str, str] = {"PX4_SYS_AUTOSTART": f"{v.autostart}"}
     for (k, val) in COMMON_PARAMS.items() { env[f"PX4_PARAM_{k}"] = val }
+    for (k, val) in v.scenario_params.items() { env[f"PX4_PARAM_{k}"] = val }
     if simulator == "gz" {
         env["PX4_SIMULATOR"] = "gz"
         env["PX4_SIM_MODEL"] = f"gz_{v.model}"

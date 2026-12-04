@@ -10,6 +10,8 @@ pub class Vehicle {
     pub var world: str
     pub var motors: int
     pub var outputs: list[int]
+    #: Scenario parameters set for both simulators (on top of `px4.COMMON_PARAMS`).
+    pub var scenario_params: dict[str, str]
 
     pub fn init(
         self,
@@ -18,7 +20,8 @@ pub class Vehicle {
         model: str,
         world: str,
         motors: int,
-        outputs: list[int]
+        outputs: list[int],
+        scenario_params: dict[str, str]
     ) {
         self.name = name
         self.autostart = autostart
@@ -26,6 +29,7 @@ pub class Vehicle {
         self.world = world
         self.motors = motors
         self.outputs = outputs
+        self.scenario_params = scenario_params
     }
 
     #: Parameters that undo what the mavlink simulator path changes, so PX4 behaves as it does under gz.
@@ -42,17 +46,19 @@ pub class Vehicle {
     }
 }
 
-#: The vehicles by name. `x500` matches `px4.MAVLINK_PARAMS`.
+#: The vehicles by name. `x500` matches `px4.MAVLINK_PARAMS`. Fixed-wing mission landings abort by default
+#: when no rangefinder reports terrain (`FW_LND_ABORT` bit 0) and the gz models carry none, so it is cleared.
 pub fn all() -> dict[str, Vehicle] {
     return {
-        "x500": Vehicle("x500", 4001, "x500", "default", 4, [101, 102, 103, 104]),
+        "x500": Vehicle("x500", 4001, "x500", "default", 4, [101, 102, 103, 104], {}),
         "rc_cessna": Vehicle(
             "rc_cessna",
             4003,
             "rc_cessna",
             "default",
             1,
-            [101, 201, 202, 203, 204, 205, 206]
+            [101, 201, 202, 203, 204, 205, 206],
+            {"FW_LND_ABORT": "0"}
         ),
     }
 }
