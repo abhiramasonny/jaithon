@@ -58,6 +58,6 @@ fn _walk(cone: str, tol: float) -> void {
     assert_true(diff < w.steps // 20, f"{cone}: iteration histogram {hist} vs MuJoCo {g['iters']}")
 }
 
-fn test_go2_trot_matches_mujoco_with_elliptic_cones() -> void { _walk("elliptic", 1e-4) }
+fn test_go2_trot_matches_mujoco_with_elliptic_cones() -> void { _walk("elliptic", 1e-12) }
 
-fn test_go2_trot_matches_mujoco_with_pyramidal_cones() -> void { _walk("pyramidal", 1e-6) }
+fn test_go2_trot_matches_mujoco_with_pyramidal_cones() -> void { _walk("pyramidal", 1e-12) }

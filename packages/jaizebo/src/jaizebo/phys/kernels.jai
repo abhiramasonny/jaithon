@@ -2676,6 +2676,522 @@ pub fn linesearch(
     return a
 }
 
+#: MuJoCo's PrimalPrepare: per-row quadratic coefficients of the cost along `jv` into `quad` (3 per row; an elliptic
+#: block's first row also holds U0, V0, T0, Dm in the next four slots).
+@compile
+fn _ls_prepare(
+    nefc: int,
+    impratio: float,
+    efc_type: list[int],
+    efc_id: list[int],
+    efc_D: list[float],
+    efc_mu: list[float],
+    jaref: list[float],
+    jv: list[float],
+    quad: list[float]
+) -> void {
+    var i = 0
+    while i < nefc {
+        let d0 = efc_D[i]
+        let dj0 = d0 * jaref[i]
+        var q0 = jaref[i] * dj0
+        var q1 = jv[i] * dj0
+        var q2 = jv[i] * d0 * jv[i]
+        if efc_type[i] == 5 {
+            let dim = _ell_dim(nefc, i, efc_type, efc_id)
+            let mu = efc_mu[i] / sqrt(impratio)
+            var uu = 0.0
+            for j in 1..dim {
+                let dj = efc_D[i + j] * jaref[i + j]
+                q0 += jaref[i + j] * dj
+                q1 += jv[i + j] * dj
+                q2 += jv[i + j] * efc_D[i + j] * jv[i + j]
+                let u = jaref[i + j] * efc_mu[i + j]
+                uu += u * u
+            }
+            quad[3 * i + 3] = jaref[i] * mu
+            quad[3 * i + 4] = jv[i] * mu
+            quad[3 * i + 5] = sqrt(uu)
+            quad[3 * i + 6] = d0 / (mu * mu * (1.0 + mu * mu))
+            quad[3 * i] = q0 * 0.5
+            quad[3 * i + 1] = q1
+            quad[3 * i + 2] = q2 * 0.5
+            i += dim
+            continue
+        }
+        quad[3 * i] = q0 * 0.5
+        quad[3 * i + 1] = q1
+        quad[3 * i + 2] = q2 * 0.5
+        i += 1
+    }
+}
+
+@compile
+fn _fric_cost(x: float, f: float, rf: float, d: float) -> float {
+    if -rf < x and x < rf { return 0.5 * d * x * x }
+    if x <= -rf { return f * (-0.5 * rf - x) }
+    return f * (-0.5 * rf + x)
+}
+
+@compile
+fn _ell_cost_dif(
+    q: list[float],
+    o: int,
+    alpha: float,
+    mu: float,
+    n: float,
+    t: float,
+    tsqr_delta: float
+) -> float {
+    let u0 = q[o + 3]
+    let v0 = q[o + 4]
+    let t0 = q[o + 5]
+    let dm = q[o + 6]
+    var z0 = 0
+    if t0 <= 0.0 {
+        z0 = if u0 < 0.0 { 2 } else { 1 }
+    } elif u0 >= mu * t0 {
+        z0 = 1
+    } elif mu * u0 + t0 <= 0.0 {
+        z0 = 2
+    } else {
+        z0 = 3
+    }
+    var za = 0
+    if t <= 0.0 {
+        za = if n < 0.0 { 2 } else { 1 }
+    } elif n >= mu * t {
+        za = 1
+    } elif mu * n + t <= 0.0 {
+        za = 2
+    } else {
+        za = 3
+    }
+    if z0 == 1 and za == 1 { return 0.0 }
+    if z0 == 2 and za == 2 { return alpha * alpha * q[o + 2] + alpha * q[o + 1] }
+    if z0 == 3 and za == 3 {
+        let t_delta = tsqr_delta / (t + t0)
+        let r_delta = alpha * v0 - mu * t_delta
+        let r0 = u0 - mu * t0
+        return 0.5 * dm * r_delta * (2.0 * r0 + r_delta)
+    }
+    if z0 == 3 and za == 2 {
+        let dq = alpha * (alpha * q[o + 2] + q[o + 1])
+        let b0 = mu * u0 + t0
+        return dq + 0.5 * dm * b0 * b0
+    }
+    if z0 == 2 and za == 3 {
+        let dq = alpha * (alpha * q[o + 2] + q[o + 1])
+        let b = mu * n + t
+        return dq - 0.5 * dm * b * b
+    }
+    if z0 == 1 and za == 2 { return alpha * alpha * q[o + 2] + alpha * q[o + 1] + q[o] }
+    if z0 == 1 and za == 3 {
+        let r = n - mu * t
+        return 0.5 * dm * r * r
+    }
+    if z0 == 3 and za == 1 {
+        let r0 = u0 - mu * t0
+        return -0.5 * dm * r0 * r0
+    }
+    if z0 == 2 and za == 1 { return -q[o] }
+    return 0.0
+}
+
+#: MuJoCo's PrimalEval at step `alpha`: cost change from alpha 0 and its first two derivatives into `out[o:o+3]`.
+@compile
+fn _ls_eval(
+    alpha: float,
+    nefc: int,
+    impratio: float,
+    qg1: float,
+    qg2: float,
+    efc_type: list[int],
+    efc_id: list[int],
+    efc_D: list[float],
+    efc_floss: list[float],
+    efc_mu: list[float],
+    jaref: list[float],
+    jv: list[float],
+    quad: list[float],
+    out: list[float],
+    o: int
+) -> void {
+    var cost = 0.0
+    var g = 0.0
+    var h = 0.0
+    var t0 = 0.0
+    var t1 = qg1
+    var t2 = qg2
+    var i = 0
+    while i < nefc {
+        let typ = efc_type[i]
+        if typ == 0 {
+            t1 += quad[3 * i + 1]
+            t2 += quad[3 * i + 2]
+            i += 1
+            continue
+        }
+        if typ == 1 {
+            let start = jaref[i]
+            let dir = jv[i]
+            let x = start + alpha * dir
+            let f = efc_floss[i]
+            let d = efc_D[i]
+            let rf = f / d
+            let s0 = if -rf < start and start < rf { 0 } elif start <= -rf { -1 } else { 1 }
+            let sx = if -rf < x and x < rf { 0 } elif x <= -rf { -1 } else { 1 }
+            if s0 == 0 and sx == 0 {
+                cost += 0.5 * d * (x - start) * (x + start)
+            } elif s0 == -1 and sx == -1 {
+                cost += f * (start - x)
+            } elif s0 == 1 and sx == 1 {
+                cost += f * (x - start)
+            } else {
+                cost += _fric_cost(x, f, rf, d) - _fric_cost(start, f, rf, d)
+            }
+            if -rf < x and x < rf {
+                g += d * x * dir
+                h += d * dir * dir
+            } elif x <= -rf {
+                g += -f * dir
+            } else {
+                g += f * dir
+            }
+            i += 1
+            continue
+        }
+        if typ == 5 {
+            let dim = _ell_dim(nefc, i, efc_type, efc_id)
+            let mu = efc_mu[i] / sqrt(impratio)
+            let u0 = quad[3 * i + 3]
+            let v0 = quad[3 * i + 4]
+            let dm = quad[3 * i + 6]
+            let n = u0 + alpha * v0
+            var tsqr = 0.0
+            var wv = 0.0
+            var tsqr_delta = 0.0
+            for j in 1..dim {
+                let uj = jaref[i + j] * efc_mu[i + j]
+                let vj = jv[i + j] * efc_mu[i + j]
+                let wj = uj + alpha * vj
+                tsqr += wj * wj
+                wv += wj * vj
+                tsqr_delta += alpha * vj * (uj + wj)
+            }
+            let t = sqrt(tsqr)
+            cost += _ell_cost_dif(quad, 3 * i, alpha, mu, n, t, tsqr_delta)
+            if tsqr <= 0.0 {
+                if n < 0.0 {
+                    g += 2.0 * alpha * quad[3 * i + 2] + quad[3 * i + 1]
+                    h += 2.0 * quad[3 * i + 2]
+                }
+            } elif n >= mu * t {
+                let _top = 0
+            } elif mu * n + t <= 0.0 {
+                g += 2.0 * alpha * quad[3 * i + 2] + quad[3 * i + 1]
+                h += 2.0 * quad[3 * i + 2]
+            } else {
+                var det = 0.0
+                for j in 1..dim {
+                    let wj = (jaref[i + j] * efc_mu[i + j] + alpha * (jv[i + j] * efc_mu[i + j])) /
+                        t
+                    let vj = jv[i + j] * efc_mu[i + j]
+                    for k in j + 1..dim {
+                        let wk = (jaref[i + k] * efc_mu[i + k] + alpha * (jv[i + k] * efc_mu[i + k])) /
+                            t
+                        let vk = jv[i + k] * efc_mu[i + k]
+                        let djk = wj * vk - wk * vj
+                        det += djk * djk
+                    }
+                }
+                let n1 = v0
+                let tt1 = wv / t
+                g += dm * (n - mu * t) * (n1 - mu * tt1)
+                h += dm * ((n1 - mu * tt1) * (n1 - mu * tt1) + (n / t - mu) * (-mu * det))
+            }
+            i += dim
+            continue
+        }
+        let start = jaref[i]
+        let x = start + alpha * jv[i]
+        let cost0 = if start < 0.0 { quad[3 * i] } else { 0.0 }
+        if x < 0.0 {
+            t0 += quad[3 * i] - cost0
+            t1 += quad[3 * i + 1]
+            t2 += quad[3 * i + 2]
+        } else {
+            cost -= cost0
+        }
+        i += 1
+    }
+    cost += alpha * alpha * t2 + alpha * t1 + t0
+    g += 2.0 * alpha * t2 + t1
+    h += 2.0 * t2
+    if h <= 0.0 { h = 1e-15 }
+    out[o] = alpha
+    out[o + 1] = cost
+    out[o + 2] = g
+    out[o + 3] = h
+}
+
+#: Copy the point at `b` (alpha, cost, d1, d2) over the point at `a` in `pt`.
+@compile
+fn _pt_copy(pt: list[float], a: int, b: int) -> void {
+    for k in 0..4 { pt[a + k] = pt[b + k] }
+}
+
+#: MuJoCo's updateBracket for bracket end `p` against the three candidates; refreshes `pnext` when it moves.
+@compile
+fn _ls_bracket(
+    pt: list[float],
+    p: int,
+    pnext: int,
+    nefc: int,
+    impratio: float,
+    qg1: float,
+    qg2: float,
+    efc_type: list[int],
+    efc_id: list[int],
+    efc_D: list[float],
+    efc_floss: list[float],
+    efc_mu: list[float],
+    jaref: list[float],
+    jv: list[float],
+    quad: list[float]
+) -> int {
+    var flag = 0
+    for c in 0..3 {
+        let cand = 32 + 4 * c
+        if pt[p + 2] < 0.0 and pt[cand + 2] < 0.0 and pt[p + 2] < pt[cand + 2] {
+            _pt_copy(pt, p, cand)
+            flag = 1
+        } elif pt[p + 2] > 0.0 and pt[cand + 2] > 0.0 and pt[p + 2] > pt[cand + 2] {
+            _pt_copy(pt, p, cand)
+            flag = 2
+        }
+    }
+    if flag != 0 {
+        let a = pt[p] - pt[p + 2] / pt[p + 3]
+        _ls_eval(
+            a,
+            nefc,
+            impratio,
+            qg1,
+            qg2,
+            efc_type,
+            efc_id,
+            efc_D,
+            efc_floss,
+            efc_mu,
+            jaref,
+            jv,
+            quad,
+            pt,
+            pnext
+        )
+    }
+    return flag
+}
+
+#: MuJoCo 4.0.1's PrimalSearch along `search` (whose `mv` = M search and `jv` = J search are computed): Newton steps
+#: on the 1-D cost, then a bracketed search; stops when the slope is below `tolerance` (MuJoCo's tolerance times
+#: ls_tolerance) scaled by |search| / scale, or after `iterations` evaluations. `pt` is scratch of 48 floats.
+@compile
+pub fn primal_search(
+    nefc: int,
+    nv: int,
+    impratio: float,
+    efc_type: list[int],
+    efc_id: list[int],
+    efc_D: list[float],
+    efc_floss: list[float],
+    efc_mu: list[float],
+    jaref: list[float],
+    jv: list[float],
+    search: list[float],
+    mv: list[float],
+    ma: list[float],
+    qfrc_smooth: list[float],
+    quad: list[float],
+    pt: list[float],
+    scale: float,
+    tolerance: float,
+    iterations: int
+) -> float {
+    var sn = 0.0
+    for i in 0..nv { sn += search[i] * search[i] }
+    let snorm = sqrt(sn)
+    if snorm < 1e-15 { return 0.0 }
+    let gtol = tolerance * snorm / scale
+    var a1 = 0.0
+    var a2 = 0.0
+    for i in 0..nv {
+        a1 += search[i] * ma[i]
+        a2 += qfrc_smooth[i] * search[i]
+    }
+    let qg1 = a1 - a2
+    var a3 = 0.0
+    for i in 0..nv { a3 += search[i] * mv[i] }
+    let qg2 = 0.5 * a3
+    _ls_prepare(nefc, impratio, efc_type, efc_id, efc_D, efc_mu, jaref, jv, quad)
+    var evals = 0
+    _ls_eval(
+        0.0,
+        nefc,
+        impratio,
+        qg1,
+        qg2,
+        efc_type,
+        efc_id,
+        efc_D,
+        efc_floss,
+        efc_mu,
+        jaref,
+        jv,
+        quad,
+        pt,
+        0
+    )
+    evals += 1
+    _ls_eval(
+        pt[0] - pt[2] / pt[3],
+        nefc,
+        impratio,
+        qg1,
+        qg2,
+        efc_type,
+        efc_id,
+        efc_D,
+        efc_floss,
+        efc_mu,
+        jaref,
+        jv,
+        quad,
+        pt,
+        4
+    )
+    evals += 1
+    if abs(pt[6]) < gtol and (pt[4] == 0.0 or pt[5] < 0.0) { return pt[4] }
+    let dir = if pt[6] < 0.0 { 1.0 } else { -1.0 }
+    _pt_copy(pt, 8, 0)
+    while pt[6] * dir <= -gtol and evals < iterations {
+        _pt_copy(pt, 8, 4)
+        _ls_eval(
+            pt[4] - pt[6] / pt[7],
+            nefc,
+            impratio,
+            qg1,
+            qg2,
+            efc_type,
+            efc_id,
+            efc_D,
+            efc_floss,
+            efc_mu,
+            jaref,
+            jv,
+            quad,
+            pt,
+            4
+        )
+        evals += 1
+        if abs(pt[6]) < gtol and pt[5] < 0.0 { return pt[4] }
+    }
+    if evals >= iterations { return pt[4] }
+    _pt_copy(pt, 20, 4)
+    _ls_eval(
+        pt[4] - pt[6] / pt[7],
+        nefc,
+        impratio,
+        qg1,
+        qg2,
+        efc_type,
+        efc_id,
+        efc_D,
+        efc_floss,
+        efc_mu,
+        jaref,
+        jv,
+        quad,
+        pt,
+        16
+    )
+    evals += 1
+    while evals < iterations {
+        _ls_eval(
+            0.5 * (pt[4] + pt[8]),
+            nefc,
+            impratio,
+            qg1,
+            qg2,
+            efc_type,
+            efc_id,
+            efc_D,
+            efc_floss,
+            efc_mu,
+            jaref,
+            jv,
+            quad,
+            pt,
+            12
+        )
+        evals += 1
+        _pt_copy(pt, 32, 16)
+        _pt_copy(pt, 36, 20)
+        _pt_copy(pt, 40, 12)
+        var best = -1
+        var bestcost = 0.0
+        for c in 0..3 {
+            let o = 32 + 4 * c
+            if abs(pt[o + 2]) < gtol and (best == -1 or pt[o + 1] < bestcost) {
+                bestcost = pt[o + 1]
+                best = o
+            }
+        }
+        if best >= 0 { return pt[best] }
+        let b1 = _ls_bracket(
+            pt,
+            4,
+            16,
+            nefc,
+            impratio,
+            qg1,
+            qg2,
+            efc_type,
+            efc_id,
+            efc_D,
+            efc_floss,
+            efc_mu,
+            jaref,
+            jv,
+            quad
+        )
+        if b1 != 0 { evals += 1 }
+        let b2 = _ls_bracket(
+            pt,
+            8,
+            20,
+            nefc,
+            impratio,
+            qg1,
+            qg2,
+            efc_type,
+            efc_id,
+            efc_D,
+            efc_floss,
+            efc_mu,
+            jaref,
+            jv,
+            quad
+        )
+        if b2 != 0 { evals += 1 }
+        if b1 == 0 and b2 == 0 { return pt[12] }
+    }
+    if pt[5] <= pt[9] and pt[5] < 0.0 { return pt[4] }
+    if pt[9] <= pt[5] and pt[9] < 0.0 { return pt[8] }
+    return 0.0
+}
+
 #: Newton iterations from `qacc` (warm start), terminating as MuJoCo 4.0.1's primal solver does: with scale
 #: 1/trace(M), no iteration when the warm start's duality-gap bound and gradient are both below `tolerance` (or, after
 #: the Hessian, its Newton decrement and gradient are); in the loop, stop on small improvement, gradient or decrement.
@@ -2715,7 +3231,8 @@ pub fn newton(
     dof_parentid: list[int],
     L: list[float],
     Dinv: list[float],
-    warm_cost: float
+    warm_cost: float,
+    quad: list[float]
 ) -> int {
     var trace = 0.0
     for i in 0..nv { trace += M[i * nv + i] }
@@ -2764,7 +3281,7 @@ pub fn newton(
     while it < iterations {
         mulm(nv, dof_parentid, M, search, mv)
         jmul(nefc, nv, efc_nnz, efc_ind, efc_J, search, jv)
-        let alpha = linesearch(
+        let alpha = primal_search(
             nefc,
             nv,
             impratio,
@@ -2779,9 +3296,11 @@ pub fn newton(
             mv,
             ma,
             qfrc_smooth,
+            quad,
             hc,
             scale,
-            0.01
+            tolerance * 0.01,
+            50
         )
         if alpha == 0.0 { break }
         for i in 0..nv {
@@ -3632,6 +4151,7 @@ pub fn step_fused(
     eq_float: list[float],
     ten_int: list[int],
     ten_float: list[float],
+    efc_quad: list[float],
     rk: list[float],
     nsteps: int
 ) -> int {
@@ -4065,7 +4585,8 @@ pub fn step_fused(
                         dof_parentid,
                         L,
                         Dinv,
-                        warm_cost
+                        warm_cost,
+                        efc_quad
                     )
                 }
                 if not rk4 {

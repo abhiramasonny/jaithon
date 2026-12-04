@@ -81,6 +81,7 @@ pub class World {
     pub var mv: list[float]
     pub var hc: list[float]
     pub var rk: list[float]
+    pub var efc_quad: list[float]
     pub var hfirst: list[int]
     pub var solver_iters: int
     pub var max_solver_iters: int
@@ -179,6 +180,7 @@ pub class World {
         self.efc_state = [0] * ec
         self.efc_jaref = [0.0] * ec
         self.efc_jv = [0.0] * ec
+        self.efc_quad = [0.0] * (3 * ec + 8)
     }
 
     fn _set_const(self) -> void {
@@ -691,7 +693,8 @@ pub class World {
             m.dof_parentid,
             self.L,
             self.Dinv,
-            warm_cost
+            warm_cost,
+            self.efc_quad
         )
     }
 
@@ -878,6 +881,7 @@ pub class World {
                 m.eq_float,
                 m.ten_int,
                 m.ten_float,
+                self.efc_quad,
                 self.rk,
                 left
             )
