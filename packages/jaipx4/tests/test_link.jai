@@ -414,3 +414,37 @@ fn test_commands_reach_the_vehicle_and_set_mode_maps_to_do_set_mode() -> void {
     assert_true(_has_ack(acks, 400))
     link.close()
 }
+
+#: mavlink_receiver's MAV_CMD_INJECT_FAILURE gate: denied by the link while SYS_FAILURE_EN is 0, else passed on
+#: with no link ack (the failure injection manager answers).
+fn test_inject_failure_is_gated_by_sys_failure_en() -> void {
+    let (link, v, gs) = _setup()
+    gs.send(link.local_port, "HEARTBEAT", {"type": 6})
+    let _h = _pump(link, v, gs, 2)
+    let _s = v.p.set("SYS_FAILURE_EN", 0.0)
+    let cmd: dict[str, any] = {
+        "target_system": 1,
+        "target_component": 1,
+        "command": 420,
+        "param1": 4.0,
+        "param2": 1.0,
+        "param3": 1.0,
+    }
+    gs.send(link.local_port, "COMMAND_LONG", cmd)
+    let denied = _pump_until(link, v, gs, |ms| _has_ack(ms, 420))
+    var result = -1
+    for m in denied {
+        if m.name == "COMMAND_ACK" and m.int_of("command") == 420 { result = m.int_of("result") }
+    }
+    assert_eq(result, 2)
+    assert_eq(v.commands.len(), 0)
+    let _e = v.p.set("SYS_FAILURE_EN", 1.0)
+    gs.send(link.local_port, "COMMAND_LONG", cmd)
+    let passed = _pump_until(link, v, gs, fn(ms: list[Message]) -> bool {
+        return v.commands.len() > 0
+    })
+    assert_false(_has_ack(passed, 420))
+    assert_eq(v.commands[0].command, 420)
+    assert_eq(v.commands[0].param3, 1.0)
+    link.close()
+}
