@@ -181,3 +181,14 @@ fn test_unknown_and_invalid_commands() -> void {
     assert_eq(acks[1].result, RESULT_DENIED)
     assert_eq(acks[2].result, 3)
 }
+
+fn test_unknown_commands_get_unsupported_and_others_are_left_alone() -> void {
+    let c = Commander(ParamStore())
+    let i = _inputs(1000000)
+    let internal = VehicleCommand(31337, [])
+    let _t = _run(c, i, 1000000, 1100000, [_cmd(31337, []), _cmd(178, [1.0, 3.0]), internal])
+    let acks = c.take_acks()
+    assert_eq(acks.len(), 1)
+    assert_eq(acks[0].command, 31337)
+    assert_eq(acks[0].result, 3)
+}

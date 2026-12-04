@@ -1,6 +1,6 @@
 # Writes src/jaipx4/mavlink_specs.jai from PX4's MAVLink XML (the SITL build's `development` dialect and its
 # includes): per message the id, name, CRC_EXTRA, wire-order pack format and field names, and the base and full sizes.
-# Run: python3 gen.py <message_definitions/v1.0/development.xml> <out.jai>
+# Run: uv run python gen.py <message_definitions/v1.0/development.xml> <out.jai>
 import os
 import sys
 import xml.etree.ElementTree as ET

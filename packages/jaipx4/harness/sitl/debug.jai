@@ -10,7 +10,7 @@ import std.math as math
 
 fn main() {
     let args = os.argv().filter(|a| a != "--")
-    let seconds = (args[args.len() - 1].to_float() ?? 40.0)
+    let seconds = args[args.len() - 1].to_float() ?? 40.0
     let params = ParamStore()
     let _a = params.set("NAV_DLL_ACT", 0.0)
     let _b = params.set("MIS_TAKEOFF_ALT", 5.0)

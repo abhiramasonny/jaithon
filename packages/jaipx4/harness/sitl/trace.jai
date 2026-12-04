@@ -28,6 +28,12 @@ fn main() {
         }
     }
     let s = Scenario(gcs, pump)
-    let ok = if scenario == "steps" { s.steps() } elif scenario == "qgc" { s.qgc() } else { s.mission() }
+    let ok = if scenario == "steps" {
+        s.steps()
+    } elif scenario == "qgc" {
+        s.qgc()
+    } else {
+        s.mission()
+    }
     print(f"ok={ok}")
 }

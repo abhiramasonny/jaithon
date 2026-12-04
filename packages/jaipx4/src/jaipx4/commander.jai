@@ -31,6 +31,57 @@ pub const RESULT_DENIED: int = 2
 pub const RESULT_UNSUPPORTED: int = 3
 pub const RESULT_FAILED: int = 4
 
+#: Commands Commander leaves to other modules without a reply (PX4's ignore list in `handle_command`).
+let _ANSWERED_ELSEWHERE: set[int] = {
+    31010,
+    31011,
+    31012,
+    204,
+    205,
+    220,
+    242,
+    243,
+    30001,
+    30002,
+    3000,
+    2003,
+    203,
+    206,
+    260,
+    214,
+    530,
+    531,
+    532,
+    178,
+    189,
+    191,
+    224,
+    2510,
+    2511,
+    93,
+    201,
+    80,
+    195,
+    196,
+    197,
+    420,
+    100000,
+    611,
+    1000,
+    1001,
+    311,
+    312,
+    512,
+    42600,
+    211,
+    43003,
+    521,
+    43004,
+    212,
+    43005,
+    310,
+}
+
 pub const SEV_CRITICAL: int = 2
 pub const SEV_WARNING: int = 4
 pub const SEV_INFO: int = 6
@@ -537,6 +588,7 @@ pub class Commander {
     pub var now: int = 0
 
     fn _ack(self, cmd: VehicleCommand, result: int) -> void {
+        if not cmd.from_external { return }
         self.acks.push(CommandAck(cmd.command, result, cmd.source_system, cmd.source_component))
     }
 
@@ -692,7 +744,8 @@ pub class Commander {
                 RESULT_TEMPORARILY_REJECTED
             }
         } else {
-            return false
+            if _ANSWERED_ELSEWHERE.contains(c) { return true }
+            result = RESULT_UNSUPPORTED
         }
         self._ack(cmd, result)
         return true
