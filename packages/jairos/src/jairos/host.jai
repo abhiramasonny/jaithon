@@ -78,6 +78,10 @@ pub class HostRegistry {
     #: had the same pid.
     pub let token: int
     pub let lease_ns: int
+    #: This process's network data socket and address, used to wake an isolate that sleeps on its
+    #: network receive socket instead of its doorbell; -1 when the process is off the network.
+    pub var wake_fd: int
+    pub var wake_ip: str
 
     pub fn init(self, domain_id: int, pid: int, tag: str = "") {
         self.domain_id = domain_id
@@ -85,6 +89,8 @@ pub class HostRegistry {
         self.pid = pid
         self.token = __prim__.random_u64() & 0x7FFFFFFFFFFFFFFF
         self.lease_ns = _lease_ns()
+        self.wake_fd = -1
+        self.wake_ip = ""
         let h = shm_open_handle(self.name, SIZE, true)
         self.handle = h
         if __prim__.shm_size(h) < SIZE {
@@ -181,9 +187,20 @@ pub class HostRegistry {
     pub fn ring(self, slot: int) -> void {
         let at = RT_BASE + slot * RT_BYTES
         __prim__.shm_fetch_add_u32(self.handle, at + 4, 1)
-        if __prim__.shm_load_u32(self.handle, at + 8) != 0 {
+        let sleeping = __prim__.shm_load_u32(self.handle, at + 8)
+        if sleeping == 1 {
             __prim__.shm_wake_u32(self.handle, at + 4, 0)
+        } elif sleeping == 2 and self.wake_fd >= 0 {
+            let _sent = __prim__.net_send_to(self.wake_fd, bytes("w"), self.wake_ip, __prim__.shm_load_u32(self.handle, at + 40))
         }
+    }
+
+    #: Mark runtime `slot` as sleeping on its network receive socket (port `port`): rings from this
+    #: process reach it with a datagram instead of a futex wake.
+    pub fn sleep_on_socket(self, slot: int, port: int) -> void {
+        let at = RT_BASE + slot * RT_BYTES
+        __prim__.shm_store_u32(self.handle, at + 40, port)
+        __prim__.shm_store_u32(self.handle, at + 8, 2)
     }
 
     #: Note that runtime `slot` is alive now.

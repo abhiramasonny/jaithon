@@ -1,13 +1,14 @@
-#: The network isolate of a process: receives jaiwire datagrams into local subscriptions, keeps the
-#: retransmit side of RELIABLE streams, and, on one process per host, gossips the host registry.
+#: The network isolate of a process: the retransmit side of RELIABLE streams, paced sends to other
+#: hosts, wake-ups for isolates asleep on their network sockets, and the per-host gossip speaker.
 from std.json import parse, stringify
 from std.net import UdpSocket, Poller, READABLE
 from std.time import monotonic_ns
-from .jaiwire import Batch, Sample, TxStream, RxStream, parse_header, parse_frames, sample_frames
+from .jaiwire import Batch, Sample, TxStream, RxStream, RateControl, parse_header, parse_frames, sample_frames
 from .jaiwire import frag_datagrams, fits_one, mtu_for, ping_frame, MAGIC, VERSION, ACK_REQ
 from .jaiwire import acknack_frame, K_DATA, K_FRAG, K_HB, K_ACKNACK
 from .log import Logger
-from .network import NetConfig, NetShared, CMD_OPEN, CMD_CLOSE, CMD_SAMPLE, CMD_RAW, net_id
+from .network import NetConfig, NetShared, CMD_OPEN, CMD_CLOSE, CMD_SAMPLE, CMD_RAW, CMD_RX
+from .netrx import Fault
 
 const NET: int = 3
 const NET_LOST: int = 4
@@ -21,54 +22,18 @@ const REQ_NS: int = 50_000_000
 const KEEP_ALL_DEFAULT_CAP: int = 1000
 const RECV_MAX: int = 65536
 const PING_NS: int = 2_000_000_000
-const RATE_FLOOR: float = 0.0625
-const RATE_STEP: float = 0.05
 const RATE_BURST: float = 65_536.0
 const GRAPH_NS: int = 20_000_000
 
 #: Entry point of the network isolate (spawned by `Context`).
-pub fn net_main(ctx: any, shared: NetShared, cfg: NetConfig, data: UdpSocket) -> void {
-    let d = NetDaemon(ctx, shared, cfg, data)
+pub fn net_main(ctx: any, shared: NetShared, cfg: NetConfig, data: UdpSocket, poller: Poller) -> void {
+    let d = NetDaemon(ctx, shared, cfg, data, poller)
     try {
         d.run()
     } catch err: Error {
         Logger("jairos.net").error(f"the network isolate stopped: {err}")
     } finally {
         d.close()
-    }
-}
-
-class _Rx {
-    pub let stream: RxStream
-    pub let ip: str
-    pub let port: int
-    pub let sub: int
-    pub let pub_id: int
-    pub let gid_id: int
-    pub var lost_told: int
-
-    pub fn init(self, stream: RxStream, ip: str, port: int, sub: int, pub_id: int, gid_id: int) {
-        self.stream = stream
-        self.ip = ip
-        self.port = port
-        self.sub = sub
-        self.pub_id = pub_id
-        self.gid_id = gid_id
-        self.lost_told = 0
-    }
-}
-
-class _Proc {
-    pub let host: int
-    pub let hpid: int
-    pub let ip: str
-    pub let port: int
-
-    pub fn init(self, host: int, hpid: int, ip: str, port: int) {
-        self.host = host
-        self.hpid = hpid
-        self.ip = ip
-        self.port = port
     }
 }
 
@@ -83,8 +48,7 @@ pub class NetDaemon {
     let poller: Poller
     var tx: dict[int, TxStream]
     var tx_by_key: dict[str, TxStream]
-    var rx: dict[str, _Rx]
-    var stalled: dict[str, bool]
+    var wakers: dict[int, int]
     var out: dict[str, Batch]
     var backlog: dict[str, list[bytes]]
     var where_: dict[str, (str, int)]
@@ -92,31 +56,26 @@ pub class NetDaemon {
     var queued: dict[str, int]
     var tokens: dict[str, float]
     var refilled: dict[str, int]
-    var cut_at: dict[str, int]
+    var control: dict[str, RateControl]
     let rate_max: float
-    var procs: dict[int, _Proc]
-    var pinged: dict[int, int]
-    var next_graph: int
-    var graph_version: int
     var spin: int
     var next_hb: int
     var gossip: Gossip?
     var next_elect: int
     var fault: Fault?
 
-    pub fn init(self, ctx: any, shared: NetShared, cfg: NetConfig, data: UdpSocket) {
+    pub fn init(self, ctx: any, shared: NetShared, cfg: NetConfig, data: UdpSocket, poller: Poller) {
         self.ctx = ctx
         self.domain = ctx.domain
         self.reg = ctx.domain.host.reg
         self.shared = shared
         self.cfg = cfg
         self.data = data
-        self.poller = Poller()
+        self.poller = poller
         self.poller.register(data, READABLE)
         self.tx = {}
         self.tx_by_key = {}
-        self.rx = {}
-        self.stalled = {}
+        self.wakers = {}
         self.out = {}
         self.backlog = {}
         self.where_ = {}
@@ -124,12 +83,8 @@ pub class NetDaemon {
         self.queued = {}
         self.tokens = {}
         self.refilled = {}
-        self.cut_at = {}
+        self.control = {}
         self.rate_max = float(cfg.rate_mbps) * 125_000.0
-        self.procs = {}
-        self.pinged = {}
-        self.next_graph = 0
-        self.graph_version = -1
         self.spin = 20_000
         self.next_hb = 0
         self.gossip = null
@@ -146,7 +101,6 @@ pub class NetDaemon {
             var n = self.commands()
             n += self.receive()
             self.timers(now)
-            self.retry_stalled()
             self.send_out()
             if n > 0 {
                 let waited = now - idle_since
@@ -163,7 +117,6 @@ pub class NetDaemon {
             self.shared.sleeping.store(1)
             if self.shared.commands.len() == 0 {
                 var timeout = 0.05
-                if self.stalled.len() > 0 { timeout = 0.001 }
                 if self.next_hb > 0 {
                     let left = float(self.next_hb - monotonic_ns()) / 1_000_000_000.0
                     if left < timeout { timeout = max(0.0, left) }
@@ -176,7 +129,12 @@ pub class NetDaemon {
     }
 
     fn wait_poll(self, timeout: float) -> void {
-        let _ready = self.poller.wait(timeout)
+        for (fd, _events) in self.poller.wait(timeout) {
+            let slot = self.wakers.get(fd)
+            if slot == null { continue }
+            self.poller.unregister(fd)
+            self.reg.ring(slot)
+        }
     }
 
     #: Stop gossiping, drop the records this process imported and close the sockets.
@@ -236,6 +194,8 @@ pub class NetDaemon {
                     self.tx.remove(c[1])
                     for k in self.tx_by_key.keys() { if self.tx_by_key[k].sid == c[1] { self.tx_by_key.remove(k) } }
                 }
+            } elif kind == CMD_RX {
+                self.wakers[c[1]] = c[2]
             } elif kind == CMD_RAW {
                 self.queue_raw(c[1], c[2], c[3])
             }
@@ -303,42 +263,16 @@ pub class NetDaemon {
         }
     }
 
-    fn adapt_rate(self, s: TxStream, loss: bool) -> void {
+    fn adapt_rate(self, s: TxStream) -> void {
+        if s.rtt_sample <= 0 and s.loss == 0.0 { return }
         let k = f"{s.ip}:{s.port}"
-        let r = self.rate.get(k) ?? self.rate_max
-        let now = monotonic_ns()
-        if loss {
-            if now - (self.cut_at.get(k) ?? 0) > max(s.rtt, 2_000_000) {
-                self.rate[k] = max(self.rate_max * RATE_FLOOR, r * 0.7)
-                self.cut_at[k] = now
-            }
-        } else {
-            self.rate[k] = min(self.rate_max, r + self.rate_max * RATE_STEP)
+        var c = self.control.get(k)
+        if c == null {
+            c = RateControl(self.rate_max)
+            self.control[k] = c
         }
-    }
-
-    fn graph(self) -> dict[str, any] {
-        let g = self.domain.snapshot()
-        let v = self.domain.version.load()
-        if v != self.graph_version {
-            self.graph_version = v
-            var procs: dict[int, _Proc] = {}
-            for e in g["endpoints"].values() {
-                let addr = e.get("net")
-                if addr == null { continue }
-                procs[addr[2]] = _Proc(e["host"], e["pid"], addr[0], addr[1])
-            }
-            self.procs = procs
-            for key in self.pinged.keys() { if not procs.has(key) { self.pinged.remove(key) } }
-            for k in self.rx.keys() {
-                let key = k.slice(0, k.find(":")).to_int() ?? 0
-                if not procs.has(key) {
-                    self.rx.remove(k)
-                    self.stalled.remove(k)
-                }
-            }
-        }
-        return g
+        let rc: RateControl = c
+        self.rate[k] = rc.update(s.rtt_sample, s.rtt, s.loss, monotonic_ns())
     }
 
     fn receive(self) -> int {
@@ -366,19 +300,13 @@ pub class NetDaemon {
     }
 
     fn datagram(self, key: int, d: bytes) -> void {
-        let g = self.graph()
-        var proc = self.procs.get(key)
-        if proc == null { return }
-        let peer: _Proc = proc
-        var touched: dict[str, _Rx] = {}
-        var acks: dict[str, bool] = {}
         for f in parse_frames(d) {
             if f.kind == K_ACKNACK {
                 let t = self.tx_by_key.get(f"{key}:{f.sub}:{f.pub_id}")
                 if t == null { continue }
                 let s: TxStream = t
                 let resend = s.on_acknack(f.a, f.missing, s.mtu, monotonic_ns(), 256, self.queue_delay(s.ip, s.port))
-                self.adapt_rate(s, f.missing.len() > 0)
+                self.adapt_rate(s)
                 if resend.len() > 0 {
                     let b = self.batch(s.ip, s.port)
                     for r in resend { b.add(r) }
@@ -386,134 +314,14 @@ pub class NetDaemon {
                 if s.hb_due >= 0 and (self.next_hb == 0 or s.hb_due < self.next_hb) { self.next_hb = s.hb_due }
                 continue
             }
-            let rk = f"{key}:{f.sub}:{f.pub_id}"
-            var r = self.rx.get(rk)
-            if r == null {
-                r = self.open_rx(g, peer, f.sub, f.pub_id)
-                if r == null { continue }
-                self.rx[rk] = r
-            }
-            let rx: _Rx = r
-            let st = rx.stream
-            if f.kind == K_DATA {
-                st.on_data(f.a, f.b, f.ts, f.payload, f.ack_req)
-            } elif f.kind == K_FRAG {
-                st.on_frag(f.a, f.b, f.ts, f.total, f.index, f.count, f.payload, f.ack_req)
-            } elif f.kind == K_HB {
-                if st.on_heartbeat(f.a, f.b) { acks[rk] = true }
-            }
-            touched[rk] = rx
-        }
-        let now = monotonic_ns()
-        for (rk, rx) in touched.items() {
-            self.deliver(g, rk, rx)
-            let st = rx.stream
-            if st.reliable and (acks.has(rk) or st.ack_now or st.has_gap() and st.nack_due(now)) {
-                let (next, missing) = st.acknack(now)
-                self.batch(rx.ip, rx.port).add(acknack_frame(rx.sub, rx.pub_id, next, missing))
-            }
-        }
-    }
-
-    fn open_rx(self, g: dict[str, any], peer: _Proc, sub: int, pub_id: int) -> _Rx? {
-        let s = g["endpoints"].get(sub)
-        if s == null or s.get("remote") == true or s["kind"] != "sub" { return null }
-        let gid_id = net_id(peer.host, peer.hpid, pub_id)
-        let p = g["endpoints"].get(gid_id)
-        if p == null { return null }
-        let reliable = p["qos"]["reliability"] == 1 and s["qos"]["reliability"] != 2
-        return _Rx(RxStream(reliable), peer.ip, peer.port, sub, pub_id, gid_id)
-    }
-
-    fn deliver(self, g: dict[str, any], rk: str, rx: _Rx) -> void {
-        let st = rx.stream
-        let s = g["endpoints"].get(rx.sub)
-        let p = g["endpoints"].get(rx.gid_id)
-        if s == null or p == null { return }
-        let inbox = g["inboxes"].get(s["rid"])
-        if inbox == null { return }
-        let keep_all = s["qos"]["history"] == 2
-        let cap = if s["qos"]["depth"] > 0 { s["qos"]["depth"] } else { KEEP_ALL_DEFAULT_CAP }
-        let pending = s["pending"]
-        let lifespan = p["qos"]["lifespan"]
-        let assert_ = g.get("net_assert")
-        var blocked = false
-        loop {
-            let nx = st.peek()
-            if nx == null { break }
-            let (seq, sample) = nx
-            if keep_all and pending.load() >= cap {
-                if st.reliable {
-                    blocked = true
-                    break
-                }
-                st.delivered(seq)
-                continue
-            }
-            let expires = if lifespan > 0 { self.domain.time.system_ns() + lifespan } else { 0 }
-            let counted = if keep_all { 1 } else { 0 }
-            if keep_all { pending.add(1) }
-            let entry: list[any] = [NET, rx.sub, sample.payload, sample.ts, rx.gid_id, sample.pseq, ENC_NATIVE, expires, null, counted, p["gid"]]
-            if not inbox.try_send(entry) {
-                if keep_all { pending.add(-1) }
-                if st.reliable {
-                    blocked = true
-                    break
-                }
-            }
-            st.delivered(seq)
-            if assert_ != null {
-                let a = assert_.get(rx.gid_id)
-                if a != null { a.store(monotonic_ns()) }
-            }
-        }
-        if st.lost > rx.lost_told {
-            let _told = inbox.try_send([NET_LOST, rx.sub, st.lost - rx.lost_told])
-            rx.lost_told = st.lost
-        }
-        if blocked { self.stalled[rk] = true } else { self.stalled.remove(rk) }
-    }
-
-    fn retry_stalled(self) -> void {
-        if self.stalled.len() == 0 { return }
-        let g = self.graph()
-        let now = monotonic_ns()
-        for rk in self.stalled.keys() {
-            let r = self.rx.get(rk)
-            if r == null {
-                self.stalled.remove(rk)
-                continue
-            }
-            let rx: _Rx = r
-            let before = rx.stream.next
-            self.deliver(g, rk, rx)
-            if rx.stream.next != before and rx.stream.reliable {
-                let (next, missing) = rx.stream.acknack(now)
-                self.batch(rx.ip, rx.port).add(acknack_frame(rx.sub, rx.pub_id, next, missing))
-            }
-        }
-    }
-
-    fn ping(self, now: int) -> void {
-        for (key, p) in self.procs.items() {
-            let last = self.pinged.get(key) ?? 0
-            if last == 0 or now - last >= PING_NS {
-                self.pinged[key] = now
-                self.batch(p.ip, p.port).add(ping_frame())
-            }
         }
     }
 
     fn timers(self, now: int) -> void {
-        if now >= self.next_graph {
-            self.next_graph = now + GRAPH_NS
-            let _g = self.graph()
-            self.ping(now)
-        }
         if self.next_hb > 0 and now >= self.next_hb {
             var next = 0
             for s in self.tx.values() {
-                let hb = s.heartbeat(now)
+                let hb = s.heartbeat(now, self.queue_delay(s.ip, s.port))
                 if hb != null { self.batch(s.ip, s.port).add(hb) }
                 if s.hb_due >= 0 and (next == 0 or s.hb_due < next) { next = s.hb_due }
             }
@@ -532,53 +340,6 @@ pub class NetDaemon {
             let due = gs.next_due
             if self.next_hb == 0 or due < self.next_hb { self.next_hb = due }
         }
-    }
-}
-
-#: Fault injection for tests: drops, reorders and size limits applied to received datagrams.
-pub class Fault {
-    let drop_pct: int
-    let reorder_pct: int
-    let max_bytes: int
-    var held: bytes?
-    var state: int
-
-    #: Parse `drop=N,reorder=N,max=N`.
-    pub fn init(self, spec: str) {
-        var drop_pct = 0
-        var reorder_pct = 0
-        var max_bytes = 0
-        for part in spec.split(",") {
-            let kv = part.strip().split("=")
-            if kv.len() != 2 { continue }
-            let v = kv[1].to_int() ?? 0
-            if kv[0] == "drop" { drop_pct = v }
-            if kv[0] == "reorder" { reorder_pct = v }
-            if kv[0] == "max" { max_bytes = v }
-        }
-        self.drop_pct = drop_pct
-        self.reorder_pct = reorder_pct
-        self.max_bytes = max_bytes
-        self.held = null
-        self.state = 88172645463325252
-    }
-
-    fn roll(self) -> int {
-        self.state = (self.state *% 6364136223846793005 +% 1442695040888963407) & 0x7FFFFFFFFFFFFFFF
-        return (self.state >> 33) % 100
-    }
-
-    #: The datagram to process instead of `d`, or null to drop it. A held datagram is released in
-    #: place of the next one, which is held in turn.
-    pub fn filter(self, d: bytes) -> bytes? {
-        if self.max_bytes > 0 and d.len() > self.max_bytes { return null }
-        if self.roll() < self.drop_pct { return null }
-        if self.roll() < self.reorder_pct {
-            let before = self.held
-            self.held = d
-            return before
-        }
-        return d
     }
 }
 

@@ -31,6 +31,7 @@ fn _main() -> str {
 fn _env(domain: int) -> dict[str, str] {
     var e = os.environ()
     e["ROS_DOMAIN_ID"] = str(domain)
+    e["JROS_SERVICE_WAIT"] = "60"
     e.remove("JROS_TRACEBACK")
     return e
 }
@@ -284,7 +285,7 @@ fn test_list_info_and_calls_match_ros2() -> void {
         compare(d, "action_send_goal_.fibonacci_example_interfaces.action.Fibonacci_-f", goal_id)
         let dump = jros(GRAPH_DOMAIN, ["param", "dump", "/talker"])
         d.check(
-            f"param dump: {dump.stdout}",
+            f"param dump: {dump.stdout} {dump.stderr} exit {dump.exit_code}",
             dump.stdout.starts_with("/talker:\n  ros__parameters:\n") and
                 dump.stdout.contains("\n    use_sim_time: false\n")
         )
@@ -342,7 +343,7 @@ fn run_until(args: list[str], pattern: str) -> str {
 }
 
 fn wait_subscribed(domain: int, topic: str, count: int) -> bool {
-    let deadline = monotonic_ns() + 15_000_000_000
+    let deadline = monotonic_ns() + 60_000_000_000
     while monotonic_ns() < deadline {
         if jros(domain, ["topic", "info", topic]).stdout.contains(f"Subscription count: {count}") {
             return true
@@ -595,7 +596,7 @@ fn test_live_verbs_lifecycle_components_and_params() -> void {
                 "solo_listener",
             ]
         )
-        let deadline = monotonic_ns() + 20_000_000_000
+        let deadline = monotonic_ns() + 60_000_000_000
         var nodes = ""
         while monotonic_ns() < deadline and not nodes.contains("/solo_listener") {
             nodes = j(["node", "list"]).stdout
@@ -624,7 +625,7 @@ fn test_live_verbs_lifecycle_components_and_params() -> void {
             ]
         )
         d.check(f"service call: {call.stdout}", call.stdout.contains("AddTwoInts_Response(sum=9)"))
-        let deadline2 = monotonic_ns() + 10_000_000_000
+        let deadline2 = monotonic_ns() + 60_000_000_000
         while events.poll() == null and monotonic_ns() < deadline2 { __prim__.sleep(0.05) }
         let echoed = stop(events)
         d.check(

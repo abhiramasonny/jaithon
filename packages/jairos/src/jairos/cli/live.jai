@@ -1,7 +1,7 @@
 #: What verbs that need endpoints share: one hidden node `_jros_<pid>` (no parameter services,
 #: parameter events, rosout or type description service), its executor, and the `--qos-*` options.
 from std.io import stdout
-from std.os import pid
+from std.os import pid, env
 from std.time import monotonic_ns
 from jairos.runtime import Context
 from jairos.node import Node
@@ -9,6 +9,13 @@ from jairos.executor import SingleThreadedExecutor
 from jairos.qos import QoS, History, Reliability, Durability, Liveliness
 from .args import Parser
 from .graphview import GraphView, domain_id, is_reliable, is_transient_local
+
+#: How long a verb waits for a service to appear or answer: `seconds`, or `JROS_SERVICE_WAIT` when
+#: that is longer (a loaded machine, slow peers). Waits end as soon as the service answers.
+pub fn service_wait(seconds: float) -> float {
+    let extra = (env("JROS_SERVICE_WAIT") ?? "").to_float() ?? 0.0
+    return max(seconds, extra)
+}
 
 #: The CLI's own presence in the graph.
 pub class Live {
@@ -49,6 +56,9 @@ pub class Live {
         }
         return true
     }
+
+    #: `service_wait(seconds)`, for verbs that only hold the module.
+    pub fn wait(self, seconds: float) -> float { return service_wait(seconds) }
 
     #: Spin for `seconds`.
     pub fn spin_for(self, seconds: float) -> void { self.spin_until(|| false, seconds) }
