@@ -46,11 +46,7 @@ pub class TransformListener {
 
     fn _take(self, msg: TFMessage, is_static: bool) -> void {
         self.received += 1
-        let ok = self.buffer.set_transforms(msg.transforms, if is_static {
-            "tf_static"
-        } else {
-            "tf"
-        }, is_static)
+        let ok = self.buffer.set_transforms(msg.transforms, "default_authority", is_static)
         self.rejected += msg.transforms.len() - ok
     }
 }

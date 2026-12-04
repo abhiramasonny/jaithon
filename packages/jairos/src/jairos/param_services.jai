@@ -7,7 +7,7 @@ from .service import Service, SyncCallError, ServiceTimeoutError, service_type_o
 from .entities import Future, in_callback, spin_node_until
 from .typedesc import describe
 from .registry import lookup
-from .log import Severity, set_logger_level, get_effective_level, level_number
+from .log import Severity, set_logger_level, get_logger_level, level_number
 import jairos.msg.rcl_interfaces as rcl
 import jairos.msg.type_description_interfaces as tdi
 
@@ -169,7 +169,7 @@ pub class LoggerService {
 
     #: `~/get_logger_levels`.
     pub fn get_levels(self, req: any, resp: any) -> any {
-        resp.levels = req.names.map(|n| rcl.LoggerLevel(n, level_number(get_effective_level(n))))
+        resp.levels = req.names.map(|n| rcl.LoggerLevel(n, level_number(get_logger_level(n))))
         return resp
     }
 

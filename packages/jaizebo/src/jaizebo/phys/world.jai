@@ -2,6 +2,7 @@
 #: kinematics, collision, constraint rows, smooth dynamics (ABA when nothing is in contact, CRBA and LDL otherwise), Newton and the integrator.
 import std.math as math
 from .multibody import Model, Builder
+from .multibody import EQ_CONNECT, EQ_WELD, EQ_FLOATS
 import .kernels as k
 from .collide import Collider
 
@@ -79,6 +80,8 @@ pub class World {
     pub var search: list[float]
     pub var mv: list[float]
     pub var hc: list[float]
+    pub var rk: list[float]
+    pub var efc_quad: list[float]
     pub var hfirst: list[int]
     pub var solver_iters: int
     pub var max_solver_iters: int
@@ -140,7 +143,8 @@ pub class World {
         self.grad = [0.0] * max(1, nv)
         self.search = [0.0] * max(1, nv)
         self.mv = [0.0] * max(1, nv)
-        self.hc = [0.0] * (36 + 6 * nv + nv * nv)
+        self.hc = [0.0] * (100 + 10 * nv + nv * nv)
+        self.rk = [0.0] * (model.nq + 6 * nv)
         self.hfirst = [0] * max(1, nv)
         self.chain = [0] * max(1, nv)
         self.jac = [0.0] * (6 * max(1, nv))
@@ -176,6 +180,7 @@ pub class World {
         self.efc_state = [0] * ec
         self.efc_jaref = [0.0] * ec
         self.efc_jv = [0.0] * ec
+        self.efc_quad = [0.0] * (3 * ec + 8)
     }
 
     fn _set_const(self) -> void {
@@ -213,6 +218,7 @@ pub class World {
             if p.get("kind", "") != "dampratio" { continue }
             let a: int = p["actuator"]
             let ratio: float = p["dampratio"]
+            if m.actuator_jnt[a] < 0 { continue }
             let d = m.jnt_dofadr[m.actuator_jnt[a]]
             let g = m.actuator_gear[a]
             let mass = self.M[d * nv + d] / (g * g)
@@ -262,8 +268,58 @@ pub class World {
             m.body_invweight0[2 * b] = tp / 3.0
             m.body_invweight0[2 * b + 1] = trr / 3.0
         }
+        self._eq_const(minv)
         self.qpos = saved
         self._position()
+    }
+
+    fn _eq_const(self, minv: list[float]) -> void {
+        let m = self.model
+        let nv = m.nv
+        let nt = m.ntendon
+        for t in 0..nt {
+            let w0 = m.ten_int[2 * t]
+            let n = m.ten_int[2 * t + 1]
+            var s = 0.0
+            for a in w0..w0 + n {
+                for c in w0..w0 + n {
+                    let da = m.jnt_dofadr[m.ten_int[a]]
+                    let dc = m.jnt_dofadr[m.ten_int[c]]
+                    s += m.ten_float[a] * minv[da * nv + dc] * m.ten_float[c]
+                }
+            }
+            m.ten_float[2 * t + 1] = s
+        }
+        for e in 0..m.neq {
+            let kind = m.eq_int[4 * e]
+            if kind != EQ_CONNECT and kind != EQ_WELD { continue }
+            let o = EQ_FLOATS * e
+            let b1 = m.eq_int[4 * e + 1]
+            let b2 = m.eq_int[4 * e + 2]
+            let (src, dst) = if kind == EQ_CONNECT { (b1, b2) } else { (b2, b1) }
+            if kind == EQ_WELD and not m.eq_relpose_auto[e] { continue }
+            let ms = self.xmat[9 * src:9 * src + 9]
+            let md = self.xmat[9 * dst:9 * dst + 9]
+            let a = m.eq_float[o:o + 3]
+            var g: list[float] = [0.0, 0.0, 0.0]
+            for r in 0..3 {
+                g[r] = ms[3 * r] * a[0] + ms[3 * r + 1] * a[1] + ms[3 * r + 2] * a[2]
+                g[r] = g[r] + self.xpos[3 * src + r]
+                g[r] = g[r] - self.xpos[3 * dst + r]
+            }
+            for r in 0..3 {
+                m.eq_float[o + 3 + r] = md[r] * g[0] + md[3 + r] * g[1] + md[6 + r] * g[2]
+            }
+            if kind == EQ_WELD {
+                let q1 = self.xquat[4 * b1:4 * b1 + 4]
+                let q2 = self.xquat[4 * b2:4 * b2 + 4]
+                let n: list[float] = [q1[0], -q1[1], -q1[2], -q1[3]]
+                m.eq_float[o + 6] = n[0] * q2[0] - n[1] * q2[1] + (-n[2] * q2[2] - n[3] * q2[3])
+                m.eq_float[o + 7] = n[0] * q2[1] + n[1] * q2[0] + (n[2] * q2[3] - n[3] * q2[2])
+                m.eq_float[o + 8] = n[0] * q2[2] - n[1] * q2[3] + (n[2] * q2[0] + n[3] * q2[1])
+                m.eq_float[o + 9] = n[0] * q2[3] + n[1] * q2[2] + (-n[2] * q2[1] + n[3] * q2[0])
+            }
+        }
     }
 
     #: Translational and rotational Jacobians (3 x nv each, row-major) of world point `p` fixed to body `b`.
@@ -407,7 +463,15 @@ pub class World {
                 self.efc_mu,
                 self.con_efc,
                 self.chain,
-                self.jac
+                self.jac,
+                self.xpos,
+                self.xmat,
+                self.xquat,
+                m.qpos0,
+                m.eq_int,
+                m.eq_float,
+                m.ten_int,
+                m.ten_float
             )
             if self.nefc >= 0 { break }
             self._alloc_contacts(2 * self.con_cap)
@@ -468,6 +532,8 @@ pub class World {
             m.actuator_forcerange,
             m.actuator_gain,
             m.actuator_bias,
+            m.ten_int,
+            m.ten_float,
             self.qpos,
             self.qvel,
             self.ctrl,
@@ -478,6 +544,32 @@ pub class World {
             self.actuator_force,
             self.qfrc_smooth,
             self.extra
+        )
+    }
+
+    fn _eq_jdotv(self) -> void {
+        let m = self.model
+        if m.neq == 0 { return }
+        k.eq_jdotv(
+            m.eq_int,
+            m.eq_float,
+            self.xpos,
+            self.xmat,
+            self.xquat,
+            m.body_rootid,
+            m.body_lastdof,
+            m.dof_parentid,
+            m.dof_jntid,
+            m.dof_bodyid,
+            m.jnt_type,
+            m.jnt_dofadr,
+            self.subtree_com,
+            self.cdof,
+            self.cdof_dot,
+            self.cvel,
+            self.qvel,
+            self.efc_aref,
+            self.hc
         )
     }
 
@@ -510,6 +602,7 @@ pub class World {
         self._position()
         self.make_constraints()
         self._velocity()
+        self._eq_jdotv()
         if self.nefc == 0 and self.use_aba {
             self._aba(self.qfrc_smooth, self.zero_nv, self.qacc_smooth)
             for i in 0..nv {
@@ -542,7 +635,7 @@ pub class World {
             self.solver_iters = 0
             return
         }
-        k.warmstart(
+        let warm_cost = k.warmstart(
             nv,
             self.nefc,
             m.opt[4],
@@ -571,7 +664,6 @@ pub class World {
             self.nefc,
             m.iterations,
             m.opt[5],
-            1.0 / (m.meaninertia * max(1, nv)),
             m.opt[4],
             self.M,
             self.efc_type,
@@ -598,7 +690,11 @@ pub class World {
             self.hc,
             self.H,
             self.hfirst,
-            m.dof_parentid
+            m.dof_parentid,
+            self.L,
+            self.Dinv,
+            warm_cost,
+            self.efc_quad
         )
     }
 
@@ -780,6 +876,13 @@ pub class World {
                 c.bvh_adr,
                 c.bvh_node,
                 c.iscratch,
+                m.dof_jntid,
+                m.eq_int,
+                m.eq_float,
+                m.ten_int,
+                m.ten_float,
+                self.efc_quad,
+                self.rk,
                 left
             )
             let done = self.stats[4]

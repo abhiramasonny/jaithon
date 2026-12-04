@@ -36,6 +36,8 @@ pub const MISSION_REQUEST_INT: int = 51
 pub const MISSION_ITEM_INT: int = 73
 pub const COMMAND_LONG: int = 76
 pub const COMMAND_ACK: int = 77
+pub const SET_ATTITUDE_TARGET: int = 82
+pub const SET_POSITION_TARGET_LOCAL_NED: int = 84
 pub const HIL_ACTUATOR_CONTROLS: int = 93
 pub const HIL_SENSOR: int = 107
 pub const HIL_GPS: int = 113
@@ -215,6 +217,49 @@ fn _specs() -> dict[int, Spec] {
                 "target_component",
             ],
             10
+        ),
+        Spec(
+            82,
+            "SET_ATTITUDE_TARGET",
+            49,
+            "I4fffffBBB",
+            [
+                "time_boot_ms",
+                "q",
+                "body_roll_rate",
+                "body_pitch_rate",
+                "body_yaw_rate",
+                "thrust",
+                "target_system",
+                "target_component",
+                "type_mask",
+            ],
+            39
+        ),
+        Spec(
+            84,
+            "SET_POSITION_TARGET_LOCAL_NED",
+            143,
+            "IfffffffffffHBBB",
+            [
+                "time_boot_ms",
+                "x",
+                "y",
+                "z",
+                "vx",
+                "vy",
+                "vz",
+                "afx",
+                "afy",
+                "afz",
+                "yaw",
+                "yaw_rate",
+                "type_mask",
+                "target_system",
+                "target_component",
+                "coordinate_frame",
+            ],
+            53
         ),
         Spec(
             93,

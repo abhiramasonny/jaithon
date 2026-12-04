@@ -35,7 +35,7 @@ fn golden_dir() -> Path { return Path(tests_dir()).join("golden", "cli") }
 
 fn _not_in_env(line: str) -> bool {
     let t = line.strip()
-    return t.starts_with("control_msgs") or t.starts_with("controller_manager_msgs")
+    return t.starts_with("control_msgs") or t.starts_with("controller_manager_msgs") or t.starts_with("action_tutorials_interfaces")
 }
 
 fn test_interface_verbs_match_ros2() -> void {

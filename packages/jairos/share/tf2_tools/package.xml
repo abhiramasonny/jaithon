@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>tf2_tools</name>
+  <version>0.36.7</version>
+  <description>jaiROS equivalent of tf2_tools view_frames; behaviour follows ros2/geometry2 jazzy (BSD 3-Clause, see LICENSE).</description>
+  <maintainer email="noreply@jaithon.dev">jaiROS</maintainer>
+  <license>BSD 3-Clause</license>
+  <export>
+    <jairos>
+      <module name="jairos.tf2.tools"/>
+      <executable name="view_frames" component="jairos.tf2.tools" plugin="tf2_tools::ViewFrames"/>
+    </jairos>
+  </export>
+</package>

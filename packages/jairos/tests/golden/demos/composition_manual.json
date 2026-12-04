@@ -1,0 +1,24 @@
+{
+ "scenario": "composition_manual",
+ "procs": {
+  "node": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [talker]: Publishing: 'Hello World: 1'",
+    "[INFO] [T] [listener]: I heard: [Hello World: 1]",
+    "[INFO] [T] [talker]: Publishing: 'Hello World: 2'",
+    "[INFO] [T] [listener]: I heard: [Hello World: 2]",
+    "[INFO] [T] [Server]: Incoming request: [a: 2, b: 3]",
+    "[INFO] [T] [Client]: Got result: [5]",
+    "[INFO] [T] [talker]: Publishing: 'Hello World: 3'",
+    "[INFO] [T] [listener]: I heard: [Hello World: 3]",
+    "[INFO] [T] [talker]: Publishing: 'Hello World: 4'",
+    "[INFO] [T] [listener]: I heard: [Hello World: 4]",
+    "[INFO] [T] [Server]: Incoming request: [a: 2, b: 3]",
+    "[INFO] [T] [Client]: Got result: [5]",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  }
+ }
+}
