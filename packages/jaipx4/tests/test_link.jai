@@ -3,6 +3,7 @@
 #: re-requested after the 250 ms retry, download, cancel and clear, commands routed to the vehicle with their acks.
 from std.test import assert_eq, assert_true, assert_false
 from std.net import UdpSocket
+from std.time import monotonic_ns
 import jaipx4.mavlink as mav
 from jaipx4.mavlink import Message
 from jaipx4.mavlink_link import MavlinkLink, Vehicle, MODE_NORMAL
@@ -61,6 +62,8 @@ class Gs {
     pub var parser: mav.Parser
     pub var port: int
     pub var seq: int
+    pub var sent: int
+    pub var got: int
 
     pub fn init(self) {
         self.sock = UdpSocket()
@@ -68,35 +71,72 @@ class Gs {
         self.port = self.sock.local_addr()[1]
         self.parser = mav.Parser()
         self.seq = 0
+        self.sent = 0
+        self.got = 0
     }
 
     pub fn send(self, link_port: int, name: str, fields: dict[str, any]) -> void {
         let f = mav.encode(name, fields, self.seq, 255, 190)
         self.seq = self.seq + 1 & 0xFF
+        self.sent += 1
         let _n = self.sock.send_to(f, "127.0.0.1", link_port)
     }
 
-    pub fn read(self) -> list[Message] {
+    #: Messages from the link until `expected` have arrived in all, or ten seconds of wall time pass.
+    pub fn read(self, expected: int) -> list[Message] {
         let out: list[Message] = []
+        let deadline = monotonic_ns() + 10_000_000_000
         loop {
             let got = self.sock.try_recv_from(65535, 0.0)
-            if got is null { break }
+            if got is null {
+                if self.got >= expected or monotonic_ns() > deadline { break }
+                continue
+            }
             let (data, _h, _p) = got
-            for m in self.parser.feed(data) { out.push(m) }
+            for m in self.parser.feed(data) {
+                self.got += 1
+                out.push(m)
+            }
         }
         return out
     }
 }
 
+#: Steps of 4 ms sim time. Each step first takes every datagram already sent the other way, so loopback delivery
+#: latency under load never shifts protocol timing against sim time.
 fn _pump(link: MavlinkLink, v: FakeVehicle, gs: Gs, steps: int) -> list[Message] {
     let out: list[Message] = []
     for _k in 0..steps {
+        let deadline = monotonic_ns() + 10_000_000_000
         link.receive()
+        while link.received < gs.sent and monotonic_ns() < deadline { link.receive() }
         link.update(v.t)
         v.t += 4000
-        for m in gs.read() { out.push(m) }
+        for m in gs.read(link.sent) { out.push(m) }
     }
     return out
+}
+
+fn _pump_until(
+    link: MavlinkLink,
+    v: FakeVehicle,
+    gs: Gs,
+    done: fn(list[Message]) -> bool
+) -> list[Message] {
+    let out: list[Message] = []
+    let deadline = monotonic_ns() + 10_000_000_000
+    loop {
+        for m in _pump(link, v, gs, 1) { out.push(m) }
+        if done(out) or monotonic_ns() > deadline { return out }
+    }
+    return out
+}
+
+fn _has_ack(msgs: list[Message], command: int) -> bool {
+    for m in msgs {
+        if m.name == "COMMAND_ACK" and m.int_of("command") == command { return true }
+    }
+    return false
 }
 
 fn _setup() -> tuple[MavlinkLink, FakeVehicle, Gs] {
@@ -351,7 +391,9 @@ fn test_commands_reach_the_vehicle_and_set_mode_maps_to_do_set_mode() -> void {
         "COMMAND_LONG",
         {"target_system": 1, "target_component": 1, "command": 512, "param1": 300.0}
     )
-    let msgs = _pump(link, v, gs, 3)
+    let msgs = _pump_until(link, v, gs, fn(ms: list[Message]) -> bool {
+        return v.commands.len() >= 3 and _has_ack(ms, 512)
+    })
     assert_eq(v.commands.len(), 3)
     assert_eq(v.commands[0].command, 400)
     assert_true(v.commands[0].from_external)
@@ -368,10 +410,7 @@ fn test_commands_reach_the_vehicle_and_set_mode_maps_to_do_set_mode() -> void {
     }
     assert_true(unsupported)
     link.ack(400, 0, 255, 190)
-    var acked = false
-    for m in _pump(link, v, gs, 1) {
-        if m.name == "COMMAND_ACK" and m.int_of("command") == 400 { acked = true }
-    }
-    assert_true(acked)
+    let acks = _pump_until(link, v, gs, |ms| _has_ack(ms, 400))
+    assert_true(_has_ack(acks, 400))
     link.close()
 }
