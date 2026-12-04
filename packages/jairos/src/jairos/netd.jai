@@ -14,7 +14,7 @@ const NET: int = 3
 const NET_LOST: int = 4
 const ENC_NATIVE: int = 1
 const BURST: int = 64
-const SPIN_MAX_NS: int = 100_000
+const SPIN_MAX_NS: int = 0
 const SPIN_MIN_NS: int = 0
 const ELECT_NS: int = 500_000_000
 const SCOUT_NS: int = 1_000_000_000
@@ -85,7 +85,7 @@ pub class NetDaemon {
         self.refilled = {}
         self.control = {}
         self.rate_max = float(cfg.rate_mbps) * 125_000.0
-        self.spin = 20_000
+        self.spin = 0
         self.next_hb = 0
         self.gossip = null
         self.next_elect = 0
