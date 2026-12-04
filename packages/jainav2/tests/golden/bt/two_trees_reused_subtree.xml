@@ -1,0 +1,19 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="2">
+  <BehaviorTree ID="Main">
+    <Sequence name="top">
+      <SubTree ID="Leaf" v="1" out="{a}"/>
+      <SubTree ID="Leaf" v="2" out="{b}"/>
+      <SubTree ID="Leaf" name="third" v="3" out="{c}"/>
+      <Parallel success_count="1" failure_count="1">
+        <SubTree ID="Leaf" v="4" out="{d}"/>
+        <Plan plan="R,R,S"/>
+      </Parallel>
+    </Sequence>
+  </BehaviorTree>
+  <BehaviorTree ID="Leaf">
+    <AddInts a="{v}" b="10" sum="{out}"/>
+  </BehaviorTree>
+  <BehaviorTree ID="Unused">
+    <AlwaysSuccess/>
+  </BehaviorTree>
+</root>

@@ -1,0 +1,12 @@
+<root BTCPP_format="4" main_tree_to_execute="MainTree" ticks="3" pre_2="A = 1" pre_3="B = 1">
+  <!-- gtest_preconditions.cpp PreconditionsDecorator.ChecksConditionOnce -->
+  <BehaviorTree ID="MainTree">
+    <Sequence>
+      <Script code="A:=0"/>
+      <Script code="B:=0"/>
+      <Precondition if=" A==0 " else="FAILURE">
+        <Hold _while="B==0"/>
+      </Precondition>
+    </Sequence>
+  </BehaviorTree>
+</root>

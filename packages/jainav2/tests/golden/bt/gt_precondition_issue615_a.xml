@@ -1,0 +1,8 @@
+<root BTCPP_format="4" ticks="2" init="check := false" pre_2="check = true">
+  <!-- gtest_preconditions.cpp Preconditions.Issue615_NoSkipWhenRunning_A -->
+  <BehaviorTree>
+    <KeepRunningUntilFailure _skipIf="check == true">
+      <AlwaysSuccess/>
+    </KeepRunningUntilFailure>
+  </BehaviorTree>
+</root>

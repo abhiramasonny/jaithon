@@ -1,0 +1,18 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="8">
+  <BehaviorTree ID="Main">
+    <Fallback name="root_fb">
+      <Sequence name="s1">
+        <Cond name="gate" plan="S,F,S,F"/>
+        <ReactiveSequence name="rs">
+          <Cond name="keep" plan="S,S,F"/>
+          <Plan name="long" plan="R,R,R,S"/>
+        </ReactiveSequence>
+      </Sequence>
+      <Sequence name="s2">
+        <Plan name="short" plan="R,S"/>
+        <ForceFailure><Step name="x" plan="S"/></ForceFailure>
+      </Sequence>
+      <Step name="last" plan="S"/>
+    </Fallback>
+  </BehaviorTree>
+</root>

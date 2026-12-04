@@ -1,0 +1,12 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="2">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <SetBlackboard output_key="n" value="5"/>
+      <CheckInt value="{n}" expected="5"/>
+      <SetBlackboard output_key="copy" value="{n}"/>
+      <SetBlackboard output_key="text" value="hello"/>
+      <SetBlackboard output_key="gone" value="1"/>
+      <UnsetBlackboard key="gone"/>
+    </Sequence>
+  </BehaviorTree>
+</root>

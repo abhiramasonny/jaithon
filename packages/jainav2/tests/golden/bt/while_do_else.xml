@@ -1,0 +1,9 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="7">
+  <BehaviorTree ID="Main">
+    <WhileDoElse name="wde">
+      <Cond name="cond" plan="S,S,F,F,S,S,S"/>
+      <Plan name="do" plan="R,R,R,S"/>
+      <Plan name="else" plan="R,S"/>
+    </WhileDoElse>
+  </BehaviorTree>
+</root>

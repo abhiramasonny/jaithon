@@ -1,0 +1,16 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="5">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <Script code="n := 0"/>
+      <Script code="n += 1"/>
+      <Fallback>
+        <Precondition name="gate" if="n &gt; 2" else="FAILURE">
+          <Plan name="work" plan="R,R,S"/>
+        </Precondition>
+        <Precondition name="gate_ok" if="n &lt;= 2" else="SKIPPED">
+          <Step name="other" plan="S"/>
+        </Precondition>
+      </Fallback>
+    </Sequence>
+  </BehaviorTree>
+</root>

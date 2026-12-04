@@ -1,0 +1,1 @@
+{"ticks":[],"blackboards":{"<root>":{"x":{"t":"empty"},"y":{"t":"empty"}}},"error":"Exception in node 'Script::4' [Script]: Error in script [y := x + 1]\nThe left operand of the operator [+] is not initialized"}

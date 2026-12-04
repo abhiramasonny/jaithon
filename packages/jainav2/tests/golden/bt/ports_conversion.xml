@@ -1,0 +1,16 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="3">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <AddInts a="3" sum="{s1}"/>
+      <AddInts a="{s1}" b="{s1}" sum="{s2}"/>
+      <SumList values="1;2;3;4" total="{t}"/>
+      <Scale x="2.5" y="{y}"/>
+      <Scale x="{y}" k="0.5" y="{y2}"/>
+      <Concat a="foo" out="{str}"/>
+      <Concat a="{str}" b="bar" out="{str2}"/>
+      <Toggle flag="{f}"/>
+      <Counter value="{count}"/>
+      <Script code="from_script := count * 2"/>
+    </Sequence>
+  </BehaviorTree>
+</root>

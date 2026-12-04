@@ -1,0 +1,10 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="3">
+  <BehaviorTree ID="Main">
+    <Sequence name="seq">
+      <Inverter name="inv"><Step name="a" plan="F"/></Inverter>
+      <Inverter name="inv_run"><Plan name="b" plan="R,S"/></Inverter>
+      <ForceSuccess name="fs"><Step name="c" plan="F"/></ForceSuccess>
+      <ForceFailure name="ff"><Step name="d" plan="S"/></ForceFailure>
+    </Sequence>
+  </BehaviorTree>
+</root>

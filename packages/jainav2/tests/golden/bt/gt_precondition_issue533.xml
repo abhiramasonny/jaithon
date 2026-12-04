@@ -1,0 +1,10 @@
+<root BTCPP_format="4" main_tree_to_execute="MainTree" ticks="4" init="A := 3">
+  <!-- gtest_preconditions.cpp Preconditions.Issue533 -->
+  <BehaviorTree ID="MainTree">
+    <Sequence>
+      <Step name="TestA" _skipIf="A!=1"/>
+      <Step name="TestB" _skipIf="A!=2" _onSuccess="A=1"/>
+      <Step name="TestC" _skipIf="A!=3" _onSuccess="A=2"/>
+    </Sequence>
+  </BehaviorTree>
+</root>
