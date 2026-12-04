@@ -1,5 +1,6 @@
 #: A single-threaded uORB for the sensor port: device nodes with PX4's queue and generation semantics
 #: (uORBDeviceNode::copy, Subscription::update), callback gating and work queues drained in priority order.
+from std.time import monotonic_ns
 
 #: Work queue priorities of PX4's SITL build (`rate_ctrl`, `nav_and_controllers`, `INS0`).
 pub const WQ_RATE_CTRL: int = 0
@@ -64,8 +65,11 @@ pub class Bus {
     pub var published: list[Topic]
     #: When not null, every publication as (topic, message).
     pub var log: list[tuple[Topic, any]]?
+    #: When not null, wall nanoseconds spent in each work item's `run`, by work item.
+    pub var profile_ns: dict[str, int]?
 
     pub fn init(self) {
+        self.profile_ns = null
         self.now = 0
         self.topics = {}
         self.queue = []
@@ -167,7 +171,15 @@ pub class Bus {
             let w = self.queue[best]
             self.queue.remove_at(best)
             w.queued = false
-            w.run()
+            let prof = self.profile_ns
+            if prof is null {
+                w.run()
+            } else {
+                let t = monotonic_ns()
+                w.run()
+                let key = f"{w}"
+                prof[key] = (prof.get(key) ?? 0) + monotonic_ns() - t
+            }
         }
     }
 }
