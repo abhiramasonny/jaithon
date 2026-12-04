@@ -14,6 +14,7 @@ from .service import Service, Client, service_of_topic, service_type_of
 from .params import Parameter, ParameterType, ParameterDescriptor, SetParametersResult, ParameterStore, ParameterCallbackHandle
 from .params import load_params_file, overrides_for, dump_params
 from .param_services import ParameterService, TypeDescriptionService, LoggerService
+from .qos_overrides import QosOverridingOptions, declare_qos_overrides
 from .registry import lookup
 from .topic_stats import TopicStatisticsOptions, TopicStatisticsState, SubscriptionStatistics
 from jairos.msg.rcl_interfaces import Log, ParameterEvent, ListParametersResult
@@ -225,7 +226,7 @@ pub class Node {
         self.parameters = ParameterStore(fqn, overrides, allow_undeclared_parameters)
         let g = ctx.domain.snapshot()
         for n in g["nodes"].values() {
-            if n["name"] == new_name and n["ns"] == new_ns {
+            if n["name"] == new_name and n["ns"] == new_ns and not (n.get("remote") ?? false) {
                 self.logger.warn(f"a node named {fqn} already exists in this process; names should be unique")
             }
         }
@@ -249,7 +250,8 @@ pub class Node {
             })
         }
         if start_parameter_event_publisher {
-            self.parameter_events = Publisher[ParameterEvent](self, ParameterEvent, "/parameter_events", QoS.parameter_events(), PublisherEventCallbacks())
+            let pe_qos = declare_qos_overrides(self, "/parameter_events", "publisher", QoS.parameter_events(), QosOverridingOptions.with_default_policies())
+            self.parameter_events = Publisher[ParameterEvent](self, ParameterEvent, "/parameter_events", pe_qos, PublisherEventCallbacks())
         }
         self.parameters.listener = self.on_parameters_changed
         if automatically_declare_parameters_from_overrides {
@@ -257,7 +259,10 @@ pub class Node {
         }
         if not self.parameters.has("use_sim_time") { self.declare_parameter("use_sim_time", false) }
         if with_services { self.own(ParameterService(self)) }
-        if start_type_description_service { self.own(TypeDescriptionService(self)) }
+        if not self.parameters.has("start_type_description_service") {
+            self.declare_parameter("start_type_description_service", start_type_description_service, ParameterDescriptor(read_only: true))
+        }
+        if self.parameters.get("start_type_description_service").value == true { self.own(TypeDescriptionService(self)) }
         if enable_logger_service { self.own(LoggerService(self)) }
     }
 
@@ -294,6 +299,11 @@ pub class Node {
         self.rt.check_ok()
     }
 
+    fn overridden(self, topic: str, kind: str, qos: QoS, options: QosOverridingOptions?) -> QoS {
+        if options == null { return qos }
+        return declare_qos_overrides(self, self.resolve_qos_name(topic, qos), kind, qos, options)
+    }
+
     fn resolve_qos_name(self, topic: str, qos: QoS) -> str {
         if qos.avoid_ros_namespace_conventions { return topic }
         return self.resolve_topic_name(topic)
@@ -311,10 +321,11 @@ pub class Node {
         on_incompatible_qos: any = null,
         on_matched: any = null,
         event_callbacks: PublisherEventCallbacks? = null,
-        adapter: TypeAdapter? = null
+        adapter: TypeAdapter? = null,
+        qos_overriding_options: QosOverridingOptions? = null
     ) -> Publisher[any] {
         self.check_alive()
-        let q = _depth_or_qos(qos, QoS(10))
+        let q = self.overridden(topic, "publisher", _depth_or_qos(qos, QoS(10)), qos_overriding_options)
         let cbs = event_callbacks ?? PublisherEventCallbacks(on_deadline_missed, on_liveliness_lost, on_incompatible_qos, on_matched)
         let p = Publisher[any](self, msg_type, self.resolve_qos_name(topic, q), q, cbs, adapter)
         self.publishers.push(p)
@@ -354,10 +365,11 @@ pub class Node {
         on_message_lost: any = null,
         on_matched: any = null,
         event_callbacks: SubscriptionEventCallbacks? = null,
-        topic_statistics: TopicStatisticsOptions? = null
+        topic_statistics: TopicStatisticsOptions? = null,
+        qos_overriding_options: QosOverridingOptions? = null
     ) -> Subscription[any] {
         self.check_alive()
-        let q = _depth_or_qos(qos, QoS(10))
+        let q = self.overridden(topic, "subscription", _depth_or_qos(qos, QoS(10)), qos_overriding_options)
         let cbs = event_callbacks ?? SubscriptionEventCallbacks(on_deadline_missed, on_liveliness_changed, on_incompatible_qos, on_message_lost, on_matched)
         let g = group ?? self.default_group
         let s = Subscription[any](self, msg_type, self.resolve_qos_name(topic, q), callback, q, cbs, with_info, raw, _as_filter(content_filter), ignore_local_publications, adapter, g)

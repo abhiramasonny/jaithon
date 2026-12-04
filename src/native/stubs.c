@@ -1137,6 +1137,7 @@ bool jaiRenderNodeRemove(void *scene, int node) {
 void jaiRenderSceneLights(void *scene, const float *lights, int count) {
     (void)scene; (void)lights; (void)count;
 }
+void jaiRenderSceneTime(void *scene, float seconds) { (void)scene; (void)seconds; }
 void jaiRenderSceneEnv(void *scene, const JaiRenderEnv *env, void *map) {
     (void)scene; (void)env; (void)map;
 }
@@ -1187,6 +1188,14 @@ bool jaiRenderFrameEnd(void *target, bool wait, double *gpuMs) {
     (void)target; (void)wait;
     if (gpuMs != NULL) *gpuMs = 0.0;
     return false;
+}
+void jaiRenderSourceIntrinsics(const JaiRenderView *view, float *out) {
+    (void)view;
+    for (int i = 0; i < 6; i++) out[i] = 0.0f;
+}
+int jaiRenderTargetRemap(void *target, const JaiRenderView *view, void *rgb) {
+    (void)target; (void)view; (void)rgb;
+    return -1;
 }
 int jaiRenderCapture(void *target, void *buffer, size_t bytes) {
     (void)target; (void)buffer; (void)bytes;

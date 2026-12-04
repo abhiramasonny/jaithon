@@ -1,0 +1,21 @@
+{
+ "scenario": "list_parameters_async",
+ "procs": {
+  "node": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [list_parameters_async]: Setting parameters...",
+    "[INFO] [T] [list_parameters_async]: Listing parameters...",
+    "[INFO] [T] [list_parameters_async]: ",
+    "Parameter names:",
+    " bar",
+    " foo",
+    " foo.first",
+    " foo.second",
+    "Parameter prefixes:",
+    " foo"
+   ],
+   "exit": 0
+  }
+ }
+}

@@ -1,0 +1,29 @@
+{
+ "scenario": "use_logger_service",
+ "procs": {
+  "node": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [TestNode]: Output with default logger level:",
+    "[INFO] [T] [LoggerServiceNode]: Output 1 with INFO logger level.",
+    "[WARN] [T] [LoggerServiceNode]: Output 1 with WARN logger level.",
+    "[ERROR] [T] [LoggerServiceNode]: Output 1 with ERROR logger level.",
+    "[INFO] [T] [TestNode]: Current logger level: 0",
+    "[INFO] [T] [TestNode]: Output with debug logger level:",
+    "[DEBUG] [T] [LoggerServiceNode]: Output 2 with DEBUG logger level.",
+    "[INFO] [T] [LoggerServiceNode]: Output 2 with INFO logger level.",
+    "[WARN] [T] [LoggerServiceNode]: Output 2 with WARN logger level.",
+    "[ERROR] [T] [LoggerServiceNode]: Output 2 with ERROR logger level.",
+    "[INFO] [T] [TestNode]: Current logger level: 10",
+    "[INFO] [T] [TestNode]: Output with warn logger level:",
+    "[WARN] [T] [LoggerServiceNode]: Output 3 with WARN logger level.",
+    "[ERROR] [T] [LoggerServiceNode]: Output 3 with ERROR logger level.",
+    "[INFO] [T] [TestNode]: Current logger level: 30",
+    "[INFO] [T] [TestNode]: Output with error logger level:",
+    "[ERROR] [T] [LoggerServiceNode]: Output 4 with ERROR logger level.",
+    "[INFO] [T] [TestNode]: Current logger level: 40"
+   ],
+   "exit": 0
+  }
+ }
+}

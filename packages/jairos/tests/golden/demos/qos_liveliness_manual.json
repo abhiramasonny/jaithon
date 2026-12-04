@@ -1,0 +1,32 @@
+{
+ "scenario": "qos_liveliness_manual",
+ "procs": {
+  "node": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [talker]: Talker starting up",
+    "[INFO] [T] [listener]: Listener starting up",
+    "[INFO] [T] [listener]: Liveliness changed event:",
+    "[INFO] [T] [listener]:   alive_count: 1",
+    "[INFO] [T] [listener]:   not_alive_count: 0",
+    "[INFO] [T] [listener]:   alive_count_change: 1",
+    "[INFO] [T] [listener]:   not_alive_count_change: 0",
+    "[INFO] [T] [talker]: Publishing: 'Talker says 0'",
+    "[INFO] [T] [listener]: Listener heard: [Talker says 0]",
+    "[INFO] [T] [talker]: Publishing: 'Talker says 1'",
+    "[INFO] [T] [listener]: Listener heard: [Talker says 1]",
+    "[INFO] [T] [talker]: Publishing: 'Talker says 2'",
+    "[INFO] [T] [listener]: Listener heard: [Talker says 2]",
+    "[INFO] [T] [talker]: Publishing: 'Talker says 3'",
+    "[INFO] [T] [listener]: Listener heard: [Talker says 3]",
+    "[INFO] [T] [listener]: Liveliness changed event:",
+    "[INFO] [T] [listener]:   alive_count: 0",
+    "[INFO] [T] [listener]:   not_alive_count: 1",
+    "[INFO] [T] [listener]:   alive_count_change: -1",
+    "[INFO] [T] [listener]:   not_alive_count_change: 1",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  }
+ }
+}

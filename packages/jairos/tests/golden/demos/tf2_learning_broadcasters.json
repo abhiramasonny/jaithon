@@ -1,0 +1,31 @@
+{
+ "scenario": "tf2_learning_broadcasters",
+ "procs": {
+  "turtle": {
+   "stdout": [],
+   "stderr": [],
+   "exit": null
+  },
+  "carrot": {
+   "stdout": [],
+   "stderr": [],
+   "exit": null
+  },
+  "echo": {
+   "stdout": [
+    "At time <T>",
+    "- Translation: [-0.414, 2.414, 0.000]",
+    "- Rotation: in Quaternion (xyzw) [0.000, 0.000, 0.383, 0.924]",
+    "- Rotation: in RPY (radian) [0.000, -0.000, 0.785]",
+    "- Rotation: in RPY (degree) [0.000, -0.000, 45.000]",
+    "- Matrix:",
+    "  0.707 -0.707  0.000 -0.414",
+    "  0.707  0.707  0.000  2.414",
+    "  0.000  0.000  1.000  0.000",
+    "  0.000  0.000  0.000  1.000"
+   ],
+   "stderr": [],
+   "exit": null
+  }
+ }
+}

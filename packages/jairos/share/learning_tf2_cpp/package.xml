@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>learning_tf2_cpp</name>
+  <version>0.4.0</version>
+  <description>jaiROS equivalents of the turtlesim-free learning_tf2_cpp tutorial broadcasters (ros/geometry_tutorials jazzy, Apache-2.0, see LICENSE).</description>
+  <maintainer email="noreply@jaithon.dev">jaiROS</maintainer>
+  <license>Apache License 2.0</license>
+  <export>
+    <jairos>
+      <module name="jairos.demos.learning_tf2"/>
+      <executable name="static_turtle_tf2_broadcaster" component="jairos.demos.learning_tf2" plugin="learning_tf2_cpp::StaticFramePublisher"/>
+      <executable name="fixed_frame_tf2_broadcaster" component="jairos.demos.learning_tf2" plugin="learning_tf2_cpp::FixedFrameBroadcaster"/>
+    </jairos>
+  </export>
+</package>

@@ -26,6 +26,8 @@ pub const TONEMAP_AGX_PUNCHY: int = 2
 
 #: Quality switches of the photoreal modes. `accumulate` turns temporal AA and motion blur off and
 #: averages every frame since `Renderer.reset` instead (offline stills and shutter-blurred video).
+#: `noise_shot` (variance per unit of linear signal) and `noise_read` (standard deviation) add sensor
+#: noise in linear light before the display transform, repeatable for a given `noise_seed` and frame.
 pub class RenderSettings {
     pub var taa: bool
     pub var bloom: bool
@@ -50,6 +52,9 @@ pub class RenderSettings {
     pub var clamp_radiance: float
     pub var aperture: float
     pub var focus_distance: float
+    pub var noise_shot: float
+    pub var noise_read: float
+    pub var noise_seed: int
 
     #: Every effect on: the real-time photoreal look.
     pub fn init(self) {
@@ -61,7 +66,7 @@ pub class RenderSettings {
         self.ao = true
         self.ao_radius = 0.6
         self.ao_strength = 1.0
-        self.rt_shadows = true
+        self.rt_shadows = false
         self.rt_reflections = true
         self.auto_exposure = false
         self.exposure_compensation = 0.0
@@ -76,9 +81,12 @@ pub class RenderSettings {
         self.clamp_radiance = 20.0
         self.aperture = 0.0
         self.focus_distance = 5.0
+        self.noise_shot = 0.0
+        self.noise_read = 0.0
+        self.noise_seed = 0
     }
 
-    #: The 24 floats the render primitives take, for `mode`.
+    #: The 27 floats the render primitives take, for `mode`.
     pub fn record(self, mode: int) -> list[float] {
         let b = |x| if x { 1.0 } else { 0.0 }
         return [
@@ -106,6 +114,9 @@ pub class RenderSettings {
             self.aperture,
             self.focus_distance,
             self.sharpen,
+            self.noise_shot,
+            self.noise_read,
+            float(self.noise_seed),
         ]
     }
 }
