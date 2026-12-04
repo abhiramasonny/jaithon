@@ -2,6 +2,7 @@
 #: (ChaCha20-Poly1305) test vectors, plus cross-checks generated with Python's `cryptography`.
 from jairos.security.crypto import random_bytes, sha512, ed25519_public, ed25519_sign, ed25519_verify
 from jairos.security.crypto import x25519, x25519_base, seal, open, unhex, derive, nonce, same
+from jairos.security.crypto import gcm_seal, gcm_open, gcm_hardware, aes_block
 from std.io import read_file
 from std.json import parse
 from std.test import assert_eq, assert_true, assert_false, assert_throws
@@ -142,4 +143,31 @@ fn test_x25519_refuses_missing_short_and_low_order_points() -> void {
     ]
     for p in low_order { assert_throws(ValueError, || x25519(k, unhex(p))) }
     assert_eq(x25519(k, x25519_base(random_bytes(32))).len(), 32)
+}
+
+fn test_aes_256_gcm_against_the_spec_and_cryptography() -> void {
+    let doc = vectors()
+    let b = doc["aes_block"]
+    assert_eq(aes_block(unhex(b["key"]), unhex(b["pt"])).hex(), b["ct"], "FIPS-197 AES-256")
+    assert_eq(aes_block(unhex(b["key"]), unhex(b["pt"]), soft: true).hex(), b["ct"], "portable AES-256")
+    let vs = doc["gcm"]
+    assert_true(vs.len() >= 19)
+    for v in vs {
+        let key = unhex(v["key"])
+        let n = unhex(v["nonce"])
+        let aad = unhex(v["aad"])
+        assert_eq(gcm_seal(key, n, aad, unhex(v["pt"])).hex(), v["ct"], v["name"])
+        let back = gcm_open(key, n, aad, unhex(v["ct"]))
+        assert_true(back != null, v["name"])
+        assert_eq(back.hex(), v["pt"], v["name"])
+    }
+    let v = vs[vs.len() - 1]
+    let ct = unhex(v["ct"])
+    for at in [0, 63, 64, ct.len() - 17, ct.len() - 1] {
+        var c = ct.to_list()
+        c[at] = c[at] ^ 1
+        assert_eq(gcm_open(unhex(v["key"]), unhex(v["nonce"]), unhex(v["aad"]), bytes(c)), null, f"flipped byte {at}")
+    }
+    assert_eq(gcm_open(unhex(v["key"]), nonce(3), unhex(v["aad"]), ct), null)
+    print(f"AES-GCM on hardware: {gcm_hardware()}")
 }

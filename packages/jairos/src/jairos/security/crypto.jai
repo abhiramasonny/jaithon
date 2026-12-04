@@ -44,6 +44,35 @@ pub fn seal(key: bytes, nonce: bytes, aad: any, plaintext: any) -> bytes { retur
 #: changed byte).
 pub fn open(key: bytes, nonce: bytes, aad: any, sealed: bytes) -> bytes? { return __prim__.bytes_aead_open(key, nonce, aad, sealed) }
 
+#: AES-256-GCM: `plaintext` encrypted under the 32-byte `key` and 12-byte `nonce`, `aad`
+#: authenticated too, the 16-byte tag appended (hardware AES and PMULL on ARMv8).
+pub fn gcm_seal(key: bytes, nonce: bytes, aad: any, plaintext: any) -> bytes { return __prim__.bytes_gcm_seal(key, nonce, aad, plaintext) }
+
+#: The plaintext of AES-256-GCM `sealed`, or null when the tag does not verify.
+pub fn gcm_open(key: bytes, nonce: bytes, aad: any, sealed: bytes) -> bytes? { return __prim__.bytes_gcm_open(key, nonce, aad, sealed) }
+
+#: The AES-256-GCM tag of `aad` and `data` (`data` authenticated as ciphertext, not encrypted).
+pub fn gcm_tag(key: bytes, nonce: bytes, aad: any, data: any) -> bytes { return __prim__.bytes_gcm_tag(key, nonce, aad, data) }
+
+#: Protect `length` bytes at `offset` of shared memory `handle`: write `data` there (or, when
+#: `data` is null, take what is there), encrypted when `encrypt`, and the 16-byte AES-256-GCM tag
+#: right after. The tag is computed from what this call wrote, never read back from shared memory.
+pub fn gcm_seal_shm(handle: int, offset: int, length: int, key: bytes, nonce: bytes, aad: any, encrypt: bool, data: bytes? = null) -> void {
+    __prim__.bytes_gcm_seal_shm(handle, offset, length, key, nonce, aad, encrypt, data)
+}
+
+#: Copy what `gcm_seal_shm` wrote out of shared memory once, then verify (and with `decrypt`
+#: decrypt) the private copy: the data, or null when it does not verify.
+pub fn gcm_open_shm(handle: int, offset: int, length: int, key: bytes, nonce: bytes, aad: any, decrypt: bool) -> any {
+    return __prim__.bytes_gcm_open_shm(handle, offset, length, key, nonce, aad, decrypt)
+}
+
+#: Whether AES-256-GCM runs on hardware instructions here (otherwise a slow portable fallback).
+pub fn gcm_hardware() -> bool { return __prim__.bytes_gcm_hardware() }
+
+#: One AES-256 block encryption (`soft` forces the portable code), for tests.
+pub fn aes_block(key: bytes, block: bytes, soft: bool = false) -> bytes { return __prim__.bytes_aes_block(key, block, soft) }
+
 #: A 12-byte nonce from a 64-bit counter and a 32-bit domain.
 pub fn nonce(counter: int, domain: int = 0) -> bytes {
     return bytes([
