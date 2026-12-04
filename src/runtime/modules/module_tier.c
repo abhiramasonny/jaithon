@@ -11,7 +11,7 @@
 #include "vm/gc.h"
 #include "vm/tier/tier.h"
 
-#define TIER_CACHE_VERSION 5u
+#define TIER_CACHE_VERSION 6u
 #define TIER_MAX_PENDING 64
 
 typedef struct {
@@ -484,6 +484,14 @@ void jaiTierInstallPending(ObjModule *module) {
         Pending *p = &sPending[i];
         for (int k = 0; k < p->count; k++) {
             PendingEntry *e = &p->entries[k];
+            if (strncmp(e->name, "#class:", 7) == 0) {
+                Value cls;
+                if (jaiModuleGet(module, jaiStringInternC(e->name + 7), &cls) && IS_CLASS(cls) &&
+                    !jaiTierTagClass(AS_CLASS(cls), (uint32_t)e->offset, e->sig) && tierReport())
+                    fprintf(stderr, "tier: class %s does not have the layout compiled code expects\n",
+                            e->name + 7);
+                continue;
+            }
             ObjString *name = jaiStringInternC(e->name);
             Value fallback;
             if (!jaiModuleGet(module, name, &fallback)) continue;

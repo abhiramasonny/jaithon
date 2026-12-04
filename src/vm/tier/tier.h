@@ -15,6 +15,9 @@ bool jaiTierMakeEntry(int handle, int64_t offset, ObjString *sig, ObjString *ret
                       ObjString *written, Value fallback, Value *out);
 // Gives the entry made last a strict twin that runs when the entry's guards fail.
 void jaiTierSetSlow(Value entry, int handle, int64_t offset);
+// Marks `klass` as the class declaration compiled code knows as `key`, when its fields match `spec`
+// (`name:K` per slot, K one of I F B O -, `!` after K for `let` fields); otherwise clears its key.
+bool jaiTierTagClass(ObjClass *klass, uint32_t key, const char *spec);
 // True when the tier may emit SME code: the CPU has SME2 with f64 outer products and
 // JAITHON_TIER_SME is not 0.
 bool jaiTierHasSme(void);

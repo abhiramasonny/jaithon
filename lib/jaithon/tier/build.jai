@@ -20,6 +20,7 @@ from .gemm import Gemm, Term, match_gemm, match_zero
 from .ir import C_ULT, C_ULE, C_UGT
 from .ir import O_CCALL, S_MATH, O_POPCNT, O_CLZ, O_CTZ, O_ROR, O_SALLOC
 from .libm import unary_helper, binary_helper, D_FINITE, D_POSITIVE, D_UNIT, M_SQRT
+from .ir import O_OLOAD, O_OSTORE, S_DEOPT
 
 #: Callees at most this many AST nodes are inlined at every call site.
 pub const INLINE_NODES: int = 400
@@ -100,9 +101,15 @@ pub class Unit {
     pub var user_mods: dict[str, any]
     #: Source paths of the user modules this unit's compiled code may reach, transitively.
     pub var deps: list[str]
+    #: The source path, part of the key compiled code knows a class by.
+    pub var path: str
+    #: Class names declared more than once; compiled code does not reach their instances.
+    pub var twice: set[str]
 
     pub fn init(self, ctx: Ctx) {
         self.lib = ""
+        self.path = ""
+        self.twice = set()
         self.text = ""
         self.user_mods = {}
         self.deps = []
@@ -211,6 +218,16 @@ class _View {
     }
 }
 
+class _DictRef {
+    pub var ptr: int
+    pub var st: str
+
+    pub fn init(self, ptr: int, st: str) {
+        self.ptr = ptr
+        self.st = st
+    }
+}
+
 class _Agg {
     pub var cls: str
     pub var comps: list[int]
@@ -276,6 +293,175 @@ pub fn class_key(ci: ClassInfo) -> str {
     }
     _CLASS_KEYS[key] = ci
     return key
+}
+
+#: How compiled code sees a class whose instances it reaches by reference: every VM field slot
+#: in order (inherited ones first), the kind the VM enforces there, and the key the install
+#: step tags the class object with once it has checked that layout (`jaiTierTagClass`).
+pub class RefInfo {
+    pub var ci: ClassInfo
+    pub var key: int
+    pub var spec: str
+    pub var names: list[str]
+    #: Per slot: `I` int, `F` float, `B` bool, `O` instance or null, `-` not reachable.
+    pub var kinds: list[str]
+    pub var lets: list[bool]
+    pub var types: list[TypeExpr?]
+    pub var homes: list[any]
+    pub var sup: RefInfo?
+    pub var has_eq: bool
+
+    pub fn init(self, ci: ClassInfo) {
+        self.ci = ci
+        self.key = 0
+        self.spec = ""
+        self.names = []
+        self.kinds = []
+        self.lets = []
+        self.types = []
+        self.homes = []
+        self.sup = null
+        self.has_eq = false
+    }
+
+    #: The slot of field `name`, or -1.
+    pub fn slot(self, name: str) -> int {
+        var k = self.names.len() - 1
+        while k >= 0 {
+            if self.names[k] == name { return k }
+            k -= 1
+        }
+        return -1
+    }
+
+    #: True when this class is `other` or inherits from it.
+    pub fn within(self, other: RefInfo) -> bool {
+        var at: RefInfo? = self
+        while at is not null {
+            let r = at ?? (throw ValueError("tier: class"))
+            if r.key == other.key { return true }
+            at = r.sup
+        }
+        return false
+    }
+
+    #: The declaration of method `name` this class runs and the class declaring it.
+    pub fn method(self, name: str) -> tuple[Node, ClassInfo]? {
+        var at: RefInfo? = self
+        while at is not null {
+            let r = at ?? (throw ValueError("tier: class"))
+            if name in r.ci.methods { return (r.ci.methods[name], r.ci) }
+            at = r.sup
+        }
+        return null
+    }
+}
+
+var _REFS: dict[str, RefInfo] = {}
+var _REF_KEYS: dict[int, str] = {}
+#: Classes compiled code reached by reference in the current `prepare`, by key; tagged at install.
+pub var REF_CLASSES: dict[int, RefInfo] = {}
+
+fn _fnv32(text: str) -> int {
+    var h = 2166136261
+    for ch in text { h = ((h ^ ord(ch)) * 16777619) & 0xFFFFFFFF }
+    return if h == 0 { 1 } else { h }
+}
+
+fn _field_kind(te: TypeExpr?, u: Unit) -> str {
+    if te is null { return "-" }
+    var t = te ?? (throw ValueError("tier: type"))
+    if t.kind == TypeKind.Optional {
+        let inner = t.inner ?? (throw ValueError("tier: type"))
+        if inner.kind != TypeKind.Name { return "-" }
+        let n = inner.name ?? ""
+        return if n in u.classes and ref_info(u.classes[n]) is not null { "O" } else { "-" }
+    }
+    if t.kind != TypeKind.Name { return "-" }
+    let n = t.name ?? ""
+    if n == "int" { return "I" }
+    if n == "float" { return "F" }
+    if n == "bool" { return "B" }
+    if n in u.classes and ref_info(u.classes[n]) is not null { return "O" }
+    return "-"
+}
+
+#: The reference view of user class `ci`, or null when compiled code cannot reach its instances
+#: (library value classes, accessors, a superclass the tier cannot see).
+pub fn ref_info(ci: ClassInfo) -> RefInfo? {
+    let ck = class_key(ci)
+    if ck in _REFS { return _REFS[ck] }
+    let owner: Unit = ci.owner
+    if owner.lib != "" or ci.name in owner.twice { return null }
+    if ci.decl.child_list("getters").len() > 0 or ci.decl.child_list("setters").len() > 0 { return null }
+    if ci.decl.flag("isAbstract") { return null }
+    let ri = RefInfo(ci)
+    _REFS[ck] = ri
+    let ste = ci.decl.type_field("superclass")
+    var sup_key = 0
+    if ste is not null {
+        let st = ste ?? (throw ValueError("tier: type"))
+        let sn = st.name ?? ""
+        var sup: RefInfo? = null
+        if st.kind == TypeKind.Name and sn in owner.classes { sup = ref_info(owner.classes[sn]) }
+        if sup is null {
+            _REFS.remove(ck)
+            return null
+        }
+        let sr = sup ?? (throw ValueError("tier: class"))
+        ri.sup = sr
+        sup_key = sr.key
+        for k in 0..sr.names.len() {
+            ri.names.push(sr.names[k])
+            ri.kinds.push(sr.kinds[k])
+            ri.lets.push(sr.lets[k])
+            ri.types.push(sr.types[k])
+            ri.homes.push(sr.homes[k])
+        }
+        ri.has_eq = sr.has_eq
+    }
+    for record in ci.decl.records("fields") {
+        let fname: str = record["name"]
+        let te: TypeExpr? = record.get("type", null)
+        let kind = if record.get("isStatic", false) { "-" } else { _field_kind(te, owner) }
+        ri.names.push(fname)
+        ri.kinds.push(kind)
+        ri.lets.push(record.get("isLet", false))
+        ri.types.push(te)
+        ri.homes.push(owner)
+    }
+    if "__eq__" in ci.methods { ri.has_eq = true }
+    var parts: list[str] = []
+    for k in 0..ri.names.len() {
+        parts.push(f"{ri.names[k]}:{ri.kinds[k]}" + (if ri.lets[k] and ri.kinds[k] != "-" { "!" } else { "" }))
+    }
+    ri.spec = ",".join(parts)
+    let ident = f"{owner.path}|{ci.name}|{ri.spec}|{sup_key}"
+    var key = _fnv32(ident)
+    while key in _REF_KEYS and _REF_KEYS[key] != ident { key = if key == 0xFFFFFFFF { 1 } else { key + 1 } }
+    ri.key = key
+    _REF_KEYS[key] = ident
+    return ri
+}
+
+#: The classes whose instances a reference to `ri` may hold: it and its subclasses in `u` and in
+#: its own unit.
+pub fn ref_family(ri: RefInfo, u: Unit) -> list[RefInfo] {
+    var out: list[RefInfo] = [ri]
+    var seen: set[int] = set()
+    seen.add(ri.key)
+    let owner: Unit = ri.ci.owner
+    for pool in [u.classes, owner.classes] {
+        for (_n, c) in pool.items() {
+            let r = ref_info(c)
+            if r is null { continue }
+            let rr = r ?? (throw ValueError("tier: class"))
+            if rr.key in seen or not rr.within(ri) { continue }
+            seen.add(rr.key)
+            out.push(rr)
+        }
+    }
+    return out
 }
 
 fn _wrap_const(x: int, st: str) -> int {
@@ -486,6 +672,10 @@ pub class Builder {
     pub var edits: list[tuple[int, int, int, str]]
     pub var f32_keys: set[str]
     pub var quiet: int
+    #: Dict parameters by name.
+    pub var dicts: dict[str, _DictRef]
+    #: The declared reference type of reference locals, by env key (narrowing rebinds them).
+    pub var ref_decl: dict[str, str]
 
     pub fn init(self, unit: Unit, name: str) {
         self.f = Func(name)
@@ -526,6 +716,8 @@ pub class Builder {
         self.edits = []
         self.f32_keys = set()
         self.quiet = 0
+        self.dicts = {}
+        self.ref_decl = {}
     }
 
     fn _recording(self) -> bool {
@@ -610,11 +802,17 @@ pub class Builder {
         self.cur = entry
         var sig = ""
         self._push_scope()
+        var checks: list[tuple[int, str, _View?]] = []
         for record in decl.records("params") {
             let name: str = record["name"]
             if name == "self" { _unsupported("a method") }
             if record.get("isVariadic", false) or record.get("isKwRest", false) {
                 _unsupported("a variadic parameter")
+            }
+            let rst = self._ref_st(param_type(record))
+            if rst != "" {
+                sig += self._bind_ref_param(entry, name, rst, checks)
+                continue
             }
             let st = self._param_st(record)
             let lists_ok = st == "[f64" or st == "[i64" or st == "[bool" or st == "[b8" or st == "[f32"
@@ -624,6 +822,7 @@ pub class Builder {
             sig += self._bind_param(entry, name, st)
         }
         self.f.sig = sig
+        self._check_params(checks)
         self.ret_sts = self._ret_sts(decl)
         for st in self.ret_sts {
             if _is_agg(st) { _unsupported("an aggregate result from a compiled entry") }
@@ -831,6 +1030,10 @@ pub class Builder {
     fn _to(self, v: int, st: str) -> int {
         let have = self._st(v)
         if have == st { return v }
+        if have.starts_with("&") or st.starts_with("&") {
+            if not have.starts_with("&") or not st.starts_with("&") { _unsupported(f"a {have} where a {st} is expected") }
+            return self._ref_to(v, have, st)
+        }
         let x = self.f.vals[v]
         if st == "f64" {
             if have == "f32" { return self._mark(self._emit(O_COPY, T_F64, [v]), "f64") }
@@ -1017,6 +1220,10 @@ pub class Builder {
 
     #: Element `idx` (already checked) of view `view`, as a scalar or an aggregate.
     fn _load_elem(self, view: _View, idx: int) -> any {
+        if view.et.starts_with("&") {
+            let at = self._emit(O_IADD, T_I64, [self._emit(O_IMUL, T_I64, [idx, self.ci(2)]), self.ci(1)])
+            return self._mark(self._emit(O_OLOAD, T_I64, [view.ptr, at], E_I64), view.et)
+        }
         if not _is_agg(view.et) {
             let st = if view.et == "" { "" } else { view.et }
             let v = self._emit(O_LOAD, _elem_ty(view.elem), [view.ptr, idx], self._load_kind(view.elem, st))
@@ -1042,6 +1249,7 @@ pub class Builder {
 
     fn _store_elem(self, view: _View, idx: int, value: any) -> void {
         if view.elem == E_B8 { _unsupported("a store into bytes") }
+        if view.et.starts_with("&") { _unsupported("a store into a list of instances") }
         if not _is_agg(view.et) {
             let v: int = value
             let st = if view.et == "" { _st_of_elem(view.elem) } else { view.et }
@@ -1244,6 +1452,7 @@ pub class Builder {
     #: The aggregate type `node` evaluates to, or "".
     fn _agg_type(self, node: Node) -> str {
         if node.kind == NodeKind.Self { return self.agg_of.get("self", "") }
+        if node.kind == NodeKind.NullLit or self._ref_type(node) != "" { return "" }
         if node.kind == NodeKind.Ident {
             let n = node.text("name")
             if n in self.agg_of and n not in self.names { return self.agg_of[n] }
@@ -1450,7 +1659,11 @@ pub class Builder {
                 env[key] = first
                 continue
             }
-            let p = self._mark(self.f.add_param(j.block, self._vty(first)), self._concrete(self._st(first)))
+            var pst = self._concrete(self._st(first))
+            if pst.starts_with("&") {
+                for (_src, _s, e) in j.edges { pst = self._join_st(pst, self._st(e[key])) }
+            }
+            let p = self._mark(self.f.add_param(j.block, self._vty(first)), pst)
             for (src, s, e) in j.edges {
                 var v = e[key]
                 self.f.blocks[src].succ_args[s].push(v)
@@ -1609,6 +1822,17 @@ pub class Builder {
         var st = self.tt(te)
         if init_node.kind == NodeKind.Ident and init_node.text("name") in self.lnames {
             self._declare_list(name, self.views[self.lnames[init_node.text("name")]])
+            return
+        }
+        let rst = self._ref_st(te)
+        if rst.starts_with("[") or rst.starts_with("{") { _unsupported(f"local `{name}` of a list or dict of instances") }
+        if rst != "" or self._ref_type(init_node) != "" or init_node.kind == NodeKind.NullLit {
+            let v = self._expr(init_node)
+            if self.cur < 0 { return }
+            let want = if rst != "" { rst } else { self._st(v) }
+            if not want.starts_with("&") or want == "&?" { _unsupported(f"local `{name}` has a type the tier does not compile") }
+            self._declare(name, self._to(v, want))
+            self.ref_decl[self.names[name]] = want
             return
         }
         if self._local_list(name, st, init_node) { return }
@@ -1806,7 +2030,8 @@ pub class Builder {
             }
             let key = self.names.get(name, "")
             if key == "" { _unsupported(f"assignment to `{name}`, which is not a local scalar") }
-            let st = self._concrete(self._st(self.env[key]))
+            let st = self.ref_decl.get(key, self._concrete(self._st(self.env[key])))
+            if st.starts_with("&") and compound { _unsupported("a compound assignment to an instance") }
             var value = -1
             if compound {
                 let vn = node.require("value")
@@ -1867,6 +2092,21 @@ pub class Builder {
     fn _field_assign(self, target: Node, node: Node) -> void {
         let obj = target.require("object")
         let fname = target.text("name")
+        if self._ref_type(obj) != "" {
+            let v = self._expr(obj)
+            if self.cur < 0 { return }
+            let st = self._st(v)
+            var x = -1
+            if node.flag("isCompound") {
+                let old = self._ref_field(v, st, fname)
+                x = self._binop(node.op(), old, self._expr(node.require("value")), self._vty(old))
+            } else {
+                x = self._expr(node.require("value"))
+            }
+            if self.cur < 0 { return }
+            self._ref_store(v, st, fname, x)
+            return
+        }
         if obj.kind == NodeKind.Index {
             let view = self._view(obj.require("object"))
             if not _is_agg(view.et) { _unsupported("a field of a scalar element") }
@@ -1918,6 +2158,7 @@ pub class Builder {
     }
 
     fn _index(self, view: _View, raw: int) -> int {
+        if self._st(raw).starts_with("&") { _unsupported("an instance used as an index") }
         let id = self._emit(O_INDEX, T_I64, [raw, view.count])
         if view.elem == E_B8 and id >= 0 and self.f.vals[id].op == O_INDEX { self.f.vals[id].elem = E_B8 }
         return id
@@ -1936,14 +2177,23 @@ pub class Builder {
         let t = self.f.new_block()
         let e = self.f.new_block()
         self._cond(node.require("cond"), t, e)
+        let test = self._null_test(node.require("cond"))
         let saved = self.env.copy()
         let saved_names = self.names.copy()
         self.cur = t
+        if test is not null {
+            let (tn, on_null) = test ?? (throw ValueError("tier: test"))
+            if not on_null { self._narrow(tn) }
+        }
         self._body(node.child("thenBranch"))
         self._edge(join)
         self.env = saved.copy()
         self.names = saved_names
         self.cur = e
+        if test is not null {
+            let (tn, on_null) = test ?? (throw ValueError("tier: test"))
+            if on_null { self._narrow(tn) }
+        }
         let other = node.child("elseBranch")
         if other is not null {
             let o = other ?? (throw ValueError("tier: else"))
@@ -2172,6 +2422,23 @@ pub class Builder {
             } else {
                 _unsupported("range with a step")
             }
+        } elif iterable.kind == NodeKind.Ident and iterable.text("name") in self.lnames {
+            let view = self.views[self.lnames[iterable.text("name")]]
+            let body = node.require("body")
+            let iv = f"#it{self.counter}"
+            self.counter += 1
+            fn each() -> void {
+                let item = self._load_elem(view, self.env[self.names[iv]])
+                if item is _Agg {
+                    self._declare_agg(name, item)
+                } else {
+                    let x: int = item
+                    self._declare(name, x)
+                }
+                self._block_or_stmt(body)
+            }
+            self.range_loop(self.ci(0), view.count, iv, false, body, each)
+            return
         } else {
             _unsupported("a for loop over something other than a range")
         }
@@ -2429,9 +2696,34 @@ pub class Builder {
         }
         if kind == NodeKind.BoolLit { return self.cb(node.flag("boolLit")) }
         if kind == NodeKind.Ident { return self._ident(node.text("name")) }
+        if kind == NodeKind.Self and "self" in self.names { return self._ident("self") }
+        if kind == NodeKind.NullLit { return self._mark(self._emit(O_COPY, T_I64, [self.ci(0)]), "&?") }
+        if kind == NodeKind.Binary {
+            let bop = node.op()
+            let l = node.require("left")
+            let r = node.require("right")
+            let is_eq = bop == OpKind.Eq or bop == OpKind.Ne or bop == OpKind.Is or bop == OpKind.IsNot
+            if is_eq and (l.kind == NodeKind.NullLit or r.kind == NodeKind.NullLit) { return self._null_compare(node) }
+            if (bop == OpKind.In or bop == OpKind.NotIn) and r.kind == NodeKind.Ident and r.text("name") in self.dicts {
+                let has = self._dict_has(self.dicts[r.text("name")], l)
+                return if bop == OpKind.In { has } else { self._emit(O_NOT, T_BOOL, [has]) }
+            }
+            if bop == OpKind.Is or bop == OpKind.IsNot {
+                if self._ref_type(l) != "" or self._ref_type(r) != "" {
+                    let a = self._expr(l)
+                    let b = self._expr(r)
+                    return self._icmp(a, b, if bop == OpKind.Is { C_EQ } else { C_NE })
+                }
+            }
+        }
         if kind == NodeKind.Cast {
             if rounded_arg(node) is not null { return self._expr(node.require("operand")) }
             let inner = self._expr(node.require("operand"))
+            if inner >= 0 and self._st(inner).starts_with("&") {
+                let rst = self._ref_st(node.type_field("target"))
+                if rst == "" { _unsupported("a cast of an instance") }
+                return self._to(inner, rst)
+            }
             let st = self.tt(node.type_field("target"))
             if st != "" and not _is_agg(st) and not st.starts_with("[") { return self._to(inner, st) }
             let ty = self._ty(node)
@@ -2525,6 +2817,11 @@ pub class Builder {
     fn _member(self, node: Node) -> any {
         let obj = node.require("object")
         let fname = node.text("name")
+        if self._ref_type(obj) != "" {
+            let v = self._expr(obj)
+            if self.cur < 0 { return null }
+            return self._ref_field(v, self._st(v), fname)
+        }
         if self._agg_type(obj) == "" { _unsupported(f"member `{fname}` of a non-aggregate") }
         let a = self._agg(obj)
         if self.cur < 0 { return null }
@@ -2736,6 +3033,7 @@ pub class Builder {
     fn _binop(self, op: OpKind, left: int, right: int, want: int) -> int {
         let ls = self._st(left)
         let rs = self._st(right)
+        if ls.starts_with("&") or rs.starts_with("&") { _unsupported(f"operator {op} on an instance") }
         let plain = ls == "f64" or ls == "i64" or ls == "flit" or ls == "ilit" or ls == "bool"
         let plain_r = rs == "f64" or rs == "i64" or rs == "flit" or rs == "ilit" or rs == "bool"
         if not self.kernel and plain and plain_r { return self._binop64(op, left, right, want) }
@@ -2908,8 +3206,14 @@ pub class Builder {
         if callee.kind == NodeKind.Member {
             let obj = callee.require("object")
             let mname = callee.text("name")
+            if self._ref_type(obj) != "" {
+                let v = self._expr(obj)
+                if self.cur < 0 { return null }
+                return self._ref_call(v, self._st(v), mname, args)
+            }
             if obj.kind == NodeKind.Ident {
                 let oname = obj.text("name")
+                if oname in self.dicts { return self._dict_call(self.dicts[oname], mname, args) }
                 if oname in self.unit.math_mods and oname not in self.names { return self._math_call(mname, args, callee) }
                 if oname == "__prim__" and mname == "f32_round" and args.len() == 1 {
                     let inner = rounded_arg(node)
@@ -2986,7 +3290,9 @@ pub class Builder {
     }
 
     fn _arg(self, args: list[dict[str, any]], k: int) -> int {
-        return self._expr(arg_value(args[k]) ?? (throw ValueError("tier: argument")))
+        let v = self._expr(arg_value(args[k]) ?? (throw ValueError("tier: argument")))
+        if v >= 0 and self._st(v).starts_with("&") { _unsupported("an instance passed where a scalar is expected") }
+        return v
     }
 
     fn _construct(self, ci: ClassInfo, args: list[dict[str, any]]) -> _Agg {
@@ -3030,7 +3336,9 @@ pub class Builder {
         recv: _Agg?,
         args: list[dict[str, any]],
         is_init: bool,
-        values: list[int] = []
+        values: list[int] = [],
+        recv_ref: int = -1,
+        recv_st: str = ""
     ) -> any {
         if name in self.inlining { _unsupported(f"recursion through `{name}`") }
         var params: list[dict[str, any]] = []
@@ -3061,7 +3369,8 @@ pub class Builder {
         var bound: list[tuple[str, str, any]] = []
         for (k, p) in params.enumerate() {
             let pname: str = p["name"]
-            let st = self.tt(param_type(p), owner)
+            let rst = self._ref_st(param_type(p), owner)
+            let st = if rst != "" { rst } else { self.tt(param_type(p), owner) }
             if st == "" { _unsupported(f"parameter `{pname}` of `{name}` has a type the tier does not compile") }
             let g = given[k]
             if g is null {
@@ -3074,8 +3383,17 @@ pub class Builder {
                 continue
             }
             let gn: Node = g
-            if st.starts_with("[") {
-                bound.push((pname, st, self._view(gn)))
+            if st.starts_with("{") {
+                if gn.kind != NodeKind.Ident or gn.text("name") not in self.dicts { _unsupported(f"a dict argument other than a dict parameter") }
+                let dr = self.dicts[gn.text("name")]
+                if dr.st != st { _unsupported(f"a {dr.st} where a {st} is expected") }
+                bound.push((pname, st, dr))
+            } elif st.starts_with("[") {
+                let view = self._view(gn)
+                if st.starts_with("[&") and view.et != st[1:] {
+                    if not view.et.starts_with("&") or not self._ri(view.et).within(self._ri(st[1:])) { _unsupported(f"a list of {view.et} where a {st} is expected") }
+                }
+                bound.push((pname, st, view))
             } elif _is_agg(st) {
                 bound.push((pname, st, self._agg_to(self._agg(gn), st)))
             } else {
@@ -3095,6 +3413,8 @@ pub class Builder {
         let saved_ragg = self.ret_agg
         let saved_unit = self.unit
         let saved_ctx = self.ctx
+        let saved_dicts = self.dicts
+        self.dicts = {}
         self.env = {}
         self.names = {}
         self.lnames = {}
@@ -3106,6 +3426,7 @@ pub class Builder {
         if is_init { self.in_init += 1 }
         self._push_scope()
         if recv is not null { self._declare_agg("self", recv ?? (throw ValueError("tier: self"))) }
+        if recv_ref >= 0 { self._declare("self", recv_ref) }
         for k in 0..bound.len() {
             let (pname, st, v) = bound[k]
             var val = v
@@ -3117,12 +3438,15 @@ pub class Builder {
             }
             if val is _View {
                 self._declare_list(pname, val)
+            } elif val is _DictRef {
+                self.dicts[pname] = val
             } elif val is _Agg {
                 self._declare_agg(pname, val)
             } else {
                 let iv: int = val
                 self._declare(pname, iv)
                 if st == "f32" { self.f32_keys.add(self.names[pname]) }
+                if st.starts_with("&") { self.ref_decl[self.names[pname]] = st }
             }
         }
         self.ret_sts = self._ret_sts(decl)
@@ -3185,6 +3509,7 @@ pub class Builder {
         self.ret_agg = saved_ragg
         self.unit = saved_unit
         self.ctx = saved_ctx
+        self.dicts = saved_dicts
         return result
     }
 
@@ -3489,10 +3814,511 @@ pub class Builder {
         return self._mark(r, Builder(u, name)._ret_sts(decl)[0])
     }
 
+    #: The reference type annotation `te` names in `unit`: `&K` an instance of class K, `&?K` one
+    #: or null, `[&K` a list of instances, `{i<st>` a dict from int to `st`; "" for anything else.
+    fn _ref_st(self, te: TypeExpr?, unit: Unit? = null) -> str {
+        if te is null or self.kernel { return "" }
+        let t = te ?? (throw ValueError("tier: type"))
+        let u = unit ?? self.unit
+        let n = t.name ?? ""
+        if t.kind == TypeKind.Name {
+            if n in u.classes and ref_info(u.classes[n]) is not null { return "&" + class_key(u.classes[n]) }
+            return ""
+        }
+        if t.kind == TypeKind.Optional {
+            let inner = self._ref_st(t.inner, u)
+            return if inner.starts_with("&") and not inner.starts_with("&?") { "&?" + inner[1:] } else { "" }
+        }
+        if t.kind == TypeKind.Generic and n == "list" and t.args.len() == 1 {
+            let e = self._ref_st(t.args[0], u)
+            return if e.starts_with("&") and not e.starts_with("&?") { "[" + e } else { "" }
+        }
+        if t.kind == TypeKind.Generic and n == "dict" and t.args.len() == 2 {
+            let k = t.args[0]
+            if k.kind != TypeKind.Name or (k.name ?? "") != "int" { return "" }
+            let e = self._ref_st(t.args[1], u)
+            if e.starts_with("&") and not e.starts_with("&?") { return "{i" + e }
+            let v = self.tt(t.args[1], u)
+            if v == "i64" or v == "f64" or v == "bool" { return "{i" + v }
+        }
+        return ""
+    }
+
+    #: The class behind reference type `st`, recorded for tagging at install.
+    fn _ri(self, st: str) -> RefInfo {
+        let k = if st.starts_with("&?") { st[2:] } elif st.starts_with("&") { st[1:] } else { "" }
+        if k == "" or k not in _CLASS_KEYS { _unsupported(f"a {st} where a class instance is expected") }
+        let r = ref_info(_CLASS_KEYS[k]) ?? (throw ValueError("tier: class"))
+        REF_CLASSES[r.key] = r
+        return r
+    }
+
+    #: The reference type `node` has, from names already bound, without lowering it; "" for none.
+    fn _ref_type(self, node: Node) -> str {
+        let kind = node.kind
+        if kind == NodeKind.Self or kind == NodeKind.Ident {
+            let n = if kind == NodeKind.Self { "self" } else { node.text("name") }
+            let key = self.names.get(n, "")
+            if key == "" or key not in self.env { return "" }
+            let st = self._st(self.env[key])
+            return if st.starts_with("&") and st != "&?" { st } else { "" }
+        }
+        if kind == NodeKind.Cast { return self._ref_type(node.require("operand")) }
+        if kind == NodeKind.Member {
+            let ot = self._ref_type(node.require("object"))
+            if ot == "" { return "" }
+            let ri = self._ri(ot)
+            let slot = ri.slot(node.text("name"))
+            if slot < 0 or ri.kinds[slot] != "O" { return "" }
+            let home: Unit = ri.homes[slot]
+            return self._ref_st(ri.types[slot], home)
+        }
+        if kind == NodeKind.Index {
+            let obj = node.require("object")
+            if obj.kind == NodeKind.Ident and obj.text("name") in self.lnames {
+                let et = self.views[self.lnames[obj.text("name")]].et
+                return if et.starts_with("&") { et } else { "" }
+            }
+            return ""
+        }
+        if kind == NodeKind.Call {
+            let callee = node.require("callee")
+            if callee.kind != NodeKind.Member { return "" }
+            let obj = callee.require("object")
+            if obj.kind == NodeKind.Ident and obj.text("name") in self.dicts and callee.text("name") == "get" {
+                let d = self.dicts[obj.text("name")]
+                return if d.st.starts_with("{i&") { "&?" + d.st[3:] } else { "" }
+            }
+        }
+        return ""
+    }
+
+    #: The reference type values of types `a` and `b` share at a join.
+    fn _join_st(self, a: str, b: str) -> str {
+        if a == b { return a }
+        if a == "&?" { return if b.starts_with("&?") { b } else { "&?" + b[1:] } }
+        if b == "&?" { return self._join_st(b, a) }
+        let nullable = a.starts_with("&?") or b.starts_with("&?")
+        let ra = self._ri(a)
+        let rb = self._ri(b)
+        var k = ""
+        if ra.within(rb) {
+            k = class_key(rb.ci)
+        } elif rb.within(ra) {
+            k = class_key(ra.ci)
+        } else {
+            _unsupported(f"a join of unrelated classes {a} and {b}")
+        }
+        return (if nullable { "&?" } else { "&" }) + k
+    }
+
+    #: Reference `v` of type `have` as type `want`.
+    fn _ref_to(self, v: int, have: str, want: str) -> int {
+        if have == want { return v }
+        if want == "&?" or (have.starts_with("&?") and not want.starts_with("&?")) {
+            _unsupported(f"a {have} where a {want} is expected")
+        }
+        if have != "&?" and not self._ri(have).within(self._ri(want)) { _unsupported(f"a {have} where a {want} is expected") }
+        return self._mark(self._emit(O_COPY, T_I64, [v]), want)
+    }
+
+    fn _deopt_if(self, cond: int) -> void { self._emit(O_UCHK, T_VOID, [cond], S_DEOPT) }
+
+    fn _icmp(self, a: int, b: int, c: int) -> int { return self._emit(O_ICMP, T_BOOL, [a, b], c) }
+
+    fn _oload(self, base: int, idx: int, elem: int, ty: int) -> int {
+        return self._emit(O_OLOAD, ty, [base, self.ci(idx)], elem)
+    }
+
+    fn _jump(self, target: int, args: list[int]) -> void {
+        let b = self.f.blocks[self.cur]
+        b.kind = K_JMP
+        b.succ = [target]
+        b.succ_args = [args]
+        self.cur = -1
+    }
+
+    #: Check that `v` is an instance of a class in `ri`'s family (or null when `nullable`) whose
+    #: float fields hold floats; otherwise the call reruns interpreted. `deopt_ok` later checks
+    #: that no side effect comes first.
+    fn _validate(self, v: int, ri: RefInfo, nullable: bool) -> void {
+        let fam = ref_family(ri, self.home)
+        for r in fam { REF_CLASSES[r.key] = r }
+        let join = self._new_join()
+        if nullable {
+            let t = self.f.new_block()
+            let e = self.f.new_block()
+            self._branch(self._icmp(v, self.ci(0), C_EQ), t, e)
+            self.cur = t
+            self._edge(join)
+            self.cur = e
+        }
+        self._deopt_if(self._icmp(self._oload(v, 0, E_I32, T_I64), self.ci(14), C_NE))
+        let klass = self._oload(v, 2, E_I64, T_I64)
+        self._deopt_if(self._icmp(klass, self.ci(0), C_EQ))
+        let key = self._oload(klass, 11, E_U32, T_I64)
+        let nf = self._emit(O_IAND, T_I64, [self._oload(v, 6, E_I32, T_I64), self.ci(65535)])
+        for (k, r) in fam.enumerate() {
+            let last = k == fam.len() - 1
+            var miss = -1
+            if last {
+                self._deopt_if(self._icmp(key, self.ci(r.key), C_NE))
+            } else {
+                let hit = self.f.new_block()
+                miss = self.f.new_block()
+                self._branch(self._icmp(key, self.ci(r.key), C_EQ), hit, miss)
+                self.cur = hit
+            }
+            self._deopt_if(self._icmp(nf, self.ci(r.names.len()), C_NE))
+            for (slot, kd) in r.kinds.enumerate() {
+                if kd == "F" { self._deopt_if(self._icmp(self._oload(v, 8 + 4 * slot, E_I32, T_I64), self.ci(3), C_NE)) }
+            }
+            self._edge(join)
+            if not last { self.cur = miss }
+        }
+        self._seal(join)
+    }
+
+    #: A loaded value `(tag, payload)` as a reference of type `st`, validated.
+    fn _ref_value(self, tag: int, pay: int, st: str) -> int {
+        let nullable = st.starts_with("&?")
+        let ri = self._ri(st)
+        if nullable {
+            let bad = self._emit(O_IAND, T_BOOL, [self._icmp(tag, self.ci(4), C_NE), self._icmp(tag, self.ci(0), C_NE)])
+            self._deopt_if(bad)
+        } else {
+            self._deopt_if(self._icmp(tag, self.ci(4), C_NE))
+        }
+        let p = self._mark(self._emit(O_SEL, T_I64, [self._icmp(tag, self.ci(4), C_EQ), pay, self.ci(0)]), st)
+        self._validate(p, ri, nullable)
+        return p
+    }
+
+    fn _ref_slot(self, st: str, fname: str) -> tuple[RefInfo, int] {
+        if st.starts_with("&?") { _unsupported(f"field `{fname}` of a value that may be null") }
+        let ri = self._ri(st)
+        let slot = ri.slot(fname)
+        if slot < 0 { _unsupported(f"`{ri.ci.name}` has no field `{fname}`") }
+        return (ri, slot)
+    }
+
+    #: Field `fname` of reference `v` of type `st`.
+    fn _ref_field(self, v: int, st: str, fname: str) -> int {
+        let (ri, slot) = self._ref_slot(st, fname)
+        let kd = ri.kinds[slot]
+        if kd == "I" { return self._oload(v, 5 + 2 * slot, E_I64, T_I64) }
+        if kd == "F" { return self._oload(v, 5 + 2 * slot, E_F64, T_F64) }
+        if kd == "B" { return self._oload(v, 40 + 16 * slot, E_U8, T_BOOL) }
+        if kd == "O" {
+            let home: Unit = ri.homes[slot]
+            let fst = self._ref_st(ri.types[slot], home)
+            let tag = self._oload(v, 8 + 4 * slot, E_I32, T_I64)
+            let pay = self._oload(v, 5 + 2 * slot, E_I64, T_I64)
+            return self._ref_value(tag, pay, fst)
+        }
+        _unsupported(f"field `{fname}` of `{ri.ci.name}` has a type the tier does not read")
+        return -1
+    }
+
+    #: Store `value` into field `fname` of reference `v` of type `st`.
+    fn _ref_store(self, v: int, st: str, fname: str, value: int) -> void {
+        let (ri, slot) = self._ref_slot(st, fname)
+        if ri.lets[slot] { _unsupported(f"an assignment to `let` field `{fname}`") }
+        let kd = ri.kinds[slot]
+        if kd == "I" {
+            self._emit(O_OSTORE, T_VOID, [v, self.ci(5 + 2 * slot), self._to(value, "i64")], E_I64)
+        } elif kd == "F" {
+            self._emit(O_OSTORE, T_VOID, [v, self.ci(5 + 2 * slot), self._to(value, "f64")], E_F64)
+        } elif kd == "B" {
+            self._emit(O_OSTORE, T_VOID, [v, self.ci(40 + 16 * slot), self._to(value, "bool")], E_U8)
+        } elif kd == "O" {
+            let home: Unit = ri.homes[slot]
+            let fst = self._ref_st(ri.types[slot], home)
+            let want = if fst.starts_with("&?") { fst } else { "&?" + fst[1:] }
+            let x = self._to(value, want)
+            let tag = self._emit(O_SEL, T_I64, [self._icmp(x, self.ci(0), C_NE), self.ci(4), self.ci(0)])
+            self._emit(O_OSTORE, T_VOID, [v, self.ci(8 + 4 * slot), tag], E_I32)
+            self._emit(O_OSTORE, T_VOID, [v, self.ci(5 + 2 * slot), x], E_I64)
+        } else {
+            _unsupported(f"field `{fname}` of `{ri.ci.name}` has a type the tier does not write")
+        }
+    }
+
+    #: Method `mname` of reference `v` of type `st`: inlined, dispatched on the class key when
+    #: the classes `v` may hold run different bodies.
+    fn _ref_call(self, v: int, st: str, mname: str, args: list[dict[str, any]]) -> any {
+        if st.starts_with("&?") { _unsupported(f"method `{mname}` of a value that may be null") }
+        let ri = self._ri(st)
+        let fam = ref_family(ri, self.home)
+        var decls: list[Node] = []
+        var owners: list[ClassInfo] = []
+        var groups: list[list[RefInfo]] = []
+        for r in fam {
+            REF_CLASSES[r.key] = r
+            let m = r.method(mname)
+            if m is null { _unsupported(f"`{r.ci.name}` has no method `{mname}`") }
+            let (decl, oc) = m ?? (throw ValueError("tier: method"))
+            var at = -1
+            for (k, d) in decls.enumerate() {
+                if d is decl { at = k }
+            }
+            if at < 0 {
+                decls.push(decl)
+                owners.push(oc)
+                groups.push([r])
+            } else {
+                groups[at].push(r)
+            }
+        }
+        if groups.len() == 1 { return self._ref_method(v, st, ri, decls[0], owners[0], groups[0], mname, args) }
+        let klass = self._oload(v, 2, E_I64, T_I64)
+        let key = self._oload(klass, 11, E_U32, T_I64)
+        let join = self._new_join()
+        let rkey = f"#m{self.counter}"
+        self.counter += 1
+        join.keys.push(rkey)
+        let saved = self.env.copy()
+        for (k, g) in groups.enumerate() {
+            self.env = saved.copy()
+            let last = k == groups.len() - 1
+            var miss = -1
+            if not last {
+                var cond = self._icmp(key, self.ci(g[0].key), C_EQ)
+                for r in g[1:] { cond = self._emit(O_IOR, T_BOOL, [cond, self._icmp(key, self.ci(r.key), C_EQ)]) }
+                let hit = self.f.new_block()
+                miss = self.f.new_block()
+                self._branch(cond, hit, miss)
+                self.cur = hit
+            }
+            let r = self._ref_method(v, st, ri, decls[k], owners[k], g, mname, args)
+            if self.cur >= 0 {
+                if r is not null { self.env[rkey] = self._scalar(r) }
+                self._edge(join)
+            }
+            if not last { self.cur = miss }
+        }
+        self.env = saved
+        self._seal(join)
+        let out = self.env.get(rkey, -1)
+        if rkey in self.env { self.env.remove(rkey) }
+        return if out < 0 { null } else { out }
+    }
+
+    fn _ref_method(
+        self,
+        v: int,
+        st: str,
+        ri: RefInfo,
+        decl: Node,
+        oc: ClassInfo,
+        group: list[RefInfo],
+        mname: str,
+        args: list[dict[str, any]]
+    ) -> any {
+        var recv = st
+        if group.len() == 1 {
+            recv = "&" + class_key(group[0].ci)
+        } else {
+            let orf = ref_info(oc)
+            if orf is not null and (orf ?? ri).within(ri) { recv = "&" + class_key(oc) }
+        }
+        let me = self._mark(self._emit(O_COPY, T_I64, [v]), recv)
+        return self._inline_decl(decl, oc.owner, f"{oc.name}.{mname}", null, args, false, [], me, recv)
+    }
+
+    #: Look `key` up in dict `d` by the table layout the VM's `jaiTableFindIntQuick` probes:
+    #: `(found, tag, payload, float payload, bool payload)` of its value. A same-hash key that is
+    #: not that int reruns the call interpreted.
+    fn _dict_probe(self, d: int, key: int) -> tuple[int, int, int, int, int] {
+        var h = key
+        h = self._emit(O_IXOR, T_I64, [h, self._emit(O_ISHRU, T_I64, [h, self.ci(30)])])
+        h = self._emit(O_IMUL, T_I64, [h, self.ci(-4658895280553007687)])
+        h = self._emit(O_IXOR, T_I64, [h, self._emit(O_ISHRU, T_I64, [h, self.ci(27)])])
+        h = self._emit(O_IMUL, T_I64, [h, self.ci(-7723592293110705685)])
+        h = self._emit(O_IXOR, T_I64, [h, self._emit(O_ISHRU, T_I64, [h, self.ci(31)])])
+        let out = self.f.new_block()
+        let found = self.f.add_param(out, T_BOOL)
+        let tag = self.f.add_param(out, T_I64)
+        let pay = self.f.add_param(out, T_I64)
+        let fpay = self.f.add_param(out, T_F64)
+        let bpay = self.f.add_param(out, T_BOOL)
+        let miss_args = [self.cb(false), self.ci(0), self.ci(0), self.cf(0.0), self.cb(false)]
+        let count = self._oload(d, 9, E_I32, T_I64)
+        let some = self.f.new_block()
+        let none = self.f.new_block()
+        self._branch(self._icmp(count, self.ci(0), C_EQ), none, some)
+        self.cur = none
+        self._jump(out, miss_args.copy())
+        self.cur = some
+        let mask = self._emit(O_ISUB, T_I64, [self._oload(d, 11, E_I32, T_I64), self.ci(1)])
+        let entries = self._oload(d, 2, E_I64, T_I64)
+        let start = self._emit(O_IAND, T_I64, [h, mask])
+        let head = self.f.new_block()
+        let i = self.f.add_param(head, T_I64)
+        self._jump(head, [start])
+        self.cur = head
+        let w4 = self._emit(O_IMUL, T_I64, [i, self.ci(12)])
+        let w8 = self._emit(O_IMUL, T_I64, [i, self.ci(6)])
+        let order = self._emit(O_OLOAD, T_I64, [entries, self._emit(O_IADD, T_I64, [w4, self.ci(10)])], E_I32)
+        let empty = self.f.new_block()
+        let live = self.f.new_block()
+        self._branch(self._icmp(order, self.ci(-2), C_EQ), empty, live)
+        self.cur = empty
+        self._jump(out, miss_args.copy())
+        self.cur = live
+        let eh = self._emit(O_OLOAD, T_I64, [entries, self._emit(O_IADD, T_I64, [w8, self.ci(4)])], E_I64)
+        let same = self._emit(O_IAND, T_BOOL, [self._icmp(order, self.ci(0), C_GE), self._icmp(eh, h, C_EQ)])
+        let hit = self.f.new_block()
+        let next = self.f.new_block()
+        self._branch(same, hit, next)
+        self.cur = next
+        self._jump(head, [self._emit(O_IAND, T_I64, [self._emit(O_IADD, T_I64, [i, self.ci(1)]), mask])])
+        self.cur = hit
+        let ktag = self._emit(O_OLOAD, T_I64, [entries, w4], E_I32)
+        let kpay = self._emit(O_OLOAD, T_I64, [entries, self._emit(O_IADD, T_I64, [w8, self.ci(1)])], E_I64)
+        self._deopt_if(self._emit(O_IOR, T_BOOL, [self._icmp(ktag, self.ci(2), C_NE), self._icmp(kpay, key, C_NE)]))
+        let vat = self._emit(O_IADD, T_I64, [w8, self.ci(3)])
+        let vtag = self._emit(O_OLOAD, T_I64, [entries, self._emit(O_IADD, T_I64, [w4, self.ci(4)])], E_I32)
+        let vpay = self._emit(O_OLOAD, T_I64, [entries, vat], E_I64)
+        let vf = self._emit(O_OLOAD, T_F64, [entries, vat], E_F64)
+        let vb = self._emit(O_OLOAD, T_BOOL, [entries, self._emit(O_IADD, T_I64, [self._emit(O_IMUL, T_I64, [i, self.ci(48)]), self.ci(24)])], E_U8)
+        self._jump(out, [self.cb(true), vtag, vpay, vf, vb])
+        self.cur = out
+        return (found, tag, pay, fpay, bpay)
+    }
+
+    #: `d.get(key)` or `d.get(key, default)` on dict parameter `d`.
+    fn _dict_call(self, dr: _DictRef, mname: str, args: list[dict[str, any]]) -> any {
+        if mname != "get" or args.len() < 1 or args.len() > 2 { _unsupported(f"dict method `{mname}`") }
+        for a in args {
+            if a.get("name", null) is not null { _unsupported("a keyword argument") }
+        }
+        let key = self._arg(args, 0)
+        if self._vty(key) != T_I64 or self._st(key) == "bool" { _unsupported("a dict key that is not an int") }
+        let vst = dr.st[2:]
+        if vst.starts_with("&") {
+            if args.len() == 2 { _unsupported("a default for a dict of instances") }
+            let (_found, tag, pay, _f, _b) = self._dict_probe(dr.ptr, key)
+            return self._ref_value(tag, pay, "&?" + vst[1:])
+        }
+        if args.len() != 2 { _unsupported("`get` without a default on a dict of scalars") }
+        let dflt = self._to(self._arg(args, 1), vst)
+        let (found, tag, pay, fpay, bpay) = self._dict_probe(dr.ptr, key)
+        let want = if vst == "i64" { 2 } elif vst == "f64" { 3 } else { 1 }
+        self._deopt_if(self._emit(O_IAND, T_BOOL, [found, self._icmp(tag, self.ci(want), C_NE)]))
+        let v = if vst == "f64" { fpay } elif vst == "bool" { bpay } else { pay }
+        return self._emit(O_SEL, self._vty(dflt), [found, v, dflt])
+    }
+
+    fn _dict_has(self, dr: _DictRef, key_node: Node) -> int {
+        let key = self._expr(key_node)
+        if self._vty(key) != T_I64 or self._st(key) == "bool" { _unsupported("a dict key that is not an int") }
+        let (found, _tag, _pay, _f, _b) = self._dict_probe(dr.ptr, key)
+        return found
+    }
+
+    #: For `x == null` style tests on a local: its name and whether the test is true for null.
+    fn _null_test(self, cond: Node) -> tuple[str, bool]? {
+        if cond.kind != NodeKind.Binary { return null }
+        let op = cond.op()
+        if op != OpKind.Eq and op != OpKind.Ne and op != OpKind.Is and op != OpKind.IsNot { return null }
+        let l = cond.require("left")
+        let r = cond.require("right")
+        var other = l
+        if l.kind == NodeKind.NullLit {
+            other = r
+        } elif r.kind != NodeKind.NullLit {
+            return null
+        }
+        if other.kind != NodeKind.Ident { return null }
+        if not self._ref_type(other).starts_with("&?") { return null }
+        return (other.text("name"), op == OpKind.Eq or op == OpKind.Is)
+    }
+
+    #: Rebind local `name`, known non-null here, to a non-null reference.
+    fn _narrow(self, name: str) -> void {
+        let key = self.names.get(name, "")
+        if key == "" or self.cur < 0 or key not in self.env { return }
+        let v = self.env[key]
+        let st = self._st(v)
+        if st.starts_with("&?") and st != "&?" { self.env[key] = self._mark(self._emit(O_COPY, T_I64, [v]), "&" + st[2:]) }
+    }
+
+    #: `a == null`, `a is not null` and the like on a reference: a pointer compare.
+    fn _null_compare(self, node: Node) -> int {
+        let op = node.op()
+        let l = node.require("left")
+        let r = node.require("right")
+        let other = if l.kind == NodeKind.NullLit { r } else { l }
+        if other.kind == NodeKind.NullLit { return self.cb(op == OpKind.Eq or op == OpKind.Is) }
+        let v = self._expr(other)
+        if self.cur < 0 { return -1 }
+        let st = self._st(v)
+        if not st.starts_with("&") { _unsupported("a null test on a value that is not an instance") }
+        if (op == OpKind.Eq or op == OpKind.Ne) and st != "&?" {
+            for r2 in ref_family(self._ri(st), self.home) {
+                if r2.has_eq { _unsupported("`==` with null on a class that defines `__eq__`") }
+            }
+        }
+        return self._icmp(v, self.ci(0), if op == OpKind.Eq or op == OpKind.Is { C_EQ } else { C_NE })
+    }
+
+    #: Bind entry parameter `name` of reference type `st`; its checks wait in `checks` until
+    #: every parameter is bound.
+    fn _bind_ref_param(self, entry: int, name: str, st: str, checks: list[tuple[int, str, _View?]]) -> str {
+        self.param_pos.push(self.argpos)
+        self.argpos += 1
+        self.nparams += 1
+        if st.starts_with("[") {
+            let ptr = self.f.emit(entry, O_ARG, T_PTR, [], self.int_args)
+            let length = self.f.emit(entry, O_ARG, T_I64, [], self.int_args + 1)
+            self.int_args += 2
+            self.f.objs.add(ptr)
+            let view = _View(ptr, length, E_I64, self.argpos - 1, st[1:])
+            self._declare_list(name, view)
+            checks.push((ptr, st, view))
+            return "O"
+        }
+        let v = self.f.emit(entry, O_ARG, T_I64, [], self.int_args)
+        self.int_args += 1
+        self.f.objs.add(v)
+        if st.starts_with("{") {
+            self._record(name)
+            self.dicts[name] = _DictRef(v, st)
+            return "d"
+        }
+        self._mark(v, st)
+        self._declare(name, v)
+        self.ref_decl[self.names[name]] = st
+        checks.push((v, st, null))
+        return if st.starts_with("&?") { "p" } else { "o" }
+    }
+
+    fn _check_params(self, checks: list[tuple[int, str, _View?]]) -> void {
+        for (v, st, view) in checks {
+            if view is null {
+                self._validate(v, self._ri(st), st.starts_with("&?"))
+                continue
+            }
+            let vw = view ?? (throw ValueError("tier: view"))
+            let ri = self._ri(st[1:])
+            fn each() -> void {
+                let i = self.env[self.names["#chk"]]
+                let tag = self._emit(O_OLOAD, T_I64, [vw.ptr, self._emit(O_IMUL, T_I64, [i, self.ci(4)])], E_I32)
+                self._deopt_if(self._icmp(tag, self.ci(4), C_NE))
+                let at = self._emit(O_IADD, T_I64, [self._emit(O_IMUL, T_I64, [i, self.ci(2)]), self.ci(1)])
+                self._validate(self._emit(O_OLOAD, T_I64, [vw.ptr, at], E_I64), ri, false)
+            }
+            self._push_scope()
+            self.range_loop(self.ci(0), vw.count, "#chk", false, Node(NodeKind.Block), each)
+            self._pop_scope()
+        }
+    }
+
     fn _has_agg(self, decl: Node) -> bool {
         for record in decl.records("params") {
             let st = self.tt(param_type(record))
-            if _is_agg(st) { return true }
+            if _is_agg(st) or self._ref_st(param_type(record)) != "" { return true }
         }
         for st in self._ret_sts(decl) {
             if _is_agg(st) { return true }

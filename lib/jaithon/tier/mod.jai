@@ -24,6 +24,8 @@ from .version import clone_func, has_fallback
 from .thread import thread
 from .f32 import native_f32
 from .ifconv import ifconv
+from .deopt import deopt_ok
+from .build import REF_CLASSES
 from std.os import run_checked, temp_dir, pid
 
 #: Parse and check `text`, then collect its functions, constants and math imports.
@@ -41,10 +43,12 @@ pub fn front(path: str, text: str) -> tuple[Unit, Node] {
     }
     let unit = Unit(ctx)
     unit.text = text
+    unit.path = path
     for stmt in program.child_list("stmts") {
         if stmt.kind == NodeKind.FnDecl {
             unit.add(stmt.text("name"), stmt)
         } elif stmt.kind == NodeKind.ClassDecl {
+            if stmt.text("name") in unit.classes { unit.twice.add(stmt.text("name")) }
             unit.classes[stmt.text("name")] = ClassInfo(stmt.text("name"), stmt, unit)
         } elif stmt.kind == NodeKind.VarDecl {
             let kind: DeclKind = stmt.get("varDeclKind")
@@ -240,12 +244,14 @@ pub fn optimize(f: Func, strict: bool = true) -> Func {
     if ifconv(f) { cleanup(f) }
     by_lane(f)
     contract(f)
+    if not deopt_ok(f) { throw ValueError(f"tier: {f.name}: an object check moved after a side effect") }
     return f
 }
 
 fn _raw(unit: Unit, name: str) -> Func {
     let f = Builder(unit, name).build(unit.fns[name].decl)
     cleanup(f)
+    if not deopt_ok(f) { throw ValueError("tier: an object check after a side effect (a store or a call)") }
     return f
 }
 
@@ -559,6 +565,7 @@ pub fn prepare(path: str, text: str) -> Prepared {
     }
     out.text = source
     if (__prim__.os_env("JAITHON_TIER") ?? "") == "0" { return out }
+    REF_CLASSES.clear()
     let (unit, program) = front(path, source)
     out.deps = unit.deps
     var roots: list[str] = []
@@ -623,6 +630,21 @@ pub fn prepare(path: str, text: str) -> Prepared {
         out.rets.push(ret_code(f))
         out.written.push(written_code(f))
         if with_c { out.handles.push(__prim__.tier_dlsym(lib, f"tier_fn_{k}")) }
+    }
+    for (key, ri) in REF_CLASSES.items() {
+        for (local, ci) in unit.classes.items() {
+            if ci.name != ri.ci.name or ci.decl.span.start != ri.ci.decl.span.start { continue }
+            let cu: Unit = ci.owner
+            let ru: Unit = ri.ci.owner
+            if cu.path != ru.path { continue }
+            out.names.push(f"#class:{local}")
+            out.offsets.push(key)
+            out.slow.push(-1)
+            out.sigs.push(ri.spec)
+            out.rets.push("")
+            out.written.push("")
+            if with_c { out.handles.push(-1) }
+        }
     }
     return out
 }

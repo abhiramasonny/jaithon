@@ -134,7 +134,13 @@ pub const O_SALLOC: int = 155
 #: Ops 171 to 179 are native float32: `O_FEXT` widens a `T_F32` value to `T_F64` (exact).
 pub const O_FEXT: int = 171
 
-pub const O_LIMIT: int = 180
+#: Ops 181 to 189 reach heap objects (instances, dicts, boxed list storage). Same operands as
+#: `O_LOAD`/`O_STORE`, but no pass moves, forwards or vectorizes them: object bases may be null
+#: until checked and may alias each other. Backends lower them as plain loads and stores.
+pub const O_OLOAD: int = 181
+pub const O_OSTORE: int = 182
+
+pub const O_LIMIT: int = 190
 
 #: C helpers `O_CCALL` reaches through the blob's relocated literal slots.
 pub const H_SIN: int = 1
@@ -178,6 +184,8 @@ pub const S_F2I: int = 7
 pub const S_DIV0: int = 8
 pub const S_SHIFT: int = 9
 pub const S_NANCMP: int = 10
+#: A class or value check failed before any side effect: the stub reruns the call interpreted.
+pub const S_DEOPT: int = 11
 #: A `std.math` domain error: x1 the helper, d0 the argument; the stub re-raises it.
 pub const S_MATH: int = 40
 
@@ -200,6 +208,8 @@ fn _flags() -> list[int] {
     for op in [O_NOP, O_ARG, O_PARAM, O_LOAD, O_VLOAD, O_LDX, O_VLDX] { f[op] = 0 }
     for op in [O_LOAD, O_VLOAD, O_LDX, O_VLDX] { f[op] = _F_READ }
     for op in [O_STORE, O_VSTORE, O_STX, O_VSTX] { f[op] = _F_EFFECT }
+    f[O_OLOAD] = _F_READ
+    f[O_OSTORE] = _F_EFFECT
     f[O_CALL] = _F_EFFECT | _F_TRAP | _F_READ
     f[O_ATOM] = _F_EFFECT | _F_READ
     f[O_GEMM] = _F_EFFECT | _F_READ
@@ -331,6 +341,8 @@ let _NAMES: dict[int, str] = {
     O_GEMM: "gemm",
     O_FMA: "fma",
     O_FEXT: "fext",
+    O_OLOAD: "oload",
+    O_OSTORE: "ostore",
 }
 
 let _TY_NAMES: list[str] = ["void", "i64", "f64", "bool", "ptr", "v2", "f32", "v4"]
@@ -442,6 +454,8 @@ pub class Func {
     pub var cf32_cache: dict[int, int]
     #: Kernel code: float32 must flush denormals the way the conversions do, so it stays in doubles.
     pub var kernel: bool
+    #: Arguments that point at heap objects (instances, dicts, object list storage): they may alias.
+    pub var objs: set[int]
 
     pub fn init(self, name: str) {
         self.name = name
@@ -465,6 +479,7 @@ pub class Func {
         self.f32s = set()
         self.cf32_cache = {}
         self.kernel = false
+        self.objs = set()
     }
 
     #: Append a new empty block and return its id.
@@ -810,7 +825,7 @@ pub fn negate_cond(c: int) -> int { return c ^ 1 }
 pub fn may_alias(f: Func, p: int, q: int) -> bool {
     if p == q { return true }
     if f.vals[p].op == O_SALLOC or f.vals[q].op == O_SALLOC { return false }
-    if f.strict { return true }
+    if f.strict or p in f.objs or q in f.objs { return true }
     if f.vals[p].op != O_ARG or f.vals[q].op != O_ARG { return true }
     let a = if p < q { p } else { q }
     let b = if p < q { q } else { p }
