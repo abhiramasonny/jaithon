@@ -209,7 +209,7 @@ pub class Report {
     var last_report: int
     var already_reported: bool
     var had_unreported: bool
-    var min_interval: int
+    pub var min_interval: int
 
     pub fn init(self) {
         self.prev = [-1, -1, -1, -1, -1, -1, -1, 0]
