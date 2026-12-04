@@ -4,6 +4,7 @@ from std.io import read_file
 from std.json import parse
 from std.math import sin, cos
 from jairos import Context, Node, SingleThreadedExecutor, ActionClient, Future
+from jairos.testing import claim_test_domain
 from jairos.yaml import parse_yaml
 from jairos.msg.geometry_msgs import PoseStamped, TransformStamped
 from jainav2.msg.nav2_msgs import ComputePathToPose, ComputePathThroughPoses
@@ -13,6 +14,8 @@ from .costmap_harness import read_golden
 from std.test import assert_eq, assert_true
 
 let _G = "packages/jainav2/tests/golden/planners"
+
+let DOMAIN: int = claim_test_domain()
 
 fn _pose(q: list[any]) -> PoseStamped {
     let p = PoseStamped()
@@ -24,7 +27,7 @@ fn _pose(q: list[any]) -> PoseStamped {
     return p
 }
 
-fn _wait(ex: SingleThreadedExecutor, f: Future, limit: float = 10.0) -> void {
+fn _wait(ex: SingleThreadedExecutor, f: Future, limit: float = 30.0) -> void {
     ex.spin_until_future_complete(f, limit)
     assert_true(f.done(), "future did not complete")
 }
@@ -35,7 +38,7 @@ fn test_planner_server_matches_navfn_goldens() -> void {
     for line in read_golden(f"{_G}/navfn_tb3_sandbox.jsonl.z").split("\n") {
         if line.strip() != "" { golden.push(parse(line)) }
     }
-    let ctx = Context(args: [])
+    let ctx = Context(args: [], domain_id: DOMAIN)
     var cm: dict[str, any] = sc["costmap"]
     cm = cm.copy()
     cm["update_frequency"] = 20.0

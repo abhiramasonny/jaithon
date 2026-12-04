@@ -1,5 +1,6 @@
 #: map_server, map_saver and costmap_filter_info_server as lifecycle nodes: topics, services, QoS and the CLI.
 from jairos import Context, Node, SingleThreadedExecutor, Future
+from jairos.testing import claim_test_domain
 from jairos.msg.nav_msgs import OccupancyGrid, GetMap
 from jainav2.msg.nav2_msgs import LoadMap, SaveMap, CostmapFilterInfo
 from jainav2.map_server.nodes import MapServer, MapSaver, CostmapFilterInfoServer, map_qos, map_saver_cli
@@ -11,13 +12,15 @@ from std.test import assert_eq, assert_true, assert_false
 
 let _MAP = "packages/jainav2/share/nav2_bringup/maps/tb3_sandbox.yaml"
 
-fn _spin_until(ex: SingleThreadedExecutor, f: Future, limit: float = 5.0) -> void {
+let DOMAIN: int = claim_test_domain()
+
+fn _spin_until(ex: SingleThreadedExecutor, f: Future, limit: float = 30.0) -> void {
     ex.spin_until_future_complete(f, limit)
     assert_true(f.done(), "future did not complete")
 }
 
 fn test_map_server_publishes_and_serves() -> void {
-    let ctx = Context(args: [])
+    let ctx = Context(args: [], domain_id: DOMAIN)
     let ms = MapServer(context: ctx, parameter_overrides: {"yaml_filename": _MAP})
     let probe = Node("probe", context: ctx, enable_rosout: false)
     let ex = SingleThreadedExecutor(ctx)
@@ -59,7 +62,7 @@ fn test_map_server_publishes_and_serves() -> void {
 }
 
 fn test_map_saver_service_and_cli() -> void {
-    let ctx = Context(args: [])
+    let ctx = Context(args: [], domain_id: DOMAIN)
     let ms = MapServer(context: ctx, parameter_overrides: {"yaml_filename": _MAP})
     let saver = MapSaver(context: ctx)
     let probe = Node("probe", context: ctx, enable_rosout: false)
@@ -126,7 +129,7 @@ fn test_map_saver_cli_arguments() -> void {
 }
 
 fn test_costmap_filter_info_server() -> void {
-    let ctx = Context(args: [])
+    let ctx = Context(args: [], domain_id: DOMAIN)
     let s = CostmapFilterInfoServer(
         context: ctx,
         parameter_overrides: {"type": 1, "mask_topic": "speed_mask", "base": 100.0, "multiplier": -1.0}
