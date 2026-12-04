@@ -36,6 +36,8 @@ from .opt import dce
 from .a64 import fmadd
 from .sme import gemm_kernel
 
+const _STACK_IN: int = 1 << 40
+
 let _X15: int = 15
 let _X16: int = 16
 let _X17: int = 17
@@ -584,13 +586,13 @@ pub class Emitter {
                     src = FPR + k
                 } else {
                     let over_i = if nint > 8 { nint - 8 } else { 0 }
-                    src = -(10000 + incoming + (over_i + k - 8) * 8)
+                    src = -(_STACK_IN + incoming + (over_i + k - 8) * 8)
                 }
             } else {
                 if v.imm < 8 {
                     src = v.imm
                 } else {
-                    src = -(10000 + incoming + (v.imm - 8) * 8)
+                    src = -(_STACK_IN + incoming + (v.imm - 8) * 8)
                 }
             }
             dsts.push(loc)
@@ -613,7 +615,7 @@ pub class Emitter {
         self.put(ret())
     }
 
-    #: Move `srcs` into `dsts` as one parallel copy. Sources at or below -10000 are incoming
+    #: Move `srcs` into `dsts` as one parallel copy. Sources at or below -_STACK_IN are incoming
     #: stack arguments, -100 - id are constants; destinations are registers or slots.
     fn parallel(self, dsts: list[int], srcs: list[int], tys: list[int]) -> void {
         var d = dsts.copy()
@@ -660,8 +662,8 @@ pub class Emitter {
     fn move1(self, dl: int, sl: int, ty: int) -> void {
         let fpr = is_fpr(ty)
         var src = -1
-        if sl <= -10000 {
-            let off = -sl - 10000
+        if sl <= -_STACK_IN {
+            let off = -sl - _STACK_IN
             src = if fpr { _V31 } else { _X17 }
             if fpr { self.put(ldr_d(src, 31, off)) } else { self.put(ldr_x(src, 31, off)) }
         } elif sl <= -100 {
