@@ -6,17 +6,18 @@ from std.io import Path, read_bytes
 from std.linalg import quat, transform, vec3
 from std.render import Material, Mesh, Node, Scene, Texture, box, cone, cylinder, merged, plane, sphere, transformed
 from std.render import EnvironmentMap, SKY_PHYSICAL, SURFACE_ASPHALT, SURFACE_CONCRETE, SURFACE_GRASS
-from std.render import procedural_material, texture_set, translation16
+from std.render import Terrain, grass, procedural_material, texture_set, translation16
 from std.render.data import MeshData, ModelData
 from .looks import TextureCache, pad_png, surface_png, terrain
 from .scene_sync import visual_model
-from .scatter import Scatter, canopy, conifer, decimate_model, grass_tuft, rock
+from .scatter import Scatter, canopy, conifer, decimate_model, rock
 
 #: Render-only surroundings added to a `Scene`.
 pub class Environment {
     pub let scene: Scene
     pub var nodes: list[Node]
     pub var assets: str
+    pub var terrain: Terrain?
     var _cache: TextureCache
 
     #: Add a `kind` world ("airfield": asphalt apron in grass with a pad; "lab": concrete hall floor) to `scene`.
@@ -35,12 +36,13 @@ pub class Environment {
         self.nodes = []
         self.assets = (assets ?? os.env("JAIZEBO_ASSETS")) ?? f"{os.home_dir()}/Developer/datasets/polyhaven"
         self._cache = TextureCache()
+        self.terrain = null
         self._sky(kind)
         if kind == "lab" {
             self._ground("concrete", 3.0, 0.0, 0.0)
             if props { self._lab_props() }
         } else {
-            self._ground("grass", 6.0, -0.03, 32.0)
+            self._ground("grass", 6.0, 0.0, 30.0)
             self._apron()
             if props {
                 self._field_props()
@@ -131,12 +133,18 @@ pub class Environment {
         } else {
             self._surface("concrete_floor_worn_001", tile, SURFACE_CONCRETE)
         }
-        let _n = self._add(Mesh(terrain(tile: 1.0, peak: hills)), mat, translation16(0.0, 0.0, z))
+        if hills > 0.0 {
+            let t = Terrain(1600.0, 512, hills, 260.0, 45.0, 200.0, 7, vec3(5.0, 5.0, 0.0))
+            self.terrain = t
+            let _t = self._add(t.mesh(), mat, translation16(0.0, 0.0, z))
+        } else {
+            let _n = self._add(Mesh(terrain(tile: 1.0, peak: 0.0)), mat, translation16(0.0, 0.0, z))
+        }
     }
 
     fn _apron(self) -> void {
         let mat = self._surface("asphalt_02", 4.0, SURFACE_ASPHALT, [0.62, 0.62, 0.64, 1.0])
-        let _a = self._add(Mesh(plane(36.0, 36.0, 1.0)), mat, translation16(5.0, 5.0, 0.0))
+        let _a = self._add(Mesh(plane(36.0, 36.0, 1.0)), mat, translation16(5.0, 5.0, 0.005))
         let paint = Material([0.82, 0.82, 0.78, 1.0], 0.0, 0.6)
         let yellow = Material([0.85, 0.62, 0.05, 1.0], 0.0, 0.6)
         let edge = Mesh(
@@ -149,15 +157,15 @@ pub class Environment {
                 ]
             )
         )
-        let _e = self._add(edge, paint, translation16(5.0, 5.0, 0.002))
+        let _e = self._add(edge, paint, translation16(5.0, 5.0, 0.007))
         var dashes: list[MeshData] = []
         var x = -12.0
         while x < 20.0 {
             dashes.push(transformed(plane(1.6, 0.12, 1.0), translation16(x, 0.0, 0.0)))
             x += 3.0
         }
-        let _d = self._add(Mesh(merged(dashes)), yellow, translation16(5.0, -4.0, 0.002))
-        let _d2 = self._add(Mesh(merged(dashes)), yellow, translation16(5.0, 14.0, 0.002))
+        let _d = self._add(Mesh(merged(dashes)), yellow, translation16(5.0, -4.0, 0.007))
+        let _d2 = self._add(Mesh(merged(dashes)), yellow, translation16(5.0, 14.0, 0.007))
     }
 
     #: Add a landing pad decal `size` meters square centered at `at`.
@@ -167,7 +175,7 @@ pub class Environment {
         return self._add(
             Mesh(plane(size, size, size)),
             mat,
-            translation16(at.x, at.y, at.z + 0.003)
+            translation16(at.x, at.y, at.z + 0.009)
         )
     }
 
@@ -253,37 +261,30 @@ pub class Environment {
 
     fn _ground_cover(self) -> void {
         let cover = Scatter(self.scene, [-14.5, 24.5, -14.5, 24.5])
-        let grass = [0.34, 0.36, 0.14]
-        let _a = cover.add(
-            grass_tuft(9, 3),
-            45000,
-            13.0,
-            45.0,
-            0.12,
-            0.3,
-            grass,
-            0.85,
-            0.3,
-            0.3,
-            -0.03,
-            1,
-            false
-        )
-        let _b = cover.add(
-            grass_tuft(7, 5),
-            30000,
-            40.0,
-            110.0,
-            0.25,
-            0.5,
-            grass,
-            0.85,
-            0.3,
-            0.3,
-            -0.03,
-            2,
-            false
-        )
+        cover.ground = self.terrain
+        let t = self.terrain
+        if t is not null {
+            var holes: list[float] = []
+            var gx = -10.5
+            while gx < 21.0 {
+                var gy = -10.5
+                while gy < 21.0 {
+                    holes.extend([gx, gy, 6.6])
+                    gy += 9.0
+                }
+                gx += 9.0
+            }
+            holes.extend([32.0, -26.0, 15.5, -30.0, 30.0, 11.5])
+            let g = grass(
+                self.scene,
+                t ?? Terrain(),
+                radius: 70.0,
+                near_radius: 25.0,
+                exclude: holes,
+                center: vec3(5.0, 5.0, 0.0)
+            )
+            self.nodes.push(g)
+        }
         let _r = cover.add(
             rock(1),
             260,
