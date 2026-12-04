@@ -241,7 +241,9 @@ class Qgc:
                 self.sysid,
                 1,
                 seq,
-                mavlink.MAV_FRAME_GLOBAL_RELATIVE_ALT_INT,
+                mavlink.MAV_FRAME_MISSION
+                if cmd == mavlink.MAV_CMD_NAV_RETURN_TO_LAUNCH
+                else mavlink.MAV_FRAME_GLOBAL_RELATIVE_ALT_INT,
                 cmd,
                 0,
                 1,
