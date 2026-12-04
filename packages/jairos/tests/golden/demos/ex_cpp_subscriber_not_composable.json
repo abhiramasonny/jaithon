@@ -1,0 +1,23 @@
+{
+ "scenario": "ex_cpp_subscriber_not_composable",
+ "procs": {
+  "sub": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [minimal_subscriber]: I heard: 'Hello, world! 0'",
+    "[INFO] [T] [minimal_subscriber]: I heard: 'Hello, world! 1'",
+    "[INFO] [T] [minimal_subscriber]: I heard: 'Hello, world! 2'"
+   ],
+   "exit": null
+  },
+  "pub": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 0'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 1'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 2'"
+   ],
+   "exit": null
+  }
+ }
+}

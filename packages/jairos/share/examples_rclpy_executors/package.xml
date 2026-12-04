@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>examples_rclpy_executors</name>
+  <version>0.19.7</version>
+  <description>jaiROS equivalents of the examples_rclpy_executors executables of ros2/examples (jazzy, Apache-2.0, see LICENSE).</description>
+  <maintainer email="noreply@jaithon.dev">jaiROS</maintainer>
+  <license>Apache License 2.0</license>
+  <export>
+    <build_type>ament_python</build_type>
+    <jairos>
+      <module name="jairos.demos.examples"/>
+      <executable name="talker" component="jairos.demos.examples" plugin="examples_rclpy_executors::Talker"/>
+      <executable name="listener" component="jairos.demos.examples" plugin="examples_rclpy_executors::Listener"/>
+      <executable name="composed" component="jairos.demos.examples" plugin="examples_rclpy_executors::Composed"/>
+      <executable name="custom_callback_group" component="jairos.demos.examples" plugin="examples_rclpy_executors::CustomCallbackGroup"/>
+    </jairos>
+  </export>
+</package>

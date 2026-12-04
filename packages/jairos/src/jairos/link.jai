@@ -758,7 +758,8 @@ pub class HostPort {
         if self.net != null { self.net.close_socket() }
     }
 
-    #: Move queued samples from other processes into their subscriptions. Returns how many.
+    #: Move queued samples from other processes into their subscriptions, samples of one
+    #: subscription from several publishers in source-timestamp order. Returns how many.
     pub fn drain(self) -> int {
         var n = if self.recv != null { self.recv.drain() } else { 0 }
         if self.readers.len() == 0 { return n }
@@ -767,6 +768,7 @@ pub class HostPort {
             if s == null { continue }
             let loaned = s.loaned
             let time = self.rt.domain.time
+            var batch: list[list[any]] = []
             for (pub_id, a) in list(mine.items()) {
                 let r = a.reader
                 loop {
@@ -795,14 +797,6 @@ pub class HostPort {
                         payload = r.take_bytes(ref, hd[0])
                     }
                     r.note(hd[1], time.system_ns())
-                    let hook = s.intercept
-                    if hook != null and
-                        enc == ENC_NATIVE_BYTES and
-                        hook([DATA, sub_id, payload, hd[1], pub_id, hd[2], enc, hd[3], null, 0]) {
-                        self.rt.completions += 1
-                        n += 1
-                        continue
-                    }
                     let entry: list[any] = [
                         DATA,
                         sub_id,
@@ -815,9 +809,21 @@ pub class HostPort {
                         null,
                         0,
                     ]
-                    s.enqueue(entry, a.gid)
-                    n += 1
+                    batch.push([entry, a.gid])
                 }
+            }
+            if batch.len() > 1 and mine.len() > 1 { batch = sorted(batch, |b| b[0][3]) }
+            for b in batch {
+                if not self.rt.subs.has(sub_id) { break }
+                let entry: list[any] = b[0]
+                let hook = s.intercept
+                if hook != null and entry[6] == ENC_NATIVE_BYTES and hook(entry) {
+                    self.rt.completions += 1
+                    n += 1
+                    continue
+                }
+                s.enqueue(entry, b[1])
+                n += 1
             }
         }
         return n

@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>examples_rclcpp_minimal_publisher</name>
+  <version>0.19.7</version>
+  <description>jaiROS equivalents of the examples_rclcpp_minimal_publisher executables of ros2/examples (jazzy, Apache-2.0, see LICENSE).</description>
+  <maintainer email="noreply@jaithon.dev">jaiROS</maintainer>
+  <license>Apache License 2.0</license>
+  <export>
+    <jairos>
+      <module name="jairos.demos.examples"/>
+      <executable name="publisher_lambda" component="jairos.demos.examples" plugin="examples_rclcpp_minimal_publisher::Publisher"/>
+      <executable name="publisher_member_function" component="jairos.demos.examples" plugin="examples_rclcpp_minimal_publisher::Publisher"/>
+      <executable name="publisher_member_function_with_type_adapter" component="jairos.demos.examples" plugin="examples_rclcpp_minimal_publisher::Publisher"/>
+      <executable name="publisher_not_composable" component="jairos.demos.examples" plugin="examples_rclcpp_minimal_publisher::Publisher"/>
+      <executable name="publisher_wait_for_all_acked" component="jairos.demos.examples" plugin="examples_rclcpp_minimal_publisher::PublisherAcked"/>
+    </jairos>
+  </export>
+</package>

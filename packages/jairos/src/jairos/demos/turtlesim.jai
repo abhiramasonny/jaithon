@@ -5,10 +5,16 @@
 import jairos as ros
 import std.os as os
 from std.math import cos, sin, sqrt, floor, atan2
+from std.io import read_bytes
+from std.random import int_range
+from jairos.image.codecs import decode_png
+from jairos.launch.packages import package_index
 from std.gpu.launch import CPU, U32, array
 from std.render import encode_rgba, save_png
 from jairos import Node, QoS, Reliability, Parameter, ParameterDescriptor, ActionServer
-from jairos import GoalResponse, CancelResponse, ServerGoalHandle
+from jairos import GoalResponse, CancelResponse, ServerGoalHandle, ActionClient
+from std.tty import isatty, with_cbreak, read_key
+from std.io import stdout, stderr
 from jairos.component import register_component
 from jairos.msg.geometry_msgs import Twist
 from jairos.msg.std_srvs import Empty
@@ -137,6 +143,7 @@ pub class Turtle {
     pub var pose_pub: any
     pub var color_pub: any
     pub var action: ActionServer?
+    pub var image: int
 
     pub fn init(self, sim: any, name: str, x: float, y: float, orient: float) {
         self.sim = sim
@@ -167,6 +174,7 @@ pub class Turtle {
         self.entities.push(
             node.service(TeleportAbsolute, f"{name}/teleport_absolute", self.on_teleport_absolute)
         )
+        self.image = int_range(0, _IMAGE_NAMES.len() - 1)
         self.action = ActionServer(node, RotateAbsolute, f"{name}/rotate_absolute", fn(h: ServerGoalHandle) -> any {
             return null
         }, goal_callback: fn(g: any) -> GoalResponse {
@@ -340,6 +348,66 @@ fn _channel(name: str, default: int, what: str) -> any {
     ]
 }
 
+let _IMAGE_NAMES: list[str] = [
+    "ardent",
+    "bouncy",
+    "crystal",
+    "dashing",
+    "eloquent",
+    "foxy",
+    "galactic",
+    "humble",
+    "iron",
+    "jazzy",
+    "rolling",
+]
+var _images: dict[int, any] = {}
+
+#: Turtle image `index` (ROS turtlesim's PNGs, BSD, in `share/turtlesim/images`) as rgba8.
+fn _turtle_image(index: int) -> any {
+    let known = _images.get(index)
+    if known != null { return known }
+    let dir = package_index().get("turtlesim").share
+    let img = decode_png(read_bytes(f"{dir}/images/{_IMAGE_NAMES[index]}.png"), "rgba8")
+    _images[index] = img
+    return img
+}
+
+#: Draw `img` rotated by `degrees` (Qt's `QTransform::rotate`, clockwise on the y-down canvas) with
+#: its center at `(cx, cy)`, alpha-blended over `out` (packed RGBA8, red in the low byte).
+fn _blit_rotated(out: list[int], img: any, cx: float, cy: float, degrees: float) -> void {
+    let a = degrees * PI / 180.0
+    let ca = cos(a)
+    let sa = sin(a)
+    let w = img.width
+    let h = img.height
+    let half = sqrt(float(w * w + h * h)) / 2.0
+    let data: bytes = img.data
+    for oy in _round(cy - half).._round(cy + half) + 1 {
+        if oy < 0 or oy >= SIZE { continue }
+        for ox in _round(cx - half).._round(cx + half) + 1 {
+            if ox < 0 or ox >= SIZE { continue }
+            let dx = float(ox) - cx
+            let dy = float(oy) - cy
+            let sx = int(floor(dx * ca + dy * sa + float(w) / 2.0))
+            let sy = int(floor(-dx * sa + dy * ca + float(h) / 2.0))
+            if sx < 0 or sy < 0 or sx >= w or sy >= h { continue }
+            let i = (sy * w + sx) * 4
+            let alpha = data[i + 3]
+            if alpha == 0 { continue }
+            let k = oy * SIZE + ox
+            let under = out[k]
+            var mixed = 0
+            for (c, shift) in [(0, 0), (1, 8), (2, 16)] {
+                let u = under >> shift & 255
+                let v = (data[i + c] * alpha + u * (255 - alpha) + 127) // 255
+                mixed |= v << shift
+            }
+            out[k] = 0xFF000000 | mixed
+        }
+    }
+}
+
 #: `turtlesim_node`: the turtle frame of ROS 2 turtlesim, without a window.
 pub class Turtlesim extends Node {
     pub var canvas: Canvas
@@ -464,7 +532,7 @@ pub class Turtlesim extends Node {
         if path != null and self.frames % 62 == 0 { save_png(path, self.render()) }
     }
 
-    #: A PNG of the frame: background, pen paths, and each turtle as a disc with a heading mark.
+    #: A PNG of the frame: background, pen paths, and each turtle's image rotated to its heading.
     pub fn render(self) -> bytes {
         let r: int = self.get_parameter("background_r").value
         let g: int = self.get_parameter("background_g").value
@@ -480,25 +548,13 @@ pub class Turtlesim extends Node {
         }
         for name in self.order {
             let t = self.turtles[name]
-            let cx = t.x * METER
-            let cy = t.y * METER
-            for dy in -12..13 {
-                for dx in -12..13 {
-                    if dx * dx + dy * dy > 144 { continue }
-                    let px = _round(cx) + dx
-                    let py = _round(cy) + dy
-                    if px >= 0 and py >= 0 and px < SIZE and py < SIZE {
-                        out[py * SIZE + px] = 0xFF2E7D32
-                    }
-                }
-            }
-            for i in 0..16 {
-                let px = _round(cx + cos(t.orient) * float(i))
-                let py = _round(cy - sin(t.orient) * float(i))
-                if px >= 0 and py >= 0 and px < SIZE and py < SIZE {
-                    out[py * SIZE + px] = 0xFF0D2B10
-                }
-            }
+            _blit_rotated(
+                out,
+                _turtle_image(t.image),
+                t.x * METER,
+                t.y * METER,
+                -t.orient * 180.0 / PI + 90.0
+            )
         }
         return encode_rgba(array.of(U32, out, device: CPU), SIZE, SIZE)
     }
@@ -633,6 +689,102 @@ pub class DrawSquare extends Node {
     }
 }
 
+let _GOALS: dict[str, float] = {
+    "g": 0.0,
+    "t": 0.7854,
+    "r": 1.5708,
+    "e": 2.3562,
+    "d": 3.1416,
+    "c": -2.3562,
+    "v": -1.5708,
+    "b": -0.7854,
+}
+
+#: turtlesim `turtle_teleop_key`: arrow keys drive turtle1, g|b|v|c|d|e|r|t rotate it to absolute
+#: headings through `rotate_absolute`, f cancels the rotation and q quits. Reads keys from a
+#: terminal on standard input.
+pub class TeleopTurtle extends Node {
+    pub var twist_pub: any
+    pub var rotate: ActionClient
+    pub var goal: any
+
+    pub fn init(self) {
+        super.init("teleop_turtle")
+        self.declare_parameter("scale_angular", 2.0)
+        self.declare_parameter("scale_linear", 2.0)
+        self.twist_pub = self.publisher(Twist, "turtle1/cmd_vel", qos: topic_qos())
+        self.rotate = ActionClient(self, RotateAbsolute, "turtle1/rotate_absolute")
+        self.goal = null
+    }
+
+    #: The key loop, with the node's callbacks served between keys.
+    pub fn spin_driver(self, executor: any) -> bool {
+        print("Reading from keyboard")
+        print("---------------------------")
+        print("Use arrow keys to move the turtle.")
+        print(
+            "Use g|b|v|c|d|e|r|t keys to rotate to absolute orientations. 'f' to cancel a rotation."
+        )
+        print("'q' to quit.")
+        stdout.flush()
+        if not isatty(0) {
+            stderr.write("read():: Inappropriate ioctl for device\n")
+            self.context.shutdown("no terminal")
+            return true
+        }
+        with_cbreak(fn() -> any {
+            loop {
+                if not self.context.ok() {
+                    break
+                }
+                executor.spin_once(0.0)
+                let key = read_key(timeout_ms: 100)
+                if key == null {
+                    continue
+                }
+                var linear = 0.0
+                var angular = 0.0
+                if key == "left" {
+                    angular = 1.0
+                } elif key == "right" {
+                    angular = -1.0
+                } elif key == "up" {
+                    linear = 1.0
+                } elif key == "down" {
+                    linear = -1.0
+                } elif _GOALS.has(key) {
+                    self.send_goal(_GOALS[key])
+                } elif key == "f" {
+                    self.cancel_goal()
+                } elif key == "q" {
+                    break
+                }
+                if linear != 0.0 or angular != 0.0 {
+                    let t = Twist()
+                    t.angular.z = self.get_parameter("scale_angular").value * angular
+                    t.linear.x = self.get_parameter("scale_linear").value * linear
+                    self.twist_pub.publish(t)
+                }
+            }
+            return null
+        })
+        self.context.shutdown("teleop quit")
+        return true
+    }
+
+    fn send_goal(self, theta: float) -> void {
+        self.rotate.send_goal_async(RotateAbsolute.Goal(theta: f32(theta)), goal_response_callback: fn(h: any) -> void {
+            self.goal = h
+        })
+    }
+
+    fn cancel_goal(self) -> void {
+        let g = self.goal
+        if g != null { g.cancel_goal_async() }
+    }
+}
+
 register_component("turtlesim::Turtlesim", Turtlesim)
+register_component("turtlesim::TeleopTurtle", TeleopTurtle)
 register_component("turtlesim::Mimic", Mimic)
 register_component("turtlesim::DrawSquare", DrawSquare)

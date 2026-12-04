@@ -7,6 +7,7 @@ stream, for each scenario in scenarios.json. test_demos.jai runs the same scenar
 import json
 import os
 import pathlib
+import pty
 import re
 import shutil
 import signal
@@ -88,12 +89,23 @@ class Proc:
         self.code = None
         self.stopped = False
 
-    def start(self):
+    def start(self, procs):
+        keys = self.conf.get("keys")
+        if keys is not None:
+            os.write(procs[keys["proc"]].master, keys["text"].encode())
+            self.out.write_text("")
+            self.err.write_text("")
+            self.popen = subprocess.Popen(["true"])
+            self.popen.wait()
+            return
+        stdin = subprocess.DEVNULL
+        if self.conf.get("tty"):
+            self.master, stdin = pty.openpty()
         with open(self.out, "w") as o, open(self.err, "w") as e:
             self.popen = subprocess.Popen(
                 command(self.conf),
                 env=self.env,
-                stdin=subprocess.DEVNULL,
+                stdin=stdin,
                 cwd=self.out.parent,
                 stdout=o,
                 stderr=e,
@@ -164,7 +176,7 @@ def run(scenario, domain):
                     break
                 if time.time() - last_change(started_at) < p.conf.get("delay", 0):
                     break
-                p.start()
+                p.start(procs)
                 started_at[p.id] = time.time()
             if all(met(c, procs) for c in scenario["until"]):
                 break
@@ -188,7 +200,7 @@ def run(scenario, domain):
                     )
                 got = got[:n]
             entry[name] = got
-        entry["exit"] = None if p.stopped else p.code
+        entry["exit"] = None if p.stopped or p.conf.get("compare_exit") is False else p.code
         result[p.id] = entry
     shutil.rmtree(workdir, ignore_errors=True)
     return result
@@ -206,7 +218,11 @@ def main():
         if scenario.get("ros") is False:
             continue
         domain = 120 + i % 100
-        result = run(scenario, domain)
+        try:
+            result = run(scenario, domain)
+        except SystemExit as e:
+            print("FAILED", e)
+            continue
         out = {"scenario": scenario["name"], "procs": result}
         (here / f"{scenario['name']}.json").write_text(json.dumps(out, indent=1) + "\n")
         print(

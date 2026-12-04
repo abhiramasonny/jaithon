@@ -1,0 +1,17 @@
+{
+ "scenario": "ex_py_executors_composed",
+ "procs": {
+  "node": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [talker]: Publishing: \"Hello World: 0\"",
+    "[INFO] [T] [listener]: I heard: \"Hello World: 0\"",
+    "[INFO] [T] [talker]: Publishing: \"Hello World: 1\"",
+    "[INFO] [T] [listener]: I heard: \"Hello World: 1\"",
+    "[INFO] [T] [talker]: Publishing: \"Hello World: 2\"",
+    "[INFO] [T] [listener]: I heard: \"Hello World: 2\""
+   ],
+   "exit": null
+  }
+ }
+}

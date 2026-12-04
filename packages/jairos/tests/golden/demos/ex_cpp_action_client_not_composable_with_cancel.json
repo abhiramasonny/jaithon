@@ -1,0 +1,27 @@
+{
+ "scenario": "ex_cpp_action_client_not_composable_with_cancel",
+ "procs": {
+  "server": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [server]: Got goal request with order 10",
+    "[INFO] [T] [server]: Executing goal",
+    "[INFO] [T] [server]: Publish Feedback",
+    "[INFO] [T] [server]: Publish Feedback",
+    "[INFO] [T] [server]: Publish Feedback"
+   ],
+   "exit": null
+  },
+  "client": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [minimal_action_client]: Sending goal",
+    "[INFO] [T] [minimal_action_client]: canceling goal",
+    "[INFO] [T] [minimal_action_client]: goal is being canceled",
+    "[INFO] [T] [minimal_action_client]: Waiting for result",
+    "[ERROR] [T] [minimal_action_client]: Goal was canceled"
+   ],
+   "exit": null
+  }
+ }
+}

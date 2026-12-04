@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>examples_rclpy_minimal_subscriber</name>
+  <version>0.19.7</version>
+  <description>jaiROS equivalents of the examples_rclpy_minimal_subscriber executables of ros2/examples (jazzy, Apache-2.0, see LICENSE).</description>
+  <maintainer email="noreply@jaithon.dev">jaiROS</maintainer>
+  <license>Apache License 2.0</license>
+  <export>
+    <build_type>ament_python</build_type>
+    <jairos>
+      <module name="jairos.demos.examples"/>
+      <executable name="subscriber_lambda" component="jairos.demos.examples" plugin="examples_rclpy_minimal_subscriber::Subscriber"/>
+      <executable name="subscriber_member_function" component="jairos.demos.examples" plugin="examples_rclpy_minimal_subscriber::Subscriber"/>
+      <executable name="subscriber_old_school" component="jairos.demos.examples" plugin="examples_rclpy_minimal_subscriber::Subscriber"/>
+    </jairos>
+  </export>
+</package>

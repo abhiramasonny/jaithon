@@ -1,0 +1,20 @@
+{
+ "scenario": "ex_cpp_multithreaded_executor",
+ "procs": {
+  "node": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [PublisherNode]: ",
+    "<<THREAD <ID>>> Publishing 'Hello World! 0'",
+    "[INFO] [T] [DualThreadedNode]: THREAD <ID> => Heard 'Hello World! 0' at <T>",
+    "[INFO] [T] [DualThreadedNode]: THREAD <ID> => Heard 'Hello World! 0' at <T>",
+    "[INFO] [T] [PublisherNode]: ",
+    "<<THREAD <ID>>> Publishing 'Hello World! 1'",
+    "[INFO] [T] [DualThreadedNode]: THREAD <ID> => Heard 'Hello World! 1' at <T>",
+    "[INFO] [T] [DualThreadedNode]: THREAD <ID> => Heard 'Hello World! 1' at <T>",
+    "[INFO] [T] [PublisherNode]: "
+   ],
+   "exit": null
+  }
+ }
+}
