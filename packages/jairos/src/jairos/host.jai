@@ -13,6 +13,7 @@ const H_RT_HWM: int = 24
 const H_ENT_HWM: int = 32
 const H_ENT_HINT: int = 40
 const H_LAST_REAP: int = 48
+const H_HOST_ID: int = 64
 const HEADER: int = 4096
 const RT_SLOTS: int = 1024
 const RT_BYTES: int = 64
@@ -32,8 +33,12 @@ pub class RegistryError extends RuntimeError {
     pub fn init(self, message: str) { super(message) }
 }
 
-#: `/jairos.<domain>.registry`.
-pub fn registry_name(domain_id: int) -> str { return f"/jairos.{domain_id}.registry" }
+#: `/jairos.<domain>.registry`, or `/jairos.<domain>.<tag>.registry` for a host tag (several
+#: simulated hosts on one machine, or a process kept to itself).
+pub fn registry_name(domain_id: int, tag: str = "") -> str {
+    if tag == "" { return f"/jairos.{domain_id}.registry" }
+    return f"/jairos.{domain_id}.{tag}.registry"
+}
 
 #: Open (creating if needed) the shared memory segment `name` of `size` usable bytes; returns the
 #: handle the `__prim__.shm_*` accessors take.
@@ -73,13 +78,19 @@ pub class HostRegistry {
     #: had the same pid.
     pub let token: int
     pub let lease_ns: int
+    #: This process's network data socket and address, used to wake an isolate that sleeps on its
+    #: network receive socket instead of its doorbell; -1 when the process is off the network.
+    pub var wake_fd: int
+    pub var wake_ip: str
 
-    pub fn init(self, domain_id: int, pid: int) {
+    pub fn init(self, domain_id: int, pid: int, tag: str = "") {
         self.domain_id = domain_id
-        self.name = registry_name(domain_id)
+        self.name = registry_name(domain_id, tag)
         self.pid = pid
         self.token = __prim__.random_u64() & 0x7FFFFFFFFFFFFFFF
         self.lease_ns = _lease_ns()
+        self.wake_fd = -1
+        self.wake_ip = ""
         let h = shm_open_handle(self.name, SIZE, true)
         self.handle = h
         if __prim__.shm_size(h) < SIZE {
@@ -96,6 +107,16 @@ pub class HostRegistry {
             )
         }
         self.reap(true)
+    }
+
+    #: The id every process on this host (registry) shares on the network, set by the first to ask.
+    pub fn host_id(self) -> int {
+        let h = self.handle
+        let have = __prim__.shm_load_u64(h, H_HOST_ID)
+        if have != 0 { return have }
+        let mine = (__prim__.random_u64() & 0x3FFFFFFFFFFFFFFF) | 1
+        __prim__.shm_cas_u64(h, H_HOST_ID, 0, mine)
+        return __prim__.shm_load_u64(h, H_HOST_ID)
     }
 
     #: How many graph changes the registry has seen.
@@ -166,9 +187,20 @@ pub class HostRegistry {
     pub fn ring(self, slot: int) -> void {
         let at = RT_BASE + slot * RT_BYTES
         __prim__.shm_fetch_add_u32(self.handle, at + 4, 1)
-        if __prim__.shm_load_u32(self.handle, at + 8) != 0 {
+        let sleeping = __prim__.shm_load_u32(self.handle, at + 8)
+        if sleeping == 1 {
             __prim__.shm_wake_u32(self.handle, at + 4, 0)
+        } elif sleeping == 2 and self.wake_fd >= 0 {
+            let _sent = __prim__.net_send_to(self.wake_fd, bytes("w"), self.wake_ip, __prim__.shm_load_u32(self.handle, at + 40))
         }
+    }
+
+    #: Mark runtime `slot` as sleeping on its network receive socket (port `port`): rings from this
+    #: process reach it with a datagram instead of a futex wake.
+    pub fn sleep_on_socket(self, slot: int, port: int) -> void {
+        let at = RT_BASE + slot * RT_BYTES
+        __prim__.shm_store_u32(self.handle, at + 40, port)
+        __prim__.shm_store_u32(self.handle, at + 8, 2)
     }
 
     #: Note that runtime `slot` is alive now.
@@ -176,8 +208,9 @@ pub class HostRegistry {
         __prim__.shm_store_u64(self.handle, RT_BASE + slot * RT_BYTES + 24, now)
     }
 
-    #: List `record` (JSON-able) under this process; returns the entry slot.
-    pub fn put(self, record: dict[str, any]) -> int {
+    #: List `record` (JSON-able) under this process, or with `shared` under no process (the network
+    #: speaker's imports, which outlive the speaker and are never reaped); returns the entry slot.
+    pub fn put(self, record: dict[str, any], shared: bool = false) -> int {
         let data = bytes(stringify(record))
         if data.len() > ENT_BYTES - ENT_HEAD {
             throw RegistryError(
@@ -193,8 +226,8 @@ pub class HostRegistry {
             if not __prim__.shm_cas_u32(h, at, FREE, BUSY) { continue }
             __prim__.shm_write_bytes(h, at + ENT_HEAD, data)
             __prim__.shm_store_u32(h, at + 4, data.len())
-            __prim__.shm_store_u64(h, at + 8, self.pid)
-            __prim__.shm_store_u64(h, at + 24, self.token)
+            __prim__.shm_store_u64(h, at + 8, if shared { 0 } else { self.pid })
+            __prim__.shm_store_u64(h, at + 24, if shared { 0 } else { self.token })
             __prim__.shm_store_u32(h, at, LIVE)
             loop {
                 let top = __prim__.shm_load_u64(h, H_ENT_HWM)
@@ -213,6 +246,12 @@ pub class HostRegistry {
             __prim__.shm_load_u64(h, at + 24) == self.token {
             __prim__.shm_cas_u32(h, at, LIVE, FREE)
         }
+    }
+
+    #: Remove entry `slot` whoever listed it (for the shared entries of `put(shared: true)`).
+    pub fn drop_any(self, slot: int) -> void {
+        let at = ENT_BASE + slot * ENT_BYTES
+        __prim__.shm_cas_u32(self.handle, at, LIVE, FREE)
     }
 
     #: Whether entry `slot` is still this process's.
@@ -234,6 +273,23 @@ pub class HostRegistry {
             if __prim__.shm_load_u32(h, at) != LIVE { continue }
             let owner = __prim__.shm_load_u64(h, at + 8)
             if owner == self.pid { continue }
+            let n = __prim__.shm_load_u32(h, at + 4)
+            let text = __prim__.shm_read_bytes(h, at + ENT_HEAD, n).decode()
+            if __prim__.shm_load_u32(h, at) != LIVE { continue }
+            out.push((i, owner, parse(text)))
+        }
+        return out
+    }
+
+    #: Every live entry, this process's included, as `(slot, pid, record)`.
+    pub fn entries(self) -> list[(int, int, dict[str, any])] {
+        let h = self.handle
+        var out: list[(int, int, dict[str, any])] = []
+        let top = __prim__.shm_load_u64(h, H_ENT_HWM)
+        for i in 0..top {
+            let at = ENT_BASE + i * ENT_BYTES
+            if __prim__.shm_load_u32(h, at) != LIVE { continue }
+            let owner = __prim__.shm_load_u64(h, at + 8)
             let n = __prim__.shm_load_u32(h, at + 4)
             let text = __prim__.shm_read_bytes(h, at + ENT_HEAD, n).decode()
             if __prim__.shm_load_u32(h, at) != LIVE { continue }
@@ -274,7 +330,7 @@ pub class HostRegistry {
             let at = ENT_BASE + i * ENT_BYTES
             if __prim__.shm_load_u32(h, at) != LIVE { continue }
             let p = __prim__.shm_load_u64(h, at + 8)
-            if p == self.pid or alive_pids.has(p) { continue }
+            if p == 0 or p == self.pid or alive_pids.has(p) { continue }
             if not dead_pids.has(p) and __prim__.shm_pid_alive(p) { continue }
             let n = __prim__.shm_load_u32(h, at + 4)
             let text = __prim__.shm_read_bytes(h, at + ENT_HEAD, n).decode()

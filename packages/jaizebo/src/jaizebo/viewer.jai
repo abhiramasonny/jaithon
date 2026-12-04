@@ -4,7 +4,7 @@ from std.gpu.launch import GPU, array
 from std.gui import Event, Window
 from std.linalg import mat44, vec3
 from std.render import Camera, Material, Mesh, Node, OrbitCamera, Renderer, Target, arrow, encode_rgba, save_png
-from std.render import sphere
+from std.render import RASTER, SKY_PHYSICAL, sphere
 from std.time import monotonic_ns
 import std.os as os
 from .scene_sync import SceneSync
@@ -282,6 +282,14 @@ pub class SimViewer {
     pub fn init(self, world: World, on_step: any = null) {
         self.world = world
         self.sync = SceneSync(world)
+        let sky = self.sync.scene.sky
+        sky.model = SKY_PHYSICAL
+        sky.set_sun(0.7, 0.6)
+        sky.sun_intensity = 3.5
+        sky.sun_color = [1.0, 1.0, 1.0]
+        sky.sun_radius = 0.01
+        sky.fog = 0.0015
+        self.sync.scene.update_sky()
         self.overlays = Overlays(self.sync)
         self.orbit = auto_orbit(world)
         self.paused = false
@@ -347,7 +355,8 @@ pub class SimViewer {
         seconds: float = -1.0
     ) -> void {
         let window = Window(width, height, title, 60)
-        let renderer = Renderer(Target.for_window(window))
+        let renderer = Renderer(Target.for_window(window), RASTER)
+        renderer.settings.exposure_compensation = -0.5
         var last = monotonic_ns()
         while not self.quit and window.poll() {
             for e in window.events() {
@@ -399,7 +408,8 @@ pub fn record(
     viewer.overlays.show_frames = frames
     let orbit = viewer.orbit
     let target = Target.offscreen_target(w, h)
-    let renderer = Renderer(target)
+    let renderer = Renderer(target, RASTER)
+    renderer.settings.exposure_compensation = -0.5
     let dir = if path.ends_with(".mp4") {
         path.slice(0, path.len() - 4) + "_frames"
     } else {

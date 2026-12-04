@@ -485,6 +485,10 @@ typedef struct {
     float emissive[3];
     float metallic, roughness, pointSize, retro;
     int   unlit, castShadows;
+    float normalScale, occlusion, alphaCutoff;
+    int   alphaMode, doubleSided;
+    float clearcoat, clearcoatRoughness, transmission, ior, specular;
+    float uv[4];
 } JaiRenderMaterial;
 
 typedef struct {
@@ -493,7 +497,18 @@ typedef struct {
     float zenith[3], horizon[3], ground[3];
     float ambient, shadowDistance, shadowBias;
     int   cascades;
+    int   model;
+    float intensity, rotation, turbidity, sunRadius, blur, background;
+    float groundAlbedo[3];
+    float fog;
 } JaiRenderEnv;
+
+typedef struct {
+    int   mode, taa, bloom, motionBlur, ao, rtShadows, rtReflections, autoExposure, accumulate, denoise;
+    int   maxBounces, sppPerFrame, tonemap;
+    float bloomStrength, motionBlurScale, aoRadius, aoStrength, exposureComp, vignette, grain, clampRadiance;
+    float aperture, focusDistance, sharpen;
+} JaiRenderSettings;
 
 typedef struct {
     float pose[16];
@@ -512,14 +527,21 @@ void        jaiRenderCacheStats(int64_t *out, int count);
 void       *jaiRenderMeshNew(const float *vertices, uint32_t vertexCount,
                              const uint32_t *indices, uint32_t indexCount, int primitive);
 void        jaiRenderMeshFree(void *mesh);
-void       *jaiRenderTextureNew(const void *data, size_t length);
+void       *jaiRenderTextureNew(const void *data, size_t length, int flags);
+void       *jaiRenderTextureHdr(const void *data, size_t length, float clipSun, float *info);
+bool        jaiRenderTextureProcedural(int kind, int size, uint32_t seed, const float *params,
+                                       void **out);
 void        jaiRenderTextureFree(void *texture);
+bool        jaiImageEncode(const uint8_t *pixels, int width, int height, int channels, int bgr, int format,
+                           double quality, uint8_t *out, size_t capacity, size_t *written);
+bool        jaiImageDecodeSize(const uint8_t *data, size_t length, int *width, int *height, int *channels);
+bool        jaiImageDecode(const uint8_t *data, size_t length, int channels, int bgr, uint8_t *out, size_t capacity);
 void       *jaiRenderSceneNew(void);
 void        jaiRenderSceneFree(void *scene);
 int         jaiRenderNodeAdd(void *scene, void *mesh);
 bool        jaiRenderNodeMatrix(void *scene, int node, const float *rowMajor16);
 bool        jaiRenderNodeMaterial(void *scene, int node, const JaiRenderMaterial *m,
-                                  void *texture);
+                                  void *const *textures);
 bool        jaiRenderNodeIds(void *scene, int node, uint32_t instanceId, uint32_t classId,
                              bool perInstance);
 bool        jaiRenderNodeVisible(void *scene, int node, bool visible);
@@ -529,11 +551,14 @@ bool        jaiRenderNodePoints(void *scene, int node, void *buffer, uint32_t co
                                 uint32_t stride, void *colors, uint32_t colorStride);
 bool        jaiRenderNodeRemove(void *scene, int node);
 void        jaiRenderSceneLights(void *scene, const float *lights, int count);
-void        jaiRenderSceneEnv(void *scene, const JaiRenderEnv *env);
+void        jaiRenderSceneEnv(void *scene, const JaiRenderEnv *env, void *map);
 void       *jaiRenderTargetLayer(void *layer);
 void       *jaiRenderTargetTexture(int width, int height, int samples);
 void        jaiRenderTargetFree(void *target);
 void        jaiRenderTargetSize(void *target, int *width, int *height);
+void        jaiRenderTargetSettings(void *target, const JaiRenderSettings *settings);
+void        jaiRenderTargetReset(void *target);
+int         jaiRenderTargetSamples(void *target);
 bool        jaiRenderFrameBegin(void *target);
 bool        jaiRenderPassShadow(void *target, void *scene, const JaiRenderView *view);
 bool        jaiRenderPassMain(void *target, void *scene, const JaiRenderView *view);

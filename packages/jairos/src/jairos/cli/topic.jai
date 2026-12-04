@@ -83,7 +83,7 @@ fn cmd_info(args: list[str]) -> int {
     if links.len() > 0 {
         lines.push("Links:")
         for l in links {
-            let counts = if l.sent < 0 { "" } else { f", sent {l.sent}, dropped {l.dropped}" }
+            let counts = if l.sent < 0 { "" } else { ", " + l.counters() }
             lines.push(f"  {l.publisher} -> {l.subscription}: {l.kind}{counts}")
         }
         lines.push("")

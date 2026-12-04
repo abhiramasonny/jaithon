@@ -10,7 +10,7 @@ from std.time import monotonic_ns
 from .time import ClockType, to_ns
 from .runtime import Context, Runtime, default_context
 from .endpoint import Publisher, Subscription
-from .entities import Timer, GuardCondition, CallbackGroup, Future, enter_callback, exit_callback, set_spin_until
+from .entities import Timer, GuardCondition, CallbackGroup, Future, enter_callback, exit_callback, set_spin_until, in_callback
 from .node import Node
 
 const KIND_TIMER: int = 0
@@ -160,16 +160,21 @@ pub class SingleThreadedExecutor {
         for t in self.timers { if t.is_ready() { due.push(t) } }
         if due.len() > 1 { due = sorted(due, |t| t.next_call_ns()) }
         for t in due { out.push((KIND_TIMER, t)) }
-        if self.by_arrival {
-            var ready: list[any] = []
-            for s in self.subs { if s.queued() > 0 { ready.push(s) } }
-            if ready.len() > 1 { ready = sorted(ready, |s| s.first_arrival()) }
-            for s in ready { out.push((KIND_SUB, s)) }
-        } else {
-            for s in self.subs { if s.queued() > 0 { out.push((KIND_SUB, s)) } }
+        let rt = self.rt
+        if rt.backlog > 0 {
+            if self.by_arrival {
+                var ready: list[any] = []
+                for s in self.subs { if s.queued() > 0 { ready.push(s) } }
+                if ready.len() > 1 { ready = sorted(ready, |s| s.first_arrival()) }
+                for s in ready { out.push((KIND_SUB, s)) }
+            } else {
+                for s in self.subs { if s.queued() > 0 { out.push((KIND_SUB, s)) } }
+            }
         }
         for g in self.guards { if g.is_triggered() { out.push((KIND_GUARD, g)) } }
-        for c in self.carriers { if c.has_events() { out.push((KIND_EVENT, c)) } }
+        if rt.event_backlog > 0 {
+            for c in self.carriers { if c.has_events() { out.push((KIND_EVENT, c)) } }
+        }
         for t in self.tasks { out.push((KIND_TASK, t)) }
         return out
     }
@@ -180,6 +185,7 @@ pub class SingleThreadedExecutor {
             return self.run_item(item)
         } finally {
             exit_callback()
+            if self.rt.port != null and not in_callback() { self.rt.port.flush_net() }
         }
     }
 
@@ -344,6 +350,9 @@ pub class SingleThreadedExecutor {
 
     #: Make `spin` return after the current callback.
     pub fn cancel(self) -> void { self.canceled = true }
+
+    #: Whether `cancel()` was called since the last `spin`.
+    pub fn is_canceled(self) -> bool { return self.canceled }
 
     #: Remove every node.
     pub fn shutdown(self, timeout_sec: any = null) -> bool {
