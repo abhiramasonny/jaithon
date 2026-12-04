@@ -198,9 +198,9 @@ pub class GrassPreset {
         return GrassPreset(0.5, 0.007, 300.0, height_var: 0.25, segments: 3, clumping: 0.6, clump_size: 0.3, weeds: 0.06, clover: 0.0, dryness: 0.4, edge: 1.0, near: 12.0, far_density: 0.25, radius: 40.0)
     }
 
-    #: An airfield: mowed grass with rougher patches, the default outdoors.
+    #: An airfield: mowed 4 to 9 cm grass with clover and a few weeds, the default outdoors.
     pub static fn airfield() -> GrassPreset {
-        return GrassPreset(0.09, 0.005, 2600.0, height_var: 0.55, segments: 1, clumping: 0.3, clump_size: 0.18, weeds: 0.04, clover: 0.08, dryness: 0.0, edge: 0.6, near: 4.0, far_density: 0.03, radius: 25.0, mid: 10.0, mid_density: 0.2)
+        return GrassPreset(0.06, 0.004, 2800.0, height_var: 0.3, segments: 1, clumping: 0.3, clump_size: 0.18, weeds: 0.04, clover: 0.08, dryness: 0.0, edge: 0.6, near: 4.0, far_density: 0.03, radius: 25.0, mid: 10.0, mid_density: 0.2)
     }
 }
 
