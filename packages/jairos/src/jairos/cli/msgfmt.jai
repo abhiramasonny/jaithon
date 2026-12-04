@@ -444,6 +444,7 @@ fn _py_scalar(v: any, f: DescField) -> str {
 pub fn py_repr(msg: any, type_name: str) -> str {
     var parts: list[str] = []
     for f in fields_of(type_name) {
+        if f.name == "structure_needs_at_least_one_member" { continue }
         let v = __prim__.obj_get_field(msg, py_name(f.name))
         var text = ""
         if _shape(f) == 0 {

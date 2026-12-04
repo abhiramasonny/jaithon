@@ -387,6 +387,56 @@
    "until": [{"proc": "client", "exit": true}]
   },
   {
+   "name": "turtlesim_services",
+   "env": {"QT_QPA_PLATFORM": "offscreen"},
+   "timeout": 120,
+   "procs": [
+    {"id": "turtlesim", "run": ["turtlesim", "turtlesim_node"]},
+    {"id": "params", "cli": ["param", "list", "/turtlesim"], "delay": 1.5},
+    {"id": "bg", "cli": ["param", "get", "/turtlesim", "background_b"], "after": [{"proc": "params", "exit": true}]},
+    {"id": "spawn", "cli": ["service", "call", "/spawn", "turtlesim/srv/Spawn", "{x: 2.0, y: 3.0, theta: 0.5, name: ''}"], "after": [{"proc": "bg", "exit": true}]},
+    {"id": "spawn_dup", "cli": ["service", "call", "/spawn", "turtlesim/srv/Spawn", "{x: 2.0, y: 3.0, theta: 0.5, name: 'turtle2'}"], "after": [{"proc": "spawn", "exit": true}]},
+    {"id": "teleport", "cli": ["service", "call", "/turtle1/teleport_absolute", "turtlesim/srv/TeleportAbsolute", "{x: 1.0, y: 1.0, theta: 0.0}"], "after": [{"proc": "spawn_dup", "exit": true}]},
+    {"id": "pose", "cli": ["topic", "echo", "--once", "/turtle1/pose", "turtlesim/msg/Pose"], "after": [{"proc": "teleport", "exit": true}]},
+    {"id": "color", "cli": ["topic", "echo", "--once", "/turtle1/color_sensor", "turtlesim/msg/Color"], "after": [{"proc": "pose", "exit": true}]},
+    {"id": "pen_off", "cli": ["service", "call", "/turtle1/set_pen", "turtlesim/srv/SetPen", "{r: 255, g: 0, b: 0, width: 5, 'off': 1}"], "after": [{"proc": "color", "exit": true}]},
+    {"id": "relative", "cli": ["service", "call", "/turtle1/teleport_relative", "turtlesim/srv/TeleportRelative", "{linear: 2.0, angular: 0.0}"], "after": [{"proc": "pen_off", "exit": true}]},
+    {"id": "pose2", "cli": ["topic", "echo", "--once", "/turtle1/pose", "turtlesim/msg/Pose"], "after": [{"proc": "relative", "exit": true}]},
+    {"id": "color2", "cli": ["topic", "echo", "--once", "/turtle1/color_sensor", "turtlesim/msg/Color"], "after": [{"proc": "pose2", "exit": true}]},
+    {"id": "kill", "cli": ["service", "call", "/kill", "turtlesim/srv/Kill", "{name: 'turtle2'}"], "after": [{"proc": "color2", "exit": true}]},
+    {"id": "kill_none", "cli": ["service", "call", "/kill", "turtlesim/srv/Kill", "{name: 'nobody'}"], "after": [{"proc": "kill", "exit": true}]},
+    {"id": "clear", "cli": ["service", "call", "/clear", "std_srvs/srv/Empty"], "after": [{"proc": "kill_none", "exit": true}]},
+    {"id": "reset", "cli": ["service", "call", "/reset", "std_srvs/srv/Empty"], "after": [{"proc": "clear", "exit": true}]},
+    {"id": "pose3", "cli": ["topic", "echo", "--once", "/turtle1/pose", "turtlesim/msg/Pose"], "after": [{"proc": "reset", "exit": true}]},
+    {"id": "topics", "cli": ["topic", "list"], "after": [{"proc": "pose3", "exit": true}]},
+    {"id": "services", "cli": ["service", "list"], "after": [{"proc": "topics", "exit": true}]}
+   ],
+   "until": [{"proc": "services", "exit": true}],
+   "settle": 0.3
+  },
+  {
+   "name": "turtlesim_rotate_absolute",
+   "env": {"QT_QPA_PLATFORM": "offscreen"},
+   "procs": [
+    {"id": "turtlesim", "run": ["turtlesim", "turtlesim_node"]},
+    {"id": "goal", "cli": ["action", "send_goal", "/turtle1/rotate_absolute", "turtlesim/action/RotateAbsolute", "{theta: 1.57}"], "delay": 1.5},
+    {"id": "pose", "cli": ["topic", "echo", "--once", "/turtle1/pose", "turtlesim/msg/Pose"], "after": [{"proc": "goal", "exit": true}]}
+   ],
+   "until": [{"proc": "pose", "exit": true}],
+   "settle": 0.3
+  },
+  {
+   "name": "turtle_tf2_broadcaster",
+   "env": {"QT_QPA_PLATFORM": "offscreen"},
+   "procs": [
+    {"id": "turtlesim", "run": ["turtlesim", "turtlesim_node"]},
+    {"id": "broadcaster", "ros": ["turtle_tf2.py", "turtle_tf2_broadcaster", "--ros-args", "-p", "turtlename:=turtle1"], "jros": ["run", "turtle_tf2_cpp", "turtle_tf2_broadcaster", "--ros-args", "-p", "turtlename:=turtle1"], "delay": 1.0, "take": {"stderr": 0}},
+    {"id": "teleport", "cli": ["service", "call", "/turtle1/teleport_absolute", "turtlesim/srv/TeleportAbsolute", "{x: 4.0, y: 2.0, theta: 1.0}"], "delay": 1.0},
+    {"id": "echo", "run": ["tf2_ros", "tf2_echo", "world", "turtle1"], "after": [{"proc": "teleport", "exit": true}], "delay": 1.0, "take": {"stdout": 10, "stderr": 0}}
+   ],
+   "until": [{"elapsed": 9.0}]
+  },
+  {
    "name": "use_logger_service",
    "procs": [{"id": "node", "run": ["demo_nodes_cpp", "use_logger_service"]}],
    "until": [{"proc": "node", "exit": true}]

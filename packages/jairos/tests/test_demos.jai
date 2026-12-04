@@ -430,3 +430,9 @@ fn test_composition_dlopen() -> void { _demo("composition_dlopen") }
 fn test_qos_message_lost() -> void { _demo("qos_message_lost") }
 
 fn test_lifecycle_demo() -> void { _demo("lifecycle_demo") }
+
+fn test_turtlesim_services() -> void { _demo("turtlesim_services") }
+
+fn test_turtlesim_rotate_absolute() -> void { _demo("turtlesim_rotate_absolute") }
+
+fn test_turtle_tf2_broadcaster() -> void { _demo("turtle_tf2_broadcaster") }

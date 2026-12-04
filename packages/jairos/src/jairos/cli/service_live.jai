@@ -39,10 +39,7 @@ pub fn cmd_call(args: list[str]) -> int {
     let live = Live()
     try {
         let client = live.node.client(srv, name)
-        if not client.service_is_ready() {
-            emit("waiting for service to become available...")
-            client.wait_for_service()
-        }
+        while not client.wait_for_service(1.0) { emit("waiting for service to become available...") }
         let req_type: str = srv.Request.TYPE_NAME
         let resp_type: str = srv.Response.TYPE_NAME
         let period_ns = if rate > 0.0 { int(1e9 / rate) } else { 0 }
