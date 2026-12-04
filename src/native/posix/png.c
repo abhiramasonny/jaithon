@@ -10,7 +10,7 @@ bool jaiPosixPngEncode(const uint8_t *pixels, int width, int height, int channel
 bool jaiPosixPngSize(const uint8_t *data, size_t length, int *width, int *height, int *channels);
 bool jaiPosixPngDecode(const uint8_t *data, size_t length, int channels, int bgr, uint8_t *out, size_t capacity);
 
-#if !defined(__APPLE__)
+#if !defined(__APPLE__) || defined(JAI_POSIX_CODECS)
 
 #include <dlfcn.h>
 #include <pthread.h>
@@ -247,32 +247,39 @@ typedef struct {
     uint8_t *joined;
 } PngInfo;
 
+#define PNG_MAX_SIDE (1u << 24)
+#define PNG_MAX_PIXELS ((uint64_t)1 << 28)
+
 static bool readInfo(const uint8_t *data, size_t length, PngInfo *info, bool gather) {
-    if (length < 33 || memcmp(data, kSignature, 8) != 0 || memcmp(data + 12, "IHDR", 4) != 0) return false;
-    const uint8_t *h = data + 16;
-    int colour = h[9];
-    if (h[8] != 8 || h[10] != 0 || h[11] != 0 || h[12] != 0) return false;
-    info->channels = colour == 0 ? 1 : colour == 2 ? 3 : colour == 6 ? 4 : colour == 4 ? 2 : 0;
-    if (info->channels == 0 || info->channels == 2) return false;
-    info->width = (int)get32(h);
-    info->height = (int)get32(h + 4);
     info->idat = NULL;
     info->idatLength = 0;
     info->joined = NULL;
+    if (data == NULL || length < 33 || memcmp(data, kSignature, 8) != 0) return false;
+    if (get32(data + 8) != 13 || memcmp(data + 12, "IHDR", 4) != 0) return false;
+    const uint8_t *h = data + 16;
+    uint32_t width = get32(h), height = get32(h + 4);
+    if (width == 0 || height == 0 || width > PNG_MAX_SIDE || height > PNG_MAX_SIDE) return false;
+    if ((uint64_t)width * (uint64_t)height > PNG_MAX_PIXELS) return false;
+    if (h[8] != 8 || h[10] != 0 || h[11] != 0 || h[12] != 0) return false;
+    int colour = h[9];
+    info->channels = colour == 0 ? 1 : colour == 2 ? 3 : colour == 6 ? 4 : 0;
+    if (info->channels == 0) return false;
+    info->width = (int)width;
+    info->height = (int)height;
     if (!gather) return true;
     size_t pos = 8, total = 0, parts = 0;
-    while (pos + 12 <= length) {
+    while (length - pos >= 12) {
         size_t n = get32(data + pos);
-        if (pos + 12 + n > length) return false;
+        if (n > length - pos - 12) return false;
         if (memcmp(data + pos + 4, "IDAT", 4) == 0) {
-            total += n;
+            if (__builtin_add_overflow(total, n, &total)) return false;
             parts++;
             if (info->idat == NULL) info->idat = data + pos + 8;
         }
-        if (memcmp(data + pos + 4, "IEND", 4) == 0) break;
         pos += 12 + n;
+        if (memcmp(data + pos - 12 - n + 4, "IEND", 4) == 0) break;
     }
-    if (parts == 0) return false;
+    if (parts == 0 || total == 0) return false;
     if (parts == 1) {
         info->idatLength = total;
         return true;
@@ -281,14 +288,20 @@ static bool readInfo(const uint8_t *data, size_t length, PngInfo *info, bool gat
     if (info->joined == NULL) return false;
     size_t at = 0;
     pos = 8;
-    while (pos + 12 <= length) {
+    while (length - pos >= 12 && at < total) {
         size_t n = get32(data + pos);
+        if (n > length - pos - 12) break;
         if (memcmp(data + pos + 4, "IDAT", 4) == 0) {
+            if (n > total - at) break;
             memcpy(info->joined + at, data + pos + 8, n);
             at += n;
         }
-        if (memcmp(data + pos + 4, "IEND", 4) == 0) break;
         pos += 12 + n;
+    }
+    if (at != total) {
+        free(info->joined);
+        info->joined = NULL;
+        return false;
     }
     info->idat = info->joined;
     info->idatLength = total;
@@ -313,20 +326,23 @@ static uint8_t paeth(int a, int b, int c) {
 }
 
 bool jaiPosixPngDecode(const uint8_t *data, size_t length, int channels, int bgr, uint8_t *out, size_t capacity) {
+    if (out == NULL || (channels != 1 && channels != 3 && channels != 4)) return false;
     PngInfo info;
     if (!readInfo(data, length, &info, true)) return false;
-    size_t bpp = (size_t)info.channels;
-    size_t stride = (size_t)info.width * bpp;
-    size_t rawSize = (stride + 1) * (size_t)info.height;
-    uint8_t *raw = malloc(rawSize);
-    size_t pixels = (size_t)info.width * (size_t)info.height;
-    bool direct = (size_t)channels == bpp;
-    if (pixels * (size_t)channels > capacity) {
-        free(raw);
+    size_t bpp = (size_t)info.channels, stride, rowBytes, rawSize, pixels, need, rowsSize;
+    bool sized = !__builtin_mul_overflow((size_t)info.width, bpp, &stride) &&
+                 !__builtin_add_overflow(stride, (size_t)1, &rowBytes) &&
+                 !__builtin_mul_overflow(rowBytes, (size_t)info.height, &rawSize) &&
+                 !__builtin_mul_overflow((size_t)info.width, (size_t)info.height, &pixels) &&
+                 !__builtin_mul_overflow(pixels, (size_t)channels, &need) &&
+                 !__builtin_mul_overflow(stride, (size_t)info.height, &rowsSize);
+    if (!sized || stride < bpp || need > capacity) {
         free(info.joined);
         return false;
     }
-    uint8_t *rows = direct ? out : malloc(stride * (size_t)info.height);
+    bool direct = (size_t)channels == bpp;
+    uint8_t *raw = malloc(rawSize);
+    uint8_t *rows = direct ? out : malloc(rowsSize);
     bool ok = raw != NULL && rows != NULL && decompressZlib(info.idat, info.idatLength, raw, rawSize);
     free(info.joined);
     for (int y = 0; ok && y < info.height; y++) {

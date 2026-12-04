@@ -185,6 +185,10 @@ fn rvl_get(words: list[int], state: list[int]) -> int {
             state[1] = 8
         }
         let nibble: int = state[0] >> 28 & 15
+        if shift > 30 {
+            state[2] = words.len() + 1
+            return 0
+        }
         value = value | (nibble & 7) << shift
         state[0] = state[0] << 4 & 0xFFFFFFFF
         state[1] = state[1] - 1

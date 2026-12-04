@@ -30,4 +30,4 @@ help:
 	@echo "bench    bench [jaitensor|jaicv|jainum|jaiframe] (LEVEL=easy|medium|hard), startup-cost"
 	@echo "seed     reseed, seed-check, fixpoint-check, pgo-train, workspace-sync"
 	@echo "m7       baremetal-test (Cortex-M7 firmware demos in QEMU; not part of test)"
-	@echo "jit      jit-census, jit-test, jit-coverage, jit-compile-check, jit-split-check, kind-fuzz, jit-fuzz, match-fuzz, dictfmt-fuzz, flow-fuzz"
+	@echo "jit      jit-census, jit-test, jit-coverage, jit-compile-check, jit-split-check, kind-fuzz, jit-fuzz, match-fuzz, dictfmt-fuzz, flow-fuzz, image-fuzz"

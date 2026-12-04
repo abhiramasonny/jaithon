@@ -295,3 +295,31 @@ fn test_compressed_depth_rvl() -> void {
     assert_true(vals[2] != vals[2])
     assert_throws(CodecError, || decode_compressed_depth(df.slice(0, 20), "32FC1", "rvl"))
 }
+
+fn test_malformed_depth_and_png_are_refused() -> void {
+    assert_eq(__prim__.inflate(bytes([]), 1000).len(), 0)
+    assert_throws(ValueError, || __prim__.inflate(__prim__.deflate(bytes([0] * 5000), 6), 100, 200))
+    var px: list[int] = []
+    for i in 0..16 * 12 { px.push(if i % 5 == 0 { 0 } else { 400 + i * 37 % 3000 }) }
+    let img = Image(height: 12, width: 16, encoding: "16UC1", step: 32)
+    img.data = __prim__.bytes_pack(0, f"{px.len()}H", [px])
+    var seed = 7
+    for round in 0..400 {
+        let kind = if round % 2 == 0 { "rvl" } else { "png" }
+        let (data, _f) = encode_compressed_depth(img, format: kind)
+        var b: list[int] = __prim__.bytes_to_list(data)
+        for e in 0..3 {
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            let at = seed % b.len()
+            if seed % 5 == 0 { b = b.slice(0, max(1, at)) } else { b[at] = seed // 7 % 256 }
+        }
+        try {
+            decode_compressed_depth(bytes(b), "16UC1", kind)
+        } catch err: Error {
+        }
+        try {
+            decode_png(bytes(b).slice(12, b.len()))
+        } catch err: Error {
+        }
+    }
+}

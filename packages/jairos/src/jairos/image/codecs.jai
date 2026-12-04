@@ -180,6 +180,9 @@ pub fn decode_png(data: bytes, encoding: str = "") -> Image {
         at += 12 + n
     }
     if interlace != 0 { throw CodecError("interlaced PNG is not supported") }
+    if width <= 0 or height <= 0 or width > 1 << 24 or height > 1 << 24 or width * height > 1 << 28 {
+        throw CodecError(f"PNG size {width}x{height} is out of range")
+    }
     if bits != 8 and bits != 16 { throw CodecError(f"PNG bit depth {bits} is not supported") }
     let channels = if colour == 0 {
         1
@@ -197,7 +200,11 @@ pub fn decode_png(data: bytes, encoding: str = "") -> Image {
     }
     let depth = bits // 8
     let row_bytes = width * channels * depth
-    let raw = __prim__.inflate(__prim__.bytes_join(idat), (row_bytes + 1) * height)
+    let raw = __prim__.inflate(
+        __prim__.bytes_join(idat),
+        (row_bytes + 1) * height,
+        (row_bytes + 1) * height + 1
+    )
     if raw.len() < (row_bytes + 1) * height { throw CodecError("PNG image data is short") }
     var filtered = false
     for y in 0..height {
