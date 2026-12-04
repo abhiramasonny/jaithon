@@ -3,7 +3,7 @@
 from std.io import Path, read_bytes
 from std.linalg import quat, transform, vec3
 from std.render.data import MeshData
-from std.render.scene import EnvironmentMap, Material, Node, SKY_PHYSICAL, SKY_STUDIO, SKY_WAREHOUSE
+from std.render.scene import EnvironmentMap, Material, Node, SKY_PHYSICAL, SKY_STUDIO, SKY_WAREHOUSE, SpotLight
 from std.render.scene import SURFACE_ASPHALT, SURFACE_CONCRETE, SURFACE_GRASS, Scene, Texture
 from std.render.scene import procedural_textures
 from std.render.shapes import plane
@@ -90,6 +90,7 @@ pub fn outdoor(
     }
     sky.sun_radius = 0.0047
     sky.ground_albedo = [0.08, 0.1, 0.05]
+    sky.fog = 0.0035
     sky.shadow_distance = 40.0
     sky.cascades = 4
     scene.update_sky()
@@ -127,16 +128,16 @@ fn _cyclorama(width: float, depth: float, height: float, radius: float, steps: i
     return MeshData(pos, idx, nrm, uv)
 }
 
-#: A photo studio: soft boxes in the environment, a soft key light from `key_azimuth` and a seamless
-#: curved backdrop (`color`, matte) behind the origin facing -X, or the HDR studio image at `hdr`.
-#: Returns the backdrop node.
+#: A photo studio: soft boxes in the environment, a large soft key spot light from `key_azimuth` aimed at
+#: the origin, a faint top fill, and a seamless curved backdrop (`color`, matte) behind the origin facing
+#: -X; or the HDR studio image at `hdr` as the environment. Returns the backdrop node.
 pub fn studio(
     scene: Scene,
     hdr: str? = null,
-    color: list[float] = [0.42, 0.42, 0.43, 1.0],
+    color: list[float] = [0.2, 0.2, 0.21, 1.0],
     distance: float = 3.0,
     key_azimuth: float = 2.3,
-    key: float = 2.4
+    key: float = 3.0
 ) -> Node {
     let sky = scene.sky
     if hdr is not null {
@@ -145,15 +146,19 @@ pub fn studio(
     } else {
         sky.model = SKY_STUDIO
     }
-    sky.set_sun(0.75, key_azimuth)
-    sky.sun_color = [1.0, 0.97, 0.93]
-    sky.sun_intensity = key
-    sky.sun_radius = 0.12
+    sky.set_sun(1.3, key_azimuth)
+    sky.sun_color = [1.0, 0.98, 0.96]
+    sky.sun_intensity = 0.35
+    sky.sun_radius = 0.2
     sky.blur = 0.0
-    sky.intensity = 1.0
+    sky.intensity = 0.25
     sky.shadow_distance = 12.0
     sky.cascades = 3
     scene.update_sky()
+    let r = 3.2
+    let at = vec3(r * math.cos(key_azimuth) * 0.8, r * math.sin(key_azimuth) * 0.8, 2.4)
+    let aim = vec3(-at.x, -at.y, 0.4 - at.z)
+    let _k = scene.add_light(SpotLight(at, aim, [1.0, 0.97, 0.93], key * r * r, 0.0, 0.5, 0.95, 0.45))
     let mesh = _cyclorama(14.0, 12.0, 7.0, 2.5, 24)
     let m = Material(color, 0.0, 0.62)
     let n = scene.add_mesh(mesh, m, transform(quat(), vec3(distance, 0.0, 0.0)))

@@ -10,7 +10,7 @@ from std.linalg import quat, transform, vec3
 from std.os import argv, cwd, env_or
 from std.render import Camera, Material, Mesh, Node, PATHTRACE, RASTER, Renderer, Scene, Target, pose16
 from std.render import VideoWriter, contact_sheet, encode_rgba, has_raytracing, is_available, load_model, look_at
-from std.render import outdoor, pad, save_png, sphere, studio, texture_set, warehouse
+from std.render import box, outdoor, pad, save_png, sphere, studio, texture_set, warehouse
 import std.math as math
 import std.time.precise as precise
 
@@ -34,7 +34,7 @@ fn _arg(name: str, default: str) -> str {
 
 fn _flag(name: str) -> bool { return argv().contains(name) }
 
-fn _yaw(a: float) -> quat { return quat(math.cos(a / 2.0), 0.0, 0.0, math.sin(a / 2.0)) }
+fn _yaw(a: float) -> quat { return quat(0.0, 0.0, math.sin(a / 2.0), math.cos(a / 2.0)) }
 
 fn _place(n: Node, m: list[float], at: transform) -> void {
     n.set_matrix(_mul(pose16(at), m))
@@ -192,21 +192,35 @@ fn _hdr(name: str) -> str? {
 
 fn _drone_scene() -> tuple[Scene, X500] {
     let scene = Scene()
-    let ground = _ground_set("aerial_grass_rock", 5.0)
+    let ground = _ground_set("aerial_grass_rock", 9.0)
     outdoor(scene, hdr: _hdr("kloofendal_48d_partly_cloudy_puresky"), ground: ground)
     scene.sky.background = 1.0
     scene.update_sky()
     pad(scene, 3.2, ground: _ground_set("asphalt_02", 1.6))
+    _markings(scene)
     let drone = X500(scene)
     drone.update(transform(quat(), vec3(0.0, 0.0, 0.24)), 0.3)
     return (scene, drone)
+}
+
+fn _markings(scene: Scene) -> void {
+    let paint = Material(_rgb(0.72, 0.72, 0.7), 0.0, 0.7)
+    let bar = Mesh(box(1.0, 1.0, 1.0))
+    let z = 0.006
+    let segs = 72
+    for i in 0..segs {
+        let a = 2.0 * math.PI * i / segs
+        scene.add(bar, paint, transform(_yaw(a), vec3(1.3 * math.cos(a), 1.3 * math.sin(a), z)), vec3(0.07, 0.115, 0.004))
+    }
+    for y in [-0.27, 0.27] { scene.add(bar, paint, transform(quat(), vec3(0.0, y, z)), vec3(0.8, 0.1, 0.004)) }
+    scene.add(bar, paint, transform(quat(), vec3(0.0, 0.0, z)), vec3(0.1, 0.54, 0.004))
 }
 
 fn _studio_scene() -> Scene {
     let scene = Scene()
     studio(scene, distance: 2.6, key_azimuth: 2.5)
     let _go2 = _robot(scene, _home(MENAGERIE) + "/unitree_go2/go2.xml", [0.15, 0.55, 0.27, 0.9659, 0.0, 0.0, -0.2588, 0.0, 0.9, -1.8, 0.0, 0.9, -1.8, 0.0, 0.9, -1.8, 0.0, 0.9, -1.8])
-    let _panda = _robot(scene, _home(MENAGERIE) + "/franka_emika_panda/panda.xml", [0.3, -0.5, 0.0, -2.0, 0.0, 1.9, 0.6, 0.04, 0.04])
+    let _panda = _robot(scene, _home(MENAGERIE) + "/franka_emika_panda/panda.xml", [0.2, -0.25, 0.0, -2.25, 0.0, 2.0, 1.0, 0.04, 0.04])
     return scene
 }
 
@@ -262,8 +276,9 @@ fn _time_pt(scene: Scene, cam: Camera, w: int, h: int) -> void {
 fn _turntable(drone: X500, t: float) -> Camera {
     let a = 0.35 * t + 2.5
     let lift = 0.55 * (0.5 - 0.5 * math.cos(math.PI * min(t / 2.0, 1.0)))
-    drone.update(transform(quat(), vec3(0.0, 0.0, 0.24 + lift)), 2.0 * math.PI * 90.0 * t)
-    return Camera(look_at(vec3(1.7 * math.cos(a), 1.7 * math.sin(a), 0.75), vec3(0.0, 0.0, 0.35)), fov_y: 0.6)
+    let z = 0.24 + lift
+    drone.update(transform(quat(), vec3(0.0, 0.0, z)), 2.0 * math.PI * 90.0 * t)
+    return Camera(look_at(vec3(1.6 * math.cos(a), 1.6 * math.sin(a), 0.45 + 0.4 * lift), vec3(0.0, 0.0, z - 0.05)), fov_y: 0.6)
 }
 
 fn main() -> void {
@@ -284,11 +299,11 @@ fn main() -> void {
     let pt = Renderer(target, PATHTRACE)
     pt.settings.samples_per_frame = 8
     let (drone_scene, drone) = _drone_scene()
-    let drone_cam = Camera(look_at(vec3(-1.25, -0.95, 0.62), vec3(0.0, 0.0, 0.2)), fov_y: 0.55)
+    let drone_cam = Camera(look_at(vec3(-1.05, -0.8, 0.5), vec3(0.0, 0.0, 0.3)), fov_y: 0.6)
     let studio_scene = _studio_scene()
-    let studio_cam = Camera(look_at(vec3(-2.3, 0.05, 1.05), vec3(0.3, 0.05, 0.38)), fov_y: 0.62)
+    let studio_cam = Camera(look_at(vec3(-2.4, 0.25, 1.0), vec3(0.2, 0.08, 0.42)), fov_y: 0.52)
     let grid_scene = _grid_scene()
-    let grid_cam = Camera(look_at(vec3(-3.6, -1.3, 2.2), vec3(0.0, 0.0, 0.15)), fov_y: 0.55)
+    let grid_cam = Camera(look_at(vec3(-3.4, -0.9, 2.6), vec3(-0.05, 0.0, 0.1)), fov_y: 0.6)
     let shots = [("drone", drone_scene, drone_cam), ("studio", studio_scene, studio_cam), ("materials", grid_scene, grid_cam)]
     let only = _arg("--only", "")
     for (name, scene, cam) in shots {

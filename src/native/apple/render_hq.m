@@ -139,7 +139,7 @@ static EnvP envParams(JaiRScene *s, bool toa) {
     p.ground = f4(e->ground, e->ambient);
     p.p = simd_make_float4((float)e->model, e->intensity > 0 ? e->intensity : 1.0f, e->rotation, turb);
     p.groundAlbedo = f4(e->groundAlbedo, e->blur);
-    p.sky = simd_make_float4(e->background > 0 ? e->background : 1.0f, s->envMap != nil ? 1.0f : 0.0f, 0, 0);
+    p.sky = simd_make_float4(e->background > 0 ? e->background : 1.0f, s->envMap != nil ? 1.0f : 0.0f, e->fog, 0);
     return p;
 }
 

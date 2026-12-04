@@ -500,6 +500,7 @@ typedef struct {
     int   model;
     float intensity, rotation, turbidity, sunRadius, blur, background;
     float groundAlbedo[3];
+    float fog;
 } JaiRenderEnv;
 
 typedef struct {

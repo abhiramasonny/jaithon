@@ -358,6 +358,12 @@ fragment float4 fsHq(HOut in [[stage_in]], bool front [[front_facing]], constant
         amb += tc * transmission * (1.0 - fresnel(F0, nov).g);
     }
     float3 c = lo + amb + m.emissive;
+    if (f.env.sky.z > 0.0 && f.viewport.z == 0.0) {
+        float3 dv = -V;
+        float k = 1.0 - exp(-f.env.sky.z * length(f.camPos.xyz - in.world));
+        float3 haze = spec.sample(cs, normalize(float3(dv.xy, 0.03)), level(mips - 3.0)).rgb;
+        c = mix(c, haze, k);
+    }
     return float4(c, alpha);
 }
 

@@ -13,7 +13,7 @@
 #define VIEW_FLOATS 33
 #define LIDAR_FLOATS 27
 #define ENV_FLOATS 19
-#define ENV_FLOATS_FULL 29
+#define ENV_FLOATS_FULL 30
 #define MATERIAL_FLOATS 13
 #define MATERIAL_FLOATS_FULL 27
 #define SETTINGS_FLOATS 24
@@ -521,6 +521,7 @@ static bool nRenderSceneEnv(int argc, Value *args, Value *out) {
         env.blur = f[24];
         env.background = f[25];
         memcpy(env.groundAlbedo, f + 26, sizeof env.groundAlbedo);
+        env.fog = f[29];
     }
     jaiRenderSceneEnv(scene, &env, map);
     *out = NULL_VAL;

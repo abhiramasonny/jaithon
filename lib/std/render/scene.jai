@@ -426,7 +426,8 @@ pub class SpotLight {
 #: every direction (image-based light) and fills the background. `model` picks the environment (see
 #: `SKY_GRADIENT`); the basic renderer always draws the gradient. `intensity` scales the environment,
 #: `rotation` turns it about +Z, `sun_radius` is the sun's angular radius (soft shadow size), `blur`
-#: (0 to 1) softens the background, `background` scales only what the camera sees directly.
+#: (0 to 1) softens the background, `background` scales only what the camera sees directly, and `fog` (per
+#: meter) fades distant geometry into the horizon haze in the photoreal modes.
 pub class Sky {
     pub var sun_direction: vec3
     pub var sun_color: list[float]
@@ -446,6 +447,7 @@ pub class Sky {
     pub var blur: float
     pub var background: float
     pub var ground_albedo: list[float]
+    pub var fog: float
     pub var map: Texture?
 
     #: A clear day: sun from the south-west, 45 degrees up.
@@ -468,6 +470,7 @@ pub class Sky {
         self.blur = 0.0
         self.background = 1.0
         self.ground_albedo = [0.2, 0.2, 0.18]
+        self.fog = 0.0
         self.map = null
     }
 
@@ -493,7 +496,7 @@ pub class Sky {
         }
     }
 
-    #: The 29 floats the render primitives take.
+    #: The 30 floats the render primitives take.
     pub fn record(self) -> list[float] {
         let d = self.sun_direction
         let i = self.sun_intensity
@@ -506,6 +509,7 @@ pub class Sky {
         out.extend([float(self.model), self.intensity, self.rotation, self.turbidity, self.sun_radius])
         out.extend([self.blur, self.background])
         out.extend(self.ground_albedo)
+        out.push(self.fog)
         return out
     }
 }

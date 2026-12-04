@@ -239,7 +239,8 @@ kernel void ptTrace(texture2d<float, access::read_write> acc [[texture(0)]],
         float prevPdf = 0.0;
         bool specular = true;
         float3 albedo = 1.0, firstN = 0.0;
-        float firstZ = 1e9;
+        float firstZ = 1e9, fogK = 0.0;
+        float3 haze = 0.0;
         for (int depth = 0; depth <= int(u.z); depth++) {
             PtHit h = ptIntersect(as, insts, mats, texs, o, d);
             if (!h.hit) {
@@ -269,6 +270,11 @@ kernel void ptTrace(texture2d<float, access::read_write> acc [[texture(0)]],
                 albedo = h.base;
                 firstN = h.n;
                 firstZ = h.t;
+                if (f.env.sky.z > 0.0 && f.viewport.z == 0.0) {
+                    constexpr sampler hs(filter::linear, mip_filter::linear);
+                    fogK = 1.0 - exp(-f.env.sky.z * h.t);
+                    haze = cube.sample(hs, normalize(float3(d.xy, 0.03)), level(5.0)).rgb;
+                }
             }
             if (h.unlit) {
                 L += T * (h.base + h.emissive);
@@ -372,7 +378,7 @@ kernel void ptTrace(texture2d<float, access::read_write> acc [[texture(0)]],
                 T /= pr;
             }
         }
-        L = max(L, 0.0);
+        L = mix(max(L, 0.0), haze, fogK);
         if (!all(isfinite(L))) L = 0.0;
         sumC += float4(L, luminance(L) * luminance(L));
         sumA += float4(albedo, 1.0);
