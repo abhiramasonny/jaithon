@@ -208,7 +208,7 @@ pub class Environment {
 
     fn _ground_cover(self) -> void {
         let cover = Scatter(self.scene, [-14.5, 24.5, -14.5, 24.5])
-        let grass = [0.2, 0.3, 0.09]
+        let grass = [0.34, 0.36, 0.14]
         let _a = cover.add(
             grass_tuft(9, 3),
             45000,
