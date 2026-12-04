@@ -5,10 +5,10 @@ import std.math as math
 import std.os as os
 from std.io import read_file
 from std.linalg import vec3
-from std.render import Camera, PATHTRACE, RASTER, RenderSettings, record_scene
+from std.render import Camera, PATHTRACE, RASTER, record_scene
 from std.time import monotonic_ns
 import jaizebo.x500 as x500
-from jaizebo.cinema import ChaseCam, Tripod, blend
+from jaizebo.cinema import ChaseCam, Tripod, blend, demo_settings
 from jaizebo.environment import Environment
 from jaizebo.phys.sdf import load_sdf
 from jaizebo.phys.world import World
@@ -30,10 +30,10 @@ fn _flag(name: str, fallback: str) -> str {
     return fallback
 }
 let mode = if _flag("--mode", "raster") == "pt" { PATHTRACE } else { RASTER }
-let motion = int(_flag("--motion", "16"))
+let motion = int(_flag("--motion", "8"))
 let clip_at = float(_flag("--clip", "-1"))
 let clip_len = float(_flag("--length", "4"))
-let settings = RenderSettings()
+let settings = demo_settings()
 settings.motion_blur = motion <= 1
 settings.aperture = float(_flag("--aperture", "0.006"))
 settings.samples_per_frame = 1
@@ -78,6 +78,19 @@ if world_file != "" {
     print(f"world {world_file}: {sync.apply_model_lights()} lights from the SDF")
 }
 let env: Environment? = if world_file == "" { Environment(sync.scene, "airfield") } else { null }
+if env is not null and _flag("--fog", "") != "" {
+    sync.scene.sky.fog = float(_flag("--fog", "0"))
+    sync.scene.update_sky()
+}
+settings.exposure_compensation = float(_flag("--ev", "-0.3"))
+settings.tonemap = int(_flag("--tonemap", "0"))
+settings.rt_reflections = _flag("--reflections", "0") == "1"
+settings.ao = _flag("--ao", "1") == "1"
+if _flag("--sun", "") != "" {
+    sync.scene.sky.sun_intensity = sync.scene.sky.sun_intensity * float(_flag("--sun", "1"))
+    sync.scene.sky.intensity = float(_flag("--envi", "1"))
+    sync.scene.update_sky()
+}
 let fx = RotorFx(sync, float(_flag("--shutter", "0.25")))
 var blade_files: list[str] = []
 for i in 0..4 {

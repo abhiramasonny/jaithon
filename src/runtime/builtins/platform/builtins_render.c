@@ -1009,7 +1009,8 @@ static bool nRenderImageDecode(int argc, Value *args, Value *out) {
         return false;
     ObjBytes *b = AS_BYTES(args[0]);
     int w = 0, h = 0, have = 0;
-    if ((ch != 1 && ch != 3 && ch != 4) || !jaiImageDecodeSize(b->data, b->length, &w, &h, &have))
+    if ((ch != 1 && ch != 3 && ch != 4) || !jaiImageDecodeSize(b->data, b->length, &w, &h, &have) || w <= 0 ||
+        h <= 0 || w > (1 << 24) || h > (1 << 24) || (uint64_t)w * (uint64_t)h > ((uint64_t)1 << 28))
         return jaiThrow(vm.cValueError, "render_image_decode(): the data is not an image the platform codec can read");
     size_t capacity = (size_t)w * (size_t)h * (size_t)ch;
     uint8_t *buf = malloc(capacity ? capacity : 1);

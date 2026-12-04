@@ -3,6 +3,7 @@
 import jairos as ros
 from jairos import Context, Node, QoS, SingleThreadedExecutor
 from jairos.msg.std_msgs import String, Empty
+from jairos.msg.geometry_msgs import Twist
 from jairos.security.policy import Permissions
 from std.io import write_file
 from std.os import argv
@@ -24,12 +25,23 @@ fn main() -> int {
     ex.add_node(node)
     var quit = false
     node.subscribe(Empty, topic + "_quit", fn(_m: any) -> void { quit = true }, qos: QoS(depth: 10))
-    let p = node.publisher(String, topic, qos: QoS(depth: 100))
+    let loans = role == "loan_talker"
+    let p = node.publisher(if loans { Twist } else { String }, topic, qos: QoS(depth: 100))
     write_file(report, f"ready {if ctx.security != null { ctx.security.identity.enclave } else { "none" }}\n")
     let deadline = monotonic_ns() + 60_000_000_000
     var i = 0
     while not quit and monotonic_ns() < deadline {
-        p.publish(String(data: f"secret message {i}"))
+        if loans {
+            if p.get_subscription_count() > 0 {
+                let loan = p.loan_slot()
+                let v = loan.f64(0, 6)
+                v[0] = float(i)
+                loan.length = 48
+                p.publish(loan)
+            }
+        } else {
+            p.publish(String(data: f"secret message {i}"))
+        }
         i += 1
         ex.spin_once(0.005)
     }

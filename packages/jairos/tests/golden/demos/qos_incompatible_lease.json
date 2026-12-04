@@ -1,0 +1,26 @@
+{
+ "scenario": "qos_incompatible_lease",
+ "procs": {
+  "node": {
+   "stdout": [
+    "Liveliness lease duration incompatibility selected.",
+    "Incompatibility condition: publisher liveliness lease duration > subscription liveliness lease duration",
+    "Setting publisher liveliness lease duration to: 2 seconds",
+    "Setting subscription liveliness lease duration to: 1 seconds",
+    ""
+   ],
+   "stderr": [
+    "[INFO] [T] [talker]: Talker starting up",
+    "[INFO] [T] [listener]: Listener starting up",
+    "[INFO] [T] [talker]: Offered incompatible qos - total 1 delta 1 last_policy_kind: 8",
+    "[INFO] [T] [listener]: Requested incompatible qos - total 1 delta 1 last_policy_kind: 8",
+    "[INFO] [T] [talker]: Publishing: 'Talker says 0'",
+    "[INFO] [T] [talker]: Publishing: 'Talker says 1'",
+    "[INFO] [T] [talker]: Publishing: 'Talker says 2'",
+    "[INFO] [T] [talker]: Publishing: 'Talker says 3'",
+    "[INFO] [T] [talker]: Publishing: 'Talker says 4'"
+   ],
+   "exit": 0
+  }
+ }
+}

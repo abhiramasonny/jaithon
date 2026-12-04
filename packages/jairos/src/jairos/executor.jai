@@ -255,7 +255,9 @@ pub class SingleThreadedExecutor {
         let rt = self.rt
         if not self.context.ok() { return false }
         if self.next_from_pass() { return true }
+        let completed = rt.completions
         rt.pump()
+        if rt.completions != completed { return true }
         rt.check_timing()
         self.pass_list = self.collect()
         if self.next_from_pass() { return true }
@@ -277,6 +279,7 @@ pub class SingleThreadedExecutor {
             } else {
                 rt.wait(until)
             }
+            if rt.completions != completed { return true }
             rt.check_timing()
             self.pass_list = self.collect()
             if self.next_from_pass() { return true }
@@ -550,17 +553,42 @@ fn _executor_for(node: Node, executor: any) -> any {
     return e
 }
 
-#: Spin `node` until the context shuts down (rclpy's `rclpy.spin`).
-pub fn spin(node: Node, executor: any = null) -> void { _executor_for(node, executor).spin() }
+fn _release(node: Node, e: any, borrowed: bool) -> void {
+    if borrowed and node.executor != null and id(node.executor) == id(e) { e.remove_node(node) }
+}
+
+#: Spin `node` until the context shuts down (rclpy's `rclpy.spin`). A node that was in no executor
+#: leaves the global one afterwards, as in rclpy and rclcpp.
+pub fn spin(node: Node, executor: any = null) -> void {
+    let borrowed = executor == null and node.executor == null
+    let e = _executor_for(node, executor)
+    try {
+        e.spin()
+    } finally {
+        _release(node, e, borrowed)
+    }
+}
 
 #: Run one callback of `node` (rclpy's `rclpy.spin_once`).
 pub fn spin_once(node: Node, timeout_sec: any = null, executor: any = null) -> bool {
-    return _executor_for(node, executor).spin_once(timeout_sec)
+    let borrowed = executor == null and node.executor == null
+    let e = _executor_for(node, executor)
+    try {
+        return e.spin_once(timeout_sec)
+    } finally {
+        _release(node, e, borrowed)
+    }
 }
 
 #: Spin `node` until `future` completes (rclpy's `rclpy.spin_until_future_complete`).
 pub fn spin_until_future_complete(node: Node, future: Future, timeout_sec: any = null, executor: any = null) -> bool {
-    return _executor_for(node, executor).spin_until_future_complete(future, timeout_sec)
+    let borrowed = executor == null and node.executor == null
+    let e = _executor_for(node, executor)
+    try {
+        return e.spin_until_future_complete(future, timeout_sec)
+    } finally {
+        _release(node, e, borrowed)
+    }
 }
 
 set_spin_until(spin_until_future_complete)

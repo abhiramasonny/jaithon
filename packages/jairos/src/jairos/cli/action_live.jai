@@ -39,7 +39,7 @@ pub fn cmd_send_goal(args: list[str]) -> int {
         let handle = client.send_goal(goal, feedback_callback: on_feedback)
         if not handle.accepted {
             emit("Goal was rejected.")
-            return 1
+            return 0
         }
         emit(f"Goal accepted with ID: {bytes(handle.goal_id.uuid).hex()}\n")
         let f = handle.get_result_async()

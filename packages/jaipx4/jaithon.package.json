@@ -2,7 +2,9 @@
   "schema": 1,
   "name": "jaipx4",
   "version": "0.1.0",
-  "description": "JaiPX4: PX4's multicopter flight core (filters, rate, attitude and position control, control allocation) in typed Jaithon",
+  "description": "JaiPX4: PX4 for multicopters in typed Jaithon (flight core, EKF2, commander, navigator, MAVLink, ULog) flying jaiZebo",
   "source": "src",
-  "dependencies": {}
+  "dependencies": {
+    "jaizebo": "^0.1.0"
+  }
 }

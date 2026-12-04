@@ -1,0 +1,69 @@
+{
+ "scenario": "fibonacci_action_cli",
+ "procs": {
+  "server": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [fibonacci_action_server]: Received goal request with order 3",
+    "[INFO] [T] [fibonacci_action_server]: Executing goal",
+    "[INFO] [T] [fibonacci_action_server]: Publish feedback",
+    "[INFO] [T] [fibonacci_action_server]: Publish feedback",
+    "[INFO] [T] [fibonacci_action_server]: Goal succeeded",
+    "[INFO] [T] [fibonacci_action_server]: Received goal request with order 50",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  },
+  "list": {
+   "stdout": [
+    "/fibonacci [action_tutorials_interfaces/action/Fibonacci]"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "goal": {
+   "stdout": [
+    "Waiting for an action server to become available...",
+    "Sending goal:",
+    "     order: 3",
+    "",
+    "Goal accepted with ID: <ID>",
+    "",
+    "Feedback:",
+    "    partial_sequence:",
+    "- 0",
+    "- 1",
+    "- 1",
+    "",
+    "Feedback:",
+    "    partial_sequence:",
+    "- 0",
+    "- 1",
+    "- 1",
+    "- 2",
+    "",
+    "Result:",
+    "    sequence:",
+    "- 0",
+    "- 1",
+    "- 1",
+    "- 2",
+    "",
+    "Goal finished with status: SUCCEEDED"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "rejected": {
+   "stdout": [
+    "Waiting for an action server to become available...",
+    "Sending goal:",
+    "     order: 50",
+    "",
+    "Goal was rejected."
+   ],
+   "stderr": [],
+   "exit": 0
+  }
+ }
+}

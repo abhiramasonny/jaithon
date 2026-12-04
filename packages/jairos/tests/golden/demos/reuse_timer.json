@@ -1,0 +1,20 @@
+{
+ "scenario": "reuse_timer",
+ "procs": {
+  "node": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [reuse_timer]: in periodic_timer callback",
+    "[INFO] [T] [reuse_timer]:   resetting one off timer",
+    "[INFO] [T] [reuse_timer]: in one_off_timer callback",
+    "[INFO] [T] [reuse_timer]: in periodic_timer callback",
+    "[INFO] [T] [reuse_timer]:   not resetting one off timer",
+    "[INFO] [T] [reuse_timer]: in periodic_timer callback",
+    "[INFO] [T] [reuse_timer]:   not resetting one off timer",
+    "[INFO] [T] [reuse_timer]: in periodic_timer callback",
+    "[INFO] [T] [reuse_timer]:   resetting one off timer"
+   ],
+   "exit": null
+  }
+ }
+}

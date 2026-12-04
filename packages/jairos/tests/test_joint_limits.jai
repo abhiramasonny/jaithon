@@ -1,9 +1,10 @@
 #: joint_limits and transmission_interface: limits from the URDF and interface params, the saturation
 #: limiter by hand, enforcement in the controller manager, and the three transmissions both ways.
 import jairos as ros
-from jairos import Parameter, Node, Context, TimeSource
+from jairos import Parameter, Node, Context, TimeSource, Duration
 from jairos.urdf import parse as parse_urdf
 from jairos.control import JointLimits, SoftJointLimits, JointSaturationLimiter, limits_from_urdf, soft_limits_from_urdf
+from jairos.control import JointLimitsError, apply_interface_limits
 from jairos.control import declare_joint_limits, SimpleTransmission, DifferentialTransmission, FourBarLinkageTransmission
 from jairos.control import load_transmission, parse_control_resources_from_urdf, TransmissionError, STRICT
 from jairos.control.testing import ControlRig, arm_urdf
@@ -53,13 +54,17 @@ fn test_limits_from_urdf_and_parameters() -> void {
     ctx.shutdown()
 }
 
-fn test_saturation_limiter_by_hand() -> void {
+fn hard_limits() -> JointLimits {
     let lim = JointLimits()
     lim.restrict("position", -1.0, 1.0)
     lim.restrict("velocity", -2.0, 2.0)
     lim.restrict("effort", -5.0, 5.0)
+    return lim
+}
+
+fn test_saturation_limiter_by_hand() -> void {
     let s = JointSaturationLimiter()
-    s.add_joint("j", lim, null, [0, 1, 2, 3, 4, -1])
+    s.add_joint("j", hard_limits(), null, [0, 1, -1, -1, -1, 2, 3, 4, -1, -1])
     var v: list[float] = [0.0, 0.0, 0.5, 0.0, 0.0]
     s.enforce(v, 0.01)
     assert_near(v[2], 0.02)
@@ -69,8 +74,7 @@ fn test_saturation_limiter_by_hand() -> void {
     v[2] = 5.0
     v[3] = 3.0
     v[4] = -7.0
-    let n = s.enforce(v, 0.01)
-    assert_eq(n, 3)
+    assert_eq(s.enforce(v, 0.01), 3)
     assert_near(v[2], 0.05)
     assert_near(v[3], 2.0)
     assert_near(v[4], -5.0)
@@ -79,17 +83,81 @@ fn test_saturation_limiter_by_hand() -> void {
     s.enforce(v, 0.01)
     assert_near(v[3], 0.1)
     v[0] = 1.2
-    v[1] = 0.5
-    v[3] = 1.0
-    v[4] = 3.0
-    s.enforce(v, 0.01)
-    assert_near(v[3], 0.0)
-    assert_near(v[4], 0.0)
+    assert_throws(JointLimitsError, || s.enforce(v, 0.01))
+    let vel = JointSaturationLimiter()
+    vel.add_joint("j", hard_limits(), null, [0, 1, -1, -1, -1, -1, 2, 3, -1, -1])
+    var w: list[float] = [1.2, 0.5, 1.0, 3.0]
+    vel.enforce(w, 0.01)
+    assert_eq((w[2], w[3]), (0.0, 0.0))
+    w[0] = 1.001
+    w[2] = -1.0
+    vel.enforce(w, 0.01)
+    assert_near(w[2], -1.0)
+    w[2] = 1.0
+    vel.enforce(w, 0.01)
+    assert_eq(w[2], 0.0)
     let soft = JointSaturationLimiter()
-    soft.add_joint("j", lim, SoftJointLimits(-0.8, 0.8, 10.0, 3.0), [0, 1, -1, 2, -1, -1])
-    var w: list[float] = [0.79, 0.0, 2.0]
-    soft.enforce(w, 0.01)
-    assert_near(w[2], 0.1)
+    soft.add_joint(
+        "j",
+        hard_limits(),
+        SoftJointLimits(-0.8, 0.8, 10.0, 3.0),
+        [0, 1, -1, -1, -1, -1, 2, -1, -1, -1]
+    )
+    var x: list[float] = [0.79, 0.0, 2.0]
+    soft.enforce(x, 0.01)
+    assert_near(x[2], 0.1)
+    x[0] = 0.85
+    x[2] = 2.0
+    soft.enforce(x, 0.01)
+    assert_near(x[2], -3.14159265358979 / 180.0)
+}
+
+fn test_jerk_claims_and_interface_limits() -> void {
+    let urdf = "<robot name='r'><link name='a'/><link name='b'/>" +
+        "<joint name='j1' type='revolute'><parent link='a'/><child link='b'/><limit lower='-1.0' upper='1.0' effort='5' velocity='2'/></joint>" +
+        "<ros2_control name='hw' type='system'><hardware><plugin>mock_components/GenericSystem</plugin></hardware>" +
+        "<joint name='j1'><command_interface name='position'><param name='min'>-0.5</param><param name='max'>2.0</param></command_interface>" +
+        "<command_interface name='velocity'><param name='min'>-1.5</param><param name='max'>3</param></command_interface>" +
+        "<command_interface name='acceleration'><param name='min'>-4</param><param name='max'>6</param></command_interface>" +
+        "<command_interface name='jerk'><param name='max'>-20</param></command_interface>" +
+        "<command_interface name='effort'><limits enable='false'/><param name='max'>1</param></command_interface>" +
+        "<state_interface name='position'/></joint></ros2_control></robot>"
+    let info = parse_control_resources_from_urdf(urdf)[0].joints[0]
+    let robot = parse_urdf(urdf)
+    let l = apply_interface_limits(
+        info,
+        limits_from_urdf(robot.joint("j1") ?? (throw ValueError("j1")))
+    )
+    assert_eq((l.min_position, l.max_position, l.max_velocity), (-0.5, 1.0, 1.5))
+    assert_eq(
+        (
+            l.has_acceleration_limits,
+            l.max_acceleration,
+            l.has_deceleration_limits,
+            l.max_deceleration
+        ),
+        (true, 6.0, true, 4.0)
+    )
+    assert_eq((l.has_jerk_limits, l.max_jerk, l.has_effort_limits), (true, 20.0, false))
+    let off = urdf.replace(
+        "<joint name='j1'><command_interface",
+        "<joint name='j1'><limits enable='false'/><command_interface"
+    )
+    let none = apply_interface_limits(
+        parse_control_resources_from_urdf(off)[0].joints[0],
+        limits_from_urdf(robot.joint("j1") ?? (throw ValueError("j1")))
+    )
+    assert_eq(
+        (none.has_position_limits, none.has_velocity_limits, none.has_jerk_limits),
+        (false, false, false)
+    )
+    let s = JointSaturationLimiter()
+    s.add_joint("j1", l, null, [-1, -1, -1, -1, -1, -1, -1, -1, 0, 1])
+    var v: list[float] = [9.0, -50.0]
+    assert_eq(s.enforce(v, 0.01, {}), 0)
+    assert_eq(v, [9.0, -50.0])
+    assert_eq(s.enforce(v, 0.01, {"j1/acceleration": "c", "j1/jerk": "c"}), 2)
+    assert_eq(v, [6.0, -20.0])
 }
 
 fn test_manager_enforces_command_limits() -> void {
@@ -111,6 +179,9 @@ fn test_manager_enforces_command_limits() -> void {
     rig.run(100)
     assert_near(rig.state("joint1/position"), 0.5)
     assert_eq(rig.cm.resource_manager.limiter.names, ["joint1"])
+    let rm = rig.cm.resource_manager
+    rm.values[rm.state_slots["joint1/position"]] = 0.6
+    assert_throws(JointLimitsError, || rm.enforce_command_limits(Duration(nanoseconds: 10000000)))
     rig.close()
 }
 
