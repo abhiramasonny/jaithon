@@ -1,4 +1,4 @@
-#: vsc category=dynamic typed=dyn
+#: vsc category=dynamic typed=yes
 #: Object-heavy simulation: 400 Particle objects stepped 160000 times under four polymorphic Force subclasses.
 const PARTICLES: int = 400
 const STEPS: int = 160000
@@ -83,18 +83,21 @@ class Wind extends Force {
     }
 }
 
+@compile
+fn step(ps: list[Particle], forces: list[Force], dt: float) {
+    for p in ps {
+        for f in forces { f.apply(p) }
+        p.integrate(dt)
+    }
+}
+
 fn main() -> int {
     var ps: list[Particle] = []
     for i in 0..PARTICLES {
         ps.push(Particle(float(i % 20) - 10.0, float(i // 20) - 10.0, float(i % 7) * 0.1, float(i % 5) * -0.1))
     }
     let forces: list[Force] = [Gravity(9.81), Drag(0.1), Spring(0.0, 0.0, 2.0), Wind(0.5)]
-    for _s in 0..STEPS {
-        for p in ps {
-            for f in forces { f.apply(p) }
-            p.integrate(DT)
-        }
-    }
+    for _s in 0..STEPS { step(ps, forces, DT) }
     var sx: float = 0.0
     var sy: float = 0.0
     var sv: float = 0.0

@@ -69,6 +69,23 @@ pub fn front(path: str, text: str) -> tuple[Unit, Node] {
                     if name in m.fns { unit.imported[alias ?? name] = (m, name) }
                 }
             }
+            var wanted: list[str] = []
+            for item in stmt.records("items") {
+                let name: str = item["name"]
+                wanted.push(name)
+            }
+            let cu = mu ?? _const_unit(unit, path, source, wanted)
+            if cu is not null {
+                let c: Unit = cu ?? (throw ValueError("tier: unit"))
+                for item in stmt.records("items") {
+                    let name: str = item["name"]
+                    let alias: str? = item.get("alias", null)
+                    if name in c.consts {
+                        unit.consts[alias ?? name] = c.consts[name]
+                        unit.const_home[alias ?? name] = c
+                    }
+                }
+            }
             if source == "std.math" or source == "std.bits" {
                 for item in stmt.records("items") {
                     let name: str = item["name"]
@@ -99,6 +116,11 @@ pub fn front(path: str, text: str) -> tuple[Unit, Node] {
             if mu is not null and stmt.has("alias") {
                 let alias: str? = stmt.get("alias")
                 if alias is not null { unit.user_mods[alias ?? ""] = mu }
+            }
+            if stmt.has("alias") {
+                let alias: str? = stmt.get("alias")
+                let cu = mu ?? _const_unit(unit, path, source, [])
+                if alias is not null and cu is not null { unit.const_mods[alias ?? ""] = cu }
             }
             if source == "std.math" or source == "std.bits" {
                 let alias: str? = if stmt.has("alias") { stmt.get("alias") } else { null }
@@ -160,6 +182,50 @@ fn _user_unit(unit: Unit, path: str, source: str) -> Unit? {
         if d not in unit.deps { unit.deps.push(d) }
     }
     return m
+}
+
+var _CONST_UNITS: dict[str, Unit?] = {}
+
+#: The unit of user module `source` for its constants, when it declares one of `names` (any, when
+#: `names` is empty) as a constant: modules without tier marks too. Recorded in `unit.deps`.
+fn _const_unit(unit: Unit, path: str, source: str, names: list[str]) -> Unit? {
+    if source.starts_with("std.") or source.starts_with("jaithon.") { return null }
+    var search: list[str] = []
+    for entry in __prim__.module_path() { search.push(entry) }
+    let found = resolve_module_path(source, _dir_of(path), search)
+    if found is null { return null }
+    let p = found ?? ""
+    if p in _LOADING { return null }
+    if p not in _CONST_UNITS {
+        let text = read_text(p)
+        var any = false
+        if names.len() == 0 {
+            any = "const " in text
+        } else {
+            for n in names {
+                if f"const {n}" in text { any = true }
+            }
+        }
+        if not any or not _is_ascii(text) { return null }
+        _LOADING.add(p)
+        var made: Unit? = null
+        try {
+            let (u, _prog) = front(p, text)
+            made = u
+        } catch _e {
+            made = null
+        }
+        _LOADING.remove(p)
+        _CONST_UNITS[p] = made
+    }
+    let m = _CONST_UNITS[p]
+    if m is null { return null }
+    let mu = m ?? (throw ValueError("tier: unit"))
+    if p not in unit.deps { unit.deps.push(p) }
+    for d in mu.deps {
+        if d not in unit.deps { unit.deps.push(d) }
+    }
+    return mu
 }
 
 let _GPU_INTRINSICS: list[str] = ["tid", "tid2", "tid3", "atomic_add", "atomic_min", "atomic_max", "atomic_cas"]

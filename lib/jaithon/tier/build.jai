@@ -105,11 +105,17 @@ pub class Unit {
     pub var path: str
     #: Class names declared more than once; compiled code does not reach their instances.
     pub var twice: set[str]
+    #: Constants imported from other user modules: local name to the declaring unit.
+    pub var const_home: dict[str, any]
+    #: Local names bound to other user modules (`import a.b as m`) whose constants code may read.
+    pub var const_mods: dict[str, any]
 
     pub fn init(self, ctx: Ctx) {
         self.lib = ""
         self.path = ""
         self.twice = set()
+        self.const_home = {}
+        self.const_mods = {}
         self.text = ""
         self.user_mods = {}
         self.deps = []
@@ -2753,7 +2759,16 @@ pub class Builder {
             if self._vty(raw) != T_I64 { _unsupported("a non-int index") }
             return self._scalar(self._load_elem(view, self._index(view, raw)))
         }
-        if kind == NodeKind.Member { return self._scalar(self._member(node)) }
+        if kind == NodeKind.Member {
+            let mo = node.require("object")
+            if mo.kind == NodeKind.Ident and mo.text("name") in self.unit.const_mods and mo.text("name") not in self.names {
+                let mu: Unit = self.unit.const_mods[mo.text("name")]
+                let cn = node.text("name")
+                if cn not in mu.consts { _unsupported(f"`{mo.text("name")}.{cn}` is not a constant") }
+                return self._const_in(mu, mu.consts[cn], cn)
+            }
+            return self._scalar(self._member(node))
+        }
         if kind == NodeKind.Call {
             let r = self._call_any(node)
             if r is null { _unsupported("a void call used as a value") }
@@ -2890,21 +2905,33 @@ pub class Builder {
         let key = self.names.get(name, "")
         if key != "" { return self.env[key] }
         if name in self.unit.consts {
-            let saved_env = self.env
-            let saved_names = self.names
-            self.env = {}
-            self.names = {}
-            self.quiet += 1
-            let v = self._expr(self.unit.consts[name])
-            self.quiet -= 1
-            self.env = saved_env
-            self.names = saved_names
-            let x = self.f.vals[v]
-            if x.op != O_CI and x.op != O_CF { _unsupported(f"constant `{name}` is not a literal") }
-            return v
+            let home: Unit = self.unit.const_home.get(name, self.unit)
+            return self._const_in(home, self.unit.consts[name], name)
         }
         _unsupported(f"unknown name `{name}`")
         return -1
+    }
+
+    #: Constant `name` of `home` with initializer `init`, folded to a literal.
+    fn _const_in(self, home: Unit, init: Node, name: str) -> int {
+        let saved_env = self.env
+        let saved_names = self.names
+        let saved_unit = self.unit
+        let saved_ctx = self.ctx
+        self.env = {}
+        self.names = {}
+        self.unit = home
+        self.ctx = home.ctx
+        self.quiet += 1
+        let v = self._expr(init)
+        self.quiet -= 1
+        self.env = saved_env
+        self.names = saved_names
+        self.unit = saved_unit
+        self.ctx = saved_ctx
+        let x = self.f.vals[v]
+        if x.op != O_CI and x.op != O_CF { _unsupported(f"constant `{name}` is not a literal") }
+        return v
     }
 
     fn _select_expr(self, node: Node) -> int {
