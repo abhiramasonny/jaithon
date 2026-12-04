@@ -128,6 +128,26 @@ pub class Scenario {
         return true
     }
 
+    #: Takeoff and hover, then MAV_CMD_INJECT_FAILURE GPS off (instance 1) until the position-loss failsafe has
+    #: landed and disarmed, then GPS back on.
+    pub fn posloss(self) -> bool {
+        let g = self.gcs
+        if not self._ready() { return false }
+        self._mark("ready")
+        if not self._takeoff() { return false }
+        self._wait(10.0)
+        if not self._command(420, [4.0, 1.0, 1.0], "gps off", 3) { return false }
+        self._mark("gps_off")
+        if not self._until(|| not g.armed, 180.0, "the failsafe landing") { return false }
+        self._mark("landed")
+        self._wait(2.0)
+        if not self._command(420, [4.0, 0.0, 1.0], "gps on", 3) { return false }
+        self._mark("gps_on")
+        self._wait(20.0)
+        self.ok = true
+        return true
+    }
+
     fn _hold_offboard(self, seconds: float, sp: fn() -> void) -> void {
         let g = self.gcs
         let until = g.time_ms + int(seconds * 1000.0)
