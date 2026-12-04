@@ -295,6 +295,13 @@ let _POLICIES: list[PolicyKind] = [
     PolicyKind.AVOID_ROS_NAMESPACE_CONVENTIONS,
 ]
 
+#: A sample that carries its own wire framing instead of being a message of the topic's type (the
+#: lean request and reply frames of services). Subclasses provide `to_native()`, whose bytes start
+#: with 0xEE; subscriptions that set `framed` read them back.
+pub class Framed {
+    pub fn init(self) {}
+}
+
 #: Publishes messages of one type on one topic. Create with `node.publisher(...)` or rclpy's
 #: `node.create_publisher(...)`.
 pub class Publisher[T] {
@@ -492,7 +499,7 @@ pub class Publisher[T] {
     }
 
     fn deliver(self, link: _Link, ros_msg: any, custom: any, ts: int, seq: int, expires: int) -> void {
-        if link.filter != null {
+        if link.filter != null and not (ros_msg is Framed) {
             let f = link.filter
             if not f.matches(ros_msg) {
                 link.filtered += 1
@@ -527,8 +534,9 @@ pub class Publisher[T] {
             link.sent += 1
             return
         }
-        let payload = if self.plain { ros_msg.to_native() } else { ros_msg }
-        let enc = if self.plain { ENC_NATIVE } else { ENC_OBJECT }
+        let packed = self.plain or ros_msg is Framed
+        let payload = if packed { ros_msg.to_native() } else { ros_msg }
+        let enc = if packed { ENC_NATIVE } else { ENC_OBJECT }
         let counted = if link.keep_all { 1 } else { 0 }
         let entry: list[any] = [DATA, link.sub_id, payload, ts, self.id, seq, enc, expires, null, counted]
         if link.keep_all {
@@ -575,6 +583,8 @@ pub class Publisher[T] {
         if msg is Loan {
             loan = msg
             if self.qos.durability == Durability.TRANSIENT_LOCAL or self.links.any(|l| l.shm < 0 or l.filter != null) { ros_msg = msg.get(self.msg_type) }
+        } elif msg is Framed {
+            ros_msg = msg
         } elif msg is SerializedMessage {
             ros_msg = self.msg_type.from_cdr(msg.data)
         } elif self.adapter != null and not isinstance(msg, self.msg_type) {
@@ -816,6 +826,8 @@ pub class Subscription[T] {
     pub var loaned: bool
     #: Topic statistics fed after each callback (`topic_stats.SubscriptionStatistics`), or null.
     pub var stats: any
+    #: Reads `Framed` samples that arrive as bytes (first byte 0xEE), or null.
+    pub var framed: any
     let node: any
     let rt: any
     let type_name: str
@@ -869,6 +881,7 @@ pub class Subscription[T] {
         self.group = group
         self.loaned = false
         self.stats = null
+        self.framed = null
         self.type_name = ros_type.TYPE_NAME
         self.with_info = with_info
         self.raw = raw
@@ -1024,7 +1037,11 @@ pub class Subscription[T] {
         if enc == ENC_LOAN and self.loaned { return e[2] }
         var msg = e[2]
         if enc == ENC_LOAN { msg = e[2].get(self.msg_type) }
-        if enc == ENC_NATIVE { msg = self.msg_type.from_native(msg) }
+        if enc == ENC_NATIVE {
+            let framed = self.framed
+            if framed != null and msg.len() > 0 and msg[0] == 0xEE { return framed(msg) }
+            msg = self.msg_type.from_native(msg)
+        }
         if self.raw { return SerializedMessage(msg.to_cdr()) }
         if self.adapter != null {
             let a = self.adapter
