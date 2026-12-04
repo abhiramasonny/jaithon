@@ -6,7 +6,7 @@
  * boundary, and served in place from the binary's read-only data:
  * nothing is copied or inflated at run time.
  *
- * 113 modules, 899768 bytes of images, 900640 bytes with padding.
+ * 113 modules, 900146 bytes of images, 901024 bytes with padding.
  * Regenerate with `make reseed`.
  */
 
@@ -137,7 +137,7 @@ static const SeedSource kSources[] = {
     {"std/str/text.jai", 16, 856944, 5966},
     {"jaithon/compile/check/modsig/cache.jai", 38, 862912, 8437},
     {"jaithon/compile/check/modsig/path.jai", 37, 871360, 6624},
-    {"jaithon/compile/check/decl/layout.jai", 37, 877984, 22649},
+    {"jaithon/compile/check/decl/layout.jai", 37, 877984, 23027},
 };
 
 #define JAI_SEED_N (sizeof kSources / sizeof kSources[0])
