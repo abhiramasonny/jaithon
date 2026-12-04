@@ -108,34 +108,68 @@ pub class HostGraph {
         let txt = g["host_txt"]
         let down = g.get("host_down") == true
         var want: dict[str, dict[str, any]] = {}
+        var texts: dict[str, str] = {}
         let a0s = g["host_a0"]
+        if not g.has("host_cache") { g["host_cache"] = {} }
+        let cache: dict[str, list[any]] = g["host_cache"]
+        var kept: dict[str, bool] = {}
         for (eid, e) in g["endpoints"].items() {
             if e.get("remote") == true or e["kind"] != "pub" { continue }
-            let segment: dict[str, any] = {"k": "seg", "seg": self.segment_for(e["topic"], eid)}
-            want[f"s{eid}"] = segment
+            let key = f"s{eid}"
+            kept[key] = true
+            var c = cache.get(key)
+            if c == null {
+                let segment: dict[str, any] = {"k": "seg", "seg": self.segment_for(e["topic"], eid)}
+                c = ["", segment, stringify(segment)]
+                cache[key] = c
+            }
+            want[key] = c[1]
+            texts[key] = c[2]
             if not a0s.has(eid) { a0s[eid] = e["assert"].load() }
         }
         if not down {
             if self.security != null {
                 want["id"] = self.security.id_record(self.domain_id, self.pid, self.reg.token)
+                texts["id"] = stringify(want["id"])
             }
             for (nid, n) in g["nodes"].items() {
-                if n.get("remote") != true {
+                if n.get("remote") == true { continue }
+                let key = f"n{nid}"
+                kept[key] = true
+                var c = cache.get(key)
+                if c == null {
                     let copy: dict[str, any] = {
                         "id": nid,
                         "name": n["name"],
                         "ns": n["ns"],
                         "enclave": n["enclave"],
                     }
-                    want[f"n{nid}"] = _export(copy, "node", "")
+                    let rec = _export(copy, "node", "")
+                    c = ["", rec, stringify(rec)]
+                    cache[key] = c
                 }
+                want[key] = c[1]
+                texts[key] = c[2]
             }
             for (eid, e) in g["endpoints"].items() {
                 if e.get("remote") == true { continue }
-                let seg = if e["kind"] == "pub" { self.segment_for(e["topic"], eid) } else { "" }
-                let rec = _export(e, e["kind"], seg)
-                if e["kind"] == "pub" { rec["a0"] = a0s[eid] }
-                want[f"e{eid}"] = rec
+                let key = f"e{eid}"
+                kept[key] = true
+                let fp = if e["kind"] == "pub" { "" } else { stringify([e["filter"], e.get("np")]) }
+                var c = cache.get(key)
+                if c == null or c[0] != fp {
+                    let seg = if e["kind"] == "pub" {
+                        self.segment_for(e["topic"], eid)
+                    } else {
+                        ""
+                    }
+                    let rec = _export(e, e["kind"], seg)
+                    if e["kind"] == "pub" { rec["a0"] = a0s[eid] }
+                    c = [fp, rec, stringify(rec)]
+                    cache[key] = c
+                }
+                want[key] = c[1]
+                texts[key] = c[2]
             }
             for (peer, v) in g["incompat"].items() {
                 if peer < 1 << 32 { continue }
@@ -157,6 +191,7 @@ pub class HostGraph {
             }
         }
         var changed = false
+        for key in cache.keys() { if not kept.has(key) { cache.remove(key) } }
         for key in out.keys() {
             if not want.has(key) {
                 self.reg.drop(out[key])
@@ -166,7 +201,7 @@ pub class HostGraph {
             }
         }
         for (key, rec) in want.items() {
-            let text = stringify(rec)
+            let text = texts.get(key) ?? stringify(rec)
             if txt.get(key) == text and self.reg.owns(out[key]) { continue }
             let k = rec["k"]
             if self.security != null and (k == "node" or k == "pub" or k == "sub") {
@@ -182,10 +217,12 @@ pub class HostGraph {
             txt[key] = text
             changed = true
         }
-        if changed { self.reg.bump() }
+        let before = g["host_seen"]
+        let mine = if changed { self.reg.bump() } else { -1 }
         let now = self.reg.changes()
-        if now == g["host_seen"] { return false }
+        if now == before { return false }
         g["host_seen"] = now
+        if mine == now and before == now - 1 { return false }
         self.take_in(g)
         return true
     }
