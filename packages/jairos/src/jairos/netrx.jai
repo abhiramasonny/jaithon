@@ -83,6 +83,13 @@ class _Rx {
     pub let pub_id: int
     pub let gid_id: int
     pub var lost_told: int
+    #: What delivery needs from the graph, cached until the graph changes.
+    pub var seen: int
+    pub var target: any
+    pub var gid: any
+    pub var lifespan: int
+    pub var atom: any
+    pub var cap: int
 
     pub fn init(self, stream: RxStream, ip: str, port: int, sub: int, pub_id: int, gid_id: int) {
         self.stream = stream
@@ -92,6 +99,12 @@ class _Rx {
         self.pub_id = pub_id
         self.gid_id = gid_id
         self.lost_told = 0
+        self.seen = -1
+        self.target = null
+        self.gid = null
+        self.lifespan = 0
+        self.atom = null
+        self.cap = 0
     }
 }
 
@@ -195,10 +208,10 @@ pub class NetReceiver {
         var acks: dict[str, bool] = {}
         var g: dict[str, any]? = null
         while n < 512 {
-            let got = __prim__.net_recv_from(self.sock.fd, RECV_MAX, 0)
+            let got = __prim__.net_recv(self.sock.fd, RECV_MAX, 0)
             if isinstance(got, int) { break }
             n += 1
-            var d: bytes = got[0]
+            var d: bytes = got
             if self.fault != null {
                 let passed = self.fault.filter(d)
                 if passed == null { continue }
@@ -264,25 +277,31 @@ pub class NetReceiver {
     }
 
     fn hand_over(self, g: dict[str, any], rx: _Rx, pseq: int, ts: int, payload: bytes) -> bool {
-        let s = self.rt.subs.get(rx.sub)
-        let p = g["endpoints"].get(rx.gid_id)
-        if s == null or p == null { return true }
-        if s.qos.history.ordinal() == 2 {
-            let cap = if s.qos.depth > 0 { s.qos.depth } else { KEEP_ALL_DEFAULT_CAP }
-            if s.queued() >= cap {
-                if not rx.stream.reliable { return true }
-                rx.stream.next -= 1
-                return false
+        if rx.seen != self.graph_version {
+            rx.seen = self.graph_version
+            let p = g["endpoints"].get(rx.gid_id)
+            let sub = self.rt.subs.get(rx.sub)
+            rx.target = if p == null { null } else { sub }
+            if p != null {
+                rx.gid = p["gid"]
+                rx.lifespan = p["qos"]["lifespan"]
+                rx.atom = (g.get("net_assert") ?? {}).get(rx.gid_id)
+            }
+            rx.cap = 0
+            if sub != null and sub.qos.history.ordinal() == 2 {
+                rx.cap = if sub.qos.depth > 0 { sub.qos.depth } else { KEEP_ALL_DEFAULT_CAP }
             }
         }
-        let lifespan = p["qos"]["lifespan"]
-        let expires = if lifespan > 0 { self.rt.domain.time.system_ns() + lifespan } else { 0 }
-        s.enqueue([DATA, rx.sub, payload, ts, rx.gid_id, pseq, ENC_NATIVE, expires, null, 0], p["gid"])
-        let assert_ = g.get("net_assert")
-        if assert_ != null {
-            let a = assert_.get(rx.gid_id)
-            if a != null { a.store(monotonic_ns()) }
+        let s = rx.target
+        if s == null { return true }
+        if rx.cap > 0 and s.queued() >= rx.cap {
+            if not rx.stream.reliable { return true }
+            rx.stream.next -= 1
+            return false
         }
+        let expires = if rx.lifespan > 0 { self.rt.domain.time.system_ns() + rx.lifespan } else { 0 }
+        s.enqueue([DATA, rx.sub, payload, ts, rx.gid_id, pseq, ENC_NATIVE, expires, null, 0], rx.gid)
+        if rx.atom != null { rx.atom.store(monotonic_ns()) }
         if rx.stream.lost > rx.lost_told {
             s.note_lost(rx.stream.lost - rx.lost_told)
             rx.lost_told = rx.stream.lost
