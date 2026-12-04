@@ -399,6 +399,52 @@ static float3 cubeDir(uint face, float2 uv) {
     return normalize(d);
 }
 
+struct TraceHit {
+    bool hit;
+    uint instance_id;
+    uint primitive_id;
+    float2 triangle_barycentric_coord;
+    float distance;
+};
+
+static bool alphaPass(device const RtInst *insts, device const RtMat *mats, device const TexRef *texs, uint inst,
+                      uint prim, float2 bc) {
+    RtInst ri = insts[inst];
+    RtMat m = mats[ri.mat];
+    if (m.p1.y < 1.5 || m.p1.y > 2.5) return true;
+    float a = m.base.a * ri.tint.a;
+    if (m.tex.x >= 0) {
+        uint i0 = ri.idx[prim * 3], i1 = ri.idx[prim * 3 + 1], i2 = ri.idx[prim * 3 + 2];
+        float2 uv = float2(ri.vtx[i0].uv) * (1.0 - bc.x - bc.y) + float2(ri.vtx[i1].uv) * bc.x + float2(ri.vtx[i2].uv) * bc.y;
+        constexpr sampler s(filter::linear, mip_filter::linear, address::repeat);
+        a *= texs[m.tex.x].t.sample(s, uv * m.uv.xy + m.uv.zw, level(0.0)).a;
+    }
+    return a >= m.p1.x;
+}
+
+static TraceHit traceScene(instance_acceleration_structure as, device const RtInst *insts, device const RtMat *mats,
+                           device const TexRef *texs, float3 o, float3 d, float tmax, uint mask, bool anyHit) {
+    ray r(o, d, 0.0, tmax);
+    intersection_params p;
+    p.assume_geometry_type(geometry_type::triangle);
+    p.accept_any_intersection(anyHit);
+    intersection_query<triangle_data, instancing> q;
+    q.reset(r, as, mask, p);
+    while (q.next()) {
+        if (q.get_candidate_intersection_type() == intersection_type::triangle &&
+            alphaPass(insts, mats, texs, q.get_candidate_instance_id(), q.get_candidate_primitive_id(),
+                      q.get_candidate_triangle_barycentric_coord()))
+            q.commit_triangle_intersection();
+    }
+    TraceHit h;
+    h.hit = q.get_committed_intersection_type() == intersection_type::triangle;
+    h.instance_id = h.hit ? q.get_committed_instance_id() : 0;
+    h.primitive_id = h.hit ? q.get_committed_primitive_id() : 0;
+    h.triangle_barycentric_coord = h.hit ? q.get_committed_triangle_barycentric_coord() : float2(0.0);
+    h.distance = h.hit ? q.get_committed_distance() : tmax;
+    return h;
+}
+
 static float3 aces3(float3 x) { return saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)); }
 
 static float3 agxContrast(float3 x) {

@@ -3,9 +3,9 @@
 from std.algo.codecs import base64_encode
 from std.gpu.launch import CPU, U32, array
 from std.io import Path, write_bytes, write_file
-from std.linalg import vec3
+from std.linalg import quat, transform, vec3
 from std.os import temp_dir
-from std.render import BASIC, Camera, EnvironmentMap, Material, PATHTRACE, RASTER, RenderSettings, Renderer
+from std.render import BASIC, Camera, CameraSensor, EnvironmentMap, Intrinsics, Material, PATHTRACE, RASTER, RenderSettings, Renderer
 from std.render import SURFACE_CONCRETE, Scene, Sky, Target, Texture, encode_rgba, has_raytracing, is_available
 from std.render import Terrain, grass, look_at, plane, procedural_textures
 from std.render.dae import parse_dae
@@ -209,6 +209,56 @@ fn test_terrain_and_grass_meshes_upload_and_keep_exclusions_bare() -> void {
     r.render(scene, Camera(look_at(vec3(0.0, 0.0, 1.5), vec3(0.0, 0.0, 0.0)), fov_y: 0.6), wait: true)
     let p = target.capture()[16 * 32 + 16]
     assert_true(p & 255 > 5)
+    target.free()
+    scene.free()
+}
+
+fn _holes() -> bytes {
+    let px = array(U32, 4, device: CPU)
+    for i in 0..4 { px[i] = if i == 0 or i == 3 { 0x00FFFFFF } else { 0xFF3070F0 } }
+    return encode_rgba(px, 2, 2, alpha: true)
+}
+
+fn test_alpha_masked_parts_are_holes_for_ids_and_both_photoreal_modes() -> void {
+    if not _rt() { return }
+    let scene = Scene()
+    scene.sky.sun_direction = vec3(0.0, 0.0, -1.0)
+    scene.update_sky()
+    let tex = Texture(_holes())
+    let n = scene.add_mesh(plane(2.0, 2.0, 2.0), Material([1.0, 1.0, 1.0, 1.0], texture: tex, alpha_mode: "mask"))
+    let k = Intrinsics(64, 64, 64.0, 64.0, 31.5, 31.5)
+    let cam = CameraSensor(k, rgb: false, segmentation: true)
+    let pose = look_at(vec3(0.0, 0.0, 2.0), vec3(0.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0))
+    cam.render(scene, pose)
+    let ids = cam.instances()
+    var holes = 0
+    var solid = 0
+    for v in [16, 48] {
+        for u in [16, 48] {
+            if ids[v * 64 + u] == 0 { holes += 1 } elif ids[v * 64 + u] == n.index + 1 { solid += 1 }
+        }
+    }
+    assert_eq((holes, solid), (2, 2), "two quadrants are cut out")
+    scene.add_mesh(plane(8.0, 8.0), Material([0.1, 0.9, 0.1, 1.0], unlit: true), transform(quat(), vec3(0.0, 0.0, -1.0)))
+    let target = Target.offscreen_target(64, 64, 1)
+    let view = Camera(look_at(vec3(0.0, 0.0, 2.0), vec3(0.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0)), fov_y: 0.9)
+    for mode in [RASTER, PATHTRACE] {
+        let r = Renderer(target, mode)
+        r.settings.ao = false
+        r.render_still(scene, view, 8)
+        let shot = target.capture()
+        var orange = 0
+        var green = 0
+        for v in [16, 48] {
+            for u in [16, 48] {
+                let p = shot[v * 64 + u]
+                let r = p & 255
+                let g = p >> 8 & 255
+                if r > g + 20 { orange += 1 } elif g > r + 40 { green += 1 }
+            }
+        }
+        assert_eq((orange, green), (2, 2), f"mode {mode} shows the floor through the cut-out quadrants")
+    }
     target.free()
     scene.free()
 }

@@ -61,7 +61,7 @@ pub class RenderSettings {
         self.ao = true
         self.ao_radius = 0.6
         self.ao_strength = 1.0
-        self.rt_shadows = true
+        self.rt_shadows = false
         self.rt_reflections = true
         self.auto_exposure = false
         self.exposure_compensation = 0.0

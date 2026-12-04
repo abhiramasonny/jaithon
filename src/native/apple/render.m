@@ -13,6 +13,7 @@ typedef struct {
     simd_float4x4 model, normalM;
     simd_float4 base, emissive, params;
     simd_uint4 ids, counts;
+    simd_float4 extra;
 } NodeU;
 
 typedef struct {
@@ -331,6 +332,15 @@ static id<MTLRenderPipelineState> shadowPipe(void) {
     });
 }
 
+static id<MTLRenderPipelineState> shadowMaskPipe(void) {
+    return jrRenderPipe(@"shadowmask", ^(MTLRenderPipelineDescriptor *d) {
+        d.vertexFunction = [gLib newFunctionWithName:@"vsShadowMask"];
+        d.fragmentFunction = [gLib newFunctionWithName:@"fsShadowMask"];
+        d.depthAttachmentPixelFormat = MTLPixelFormatDepth32Float;
+        d.inputPrimitiveTopology = MTLPrimitiveTopologyClassTriangle;
+    });
+}
+
 static id<MTLRenderPipelineState> idsPipe(void) {
     return jrRenderPipe(@"ids", ^(MTLRenderPipelineDescriptor *d) {
         d.vertexFunction = [gLib newFunctionWithName:@"vsMain"];
@@ -528,8 +538,11 @@ static void writeNodes(JaiRFrame *f, JaiRScene *s) {
         x->ids = simd_make_uint4(n->inst, n->cls, n->perInstance ? 1u : 0u, n->mat.unlit ? 1u : 0u);
         x->counts = simd_make_uint4(n->pointStride, n->colorStride, n->colors != nil ? 1u : 0u,
                                     n->instances != nil ? n->instanceFormat : 0u);
+        x->extra = simd_make_float4(n->mat.alphaCutoff, (float)n->mat.alphaMode, n->mat.uv[0], n->mat.uv[1]);
     }
 }
+
+static bool masked(JaiRNode *n) { return !n->mat.unlit && n->mat.alphaMode == 2; }
 
 static void bindNode(id<MTLRenderCommandEncoder> e, JaiRFrame *f, JaiRNode *n, NSUInteger i) {
     size_t off = ((size_t *)[f->nodeOffsets mutableBytes])[i];
@@ -552,7 +565,7 @@ static void drawMesh(id<MTLRenderCommandEncoder> e, JaiRNode *n) {
                instanceCount:instances];
 }
 
-enum { DRAW_OPAQUE, DRAW_BLEND, DRAW_SHADOW, DRAW_IDS, DRAW_POINTS, DRAW_LINES };
+enum { DRAW_OPAQUE, DRAW_BLEND, DRAW_SHADOW, DRAW_IDS, DRAW_POINTS, DRAW_LINES, DRAW_SHADOW_MASK };
 
 static int gShadowCascade;
 
@@ -574,11 +587,13 @@ static void drawNodes(id<MTLRenderCommandEncoder> e, JaiRFrame *f, JaiRScene *s,
         if (mode == DRAW_LINES && tri) continue;
         if (mode == DRAW_OPAQUE && tri && translucent) continue;
         if (mode == DRAW_BLEND && (!tri || !translucent)) continue;
-        if ((mode == DRAW_SHADOW || mode == DRAW_IDS) && !tri) continue;
-        if (mode == DRAW_SHADOW && !n->mat.castShadows) continue;
-        if (mode == DRAW_SHADOW && n->mat.translucency > 0 && gShadowCascade >= 2) continue;
+        bool shadowing = mode == DRAW_SHADOW || mode == DRAW_SHADOW_MASK;
+        if ((shadowing || mode == DRAW_IDS) && !tri) continue;
+        if (shadowing && !n->mat.castShadows) continue;
+        if (shadowing && n->mat.translucency > 0 && gShadowCascade >= 2) continue;
+        if (shadowing && masked(n) != (mode == DRAW_SHADOW_MASK)) continue;
         bindNode(e, f, n, i);
-        if (mode == DRAW_OPAQUE || mode == DRAW_BLEND || mode == DRAW_LINES)
+        if (mode != DRAW_SHADOW)
             [e setFragmentTexture:n->tex[0] != nil ? n->tex[0] : gRWhite atIndex:0];
         drawMesh(e, n);
     }
@@ -601,7 +616,18 @@ void jrDrawExtras(id<MTLRenderCommandEncoder> e, JaiRFrame *f, JaiRScene *s, con
     drawNodes(e, f, s, DRAW_POINTS);
 }
 
-static id<MTLTexture> jrShadowTexture(void) {
+static static void drawMasked(id<MTLRenderCommandEncoder> e, JaiRFrame *f, JaiRScene *s) {
+    bool any = false;
+    for (JaiRNode *n in s->nodes)
+        if (n->alive && n->visible && masked(n)) any = true;
+    if (!any) return;
+    [e setRenderPipelineState:shadowMaskPipe()];
+    [e setFragmentSamplerState:gRLinear atIndex:0];
+    drawNodes(e, f, s, DRAW_SHADOW_MASK);
+    [e setRenderPipelineState:shadowPipe()];
+}
+
+id<MTLTexture> jrShadowTexture(void) {
     MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
                                                                                  width:R_SHADOW_SIZE
                                                                                 height:R_SHADOW_SIZE
@@ -639,6 +665,37 @@ static void jrEncodeShadow(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, I
         [e setVertexBuffer:sl.buf offset:sl.off atIndex:1];
         gShadowCascade = c;
         drawNodes(e, f, s, DRAW_SHADOW);
+        drawMasked(e, f, s);
+        [e endEncoding];
+    }
+}
+
+void jrEncodeLocalShadows(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, const simd_float4x4 *views, int count,
+                          id<MTLTexture> map) {
+    writeNodes(f, s);
+    Slice base = frameUniforms(f, s, v, jrIntrOf(v), false);
+    FrameU *u = base.ptr;
+    id<MTLRenderPipelineState> pipe = shadowPipe();
+    for (int c = 0; c < count; c++) {
+        Slice sl = jrArenaAlloc(f, sizeof(FrameU));
+        FrameU *cu = sl.ptr;
+        *cu = *u;
+        cu->viewProj = views[c];
+        MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
+        rp.depthAttachment.texture = map;
+        rp.depthAttachment.slice = (NSUInteger)c;
+        rp.depthAttachment.loadAction = MTLLoadActionClear;
+        rp.depthAttachment.storeAction = MTLStoreActionStore;
+        rp.depthAttachment.clearDepth = 1.0;
+        id<MTLRenderCommandEncoder> e = [f->cmd renderCommandEncoderWithDescriptor:rp];
+        [e setLabel:@"local shadow"];
+        [e setRenderPipelineState:pipe];
+        [e setDepthStencilState:gRDepthLess];
+        [e setCullMode:MTLCullModeNone];
+        [e setVertexBuffer:sl.buf offset:sl.off atIndex:1];
+        gShadowCascade = 0;
+        drawNodes(e, f, s, DRAW_SHADOW);
+        drawMasked(e, f, s);
         [e endEncoding];
     }
 }
@@ -721,6 +778,7 @@ static void encodeIds(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, Intr i
     id<MTLRenderCommandEncoder> e = [f->cmd renderCommandEncoderWithDescriptor:rp];
     [e setLabel:@"ids"];
     [e setRenderPipelineState:idsPipe()];
+    [e setFragmentSamplerState:gRLinear atIndex:0];
     [e setDepthStencilState:gRDepthLess];
     [e setCullMode:MTLCullModeNone];
     [e setVertexBuffer:fu.buf offset:fu.off atIndex:1];

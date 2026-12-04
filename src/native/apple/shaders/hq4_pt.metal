@@ -25,11 +25,8 @@ static PtHit ptIntersect(instance_acceleration_structure as, device const RtInst
                          device const TexRef *texs, float3 o, float3 d) {
     PtHit h;
     h.hit = false;
-    ray r(o, d, 0.0, 1e6);
-    intersector<triangle_data, instancing> isx;
-    isx.assume_geometry_type(geometry_type::triangle);
-    auto x = isx.intersect(r, as, 0x01);
-    if (x.type != intersection_type::triangle) return h;
+    TraceHit x = traceScene(as, insts, mats, texs, o, d, 1e6, 0x01, false);
+    if (!x.hit) return h;
     RtInst ri = insts[x.instance_id];
     RtMat m = mats[ri.mat];
     uint i0 = ri.idx[x.primitive_id * 3], i1 = ri.idx[x.primitive_id * 3 + 1], i2 = ri.idx[x.primitive_id * 3 + 2];
@@ -89,12 +86,9 @@ static PtHit ptIntersect(instance_acceleration_structure as, device const RtInst
     return h;
 }
 
-static bool ptOccluded(instance_acceleration_structure as, float3 o, float3 d, float tmax) {
-    ray r(o, d, 0.0, tmax);
-    intersector<triangle_data, instancing> isx;
-    isx.assume_geometry_type(geometry_type::triangle);
-    isx.accept_any_intersection(true);
-    return isx.intersect(r, as, 0x02).type != intersection_type::none;
+static bool ptOccluded(instance_acceleration_structure as, device const RtInst *insts, device const RtMat *mats,
+                       device const TexRef *texs, float3 o, float3 d, float tmax) {
+    return traceScene(as, insts, mats, texs, o, d, tmax, 0x02, true).hit;
 }
 
 static float3 ptEnv(float3 d, constant FrameH &f, texturecube<float> cube, texture2d<float> map) {
@@ -316,7 +310,7 @@ kernel void ptTrace(texture2d<float, access::read_write> acc [[texture(0)]],
                 float3 l = sunConeSample(toSun, sunR, rng.next2());
                 float pdfB;
                 float3 fv = bsdfEval(b, h.n, v, l, pdfB);
-                if (dot(fv, 1.0) > 0.0 && dot(l, h.ng) > 0.0 && !ptOccluded(as, p, l, 1e6)) {
+                if (dot(fv, 1.0) > 0.0 && dot(l, h.ng) > 0.0 && !ptOccluded(as, insts, mats, texs, p, l, 1e6)) {
                     float w = sunPdf * sunPdf / (sunPdf * sunPdf + pdfB * pdfB);
                     direct += fv * sunL / sunPdf * w;
                 }
@@ -326,7 +320,7 @@ kernel void ptTrace(texture2d<float, access::read_write> acc [[texture(0)]],
                 float3 l = envSample(rng.next2(), f, cond, marg, envSz, pe);
                 float pdfB;
                 float3 fv = bsdfEval(b, h.n, v, l, pdfB);
-                if (pe > 0.0 && dot(fv, 1.0) > 0.0 && dot(l, h.ng) > 0.0 && !ptOccluded(as, p, l, 1e6)) {
+                if (pe > 0.0 && dot(fv, 1.0) > 0.0 && dot(l, h.ng) > 0.0 && !ptOccluded(as, insts, mats, texs, p, l, 1e6)) {
                     float w = pe * pe / (pe * pe + pdfB * pdfB);
                     direct += fv * ptEnv(l, f, cube, map) / pe * w;
                 }
@@ -351,7 +345,7 @@ kernel void ptTrace(texture2d<float, access::read_write> acc [[texture(0)]],
                 float pdfB;
                 float3 fv = bsdfEval(b, h.n, v, l, pdfB);
                 if (dot(fv, 1.0) <= 0.0) continue;
-                if (lt.color.w > 0.5 && ptOccluded(as, p, l, dist - 1e-3)) continue;
+                if (lt.color.w > 0.5 && ptOccluded(as, insts, mats, texs, p, l, dist - 1e-3)) continue;
                 direct += fv * lt.color.rgb * att;
             }
             float3 cd = T * direct;

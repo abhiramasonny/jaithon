@@ -36,6 +36,7 @@ struct NodeU {
     float4 params;
     uint4 ids;
     uint4 counts;
+    float4 extra;
 };
 
 struct Light { float4 pos; float4 dir; float4 color; float4 cone; };
@@ -116,6 +117,28 @@ vertex float4 vsShadow(uint vid [[vertex_id]], uint iid [[instance_id]],
     float4 w = m * float4(float3(v[vid].p), 1.0);
     w.xyz += windOffset(w.xyz, v[vid].uv[1], float2(f.horizon.w, f.ground.w), 0.0, f.viewport.w, n.params.z);
     return f.viewProj * w;
+}
+
+struct SOut { float4 pos [[position]]; float2 uv; float a; };
+
+vertex SOut vsShadowMask(uint vid [[vertex_id]], uint iid [[instance_id]],
+                         device const Vtx *v [[buffer(0)]], constant FrameU &f [[buffer(1)]],
+                         constant NodeU &n [[buffer(2)]], device const float *inst [[buffer(3)]]) {
+    float4x4 m = n.model;
+    if (n.counts.w != 0) m = m * instMatrix(inst, iid, n.counts.w);
+    float4 w = m * float4(float3(v[vid].p), 1.0);
+    w.xyz += windOffset(w.xyz, v[vid].uv[1], float2(f.horizon.w, f.ground.w), 0.0, f.viewport.w, n.params.z);
+    SOut o;
+    o.pos = f.viewProj * w;
+    o.uv = float2(v[vid].uv) * n.extra.zw;
+    o.a = n.base.a;
+    return o;
+}
+
+fragment void fsShadowMask(SOut in [[stage_in]], constant NodeU &n [[buffer(2)]], texture2d<float> baseTex [[texture(0)]],
+                           sampler lin [[sampler(0)]]) {
+    float a = in.a * (n.params.y > 0.0 ? baseTex.sample(lin, in.uv).a : 1.0);
+    if (a < n.extra.x) discard_fragment();
 }
 
 vertex POut vsPoints(uint vid [[vertex_id]], device const float *pts [[buffer(0)]],
@@ -211,6 +234,10 @@ fragment float4 fsPbr(VOut in [[stage_in]],
                       sampler lin [[sampler(0)]]) {
     float4 base = in.color;
     if (n.params.y > 0.0) base *= baseTex.sample(lin, in.uv);
+    if (n.extra.y > 1.5 && n.extra.y < 2.5) {
+        if (base.a < n.extra.x) discard_fragment();
+        base.a = 1.0;
+    }
     if (n.ids.w != 0) return float4(base.rgb + n.emissive.rgb, base.a);
     float3 N = normalize(in.normal);
     float3 V = f.viewport.z > 0.0 ? -normalize(f.invView[2].xyz) : normalize(f.camPos.xyz - in.world);
@@ -296,7 +323,12 @@ fragment float4 fsOverlay(OvOut in [[stage_in]], texture2d<float> t [[texture(0)
 
 struct IdOut { float depth [[color(0)]]; uint inst [[color(1)]]; uint cls [[color(2)]]; };
 
-fragment IdOut fsIds(VOut in [[stage_in]], constant NodeU &n [[buffer(2)]]) {
+fragment IdOut fsIds(VOut in [[stage_in]], constant NodeU &n [[buffer(2)]], texture2d<float> baseTex [[texture(0)]],
+                     sampler lin [[sampler(0)]]) {
+    if (n.extra.y > 1.5 && n.extra.y < 2.5) {
+        float a = in.color.a * (n.params.y > 0.0 ? baseTex.sample(lin, in.uv).a : 1.0);
+        if (a < n.extra.x) discard_fragment();
+    }
     IdOut o;
     o.depth = in.viewZ;
     o.inst = in.inst;

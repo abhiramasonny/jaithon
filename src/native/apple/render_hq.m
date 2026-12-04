@@ -9,6 +9,8 @@
 #define LL_W 1024
 #define LL_H 512
 #define BLOOM_LEVELS 6
+#define LOCAL_VIEWS 16
+#define LOCAL_SIZE 1024
 
 typedef struct {
     simd_float4 sunDir, sunColor, zenith, horizon, ground, p, groundAlbedo, sky, wind;
@@ -59,6 +61,7 @@ typedef struct {
     id<MTLTexture> hdr, depth, nr, vel, aoRaw, aoTmp, aoHist[2], hist[2], tile, nb, tmp, accum, aux, nacc, irr[2],
         gbuf;
     id<MTLTexture> bloom[BLOOM_LEVELS];
+    id<MTLTexture> localShadow;
     id<MTLBuffer> expo;
     uint32_t frame, histIdx, accumCount;
     bool havePrev, histValid, expoValid;
@@ -358,8 +361,10 @@ static bool buildRt(JaiRFrame *f, JaiRScene *s) {
             memset(d, 0, sizeof *d);
             for (int c = 0; c < 4; c++)
                 for (int r = 0; r < 3; r++) d->transformationMatrix.columns[c].elements[r] = m.columns[c][r];
-            d->options = MTLAccelerationStructureInstanceOptionOpaque |
-                         MTLAccelerationStructureInstanceOptionDisableTriangleCulling;
+            bool masked = n->mat.alphaMode == 2 || (n->mat.alphaMode == 0 && n->mat.base[3] < 0.999f && n->tex[0] != nil);
+            d->options = MTLAccelerationStructureInstanceOptionDisableTriangleCulling |
+                         (masked ? MTLAccelerationStructureInstanceOptionNonOpaque
+                                 : MTLAccelerationStructureInstanceOptionOpaque);
             d->mask = n->mat.castShadows ? 0x03 : 0x01;
             d->accelerationStructureIndex = mi;
             RtInst *ri = &insts[k];
@@ -647,6 +652,42 @@ static void computeJitter(JaiRTarget *t, JaiRHqTarget *q, float *jx, float *jy) 
     }
 }
 
+static simd_float4x4 lightView(simd_float3 eye, simd_float3 fwd, float fovy, float nearZ, float farZ) {
+    simd_float3 up = fabsf(fwd.z) < 0.95f ? simd_make_float3(0, 0, 1) : simd_make_float3(1, 0, 0);
+    simd_float3 r = simd_normalize(simd_cross(fwd, up));
+    simd_float3 u = simd_cross(r, fwd);
+    simd_float4x4 view = simd_matrix_from_rows(simd_make_float4(r, -simd_dot(r, eye)), simd_make_float4(u, -simd_dot(u, eye)),
+                                               simd_make_float4(fwd, -simd_dot(fwd, eye)), simd_make_float4(0, 0, 0, 1));
+    float c = 1.0f / tanf(fovy * 0.5f);
+    simd_float4x4 proj = simd_matrix_from_rows(simd_make_float4(c, 0, 0, 0), simd_make_float4(0, c, 0, 0),
+                                               simd_make_float4(0, 0, farZ / (farZ - nearZ), -farZ * nearZ / (farZ - nearZ)),
+                                               simd_make_float4(0, 0, 1, 0));
+    return simd_mul(proj, view);
+}
+
+static int localShadowViews(JaiRScene *s, float *lights, simd_float4x4 *views) {
+    int n = 0;
+    for (int i = 0; i < s->lightCount; i++) {
+        float *l = lights + i * 16;
+        if (l[11] < 0.5f) continue;
+        bool spot = l[3] > 0.5f;
+        int need = spot ? 1 : 6;
+        if (n + need > LOCAL_VIEWS) break;
+        simd_float3 eye = simd_make_float3(l[0], l[1], l[2]);
+        float farZ = l[7] > 0 ? l[7] : 60.0f;
+        if (spot) {
+            float fov = 2.0f * acosf(fminf(fmaxf(l[13], -1.0f), 1.0f)) + 0.15f;
+            views[n] = lightView(eye, simd_normalize(simd_make_float3(l[4], l[5], l[6])), fminf(fov, 3.0f), 0.05f, farZ);
+        } else {
+            const simd_float3 axes[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+            for (int k = 0; k < 6; k++) views[n + k] = lightView(eye, axes[k], 1.5707963f + 0.02f, 0.05f, farZ);
+        }
+        l[15] = (float)(n + 1);
+        n += need;
+    }
+    return n;
+}
+
 static bool rasterMain(JaiRTarget *t, JaiRScene *s, const JaiRenderView *v) {
     JaiRFrame *f = t->frame;
     JaiRHqTarget *q = hqTarget(t);
@@ -668,6 +709,25 @@ static bool rasterMain(JaiRTarget *t, JaiRScene *s, const JaiRenderView *v) {
     writeNodesH(f, s, &nodes);
     Slice lights = jrArenaAlloc(f, s->lightCount > 0 ? (size_t)s->lightCount * 64 : 64);
     if (s->lightCount > 0) memcpy(lights.ptr, [s->lights bytes], (size_t)s->lightCount * 64);
+    Slice localMats = jrArenaAlloc(f, sizeof(simd_float4x4) * LOCAL_VIEWS);
+    int localCount = 0;
+    if (!(st->rtShadows && rtOn) && s->lightCount > 0) {
+        localCount = localShadowViews(s, lights.ptr, localMats.ptr);
+        if (localCount > 0) {
+            if (q->localShadow == nil) {
+                MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
+                                                                                             width:LOCAL_SIZE
+                                                                                            height:LOCAL_SIZE
+                                                                                         mipmapped:NO];
+                d.textureType = MTLTextureType2DArray;
+                d.arrayLength = LOCAL_VIEWS;
+                d.storageMode = MTLStorageModePrivate;
+                d.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+                q->localShadow = [gDevice newTextureWithDescriptor:d];
+            }
+            jrEncodeLocalShadows(f, s, v, localMats.ptr, localCount, q->localShadow);
+        }
+    }
     id<MTLRenderPipelineState> pre = hqPipe(@"pre", MTLPixelFormatInvalid);
     id<MTLRenderPipelineState> opaque = hqPipe(@"opaque", MTLPixelFormatRGBA16Float);
     id<MTLRenderPipelineState> blend = hqPipe(@"blend", MTLPixelFormatRGBA16Float);
@@ -706,6 +766,9 @@ static bool rasterMain(JaiRTarget *t, JaiRScene *s, const JaiRenderView *v) {
         [c setTexture:q->aoRaw atIndex:2];
         [c setBuffer:fu.buf offset:fu.off atIndex:0];
         [c setAccelerationStructure:hs->tlas atBufferIndex:1];
+        [c setBuffer:hs->instBuf offset:0 atIndex:2];
+        [c setBuffer:hs->matBuf offset:0 atIndex:3];
+        [c setBuffer:hs->texBuf offset:0 atIndex:4];
         useRt(c, hs, false);
         dispatch2(c, (NSUInteger)q->w, (NSUInteger)q->h, 1);
         [c setComputePipelineState:kb];
@@ -747,6 +810,8 @@ static bool rasterMain(JaiRTarget *t, JaiRScene *s, const JaiRenderView *v) {
     [e setDepthStencilState:gRDepthEqual];
     [e setFragmentBuffer:lights.buf offset:lights.off atIndex:3];
     [e setFragmentTexture:hs->irrCube atIndex:9];
+    [e setFragmentTexture:localCount > 0 ? q->localShadow : gRNoShadow atIndex:10];
+    [e setFragmentBuffer:localMats.buf offset:localMats.off atIndex:11];
     if (rtOn) {
         [e setFragmentAccelerationStructure:hs->tlas atBufferIndex:7];
         [e setFragmentBuffer:hs->instBuf offset:0 atIndex:8];

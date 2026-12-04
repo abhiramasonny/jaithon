@@ -179,13 +179,48 @@ static float shadowPcss(float3 world, float3 Ng, float viewZ, constant FrameH &f
     return sum / NP;
 }
 
-static bool rtOccluded(instance_acceleration_structure as, float3 o, float3 d, float tmax) {
-    ray r(o, d, 0.0, tmax);
-    intersector<triangle_data, instancing> isx;
-    isx.assume_geometry_type(geometry_type::triangle);
-    isx.accept_any_intersection(true);
-    auto h = isx.intersect(r, as, 0x02);
-    return h.type != intersection_type::none;
+static float localShadow(float3 p, float4x4 m, depth2d_array<float> map, int slice, float radius, float dist) {
+    constexpr sampler pt(coord::normalized, filter::nearest, address::clamp_to_edge);
+    float4 c = m * float4(p, 1.0);
+    if (c.w <= 0.0) return 1.0;
+    float3 q = c.xyz / c.w;
+    float2 uv = q.xy * float2(0.5, -0.5) + 0.5;
+    if (any(uv < 0.0) || any(uv > 1.0) || q.z > 1.0) return 1.0;
+    float3 r2 = float3(m[0][2], m[1][2], m[2][2]), r3 = float3(m[0][3], m[1][3], m[2][3]);
+    float A = dot(r2, r3) / max(dot(r3, r3), 1e-12);
+    float B = m[3][2] - A * m[3][3];
+    float zr = c.w * 0.995 - 0.008;
+    float cot = length(float3(m[0][0], m[1][0], m[2][0]));
+    float uvPerM = cot / (2.0 * max(c.w, 1e-3));
+    float search = clamp(radius * uvPerM, 1.0 / 1024.0, 24.0 / 1024.0);
+    float zb = 0.0, nb = 0.0;
+    for (int i = 0; i < 8; i++) {
+        float a = float(i) * 2.39996 + 0.7;
+        float2 o = float2(cos(a), sin(a)) * sqrt((float(i) + 0.5) / 8.0) * search;
+        float zs = B / min(map.sample(pt, uv + o, uint(slice)) - A, -1e-7);
+        if (zs < zr) {
+            zb += zs;
+            nb += 1.0;
+        }
+    }
+    if (nb == 0.0) return 1.0;
+    zb /= nb;
+    float pen = radius * (zr - zb) / max(zb, 1e-3);
+    float r = clamp(pen * uvPerM, 1.0 / 1024.0, 24.0 / 1024.0);
+    float sum = 0.0;
+    for (int i = 0; i < 12; i++) {
+        float a = float(i) * 2.39996;
+        float rr = sqrt((float(i) + 0.5) / 12.0) * r;
+        float d = map.sample(pt, uv + float2(cos(a), sin(a)) * rr, uint(slice));
+        float zs = B / min(d - A, -1e-7);
+        sum += zs >= zr ? 1.0 : 0.0;
+    }
+    return sum / 12.0;
+}
+
+static bool rtOccluded(instance_acceleration_structure as, device const RtInst *insts, device const RtMat *mats,
+                       device const TexRef *texs, float3 o, float3 d, float tmax) {
+    return traceScene(as, insts, mats, texs, o, d, tmax, 0x02, true).hit;
 }
 
 struct HitS {
@@ -205,11 +240,8 @@ static HitS hitSurface(instance_acceleration_structure as, device const RtInst *
                        device const TexRef *texs, float3 o, float3 d, float tmax, float lod) {
     HitS h;
     h.hit = false;
-    ray r(o, d, 0.0, tmax);
-    intersector<triangle_data, instancing> isx;
-    isx.assume_geometry_type(geometry_type::triangle);
-    auto x = isx.intersect(r, as, 0x02);
-    if (x.type != intersection_type::triangle) return h;
+    TraceHit x = traceScene(as, insts, mats, texs, o, d, tmax, 0x02, false);
+    if (!x.hit) return h;
     RtInst ri = insts[x.instance_id];
     RtMat m = mats[ri.mat];
     uint i0 = ri.idx[x.primitive_id * 3], i1 = ri.idx[x.primitive_id * 3 + 1], i2 = ri.idx[x.primitive_id * 3 + 2];
@@ -245,7 +277,8 @@ static HitS hitSurface(instance_acceleration_structure as, device const RtInst *
 }
 
 static float3 shadeHitSimple(HitS h, float3 V, constant FrameH &f, texturecube<float> irrC,
-                             texturecube<float> spec, instance_acceleration_structure as) {
+                             texturecube<float> spec, instance_acceleration_structure as, device const RtInst *insts,
+                             device const RtMat *mats, device const TexRef *texs) {
     if (h.base.r < 0.0) return 0.0;
     float3 diff = h.base * (1.0 - h.metal);
     float3 f0 = mix(float3(0.04), h.base, h.metal);
@@ -256,7 +289,7 @@ static float3 shadeHitSimple(HitS h, float3 V, constant FrameH &f, texturecube<f
     if (f.env.sunDir.w > 0.0) {
         float3 L = -normalize(f.env.sunDir.xyz);
         float nol = dot(h.n, L);
-        if (nol > 0.0 && !rtOccluded(as, h.p + h.n * 2e-3, L, 1e4))
+        if (nol > 0.0 && !rtOccluded(as, insts, mats, texs, h.p + h.n * 2e-3, L, 1e4))
             c += diff / PI * nol * f.env.sunColor.rgb;
     }
     return c;
@@ -288,7 +321,8 @@ fragment float4 fsHq(HOut in [[stage_in]], bool front [[front_facing]], constant
                      texture2d<float> t3 [[texture(3)]], texture2d<float> t4 [[texture(4)]],
                      depth2d_array<float> sm [[texture(5)]], texturecube<float> spec [[texture(6)]],
                      texture2d<float> lut [[texture(7)]], texture2d<float> aoTex [[texture(8)]],
-                     texturecube<float> irrC [[texture(9)]], sampler s [[sampler(0)]]) {
+                     texturecube<float> irrC [[texture(9)]], depth2d_array<float> lsm [[texture(10)]],
+                     constant float4x4 *lmats [[buffer(11)]], sampler s [[sampler(0)]]) {
     float3 V = f.viewport.z > 0.0 ? -normalize(f.invView[2].xyz) : normalize(f.camPos.xyz - in.world);
     MatS m = evalMaterial(in, front, n, t0, t1, t2, t3, t4, s, V, length(f.camPos.xyz - in.world));
     if (n.p1.y > 1.5 && n.p1.y < 2.5 && m.alpha < n.p1.x) discard_fragment();
@@ -329,13 +363,23 @@ fragment float4 fsHq(HOut in [[stage_in]], bool front [[front_facing]], constant
         if (l.pos.w > 0.5) att *= smoothstep(l.cone.y, l.cone.x, dot(-L, l.dir.xyz));
         if (att <= 1e-6) continue;
         float3 c = brdfH(N, V, L, F0, diff, a, cc, cca) * l.color.rgb * att;
+        if (l.cone.w > 0.5) {
+            int view = int(l.cone.w) - 1;
+            if (l.pos.w < 0.5) {
+                float3 dd = in.world - l.pos.xyz;
+                float3 ad = abs(dd);
+                int face = ad.x >= ad.y && ad.x >= ad.z ? (dd.x > 0.0 ? 0 : 1) : ad.y >= ad.z ? (dd.y > 0.0 ? 2 : 3) : (dd.z > 0.0 ? 4 : 5);
+                view += face;
+            }
+            c *= localShadow(in.world + m.Ng * (0.004 + 0.004 * dist), lmats[view], lsm, view, l.cone.z, dist);
+        }
         if (rt && f.fx.y > 0.5 && l.color.w > 0.5 && i < 16 && dot(c, 1.0) > 1e-5) {
             float3 tgt = l.pos.xyz;
             if (l.cone.z > 0.0) tgt += sunConeSample(L, 1.0, rng.next2()) * l.cone.z * 0.5;
             float3 o = in.world + m.Ng * 2e-3;
             float3 dd = tgt - o;
             float len = length(dd);
-            if (rtOccluded(as, o, dd / len, len - 1e-3)) c = 0.0;
+            if (rtOccluded(as, insts, mats, texs, o, dd / len, len - 1e-3)) c = 0.0;
         }
         lo += c;
     }
@@ -361,7 +405,7 @@ fragment float4 fsHq(HOut in [[stage_in]], bool front [[front_facing]], constant
         }
         HitS h = hitSurface(as, insts, mats, texs, in.world + m.Ng * 3e-3, Rr, 1e4, 1.0 + m.rough * 6.0);
         if (h.hit) {
-            float3 rc = shadeHitSimple(h, -Rr, f, irrC, spec, as);
+            float3 rc = shadeHitSimple(h, -Rr, f, irrC, spec, as, insts, mats, texs);
             float w = 1.0 - smoothstep(0.25, 0.5, m.rough);
             float fade = smoothstep(0.0, 0.3, h.t);
             env = mix(env, min(rc, 50.0), w * mix(0.6, 1.0, fade));
@@ -423,7 +467,9 @@ fragment float4 fsSkyHq(FsOut in [[stage_in]], constant FrameH &f [[buffer(1)]],
 
 kernel void aoTrace(texture2d<float> depth [[texture(0)]], texture2d<float> nr [[texture(1)]],
                     texture2d<float, access::write> out [[texture(2)]], constant FrameH &f [[buffer(0)]],
-                    instance_acceleration_structure as [[buffer(1)]], uint2 g [[thread_position_in_grid]]) {
+                    instance_acceleration_structure as [[buffer(1)]], device const RtInst *insts [[buffer(2)]],
+                    device const RtMat *mats [[buffer(3)]], device const TexRef *texs [[buffer(4)]],
+                    uint2 g [[thread_position_in_grid]]) {
     uint w = out.get_width(), h = out.get_height();
     if (g.x >= w || g.y >= h) return;
     float z = depth.read(g).r;
@@ -443,11 +489,8 @@ kernel void aoTrace(texture2d<float> depth [[texture(0)]], texture2d<float> nr [
     float3 o = p + n * (1e-3 + dist * 2e-4);
     for (int i = 0; i < N; i++) {
         float3 d = cosineSample(rng.next2(), n);
-        ray r(o, d, 0.0, radius);
-        intersector<triangle_data, instancing> isx;
-        isx.assume_geometry_type(geometry_type::triangle);
-        auto x = isx.intersect(r, as, 0x02);
-        float occ = x.type != intersection_type::none ? 1.0 - smoothstep(0.0, radius, x.distance) : 0.0;
+        TraceHit x = traceScene(as, insts, mats, texs, o, d, radius, 0x02, false);
+        float occ = x.hit ? 1.0 - smoothstep(0.0, radius, x.distance) : 0.0;
         vis += 1.0 - occ;
     }
     out.write(float4(pow(vis / N, f.fx2.y)), g);

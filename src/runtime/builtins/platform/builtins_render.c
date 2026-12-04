@@ -811,12 +811,12 @@ static bool nRenderPng(int argc, Value *args, Value *out) {
         !jaiArgInt(args[2], 3, "render_png", &h) || !jaiArgInt(args[3], 4, "render_png", &mode) ||
         !jaiArgNumber(args[4], 5, "render_png", &lo) || !jaiArgNumber(args[5], 6, "render_png", &hi))
         return false;
-    if (w <= 0 || h <= 0 || w > 16384 || h > 16384 || mode < 0 || mode > 2)
+    if (w <= 0 || h <= 0 || w > 16384 || h > 16384 || mode < 0 || mode > 3)
         return jaiThrow(vm.cValueError, "render_png(): bad size or mode");
     if ((int64_t)list->count < w * h)
         return jaiThrow(vm.cValueError, "render_png(): %d values do not fill %lldx%lld", list->count, (long long)w,
                         (long long)h);
-    int channels = mode == 1 ? 2 : 3;
+    int channels = mode == 1 ? 2 : mode == 3 ? 4 : 3;
     size_t rowBytes = 1 + (size_t)w * (size_t)channels;
     size_t rawBytes = rowBytes * (size_t)h;
     uint8_t *raw = malloc(rawBytes);
@@ -856,6 +856,7 @@ static bool nRenderPng(int argc, Value *args, Value *out) {
                 px[0] = (uint8_t)word;
                 px[1] = (uint8_t)(word >> 8);
                 px[2] = (uint8_t)(word >> 16);
+                if (mode == 3) px[3] = (uint8_t)(word >> 24);
             }
         }
     }
@@ -879,7 +880,7 @@ static bool nRenderPng(int argc, Value *args, Value *out) {
     put32(ihdr, (uint32_t)w);
     put32(ihdr + 4, (uint32_t)h);
     ihdr[8] = mode == 1 ? 16 : 8;
-    ihdr[9] = mode == 1 ? 0 : 2;
+    ihdr[9] = mode == 1 ? 0 : mode == 3 ? 6 : 2;
     ihdr[10] = 0;
     ihdr[11] = 0;
     ihdr[12] = 0;

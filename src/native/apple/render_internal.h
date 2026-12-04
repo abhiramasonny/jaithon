@@ -121,6 +121,8 @@ bool jrDrawsTriangles(JaiRNode *n);
 bool jrBuildBlas(JaiRFrame *f, JaiRMesh *m, id<MTLAccelerationStructureCommandEncoder> enc);
 simd_float4x4 jrInstanceMatrix(JaiRNode *n, uint32_t k);
 bool jrTranslucent(JaiRNode *n);
+void jrEncodeLocalShadows(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, const simd_float4x4 *views, int count,
+                          id<MTLTexture> map);
 void jrDrawExtras(id<MTLRenderCommandEncoder> e, JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, Intr in);
 
 bool jrHqMain(JaiRTarget *t, JaiRScene *s, const JaiRenderView *v);
