@@ -228,6 +228,20 @@ static Surf surfaceAt(int kind, float2 uv, uint seed) {
         s.h = fine * 0.4 + pebble * 0.6;
         s.rough = 0.9 - 0.2 * pebble;
         s.ao = 0.75 + 0.25 * fine;
+    } else if (kind == 5) {
+        float var = floor(uv.x * 8.0);
+        float r = hashP(int2(int(var), 3), 64, seed);
+        float r2 = var / 7.0;
+        float3 green = mix(float3(0.035, 0.08, 0.02), float3(0.09, 0.13, 0.035), r);
+        float3 dry = float3(0.27, 0.22, 0.11);
+        float3 c = mix(green, dry, smoothstep(0.2, 1.0, r2) * 0.85);
+        float v = uv.y;
+        c = mix(c * 0.55, c * mix(1.0, 1.35, r2), smoothstep(0.0, 0.8, v));
+        c = mix(c, dry * 1.1, smoothstep(0.85, 1.0, v) * r2 * 0.6);
+        s.albedo = c;
+        s.h = 0.5;
+        s.rough = 0.5 + 0.2 * r;
+        s.ao = 0.35 + 0.65 * v;
     } else {
         float2 p = uv * 24.0;
         float2 cell = floor(p);

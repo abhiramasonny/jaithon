@@ -15,6 +15,7 @@ struct EnvP {
     float4 p;
     float4 groundAlbedo;
     float4 sky;
+    float4 wind;
 };
 
 struct FrameH {
@@ -49,6 +50,7 @@ struct NodeH {
     float4 p1;
     float4 p2;
     float4 uv;
+    float4 p3;
     uint4 ids;
     uint4 counts;
     uint4 tex;
@@ -75,6 +77,7 @@ struct RtMat {
     float4 p1;
     float4 p2;
     float4 uv;
+    float4 p3;
     int4 tex;
     int4 tex2;
 };
@@ -107,6 +110,24 @@ static float4x4 instMatrixH(device const float *inst, uint iid, uint fmt) {
 }
 
 static float3x3 upper3H(float4x4 m) { return float3x3(m[0].xyz, m[1].xyz, m[2].xyz); }
+
+static float3 windOffsetH(float3 w, float v, float4 wind, float weight) {
+    float s = length(wind.xy);
+    if (s <= 0.0 || weight <= 0.0) return float3(0.0);
+    float ph = wind.w * (1.3 + 0.4 * s) + dot(w.xy, float2(0.31, 0.23));
+    float sway = 0.55 + 0.45 * sin(ph) + 0.18 * sin(ph * 2.7 + w.x * 1.7) * (1.0 + wind.z);
+    float2 o = wind.xy * (0.035 * sway * v * v * weight);
+    return float3(o, -0.5 * dot(o, o) / max(0.05, v));
+}
+
+static float fogAmount(float3 cam, float3 p, float density, float height) {
+    if (density <= 0.0) return 0.0;
+    float d = length(p - cam);
+    float hc = max(cam.z, 0.0), hp = max(p.z, 0.0);
+    float dh = hp - hc;
+    float avg = abs(dh) > 1e-3 ? (exp(-hc / height) - exp(-hp / height)) * height / dh : exp(-hc / height);
+    return 1.0 - exp(-density * d * avg);
+}
 
 static uint pcgHash(uint v) {
     uint state = v * 747796405u + 2891336453u;
@@ -376,6 +397,52 @@ static float3 cubeDir(uint face, float2 uv) {
         default: d = float3(-p.x, -p.y, -1.0); break;
     }
     return normalize(d);
+}
+
+struct TraceHit {
+    bool hit;
+    uint instance_id;
+    uint primitive_id;
+    float2 triangle_barycentric_coord;
+    float distance;
+};
+
+static bool alphaPass(device const RtInst *insts, device const RtMat *mats, device const TexRef *texs, uint inst,
+                      uint prim, float2 bc) {
+    RtInst ri = insts[inst];
+    RtMat m = mats[ri.mat];
+    if (m.p1.y < 1.5 || m.p1.y > 2.5) return true;
+    float a = m.base.a * ri.tint.a;
+    if (m.tex.x >= 0) {
+        uint i0 = ri.idx[prim * 3], i1 = ri.idx[prim * 3 + 1], i2 = ri.idx[prim * 3 + 2];
+        float2 uv = float2(ri.vtx[i0].uv) * (1.0 - bc.x - bc.y) + float2(ri.vtx[i1].uv) * bc.x + float2(ri.vtx[i2].uv) * bc.y;
+        constexpr sampler s(filter::linear, mip_filter::linear, address::repeat);
+        a *= texs[m.tex.x].t.sample(s, uv * m.uv.xy + m.uv.zw, level(0.0)).a;
+    }
+    return a >= m.p1.x;
+}
+
+static TraceHit traceScene(instance_acceleration_structure as, device const RtInst *insts, device const RtMat *mats,
+                           device const TexRef *texs, float3 o, float3 d, float tmax, uint mask, bool anyHit) {
+    ray r(o, d, 0.0, tmax);
+    intersection_params p;
+    p.assume_geometry_type(geometry_type::triangle);
+    p.accept_any_intersection(anyHit);
+    intersection_query<triangle_data, instancing> q;
+    q.reset(r, as, mask, p);
+    while (q.next()) {
+        if (q.get_candidate_intersection_type() == intersection_type::triangle &&
+            alphaPass(insts, mats, texs, q.get_candidate_instance_id(), q.get_candidate_primitive_id(),
+                      q.get_candidate_triangle_barycentric_coord()))
+            q.commit_triangle_intersection();
+    }
+    TraceHit h;
+    h.hit = q.get_committed_intersection_type() == intersection_type::triangle;
+    h.instance_id = h.hit ? q.get_committed_instance_id() : 0;
+    h.primitive_id = h.hit ? q.get_committed_primitive_id() : 0;
+    h.triangle_barycentric_coord = h.hit ? q.get_committed_triangle_barycentric_coord() : float2(0.0);
+    h.distance = h.hit ? q.get_committed_distance() : tmax;
+    return h;
 }
 
 static float3 aces3(float3 x) { return saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)); }

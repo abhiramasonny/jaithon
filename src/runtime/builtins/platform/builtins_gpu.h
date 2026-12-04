@@ -15,6 +15,8 @@ typedef struct {
 
 bool requireGpu(const char *fnName);
 
+void jaiRegisterRenderGroundPrimitives(void);
+
 void *jaiGpuArrayBufferOf(const ObjList *list);
 
 bool jaiGuiWindowArg(Value v, int index, const char *fnName, JaiWindow **out);

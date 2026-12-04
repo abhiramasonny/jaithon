@@ -13,6 +13,7 @@ typedef struct {
     simd_float4x4 model, normalM;
     simd_float4 base, emissive, params;
     simd_uint4 ids, counts;
+    simd_float4 extra;
 } NodeU;
 
 typedef struct {
@@ -331,6 +332,15 @@ static id<MTLRenderPipelineState> shadowPipe(void) {
     });
 }
 
+static id<MTLRenderPipelineState> shadowMaskPipe(void) {
+    return jrRenderPipe(@"shadowmask", ^(MTLRenderPipelineDescriptor *d) {
+        d.vertexFunction = [gLib newFunctionWithName:@"vsShadowMask"];
+        d.fragmentFunction = [gLib newFunctionWithName:@"fsShadowMask"];
+        d.depthAttachmentPixelFormat = MTLPixelFormatDepth32Float;
+        d.inputPrimitiveTopology = MTLPrimitiveTopologyClassTriangle;
+    });
+}
+
 static id<MTLRenderPipelineState> idsPipe(void) {
     return jrRenderPipe(@"ids", ^(MTLRenderPipelineDescriptor *d) {
         d.vertexFunction = [gLib newFunctionWithName:@"vsMain"];
@@ -494,11 +504,11 @@ static Slice frameUniforms(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, I
                                  sunPower > 0 ? 1.0f : 0.0f);
     u->sunColor = simd_make_float4(v3(e->sunColor), 0);
     u->zenith = simd_make_float4(v3(e->zenith), e->ambient);
-    u->horizon = simd_make_float4(v3(e->horizon), 0);
-    u->ground = simd_make_float4(v3(e->ground), 0);
+    u->horizon = simd_make_float4(v3(e->horizon), e->wind[0]);
+    u->ground = simd_make_float4(v3(e->ground), e->wind[1]);
     u->misc = simd_make_float4(v->exposure, (float)s->lightCount, v->nearZ, v->farZ);
     u->intr = simd_make_float4(in.fx, in.fy, in.cx, in.cy);
-    u->viewport = simd_make_float4((float)in.w, (float)in.h, v->ortho ? 1.0f : 0.0f, 0);
+    u->viewport = simd_make_float4((float)in.w, (float)in.h, v->ortho ? 1.0f : 0.0f, s->time);
     jrCascades(v, in, u->invView, e, u->cascade, &u->splits, &u->texel, &u->shadow, shadowed && sunPower > 0);
     return sl;
 }
@@ -524,12 +534,15 @@ static void writeNodes(JaiRFrame *f, JaiRScene *s) {
         x->normalM = jrNormalMatrix(n->model);
         x->base = simd_make_float4(n->mat.base[0], n->mat.base[1], n->mat.base[2], n->mat.base[3]);
         x->emissive = simd_make_float4(v3(n->mat.emissive), n->mat.metallic);
-        x->params = simd_make_float4(n->mat.roughness, n->tex[0] != nil ? 1.0f : 0.0f, 0, n->mat.pointSize);
+        x->params = simd_make_float4(n->mat.roughness, n->tex[0] != nil ? 1.0f : 0.0f, n->mat.wind, n->mat.pointSize);
         x->ids = simd_make_uint4(n->inst, n->cls, n->perInstance ? 1u : 0u, n->mat.unlit ? 1u : 0u);
         x->counts = simd_make_uint4(n->pointStride, n->colorStride, n->colors != nil ? 1u : 0u,
                                     n->instances != nil ? n->instanceFormat : 0u);
+        x->extra = simd_make_float4(n->mat.alphaCutoff, (float)n->mat.alphaMode, n->mat.uv[0], n->mat.uv[1]);
     }
 }
+
+static bool masked(JaiRNode *n) { return !n->mat.unlit && n->mat.alphaMode == 2; }
 
 static void bindNode(id<MTLRenderCommandEncoder> e, JaiRFrame *f, JaiRNode *n, NSUInteger i) {
     size_t off = ((size_t *)[f->nodeOffsets mutableBytes])[i];
@@ -552,7 +565,9 @@ static void drawMesh(id<MTLRenderCommandEncoder> e, JaiRNode *n) {
                instanceCount:instances];
 }
 
-enum { DRAW_OPAQUE, DRAW_BLEND, DRAW_SHADOW, DRAW_IDS, DRAW_POINTS, DRAW_LINES };
+enum { DRAW_OPAQUE, DRAW_BLEND, DRAW_SHADOW, DRAW_IDS, DRAW_POINTS, DRAW_LINES, DRAW_SHADOW_MASK };
+
+static int gShadowCascade;
 
 static void drawNodes(id<MTLRenderCommandEncoder> e, JaiRFrame *f, JaiRScene *s, int mode) {
     NSUInteger count = s->nodes.count;
@@ -572,10 +587,13 @@ static void drawNodes(id<MTLRenderCommandEncoder> e, JaiRFrame *f, JaiRScene *s,
         if (mode == DRAW_LINES && tri) continue;
         if (mode == DRAW_OPAQUE && tri && translucent) continue;
         if (mode == DRAW_BLEND && (!tri || !translucent)) continue;
-        if ((mode == DRAW_SHADOW || mode == DRAW_IDS) && !tri) continue;
-        if (mode == DRAW_SHADOW && !n->mat.castShadows) continue;
+        bool shadowing = mode == DRAW_SHADOW || mode == DRAW_SHADOW_MASK;
+        if ((shadowing || mode == DRAW_IDS) && !tri) continue;
+        if (shadowing && !n->mat.castShadows) continue;
+        if (shadowing && n->mat.translucency > 0 && gShadowCascade >= 1) continue;
+        if (shadowing && masked(n) != (mode == DRAW_SHADOW_MASK)) continue;
         bindNode(e, f, n, i);
-        if (mode == DRAW_OPAQUE || mode == DRAW_BLEND || mode == DRAW_LINES)
+        if (mode != DRAW_SHADOW)
             [e setFragmentTexture:n->tex[0] != nil ? n->tex[0] : gRWhite atIndex:0];
         drawMesh(e, n);
     }
@@ -596,6 +614,17 @@ void jrDrawExtras(id<MTLRenderCommandEncoder> e, JaiRFrame *f, JaiRScene *s, con
     drawNodes(e, f, s, DRAW_LINES);
     [e setRenderPipelineState:scenePipe("points", 1)];
     drawNodes(e, f, s, DRAW_POINTS);
+}
+
+static static void drawMasked(id<MTLRenderCommandEncoder> e, JaiRFrame *f, JaiRScene *s) {
+    bool any = false;
+    for (JaiRNode *n in s->nodes)
+        if (n->alive && n->visible && masked(n)) any = true;
+    if (!any) return;
+    [e setRenderPipelineState:shadowMaskPipe()];
+    [e setFragmentSamplerState:gRLinear atIndex:0];
+    drawNodes(e, f, s, DRAW_SHADOW_MASK);
+    [e setRenderPipelineState:shadowPipe()];
 }
 
 static id<MTLTexture> jrShadowTexture(void) {
@@ -634,7 +663,39 @@ static void jrEncodeShadow(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, I
         [e setCullMode:MTLCullModeNone];
         [e setDepthBias:1.0f slopeScale:1.5f clamp:0.0006f];
         [e setVertexBuffer:sl.buf offset:sl.off atIndex:1];
+        gShadowCascade = c;
         drawNodes(e, f, s, DRAW_SHADOW);
+        drawMasked(e, f, s);
+        [e endEncoding];
+    }
+}
+
+void jrEncodeLocalShadows(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, const simd_float4x4 *views, int count,
+                          id<MTLTexture> map) {
+    writeNodes(f, s);
+    Slice base = frameUniforms(f, s, v, jrIntrOf(v), false);
+    FrameU *u = base.ptr;
+    id<MTLRenderPipelineState> pipe = shadowPipe();
+    for (int c = 0; c < count; c++) {
+        Slice sl = jrArenaAlloc(f, sizeof(FrameU));
+        FrameU *cu = sl.ptr;
+        *cu = *u;
+        cu->viewProj = views[c];
+        MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
+        rp.depthAttachment.texture = map;
+        rp.depthAttachment.slice = (NSUInteger)c;
+        rp.depthAttachment.loadAction = MTLLoadActionClear;
+        rp.depthAttachment.storeAction = MTLStoreActionStore;
+        rp.depthAttachment.clearDepth = 1.0;
+        id<MTLRenderCommandEncoder> e = [f->cmd renderCommandEncoderWithDescriptor:rp];
+        [e setLabel:@"local shadow"];
+        [e setRenderPipelineState:pipe];
+        [e setDepthStencilState:gRDepthLess];
+        [e setCullMode:MTLCullModeNone];
+        [e setVertexBuffer:sl.buf offset:sl.off atIndex:1];
+        gShadowCascade = 0;
+        drawNodes(e, f, s, DRAW_SHADOW);
+        drawMasked(e, f, s);
         [e endEncoding];
     }
 }
@@ -717,6 +778,7 @@ static void encodeIds(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, Intr i
     id<MTLRenderCommandEncoder> e = [f->cmd renderCommandEncoderWithDescriptor:rp];
     [e setLabel:@"ids"];
     [e setRenderPipelineState:idsPipe()];
+    [e setFragmentSamplerState:gRLinear atIndex:0];
     [e setDepthStencilState:gRDepthLess];
     [e setCullMode:MTLCullModeNone];
     [e setVertexBuffer:fu.buf offset:fu.off atIndex:1];
@@ -1048,6 +1110,8 @@ void jaiRenderSceneLights(void *scene, const float *lights, int count) {
     s->version++;
 }
 
+void jaiRenderSceneTime(void *scene, float seconds) { ((__bridge JaiRScene *)scene)->time = seconds; }
+
 void jaiRenderSceneEnv(void *scene, const JaiRenderEnv *env, void *map) {
     JaiRScene *s = (__bridge JaiRScene *)scene;
     s->env = *env;
@@ -1368,6 +1432,58 @@ static Intr sourceIntr(const JaiRenderView *v) {
     in.cx = -lo[0] * v->fx + 1.0f;
     in.cy = -lo[1] * v->fy + 1.0f;
     return in;
+}
+
+void jaiRenderSourceIntrinsics(const JaiRenderView *view, float *out) {
+    Intr in = distorted(view) ? sourceIntr(view) : jrIntrOf(view);
+    out[0] = in.fx;
+    out[1] = in.fy;
+    out[2] = in.cx;
+    out[3] = in.cy;
+    out[4] = (float)in.w;
+    out[5] = (float)in.h;
+}
+
+int jaiRenderTargetRemap(void *target, const JaiRenderView *view, void *rgb) {
+    if (!jrEnsure()) return -1;
+    JaiRTarget *t = (__bridge JaiRTarget *)target;
+    if (t->layer != nil || t->frame != nil) {
+        jrFail("only an idle offscreen target can be remapped");
+        return -1;
+    }
+    @autoreleasepool {
+        const JaiRenderView *v = view;
+        Intr in = sourceIntr(v);
+        if (in.w != t->w || in.h != t->h) {
+            jrFail("the target is %dx%d but the lens needs %dx%d", t->w, t->h, in.w, in.h);
+            return -1;
+        }
+        id<MTLCommandBuffer> cmd = [gQueue commandBuffer];
+        id<MTLComputeCommandEncoder> c = [cmd computeCommandEncoder];
+        [c setComputePipelineState:jrComputePipe(gLib, @"remap")];
+        RemapU u;
+        memset(&u, 0, sizeof u);
+        u.dst = simd_make_float4(v->fx, v->fy, v->cx, v->cy);
+        u.src = simd_make_float4(in.fx, in.fy, in.cx, in.cy);
+        u.k = simd_make_float4(v->k1, v->k2, v->k3, 0);
+        u.p = simd_make_float4(v->p1, v->p2, 0, 0);
+        u.size = simd_make_uint4((uint32_t)v->width, (uint32_t)v->height, (uint32_t)in.w, (uint32_t)in.h);
+        u.flags = simd_make_uint4(1, 0, 0, 0);
+        [c setBytes:&u length:sizeof u atIndex:0];
+        [c setTexture:t->out atIndex:0];
+        [c setTexture:gRWhite atIndex:1];
+        [c setTexture:gRWhite atIndex:2];
+        [c setTexture:gRWhite atIndex:3];
+        [c setBuffer:(__bridge id<MTLBuffer>)rgb offset:0 atIndex:1];
+        [c setBuffer:gRDummy offset:0 atIndex:2];
+        [c setBuffer:gRDummy offset:0 atIndex:3];
+        [c setBuffer:gRDummy offset:0 atIndex:4];
+        [c dispatchThreads:MTLSizeMake((NSUInteger)v->width, (NSUInteger)v->height, 1)
+            threadsPerThreadgroup:MTLSizeMake(16, 16, 1)];
+        [c endEncoding];
+        [cmd commit];
+        return adoptCommands(cmd);
+    }
 }
 
 int jaiRenderCamera(void *scene, const JaiRenderView *view, void *rgb, void *depth, void *instances, void *classes) {
