@@ -4862,7 +4862,13 @@ pub fn ekf_set_gnd_effect(f: list[float], d: list[float], n: list[int], b: list[
 
 #: Set the armed state (Ekf::set_armed_status).
 @compile
-pub fn ekf_set_armed(f: list[float], d: list[float], n: list[int], b: list[bool], armed: bool) -> void {
+pub fn ekf_set_armed(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    armed: bool
+) -> void {
     b[B_CS + CS_ARMED] = armed
 }
 
@@ -4935,7 +4941,13 @@ fn _b2f(v: bool) -> float { return if v { 1.0 } else { 0.0 } }
 #: `PublishLocalPosition`, `PublishGlobalPosition` and `PublishAttitude` read it, into `r` (`R_*` slots).
 #: Resets the velocity derivative accumulation, as `PublishLocalPosition` does.
 @compile
-pub fn ekf_report(f: list[float], d: list[float], n: list[int], b: list[bool], r: list[float]) -> void {
+pub fn ekf_report(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    r: list[float]
+) -> void {
     ekf_output(f, d, n, b)
     let o = F_OP
     for k in 0..7 { r[R_Q + k] = f[F_IN + 25 + k] }

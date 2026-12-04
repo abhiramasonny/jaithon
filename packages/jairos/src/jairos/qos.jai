@@ -12,7 +12,14 @@ pub enum Reliability { SYSTEM_DEFAULT, RELIABLE, BEST_EFFORT, UNKNOWN, BEST_AVAI
 pub enum Durability { SYSTEM_DEFAULT, TRANSIENT_LOCAL, VOLATILE, UNKNOWN, BEST_AVAILABLE }
 
 #: Who asserts that a publisher is alive. MANUAL_BY_NODE was removed from ROS 2 and is not offered.
-pub enum Liveliness { SYSTEM_DEFAULT, AUTOMATIC, MANUAL_BY_NODE_REMOVED, MANUAL_BY_TOPIC, UNKNOWN, BEST_AVAILABLE }
+pub enum Liveliness {
+    SYSTEM_DEFAULT,
+    AUTOMATIC,
+    MANUAL_BY_NODE_REMOVED,
+    MANUAL_BY_TOPIC,
+    UNKNOWN,
+    BEST_AVAILABLE,
+}
 
 #: The policy an incompatibility or event is about, numbered like rmw's `rmw_qos_policy_kind_t`.
 pub enum PolicyKind {
@@ -116,7 +123,11 @@ pub class QoS {
         self.liveliness = liveliness
         self.lease_ns = _ns(lease)
         self.avoid_ros_namespace_conventions = avoid_ros_namespace_conventions
-        self.keep_all_timeout_ns = if keep_all_timeout == null { 1_000_000_000 } else { _ns(keep_all_timeout) }
+        self.keep_all_timeout_ns = if keep_all_timeout == null {
+            1_000_000_000
+        } else {
+            _ns(keep_all_timeout)
+        }
     }
 
     #: A copy with the given policies changed.
@@ -142,7 +153,9 @@ pub class QoS {
         if lifespan != null { q.lifespan_ns = _ns(lifespan) }
         if liveliness != null { q.liveliness = liveliness }
         if lease != null { q.lease_ns = _ns(lease) }
-        if avoid_ros_namespace_conventions != null { q.avoid_ros_namespace_conventions = avoid_ros_namespace_conventions }
+        if avoid_ros_namespace_conventions != null {
+            q.avoid_ros_namespace_conventions = avoid_ros_namespace_conventions
+        }
         if keep_all_timeout != null { q.keep_all_timeout_ns = _ns(keep_all_timeout) }
         return q
     }
@@ -172,10 +185,14 @@ pub class QoS {
     pub static fn reliable(depth: int = 10) -> QoS { return QoS(depth) }
 
     #: Best effort, volatile, keep last `depth`.
-    pub static fn best_effort(depth: int = 5) -> QoS { return QoS(depth, reliability: Reliability.BEST_EFFORT) }
+    pub static fn best_effort(depth: int = 5) -> QoS {
+        return QoS(depth, reliability: Reliability.BEST_EFFORT)
+    }
 
     #: Reliable, transient local, keep last `depth`: late joiners get the last `depth` samples.
-    pub static fn latched(depth: int = 1) -> QoS { return QoS(depth, durability: Durability.TRANSIENT_LOCAL) }
+    pub static fn latched(depth: int = 1) -> QoS {
+        return QoS(depth, durability: Durability.TRANSIENT_LOCAL)
+    }
 
     #: Keep every sample, reliable.
     pub static fn keep_all() -> QoS { return QoS(0, History.KEEP_ALL) }
@@ -202,11 +219,18 @@ pub class QoS {
     pub static fn clock() -> QoS { return QoS(1, reliability: Reliability.BEST_EFFORT) }
 
     #: The /rosout profile: reliable, transient local, depth 1000, lifespan 10 s.
-    pub static fn rosout() -> QoS { return QoS(1000, durability: Durability.TRANSIENT_LOCAL, lifespan: 10) }
+    pub static fn rosout() -> QoS {
+        return QoS(1000, durability: Durability.TRANSIENT_LOCAL, lifespan: 10)
+    }
 
     #: rmw_qos_profile_system_default: every policy SYSTEM_DEFAULT (resolved as documented in `resolve`).
     pub static fn system_default() -> QoS {
-        let q = QoS(0, History.SYSTEM_DEFAULT, Reliability.SYSTEM_DEFAULT, Durability.SYSTEM_DEFAULT)
+        let q = QoS(
+            0,
+            History.SYSTEM_DEFAULT,
+            Reliability.SYSTEM_DEFAULT,
+            Durability.SYSTEM_DEFAULT
+        )
         return q
     }
 
@@ -224,7 +248,9 @@ pub class QoS {
     #: automatic liveliness. Those are the defaults of jaiROS's own transport.
     pub fn resolve(self) -> QoS {
         let q = self.copy()
-        if q.history == History.SYSTEM_DEFAULT or q.history == History.UNKNOWN { q.history = History.KEEP_LAST }
+        if q.history == History.SYSTEM_DEFAULT or q.history == History.UNKNOWN {
+            q.history = History.KEEP_LAST
+        }
         if q.history == History.KEEP_LAST and q.depth == 0 { q.depth = 1 }
         if q.reliability == Reliability.SYSTEM_DEFAULT or q.reliability == Reliability.UNKNOWN {
             q.reliability = Reliability.RELIABLE
@@ -240,7 +266,9 @@ pub class QoS {
 
     #: Does any policy still say BEST_AVAILABLE?
     pub fn has_best_available(self) -> bool {
-        return self.reliability == Reliability.BEST_AVAILABLE or self.durability == Durability.BEST_AVAILABLE or self.liveliness == Liveliness.BEST_AVAILABLE
+        return self.reliability == Reliability.BEST_AVAILABLE or
+            self.durability == Durability.BEST_AVAILABLE or
+            self.liveliness == Liveliness.BEST_AVAILABLE
     }
 
     #: Plain data for the graph registry.
@@ -276,20 +304,29 @@ pub class QoS {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is QoS) { return false }
+        if not other is QoS { return false }
         return self.to_dict() == other.to_dict()
     }
 
     #: One line naming every policy, used in error messages.
     pub fn describe(self) -> str {
-        let hist = if self.history == History.KEEP_ALL { "KEEP_ALL" } else { f"KEEP_LAST({self.depth})" }
+        let hist = if self.history == History.KEEP_ALL {
+            "KEEP_ALL"
+        } else {
+            f"KEEP_LAST({self.depth})"
+        }
         return f"{hist}, {_name(self.reliability)}, {_name(self.durability)}, deadline {_dur(self.deadline_ns)}, lifespan {_dur(self.lifespan_ns)}, liveliness {_name(self.liveliness)} lease {_dur(self.lease_ns)}"
     }
 
     fn __repr__(self) -> str { return f"QoS({self.describe()})" }
 }
 
-let _HISTORIES: list[History] = [History.SYSTEM_DEFAULT, History.KEEP_LAST, History.KEEP_ALL, History.UNKNOWN]
+let _HISTORIES: list[History] = [
+    History.SYSTEM_DEFAULT,
+    History.KEEP_LAST,
+    History.KEEP_ALL,
+    History.UNKNOWN,
+]
 let _RELIABILITIES: list[Reliability] = [
     Reliability.SYSTEM_DEFAULT,
     Reliability.RELIABLE,
@@ -344,20 +381,53 @@ pub class Incompatibility {
 #: resolved per match and never conflicts. An empty list means compatible.
 pub fn check_compatible(offered: QoS, requested: QoS) -> list[Incompatibility] {
     var out: list[Incompatibility] = []
-    if offered.reliability == Reliability.BEST_EFFORT and requested.reliability == Reliability.RELIABLE {
-        out.push(Incompatibility(PolicyKind.RELIABILITY, "the publisher offers BEST_EFFORT but the subscription requests RELIABLE", "make the subscription best effort (QoS.sensor_data() or .replace(reliability: Reliability.BEST_EFFORT)) or the publisher reliable"))
+    if offered.reliability == Reliability.BEST_EFFORT and
+        requested.reliability == Reliability.RELIABLE {
+        out.push(
+            Incompatibility(
+                PolicyKind.RELIABILITY,
+                "the publisher offers BEST_EFFORT but the subscription requests RELIABLE",
+                "make the subscription best effort (QoS.sensor_data() or .replace(reliability: Reliability.BEST_EFFORT)) or the publisher reliable"
+            )
+        )
     }
-    if offered.durability == Durability.VOLATILE and requested.durability == Durability.TRANSIENT_LOCAL {
-        out.push(Incompatibility(PolicyKind.DURABILITY, "the publisher offers VOLATILE but the subscription requests TRANSIENT_LOCAL", "make the publisher transient local (.replace(durability: Durability.TRANSIENT_LOCAL)) or the subscription volatile"))
+    if offered.durability == Durability.VOLATILE and
+        requested.durability == Durability.TRANSIENT_LOCAL {
+        out.push(
+            Incompatibility(
+                PolicyKind.DURABILITY,
+                "the publisher offers VOLATILE but the subscription requests TRANSIENT_LOCAL",
+                "make the publisher transient local (.replace(durability: Durability.TRANSIENT_LOCAL)) or the subscription volatile"
+            )
+        )
     }
     if _inf(offered.deadline_ns) > _inf(requested.deadline_ns) {
-        out.push(Incompatibility(PolicyKind.DEADLINE, f"the publisher offers a deadline of {_dur(offered.deadline_ns)}, longer than the {_dur(requested.deadline_ns)} the subscription requests", "give the publisher a deadline no longer than the subscription's, or lengthen the subscription's"))
+        out.push(
+            Incompatibility(
+                PolicyKind.DEADLINE,
+                f"the publisher offers a deadline of {_dur(offered.deadline_ns)}, longer than the {_dur(requested.deadline_ns)} the subscription requests",
+                "give the publisher a deadline no longer than the subscription's, or lengthen the subscription's"
+            )
+        )
     }
-    if offered.liveliness == Liveliness.AUTOMATIC and requested.liveliness == Liveliness.MANUAL_BY_TOPIC {
-        out.push(Incompatibility(PolicyKind.LIVELINESS, "the publisher offers AUTOMATIC liveliness but the subscription requests MANUAL_BY_TOPIC", "make the publisher MANUAL_BY_TOPIC or the subscription AUTOMATIC"))
+    if offered.liveliness == Liveliness.AUTOMATIC and
+        requested.liveliness == Liveliness.MANUAL_BY_TOPIC {
+        out.push(
+            Incompatibility(
+                PolicyKind.LIVELINESS,
+                "the publisher offers AUTOMATIC liveliness but the subscription requests MANUAL_BY_TOPIC",
+                "make the publisher MANUAL_BY_TOPIC or the subscription AUTOMATIC"
+            )
+        )
     }
     if _inf(offered.lease_ns) > _inf(requested.lease_ns) {
-        out.push(Incompatibility(PolicyKind.LIVELINESS_LEASE_DURATION, f"the publisher offers a liveliness lease of {_dur(offered.lease_ns)}, longer than the {_dur(requested.lease_ns)} the subscription requests", "shorten the publisher's lease or lengthen the subscription's"))
+        out.push(
+            Incompatibility(
+                PolicyKind.LIVELINESS_LEASE_DURATION,
+                f"the publisher offers a liveliness lease of {_dur(offered.lease_ns)}, longer than the {_dur(requested.lease_ns)} the subscription requests",
+                "shorten the publisher's lease or lengthen the subscription's"
+            )
+        )
     }
     return out
 }
@@ -369,21 +439,31 @@ pub fn best_available_for_subscription(requested: QoS, publishers: list[QoS]) ->
     let q = requested.copy()
     if q.reliability == Reliability.BEST_AVAILABLE {
         q.reliability = Reliability.RELIABLE
-        for p in publishers { if p.reliability == Reliability.BEST_EFFORT { q.reliability = Reliability.BEST_EFFORT } }
+        for p in publishers {
+            if p.reliability == Reliability.BEST_EFFORT { q.reliability = Reliability.BEST_EFFORT }
+        }
     }
     if q.durability == Durability.BEST_AVAILABLE {
         q.durability = Durability.TRANSIENT_LOCAL
-        for p in publishers { if p.durability == Durability.VOLATILE { q.durability = Durability.VOLATILE } }
+        for p in publishers {
+            if p.durability == Durability.VOLATILE { q.durability = Durability.VOLATILE }
+        }
     }
     if q.liveliness == Liveliness.BEST_AVAILABLE {
         q.liveliness = Liveliness.MANUAL_BY_TOPIC
-        for p in publishers { if p.liveliness == Liveliness.AUTOMATIC { q.liveliness = Liveliness.AUTOMATIC } }
+        for p in publishers {
+            if p.liveliness == Liveliness.AUTOMATIC { q.liveliness = Liveliness.AUTOMATIC }
+        }
         var deadline = 0
         var lease = 0
         var every_deadline = publishers.len() > 0
         var every_lease = publishers.len() > 0
         for p in publishers {
-            if p.deadline_ns == 0 { every_deadline = false } else { deadline = max(deadline, p.deadline_ns) }
+            if p.deadline_ns == 0 {
+                every_deadline = false
+            } else {
+                deadline = max(deadline, p.deadline_ns)
+            }
             if p.lease_ns == 0 { every_lease = false } else { lease = max(lease, p.lease_ns) }
         }
         if q.deadline_ns == 0 and every_deadline { q.deadline_ns = deadline }
@@ -402,17 +482,32 @@ pub fn best_available_for_publisher(offered: QoS, subscriptions: list[QoS]) -> Q
     if q.liveliness == Liveliness.BEST_AVAILABLE {
         q.liveliness = Liveliness.AUTOMATIC
         for s in subscriptions {
-            if s.liveliness == Liveliness.MANUAL_BY_TOPIC { q.liveliness = Liveliness.MANUAL_BY_TOPIC }
-            if s.deadline_ns > 0 and (q.deadline_ns == 0 or s.deadline_ns < q.deadline_ns) { q.deadline_ns = s.deadline_ns }
-            if s.lease_ns > 0 and (q.lease_ns == 0 or s.lease_ns < q.lease_ns) { q.lease_ns = s.lease_ns }
+            if s.liveliness == Liveliness.MANUAL_BY_TOPIC {
+                q.liveliness = Liveliness.MANUAL_BY_TOPIC
+            }
+            if s.deadline_ns > 0 and (q.deadline_ns == 0 or s.deadline_ns < q.deadline_ns) {
+                q.deadline_ns = s.deadline_ns
+            }
+            if s.lease_ns > 0 and (q.lease_ns == 0 or s.lease_ns < q.lease_ns) {
+                q.lease_ns = s.lease_ns
+            }
         }
     }
     return q
 }
 
 #: The error text for an incompatible pair: both endpoints, both profiles, every reason and its fix.
-pub fn incompatible_message(topic: str, publisher: str, offered: QoS, subscription: str, requested: QoS, reasons: list[Incompatibility]) -> str {
-    var lines: list[str] = [f"QoS mismatch on {topic}: publisher {publisher} and subscription {subscription} cannot match."]
+pub fn incompatible_message(
+    topic: str,
+    publisher: str,
+    offered: QoS,
+    subscription: str,
+    requested: QoS,
+    reasons: list[Incompatibility]
+) -> str {
+    var lines: list[str] = [
+        f"QoS mismatch on {topic}: publisher {publisher} and subscription {subscription} cannot match.",
+    ]
     lines.push(f"  publisher offers:      {offered.describe()}")
     lines.push(f"  subscription requests: {requested.describe()}")
     for r in reasons { lines.push(f"  {policy_name(r.policy)}: {r.reason}. Fix: {r.fix}.") }

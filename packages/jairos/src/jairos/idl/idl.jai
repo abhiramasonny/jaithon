@@ -11,9 +11,21 @@ from .model import ARRAY_NONE, ARRAY_FIXED, ARRAY_BOUNDED, ARRAY_UNBOUNDED
 from .msg import parse_primitive, split_string_array, valid_name
 
 let _BASICS = {
-    "boolean": "bool", "octet": "byte", "char": "char", "float": "float32", "double": "float64",
-    "short": "int16", "long": "int32", "int8": "int8", "uint8": "uint8", "int16": "int16",
-    "uint16": "uint16", "int32": "int32", "uint32": "uint32", "int64": "int64", "uint64": "uint64",
+    "boolean": "bool",
+    "octet": "byte",
+    "char": "char",
+    "float": "float32",
+    "double": "float64",
+    "short": "int16",
+    "long": "int32",
+    "int8": "int8",
+    "uint8": "uint8",
+    "int16": "int16",
+    "uint16": "uint16",
+    "int32": "int32",
+    "uint32": "uint32",
+    "int64": "int64",
+    "uint64": "uint64",
 }
 
 let _PUNCT = "{}()[]<>;,=@-+"
@@ -82,13 +94,15 @@ fn _tokenize(text: str, file: str) -> list[Token] {
             out.push(Token("id", word, line))
             continue
         }
-        if c.is_digit() or (c == "." and i + 1 < n and cs[i + 1].is_digit()) {
+        if c.is_digit() or c == "." and i + 1 < n and cs[i + 1].is_digit() {
             var word = ""
             while i < n {
                 let d = cs[i]
                 let prev = if word.is_empty() { "" } else { word.slice(word.len() - 1) }
                 let hex = word.starts_with("0x") or word.starts_with("0X")
-                if d.is_alnum() or d == "." or ((d == "+" or d == "-") and (prev == "e" or prev == "E") and not hex) {
+                if d.is_alnum() or
+                    d == "." or
+                    (d == "+" or d == "-") and (prev == "e" or prev == "E") and not hex {
                     word += d
                     i += 1
                 } else {
@@ -235,7 +249,9 @@ class Parser {
             while not self.accept(")") {
                 let t = self.peek()
                 if t.kind == "eof" { throw self.fail("unterminated annotation", t) }
-                if t.kind == "id" and self.tokens[self.pos + 1].text == "=" and self.tokens[self.pos + 1].kind == "p" {
+                if t.kind == "id" and
+                    self.tokens[self.pos + 1].text == "=" and
+                    self.tokens[self.pos + 1].kind == "p" {
                     self.pos += 2
                     args[t.text] = self.literal()
                 } else {
@@ -251,7 +267,9 @@ class Parser {
     fn number(self) -> int {
         let t = self.next()
         let value = if t.kind == "num" { t.text.to_int() } else { null }
-        if value == null or (value ?? 0) <= 0 { throw self.fail(f"expected a positive integer, found '{t.text}'", t) }
+        if value == null or (value ?? 0) <= 0 {
+            throw self.fail(f"expected a positive integer, found '{t.text}'", t)
+        }
         return value ?? 0
     }
 
@@ -269,7 +287,9 @@ class Parser {
             var bound = 0
             if self.accept(",") { bound = self.number() }
             self.expect(">")
-            if element.array != ARRAY_NONE { throw self.fail("a sequence of arrays is not supported", t) }
+            if element.array != ARRAY_NONE {
+                throw self.fail("a sequence of arrays is not supported", t)
+            }
             if bound > 0 { return element.with_array(ARRAY_BOUNDED, bound) }
             return element.with_array(ARRAY_UNBOUNDED, 0)
         }
@@ -306,7 +326,9 @@ class Parser {
         let parts = self.scoped(t)
         if parts.len() == 1 and self.typedefs.has(parts[0]) { return self.typedefs[parts[0]] }
         if parts.len() == 3 { return FieldType(package: parts[0], kind: parts[1], name: parts[2]) }
-        if parts.len() == 1 and path.len() >= 2 { return FieldType(package: path[0], kind: path[1], name: parts[0]) }
+        if parts.len() == 1 and path.len() >= 2 {
+            return FieldType(package: path[0], kind: path[1], name: parts[0])
+        }
         throw self.fail(f"cannot resolve type {'::'.join(parts)}", t)
     }
 
@@ -317,21 +339,28 @@ class Parser {
             let size = self.number()
             self.expect("]")
             count += 1
-            if count > 1 or base.array != ARRAY_NONE { throw self.fail(f"{name.text}: multi-dimensional arrays are not supported", name) }
+            if count > 1 or base.array != ARRAY_NONE {
+                throw self.fail(f"{name.text}: multi-dimensional arrays are not supported", name)
+            }
             out = base.with_array(ARRAY_FIXED, size)
         }
         return out
     }
 
     fn default_for(self, ft: FieldType, raw: str, line: int) -> any {
-        if ft.is_nested() { throw IdlError(f"default values for {ft} fields are not supported", self.file, line) }
-        if ft.array == ARRAY_NONE { return parse_primitive(ft.base, ft.string_bound, raw, self.file, line) }
+        if ft.is_nested() {
+            throw IdlError(f"default values for {ft} fields are not supported", self.file, line)
+        }
+        if ft.array == ARRAY_NONE {
+            return parse_primitive(ft.base, ft.string_bound, raw, self.file, line)
+        }
         var inner = raw
         if inner.starts_with("\"") and inner.ends_with("\"") {
             inner = inner.slice(1, inner.len() - 1).replace("\\\"", "\"")
         }
         inner = inner.strip()
-        if (inner.starts_with("(") and inner.ends_with(")")) or (inner.starts_with("[") and inner.ends_with("]")) {
+        if inner.starts_with("(") and inner.ends_with(")") or
+            inner.starts_with("[") and inner.ends_with("]") {
             inner = inner.slice(1, inner.len() - 1).strip()
         }
         if inner.ends_with(",") { inner = inner.slice(0, inner.len() - 1) }
@@ -342,7 +371,9 @@ class Parser {
             pieces = inner.split(",")
         }
         var values: list[any] = []
-        for piece in pieces { values.push(parse_primitive(ft.base, ft.string_bound, piece.strip(), self.file, line)) }
+        for piece in pieces {
+            values.push(parse_primitive(ft.base, ft.string_bound, piece.strip(), self.file, line))
+        }
         return values
     }
 
@@ -374,14 +405,21 @@ class Parser {
         var fields: list[Field] = []
         var seen: dict[str, bool] = {}
         while not self.accept("}") {
-            if self.peek().kind == "eof" { throw self.fail(f"struct {name.text} is not closed", name) }
+            if self.peek().kind == "eof" {
+                throw self.fail(f"struct {name.text} is not closed", name)
+            }
             fields.push(self.member(path, seen))
         }
         self.expect(";")
         if path.len() != 2 or not ["msg", "srv", "action"].contains(path[1]) {
-            throw self.fail(f"struct {name.text} must be inside a package::msg, package::srv or package::action module", name)
+            throw self.fail(
+                f"struct {name.text} must be inside a package::msg, package::srv or package::action module",
+                name
+            )
         }
-        if fields.len() == 1 and fields[0].name == "structure_needs_at_least_one_member" { fields = [] }
+        if fields.len() == 1 and fields[0].name == "structure_needs_at_least_one_member" {
+            fields = []
+        }
         self.structs.push(MessageDef(path[0], path[1], name.text, fields, [], self.file))
     }
 
@@ -391,19 +429,31 @@ class Parser {
         self.expect("=")
         let raw = self.literal()
         self.expect(";")
-        if ft.array != ARRAY_NONE or ft.is_nested() { throw self.fail(f"constant {name.text} must have a primitive type", name) }
+        if ft.array != ARRAY_NONE or ft.is_nested() {
+            throw self.fail(f"constant {name.text} must have a primitive type", name)
+        }
         if path.len() != 3 or not path[2].ends_with("_Constants") {
-            throw self.fail(f"constant {name.text} must be inside a <Struct>_Constants module", name)
+            throw self.fail(
+                f"constant {name.text} must be inside a <Struct>_Constants module",
+                name
+            )
         }
         let owner = f"{path[0]}/{path[1]}/" + path[2].slice(0, path[2].len() - 10)
         if not self.constants.has(owner) { self.constants[owner] = [] }
-        self.constants[owner].push(Constant(ft.base, name.text, parse_primitive(ft.base, ft.string_bound, raw, self.file, name.line), name.line))
+        self.constants[owner].push(
+            Constant(
+                ft.base,
+                name.text,
+                parse_primitive(ft.base, ft.string_bound, raw, self.file, name.line),
+                name.line
+            )
+        )
     }
 
     pub fn definitions(self, path: list[str]) -> void {
         while true {
             let t = self.peek()
-            if t.kind == "eof" or (t.kind == "p" and t.text == "}") { return }
+            if t.kind == "eof" or t.kind == "p" and t.text == "}" { return }
             while self.peek().text == "@" and self.peek().kind == "p" { self.annotation() }
             let word = self.ident("module, struct, typedef or const")
             if word.text == "module" {
@@ -422,7 +472,10 @@ class Parser {
             } elif word.text == "const" {
                 self.const_def(path)
             } else {
-                throw self.fail(f"expected module, struct, typedef or const, found '{word.text}'", word)
+                throw self.fail(
+                    f"expected module, struct, typedef or const, found '{word.text}'",
+                    word
+                )
             }
         }
     }
@@ -450,7 +503,9 @@ class Parser {
                 let result = f"{m.package}/action/{base}_Result"
                 let feedback = f"{m.package}/action/{base}_Feedback"
                 if by_name.has(result) and by_name.has(feedback) {
-                    self.set.add_action(ActionDef(m.package, base, m, by_name[result], by_name[feedback]))
+                    self.set.add_action(
+                        ActionDef(m.package, base, m, by_name[result], by_name[feedback])
+                    )
                     used[key] = true
                     used[result] = true
                     used[feedback] = true
@@ -458,7 +513,9 @@ class Parser {
             }
         }
         for key in by_name.keys() {
-            if not used.has(key) and by_name[key].kind == "msg" { self.set.add_message(by_name[key]) }
+            if not used.has(key) and by_name[key].kind == "msg" {
+                self.set.add_message(by_name[key])
+            }
         }
     }
 }

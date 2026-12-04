@@ -1,7 +1,7 @@
 #: Compiled code over class instances, lists of instances and int-keyed dicts, against the
 #: interpreter: subclasses, dispatch, nulls, wrong classes and ints in float fields (which rerun
 #: the call interpreted), aliasing, and constants imported from another module.
-from params import RC_P, OFF, GAIN as G, ON
+from params import RC_P, _, _ as G, _
 import params as pm
 import params
 
@@ -62,10 +62,14 @@ fn route(streams: dict[int, Stream], key: int, seq: int) -> bool {
 }
 
 @compile
-fn has(streams: dict[int, Stream], key: int) -> bool { return key in streams }
+fn has(streams: dict[int, Stream], key: int) -> bool {
+    return key in streams
+}
 
 @compile
-fn count_of(counts: dict[int, int], key: int) -> int { return counts.get(key, -1) * 2 }
+fn count_of(counts: dict[int, int], key: int) -> int {
+    return counts.get(key, -1) * 2
+}
 
 @compile
 fn total(xs: list[Stream], by: int) -> int {
@@ -111,11 +115,13 @@ class Guarded {
 
     pub fn init(self) { self.n = 1 }
 
-    get double(self) -> int { return self.n * 2 }
+    get double() -> int { return self.n * 2 }
 }
 
 @compile
-fn guarded(g: Guarded) -> int { return g.n + 1 }
+fn guarded(g: Guarded) -> int {
+    return g.n + 1
+}
 
 @compile
 fn consts(xs: list[float], k: int) -> float {

@@ -17,10 +17,11 @@ pub class ListNodes_Request {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListNodes_Request) { return false }
+        if not other is ListNodes_Request { return false }
         return true
     }
 
@@ -71,17 +72,14 @@ pub class ListNodes_Response {
     pub static let PLAIN: bool = false
     pub var full_node_names: list[str]
     pub var unique_ids: list[int]
-    fn init(
-        self,
-        full_node_names: list[str]? = null,
-        unique_ids: list[int]? = null,
-    ) {
+
+    fn init(self, full_node_names: list[str]? = null, unique_ids: list[int]? = null) {
         self.full_node_names = full_node_names ?? []
         self.unique_ids = unique_ids ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListNodes_Response) { return false }
+        if not other is ListNodes_Response { return false }
         return self.full_node_names == other.full_node_names and self.unique_ids == other.unique_ids
     }
 
@@ -136,11 +134,12 @@ pub class ListNodes_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ListNodes_Request]
     pub var response: list[ListNodes_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ListNodes_Request]? = null,
-        response: list[ListNodes_Response]? = null,
+        response: list[ListNodes_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -148,8 +147,10 @@ pub class ListNodes_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListNodes_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ListNodes_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -172,17 +173,27 @@ pub class ListNodes_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("composition_interfaces/srv/ListNodes_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "composition_interfaces/srv/ListNodes_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("composition_interfaces/srv/ListNodes_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "composition_interfaces/srv/ListNodes_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -221,7 +232,14 @@ pub class ListNodes_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ListNodes_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ListNodes_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -238,6 +256,7 @@ pub class LoadNode_Request {
     pub var remap_rules: list[str]
     pub var parameters: list[Parameter]
     pub var extra_arguments: list[Parameter]
+
     fn init(
         self,
         package_name: str = "",
@@ -247,7 +266,7 @@ pub class LoadNode_Request {
         log_level: int = 0,
         remap_rules: list[str]? = null,
         parameters: list[Parameter]? = null,
-        extra_arguments: list[Parameter]? = null,
+        extra_arguments: list[Parameter]? = null
     ) {
         self.package_name = package_name
         self.plugin_name = plugin_name
@@ -260,8 +279,15 @@ pub class LoadNode_Request {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LoadNode_Request) { return false }
-        return self.package_name == other.package_name and self.plugin_name == other.plugin_name and self.node_name == other.node_name and self.node_namespace == other.node_namespace and self.log_level == other.log_level and self.remap_rules == other.remap_rules and self.parameters == other.parameters and self.extra_arguments == other.extra_arguments
+        if not other is LoadNode_Request { return false }
+        return self.package_name == other.package_name and
+            self.plugin_name == other.plugin_name and
+            self.node_name == other.node_name and
+            self.node_namespace == other.node_namespace and
+            self.log_level == other.log_level and
+            self.remap_rules == other.remap_rules and
+            self.parameters == other.parameters and
+            self.extra_arguments == other.extra_arguments
     }
 
     fn __repr__(self) -> str {
@@ -284,7 +310,14 @@ pub class LoadNode_Request {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.package_name, self.plugin_name, self.node_name, self.node_namespace, self.log_level, self.remap_rules]
+        let v1: list[any] = [
+            self.package_name,
+            self.plugin_name,
+            self.node_name,
+            self.node_namespace,
+            self.log_level,
+            self.remap_rules,
+        ]
         _wpack("SSSSB*S", v1)
         _wpack("I", [self.parameters.len()])
         for item in self.parameters {
@@ -340,12 +373,13 @@ pub class LoadNode_Response {
     pub var error_message: str
     pub var full_node_name: str
     pub var unique_id: int
+
     fn init(
         self,
         success: bool = false,
         error_message: str = "",
         full_node_name: str = "",
-        unique_id: int = 0,
+        unique_id: int = 0
     ) {
         self.success = success
         self.error_message = error_message
@@ -354,8 +388,11 @@ pub class LoadNode_Response {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LoadNode_Response) { return false }
-        return self.success == other.success and self.error_message == other.error_message and self.full_node_name == other.full_node_name and self.unique_id == other.unique_id
+        if not other is LoadNode_Response { return false }
+        return self.success == other.success and
+            self.error_message == other.error_message and
+            self.full_node_name == other.full_node_name and
+            self.unique_id == other.unique_id
     }
 
     fn __repr__(self) -> str {
@@ -409,11 +446,12 @@ pub class LoadNode_Event {
     pub var info: ServiceEventInfo
     pub var request: list[LoadNode_Request]
     pub var response: list[LoadNode_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[LoadNode_Request]? = null,
-        response: list[LoadNode_Response]? = null,
+        response: list[LoadNode_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -421,8 +459,10 @@ pub class LoadNode_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LoadNode_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is LoadNode_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -445,17 +485,27 @@ pub class LoadNode_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("composition_interfaces/srv/LoadNode_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "composition_interfaces/srv/LoadNode_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("composition_interfaces/srv/LoadNode_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "composition_interfaces/srv/LoadNode_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -494,7 +544,10 @@ pub class LoadNode_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (LoadNode_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            LoadNode_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2),
+            pos
+        )
     }
 }
 
@@ -505,15 +558,13 @@ pub class UnloadNode_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 8
     pub var unique_id: int
-    fn init(
-        self,
-        unique_id: int = 0,
-    ) {
+
+    fn init(self, unique_id: int = 0) {
         self.unique_id = unique_id
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UnloadNode_Request) { return false }
+        if not other is UnloadNode_Request { return false }
         return self.unique_id == other.unique_id
     }
 
@@ -567,17 +618,14 @@ pub class UnloadNode_Response {
     pub static let PLAIN: bool = false
     pub var success: bool
     pub var error_message: str
-    fn init(
-        self,
-        success: bool = false,
-        error_message: str = "",
-    ) {
+
+    fn init(self, success: bool = false, error_message: str = "") {
         self.success = success
         self.error_message = error_message
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UnloadNode_Response) { return false }
+        if not other is UnloadNode_Response { return false }
         return self.success == other.success and self.error_message == other.error_message
     }
 
@@ -632,11 +680,12 @@ pub class UnloadNode_Event {
     pub var info: ServiceEventInfo
     pub var request: list[UnloadNode_Request]
     pub var response: list[UnloadNode_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[UnloadNode_Request]? = null,
-        response: list[UnloadNode_Response]? = null,
+        response: list[UnloadNode_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -644,8 +693,10 @@ pub class UnloadNode_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UnloadNode_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is UnloadNode_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -668,17 +719,27 @@ pub class UnloadNode_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("composition_interfaces/srv/UnloadNode_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "composition_interfaces/srv/UnloadNode_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("composition_interfaces/srv/UnloadNode_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "composition_interfaces/srv/UnloadNode_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -717,7 +778,14 @@ pub class UnloadNode_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (UnloadNode_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            UnloadNode_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 

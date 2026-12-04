@@ -32,9 +32,9 @@ class Particle {
 }
 
 class Force {
-    fn init(self) {}
+    fn init(self) { }
 
-    pub fn apply(self, p: Particle) {}
+    pub fn apply(self, p: Particle) { }
 }
 
 class Gravity extends Force {
@@ -94,7 +94,14 @@ fn step(ps: list[Particle], forces: list[Force], dt: float) {
 fn main() -> int {
     var ps: list[Particle] = []
     for i in 0..PARTICLES {
-        ps.push(Particle(float(i % 20) - 10.0, float(i // 20) - 10.0, float(i % 7) * 0.1, float(i % 5) * -0.1))
+        ps.push(
+            Particle(
+                float(i % 20) - 10.0,
+                float(i // 20) - 10.0,
+                float(i % 7) * 0.1,
+                float(i % 5) * -0.1
+            )
+        )
     }
     let forces: list[Force] = [Gravity(9.81), Drag(0.1), Spring(0.0, 0.0, 2.0), Wind(0.5)]
     for _s in 0..STEPS { step(ps, forces, DT) }

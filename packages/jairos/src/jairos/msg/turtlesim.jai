@@ -18,15 +18,13 @@ pub class RotateAbsolute_Feedback {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 4
     pub var remaining: float
-    fn init(
-        self,
-        remaining: float = 0.0,
-    ) {
+
+    fn init(self, remaining: float = 0.0) {
         self.remaining = remaining
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RotateAbsolute_Feedback) { return false }
+        if not other is RotateAbsolute_Feedback { return false }
         return self.remaining == other.remaining
     }
 
@@ -81,17 +79,14 @@ pub class RotateAbsolute_FeedbackMessage {
     pub static let NATIVE_SIZE: int = 20
     pub var goal_id: UUID
     pub var feedback: RotateAbsolute_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: RotateAbsolute_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: RotateAbsolute_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? RotateAbsolute_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RotateAbsolute_FeedbackMessage) { return false }
+        if not other is RotateAbsolute_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -145,15 +140,13 @@ pub class RotateAbsolute_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RotateAbsolute_GetResult_Request) { return false }
+        if not other is RotateAbsolute_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -207,15 +200,13 @@ pub class RotateAbsolute_Result {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 4
     pub var delta: float
-    fn init(
-        self,
-        delta: float = 0.0,
-    ) {
+
+    fn init(self, delta: float = 0.0) {
         self.delta = delta
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RotateAbsolute_Result) { return false }
+        if not other is RotateAbsolute_Result { return false }
         return self.delta == other.delta
     }
 
@@ -270,17 +261,14 @@ pub class RotateAbsolute_GetResult_Response {
     pub static let NATIVE_SIZE: int = 5
     pub var status: int
     pub var result: RotateAbsolute_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: RotateAbsolute_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: RotateAbsolute_Result? = null) {
         self.status = status
         self.result = result ?? RotateAbsolute_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RotateAbsolute_GetResult_Response) { return false }
+        if not other is RotateAbsolute_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -335,11 +323,12 @@ pub class RotateAbsolute_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[RotateAbsolute_GetResult_Request]
     pub var response: list[RotateAbsolute_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[RotateAbsolute_GetResult_Request]? = null,
-        response: list[RotateAbsolute_GetResult_Response]? = null,
+        response: list[RotateAbsolute_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -347,8 +336,10 @@ pub class RotateAbsolute_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RotateAbsolute_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is RotateAbsolute_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -371,17 +362,27 @@ pub class RotateAbsolute_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("turtlesim/action/RotateAbsolute_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "turtlesim/action/RotateAbsolute_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("turtlesim/action/RotateAbsolute_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "turtlesim/action/RotateAbsolute_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -420,7 +421,14 @@ pub class RotateAbsolute_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (RotateAbsolute_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            RotateAbsolute_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -431,15 +439,13 @@ pub class RotateAbsolute_Goal {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 4
     pub var theta: float
-    fn init(
-        self,
-        theta: float = 0.0,
-    ) {
+
+    fn init(self, theta: float = 0.0) {
         self.theta = theta
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RotateAbsolute_Goal) { return false }
+        if not other is RotateAbsolute_Goal { return false }
         return self.theta == other.theta
     }
 
@@ -494,17 +500,14 @@ pub class RotateAbsolute_SendGoal_Request {
     pub static let NATIVE_SIZE: int = 20
     pub var goal_id: UUID
     pub var goal: RotateAbsolute_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: RotateAbsolute_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: RotateAbsolute_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? RotateAbsolute_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RotateAbsolute_SendGoal_Request) { return false }
+        if not other is RotateAbsolute_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -559,17 +562,14 @@ pub class RotateAbsolute_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RotateAbsolute_SendGoal_Response) { return false }
+        if not other is RotateAbsolute_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -624,11 +624,12 @@ pub class RotateAbsolute_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[RotateAbsolute_SendGoal_Request]
     pub var response: list[RotateAbsolute_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[RotateAbsolute_SendGoal_Request]? = null,
-        response: list[RotateAbsolute_SendGoal_Response]? = null,
+        response: list[RotateAbsolute_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -636,8 +637,10 @@ pub class RotateAbsolute_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RotateAbsolute_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is RotateAbsolute_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -660,17 +663,27 @@ pub class RotateAbsolute_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("turtlesim/action/RotateAbsolute_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "turtlesim/action/RotateAbsolute_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("turtlesim/action/RotateAbsolute_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "turtlesim/action/RotateAbsolute_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -709,7 +722,14 @@ pub class RotateAbsolute_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (RotateAbsolute_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            RotateAbsolute_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -722,19 +742,15 @@ pub class Color {
     pub var r: int
     pub var g: int
     pub var b: int
-    fn init(
-        self,
-        r: int = 0,
-        g: int = 0,
-        b: int = 0,
-    ) {
+
+    fn init(self, r: int = 0, g: int = 0, b: int = 0) {
         self.r = r
         self.g = g
         self.b = b
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Color) { return false }
+        if not other is Color { return false }
         return self.r == other.r and self.g == other.g and self.b == other.b
     }
 
@@ -792,13 +808,14 @@ pub class Pose {
     pub var theta: float
     pub var linear_velocity: float
     pub var angular_velocity: float
+
     fn init(
         self,
         x: float = 0.0,
         y: float = 0.0,
         theta: float = 0.0,
         linear_velocity: float = 0.0,
-        angular_velocity: float = 0.0,
+        angular_velocity: float = 0.0
     ) {
         self.x = x
         self.y = y
@@ -808,8 +825,12 @@ pub class Pose {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Pose) { return false }
-        return self.x == other.x and self.y == other.y and self.theta == other.theta and self.linear_velocity == other.linear_velocity and self.angular_velocity == other.angular_velocity
+        if not other is Pose { return false }
+        return self.x == other.x and
+            self.y == other.y and
+            self.theta == other.theta and
+            self.linear_velocity == other.linear_velocity and
+            self.angular_velocity == other.angular_velocity
     }
 
     fn __repr__(self) -> str {
@@ -830,7 +851,13 @@ pub class Pose {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.x, self.y, self.theta, self.linear_velocity, self.angular_velocity]
+        let v1: list[any] = [
+            self.x,
+            self.y,
+            self.theta,
+            self.linear_velocity,
+            self.angular_velocity,
+        ]
         _wpack("fffff", v1)
     }
 
@@ -861,15 +888,13 @@ pub class Kill_Request {
     pub static let FIELDS: str = "name:17:0:0:"
     pub static let PLAIN: bool = false
     pub var name: str
-    fn init(
-        self,
-        name: str = "",
-    ) {
+
+    fn init(self, name: str = "") {
         self.name = name
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Kill_Request) { return false }
+        if not other is Kill_Request { return false }
         return self.name == other.name
     }
 
@@ -922,10 +947,11 @@ pub class Kill_Response {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Kill_Response) { return false }
+        if not other is Kill_Response { return false }
         return true
     }
 
@@ -977,11 +1003,12 @@ pub class Kill_Event {
     pub var info: ServiceEventInfo
     pub var request: list[Kill_Request]
     pub var response: list[Kill_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[Kill_Request]? = null,
-        response: list[Kill_Response]? = null,
+        response: list[Kill_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -989,8 +1016,10 @@ pub class Kill_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Kill_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is Kill_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1013,7 +1042,13 @@ pub class Kill_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
             throw ValueError("turtlesim/srv/Kill_Event.request exceeds its bound of 1 elements")
@@ -1077,14 +1112,8 @@ pub class SetPen_Request {
     pub var b: int
     pub var width: int
     pub var off: int
-    fn init(
-        self,
-        r: int = 0,
-        g: int = 0,
-        b: int = 0,
-        width: int = 0,
-        off: int = 0,
-    ) {
+
+    fn init(self, r: int = 0, g: int = 0, b: int = 0, width: int = 0, off: int = 0) {
         self.r = r
         self.g = g
         self.b = b
@@ -1093,8 +1122,12 @@ pub class SetPen_Request {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetPen_Request) { return false }
-        return self.r == other.r and self.g == other.g and self.b == other.b and self.width == other.width and self.off == other.off
+        if not other is SetPen_Request { return false }
+        return self.r == other.r and
+            self.g == other.g and
+            self.b == other.b and
+            self.width == other.width and
+            self.off == other.off
     }
 
     fn __repr__(self) -> str {
@@ -1146,10 +1179,11 @@ pub class SetPen_Response {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetPen_Response) { return false }
+        if not other is SetPen_Response { return false }
         return true
     }
 
@@ -1201,11 +1235,12 @@ pub class SetPen_Event {
     pub var info: ServiceEventInfo
     pub var request: list[SetPen_Request]
     pub var response: list[SetPen_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[SetPen_Request]? = null,
-        response: list[SetPen_Response]? = null,
+        response: list[SetPen_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1213,8 +1248,10 @@ pub class SetPen_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetPen_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is SetPen_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1237,7 +1274,13 @@ pub class SetPen_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
             throw ValueError("turtlesim/srv/SetPen_Event.request exceeds its bound of 1 elements")
@@ -1286,7 +1329,10 @@ pub class SetPen_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (SetPen_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            SetPen_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2),
+            pos
+        )
     }
 }
 
@@ -1299,13 +1345,8 @@ pub class Spawn_Request {
     pub var y: float
     pub var theta: float
     pub var name: str
-    fn init(
-        self,
-        x: float = 0.0,
-        y: float = 0.0,
-        theta: float = 0.0,
-        name: str = "",
-    ) {
+
+    fn init(self, x: float = 0.0, y: float = 0.0, theta: float = 0.0, name: str = "") {
         self.x = x
         self.y = y
         self.theta = theta
@@ -1313,8 +1354,11 @@ pub class Spawn_Request {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Spawn_Request) { return false }
-        return self.x == other.x and self.y == other.y and self.theta == other.theta and self.name == other.name
+        if not other is Spawn_Request { return false }
+        return self.x == other.x and
+            self.y == other.y and
+            self.theta == other.theta and
+            self.name == other.name
     }
 
     fn __repr__(self) -> str {
@@ -1366,15 +1410,13 @@ pub class Spawn_Response {
     pub static let FIELDS: str = "name:17:0:0:"
     pub static let PLAIN: bool = false
     pub var name: str
-    fn init(
-        self,
-        name: str = "",
-    ) {
+
+    fn init(self, name: str = "") {
         self.name = name
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Spawn_Response) { return false }
+        if not other is Spawn_Response { return false }
         return self.name == other.name
     }
 
@@ -1429,11 +1471,12 @@ pub class Spawn_Event {
     pub var info: ServiceEventInfo
     pub var request: list[Spawn_Request]
     pub var response: list[Spawn_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[Spawn_Request]? = null,
-        response: list[Spawn_Response]? = null,
+        response: list[Spawn_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1441,8 +1484,10 @@ pub class Spawn_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Spawn_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is Spawn_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1465,7 +1510,13 @@ pub class Spawn_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
             throw ValueError("turtlesim/srv/Spawn_Event.request exceeds its bound of 1 elements")
@@ -1527,19 +1578,15 @@ pub class TeleportAbsolute_Request {
     pub var x: float
     pub var y: float
     pub var theta: float
-    fn init(
-        self,
-        x: float = 0.0,
-        y: float = 0.0,
-        theta: float = 0.0,
-    ) {
+
+    fn init(self, x: float = 0.0, y: float = 0.0, theta: float = 0.0) {
         self.x = x
         self.y = y
         self.theta = theta
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is TeleportAbsolute_Request) { return false }
+        if not other is TeleportAbsolute_Request { return false }
         return self.x == other.x and self.y == other.y and self.theta == other.theta
     }
 
@@ -1592,10 +1639,11 @@ pub class TeleportAbsolute_Response {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is TeleportAbsolute_Response) { return false }
+        if not other is TeleportAbsolute_Response { return false }
         return true
     }
 
@@ -1647,11 +1695,12 @@ pub class TeleportAbsolute_Event {
     pub var info: ServiceEventInfo
     pub var request: list[TeleportAbsolute_Request]
     pub var response: list[TeleportAbsolute_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[TeleportAbsolute_Request]? = null,
-        response: list[TeleportAbsolute_Response]? = null,
+        response: list[TeleportAbsolute_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1659,8 +1708,10 @@ pub class TeleportAbsolute_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is TeleportAbsolute_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is TeleportAbsolute_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1683,17 +1734,27 @@ pub class TeleportAbsolute_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("turtlesim/srv/TeleportAbsolute_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "turtlesim/srv/TeleportAbsolute_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("turtlesim/srv/TeleportAbsolute_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "turtlesim/srv/TeleportAbsolute_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1732,7 +1793,14 @@ pub class TeleportAbsolute_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (TeleportAbsolute_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            TeleportAbsolute_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -1744,17 +1812,14 @@ pub class TeleportRelative_Request {
     pub static let NATIVE_SIZE: int = 8
     pub var linear: float
     pub var angular: float
-    fn init(
-        self,
-        linear: float = 0.0,
-        angular: float = 0.0,
-    ) {
+
+    fn init(self, linear: float = 0.0, angular: float = 0.0) {
         self.linear = linear
         self.angular = angular
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is TeleportRelative_Request) { return false }
+        if not other is TeleportRelative_Request { return false }
         return self.linear == other.linear and self.angular == other.angular
     }
 
@@ -1807,10 +1872,11 @@ pub class TeleportRelative_Response {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is TeleportRelative_Response) { return false }
+        if not other is TeleportRelative_Response { return false }
         return true
     }
 
@@ -1862,11 +1928,12 @@ pub class TeleportRelative_Event {
     pub var info: ServiceEventInfo
     pub var request: list[TeleportRelative_Request]
     pub var response: list[TeleportRelative_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[TeleportRelative_Request]? = null,
-        response: list[TeleportRelative_Response]? = null,
+        response: list[TeleportRelative_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1874,8 +1941,10 @@ pub class TeleportRelative_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is TeleportRelative_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is TeleportRelative_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1898,17 +1967,27 @@ pub class TeleportRelative_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("turtlesim/srv/TeleportRelative_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "turtlesim/srv/TeleportRelative_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("turtlesim/srv/TeleportRelative_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "turtlesim/srv/TeleportRelative_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1947,7 +2026,14 @@ pub class TeleportRelative_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (TeleportRelative_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            TeleportRelative_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 

@@ -435,13 +435,21 @@ bool valueMatchesType(Value value, Value typeConstant) {
         if (dot != NULL) {
             if (!IS_ENUM_VAL(value)) return false;
             ObjEnumVal *ev = AS_ENUM_VAL(value);
-            size_t typeLen = (size_t)(dot - name->chars);
+            const char *last = dot;
+            for (const char *at = dot + 1; at < name->chars + name->length; at++) {
+                if (*at == '.') last = at;
+            }
+            const char *typeStart = name->chars;
+            for (const char *at = name->chars; at < last; at++) {
+                if (*at == '.') typeStart = at + 1;
+            }
+            size_t typeLen = (size_t)(last - typeStart);
             if (ev->type == NULL || ev->type->name == NULL ||
                 ev->type->name->length != typeLen ||
-                memcmp(ev->type->name->chars, name->chars, typeLen) != 0)
+                memcmp(ev->type->name->chars, typeStart, typeLen) != 0)
                 return false;
-            const char *want = dot + 1;
-            size_t wantLen = name->length - typeLen - 1;
+            const char *want = last + 1;
+            size_t wantLen = name->length - (size_t)(last - name->chars) - 1;
             if (ev->tag >= ev->type->variantCount) return false;
             ObjString *have = ev->type->variants[ev->tag].name;
             return have != NULL && have->length == wantLen &&
@@ -485,6 +493,11 @@ static bool nativeNamesType(ObjNative *native) {
 bool valueIsTest(Value subject, Value target) {
     if (IS_CLASS(target) || IS_TRAIT(target) || IS_ENUM(target)) {
         return valueMatchesType(subject, target);
+    }
+    if (IS_ENUM_CTOR(target)) {
+        ObjEnumCtor *ctor = AS_ENUM_CTOR(target);
+        return IS_ENUM_VAL(subject) && AS_ENUM_VAL(subject)->type == ctor->type &&
+               AS_ENUM_VAL(subject)->tag == ctor->tag;
     }
     if (IS_NATIVE(target) && nativeNamesType(AS_NATIVE(target))) {
         return valueMatchesType(subject, OBJ_VAL(AS_NATIVE(target)->name));

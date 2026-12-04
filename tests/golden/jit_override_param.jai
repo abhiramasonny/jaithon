@@ -6,7 +6,6 @@
 #: the compiled loop must not keep the `V` pin of the fall-through arm, or it
 #: calls `fused` directly with a `W` and `V.plus` runs instead of `W.plus`.
 #: Every method counts its calls so a wrong or missed dispatch shows.
-
 class Counter {
     pub var n: int
 

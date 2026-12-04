@@ -72,7 +72,13 @@ fn cloth_forces(pos: array[vec3], force: array[vec3], w: int, h: int, rest: floa
 }
 
 @kernel
-fn ray_sphere(origin: array[vec3], dir: array[vec3], center: vec3, radius: float32, hit: array[float32]) {
+fn ray_sphere(
+    origin: array[vec3],
+    dir: array[vec3],
+    center: vec3,
+    radius: float32,
+    hit: array[float32]
+) {
     let i = tid()
     let o = origin[i] - center
     let d = dir[i]
@@ -130,7 +136,11 @@ fn _rng_array(elem: any, n: int, device: int, seed: int, scale: float) -> array[
     let a: array[any] = array(elem, n, device: device)
     for k in 0..n {
         if elem == vec3 {
-            a[k] = vec3((r.next_float() - 0.5) * scale, (r.next_float() - 0.5) * scale, (r.next_float() - 0.5) * scale)
+            a[k] = vec3(
+                (r.next_float() - 0.5) * scale,
+                (r.next_float() - 0.5) * scale,
+                (r.next_float() - 0.5) * scale
+            )
         } elif elem == quat {
             a[k] = quat(r.next_float() - 0.5, r.next_float() - 0.5, r.next_float() - 0.5, r.next_float() + 0.5).normalized()
         } elif elem == I32 {
@@ -283,7 +293,7 @@ fn test_quaternion_integration_matches() -> void {
         launch(quat_step, dim: n, inputs: [qc, wc, 0.01], device: CPU)
     }
     _same(qg, qc)
-    assert_true((qc[3].length() - 1.0) < 1e-5)
+    assert_true(qc[3].length() - 1.0 < 1e-5)
 }
 
 fn test_atomics_match() -> void {
@@ -378,7 +388,12 @@ fn test_linalg_interpreted() -> void {
     let s = mat33(vec3(2.0, 1.0, 0.0), vec3(0.0, 3.0, 1.0), vec3(1.0, 0.0, 4.0))
     let i3 = s.mul(s.inverse())
     assert_true(abs(i3.r0.x - 1.0) < 1e-6 and abs(i3.r1.y - 1.0) < 1e-6 and abs(i3.r0.y) < 1e-6)
-    let s4 = mat44(vec4(2.0, 0.0, 0.0, 1.0), vec4(0.0, 3.0, 0.0, 0.0), vec4(1.0, 0.0, 4.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0))
+    let s4 = mat44(
+        vec4(2.0, 0.0, 0.0, 1.0),
+        vec4(0.0, 3.0, 0.0, 0.0),
+        vec4(1.0, 0.0, 4.0, 0.0),
+        vec4(0.0, 0.0, 0.0, 1.0)
+    )
     let i4 = s4.mul(s4.inverse())
     assert_true(abs(i4.r0.x - 1.0) < 1e-6 and abs(i4.r2.z - 1.0) < 1e-6 and abs(i4.r0.w) < 1e-6)
     let t = transform(q, vec3(1.0, 1.0, 1.0))

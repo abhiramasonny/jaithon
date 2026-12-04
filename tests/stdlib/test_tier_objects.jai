@@ -1,7 +1,7 @@
 #: Compiled code over objects (`tier_objects/`) prints what the interpreter prints, inlined and
 #: with direct calls; checks that fail rerun the call interpreted.
 from std.test import assert_eq
-from std.os import run, exe_path
+from std.os import run, _
 
 let _MAIN = "tests/stdlib/tier_objects/main.jai"
 

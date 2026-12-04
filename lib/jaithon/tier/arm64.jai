@@ -119,7 +119,11 @@ fn _addressing(f: Func) -> void {
             let ptr = v.args[0]
             v.elem = v.imm
             let w = if op == O_VLOAD or op == O_VSTORE {
-                if v.elem == E_F32 { 4 } else { 8 }
+                if v.elem == E_F32 {
+                    4
+                } else {
+                    8
+                }
             } elif elem_width(v.elem) == 4 {
                 4
             } elif v.elem == E_B8 {
@@ -130,7 +134,7 @@ fn _addressing(f: Func) -> void {
                 _width(f.vals[v.args[2]].ty)
             }
             var (x, c) = _split_index(f, v.args[1])
-            if c > (1 << 40) or c < -(1 << 40) {
+            if c > 1 << 40 or c < -(1 << 40) {
                 x = v.args[1]
                 c = 0
             }
@@ -138,7 +142,15 @@ fn _addressing(f: Func) -> void {
             var off = c * w
             var reg_index = -1
             let vec0 = op == O_VLOAD or op == O_VSTORE
-            let fits = if vec0 { (off >= -256 and off < 256) or (off >= 0 and off % 16 == 0 and off < 65520) } else { off >= -256 and off < (if w == 4 { 16380 } else { 32760 }) }
+            let fits = if vec0 {
+                off >= -256 and off < 256 or off >= 0 and off % 16 == 0 and off < 65520
+            } else {
+                off >= -256 and off < (if w == 4 {
+                    16380
+                } else {
+                    32760
+                })
+            }
             if x >= 0 and fits and c != 0 {
                 let key = f"{ptr}:{x}"
                 if key not in bases {
@@ -186,7 +198,7 @@ fn _imm_ok(f: Func, user: Val, k: int, c: Val) -> bool {
     if op == O_IADD or op == O_ISUB or op == O_ADDO or op == O_SUBO or op == O_ICMP {
         return k == 1 and x > -4096 and x < 4096
     }
-    if op == O_IMUL or op == O_MULO { return k == 1 and x > 0 and x & (x - 1) == 0 }
+    if op == O_IMUL or op == O_MULO { return k == 1 and x > 0 and x & x - 1 == 0 }
     if op == O_IAND or op == O_IOR or op == O_IXOR { return k == 1 and logical_imm(x) >= 0 }
     if op == O_ISHL or op == O_ISHR { return k == 1 }
     if op == O_DIVO or op == O_MODO or op == O_IDIVF or op == O_IMODF { return k == 1 and x > 0 }
@@ -797,7 +809,12 @@ pub class Emitter {
         self.forward = {}
         for bid in a.order {
             let blk = f.blocks[bid]
-            if bid == 0 or blk.insts.len() > 0 or blk.kind != K_JMP or self.moves_needed(blk.succ[0], blk.succ_args[0]) { continue }
+            if bid == 0 or
+                blk.insts.len() > 0 or
+                blk.kind != K_JMP or
+                self.moves_needed(blk.succ[0], blk.succ_args[0]) {
+                continue
+            }
             self.forward[bid] = blk.succ[0]
         }
         var order: list[int] = []
@@ -978,7 +995,12 @@ pub class Emitter {
             let b2 = if bv.op == O_CF and bv.imm == 0 { -1 } else { self.gd(v.args[1], _V31) }
             let (at, pa, pb) = self.last_fcmp
             let key_b = if ty == T_F32 { b2 + 1000 } else { b2 }
-            if at == self.words.len() - 2 and pa == a and pb == key_b and a != _V30 and b2 != _V31 and b2 != _V30 {
+            if at == self.words.len() - 2 and
+                pa == a and
+                pb == key_b and
+                a != _V30 and
+                b2 != _V31 and
+                b2 != _V30 {
                 return _FCOND[v.imm]
             }
             self.last_fcmp = (self.words.len(), a, key_b)
@@ -1014,7 +1036,9 @@ pub class Emitter {
         let rhs = f.vals[v.args[1]]
         var c = 1 << 20
         let sf = if v.elem == 32 { 0x7FFFFFFF } else { 0xFFFFFFFF }
-        if rhs.op == O_CI and rhs.imm > -4096 and rhs.imm < 4096 { c = if sub { -rhs.imm } else { rhs.imm } }
+        if rhs.op == O_CI and rhs.imm > -4096 and rhs.imm < 4096 {
+            c = if sub { -rhs.imm } else { rhs.imm }
+        }
         if rhs.op == O_CI and c >= 0 and c < 4096 {
             self.put(if checked { adds_ri(d, x, c) } else { add_ri(d, x, c) & sf })
         } elif rhs.op == O_CI and c < 0 and c > -4096 {
@@ -1246,7 +1270,11 @@ pub class Emitter {
             let x = self.gx(args[0], _X16)
             let rhs = f.vals[args[1]]
             if rhs.op == O_CI {
-                if op == O_ISHL { self.put(lsl_ri(d, x, rhs.imm & 63)) } else { self.put(asr_ri(d, x, rhs.imm & 63)) }
+                if op == O_ISHL {
+                    self.put(lsl_ri(d, x, rhs.imm & 63))
+                } else {
+                    self.put(asr_ri(d, x, rhs.imm & 63))
+                }
             } else {
                 let y = self.gx(args[1], _X17)
                 self.put(if op == O_ISHL { lslv(d, x, y) } else { asrv(d, x, y) })
@@ -1254,7 +1282,11 @@ pub class Emitter {
         } elif op == O_ISHRU {
             let x = self.gx(args[0], _X16)
             let rhs = f.vals[args[1]]
-            if rhs.op == O_CI { self.put(lsr_ri(d, x, rhs.imm & 63)) } else { self.put(lsrv(d, x, self.gx(args[1], _X17))) }
+            if rhs.op == O_CI {
+                self.put(lsr_ri(d, x, rhs.imm & 63))
+            } else {
+                self.put(lsrv(d, x, self.gx(args[1], _X17)))
+            }
         } elif op == O_EXT {
             self.put(ext_bits(d, self.gx(args[0], _X16), v.imm & 63, v.imm < 64))
         } elif op == O_F2IS {
@@ -1468,7 +1500,9 @@ pub class Emitter {
         } elif op == O_VSQRT {
             self.put(_vp(v.ty, vfsqrt(d, self.gd(args[0], _V30))))
         } elif op == O_VMULL and v.ty == T_V4 {
-            if v.imm != 0 { throw ValueError("tier: a float32 lane multiply by a lane other than 0") }
+            if v.imm != 0 {
+                throw ValueError("tier: a float32 lane multiply by a lane other than 0")
+            }
             self.put(_sp(vfmul_elem(d, self.gd(args[0], _V30), self.gd(args[1], _V31), 0)))
         } elif op == O_VMULL {
             self.put(vfmul_elem(d, self.gd(args[0], _V30), self.gd(args[1], _V31), v.imm))

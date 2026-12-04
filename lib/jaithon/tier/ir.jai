@@ -1,6 +1,5 @@
 #: Typed SSA for the typed tier: values, basic blocks with block parameters, CFG analyses
 #: (predecessors, reverse postorder, dominators, natural loops) and a printer.
-
 pub const T_VOID: int = 0
 pub const T_I64: int = 1
 pub const T_F64: int = 2
@@ -361,7 +360,16 @@ pub class Val {
     #: For a load or store: the storage kind, kept after addressing reuses `imm`.
     pub var elem: int
 
-    pub fn init(self, id: int, op: int, ty: int, args: list[int], imm: int, fimm: float, block: int) {
+    pub fn init(
+        self,
+        id: int,
+        op: int,
+        ty: int,
+        args: list[int],
+        imm: int,
+        fimm: float,
+        block: int
+    ) {
         self.id = id
         self.op = op
         self.ty = ty
@@ -490,14 +498,30 @@ pub class Func {
     }
 
     #: Create a value without placing it.
-    pub fn make(self, op: int, ty: int, args: list[int], imm: int = 0, fimm: float = 0.0, block: int = -1) -> int {
+    pub fn make(
+        self,
+        op: int,
+        ty: int,
+        args: list[int],
+        imm: int = 0,
+        fimm: float = 0.0,
+        block: int = -1
+    ) -> int {
         let v = Val(self.vals.len(), op, ty, args, imm, fimm, block)
         self.vals.push(v)
         return v.id
     }
 
     #: Create a value and append it to block `b`.
-    pub fn emit(self, b: int, op: int, ty: int, args: list[int], imm: int = 0, fimm: float = 0.0) -> int {
+    pub fn emit(
+        self,
+        b: int,
+        op: int,
+        ty: int,
+        args: list[int],
+        imm: int = 0,
+        fimm: float = 0.0
+    ) -> int {
         let id = self.make(op, ty, args, imm, fimm, b)
         self.blocks[b].insts.push(id)
         return id

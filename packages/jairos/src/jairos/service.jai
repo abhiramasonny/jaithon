@@ -31,7 +31,9 @@ pub fn reply_topic(name: str) -> str { return "rr" + name + "Reply" }
 
 #: The service name behind a request topic, or null for any other topic.
 pub fn service_of_topic(topic: str) -> str? {
-    if topic.starts_with("rq/") and topic.ends_with("Request") { return topic.slice(2, topic.len() - 7) }
+    if topic.starts_with("rq/") and topic.ends_with("Request") {
+        return topic.slice(2, topic.len() - 7)
+    }
     return null
 }
 
@@ -54,7 +56,13 @@ pub class RequestHeader {
     #: over a link.
     pub var reply_to: any
 
-    pub fn init(self, writer_guid: bytes, sequence_number: int, source_timestamp: int = 0, received_timestamp: int = 0) {
+    pub fn init(
+        self,
+        writer_guid: bytes,
+        sequence_number: int,
+        source_timestamp: int = 0,
+        received_timestamp: int = 0
+    ) {
         self.writer_guid = writer_guid
         self.sequence_number = sequence_number
         self.source_timestamp = source_timestamp
@@ -62,7 +70,9 @@ pub class RequestHeader {
         self.reply_to = null
     }
 
-    fn __repr__(self) -> str { return f"RequestHeader({self.writer_guid.hex()}, seq={self.sequence_number})" }
+    fn __repr__(self) -> str {
+        return f"RequestHeader({self.writer_guid.hex()}, seq={self.sequence_number})"
+    }
 }
 
 fn _stamp(ns: int) -> any { return StampMsg(ns // 1_000_000_000, ns % 1_000_000_000) }
@@ -92,7 +102,9 @@ pub class ServiceFrame extends Framed {
     }
 
     pub fn to_native(self) -> bytes {
-        return __prim__.bytes_pack(0, "BBqq", [0xEE, self.kind, self.seq, self.stamp]).concat(self.gid).concat(self.body.to_native())
+        return __prim__.bytes_pack(0, "BBqq", [0xEE, self.kind, self.seq, self.stamp]).concat(self.gid).concat(
+            self.body.to_native()
+        )
     }
 }
 
@@ -122,7 +134,9 @@ fn _wire_types(node: any, name: str, wire: str, role: str) -> void {
     for kind in ["pub", "sub"] {
         for rec in endpoints_on(g, request_topic(name), kind) {
             if rec["type"] != wire {
-                throw TypeMismatchError(f"service {name} already has type {service_type_of(rec["type"])} ({rec["node_ns"]} {rec["node_name"]}); cannot create a {role} of type {service_type_of(wire)}. Use another service name or the same type")
+                throw TypeMismatchError(
+                    f"service {name} already has type {service_type_of(rec["type"])} ({rec["node_ns"]} {rec["node_name"]}); cannot create a {role} of type {service_type_of(wire)}. Use another service name or the same type"
+                )
             }
         }
     }
@@ -135,11 +149,25 @@ pub class Introspection {
     pub let clock: Clock
     let srv_type: any
 
-    pub fn init(self, node: any, srv_type: any, name: str, clock: Clock, qos: QoS, state: ServiceIntrospectionState) {
+    pub fn init(
+        self,
+        node: any,
+        srv_type: any,
+        name: str,
+        clock: Clock,
+        qos: QoS,
+        state: ServiceIntrospectionState
+    ) {
         self.srv_type = srv_type
         self.state = state
         self.clock = clock
-        self.publisher = Publisher[any](node, srv_type.Event, name + "/_service_event", qos, PublisherEventCallbacks())
+        self.publisher = Publisher[any](
+            node,
+            srv_type.Event,
+            name + "/_service_event",
+            qos,
+            PublisherEventCallbacks()
+        )
     }
 
     #: Publish one event; requests and responses are included only in CONTENTS mode.
@@ -155,7 +183,15 @@ pub class Introspection {
     pub fn destroy(self) -> void { self.publisher.destroy() }
 }
 
-fn _configure(node: any, srv_type: any, name: str, current: any, clock: Clock, qos: QoS, state: ServiceIntrospectionState) -> any {
+fn _configure(
+    node: any,
+    srv_type: any,
+    name: str,
+    current: any,
+    clock: Clock,
+    qos: QoS,
+    state: ServiceIntrospectionState
+) -> any {
     if current != null { current.destroy() }
     if state == ServiceIntrospectionState.OFF { return null }
     return Introspection(node, srv_type, name, clock, qos, state)
@@ -183,7 +219,17 @@ pub class Service {
     pub var handled: int
     pub var closed: bool
 
-    pub fn init(self, node: any, srv_type: any, name: str, callback: any, qos: QoS, group: any, with_header: bool = false, deferred: bool = false) {
+    pub fn init(
+        self,
+        node: any,
+        srv_type: any,
+        name: str,
+        callback: any,
+        qos: QoS,
+        group: any,
+        with_header: bool = false,
+        deferred: bool = false
+    ) {
         _wire_types(node, name, srv_type.Event.TYPE_NAME, "service")
         self.node = node
         self.srv_type = srv_type
@@ -196,16 +242,35 @@ pub class Service {
         self.introspection = null
         self.handled = 0
         self.closed = false
-        if endpoints_on(node.rt.domain.snapshot(), request_topic(name), "sub").filter(|e| e.get("remote") != true).len() > 0 {
-            node.get_logger().warn(f"service {name} already has a server; as in ROS every server answers each request and the client keeps the first reply")
+        if endpoints_on(node.rt.domain.snapshot(), request_topic(name), "sub").filter(|e| e.get("remote") != true).len() >
+            0 {
+            node.get_logger().warn(
+                f"service {name} already has a server; as in ROS every server answers each request and the client keeps the first reply"
+            )
         }
-        self.reply_pub = Publisher[any](node, srv_type.Event, reply_topic(name), qos, PublisherEventCallbacks())
-        self.request_sub = Subscription[any](node, srv_type.Event, request_topic(name), self.on_request, qos, SubscriptionEventCallbacks(), group: group)
+        self.reply_pub = Publisher[any](
+            node,
+            srv_type.Event,
+            reply_topic(name),
+            qos,
+            PublisherEventCallbacks()
+        )
+        self.request_sub = Subscription[any](
+            node,
+            srv_type.Event,
+            request_topic(name),
+            self.on_request,
+            qos,
+            SubscriptionEventCallbacks(),
+            group: group
+        )
         let read_request = _frame_reader(srv_type.Request)
         self.request_sub.framed = read_request
         self.request_sub.intercept = fn(entry: list[any]) -> bool {
             let raw = entry[2]
-            if entry[6] != 1 or not (raw is bytes) or raw.len() < 34 or raw[0] != 0xEE { return false }
+            if entry[6] != 1 or not raw is bytes or raw.len() < 34 or raw[0] != 0xEE {
+                return false
+            }
             enter_callback()
             try {
                 self.on_request(read_request(raw))
@@ -226,7 +291,12 @@ pub class Service {
         var header: any = null
         if ev is _Direct {
             req = ev.request
-            header = RequestHeader(ev.client.gid, ev.seq, ev.sent_ns, self.node.rt.domain.time.system_ns())
+            header = RequestHeader(
+                ev.client.gid,
+                ev.seq,
+                ev.sent_ns,
+                self.node.rt.domain.time.system_ns()
+            )
             header.reply_to = ev.client
         } elif ev is ServiceFrame {
             req = ev.body
@@ -236,21 +306,40 @@ pub class Service {
             let info = ev.info
             req = ev.request[0]
             let src = info.stamp.sec * 1_000_000_000 + info.stamp.nanosec
-            header = RequestHeader(info.client_gid, info.sequence_number, src, self.node.rt.domain.time.system_ns())
+            header = RequestHeader(
+                info.client_gid,
+                info.sequence_number,
+                src,
+                self.node.rt.domain.time.system_ns()
+            )
         }
         self.handled += 1
-        if self.introspection != null { self.introspection.emit(ServiceEventInfo.REQUEST_RECEIVED, header.writer_guid, header.sequence_number, req, null) }
+        if self.introspection != null {
+            self.introspection.emit(
+                ServiceEventInfo.REQUEST_RECEIVED,
+                header.writer_guid,
+                header.sequence_number,
+                req,
+                null
+            )
+        }
         if self.deferred {
             self.callback(header, req)
             return
         }
         let resp = self.srv_type.Response()
-        let out = if self.with_header { self.callback(header, req, resp) } else { self.callback(req, resp) }
+        let out = if self.with_header {
+            self.callback(header, req, resp)
+        } else {
+            self.callback(req, resp)
+        }
         if out is Future {
             let fut: Future = out
             fut.add_done_callback(fn(f: Future) -> void { _reply_later(self, header, f) })
         } elif out == null {
-            throw TypeError(f"the callback of service {self.srv_name} returned null; return the response (or a Future of it), or create the service with deferred: true and call send_response")
+            throw TypeError(
+                f"the callback of service {self.srv_name} returned null; return the response (or a Future of it), or create the service with deferred: true and call send_response"
+            )
         } else {
             self.send_response(header, out)
         }
@@ -260,19 +349,52 @@ pub class Service {
     pub fn send_response(self, header: RequestHeader, response: any) -> void {
         if self.closed { throw RuntimeError(f"service {self.srv_name} was destroyed") }
         if not isinstance(response, self.srv_type.Response) {
-            throw TypeError(f"service {self.srv_name} answers with {self.srv_type.Response.TYPE_NAME}, got {type_of(response)}")
+            throw TypeError(
+                f"service {self.srv_name} answers with {self.srv_type.Response.TYPE_NAME}, got {type_of(response)}"
+            )
         }
         let direct = header.reply_to
         if direct == null {
-            self.reply_pub.publish(ServiceFrame(FRAME_REPLY, header.writer_guid, header.sequence_number, self.node.rt.domain.time.system_ns(), response))
+            self.reply_pub.publish(
+                ServiceFrame(
+                    FRAME_REPLY,
+                    header.writer_guid,
+                    header.sequence_number,
+                    self.node.rt.domain.time.system_ns(),
+                    response
+                )
+            )
         }
-        if self.introspection != null { self.introspection.emit(ServiceEventInfo.RESPONSE_SENT, header.writer_guid, header.sequence_number, null, response) }
-        if direct != null and not direct.closed { direct.complete(header.sequence_number, response) }
+        if self.introspection != null {
+            self.introspection.emit(
+                ServiceEventInfo.RESPONSE_SENT,
+                header.writer_guid,
+                header.sequence_number,
+                null,
+                response
+            )
+        }
+        if direct != null and not direct.closed {
+            direct.complete(header.sequence_number, response)
+        }
     }
 
     #: Publish call events on `<service>/_service_event` (Jazzy's service introspection).
-    pub fn configure_introspection(self, clock: Clock, qos: QoS, state: ServiceIntrospectionState) -> void {
-        self.introspection = _configure(self.node, self.srv_type, self.srv_name, self.introspection, clock, qos, state)
+    pub fn configure_introspection(
+        self,
+        clock: Clock,
+        qos: QoS,
+        state: ServiceIntrospectionState
+    ) -> void {
+        self.introspection = _configure(
+            self.node,
+            self.srv_type,
+            self.srv_name,
+            self.introspection,
+            clock,
+            qos,
+            state
+        )
     }
 
     #: The service name (rclpy's `srv_name`).
@@ -296,7 +418,9 @@ pub class Service {
 fn _reply_later(service: Service, header: RequestHeader, f: Future) -> void {
     if f.cancelled() or service.closed { return }
     if f.exception() != null {
-        service.node.get_logger().error(f"service {service.srv_name}: the response future failed: {f.exception()}; the client gets no reply")
+        service.node.get_logger().error(
+            f"service {service.srv_name}: the response future failed: {f.exception()}; the client gets no reply"
+        )
         return
     }
     service.send_response(header, f.result())
@@ -351,18 +475,36 @@ pub class Client {
         self.in_flight = {}
         self.seq = 0
         self.closed = false
-        self.reply_sub = Subscription[any](node, srv_type.Event, reply_topic(name), self.on_reply, qos, SubscriptionEventCallbacks(), group: group)
+        self.reply_sub = Subscription[any](
+            node,
+            srv_type.Event,
+            reply_topic(name),
+            self.on_reply,
+            qos,
+            SubscriptionEventCallbacks(),
+            group: group
+        )
         let read_reply = _frame_reader(srv_type.Response)
         self.reply_sub.framed = read_reply
         self.reply_sub.intercept = fn(entry: list[any]) -> bool {
             let raw = entry[2]
-            if entry[6] != 1 or not (raw is bytes) or raw.len() < 34 or raw[0] != 0xEE { return false }
-            if raw.slice(18, 34) != self.gid { return true }
+            if entry[6] != 1 or not raw is bytes or raw.len() < 34 or raw[0] != 0xEE {
+                return false
+            }
+            if raw.slice(18, 34) != self.gid {
+                return true
+            }
             let frame = read_reply(raw)
             self.complete(frame.seq, frame.body)
             return true
         }
-        self.request_pub = Publisher[any](node, srv_type.Event, request_topic(name), qos, PublisherEventCallbacks(matched: self.on_server_matched))
+        self.request_pub = Publisher[any](
+            node,
+            srv_type.Event,
+            request_topic(name),
+            qos,
+            PublisherEventCallbacks(matched: self.on_server_matched)
+        )
         self.gid = bytes(self.request_pub.gid)
         group.add(self.reply_sub)
         group.add(self.request_pub)
@@ -374,7 +516,9 @@ pub class Client {
     pub fn call_async(self, request: any, callback: any = null) -> Future {
         if self.closed { throw RuntimeError(f"client of {self.srv_name} was destroyed") }
         if not isinstance(request, self.srv_type.Request) {
-            throw TypeError(f"client of {self.srv_name} sends {self.srv_type.Request.TYPE_NAME}, got {type_of(request)}")
+            throw TypeError(
+                f"client of {self.srv_name} sends {self.srv_type.Request.TYPE_NAME}, got {type_of(request)}"
+            )
         }
         self.seq += 1
         let seq = self.seq
@@ -390,7 +534,9 @@ pub class Client {
             p.request = request
             self.held.push(seq)
         }
-        if self.introspection != null { self.introspection.emit(ServiceEventInfo.REQUEST_SENT, self.gid, seq, request, null) }
+        if self.introspection != null {
+            self.introspection.emit(ServiceEventInfo.REQUEST_SENT, self.gid, seq, request, null)
+        }
         return f
     }
 
@@ -398,13 +544,17 @@ pub class Client {
     #: `ServiceTimeoutError` after `timeout_sec` and `SyncCallError` inside a callback.
     pub fn call(self, request: any, timeout_sec: any = null) -> any {
         if in_callback() {
-            throw SyncCallError(f"client of {self.srv_name}: call() inside a callback would deadlock, because the reply is delivered by the executor running this callback. Use call_async(request).then(fn(response) ...) or add_done_callback, or move the caller to another isolate")
+            throw SyncCallError(
+                f"client of {self.srv_name}: call() inside a callback would deadlock, because the reply is delivered by the executor running this callback. Use call_async(request).then(fn(response) ...) or add_done_callback, or move the caller to another isolate"
+            )
         }
         let f = self.call_async(request)
         if not spin_node_until(self.node, f, timeout_sec) {
             self.remove_pending_request(f)
             if f.done() { return f.result() }
-            throw ServiceTimeoutError(f"no reply from service {self.srv_name} within {timeout_sec} s")
+            throw ServiceTimeoutError(
+                f"no reply from service {self.srv_name} within {timeout_sec} s"
+            )
         }
         return f.result()
     }
@@ -429,7 +579,11 @@ pub class Client {
             return
         }
         if ev.info.client_gid != self.gid { return }
-        self.complete(ev.info.sequence_number, if ev.response.len() > 0 { ev.response[0] } else { null })
+        self.complete(ev.info.sequence_number, if ev.response.len() > 0 {
+            ev.response[0]
+        } else {
+            null
+        })
     }
 
     #: Complete request `seq` with `response` (a reply event's payload, or a server in this
@@ -442,7 +596,15 @@ pub class Client {
         let p = self.pending.get(seq)
         if p == null { return }
         self.pending.remove(seq)
-        if self.introspection != null { self.introspection.emit(ServiceEventInfo.RESPONSE_RECEIVED, self.gid, seq, null, response) }
+        if self.introspection != null {
+            self.introspection.emit(
+                ServiceEventInfo.RESPONSE_RECEIVED,
+                self.gid,
+                seq,
+                null,
+                response
+            )
+        }
         p.future.set_result(response)
     }
 
@@ -465,7 +627,9 @@ pub class Client {
     #: Can one more request go out now? A server must be matched, and with KEEP_LAST at most
     #: `depth` requests are in flight, so a burst never overruns the server's request queue.
     pub fn has_room(self) -> bool {
-        if self.request_pub.matched() == 0 and self.request_pub.get_subscription_count() == 0 { return false }
+        if self.request_pub.matched() == 0 and self.request_pub.get_subscription_count() == 0 {
+            return false
+        }
         if self.qos.history == History.KEEP_ALL or self.qos.depth <= 0 { return true }
         return self.in_flight.len() < self.qos.depth
     }
@@ -478,7 +642,9 @@ pub class Client {
     }
 
     #: Is a server matched, so a request sent now is delivered?
-    pub fn service_is_ready(self) -> bool { return not self.closed and self.request_pub.get_subscription_count() > 0 }
+    pub fn service_is_ready(self) -> bool {
+        return not self.closed and self.request_pub.get_subscription_count() > 0
+    }
 
     #: Wait until a server is available or `timeout_sec` passes (null waits forever). Blocks the
     #: isolate without running callbacks. Returns whether one is.
@@ -535,8 +701,21 @@ pub class Client {
     pub fn pending_count(self) -> int { return self.pending.len() }
 
     #: Publish call events on `<service>/_service_event` (Jazzy's service introspection).
-    pub fn configure_introspection(self, clock: Clock, qos: QoS, state: ServiceIntrospectionState) -> void {
-        self.introspection = _configure(self.node, self.srv_type, self.srv_name, self.introspection, clock, qos, state)
+    pub fn configure_introspection(
+        self,
+        clock: Clock,
+        qos: QoS,
+        state: ServiceIntrospectionState
+    ) -> void {
+        self.introspection = _configure(
+            self.node,
+            self.srv_type,
+            self.srv_name,
+            self.introspection,
+            clock,
+            qos,
+            state
+        )
     }
 
     #: The service name.

@@ -67,7 +67,9 @@ pub fn forward_objects(f: Func) -> bool {
             if v.op == O_OLOAD {
                 var found = -1
                 for (p, x, e, val) in avail {
-                    if p == v.args[0] and x == v.args[1] and e == v.imm and f.vals[val].ty == v.ty { found = val }
+                    if p == v.args[0] and x == v.args[1] and e == v.imm and f.vals[val].ty == v.ty {
+                        found = val
+                    }
                 }
                 if found >= 0 {
                     fwd[i] = found
@@ -83,7 +85,9 @@ pub fn forward_objects(f: Func) -> bool {
                     let (k2, lo2, hi2) = _span(f, x, e)
                     if k2 and (hi2 <= lo or hi <= lo2) { keep.push((p, x, e, val)) }
                 }
-                if v.imm == E_I64 or v.imm == E_F64 or v.imm == E_U8 { keep.push((v.args[0], v.args[1], v.imm, v.args[2])) }
+                if v.imm == E_I64 or v.imm == E_F64 or v.imm == E_U8 {
+                    keep.push((v.args[0], v.args[1], v.imm, v.args[2]))
+                }
                 avail = keep
             } elif is_effect(v.op) {
                 avail = []

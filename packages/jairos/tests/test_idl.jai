@@ -110,7 +110,12 @@ fn test_services_and_actions_split_on_separators() -> void {
     assert_eq(s.response.full_name(), "demo_msgs/srv/Add_Response")
     assert_eq(s.request.fields.len(), 2)
     assert_eq(s.event().full_name(), "demo_msgs/srv/Add_Event")
-    let a = parse_action("int32 order\n---\nint32[] sequence\n---\nint32[] partial\n", "demo_msgs", "Count", "count.action")
+    let a = parse_action(
+        "int32 order\n---\nint32[] sequence\n---\nint32[] partial\n",
+        "demo_msgs",
+        "Count",
+        "count.action"
+    )
     assert_eq(a.goal.name, "Count_Goal")
     assert_eq(a.send_goal().full_name(), "demo_msgs/action/Count_SendGoal")
     assert_eq(a.feedback_message().fields.len(), 2)
@@ -118,28 +123,89 @@ fn test_services_and_actions_split_on_separators() -> void {
 }
 
 fn test_errors_name_file_and_line() -> void {
-    assert_eq(_message(|| parse_msg("int32 ok\nint32 Bad\n", "p", "M", "f.msg")), "f.msg:2: 'Bad' is an invalid field name. It should have the pattern '^(?!.*__)(?!.*_$)[a-z][a-z0-9_]*$'")
-    assert_eq(_message(|| parse_msg("\n\nfoo\n", "p", "M", "f.msg")), "f.msg:3: 'foo' needs a type and a name")
-    assert_true(_message(|| parse_msg("uint8 x 300\n", "p", "M", "f.msg")).starts_with("f.msg:1: invalid value '300' for type uint8"))
-    assert_true(_message(|| parse_msg("# c\nfloat64[0] x\n", "p", "M", "f.msg")).starts_with("f.msg:2: the size of array type"))
-    assert_true(_message(|| parse_msg("string<=0 s\n", "p", "M", "f.msg")).starts_with("f.msg:1: the upper bound of the string type"))
-    assert_eq(_message(|| parse_msg("int32 a\nint32 a\n", "p", "M", "f.msg")), "f.msg:2: duplicate field name 'a'")
-    assert_eq(_message(|| parse_msg("int32 X=1\nint32 X=2\n", "p", "M", "f.msg")), "f.msg:2: duplicate constant name 'X'")
-    assert_true(_message(|| parse_msg("string[2] s [\"a\"]\n", "p", "M", "f.msg")).contains("array must have exactly 2 elements, not 1"))
-    assert_true(_message(|| parse_msg("pkg/lower x\n", "p", "M", "f.msg")).contains("invalid message name"))
-    assert_true(_message(|| parse_msg("Thing/Other/Deep x\n", "p", "M", "f.msg")).contains("not a valid type name"))
-    assert_true(_message(|| parse_msg("int32 lower=1\n", "p", "M", "f.msg")).contains("invalid constant name"))
-    assert_true(_message(|| parse_msg("Foo bar=1\n", "p", "M", "f.msg")).contains("must be a primitive type"))
-    assert_true(_message(|| parse_msg("bool b maybe\n", "p", "M", "f.msg")).contains("must be either 'true'"))
-    assert_true(_message(|| parse_srv("int32 a\n", "p", "S", "s.srv")).starts_with("s.srv:1: expected 1 '---'"))
-    assert_true(_message(|| parse_action("int32 a\n---\nint32 b\n", "p", "A", "a.action")).contains("expected 2 '---'"))
-    assert_true(_message(|| parse_srv("int32 a\n---\nint32 b\nbad\n", "p", "S", "s.srv")).starts_with("s.srv:4: 'bad' needs"))
+    assert_eq(
+        _message(|| parse_msg("int32 ok\nint32 Bad\n", "p", "M", "f.msg")),
+        "f.msg:2: 'Bad' is an invalid field name. It should have the pattern '^(?!.*__)(?!.*_$)[a-z][a-z0-9_]*$'"
+    )
+    assert_eq(
+        _message(|| parse_msg("\n\nfoo\n", "p", "M", "f.msg")),
+        "f.msg:3: 'foo' needs a type and a name"
+    )
+    assert_true(
+        _message(|| parse_msg("uint8 x 300\n", "p", "M", "f.msg")).starts_with(
+            "f.msg:1: invalid value '300' for type uint8"
+        )
+    )
+    assert_true(
+        _message(|| parse_msg("# c\nfloat64[0] x\n", "p", "M", "f.msg")).starts_with(
+            "f.msg:2: the size of array type"
+        )
+    )
+    assert_true(
+        _message(|| parse_msg("string<=0 s\n", "p", "M", "f.msg")).starts_with(
+            "f.msg:1: the upper bound of the string type"
+        )
+    )
+    assert_eq(
+        _message(|| parse_msg("int32 a\nint32 a\n", "p", "M", "f.msg")),
+        "f.msg:2: duplicate field name 'a'"
+    )
+    assert_eq(
+        _message(|| parse_msg("int32 X=1\nint32 X=2\n", "p", "M", "f.msg")),
+        "f.msg:2: duplicate constant name 'X'"
+    )
+    assert_true(
+        _message(|| parse_msg("string[2] s [\"a\"]\n", "p", "M", "f.msg")).contains(
+            "array must have exactly 2 elements, not 1"
+        )
+    )
+    assert_true(
+        _message(|| parse_msg("pkg/lower x\n", "p", "M", "f.msg")).contains("invalid message name")
+    )
+    assert_true(
+        _message(|| parse_msg("Thing/Other/Deep x\n", "p", "M", "f.msg")).contains(
+            "not a valid type name"
+        )
+    )
+    assert_true(
+        _message(|| parse_msg("int32 lower=1\n", "p", "M", "f.msg")).contains(
+            "invalid constant name"
+        )
+    )
+    assert_true(
+        _message(|| parse_msg("Foo bar=1\n", "p", "M", "f.msg")).contains(
+            "must be a primitive type"
+        )
+    )
+    assert_true(
+        _message(|| parse_msg("bool b maybe\n", "p", "M", "f.msg")).contains(
+            "must be either 'true'"
+        )
+    )
+    assert_true(
+        _message(|| parse_srv("int32 a\n", "p", "S", "s.srv")).starts_with(
+            "s.srv:1: expected 1 '---'"
+        )
+    )
+    assert_true(
+        _message(|| parse_action("int32 a\n---\nint32 b\n", "p", "A", "a.action")).contains(
+            "expected 2 '---'"
+        )
+    )
+    assert_true(
+        _message(|| parse_srv("int32 a\n---\nint32 b\nbad\n", "p", "S", "s.srv")).starts_with(
+            "s.srv:4: 'bad' needs"
+        )
+    )
 }
 
 fn test_unknown_nested_type_is_reported_at_its_field() -> void {
     let set = InterfaceSet()
     set.add_message(parse_msg("int32 a\nmissing_pkg/Missing m\n", "p", "M", "m.msg"))
-    assert_eq(_message(|| check_references(set)), "m.msg:2: p/msg/M refers to unknown message type missing_pkg/msg/Missing")
+    assert_eq(
+        _message(|| check_references(set)),
+        "m.msg:2: p/msg/M refers to unknown message type missing_pkg/msg/Missing"
+    )
 }
 
 fn test_vendored_set_loads_whole() -> void {
@@ -151,7 +217,9 @@ fn test_vendored_set_loads_whole() -> void {
 }
 
 fn _same(a: MessageDef, b: MessageDef) -> str {
-    if a.fields.len() != b.fields.len() { return f"{a.full_name()}: field count {a.fields.len()} vs {b.fields.len()}" }
+    if a.fields.len() != b.fields.len() {
+        return f"{a.full_name()}: field count {a.fields.len()} vs {b.fields.len()}"
+    }
     for i in 0..a.fields.len() {
         let x = a.fields[i]
         let y = b.fields[i]
@@ -251,10 +319,36 @@ module demo {
 }
 
 fn test_idl_errors_name_file_and_line() -> void {
-    assert_eq(_message(|| parse_idl("module a {\n  module msg {\n    struct S {\n      int32 x\n    };\n  };\n};\n", "bad.idl")), "bad.idl:5: expected ';', found '}'")
-    assert_eq(_message(|| parse_idl("struct S { int32 x; };\n", "bad.idl")), "bad.idl:1: struct S must be inside a package::msg, package::srv or package::action module")
-    assert_eq(_message(|| parse_idl("module a { module msg { struct S { int32 x[2][3]; }; }; };\n", "bad.idl")), "bad.idl:1: x: multi-dimensional arrays are not supported")
-    assert_eq(_message(|| parse_idl("/* never closed\n", "bad.idl")), "bad.idl:1: unterminated comment")
-    assert_eq(_message(|| parse_idl("module a {\n  module msg {\n    struct S { $ };\n  };\n};\n", "bad.idl")), "bad.idl:3: unexpected character '$'")
-    assert_eq(_message(|| parse_idl("module a { module msg { struct S { long double x; }; }; };\n", "bad.idl")), "bad.idl:1: long double is not supported")
+    assert_eq(
+        _message(
+            || parse_idl("module a {\n  module msg {\n    struct S {\n      int32 x\n    };\n  };\n};\n", "bad.idl")
+        ),
+        "bad.idl:5: expected ';', found '}'"
+    )
+    assert_eq(
+        _message(|| parse_idl("struct S { int32 x; };\n", "bad.idl")),
+        "bad.idl:1: struct S must be inside a package::msg, package::srv or package::action module"
+    )
+    assert_eq(
+        _message(
+            || parse_idl("module a { module msg { struct S { int32 x[2][3]; }; }; };\n", "bad.idl")
+        ),
+        "bad.idl:1: x: multi-dimensional arrays are not supported"
+    )
+    assert_eq(
+        _message(|| parse_idl("/* never closed\n", "bad.idl")),
+        "bad.idl:1: unterminated comment"
+    )
+    assert_eq(
+        _message(
+            || parse_idl("module a {\n  module msg {\n    struct S { $ };\n  };\n};\n", "bad.idl")
+        ),
+        "bad.idl:3: unexpected character '$'"
+    )
+    assert_eq(
+        _message(
+            || parse_idl("module a { module msg { struct S { long double x; }; }; };\n", "bad.idl")
+        ),
+        "bad.idl:1: long double is not supported"
+    )
 }

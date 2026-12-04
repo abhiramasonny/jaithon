@@ -173,7 +173,9 @@ fn _count_nodes(node: Node) -> int {
         let callee = node.require("callee")
         if callee.kind == NodeKind.Ident and callee.text("name") in IEEE_OPS {
             var n = 1
-            for a in node.records("args") { n += _count_nodes(arg_value(a) ?? (throw ValueError("tier: argument"))) }
+            for a in node.records("args") {
+                n += _count_nodes(arg_value(a) ?? (throw ValueError("tier: argument")))
+            }
             return n
         }
     }
@@ -217,7 +219,16 @@ class _View {
     pub var stride: int
     pub var count: int
 
-    pub fn init(self, ptr: int, len: int, elem: int, param: int, et: str = "", stride: int = 1, count: int = -1) {
+    pub fn init(
+        self,
+        ptr: int,
+        len: int,
+        elem: int,
+        param: int,
+        et: str = "",
+        stride: int = 1,
+        count: int = -1
+    ) {
         self.ptr = ptr
         self.len = len
         self.elem = elem
@@ -249,7 +260,16 @@ class _Agg {
 }
 
 let _FLOATS: list[str] = ["f32", "f64", "flit"]
-let _WIDTH: dict[str, int] = {"i8": 8, "i16": 16, "i32": 32, "u8": 8, "u16": 16, "u32": 32, "u64": 64, "i64": 64}
+let _WIDTH: dict[str, int] = {
+    "i8": 8,
+    "i16": 16,
+    "i32": 32,
+    "u8": 8,
+    "u16": 16,
+    "u32": 32,
+    "u64": 64,
+    "i64": 64,
+}
 let _SCALAR_NAMES: dict[str, str] = {
     "float32": "f32",
     "f32": "f32",
@@ -374,7 +394,7 @@ pub var REF_CLASSES: dict[int, RefInfo] = {}
 
 fn _fnv32(text: str) -> int {
     var h = 2166136261
-    for ch in text { h = ((h ^ ord(ch)) * 16777619) & 0xFFFFFFFF }
+    for ch in text { h = (h ^ ord(ch)) * 16777619 & 0xFFFFFFFF }
     return if h == 0 { 1 } else { h }
 }
 
@@ -403,7 +423,9 @@ pub fn ref_info(ci: ClassInfo) -> RefInfo? {
     if ck in _REFS { return _REFS[ck] }
     let owner: Unit = ci.owner
     if owner.lib != "" or ci.name in owner.twice { return null }
-    if ci.decl.child_list("getters").len() > 0 or ci.decl.child_list("setters").len() > 0 { return null }
+    if ci.decl.child_list("getters").len() > 0 or ci.decl.child_list("setters").len() > 0 {
+        return null
+    }
     if ci.decl.flag("isAbstract") { return null }
     let ri = RefInfo(ci)
     _REFS[ck] = ri
@@ -443,12 +465,18 @@ pub fn ref_info(ci: ClassInfo) -> RefInfo? {
     if "__eq__" in ci.methods { ri.has_eq = true }
     var parts: list[str] = []
     for k in 0..ri.names.len() {
-        parts.push(f"{ri.names[k]}:{ri.kinds[k]}" + (if ri.lets[k] and ri.kinds[k] != "-" { "!" } else { "" }))
+        parts.push(f"{ri.names[k]}:{ri.kinds[k]}" + (if ri.lets[k] and ri.kinds[k] != "-" {
+            "!"
+        } else {
+            ""
+        }))
     }
     ri.spec = ",".join(parts)
     let ident = f"{owner.path}|{ci.name}|{ri.spec}|{sup_key}"
     var key = _fnv32(ident)
-    while key in _REF_KEYS and _REF_KEYS[key] != ident { key = if key == 0xFFFFFFFF { 1 } else { key + 1 } }
+    while key in _REF_KEYS and _REF_KEYS[key] != ident {
+        key = if key == 0xFFFFFFFF { 1 } else { key + 1 }
+    }
     ri.key = key
     _REF_KEYS[key] = ident
     return ri
@@ -480,7 +508,7 @@ fn _wrap_const(x: int, st: str) -> int {
     let m = (1 << w) - 1
     let low = x & m
     if st.starts_with("u") { return low }
-    if low >= 1 << (w - 1) { return low - (1 << w) }
+    if low >= 1 << w - 1 { return low - (1 << w) }
     return low
 }
 
@@ -738,7 +766,11 @@ pub class Builder {
     }
 
     fn _recording(self) -> bool {
-        return REWRITE[0] and self.quiet == 0 and not self.kernel and self.unit is self.home and self.home is REWRITE_HOME[0]
+        return REWRITE[0] and
+            self.quiet == 0 and
+            not self.kernel and
+            self.unit is self.home and
+            self.home is REWRITE_HOME[0]
     }
 
     fn _edit(self, start: int, end: int, kind: int, text: str) -> void {
@@ -746,7 +778,9 @@ pub class Builder {
     }
 
     #: The source range of `node` widened over the grouping parentheses its span leaves unbalanced.
-    fn _bal(self, node: Node) -> tuple[int, int] { return self._bal_range(node.span.start, node.span.end) }
+    fn _bal(self, node: Node) -> tuple[int, int] {
+        return self._bal_range(node.span.start, node.span.end)
+    }
 
     fn _bal_range(self, s0: int, e0: int) -> tuple[int, int] {
         let text = self.home.text
@@ -768,14 +802,20 @@ pub class Builder {
         }
         while lack > 0 {
             var k = s - 1
-            while k >= 0 and (text[k] == " " or text[k] == "\n" or text[k] == "\r" or text[k] == "\t") { k -= 1 }
+            while k >= 0 and
+                (text[k] == " " or text[k] == "\n" or text[k] == "\r" or text[k] == "\t") {
+                k -= 1
+            }
             if k < 0 or text[k] != "(" { return (s0, e0) }
             s = k
             lack -= 1
         }
         while depth > 0 {
             var k = e
-            while k < text.len() and (text[k] == " " or text[k] == "\n" or text[k] == "\r" or text[k] == "\t") { k += 1 }
+            while k < text.len() and
+                (text[k] == " " or text[k] == "\n" or text[k] == "\r" or text[k] == "\t") {
+                k += 1
+            }
             if k >= text.len() or text[k] != ")" { return (s0, e0) }
             e = k + 1
             depth -= 1
@@ -798,9 +838,15 @@ pub class Builder {
         let right = node.require("right")
         let (s, e) = self._bal(node)
         var k = left.span.end
-        while k < right.span.start and (text[k] == " " or text[k] == ")" or text[k] == "\n" or text[k] == "\r" or text[k] == "\t") { k += 1 }
+        while k < right.span.start and
+            (text[k] == " " or text[k] == ")" or text[k] == "\n" or text[k] == "\r" or text[k] == "\t") {
+            k += 1
+        }
         var j = k
-        while j < right.span.start and (text[j] == "<" or text[j] == ">" or text[j] == "=" or text[j] == "/") { j += 1 }
+        while j < right.span.start and
+            (text[j] == "<" or text[j] == ">" or text[j] == "=" or text[j] == "/") {
+            j += 1
+        }
         if j == k { _unsupported("an operator the rewrite cannot find") }
         self._edit(s, e, 0, name + "(")
         self._edit(k, j, 1, ",")
@@ -832,8 +878,12 @@ pub class Builder {
                 continue
             }
             let st = self._param_st(record)
-            let lists_ok = st == "[f64" or st == "[i64" or st == "[bool" or st == "[b8" or st == "[f32"
-            if st == "" or _is_agg(st) or (st.starts_with("[") and not lists_ok and not self.kernel) {
+            let lists_ok = st == "[f64" or
+                st == "[i64" or
+                st == "[bool" or
+                st == "[b8" or
+                st == "[f32"
+            if st == "" or _is_agg(st) or st.starts_with("[") and not lists_ok and not self.kernel {
                 _unsupported(f"parameter `{name}` has a type the tier does not compile")
             }
             sig += self._bind_param(entry, name, st)
@@ -853,7 +903,9 @@ pub class Builder {
             self._block(body)
         }
         if self.cur >= 0 {
-            if self.ret_tys.len() > 0 { _unsupported("a path that falls off the end without a return") }
+            if self.ret_tys.len() > 0 {
+                _unsupported("a path that falls off the end without a return")
+            }
             self._ret([])
         }
         self._pop_scope()
@@ -875,7 +927,8 @@ pub class Builder {
         for record in decl.records("params") {
             let name: str = record["name"]
             let st = self.tt(param_type(record))
-            if st == "" or (st.starts_with("[") and st != "[f32" and st != "[i32" and st != "[u32" and not _is_agg(st[1:])) {
+            if st == "" or
+                st.starts_with("[") and st != "[f32" and st != "[i32" and st != "[u32" and not _is_agg(st[1:]) {
                 _unsupported(f"kernel parameter `{name}` has a type kernels do not take")
             }
             sig += self._bind_param(entry, name, st)
@@ -894,14 +947,24 @@ pub class Builder {
         let body = decl.require("body")
         if driver {
             fn inner() -> void {
-                self.tids = [self.env[self.names["__tx"]], self.env[self.names["__ty"]], self.env[self.names["__tz"]]]
+                self.tids = [
+                    self.env[self.names["__tx"]],
+                    self.env[self.names["__ty"]],
+                    self.env[self.names["__tz"]],
+                ]
                 self.thread_body(body)
             }
-            fn middle() -> void { self.range_loop(self.f.ci(0), dims[0], "__tx", false, body, inner) }
-            fn outer() -> void { self.range_loop(self.f.ci(0), dims[1], "__ty", false, body, middle) }
+            fn middle() -> void {
+                self.range_loop(self.f.ci(0), dims[0], "__tx", false, body, inner)
+            }
+            fn outer() -> void {
+                self.range_loop(self.f.ci(0), dims[1], "__ty", false, body, middle)
+            }
             self.range_loop(self.f.ci(0), dims[2], "__tz", false, body, outer)
         } else {
-            for k in 0..3 { self.tids.push(self._mark(self.f.emit(entry, O_ARG, T_I64, [], 2000 + k), "i32")) }
+            for k in 0..3 {
+                self.tids.push(self._mark(self.f.emit(entry, O_ARG, T_I64, [], 2000 + k), "i32"))
+            }
             self.thread_body(body)
         }
         if self.cur >= 0 { self._ret([]) }
@@ -936,7 +999,11 @@ pub class Builder {
                 let length = self.f.emit(entry, O_ARG, T_I64, [], self.int_args + 1)
                 self.int_args += 2
                 let elem = _elem_of_code(code)
-                self._declare_list(name, _View(ptr, length, elem, self.nparams, if elem == E_F32 { "f32" } else { "" }))
+                self._declare_list(name, _View(ptr, length, elem, self.nparams, if elem == E_F32 {
+                    "f32"
+                } else {
+                    ""
+                }))
             } elif ty == T_F64 {
                 self._declare(name, self.f.emit(entry, O_ARG, T_F64, [], 1000 + self.float_args))
                 self.float_args += 1
@@ -983,7 +1050,11 @@ pub class Builder {
         if t.kind == TypeKind.Generic and t.args.len() == 1 {
             let e = self.tt(t.args[0], u)
             if e == "" { return "" }
-            if n == "list" and not self.kernel and (e == "f64" or e == "i64" or e == "bool" or e == "f32") { return "[" + e }
+            if n == "list" and
+                not self.kernel and
+                (e == "f64" or e == "i64" or e == "bool" or e == "f32") {
+                return "[" + e
+            }
             if n == "array" and not e.starts_with("[") and e != "bool" { return "[" + e }
         }
         return ""
@@ -1048,7 +1119,9 @@ pub class Builder {
         let have = self._st(v)
         if have == st { return v }
         if have.starts_with("&") or st.starts_with("&") {
-            if not have.starts_with("&") or not st.starts_with("&") { _unsupported(f"a {have} where a {st} is expected") }
+            if not have.starts_with("&") or not st.starts_with("&") {
+                _unsupported(f"a {have} where a {st} is expected")
+            }
             return self._ref_to(v, have, st)
         }
         let x = self.f.vals[v]
@@ -1058,10 +1131,23 @@ pub class Builder {
             return self._i2f(v)
         }
         if st == "f32" {
-            let exact = (x.op == O_CF and __prim__.f32_round(x.fimm) == x.fimm) or (x.op == O_CI and x.imm > -16777216 and x.imm < 16777216)
-            if self._recording() and v in self.origin and not exact { self._wrap_round(self.origin[v]) }
-            if x.op == O_CF { return self._mark(self._emit(O_COPY, T_F64, [self.cf(__prim__.f32_round(x.fimm))]), "f32") }
-            if x.op == O_CI { return self._mark(self._emit(O_COPY, T_F64, [self.cf(__prim__.f32_round(float(x.imm)))]), "f32") }
+            let exact = x.op == O_CF and __prim__.f32_round(x.fimm) == x.fimm or
+                x.op == O_CI and x.imm > -16777216 and x.imm < 16777216
+            if self._recording() and v in self.origin and not exact {
+                self._wrap_round(self.origin[v])
+            }
+            if x.op == O_CF {
+                return self._mark(
+                    self._emit(O_COPY, T_F64, [self.cf(__prim__.f32_round(x.fimm))]),
+                    "f32"
+                )
+            }
+            if x.op == O_CI {
+                return self._mark(
+                    self._emit(O_COPY, T_F64, [self.cf(__prim__.f32_round(float(x.imm)))]),
+                    "f32"
+                )
+            }
             let wide = if _is_float(have) { v } else { self._i2f(v) }
             return self._mark(self._emit(O_FRND, T_F64, [wide]), "f32")
         }
@@ -1080,7 +1166,9 @@ pub class Builder {
             if x.op == O_CI { return v }
             return self._mark(self._emit(O_COPY, T_I64, [v]), st)
         }
-        if x.op == O_CI { return self._mark(self._emit(O_COPY, T_I64, [self.ci(_wrap_const(x.imm, st))]), st) }
+        if x.op == O_CI {
+            return self._mark(self._emit(O_COPY, T_I64, [self.ci(_wrap_const(x.imm, st))]), st)
+        }
         if have == "bool" { return self._mark(self._emit(O_COPY, T_I64, [v]), st) }
         return self._wrap(v, st)
     }
@@ -1088,7 +1176,11 @@ pub class Builder {
     fn _wrap(self, v: int, st: str) -> int {
         if st == "u64" or st == "i64" { return self._mark(v, st) }
         let w = _WIDTH[st]
-        return self._mark(self._emit(O_EXT, T_I64, [v], if st.starts_with("u") { 64 + w } else { w }), st)
+        return self._mark(self._emit(O_EXT, T_I64, [v], if st.starts_with("u") {
+            64 + w
+        } else {
+            w
+        }), st)
     }
 
     fn _float_of(self, v: int) -> int {
@@ -1102,9 +1194,15 @@ pub class Builder {
         let x = self._to(a, st)
         let y = self._to(b, st)
         let w = _WIDTH[st]
-        if op == OpKind.Add or op == OpKind.AddWrap { return self._wrap(self._emit(O_IADD, T_I64, [x, y]), st) }
-        if op == OpKind.Sub or op == OpKind.SubWrap { return self._wrap(self._emit(O_ISUB, T_I64, [x, y]), st) }
-        if op == OpKind.Mul or op == OpKind.MulWrap { return self._wrap(self._emit(O_IMUL, T_I64, [x, y]), st) }
+        if op == OpKind.Add or op == OpKind.AddWrap {
+            return self._wrap(self._emit(O_IADD, T_I64, [x, y]), st)
+        }
+        if op == OpKind.Sub or op == OpKind.SubWrap {
+            return self._wrap(self._emit(O_ISUB, T_I64, [x, y]), st)
+        }
+        if op == OpKind.Mul or op == OpKind.MulWrap {
+            return self._wrap(self._emit(O_IMUL, T_I64, [x, y]), st)
+        }
         if op == OpKind.Band { return self._wrap(self._emit(O_IAND, T_I64, [x, y]), st) }
         if op == OpKind.Bor { return self._wrap(self._emit(O_IOR, T_I64, [x, y]), st) }
         if op == OpKind.Bxor { return self._wrap(self._emit(O_IXOR, T_I64, [x, y]), st) }
@@ -1136,7 +1234,7 @@ pub class Builder {
             r = if self.kernel { self._emit(O_FDIV, T_F64, [x, y]) } else { self._fdiv(x, y) }
         } elif op == OpKind.Pow {
             let yv = self.f.vals[b]
-            if not ((yv.op == O_CI and yv.imm == 2) or (yv.op == O_CF and yv.fimm == 2.0)) {
+            if not (yv.op == O_CI and yv.imm == 2 or yv.op == O_CF and yv.fimm == 2.0) {
                 _unsupported("float `**` other than squaring")
             }
             r = self._emit(O_FMUL, T_F64, [x, x])
@@ -1159,7 +1257,9 @@ pub class Builder {
         var align = 1
         for (fname, te) in ci.fields {
             let fst = self.tt(te, ci.owner)
-            if fst == "" or fst.starts_with("[") { _unsupported(f"field `{fname}` of `{ci.name}` is not a value type") }
+            if fst == "" or fst.starts_with("[") {
+                _unsupported(f"field `{fname}` of `{ci.name}` is not a value type")
+            }
             var size = 1
             var falign = 1
             var sub = Layout()
@@ -1223,10 +1323,14 @@ pub class Builder {
             } else {
                 _unsupported(f"an array of {et}")
             }
-            if stg >= 0 and s != stg { _unsupported(f"an array of {et}, whose fields need different storage") }
+            if stg >= 0 and s != stg {
+                _unsupported(f"an array of {et}, whose fields need different storage")
+            }
             stg = s
         }
-        if _is_agg(et) and stg != E_F32 and stg != E_I32 { _unsupported(f"an array of {et} in 64-bit storage") }
+        if _is_agg(et) and stg != E_F32 and stg != E_I32 {
+            _unsupported(f"an array of {et} in 64-bit storage")
+        }
         return stg
     }
 
@@ -1238,12 +1342,21 @@ pub class Builder {
     #: Element `idx` (already checked) of view `view`, as a scalar or an aggregate.
     fn _load_elem(self, view: _View, idx: int) -> any {
         if view.et.starts_with("&") {
-            let at = self._emit(O_IADD, T_I64, [self._emit(O_IMUL, T_I64, [idx, self.ci(2)]), self.ci(1)])
+            let at = self._emit(
+                O_IADD,
+                T_I64,
+                [self._emit(O_IMUL, T_I64, [idx, self.ci(2)]), self.ci(1)]
+            )
             return self._mark(self._emit(O_OLOAD, T_I64, [view.ptr, at], E_I64), view.et)
         }
         if not _is_agg(view.et) {
             let st = if view.et == "" { "" } else { view.et }
-            let v = self._emit(O_LOAD, _elem_ty(view.elem), [view.ptr, idx], self._load_kind(view.elem, st))
+            let v = self._emit(
+                O_LOAD,
+                _elem_ty(view.elem),
+                [view.ptr, idx],
+                self._load_kind(view.elem, st)
+            )
             if st != "" { self._mark(v, st) }
             return v
         }
@@ -1251,7 +1364,11 @@ pub class Builder {
         let base = self._slot(self._emit(O_IMUL, T_I64, [idx, self.ci(view.stride)]))
         var comps: list[int] = []
         for (k, c) in lay.comps.enumerate() {
-            let at = if lay.offs[k] == 0 { base } else { self._slot(self._emit(O_IADD, T_I64, [base, self.ci(lay.offs[k])])) }
+            let at = if lay.offs[k] == 0 {
+                base
+            } else {
+                self._slot(self._emit(O_IADD, T_I64, [base, self.ci(lay.offs[k])]))
+            }
             let v = self._emit(O_LOAD, self._ir(c), [view.ptr, at], self._load_kind(view.elem, c))
             comps.push(self._mark(v, c))
         }
@@ -1278,7 +1395,11 @@ pub class Builder {
         let lay = self.layout(view.et)
         let base = self._slot(self._emit(O_IMUL, T_I64, [idx, self.ci(view.stride)]))
         for (k, c) in lay.comps.enumerate() {
-            let at = if lay.offs[k] == 0 { base } else { self._slot(self._emit(O_IADD, T_I64, [base, self.ci(lay.offs[k])])) }
+            let at = if lay.offs[k] == 0 {
+                base
+            } else {
+                self._slot(self._emit(O_IADD, T_I64, [base, self.ci(lay.offs[k])]))
+            }
             self._emit(O_STORE, T_VOID, [view.ptr, at, self._to(a.comps[k], c)], view.elem)
         }
         self.f.written.add(view.param)
@@ -1301,7 +1422,11 @@ pub class Builder {
                 count = self._count_of(entry, length, stride)
             }
             self.param_pos.push(self.argpos)
-            let view = _View(ptr, length, stg, self.argpos, if stg == E_B8 { "" } else { et }, stride, count)
+            let view = _View(ptr, length, stg, self.argpos, if stg == E_B8 {
+                ""
+            } else {
+                et
+            }, stride, count)
             self.argpos += 1
             self._declare_list(name, view)
             self.arrays.push(view)
@@ -1336,8 +1461,8 @@ pub class Builder {
 
     fn _count_of(self, entry: int, length: int, stride: int) -> int {
         var sh = 0
-        while (1 << sh) < stride { sh += 1 }
-        if (1 << sh) == stride { return self.f.emit(entry, O_ISHR, T_I64, [length, self.ci(sh)]) }
+        while 1 << sh < stride { sh += 1 }
+        if 1 << sh == stride { return self.f.emit(entry, O_ISHR, T_I64, [length, self.ci(sh)]) }
         return self.f.emit(entry, O_IDIVF, T_I64, [length, self.ci(stride)])
     }
 
@@ -1347,7 +1472,9 @@ pub class Builder {
             let raw = self.f.emit(entry, O_ARG, T_F64, [], 1000 + self.float_args)
             self.float_args += 1
             self.pwords.push((raw, "f"))
-            if st == "f32" { return (self._mark(self.f.emit(entry, O_FRND, T_F64, [raw]), "f32"), "F") }
+            if st == "f32" {
+                return (self._mark(self.f.emit(entry, O_FRND, T_F64, [raw]), "f32"), "F")
+            }
             return (raw, "F")
         }
         let ty = if st == "bool" { T_BOOL } else { T_I64 }
@@ -1357,7 +1484,11 @@ pub class Builder {
         if st == "bool" { return (raw, "B") }
         if _is_sized(st) and st != "u64" {
             let w = _WIDTH[st]
-            return (self._mark(self.f.emit(entry, O_EXT, T_I64, [raw], if st.starts_with("u") { 64 + w } else { w }), st), "I")
+            return (self._mark(self.f.emit(entry, O_EXT, T_I64, [raw], if st.starts_with("u") {
+                64 + w
+            } else {
+                w
+            }), st), "I")
         }
         return (self._mark(raw, st), "I")
     }
@@ -1424,7 +1555,9 @@ pub class Builder {
             return ""
         }
         if kind == NodeKind.Ternary { return self._agg_type(node.require("thenExpr")) }
-        if kind == NodeKind.IfExpr or kind == NodeKind.If { return self._agg_type(self._branch_node(node.require("thenBranch"))) }
+        if kind == NodeKind.IfExpr or kind == NodeKind.If {
+            return self._agg_type(self._branch_node(node.require("thenBranch")))
+        }
         if kind == NodeKind.Unary and node.op() == OpKind.Neg {
             let t = self._agg_type(node.require("operand"))
             return if t == "" { "" } else { self._method_ret(t, "__neg__") }
@@ -1454,7 +1587,9 @@ pub class Builder {
             }
             if callee.kind == NodeKind.Member {
                 let obj = callee.require("object")
-                if obj.kind == NodeKind.Ident and obj.text("name") in self.unit.classes and obj.text("name") not in self.names {
+                if obj.kind == NodeKind.Ident and
+                    obj.text("name") in self.unit.classes and
+                    obj.text("name") not in self.names {
                     let ci = self.unit.classes[obj.text("name")]
                     let m = callee.text("name")
                     return if m in ci.methods { self._ret_of(ci.methods[m], ci.owner) } else { "" }
@@ -1512,7 +1647,9 @@ pub class Builder {
             var out: list[str] = []
             for a in t.args {
                 let st = self.tt(a)
-                if st == "" or _is_agg(st) or st.starts_with("[") { _unsupported("a tuple result with a non-scalar part") }
+                if st == "" or _is_agg(st) or st.starts_with("[") {
+                    _unsupported("a tuple result with a non-scalar part")
+                }
                 out.push(st)
             }
             return out
@@ -1524,7 +1661,9 @@ pub class Builder {
         }
         let legacy = self._ret_tys_legacy(decl)
         var out: list[str] = []
-        for ty in legacy { out.push(if ty == T_F64 { "f64" } elif ty == T_BOOL { "bool" } else { "i64" }) }
+        for ty in legacy {
+            out.push(if ty == T_F64 { "f64" } elif ty == T_BOOL { "bool" } else { "i64" })
+        }
         return out
     }
 
@@ -1551,13 +1690,17 @@ pub class Builder {
             var out: list[int] = []
             for a in t.args {
                 let c = kind_code(a)
-                if c == "" or c == "f" or c == "i" or c == "b" or c == "y" { _unsupported("a tuple result with a non-scalar part") }
+                if c == "" or c == "f" or c == "i" or c == "b" or c == "y" {
+                    _unsupported("a tuple result with a non-scalar part")
+                }
                 out.push(_ty_of_code(c))
             }
             return out
         }
         let c = kind_code(t)
-        if c == "" or c == "f" or c == "i" or c == "b" or c == "y" { _unsupported("a result type the tier does not compile") }
+        if c == "" or c == "f" or c == "i" or c == "b" or c == "y" {
+            _unsupported("a result type the tier does not compile")
+        }
         return [_ty_of_code(c)]
     }
 
@@ -1609,7 +1752,9 @@ pub class Builder {
 
     fn _record(self, name: str) -> void {
         let top = self.scopes[self.scopes.len() - 1]
-        top.push((name, self.names.get(name, ""), self.lnames.get(name, -1), self.agg_of.get(name, "")))
+        top.push(
+            (name, self.names.get(name, ""), self.lnames.get(name, -1), self.agg_of.get(name, ""))
+        )
     }
 
     fn _declare(self, name: str, value: int) -> void {
@@ -1718,7 +1863,12 @@ pub class Builder {
         while k < stmts.len() {
             if self.cur < 0 { break }
             let st = stmts[k]
-            if self.fast and not self.kernel and k + 1 < stmts.len() and st.kind == NodeKind.For and stmts[k + 1].kind == NodeKind.For and self._gemm(stmts[k + 1], st) {
+            if self.fast and
+                not self.kernel and
+                k + 1 < stmts.len() and
+                st.kind == NodeKind.For and
+                stmts[k + 1].kind == NodeKind.For and
+                self._gemm(stmts[k + 1], st) {
                 k += 2
                 continue
             }
@@ -1759,7 +1909,9 @@ pub class Builder {
         } elif kind == NodeKind.Return {
             let value = node.child("value")
             if value is null {
-                if self.ret_tys.len() > 0 { _unsupported("a bare return in a function with a result") }
+                if self.ret_tys.len() > 0 {
+                    _unsupported("a bare return in a function with a result")
+                }
                 self._return([])
             } else {
                 self._return_values(value)
@@ -1780,11 +1932,15 @@ pub class Builder {
             return
         }
         if self.ret_sts.len() > 1 {
-            if value.kind != NodeKind.TupleLit { _unsupported("a tuple result that is not a tuple literal") }
+            if value.kind != NodeKind.TupleLit {
+                _unsupported("a tuple result that is not a tuple literal")
+            }
             let items = value.child_list("items")
             if items.len() != self.ret_sts.len() { _unsupported("a tuple of the wrong size") }
             var out: list[int] = []
-            for (k, item) in items.enumerate() { out.push(self._to(self._expr(item), self.ret_sts[k])) }
+            for (k, item) in items.enumerate() {
+                out.push(self._to(self._expr(item), self.ret_sts[k]))
+            }
             self._return(out)
             return
         }
@@ -1843,12 +1999,16 @@ pub class Builder {
             return
         }
         let rst = self._ref_st(te)
-        if rst.starts_with("[") or rst.starts_with("{") { _unsupported(f"local `{name}` of a list or dict of instances") }
+        if rst.starts_with("[") or rst.starts_with("{") {
+            _unsupported(f"local `{name}` of a list or dict of instances")
+        }
         if rst != "" or self._ref_type(init_node) != "" or init_node.kind == NodeKind.NullLit {
             let v = self._expr(init_node)
             if self.cur < 0 { return }
             let want = if rst != "" { rst } else { self._st(v) }
-            if not want.starts_with("&") or want == "&?" { _unsupported(f"local `{name}` has a type the tier does not compile") }
+            if not want.starts_with("&") or want == "&?" {
+                _unsupported(f"local `{name}` has a type the tier does not compile")
+            }
             self._declare(name, self._to(v, want))
             self.ref_decl[self.names[name]] = want
             return
@@ -1877,7 +2037,7 @@ pub class Builder {
     }
 
     fn _local_list(self, name: str, st: str, init: Node) -> bool {
-        if self.kernel or (st != "" and not st.starts_with("[")) { return false }
+        if self.kernel or st != "" and not st.starts_with("[") { return false }
         var items: list[Node] = []
         var fill: Node? = null
         var count = -1
@@ -1886,7 +2046,9 @@ pub class Builder {
             count = items.len()
         } elif init.kind == NodeKind.Comprehension {
             return self._local_comp(name, st, init)
-        } elif init.kind == NodeKind.Binary and init.op() == OpKind.Mul and init.require("left").kind == NodeKind.ListLit {
+        } elif init.kind == NodeKind.Binary and
+            init.op() == OpKind.Mul and
+            init.require("left").kind == NodeKind.ListLit {
             let one = init.require("left").child_list("items")
             if one.len() != 1 { return false }
             fill = one[0]
@@ -1911,14 +2073,16 @@ pub class Builder {
         if et != "f64" and et != "i64" and et != "bool" { _unsupported(f"a local list of {et}") }
         if count > LOCAL_LIST_ITEMS { _unsupported(f"a local list of {count} items") }
         self.stack_bytes += (count + 1) // 2 * 16
-        if self.stack_bytes > LOCAL_LIST_BYTES { _unsupported("local lists larger than the stack allows") }
+        if self.stack_bytes > LOCAL_LIST_BYTES {
+            _unsupported("local lists larger than the stack allows")
+        }
         let elem = if et == "f64" { E_F64 } elif et == "i64" { E_I64 } else { E_U8 }
         let p = self._emit(O_SALLOC, T_PTR, [], count)
         let view = _View(p, self.ci(count), elem, -1)
         for (k, v) in values.enumerate() { self._store_elem(view, self.ci(k), v) }
         if fv >= 0 {
             let x = self.f.vals[self._to(fv, et)]
-            let zero = (x.op == O_CI and x.imm == 0) or (x.op == O_CF and x.imm == 0)
+            let zero = x.op == O_CI and x.imm == 0 or x.op == O_CF and x.imm == 0
             if not zero and count <= 64 {
                 for k in 0..count { self._store_elem(view, self.ci(k), fv) }
             } elif not zero {
@@ -1941,7 +2105,9 @@ pub class Builder {
         let conds: list[Node] = clause.get("conditions", [])
         if conds.len() > 0 { _unsupported("a comprehension with an `if` filter") }
         let pat: Node = clause["pattern"]
-        if pat.kind != NodeKind.PatBind { _unsupported("a comprehension over a destructuring pattern") }
+        if pat.kind != NodeKind.PatBind {
+            _unsupported("a comprehension over a destructuring pattern")
+        }
         let it: Node = clause["iterable"]
         var lo = -1
         var hi = -1
@@ -1950,7 +2116,10 @@ pub class Builder {
             lo = self._expr(it.require("start"))
             hi = self._expr(it.require("stop"))
             inclusive = it.flag("inclusive")
-        } elif it.kind == NodeKind.Call and it.require("callee").kind == NodeKind.Ident and it.require("callee").text("name") == "range" and "range" not in self.unit.fns {
+        } elif it.kind == NodeKind.Call and
+            it.require("callee").kind == NodeKind.Ident and
+            it.require("callee").text("name") == "range" and
+            "range" not in self.unit.fns {
             let args = it.records("args")
             if args.len() == 1 {
                 lo = self.ci(0)
@@ -1965,7 +2134,9 @@ pub class Builder {
             _unsupported("a comprehension over something other than a range")
         }
         if self.cur < 0 { return true }
-        if not self.f.is_ci(lo) or not self.f.is_ci(hi) { _unsupported("a comprehension whose length is not a constant") }
+        if not self.f.is_ci(lo) or not self.f.is_ci(hi) {
+            _unsupported("a comprehension whose length is not a constant")
+        }
         let a = self.f.vals[lo].imm
         let b = self.f.vals[hi].imm + (if inclusive { 1 } else { 0 })
         let count = if b > a { b - a } else { 0 }
@@ -1974,7 +2145,9 @@ pub class Builder {
         if count > LOCAL_LIST_ITEMS { _unsupported(f"a comprehension of {count} items") }
         if count == 0 and et == "" { _unsupported("an empty comprehension without a type") }
         self.stack_bytes += (count + 1) // 2 * 16
-        if self.stack_bytes > LOCAL_LIST_BYTES { _unsupported("local lists larger than the stack allows") }
+        if self.stack_bytes > LOCAL_LIST_BYTES {
+            _unsupported("local lists larger than the stack allows")
+        }
         let p = self._emit(O_SALLOC, T_PTR, [], count)
         let view = _View(p, self.ci(count), E_F64, -1)
         if et != "" { comp_settle(view, et) }
@@ -2015,7 +2188,9 @@ pub class Builder {
         if init.kind == NodeKind.TupleLit {
             for item in init.child_list("items") { values.push(self._expr(item)) }
         }
-        if values.len() == 0 or values.len() != names.len() { _unsupported("a destructuring declaration") }
+        if values.len() == 0 or values.len() != names.len() {
+            _unsupported("a destructuring declaration")
+        }
         for (k, p) in names.enumerate() {
             if p.kind != NodeKind.PatBind { _unsupported("a nested pattern") }
             self._declare(p.text("name"), self._to(values[k], self._concrete(self._st(values[k]))))
@@ -2049,7 +2224,9 @@ pub class Builder {
             let key = self.names.get(name, "")
             if key == "" { _unsupported(f"assignment to `{name}`, which is not a local scalar") }
             let st = self.ref_decl.get(key, self._concrete(self._st(self.env[key])))
-            if st.starts_with("&") and compound { _unsupported("a compound assignment to an instance") }
+            if st.starts_with("&") and compound {
+                _unsupported("a compound assignment to an instance")
+            }
             var value = -1
             if compound {
                 let vn = node.require("value")
@@ -2058,8 +2235,14 @@ pub class Builder {
                 if st == "f32" or ieee_div {
                     let tn = target.text("name")
                     let sym = if ieee_div { "" } else { _OP_TEXT.get(node.op(), "") }
-                    if not ieee_div and sym == "" { _unsupported("a compound float32 assignment with this operator") }
-                    var head = if ieee_div { f" = __jai_ieee_div({tn}, (" } else { f" = {tn} {sym} (" }
+                    if not ieee_div and sym == "" {
+                        _unsupported("a compound float32 assignment with this operator")
+                    }
+                    var head = if ieee_div {
+                        f" = __jai_ieee_div({tn}, ("
+                    } else {
+                        f" = {tn} {sym} ("
+                    }
                     var tail = if ieee_div { "))" } else { ")" }
                     if st == "f32" {
                         head = " = " + _ROUND_OPEN + head[3:]
@@ -2082,7 +2265,9 @@ pub class Builder {
             self._field_assign(target, node)
             return
         }
-        if target.kind != NodeKind.Index { _unsupported("an assignment target other than a name or an element") }
+        if target.kind != NodeKind.Index {
+            _unsupported("an assignment target other than a name or an element")
+        }
         let view = self._view(target.require("object"))
         let raw = self._expr(target.require("index"))
         if self._vty(raw) != T_I64 { _unsupported("a non-int index") }
@@ -2094,12 +2279,21 @@ pub class Builder {
                 value = self._operator(node.op(), old, node.require("value"))
             } else {
                 let o: int = old
-                value = self._binop(node.op(), o, self._expr(node.require("value")), _elem_ty(view.elem))
+                value = self._binop(
+                    node.op(),
+                    o,
+                    self._expr(node.require("value")),
+                    _elem_ty(view.elem)
+                )
             }
             self._store_elem(view, index, value)
         } else {
             var value: any = null
-            if _is_agg(view.et) { value = self._agg(node.require("value")) } else { value = self._expr(node.require("value")) }
+            if _is_agg(view.et) {
+                value = self._agg(node.require("value"))
+            } else {
+                value = self._expr(node.require("value"))
+            }
             if self.cur < 0 { return }
             let index = self._index(view, raw)
             self._store_elem(view, index, value)
@@ -2143,7 +2337,12 @@ pub class Builder {
             if node.flag("isCompound") { _unsupported("a compound assignment to an element field") }
             for k in 0..n {
                 let at = self._emit(O_IADD, T_I64, [base, self.ci(lay.offs[first + k])])
-                self._emit(O_STORE, T_VOID, [view.ptr, at, self._to(parts[k], lay.comps[first + k])], view.elem)
+                self._emit(
+                    O_STORE,
+                    T_VOID,
+                    [view.ptr, at, self._to(parts[k], lay.comps[first + k])],
+                    view.elem
+                )
             }
             self.f.written.add(view.param)
             return
@@ -2158,7 +2357,9 @@ pub class Builder {
             parts = self._agg_to(self._agg(node.require("value")), fst).comps
         } else {
             var v = self._expr(node.require("value"))
-            if node.flag("isCompound") { v = self._binop(node.op(), self._agg_var("self").comps[first], v, self._ir(fst)) }
+            if node.flag("isCompound") {
+                v = self._binop(node.op(), self._agg_var("self").comps[first], v, self._ir(fst))
+            }
             parts = [v]
         }
         if self.cur < 0 { return }
@@ -2178,7 +2379,9 @@ pub class Builder {
     fn _index(self, view: _View, raw: int) -> int {
         if self._st(raw).starts_with("&") { _unsupported("an instance used as an index") }
         let id = self._emit(O_INDEX, T_I64, [raw, view.count])
-        if view.elem == E_B8 and id >= 0 and self.f.vals[id].op == O_INDEX { self.f.vals[id].elem = E_B8 }
+        if view.elem == E_B8 and id >= 0 and self.f.vals[id].op == O_INDEX {
+            self.f.vals[id].elem = E_B8
+        }
         return id
     }
 
@@ -2440,7 +2643,9 @@ pub class Builder {
             } else {
                 _unsupported("range with a step")
             }
-        } elif iterable.kind == NodeKind.Ident and iterable.text("name") in self.lnames and self.views[self.lnames[iterable.text("name")]].et.starts_with("&") {
+        } elif iterable.kind == NodeKind.Ident and
+            iterable.text("name") in self.lnames and
+            self.views[self.lnames[iterable.text("name")]].et.starts_with("&") {
             let view = self.views[self.lnames[iterable.text("name")]]
             let body = node.require("body")
             let iv = f"#it{self.counter}"
@@ -2461,7 +2666,9 @@ pub class Builder {
             _unsupported("a for loop over something other than a range")
         }
         if self.cur < 0 { return }
-        if self._vty(start) != T_I64 or self._vty(stop) != T_I64 { _unsupported("a range over non-ints") }
+        if self._vty(start) != T_I64 or self._vty(stop) != T_I64 {
+            _unsupported("a range over non-ints")
+        }
         self.range_loop(start, stop, name, inclusive, node.require("body"), null)
     }
 
@@ -2502,7 +2709,16 @@ pub class Builder {
     }
 
     #: The largest index `base + c1 * (d1 - 1) + c2 * (d2 - 1)` must be below the length.
-    fn _fits(self, base: int, c1: int, d1: int, c2: int, d2: int, count: int, conds: list[int]) -> void {
+    fn _fits(
+        self,
+        base: int,
+        c1: int,
+        d1: int,
+        c2: int,
+        d2: int,
+        count: int,
+        conds: list[int]
+    ) -> void {
         let one = self.ci(1)
         let x = self._fold2(O_IMUL, c1, self._fold2(O_ISUB, d1, one))
         let y = self._fold2(O_IMUL, c2, self._fold2(O_ISUB, d2, one))
@@ -2542,7 +2758,9 @@ pub class Builder {
             var te = decl.type_field("declaredType")
             if te is null { te = decl.require("pattern").type_field("type") }
             var st = self.tt(te)
-            if st == "" and te is null and decl.require("init").kind == NodeKind.FloatLit { st = "f64" }
+            if st == "" and te is null and decl.require("init").kind == NodeKind.FloatLit {
+                st = "f64"
+            }
             if st != (if elem == E_F32 { "f32" } else { "f64" }) { return false }
         }
         var conds: list[int] = []
@@ -2582,7 +2800,12 @@ pub class Builder {
         if neon {
             neon_conds.push(self._emit(O_ICMP, T_BOOL, [work, self.ci(neon_min)], C_GE))
             let unit_b = self._emit(O_ICMP, T_BOOL, [b_sj, self.ci(1)], C_EQ)
-            let small_b = self._emit(O_ICMP, T_BOOL, [self._fold2(O_IMUL, n, k), self.ci(G_NEON_PACK)], C_LE)
+            let small_b = self._emit(
+                O_ICMP,
+                T_BOOL,
+                [self._fold2(O_IMUL, n, k), self.ci(G_NEON_PACK)],
+                C_LE
+            )
             neon_conds.push(self._emit(O_IOR, T_BOOL, [unit_b, small_b]))
         }
         if not _SME { conds.extend(neon_conds) }
@@ -2590,7 +2813,22 @@ pub class Builder {
         let join = self._new_join()
         let fallback = self.f.new_block()
         self._guard_chain(conds, fallback)
-        let args = [va.ptr, a_off, a_si, a_sk, vb.ptr, b_off, b_sk, b_sj, vc.ptr, c_off, c_si, m, n, k]
+        let args = [
+            va.ptr,
+            a_off,
+            a_si,
+            a_sk,
+            vb.ptr,
+            b_off,
+            b_sk,
+            b_sj,
+            vc.ptr,
+            c_off,
+            c_si,
+            m,
+            n,
+            k,
+        ]
         let imm = (if elem == E_F32 { 1 } else { 0 }) | g.mode << 1
         self.f.calls = true
         self.f.written.add(vc.param)
@@ -2636,7 +2874,15 @@ pub class Builder {
     }
 
     #: A counted loop of `name` over `start..stop`, its body a statement or a callback.
-    pub fn range_loop(self, start: int, stop: int, name: str, inclusive: bool, body: Node?, emit: (fn() -> void)?) -> void {
+    pub fn range_loop(
+        self,
+        start: int,
+        stop: int,
+        name: str,
+        inclusive: bool,
+        body: Node?,
+        emit: (fn() -> void)?
+    ) -> void {
         let exit = self._new_join()
         let pre = self.f.new_block()
         let guard = self._emit(O_ICMP, T_BOOL, [start, stop], if inclusive { C_LE } else { C_LT })
@@ -2664,7 +2910,17 @@ pub class Builder {
             self._seal(exit)
             return
         }
-        self._loop_body(body ?? (throw ValueError("tier: body")), exit, null, false, start, stop, name, inclusive, emit)
+        self._loop_body(
+            body ?? (throw ValueError("tier: body")),
+            exit,
+            null,
+            false,
+            start,
+            stop,
+            name,
+            inclusive,
+            emit
+        )
     }
 
     fn _jump_out(self, node: Node) -> void {
@@ -2700,8 +2956,12 @@ pub class Builder {
             let is_cmp = op in _IEEE_NAMES and op != OpKind.Div and r >= before and x.op == O_FCMP
             if is_div or is_cmp { self._helper_binary(node, _IEEE_NAMES[op]) }
         }
-        if r >= before and x.op == O_FRND and self.sty.get(r, "") == "f32" { self._wrap_round(node) }
-        if kind == NodeKind.Ident and self.names.get(node.text("name"), "") in self.f32_keys { self._wrap_round(node) }
+        if r >= before and x.op == O_FRND and self.sty.get(r, "") == "f32" {
+            self._wrap_round(node)
+        }
+        if kind == NodeKind.Ident and self.names.get(node.text("name"), "") in self.f32_keys {
+            self._wrap_round(node)
+        }
         return r
     }
 
@@ -2715,14 +2975,23 @@ pub class Builder {
         if kind == NodeKind.BoolLit { return self.cb(node.flag("boolLit")) }
         if kind == NodeKind.Ident { return self._ident(node.text("name")) }
         if kind == NodeKind.Self and "self" in self.names { return self._ident("self") }
-        if kind == NodeKind.NullLit { return self._mark(self._emit(O_COPY, T_I64, [self.ci(0)]), "&?") }
+        if kind == NodeKind.NullLit {
+            return self._mark(self._emit(O_COPY, T_I64, [self.ci(0)]), "&?")
+        }
         if kind == NodeKind.Binary {
             let bop = node.op()
             let l = node.require("left")
             let r = node.require("right")
-            let is_eq = bop == OpKind.Eq or bop == OpKind.Ne or bop == OpKind.Is or bop == OpKind.IsNot
-            if is_eq and (l.kind == NodeKind.NullLit or r.kind == NodeKind.NullLit) { return self._null_compare(node) }
-            if (bop == OpKind.In or bop == OpKind.NotIn) and r.kind == NodeKind.Ident and r.text("name") in self.dicts {
+            let is_eq = bop == OpKind.Eq or
+                bop == OpKind.Ne or
+                bop == OpKind.Is or
+                bop == OpKind.IsNot
+            if is_eq and (l.kind == NodeKind.NullLit or r.kind == NodeKind.NullLit) {
+                return self._null_compare(node)
+            }
+            if (bop == OpKind.In or bop == OpKind.NotIn) and
+                r.kind == NodeKind.Ident and
+                r.text("name") in self.dicts {
                 let has = self._dict_has(self.dicts[r.text("name")], l)
                 return if bop == OpKind.In { has } else { self._emit(O_NOT, T_BOOL, [has]) }
             }
@@ -2743,19 +3012,30 @@ pub class Builder {
                 return self._to(inner, rst)
             }
             let st = self.tt(node.type_field("target"))
-            if st != "" and not _is_agg(st) and not st.starts_with("[") { return self._to(inner, st) }
+            if st != "" and not _is_agg(st) and not st.starts_with("[") {
+                return self._to(inner, st)
+            }
             let ty = self._ty(node)
             if ty == T_F64 and self._vty(inner) == T_I64 { return self._i2f(inner) }
             if ty == self._vty(inner) { return inner }
             _unsupported("a cast the tier does not compile")
         }
         if kind == NodeKind.Unary {
-            if self._agg_type(node.require("operand")) != "" { return self._scalar(self._agg_unary(node)) }
+            if self._agg_type(node.require("operand")) != "" {
+                return self._scalar(self._agg_unary(node))
+            }
             return self._unary(node)
         }
         if kind == NodeKind.Binary {
-            if self._agg_type(node.require("left")) != "" or self._agg_type(node.require("right")) != "" {
-                return self._scalar(self._operator(node.op(), self._agg_or_expr(node.require("left")), node.require("right")))
+            if self._agg_type(node.require("left")) != "" or
+                self._agg_type(node.require("right")) != "" {
+                return self._scalar(
+                    self._operator(
+                        node.op(),
+                        self._agg_or_expr(node.require("left")),
+                        node.require("right")
+                    )
+                )
             }
             let left = self._expr(node.require("left"))
             let right = self._expr(node.require("right"))
@@ -2773,13 +3053,17 @@ pub class Builder {
         }
         if kind == NodeKind.Member {
             let mo = node.require("object")
-            if mo.kind == NodeKind.Ident and mo.text("name") in self.unit.const_mods and mo.text("name") not in self.names {
+            if mo.kind == NodeKind.Ident and
+                mo.text("name") in self.unit.const_mods and
+                mo.text("name") not in self.names {
                 let cn = node.text("name")
                 let loader = CONST_LOADER[0]
                 let found: Unit? = loader(self.unit, self.unit.const_mods[mo.text("name")], cn)
                 if found is null { _unsupported(f"`{mo.text("name")}.{cn}` is not a constant") }
                 let mu = found ?? (throw ValueError("tier: unit"))
-                if cn not in mu.consts { _unsupported(f"`{mo.text("name")}.{cn}` is not a constant") }
+                if cn not in mu.consts {
+                    _unsupported(f"`{mo.text("name")}.{cn}` is not a constant")
+                }
                 return self._const_in(mu, mu.consts[cn], cn)
             }
             return self._scalar(self._member(node))
@@ -2827,7 +3111,11 @@ pub class Builder {
         } elif kind == NodeKind.Call {
             r = self._call_any(node)
         } elif kind == NodeKind.Binary {
-            r = self._operator(node.op(), self._agg_or_expr(node.require("left")), node.require("right"))
+            r = self._operator(
+                node.op(),
+                self._agg_or_expr(node.require("left")),
+                node.require("right")
+            )
         } elif kind == NodeKind.Unary {
             r = self._agg_unary(node)
         } elif kind == NodeKind.Ternary or kind == NodeKind.IfExpr or kind == NodeKind.If {
@@ -2897,10 +3185,18 @@ pub class Builder {
         if st.starts_with("&") { _unsupported(f"unary {node.op()} on an instance") }
         if op == OpKind.Pos { return operand }
         if op == OpKind.Neg {
-            if ty == T_F64 { return self._mark(self._emit(O_FNEG, T_F64, [operand]), if st == "f32" { st } else { "f64" }) }
+            if ty == T_F64 {
+                return self._mark(self._emit(O_FNEG, T_F64, [operand]), if st == "f32" {
+                    st
+                } else {
+                    "f64"
+                })
+            }
             if ty != T_I64 { _unsupported("negation of a non-number") }
             if _is_sized(st) { return self._wrap(self._emit(O_INEG, T_I64, [operand]), st) }
-            if self.kernel and st == "ilit" { return self._to(self._emit(O_INEG, T_I64, [operand]), "i32") }
+            if self.kernel and st == "ilit" {
+                return self._to(self._emit(O_INEG, T_I64, [operand]), "i32")
+            }
             return self._emit(O_NEGO, T_I64, [operand])
         }
         if op == OpKind.Not {
@@ -2940,7 +3236,11 @@ pub class Builder {
         self.ctx = home.ctx
         self.quiet += 1
         var v = self._expr(init)
-        let declared = if name in home.const_types { self.tt(home.const_types[name], home) } else { "" }
+        let declared = if name in home.const_types {
+            self.tt(home.const_types[name], home)
+        } else {
+            ""
+        }
         self.quiet -= 1
         self.env = saved_env
         self.names = saved_names
@@ -2990,13 +3290,19 @@ pub class Builder {
             }
             self._cond(cond, t, e)
             self.cur = t
-            let tv = self._coerce(self._branch_value(then_node ?? (throw ValueError("tier: then"))), want)
+            let tv = self._coerce(
+                self._branch_value(then_node ?? (throw ValueError("tier: then"))),
+                want
+            )
             if self.cur >= 0 {
                 self.env[key] = tv
                 self._edge(join)
             }
             self.cur = e
-            let ev = self._coerce(self._branch_value(else_node ?? (throw ValueError("tier: else"))), want)
+            let ev = self._coerce(
+                self._branch_value(else_node ?? (throw ValueError("tier: else"))),
+                want
+            )
             if self.cur >= 0 {
                 self.env[key] = ev
                 self._edge(join)
@@ -3015,8 +3321,16 @@ pub class Builder {
         let cls = self._agg_type(node)
         if not _is_agg(cls) { _unsupported("a conditional aggregate of unknown type") }
         let width = self.layout(cls).comps.len()
-        let then_node = if node.kind == NodeKind.Ternary { node.child("thenExpr") } else { node.child("thenBranch") }
-        let else_node = if node.kind == NodeKind.Ternary { node.child("elseExpr") } else { node.child("elseBranch") }
+        let then_node = if node.kind == NodeKind.Ternary {
+            node.child("thenExpr")
+        } else {
+            node.child("thenBranch")
+        }
+        let else_node = if node.kind == NodeKind.Ternary {
+            node.child("elseExpr")
+        } else {
+            node.child("elseBranch")
+        }
         let join = self._new_join()
         let t = self.f.new_block()
         let e = self.f.new_block()
@@ -3026,7 +3340,10 @@ pub class Builder {
         self._cond(node.require("cond"), t, e)
         for (blk, branch) in [(t, then_node), (e, else_node)] {
             self.cur = blk
-            let a = self._agg_to(self._agg(self._branch_node(branch ?? (throw ValueError("tier: branch")))), cls)
+            let a = self._agg_to(
+                self._agg(self._branch_node(branch ?? (throw ValueError("tier: branch")))),
+                cls
+            )
             if self.cur >= 0 {
                 for (k, key) in keys.enumerate() { self.env[key] = a.comps[k] }
                 self._edge(join)
@@ -3048,8 +3365,14 @@ pub class Builder {
     fn _branch_node(self, node: Node) -> Node {
         if node.kind != NodeKind.Block { return node }
         let stmts = node.child_list("stmts")
-        if stmts.len() == 1 and stmts[0].kind == NodeKind.If and stmts[0].child("elseBranch") is not null { return stmts[0] }
-        if stmts.len() != 1 or stmts[0].kind != NodeKind.ExprStmt { _unsupported("an if-expression branch with statements") }
+        if stmts.len() == 1 and
+            stmts[0].kind == NodeKind.If and
+            stmts[0].child("elseBranch") is not null {
+            return stmts[0]
+        }
+        if stmts.len() != 1 or stmts[0].kind != NodeKind.ExprStmt {
+            _unsupported("an if-expression branch with statements")
+        }
         return stmts[0].require("expr")
     }
 
@@ -3079,7 +3402,9 @@ pub class Builder {
     fn _binop(self, op: OpKind, left: int, right: int, want: int) -> int {
         let ls = self._st(left)
         let rs = self._st(right)
-        if ls.starts_with("&") or rs.starts_with("&") { _unsupported(f"operator {op} on an instance") }
+        if ls.starts_with("&") or rs.starts_with("&") {
+            _unsupported(f"operator {op} on an instance")
+        }
         let plain = ls == "f64" or ls == "i64" or ls == "flit" or ls == "ilit" or ls == "bool"
         let plain_r = rs == "f64" or rs == "i64" or rs == "flit" or rs == "ilit" or rs == "bool"
         if not self.kernel and plain and plain_r { return self._binop64(op, left, right, want) }
@@ -3107,8 +3432,12 @@ pub class Builder {
             return self._binop64(op, self._to(left, "i64"), self._to(right, "i64"), want)
         }
         if ct == "f32" { return self._f32_op(op, left, right) }
-        if ct == "f64" { return self._binop64(op, self._to(left, "f64"), self._to(right, "f64"), want) }
-        if ct == "i64" { return self._binop64(op, self._to(left, "i64"), self._to(right, "i64"), want) }
+        if ct == "f64" {
+            return self._binop64(op, self._to(left, "f64"), self._to(right, "f64"), want)
+        }
+        if ct == "i64" {
+            return self._binop64(op, self._to(left, "i64"), self._to(right, "i64"), want)
+        }
         return self._sized_op(op, left, right, ct)
     }
 
@@ -3123,7 +3452,9 @@ pub class Builder {
             op == OpKind.Ne
         if is_cmp {
             if lt == T_F64 or rt == T_F64 {
-                if (lt != T_F64 and lt != T_I64) or (rt != T_F64 and rt != T_I64) { _unsupported("a mixed comparison") }
+                if lt != T_F64 and lt != T_I64 or rt != T_F64 and rt != T_I64 {
+                    _unsupported("a mixed comparison")
+                }
                 let fa = self._as_f(left)
                 let fb = self._as_f(right)
                 let c = _cond(op)
@@ -3171,7 +3502,9 @@ pub class Builder {
         if op == OpKind.Band { return self._emit(O_IAND, T_I64, [left, right]) }
         if op == OpKind.Bor { return self._emit(O_IOR, T_I64, [left, right]) }
         if op == OpKind.Bxor { return self._emit(O_IXOR, T_I64, [left, right]) }
-        if op == OpKind.Shl or op == OpKind.Shr { return self._shift(op == OpKind.Shl, left, right) }
+        if op == OpKind.Shl or op == OpKind.Shr {
+            return self._shift(op == OpKind.Shl, left, right)
+        }
         if op == OpKind.Pow { return self._ipow(left, right) }
         _unsupported(f"int operator {op}")
         return -1
@@ -3208,7 +3541,9 @@ pub class Builder {
 
     fn _ipow(self, a: int, e: int) -> int {
         let ev = self.f.vals[e]
-        if ev.op != O_CI or ev.imm < 0 or ev.imm > 8 { _unsupported("int `**` with a non-constant exponent") }
+        if ev.op != O_CI or ev.imm < 0 or ev.imm > 8 {
+            _unsupported("int `**` with a non-constant exponent")
+        }
         if ev.imm == 0 { return self.ci(1) }
         var acc = a
         for _k in 1..ev.imm { acc = self._emit(O_MULO, T_I64, [acc, a], 5) }
@@ -3260,22 +3595,46 @@ pub class Builder {
             if obj.kind == NodeKind.Ident {
                 let oname = obj.text("name")
                 if oname in self.dicts { return self._dict_call(self.dicts[oname], mname, args) }
-                if oname in self.unit.math_mods and oname not in self.names { return self._math_call(mname, args, callee) }
+                if oname in self.unit.math_mods and oname not in self.names {
+                    return self._math_call(mname, args, callee)
+                }
                 if oname == "__prim__" and mname == "f32_round" and args.len() == 1 {
                     let inner = rounded_arg(node)
-                    if inner is not null { return self._to(self._expr(inner ?? (throw ValueError("tier: inner"))), "f32") }
+                    if inner is not null {
+                        return self._to(
+                            self._expr(inner ?? (throw ValueError("tier: inner"))),
+                            "f32"
+                        )
+                    }
                     return self._to(self._float_of(self._arg(args, 0)), "f32")
                 }
-                if oname in self.lnames and mname == "len" and args.len() == 0 { return self._view(obj).count }
-                if oname in self.unit.user_mods and oname not in self.names and oname not in self.agg_of {
+                if oname in self.lnames and mname == "len" and args.len() == 0 {
+                    return self._view(obj).count
+                }
+                if oname in self.unit.user_mods and
+                    oname not in self.names and
+                    oname not in self.agg_of {
                     let mu: Unit = self.unit.user_mods[oname]
-                    if mname not in mu.fns { _unsupported(f"`{oname}` has no compiled function `{mname}`") }
+                    if mname not in mu.fns {
+                        _unsupported(f"`{oname}` has no compiled function `{mname}`")
+                    }
                     return self._user_call_in(mu, mname, args)
                 }
-                if oname in self.unit.classes and oname not in self.names and oname not in self.agg_of {
+                if oname in self.unit.classes and
+                    oname not in self.names and
+                    oname not in self.agg_of {
                     let ci = self.unit.classes[oname]
-                    if mname not in ci.methods { _unsupported(f"`{oname}` has no method `{mname}`") }
-                    return self._inline_decl(ci.methods[mname], ci.owner, f"{oname}.{mname}", null, args, false)
+                    if mname not in ci.methods {
+                        _unsupported(f"`{oname}` has no method `{mname}`")
+                    }
+                    return self._inline_decl(
+                        ci.methods[mname],
+                        ci.owner,
+                        f"{oname}.{mname}",
+                        null,
+                        args,
+                        false
+                    )
                 }
             }
             if self._agg_type(obj) == "" { _unsupported("a method call on a non-aggregate") }
@@ -3285,12 +3644,19 @@ pub class Builder {
         }
         if callee.kind != NodeKind.Ident { _unsupported("an indirect call") }
         let name = callee.text("name")
-        if name in self.names or name in self.lnames or name in self.agg_of { _unsupported("a call through a local") }
+        if name in self.names or name in self.lnames or name in self.agg_of {
+            _unsupported("a call through a local")
+        }
         if name.starts_with("__jai_ieee_") { return self._ieee_call(name, args, node) }
         if name == "__jai_fabs" { return self._math("fabs", args) }
-        if self.ieee and (name == "min" or name == "max") and name not in self.unit.fns and name not in self.unit.math {
+        if self.ieee and
+            (name == "min" or name == "max") and
+            name not in self.unit.fns and
+            name not in self.unit.math {
             let r = self._builtin(name, args)
-            if self._vty(r) == T_F64 { self._edit(callee.span.start, callee.span.end, 1, f"__jai_ieee_{name}") }
+            if self._vty(r) == T_F64 {
+                self._edit(callee.span.start, callee.span.end, 1, f"__jai_ieee_{name}")
+            }
             return r
         }
         if name in self.unit.classes { return self._construct(self.unit.classes[name], args) }
@@ -3311,8 +3677,12 @@ pub class Builder {
 
     fn _math_call(self, name: str, args: list[dict[str, any]], callee: Node) -> any {
         let r = self._math(name, args)
-        if self.ieee and name == "sqrt" { self._edit(callee.span.start, callee.span.end, 1, "__jai_ieee_sqrt") }
-        if name == "fabs" and not self.kernel { self._edit(callee.span.start, callee.span.end, 1, "__jai_fabs") }
+        if self.ieee and name == "sqrt" {
+            self._edit(callee.span.start, callee.span.end, 1, "__jai_ieee_sqrt")
+        }
+        if name == "fabs" and not self.kernel {
+            self._edit(callee.span.start, callee.span.end, 1, "__jai_fabs")
+        }
         return r
     }
 
@@ -3337,7 +3707,9 @@ pub class Builder {
 
     fn _arg(self, args: list[dict[str, any]], k: int) -> int {
         let v = self._expr(arg_value(args[k]) ?? (throw ValueError("tier: argument")))
-        if v >= 0 and self._st(v).starts_with("&") { _unsupported("an instance passed where a scalar is expected") }
+        if v >= 0 and self._st(v).starts_with("&") {
+            _unsupported("an instance passed where a scalar is expected")
+        }
         return v
     }
 
@@ -3345,10 +3717,19 @@ pub class Builder {
         let st = "@" + class_key(ci)
         let lay = self.layout(st)
         var comps: list[int] = []
-        for c in lay.comps { comps.push(self._to(if _is_float(c) { self.cf(0.0) } else { self.ci(0) }, c)) }
+        for c in lay.comps {
+            comps.push(self._to(if _is_float(c) { self.cf(0.0) } else { self.ci(0) }, c))
+        }
         let blank = _Agg(st, comps)
         if "init" not in ci.methods { return blank }
-        let r = self._inline_decl(ci.methods["init"], ci.owner, f"{ci.name}.init", blank, args, true)
+        let r = self._inline_decl(
+            ci.methods["init"],
+            ci.owner,
+            f"{ci.name}.init",
+            blank,
+            args,
+            true
+        )
         let a: _Agg = r
         return a
     }
@@ -3369,7 +3750,15 @@ pub class Builder {
     fn _method_values(self, a: _Agg, name: str, values: list[int]) -> any {
         let ci = self._cls(a.cls)
         if name not in ci.methods { _unsupported(f"`{ci.name}` has no method `{name}`") }
-        return self._inline_decl(ci.methods[name], ci.owner, f"{ci.name}.{name}", a, [], false, values)
+        return self._inline_decl(
+            ci.methods[name],
+            ci.owner,
+            f"{ci.name}.{name}",
+            a,
+            [],
+            false,
+            values
+        )
     }
 
     #: Inline `decl` from `owner` with receiver `recv` and call arguments `args` (or values
@@ -3417,7 +3806,11 @@ pub class Builder {
             let pname: str = p["name"]
             let rst = self._ref_st(param_type(p), owner)
             let st = if rst != "" { rst } else { self.tt(param_type(p), owner) }
-            if st == "" { _unsupported(f"parameter `{pname}` of `{name}` has a type the tier does not compile") }
+            if st == "" {
+                _unsupported(
+                    f"parameter `{pname}` of `{name}` has a type the tier does not compile"
+                )
+            }
             let g = given[k]
             if g is null {
                 bound.push((pname, st, null))
@@ -3430,14 +3823,19 @@ pub class Builder {
             }
             let gn: Node = g
             if st.starts_with("{") {
-                if gn.kind != NodeKind.Ident or gn.text("name") not in self.dicts { _unsupported(f"a dict argument other than a dict parameter") }
+                if gn.kind != NodeKind.Ident or gn.text("name") not in self.dicts {
+                    _unsupported(f"a dict argument other than a dict parameter")
+                }
                 let dr = self.dicts[gn.text("name")]
                 if dr.st != st { _unsupported(f"a {dr.st} where a {st} is expected") }
                 bound.push((pname, st, dr))
             } elif st.starts_with("[") {
                 let view = self._view(gn)
                 if st.starts_with("[&") and view.et != st[1:] {
-                    if not view.et.starts_with("&") or not self._ri(view.et).within(self._ri(st[1:])) { _unsupported(f"a list of {view.et} where a {st} is expected") }
+                    if not view.et.starts_with("&") or
+                        not self._ri(view.et).within(self._ri(st[1:])) {
+                        _unsupported(f"a list of {view.et} where a {st} is expected")
+                    }
                 }
                 bound.push((pname, st, view))
             } elif _is_agg(st) {
@@ -3480,7 +3878,11 @@ pub class Builder {
                 let dv: Node? = params[k].get("defaultValue", null)
                 if dv is null { _unsupported(f"`{name}` is missing argument `{pname}`") }
                 let dn = dv ?? (throw ValueError("tier: default"))
-                if _is_agg(st) { val = self._agg_to(self._agg(dn), st) } else { val = self._to(self._expr(dn), st) }
+                if _is_agg(st) {
+                    val = self._agg_to(self._agg(dn), st)
+                } else {
+                    val = self._to(self._expr(dn), st)
+                }
             }
             if val is _View {
                 self._declare_list(pname, val)
@@ -3496,13 +3898,19 @@ pub class Builder {
             }
         }
         self.ret_sts = self._ret_sts(decl)
-        self.ret_agg = if self.ret_sts.len() == 1 and _is_agg(self.ret_sts[0]) { self.ret_sts[0] } else { "" }
+        self.ret_agg = if self.ret_sts.len() == 1 and _is_agg(self.ret_sts[0]) {
+            self.ret_sts[0]
+        } else {
+            ""
+        }
         self.ret_tys = self._ret_tys(decl)
         let join = _Join(self.f.new_block(), [])
         for k in 0..self.ret_tys.len() { join.keys.push(f"#ret{k}") }
         var self_keys: list[str] = []
         if is_init {
-            for k in 0..self._width_of(self.agg_of["self"]) { self_keys.push(self.names[f"self.{k}"]) }
+            for k in 0..self._width_of(self.agg_of["self"]) {
+                self_keys.push(self.names[f"self.{k}"])
+            }
             for key in self_keys { join.keys.push(key) }
         }
         self.ret_join = join
@@ -3518,7 +3926,9 @@ pub class Builder {
             self._block(body)
         }
         if self.cur >= 0 {
-            if self.ret_tys.len() > 0 { _unsupported("a path that falls off the end without a return") }
+            if self.ret_tys.len() > 0 {
+                _unsupported("a path that falls off the end without a return")
+            }
             self._return([])
         }
         self.fast = saved_fast
@@ -3569,13 +3979,16 @@ pub class Builder {
         if args.len() == 1 and name != "abs" {
             let probe = self._arg(args, 0)
             let st = self._st(probe)
-            if st == "f32" or (self.kernel and (st == "flit" or _is_sized(st) or st == "ilit")) {
+            if st == "f32" or self.kernel and (st == "flit" or _is_sized(st) or st == "ilit") {
                 let x = self._to(probe, "f32")
                 if name == "sqrt" {
                     if not self.kernel {
                         self._sqrt_check(x)
                     }
-                    return self._mark(self._emit(O_FRND, T_F64, [self._emit(O_FSQRT, T_F64, [x])]), "f32")
+                    return self._mark(
+                        self._emit(O_FRND, T_F64, [self._emit(O_FSQRT, T_F64, [x])]),
+                        "f32"
+                    )
                 }
                 if name == "fabs" { return self._mark(self._emit(O_FABS, T_F64, [x]), "f32") }
                 if name == "floor" { return self._mark(self._emit(O_FFLOOR, T_F64, [x]), "f32") }
@@ -3617,7 +4030,9 @@ pub class Builder {
         if self.kernel or args.len() != _BIT_FNS[name] { _unsupported(f"bits.{name} here") }
         let x = self._arg(args, 0)
         if self._vty(x) != T_I64 { _unsupported(f"bits.{name} of a non-int") }
-        if name == "popcount" or name == "popcount32" { return self._emit(O_POPCNT, T_I64, [x], if name == "popcount" { 64 } else { 32 }) }
+        if name == "popcount" or name == "popcount32" {
+            return self._emit(O_POPCNT, T_I64, [x], if name == "popcount" { 64 } else { 32 })
+        }
         if name == "clz" { return self._emit(O_CLZ, T_I64, [x], 64) }
         if name == "ctz" { return self._emit(O_CTZ, T_I64, [x], 64) }
         if name == "wrap_u32" { return self._emit(O_IAND, T_I64, [x, self.ci(0xFFFFFFFF)]) }
@@ -3630,9 +4045,17 @@ pub class Builder {
             let big = self._emit(O_ICMP, T_BOOL, [k, self.ci(64)], C_GE)
             let kv = self.f.vals[k]
             let amount = if kv.op == O_CI { self.ci(kv.imm & 63) } else { k }
-            return self._emit(O_SEL, T_I64, [big, self.ci(0), self._emit(O_ISHRU, T_I64, [x, amount])])
+            return self._emit(
+                O_SEL,
+                T_I64,
+                [big, self.ci(0), self._emit(O_ISHRU, T_I64, [x, amount])]
+            )
         }
-        let amount = if name.starts_with("rotl") { self._emit(O_ISUB, T_I64, [self.ci(0), k]) } else { k }
+        let amount = if name.starts_with("rotl") {
+            self._emit(O_ISUB, T_I64, [self.ci(0), k])
+        } else {
+            k
+        }
         return self._emit(O_ROR, T_I64, [x, amount], if name.ends_with("32") { 32 } else { 64 })
     }
 
@@ -3661,7 +4084,12 @@ pub class Builder {
         if h < 0 or self.kernel { _unsupported(f"math.{name}") }
         let code = self.ci(h)
         if dom == D_FINITE {
-            let inf = self._emit(O_FCMP, T_BOOL, [self._emit(O_FABS, T_F64, [x]), self.cf(1e308 * 10.0)], C_EQ)
+            let inf = self._emit(
+                O_FCMP,
+                T_BOOL,
+                [self._emit(O_FABS, T_F64, [x]), self.cf(1e308 * 10.0)],
+                C_EQ
+            )
             self._emit(O_UCHK, T_VOID, [inf, code, x], S_MATH)
         } elif dom == D_POSITIVE {
             let bad = self._emit(O_FCMP, T_BOOL, [x, self.cf(0.0)], C_ULE)
@@ -3687,15 +4115,30 @@ pub class Builder {
             let view = self._view(arg_value(args[0]) ?? (throw ValueError("tier: atomic")))
             if _is_agg(view.et) { _unsupported(f"{name} on an array of aggregates") }
             let st = view.et
-            if st != "i32" and st != "u32" and st != "f32" { _unsupported(f"{name} on an array of {st}") }
+            if st != "i32" and st != "u32" and st != "f32" {
+                _unsupported(f"{name} on an array of {st}")
+            }
             let index = self._index(view, self._arg(args, 1))
-            let kind = if name == "atomic_add" { 0 } elif name == "atomic_min" { 1 } elif name == "atomic_max" { 2 } else { 3 }
-            if name != "atomic_add" and name != "atomic_min" and name != "atomic_max" and name != "atomic_cas" {
+            let kind = if name == "atomic_add" {
+                0
+            } elif name == "atomic_min" {
+                1
+            } elif name == "atomic_max" {
+                2
+            } else {
+                3
+            }
+            if name != "atomic_add" and
+                name != "atomic_min" and
+                name != "atomic_max" and
+                name != "atomic_cas" {
                 _unsupported(f"{name}")
             }
             var operands: list[int] = []
             for k in 2..args.len() { operands.push(self._to(self._arg(args, k), st)) }
-            if operands.len() != (if kind == 3 { 2 } else { 1 }) { _unsupported(f"{name} with {args.len()} arguments") }
+            if operands.len() != (if kind == 3 { 2 } else { 1 }) {
+                _unsupported(f"{name} with {args.len()} arguments")
+            }
             self.f.written.add(view.param)
             if self.gpu_atomics {
                 var all: list[int] = [view.ptr, index]
@@ -3710,7 +4153,10 @@ pub class Builder {
                 new_value = self._binop(OpKind.Add, old, operands[0], self._ir(st))
             } elif kind == 3 {
                 let same = self._binop(OpKind.Eq, old, operands[0], T_BOOL)
-                new_value = self._mark(self._emit(O_SEL, self._ir(st), [same, operands[1], old]), st)
+                new_value = self._mark(
+                    self._emit(O_SEL, self._ir(st), [same, operands[1], old]),
+                    st
+                )
             } else {
                 let o = operands[0]
                 let lt = self._binop(if kind == 1 { OpKind.Lt } else { OpKind.Gt }, o, old, T_BOOL)
@@ -3728,9 +4174,13 @@ pub class Builder {
             let a = arg_value(args[0]) ?? (throw ValueError("tier: len"))
             return self._view(a).count
         }
-        if name == "float" and args.len() == 1 { return self._to(self._arg(args, 0), self._dfloat()) }
-        if name == "int" and args.len() == 1 and self.kernel { return self._to(self._arg(args, 0), "i32") }
-        if (name == "abs" and args.len() == 1) or ((name == "min" or name == "max") and args.len() == 2) {
+        if name == "float" and args.len() == 1 {
+            return self._to(self._arg(args, 0), self._dfloat())
+        }
+        if name == "int" and args.len() == 1 and self.kernel {
+            return self._to(self._arg(args, 0), "i32")
+        }
+        if name == "abs" and args.len() == 1 or (name == "min" or name == "max") and args.len() == 2 {
             let a = self._arg(args, 0)
             let b = if args.len() == 2 { self._arg(args, 1) } else { a }
             let ct = self._common(self._st(a), self._st(b))
@@ -3740,14 +4190,27 @@ pub class Builder {
                 if name == "abs" {
                     if _is_float(ct) { return self._mark(self._emit(O_FABS, T_F64, [x]), ct) }
                     let neg = self._emit(O_ICMP, T_BOOL, [x, self.ci(0)], C_LT)
-                    return self._wrap(self._emit(O_SEL, T_I64, [neg, self._emit(O_INEG, T_I64, [x]), x]), ct)
+                    return self._wrap(
+                        self._emit(O_SEL, T_I64, [neg, self._emit(O_INEG, T_I64, [x]), x]),
+                        ct
+                    )
                 }
                 if _is_float(ct) {
-                    if not self.kernel { self._nan_check(x, y, if name == "min" { 100 } else { 101 }) }
-                    return self._mark(self._emit(if name == "min" { O_FMIN } else { O_FMAX }, T_F64, [x, y]), ct)
+                    if not self.kernel {
+                        self._nan_check(x, y, if name == "min" { 100 } else { 101 })
+                    }
+                    return self._mark(self._emit(if name == "min" {
+                        O_FMIN
+                    } else {
+                        O_FMAX
+                    }, T_F64, [x, y]), ct)
                 }
                 if ct == "u64" { _unsupported(f"{name} of u64") }
-                return self._mark(self._emit(if name == "min" { O_IMIN } else { O_IMAX }, T_I64, [x, y]), ct)
+                return self._mark(self._emit(if name == "min" {
+                    O_IMIN
+                } else {
+                    O_IMAX
+                }, T_I64, [x, y]), ct)
             }
             return self._builtin64(name, args, if args.len() == 2 { [a, b] } else { [a] })
         }
@@ -3755,9 +4218,11 @@ pub class Builder {
     }
 
     fn _builtin64(self, name: str, args: list[dict[str, any]], pre: list[int] = []) -> int {
-        if name == "float" and args.len() == 1 { return self._as_f((if pre.len() > 0 { pre[0] } else { self._arg(args, 0) })) }
+        if name == "float" and args.len() == 1 {
+            return self._as_f(if pre.len() > 0 { pre[0] } else { self._arg(args, 0) })
+        }
         if name == "int" and args.len() == 1 {
-            let x = (if pre.len() > 0 { pre[0] } else { self._arg(args, 0) })
+            let x = if pre.len() > 0 { pre[0] } else { self._arg(args, 0) }
             let ty = self._vty(x)
             if ty == T_I64 { return x }
             if ty == T_BOOL { return x }
@@ -3769,28 +4234,32 @@ pub class Builder {
             return self._view(a).len
         }
         if name == "abs" and args.len() == 1 {
-            let x = (if pre.len() > 0 { pre[0] } else { self._arg(args, 0) })
+            let x = if pre.len() > 0 { pre[0] } else { self._arg(args, 0) }
             if self._vty(x) == T_F64 { return self._emit(O_FABS, T_F64, [x]) }
             if self._vty(x) != T_I64 { _unsupported("abs of a non-number") }
             return self._emit(O_ABSO, T_I64, [x], 1)
         }
         if (name == "min" or name == "max") and args.len() == 2 {
-            let a = (if pre.len() > 0 { pre[0] } else { self._arg(args, 0) })
-            let b = (if pre.len() > 1 { pre[1] } else { self._arg(args, 1) })
+            let a = if pre.len() > 0 { pre[0] } else { self._arg(args, 0) }
+            let b = if pre.len() > 1 { pre[1] } else { self._arg(args, 1) }
             let ta = self._vty(a)
             if ta != self._vty(b) { _unsupported(f"{name} of mixed types") }
             if ta == T_F64 {
                 self._nan_check(a, b, if name == "min" { 100 } else { 101 })
                 return self._emit(if name == "min" { O_FMIN } else { O_FMAX }, T_F64, [a, b])
             }
-            if ta == T_I64 { return self._emit(if name == "min" { O_IMIN } else { O_IMAX }, T_I64, [a, b]) }
+            if ta == T_I64 {
+                return self._emit(if name == "min" { O_IMIN } else { O_IMAX }, T_I64, [a, b])
+            }
             _unsupported(f"{name} of non-numbers")
         }
         _unsupported(f"call to `{name}`")
         return -1
     }
 
-    fn _user_call(self, name: str, args: list[dict[str, any]]) -> any { return self._user_call_in(self.unit, name, args) }
+    fn _user_call(self, name: str, args: list[dict[str, any]]) -> any {
+        return self._user_call_in(self.unit, name, args)
+    }
 
     #: A call to function `name` of unit `u`: inlined when small, else a direct call to its compiled copy.
     fn _user_call_in(self, u: Unit, name: str, args: list[dict[str, any]]) -> any {
@@ -3799,7 +4268,9 @@ pub class Builder {
         let callee = Builder(u, name)
         callee.kernel = self.kernel
         let wide = self.kernel or callee._has_agg(decl)
-        if name not in self.inlining and (info.nodes <= _inline_limit() or wide) and not info.recursive {
+        if name not in self.inlining and
+            (info.nodes <= _inline_limit() or wide) and
+            not info.recursive {
             return self._inline_decl(decl, u, name, null, args, false)
         }
         if wide { _unsupported(f"a direct call to `{name}`, which takes or returns aggregates") }
@@ -3811,12 +4282,16 @@ pub class Builder {
                 info.builds = 0
             }
         }
-        if info.builds == 0 { _unsupported(f"a direct call to `{name}`, which the tier does not compile") }
+        if info.builds == 0 {
+            _unsupported(f"a direct call to `{name}`, which the tier does not compile")
+        }
         for a in args {
             if a.get("name", null) is not null { _unsupported("a keyword argument") }
         }
         let params = decl.records("params")
-        if params.len() != args.len() { _unsupported(f"`{name}` called with {args.len()} arguments") }
+        if params.len() != args.len() {
+            _unsupported(f"`{name}` called with {args.len()} arguments")
+        }
         var scalars: list[tuple[str, int]] = []
         var lists: list[tuple[str, _View]] = []
         for (k, record) in params.enumerate() {
@@ -3825,7 +4300,11 @@ pub class Builder {
             if code == "" { _unsupported(f"`{name}` has a parameter the tier does not compile") }
             if code == "f" or code == "i" or code == "b" or code == "y" {
                 let view = self._view(arg_value(args[k]) ?? (throw ValueError("tier: argument")))
-                let want = if self.tt(param_type(record)) == "[f32" { E_F32 } else { _elem_of_code(code) }
+                let want = if self.tt(param_type(record)) == "[f32" {
+                    E_F32
+                } else {
+                    _elem_of_code(code)
+                }
                 if view.elem != want { _unsupported("a list of the wrong element type") }
                 lists.push((pname, view))
             } else {
@@ -3868,12 +4347,18 @@ pub class Builder {
         let u = unit ?? self.unit
         let n = t.name ?? ""
         if t.kind == TypeKind.Name {
-            if n in u.classes and ref_info(u.classes[n]) is not null { return "&" + class_key(u.classes[n]) }
+            if n in u.classes and ref_info(u.classes[n]) is not null {
+                return "&" + class_key(u.classes[n])
+            }
             return ""
         }
         if t.kind == TypeKind.Optional {
             let inner = self._ref_st(t.inner, u)
-            return if inner.starts_with("&") and not inner.starts_with("&?") { "&?" + inner[1:] } else { "" }
+            return if inner.starts_with("&") and not inner.starts_with("&?") {
+                "&?" + inner[1:]
+            } else {
+                ""
+            }
         }
         if t.kind == TypeKind.Generic and n == "list" and t.args.len() == 1 {
             let e = self._ref_st(t.args[0], u)
@@ -3893,7 +4378,9 @@ pub class Builder {
     #: The class behind reference type `st`, recorded for tagging at install.
     fn _ri(self, st: str) -> RefInfo {
         let k = if st.starts_with("&?") { st[2:] } elif st.starts_with("&") { st[1:] } else { "" }
-        if k == "" or k not in _CLASS_KEYS { _unsupported(f"a {st} where a class instance is expected") }
+        if k == "" or k not in _CLASS_KEYS {
+            _unsupported(f"a {st} where a class instance is expected")
+        }
         let r = ref_info(_CLASS_KEYS[k]) ?? (throw ValueError("tier: class"))
         REF_CLASSES[r.key] = r
         return r
@@ -3931,7 +4418,9 @@ pub class Builder {
             let callee = node.require("callee")
             if callee.kind != NodeKind.Member { return "" }
             let obj = callee.require("object")
-            if obj.kind == NodeKind.Ident and obj.text("name") in self.dicts and callee.text("name") == "get" {
+            if obj.kind == NodeKind.Ident and
+                obj.text("name") in self.dicts and
+                callee.text("name") == "get" {
                 let d = self.dicts[obj.text("name")]
                 return if d.st.starts_with("{i&") { "&?" + d.st[3:] } else { "" }
             }
@@ -3961,10 +4450,12 @@ pub class Builder {
     #: Reference `v` of type `have` as type `want`.
     fn _ref_to(self, v: int, have: str, want: str) -> int {
         if have == want { return v }
-        if want == "&?" or (have.starts_with("&?") and not want.starts_with("&?")) {
+        if want == "&?" or have.starts_with("&?") and not want.starts_with("&?") {
             _unsupported(f"a {have} where a {want} is expected")
         }
-        if have != "&?" and not self._ri(have).within(self._ri(want)) { _unsupported(f"a {have} where a {want} is expected") }
+        if have != "&?" and not self._ri(have).within(self._ri(want)) {
+            _unsupported(f"a {have} where a {want} is expected")
+        }
         return self._mark(self._emit(O_COPY, T_I64, [v]), want)
     }
 
@@ -4017,7 +4508,11 @@ pub class Builder {
             }
             self._deopt_if(self._icmp(nf, self.ci(r.names.len()), C_NE))
             for (slot, kd) in r.kinds.enumerate() {
-                if kd == "F" { self._deopt_if(self._icmp(self._oload(v, 8 + 4 * slot, E_I32, T_I64), self.ci(3), C_NE)) }
+                if kd == "F" {
+                    self._deopt_if(
+                        self._icmp(self._oload(v, 8 + 4 * slot, E_I32, T_I64), self.ci(3), C_NE)
+                    )
+                }
             }
             self._edge(join)
             if not last { self.cur = miss }
@@ -4030,12 +4525,19 @@ pub class Builder {
         let nullable = st.starts_with("&?")
         let ri = self._ri(st)
         if nullable {
-            let bad = self._emit(O_IAND, T_BOOL, [self._icmp(tag, self.ci(4), C_NE), self._icmp(tag, self.ci(0), C_NE)])
+            let bad = self._emit(
+                O_IAND,
+                T_BOOL,
+                [self._icmp(tag, self.ci(4), C_NE), self._icmp(tag, self.ci(0), C_NE)]
+            )
             self._deopt_if(bad)
         } else {
             self._deopt_if(self._icmp(tag, self.ci(4), C_NE))
         }
-        let p = self._mark(self._emit(O_SEL, T_I64, [self._icmp(tag, self.ci(4), C_EQ), pay, self.ci(0)]), st)
+        let p = self._mark(
+            self._emit(O_SEL, T_I64, [self._icmp(tag, self.ci(4), C_EQ), pay, self.ci(0)]),
+            st
+        )
         self._validate(p, ri, nullable)
         return p
     }
@@ -4076,13 +4578,22 @@ pub class Builder {
         } elif kd == "F" {
             self._emit(O_OSTORE, T_VOID, [v, self.ci(5 + 2 * slot), self._to(value, "f64")], E_F64)
         } elif kd == "B" {
-            self._emit(O_OSTORE, T_VOID, [v, self.ci(40 + 16 * slot), self._to(value, "bool")], E_U8)
+            self._emit(
+                O_OSTORE,
+                T_VOID,
+                [v, self.ci(40 + 16 * slot), self._to(value, "bool")],
+                E_U8
+            )
         } elif kd == "O" {
             let home: Unit = ri.homes[slot]
             let fst = self._ref_st(ri.types[slot], home)
             let want = if fst.starts_with("&?") { fst } else { "&?" + fst[1:] }
             let x = self._to(value, want)
-            let tag = self._emit(O_SEL, T_I64, [self._icmp(x, self.ci(0), C_NE), self.ci(4), self.ci(0)])
+            let tag = self._emit(
+                O_SEL,
+                T_I64,
+                [self._icmp(x, self.ci(0), C_NE), self.ci(4), self.ci(0)]
+            )
             self._emit(O_OSTORE, T_VOID, [v, self.ci(8 + 4 * slot), tag], E_I32)
             self._emit(O_OSTORE, T_VOID, [v, self.ci(5 + 2 * slot), x], E_I64)
         } else {
@@ -4116,7 +4627,9 @@ pub class Builder {
                 groups[at].push(r)
             }
         }
-        if groups.len() == 1 { return self._ref_method(v, st, ri, decls[0], owners[0], groups[0], mname, args) }
+        if groups.len() == 1 {
+            return self._ref_method(v, st, ri, decls[0], owners[0], groups[0], mname, args)
+        }
         let klass = self._oload(v, 2, E_I64, T_I64)
         let key = self._oload(klass, 11, E_U32, T_I64)
         let join = self._new_join()
@@ -4130,7 +4643,9 @@ pub class Builder {
             var miss = -1
             if not last {
                 var cond = self._icmp(key, self.ci(g[0].key), C_EQ)
-                for r in g[1:] { cond = self._emit(O_IOR, T_BOOL, [cond, self._icmp(key, self.ci(r.key), C_EQ)]) }
+                for r in g[1:] {
+                    cond = self._emit(O_IOR, T_BOOL, [cond, self._icmp(key, self.ci(r.key), C_EQ)])
+                }
                 let hit = self.f.new_block()
                 miss = self.f.new_block()
                 self._branch(cond, hit, miss)
@@ -4169,7 +4684,17 @@ pub class Builder {
             if orf is not null and (orf ?? ri).within(ri) { recv = "&" + class_key(oc) }
         }
         let me = self._mark(self._emit(O_COPY, T_I64, [v]), recv)
-        return self._inline_decl(decl, oc.owner, f"{oc.name}.{mname}", null, args, false, [], me, recv)
+        return self._inline_decl(
+            decl,
+            oc.owner,
+            f"{oc.name}.{mname}",
+            null,
+            args,
+            false,
+            [],
+            me,
+            recv
+        )
     }
 
     #: Look `key` up in dict `d` by the table layout the VM's `jaiTableFindIntQuick` probes:
@@ -4206,31 +4731,74 @@ pub class Builder {
         self.cur = head
         let w4 = self._emit(O_IMUL, T_I64, [i, self.ci(12)])
         let w8 = self._emit(O_IMUL, T_I64, [i, self.ci(6)])
-        let order = self._emit(O_OLOAD, T_I64, [entries, self._emit(O_IADD, T_I64, [w4, self.ci(10)])], E_I32)
+        let order = self._emit(
+            O_OLOAD,
+            T_I64,
+            [entries, self._emit(O_IADD, T_I64, [w4, self.ci(10)])],
+            E_I32
+        )
         let empty = self.f.new_block()
         let live = self.f.new_block()
         self._branch(self._icmp(order, self.ci(-2), C_EQ), empty, live)
         self.cur = empty
         self._jump(out, miss_args.copy())
         self.cur = live
-        let eh = self._emit(O_OLOAD, T_I64, [entries, self._emit(O_IADD, T_I64, [w8, self.ci(4)])], E_I64)
-        let same = self._emit(O_IAND, T_BOOL, [self._icmp(order, self.ci(0), C_GE), self._icmp(eh, h, C_EQ)])
+        let eh = self._emit(
+            O_OLOAD,
+            T_I64,
+            [entries, self._emit(O_IADD, T_I64, [w8, self.ci(4)])],
+            E_I64
+        )
+        let same = self._emit(
+            O_IAND,
+            T_BOOL,
+            [self._icmp(order, self.ci(0), C_GE), self._icmp(eh, h, C_EQ)]
+        )
         let kcheck = self.f.new_block()
         let hit = self.f.new_block()
         let next = self.f.new_block()
         self._branch(same, kcheck, next)
         self.cur = kcheck
-        if not self.dict_scan { self._deopt_if(self._icmp(self._emit(O_OLOAD, T_I64, [entries, w4], E_I32), self.ci(2), C_NE)) }
-        let kpay = self._emit(O_OLOAD, T_I64, [entries, self._emit(O_IADD, T_I64, [w8, self.ci(1)])], E_I64)
+        if not self.dict_scan {
+            self._deopt_if(
+                self._icmp(self._emit(O_OLOAD, T_I64, [entries, w4], E_I32), self.ci(2), C_NE)
+            )
+        }
+        let kpay = self._emit(
+            O_OLOAD,
+            T_I64,
+            [entries, self._emit(O_IADD, T_I64, [w8, self.ci(1)])],
+            E_I64
+        )
         self._branch(self._icmp(kpay, key, C_EQ), hit, next)
         self.cur = next
-        self._jump(head, [self._emit(O_IAND, T_I64, [self._emit(O_IADD, T_I64, [i, self.ci(1)]), mask])])
+        self._jump(
+            head,
+            [self._emit(O_IAND, T_I64, [self._emit(O_IADD, T_I64, [i, self.ci(1)]), mask])]
+        )
         self.cur = hit
         let vat = self._emit(O_IADD, T_I64, [w8, self.ci(3)])
-        let vtag = self._emit(O_OLOAD, T_I64, [entries, self._emit(O_IADD, T_I64, [w4, self.ci(4)])], E_I32)
+        let vtag = self._emit(
+            O_OLOAD,
+            T_I64,
+            [entries, self._emit(O_IADD, T_I64, [w4, self.ci(4)])],
+            E_I32
+        )
         let vpay = self._emit(O_OLOAD, T_I64, [entries, vat], E_I64)
         let vf = self._emit(O_OLOAD, T_F64, [entries, vat], E_F64)
-        let vb = self._emit(O_OLOAD, T_BOOL, [entries, self._emit(O_IADD, T_I64, [self._emit(O_IMUL, T_I64, [i, self.ci(48)]), self.ci(24)])], E_U8)
+        let vb = self._emit(
+            O_OLOAD,
+            T_BOOL,
+            [
+                entries,
+                self._emit(
+                    O_IADD,
+                    T_I64,
+                    [self._emit(O_IMUL, T_I64, [i, self.ci(48)]), self.ci(24)]
+                ),
+            ],
+            E_U8
+        )
         self._jump(out, [self.cb(true), vtag, vpay, vf, vb])
         self.cur = out
         return (found, tag, pay, fpay, bpay)
@@ -4238,12 +4806,16 @@ pub class Builder {
 
     #: `d.get(key)` or `d.get(key, default)` on dict parameter `d`.
     fn _dict_call(self, dr: _DictRef, mname: str, args: list[dict[str, any]]) -> any {
-        if mname != "get" or args.len() < 1 or args.len() > 2 { _unsupported(f"dict method `{mname}`") }
+        if mname != "get" or args.len() < 1 or args.len() > 2 {
+            _unsupported(f"dict method `{mname}`")
+        }
         for a in args {
             if a.get("name", null) is not null { _unsupported("a keyword argument") }
         }
         let key = self._arg(args, 0)
-        if self._vty(key) != T_I64 or self._st(key) == "bool" { _unsupported("a dict key that is not an int") }
+        if self._vty(key) != T_I64 or self._st(key) == "bool" {
+            _unsupported("a dict key that is not an int")
+        }
         let vst = dr.st[2:]
         if vst.starts_with("&") {
             if args.len() == 2 { _unsupported("a default for a dict of instances") }
@@ -4251,14 +4823,23 @@ pub class Builder {
             let rst = "&?" + vst[1:]
             if not self.dict_scan { return self._ref_value(tag, pay, rst) }
             self._ri(rst)
-            return self._mark(self._emit(O_SEL, T_I64, [self._icmp(tag, self.ci(4), C_EQ), pay, self.ci(0)]), rst)
+            return self._mark(
+                self._emit(
+                    O_SEL,
+                    T_I64,
+                    [self._icmp(tag, self.ci(4), C_EQ), pay, self.ci(0)]
+                ),
+                rst
+            )
         }
         if args.len() != 2 { _unsupported("`get` without a default on a dict of scalars") }
         let dflt = self._to(self._arg(args, 1), vst)
         let (found, tag, pay, fpay, bpay) = self._dict_probe(dr.ptr, key)
         if not self.dict_scan {
             let want = if vst == "i64" { 2 } elif vst == "f64" { 3 } else { 1 }
-            self._deopt_if(self._emit(O_IAND, T_BOOL, [found, self._icmp(tag, self.ci(want), C_NE)]))
+            self._deopt_if(
+                self._emit(O_IAND, T_BOOL, [found, self._icmp(tag, self.ci(want), C_NE)])
+            )
         }
         let v = if vst == "f64" { fpay } elif vst == "bool" { bpay } else { pay }
         return self._emit(O_SEL, self._vty(dflt), [found, v, dflt])
@@ -4266,7 +4847,9 @@ pub class Builder {
 
     fn _dict_has(self, dr: _DictRef, key_node: Node) -> int {
         let key = self._expr(key_node)
-        if self._vty(key) != T_I64 or self._st(key) == "bool" { _unsupported("a dict key that is not an int") }
+        if self._vty(key) != T_I64 or self._st(key) == "bool" {
+            _unsupported("a dict key that is not an int")
+        }
         let (found, _tag, _pay, _f, _b) = self._dict_probe(dr.ptr, key)
         return found
     }
@@ -4275,7 +4858,9 @@ pub class Builder {
     fn _null_test(self, cond: Node) -> tuple[str, bool]? {
         if cond.kind != NodeKind.Binary { return null }
         let op = cond.op()
-        if op != OpKind.Eq and op != OpKind.Ne and op != OpKind.Is and op != OpKind.IsNot { return null }
+        if op != OpKind.Eq and op != OpKind.Ne and op != OpKind.Is and op != OpKind.IsNot {
+            return null
+        }
         let l = cond.require("left")
         let r = cond.require("right")
         var other = l
@@ -4295,7 +4880,9 @@ pub class Builder {
         if key == "" or self.cur < 0 or key not in self.env { return }
         let v = self.env[key]
         let st = self._st(v)
-        if st.starts_with("&?") and st != "&?" { self.env[key] = self._mark(self._emit(O_COPY, T_I64, [v]), "&" + st[2:]) }
+        if st.starts_with("&?") and st != "&?" {
+            self.env[key] = self._mark(self._emit(O_COPY, T_I64, [v]), "&" + st[2:])
+        }
     }
 
     #: `a == null`, `a is not null` and the like on a reference: a pointer compare.
@@ -4308,18 +4895,30 @@ pub class Builder {
         let v = self._expr(other)
         if self.cur < 0 { return -1 }
         let st = self._st(v)
-        if not st.starts_with("&") { _unsupported("a null test on a value that is not an instance") }
+        if not st.starts_with("&") {
+            _unsupported("a null test on a value that is not an instance")
+        }
         if (op == OpKind.Eq or op == OpKind.Ne) and st != "&?" {
             for r2 in ref_family(self._ri(st), self.home) {
                 if r2.has_eq { _unsupported("`==` with null on a class that defines `__eq__`") }
             }
         }
-        return self._icmp(v, self.ci(0), if op == OpKind.Eq or op == OpKind.Is { C_EQ } else { C_NE })
+        return self._icmp(v, self.ci(0), if op == OpKind.Eq or op == OpKind.Is {
+            C_EQ
+        } else {
+            C_NE
+        })
     }
 
     #: Bind entry parameter `name` of reference type `st`; its checks wait in `checks` until
     #: every parameter is bound.
-    fn _bind_ref_param(self, entry: int, name: str, st: str, checks: list[tuple[int, str, _View?]]) -> str {
+    fn _bind_ref_param(
+        self,
+        entry: int,
+        name: str,
+        st: str,
+        checks: list[tuple[int, str, _View?]]
+    ) -> str {
         self.param_pos.push(self.argpos)
         self.argpos += 1
         self.nparams += 1
@@ -4368,7 +4967,12 @@ pub class Builder {
             let i = self.env[self.names["#dchk"]]
             let w4 = self._emit(O_IMUL, T_I64, [i, self.ci(12)])
             let w8 = self._emit(O_IMUL, T_I64, [i, self.ci(6)])
-            let order = self._emit(O_OLOAD, T_I64, [entries, self._emit(O_IADD, T_I64, [w4, self.ci(10)])], E_I32)
+            let order = self._emit(
+                O_OLOAD,
+                T_I64,
+                [entries, self._emit(O_IADD, T_I64, [w4, self.ci(10)])],
+                E_I32
+            )
             let live = self.f.new_block()
             let skip = self._new_join()
             let dead = self.f.new_block()
@@ -4376,10 +4980,22 @@ pub class Builder {
             self.cur = dead
             self._edge(skip)
             self.cur = live
-            self._deopt_if(self._icmp(self._emit(O_OLOAD, T_I64, [entries, w4], E_I32), self.ci(2), C_NE))
-            let vtag = self._emit(O_OLOAD, T_I64, [entries, self._emit(O_IADD, T_I64, [w4, self.ci(4)])], E_I32)
+            self._deopt_if(
+                self._icmp(self._emit(O_OLOAD, T_I64, [entries, w4], E_I32), self.ci(2), C_NE)
+            )
+            let vtag = self._emit(
+                O_OLOAD,
+                T_I64,
+                [entries, self._emit(O_IADD, T_I64, [w4, self.ci(4)])],
+                E_I32
+            )
             if vst.starts_with("&") {
-                let pay = self._emit(O_OLOAD, T_I64, [entries, self._emit(O_IADD, T_I64, [w8, self.ci(3)])], E_I64)
+                let pay = self._emit(
+                    O_OLOAD,
+                    T_I64,
+                    [entries, self._emit(O_IADD, T_I64, [w8, self.ci(3)])],
+                    E_I64
+                )
                 self._ref_value(vtag, pay, "&?" + vst[1:])
             } else {
                 let want = if vst == "i64" { 2 } elif vst == "f64" { 3 } else { 1 }
@@ -4409,9 +5025,18 @@ pub class Builder {
             let ri = self._ri(st[1:])
             fn each() -> void {
                 let i = self.env[self.names["#chk"]]
-                let tag = self._emit(O_OLOAD, T_I64, [vw.ptr, self._emit(O_IMUL, T_I64, [i, self.ci(4)])], E_I32)
+                let tag = self._emit(
+                    O_OLOAD,
+                    T_I64,
+                    [vw.ptr, self._emit(O_IMUL, T_I64, [i, self.ci(4)])],
+                    E_I32
+                )
                 self._deopt_if(self._icmp(tag, self.ci(4), C_NE))
-                let at = self._emit(O_IADD, T_I64, [self._emit(O_IMUL, T_I64, [i, self.ci(2)]), self.ci(1)])
+                let at = self._emit(
+                    O_IADD,
+                    T_I64,
+                    [self._emit(O_IMUL, T_I64, [i, self.ci(2)]), self.ci(1)]
+                )
                 self._validate(self._emit(O_OLOAD, T_I64, [vw.ptr, at], E_I64), ri, false)
             }
             self._push_scope()

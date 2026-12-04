@@ -231,17 +231,26 @@ static Surf surfaceAt(int kind, float2 uv, uint seed) {
     } else if (kind == 5) {
         float var = floor(uv.x * 8.0);
         float r = hashP(int2(int(var), 3), 64, seed);
-        float r2 = var / 7.0;
+        float r2 = var / 5.0;
         float3 green = mix(float3(0.035, 0.08, 0.02), float3(0.09, 0.13, 0.035), r);
         float3 dry = float3(0.27, 0.22, 0.11);
         float3 c = mix(green, dry, smoothstep(0.2, 1.0, r2) * 0.85);
         float v = uv.y;
         c = mix(c * 0.55, c * mix(1.0, 1.35, r2), smoothstep(0.0, 0.8, v));
         c = mix(c, dry * 1.1, smoothstep(0.85, 1.0, v) * r2 * 0.6);
+        if (var > 6.5) c = mix(float3(0.025, 0.06, 0.018), float3(0.05, 0.1, 0.03), v) * (1.0 + 0.4 * smoothstep(0.45, 0.5, abs(fract(uv.x * 8.0) - 0.5) * 2.0 + 0.5));
+        else if (var > 5.5) c = mix(float3(0.035, 0.085, 0.03), float3(0.06, 0.13, 0.05), v);
         s.albedo = c;
         s.h = 0.5;
         s.rough = 0.5 + 0.2 * r;
         s.ao = 0.35 + 0.65 * v;
+    } else if (kind == 6) {
+        float n = fbm(uv, 8, 5, seed);
+        float fine = fbm(uv, 128, 3, seed + 3u);
+        s.albedo = mix(float3(0.12, 0.09, 0.06), float3(0.2, 0.16, 0.11), n) * (0.8 + 0.4 * fine);
+        s.h = fine * 0.6 + n * 0.3;
+        s.rough = 0.92;
+        s.ao = 0.8 + 0.2 * fine;
     } else {
         float2 p = uv * 24.0;
         float2 cell = floor(p);
@@ -277,7 +286,9 @@ kernel void texGen(texture2d<float, access::write> albedo [[texture(0)]],
     float strength = p.x > 0.0 ? p.x : 2.0;
     float3 nn = normalize(float3(-hx * strength * float(n) / 512.0, hy * strength * float(n) / 512.0, 1.0));
     float3 a = saturate(s.albedo * (p.y > 0.0 ? p.y : 1.0));
-    albedo.write(float4(srgbOf(a.r), srgbOf(a.g), srgbOf(a.b), 1.0), g);
+    float alpha = 1.0;
+    if (kind == 6) alpha = 1.0 - smoothstep(0.15, 0.95, uv.y + (fbm(uv, 16, 4, seed + 7u) - 0.5) * 0.7);
+    albedo.write(float4(srgbOf(a.r), srgbOf(a.g), srgbOf(a.b), alpha), g);
     normal.write(float4(nn * 0.5 + 0.5, 1.0), g);
     orm.write(float4(saturate(s.ao), saturate(s.rough), saturate(s.metal), 1.0), g);
 }

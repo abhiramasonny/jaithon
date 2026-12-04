@@ -26,7 +26,9 @@ pub const ALG_GCM: int = 1
 #: The cipher this machine protects links with: AES-256-GCM with ARMv8 AES and PMULL, else
 #: ChaCha20-Poly1305 (also with `JAIROS_LINK_CIPHER=chacha`).
 pub fn link_cipher() -> int {
-    if not gcm_hardware() or __prim__.os_env().get("JAIROS_LINK_CIPHER") == "chacha" { return ALG_CHACHA }
+    if not gcm_hardware() or __prim__.os_env().get("JAIROS_LINK_CIPHER") == "chacha" {
+        return ALG_CHACHA
+    }
     return ALG_GCM
 }
 
@@ -44,15 +46,27 @@ pub class Peer {
 }
 
 #: The additional data that binds a protected sample to its segment, sequence number and stamp.
-pub fn payload_aad(segment: str, seq: int, ts: int) -> bytes { return bytes(f"{segment}|{seq}|{ts}") }
+pub fn payload_aad(segment: str, seq: int, ts: int) -> bytes {
+    return bytes(f"{segment}|{seq}|{ts}")
+}
 
 #: Protect `data` published as sample `seq` at `ts` on `segment` under the publisher's data `key`
 #: with cipher `alg`: the data then a tag (SIGN) or the encrypted data then a tag (ENCRYPT).
 #: Shared memory links with AES-GCM do the same in the slot.
-pub fn seal_payload(mode: int, key: bytes, segment: str, seq: int, ts: int, data: bytes, alg: int = ALG_GCM) -> bytes {
+pub fn seal_payload(
+    mode: int,
+    key: bytes,
+    segment: str,
+    seq: int,
+    ts: int,
+    data: bytes,
+    alg: int = ALG_GCM
+) -> bytes {
     let aad = payload_aad(segment, seq, ts)
     if alg == ALG_CHACHA {
-        if mode == PROTECT_SIGN { return data.concat(seal(key, nonce(seq), aad.concat(data), bytes([]))) }
+        if mode == PROTECT_SIGN {
+            return data.concat(seal(key, nonce(seq), aad.concat(data), bytes([])))
+        }
         return seal(key, nonce(seq), aad, data)
     }
     if mode == PROTECT_SIGN { return data.concat(gcm_tag(key, nonce(seq), aad, data)) }
@@ -60,13 +74,23 @@ pub fn seal_payload(mode: int, key: bytes, segment: str, seq: int, ts: int, data
 }
 
 #: The data inside `payload`, or null when it was changed or protected under another key.
-pub fn open_payload(mode: int, key: bytes, segment: str, seq: int, ts: int, payload: bytes, alg: int = ALG_GCM) -> bytes? {
+pub fn open_payload(
+    mode: int,
+    key: bytes,
+    segment: str,
+    seq: int,
+    ts: int,
+    payload: bytes,
+    alg: int = ALG_GCM
+) -> bytes? {
     if payload.len() < 16 { return null }
     let aad = payload_aad(segment, seq, ts)
     if mode == PROTECT_SIGN {
         let data = payload.slice(0, payload.len() - 16)
         let tag = payload.slice(payload.len() - 16, payload.len())
-        if alg == ALG_CHACHA { return if open(key, nonce(seq), aad.concat(data), tag) == null { null } else { data } }
+        if alg == ALG_CHACHA {
+            return if open(key, nonce(seq), aad.concat(data), tag) == null { null } else { data }
+        }
         if not same(gcm_tag(key, nonce(seq), aad, data), tag) { return null }
         return data
     }
@@ -74,7 +98,16 @@ pub fn open_payload(mode: int, key: bytes, segment: str, seq: int, ts: int, payl
     return gcm_open(key, nonce(seq), aad, payload)
 }
 
-fn _net_statement(domain_id: int, pid: int, host: int, ip: str, port: int, key: int, x: str, ciphers: str) -> str {
+fn _net_statement(
+    domain_id: int,
+    pid: int,
+    host: int,
+    ip: str,
+    port: int,
+    key: int,
+    x: str,
+    ciphers: str
+) -> str {
     return f"jairos net|{domain_id}|{pid}|{host}|{ip}|{port}|{key}|{x}|{ciphers}"
 }
 
@@ -122,16 +155,28 @@ pub class Security {
         if strategy_text == "Enforce" {
             strategy = Strategy.ENFORCE
         } elif strategy_text != "Permissive" {
-            throw SecurityError(f"ROS_SECURITY_STRATEGY must be Enforce or Permissive, got {strategy_text}")
+            throw SecurityError(
+                f"ROS_SECURITY_STRATEGY must be Enforce or Permissive, got {strategy_text}"
+            )
         }
-        let enclave = env.get("ROS_SECURITY_ENCLAVE_OVERRIDE") ?? enclave_arg ?? "/"
+        let enclave = (env.get("ROS_SECURITY_ENCLAVE_OVERRIDE") ?? enclave_arg) ?? "/"
         let keystore = env.get("ROS_SECURITY_KEYSTORE")
         try {
-            if keystore == null or keystore == "" { throw SecurityError("ROS_SECURITY_ENABLE is true but ROS_SECURITY_KEYSTORE is not set") }
+            if keystore == null or keystore == "" {
+                throw SecurityError(
+                    "ROS_SECURITY_ENABLE is true but ROS_SECURITY_KEYSTORE is not set"
+                )
+            }
             return Security(load_enclave(keystore, enclave), keystore, strategy)
         } catch e: SecurityError {
-            if strategy == Strategy.ENFORCE { throw SecurityError(f"security is enforced and enclave {enclave} cannot be used: {e.message}") }
-            get_logger("jairos.security").warn(f"security is on (Permissive) but enclave {enclave} cannot be used, so this context runs without security: {e.message}")
+            if strategy == Strategy.ENFORCE {
+                throw SecurityError(
+                    f"security is enforced and enclave {enclave} cannot be used: {e.message}"
+                )
+            }
+            get_logger("jairos.security").warn(
+                f"security is on (Permissive) but enclave {enclave} cannot be used, so this context runs without security: {e.message}"
+            )
             return null
         }
     }
@@ -150,7 +195,9 @@ pub class Security {
         }
         if not self.warned.has(key) {
             self.warned[key] = true
-            get_logger("jairos.security").warn(f"{message}; allowed anyway because ROS_SECURITY_STRATEGY is Permissive")
+            get_logger("jairos.security").warn(
+                f"{message}; allowed anyway because ROS_SECURITY_STRATEGY is Permissive"
+            )
         }
         return true
     }
@@ -196,7 +243,11 @@ pub class Security {
     #: The fields that let others check this process's signatures (`signed_by`): enclave and
     #: CA-signed certificate.
     pub fn signer(self) -> dict[str, any] {
-        return {"enclave": self.identity.enclave, "cert": self.identity.cert, "csig": self.identity.cert_sig.hex()}
+        return {
+            "enclave": self.identity.enclave,
+            "cert": self.identity.cert,
+            "csig": self.identity.cert_sig.hex(),
+        }
     }
 
     fn cert_public(self, rec: dict[str, any]) -> bytes? {
@@ -204,7 +255,12 @@ pub class Security {
         if self.certs.has(key) { return self.certs[key] }
         var found: bytes? = null
         try {
-            let doc = verify_cert(self.identity.ca, rec["cert"], unhex(rec["csig"]), __prim__.time_wall() // 1_000_000_000)
+            let doc = verify_cert(
+                self.identity.ca,
+                rec["cert"],
+                unhex(rec["csig"]),
+                __prim__.time_wall() // 1_000_000_000
+            )
             if doc["enclave"] == rec["enclave"] { found = unhex(doc["public"]) }
         } catch e: Error {
             found = null
@@ -216,7 +272,13 @@ pub class Security {
     #: Whether `sig` (hex) is the signature of `text` by the identity in record `rec` (an identity
     #: record or `signer()`), whose certificate must verify against this keystore's CA. Results are
     #: cached when `remember` (texts that recur, such as discovery records).
-    pub fn signed_by(self, rec: dict[str, any], text: str, sig: any, remember: bool = true) -> bool {
+    pub fn signed_by(
+        self,
+        rec: dict[str, any],
+        text: str,
+        sig: any,
+        remember: bool = true
+    ) -> bool {
         if sig == null { return false }
         let key = f"{rec.get("csig")}|{sig}|{text}"
         if remember {
@@ -238,27 +300,62 @@ pub class Security {
 
     #: The signature that binds this process's network address (host id, ip, port, key) and the
     #: ciphers it offers to its identity, carried in its gossiped `net` record.
-    pub fn sign_net(self, domain_id: int, pid: int, host: int, ip: str, port: int, key: int, ciphers: str) -> str {
+    pub fn sign_net(
+        self,
+        domain_id: int,
+        pid: int,
+        host: int,
+        ip: str,
+        port: int,
+        key: int,
+        ciphers: str
+    ) -> str {
         return ed25519_sign(self.identity.seed, _net_statement(domain_id, pid, host, ip, port, key, self.x_public.hex(), ciphers)).hex()
     }
 
     #: Whether the identity in record `rec` of process `pid` on `host` signed that process's network
     #: address and ciphers `addr` (`[ip, port, key, signature, ciphers]`), so a copied identity
     #: record cannot be presented from another address and the cipher list cannot be downgraded.
-    pub fn net_verified(self, domain_id: int, pid: int, host: int, addr: list[any], rec: dict[str, any]) -> bool {
+    pub fn net_verified(
+        self,
+        domain_id: int,
+        pid: int,
+        host: int,
+        addr: list[any],
+        rec: dict[str, any]
+    ) -> bool {
         if addr.len() < 5 or addr[3] == null or addr[4] == null { return false }
         let key = f"{host}|{pid}|{addr}|{rec.get("sig")}"
         let known = self.nets.get(key)
         if known != null { return known }
         var ok = false
         try {
-            let doc = verify_cert(self.identity.ca, rec["cert"], unhex(rec["csig"]), __prim__.time_wall() // 1_000_000_000)
-            let statement = _net_statement(domain_id, pid, host, addr[0], addr[1], addr[2], rec["x"], addr[4])
-            ok = doc["enclave"] == rec["enclave"] and ed25519_verify(unhex(doc["public"]), statement, unhex(addr[3]))
+            let doc = verify_cert(
+                self.identity.ca,
+                rec["cert"],
+                unhex(rec["csig"]),
+                __prim__.time_wall() // 1_000_000_000
+            )
+            let statement = _net_statement(
+                domain_id,
+                pid,
+                host,
+                addr[0],
+                addr[1],
+                addr[2],
+                rec["x"],
+                addr[4]
+            )
+            ok = doc["enclave"] == rec["enclave"] and
+                ed25519_verify(unhex(doc["public"]), statement, unhex(addr[3]))
         } catch e: Error {
             ok = false
         }
-        if not ok { get_logger("jairos.security").warn(f"process {pid} on host {host} presents an identity its network address does not prove") }
+        if not ok {
+            get_logger("jairos.security").warn(
+                f"process {pid} on host {host} presents an identity its network address does not prove"
+            )
+        }
         self.nets[key] = ok
         return ok
     }
@@ -273,13 +370,25 @@ pub class Security {
         var found: Peer? = null
         try {
             if unhex(r["x"]).len() != 32 { throw SecurityError("its X25519 key is not 32 bytes") }
-            let doc = verify_cert(self.identity.ca, r["cert"], unhex(r["csig"]), __prim__.time_wall() // 1_000_000_000)
+            let doc = verify_cert(
+                self.identity.ca,
+                r["cert"],
+                unhex(r["csig"]),
+                __prim__.time_wall() // 1_000_000_000
+            )
             let statement = f"{domain_id}|{pid}|{r["token"]}|{r["enclave"]}|{r["x"]}"
-            if doc["enclave"] == r["enclave"] and ed25519_verify(unhex(doc["public"]), statement, unhex(r["sig"])) {
-                found = Peer(r["enclave"], unhex(r["x"]), load_permissions(self.keystore, r["enclave"], self.identity.ca))
+            if doc["enclave"] == r["enclave"] and
+                ed25519_verify(unhex(doc["public"]), statement, unhex(r["sig"])) {
+                found = Peer(
+                    r["enclave"],
+                    unhex(r["x"]),
+                    load_permissions(self.keystore, r["enclave"], self.identity.ca)
+                )
             }
         } catch e: Error {
-            get_logger("jairos.security").warn(f"process {pid} presents an identity that does not verify: {e.message}")
+            get_logger("jairos.security").warn(
+                f"process {pid} presents an identity that does not verify: {e.message}"
+            )
         }
         self.peers[key] = found
         return found
@@ -292,12 +401,24 @@ pub class Security {
         let gov = self.identity.governance
         let who = f"{rec["node_ns"]}/{rec["node_name"]} (process {rec["pid"]})".replace("//", "/")
         if peer == null {
-            if gov.allow_unauthenticated_participants and gov.protection(name) == PROTECT_NONE and not self.needs_check(kind, name, publishes) { return true }
-            return self.deny(f"anon {rec["pid"]} {kind} {name}", f"refusing {who}: it is not authenticated by keystore {self.keystore}, so it may not {kind} {name}")
+            if gov.allow_unauthenticated_participants and
+                gov.protection(name) == PROTECT_NONE and
+                not self.needs_check(kind, name, publishes) {
+                return true
+            }
+            return self.deny(
+                f"anon {rec["pid"]} {kind} {name}",
+                f"refusing {who}: it is not authenticated by keystore {self.keystore}, so it may not {kind} {name}"
+            )
         }
         let p: Peer = peer
-        if not self.needs_check(kind, name, publishes) or p.permissions.allows(kind, name) { return true }
-        return self.deny(f"perm {rec["pid"]} {kind} {name}", f"refusing {who}: enclave {p.enclave} may not {kind} {name}")
+        if not self.needs_check(kind, name, publishes) or p.permissions.allows(kind, name) {
+            return true
+        }
+        return self.deny(
+            f"perm {rec["pid"]} {kind} {name}",
+            f"refusing {who}: enclave {p.enclave} may not {kind} {name}"
+        )
     }
 
     #: How network samples of wire topic `topic` are protected: the governance protection, and at
@@ -308,7 +429,11 @@ pub class Security {
         let mode = self.identity.governance.protection(name)
         if mode != PROTECT_NONE { return mode }
         let rule = self.identity.governance.rule_for(name)
-        return if rule.read_access_control or rule.write_access_control { PROTECT_SIGN } else { PROTECT_NONE }
+        return if rule.read_access_control or rule.write_access_control {
+            PROTECT_SIGN
+        } else {
+            PROTECT_NONE
+        }
     }
 
     #: How the data of wire topic `topic` is protected (`PROTECT_*`).
@@ -333,7 +458,14 @@ pub class Security {
     }
 
     #: The data key a writer with process key `peer_x` wrapped for us, or null.
-    pub fn unwrap(self, peer_x: bytes, segment: str, slot: int, gen: int, wrapped: bytes) -> bytes? {
+    pub fn unwrap(
+        self,
+        peer_x: bytes,
+        segment: str,
+        slot: int,
+        gen: int,
+        wrapped: bytes
+    ) -> bytes? {
         try {
             return open(self.link_key(peer_x, segment, slot, gen), nonce(gen, 1), segment, wrapped)
         } catch e: ValueError {

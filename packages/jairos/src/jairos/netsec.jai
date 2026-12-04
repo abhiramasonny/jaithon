@@ -27,12 +27,23 @@ pub fn net_cipher(mine: str, theirs: str?) -> str {
 }
 
 #: The `seal_payload` algorithm for cipher name `cipher`.
-pub fn alg_of(cipher: str) -> int { return if cipher == "aes-256-gcm" { ALG_GCM } else { ALG_CHACHA } }
+pub fn alg_of(cipher: str) -> int {
+    return if cipher == "aes-256-gcm" { ALG_GCM } else { ALG_CHACHA }
+}
 
 #: The data key of the stream from publisher `pub_gid` to subscription `sub_gid` under `cipher`:
 #: X25519 between this process's identity key and the peer's, so only those two processes know it.
-pub fn net_key(sec: any, peer_x: bytes, pub_gid: list[int], sub_gid: list[int], cipher: str) -> bytes {
-    return derive("jairos net key", [x25519(sec.x_secret, peer_x), bytes(pub_gid).hex(), bytes(sub_gid).hex(), cipher])
+pub fn net_key(
+    sec: any,
+    peer_x: bytes,
+    pub_gid: list[int],
+    sub_gid: list[int],
+    cipher: str
+) -> bytes {
+    return derive(
+        "jairos net key",
+        [x25519(sec.x_secret, peer_x), bytes(pub_gid).hex(), bytes(sub_gid).hex(), cipher]
+    )
 }
 
 #: The label sample `seq` of a stream is sealed under (with its publication sequence and stamp),

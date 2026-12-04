@@ -98,7 +98,9 @@ pub class Ranges {
     }
 
     fn set(self, v: int, l: int, h: int, d: int) -> bool {
-        if self.known[v] and self.lo[v] == l and self.hi[v] == h and self.deps[v] == d { return false }
+        if self.known[v] and self.lo[v] == l and self.hi[v] == h and self.deps[v] == d {
+            return false
+        }
         self.known[v] = true
         self.lo[v] = l
         self.hi[v] = h
@@ -128,7 +130,10 @@ pub class Ranges {
                         let a = sb.succ_args[s][k]
                         if src in lp.blocks {
                             let av = f.vals[a]
-                            if av.op != O_IADD or av.args[0] != p or not f.is_ci(av.args[1]) or f.vals[av.args[1]].imm != 1 {
+                            if av.op != O_IADD or
+                                av.args[0] != p or
+                                not f.is_ci(av.args[1]) or
+                                f.vals[av.args[1]].imm != 1 {
                                 step_ok = false
                                 continue
                             }
@@ -142,7 +147,9 @@ pub class Ranges {
                                 continue
                             }
                             let st = c.args[1]
-                            if f.vals[st].block >= 0 and f.vals[st].block in lp.blocks and f.vals[st].op != O_CI {
+                            if f.vals[st].block >= 0 and
+                                f.vals[st].block in lp.blocks and
+                                f.vals[st].op != O_CI {
                                 step_ok = false
                                 continue
                             }
@@ -285,7 +292,7 @@ pub class Ranges {
 
     fn _fnn(self, v: int) -> bool {
         let x = self.f.vals[v]
-        if x.op == O_CF { return not (x.fimm < 0.0) }
+        if x.op == O_CF { return not x.fimm < 0.0 }
         if v >= self.nonneg.len() { return false }
         return self.nonneg[v]
     }
@@ -306,10 +313,10 @@ pub class Ranges {
             var ps = false
             let a = v.args
             if op == O_FMUL {
-                nn = (a[0] == a[1]) or (self._fnn(a[0]) and self._fnn(a[1]))
+                nn = a[0] == a[1] or self._fnn(a[0]) and self._fnn(a[1])
             } elif op == O_FADD {
                 nn = self._fnn(a[0]) and self._fnn(a[1])
-                ps = (self._fpos(a[0]) and self._fnn(a[1])) or (self._fpos(a[1]) and self._fnn(a[0]))
+                ps = self._fpos(a[0]) and self._fnn(a[1]) or self._fpos(a[1]) and self._fnn(a[0])
             } elif op == O_FDIV {
                 nn = self._fnn(a[0]) and self._fnn(a[1])
             } elif op == O_FSQRT {
@@ -349,7 +356,7 @@ pub class Ranges {
             return self.set(i, _MIN, _MAX, 0)
         }
         if op == O_LOAD and v.imm == E_B8 { return self.set(i, 0, 255, 0) }
-        if (op == O_POPCNT or op == O_CLZ or op == O_CTZ) { return self.set(i, 0, 64, 0) }
+        if op == O_POPCNT or op == O_CLZ or op == O_CTZ { return self.set(i, 0, 64, 0) }
         let a = v.args
         if a.len() == 0 { return false }
         let (al, ah) = self.get(a[0])
@@ -407,7 +414,7 @@ pub class Ranges {
                 l = 0
                 var m = 1
                 while m <= ah or m <= bh {
-                    if m > (1 << 61) {
+                    if m > 1 << 61 {
                         m = _MAX
                         break
                     }
@@ -547,7 +554,9 @@ class _Sym {
         if op == O_IADD or op == O_ADDO { plain = O_IADD }
         if op == O_ISUB or op == O_SUBO { plain = O_ISUB }
         if op == O_IMUL or op == O_MULO { plain = O_IMUL }
-        if op == O_ISHL or op == O_ISHR or op == O_IAND or op == O_IOR or op == O_IXOR { plain = op }
+        if op == O_ISHL or op == O_ISHR or op == O_IAND or op == O_IOR or op == O_IXOR {
+            plain = op
+        }
         if op == O_IDIVF or op == O_IMODF { plain = op }
         if plain < 0 or x.args.len() != 2 { return -1 }
         let p = self.exact(x.args[0])
@@ -634,7 +643,7 @@ class _Sym {
             if p < 0 { return -1 }
             return self.emit(O_ISHL, [p, a[1]])
         }
-        if (op == O_ISHR) and f.is_ci(a[1]) {
+        if op == O_ISHR and f.is_ci(a[1]) {
             let p = self.bound(a[0], up)
             if p < 0 { return -1 }
             return self.emit(O_ISHR, [p, a[1]])
@@ -644,7 +653,10 @@ class _Sym {
             if p < 0 { return -1 }
             return self.emit(O_IDIVF, [p, a[1]])
         }
-        if op == O_IAND and f.is_ci(a[1]) and f.vals[a[1]].imm >= 0 and f.vals[a[1]].imm < _MASK_GUARD {
+        if op == O_IAND and
+            f.is_ci(a[1]) and
+            f.vals[a[1]].imm >= 0 and
+            f.vals[a[1]].imm < _MASK_GUARD {
             return if up { a[1] } else { f.ci(0) }
         }
         if (op == O_IMODF or op == O_MODO) and self.nonneg_factor(a[1]) {
@@ -675,7 +687,15 @@ pub fn check_elim(f: Func, strict: bool) -> bool {
             let op = v.op
             if op == O_ADDO or op == O_SUBO or op == O_MULO or op == O_NEGO {
                 if r.exact(i) {
-                    v.op = if op == O_ADDO { O_IADD } elif op == O_SUBO { O_ISUB } elif op == O_MULO { O_IMUL } else { O_INEG }
+                    v.op = if op == O_ADDO {
+                        O_IADD
+                    } elif op == O_SUBO {
+                        O_ISUB
+                    } elif op == O_MULO {
+                        O_IMUL
+                    } else {
+                        O_INEG
+                    }
                     v.imm = 0
                     needed = needed | r.dep(i)
                     changed = true
@@ -814,7 +834,7 @@ pub fn check_elim(f: Func, strict: bool) -> bool {
             }
         }
     }
-    if strict or (needed == 0 and uppers.len() == 0 and lowers.len() == 0) {
+    if strict or needed == 0 and uppers.len() == 0 and lowers.len() == 0 {
         if changed { _place_guards(f, sym.at, []) }
         return changed
     }
@@ -834,7 +854,7 @@ pub fn check_elim(f: Func, strict: bool) -> bool {
         if v.op != O_ARG { continue }
         let bit = 1 << (k_arg & 62)
         k_arg += 1
-        if v.ty != T_I64 or i in r.len_args or (needed & bit) == 0 { continue }
+        if v.ty != T_I64 or i in r.len_args or needed & bit == 0 { continue }
         guard(f.make(O_ICMP, T_BOOL, [i, f.ci(-ARG_BOUND)], C_LT, 0.0, 0))
         guard(f.make(O_ICMP, T_BOOL, [i, f.ci(ARG_BOUND)], C_GT, 0.0, 0))
     }
@@ -852,7 +872,9 @@ pub fn check_elim(f: Func, strict: bool) -> bool {
         seen.add(key)
         guard(f.make(O_ICMP, T_BOOL, [up, lenv], C_GE, 0.0, 0))
     }
-    for (lenv, c) in const_max.items() { guard(f.make(O_ICMP, T_BOOL, [lenv, f.ci(c)], C_LE, 0.0, 0)) }
+    for (lenv, c) in const_max.items() {
+        guard(f.make(O_ICMP, T_BOOL, [lenv, f.ci(c)], C_LE, 0.0, 0))
+    }
     var seen_low: set[int] = set()
     for dn in lowers {
         if f.is_ci(dn) and f.vals[dn].imm >= 0 { continue }

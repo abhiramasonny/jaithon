@@ -89,6 +89,13 @@ static int registerSource(const char *path, const char *source, size_t length) {
 ObjFunction *jaiCompileSource(const char *source, size_t length,
                               const char *path, ObjModule *module,
                               const CodegenOptions *opts) {
+    return jaiCompileSourceIn(source, length, path, module, opts, NULL);
+}
+
+ObjFunction *jaiCompileSourceIn(const char *source, size_t length,
+                                const char *path, ObjModule *module,
+                                const CodegenOptions *opts,
+                                const char *sourceDir) {
     if (source == NULL) return NULL;
 
     CodegenOptions defaults = jaiCodegenDefaults();
@@ -108,7 +115,7 @@ ObjFunction *jaiCompileSource(const char *source, size_t length,
     o.echo = NULL;
     o.wholeFile = true;
     o.record = false;
-    o.sourceDir = NULL;
+    o.sourceDir = sourceDir;
     o.strict = false;
     o.lateGlobals = fragment;
 
