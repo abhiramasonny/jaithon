@@ -5,7 +5,8 @@ usage: uv run --with pyulog --with numpy python compare_fw.py <ref-run> <run> [<
 Every run directory holds the PX4 working dir of one `fleet fly` (its ULog under fs/log). Features come from
 PX4's own topics, so gz and jaiZebo runs are measured the same way. Path errors are against the reference run's
 ground-truth path: horizontal cross-track distance to the nearest point of that path, and altitude difference
-at that nearest point, so timing differences do not count as position error.
+at that nearest point, so timing differences do not count as position error. Points are only matched against
+reference points flown under the same mission item, since the final approach overlaps the takeoff leg.
 """
 
 import glob
@@ -119,11 +120,15 @@ def path(d, t0, t1):
     gt = gp["timestamp"] / 1e6
     i0 = np.argmin(np.abs(gt - t0))
     sel = (gt >= t0) & (gt <= t1)
+    mr = d["mission_result"]
+    k = np.searchsorted(mr["timestamp"] / 1e6, gt[sel], side="right") - 1
+    seq = np.where(k >= 0, mr["seq_current"][np.maximum(k, 0)], 0).astype(float)
     return np.stack(
         [
             gp["x"][sel] - gp["x"][i0],
             gp["y"][sel] - gp["y"][i0],
             -(gp["z"][sel] - gp["z"][i0]),
+            seq,
         ],
         1,
     )
@@ -137,6 +142,9 @@ def path_errors(ref, run):
     dz = []
     for p in run[:: max(1, len(run) // 4000)]:
         dd = np.hypot(r[:, 0] - p[0], r[:, 1] - p[1])
+        dd = np.where(r[:, 3] == p[3], dd, np.inf)
+        if not np.isfinite(dd).any():
+            continue
         k = int(np.argmin(dd))
         xt.append(dd[k])
         dz.append(p[2] - r[k, 2])
