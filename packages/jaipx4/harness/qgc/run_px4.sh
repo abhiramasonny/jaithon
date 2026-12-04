@@ -12,7 +12,7 @@ until grep -q "up; onboard link" "$OUT/px4_serve.log" 2>/dev/null || [ $n -ge 12
   sleep 1
   n=$((n + 1))
 done
-MAVLINK20=1 uv run -q --with pymavlink python -I "$HERE/qgc_role.py" --listen 14544 --sysid 5 --fly --timeout 150 > "$OUT/qgc_px4.json" 2> "$OUT/qgc_px4.log"
+MAVLINK20=1 uv run -q --with pymavlink python -I "$HERE/qgc_role.py" --listen 14544 --sysid 5 --fly --timeout 150 --dump "$OUT/px4_params.json" > "$OUT/qgc_px4.json" 2> "$OUT/qgc_px4.log"
 echo "qgc role exit $?"
 wait "$SERVER"
 echo "server exit $?"

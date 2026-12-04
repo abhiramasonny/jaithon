@@ -282,6 +282,7 @@ def main():
     ap.add_argument("--timeout", type=float, default=600.0)
     ap.add_argument("--fly", action="store_true")
     ap.add_argument("--quiet", action="store_true")
+    ap.add_argument("--dump", default="")
     a = ap.parse_args()
     q = Qgc(a.listen, a.sysid, not a.quiet)
     out = {}
@@ -325,6 +326,9 @@ def main():
         },
         "seconds": round(time.monotonic() - t0, 2),
     }
+    if a.dump:
+        with open(a.dump, "w") as f:
+            json.dump([values[i] for i in sorted(values)], f)
     out["download"] = {str(t): q.download(t) for t in (0, 1, 2)}
     ack, home = q.request_message(mavlink.MAVLINK_MSG_ID_HOME_POSITION, "HOME_POSITION")
     out["home_request_ack"] = ack
