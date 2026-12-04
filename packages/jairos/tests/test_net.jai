@@ -472,9 +472,12 @@ fn test_imports_left_by_a_crashed_host_are_dropped_at_start() -> void {
     h.close(ctx)
 }
 
-fn test_keep_all_images_cross_a_lossy_link() -> void {
+fn test_keep_all_images_cross_a_lossy_link() -> void { images_through("drop=10,reorder=10,max=1300") }
+
+fn test_keep_all_images_cross_a_bottleneck() -> void { images_through("bw=30") }
+
+fn images_through(fault: str) -> void {
     let h = Hosts()
-    let fault = "drop=10,reorder=10,max=1300"
     let cfg = NetConfig(address: "127.0.0.1", port: h.port_a, peers: [f"127.0.0.1:{h.port_b}"], tag: h.tag_a)
     cfg.fault = fault
     cfg.rate_mbps = 100

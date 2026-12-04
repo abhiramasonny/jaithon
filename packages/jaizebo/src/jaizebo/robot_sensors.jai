@@ -2,7 +2,7 @@
 #: RGB/depth/segmentation cameras and GPU lidar (std.render), IMU, contact, force-torque, joint state and odometry.
 from std.linalg import quat, transform, vec3
 from std.random import Random
-from std.render import CameraSensor, Intrinsics, Lidar, has_raytracing, is_available
+from std.render import BASIC, CameraSensor, Intrinsics, Lidar, has_raytracing, is_available
 from std.xml import Element
 import std.math as math
 import .phys.kernels as k
@@ -153,7 +153,8 @@ pub class Camera extends Sensor {
     pub let want_segmentation: bool
     pub var sensor: CameraSensor?
 
-    #: A sensor on `body` at `pos`/`quat` in it, sampled at `rate` Hz of sim time.
+    #: A sensor on `body` at `pos`/`quat` in it, sampled at `rate` Hz of sim time; `mode` `RASTER` or
+    #: `PATHTRACE` makes the color image photoreal (`spp` frames or samples per image).
     pub fn init(
         self,
         name: str,
@@ -166,7 +167,9 @@ pub class Camera extends Sensor {
         segmentation: bool = false,
         rate: float = 30.0,
         near: float = 0.05,
-        far: float = 100.0
+        far: float = 100.0,
+        mode: int = BASIC,
+        spp: int = 8
     ) {
         super.init("camera", name, body, pos, quat, rate)
         self.gpu = true
@@ -175,7 +178,16 @@ pub class Camera extends Sensor {
         self.want_depth = depth
         self.want_segmentation = segmentation
         self.sensor = if is_available() {
-            CameraSensor(intrinsics, rgb: rgb, depth: depth, segmentation: segmentation, near: near, far: far)
+            CameraSensor(
+                intrinsics,
+                rgb: rgb,
+                depth: depth,
+                segmentation: segmentation,
+                near: near,
+                far: far,
+                mode: mode,
+                spp: spp
+            )
         } else {
             null
         }

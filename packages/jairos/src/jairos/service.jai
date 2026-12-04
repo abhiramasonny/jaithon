@@ -4,8 +4,8 @@ from std.time import monotonic_ns
 from .qos import QoS, History
 from .time import Clock, Time, to_ns
 from .graph import endpoints_on
-from .endpoint import Publisher, Subscription, PublisherEventCallbacks, SubscriptionEventCallbacks, TypeMismatchError
-from .entities import Future, in_callback, spin_node_until
+from .endpoint import Publisher, Subscription, PublisherEventCallbacks, SubscriptionEventCallbacks, TypeMismatchError, Framed
+from .entities import Future, in_callback, spin_node_until, enter_callback, exit_callback
 from jairos.msg.service_msgs import ServiceEventInfo
 from jairos.msg.builtin_interfaces import Time as StampMsg
 
@@ -68,6 +68,40 @@ pub class RequestHeader {
 fn _stamp(ns: int) -> any { return StampMsg(ns // 1_000_000_000, ns % 1_000_000_000) }
 
 var _servers: dict[int, any] = {}
+
+const FRAME_REQUEST: int = 1
+const FRAME_REPLY: int = 2
+
+#: A request or a reply in the lean service framing: 0xEE, kind, sequence number, source stamp,
+#: the client's 16-byte gid, then the request or response in native encoding. Services and clients
+#: send these on their hidden topics instead of `<Srv>_Event` envelopes.
+pub class ServiceFrame extends Framed {
+    pub let kind: int
+    pub let gid: bytes
+    pub let seq: int
+    pub let stamp: int
+    pub let body: any
+
+    pub fn init(self, kind: int, gid: bytes, seq: int, stamp: int, body: any) {
+        super()
+        self.kind = kind
+        self.gid = gid
+        self.seq = seq
+        self.stamp = stamp
+        self.body = body
+    }
+
+    pub fn to_native(self) -> bytes {
+        return __prim__.bytes_pack(0, "BBqq", [0xEE, self.kind, self.seq, self.stamp]).concat(self.gid).concat(self.body.to_native())
+    }
+}
+
+fn _frame_reader(body_type: any) -> any {
+    return fn(raw: bytes) -> any {
+        let head = __prim__.bytes_unpack("BBqq", raw, 0, 0)
+        return ServiceFrame(head[1], raw.slice(18, 34), head[2], head[3], body_type.from_native(raw.slice(34, raw.len())))
+    }
+}
 
 class _Direct {
     pub let client: any
@@ -167,6 +201,19 @@ pub class Service {
         }
         self.reply_pub = Publisher[any](node, srv_type.Event, reply_topic(name), qos, PublisherEventCallbacks())
         self.request_sub = Subscription[any](node, srv_type.Event, request_topic(name), self.on_request, qos, SubscriptionEventCallbacks(), group: group)
+        let read_request = _frame_reader(srv_type.Request)
+        self.request_sub.framed = read_request
+        self.request_sub.intercept = fn(entry: list[any]) -> bool {
+            let raw = entry[2]
+            if entry[6] != 1 or not (raw is bytes) or raw.len() < 34 or raw[0] != 0xEE { return false }
+            enter_callback()
+            try {
+                self.on_request(read_request(raw))
+            } finally {
+                exit_callback()
+            }
+            return true
+        }
         _servers[self.request_sub.id] = self
         group.add(self.request_sub)
         node.rt.structure += 1
@@ -181,6 +228,9 @@ pub class Service {
             req = ev.request
             header = RequestHeader(ev.client.gid, ev.seq, ev.sent_ns, self.node.rt.domain.time.system_ns())
             header.reply_to = ev.client
+        } elif ev is ServiceFrame {
+            req = ev.body
+            header = RequestHeader(ev.gid, ev.seq, ev.stamp, self.node.rt.domain.time.system_ns())
         } else {
             if ev.request.len() == 0 { return }
             let info = ev.info
@@ -214,8 +264,7 @@ pub class Service {
         }
         let direct = header.reply_to
         if direct == null {
-            let info = ServiceEventInfo(ServiceEventInfo.RESPONSE_SENT, _stamp(self.node.rt.domain.time.system_ns()), header.writer_guid, header.sequence_number)
-            self.reply_pub.publish(self.srv_type.Event(info: info, response: [response]))
+            self.reply_pub.publish(ServiceFrame(FRAME_REPLY, header.writer_guid, header.sequence_number, self.node.rt.domain.time.system_ns(), response))
         }
         if self.introspection != null { self.introspection.emit(ServiceEventInfo.RESPONSE_SENT, header.writer_guid, header.sequence_number, null, response) }
         if direct != null and not direct.closed { direct.complete(header.sequence_number, response) }
@@ -303,6 +352,16 @@ pub class Client {
         self.seq = 0
         self.closed = false
         self.reply_sub = Subscription[any](node, srv_type.Event, reply_topic(name), self.on_reply, qos, SubscriptionEventCallbacks(), group: group)
+        let read_reply = _frame_reader(srv_type.Response)
+        self.reply_sub.framed = read_reply
+        self.reply_sub.intercept = fn(entry: list[any]) -> bool {
+            let raw = entry[2]
+            if entry[6] != 1 or not (raw is bytes) or raw.len() < 34 or raw[0] != 0xEE { return false }
+            if raw.slice(18, 34) != self.gid { return true }
+            let frame = read_reply(raw)
+            self.complete(frame.seq, frame.body)
+            return true
+        }
         self.request_pub = Publisher[any](node, srv_type.Event, request_topic(name), qos, PublisherEventCallbacks(matched: self.on_server_matched))
         self.gid = bytes(self.request_pub.gid)
         group.add(self.reply_sub)
@@ -360,12 +419,15 @@ pub class Client {
                 return
             }
         }
-        let info = ServiceEventInfo(ServiceEventInfo.REQUEST_SENT, _stamp(sent_ns), self.gid, seq)
-        self.request_pub.publish(self.srv_type.Event(info: info, request: [request]))
+        self.request_pub.publish(ServiceFrame(FRAME_REQUEST, self.gid, seq, sent_ns, request))
     }
 
     #: Handle one reply event (the reply subscription's callback).
     pub fn on_reply(self, ev: any) -> void {
+        if ev is ServiceFrame {
+            if ev.gid == self.gid { self.complete(ev.seq, ev.body) }
+            return
+        }
         if ev.info.client_gid != self.gid { return }
         self.complete(ev.info.sequence_number, if ev.response.len() > 0 { ev.response[0] } else { null })
     }
@@ -375,7 +437,7 @@ pub class Client {
     pub fn complete(self, seq: int, response: any) -> void {
         if self.in_flight.has(seq) {
             self.in_flight.remove(seq)
-            self.flush()
+            if self.held.len() > 0 { self.flush() }
         }
         let p = self.pending.get(seq)
         if p == null { return }
@@ -403,7 +465,7 @@ pub class Client {
     #: Can one more request go out now? A server must be matched, and with KEEP_LAST at most
     #: `depth` requests are in flight, so a burst never overruns the server's request queue.
     pub fn has_room(self) -> bool {
-        if self.request_pub.get_subscription_count() == 0 { return false }
+        if self.request_pub.matched() == 0 and self.request_pub.get_subscription_count() == 0 { return false }
         if self.qos.history == History.KEEP_ALL or self.qos.depth <= 0 { return true }
         return self.in_flight.len() < self.qos.depth
     }

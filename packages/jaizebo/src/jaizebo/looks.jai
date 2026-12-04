@@ -231,7 +231,7 @@ fn _surface_pixels(
                 let s = _fbm(u * 0.5, v * 0.5, cells // 2, 3, seed + 5)
                 if s > 0.62 { spot = (s - 0.62) * 1.6 }
             } elif kind == 1 {
-                t = 0.6 * n + 0.4 * fine
+                t = 0.8 * n + 0.2 * fine
                 if fine > 0.985 { spot = -0.6 }
             } elif kind == 3 {
                 let rib = x * 16 % size * 1.0 / size
@@ -343,6 +343,17 @@ fn _terrain_height(x: float, y: float, flat: float, rise: float, peak: float) ->
     return s * peak * (0.25 + n * n * 1.6)
 }
 
+#: The terrain's height at `(x, y)` for the shape `terrain` builds with the same `flat`, `rise` and `peak`.
+pub fn terrain_height(
+    x: float,
+    y: float,
+    flat: float = 90.0,
+    rise: float = 420.0,
+    peak: float = 32.0
+) -> float {
+    return _terrain_height(x, y, flat, rise, peak)
+}
+
 @compile
 fn _terrain_fill(
     n: int,
@@ -351,11 +362,13 @@ fn _terrain_fill(
     flat: float,
     rise: float,
     peak: float,
+    r_in: float,
+    r_out: float,
     pos: list[float],
     nrm: list[float],
     uv: list[float],
     idx: list[int]
-) -> void {
+) -> int {
     let step = extent / (n - 1)
     for j in 0..n {
         for i in 0..n {
@@ -385,6 +398,10 @@ fn _terrain_fill(
     for j in 0..n - 1 {
         for i in 0..n - 1 {
             let a = j * n + i
+            let cx = -extent / 2.0 + (i + 0.5) * step
+            let cy = -extent / 2.0 + (j + 0.5) * step
+            let cr = (cx * cx + cy * cy) ** 0.5
+            if cr < r_in or cr >= r_out { continue }
             idx[t] = a
             idx[t + 1] = a + 1
             idx[t + 2] = a + n + 1
@@ -394,22 +411,26 @@ fn _terrain_fill(
             t += 6
         }
     }
+    return t
 }
 
 #: A square terrain `extent` meters wide on an `n` by `n` grid: flat within `flat` meters of the origin, rising
-#: smoothly into noise hills up to about `peak` meters by `rise` meters out; uvs repeat every `tile` meters.
+#: smoothly into noise hills up to about `peak` meters by `rise` meters out; uvs repeat every `tile` meters. Only
+#: the cells whose centers lie between `r_in` and `r_out` meters from the origin are kept (rings share their edges).
 pub fn terrain(
     extent: float = 1600.0,
     n: int = 241,
     tile: float = 4.0,
     flat: float = 90.0,
     rise: float = 420.0,
-    peak: float = 32.0
+    peak: float = 32.0,
+    r_in: float = 0.0,
+    r_out: float = 1e9
 ) -> MeshData {
     let pos: list[float] = [0.0] * (3 * n * n)
     let nrm: list[float] = [0.0] * (3 * n * n)
     let uv: list[float] = [0.0] * (2 * n * n)
     let idx: list[int] = [0] * (6 * (n - 1) * (n - 1))
-    _terrain_fill(n, extent, tile, flat, rise, peak, pos, nrm, uv, idx)
-    return MeshData(pos, idx, nrm, uv)
+    let used = _terrain_fill(n, extent, tile, flat, rise, peak, r_in, r_out, pos, nrm, uv, idx)
+    return MeshData(pos, idx[:used], nrm, uv)
 }

@@ -1,6 +1,6 @@
 #: jaiwire state machines without sockets: framing, batching, fragmentation, and RELIABLE and
 #: BEST_EFFORT streams under injected loss, reordering and duplication.
-from jairos.jaiwire import Batch, Frame, TxStream, RxStream, Sample, parse_frames, parse_header
+from jairos.jaiwire import Batch, Frame, TxStream, RxStream, Sample, RateControl, parse_frames, parse_header
 from jairos.jaiwire import sample_frames, hb_frame, acknack_frame, frag_size, K_DATA, K_FRAG, K_HB, K_ACKNACK
 from std.isolate import Atomic
 from std.test import assert_eq, assert_true, assert_false
@@ -90,7 +90,7 @@ class Link {
                 if f.kind == K_DATA {
                     self.rx.on_data(f.a, f.b, f.ts, f.payload, f.ack_req)
                 } elif f.kind == K_FRAG {
-                    self.rx.on_frag(f.a, f.b, f.ts, f.total, f.index, f.count, f.payload, f.ack_req)
+                    self.rx.on_frag(f.a, f.b, f.ts, f.total, f.index, f.count, f.payload, f.off, f.n, f.ack_req)
                 } elif f.kind == K_HB {
                     if self.rx.on_heartbeat(f.a, f.b) { reply = true }
                 }
@@ -152,7 +152,7 @@ fn test_fragments_reassemble_in_any_order() -> void {
     var dg = datagrams(frames)
     dg = [dg[3], dg[0], dg[dg.len() - 1], dg[1], dg[0]] + dg.slice(2, dg.len())
     for d in dg {
-        for f in parse_frames(d) { rx.on_frag(f.a, f.b, f.ts, f.total, f.index, f.count, f.payload, false) }
+        for f in parse_frames(d) { rx.on_frag(f.a, f.b, f.ts, f.total, f.index, f.count, f.payload, f.off, f.n, false) }
     }
     let p: any = rx.peek()
     assert_true(p != null, "sample incomplete")
@@ -210,4 +210,38 @@ fn test_keep_all_asks_for_acks_when_half_the_window_is_out() -> void {
     assert_eq(tx.acked.load(), 2)
     assert_eq(resend.len(), 1)
     assert_eq(tx.held.len(), 2)
+}
+
+fn test_random_loss_is_not_congestion_but_queueing_and_heavy_loss_are() -> void {
+    let ms = 1_000_000
+    let random = RateControl(1000.0)
+    var now = 0
+    for i in 0..200 {
+        now += 5 * ms
+        random.update(4 * ms + (i % 3) * 100_000, 4 * ms, 0.1, now)
+    }
+    assert_eq(random.rate, 1000.0)
+    let queue = RateControl(1000.0)
+    now = 0
+    for i in 0..10 {
+        now += 5 * ms
+        queue.update(4 * ms, 4 * ms, 0.0, now)
+    }
+    for i in 0..10 {
+        now += 20 * ms
+        queue.update(4 * ms + (i + 1) * 3 * ms, 10 * ms, 0.0, now)
+    }
+    assert_true(queue.rate < 400.0, f"{queue.rate}")
+    let shallow = RateControl(1000.0)
+    now = 0
+    for i in 0..30 {
+        now += 5 * ms
+        shallow.update(4 * ms, 4 * ms, 0.5, now)
+    }
+    assert_eq(shallow.rate, 62.5)
+    for i in 0..30 {
+        now += 5 * ms
+        shallow.update(4 * ms, 4 * ms, 0.0, now)
+    }
+    assert_eq(shallow.rate, 1000.0)
 }

@@ -23,14 +23,14 @@ kernel void aoBlur(texture2d<float> raw [[texture(0)]], texture2d<float> depth [
     float3 n0 = nr.read(g).xyz;
     float lz0 = f.misc.z / max(1.0 - z0 * (1.0 - f.misc.z / f.misc.w), 1e-6);
     float sum = 0.0, ws = 0.0;
-    for (int y = -2; y <= 2; y++)
-        for (int x = -2; x <= 2; x++) {
+    for (int y = -1; y <= 1; y++)
+        for (int x = -1; x <= 1; x++) {
             int2 q = clamp(int2(g) + int2(x, y) * 2, int2(0), int2(w - 1, h - 1));
             float z = depth.read(uint2(q)).r;
             float lz = f.misc.z / max(1.0 - z * (1.0 - f.misc.z / f.misc.w), 1e-6);
             float wz = exp(-abs(lz - lz0) / max(lz0 * 0.02, 1e-4));
             float wn = pow(saturate(dot(nr.read(uint2(q)).xyz, n0)), 16.0);
-            float wk = exp(-float(x * x + y * y) / 4.5) * wz * wn;
+            float wk = exp(-float(x * x + y * y) / 2.0) * wz * wn;
             sum += raw.read(uint2(q)).r * wk;
             ws += wk;
         }
@@ -210,6 +210,20 @@ kernel void mbGather(texture2d<float> cur [[texture(0)]], texture2d<float> depth
         ws += wgt;
     }
     out.write(float4(sum / ws, 1.0), g);
+}
+
+kernel void sensorNoise(texture2d<float> src [[texture(0)]], texture2d<float, access::write> dst [[texture(1)]],
+                        constant float4 &p [[buffer(0)]], uint2 g [[thread_position_in_grid]]) {
+    if (g.x >= dst.get_width() || g.y >= dst.get_height()) return;
+    float3 c = max(src.read(g).rgb, 0.0);
+    Rng rng = rngAt(g, uint(p.z) * 7919u + uint(p.w), 41u);
+    float3 n;
+    for (int k = 0; k < 3; k++) {
+        float2 u = rng.next2();
+        n[k] = sqrt(-2.0 * log(max(u.x, 1e-7))) * cos(2.0 * PI * u.y);
+    }
+    float3 sigma = sqrt(p.x * c + p.y * p.y);
+    dst.write(float4(max(c + n * sigma, 0.0), 1.0), g);
 }
 
 kernel void bloomDown(texture2d<float> src [[texture(0)]], texture2d<float, access::write> dst [[texture(1)]],

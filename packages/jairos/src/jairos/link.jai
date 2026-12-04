@@ -3,6 +3,7 @@
 #: the `ros2 topic info -v` view of every publisher/subscription pair.
 from std.isolate import Atomic
 from std.json import stringify
+from std.net import Poller, READABLE
 from std.time import monotonic_ns
 from .host import HostRegistry
 from .transport import TopicWriter, TopicReader, Loan, Inbox, segment_name, ENC_LOAN, ENC_NATIVE_BYTES
@@ -10,9 +11,10 @@ from .transport import PUSH_OK, PUSH_EVICTED, PUSH_FULL, PUSH_DROPPED
 from .transport import SG_HEADER, READERS, RD_BYTES, RD_STATE, RD_PID, RD_SUB, RD_SENT, RD_DROPPED
 from .transport import RD_TAKEN, RD_AGE_SUM, RD_AGE_MAX, RD_FIRST, RD_LAST, RD_REJECTED
 from .qos import QoS, History, Reliability, check_compatible, policy_name
-from .network import NetSender, NetLink, NetAssert, net_id
-from .security.crypto import random_bytes
-from .security.guard import seal_payload, open_payload
+from .network import NetSender, NetLink, NetAssert, net_id, CMD_RX
+from .netrx import NetReceiver
+from .security.crypto import random_bytes, gcm_hardware
+from .security.guard import ALG_GCM, open_payload
 
 const DATA: int = 0
 const SPIN_START_NS: int = 20_000
@@ -55,6 +57,7 @@ fn _export(rec: dict[str, any], kind: str, seg: str) -> dict[str, any] {
         out["a0"] = rec["assert"].load()
     } else {
         out["filter"] = rec["filter"]
+        if rec.get("np") != null { out["np"] = rec["np"] }
         out["ignore_local"] = rec["ignore_local"]
     }
     return out
@@ -319,7 +322,7 @@ pub class HostGraph {
             "remote": true,
             "pid": hpid,
             "host": host,
-            "net": addr,
+            "net": if kind == "sub" and rec.get("np") != null { [addr[0], rec["np"], addr[2]] } else { addr },
             "src_id": rec["id"],
             "pending": null,
             "adapter": 0,
@@ -376,6 +379,7 @@ class _Attached {
     #: How the segment protects payloads, what this reader's governance requires, the writer
     #: process's X25519 key and the unwrapped data key.
     pub var mode: int
+    pub var alg: int
     pub var need: int
     pub var peer_x: any
     pub var key: any
@@ -386,6 +390,7 @@ class _Attached {
         self.cap = cap
         self.keep_all = keep_all
         self.mode = 0
+        self.alg = 0
         self.need = 0
         self.peer_x = null
         self.key = null
@@ -408,6 +413,9 @@ pub class HostPort {
     var polls: int
     #: The publishing side of network links, or null when this process is off the network.
     pub let net: any
+    #: The receiving side (`netrx.NetReceiver`), or null when this process is off the network.
+    pub let recv: any
+    let rx_poller: any
 
     pub fn init(self, rt: any, graph: HostGraph, inbox: Inbox) {
         self.rt = rt
@@ -421,7 +429,16 @@ pub class HostPort {
         self.spin = SPIN_START_NS
         self.next_housekeep = 0
         self.polls = 0
-        self.net = if rt.domain.net != null { NetSender(rt.domain.net) } else { null }
+        let shared = rt.domain.net
+        self.net = if shared != null { NetSender(shared) } else { null }
+        self.recv = if shared != null { NetReceiver(rt, shared, shared.fault) } else { null }
+        if shared != null { shared.commands.send([CMD_RX, self.recv.sock.fd, inbox.slot]) }
+        self.rx_poller = null
+        if shared != null {
+            let p = Poller()
+            p.register(self.recv.sock, READABLE)
+            self.rx_poller = p
+        }
     }
 
     #: Open a network stream from publisher `p` to the subscription `rec` on another host, or null
@@ -513,9 +530,7 @@ pub class HostPort {
         } else {
             if held != null { w.release(held[1]) }
             self.staged.remove(p.id)
-            let data = msg.to_native()
-            let payload = if w.mode > 0 { seal_payload(w.mode, w.key, w.name, seq, ts, data) } else { data }
-            ref = w.stage(payload, ts, seq, expires, monotonic_ns(), timeout)
+            ref = w.stage(msg.to_native(), ts, seq, expires, monotonic_ns(), timeout)
             if ref < 0 { return if w.keep_all(slot) { PUSH_FULL } else { PUSH_DROPPED } }
             self.staged[p.id] = (seq, ref)
         }
@@ -526,6 +541,9 @@ pub class HostPort {
     pub fn stage_loan(self, p: any, loan: Loan, ts: int, seq: int, expires: int) -> void {
         let w = self.writer(p)
         w.stamp(loan.ref, loan.length, ts, seq, expires, monotonic_ns())
+        if w.mode > 0 and w.protect_slot(loan.ref, loan.length, seq, ts) < 0 {
+            throw RuntimeError(f"{p.topic} is signed or encrypted: loans need AES-GCM hardware (ARMv8 AES and PMULL) and 16 bytes after the {loan.length} written")
+        }
         w.loans += 1
         self.staged[p.id] = (seq, loan.ref)
     }
@@ -533,8 +551,8 @@ pub class HostPort {
     #: A slot of publisher `p`'s segment to fill in place.
     pub fn loan(self, p: any, size: int) -> Loan {
         let w = self.writer(p)
-        if w.mode > 0 { throw RuntimeError(f"{p.topic} is signed or encrypted by its governance, and loans are written in place without protection; publish messages instead") }
-        return w.loan(size, max(p.qos.keep_all_timeout_ns, 0))
+        let extra = if w.mode > 0 { 16 } else { 0 }
+        return w.loan(size + extra, max(p.qos.keep_all_timeout_ns, 0))
     }
 
     #: Finish `p`'s publish: drop the writer's reference, ring the subscribers' doorbells and hand
@@ -609,7 +627,8 @@ pub class HostPort {
             )
             if r == null { continue }
             let a = _Attached(r, rec["gid"], cap, keep_all)
-            a.mode = r.protection()
+            a.mode = r.protection() & 255
+            a.alg = r.protection() >> 8
             a.need = if sec != null { sec.protection(s.topic) } else { 0 }
             a.peer_x = rec.get("xpub")
             attached[rec["id"]] = a
@@ -649,12 +668,14 @@ pub class HostPort {
     #: Remove every segment this isolate's publishers created (on shutdown).
     pub fn close_all(self) -> void {
         for id in self.writers.keys() { self.close_pub(id) }
+        if self.recv != null { self.recv.close() }
+        if self.net != null { self.net.close_socket() }
     }
 
     #: Move queued samples from other processes into their subscriptions. Returns how many.
     pub fn drain(self) -> int {
-        if self.readers.len() == 0 { return 0 }
-        var n = 0
+        var n = if self.recv != null { self.recv.drain() } else { 0 }
+        if self.readers.len() == 0 { return n }
         for (sub_id, mine) in self.readers.items() {
             let s = self.rt.subs.get(sub_id)
             if s == null { continue }
@@ -670,10 +691,15 @@ pub class HostPort {
                     var payload: any = null
                     var enc = ENC_NATIVE_BYTES
                     if a.mode > 0 or a.need > 0 {
-                        payload = self.unprotect(a, r.take_bytes(ref, hd[0]), hd)
-                        if payload == null {
+                        let got = self.unprotect(a, r, ref, hd, loaned)
+                        if got == null {
                             r.reject()
                             continue
+                        }
+                        payload = got
+                        if loaned {
+                            payload = Loan.private(got, r.name)
+                            enc = ENC_LOAN
                         }
                     } elif loaned {
                         payload = r.take_loan(ref, hd[0])
@@ -682,6 +708,12 @@ pub class HostPort {
                         payload = r.take_bytes(ref, hd[0])
                     }
                     r.note(hd[1], time.system_ns())
+                    let hook = s.intercept
+                    if hook != null and enc == ENC_NATIVE_BYTES and hook([DATA, sub_id, payload, hd[1], pub_id, hd[2], enc, hd[3], null, 0]) {
+                        self.rt.completions += 1
+                        n += 1
+                        continue
+                    }
                     let entry: list[any] = [
                         DATA,
                         sub_id,
@@ -702,18 +734,31 @@ pub class HostPort {
         return n
     }
 
-    fn unprotect(self, a: _Attached, raw: bytes, hd: list[int]) -> bytes? {
+    fn unprotect(self, a: _Attached, r: TopicReader, ref: int, hd: list[int], loaned: bool) -> any {
         let sec = self.rt.ctx.security
-        if a.mode < a.need and (sec == null or sec.enforcing()) { return null }
-        if a.mode == 0 { return raw }
-        if a.key == null {
-            if sec == null or a.peer_x == null { return null }
-            let (state, wrapped, gen) = a.reader.wrapped_key()
-            if state != 1 { return null }
-            a.key = sec.unwrap(a.peer_x, a.reader.name, a.reader.slot, gen, wrapped)
-            if a.key == null { return null }
+        if a.mode < a.need and (sec == null or sec.enforcing()) or a.mode > 0 and hd[0] < 16 {
+            r.drop(ref)
+            return null
         }
-        return open_payload(a.mode, a.key, a.reader.name, hd[2], hd[1], raw)
+        if a.mode == 0 { return if loaned { r.take_loan(ref, hd[0]) } else { r.take_bytes(ref, hd[0]) } }
+        if a.key == null and sec != null and a.peer_x != null {
+            let (state, wrapped, gen) = r.wrapped_key()
+            if state == 1 { a.key = sec.unwrap(a.peer_x, r.name, r.slot, gen, wrapped) }
+        }
+        if a.key == null {
+            r.drop(ref)
+            return null
+        }
+        if a.alg != ALG_GCM {
+            return open_payload(a.mode, a.key, r.name, hd[2], hd[1], r.take_bytes(ref, hd[0]), a.alg)
+        }
+        if not gcm_hardware() {
+            r.drop(ref)
+            return null
+        }
+        let out = r.verify(ref, hd[0] - 16, a.mode, a.key, hd[2], hd[1])
+        r.drop(ref)
+        return out
     }
 
     fn any_ready(self) -> bool {
@@ -737,6 +782,7 @@ pub class HostPort {
     fn housekeep(self, now: int) -> void {
         if now < self.next_housekeep { return }
         self.next_housekeep = now + HOUSEKEEP_NS
+        if self.recv != null { self.recv.housekeep(now) }
         self.reg.heartbeat(self.slot, now)
         self.reg.reap()
         for w in self.writers.values() { if w.reap_readers() > 0 { self.reg.bump() } }
@@ -750,6 +796,7 @@ pub class HostPort {
         let h = self.reg.handle
         let bell = self.bell
         let began = monotonic_ns()
+        let rxfd = if self.recv != null { self.recv.sock.fd } else { -1 }
         self.flush_net()
         loop {
             if not rt.ctx.ok() { return 0 }
@@ -764,12 +811,24 @@ pub class HostPort {
             let seen = __prim__.shm_load_u32(h, bell)
             var end = now + self.spin
             if until_ns >= 0 and until_ns < end { end = until_ns }
-            while __prim__.shm_load_u32(h, bell) == seen and monotonic_ns() < end { }
+            var spins = 0
+            while __prim__.shm_load_u32(h, bell) == seen and monotonic_ns() < end {
+                spins += 1
+                if rxfd >= 0 and spins & 3 == 0 and __prim__.net_wait(rxfd, 1, 0) > 0 { break }
+            }
             if __prim__.shm_load_u32(h, bell) != seen { continue }
+            if rxfd >= 0 and __prim__.net_wait(rxfd, 1, 0) > 0 { continue }
             if until_ns >= 0 and monotonic_ns() >= until_ns { continue }
-            __prim__.shm_store_u32(h, bell + 4, 1)
+            let on_socket = rxfd >= 0 and self.readers.len() == 0
+            if on_socket {
+                self.reg.sleep_on_socket(self.slot, self.recv.port)
+            } else {
+                __prim__.shm_store_u32(h, bell + 4, 1)
+            }
+            if rxfd >= 0 and not on_socket { let _armed = __prim__.net_poller_set(rt.domain.net.poller_fd, rxfd, 1) }
             let word = __prim__.shm_fetch_add_u32(h, bell, 0)
             if word == seen and
+                (rxfd < 0 or __prim__.net_wait(rxfd, 1, 0) <= 0) and
                 rt.inbox.len() == 0 and
                 not self.any_ready() and
                 not self.graph.moved(rt.domain.host_seen) {
@@ -778,7 +837,13 @@ pub class HostPort {
                 } else {
                     min(100_000_000, until_ns - monotonic_ns())
                 }
-                if cap > 0 { __prim__.shm_wait_u32(h, bell, word, cap) }
+                if cap > 0 {
+                    if on_socket {
+                        let _ready = self.rx_poller.wait(float(min(cap, 50_000_000)) / 1e9)
+                    } else {
+                        __prim__.shm_wait_u32(h, bell, word, cap)
+                    }
+                }
             }
             __prim__.shm_store_u32(h, bell + 4, 0)
         }

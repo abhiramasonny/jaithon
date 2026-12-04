@@ -34,8 +34,8 @@ fn _with_live(body: any) -> int {
 
 fn _call(live: any, cm: str, srv: any, name: str, request: any) -> any {
     let c = live.node.client(srv, cm + "/" + name)
-    if not c.wait_for_service(5.0) { throw RuntimeError(f"Could not contact service {cm}/{name}") }
-    return c.call(request, 10.0)
+    if not c.wait_for_service(live.wait(5.0)) { throw RuntimeError(f"Could not contact service {cm}/{name}") }
+    return c.call(request, live.wait(10.0))
 }
 
 fn _list(live: any, cm: str) -> list[any] {

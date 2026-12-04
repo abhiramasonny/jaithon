@@ -10,7 +10,7 @@ from std.linalg import quat, transform, vec3
 from std.os import argv, cwd, env_or
 from std.render import Camera, Material, Mesh, Node, PATHTRACE, RASTER, Renderer, Scene, Target, pose16
 from std.render import VideoWriter, contact_sheet, encode_rgba, has_raytracing, is_available, load_model, look_at
-from std.render import box, outdoor, pad, save_png, sphere, studio, texture_set, warehouse
+from std.render import Terrain, box, grass, outdoor, pad, save_png, sphere, studio, texture_set, warehouse
 import std.math as math
 import std.time.precise as precise
 
@@ -193,7 +193,9 @@ fn _hdr(name: str) -> str? {
 fn _drone_scene() -> tuple[Scene, X500] {
     let scene = Scene()
     let ground = _ground_set("aerial_grass_rock", 9.0)
-    outdoor(scene, hdr: _hdr("kloofendal_48d_partly_cloudy_puresky"), ground: ground)
+    let terrain = Terrain()
+    outdoor(scene, hdr: _hdr("kloofendal_48d_partly_cloudy_puresky"), ground: ground, terrain: terrain)
+    grass(scene, terrain, exclude: [0.0, 0.0, 1.75])
     scene.sky.background = 1.0
     scene.update_sky()
     pad(scene, 3.2, ground: _ground_set("asphalt_02", 1.6))
@@ -273,7 +275,8 @@ fn _time_pt(scene: Scene, cam: Camera, w: int, h: int) -> void {
     print(f"path tracer {w}x{h}: {64.0 / s:.1f} samples per pixel per second ({64.0 * w * h / s / 1e6:.0f} M paths/s)")
 }
 
-fn _turntable(drone: X500, t: float) -> Camera {
+fn _turntable(scene: Scene, drone: X500, t: float) -> Camera {
+    scene.set_time(t)
     let a = 0.35 * t + 2.5
     let lift = 0.55 * (0.5 - 0.5 * math.cos(math.PI * min(t / 2.0, 1.0)))
     let z = 0.24 + lift
@@ -320,7 +323,7 @@ fn main() -> void {
     let fps = 60.0
     let frames = int(seconds * fps)
     let video = VideoWriter(f"{out}/drone_turntable.mp4", w, h, fps, "hevc", 0.85)
-    let at = |t| _turntable(drone, t)
+    let at = |t| _turntable(drone_scene, drone, t)
     for i in 0..frames {
         raster.render_motion(drone_scene, at, i / fps, 0.5 / fps, if quick { 8 } else { 24 })
         video.write(target)

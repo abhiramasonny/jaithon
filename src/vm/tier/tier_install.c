@@ -129,8 +129,8 @@ static bool raiseStatus(int64_t status, const int64_t *out) {
     memcpy(&d0, &out[8], sizeof d0);
     switch (status) {
     case S_INDEX:
-        return jaiThrow(vm.cIndexError, "list index %lld out of range for length %lld",
-                        (long long)out[0], (long long)out[1]);
+        return jaiThrow(vm.cIndexError, "%s index %lld out of range for length %lld",
+                        out[2] == 1 ? "bytes" : "list", (long long)out[0], (long long)out[1]);
     case S_OVERFLOW: {
         static const char *const kOps[] = {"+", "-", "*", "//", "-", "**"};
         int64_t code = out[0];
@@ -257,7 +257,7 @@ static bool nTierEnter(int argc, Value *args, Value *out) {
         status = d->slow(xs, ds, res);
     }
     for (int i = 0; i < n; i++) {
-        if (d->written[i] == '1') jaiListTouch(AS_LIST(a[i]));
+        if (d->written[i] == '1' && IS_LIST(a[i])) jaiListTouch(AS_LIST(a[i]));
     }
     if (status == S_FALLBACK) return tierFallback(fallback, n, a, out);
     if (status != S_OK) return raiseStatus(status, res);
