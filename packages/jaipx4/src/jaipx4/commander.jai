@@ -5,8 +5,10 @@
 import std.math as math
 import .ieee as ie
 from .paramstore import ParamStore
-from .failsafe import Failsafe, FailsafeFlags, FailsafeState, mode_requirements, mode_can_run, failsafe_defaults, ACTION_WARN, ACTION_DISARM, ACTION_TERMINATE, VEHICLE_TYPE_ROTARY_WING
-from .topics import VehicleStatus, VehicleControlMode, HomePosition, VehicleCommand, VehicleLocalPosition, VehicleGlobalPosition, VehicleAttitude, VehicleLandDetected, MissionResult, ARMING_STATE_ARMED, ARMING_STATE_DISARMED, NAV_MANUAL, NAV_ALTCTL, NAV_POSCTL, NAV_AUTO_MISSION, NAV_AUTO_LOITER, NAV_AUTO_RTL, NAV_ACRO, NAV_DESCEND, NAV_TERMINATION, NAV_OFFBOARD, NAV_STAB, NAV_AUTO_TAKEOFF, NAV_AUTO_LAND, NAV_AUTO_FOLLOW_TARGET, NAV_AUTO_PRECLAND, NAV_ORBIT
+from .failsafe import Failsafe, FailsafeFlags, FailsafeState, mode_requirements, failsafe_defaults, ACTION_WARN, ACTION_DISARM, ACTION_TERMINATE, VEHICLE_TYPE_ROTARY_WING
+from .health_checks import HealthChecks, HealthInputs, CheckContext, BatteryState, NAV_ALL, HC_SYSTEM, LOG_ERROR
+from .failure_detector import FailureDetector, FailureDetectorInputs
+from .topics import VehicleStatus, VehicleControlMode, HomePosition, VehicleCommand, VehicleLocalPosition, VehicleGlobalPosition, VehicleAttitude, VehicleAttitudeSetpoint, VehicleLandDetected, MissionResult, ARMING_STATE_ARMED, ARMING_STATE_DISARMED, NAV_MANUAL, NAV_ALTCTL, NAV_POSCTL, NAV_AUTO_MISSION, NAV_AUTO_LOITER, NAV_AUTO_RTL, NAV_ACRO, NAV_DESCEND, NAV_TERMINATION, NAV_OFFBOARD, NAV_STAB, NAV_AUTO_TAKEOFF, NAV_AUTO_LAND, NAV_AUTO_FOLLOW_TARGET, NAV_AUTO_PRECLAND, NAV_ORBIT
 
 pub const CMD_NAV_WAYPOINT: int = 16
 pub const CMD_NAV_LOITER_UNLIM: int = 17
@@ -347,15 +349,20 @@ pub class CommanderInputs {
     pub var gnss_epv: float
     pub var gnss_sacc: float
     pub var gnss_fix: int
-    pub var ekf_tilt_align: bool
-    pub var ekf_yaw_align: bool
     pub var gcs_heartbeat_time: int
     pub var offboard_time: int
     pub var offboard: list[bool]
-    pub var geofence_breached: bool
     pub var mission_failure: bool
     pub var navigator_failure: bool
     pub var setpoint_takeoff: bool
+    #: `geofence_result` limits (the check reports which one triggered).
+    pub var gf_max_dist: bool
+    pub var gf_max_alt: bool
+    pub var gf_custom: bool
+    #: Sensor, estimator and ESC topics for the health checks, and the failure detector's extra inputs.
+    pub var health: HealthInputs
+    pub var att_sp: VehicleAttitudeSetpoint
+    pub var fd: FailureDetectorInputs
 
     pub fn init(self) {
         self.lpos = VehicleLocalPosition()
@@ -372,15 +379,18 @@ pub class CommanderInputs {
         self.gnss_epv = 100.0
         self.gnss_sacc = 100.0
         self.gnss_fix = 0
-        self.ekf_tilt_align = false
-        self.ekf_yaw_align = false
         self.gcs_heartbeat_time = 0
         self.offboard_time = 0
         self.offboard = [false, false, false, false, false]
-        self.geofence_breached = false
         self.mission_failure = false
         self.navigator_failure = false
         self.setpoint_takeoff = false
+        self.gf_max_dist = false
+        self.gf_max_alt = false
+        self.gf_custom = false
+        self.health = HealthInputs()
+        self.att_sp = VehicleAttitudeSetpoint()
+        self.fd = FailureDetectorInputs()
     }
 }
 
@@ -406,11 +416,11 @@ pub class Commander {
     var mission_in_progress: bool
     var auto_disarm: Hysteresis
     var last_hb_gcs: int
-    var last_gpos_fail: int
-    var last_gpos_relaxed_fail: int
-    var last_lpos_fail: int
-    var last_lpos_relaxed_fail: int
-    var last_lvel_fail: int
+    pub var checks: HealthChecks
+    pub var failure_detector: FailureDetector
+    pub var battery: BatteryState
+    var ctx: CheckContext
+    var last_check: int
     var last_bat: int
     var home_heading_counter: int
     var gps_home_valid: bool
@@ -454,11 +464,12 @@ pub class Commander {
         self.mission_in_progress = false
         self.auto_disarm = Hysteresis()
         self.last_hb_gcs = 0
-        self.last_gpos_fail = 0
-        self.last_gpos_relaxed_fail = 0
-        self.last_lpos_fail = 0
-        self.last_lpos_relaxed_fail = 0
-        self.last_lvel_fail = 0
+        self.status.gcs_connection_lost = true
+        self.checks = HealthChecks(p)
+        self.failure_detector = FailureDetector(p)
+        self.battery = BatteryState()
+        self.ctx = CheckContext()
+        self.last_check = -1000000000
         self.last_bat = 0
         self.home_heading_counter = 0
         self.gps_home_valid = false
@@ -487,7 +498,7 @@ pub class Commander {
     }
 
     fn _change_intention(self, nav: int, force: bool) -> bool {
-        var allow = force or not self.armed() or mode_can_run(self.flags, nav)
+        var allow = force or not self.armed() or self.checks.report.can_run_in(nav)
         if self.status.nav_state == NAV_TERMINATION { allow = false }
         if allow {
             self.had_mode_change = true
@@ -504,49 +515,68 @@ pub class Commander {
         self._say(SEV_CRITICAL, "Switching to mode is currently not possible")
     }
 
-    #: PX4 `HealthAndArmingChecks::canArm` for the current mode, with the reasons it would deny.
-    pub fn arming_failures(self, nav: int, inp: CommanderInputs) -> list[str] {
-        let out: list[str] = []
+    #: The event texts of the last health and arming check pass that refuse arming in `nav` (`canArm` is false
+    #: exactly when this is non-empty, or before the first pass).
+    pub fn arming_failures(self, nav: int) -> list[str] {
+        return self.checks.report.failures_for(nav)
+    }
+
+    #: `HealthAndArmingChecks::update`: run every check in PX4's order, set the failsafe flags, and send the
+    #: checks' messages when the pass is reported (on a change, at most every 2 s, or when forced).
+    fn _run_checks(self, inp: CommanderInputs, force: bool, arming_request: bool) -> bool {
+        let c = self.ctx
+        c.now = self.now
+        c.armed = self.armed()
+        c.nav_state = self.status.nav_state
+        c.arming_request = arming_request
+        c.gcs_connection_lost = self.status.gcs_connection_lost
+        let hc = self.checks
+        let r = hc.report
         let f = self.flags
-        if self._prevents_arming(nav) { out.push("Arming not possible in this mode") }
-        let m = 1 << nav
-        if f.attitude_invalid and f.mode_req_attitude & m != 0 { out.push("No valid attitude") }
-        if f.angular_velocity_invalid and f.mode_req_angular_velocity & m != 0 {
-            out.push("No valid angular velocity")
+        let h = inp.health
+        r.reset()
+        hc.accelerometer(c, h)
+        hc.baro(c, h)
+        hc.esc(c, h, f)
+        hc.estimator(c, h, f, inp.lpos, inp.gpos, inp.att, inp.rates_time)
+        let fd = self.failure_detector
+        hc.failure_detector(f, fd.tilt, fd.alt, fd.ext, fd.imbalanced_prop)
+        f.navigator_failure = inp.navigator_failure
+        hc.gyro(c, h)
+        hc.imu_consistency(c, h)
+        hc.magnetometer(c, h)
+        f.home_position_invalid = not self.home.valid_alt or not self.home.valid_hpos
+        f.mission_failure = false
+        f.auto_mission_missing = true
+        if inp.mission.valid {
+            f.mission_failure = inp.mission_failure
+            if f.mission_failure {
+                r.arming_failure(NAV_ALL, HC_SYSTEM, LOG_ERROR, "Mission cannot be completed")
+                r.say(SEV_CRITICAL, "Mission cannot be completed\t")
+            }
+            f.auto_mission_missing = inp.mission.seq_total == 0
         }
-        if f.local_position_invalid and f.mode_req_local_position & m != 0 {
-            out.push("No valid local position")
+        f.offboard_control_signal_lost = inp.offboard_time == 0 or
+            self.now > inp.offboard_time + int(self.p.get("COM_OF_LOSS_T") * 1e6)
+        hc.modes(c, f)
+        hc.open_drone_id(f)
+        hc.system(c, h, f)
+        hc.battery(c, self.battery, f)
+        hc.geofence(f, self.p.get_int("GF_ACTION"), inp.gf_max_dist, inp.gf_max_alt, inp.gf_custom)
+        hc.rc_and_data_link(c, h, f)
+        let _changed = r.finalize()
+        let reported = r.report(self.now, force)
+        if reported {
+            for (sev, text) in r.texts { self.messages.push((sev, text)) }
         }
-        if f.global_position_invalid and f.mode_req_global_position & m != 0 {
-            out.push("No valid global position")
-        }
-        if f.local_altitude_invalid and f.mode_req_local_alt & m != 0 {
-            out.push("No valid altitude")
-        }
-        if f.home_position_invalid and f.mode_req_home_position & m != 0 {
-            out.push("No valid home position")
-        }
-        if f.auto_mission_missing and f.mode_req_mission & m != 0 { out.push("No valid mission") }
-        if f.offboard_control_signal_lost and f.mode_req_offboard_signal & m != 0 {
-            out.push("No offboard signal")
-        }
-        if f.mode_not_supported & m != 0 { out.push("Mode not supported") }
-        if not inp.ekf_tilt_align or not inp.ekf_yaw_align {
-            out.push("Preflight Fail: ekf2 not aligned")
-        }
-        if self.p.get_bool("COM_ARM_MIS_REQ") and f.auto_mission_missing {
-            out.push("Mission required")
-        }
-        if f.geofence_breached { out.push("Vehicle outside geofence") }
-        return out
+        return reported
     }
 
     fn _arm(self, reason: int, run_checks: bool, inp: CommanderInputs) -> int {
         if self.armed() { return 0 }
         if run_checks {
-            let fails = self.arming_failures(self.status.nav_state, inp)
-            if fails.len() > 0 {
-                for f in fails { self._say(SEV_CRITICAL, f"Preflight Fail: {f}") }
+            let _r = self._run_checks(inp, false, true)
+            if not self.checks.report.can_arm_in(self.status.nav_state) {
                 self._say(SEV_CRITICAL, "Arming denied: Resolve system health failures first")
                 return -1
             }
@@ -872,109 +902,6 @@ pub class Commander {
         }
     }
 
-    fn _validity(
-        self,
-        now: int,
-        valid: bool,
-        acc: float,
-        req: float,
-        ts: int,
-        last_fail: int,
-        was_valid: bool
-    ) -> list[any] {
-        var v = was_valid
-        var lf = last_fail
-        let stale = now > ts + 1000000 or ts == 0
-        let req_acc = if was_valid { req * 2.5 } else { req }
-        let ok = valid and not stale and ie.lt(acc, req_acc)
-        if ok {
-            if not was_valid and now > lf + 1000000 { v = true }
-        } else {
-            v = false
-            lf = now
-        }
-        let out: list[any] = [v, lf]
-        return out
-    }
-
-    fn _estimator_flags(self, inp: CommanderInputs) -> void {
-        let now = self.now
-        let f = self.flags
-        let fs_eph = self.p.get("COM_POS_FS_EPH")
-        let thr = if fs_eph < 0.0 { math.INF } else { fs_eph }
-        let g = inp.gpos
-        let gvalid = g.lat_lon_valid and g.alt_valid
-        var r = self._validity(
-            now,
-            gvalid,
-            g.eph,
-            thr,
-            g.timestamp,
-            self.last_gpos_fail,
-            not f.global_position_invalid
-        )
-        f.global_position_invalid = not r[0]
-        self.last_gpos_fail = r[1]
-        r = self._validity(
-            now,
-            gvalid,
-            g.eph,
-            math.INF,
-            g.timestamp,
-            self.last_gpos_relaxed_fail,
-            not f.global_position_invalid_relaxed
-        )
-        f.global_position_invalid_relaxed = not r[0]
-        self.last_gpos_relaxed_fail = r[1]
-        let l = inp.lpos
-        r = self._validity(
-            now,
-            l.xy_valid,
-            l.eph,
-            thr,
-            l.timestamp,
-            self.last_lpos_fail,
-            not f.local_position_invalid
-        )
-        f.local_position_invalid = not r[0]
-        self.last_lpos_fail = r[1]
-        r = self._validity(
-            now,
-            l.xy_valid,
-            l.eph,
-            math.INF,
-            l.timestamp,
-            self.last_lpos_relaxed_fail,
-            not f.local_position_invalid_relaxed
-        )
-        f.local_position_invalid_relaxed = not r[0]
-        self.last_lpos_relaxed_fail = r[1]
-        r = self._validity(
-            now,
-            l.v_xy_valid,
-            l.evh,
-            self.p.get("COM_VEL_FS_EVH"),
-            l.timestamp,
-            self.last_lvel_fail,
-            not f.local_velocity_invalid
-        )
-        f.local_velocity_invalid = not r[0]
-        self.last_lvel_fail = r[1]
-        f.local_altitude_invalid = not l.z_valid or now > l.timestamp + 1000000
-        let q = inp.att.q
-        let qn = math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3])
-        let eps = 1e-5
-        var elems_ok = true
-        for k in 0..4 {
-            if not ie.le(abs(q[k]), 1.0 + eps) { elems_ok = false }
-        }
-        f.attitude_invalid = inp.att.timestamp == 0 or
-            now > inp.att.timestamp + 1000000 or
-            not ie.le(abs(1.0 - qn), eps) or
-            not elems_ok
-        f.angular_velocity_invalid = inp.rates_time == 0 or now >= inp.rates_time + 1000000
-    }
-
     fn _battery(self) -> void {
         let now = self.now
         let drain = max(self.p.get("SIM_BAT_DRAIN"), 1.0) * 1e6
@@ -989,15 +916,20 @@ pub class Commander {
         self.battery_voltage = (ve + self.battery_remaining * (vc - ve)) *
             self.p.get("BAT1_N_CELLS")
         self.last_bat = if self.armed() { now } else { 0 }
+        let b = self.battery
         let r = self.battery_remaining
-        self.flags.battery_warning = if r < self.p.get("BAT_EMERGEN_THR") {
-            3
-        } elif r < self.p.get("BAT_CRIT_THR") {
-            2
-        } elif r < self.p.get("BAT_LOW_THR") {
-            1
-        } else {
-            0
+        b.timestamp = now
+        b.remaining = r
+        if now > 2000000 {
+            b.warning = if r < self.p.get("BAT_EMERGEN_THR") {
+                3
+            } elif r < self.p.get("BAT_CRIT_THR") {
+                2
+            } elif r < self.p.get("BAT_LOW_THR") {
+                1
+            } else {
+                0
+            }
         }
     }
 
@@ -1012,28 +944,34 @@ pub class Commander {
         self._land_detector(inp)
         self.mission_in_progress = self.status.nav_state == NAV_AUTO_MISSION and
             not inp.mission.finished
-        self._estimator_flags(inp)
-        self.flags.home_position_invalid = not self.home.valid_hpos
         self._home_update(
             inp,
             not self.armed() and inp.land.landed and not self.mission_in_progress
         )
-        self.flags.home_position_invalid = not self.home.valid_hpos
         self._auto_disarm(inp)
-        self._mission_update(inp)
         self._battery()
-        self.flags.auto_mission_missing = not inp.mission.valid or inp.mission.seq_total == 0
-        self.flags.mission_failure = inp.mission_failure
-        self.flags.navigator_failure = inp.navigator_failure
-        self.flags.geofence_breached = inp.geofence_breached
-        self.flags.manual_control_signal_lost = true
-        self.flags.offboard_control_signal_lost = inp.offboard_time == 0 or
-            now > inp.offboard_time + int(self.p.get("COM_OF_LOSS_T") * 1e6)
+        self._mission_update(inp)
         self._data_link(inp)
-        self.flags.gcs_connection_lost = self.status.gcs_connection_lost
+        if self.failure_detector.update(
+            now,
+            self.control_mode,
+            inp.att,
+            inp.att_sp,
+            inp.lpos,
+            inp.fd
+        ) {
+            self.status_changed = true
+        }
         let changed = self._mode_and_failsafe(inp)
-        self.status.pre_flight_checks_pass = self.arming_failures(self.status.nav_state, inp).len() ==
-            0
+        if now >= self.last_check + 100000 or self.status_changed or changed {
+            self.last_check = now
+            let _r = self._run_checks(inp, false, false)
+            let pass = self.checks.report.can_arm_in(self.status.nav_state)
+            if pass != self.status.pre_flight_checks_pass {
+                self.status.pre_flight_checks_pass = pass
+                self.status_changed = true
+            }
+        }
         for cmd in commands {
             if self.handle_command(cmd, inp) { self.status_changed = true }
         }
@@ -1042,7 +980,6 @@ pub class Commander {
             control_mode_for(self.status.nav_state, inp.offboard, self.control_mode)
             self.control_mode.flag_armed = self.armed()
             self.control_mode.timestamp = now
-            self.status.gcs_connection_lost = self.status.gcs_connection_lost
             self.status.timestamp = now
             self.last_status_pub = now
         }

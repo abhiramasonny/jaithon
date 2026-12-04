@@ -32,8 +32,14 @@ fn _inputs(t: int) -> CommanderInputs {
     g.eph = 0.5
     i.att.timestamp = t
     i.rates_time = t
-    i.ekf_tilt_align = true
-    i.ekf_yaw_align = true
+    let h = i.health
+    h.accel_device_id = 1310988
+    h.gyro_device_id = 1310988
+    h.mag_device_id = 197388
+    h.baro_device_id = 6620172
+    h.est_mag_id = 197388
+    h.cs_yaw_align = true
+    h.cs_gnss_pos = true
     i.land.timestamp = 1
     i.land.landed = true
     i.mission.valid = true
@@ -41,7 +47,14 @@ fn _inputs(t: int) -> CommanderInputs {
     return i
 }
 
-fn _run(c: Commander, i: CommanderInputs, t0: int, t1: int, cmds: list[VehicleCommand]) -> int {
+fn _run(
+    c: Commander,
+    i: CommanderInputs,
+    t0: int,
+    t1: int,
+    cmds: list[VehicleCommand],
+    heartbeat: bool = true
+) -> int {
     var t = t0
     var first = true
     while t < t1 {
@@ -49,6 +62,13 @@ fn _run(c: Commander, i: CommanderInputs, t0: int, t1: int, cmds: list[VehicleCo
         i.gpos.timestamp = t
         i.att.timestamp = t
         i.rates_time = t
+        let h = i.health
+        h.accel_timestamp = t
+        h.gyro_timestamp = t
+        h.mag_timestamp = t
+        h.baro_timestamp = t
+        h.est_time = t
+        if heartbeat { i.gcs_heartbeat_time = t }
         let _p = c.run(t, i, if first { cmds } else { [] })
         first = false
         t += 10000
@@ -93,17 +113,22 @@ fn test_control_modes() -> void {
 fn test_arming_needs_an_aligned_estimator_and_valid_position() -> void {
     let c = Commander(ParamStore())
     let i = _inputs(1000000)
-    i.ekf_yaw_align = false
+    i.health.cs_yaw_align = false
     let t = _run(c, i, 1000000, 3000000, [_cmd(400, [1.0])])
     assert_false(c.armed())
     let acks = c.take_acks()
     assert_eq(acks[0].result, RESULT_TEMPORARILY_REJECTED)
     var denied = false
+    var reason = false
     for (sev, text) in c.take_messages() {
-        if text.starts_with("Arming denied") { denied = true }
+        if text == "Arming denied: Resolve system health failures first\t" { denied = true }
+        if text == "Preflight Fail: no heading reference" { reason = true }
     }
     assert_true(denied)
-    i.ekf_yaw_align = true
+    assert_true(reason)
+    assert_eq(c.arming_failures(NAV_AUTO_LOITER), ["No heading reference"])
+    assert_false(c.status.pre_flight_checks_pass)
+    i.health.cs_yaw_align = true
     let t2 = _run(c, i, t, t + 2000000, [_cmd(400, [1.0])])
     assert_true(c.armed())
     assert_eq(c.take_acks()[0].result, RESULT_ACCEPTED)
@@ -164,9 +189,9 @@ fn test_gcs_loss_is_detected_after_com_dl_loss_t() -> void {
     let c = Commander(ParamStore())
     let i = _inputs(1000000)
     i.gcs_heartbeat_time = 1000000
-    let t = _run(c, i, 1000000, 10900000, [])
+    let t = _run(c, i, 1000000, 10900000, [], false)
     assert_false(c.status.gcs_connection_lost)
-    let _t2 = _run(c, i, t, t + 300000, [])
+    let _t2 = _run(c, i, t, t + 300000, [], false)
     assert_true(c.status.gcs_connection_lost)
     assert_eq(c.status.gcs_connection_lost_counter, 1)
 }
