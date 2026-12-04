@@ -7,10 +7,11 @@ from std.linalg import quat, transform, vec3
 from std.os import temp_dir
 from std.render import BASIC, Camera, CameraSensor, EnvironmentMap, Intrinsics, Material, PATHTRACE, RASTER, RenderSettings, Renderer
 from std.render import SURFACE_CONCRETE, Scene, Sky, Target, Texture, encode_rgba, has_raytracing, is_available
-from std.render import GrassField, GrassPreset, Terrain, look_at, plane, procedural_textures, sphere
+from std.render import GrassField, GrassPreset, Terrain, box, look_at, plane, procedural_textures, sphere
 from std.render.dae import parse_dae
 from std.render.gltf import parse_gltf
 from std.render.obj import load_obj
+import std.math as math
 from std.test import assert_eq, assert_near, assert_true
 
 fn _rt() -> bool { return is_available() and has_raytracing() }
@@ -363,5 +364,38 @@ fn test_sensor_noise_is_repeatable_per_seed() -> void {
     mean /= 64.0 * 48.0
     let sd = (sq / (64.0 * 48.0) - mean * mean) ** 0.5
     assert_true(sd > 2.0 and sd < 30.0, f"noise is visible but bounded, sd {sd}")
+    scene.free()
+}
+
+fn _pan(t: float) -> transform {
+    let yaw = 2.0 * t
+    return transform(quat(0.0, 0.0, math.sin(yaw / 2.0), math.cos(yaw / 2.0)), vec3(0.0, 0.0, 1.0))
+}
+
+fn _row_x(ids: array[any], v: int) -> float {
+    var s = 0.0
+    var n = 0.0
+    for u in 0..128 {
+        if ids[v * 128 + u] == 7 {
+            s += u
+            n += 1.0
+        }
+    }
+    return s / max(n, 1.0)
+}
+
+fn test_rolling_shutter_slants_a_pole_by_the_pan_during_readout() -> void {
+    if not is_available() { return }
+    let scene = Scene()
+    let pole = scene.add_mesh(box(0.1, 0.1, 6.0), Material([1.0, 1.0, 1.0, 1.0], unlit: true), transform(quat(), vec3(5.0, 0.0, 1.0)))
+    pole.set_ids(7)
+    let k = Intrinsics(128, 96, 100.0, 100.0, 63.5, 47.5)
+    let cam = CameraSensor(k, rgb: false, segmentation: true)
+    cam.render_rolling(scene, _pan, 0.0, 0.02, bands: 24)
+    let ids = cam.instances()
+    let top = _row_x(ids, 2)
+    let bottom = _row_x(ids, 93)
+    let expect = 100.0 * 2.0 * 0.02 * (93.0 - 2.0) / 96.0
+    assert_near(abs(top - bottom), expect, 1.2, "the pole leans by focal length times pan rate times readout")
     scene.free()
 }

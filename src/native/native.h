@@ -573,6 +573,7 @@ bool        jaiRenderFrameEnd(void *target, bool wait, double *gpuMs);
 int         jaiRenderCapture(void *target, void *buffer, size_t bytes);
 void        jaiRenderSourceIntrinsics(const JaiRenderView *view, float *out);
 int         jaiRenderTargetRemap(void *target, const JaiRenderView *view, void *rgb);
+int         jaiRenderCopyBytes(void *src, void *dst, size_t offset, size_t bytes);
 int         jaiRenderCamera(void *scene, const JaiRenderView *view, void *rgb, void *depth,
                             void *instances, void *classes);
 int         jaiRenderLidarScan(void *scene, const JaiRenderLidar *lidar, void *ranges,

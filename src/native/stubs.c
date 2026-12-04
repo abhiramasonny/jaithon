@@ -1193,6 +1193,10 @@ void jaiRenderSourceIntrinsics(const JaiRenderView *view, float *out) {
     (void)view;
     for (int i = 0; i < 6; i++) out[i] = 0.0f;
 }
+int jaiRenderCopyBytes(void *src, void *dst, size_t offset, size_t bytes) {
+    (void)src; (void)dst; (void)offset; (void)bytes;
+    return -1;
+}
 int jaiRenderTargetRemap(void *target, const JaiRenderView *view, void *rgb) {
     (void)target; (void)view; (void)rgb;
     return -1;

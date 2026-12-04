@@ -738,6 +738,19 @@ static bool nRenderSourceIntrinsics(int argc, Value *args, Value *out) {
     return true;
 }
 
+static bool nRenderCopyBytes(int argc, Value *args, Value *out) {
+    (void)argc;
+    void *src, *dst;
+    int64_t offset, bytes;
+    if (!jaiArgInt(args[2], 3, "render_copy_bytes", &offset) || !jaiArgInt(args[3], 4, "render_copy_bytes", &bytes))
+        return false;
+    if (offset < 0 || bytes < 0) return jaiThrow(vm.cValueError, "render_copy_bytes(): negative range");
+    if (!arrayArg(args[0], 1, "render_copy_bytes", (size_t)(offset + bytes), false, &src) ||
+        !arrayArg(args[1], 2, "render_copy_bytes", (size_t)(offset + bytes), false, &dst))
+        return false;
+    return slotResult(jaiRenderCopyBytes(src, dst, (size_t)offset, (size_t)bytes), "render_copy_bytes", out);
+}
+
 static bool nRenderTargetRemap(int argc, Value *args, Value *out) {
     (void)argc;
     void *t, *rgb;
@@ -1034,6 +1047,7 @@ void jaiRegisterRenderPrimitives(void) {
     jaiDefineNative("__prim__.render_camera", nRenderCamera, 6, 6);
     jaiDefineNative("__prim__.render_source_intrinsics", nRenderSourceIntrinsics, 1, 1);
     jaiDefineNative("__prim__.render_target_remap", nRenderTargetRemap, 3, 3);
+    jaiDefineNative("__prim__.render_copy_bytes", nRenderCopyBytes, 4, 4);
     jaiDefineNative("__prim__.render_lidar", nRenderLidar, 6, 6);
     jaiDefineNative("__prim__.render_png", nRenderPng, 6, 6);
     jaiDefineNative("__prim__.render_image_encode", nRenderImageEncode, 7, 7);
