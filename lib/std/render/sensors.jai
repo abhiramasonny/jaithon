@@ -337,6 +337,8 @@ pub class Lidar {
     }
 }
 
+let _rigs: list[int] = [0]
+
 #: `BatchCamera` shading: sun and sky only.
 pub const SHADE_BASIC: int = 0
 #: `BatchCamera` shading: metallic-roughness GGX with base color and metallic-roughness textures.
@@ -404,7 +406,7 @@ pub class Randomization {
 #: (packed sRGB RGBA8), `depth()` (meters along the optical axis, +inf for nothing), `instances()` and
 #: `classes()` (the ids from `Node.set_ids`), `normals()` (packed RGBA8 of 0.5 + 0.5 n in the optical frame:
 #: x right, y down, z forward) and `flow()` (two floats per pixel: the pixel's position now minus where the
-#: same surface point was in the previous render, in pixels). Shadows trace the sun against the shared nodes
+#: same surface point was in this camera rig's previous render, in pixels: backward flow). Shadows trace the sun against the shared nodes
 #: and that world's bodies only; each world's bodies must stay within `world_extent` meters of its origin.
 #:
 #: ```
@@ -424,6 +426,7 @@ pub class BatchCamera {
     let _params: array[any]
     var _randomized: bool
     var _cameras: array[any]?
+    let _rig: int
 
     #: Cameras of `intrinsics` for `worlds` worlds producing the outputs switched on.
     pub fn init(
@@ -480,6 +483,8 @@ pub class BatchCamera {
         self._params = array(F32, worlds * 16, device: GPU)
         self._randomized = false
         self._cameras = null
+        _rigs[0] += 1
+        self._rig = _rigs[0]
     }
 
     fn _need(self, k: int, what: str) -> array[any] {
@@ -588,19 +593,35 @@ pub class BatchCamera {
         }
         let r = randomize ?? Randomization()
         let on = randomize is not null
-        let opts = [float(self.shading), if self.shadows {
-            1.0
-        } else {
-            0.0
-        }, self.world_extent, if on {
-            1.0
-        } else {
-            0.0
-        }, r.sun_elevation[0], r.sun_elevation[1], r.sun_azimuth[0], r.sun_azimuth[1], r.sun_intensity[0], r.sun_intensity[1], r.sun_kelvin[0], r.sun_kelvin[1], r.ambient[0], r.ambient[1], r.focal[0], r.focal[1], r.principal, r.value, r.hue, r.roughness[0], r.roughness[1], r.metallic, if reset {
-            1.0
-        } else {
-            0.0
-        }, 0.0]
+        let shadow_flag = if self.shadows { 1.0 } else { 0.0 }
+        let random_flag = if on { 1.0 } else { 0.0 }
+        let reset_flag = if reset { 1.0 } else { 0.0 }
+        let opts = [
+            float(self.shading),
+            shadow_flag,
+            self.world_extent,
+            random_flag,
+            r.sun_elevation[0],
+            r.sun_elevation[1],
+            r.sun_azimuth[0],
+            r.sun_azimuth[1],
+            r.sun_intensity[0],
+            r.sun_intensity[1],
+            r.sun_kelvin[0],
+            r.sun_kelvin[1],
+            r.ambient[0],
+            r.ambient[1],
+            r.focal[0],
+            r.focal[1],
+            r.principal,
+            r.value,
+            r.hue,
+            r.roughness[0],
+            r.roughness[1],
+            r.metallic,
+            reset_flag,
+            float(self._rig),
+        ]
         let rec = view_record(
             transform(),
             self.intrinsics,

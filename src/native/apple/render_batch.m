@@ -47,12 +47,17 @@ typedef struct {
 
 static char kBatchKey;
 
-static JaiRBatchState *batchState(JaiRScene *s) {
-    JaiRBatchState *st = objc_getAssociatedObject(s, &kBatchKey);
+static JaiRBatchState *batchState(JaiRScene *s, uint32_t rig) {
+    NSMutableDictionary<NSNumber *, JaiRBatchState *> *rigs = objc_getAssociatedObject(s, &kBatchKey);
+    if (rigs == nil) {
+        rigs = [[NSMutableDictionary alloc] init];
+        objc_setAssociatedObject(s, &kBatchKey, rigs, OBJC_ASSOCIATION_RETAIN);
+    }
+    JaiRBatchState *st = rigs[@(rig)];
     if (st == nil) {
         st = [[JaiRBatchState alloc] init];
         st->tex = [[NSMutableDictionary alloc] init];
-        objc_setAssociatedObject(s, &kBatchKey, st, OBJC_ASSOCIATION_RETAIN);
+        rigs[@(rig)] = st;
     }
     return st;
 }
@@ -209,7 +214,7 @@ int jaiRenderBatch(void *scene, const JaiRenderView *view, void *cameraPoses, in
             pending = gAsyncCommands != nil;
         }
         if (pending) jaiGpuFlush();
-        JaiRBatchState *st = batchState(s);
+        JaiRBatchState *st = batchState(s, (uint32_t)o[23]);
         int W = view->width, H = view->height;
         int layers = (int)(worlds < BATCH_LAYERS ? worlds : BATCH_LAYERS);
         bool full = outs[4] != NULL || outs[5] != NULL;

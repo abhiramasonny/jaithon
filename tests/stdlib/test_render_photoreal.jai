@@ -697,3 +697,45 @@ fn test_dataset_writer_coco_and_kitti_match_the_geometry() -> void {
     )
     scene.free()
 }
+
+fn test_batch_textures_and_texture_randomization() -> void {
+    if not is_available() { return }
+    let scene = Scene()
+    scene.add_mesh(
+        plane(40.0, 40.0),
+        Material([1.0, 1.0, 1.0, 1.0], unlit: true, texture: Texture(_png(0xFF00FF00)))
+    )
+    let b = scene.add_mesh(box(0.8, 0.8, 0.8), Material([1.0, 1.0, 1.0, 1.0], unlit: true))
+    b.bind_body(0, random_texture: true)
+    let n = 16
+    let bodies = array(transform, n, device: GPU)
+    let cams = array(transform, n, device: GPU)
+    let seeds = array(U32, n, device: GPU)
+    for w in 0..n {
+        bodies[w] = transform(quat(), vec3(3.0, 0.0, 0.5))
+        cams[w] = transform(quat(), vec3(0.0, 0.0, 0.5))
+        seeds[w] = if w < 2 { 5 } else { 100 + w }
+    }
+    let r = Randomization(
+        value: 0.0,
+        hue: 0.0,
+        textures: [Texture(_png(0xFF0000FF)), Texture(_png(0xFFFF0000))]
+    )
+    let k = Intrinsics(32, 32, 30.0, 30.0, 15.5, 15.5)
+    let cam = BatchCamera(k, n)
+    cam.render(scene, cams, bodies: bodies, bodies_per_world: 1, randomize: r, seeds: seeds)
+    let rgb = cam.rgb()
+    let floor = rgb[31 * 32 + 16]
+    assert_true(floor >> 8 & 255 > 200 and floor & 255 < 40, "the floor shows its green texture")
+    var reds = 0
+    var blues = 0
+    for w in 0..n {
+        let c = rgb[w * 1024 + 16 * 32 + 16]
+        if c & 255 > 200 and c >> 16 & 255 < 40 { reds += 1 }
+        if c >> 16 & 255 > 200 and c & 255 < 40 { blues += 1 }
+    }
+    assert_eq(reds + blues, n, "every box wears one pool texture")
+    assert_true(reds > 0 and blues > 0, f"seeds pick both textures ({reds} red, {blues} blue)")
+    assert_eq(rgb[16 * 32 + 16], rgb[1024 + 16 * 32 + 16], "equal seeds pick the same texture")
+    scene.free()
+}

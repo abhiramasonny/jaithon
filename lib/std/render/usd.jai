@@ -749,6 +749,7 @@ fn _interp(p: UsdPrim, name: str, fallback: str) -> str {
 }
 
 class _Builder {
+    pub let unit: float
     pub let file: str
     pub let base_dir: str
     pub let index: dict[str, UsdPrim]
@@ -758,7 +759,8 @@ class _Builder {
     pub var materials: dict[str, MaterialData]
     pub var textures: dict[str, bytes?]
 
-    fn init(self, file: str, base_dir: str) {
+    fn init(self, file: str, base_dir: str, unit: float) {
+        self.unit = unit
         self.file = file
         self.base_dir = base_dir
         self.index = {}
@@ -820,7 +822,12 @@ class _Builder {
                 self.parts.push(ModelPart(mesh, self.material(p, mat), world))
             }
         } elif t == "Camera" {
-            let clip = _v3(p.get("clippingRange", null), [0.1, 1000.0, 0.0])
+            let cr = p.get("clippingRange")
+            let clip = if isinstance(cr, list) and cr.len() >= 2 {
+                [_f(cr[0], 0.1), _f(cr[1], 1000.0)]
+            } else {
+                [0.1, 1000.0]
+            }
             self.cameras.push(
                 UsdCamera(
                     p.path,
@@ -828,8 +835,8 @@ class _Builder {
                     _f(p.get("focalLength"), 50.0),
                     _f(p.get("horizontalAperture"), 20.955),
                     _f(p.get("verticalAperture"), 15.2908),
-                    clip[0],
-                    clip[1]
+                    clip[0] * self.unit,
+                    clip[1] * self.unit
                 )
             )
         } elif t.ends_with("Light") {
@@ -837,7 +844,7 @@ class _Builder {
             let k = _f(p.get("inputs:intensity", p.get("intensity")), 1.0) *
                 2.0 ** _f(p.get("inputs:exposure", p.get("exposure")), 0.0)
             let tex = p.get("inputs:texture:file", p.get("texture:file"))
-            self.lights.push(UsdLight(p.path, t, world, [color[0] * k, color[1] * k, color[2] * k], _f(p.get("inputs:radius", p.get("radius")), 0.5), _f(p.get("inputs:angle", p.get("angle")), 0.53), _f(p.get("inputs:shaping:cone:angle", p.get("shaping:cone:angle")), 180.0), if tex is _Ref {
+            self.lights.push(UsdLight(p.path, t, world, [color[0] * k, color[1] * k, color[2] * k], _f(p.get("inputs:radius", p.get("radius")), 0.5) * self.unit, _f(p.get("inputs:angle", p.get("angle")), 0.53), _f(p.get("inputs:shaping:cone:angle", p.get("shaping:cone:angle")), 180.0), if tex is _Ref {
                 self.resolve(tex.text)
             } else {
                 ""
@@ -1118,7 +1125,7 @@ pub fn parse_usda(text: str, base_dir: str = "", file: str = "<usda>") -> UsdSta
     let mpu = _f(meta.get("metersPerUnit"), 0.01)
     var root = _scale(mpu, mpu, mpu)
     if up == "Y" { root = mul16(_rot(0, 90.0), root) }
-    let b = _Builder(file, base_dir)
+    let b = _Builder(file, base_dir, mpu)
     for p in prims { b.register(p) }
     for p in prims { b.walk(p, root, null) }
     return UsdStage(ModelData(b.parts, false), b.cameras, b.lights, prims, up, mpu)

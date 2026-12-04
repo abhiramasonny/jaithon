@@ -95,6 +95,13 @@ def Xform "World"
     {
         float inputs:radius = 0.1
     }
+
+    def SphereLight "Lamp"
+    {
+        float inputs:radius = 0.2
+        double3 xformOp:translate = (0, 0, 4)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
 }
 """
 
@@ -147,7 +154,11 @@ fn test_usda_cameras_and_lights() -> void {
     let fwd = pose.q.rotate(vec3(1.0, 0.0, 0.0))
     assert_near(fwd.y, 1.0, 1e-4, "a camera turned 90 degrees about x looks along +y")
     assert_near(pose.p.y, -5.0, 1e-5)
-    assert_eq(st.lights.len(), 1, "inactive prims are skipped")
+    assert_eq(st.lights.len(), 2, "inactive prims are skipped")
+    let lamp = st.lights[1]
+    assert_near(lamp.radius, 0.1, 1e-6, "light radii are in layer units")
+    assert_near(lamp.position().z, 2.0, 1e-6)
+    assert_near(cam.far, 250.0, 1e-3, "clipping ranges are in layer units")
     let sun = st.lights[0]
     assert_eq(sun.kind, "DistantLight")
     assert_near(sun.radiance[0], 6.0, 1e-5, "intensity 3 at exposure 1")

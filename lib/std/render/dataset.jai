@@ -129,7 +129,8 @@ fn _fmt(x: float) -> str { return f"{x:.2f}" }
 #: (class id to name; ids start at 1, 0 is background). With "coco" in `formats`, frames go to
 #: `root/images` (plus `depth`, `instances`, `normals` for the outputs the cameras make) and `close()`
 #: writes `root/annotations.json`. With "kitti", frames go to `root/kitti/{image_2, label_2, calib}` plus
-#: `depth_2` (uint16 PNG of meters x 256, 0 for nothing) and `flow` (KITTI flow PNG) when present.
+#: `depth_2` (uint16 PNG of meters x 256, 0 for nothing) and `flow` (KITTI's 16-bit encoding of the cameras' backward flow, previous
+#: frame to this one) when present. Id images (`instances`, `semantic`) hold each 32-bit id in RGBA, red lowest.
 pub class DatasetWriter {
     pub let root: str
     pub let categories: dict[int, str]
@@ -192,6 +193,12 @@ pub class DatasetWriter {
                 f"{self._dir("instances")}/{name}.png",
                 encode_rgba(cams.instances(), w, h, alpha: true, offset: world * n)
             )
+            if cams.has("semantic") {
+                save_png(
+                    f"{self._dir("semantic")}/{name}.png",
+                    encode_rgba(cams.classes(), w, h, alpha: true, offset: world * n)
+                )
+            }
             if cams.has("normals") {
                 save_png(
                     f"{self._dir("normals")}/{name}.png",
