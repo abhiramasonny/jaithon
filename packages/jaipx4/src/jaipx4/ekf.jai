@@ -192,6 +192,8 @@ const F_RS_VELD: int = 1215
 const F_RS_POSNE: int = 1216
 const F_RS_POSD: int = 1218
 const F_RS_QUAT: int = 1219
+#: The quaternion change of the last attitude reset (`vehicle_attitude.delta_q_reset`).
+pub const F_RESET_QUAT: int = 1219
 const F_RS_HAGL: int = 1223
 const F_ZGU_DA: int = 1224
 const F_ZGU_DT: int = 1227
@@ -306,6 +308,8 @@ const OP_IMUPOS: int = 41
 const OP_DAS: int = 44
 const OP_DASDT: int = 48
 const OP_UYAW: int = 49
+#: The output predictor's unaided yaw (`OutputPredictor::getUnaidedYaw`, `vehicle_local_position.unaided_heading`).
+pub const F_UNAIDED_YAW: int = 1539
 const OP_VTAU: int = 50
 const OP_PTAU: int = 51
 const OP_GRAV: int = 52

@@ -29,7 +29,8 @@ pub fn fly(scenario: str, out: str, seed: int = 1) -> bool {
     let sim = make_sim(scenario, seed)
     let sitl = Sitl(sim, params, 0, gcs.port(), -1, 0, f"{out}/log/jaipx4.ulg")
     let wall0 = monotonic_ns()
-    for link in sitl.links { link.cap_rates(10.0) }
+    let cap = if scenario == "manual" { 50.0 } else { 10.0 }
+    for link in sitl.links { link.cap_rates(cap) }
     let pump = fn() -> void { for _k in 0..sitl.io_every { sitl.step() } }
     let s = fly_scenario(scenario, gcs, pump)
     let wall = (monotonic_ns() - wall0) / 1e9
@@ -129,7 +130,7 @@ fn main() {
         serve(seconds, realtime, remote, logs, local, onboard, root)
     } else {
         print(
-            "usage: jaipx4 fly <mission|steps|wind> <out-dir> [seed] | reference <mission|steps|wind> <out-dir> [seed] | serve [--seconds S] [--fast] [--gcs-port P] [--gcs-local P] [--onboard-local P (-1 disables)] [--log DIR] [--root DIR (default $TMPDIR/jaipx4-<gcs-local>)]"
+            "usage: jaipx4 fly <mission|steps|wind|manual> <out-dir> [seed] | reference <mission|steps|wind|manual> <out-dir> [seed] | serve [--seconds S] [--fast] [--gcs-port P] [--gcs-local P] [--onboard-local P (-1 disables)] [--log DIR] [--root DIR (default $TMPDIR/jaipx4-<gcs-local>)]"
         )
         os.exit(2)
     }

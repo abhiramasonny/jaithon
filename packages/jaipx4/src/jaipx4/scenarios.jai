@@ -15,6 +15,10 @@ pub class Scenario {
     pub var events: dict[str, int]
     pub var ok: bool
     pub var wall_limit: float
+    #: The joystick MANUAL_CONTROL sample (x, y, z, r) streamed at 20 Hz while `sticks_on`.
+    pub var sticks: list[int]
+    pub var sticks_on: bool
+    var sticks_next: int
 
     pub fn init(self, gcs: Gcs, pump: fn() -> void) {
         self.gcs = gcs
@@ -22,6 +26,9 @@ pub class Scenario {
         self.events = {}
         self.ok = false
         self.wall_limit = 600.0
+        self.sticks = [0, 0, 500, 0]
+        self.sticks_on = false
+        self.sticks_next = 0
     }
 
     fn _until(self, done: fn() -> bool, seconds: float, what: str) -> bool {
@@ -30,6 +37,11 @@ pub class Scenario {
         while not done() {
             self.pump()
             self.gcs.poll()
+            if self.sticks_on and self.gcs.time_ms >= self.sticks_next {
+                let s = self.sticks
+                self.gcs.manual_control(s[0], s[1], s[2], s[3])
+                self.sticks_next = self.gcs.time_ms + 50
+            }
             if self.gcs.heard and self.gcs.time_ms - start > int(seconds * 1000.0) {
                 print(f"timeout waiting for {what}")
                 return false
@@ -198,6 +210,66 @@ pub class Scenario {
         if not self._until(|| not g.armed, 120.0, "landing") { return false }
         self._mark("landed")
         self._wait(2.0)
+        self.ok = true
+        return true
+    }
+
+    fn _stick(self, x: int, y: int, z: int, r: int, seconds: float, name: str) -> void {
+        self.sticks = [x, y, z, r]
+        self._mark(name)
+        self._wait(seconds)
+    }
+
+    #: Joystick flight over MAVLink MANUAL_CONTROL at 20 Hz (COM_RC_IN_MODE 1): arm by the stick gesture in
+    #: Position mode, climb by throttle to 5 m, Position steps (forward, right, yaw, climb), Altitude mode steps,
+    #: Stabilized briefly, back to Position, descend by throttle to touchdown and disarm by the stick gesture.
+    pub fn manual(self) -> bool {
+        let g = self.gcs
+        if not self._ready() { return false }
+        if not self._set_params([("COM_RC_IN_MODE", 1.0, true)]) { return false }
+        self.sticks_on = true
+        self._stick(0, 0, 500, 0, 3.0, "ready")
+        if not self._command(MAV_CMD_SET_MODE, [1.0, 3.0, 0.0], "position mode", 3) { return false }
+        self._stick(0, 0, 500, 0, 1.0, "position_mode")
+        self.sticks = [0, 0, 0, 1000]
+        if not self._until(|| g.armed, 10.0, "the arm gesture") { return false }
+        self._mark("armed")
+        self._stick(0, 0, 500, 0, 2.0, "centre")
+        self.sticks = [0, 0, 800, 0]
+        self._mark("climb")
+        if not self._until(|| g.position[2] < -5.0, 30.0, "the climb by throttle") { return false }
+        self._stick(0, 0, 500, 0, 8.0, "hover")
+        self._stick(600, 0, 500, 0, 4.0, "pos_forward")
+        self._stick(0, 0, 500, 0, 6.0, "pos_stop1")
+        self._stick(0, 600, 500, 0, 4.0, "pos_right")
+        self._stick(0, 0, 500, 0, 6.0, "pos_stop2")
+        self._stick(0, 0, 500, 500, 3.0, "pos_yaw")
+        self._stick(0, 0, 500, 0, 5.0, "pos_stop3")
+        self._stick(0, 0, 750, 0, 3.0, "pos_climb")
+        self._stick(0, 0, 500, 0, 6.0, "pos_stop4")
+        if not self._command(MAV_CMD_SET_MODE, [1.0, 2.0, 0.0], "altitude mode", 3) { return false }
+        self._stick(0, 0, 500, 0, 3.0, "altitude")
+        self._stick(400, 0, 500, 0, 3.0, "alt_forward")
+        self._stick(0, 0, 500, 0, 5.0, "alt_stop1")
+        self._stick(0, 0, 300, 0, 2.0, "alt_descend")
+        self._stick(0, 0, 500, 0, 4.0, "alt_stop2")
+        if not self._command(MAV_CMD_SET_MODE, [1.0, 7.0, 0.0], "stabilized mode", 3) {
+            return false
+        }
+        self._stick(0, 0, 500, 0, 3.0, "stabilized")
+        if not self._command(MAV_CMD_SET_MODE, [1.0, 3.0, 0.0], "position mode", 3) { return false }
+        self._stick(0, 0, 500, 0, 8.0, "position")
+        self.sticks = [0, 0, 150, 0]
+        self._mark("descend")
+        if not self._until(|| g.landed_state == 1 or not g.armed, 60.0, "touchdown") {
+            return false
+        }
+        self._mark("touchdown")
+        self.sticks = [0, 0, 0, -1000]
+        if not self._until(|| not g.armed, 10.0, "the disarm gesture") { return false }
+        self._mark("landed")
+        self._stick(0, 0, 0, 0, 2.0, "release")
+        self.sticks_on = false
         self.ok = true
         return true
     }
