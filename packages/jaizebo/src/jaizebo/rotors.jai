@@ -7,7 +7,7 @@ from .phys.world import World
 from .scene_sync import SceneSync
 
 #: Copies of a blade drawn across the swept arc at speed.
-pub const GHOSTS: int = 24
+pub const GHOSTS: int = 48
 
 #: Blade arc per frame (radians) below which the blade is drawn sharp.
 pub const SHARP_ARC: float = 0.12

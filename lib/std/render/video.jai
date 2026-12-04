@@ -47,15 +47,11 @@ pub class VideoWriter {
         self.frames = 0
         self._closed = false
         let bitrate = if quality > 1.0 { int(quality) } else { 0 }
-        self._handle = __prim__.video_open(
-            path,
-            width,
-            height,
-            fps,
-            _codec_id(codec),
-            if bitrate > 0 { 0.0 } else { quality },
-            bitrate
-        )
+        self._handle = __prim__.video_open(path, width, height, fps, _codec_id(codec), if bitrate > 0 {
+            0.0
+        } else {
+            quality
+        }, bitrate)
     }
 
     #: Append a frame at `time` seconds (default: frame index over fps; times must increase). `frame` is
@@ -65,11 +61,29 @@ pub class VideoWriter {
         if self._closed { throw RuntimeError("VideoWriter.write(): the writer is closed") }
         let t = time ?? -1.0
         if isinstance(frame, bytes) {
-            self.frames = __prim__.video_write_pixels(self._handle, frame, self.width, self.height, t)
+            self.frames = __prim__.video_write_pixels(
+                self._handle,
+                frame,
+                self.width,
+                self.height,
+                t
+            )
         } elif isinstance(frame, array) {
-            self.frames = __prim__.video_write_pixels(self._handle, frame.raw(), self.width, self.height, t)
+            self.frames = __prim__.video_write_pixels(
+                self._handle,
+                frame.raw(),
+                self.width,
+                self.height,
+                t
+            )
         } elif isinstance(frame, list) {
-            self.frames = __prim__.video_write_pixels(self._handle, frame, self.width, self.height, t)
+            self.frames = __prim__.video_write_pixels(
+                self._handle,
+                frame,
+                self.width,
+                self.height,
+                t
+            )
         } else {
             self.frames = __prim__.video_write_target(self._handle, frame.handle, t)
         }
@@ -129,7 +143,9 @@ pub fn extract_frames(
     every_seconds: float = 1.0,
     width: int = 0
 ) -> list[str] {
-    if not (every_seconds > 0.0) { throw ValueError("extract_frames(): every_seconds must be positive") }
+    if not every_seconds > 0.0 {
+        throw ValueError("extract_frames(): every_seconds must be positive")
+    }
     let info = probe(path)
     Path(out_dir).mkdir(parents: true, exist_ok: true)
     var paths: list[str] = []
@@ -163,8 +179,8 @@ pub fn contact_sheet(
     let sheet = array(U32, sheet_w * sheet_h, device: GPU)
     let raw = sheet.raw()
     for i in 0..count {
-        let x = gap + (i % cols) * (thumb_width + gap)
-        let y = gap + (i // cols) * (th + gap)
+        let x = gap + i % cols * (thumb_width + gap)
+        let y = gap + i // cols * (th + gap)
         __prim__.video_frame(path, info.duration * i / count, thumb_width, th, raw, sheet_w, x, y)
     }
     write_bytes(out_path, encode_rgba(sheet, sheet_w, sheet_h))

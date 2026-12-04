@@ -4,7 +4,8 @@
 from std.gpu.launch import CPU, GPU, U32, array
 from std.linalg import mat44
 from std.render import Material, Mesh, ModelData, Node, Scene, Texture, box, capsule, cylinder, encode_rgba
-from std.render import load_model, mul16, plane, sphere
+from std.render import PointLight, SpotLight, load_model, mul16, plane, sphere
+from std.linalg import vec3
 from std.render.data import MeshData
 from .looks import TextureCache, linear_rgba, material_of
 from .phys.appearance import MaterialSpec
@@ -51,6 +52,24 @@ pub fn body_instance_id(b: int) -> int { return b + 1 }
 
 #: The body an instance id from a segmentation image belongs to, or -1 for the background.
 pub fn instance_body(id: int) -> int { return id - 1 }
+
+fn _rotate(q: list[float], v: list[float]) -> list[float] {
+    let w = q[0]
+    let x = q[1]
+    let y = q[2]
+    let z = q[3]
+    return [
+        (1.0 - 2.0 * (y * y + z * z)) * v[0] +
+            2.0 * (x * y - z * w) * v[1] +
+            2.0 * (x * z + y * w) * v[2],
+        2.0 * (x * y + z * w) * v[0] +
+            (1.0 - 2.0 * (x * x + z * z)) * v[1] +
+            2.0 * (y * z - x * w) * v[2],
+        2.0 * (x * z - y * w) * v[0] +
+            2.0 * (y * z + x * w) * v[1] +
+            (1.0 - 2.0 * (x * x + y * y)) * v[2],
+    ]
+}
 
 @compile
 fn _unweld(
@@ -508,6 +527,56 @@ pub class SceneSync {
             if m.geom_bodyid[g] == b { out.push(self.part_nodes[k]) }
         }
         return out
+    }
+
+    #: Light the scene as the model file does: its first directional light (SDF `<light type="directional">`, MJCF
+    #: `<light directional="true">`) becomes the sun, point and spot lights become std.render lights. Returns
+    #: how many lights were applied.
+    pub fn apply_model_lights(self, sun_intensity: float = 3.2) -> int {
+        var count = 0
+        var have_sun = false
+        let sky = self.scene.sky
+        for p in self.world.model.plugins {
+            if (p.get("kind") ?? "") != "light" { continue }
+            let attrs: dict[str, str] = p.get("attrs") ?? {}
+            let kind: str = p.get("type") ?? (if (attrs.get("directional") ?? "false") == "true" {
+                "directional"
+            } else {
+                "spot"
+            })
+            let q: list[float] = p.get("quat") ?? [1.0, 0.0, 0.0, 0.0]
+            let raw: list[float] = (p.get("direction") ?? p.get("dir")) ?? [0.0, 0.0, -1.0]
+            let d = if p.has("direction") { _rotate(q, raw) } else { raw }
+            let color: list[float] = p.get("diffuse") ?? [1.0, 1.0, 1.0]
+            let pos: list[float] = p.get("pos") ?? [0.0, 0.0, 0.0]
+            if kind == "directional" {
+                if have_sun { continue }
+                have_sun = true
+                sky.sun_direction = vec3(d[0], d[1], d[2]).normalized()
+                sky.sun_color = [color[0], color[1], color[2]]
+                sky.sun_intensity = sun_intensity
+                self.scene.update_sky()
+            } elif kind == "point" {
+                let _i = self.scene.add_light(
+                    PointLight(
+                        vec3(pos[0], pos[1], pos[2]),
+                        [color[0], color[1], color[2]],
+                        20.0
+                    )
+                )
+            } else {
+                let _i = self.scene.add_light(
+                    SpotLight(
+                        vec3(pos[0], pos[1], pos[2]),
+                        vec3(d[0], d[1], d[2]),
+                        [color[0], color[1], color[2]],
+                        20.0
+                    )
+                )
+            }
+            count += 1
+        }
+        return count
     }
 
     #: The row-major world matrix part `k` was last placed at.

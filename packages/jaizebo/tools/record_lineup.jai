@@ -181,7 +181,7 @@ if sim_only { os.exit(0) }
 
 let sync = SceneSync(w, planes: false)
 let env = Environment(sync.scene, "airfield", pad: false)
-let orbit = OrbitRig(vec3(0.4, 0.0, 0.35), 4.6, 1.5, 0.11, -1.9, 0.62)
+let orbit = OrbitRig(vec3(0.0, -0.3, 0.3), 5.6, 1.7, 0.1, -1.6, 0.66)
 let chase = ChaseCam(1.0, 0.4, 1.6, fov_y: 0.6, rate: 2.0)
 
 class Clock {

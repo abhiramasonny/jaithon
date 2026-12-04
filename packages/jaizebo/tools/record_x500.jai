@@ -1,6 +1,6 @@
 #: Render a PX4 SITL x500 flight from a `jaizebo fly jaizebo` run's `states.csv` (sim truth every 4 ms step: pose and
 #: rotor speeds) with PX4's own x500 meshes, spinning blurred props and cinematic cameras, as a 1080p60 MP4.
-#: Run: `jaithon run packages/jaizebo/tools/record_x500.jai <run-dir> <out.mp4> [width height fps]`.
+#: Run: `jaithon run packages/jaizebo/tools/record_x500.jai <run-dir> <out.mp4> [width height fps] [--world <gz world.sdf>]`.
 import std.math as math
 import std.os as os
 from std.io import read_file
@@ -22,9 +22,10 @@ for (i, a) in args.enumerate() {
 }
 let run_dir = args[k + 1]
 let out = args[k + 2]
-let width = if args.len() > k + 3 { int(args[k + 3]) } else { 1920 }
-let height = if args.len() > k + 4 { int(args[k + 4]) } else { 1080 }
-let fps = if args.len() > k + 5 { float(args[k + 5]) } else { 60.0 }
+let sized = args.len() > k + 5 and args[k + 3] != "--world"
+let width = if sized { int(args[k + 3]) } else { 1920 }
+let height = if sized { int(args[k + 4]) } else { 1080 }
+let fps = if sized { float(args[k + 5]) } else { 60.0 }
 
 let lines = read_file(f"{run_dir}/states.csv").split("\n")
 var rows: list[list[float]] = []
@@ -48,12 +49,20 @@ let t0 = t_arm - 3.0
 let t1 = min(rows[rows.len() - 1][0], t_land + 3.5)
 
 let model = f"{os.home_dir()}/Developer/forks/PX4-Autopilot/Tools/simulation/gz/models/x500/model.sdf"
-let b = load_sdf(model)
+var world_file = ""
+for (i, a) in args.enumerate() {
+    if a == "--world" and i + 1 < args.len() { world_file = args[i + 1] }
+}
+let b = if world_file != "" { load_sdf(world_file) } else { load_sdf(model) }
+if world_file != "" { b.merge(load_sdf(model), "x500::") }
 b.gravity = [0.0, 0.0, 0.0]
 let w = World(b.build())
 let m = w.model
 let sync = SceneSync(w)
-let env = Environment(sync.scene, "airfield")
+if world_file != "" {
+    print(f"world {world_file}: {sync.apply_model_lights()} lights from the SDF")
+}
+let env: Environment? = if world_file == "" { Environment(sync.scene, "airfield") } else { null }
 let fx = RotorFx(sync)
 var blade_files: list[str] = []
 for i in 0..4 {
@@ -74,9 +83,7 @@ let prop = visual_model(blade_files[0]) ?? (throw ValueError("no prop mesh"))
 let (lo, hi) = prop.parts[0].mesh.bounds()
 let radius = 0.5 * 0.8461538461538461 * max(hi[0] - lo[0], hi[1] - lo[1])
 for i in 0..4 { fx.set_disc(i, radius, -0.016 + 0.8461538461538461 * (lo[2] + hi[2]) / 2.0) }
-print(
-    f"prop radius {radius:.3f} m, {sync.part_nodes.len()} model parts, {env.nodes.len()} world parts"
-)
+print(f"prop radius {radius:.3f} m, {sync.part_nodes.len()} model parts")
 
 let c = x500.com_height()
 
@@ -95,7 +102,7 @@ class Clock {
 }
 
 let clock = Clock(rows[0][0])
-let chase = ChaseCam(2.8, 0.9, 0.8, rate: 2.6)
+let chase = ChaseCam(1.7, 0.55, 0.55, fov_y: 0.6, rate: 2.6)
 let launch = Tripod(vec3(2.4, -1.9, 0.35), 1.2)
 let landing = Tripod(vec3(-2.4, -2.8, 1.1), 1.6)
 
