@@ -18,6 +18,15 @@ from .topics import TrajectorySetpoint, VehicleConstraints, VehicleControlMode, 
 
 const ONE_G: float = 9.80665
 
+#: uORB SubscriptionInterval::copy: the last update advances by the interval, kept within one interval of now.
+fn _interval_advance(last: int, interval: int, now: int) -> int {
+    if now <= interval { return now }
+    let next = last + interval
+    if next < now - interval { return now - interval }
+    if next > now { return now }
+    return next
+}
+
 fn _param_dict(p: ParamStore) -> dict[str, float] {
     let out: dict[str, float] = {}
     for i in 0..p.count() { out[p.names[i]] = p.values[i] }
@@ -346,12 +355,12 @@ pub class FlightStack {
                 self.stage = "land_detector_hte"
                 self._land_and_hte()
                 if now - self.last_nav >= 50000 {
-                    self.last_nav = now
+                    self.last_nav = _interval_advance(self.last_nav, 50000, now)
                     self.stage = "navigator"
                     self._navigator()
                 }
                 if now - self.last_fmm >= 20000 {
-                    self.last_fmm = now
+                    self.last_fmm = _interval_advance(self.last_fmm, 20000, now)
                     self.stage = "flight_task"
                     self._flight_task()
                 }
@@ -381,6 +390,11 @@ pub class FlightStack {
             self.next_commander = now + 10000
             self.stage = "commander"
             self._commander()
+            if self.status_published and self.ekf2.lpos.timestamp > 0 {
+                self.last_nav = _interval_advance(self.last_nav, 50000, now)
+                self.stage = "navigator"
+                self._navigator()
+            }
         }
     }
 
