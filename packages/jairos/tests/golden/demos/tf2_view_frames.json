@@ -1,0 +1,37 @@
+{
+ "scenario": "tf2_view_frames",
+ "procs": {
+  "static": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [static_transform_publisher_<ID>]: Spinning until stopped - publishing transform",
+    "translation: ('1.000000', '0.000000', '0.000000')",
+    "rotation: ('0.000000', '0.000000', '0.000000', '1.000000')",
+    "from 'world' to 'robot'",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  },
+  "view": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [view_frames]: Listening to tf data for 5.0 seconds...",
+    "[INFO] [T] [view_frames]: Generating graph...",
+    "[INFO] [T] [view_frames]: Result:tf2_msgs.srv.FrameGraph_Response(frame_yaml=\"robot: \\n  parent: 'world'\\n  broadcaster: 'default_authority'\\n  rate: 10000.000\\n  most_recent_transform: 0.000000\\n  oldest_transform: 0.000000\\n  buffer_length: 0.000\\ncamera: \\n  parent: 'robot'\\n  broadcaster: 'default_authority'\\n  rate: 10000.000\\n  most_recent_transform: 0.000000\\n  oldest_transform: 0.000000\\n  buffer_length: 0.000\\n\")",
+    "[INFO] [T] [view_frames]: Exporting graph in frames_<T>.pdf file..."
+   ],
+   "exit": 0
+  },
+  "static2": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [static_transform_publisher_<ID>]: Spinning until stopped - publishing transform",
+    "translation: ('0.000000', '0.000000', '0.300000')",
+    "rotation: ('0.000000', '0.000000', '0.000000', '1.000000')",
+    "from 'robot' to 'camera'",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  }
+ }
+}

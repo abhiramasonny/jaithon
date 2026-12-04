@@ -1,0 +1,26 @@
+{
+ "scenario": "intra_process_cyclic_pipeline",
+ "procs": {
+  "node": {
+   "stdout": [
+    "Published first message with value:  42, and address: <ADDR1>",
+    "Received message with value:         42, and address: <ADDR1>",
+    "  sleeping for 1 second...",
+    "  done.",
+    "Incrementing and sending with value: 43, and address: <ADDR1>",
+    "Received message with value:         43, and address: <ADDR1>",
+    "  sleeping for 1 second...",
+    "  done.",
+    "Incrementing and sending with value: 44, and address: <ADDR1>",
+    "Received message with value:         44, and address: <ADDR1>",
+    "  sleeping for 1 second...",
+    "  done.",
+    "Incrementing and sending with value: 45, and address: <ADDR1>"
+   ],
+   "stderr": [
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  }
+ }
+}

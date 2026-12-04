@@ -8,6 +8,7 @@ from .graph import endpoints_on, make_gid
 from .qos import QoS, History, Reliability, Durability, Liveliness, PolicyKind, QoSIncompatibleError
 from .qos import check_compatible, incompatible_message, best_available_for_publisher, best_available_for_subscription
 from .filter import ContentFilter
+from .log import get_logger
 from .runtime import DATA
 from .transport import Loan, ENC_LOAN, PUSH_EVICTED, PUSH_FULL, PUSH_DROPPED
 from .entities import in_callback
@@ -35,6 +36,16 @@ pub class MessageMutatedError extends RuntimeError {
 #: `loan()` on a type that has no fixed layout.
 pub class LoanError extends TypeError {
     pub fn init(self, message: str) { super(message) }
+}
+
+var _loan_notices: dict[str, bool] = {}
+
+#: `data` padded with zeros to a multiple of 4 bytes, as Fast DDS and Cyclone DDS deliver CDR
+#: samples to serialized subscriptions.
+fn _wire_padded(data: bytes) -> bytes {
+    let pad = (4 - data.len() % 4) % 4
+    if pad == 0 { return data }
+    return bytes(list(data) + [0, 0, 0].slice(0, pad))
 }
 
 #: A message in its CDR wire form, for serialized publish and `raw` subscriptions.
@@ -134,7 +145,8 @@ pub class MessageLostStatus {
     }
 }
 
-#: A peer with incompatible QoS tried to match.
+#: A peer with incompatible QoS tried to match. A lease mismatch is reported as LIVELINESS, as
+#: DDS (and so every ROS 2 RMW) reports it.
 pub class IncompatibleQoSStatus {
     pub let total_count: int
     pub let total_count_change: int
@@ -143,7 +155,11 @@ pub class IncompatibleQoSStatus {
     pub fn init(self, total_count: int, total_count_change: int, last_policy_kind: PolicyKind) {
         self.total_count = total_count
         self.total_count_change = total_count_change
-        self.last_policy_kind = last_policy_kind
+        self.last_policy_kind = if last_policy_kind == PolicyKind.LIVELINESS_LEASE_DURATION {
+            PolicyKind.LIVELINESS
+        } else {
+            last_policy_kind
+        }
     }
 }
 
@@ -721,8 +737,18 @@ pub class Publisher[T] {
         return self.rt.port.loan(self, n)
     }
 
-    #: rclcpp's `borrow_loaned_message`.
-    pub fn borrow_loaned_message(self) -> T { return self.loan() }
+    #: rclcpp's `borrow_loaned_message`: a loan for plain types; other types get an ordinary
+    #: message and, once per type, rclcpp's notice that the middleware cannot loan them.
+    pub fn borrow_loaned_message(self) -> T {
+        if self.plain { return self.loan() }
+        if not _loan_notices.has(self.type_name) {
+            _loan_notices[self.type_name] = true
+            get_logger("rclcpp").info(
+                "Currently used middleware can't loan messages. Local allocator will be used."
+            )
+        }
+        return self.msg_type()
+    }
 
     #: Whether `loan()` works for this type.
     pub fn can_loan_messages(self) -> bool { return self.plain }
@@ -1129,7 +1155,7 @@ pub class Subscription[T] {
             if framed != null and msg.len() > 0 and msg[0] == 0xEE { return framed(msg) }
             msg = self.msg_type.from_native(msg)
         }
-        if self.raw { return SerializedMessage(msg.to_cdr()) }
+        if self.raw { return SerializedMessage(_wire_padded(msg.to_cdr())) }
         if self.adapter != null {
             let a = self.adapter
             return a.from_ros(msg)

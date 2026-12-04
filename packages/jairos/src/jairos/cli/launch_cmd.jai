@@ -109,6 +109,7 @@ pub fn run_component(exe: Executable, argv: list[str]) -> int {
             container.spin()
         } catch e: RuntimeError {
             if e.message != "interrupted" { throw e }
+            ros.get_logger("rclcpp").info("signal_handler(SIGINT/SIGTERM)")
         }
         container.destroy()
         if ctx.ok() { ctx.shutdown("jros run finished") }
@@ -125,9 +126,10 @@ pub fn run_component(exe: Executable, argv: list[str]) -> int {
     let ex = ros.SingleThreadedExecutor(ctx)
     ex.add_node(node)
     try {
-        ex.spin()
+        if not node.spin_driver(ex) { ex.spin() }
     } catch e: RuntimeError {
         if e.message != "interrupted" { throw e }
+        ros.get_logger("rclcpp").info("signal_handler(SIGINT/SIGTERM)")
     }
     if not node.is_destroyed() { node.destroy_node() }
     if ctx.ok() { ctx.shutdown("jros run finished") }

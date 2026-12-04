@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>tf2_ros</name>
+  <version>0.36.7</version>
+  <description>jaiROS equivalents of the tf2_ros command line tools (static_transform_publisher, tf2_echo); behaviour follows ros2/geometry2 jazzy (BSD 3-Clause, see LICENSE).</description>
+  <maintainer email="noreply@jaithon.dev">jaiROS</maintainer>
+  <license>BSD 3-Clause</license>
+  <export>
+    <jairos>
+      <module name="jairos.tf2.tools"/>
+      <executable name="static_transform_publisher" component="jairos.tf2.tools" plugin="tf2_ros::StaticTransformPublisher"/>
+      <executable name="tf2_echo" component="jairos.tf2.tools" plugin="tf2_ros::Tf2Echo"/>
+    </jairos>
+  </export>
+</package>

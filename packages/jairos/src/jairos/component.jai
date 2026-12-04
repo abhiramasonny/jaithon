@@ -171,6 +171,12 @@ pub class ComponentContainer {
     #: Load component `request`; returns `(unique_id, full_node_name)`.
     pub fn load(self, request: LoadRequest) -> (int, str) {
         if not self.isolated {
+            let log = self.node.get_logger()
+            let factory = f"rclcpp_components::NodeFactoryTemplate<{request.plugin}>"
+            log.info(f"Load Library: {request.package}")
+            find_component(request.package, request.plugin)
+            log.info(f"Found class: {factory}")
+            log.info(f"Instantiate class: {factory}")
             let n = load_component(request.package, request.plugin, request.options(self.node.context))
             _apply_level(n, request.log_level)
             return (self.add_node(n), n.get_fully_qualified_name())
