@@ -437,6 +437,18 @@
    "until": [{"elapsed": 9.0}]
   },
   {
+   "name": "turtle_tf2_demo",
+   "env": {"QT_QPA_PLATFORM": "offscreen"},
+   "procs": [
+    {"id": "turtlesim", "run": ["turtlesim", "turtlesim_node"], "take": {"stderr": 3}},
+    {"id": "broadcaster1", "ros": ["turtle_tf2.py", "turtle_tf2_broadcaster", "--ros-args", "-p", "turtlename:=turtle1", "-r", "__node:=broadcaster1"], "jros": ["run", "turtle_tf2_cpp", "turtle_tf2_broadcaster", "--ros-args", "-p", "turtlename:=turtle1", "-r", "__node:=broadcaster1"], "take": {"stderr": 0}},
+    {"id": "broadcaster2", "ros": ["turtle_tf2.py", "turtle_tf2_broadcaster", "--ros-args", "-p", "turtlename:=turtle2", "-r", "__node:=broadcaster2"], "jros": ["run", "turtle_tf2_cpp", "turtle_tf2_broadcaster", "--ros-args", "-p", "turtlename:=turtle2", "-r", "__node:=broadcaster2"], "take": {"stderr": 0}},
+    {"id": "listener", "ros": ["turtle_tf2.py", "turtle_tf2_listener"], "jros": ["run", "turtle_tf2_cpp", "turtle_tf2_listener"], "delay": 2.0, "take": {"stderr": 1}}
+   ],
+   "until": [{"proc": "listener", "pattern": "Successfully spawned"}],
+   "settle": 0.5
+  },
+  {
    "name": "use_logger_service",
    "procs": [{"id": "node", "run": ["demo_nodes_cpp", "use_logger_service"]}],
    "until": [{"proc": "node", "exit": true}]
