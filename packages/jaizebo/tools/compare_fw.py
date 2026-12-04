@@ -1,6 +1,9 @@
 """Fixed-wing gate: per-run features and path errors from PX4 ULogs of the fw_scenario mission.
 
-usage: uv run --with pyulog --with numpy python compare_fw.py <ref-run> <run> [<run> ...] [--json out.json]
+usage: uv run --with pyulog --with numpy python compare_fw.py <ref-run> <run> [<run> ...] [--gate N] [--json out.json]
+
+With `--gate N` the first N runs are the gz reference set: each feature's band is their min-to-max widened by
+MARGINS, and every later run is checked against it.
 
 Every run directory holds the PX4 working dir of one `fleet fly` (its ULog under fs/log). Features come from
 PX4's own topics, so gz and jaiZebo runs are measured the same way. Path errors are against the reference run's
@@ -157,11 +160,69 @@ def path_errors(ref, run):
     return out
 
 
+# Margins added to the gz min-to-max spread per feature, fixed before any jaiZebo run was compared.
+MARGINS = {
+    "liftoff_s": 0.5,
+    "to_10m_s": 0.5,
+    "ground_roll_m": 2.0,
+    "reached0_s": 1.0,
+    "reached1_s": 2.0,
+    "reached2_s": 2.0,
+    "reached3_s": 2.0,
+    "reached4_s": 2.0,
+    "reached5_s": 2.0,
+    "reached6_s": 3.0,
+    "touchdown_s": 3.0,
+    "disarm_s": 3.0,
+    "touchdown_east_m": 10.0,
+    "touchdown_north_m": 1.0,
+    "max_alt_m": 1.0,
+    "cruise_throttle": 0.02,
+    "cruise_elevator": 0.02,
+    "cruise_aileron": 0.01,
+    "cruise_pitch_deg": 1.0,
+    "cruise_roll_deg": 1.0,
+    "cruise_airspeed": 0.5,
+    "cruise_groundspeed": 0.5,
+    "xtrack_rms_m": 1.0,
+    "xtrack_max_m": 3.0,
+    "alt_rms_m": 1.0,
+    "alt_max_m": 2.0,
+}
+
+
+def gate(rows, ref_runs, test_runs):
+    """Band per feature from the gz runs (`ref_runs`, path errors from all but the first), then each test run."""
+    out = {}
+    ok_all = True
+    for k, m in MARGINS.items():
+        vals = [rows[r][k] for r in ref_runs if k in rows[r] and np.isfinite(rows[r][k])]
+        if not vals:
+            continue
+        lo, hi = min(vals) - m, max(vals) + m
+        if k.endswith("_rms_m") or k.endswith("_max_m"):
+            lo = 0.0
+        res = {}
+        for r in test_runs:
+            v = rows[r].get(k, float("nan"))
+            inside = bool(lo <= v <= hi)
+            ok_all = ok_all and inside
+            res[r.rstrip("/").split("/")[-1]] = [v, inside]
+        out[k] = {"band": [lo, hi], "runs": res}
+        flag = "".join(f"{v[0]:10.3f}{'' if v[1] else '*'}" for v in res.values())
+        print(f"{k.ljust(22)} [{lo:9.3f}, {hi:9.3f}] {flag}")
+    print("gate:", "all inside" if ok_all else "outside marked *")
+    return out
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     out_json = sys.argv[sys.argv.index("--json") + 1] if "--json" in sys.argv else None
     if out_json:
         args.remove(out_json)
+    n_gate = int(sys.argv[sys.argv.index("--gate") + 1]) if "--gate" in sys.argv else 0
+    if n_gate:
+        args.remove(str(n_gate))
     ref = load(args[0])
     fr, r0, r1 = features(ref)
     ref_path = path(ref, r0, r1)
@@ -178,6 +239,10 @@ def main():
         print(
             k.ljust(22) + "".join(f"{rows[r].get(k, float('nan')):12.3f}" for r in rows)
         )
+    gate_out = None
+    if n_gate:
+        gate_out = gate(rows, list(rows)[:n_gate], list(rows)[n_gate:])
+        rows = {"features": rows, "gate": gate_out}
     if out_json:
         with open(out_json, "w") as fh:
             json.dump(rows, fh, indent=1)
