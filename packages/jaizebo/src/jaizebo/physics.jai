@@ -43,7 +43,8 @@ fn _rotor_wrench(
     return mat33(drag, cross(rot * r, drag) + rolling, vec3())
 }
 
-#: Advance state `s` by one step of `p[P_DT]` with rotor speed commands `cmd` (rad/s).
+#: Advance state `s` by one step of `p[P_DT]` with rotor speed commands `cmd` (rad/s). Rotor drag and rolling
+#: moment see the rotor's velocity relative to the wind `p[P_WIND:P_WIND + 3]` (ENU), as gz's motor model does.
 @compile
 pub fn step(s: list[float], p: list[float], cmd: list[float]) -> void {
     let dt = p[5]

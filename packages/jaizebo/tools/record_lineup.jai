@@ -1,15 +1,16 @@
-#: Several MuJoCo Menagerie robots merged into one physics world (Go2 trotting, Spot and ANYmal C shifting their
-#: weight, a Panda and a UR5e moving): one `World`, one step, shared ground and contacts. Simulates, then renders
+#: Several MuJoCo Menagerie robots merged into one physics world: Go2, Spot and ANYmal C trotting circles under
+#: `Trot`, a Panda and a UR5e moving in the middle; one `World`, one step, shared ground and contacts. Simulates, then renders
 #: 1080p60. Run: `jaithon run packages/jaizebo/tools/record_lineup.jai -- <out.mp4> [--sim-only]`.
 import std.math as math
 import std.os as os
 from std.linalg import vec3
-from std.render import Camera, look_at, record_scene
+from std.render import Camera, look_at, RASTER, RenderSettings, record_scene
 from std.time import monotonic_ns
-from jaizebo.cinema import ChaseCam, OrbitRig
+from jaizebo.cinema import ChaseCam, OrbitRig, blend
 from jaizebo.environment import Environment
 from jaizebo.phys.mjcf import load_mjcf
 from jaizebo.phys.multibody import Builder, CONE_ELLIPTIC, GEOM_PLANE, INT_IMPLICITFAST
+from jaizebo.gait import Trot
 from jaizebo.phys.world import World
 from jaizebo.scene_sync import SceneSync
 
@@ -47,112 +48,108 @@ b.impratio = 100.0
 let floor = b.add_geom("floor", 0, GEOM_PLANE, [0.0, 0.0, 1.0])
 floor.condim = 3
 var robots: list[Robot] = []
+let lanes: dict[str, list[float]] = {
+    "go2/": [2.0, 0.3, 0.85, -2.2],
+    "spot/": [3.3, 0.19, 1.2, 1.0],
+    "anymal/": [4.6, 0.16, 0.9, -0.4],
+}
 let specs = [
-    ("go2/", "unitree_go2/go2.xml", [-2.6, -1.9, 0.0], 0.0),
-    ("spot/", "boston_dynamics_spot/spot.xml", [-0.3, 1.2, 0.0], -0.35),
-    ("anymal/", "anybotics_anymal_c/anymal_c.xml", [1.2, 1.1, 0.0], -2.6),
-    ("panda/", "franka_emika_panda/panda_nohand.xml", [1.6, -1.2, 0.0], 2.4),
-    ("ur5e/", "universal_robots_ur5e/ur5e.xml", [2.6, 0.0, 0.0], 3.14159),
+    ("go2/", "unitree_go2/go2.xml", 0.0),
+    ("spot/", "boston_dynamics_spot/spot.xml", 0.0),
+    ("anymal/", "anybotics_anymal_c/anymal_c.xml", 0.0),
+    ("panda/", "franka_emika_panda/panda_nohand.xml", 0.0),
+    ("ur5e/", "universal_robots_ur5e/ur5e.xml", math.PI),
 ]
-for (prefix, file, pos, yaw) in specs {
+for (prefix, file, yaw) in specs {
     let sub = load_mjcf(f"{root}/{file}")
     var home: list[float] = []
     for key in sub.keys {
         if key.name == "home" { home = key.qpos[:] }
     }
-    robots.push(Robot(prefix, home, pos, yaw))
+    let lane = lanes.get(prefix)
+    var pos = if prefix == "panda/" { [-0.45, 0.0, 0.0] } else { [0.45, 0.0, 0.0] }
+    var heading = yaw
+    if lane is not null {
+        let l = lane ?? []
+        pos = [l[0] * math.cos(l[3]), l[0] * math.sin(l[3]), 0.0]
+        heading = l[3] + math.PI / 2.0
+    }
+    robots.push(Robot(prefix, home, pos, heading))
     b.merge(sub, prefix, pos, [math.cos(yaw / 2.0), 0.0, 0.0, math.sin(yaw / 2.0)])
 }
 let w = World(b.build())
 let m = w.model
+var trots: list[Trot] = []
+var arm_acts: list[int] = []
 for r in robots {
     var first = -1
     for j in 0..m.njnt {
         if first < 0 and m.jnt_names[j].starts_with(r.prefix) { first = j }
     }
     r.qadr = m.jnt_qposadr[first]
-    let floating = r.home.len() > 0 and
-        r.home.len() >= 7 and
-        r.prefix != "panda/" and
-        r.prefix != "ur5e/"
     for (i, v) in r.home.enumerate() { w.qpos[r.qadr + i] = v }
-    if floating or r.prefix == "anymal/" {
-        let c = math.cos(r.yaw / 2.0)
-        let s = math.sin(r.yaw / 2.0)
+    if lanes.has(r.prefix) {
+        let turned = if r.prefix == "anymal/" { r.yaw + math.PI } else { r.yaw }
         w.qpos[r.qadr] = r.pos[0]
         w.qpos[r.qadr + 1] = r.pos[1]
         if r.prefix == "anymal/" { w.qpos[r.qadr + 2] = 0.62 }
-        w.qpos[r.qadr + 3] = c
+        w.qpos[r.qadr + 3] = math.cos(turned / 2.0)
         w.qpos[r.qadr + 4] = 0.0
         w.qpos[r.qadr + 5] = 0.0
-        w.qpos[r.qadr + 6] = s
+        w.qpos[r.qadr + 6] = math.sin(turned / 2.0)
     }
 }
-let motor: list[bool] = [m.actuator_gain[a] == 1.0 and m.actuator_bias[3 * a + 1] == 0.0 for a in 0..m.nu]
+w.sync()
+for r in robots {
+    let lane = lanes.get(r.prefix)
+    if lane is null { continue }
+    var root_joint = -1
+    for j in 0..m.njnt {
+        if root_joint < 0 and m.jnt_names[j].starts_with(r.prefix) { root_joint = j }
+    }
+    let trot = Trot(w, root_joint, if r.prefix == "anymal/" { -1.0 } else { 1.0 })
+    trot.kp = 140.0
+    trot.kd = 2.6
+    if r.prefix == "go2/" { trot.height = 0.29 }
+    if r.prefix != "go2/" {
+        trot.period = if r.prefix == "spot/" { 0.5 } else { 0.45 }
+        trot.lift = if r.prefix == "spot/" { 0.1 } else { 0.08 }
+        trot.height = 0.5
+    }
+    if r.prefix == "anymal/" { trot.stiffen(800.0, 20.0) }
+    trots.push(trot)
+}
+for a in 0..m.nu {
+    if m.actuator_names[a].starts_with("panda/") or m.actuator_names[a].starts_with("ur5e/") {
+        arm_acts.push(a)
+    }
+}
 let act_q = [m.jnt_qposadr[m.actuator_jnt[a]] for a in 0..m.nu]
-let act_d = [m.jnt_dofadr[m.actuator_jnt[a]] for a in 0..m.nu]
 let rest = w.qpos[:]
 print(f"lineup: {m.nbody} bodies, {m.njnt} joints, {m.ngeom} geoms, {m.nu} actuators, nq {m.nq}")
-
-fn _owner(a: int) -> str {
-    for r in robots {
-        if m.actuator_names[a].starts_with(r.prefix) { return r.prefix }
-    }
-    return ""
-}
-
-let owners = [_owner(a) for a in 0..m.nu]
 
 fn _smooth(x: float) -> float {
     let s = min(1.0, max(0.0, x))
     return s * s * (3.0 - 2.0 * s)
 }
 
-fn target(a: int, t: float) -> float {
-    let base = rest[act_q[a]]
-    let who = owners[a]
-    let local = a
-    var first = 0
-    while first < m.nu and owners[first] != who { first += 1 }
-    let i = local - first
-    if who == "go2/" {
-        let leg = i // 3
-        let j = i % 3
-        let gait = _smooth((t - 2.0) / 1.5)
-        let pair = if leg == 0 or leg == 3 { 0.0 } else { math.PI }
-        let psi = 2.0 * math.PI * 2.8 * max(0.0, t - 2.0) + pair
-        let swing = max(0.0, math.sin(psi))
-        if j == 1 { return base + 0.38 * gait * math.cos(psi) - 0.14 * gait * swing }
-        if j == 2 { return base - 0.55 * gait * swing }
-        return base
-    }
-    if who == "spot/" or who == "anymal/" {
-        let sway = 0.12 * math.sin(2.0 * math.PI * 0.35 * t) * _smooth(t - 1.0)
-        let bob = 0.18 * math.sin(2.0 * math.PI * 0.5 * t) * _smooth(t - 1.0)
-        if i % 3 == 0 { return base + sway }
-        if i % 3 == 1 { return base + bob * (if who == "spot/" { 1.0 } else { 0.5 }) }
-        if i % 3 == 2 { return base - bob * (if who == "spot/" { 1.6 } else { 0.8 }) }
-    }
-    if who == "panda/" or who == "ur5e/" {
-        let phase = if who == "panda/" { 0.0 } else { 1.3 }
-        let amp = [0.9, 0.35, 0.4, 0.45, 0.6, 0.7, 0.8]
-        return base +
-            amp[i % 7] * math.sin(2.0 * math.PI * 0.18 * t + phase + 0.7 * i) * _smooth(t - 0.5)
-    }
-    return base
-}
+let lane_list = [lanes["go2/"], lanes["spot/"], lanes["anymal/"]]
 
 fn control(t: float) -> void {
-    for a in 0..m.nu {
-        let q = target(a, t)
-        if motor[a] {
-            let tau = 45.0 * (q - w.qpos[act_q[a]]) - 1.6 * w.qvel[act_d[a]]
-            let lo = m.actuator_ctrlrange[2 * a]
-            let hi = m.actuator_ctrlrange[2 * a + 1]
-            w.ctrl[a] = min(hi, max(lo, tau))
-        } else {
-            w.ctrl[a] = q
-        }
+    for (i, trot) in trots.enumerate() {
+        let lane = lane_list[i]
+        let start = 0.8 + 0.6 * i
+        trot.gait = _smooth((t - start) / 0.6)
+        trot.speed = lane[2] * _smooth((t - start - 0.4) / 2.0)
+        trot.turn = lane[1] * _smooth((t - start - 0.8) / 2.0)
+        trot.control(t)
+    }
+    for (k, a) in arm_acts.enumerate() {
+        let i = if m.actuator_names[a].starts_with("panda/") { k } else { k - 7 }
+        let phase = if m.actuator_names[a].starts_with("panda/") { 0.0 } else { 1.3 }
+        let amp = [0.9, 0.35, 0.4, 0.45, 0.6, 0.7, 0.8]
+        w.ctrl[a] = rest[act_q[a]] +
+            amp[i % 7] * math.sin(2.0 * math.PI * 0.16 * t + phase + 0.7 * i) * _smooth(t - 0.5)
     }
 }
 
@@ -169,7 +166,9 @@ for f in 0..frames {
     }
     if sim_only and f % 120 == 0 {
         var line = f"t {w.time:.1f}"
-        for r in robots { line += f"  {r.prefix} z {w.qpos[r.qadr + 2]:.2f}" }
+        for r in robots {
+            line += f"  {r.prefix} {w.qpos[r.qadr]:.1f},{w.qpos[r.qadr + 1]:.1f},{w.qpos[r.qadr + 2]:.2f}"
+        }
         print(line)
     }
 }
@@ -181,8 +180,9 @@ if sim_only { os.exit(0) }
 
 let sync = SceneSync(w, planes: false)
 let env = Environment(sync.scene, "airfield", pad: false)
-let orbit = OrbitRig(vec3(0.0, -0.3, 0.3), 5.6, 1.7, 0.1, -1.6, 0.66)
+let orbit = OrbitRig(vec3(0.3, 0.3, 0.3), 9.0, 2.6, 0.08, -1.6, 0.72)
 let chase = ChaseCam(1.0, 0.4, 1.6, fov_y: 0.6, rate: 2.0)
+chase.thirds = 1.0 / 3.0
 
 class Clock {
     pub var last: float
@@ -206,8 +206,8 @@ fn camera_at(t: float) -> Camera {
     let vel = vec3((ahead[go2] - s[go2]) * 10.0, (ahead[go2 + 1] - s[go2 + 1]) * 10.0, 0.0)
     let yaw = 2.0 * math.atan2(s[go2 + 6], s[go2 + 3])
     let chase_cam = chase.update(pos, yaw, vel, dtf)
-    if t > 9.0 and t < 13.0 { return chase_cam }
-    return orbit.at(t)
+    let wide = orbit.at(t)
+    return blend(blend(wide, chase_cam, (t - 7.0) / 1.5), wide, (t - 12.5) / 1.5)
 }
 
 let start = monotonic_ns()
@@ -220,6 +220,8 @@ record_scene(
     1080,
     fps,
     codec: "h264",
-    quality: 24000000.0
+    quality: 24000000.0,
+    mode: RASTER,
+    settings: RenderSettings()
 )
 print(f"lineup: {frames} frames rendered in {(monotonic_ns() - start) / 1e9:.1f} s -> {out}")

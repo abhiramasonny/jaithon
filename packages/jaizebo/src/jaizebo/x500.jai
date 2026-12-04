@@ -59,6 +59,7 @@ pub const P_MAX_ERV: int = 18
 pub const P_ROTORS: int = 20
 pub const P_CONTACTS: int = 40
 pub const N_CONTACTS: int = 4
+#: Wind velocity (ENU, m/s), zero by default; gz's `<wind><linear_velocity>`.
 pub const P_WIND: int = 52
 pub const P_SIZE: int = 55
 

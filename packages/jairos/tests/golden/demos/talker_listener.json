@@ -1,0 +1,23 @@
+{
+ "scenario": "talker_listener",
+ "procs": {
+  "listener": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [listener]: I heard: [Hello World: 1]",
+    "[INFO] [T] [listener]: I heard: [Hello World: 2]",
+    "[INFO] [T] [listener]: I heard: [Hello World: 3]"
+   ],
+   "exit": null
+  },
+  "talker": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [talker]: Publishing: 'Hello World: 1'",
+    "[INFO] [T] [talker]: Publishing: 'Hello World: 2'",
+    "[INFO] [T] [talker]: Publishing: 'Hello World: 3'"
+   ],
+   "exit": null
+  }
+ }
+}

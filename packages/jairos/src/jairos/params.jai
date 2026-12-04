@@ -111,6 +111,19 @@ fn _normalize(value: any, t: ParameterType) -> any {
     return value
 }
 
+fn _scalar_text(v: any, t: ParameterType) -> str {
+    if t == ParameterType.BOOL { return if v { "true" } else { "false" } }
+    if t == ParameterType.DOUBLE {
+        let d: float = float(v)
+        return f"{d:.6f}"
+    }
+    if t == ParameterType.BYTE_ARRAY {
+        let b: int = v
+        return f"0x{b:02x}"
+    }
+    return str(v)
+}
+
 #: A named parameter value.
 pub class Parameter {
     pub let name: str
@@ -140,6 +153,29 @@ pub class Parameter {
     pub static fn from_parameter_msg(msg: any) -> Parameter {
         let pv = msg.value
         return Parameter(msg.name, value_from_msg(pv), parameter_type_from_int(pv.type_))
+    }
+
+    #: rclcpp's type name: "integer", "double", "bool_array", "not set", ...
+    pub fn get_type_name(self) -> str {
+        if self.type_ == ParameterType.NOT_SET { return "not set" }
+        return _tname(self.type_).lower()
+    }
+
+    #: rclcpp's `value_to_string`: doubles as `%f`, byte arrays as `0x%02x`, arrays in brackets.
+    pub fn value_to_string(self) -> str {
+        if self.type_ == ParameterType.NOT_SET { return "not set" }
+        if not (self.value is list or self.value is bytes) { return _scalar_text(self.value, self.type_) }
+        let items: list[any] = list(self.value)
+        let one = if self.type_ == ParameterType.BOOL_ARRAY {
+            ParameterType.BOOL
+        } elif self.type_ == ParameterType.DOUBLE_ARRAY {
+            ParameterType.DOUBLE
+        } elif self.type_ == ParameterType.BYTE_ARRAY {
+            ParameterType.BYTE_ARRAY
+        } else {
+            ParameterType.STRING
+        }
+        return "[" + ", ".join(items.map(|v| _scalar_text(v, one))) + "]"
     }
 
     fn __eq__(self, other: any) -> bool { return other is Parameter and other.name == self.name and other.value == self.value and other.type_ == self.type_ }

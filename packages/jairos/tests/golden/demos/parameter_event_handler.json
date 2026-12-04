@@ -1,0 +1,45 @@
+{
+ "scenario": "parameter_event_handler",
+ "procs": {
+  "node": {
+   "stdout": [
+    "This demo is monitoring for the following parameter changes:",
+    "",
+    "\tnode: \"this_node\"",
+    "\tparameter: \"an_int_param\"",
+    "",
+    "\tnode: \"/a_namespace/a_remote_node\"",
+    "\tparameter: \"a_string_param\"",
+    "",
+    "To activate the callbacks, from a separate shell/console window, execute either of the following example commands:",
+    "",
+    "\t$ ros2 param set this_node an_int_param 21",
+    "\t$ ros2 param set /a_namespace/a_remote_node a_string_param \"string value to set\"",
+    ""
+   ],
+   "stderr": [
+    "[INFO] [T] [this_node]: cb1: Received an update to parameter \"an_int_param\" of type integer: \"21\"",
+    "[INFO] [T] [this_node]: cb3: Received an update to parameter \"an_int_param\" of type: integer: \"21\"",
+    "[INFO] [T] [this_node]: cb2: Received an update to parameter \"a_string_param\" of type: string: \"string value to set\"",
+    "[INFO] [T] [this_node]: cb3: Received an update to parameter \"a_string_param\" of type: string: \"string value to set\"",
+    "[INFO] [T] [this_node]: cb3: Received an update to parameter \"a_string_param\" of type: string: \"string value to set\"",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  },
+  "set_int": {
+   "stdout": [
+    "Set parameter successful"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "set_str": {
+   "stdout": [
+    "Set parameter successful"
+   ],
+   "stderr": [],
+   "exit": 0
+  }
+ }
+}

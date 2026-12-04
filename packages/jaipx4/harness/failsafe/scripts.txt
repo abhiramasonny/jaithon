@@ -1,0 +1,100 @@
+# x500 SITL params: RC loss in Position mode, Hold for COM_FAIL_ACT_T, then Return, RC back, mode switch clears
+S 1 NAV_DLL_ACT=2 COM_RC_IN_MODE=1 COM_LOW_BAT_ACT=3
+U 5000000 0 2 0 0 0 0
+U 5010000 1 = 0 0 0 0
+U 6000000 1 = 800 0 0 0
+U 8000000 1 = 800 0 0 0
+U 11100000 1 = 800 0 0 0
+U 12000000 1 = 0 0 0 0
+U 13000000 1 1 0 0 1 0
+# data link loss with NAV_DLL_ACT=2, sticks during the Hold delay are denied, after it they take over
+U 20000000 1 2 1000 0 0 0
+U 22000000 1 = 1000 0 0 1
+U 26000000 1 = 1000 0 0 0
+U 27000000 1 = 1000 0 0 1
+U 28000000 1 = 1000 0 0 0
+U 29000000 1 = 0 0 0 0
+# battery low, critical, emergency with COM_LOW_BAT_ACT=3, then disarm
+S 1 NAV_DLL_ACT=2 COM_RC_IN_MODE=1 COM_LOW_BAT_ACT=3
+U 5000000 1 3 0 0 0 0
+U 6000000 1 = 0 1 0 0
+U 7000000 1 = 0 2 0 0
+U 13000000 1 = 0 2 0 0
+U 14000000 1 = 0 3 0 0
+U 15000000 1 = 0 3 0 0
+U 16000000 0 = 0 3 0 0
+U 17000000 1 = 0 3 0 0
+# takeoff, mission, geofence breach (GF_ACTION=3), landing ignores data link loss
+S 1 GF_ACTION=3 NAV_DLL_ACT=2
+U 5000000 1 17 0 0 0 0
+U 5500000 1 17 8 0 0 0
+U 7000000 1 17 0 0 0 0
+U 9000000 1 3 0 0 1 0
+U 10000000 1 = 200000 0 0 0
+U 12000000 1 = 200000 0 0 0
+U 16000000 1 = 200000 0 0 0
+U 17000000 1 18 1000 0 1 0
+U 18000000 1 = 1000 0 0 0
+U 19000000 0 = 0 0 0 0
+# offboard loss, each COM_OBL_RC_ACT, with and without manual control
+S 1 COM_OBL_RC_ACT=2
+U 5000000 1 14 0 0 0 0
+U 5010000 1 14 200 0 0 0
+U 5020000 1 = 200 0 0 0
+U 5030000 1 = a00 0 0 0
+S 1 COM_OBL_RC_ACT=1 COM_FAIL_ACT_T=0.0
+U 5000000 1 14 0 0 0 0
+U 5010000 1 14 200 0 0 0
+U 5020000 1 14 210 0 0 0
+U 5030000 1 14 214 0 0 0
+S 1 COM_OBL_RC_ACT=7
+U 5000000 1 14 0 0 0 0
+U 5010000 1 14 200 0 0 0
+U 5020000 0 14 200 0 0 0
+# deferring: enable, condition, timeout, non-deferrable condition
+S 1 NAV_DLL_ACT=1
+D 1 3
+U 5000000 1 2 0 0 0 0
+U 5010000 1 2 1000 0 0 0
+U 7000000 1 2 1000 0 0 0
+U 9000000 1 2 1000 0 0 0
+U 15000000 1 2 1000 0 0 0
+D 1 0
+U 16000000 1 2 0 0 0 0
+D 1 -1
+U 17000000 1 2 1000000 0 0 0
+U 18000000 1 2 1000000 0 0 0
+D 0 0
+U 19000000 1 2 1000000 0 0 0
+# spool-up: ESC arming failure disarms, critical failure terminates with the breaker off
+S 1 CBRK_FLIGHTTERM=0 COM_SPOOLUP_TIME=0.7
+U 5000000 1 2 0 0 0 0
+U 5600000 1 2 10000 0 0 0
+U 5700000 0 2 0 0 0 0
+U 6000000 1 2 0 0 0 0
+U 10000000 1 2 8000 0 0 0
+U 11000000 0 2 0 0 0 0
+# Orbit downgraded to Loiter, position loss falls back in Position mode, PrecLand keeps landing
+S 1 COM_WIND_MAX_ACT=3
+U 5000000 1 21 0 0 0 0
+U 5010000 1 = 1000000 0 0 0
+U 11000000 1 = 1000000 0 0 0
+U 12000000 1 = 0 0 0 0
+U 13000000 1 2 10 0 1 0
+U 14000000 1 2 14 0 0 0
+U 15000000 1 20 1000000 0 1 0
+# GNSS loss with Return recovers during the Hold delay
+S 1 COM_GNSSLOSS_ACT=1
+U 5000000 1 3 0 0 0 0
+U 5010000 1 3 80000000 0 0 0
+U 5310000 1 3 0 0 0 0
+U 25000000 1 3 80000000 0 0 0
+U 31000000 1 3 80000000 0 0 0
+U 31010000 1 3 0 0 0 0
+# rover: Descend is not supported, mission failure ends in Disarm; fixed-wing Follow Target goes to Return
+S 3
+U 5000000 1 3 400000 0 0 0
+U 11000000 1 3 400000 0 0 0
+S 2
+U 5000000 1 19 0 0 0 0
+U 11000000 1 19 0 0 0 0

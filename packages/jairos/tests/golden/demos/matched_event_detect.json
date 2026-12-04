@@ -1,0 +1,27 @@
+{
+ "scenario": "matched_event_detect",
+ "procs": {
+  "node": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [multi_sub_node]: Create a new subscription.",
+    "[INFO] [T] [matched_event_detect_node]: First subscription is connected.",
+    "[INFO] [T] [multi_sub_node]: Create a new subscription.",
+    "[INFO] [T] [matched_event_detect_node]: The changed number of connected subscription is 1 and current number of connected subscription is 2.",
+    "[INFO] [T] [multi_sub_node]: Destroy a subscription.",
+    "[INFO] [T] [matched_event_detect_node]: The changed number of connected subscription is -1 and current number of connected subscription is 1.",
+    "[INFO] [T] [multi_sub_node]: Destroy a subscription.",
+    "[INFO] [T] [matched_event_detect_node]: Last subscription is disconnected.",
+    "[INFO] [T] [multi_pub_node]: Create a new publisher.",
+    "[INFO] [T] [matched_event_detect_node]: First publisher is connected.",
+    "[INFO] [T] [multi_pub_node]: Create a new publisher.",
+    "[INFO] [T] [matched_event_detect_node]: The changed number of connected publisher is 1 and current number of connected publisher is 2.",
+    "[INFO] [T] [multi_pub_node]: Destroy a publisher.",
+    "[INFO] [T] [matched_event_detect_node]: The changed number of connected publisher is -1 and current number of connected publisher is 1.",
+    "[INFO] [T] [multi_pub_node]: Destroy a publisher.",
+    "[INFO] [T] [matched_event_detect_node]: Last publisher is disconnected."
+   ],
+   "exit": 0
+  }
+ }
+}

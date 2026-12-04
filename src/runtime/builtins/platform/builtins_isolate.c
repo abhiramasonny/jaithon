@@ -623,6 +623,17 @@ static bool nBufferNew(int argc, Value *args, Value *out) {
     return wrap(&b->base, out);
 }
 
+static bool nBufferFromBytes(int argc, Value *args, Value *out) {
+    (void)argc;
+    if (!IS_BYTES(args[0]))
+        return jaiThrow(vm.cTypeError, "shared_buffer_from_bytes(): expected bytes, got %s", jaiTypeNameStatic(args[0]));
+    ObjBytes *src = AS_BYTES(args[0]);
+    JaiSharedBuffer *b = jaiSharedBufferNew((size_t)src->length);
+    if (b == NULL) return jaiThrow(vm.cOSError, "cannot map %u bytes of shared memory", src->length);
+    if (src->length > 0) memcpy(b->data, src->data, src->length);
+    return wrap(&b->base, out);
+}
+
 static bool bufferArg(Value v, const char *fnName, JaiSharedBuffer **out) {
     JaiShared *ref;
     if (!jaiArgShared(v, 1, fnName, JAI_SHARED_BUFFER, &ref)) return false;
@@ -861,6 +872,7 @@ void jaiRegisterIsolatePrimitives(void) {
     jaiDefineNative("__prim__.shared_cond_notify_all",   nCondNotifyAll,   1, 1);
 
     jaiDefineNative("__prim__.shared_buffer_new",   nBufferNew,    1, 1);
+    jaiDefineNative("__prim__.shared_buffer_from_bytes", nBufferFromBytes, 1, 1);
     jaiDefineNative("__prim__.shared_buffer_len",   nBufferLen,    1, 1);
     jaiDefineNative("__prim__.shared_buffer_live",  nBufferLive,   0, 0);
     jaiDefineNative("__prim__.shared_view",         nBufferView,   4, 4);
