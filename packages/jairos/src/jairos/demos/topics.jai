@@ -3,6 +3,7 @@
 import jairos as ros
 from jairos import Node, QoS, Future, SerializedMessage, SingleThreadedExecutor
 from jairos import PublisherEventCallbacks, SubscriptionEventCallbacks
+from jairos import Parameter, ParameterType, SetParametersResult, ServiceIntrospectionState
 from jairos.component import register_component
 from jairos.msg.std_msgs import String, Float32, Float64
 from jairos.msg.example_interfaces import AddTwoInts
@@ -445,6 +446,95 @@ pub class UseLoggerService extends Node {
     }
 }
 
+fn _introspection_state(value: str) -> ServiceIntrospectionState {
+    if value == "metadata" { return ServiceIntrospectionState.METADATA }
+    if value == "contents" { return ServiceIntrospectionState.CONTENTS }
+    return ServiceIntrospectionState.OFF
+}
+
+fn _check_introspection(name: str, parameters: list[Parameter]) -> SetParametersResult {
+    for p in parameters {
+        if p.name != name { continue }
+        if p.type_ != ParameterType.STRING { return SetParametersResult(false, "must be a string") }
+        let v: str = p.value
+        if v != "disabled" and v != "metadata" and v != "contents" {
+            return SetParametersResult(false, "must be one of 'disabled', 'metadata', or 'contents'")
+        }
+    }
+    return SetParametersResult(true)
+}
+
+#: demo_nodes_cpp `introspection_service`: add_two_ints with `service_configure_introspection`
+#: switching service introspection between disabled, metadata and contents.
+pub class IntrospectionServiceNode extends Node {
+    pub var srv: any
+
+    pub fn init(self) {
+        super.init("introspection_service")
+        self.srv = self.service(AddTwoInts, "add_two_ints", self.on_request)
+        self.add_on_set_parameters_callback(
+            fn(ps: list[Parameter]) -> SetParametersResult { return _check_introspection("service_configure_introspection", ps) }
+        )
+        self.add_post_set_parameters_callback(self.on_params)
+        self.declare_parameter("service_configure_introspection", "disabled")
+    }
+
+    #: Answer one request.
+    pub fn on_request(self, req: any, resp: any) -> any {
+        self.get_logger().info(f"Incoming request\na: {req.a} b: {req.b}")
+        resp.sum = req.a + req.b
+        return resp
+    }
+
+    #: Apply the introspection setting.
+    pub fn on_params(self, parameters: list[Parameter]) -> void {
+        for p in parameters {
+            if p.name != "service_configure_introspection" { continue }
+            self.srv.configure_introspection(self.get_clock(), QoS.system_default(), _introspection_state(p.value))
+        }
+    }
+}
+
+#: demo_nodes_cpp `introspection_client`: asks for 2 + 3 every 500 ms, one request at a time, with
+#: `client_configure_introspection` for the client side.
+pub class IntrospectionClientNode extends Node {
+    pub var add_client: any
+    pub var in_progress: bool
+
+    pub fn init(self) {
+        super.init("introspection_client")
+        self.add_client = self.client(AddTwoInts, "add_two_ints")
+        self.in_progress = false
+        self.add_on_set_parameters_callback(
+            fn(ps: list[Parameter]) -> SetParametersResult { return _check_introspection("client_configure_introspection", ps) }
+        )
+        self.add_post_set_parameters_callback(self.on_params)
+        self.declare_parameter("client_configure_introspection", "disabled")
+        self.create_wall_timer(ros.ms(500), self.on_timer)
+    }
+
+    #: Apply the introspection setting.
+    pub fn on_params(self, parameters: list[Parameter]) -> void {
+        for p in parameters {
+            if p.name != "client_configure_introspection" { continue }
+            self.add_client.configure_introspection(self.get_clock(), QoS.system_default(), _introspection_state(p.value))
+        }
+    }
+
+    #: Send a request when none is in flight.
+    pub fn on_timer(self) -> void {
+        if not self.add_client.service_is_ready() or self.in_progress { return }
+        self.in_progress = true
+        self.add_client.call_async(AddTwoInts.Request(a: 2, b: 3)).then(self.on_result)
+    }
+
+    #: The sum arrived.
+    pub fn on_result(self, result: any) -> void {
+        self.in_progress = false
+        self.get_logger().info(f"Result of add_two_ints: {result.sum}")
+    }
+}
+
 register_component("demo_nodes_cpp::AddTwoIntsClientAsync", AddTwoIntsClientAsync)
 register_component("demo_nodes_cpp::OneOffTimerNode", OneOffTimerNode)
 register_component("demo_nodes_cpp::ReuseTimerNode", ReuseTimerNode)
@@ -455,3 +545,5 @@ register_component("demo_nodes_cpp::SerializedMessageListener", SerializedMessag
 register_component("demo_nodes_cpp::LoanedMessageTalker", LoanedMessageTalker)
 register_component("demo_nodes_cpp::MatchedEventDetect", MatchedEventDetect)
 register_component("demo_nodes_cpp::UseLoggerService", UseLoggerService)
+register_component("demo_nodes_cpp::IntrospectionServiceNode", IntrospectionServiceNode)
+register_component("demo_nodes_cpp::IntrospectionClientNode", IntrospectionClientNode)

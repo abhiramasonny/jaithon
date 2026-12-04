@@ -8,6 +8,8 @@
   ["pid \\[[0-9]+\\]", "pid [PID]"],
   ["\\[pid [0-9]+\\]", "[pid PID]"],
   ["Load Library: .*", "Load Library: <LIB>"],
+  ["Load library .*", "Load library <LIB>"],
+  ["latency: \\[-?[0-9]+\\.[0-9]+\\]", "latency: [T]"],
   ["All log files can be found below .*", "All log files can be found below <LOGDIR>"],
   ["At time [0-9]+\\.[0-9]+", "At time <T>"],
   ["Failure at [0-9.e+]+", "Failure at <T>"],
@@ -350,6 +352,39 @@
    "name": "intra_process_cyclic_pipeline",
    "procs": [{"id": "node", "run": ["intra_process_demo", "cyclic_pipeline"], "take": {"stdout": 13}}],
    "until": [{"proc": "node", "stream": "stdout", "pattern": "Incrementing and sending", "count": 3}]
+  },
+  {
+   "name": "introspection",
+   "procs": [
+    {"id": "service", "run": ["demo_nodes_cpp", "introspection_service", "--ros-args", "-p", "service_configure_introspection:=contents"], "take": {"stderr": 4}},
+    {"id": "events", "cli": ["topic", "echo", "/add_two_ints/_service_event", "example_interfaces/srv/AddTwoInts_Event", "--field", "info.event_type"], "delay": 1.0, "take": {"stdout": 8}},
+    {"id": "client", "run": ["demo_nodes_cpp", "introspection_client", "--ros-args", "-p", "client_configure_introspection:=contents"], "delay": 2.0, "take": {"stderr": 2}}
+   ],
+   "until": [{"proc": "client", "pattern": "Result of add_two_ints", "count": 2}, {"proc": "events", "stream": "stdout", "pattern": "---", "count": 4}]
+  },
+  {
+   "name": "composition_dlopen",
+   "procs": [{"id": "node", "ros": ["{prefix}/lib/composition/dlopen_composition", "{prefix}/lib/libtalker_component.dylib", "{prefix}/lib/liblistener_component.dylib"], "jros": ["run", "composition", "dlopen_composition", "jairos.demos.composition:composition::Talker", "jairos.demos.composition:composition::Listener"], "take": {"stderr": 8}}],
+   "until": [{"proc": "node", "pattern": "I heard", "count": 2}]
+  },
+  {
+   "name": "qos_message_lost",
+   "procs": [
+    {"id": "listener", "run": ["quality_of_service_demo_cpp", "message_lost_listener"]},
+    {"id": "talker", "run": ["quality_of_service_demo_cpp", "message_lost_talker", "-s", "64"], "delay": 1.0}
+   ],
+   "until": [{"proc": "listener", "pattern": "I heard an image", "count": 2}],
+   "settle": 0.3
+  },
+  {
+   "name": "lifecycle_demo",
+   "timeout": 150,
+   "procs": [
+    {"id": "talker", "run": ["lifecycle", "lifecycle_talker"], "take": {"stderr": 1}},
+    {"id": "listener", "run": ["lifecycle", "lifecycle_listener"], "take": {"stderr": 2}},
+    {"id": "client", "run": ["lifecycle", "lifecycle_service_client"], "delay": 1.0}
+   ],
+   "until": [{"proc": "client", "exit": true}]
   },
   {
    "name": "use_logger_service",

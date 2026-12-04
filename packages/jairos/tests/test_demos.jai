@@ -125,7 +125,8 @@ pub class DemoProc {
         e["OUT"] = self.out
         e["ERR"] = self.err
         let p = os.spawn(
-            ["/bin/sh", "-c", "exec /usr/bin/perl -e '$SIG{INT} = \"DEFAULT\"; exec @ARGV or die' \"$@\" >\"$OUT\" 2>\"$ERR\"", "sh"] + cmd,
+            ["/bin/sh", "-c", "exec /usr/bin/perl -e '$SIG{INT} = \"DEFAULT\"; exec @ARGV or die' \"$@\" >\"$OUT\" 2>\"$ERR\"", "sh"] +
+                cmd,
             cwd: Path(self.out).parent().text,
             environment: e
         )
@@ -421,3 +422,11 @@ fn test_intra_process_two_node_pipeline() -> void {
 }
 
 fn test_intra_process_cyclic_pipeline() -> void { _demo("intra_process_cyclic_pipeline") }
+
+fn test_introspection() -> void { _demo("introspection") }
+
+fn test_composition_dlopen() -> void { _demo("composition_dlopen") }
+
+fn test_qos_message_lost() -> void { _demo("qos_message_lost") }
+
+fn test_lifecycle_demo() -> void { _demo("lifecycle_demo") }

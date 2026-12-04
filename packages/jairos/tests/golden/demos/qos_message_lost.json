@@ -1,0 +1,23 @@
+{
+ "scenario": "qos_message_lost",
+ "procs": {
+  "listener": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [MessageLostListener]: I heard an image. Message single trip latency: [T]",
+    "[INFO] [T] [MessageLostListener]: I heard an image. Message single trip latency: [T]",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  },
+  "talker": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [message_lost_talker]: Publishing an image, sent at [T]",
+    "[INFO] [T] [message_lost_talker]: Publishing an image, sent at [T]",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  }
+ }
+}
