@@ -1,11 +1,11 @@
-#: Records a rotating PBR scene (shadows, metal and dielectric spheres, a torus knot, instanced boxes) to
+#: Records a rotating photoreal PBR scene (shadows, metal and dielectric spheres, a torus knot, instanced boxes) to
 #: render_demo.mp4 in a temp dir with a contact sheet PNG beside it, and prints both paths.
 import std.render as render
 from std.gpu import GPU, array
 from std.linalg import quat, transform, vec3
 from std.os import temp_dir
 from std.render import Camera, Material, Mesh, MeshData, PointLight, Scene, SpotLight, box, capsule
-from std.render import contact_sheet, cylinder, look_at, plane, record_scene, sphere
+from std.render import RASTER, SKY_PHYSICAL, contact_sheet, cylinder, look_at, plane, record_scene, sphere
 import std.math
 
 fn torus_knot(radius: float = 0.6, tube: float = 0.12, steps: int = 400, sides: int = 16) -> MeshData {
@@ -41,6 +41,7 @@ fn build_scene() -> Scene {
     let scene = Scene()
     scene.sky.sun_direction = vec3(-0.5, -0.3, -0.8)
     scene.sky.sun_intensity = 3.2
+    scene.sky.model = SKY_PHYSICAL
     scene.update_sky()
     scene.add_mesh(plane(60.0, 60.0), Material([0.3, 0.31, 0.33, 1.0], roughness: 0.85))
     for i in 0..5 {
@@ -103,7 +104,17 @@ fn main() -> void {
     let scene = build_scene()
     defer { scene.free() }
     let path = f"{temp_dir()}/render_demo.mp4"
-    let frames = record_scene(scene, orbit, path, frames: 150, width: 1280, height: 720, fps: 30.0)
+    let frames = record_scene(
+        scene,
+        orbit,
+        path,
+        frames: 150,
+        width: 1280,
+        height: 720,
+        fps: 30.0,
+        mode: RASTER,
+        motion_samples: 8
+    )
     let sheet = contact_sheet(path, f"{temp_dir()}/render_demo_sheet.png", count: 12, columns: 4)
     print(f"{frames} frames: {path}")
     print(f"contact sheet: {sheet}")

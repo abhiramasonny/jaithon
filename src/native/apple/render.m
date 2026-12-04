@@ -1,28 +1,13 @@
 // Metal renderer behind std.render: scenes, metallic-roughness shading, cascaded sun shadows, offscreen sensors
 // and ray-traced lidar, on std.gpu's device and queue; work that writes std.gpu arrays becomes a launch slot.
 
-#include "gpu_internal.h"
+#include "render_internal.h"
 
 #import <ImageIO/ImageIO.h>
-#import <QuartzCore/CAMetalLayer.h>
-#include <simd/simd.h>
 #include <sys/stat.h>
 
+#include "render_msl.h"
 #include "render_shaders.h"
-
-#define R_FRAMES 3
-#define R_ALIGN 256
-#define R_SHADOW_SIZE 2048
-#define R_MAX_CASCADES 4
-#define R_MAX_LIGHTS 64
-#define R_ARENA_BYTES (1u << 20)
-#define R_MAX_TARGET 16384
-
-typedef struct {
-    simd_float4x4 viewProj, view, invView, cascade[R_MAX_CASCADES];
-    simd_float4 camPos, sunDir, sunColor, zenith, horizon, ground, splits, texel, shadow, misc, intr,
-        viewport;
-} FrameU;
 
 typedef struct {
     simd_float4x4 model, normalM;
@@ -41,85 +26,16 @@ typedef struct {
     simd_uint4 n;
 } LidarU;
 
-typedef struct {
-    float fx, fy, cx, cy;
-    int w, h;
-} Intr;
-
-@interface JaiRMesh : NSObject {
-  @public
-    id<MTLBuffer> vb, ib;
-    uint32_t vcount, icount;
-    int prim;
-    id<MTLAccelerationStructure> blas;
-}
-@end
 @implementation JaiRMesh
-@end
-
-@interface JaiRNode : NSObject {
-  @public
-    JaiRMesh *mesh;
-    id<MTLTexture> tex;
-    simd_float4x4 model;
-    JaiRenderMaterial mat;
-    uint32_t inst, cls;
-    bool perInstance, visible, alive;
-    id<MTLBuffer> instances, colors, points;
-    uint32_t instanceCount, instanceFormat, pointCount, pointStride, colorStride;
-}
 @end
 @implementation JaiRNode
 @end
-
-@interface JaiRScene : NSObject {
-  @public
-    NSMutableArray<JaiRNode *> *nodes;
-    NSMutableData *lights;
-    int lightCount;
-    JaiRenderEnv env;
-    id<MTLAccelerationStructure> tlas;
-    id<MTLBuffer> scratch;
-}
-@end
 @implementation JaiRScene
-@end
-
-@interface JaiRFrame : NSObject {
-  @public
-    id<MTLCommandBuffer> cmd;
-    id<MTLBuffer> arena;
-    size_t used;
-    int slot;
-    NSMutableArray *keep;
-    JaiRScene *nodeScene;
-    NSMutableData *nodeOffsets;
-    id<MTLBuffer> nodeBuffer;
-}
 @end
 @implementation JaiRFrame
 @end
-
-@interface JaiRTarget : NSObject {
-  @public
-    CAMetalLayer *layer;
-    id<CAMetalDrawable> drawable;
-    id<MTLTexture> out, hdr, msaa, depth, shadow;
-    MTLPixelFormat format;
-    int w, h, samples;
-    JaiRFrame *frame;
-    bool shadowed;
-    _Atomic double gpuMs;
-}
-@end
 @implementation JaiRTarget
 @end
-
-typedef struct {
-    id<MTLBuffer> buf;
-    size_t off;
-    void *ptr;
-} Slice;
 
 static char gErr[512];
 static id<MTLLibrary> gLib;
@@ -128,18 +44,19 @@ static id<MTLBinaryArchive> gArchive;
 static NSURL *gArchiveUrl;
 static bool gArchiveDirty;
 static char gCacheDir[1024];
-static int64_t gStats[8];
+int64_t gRStats[8];
 static dispatch_semaphore_t gSem;
 static id<MTLBuffer> gArena[R_FRAMES];
 static int gRing;
-static id<MTLDepthStencilState> gDepthLess, gDepthRead, gDepthOff;
-static id<MTLSamplerState> gLinear, gCompare;
-static id<MTLTexture> gWhite, gNoShadow;
-static id<MTLBuffer> gDummy;
+id<MTLDepthStencilState> gRDepthLess, gRDepthRead, gRDepthOff, gRDepthEqual;
+id<MTLSamplerState> gRLinear, gRCompare;
+id<MTLTexture> gRWhite, gRNoShadow;
+id<MTLBuffer> gRDummy;
 static NSMutableDictionary<NSString *, id<MTLTexture>> *gSensorTex;
 static id<MTLTexture> gSensorShadow;
+static id<MTLLibrary> gHqLib;
 
-static bool rfail(const char *fmt, ...) {
+bool jrFail(const char *fmt, ...) {
     va_list args;
     va_start(args, fmt);
     vsnprintf(gErr, sizeof gErr, fmt, args);
@@ -158,7 +75,7 @@ void jaiRenderSetCacheDir(const char *dir) {
 }
 
 void jaiRenderCacheStats(int64_t *out, int count) {
-    for (int i = 0; i < count && i < 8; i++) out[i] = __atomic_load_n(&gStats[i], __ATOMIC_RELAXED);
+    for (int i = 0; i < count && i < 8; i++) out[i] = __atomic_load_n(&gRStats[i], __ATOMIC_RELAXED);
 }
 
 static uint64_t fnv64(const void *data, size_t n, uint64_t h) {
@@ -192,6 +109,7 @@ static void openArchive(void) {
     const char *name = [[gDevice name] UTF8String];
     NSString *os = [[NSProcessInfo processInfo] operatingSystemVersionString];
     uint64_t h = fnv64(kRenderMsl, sizeof kRenderMsl, 0xcbf29ce484222325ull);
+    h = fnv64(kRenderHqMsl, sizeof kRenderHqMsl, h);
     h = fnv64(name, strlen(name), h);
     h = fnv64([os UTF8String], strlen([os UTF8String]), h);
     NSString *path = [NSString stringWithFormat:@"%s/pipelines-%016llx.bin", dir, (unsigned long long)h];
@@ -209,14 +127,14 @@ static void openArchive(void) {
     }
 }
 
-static void saveArchive(void) {
+static void jrSaveArchive(void) {
     if (!gArchiveDirty || gArchive == nil || gArchiveUrl == nil) return;
     gArchiveDirty = false;
     NSError *error = nil;
     [gArchive serializeToURL:gArchiveUrl error:&error];
 }
 
-static id<MTLTexture> makeTexture(MTLPixelFormat format, int w, int h, int samples, MTLStorageMode storage,
+id<MTLTexture> jrMakeTexture(MTLPixelFormat format, int w, int h, int samples, MTLStorageMode storage,
                                   MTLTextureUsage usage) {
     MTLTextureDescriptor *d = [[MTLTextureDescriptor alloc] init];
     d.textureType = samples > 1 ? MTLTextureType2DMultisample : MTLTextureType2D;
@@ -229,34 +147,36 @@ static id<MTLTexture> makeTexture(MTLPixelFormat format, int w, int h, int sampl
     return [gDevice newTextureWithDescriptor:d];
 }
 
-static bool ensureRender(void) {
+bool jrEnsure(void) {
     if (gLib != nil) return true;
-    if (!ensureDevice()) return rfail("no Metal device is available");
+    if (!ensureDevice()) return jrFail("no Metal device is available");
     @autoreleasepool {
         double t0 = jaiClockMonotonic();
         NSError *error = nil;
         MTLCompileOptions *options = [[MTLCompileOptions alloc] init];
         id<MTLLibrary> lib = [gDevice newLibraryWithSource:@(kRenderMsl) options:options error:&error];
         if (lib == nil)
-            return rfail("the render shaders did not compile: %s",
+            return jrFail("the render shaders did not compile: %s",
                          error != nil ? [[error localizedDescription] UTF8String] : "unknown error");
-        gStats[3] = (int64_t)((jaiClockMonotonic() - t0) * 1e6);
+        gRStats[3] = (int64_t)((jaiClockMonotonic() - t0) * 1e6);
         gPipes = [[NSMutableDictionary alloc] init];
         gSensorTex = [[NSMutableDictionary alloc] init];
         gSem = dispatch_semaphore_create(R_FRAMES);
         for (int i = 0; i < R_FRAMES; i++)
             gArena[i] = [gDevice newBufferWithLength:R_ARENA_BYTES options:MTLResourceStorageModeShared];
-        gDummy = [gDevice newBufferWithLength:256 options:MTLResourceStorageModeShared];
-        memset([gDummy contents], 0, 256);
+        gRDummy = [gDevice newBufferWithLength:256 options:MTLResourceStorageModeShared];
+        memset([gRDummy contents], 0, 256);
 
         MTLDepthStencilDescriptor *ds = [[MTLDepthStencilDescriptor alloc] init];
         ds.depthCompareFunction = MTLCompareFunctionLess;
         ds.depthWriteEnabled = YES;
-        gDepthLess = [gDevice newDepthStencilStateWithDescriptor:ds];
+        gRDepthLess = [gDevice newDepthStencilStateWithDescriptor:ds];
         ds.depthWriteEnabled = NO;
-        gDepthRead = [gDevice newDepthStencilStateWithDescriptor:ds];
+        gRDepthRead = [gDevice newDepthStencilStateWithDescriptor:ds];
         ds.depthCompareFunction = MTLCompareFunctionAlways;
-        gDepthOff = [gDevice newDepthStencilStateWithDescriptor:ds];
+        gRDepthOff = [gDevice newDepthStencilStateWithDescriptor:ds];
+        ds.depthCompareFunction = MTLCompareFunctionLessEqual;
+        gRDepthEqual = [gDevice newDepthStencilStateWithDescriptor:ds];
 
         MTLSamplerDescriptor *sd = [[MTLSamplerDescriptor alloc] init];
         sd.minFilter = MTLSamplerMinMagFilterLinear;
@@ -264,19 +184,19 @@ static bool ensureRender(void) {
         sd.mipFilter = MTLSamplerMipFilterLinear;
         sd.sAddressMode = MTLSamplerAddressModeRepeat;
         sd.tAddressMode = MTLSamplerAddressModeRepeat;
-        sd.maxAnisotropy = 8;
-        gLinear = [gDevice newSamplerStateWithDescriptor:sd];
+        sd.maxAnisotropy = 16;
+        gRLinear = [gDevice newSamplerStateWithDescriptor:sd];
         MTLSamplerDescriptor *cd = [[MTLSamplerDescriptor alloc] init];
         cd.minFilter = MTLSamplerMinMagFilterLinear;
         cd.magFilter = MTLSamplerMinMagFilterLinear;
         cd.sAddressMode = MTLSamplerAddressModeClampToEdge;
         cd.tAddressMode = MTLSamplerAddressModeClampToEdge;
         cd.compareFunction = MTLCompareFunctionLessEqual;
-        gCompare = [gDevice newSamplerStateWithDescriptor:cd];
+        gRCompare = [gDevice newSamplerStateWithDescriptor:cd];
 
-        gWhite = makeTexture(MTLPixelFormatRGBA8Unorm, 1, 1, 1, MTLStorageModeShared, MTLTextureUsageShaderRead);
+        gRWhite = jrMakeTexture(MTLPixelFormatRGBA8Unorm, 1, 1, 1, MTLStorageModeShared, MTLTextureUsageShaderRead);
         uint32_t white = 0xFFFFFFFFu;
-        [gWhite replaceRegion:MTLRegionMake2D(0, 0, 1, 1) mipmapLevel:0 withBytes:&white bytesPerRow:4];
+        [gRWhite replaceRegion:MTLRegionMake2D(0, 0, 1, 1) mipmapLevel:0 withBytes:&white bytesPerRow:4];
         MTLTextureDescriptor *nd = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
                                                                                        width:1
                                                                                       height:1
@@ -284,14 +204,40 @@ static bool ensureRender(void) {
         nd.textureType = MTLTextureType2DArray;
         nd.storageMode = MTLStorageModePrivate;
         nd.usage = MTLTextureUsageShaderRead | MTLTextureUsageRenderTarget;
-        gNoShadow = [gDevice newTextureWithDescriptor:nd];
+        gRNoShadow = [gDevice newTextureWithDescriptor:nd];
         gLib = lib;
         openArchive();
     }
     return true;
 }
 
-static id<MTLRenderPipelineState> renderPipe(NSString *key, void (^fill)(MTLRenderPipelineDescriptor *d)) {
+id<MTLLibrary> jrHqLibrary(void) {
+    if (gHqLib != nil) return gHqLib;
+    if (!jrEnsure()) return nil;
+    @autoreleasepool {
+        double t0 = jaiClockMonotonic();
+        NSError *error = nil;
+        MTLCompileOptions *options = [[MTLCompileOptions alloc] init];
+        options.mathMode = MTLMathModeFast;
+        options.preserveInvariance = YES;
+        id<MTLLibrary> lib = [gDevice newLibraryWithSource:@(kRenderHqMsl) options:options error:&error];
+        if (lib == nil) {
+            jrFail("the photoreal shaders did not compile: %s",
+                   error != nil ? [[error localizedDescription] UTF8String] : "unknown error");
+            return nil;
+        }
+        gRStats[3] += (int64_t)((jaiClockMonotonic() - t0) * 1e6);
+        gHqLib = lib;
+    }
+    return gHqLib;
+}
+
+bool jrTranslucent(JaiRNode *n) {
+    if (n->mat.unlit) return false;
+    return n->mat.alphaMode == 3 || (n->mat.alphaMode == 0 && n->mat.base[3] < 0.999f);
+}
+
+id<MTLRenderPipelineState> jrRenderPipe(NSString *key, void (^fill)(MTLRenderPipelineDescriptor *d)) {
     id<MTLRenderPipelineState> p = gPipes[key];
     if (p != nil) return p;
     MTLRenderPipelineDescriptor *d = [[MTLRenderPipelineDescriptor alloc] init];
@@ -303,18 +249,18 @@ static id<MTLRenderPipelineState> renderPipe(NSString *key, void (^fill)(MTLRend
                                                   options:MTLPipelineOptionFailOnBinaryArchiveMiss
                                                reflection:nil
                                                     error:&error];
-        if (p != nil) gStats[1]++;
+        if (p != nil) gRStats[1]++;
     }
     if (p == nil) {
         d.binaryArchives = nil;
         p = [gDevice newRenderPipelineStateWithDescriptor:d error:&error];
         if (p == nil) {
-            rfail("pipeline %s did not build: %s", [key UTF8String],
+            jrFail("pipeline %s did not build: %s", [key UTF8String],
                   error != nil ? [[error localizedDescription] UTF8String] : "unknown error");
             return nil;
         }
-        gStats[0]++;
-        gStats[2]++;
+        gRStats[0]++;
+        gRStats[2]++;
         if (gArchive != nil && [gArchive addRenderPipelineFunctionsWithDescriptor:d error:nil])
             gArchiveDirty = true;
     }
@@ -322,11 +268,12 @@ static id<MTLRenderPipelineState> renderPipe(NSString *key, void (^fill)(MTLRend
     return p;
 }
 
-static id<MTLComputePipelineState> computePipe(NSString *name) {
+id<MTLComputePipelineState> jrComputePipe(id<MTLLibrary> lib, NSString *name) {
     id<MTLComputePipelineState> p = gPipes[name];
     if (p != nil) return p;
+    if (lib == nil) return nil;
     MTLComputePipelineDescriptor *d = [[MTLComputePipelineDescriptor alloc] init];
-    d.computeFunction = [gLib newFunctionWithName:name];
+    d.computeFunction = [lib newFunctionWithName:name];
     NSError *error = nil;
     if (gArchive != nil) {
         d.binaryArchives = @[ gArchive ];
@@ -334,18 +281,18 @@ static id<MTLComputePipelineState> computePipe(NSString *name) {
                                                    options:MTLPipelineOptionFailOnBinaryArchiveMiss
                                                 reflection:nil
                                                      error:&error];
-        if (p != nil) gStats[1]++;
+        if (p != nil) gRStats[1]++;
     }
     if (p == nil) {
         d.binaryArchives = nil;
         p = [gDevice newComputePipelineStateWithDescriptor:d options:MTLPipelineOptionNone reflection:nil error:&error];
         if (p == nil) {
-            rfail("kernel %s did not build: %s", [name UTF8String],
+            jrFail("kernel %s did not build: %s", [name UTF8String],
                   error != nil ? [[error localizedDescription] UTF8String] : "unknown error");
             return nil;
         }
-        gStats[0]++;
-        gStats[2]++;
+        gRStats[0]++;
+        gRStats[2]++;
         if (gArchive != nil && [gArchive addComputePipelineFunctionsWithDescriptor:d error:nil])
             gArchiveDirty = true;
     }
@@ -363,7 +310,7 @@ static void blendOn(MTLRenderPipelineColorAttachmentDescriptor *c) {
 
 static id<MTLRenderPipelineState> scenePipe(const char *kind, int samples) {
     NSString *key = [NSString stringWithFormat:@"%s/%d", kind, samples];
-    return renderPipe(key, ^(MTLRenderPipelineDescriptor *d) {
+    return jrRenderPipe(key, ^(MTLRenderPipelineDescriptor *d) {
         bool points = strcmp(kind, "points") == 0;
         bool sky = strcmp(kind, "sky") == 0;
         d.vertexFunction = [gLib newFunctionWithName:points ? @"vsPoints" : sky ? @"vsFull" : @"vsMain"];
@@ -377,7 +324,7 @@ static id<MTLRenderPipelineState> scenePipe(const char *kind, int samples) {
 }
 
 static id<MTLRenderPipelineState> shadowPipe(void) {
-    return renderPipe(@"shadow", ^(MTLRenderPipelineDescriptor *d) {
+    return jrRenderPipe(@"shadow", ^(MTLRenderPipelineDescriptor *d) {
         d.vertexFunction = [gLib newFunctionWithName:@"vsShadow"];
         d.depthAttachmentPixelFormat = MTLPixelFormatDepth32Float;
         d.inputPrimitiveTopology = MTLPrimitiveTopologyClassTriangle;
@@ -385,7 +332,7 @@ static id<MTLRenderPipelineState> shadowPipe(void) {
 }
 
 static id<MTLRenderPipelineState> idsPipe(void) {
-    return renderPipe(@"ids", ^(MTLRenderPipelineDescriptor *d) {
+    return jrRenderPipe(@"ids", ^(MTLRenderPipelineDescriptor *d) {
         d.vertexFunction = [gLib newFunctionWithName:@"vsMain"];
         d.fragmentFunction = [gLib newFunctionWithName:@"fsIds"];
         d.colorAttachments[0].pixelFormat = MTLPixelFormatR32Float;
@@ -397,7 +344,7 @@ static id<MTLRenderPipelineState> idsPipe(void) {
 
 static id<MTLRenderPipelineState> postPipe(const char *kind, MTLPixelFormat format) {
     NSString *key = [NSString stringWithFormat:@"%s/%lu", kind, (unsigned long)format];
-    return renderPipe(key, ^(MTLRenderPipelineDescriptor *d) {
+    return jrRenderPipe(key, ^(MTLRenderPipelineDescriptor *d) {
         bool overlay = strcmp(kind, "overlay") == 0;
         d.vertexFunction = [gLib newFunctionWithName:overlay ? @"vsOverlay" : @"vsFull"];
         d.fragmentFunction = [gLib newFunctionWithName:overlay ? @"fsOverlay" : @"fsTonemap"];
@@ -406,7 +353,7 @@ static id<MTLRenderPipelineState> postPipe(const char *kind, MTLPixelFormat form
     });
 }
 
-static JaiRFrame *frameNew(void) {
+static JaiRFrame *jrFrameNew(void) {
     bool pending = false;
     @synchronized(gQueue) {
         pending = gAsyncCommands != nil;
@@ -422,13 +369,13 @@ static JaiRFrame *frameNew(void) {
     f->cmd = [gQueue commandBuffer];
     dispatch_semaphore_t sem = gSem;
     [f->cmd addCompletedHandler:^(id<MTLCommandBuffer> done) {
-      if (done.status != MTLCommandBufferStatusCompleted) __atomic_fetch_add(&gStats[4], 1, __ATOMIC_RELAXED);
+      if (done.status != MTLCommandBufferStatusCompleted) __atomic_fetch_add(&gRStats[4], 1, __ATOMIC_RELAXED);
       dispatch_semaphore_signal(sem);
     }];
     return f;
 }
 
-static Slice arenaAlloc(JaiRFrame *f, size_t bytes) {
+Slice jrArenaAlloc(JaiRFrame *f, size_t bytes) {
     size_t at = (f->used + R_ALIGN - 1) & ~(size_t)(R_ALIGN - 1);
     if (at + bytes > [f->arena length]) {
         size_t size = [f->arena length] * 2;
@@ -443,28 +390,28 @@ static Slice arenaAlloc(JaiRFrame *f, size_t bytes) {
     return s;
 }
 
-static simd_float4x4 fromRows(const float *m) {
+static simd_float4x4 jrFromRows(const float *m) {
     return simd_matrix_from_rows(simd_make_float4(m[0], m[1], m[2], m[3]), simd_make_float4(m[4], m[5], m[6], m[7]),
                                  simd_make_float4(m[8], m[9], m[10], m[11]),
                                  simd_make_float4(m[12], m[13], m[14], m[15]));
 }
 
-static simd_float4x4 normalMatrix(simd_float4x4 m) {
+simd_float4x4 jrNormalMatrix(simd_float4x4 m) {
     simd_float3x3 u = simd_matrix(m.columns[0].xyz, m.columns[1].xyz, m.columns[2].xyz);
     simd_float3x3 n = simd_transpose(simd_inverse(u));
     return simd_matrix(simd_make_float4(n.columns[0], 0), simd_make_float4(n.columns[1], 0),
                        simd_make_float4(n.columns[2], 0), simd_make_float4(0, 0, 0, 1));
 }
 
-static Intr intrOf(const JaiRenderView *v) {
+Intr jrIntrOf(const JaiRenderView *v) {
     Intr i = {v->fx, v->fy, v->cx, v->cy, v->width, v->height};
     return i;
 }
 
-static void viewProj(const JaiRenderView *v, Intr in, simd_float4x4 *view, simd_float4x4 *proj) {
+void jrViewProj(const JaiRenderView *v, Intr in, simd_float4x4 *view, simd_float4x4 *proj) {
     simd_float4x4 optical = simd_matrix_from_rows(simd_make_float4(0, -1, 0, 0), simd_make_float4(0, 0, -1, 0),
                                                   simd_make_float4(1, 0, 0, 0), simd_make_float4(0, 0, 0, 1));
-    *view = simd_mul(optical, simd_inverse(fromRows(v->pose)));
+    *view = simd_mul(optical, simd_inverse(jrFromRows(v->pose)));
     float n = v->nearZ, f = v->farZ, W = (float)in.w, H = (float)in.h;
     if (v->ortho) {
         float hh = v->orthoHeight * 0.5f, hw = hh * W / H;
@@ -481,8 +428,8 @@ static void viewProj(const JaiRenderView *v, Intr in, simd_float4x4 *view, simd_
 
 static simd_float3 v3(const float *p) { return simd_make_float3(p[0], p[1], p[2]); }
 
-static void cascades(const JaiRenderView *v, Intr in, simd_float4x4 invView, const JaiRenderEnv *env, FrameU *u,
-                     bool enabled) {
+void jrCascades(const JaiRenderView *v, Intr in, simd_float4x4 invView, const JaiRenderEnv *env, simd_float4x4 *cascade,
+                simd_float4 *splits, simd_float4 *texel, simd_float4 *shadow, bool enabled) {
     int count = env->cascades < 1 ? 1 : env->cascades > R_MAX_CASCADES ? R_MAX_CASCADES : env->cascades;
     float n = v->nearZ, far = env->shadowDistance > 0 ? env->shadowDistance : 60.0f;
     if (far > v->farZ) far = v->farZ;
@@ -516,26 +463,26 @@ static void cascades(const JaiRenderView *v, Intr in, simd_float4x4 invView, con
         float r = 0;
         for (int i = 0; i < 8; i++) r = fmaxf(r, simd_length(pts[i] - center));
         r = ceilf(r * 16.0f) / 16.0f;
-        float texel = 2 * r / R_SHADOW_SIZE;
-        float lx = floorf(simd_dot(center, X) / texel) * texel;
-        float ly = floorf(simd_dot(center, Y) / texel) * texel;
+        float tx = 2 * r / R_SHADOW_SIZE;
+        float lx = floorf(simd_dot(center, X) / tx) * tx;
+        float ly = floorf(simd_dot(center, Y) / tx) * tx;
         float back = fmaxf(r, 100.0f);
         float z0 = simd_dot(center, d) - r - back, depth = 2 * r + back;
-        u->cascade[c] = simd_matrix_from_rows(simd_make_float4(X / r, -lx / r), simd_make_float4(Y / r, -ly / r),
+        cascade[c] = simd_matrix_from_rows(simd_make_float4(X / r, -lx / r), simd_make_float4(Y / r, -ly / r),
                                               simd_make_float4(d / depth, -z0 / depth), simd_make_float4(0, 0, 0, 1));
-        u->splits[c] = split;
-        u->texel[c] = texel;
+        (*splits)[c] = split;
+        (*texel)[c] = tx;
         prev = split;
     }
-    u->shadow = simd_make_float4((float)count, env->shadowBias, 1.0f / R_SHADOW_SIZE, enabled ? 1.0f : 0.0f);
+    *shadow = simd_make_float4((float)count, env->shadowBias, 1.0f / R_SHADOW_SIZE, enabled ? 1.0f : 0.0f);
 }
 
 static Slice frameUniforms(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, Intr in, bool shadowed) {
-    Slice sl = arenaAlloc(f, sizeof(FrameU));
+    Slice sl = jrArenaAlloc(f, sizeof(FrameU));
     FrameU *u = sl.ptr;
     memset(u, 0, sizeof *u);
     simd_float4x4 view, proj;
-    viewProj(v, in, &view, &proj);
+    jrViewProj(v, in, &view, &proj);
     u->view = view;
     u->viewProj = simd_mul(proj, view);
     u->invView = simd_inverse(view);
@@ -552,16 +499,16 @@ static Slice frameUniforms(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, I
     u->misc = simd_make_float4(v->exposure, (float)s->lightCount, v->nearZ, v->farZ);
     u->intr = simd_make_float4(in.fx, in.fy, in.cx, in.cy);
     u->viewport = simd_make_float4((float)in.w, (float)in.h, v->ortho ? 1.0f : 0.0f, 0);
-    cascades(v, in, u->invView, e, u, shadowed && sunPower > 0);
+    jrCascades(v, in, u->invView, e, u->cascade, &u->splits, &u->texel, &u->shadow, shadowed && sunPower > 0);
     return sl;
 }
 
-static bool drawsTriangles(JaiRNode *n) { return n->mesh != nil && n->mesh->prim == 0; }
+bool jrDrawsTriangles(JaiRNode *n) { return n->mesh != nil && n->mesh->prim == 0; }
 
 static void writeNodes(JaiRFrame *f, JaiRScene *s) {
     if (f->nodeScene == s) return;
     NSUInteger count = s->nodes.count;
-    Slice sl = arenaAlloc(f, sizeof(NodeU) * (count ? count : 1));
+    Slice sl = jrArenaAlloc(f, sizeof(NodeU) * (count ? count : 1));
     f->nodeScene = s;
     f->nodeBuffer = sl.buf;
     f->nodeOffsets = [NSMutableData dataWithLength:sizeof(size_t) * (count ? count : 1)];
@@ -574,10 +521,10 @@ static void writeNodes(JaiRFrame *f, JaiRScene *s) {
         memset(x, 0, sizeof *x);
         if (!n->alive) continue;
         x->model = n->model;
-        x->normalM = normalMatrix(n->model);
+        x->normalM = jrNormalMatrix(n->model);
         x->base = simd_make_float4(n->mat.base[0], n->mat.base[1], n->mat.base[2], n->mat.base[3]);
         x->emissive = simd_make_float4(v3(n->mat.emissive), n->mat.metallic);
-        x->params = simd_make_float4(n->mat.roughness, n->tex != nil ? 1.0f : 0.0f, 0, n->mat.pointSize);
+        x->params = simd_make_float4(n->mat.roughness, n->tex[0] != nil ? 1.0f : 0.0f, 0, n->mat.pointSize);
         x->ids = simd_make_uint4(n->inst, n->cls, n->perInstance ? 1u : 0u, n->mat.unlit ? 1u : 0u);
         x->counts = simd_make_uint4(n->pointStride, n->colorStride, n->colors != nil ? 1u : 0u,
                                     n->instances != nil ? n->instanceFormat : 0u);
@@ -588,8 +535,8 @@ static void bindNode(id<MTLRenderCommandEncoder> e, JaiRFrame *f, JaiRNode *n, N
     size_t off = ((size_t *)[f->nodeOffsets mutableBytes])[i];
     [e setVertexBuffer:f->nodeBuffer offset:off atIndex:2];
     [e setFragmentBuffer:f->nodeBuffer offset:off atIndex:2];
-    [e setVertexBuffer:n->instances != nil ? n->instances : gDummy offset:0 atIndex:3];
-    [e setVertexBuffer:n->colors != nil ? n->colors : gDummy offset:0 atIndex:4];
+    [e setVertexBuffer:n->instances != nil ? n->instances : gRDummy offset:0 atIndex:3];
+    [e setVertexBuffer:n->colors != nil ? n->colors : gRDummy offset:0 atIndex:4];
 }
 
 static void drawMesh(id<MTLRenderCommandEncoder> e, JaiRNode *n) {
@@ -605,7 +552,7 @@ static void drawMesh(id<MTLRenderCommandEncoder> e, JaiRNode *n) {
                instanceCount:instances];
 }
 
-enum { DRAW_OPAQUE, DRAW_BLEND, DRAW_SHADOW, DRAW_IDS, DRAW_POINTS };
+enum { DRAW_OPAQUE, DRAW_BLEND, DRAW_SHADOW, DRAW_IDS, DRAW_POINTS, DRAW_LINES };
 
 static void drawNodes(id<MTLRenderCommandEncoder> e, JaiRFrame *f, JaiRScene *s, int mode) {
     NSUInteger count = s->nodes.count;
@@ -620,20 +567,38 @@ static void drawNodes(id<MTLRenderCommandEncoder> e, JaiRFrame *f, JaiRScene *s,
             continue;
         }
         if (n->mesh == nil) continue;
-        bool tri = drawsTriangles(n);
-        bool translucent = n->mat.base[3] < 0.999f && !n->mat.unlit;
+        bool tri = jrDrawsTriangles(n);
+        bool translucent = jrTranslucent(n);
+        if (mode == DRAW_LINES && tri) continue;
         if (mode == DRAW_OPAQUE && tri && translucent) continue;
         if (mode == DRAW_BLEND && (!tri || !translucent)) continue;
         if ((mode == DRAW_SHADOW || mode == DRAW_IDS) && !tri) continue;
         if (mode == DRAW_SHADOW && !n->mat.castShadows) continue;
         bindNode(e, f, n, i);
-        if (mode == DRAW_OPAQUE || mode == DRAW_BLEND)
-            [e setFragmentTexture:n->tex != nil ? n->tex : gWhite atIndex:0];
+        if (mode == DRAW_OPAQUE || mode == DRAW_BLEND || mode == DRAW_LINES)
+            [e setFragmentTexture:n->tex[0] != nil ? n->tex[0] : gRWhite atIndex:0];
         drawMesh(e, n);
     }
 }
 
-static id<MTLTexture> shadowTexture(void) {
+void jrDrawExtras(id<MTLRenderCommandEncoder> e, JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, Intr in) {
+    bool any = false;
+    for (JaiRNode *n in s->nodes)
+        if (n->alive && n->visible && ((n->mesh != nil && n->mesh->prim != 0) || n->points != nil)) any = true;
+    if (!any) return;
+    writeNodes(f, s);
+    Slice fu = frameUniforms(f, s, v, in, false);
+    [e setVertexBuffer:fu.buf offset:fu.off atIndex:1];
+    [e setFragmentBuffer:fu.buf offset:fu.off atIndex:1];
+    [e setFragmentSamplerState:gRLinear atIndex:0];
+    [e setFragmentTexture:gRNoShadow atIndex:1];
+    [e setRenderPipelineState:scenePipe("opaque", 1)];
+    drawNodes(e, f, s, DRAW_LINES);
+    [e setRenderPipelineState:scenePipe("points", 1)];
+    drawNodes(e, f, s, DRAW_POINTS);
+}
+
+static id<MTLTexture> jrShadowTexture(void) {
     MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
                                                                                  width:R_SHADOW_SIZE
                                                                                 height:R_SHADOW_SIZE
@@ -645,14 +610,14 @@ static id<MTLTexture> shadowTexture(void) {
     return [gDevice newTextureWithDescriptor:d];
 }
 
-static void encodeShadow(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, Intr in, id<MTLTexture> map) {
+static void jrEncodeShadow(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, Intr in, id<MTLTexture> map) {
     writeNodes(f, s);
     Slice base = frameUniforms(f, s, v, in, true);
     FrameU *u = base.ptr;
     int count = (int)u->shadow.x;
     id<MTLRenderPipelineState> pipe = shadowPipe();
     for (int c = 0; c < count; c++) {
-        Slice sl = arenaAlloc(f, sizeof(FrameU));
+        Slice sl = jrArenaAlloc(f, sizeof(FrameU));
         FrameU *cu = sl.ptr;
         *cu = *u;
         cu->viewProj = u->cascade[c];
@@ -665,9 +630,9 @@ static void encodeShadow(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, Int
         id<MTLRenderCommandEncoder> e = [f->cmd renderCommandEncoderWithDescriptor:rp];
         [e setLabel:@"shadow"];
         [e setRenderPipelineState:pipe];
-        [e setDepthStencilState:gDepthLess];
+        [e setDepthStencilState:gRDepthLess];
         [e setCullMode:MTLCullModeNone];
-        [e setDepthBias:1.0f slopeScale:2.0f clamp:0.01f];
+        [e setDepthBias:1.0f slopeScale:1.5f clamp:0.0006f];
         [e setVertexBuffer:sl.buf offset:sl.off atIndex:1];
         drawNodes(e, f, s, DRAW_SHADOW);
         [e endEncoding];
@@ -678,7 +643,7 @@ static void encodeMain(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, Intr 
                        id<MTLTexture> msaa, id<MTLTexture> depth, id<MTLTexture> hdr, id<MTLTexture> shadow) {
     writeNodes(f, s);
     Slice fu = frameUniforms(f, s, v, in, shadow != nil);
-    Slice lights = arenaAlloc(f, s->lightCount > 0 ? (size_t)s->lightCount * 64 : 64);
+    Slice lights = jrArenaAlloc(f, s->lightCount > 0 ? (size_t)s->lightCount * 64 : 64);
     if (s->lightCount > 0) memcpy(lights.ptr, [s->lights bytes], (size_t)s->lightCount * 64);
     MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
     if (samples > 1) {
@@ -700,19 +665,19 @@ static void encodeMain(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, Intr 
     [e setVertexBuffer:fu.buf offset:fu.off atIndex:1];
     [e setFragmentBuffer:fu.buf offset:fu.off atIndex:1];
     [e setFragmentBuffer:lights.buf offset:lights.off atIndex:3];
-    [e setFragmentTexture:shadow != nil ? shadow : gNoShadow atIndex:1];
-    [e setFragmentSamplerState:gLinear atIndex:0];
-    [e setFragmentSamplerState:gCompare atIndex:1];
+    [e setFragmentTexture:shadow != nil ? shadow : gRNoShadow atIndex:1];
+    [e setFragmentSamplerState:gRLinear atIndex:0];
+    [e setFragmentSamplerState:gRCompare atIndex:1];
     [e setRenderPipelineState:scenePipe("sky", samples)];
-    [e setDepthStencilState:gDepthOff];
+    [e setDepthStencilState:gRDepthOff];
     [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
     [e setCullMode:MTLCullModeNone];
-    [e setDepthStencilState:gDepthLess];
+    [e setDepthStencilState:gRDepthLess];
     [e setRenderPipelineState:scenePipe("opaque", samples)];
     drawNodes(e, f, s, DRAW_OPAQUE);
     [e setRenderPipelineState:scenePipe("points", samples)];
     drawNodes(e, f, s, DRAW_POINTS);
-    [e setDepthStencilState:gDepthRead];
+    [e setDepthStencilState:gRDepthRead];
     [e setRenderPipelineState:scenePipe("blend", samples)];
     drawNodes(e, f, s, DRAW_BLEND);
     [e endEncoding];
@@ -752,16 +717,70 @@ static void encodeIds(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, Intr i
     id<MTLRenderCommandEncoder> e = [f->cmd renderCommandEncoderWithDescriptor:rp];
     [e setLabel:@"ids"];
     [e setRenderPipelineState:idsPipe()];
-    [e setDepthStencilState:gDepthLess];
+    [e setDepthStencilState:gRDepthLess];
     [e setCullMode:MTLCullModeNone];
     [e setVertexBuffer:fu.buf offset:fu.off atIndex:1];
     drawNodes(e, f, s, DRAW_IDS);
     [e endEncoding];
 }
 
+static id<MTLBuffer> meshTangents(const float *v, uint32_t vcount, const uint32_t *idx, uint32_t icount) {
+    size_t n = vcount ? vcount : 1;
+    float *tan = calloc(n * 3, sizeof(float)), *bit = calloc(n * 3, sizeof(float));
+    id<MTLBuffer> out = [gDevice newBufferWithLength:n * 16 options:MTLResourceStorageModeShared];
+    if (tan == NULL || bit == NULL || out == nil) {
+        free(tan);
+        free(bit);
+        return nil;
+    }
+    for (uint32_t t = 0; t + 2 < icount; t += 3) {
+        uint32_t a = idx[t], b = idx[t + 1], c = idx[t + 2];
+        if (a >= vcount || b >= vcount || c >= vcount) continue;
+        const float *pa = v + a * 8, *pb = v + b * 8, *pc = v + c * 8;
+        float e1[3] = {pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]};
+        float e2[3] = {pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2]};
+        float du1 = pb[6] - pa[6], dv1 = pb[7] - pa[7], du2 = pc[6] - pa[6], dv2 = pc[7] - pa[7];
+        float det = du1 * dv2 - du2 * dv1;
+        if (fabsf(det) < 1e-20f) continue;
+        float r = 1.0f / det;
+        for (int k = 0; k < 3; k++) {
+            float tk = (e1[k] * dv2 - e2[k] * dv1) * r, bk = (e2[k] * du1 - e1[k] * du2) * r;
+            tan[a * 3 + k] += tk;
+            tan[b * 3 + k] += tk;
+            tan[c * 3 + k] += tk;
+            bit[a * 3 + k] += bk;
+            bit[b * 3 + k] += bk;
+            bit[c * 3 + k] += bk;
+        }
+    }
+    float *o = [out contents];
+    for (uint32_t i = 0; i < vcount; i++) {
+        simd_float3 nn = simd_make_float3(v[i * 8 + 3], v[i * 8 + 4], v[i * 8 + 5]);
+        if (simd_length(nn) < 1e-12f) nn = simd_make_float3(0, 0, 1);
+        nn = simd_normalize(nn);
+        simd_float3 t = simd_make_float3(tan[i * 3], tan[i * 3 + 1], tan[i * 3 + 2]);
+        simd_float3 b = simd_make_float3(bit[i * 3], bit[i * 3 + 1], bit[i * 3 + 2]);
+        t = t - nn * simd_dot(nn, t);
+        if (simd_length(t) < 1e-12f) {
+            simd_float3 up = fabsf(nn.z) < 0.9f ? simd_make_float3(0, 0, 1) : simd_make_float3(1, 0, 0);
+            t = simd_cross(up, nn);
+            b = simd_cross(nn, t);
+        }
+        t = simd_normalize(t);
+        float w = simd_dot(simd_cross(nn, t), b) < 0.0f ? 1.0f : -1.0f;
+        o[i * 4] = t.x;
+        o[i * 4 + 1] = t.y;
+        o[i * 4 + 2] = t.z;
+        o[i * 4 + 3] = w;
+    }
+    free(tan);
+    free(bit);
+    return out;
+}
+
 void *jaiRenderMeshNew(const float *vertices, uint32_t vertexCount, const uint32_t *indices, uint32_t indexCount,
                        int primitive) {
-    if (!ensureRender()) return NULL;
+    if (!jrEnsure()) return NULL;
     @autoreleasepool {
         JaiRMesh *m = [[JaiRMesh alloc] init];
         size_t vbytes = (size_t)vertexCount * 32, ibytes = (size_t)indexCount * 4;
@@ -772,12 +791,17 @@ void *jaiRenderMeshNew(const float *vertices, uint32_t vertexCount, const uint32
                                      length:ibytes ? ibytes : 4
                                     options:MTLResourceStorageModeShared];
         if (m->vb == nil || m->ib == nil) {
-            rfail("could not allocate %zu bytes of mesh", vbytes + ibytes);
+            jrFail("could not allocate %zu bytes of mesh", vbytes + ibytes);
             return NULL;
         }
         m->vcount = vertexCount;
         m->icount = indexCount;
         m->prim = primitive;
+        m->tb = meshTangents(vertices, vertexCount, indices, primitive == 0 ? indexCount : 0);
+        if (m->tb == nil) {
+            jrFail("could not allocate mesh tangents");
+            return NULL;
+        }
         return (__bridge_retained void *)m;
     }
 }
@@ -786,34 +810,76 @@ void jaiRenderMeshFree(void *mesh) {
     if (mesh != NULL) CFBridgingRelease(mesh);
 }
 
-void *jaiRenderTextureNew(const void *data, size_t length) {
-    if (!ensureRender()) return NULL;
+static uint8_t *decodeImage(const void *data, size_t length, bool linear, size_t *w, size_t *h) {
+    CFDataRef bytes = CFDataCreate(NULL, data, (CFIndex)length);
+    CGImageSourceRef source = bytes != NULL ? CGImageSourceCreateWithData(bytes, NULL) : NULL;
+    CGImageRef image = source != NULL ? CGImageSourceCreateImageAtIndex(source, 0, NULL) : NULL;
+    if (source != NULL) CFRelease(source);
+    if (bytes != NULL) CFRelease(bytes);
+    if (image == NULL) {
+        jrFail("the image did not decode as PNG or JPEG");
+        return NULL;
+    }
+    *w = CGImageGetWidth(image);
+    *h = CGImageGetHeight(image);
+    size_t n = *w * *h;
+    uint8_t *pixels = calloc(n ? n : 1, 4);
+    CGColorSpaceRef own = CGImageGetColorSpace(image);
+    CGColorSpaceModel model = own != NULL ? CGColorSpaceGetModel(own) : kCGColorSpaceModelUnknown;
+    bool gray = linear && model == kCGColorSpaceModelMonochrome;
+    CGColorSpaceRef space = linear && (model == kCGColorSpaceModelRGB || gray) ? CGColorSpaceRetain(own)
+                                                                                : CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    uint8_t *gbuf = gray ? calloc(n ? n : 1, 1) : NULL;
+    CGContextRef ctx = NULL;
+    if (pixels != NULL && (!gray || gbuf != NULL)) {
+        CGBitmapInfo info = gray ? (CGBitmapInfo)kCGImageAlphaNone
+                                 : linear ? (CGBitmapInfo)kCGImageAlphaNoneSkipLast
+                                          : (CGBitmapInfo)kCGImageAlphaPremultipliedLast;
+        ctx = CGBitmapContextCreate(gray ? (void *)gbuf : (void *)pixels, *w, *h, 8, gray ? *w : *w * 4, space, info);
+    }
+    if (ctx != NULL) {
+        CGContextSetBlendMode(ctx, kCGBlendModeCopy);
+        CGContextDrawImage(ctx, CGRectMake(0, 0, (CGFloat)*w, (CGFloat)*h), image);
+    }
+    CGImageRelease(image);
+    CGColorSpaceRelease(space);
+    if (ctx == NULL) {
+        free(pixels);
+        free(gbuf);
+        jrFail("no room to decode a %zux%zu image", *w, *h);
+        return NULL;
+    }
+    CGContextRelease(ctx);
+    if (gray) {
+        for (size_t i = 0; i < n; i++) {
+            pixels[i * 4] = pixels[i * 4 + 1] = pixels[i * 4 + 2] = gbuf[i];
+            pixels[i * 4 + 3] = 255;
+        }
+        free(gbuf);
+    } else if (linear) {
+        for (size_t i = 0; i < n; i++) pixels[i * 4 + 3] = 255;
+    } else {
+        for (size_t i = 0; i < n; i++) {
+            uint8_t a = pixels[i * 4 + 3];
+            if (a == 0 || a == 255) continue;
+            for (int k = 0; k < 3; k++) {
+                unsigned c = (pixels[i * 4 + k] * 255u + a / 2) / a;
+                pixels[i * 4 + k] = (uint8_t)(c > 255 ? 255 : c);
+            }
+        }
+    }
+    return pixels;
+}
+
+void *jaiRenderTextureNew(const void *data, size_t length, int flags) {
+    if (!jrEnsure()) return NULL;
     @autoreleasepool {
-        CFDataRef bytes = CFDataCreate(NULL, data, (CFIndex)length);
-        CGImageSourceRef source = bytes != NULL ? CGImageSourceCreateWithData(bytes, NULL) : NULL;
-        CGImageRef image = source != NULL ? CGImageSourceCreateImageAtIndex(source, 0, NULL) : NULL;
-        if (source != NULL) CFRelease(source);
-        if (bytes != NULL) CFRelease(bytes);
-        if (image == NULL) {
-            rfail("the image did not decode as PNG or JPEG");
-            return NULL;
-        }
-        size_t w = CGImageGetWidth(image), h = CGImageGetHeight(image);
-        uint8_t *pixels = calloc(w * h, 4);
-        CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-        CGContextRef ctx = pixels != NULL ? CGBitmapContextCreate(pixels, w, h, 8, w * 4, space,
-                                                                  (CGBitmapInfo)kCGImageAlphaPremultipliedLast)
-                                          : NULL;
-        if (ctx != NULL) CGContextDrawImage(ctx, CGRectMake(0, 0, (CGFloat)w, (CGFloat)h), image);
-        CGImageRelease(image);
-        CGColorSpaceRelease(space);
-        if (ctx == NULL) {
-            free(pixels);
-            rfail("no room to decode a %zux%zu image", w, h);
-            return NULL;
-        }
-        CGContextRelease(ctx);
-        MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm_sRGB
+        bool linear = (flags & 1) != 0;
+        size_t w = 0, h = 0;
+        uint8_t *pixels = decodeImage(data, length, linear, &w, &h);
+        if (pixels == NULL) return NULL;
+        MTLPixelFormat fmt = linear ? MTLPixelFormatRGBA8Unorm : MTLPixelFormatRGBA8Unorm_sRGB;
+        MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:fmt
                                                                                      width:w
                                                                                     height:h
                                                                                  mipmapped:YES];
@@ -836,7 +902,7 @@ void jaiRenderTextureFree(void *texture) {
 }
 
 void *jaiRenderSceneNew(void) {
-    if (!ensureRender()) return NULL;
+    if (!jrEnsure()) return NULL;
     JaiRScene *s = [[JaiRScene alloc] init];
     s->nodes = [[NSMutableArray alloc] init];
     s->lights = [[NSMutableData alloc] init];
@@ -862,12 +928,12 @@ void jaiRenderSceneFree(void *scene) {
 static JaiRNode *nodeAt(void *scene, int node) {
     JaiRScene *s = (__bridge JaiRScene *)scene;
     if (s == nil || node < 0 || node >= (int)s->nodes.count) {
-        rfail("no node %d in this scene", node);
+        jrFail("no node %d in this scene", node);
         return nil;
     }
     JaiRNode *n = s->nodes[(NSUInteger)node];
     if (!n->alive) {
-        rfail("node %d was removed", node);
+        jrFail("node %d was removed", node);
         return nil;
     }
     return n;
@@ -878,8 +944,23 @@ int jaiRenderNodeAdd(void *scene, void *mesh) {
     JaiRNode *n = [[JaiRNode alloc] init];
     n->mesh = (__bridge JaiRMesh *)mesh;
     n->model = matrix_identity_float4x4;
-    JaiRenderMaterial m = {{0.8f, 0.8f, 0.8f, 1.0f}, {0, 0, 0}, 0.0f, 0.5f, 4.0f, 1.0f, 0, 1};
+    n->prevModel = matrix_identity_float4x4;
+    JaiRenderMaterial m;
+    memset(&m, 0, sizeof m);
+    m.base[0] = m.base[1] = m.base[2] = 0.8f;
+    m.base[3] = 1.0f;
+    m.roughness = 0.5f;
+    m.pointSize = 4.0f;
+    m.retro = 1.0f;
+    m.castShadows = 1;
+    m.normalScale = 1.0f;
+    m.occlusion = 1.0f;
+    m.alphaCutoff = 0.5f;
+    m.ior = 1.5f;
+    m.specular = 1.0f;
+    m.uv[0] = m.uv[1] = 1.0f;
     n->mat = m;
+    s->version++;
     n->visible = true;
     n->alive = true;
     n->inst = (uint32_t)s->nodes.count + 1;
@@ -890,15 +971,19 @@ int jaiRenderNodeAdd(void *scene, void *mesh) {
 bool jaiRenderNodeMatrix(void *scene, int node, const float *rowMajor16) {
     JaiRNode *n = nodeAt(scene, node);
     if (n == nil) return false;
-    n->model = fromRows(rowMajor16);
+    n->model = jrFromRows(rowMajor16);
+    if (!n->moved) n->prevModel = n->model;
+    n->moved = true;
+    ((__bridge JaiRScene *)scene)->version++;
     return true;
 }
 
-bool jaiRenderNodeMaterial(void *scene, int node, const JaiRenderMaterial *m, void *texture) {
+bool jaiRenderNodeMaterial(void *scene, int node, const JaiRenderMaterial *m, void *const *textures) {
     JaiRNode *n = nodeAt(scene, node);
     if (n == nil) return false;
     n->mat = *m;
-    n->tex = (__bridge id<MTLTexture>)texture;
+    for (int i = 0; i < R_TEXTURES; i++) n->tex[i] = textures != NULL ? (__bridge id<MTLTexture>)textures[i] : nil;
+    ((__bridge JaiRScene *)scene)->version++;
     return true;
 }
 
@@ -914,6 +999,7 @@ bool jaiRenderNodeIds(void *scene, int node, uint32_t instanceId, uint32_t class
 bool jaiRenderNodeVisible(void *scene, int node, bool visible) {
     JaiRNode *n = nodeAt(scene, node);
     if (n == nil) return false;
+    if (n->visible != visible) ((__bridge JaiRScene *)scene)->version++;
     n->visible = visible;
     return true;
 }
@@ -945,7 +1031,8 @@ bool jaiRenderNodeRemove(void *scene, int node) {
     if (n == nil) return false;
     n->alive = false;
     n->mesh = nil;
-    n->tex = nil;
+    for (int i = 0; i < R_TEXTURES; i++) n->tex[i] = nil;
+    ((__bridge JaiRScene *)scene)->version++;
     n->instances = nil;
     n->colors = nil;
     n->points = nil;
@@ -958,26 +1045,30 @@ void jaiRenderSceneLights(void *scene, const float *lights, int count) {
     [s->lights setLength:(NSUInteger)count * 64];
     if (count > 0) memcpy([s->lights mutableBytes], lights, (size_t)count * 64);
     s->lightCount = count;
+    s->version++;
 }
 
-void jaiRenderSceneEnv(void *scene, const JaiRenderEnv *env) {
+void jaiRenderSceneEnv(void *scene, const JaiRenderEnv *env, void *map) {
     JaiRScene *s = (__bridge JaiRScene *)scene;
     s->env = *env;
+    s->envMap = (__bridge id<MTLTexture>)map;
+    s->version++;
+    s->envVersion++;
 }
 
 static void sizeTarget(JaiRTarget *t, int w, int h) {
     if (t->w == w && t->h == h && t->hdr != nil) return;
     t->w = w;
     t->h = h;
-    t->hdr = makeTexture(MTLPixelFormatRGBA16Float, w, h, 1, MTLStorageModePrivate,
+    t->hdr = jrMakeTexture(MTLPixelFormatRGBA16Float, w, h, 1, MTLStorageModePrivate,
                          MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead);
-    t->msaa = t->samples > 1 ? makeTexture(MTLPixelFormatRGBA16Float, w, h, t->samples, MTLStorageModeMemoryless,
+    t->msaa = t->samples > 1 ? jrMakeTexture(MTLPixelFormatRGBA16Float, w, h, t->samples, MTLStorageModeMemoryless,
                                            MTLTextureUsageRenderTarget)
                              : nil;
-    t->depth = makeTexture(MTLPixelFormatDepth32Float, w, h, t->samples, MTLStorageModeMemoryless,
+    t->depth = jrMakeTexture(MTLPixelFormatDepth32Float, w, h, t->samples, MTLStorageModeMemoryless,
                            MTLTextureUsageRenderTarget);
     if (t->layer == nil)
-        t->out = makeTexture(MTLPixelFormatRGBA8Unorm_sRGB, w, h, 1, MTLStorageModePrivate,
+        t->out = jrMakeTexture(MTLPixelFormatRGBA8Unorm_sRGB, w, h, 1, MTLStorageModePrivate,
                              MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead |
                                  MTLTextureUsagePixelFormatView);
 }
@@ -989,9 +1080,9 @@ id<MTLTexture> renderTargetOutput(void *target) {
 }
 
 void *jaiRenderTargetLayer(void *layer) {
-    if (!ensureRender()) return NULL;
+    if (!jrEnsure()) return NULL;
     if (layer == NULL) {
-        rfail("the window has no Metal layer");
+        jrFail("the window has no Metal layer");
         return NULL;
     }
     JaiRTarget *t = [[JaiRTarget alloc] init];
@@ -1002,20 +1093,20 @@ void *jaiRenderTargetLayer(void *layer) {
     t->layer.maximumDrawableCount = 3;
     t->format = MTLPixelFormatBGRA8Unorm_sRGB;
     t->samples = 4;
-    t->shadow = shadowTexture();
+    t->shadow = jrShadowTexture();
     return (__bridge_retained void *)t;
 }
 
 void *jaiRenderTargetTexture(int width, int height, int samples) {
-    if (!ensureRender()) return NULL;
+    if (!jrEnsure()) return NULL;
     if (width <= 0 || height <= 0 || width > R_MAX_TARGET || height > R_MAX_TARGET) {
-        rfail("target size %dx%d is out of range", width, height);
+        jrFail("target size %dx%d is out of range", width, height);
         return NULL;
     }
     JaiRTarget *t = [[JaiRTarget alloc] init];
     t->format = MTLPixelFormatRGBA8Unorm_sRGB;
     t->samples = samples > 1 ? 4 : 1;
-    t->shadow = shadowTexture();
+    t->shadow = jrShadowTexture();
     sizeTarget(t, width, height);
     return (__bridge_retained void *)t;
 }
@@ -1047,7 +1138,7 @@ void jaiRenderTargetSize(void *target, int *width, int *height) {
 
 bool jaiRenderFrameBegin(void *target) {
     JaiRTarget *t = (__bridge JaiRTarget *)target;
-    if (t->frame != nil) return rfail("a frame is already open on this target");
+    if (t->frame != nil) return jrFail("a frame is already open on this target");
     @autoreleasepool {
         if (t->layer != nil) {
             int w, h;
@@ -1056,10 +1147,10 @@ bool jaiRenderFrameBegin(void *target) {
                 t->layer.drawableSize = CGSizeMake(w, h);
             sizeTarget(t, w, h);
             t->drawable = [t->layer nextDrawable];
-            if (t->drawable == nil) return rfail("the window gave no drawable");
+            if (t->drawable == nil) return jrFail("the window gave no drawable");
             t->out = t->drawable.texture;
         }
-        t->frame = frameNew();
+        t->frame = jrFrameNew();
         t->shadowed = false;
     }
     return true;
@@ -1074,10 +1165,10 @@ static JaiRenderView fitView(const JaiRenderView *v, JaiRTarget *t) {
 
 bool jaiRenderPassShadow(void *target, void *scene, const JaiRenderView *view) {
     JaiRTarget *t = (__bridge JaiRTarget *)target;
-    if (t->frame == nil) return rfail("no frame is open on this target");
+    if (t->frame == nil) return jrFail("no frame is open on this target");
     @autoreleasepool {
         JaiRenderView v = fitView(view, t);
-        encodeShadow(t->frame, (__bridge JaiRScene *)scene, &v, intrOf(&v), t->shadow);
+        jrEncodeShadow(t->frame, (__bridge JaiRScene *)scene, &v, jrIntrOf(&v), t->shadow);
         t->shadowed = true;
     }
     return true;
@@ -1085,10 +1176,11 @@ bool jaiRenderPassShadow(void *target, void *scene, const JaiRenderView *view) {
 
 bool jaiRenderPassMain(void *target, void *scene, const JaiRenderView *view) {
     JaiRTarget *t = (__bridge JaiRTarget *)target;
-    if (t->frame == nil) return rfail("no frame is open on this target");
+    if (t->frame == nil) return jrFail("no frame is open on this target");
     @autoreleasepool {
         JaiRenderView v = fitView(view, t);
-        encodeMain(t->frame, (__bridge JaiRScene *)scene, &v, intrOf(&v), t->samples, t->msaa, t->depth, t->hdr,
+        if (t->settings.mode != 0) return jrHqMain(t, (__bridge JaiRScene *)scene, &v);
+        encodeMain(t->frame, (__bridge JaiRScene *)scene, &v, jrIntrOf(&v), t->samples, t->msaa, t->depth, t->hdr,
                    t->shadowed ? t->shadow : nil);
     }
     return true;
@@ -1096,8 +1188,9 @@ bool jaiRenderPassMain(void *target, void *scene, const JaiRenderView *view) {
 
 bool jaiRenderPassPost(void *target, float exposure) {
     JaiRTarget *t = (__bridge JaiRTarget *)target;
-    if (t->frame == nil) return rfail("no frame is open on this target");
+    if (t->frame == nil) return jrFail("no frame is open on this target");
     @autoreleasepool {
+        if (t->settings.mode != 0) return jrHqPost(t, exposure);
         encodeTonemap(t->frame, t->hdr, t->out, exposure);
     }
     return true;
@@ -1105,11 +1198,11 @@ bool jaiRenderPassPost(void *target, float exposure) {
 
 bool jaiRenderPassOverlay(void *target, const uint32_t *argb, int width, int height, int x, int y) {
     JaiRTarget *t = (__bridge JaiRTarget *)target;
-    if (t->frame == nil) return rfail("no frame is open on this target");
+    if (t->frame == nil) return jrFail("no frame is open on this target");
     if (width <= 0 || height <= 0) return true;
     @autoreleasepool {
         JaiRFrame *f = t->frame;
-        id<MTLTexture> tex = makeTexture(MTLPixelFormatBGRA8Unorm_sRGB, width, height, 1, MTLStorageModeShared,
+        id<MTLTexture> tex = jrMakeTexture(MTLPixelFormatBGRA8Unorm_sRGB, width, height, 1, MTLStorageModeShared,
                                          MTLTextureUsageShaderRead);
         [tex replaceRegion:MTLRegionMake2D(0, 0, (NSUInteger)width, (NSUInteger)height)
                mipmapLevel:0
@@ -1143,22 +1236,23 @@ static void noteGpuTime(JaiRFrame *f, JaiRTarget *t) {
 
 bool jaiRenderFrameEnd(void *target, bool wait, double *gpuMs) {
     JaiRTarget *t = (__bridge JaiRTarget *)target;
-    if (t->frame == nil) return rfail("no frame is open on this target");
+    if (t->frame == nil) return jrFail("no frame is open on this target");
     @autoreleasepool {
         JaiRFrame *f = t->frame;
         t->frame = nil;
+        if (t->settings.mode != 0) jrHqFrameDone(t);
         noteGpuTime(f, t);
         if (t->drawable != nil) [f->cmd presentDrawable:t->drawable];
         t->drawable = nil;
         [f->cmd commit];
-        saveArchive();
+        jrSaveArchive();
         if (wait) {
             [f->cmd waitUntilCompleted];
             t->gpuMs = (f->cmd.GPUEndTime - f->cmd.GPUStartTime) * 1000.0;
         }
         if (gpuMs != NULL) *gpuMs = t->gpuMs;
         if ([f->cmd status] == MTLCommandBufferStatusError)
-            return rfail("the frame failed: %s", [[[f->cmd error] localizedDescription] UTF8String]);
+            return jrFail("the frame failed: %s", [[[f->cmd error] localizedDescription] UTF8String]);
     }
     return true;
 }
@@ -1166,11 +1260,11 @@ bool jaiRenderFrameEnd(void *target, bool wait, double *gpuMs) {
 int jaiRenderCapture(void *target, void *buffer, size_t bytes) {
     JaiRTarget *t = (__bridge JaiRTarget *)target;
     if (t->layer != nil) {
-        rfail("only offscreen targets can be captured");
+        jrFail("only offscreen targets can be captured");
         return -1;
     }
     if (bytes < (size_t)t->w * (size_t)t->h * 4) {
-        rfail("the capture array is too small");
+        jrFail("the capture array is too small");
         return -1;
     }
     @autoreleasepool {
@@ -1196,7 +1290,7 @@ static id<MTLTexture> sensorTexture(const char *kind, MTLPixelFormat format, int
     NSString *key = [NSString stringWithFormat:@"%s/%d/%d/%d", kind, w, h, samples];
     id<MTLTexture> t = gSensorTex[key];
     if (t == nil) {
-        t = makeTexture(format, w, h, samples, storage, usage);
+        t = jrMakeTexture(format, w, h, samples, storage, usage);
         gSensorTex[key] = t;
     }
     return t;
@@ -1277,7 +1371,7 @@ static Intr sourceIntr(const JaiRenderView *v) {
 }
 
 int jaiRenderCamera(void *scene, const JaiRenderView *view, void *rgb, void *depth, void *instances, void *classes) {
-    if (!ensureRender()) return -1;
+    if (!jrEnsure()) return -1;
     JaiRScene *s = (__bridge JaiRScene *)scene;
     id<MTLBuffer> rgbBuf = (__bridge id<MTLBuffer>)rgb, depthBuf = (__bridge id<MTLBuffer>)depth;
     id<MTLBuffer> instBuf = (__bridge id<MTLBuffer>)instances, clsBuf = (__bridge id<MTLBuffer>)classes;
@@ -1285,15 +1379,15 @@ int jaiRenderCamera(void *scene, const JaiRenderView *view, void *rgb, void *dep
         const JaiRenderView *v = view;
         int W = v->width, H = v->height;
         bool warp = distorted(v);
-        Intr in = warp ? sourceIntr(v) : intrOf(v);
+        Intr in = warp ? sourceIntr(v) : jrIntrOf(v);
         int samples = v->samples > 1 ? 4 : 1;
         MTLTextureUsage rt = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
-        JaiRFrame *f = frameNew();
-        if (gSensorShadow == nil) gSensorShadow = shadowTexture();
+        JaiRFrame *f = jrFrameNew();
+        if (gSensorShadow == nil) gSensorShadow = jrShadowTexture();
         id<MTLTexture> shadow = gSensorShadow;
         id<MTLTexture> ldr = nil;
         if (rgbBuf != nil) {
-            encodeShadow(f, s, v, in, shadow);
+            jrEncodeShadow(f, s, v, in, shadow);
             id<MTLTexture> hdr = sensorTexture("hdr", MTLPixelFormatRGBA16Float, in.w, in.h, 1,
                                                MTLStorageModePrivate, rt);
             id<MTLTexture> msaa = samples > 1 ? sensorTexture("msaa", MTLPixelFormatRGBA16Float, in.w, in.h, samples,
@@ -1303,7 +1397,7 @@ int jaiRenderCamera(void *scene, const JaiRenderView *view, void *rgb, void *dep
                                               MTLStorageModeMemoryless, MTLTextureUsageRenderTarget);
             encodeMain(f, s, v, in, samples, msaa, zb, hdr, shadow);
             id<MTLTexture> direct = warp ? nil : bufferTexture(rgbBuf, MTLPixelFormatRGBA8Unorm_sRGB, W, H);
-            gStats[direct != nil ? 5 : 6]++;
+            gRStats[direct != nil ? 5 : 6]++;
             if (direct != nil) {
                 [f->keep addObject:direct];
                 encodeTonemap(f, hdr, direct, v->exposure);
@@ -1321,7 +1415,7 @@ int jaiRenderCamera(void *scene, const JaiRenderView *view, void *rgb, void *dep
             bool copyBack[3] = {false, false, false};
             for (int i = 0; i < 3; i++) {
                 id<MTLTexture> direct = warp ? nil : bufferTexture(bufs[i], fmts[i], W, H);
-                if (bufs[i] != nil) gStats[direct != nil ? 5 : 6]++;
+                if (bufs[i] != nil) gRStats[direct != nil ? 5 : 6]++;
                 if (direct != nil) {
                     [f->keep addObject:direct];
                     idTex[i] = direct;
@@ -1338,7 +1432,7 @@ int jaiRenderCamera(void *scene, const JaiRenderView *view, void *rgb, void *dep
         }
         if (warp) {
             id<MTLComputeCommandEncoder> c = [f->cmd computeCommandEncoder];
-            [c setComputePipelineState:computePipe(@"remap")];
+            [c setComputePipelineState:jrComputePipe(gLib, @"remap")];
             RemapU u;
             memset(&u, 0, sizeof u);
             u.dst = simd_make_float4(v->fx, v->fy, v->cx, v->cy);
@@ -1352,20 +1446,20 @@ int jaiRenderCamera(void *scene, const JaiRenderView *view, void *rgb, void *dep
             [c setTexture:idTex[0] atIndex:1];
             [c setTexture:idTex[1] atIndex:2];
             [c setTexture:idTex[2] atIndex:3];
-            [c setBuffer:rgbBuf != nil ? rgbBuf : gDummy offset:0 atIndex:1];
-            [c setBuffer:depthBuf != nil ? depthBuf : gDummy offset:0 atIndex:2];
-            [c setBuffer:instBuf != nil ? instBuf : gDummy offset:0 atIndex:3];
-            [c setBuffer:clsBuf != nil ? clsBuf : gDummy offset:0 atIndex:4];
+            [c setBuffer:rgbBuf != nil ? rgbBuf : gRDummy offset:0 atIndex:1];
+            [c setBuffer:depthBuf != nil ? depthBuf : gRDummy offset:0 atIndex:2];
+            [c setBuffer:instBuf != nil ? instBuf : gRDummy offset:0 atIndex:3];
+            [c setBuffer:clsBuf != nil ? clsBuf : gRDummy offset:0 atIndex:4];
             [c dispatchThreads:MTLSizeMake((NSUInteger)W, (NSUInteger)H, 1) threadsPerThreadgroup:MTLSizeMake(16, 16, 1)];
             [c endEncoding];
         }
         [f->cmd commit];
-        saveArchive();
+        jrSaveArchive();
         return adoptCommands(f->cmd);
     }
 }
 
-static bool buildBlas(JaiRFrame *f, JaiRMesh *m, id<MTLAccelerationStructureCommandEncoder> enc) {
+bool jrBuildBlas(JaiRFrame *f, JaiRMesh *m, id<MTLAccelerationStructureCommandEncoder> enc) {
     MTLAccelerationStructureTriangleGeometryDescriptor *g = [MTLAccelerationStructureTriangleGeometryDescriptor descriptor];
     g.vertexBuffer = m->vb;
     g.vertexStride = 32;
@@ -1380,15 +1474,15 @@ static bool buildBlas(JaiRFrame *f, JaiRMesh *m, id<MTLAccelerationStructureComm
     m->blas = [gDevice newAccelerationStructureWithSize:sizes.accelerationStructureSize];
     id<MTLBuffer> scratch = [gDevice newBufferWithLength:sizes.buildScratchBufferSize ? sizes.buildScratchBufferSize : 16
                                                  options:MTLResourceStorageModePrivate];
-    if (m->blas == nil || scratch == nil) return rfail("could not allocate a mesh acceleration structure");
+    if (m->blas == nil || scratch == nil) return jrFail("could not allocate a mesh acceleration structure");
     [f->keep addObject:scratch];
     [enc buildAccelerationStructure:m->blas descriptor:d scratchBuffer:scratch scratchBufferOffset:0];
     return true;
 }
 
-static simd_float4x4 instanceMatrix(JaiRNode *n, uint32_t k) {
+simd_float4x4 jrInstanceMatrix(JaiRNode *n, uint32_t k) {
     const float *p = (const float *)[n->instances contents];
-    if (n->instanceFormat == 1) return fromRows(p + (size_t)k * 16);
+    if (n->instanceFormat == 1) return jrFromRows(p + (size_t)k * 16);
     const float *t = p + (size_t)k * 8;
     float x = t[0], y = t[1], z = t[2], w = t[3];
     return simd_matrix(simd_make_float4(1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w), 0),
@@ -1398,19 +1492,19 @@ static simd_float4x4 instanceMatrix(JaiRNode *n, uint32_t k) {
 }
 
 int jaiRenderLidarScan(void *scene, const JaiRenderLidar *lidar, void *ranges, void *intensities, void *points) {
-    if (!ensureRender()) return -1;
+    if (!jrEnsure()) return -1;
     if (![gDevice supportsRaytracing]) {
-        rfail("this GPU has no ray tracing");
+        jrFail("this GPU has no ray tracing");
         return -1;
     }
     JaiRScene *s = (__bridge JaiRScene *)scene;
     @autoreleasepool {
-        JaiRFrame *f = frameNew();
+        JaiRFrame *f = jrFrameNew();
         NSMutableArray<JaiRMesh *> *meshes = [[NSMutableArray alloc] init];
         NSMapTable *index = [NSMapTable strongToStrongObjectsMapTable];
         uint32_t total = 0;
         for (JaiRNode *n in s->nodes) {
-            if (!n->alive || !n->visible || !drawsTriangles(n) || n->mesh->icount == 0) continue;
+            if (!n->alive || !n->visible || !jrDrawsTriangles(n) || n->mesh->icount == 0) continue;
             total += n->instances != nil ? n->instanceCount : 1;
             if ([index objectForKey:n->mesh] == nil) {
                 [index setObject:@(meshes.count) forKey:n->mesh];
@@ -1423,24 +1517,24 @@ int jaiRenderLidarScan(void *scene, const JaiRenderLidar *lidar, void *ranges, v
         if (needBuild) {
             id<MTLAccelerationStructureCommandEncoder> enc = [f->cmd accelerationStructureCommandEncoder];
             for (JaiRMesh *m in meshes)
-                if (m->blas == nil && !buildBlas(f, m, enc)) {
+                if (m->blas == nil && !jrBuildBlas(f, m, enc)) {
                     [enc endEncoding];
                     [f->cmd commit];
                     return -1;
                 }
             [enc endEncoding];
         }
-        Slice desc = arenaAlloc(f, sizeof(MTLAccelerationStructureInstanceDescriptor) * (total ? total : 1));
-        Slice retro = arenaAlloc(f, sizeof(float) * (total ? total : 1));
+        Slice desc = jrArenaAlloc(f, sizeof(MTLAccelerationStructureInstanceDescriptor) * (total ? total : 1));
+        Slice retro = jrArenaAlloc(f, sizeof(float) * (total ? total : 1));
         MTLAccelerationStructureInstanceDescriptor *ds = desc.ptr;
         float *rs = retro.ptr;
         uint32_t k = 0;
         for (JaiRNode *n in s->nodes) {
-            if (!n->alive || !n->visible || !drawsTriangles(n) || n->mesh->icount == 0) continue;
+            if (!n->alive || !n->visible || !jrDrawsTriangles(n) || n->mesh->icount == 0) continue;
             uint32_t count = n->instances != nil ? n->instanceCount : 1;
             uint32_t meshIndex = (uint32_t)[[index objectForKey:n->mesh] unsignedIntValue];
             for (uint32_t i = 0; i < count; i++) {
-                simd_float4x4 m = n->instances != nil ? simd_mul(n->model, instanceMatrix(n, i)) : n->model;
+                simd_float4x4 m = n->instances != nil ? simd_mul(n->model, jrInstanceMatrix(n, i)) : n->model;
                 MTLAccelerationStructureInstanceDescriptor *d = &ds[k];
                 memset(d, 0, sizeof *d);
                 for (int c = 0; c < 4; c++)
@@ -1473,7 +1567,7 @@ int jaiRenderLidarScan(void *scene, const JaiRenderLidar *lidar, void *ranges, v
         }
         LidarU u;
         memset(&u, 0, sizeof u);
-        u.pose = fromRows(lidar->pose);
+        u.pose = jrFromRows(lidar->pose);
         int cols = lidar->samples, rows = lidar->channels;
         float hspan = lidar->hmax - lidar->hmin;
         bool full = hspan >= 2.0f * (float)M_PI - 1e-4f;
@@ -1485,7 +1579,7 @@ int jaiRenderLidarScan(void *scene, const JaiRenderLidar *lidar, void *ranges, v
         u.n = simd_make_uint4((uint32_t)cols, (uint32_t)rows, lidar->seed * 0x9E3779B1u + lidar->frame * 0x85EBCA77u,
                               lidar->elevations != NULL ? 1u : 0u);
         id<MTLComputeCommandEncoder> c = [f->cmd computeCommandEncoder];
-        id<MTLComputePipelineState> pipe = computePipe(@"lidarScan");
+        id<MTLComputePipelineState> pipe = jrComputePipe(gLib, @"lidarScan");
         if (pipe == nil) {
             [c endEncoding];
             [f->cmd commit];
@@ -1496,21 +1590,21 @@ int jaiRenderLidarScan(void *scene, const JaiRenderLidar *lidar, void *ranges, v
             [c setAccelerationStructure:s->tlas atBufferIndex:0];
             for (JaiRMesh *m in meshes) [c useResource:m->blas usage:MTLResourceUsageRead];
         } else {
-            [c setBuffer:gDummy offset:0 atIndex:0];
+            [c setBuffer:gRDummy offset:0 atIndex:0];
         }
         [c setBytes:&u length:sizeof u atIndex:1];
         if (lidar->elevations != NULL)
             [c setBytes:lidar->elevations length:sizeof(float) * (size_t)rows atIndex:2];
         else
-            [c setBuffer:gDummy offset:0 atIndex:2];
+            [c setBuffer:gRDummy offset:0 atIndex:2];
         [c setBuffer:retro.buf offset:retro.off atIndex:3];
         [c setBuffer:(__bridge id<MTLBuffer>)ranges offset:0 atIndex:4];
         [c setBuffer:(__bridge id<MTLBuffer>)intensities offset:0 atIndex:5];
-        [c setBuffer:points != NULL ? (__bridge id<MTLBuffer>)points : gDummy offset:0 atIndex:6];
+        [c setBuffer:points != NULL ? (__bridge id<MTLBuffer>)points : gRDummy offset:0 atIndex:6];
         [c dispatchThreads:MTLSizeMake((NSUInteger)cols, (NSUInteger)rows, 1) threadsPerThreadgroup:MTLSizeMake(32, 4, 1)];
         [c endEncoding];
         [f->cmd commit];
-        saveArchive();
+        jrSaveArchive();
         return adoptCommands(f->cmd);
     }
 }
