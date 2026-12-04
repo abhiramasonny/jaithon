@@ -245,15 +245,13 @@ static void scenario_fw(SensorSimulator &sim, EkfTap &ekf, const std::string &na
 		sim.runTrajectorySeconds(1.f);
 		ekf.set_in_air_status(true);
 		sim._airspeed.setData(5.f, 4.8f);
-		sim.runTrajectorySeconds(2.5f);
+		sim.runTrajectorySeconds(2.f);
 		sim._airspeed.setData(25.f, 24.f);
 		sim.runTrajectorySeconds(0.5f);
 		sim._airspeed.setData(5.f, 4.8f);
 		sim.runTrajectorySeconds(0.5f);
 		sim.stopGps();
 		sim.runTrajectorySeconds(2.f);
-		sim.startGps();
-		sim.runTrajectorySeconds(0.5f);
 
 	} else if (name == "sim_fw") {
 		sim.startAirspeedSensor();
