@@ -29,6 +29,8 @@ pub class Ekf2 {
     var bias_last: list[float]
     var bias_last_ts: int
     var status_flags_last: list[bool]?
+    var baro_device_id: int
+    var baro_calibration_count: int
 
     pub fn init(self, p: ParamStore) {
         self.est = Estimator()
@@ -53,6 +55,8 @@ pub class Ekf2 {
         self.bias_last = [0.0] * 9
         self.bias_last_ts = 0
         self.status_flags_last = null
+        self.baro_device_id = 0
+        self.baro_calibration_count = 0
     }
 
     #: Queue the system flags (`UpdateSystemFlagsSample`): armed, in air, at rest, in ground effect at time `t`.
@@ -105,7 +109,15 @@ pub class Ekf2 {
         ]
         let dv = [round32(s.accel[0] * adt), round32(s.accel[1] * adt), round32(s.accel[2] * adt)]
         e.set_imu(t, da, dv, gdt, adt, s.take_clipping())
-        if s.baro_new { e.set_baro(s.baro_ts, s.baro_alt, false) }
+        if s.baro_new {
+            let reset = s.air_baro_device_id != self.baro_device_id or
+                s.air_calibration_count != self.baro_calibration_count
+            if reset {
+                self.baro_device_id = s.air_baro_device_id
+                self.baro_calibration_count = s.air_calibration_count
+            }
+            e.set_baro(s.baro_ts, s.baro_alt, reset)
+        }
         if s.gps_new {
             let pdop = 0.0
             let fl: list[float] = [
