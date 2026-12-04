@@ -21,8 +21,14 @@ pub class Ekf2 {
     pub var accel_bias: list[float]
     pub var bias_valid: bool
     pub var updates: int
+    #: `estimator_status` test ratios and bias variances (`ekf.ST_*` slots), refreshed on each filter update.
+    pub var status: list[float]
+    pub var status_time: int
     var flags: list[list[any]]
     var last_flags: list[bool]
+    var bias_last: list[float]
+    var bias_last_ts: int
+    var status_flags_last: list[bool]?
 
     pub fn init(self, p: ParamStore) {
         self.est = Estimator()
@@ -40,8 +46,13 @@ pub class Ekf2 {
         self.accel_bias = [0.0, 0.0, 0.0]
         self.bias_valid = false
         self.updates = 0
+        self.status = [math.NAN] * ekf.ST_SIZE
+        self.status_time = 0
         self.flags = []
         self.last_flags = [false, false, false, false]
+        self.bias_last = [0.0] * 9
+        self.bias_last_ts = 0
+        self.status_flags_last = null
     }
 
     #: Queue the system flags (`UpdateSystemFlagsSample`): armed, in air, at rest, in ground effect at time `t`.
@@ -85,8 +96,8 @@ pub class Ekf2 {
     pub fn run(self, s: SensorFrontEnd) -> bool {
         let e = self.est
         let t = s.imu_ts
-        let gdt = round32(float(s.gyro_dt) * 1e-6)
-        let adt = round32(float(s.accel_dt) * 1e-6)
+        let gdt = round32(round32(float(s.gyro_dt)) * round32(1e-6))
+        let adt = round32(round32(float(s.accel_dt)) * round32(1e-6))
         let da = [
             round32(s.gyro_rad[0] * gdt),
             round32(s.gyro_rad[1] * gdt),
@@ -125,9 +136,75 @@ pub class Ekf2 {
             self._publish_local(t)
             self._publish_global(t)
             self._bias()
+            self._sensor_bias(s, t)
+            self._status_flags(s, t)
+            ekf.ekf_status_report(e.f, e.b, self.status)
+            self.status_time = t
         }
         self._publish_attitude(t)
         return updated
+    }
+
+    fn _longer(self, a: list[float], b: list[float], o: int, x: float) -> bool {
+        var n = 0.0
+        for k in 0..3 {
+            let d = round32(a[o + k] - b[o + k])
+            n = round32(n + round32(d * d))
+        }
+        return n > round32(round32(x) * round32(x))
+    }
+
+    fn _var(self, i: int) -> list[float] {
+        let f = self.est.f
+        return [
+            f[ekf.F_P + 24 * i + i],
+            f[ekf.F_P + 24 * (i + 1) + i + 1],
+            f[ekf.F_P + 24 * (i + 2) + i + 2],
+        ]
+    }
+
+    fn _bias_valid(self, v: list[float]) -> bool {
+        let z = [0.0, 0.0, 0.0]
+        return self._longer(v, z, 0, 0.0) and not self._longer(v, z, 0, 0.1)
+    }
+
+    #: EKF2::PublishSensorBias: `estimator_sensor_bias` on a change above 0.001 or after 1 s.
+    fn _sensor_bias(self, s: SensorFrontEnd, t: int) -> void {
+        let f = self.est.f
+        var cur = [0.0] * 9
+        for k in 0..3 {
+            cur[k] = f[ekf.F_ST + ekf.S_GB + k]
+            cur[3 + k] = f[ekf.F_ST + ekf.S_AB + k]
+            cur[6 + k] = f[ekf.F_ST + ekf.S_MAGB + k]
+        }
+        let last = self.bias_last
+        if not (self._longer(cur, last, 0, 0.001) or self._longer(cur, last, 3, 0.001) or self._longer(cur, last, 6, 0.001) or t >= self.bias_last_ts + 1000000) {
+            return
+        }
+        self.bias_last = cur
+        self.bias_last_ts = t
+        s.estimator_bias(
+            t,
+            self.est.n[ekf.N_TDELAYED],
+            s.gyro_device_id,
+            s.accel_device_id,
+            [cur[0], cur[1], cur[2]],
+            [cur[3], cur[4], cur[5]],
+            self._bias_valid(self._var(9)),
+            self._bias_valid(self._var(12))
+        )
+    }
+
+    #: EKF2::PublishStatusFlags for the bits the sensors module reads (in air, GNSS height, baro fault), when they
+    #: change.
+    fn _status_flags(self, s: SensorFrontEnd, t: int) -> void {
+        let cur = [self.cs(7), self.cs(11), self.cs(43)]
+        let last = self.status_flags_last
+        if last is not null and last[0] == cur[0] and last[1] == cur[1] and last[2] == cur[2] {
+            return
+        }
+        self.status_flags_last = cur
+        s.estimator_flags(t, cur[0], cur[1], cur[2])
     }
 
     fn _publish_local(self, t: int) -> void {

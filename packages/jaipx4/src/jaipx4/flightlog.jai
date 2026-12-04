@@ -3,6 +3,8 @@
 from .ulog import ULogWriter
 from .stack import FlightStack
 from .topics import PositionSetpoint, VehicleCommand
+from .failsafe import FailsafeFlags
+from .ulog_formats import FORMATS
 
 fn _sp(p: PositionSetpoint) -> dict[str, any] {
     return {
@@ -22,6 +24,26 @@ fn _sp(p: PositionSetpoint) -> dict[str, any] {
         "valid": p.valid,
         "type": p.type_,
     }
+}
+
+fn _failsafe_fields(f: FailsafeFlags) -> dict[str, any] {
+    let out: dict[str, any] = {"timestamp": f.timestamp, "battery_warning": f.battery_warning}
+    let masks = f.masks()
+    let bits = f.bool_bits()
+    var mi = 0
+    var bi = 0
+    for field in FORMATS["failsafe_flags"] {
+        let parts = field.split(" ")
+        let name = parts[1]
+        if parts[0] == "uint32_t" {
+            out[name] = masks[mi]
+            mi += 1
+        } elif parts[0] == "bool" {
+            out[name] = bits >> bi & 1 == 1
+            bi += 1
+        }
+    }
+    return out
 }
 
 #: The log of one flight.
@@ -348,6 +370,9 @@ pub class FlightLog {
         )
         let cm = s.commander
         let st = cm.status
+        if cm.flags.timestamp > 0 {
+            self._put("failsafe_flags", cm.flags.timestamp, 0, _failsafe_fields(cm.flags))
+        }
         if s.status_published {
             self._put(
                 "vehicle_status",

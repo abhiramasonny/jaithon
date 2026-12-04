@@ -5025,6 +5025,68 @@ pub fn ekf_report(f: list[float], d: list[float], n: list[int], b: list[bool], r
     r[R_HDG_VAR] = _f(f, F_P + 2 * NS + 2)
 }
 
+pub const ST_HDG: int = 0
+pub const ST_VEL_XY: int = 1
+pub const ST_VEL_Z: int = 2
+pub const ST_POS_XY: int = 3
+pub const ST_HGT: int = 4
+pub const ST_GB_VAR: int = 5
+pub const ST_AB_VAR: int = 8
+pub const ST_SIZE: int = 11
+
+fn _ratio_out(tr: f32) -> f32 {
+    if _finite(tr) and tr >= 0.0 { return _sqrt(tr) }
+    return _nan()
+}
+
+fn _trf(f: list[float], a: int, i: int) -> f32 { return _fabsf(_f(f, F_AID + AF * a + AF_TRF + i)) }
+
+#: What EKF2.cpp `PublishStatus` and `PublishSensorBias` read for the commander checks, into `out` (`ST_*` slots):
+#: the innovation test ratios of `Ekf::getHeadingInnovationTestRatio`, horizontal and vertical velocity, horizontal
+#: position and vertical position (NaN without a fused source), then the gyro and accel bias variances.
+@compile
+pub fn ekf_status_report(f: list[float], b: list[bool], out: list[float]) -> void {
+    var hdg: f32 = -1.0
+    if _cs(b, CS_MAG_HDG) or _cs(b, CS_MAG_3D) {
+        for i in 0..3 { hdg = _max(hdg, _trf(f, A_MAG, i)) }
+    }
+    out[ST_HDG] = _ratio_out(hdg)
+    var vxy: f32 = -1.0
+    var vz: f32 = -1.0
+    if _cs(b, CS_GNSS_VEL) {
+        for i in 0..2 { vxy = _max(vxy, _trf(f, A_GVEL, i)) }
+        vz = _max(vz, _trf(f, A_GVEL, 2))
+    }
+    out[ST_VEL_XY] = _ratio_out(vxy)
+    out[ST_VEL_Z] = _ratio_out(vz)
+    var pxy: f32 = -1.0
+    if _cs(b, CS_GNSS_POS) {
+        for i in 0..2 { pxy = _max(pxy, _trf(f, A_GPOS, i)) }
+    }
+    out[ST_POS_XY] = _ratio_out(pxy)
+    var hsum: f32 = 0.0
+    var hn = 0
+    if _cs(b, CS_BARO_HGT) {
+        hsum += _sqrt(_trf(f, A_BARO, 0))
+        hn += 1
+    }
+    if _cs(b, CS_GPS_HGT) {
+        hsum += _sqrt(_trf(f, A_GHGT, 0))
+        hn += 1
+    }
+    if hn > 0 {
+        let flt_min: f32 = 1.1754943508222875e-38
+        let cnt: f32 = float(hn)
+        out[ST_HGT] = _max(hsum / cnt, flt_min)
+    } else {
+        out[ST_HGT] = _nan()
+    }
+    for k in 0..3 {
+        out[ST_GB_VAR + k] = f[F_P + (9 + k) * (NS + 1)]
+        out[ST_AB_VAR + k] = f[F_P + (12 + k) * (NS + 1)]
+    }
+}
+
 #: Recorded input calls stored after the state in `d` (14 values per record from `D_SIZE`) and `n` (10 per record
 #: from `N_SIZE`): kind (1 IMU, 2 mag, 3 baro, 4 GNSS, 5 in air, 6 at rest, 7 update), time, three ints, four flags.
 pub const TAPE_D: int = 14

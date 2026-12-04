@@ -7,6 +7,7 @@ import .ieee as ie
 from .paramstore import ParamStore
 from .sensors import SensorFrontEnd
 from .ekf2 import Ekf2
+import .ekf as ekf
 from .controllers import PositionControlModule, AttitudeControlModule, RateControlModule
 from .land_detector import MulticopterLandDetector
 from .hover_thrust import MulticopterHoverThrustEstimator
@@ -83,7 +84,8 @@ pub class FlightStack {
         self.sensors = SensorFrontEnd(
             params.get("SENS_BARO_RATE"),
             params.get("SENS_MAG_RATE"),
-            params.get_int("SENS_GNSS0_DELAY")
+            params.get_int("SENS_GNSS0_DELAY"),
+            params
         )
         self.sensors.qnh_pa = params.get("SENS_BARO_QNH") * 100.0
         self.ekf2 = Ekf2(params)
@@ -149,12 +151,9 @@ pub class FlightStack {
     #: A ground station heartbeat at `now`.
     pub fn gcs_heartbeat(self, now: int) -> void { self.gcs_heartbeat_time = now }
 
-    #: The rate loop on the newest gyro FIFO sample: bias-corrected rates, rate control, allocation.
+    #: The rate loop on each new `vehicle_angular_velocity` sample: rate control and allocation.
     pub fn rate_loop(self) -> void {
         let s = self.sensors
-        let e = self.ekf2
-        let g: list[float] = [0.0, 0.0, 0.0]
-        for k in 0..3 { g[k] = s.gyro_fifo[k] - (if e.bias_valid { e.gyro_bias[k] } else { 0.0 }) }
         let landed = self.land.maybe_landed or self.land.landed
         let mode = self.commander.control_mode
         let rsp = self.att.rates_sp
@@ -163,7 +162,17 @@ pub class FlightStack {
         } else {
             [0.0, 0.0, 0.0]
         }
-        self.rate.run(s.gyro_fifo_ts, g, rsp, self.thrust_sp, self.armed(), landed)
+        if s.rates_new {
+            self.rate.run_filtered(
+                s.rates_ts,
+                s.rates,
+                s.rates_derivative,
+                rsp,
+                self.thrust_sp,
+                self.armed(),
+                landed
+            )
+        }
         self.motors = if self.armed() { self.rate.motors.copy() } else { [0.0, 0.0, 0.0, 0.0] }
     }
 
@@ -187,10 +196,8 @@ pub class FlightStack {
             l.dist_bottom_valid,
             l.dead_reckoning
         )
-        ld.vehicle_angular_velocity(self.sensors.gyro_fifo_ts, self.rate.rates())
-        let a = self.sensors.sensor_accel
-        let ab = self.ekf2.accel_bias
-        ld.vehicle_acceleration(self.sensors.imu_ts, [a[0] - ab[0], a[1] - ab[1], a[2] - ab[2]])
+        ld.vehicle_angular_velocity(self.sensors.rates_ts, self.sensors.rates)
+        ld.vehicle_acceleration(self.sensors.accel_filtered_ts, self.sensors.accel_filtered)
         ld.vehicle_thrust_setpoint(self.thrust_sp)
         ld.actuator_armed(self.armed())
         ld.vehicle_control_mode(self.commander.control_mode.flag_control_climb_rate_enabled)
@@ -326,13 +333,68 @@ pub class FlightStack {
         ci.geofence_breached = gf.geofence_max_dist_triggered or
             gf.geofence_max_alt_triggered or
             gf.geofence_custom_fence_triggered
+        ci.gf_max_dist = gf.geofence_max_dist_triggered
+        ci.gf_max_alt = gf.geofence_max_alt_triggered
+        ci.gf_custom = gf.geofence_custom_fence_triggered
         ci.mission_failure = self.mission_result.failure
+        self._health_inputs()
         let cmds = self.commands
         self.commands = []
         self.status_published = self.commander.run(self.now, ci, cmds)
         for a in self.commander.take_acks() { self.acks.push(a) }
         for m in self.commander.take_messages() { self.messages.push(m) }
         self.sensors.set_vehicle_state(self.armed(), not self.land.landed, self.land.at_rest)
+    }
+
+    fn _health_inputs(self) -> void {
+        let s = self.sensors
+        let e = self.ekf2
+        let h = self.cinp.health
+        h.accel_device_id = s.accel_device_id
+        h.accel_timestamp = s.accel_timestamp
+        h.gyro_device_id = s.gyro_device_id
+        h.gyro_timestamp = s.gyro_timestamp
+        h.mag_device_id = s.mag_device_id
+        h.mag_timestamp = s.mag_timestamp
+        h.baro_device_id = s.baro_device_id
+        h.baro_timestamp = s.baro_timestamp
+        h.imu_status_time = s.accel_timestamp
+        h.accel_inconsistency = s.accel_inconsistency
+        h.gyro_inconsistency = s.gyro_inconsistency
+        h.mag_preflight_time = s.mag_timestamp
+        h.mag_inconsistency_angle = s.mag_inconsistency_angle
+        h.est_time = e.status_time
+        h.est_accel_id = s.accel_device_id
+        h.est_gyro_id = s.gyro_device_id
+        h.est_mag_id = s.mag_device_id
+        h.est_baro_id = s.baro_device_id
+        let st = e.status
+        h.ratio_hdg = st[ekf.ST_HDG]
+        h.ratio_vel_xy = st[ekf.ST_VEL_XY]
+        h.ratio_vel_z = st[ekf.ST_VEL_Z]
+        h.ratio_pos_xy = st[ekf.ST_POS_XY]
+        h.ratio_hgt = st[ekf.ST_HGT]
+        h.mag_field_disturbed = e.cs(16)
+        h.cs_gnss_pos = e.cs(2)
+        h.cs_mag_fault = e.cs(18)
+        h.cs_gnss_yaw_fault = e.cs(27)
+        h.cs_yaw_align = e.cs(1)
+        h.cs_inertial_dr = e.cs(29)
+        h.cs_wind_dr = e.cs(30)
+        h.gnss_failed_checks = s.gps_strict_fail
+        h.bias_time = e.status_time
+        for k in 0..3 {
+            h.gyro_bias[k] = e.gyro_bias[k]
+            h.accel_bias[k] = e.accel_bias[k]
+            h.gyro_bias_var[k] = st[ekf.ST_GB_VAR + k]
+            h.accel_bias_var[k] = st[ekf.ST_AB_VAR + k]
+        }
+        h.esc_count = 4
+        self.cinp.att_sp = self.att_sp
+        let fd = self.cinp.fd
+        fd.lpos_sp_z = self.pos.local_pos_sp[2]
+        fd.lpos_sp_vz = self.pos.local_pos_sp[5]
+        fd.lpos_sp_time = self.att_sp.timestamp
     }
 
     #: Everything downstream of the gyro for this sensor frame at `now`.
