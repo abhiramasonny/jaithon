@@ -5,6 +5,7 @@ from std.net import UdpSocket, resolve
 from std.os import env
 from std.time import monotonic_ns, sleep_until_ns
 from .security.guard import seal_payload
+from .netsec import control_keys, net_label
 from .jaiwire import Batch, data_frame, fits_one, mtu_for, send_fragments, is_loopback, is_ipv6, ACK_REQ, MAGIC, VERSION
 
 #: Network isolate command: open a stream to a subscription in another host.
@@ -241,9 +242,6 @@ pub class NetAssert {
     pub fn load(self) -> int { return max(self.created, self.atom.load()) }
 }
 
-#: The label protected network samples are sealed under, with the publication sequence and stamp.
-pub const NET_LABEL: str = "jairos net"
-
 #: One publisher-to-remote-subscription stream as the publishing isolate sees it.
 pub class NetLink {
     pub let sid: int
@@ -264,9 +262,10 @@ pub class NetLink {
     pub var key: str
     pub var mtu: int
     pub var unpaced: bool
-    #: Payload protection (`PROTECT_*`) and the stream's data key (see `netrx.net_key`).
+    #: Payload protection (`PROTECT_*`), the stream's data key and cipher (see `netsec`).
     pub var mode: int
     pub var secret: bytes
+    pub var alg: int
 
     pub fn init(self, sid: int, ip: str, port: int, rkey: int, sub: int, reliable: bool, keep_all: bool, cap: int) {
         self.sid = sid
@@ -286,12 +285,7 @@ pub class NetLink {
         self.unpaced = false
         self.mode = 0
         self.secret = bytes("")
-    }
-
-    #: Protect this stream's samples with `mode` under `secret`.
-    pub fn protect(self, mode: int, secret: bytes) -> void {
-        self.mode = mode
-        self.secret = secret
+        self.alg = 0
     }
 }
 
@@ -348,13 +342,19 @@ pub class NetSender {
     }
 
     #: Open a stream from publisher `pub_id` to the remote subscription record `rec`.
-    pub fn open(self, sid: int, pub_id: int, rec: dict[str, any], reliable: bool, keep_all: bool, cap: int) -> NetLink {
+    #: Open a stream to remote subscription `rec`, protected with `mode` under `secret` and cipher
+    #: `alg` when `mode` is not PROTECT_NONE (control frames then carry MACs too).
+    pub fn open(self, sid: int, pub_id: int, rec: dict[str, any], reliable: bool, keep_all: bool, cap: int, mode: int = 0, secret: bytes = bytes(""), alg: int = 0) -> NetLink {
         let addr = rec["net"]
         let link = NetLink(sid, addr[0], addr[1], addr[2], rec["src_id"], reliable, keep_all, cap)
+        link.mode = mode
+        link.secret = secret
+        link.alg = alg
         link.mtu = mtu_for(link.ip, self.shared.mtu, self.shared.like_remote)
         link.unpaced = is_loopback(link.ip) and not self.shared.like_remote
         let _b = self.batch(link.ip, link.port)
-        self.shared.commands.send([CMD_OPEN, sid, addr[0], addr[1], addr[2], rec["src_id"], pub_id, reliable, keep_all, cap, link.acked])
+        let macs = if mode != 0 { control_keys(secret) } else { null }
+        self.shared.commands.send([CMD_OPEN, sid, addr[0], addr[1], addr[2], rec["src_id"], pub_id, reliable, keep_all, cap, link.acked, macs])
         return link
     }
 
@@ -377,7 +377,7 @@ pub class NetSender {
         if link.mode != 0 {
             self.post(pub_id)
             let plain: bytes = if payload is bytes { payload } else { payload.to_native() }
-            let sealed = _Staged(pseq, seal_payload(link.mode, link.secret, NET_LABEL, pseq, ts, plain), ts)
+            let sealed = _Staged(pseq, seal_payload(link.mode, link.secret, net_label(link.seq + 1), pseq, ts, plain, link.alg), ts)
             self.staged[pub_id] = sealed
             let code = self.send_staged(pub_id, link, sealed, timeout_ns)
             self.post(pub_id)

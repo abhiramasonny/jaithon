@@ -1,0 +1,6 @@
+#!/bin/sh
+# JaiPX4 entry point: `jaipx4 fly <scenario> <out> [seed]`, `jaipx4 reference <scenario> <out> [seed]`, `jaipx4 serve [--seconds S] [--fast] [--gcs-port P] [--log DIR]`.
+here="$(cd "$(dirname "$0")" && pwd)"
+jaithon="${JAITHON:-$here/../../../jaithon}"
+[ -x "$jaithon" ] || jaithon=jaithon
+exec "$jaithon" run "$here/../src/jaipx4/cli.jai" -- "$@"

@@ -1,5 +1,5 @@
-// Crypto for jairos security: Ed25519, X25519 and SHA-512 ported from TweetNaCl 20140427 (public domain),
-// ChaCha20-Poly1305 per RFC 8439, and system entropy, as `__prim__.bytes_ed25519_*`, `bytes_x25519*`, `bytes_aead_*`.
+// Crypto for jairos security (`__prim__.bytes_*`): Ed25519, X25519, SHA-512 ported from TweetNaCl 20140427 (public
+// domain), ChaCha20-Poly1305 (RFC 8439), AES-256-GCM (only on ARMv8 AES and PMULL, no table fallback), entropy.
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -957,6 +957,406 @@ static bool primOpen(int argc, Value *args, Value *out) {
     return true;
 }
 
+#if defined(__aarch64__) && defined(__ARM_FEATURE_AES)
+#  include <arm_neon.h>
+#  if defined(__APPLE__)
+#    include <sys/sysctl.h>
+#  elif defined(__linux__)
+#    include <asm/hwcap.h>
+#    include <sys/auxv.h>
+#  endif
+#  define GCM_BUILT 1
+#else
+#  define GCM_BUILT 0
+#endif
+
+#if GCM_BUILT
+typedef struct {
+    uint8x16_t rk[15];
+    uint64x2_t h[4];
+    uint64x2_t hk[4];
+} Gcm;
+
+static bool cpuHasAesPmull(void) {
+#  if defined(__APPLE__)
+    int aes = 0, pmull = 0;
+    size_t n = sizeof aes;
+    if (sysctlbyname("hw.optional.arm.FEAT_AES", &aes, &n, NULL, 0) != 0) aes = 0;
+    n = sizeof pmull;
+    if (sysctlbyname("hw.optional.arm.FEAT_PMULL", &pmull, &n, NULL, 0) != 0) pmull = 0;
+    return aes != 0 && pmull != 0;
+#  elif defined(__linux__)
+    unsigned long caps = getauxval(AT_HWCAP);
+    return (caps & HWCAP_AES) != 0 && (caps & HWCAP_PMULL) != 0;
+#  else
+    return false;
+#  endif
+}
+
+static u32 subWord(u32 w) {
+    uint8x16_t v = vreinterpretq_u8_u32(vdupq_n_u32(w));
+    v = vaeseq_u8(v, vdupq_n_u8(0));
+    return vgetq_lane_u32(vreinterpretq_u32_u8(v), 0);
+}
+
+static void aesExpand(Gcm *g, const u8 key[32]) {
+    static const u8 rcon[8] = {0, 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40};
+    u32 w[60];
+    memcpy(w, key, 32);
+    for (int i = 8; i < 60; i++) {
+        u32 t = w[i - 1];
+        if (i % 8 == 0) t = subWord((t >> 8) | (t << 24)) ^ rcon[i / 8];
+        else if (i % 8 == 4) t = subWord(t);
+        w[i] = w[i - 8] ^ t;
+    }
+    for (int r = 0; r < 15; r++) g->rk[r] = vreinterpretq_u8_u32(vld1q_u32(w + 4 * r));
+    memset(w, 0, sizeof w);
+}
+
+static inline uint8x16_t aesBlock(const Gcm *g, uint8x16_t b) {
+    for (int r = 0; r < 13; r++) b = vaesmcq_u8(vaeseq_u8(b, g->rk[r]));
+    return veorq_u8(vaeseq_u8(b, g->rk[13]), g->rk[14]);
+}
+
+static inline uint64x2_t pmullLo(uint64x2_t a, uint64x2_t b) {
+    return vreinterpretq_u64_p128(vmull_p64((poly64_t)vgetq_lane_u64(a, 0), (poly64_t)vgetq_lane_u64(b, 0)));
+}
+
+static inline uint64x2_t pmullHi(uint64x2_t a, uint64x2_t b) {
+    return vreinterpretq_u64_p128(vmull_high_p64(vreinterpretq_p64_u64(a), vreinterpretq_p64_u64(b)));
+}
+
+static inline void mulAcc(uint64x2_t a, uint64x2_t b, uint64x2_t bk, uint64x2_t *lo, uint64x2_t *mid, uint64x2_t *hi) {
+    *lo = veorq_u64(*lo, pmullLo(a, b));
+    *hi = veorq_u64(*hi, pmullHi(a, b));
+    *mid = veorq_u64(*mid, pmullLo(veorq_u64(a, vextq_u64(a, a, 1)), bk));
+}
+
+static inline uint64x2_t gfReduce(uint64x2_t lo, uint64x2_t mid, uint64x2_t hi) {
+    mid = veorq_u64(mid, veorq_u64(lo, hi));
+    uint64x2_t zero = vdupq_n_u64(0);
+    uint64x2_t w01 = veorq_u64(lo, vextq_u64(zero, mid, 1));
+    uint64x2_t w23 = veorq_u64(hi, vextq_u64(mid, zero, 1));
+    uint64x2_t p = vdupq_n_u64(0x87);
+    uint64x2_t c = pmullLo(w23, p);
+    uint64x2_t d = pmullHi(w23, p);
+    uint64x2_t e = pmullHi(d, p);
+    return veorq_u64(veorq_u64(w01, c), veorq_u64(vextq_u64(zero, d, 1), e));
+}
+
+static inline uint64x2_t field(uint8x16_t b) { return vreinterpretq_u64_u8(vrbitq_u8(b)); }
+
+static uint64x2_t gfMul(uint64x2_t a, uint64x2_t b) {
+    uint64x2_t zero = vdupq_n_u64(0), lo = zero, mid = zero, hi = zero;
+    mulAcc(a, b, veorq_u64(b, vextq_u64(b, b, 1)), &lo, &mid, &hi);
+    return gfReduce(lo, mid, hi);
+}
+
+static void gcmInit(Gcm *g, const u8 key[32]) {
+    aesExpand(g, key);
+    uint64x2_t h = field(aesBlock(g, vdupq_n_u8(0)));
+    g->h[0] = h;
+    for (int i = 1; i < 4; i++) g->h[i] = gfMul(g->h[i - 1], h);
+    for (int i = 0; i < 4; i++) g->hk[i] = veorq_u64(g->h[i], vextq_u64(g->h[i], g->h[i], 1));
+}
+
+static void gcmWipe(Gcm *g) {
+    volatile u8 *p = (volatile u8 *)g;
+    for (size_t i = 0; i < sizeof *g; i++) p[i] = 0;
+}
+
+static uint64x2_t ghash(const Gcm *g, uint64x2_t acc, const u8 *m, size_t length) {
+    uint64x2_t zero = vdupq_n_u64(0);
+    while (length >= 64) {
+        uint64x2_t lo = zero, mid = zero, hi = zero;
+        mulAcc(veorq_u64(acc, field(vld1q_u8(m))), g->h[3], g->hk[3], &lo, &mid, &hi);
+        mulAcc(field(vld1q_u8(m + 16)), g->h[2], g->hk[2], &lo, &mid, &hi);
+        mulAcc(field(vld1q_u8(m + 32)), g->h[1], g->hk[1], &lo, &mid, &hi);
+        mulAcc(field(vld1q_u8(m + 48)), g->h[0], g->hk[0], &lo, &mid, &hi);
+        acc = gfReduce(lo, mid, hi);
+        m += 64;
+        length -= 64;
+    }
+    while (length > 0) {
+        u8 block[16] = {0};
+        size_t n = length < 16 ? length : 16;
+        memcpy(block, m, n);
+        uint64x2_t lo = zero, mid = zero, hi = zero;
+        mulAcc(veorq_u64(acc, field(vld1q_u8(block))), g->h[0], g->hk[0], &lo, &mid, &hi);
+        acc = gfReduce(lo, mid, hi);
+        m += n;
+        length -= n;
+    }
+    return acc;
+}
+
+static uint8x16_t counter(const u8 nonce[12], u32 n) {
+    u8 c[16];
+    memcpy(c, nonce, 12);
+    c[12] = (u8)(n >> 24);
+    c[13] = (u8)(n >> 16);
+    c[14] = (u8)(n >> 8);
+    c[15] = (u8)n;
+    return vld1q_u8(c);
+}
+
+static void gcmCtr(const Gcm *g, const u8 nonce[12], u32 *ctr, u8 *dst, const u8 *src, size_t length) {
+    while (length >= 64) {
+        uint8x16_t b0 = counter(nonce, *ctr), b1 = counter(nonce, *ctr + 1), b2 = counter(nonce, *ctr + 2),
+                   b3 = counter(nonce, *ctr + 3);
+        *ctr += 4;
+        for (int r = 0; r < 13; r++) {
+            b0 = vaesmcq_u8(vaeseq_u8(b0, g->rk[r]));
+            b1 = vaesmcq_u8(vaeseq_u8(b1, g->rk[r]));
+            b2 = vaesmcq_u8(vaeseq_u8(b2, g->rk[r]));
+            b3 = vaesmcq_u8(vaeseq_u8(b3, g->rk[r]));
+        }
+        b0 = veorq_u8(vaeseq_u8(b0, g->rk[13]), g->rk[14]);
+        b1 = veorq_u8(vaeseq_u8(b1, g->rk[13]), g->rk[14]);
+        b2 = veorq_u8(vaeseq_u8(b2, g->rk[13]), g->rk[14]);
+        b3 = veorq_u8(vaeseq_u8(b3, g->rk[13]), g->rk[14]);
+        vst1q_u8(dst, veorq_u8(b0, vld1q_u8(src)));
+        vst1q_u8(dst + 16, veorq_u8(b1, vld1q_u8(src + 16)));
+        vst1q_u8(dst + 32, veorq_u8(b2, vld1q_u8(src + 32)));
+        vst1q_u8(dst + 48, veorq_u8(b3, vld1q_u8(src + 48)));
+        dst += 64;
+        src += 64;
+        length -= 64;
+    }
+    while (length > 0) {
+        u8 ks[16];
+        vst1q_u8(ks, aesBlock(g, counter(nonce, *ctr)));
+        *ctr += 1;
+        size_t n = length < 16 ? length : 16;
+        for (size_t i = 0; i < n; i++) dst[i] = src[i] ^ ks[i];
+        dst += n;
+        src += n;
+        length -= n;
+    }
+}
+
+static void gcmFinish(const Gcm *g, uint64x2_t y, const u8 nonce[12], size_t aadLength, size_t ctLength, u8 tag[16]) {
+    u8 lens[16];
+    u64 abits = (u64)aadLength * 8, cbits = (u64)ctLength * 8;
+    for (int i = 0; i < 8; i++) {
+        lens[i] = (u8)(abits >> (56 - 8 * i));
+        lens[8 + i] = (u8)(cbits >> (56 - 8 * i));
+    }
+    y = ghash(g, y, lens, 16);
+    uint8x16_t s = vrbitq_u8(vreinterpretq_u8_u64(y));
+    vst1q_u8(tag, veorq_u8(s, aesBlock(g, counter(nonce, 1))));
+}
+
+static void gcmTag(const Gcm *g, const u8 nonce[12], const u8 *aad, size_t aadLength, const u8 *ct, size_t ctLength,
+                   u8 tag[16]) {
+    uint64x2_t y = ghash(g, vdupq_n_u64(0), aad, aadLength);
+    y = ghash(g, y, ct, ctLength);
+    gcmFinish(g, y, nonce, aadLength, ctLength, tag);
+}
+
+static void gcmSeal(const Gcm *g, const u8 nonce[12], const u8 *aad, size_t aadLength, u8 *dst, const u8 *src,
+                    size_t length, u8 tag[16]) {
+    u8 chunk[4096];
+    u32 ctr = 2;
+    uint64x2_t y = ghash(g, vdupq_n_u64(0), aad, aadLength);
+    size_t done = 0;
+    while (done < length) {
+        size_t n = length - done < sizeof chunk ? length - done : sizeof chunk;
+        gcmCtr(g, nonce, &ctr, chunk, src + done, n);
+        memcpy(dst + done, chunk, n);
+        y = ghash(g, y, chunk, n);
+        done += n;
+    }
+    gcmFinish(g, y, nonce, aadLength, length, tag);
+    memset(chunk, 0, sizeof chunk);
+}
+
+static bool gcmOpen(const Gcm *g, const u8 nonce[12], const u8 *aad, size_t aadLength, u8 *dst, const u8 *ct,
+                    size_t length, const u8 tag[16]) {
+    u8 want[16];
+    gcmTag(g, nonce, aad, aadLength, ct, length, want);
+    u32 diff = 0;
+    for (int i = 0; i < 16; i++) diff |= (u32)(want[i] ^ tag[i]);
+    if (diff != 0) return false;
+    if (dst != NULL) {
+        u32 ctr = 2;
+        gcmCtr(g, nonce, &ctr, dst, ct, length);
+    }
+    return true;
+}
+
+static bool gcmArgs(Value *args, const char *name, Gcm *g, const u8 **nonce, const u8 **aad, size_t *aadLength) {
+    const u8 *key;
+    if (!argKey(args[0], 0, name, 32, &key)) return false;
+    if (!argKey(args[1], 1, name, 12, nonce)) return false;
+    if (!argData(args[2], 2, name, aad, aadLength)) return false;
+    gcmInit(g, key);
+    return true;
+}
+
+static bool primGcmSeal(int argc, Value *args, Value *out) {
+    (void)argc;
+    Gcm g;
+    const u8 *nonce, *aad, *pt;
+    size_t aadLength, ptLength;
+    if (!gcmArgs(args, "bytes_gcm_seal", &g, &nonce, &aad, &aadLength)) return false;
+    if (!argData(args[3], 3, "bytes_gcm_seal", &pt, &ptLength)) {
+        gcmWipe(&g);
+        return false;
+    }
+    ObjBytes *b;
+    if (!newBytes(ptLength + 16, &b)) {
+        gcmWipe(&g);
+        return false;
+    }
+    gcmSeal(&g, nonce, aad, aadLength, b->data, pt, ptLength, b->data + ptLength);
+    gcmWipe(&g);
+    *out = OBJ_VAL(b);
+    return true;
+}
+
+static bool primGcmOpen(int argc, Value *args, Value *out) {
+    (void)argc;
+    Gcm g;
+    const u8 *nonce, *aad, *ct;
+    size_t aadLength, ctLength;
+    if (!gcmArgs(args, "bytes_gcm_open", &g, &nonce, &aad, &aadLength)) return false;
+    if (!argData(args[3], 3, "bytes_gcm_open", &ct, &ctLength)) {
+        gcmWipe(&g);
+        return false;
+    }
+    if (ctLength < 16) {
+        gcmWipe(&g);
+        *out = NULL_VAL;
+        return true;
+    }
+    ObjBytes *b;
+    if (!newBytes(ctLength - 16, &b)) {
+        gcmWipe(&g);
+        return false;
+    }
+    bool ok = gcmOpen(&g, nonce, aad, aadLength, b->data, ct, ctLength - 16, ct + ctLength - 16);
+    gcmWipe(&g);
+    *out = ok ? OBJ_VAL(b) : NULL_VAL;
+    return true;
+}
+
+static bool primGcmTag(int argc, Value *args, Value *out) {
+    (void)argc;
+    Gcm g;
+    const u8 *nonce, *aad, *data;
+    size_t aadLength, dataLength;
+    if (!gcmArgs(args, "bytes_gcm_tag", &g, &nonce, &aad, &aadLength)) return false;
+    if (!argData(args[3], 3, "bytes_gcm_tag", &data, &dataLength)) {
+        gcmWipe(&g);
+        return false;
+    }
+    ObjBytes *b;
+    if (!newBytes(16, &b)) {
+        gcmWipe(&g);
+        return false;
+    }
+    gcmTag(&g, nonce, aad, aadLength, data, dataLength, b->data);
+    gcmWipe(&g);
+    *out = OBJ_VAL(b);
+    return true;
+}
+
+static bool shmArgs(Value *args, const char *name, u8 **region, int64_t *length, Gcm *g, const u8 **nonce,
+                    const u8 **aad, size_t *aadLength) {
+    int64_t offset;
+    if (!jaiArgInt(args[1], 1, name, &offset)) return false;
+    if (!jaiArgInt(args[2], 2, name, length)) return false;
+    if (*length < 0) return jaiThrow(vm.cValueError, "%s(): length must be >= 0", name);
+    if (!jaiShmRange(args[0], offset, *length + 16, name, region)) return false;
+    return gcmArgs(args + 3, name, g, nonce, aad, aadLength);
+}
+
+static bool primGcmSealShm(int argc, Value *args, Value *out) {
+    (void)argc;
+    u8 *region;
+    int64_t length;
+    Gcm g;
+    const u8 *nonce, *aad;
+    size_t aadLength;
+    if (!shmArgs(args, "bytes_gcm_seal_shm", &region, &length, &g, &nonce, &aad, &aadLength)) return false;
+    bool encrypt = IS_BOOL(args[6]) && AS_BOOL(args[6]);
+    const u8 *src = region;
+    if (!IS_NULL(args[7])) {
+        size_t dataLength;
+        if (!argData(args[7], 7, "bytes_gcm_seal_shm", &src, &dataLength)) {
+            gcmWipe(&g);
+            return false;
+        }
+        if (dataLength != (size_t)length) {
+            gcmWipe(&g);
+            return jaiThrow(vm.cValueError, "bytes_gcm_seal_shm(): data is %zu bytes, the region %lld", dataLength,
+                            (long long)length);
+        }
+    }
+    if (encrypt) {
+        gcmSeal(&g, nonce, aad, aadLength, region, src, (size_t)length, region + length);
+    } else {
+        u8 tag[16];
+        gcmTag(&g, nonce, aad, aadLength, src, (size_t)length, tag);
+        if (src != region) memcpy(region, src, (size_t)length);
+        memcpy(region + length, tag, 16);
+    }
+    gcmWipe(&g);
+    *out = NULL_VAL;
+    return true;
+}
+
+static bool primGcmOpenShm(int argc, Value *args, Value *out) {
+    (void)argc;
+    u8 *region;
+    int64_t length;
+    Gcm g;
+    const u8 *nonce, *aad;
+    size_t aadLength;
+    if (!shmArgs(args, "bytes_gcm_open_shm", &region, &length, &g, &nonce, &aad, &aadLength)) return false;
+    bool decrypt = IS_BOOL(args[6]) && AS_BOOL(args[6]);
+    ObjBytes *b = jaiBytesNew(region, (size_t)length);
+    if (b == NULL) {
+        gcmWipe(&g);
+        return false;
+    }
+    u8 tag[16];
+    memcpy(tag, region + length, 16);
+    bool ok = gcmOpen(&g, nonce, aad, aadLength, decrypt ? b->data : NULL, b->data, (size_t)length, tag);
+    gcmWipe(&g);
+    *out = ok ? OBJ_VAL(b) : NULL_VAL;
+    return true;
+}
+
+static bool primAesBlock(int argc, Value *args, Value *out) {
+    (void)argc;
+    const u8 *key, *block;
+    if (!argKey(args[0], 0, "bytes_aes_block", 32, &key)) return false;
+    if (!argKey(args[1], 1, "bytes_aes_block", 16, &block)) return false;
+    Gcm g;
+    aesExpand(&g, key);
+    ObjBytes *b;
+    if (!newBytes(16, &b)) {
+        gcmWipe(&g);
+        return false;
+    }
+    vst1q_u8(b->data, aesBlock(&g, vld1q_u8(block)));
+    gcmWipe(&g);
+    *out = OBJ_VAL(b);
+    return true;
+}
+#endif
+
+static bool gGcmAvailable;
+
+static bool primGcmHardware(int argc, Value *args, Value *out) {
+    (void)argc;
+    (void)args;
+    *out = BOOL_VAL(gGcmAvailable);
+    return true;
+}
+
 void jaiCryptoRegisterPrimitives(ObjModule *ns) {
     jaiStrDefinePrim(ns, "bytes_random", primRandom, 1, 1);
     jaiStrDefinePrim(ns, "bytes_sha512", primSha512, 1, 1);
@@ -967,4 +1367,16 @@ void jaiCryptoRegisterPrimitives(ObjModule *ns) {
     jaiStrDefinePrim(ns, "bytes_x25519_base", primX25519Base, 1, 1);
     jaiStrDefinePrim(ns, "bytes_aead_seal", primSeal, 4, 4);
     jaiStrDefinePrim(ns, "bytes_aead_open", primOpen, 4, 4);
+    jaiStrDefinePrim(ns, "bytes_gcm_hardware", primGcmHardware, 0, 0);
+#if GCM_BUILT
+    gGcmAvailable = cpuHasAesPmull();
+    if (gGcmAvailable) {
+        jaiStrDefinePrim(ns, "bytes_gcm_seal", primGcmSeal, 4, 4);
+        jaiStrDefinePrim(ns, "bytes_gcm_open", primGcmOpen, 4, 4);
+        jaiStrDefinePrim(ns, "bytes_gcm_seal_shm", primGcmSealShm, 8, 8);
+        jaiStrDefinePrim(ns, "bytes_gcm_open_shm", primGcmOpenShm, 7, 7);
+        jaiStrDefinePrim(ns, "bytes_gcm_tag", primGcmTag, 4, 4);
+        jaiStrDefinePrim(ns, "bytes_aes_block", primAesBlock, 2, 2);
+    }
+#endif
 }

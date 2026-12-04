@@ -12,10 +12,11 @@ from .transport import SG_HEADER, READERS, RD_BYTES, RD_STATE, RD_PID, RD_SUB, R
 from .transport import RD_TAKEN, RD_AGE_SUM, RD_AGE_MAX, RD_FIRST, RD_LAST, RD_REJECTED
 from .qos import QoS, History, Reliability, check_compatible, policy_name
 from .network import NetSender, NetLink, NetAssert, net_id, CMD_RX
-from .netrx import NetReceiver, net_key, net_cipher, NET_CIPHERS
+from .netrx import NetReceiver
+from .netsec import net_key, net_cipher, net_ciphers, alg_of
 from .security.guard import PROTECT_NONE
-from .security.crypto import random_bytes
-from .security.guard import seal_payload, open_payload
+from .security.crypto import random_bytes, gcm_hardware
+from .security.guard import ALG_GCM, open_payload
 
 const DATA: int = 0
 const SPIN_START_NS: int = 20_000
@@ -388,6 +389,7 @@ class _Attached {
     #: How the segment protects payloads, what this reader's governance requires, the writer
     #: process's X25519 key and the unwrapped data key.
     pub var mode: int
+    pub var alg: int
     pub var need: int
     pub var peer_x: any
     pub var key: any
@@ -398,6 +400,7 @@ class _Attached {
         self.cap = cap
         self.keep_all = keep_all
         self.mode = 0
+        self.alg = 0
         self.need = 0
         self.peer_x = null
         self.key = null
@@ -454,12 +457,17 @@ pub class HostPort {
         if self.net == null or rec.get("net") == null { return null }
         let sender: NetSender = self.net
         let sec = self.rt.ctx.security
-        let mode = if sec != null { sec.protection(p.topic) } else { PROTECT_NONE }
-        let cipher = net_cipher(NET_CIPHERS, rec.get("ciph"))
-        if mode != PROTECT_NONE and (peer == null or cipher == "") { return null }
-        let link = sender.open(self.rt.domain.next_id(), p.id, rec, reliable, keep_all, cap)
-        if mode != PROTECT_NONE { link.protect(mode, net_key(sec, peer.x_public, p.gid, rec["gid"], cipher)) }
-        return link
+        let sid = self.rt.domain.next_id()
+        if sec == null { return sender.open(sid, p.id, rec, reliable, keep_all, cap) }
+        let mode = sec.net_protection(p.topic)
+        if mode == PROTECT_NONE { return sender.open(sid, p.id, rec, reliable, keep_all, cap) }
+        if peer == null {
+            if sec.protection(p.topic) != PROTECT_NONE { return null }
+            return sender.open(sid, p.id, rec, reliable, keep_all, cap)
+        }
+        let cipher = net_cipher(net_ciphers(), rec.get("ciph"))
+        if cipher == "" { return null }
+        return sender.open(sid, p.id, rec, reliable, keep_all, cap, mode, net_key(sec, peer.x_public, p.gid, rec["gid"], cipher), alg_of(cipher))
     }
 
     #: Queue the sample `p` is publishing on network stream `link`; returns a `PUSH_*` code.
@@ -543,9 +551,7 @@ pub class HostPort {
         } else {
             if held != null { w.release(held[1]) }
             self.staged.remove(p.id)
-            let data = msg.to_native()
-            let payload = if w.mode > 0 { seal_payload(w.mode, w.key, w.name, seq, ts, data) } else { data }
-            ref = w.stage(payload, ts, seq, expires, monotonic_ns(), timeout)
+            ref = w.stage(msg.to_native(), ts, seq, expires, monotonic_ns(), timeout)
             if ref < 0 { return if w.keep_all(slot) { PUSH_FULL } else { PUSH_DROPPED } }
             self.staged[p.id] = (seq, ref)
         }
@@ -556,6 +562,9 @@ pub class HostPort {
     pub fn stage_loan(self, p: any, loan: Loan, ts: int, seq: int, expires: int) -> void {
         let w = self.writer(p)
         w.stamp(loan.ref, loan.length, ts, seq, expires, monotonic_ns())
+        if w.mode > 0 and w.protect_slot(loan.ref, loan.length, seq, ts) < 0 {
+            throw RuntimeError(f"{p.topic} is signed or encrypted: loans need AES-GCM hardware (ARMv8 AES and PMULL) and 16 bytes after the {loan.length} written")
+        }
         w.loans += 1
         self.staged[p.id] = (seq, loan.ref)
     }
@@ -563,8 +572,8 @@ pub class HostPort {
     #: A slot of publisher `p`'s segment to fill in place.
     pub fn loan(self, p: any, size: int) -> Loan {
         let w = self.writer(p)
-        if w.mode > 0 { throw RuntimeError(f"{p.topic} is signed or encrypted by its governance, and loans are written in place without protection; publish messages instead") }
-        return w.loan(size, max(p.qos.keep_all_timeout_ns, 0))
+        let extra = if w.mode > 0 { 16 } else { 0 }
+        return w.loan(size + extra, max(p.qos.keep_all_timeout_ns, 0))
     }
 
     #: Finish `p`'s publish: drop the writer's reference, ring the subscribers' doorbells and hand
@@ -639,7 +648,8 @@ pub class HostPort {
             )
             if r == null { continue }
             let a = _Attached(r, rec["gid"], cap, keep_all)
-            a.mode = r.protection()
+            a.mode = r.protection() & 255
+            a.alg = r.protection() >> 8
             a.need = if sec != null { sec.protection(s.topic) } else { 0 }
             a.peer_x = rec.get("xpub")
             attached[rec["id"]] = a
@@ -702,10 +712,15 @@ pub class HostPort {
                     var payload: any = null
                     var enc = ENC_NATIVE_BYTES
                     if a.mode > 0 or a.need > 0 {
-                        payload = self.unprotect(a, r.take_bytes(ref, hd[0]), hd)
-                        if payload == null {
+                        let got = self.unprotect(a, r, ref, hd, loaned)
+                        if got == null {
                             r.reject()
                             continue
+                        }
+                        payload = got
+                        if loaned {
+                            payload = Loan.private(got, r.name)
+                            enc = ENC_LOAN
                         }
                     } elif loaned {
                         payload = r.take_loan(ref, hd[0])
@@ -714,6 +729,12 @@ pub class HostPort {
                         payload = r.take_bytes(ref, hd[0])
                     }
                     r.note(hd[1], time.system_ns())
+                    let hook = s.intercept
+                    if hook != null and enc == ENC_NATIVE_BYTES and hook([DATA, sub_id, payload, hd[1], pub_id, hd[2], enc, hd[3], null, 0]) {
+                        self.rt.completions += 1
+                        n += 1
+                        continue
+                    }
                     let entry: list[any] = [
                         DATA,
                         sub_id,
@@ -734,18 +755,31 @@ pub class HostPort {
         return n
     }
 
-    fn unprotect(self, a: _Attached, raw: bytes, hd: list[int]) -> bytes? {
+    fn unprotect(self, a: _Attached, r: TopicReader, ref: int, hd: list[int], loaned: bool) -> any {
         let sec = self.rt.ctx.security
-        if a.mode < a.need and (sec == null or sec.enforcing()) { return null }
-        if a.mode == 0 { return raw }
-        if a.key == null {
-            if sec == null or a.peer_x == null { return null }
-            let (state, wrapped, gen) = a.reader.wrapped_key()
-            if state != 1 { return null }
-            a.key = sec.unwrap(a.peer_x, a.reader.name, a.reader.slot, gen, wrapped)
-            if a.key == null { return null }
+        if a.mode < a.need and (sec == null or sec.enforcing()) or a.mode > 0 and hd[0] < 16 {
+            r.drop(ref)
+            return null
         }
-        return open_payload(a.mode, a.key, a.reader.name, hd[2], hd[1], raw)
+        if a.mode == 0 { return if loaned { r.take_loan(ref, hd[0]) } else { r.take_bytes(ref, hd[0]) } }
+        if a.key == null and sec != null and a.peer_x != null {
+            let (state, wrapped, gen) = r.wrapped_key()
+            if state == 1 { a.key = sec.unwrap(a.peer_x, r.name, r.slot, gen, wrapped) }
+        }
+        if a.key == null {
+            r.drop(ref)
+            return null
+        }
+        if a.alg != ALG_GCM {
+            return open_payload(a.mode, a.key, r.name, hd[2], hd[1], r.take_bytes(ref, hd[0]), a.alg)
+        }
+        if not gcm_hardware() {
+            r.drop(ref)
+            return null
+        }
+        let out = r.verify(ref, hd[0] - 16, a.mode, a.key, hd[2], hd[1])
+        r.drop(ref)
+        return out
     }
 
     fn any_ready(self) -> bool {

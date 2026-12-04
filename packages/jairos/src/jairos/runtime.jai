@@ -13,7 +13,7 @@ from .host import host_enabled
 from .link import HostGraph, HostPort
 from .transport import Inbox
 from .network import NetConfig, NetShared, net_config_from_env
-from .netrx import NET_CIPHERS
+from .netsec import net_ciphers
 from .security.keystore import SecurityError
 from .netd import net_main
 from std.isolate import spawn_with
@@ -62,7 +62,7 @@ pub class Context {
     #: context on the network (see `NetConfig`); it defaults to `network.net_config_from_env()`,
     #: which is off unless `JAIROS_NET` or static peers are set, and is never on for a manual time
     #: source. With security on, network links are admitted, signed and encrypted like shared memory
-    #: ones (see `netrx.net_key`).
+    #: ones (see `netsec`).
     pub fn init(
         self,
         args: list[str]? = null,
@@ -121,8 +121,9 @@ pub class Context {
         let shared = NetShared(self.domain.domain_id, key, cfg.address, data.local_addr()[1], cfg.mtu, data.fd, poller.fileno(), cfg.fault)
         var net_rec: dict[str, any] = {"k": "net", "ip": shared.ip, "port": shared.port, "key": key}
         if self.security != null {
-            net_rec["ciph"] = NET_CIPHERS
-            net_rec["nsig"] = self.security.sign_net(self.domain.domain_id, pid(), reg.host_id(), shared.ip, shared.port, key, NET_CIPHERS)
+            let ciphers = net_ciphers()
+            net_rec["ciph"] = ciphers
+            net_rec["nsig"] = self.security.sign_net(self.domain.domain_id, pid(), reg.host_id(), shared.ip, shared.port, key, ciphers)
         }
         shared.slot = reg.put(net_rec)
         reg.wake_fd = data.fd
@@ -235,6 +236,8 @@ pub class Runtime {
     pub var ready: list[any]
     #: QoS event callbacks queued on this isolate's endpoints.
     pub var event_backlog: int
+    #: Samples consumed on arrival by an `intercept` (completed service calls).
+    pub var completions: int
     var shut: bool
     var refreshing: bool
     var timed: list[any]
@@ -265,6 +268,7 @@ pub class Runtime {
         self.backlog = 0
         self.ready = []
         self.event_backlog = 0
+        self.completions = 0
         self.shut = false
         self.refreshing = false
         self.timed = []

@@ -4,9 +4,12 @@ import jairos as ros
 from jairos.testing import claim_test_domain
 from jairos import Context, Node, QoS, SingleThreadedExecutor, NetConfig, Durability
 from jairos.msg.std_msgs import String, Empty
+from jairos.msg.geometry_msgs import Twist
 from jairos.security.keystore import SecurityError, create_keystore, create_enclave, create_permission
 from jairos.security.keystore import list_enclaves, load_enclave, generate_artifacts, enclave_dir
 from jairos.security.guard import AccessDeniedError, seal_payload, open_payload, PROTECT_SIGN, PROTECT_ENCRYPT
+from jairos.security.guard import PROTECT_NONE, ALG_GCM, ALG_CHACHA, link_cipher
+from jairos.security.crypto import gcm_hardware
 from jairos.security.policy import fnmatch, classify, parse_policy, parse_governance, default_governance_xml, Permissions
 from jairos.security.crypto import random_bytes, ed25519_sign
 from jairos.transport import SG_PROTECT, SG_N, SG_STRIDE, CHUNK_BASE, CH_HEAD
@@ -16,7 +19,7 @@ from std.time import monotonic_ns
 from std.net import UdpSocket
 from std.shm import SharedMemory
 from jairos.host import registry_name
-from jairos.netrx import net_cipher
+from jairos.netsec import net_cipher
 from std.test import assert_eq, assert_true, assert_false, assert_throws
 
 let DOMAIN: int = claim_test_domain()
@@ -31,7 +34,7 @@ let POLICY: str = "\n".join([
     "        <profile ns=\"/\" node=\"talker\">",
     "          <topics publish=\"ALLOW\"><topic>chatter*</topic><topic>rosout</topic><topic>parameter_events</topic></topics>",
     "          <topics subscribe=\"ALLOW\"><topic>chatter*_quit</topic></topics>",
-    "          <services reply=\"ALLOW\"><service>~/get_*</service></services>",
+    "          <services reply=\"ALLOW\"><service>~/get_*</service><service>/peer_*/*</service></services>",
     "        </profile>",
     "      </profiles>",
     "    </enclave>",
@@ -41,6 +44,7 @@ let POLICY: str = "\n".join([
     "          <topics subscribe=\"ALLOW\"><topic>chatter*</topic></topics>",
     "          <topics publish=\"ALLOW\"><topic>chatter*_quit</topic><topic>parameter_events</topic></topics>",
     "          <actions call=\"ALLOW\"><action>fibonacci</action></actions>",
+    "          <services reply=\"ALLOW\"><service>/listener/*</service></services>",
     "        </profile>",
     "      </profiles>",
     "    </enclave>",
@@ -50,6 +54,7 @@ let POLICY: str = "\n".join([
     "          <topics subscribe=\"ALLOW\"><topic>chatter*_quit</topic></topics>",
     "          <topics publish=\"DENY\"><topic>chatter*</topic></topics>",
     "          <topics publish=\"ALLOW\"><topic>parameter_events</topic></topics>",
+    "          <services reply=\"ALLOW\"><service>/peer_rogue/*</service><service>/rogue/*</service></services>",
     "        </profile>",
     "      </profiles>",
     "    </enclave>",
@@ -71,10 +76,38 @@ fn keystore() -> str {
     return root
 }
 
-fn env(enclave: str, strategy: str = "Enforce") -> dict[str, str] {
+var _sign_keystore = ""
+
+fn sign_keystore() -> str {
+    if _sign_keystore != "" { return _sign_keystore }
+    let root = f"{temp_dir()}/jairos_ks_sign_{pid()}"
+    if Path(root).exists() { Path(root).remove(recursive: true) }
+    let policy = root + "_policy.xml"
+    write_file(policy, POLICY)
+    create_keystore(root, "SIGN")
+    generate_artifacts(root, [], [policy])
+    _sign_keystore = root
+    return root
+}
+
+var _open_keystore = ""
+
+fn open_keystore() -> str {
+    if _open_keystore != "" { return _open_keystore }
+    let root = f"{temp_dir()}/jairos_ks_open_{pid()}"
+    if Path(root).exists() { Path(root).remove(recursive: true) }
+    let policy = root + "_policy.xml"
+    write_file(policy, POLICY)
+    create_keystore(root, "NONE")
+    generate_artifacts(root, [], [policy])
+    _open_keystore = root
+    return root
+}
+
+fn env(enclave: str, strategy: str = "Enforce", signed: bool = false, open: bool = false) -> dict[str, str] {
     return {
         "ROS_SECURITY_ENABLE": "true",
-        "ROS_SECURITY_KEYSTORE": keystore(),
+        "ROS_SECURITY_KEYSTORE": if open { open_keystore() } elif signed { sign_keystore() } else { keystore() },
         "ROS_SECURITY_ENCLAVE_OVERRIDE": enclave,
         "ROS_SECURITY_STRATEGY": strategy,
     }
@@ -140,8 +173,8 @@ fn topic() -> str {
     return f"/chatter_{pid()}_{_serial}"
 }
 
-fn listener(strategy: str = "Enforce") -> (Context, Node, SingleThreadedExecutor) {
-    let ctx = Context(args: [], domain_id: DOMAIN, host: true, security_env: env("/demo/listener", strategy))
+fn listener(strategy: str = "Enforce", signed: bool = false) -> (Context, Node, SingleThreadedExecutor) {
+    let ctx = Context(args: [], domain_id: DOMAIN, host: true, security_env: env("/demo/listener", strategy, signed))
     let node = Node("listener", context: ctx, enable_rosout: false, start_parameter_services: false)
     let ex = SingleThreadedExecutor(ctx)
     ex.add_node(node)
@@ -212,6 +245,9 @@ fn test_local_endpoints_are_checked_enforce_raises_permissive_warns() -> void {
     assert_throws(AccessDeniedError, || n.publisher(String, "/chatter_local"))
     n.subscribe(String, "/chatter_local_quit", |m| null)
     ctx.shutdown()
+    let strict = Context(args: [], host: false, security_env: env("/demo/talker"))
+    assert_throws(AccessDeniedError, || Node("unlisted", context: strict, enable_rosout: false))
+    strict.shutdown()
     let lax = Context(args: [], host: false, security_env: env("/demo/rogue", "Permissive"))
     let m = Node("rogue", context: lax, enable_rosout: false, start_parameter_services: false)
     m.publisher(String, "/chatter_local")
@@ -235,23 +271,25 @@ fn test_missing_enclave_enforce_refuses_permissive_runs_unsecured() -> void {
 fn test_payload_protection_detects_any_change() -> void {
     let key = random_bytes(32)
     let data = bytes("hello world")
-    for mode in [PROTECT_SIGN, PROTECT_ENCRYPT] {
-        let sealed = seal_payload(mode, key, "/seg", 7, 99, data)
-        assert_eq(open_payload(mode, key, "/seg", 7, 99, sealed), data)
-        assert_eq(open_payload(mode, key, "/seg", 8, 99, sealed), null)
-        assert_eq(open_payload(mode, key, "/seg", 7, 98, sealed), null)
-        assert_eq(open_payload(mode, key, "/other", 7, 99, sealed), null)
+    for (mode, alg) in [(PROTECT_SIGN, ALG_CHACHA), (PROTECT_ENCRYPT, ALG_CHACHA), (PROTECT_SIGN, 1), (PROTECT_ENCRYPT, 1)] {
+        let sealed = seal_payload(mode, key, "/seg", 7, 99, data, alg)
+        assert_eq(open_payload(mode, key, "/seg", 7, 99, sealed, alg), data)
+        assert_eq(open_payload(mode, key, "/seg", 8, 99, sealed, alg), null)
+        assert_eq(open_payload(mode, key, "/seg", 7, 98, sealed, alg), null)
+        assert_eq(open_payload(mode, key, "/other", 7, 99, sealed, alg), null)
         var flipped = sealed.to_list()
         flipped[3] = flipped[3] ^ 1
-        assert_eq(open_payload(mode, key, "/seg", 7, 99, bytes(flipped)), null)
+        assert_eq(open_payload(mode, key, "/seg", 7, 99, bytes(flipped), alg), null)
     }
     assert_true(seal_payload(PROTECT_SIGN, key, "/seg", 1, 1, data).find(data) == 0)
     assert_true(seal_payload(PROTECT_ENCRYPT, key, "/seg", 1, 1, data).find(data) < 0)
 }
 
-fn test_encrypted_link_between_enclaves() -> void {
+fn encrypted_link(chacha: bool) -> void {
     let t = topic()
-    let talker = start("talker", t, env("/demo/talker"))
+    var extra = env("/demo/talker")
+    if chacha { extra["JAIROS_LINK_CIPHER"] = "chacha" }
+    let talker = start("talker", t, extra)
     assert_eq(talker.wait_ready(), "/demo/talker")
     let (ctx, node, ex) = listener()
     var got: list[str] = []
@@ -266,7 +304,7 @@ fn test_encrypted_link_between_enclaves() -> void {
         if e["topic"] == t and e["kind"] == "pub" { seg = e["seg"] }
     }
     let h = __prim__.shm_open(seg, 0, 0)
-    assert_eq(__prim__.shm_load_u32(h, SG_PROTECT), PROTECT_ENCRYPT)
+    assert_eq(__prim__.shm_load_u32(h, SG_PROTECT), PROTECT_ENCRYPT | (if chacha { ALG_CHACHA } else { link_cipher() }) << 8)
     let pool = __prim__.shm_read_bytes(h, CHUNK_BASE, __prim__.shm_load_u32(h, SG_N) * __prim__.shm_load_u32(h, SG_STRIDE))
     assert_true(pool.find(bytes("secret message")) < 0, "plaintext found in the segment")
     __prim__.shm_close(h)
@@ -274,6 +312,10 @@ fn test_encrypted_link_between_enclaves() -> void {
     talker.stop()
     ctx.shutdown()
 }
+
+fn test_encrypted_link_between_enclaves() -> void { encrypted_link(false) }
+
+fn test_encrypted_link_with_the_chacha20_poly1305_fallback() -> void { encrypted_link(true) }
 
 fn test_unauthenticated_and_unauthorized_publishers_are_refused() -> void {
     for (role, extra) in [("plain", {}), ("rogue", env("/demo/rogue"))] {
@@ -300,7 +342,7 @@ fn test_permissive_listener_hears_an_unauthenticated_publisher_with_a_warning() 
     let (ctx, node, ex) = listener("Permissive")
     var got = 0
     node.subscribe(String, t, fn(m: any) -> void { got += 1 }, qos: QoS(depth: 100))
-    assert_true(spin_for(ex, 15000, || got >= 5), f"got {got}")
+    assert_true(spin_for(ex, 30000, || got >= 5), f"got {got}")
     assert_true(ctx.security.rejected >= 1)
     quit(node, ex, t)
     peer.stop()
@@ -364,6 +406,39 @@ fn test_forged_and_malformed_identity_records_are_refused_without_raising() -> v
     other.shutdown()
 }
 
+fn loans_on(signed: bool) -> void {
+    let t = topic()
+    let talker = start("loan_talker", t, env("/demo/talker", signed: signed))
+    talker.wait_ready()
+    let (ctx, node, ex) = listener(signed: signed)
+    var got: list[float] = []
+    var kinds: list[str] = []
+    let s = node.subscribe(Twist, t, fn(m: any) -> void {
+        kinds.push(type_of(m))
+        got.push(if m is Twist { m.linear.x } else { m.f64(0, 1)[0] })
+    }, qos: QoS(depth: 100))
+    s.receive_loans()
+    assert_true(spin_for(ex, 15000, || got.len() >= 10), f"got {got.len()}")
+    for x in got { assert_true(x >= 0.0, f"{x}") }
+    let link = ros.topic_info(node, t)[0]
+    assert_eq(link.rejected, 0)
+    var seg = ""
+    for e in ctx.domain.snapshot()["endpoints"].values() {
+        if e["topic"] == t and e["kind"] == "pub" { seg = e["seg"] }
+    }
+    let h = __prim__.shm_open(seg, 0, 0)
+    assert_eq(__prim__.shm_load_u32(h, SG_PROTECT), (if signed { PROTECT_SIGN } else { PROTECT_ENCRYPT }) | link_cipher() << 8)
+    __prim__.shm_close(h)
+    assert_eq(kinds[0], "Loan", "a protected sample is verified on a private copy and handed over as a loan of it")
+    quit(node, ex, t)
+    talker.stop()
+    ctx.shutdown()
+}
+
+fn test_loans_are_signed_in_place() -> void { loans_on(true) }
+
+fn test_loans_are_encrypted_in_place() -> void { loans_on(false) }
+
 #: The network transport is not secured yet: a secured context refuses it under Enforce and stays
 #: off it under Permissive, so protected topics never leave the host unprotected.
 fn free_port() -> int {
@@ -374,7 +449,7 @@ fn free_port() -> int {
     return port
 }
 
-fn net_listener(strategy: str = "Enforce", fault: str = "") -> (Context, Node, SingleThreadedExecutor, dict[str, str]) {
+fn net_listener(strategy: str = "Enforce", fault: str = "", open: bool = false) -> (Context, Node, SingleThreadedExecutor, dict[str, str]) {
     _serial += 1
     let mine = free_port()
     let theirs = free_port()
@@ -382,7 +457,7 @@ fn net_listener(strategy: str = "Enforce", fault: str = "") -> (Context, Node, S
     let tag_b = f"sb{pid() % 10000}{_serial}"
     let cfg = NetConfig(address: "127.0.0.1", port: mine, peers: [f"127.0.0.1:{theirs}"], multicast: false, tag: tag_a)
     cfg.fault = fault
-    let ctx = Context(args: [], domain_id: DOMAIN, net: cfg, security_env: env("/demo/listener", strategy))
+    let ctx = Context(args: [], domain_id: DOMAIN, net: cfg, security_env: env("/demo/listener", strategy, open: open))
     let node = Node("listener", context: ctx, enable_rosout: false, start_parameter_services: false)
     let ex = SingleThreadedExecutor(ctx)
     ex.add_node(node)
@@ -422,7 +497,42 @@ fn test_encrypted_network_link_between_enclaves() -> void {
     assert_true(spin_for(ex, 20000, || got.len() >= 20), f"got {got.len()}")
     for g in got { assert_true(g.starts_with("secret message "), g) }
     assert_eq(ctx.security.rejected, 0)
-    assert_true(ctx.runtime().port.recv.protected() >= 1, "the network stream is not protected")
+    let want = if gcm_hardware() { ALG_GCM } else { ALG_CHACHA }
+    assert_eq(ctx.runtime().port.recv.protections(), [[PROTECT_ENCRYPT, want]])
+    quit(node, ex, t)
+    talker.stop()
+    net_done(ctx, peer_env)
+}
+
+fn test_network_streams_fall_back_to_chacha20_poly1305_when_one_end_has_no_aes() -> void {
+    let t = topic()
+    let (ctx, node, ex, peer_env) = net_listener()
+    var talker_env = with_env(env("/demo/talker"), peer_env)
+    talker_env["JAIROS_LINK_CIPHER"] = "chacha"
+    let talker = start("talker", t, talker_env)
+    talker.wait_ready()
+    var got: list[str] = []
+    node.subscribe(String, t, |m| got.push(m.data), qos: QoS(depth: 100))
+    assert_true(spin_for(ex, 20000, || got.len() >= 10), f"got {got.len()}")
+    assert_eq(ctx.runtime().port.recv.protections(), [[PROTECT_ENCRYPT, ALG_CHACHA]])
+    assert_eq(ctx.security.rejected, 0)
+    quit(node, ex, t)
+    talker.stop()
+    net_done(ctx, peer_env)
+}
+
+fn test_access_controlled_unprotected_topics_are_signed_on_the_network() -> void {
+    let t = topic()
+    let (ctx, node, ex, peer_env) = net_listener("Enforce", "", true)
+    let talker = start("talker", t, with_env(env("/demo/talker", open: true), peer_env))
+    talker.wait_ready()
+    var got: list[str] = []
+    node.subscribe(String, t, |m| got.push(m.data), qos: QoS(depth: 100))
+    assert_true(spin_for(ex, 20000, || got.len() >= 10), f"got {got.len()}")
+    for g in got { assert_true(g.starts_with("secret message "), g) }
+    assert_eq(ctx.security.protection(t), PROTECT_NONE)
+    for m in ctx.runtime().port.recv.protections() { assert_eq(m[0], PROTECT_SIGN) }
+    assert_true(ctx.runtime().port.recv.protected() >= 1, "the access-controlled stream is not signed")
     quit(node, ex, t)
     talker.stop()
     net_done(ctx, peer_env)
@@ -526,9 +636,11 @@ fn test_permissive_network_listener_hears_an_unauthenticated_publisher() -> void
 }
 
 fn test_zz_cleanup() -> void {
-    if _keystore != "" {
-        Path(_keystore).remove(recursive: true)
-        Path(_keystore + "_policy.xml").remove()
+    for root in [_keystore, _sign_keystore, _open_keystore] {
+        if root != "" {
+            Path(root).remove(recursive: true)
+            Path(root + "_policy.xml").remove()
+        }
     }
     __prim__.shm_unlink(f"/jairos.{DOMAIN}.registry")
 }

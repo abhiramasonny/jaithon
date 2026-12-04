@@ -3,11 +3,11 @@
 from std.algo.codecs import base64_encode
 from std.gpu.launch import CPU, U32, array
 from std.io import Path, write_bytes, write_file
-from std.linalg import vec3
+from std.linalg import quat, transform, vec3
 from std.os import temp_dir
-from std.render import BASIC, Camera, EnvironmentMap, Material, PATHTRACE, RASTER, RenderSettings, Renderer
+from std.render import BASIC, Camera, CameraSensor, EnvironmentMap, Intrinsics, Material, PATHTRACE, RASTER, RenderSettings, Renderer
 from std.render import SURFACE_CONCRETE, Scene, Sky, Target, Texture, encode_rgba, has_raytracing, is_available
-from std.render import look_at, plane, procedural_textures
+from std.render import Terrain, grass, look_at, plane, procedural_textures, sphere
 from std.render.dae import parse_dae
 from std.render.gltf import parse_gltf
 from std.render.obj import load_obj
@@ -49,9 +49,9 @@ fn _center(mode: int, scene: Scene) -> int {
 }
 
 fn test_settings_and_records_have_the_native_lengths() -> void {
-    assert_eq(RenderSettings().record(RASTER).len(), 24)
-    assert_eq(Material().record().len(), 27)
-    assert_eq(Sky().record().len(), 30)
+    assert_eq(RenderSettings().record(RASTER).len(), 27)
+    assert_eq(Material().record().len(), 30)
+    assert_eq(Sky().record().len(), 34)
 }
 
 fn test_raster_and_path_tracer_agree_under_a_uniform_sky() -> void {
@@ -184,4 +184,176 @@ fn test_collada_and_mtl_textures_load_from_disk() -> void {
     let om = obj.parts[0].material
     assert_true(om.base_color_texture is not null and om.normal_texture is not null)
     assert_near(om.clearcoat, 0.5, 1e-12)
+}
+
+fn test_terrain_is_flat_in_the_work_area_and_hilly_beyond() -> void {
+    let t = Terrain(height: 6.0, flat_radius: 20.0, flat_blend: 30.0)
+    assert_eq(t.height_at(3.0, -4.0), 0.0)
+    var spread = 0.0
+    for k in 0..20 { spread = max(spread, abs(t.height_at(200.0 + 9.0 * k, -150.0))) }
+    assert_true(spread > 0.5, "the hills rise away from the work area")
+    assert_near(t.height_at(220.0, 40.0), Terrain(height: 6.0, flat_radius: 20.0, flat_blend: 30.0).height_at(220.0, 40.0), 0.0)
+}
+
+fn test_terrain_and_grass_meshes_upload_and_keep_exclusions_bare() -> void {
+    if not _rt() { return }
+    let scene = Scene()
+    let t = Terrain(size: 100.0, resolution: 64)
+    let m = t.mesh()
+    assert_eq(m.triangle_count, 63 * 63 * 2)
+    let g = grass(scene, t, radius: 6.0, near_radius: 3.0, near_density: 200.0, far_density: 50.0, exclude: [0.0, 0.0, 2.0])
+    assert_true(g.index >= 0)
+    let target = Target.offscreen_target(32, 32, 1)
+    let r = Renderer(target, RASTER)
+    scene.add(m, Material([0.3, 0.3, 0.3, 1.0]))
+    r.render(scene, Camera(look_at(vec3(0.0, 0.0, 1.5), vec3(0.0, 0.0, 0.0)), fov_y: 0.6), wait: true)
+    let p = target.capture()[16 * 32 + 16]
+    assert_true(p & 255 > 5)
+    target.free()
+    scene.free()
+}
+
+fn _holes() -> bytes {
+    let px = array(U32, 4, device: CPU)
+    for i in 0..4 { px[i] = if i == 0 or i == 3 { 0x00FFFFFF } else { 0xFF3070F0 } }
+    return encode_rgba(px, 2, 2, alpha: true)
+}
+
+fn test_alpha_masked_parts_are_holes_for_ids_and_both_photoreal_modes() -> void {
+    if not _rt() { return }
+    let scene = Scene()
+    scene.sky.sun_direction = vec3(0.0, 0.0, -1.0)
+    scene.update_sky()
+    let tex = Texture(_holes())
+    let n = scene.add_mesh(plane(2.0, 2.0, 2.0), Material([1.0, 1.0, 1.0, 1.0], texture: tex, alpha_mode: "mask"))
+    let k = Intrinsics(64, 64, 64.0, 64.0, 31.5, 31.5)
+    let cam = CameraSensor(k, rgb: false, segmentation: true)
+    let pose = look_at(vec3(0.0, 0.0, 2.0), vec3(0.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0))
+    cam.render(scene, pose)
+    let ids = cam.instances()
+    var holes = 0
+    var solid = 0
+    for v in [16, 48] {
+        for u in [16, 48] {
+            if ids[v * 64 + u] == 0 { holes += 1 } elif ids[v * 64 + u] == n.index + 1 { solid += 1 }
+        }
+    }
+    assert_eq((holes, solid), (2, 2), "two quadrants are cut out")
+    scene.add_mesh(plane(8.0, 8.0), Material([0.1, 0.9, 0.1, 1.0], unlit: true), transform(quat(), vec3(0.0, 0.0, -1.0)))
+    let target = Target.offscreen_target(64, 64, 1)
+    let view = Camera(look_at(vec3(0.0, 0.0, 2.0), vec3(0.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0)), fov_y: 0.9)
+    for mode in [RASTER, PATHTRACE] {
+        let r = Renderer(target, mode)
+        r.settings.ao = false
+        r.render_still(scene, view, 8)
+        let shot = target.capture()
+        var orange = 0
+        var green = 0
+        for v in [16, 48] {
+            for u in [16, 48] {
+                let p = shot[v * 64 + u]
+                let r = p & 255
+                let g = p >> 8 & 255
+                if r > g + 20 { orange += 1 } elif g > r + 40 { green += 1 }
+            }
+        }
+        assert_eq((orange, green), (2, 2), f"mode {mode} shows the floor through the cut-out quadrants")
+    }
+    target.free()
+    scene.free()
+}
+
+fn _marker_scene() -> Scene {
+    let scene = Scene()
+    scene.sky.zenith = [0.02, 0.02, 0.02]
+    scene.sky.horizon = [0.02, 0.02, 0.02]
+    scene.sky.ground = [0.02, 0.02, 0.02]
+    scene.sky.sun_intensity = 0.0
+    scene.update_sky()
+    for (i, p) in [vec3(4.0, 0.8, 0.5), vec3(5.0, -1.2, -0.6), vec3(3.5, 0.0, 0.0)].enumerate() {
+        let n = scene.add_mesh(sphere(0.12, 32, 16), Material([1.0, 1.0, 1.0, 1.0], unlit: true), transform(quat(), p))
+        n.set_ids(i + 1)
+    }
+    return scene
+}
+
+fn _centroids(cam: CameraSensor, w: int, h: int) -> list[list[float]] {
+    let rgb = cam.rgb()
+    let ids = cam.instances()
+    var out: list[list[float]] = []
+    for id in 1..4 {
+        var sx = 0.0
+        var sy = 0.0
+        var n = 0.0
+        var bx = 0.0
+        var by = 0.0
+        var bn = 0.0
+        for v in 0..h {
+            for u in 0..w {
+                let i = v * w + u
+                let lum = float(rgb[i] & 255)
+                if ids[i] == id {
+                    sx += u
+                    sy += v
+                    n += 1.0
+                }
+                if lum > 60.0 and ids[i] == id {
+                    bx += u * lum
+                    by += v * lum
+                    bn += lum
+                }
+            }
+        }
+        out.push([sx / n, sy / n, bx / bn, by / bn])
+    }
+    return out
+}
+
+fn test_photoreal_sensors_line_up_with_segmentation_with_and_without_distortion() -> void {
+    if not _rt() { return }
+    let scene = _marker_scene()
+    let pose = look_at(vec3(0.0, 0.0, 0.0), vec3(4.0, 0.0, 0.0))
+    for k in [Intrinsics(160, 120, 120.0, 118.0, 81.5, 58.0), Intrinsics(160, 120, 120.0, 118.0, 81.5, 58.0, -0.25, 0.08)] {
+        for mode in [RASTER, PATHTRACE] {
+            let cam = CameraSensor(k, rgb: true, segmentation: true, mode: mode, spp: 16)
+            cam.settings.bloom = false
+            cam.render(scene, pose)
+            for c in _centroids(cam, 160, 120) {
+                assert_near(c[2], c[0], 0.35, f"mode {mode} color matches ids in x")
+                assert_near(c[3], c[1], 0.35, f"mode {mode} color matches ids in y")
+            }
+            cam.free()
+        }
+    }
+    scene.free()
+}
+
+fn test_sensor_noise_is_repeatable_per_seed() -> void {
+    if not _rt() { return }
+    let scene = _uniform_scene()
+    let k = Intrinsics(64, 48, 50.0, 50.0, 31.5, 23.5)
+    let pose = look_at(vec3(0.0, 0.0, 3.0), vec3(0.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0))
+    var images: list[list[int]] = []
+    for seed in [3, 3, 4] {
+        let cam = CameraSensor(k, mode: RASTER, spp: 2)
+        cam.settings.noise_shot = 0.02
+        cam.settings.noise_read = 0.01
+        cam.settings.noise_seed = seed
+        cam.render(scene, pose)
+        images.push([cam.rgb()[i] for i in 0..64 * 48])
+        cam.free()
+    }
+    assert_eq(images[0], images[1], "the same seed repeats")
+    assert_true(images[0] != images[2], "another seed differs")
+    var mean = 0.0
+    var sq = 0.0
+    for p in images[0] {
+        let g = float(p >> 8 & 255)
+        mean += g
+        sq += g * g
+    }
+    mean /= 64.0 * 48.0
+    let sd = (sq / (64.0 * 48.0) - mean * mean) ** 0.5
+    assert_true(sd > 2.0 and sd < 30.0, f"noise is visible but bounded, sd {sd}")
+    scene.free()
 }

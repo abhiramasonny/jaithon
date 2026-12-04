@@ -185,6 +185,7 @@ pub class NetDaemon {
                 }
             } elif kind == CMD_OPEN {
                 let s = TxStream(c[1], c[2], c[3], c[5], c[6], c[7], c[8], c[9], c[10])
+                s.macs = c[11]
                 s.mtu = mtu_for(s.ip, self.cfg.mtu, self.shared.like_remote)
                 self.tx[c[1]] = s
                 self.tx_by_key[f"{c[4]}:{c[5]}:{c[6]}"] = s
@@ -305,6 +306,7 @@ pub class NetDaemon {
                 let t = self.tx_by_key.get(f"{key}:{f.sub}:{f.pub_id}")
                 if t == null { continue }
                 let s: TxStream = t
+                if s.macs != null and not f.authentic(s.macs, d) { continue }
                 let resend = s.on_acknack(f.a, f.missing, s.mtu, monotonic_ns(), 256, self.queue_delay(s.ip, s.port))
                 self.adapt_rate(s)
                 if resend.len() > 0 {
@@ -322,7 +324,7 @@ pub class NetDaemon {
             var next = 0
             for s in self.tx.values() {
                 let hb = s.heartbeat(now, self.queue_delay(s.ip, s.port))
-                if hb != null { self.batch(s.ip, s.port).add(hb) }
+                if hb != null { self.batch(s.ip, s.port).add_signed(hb, s.macs) }
                 if s.hb_due >= 0 and (next == 0 or s.hb_due < next) { next = s.hb_due }
             }
             self.next_hb = next
