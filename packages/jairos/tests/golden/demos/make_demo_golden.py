@@ -188,7 +188,7 @@ def run(scenario, domain):
                     )
                 got = got[:n]
             entry[name] = got
-        entry["exit"] = None if p.stopped else p.code
+        entry["exit"] = None if p.stopped or p.conf.get("compare_exit") is False else p.code
         result[p.id] = entry
     shutil.rmtree(workdir, ignore_errors=True)
     return result
@@ -206,7 +206,11 @@ def main():
         if scenario.get("ros") is False:
             continue
         domain = 120 + i % 100
-        result = run(scenario, domain)
+        try:
+            result = run(scenario, domain)
+        except SystemExit as e:
+            print("FAILED", e)
+            continue
         out = {"scenario": scenario["name"], "procs": result}
         (here / f"{scenario['name']}.json").write_text(json.dumps(out, indent=1) + "\n")
         print(

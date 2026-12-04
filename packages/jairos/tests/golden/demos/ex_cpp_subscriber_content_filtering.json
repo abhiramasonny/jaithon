@@ -1,0 +1,44 @@
+{
+ "scenario": "ex_cpp_subscriber_content_filtering",
+ "procs": {
+  "sub": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [minimal_contentfiltering_subscriber]: Subscribed to topic \"/topic\" with content filtering",
+    "[INFO] [T] [minimal_contentfiltering_subscriber]: Content filtering expression and parameter are \"data = %0\" and \"'Hello, world! 10'\"",
+    "[INFO] [T] [minimal_contentfiltering_subscriber]: I heard: 'Hello, world! 10'",
+    "[INFO] [T] [minimal_contentfiltering_subscriber]: Content filtering expression and parameter are \"data = %0\" and \"'Hello, world! 20'\"",
+    "[INFO] [T] [minimal_contentfiltering_subscriber]: I heard: 'Hello, world! 20'",
+    "[INFO] [T] [minimal_contentfiltering_subscriber]: Content filtering expression and parameter are \"data = %0\" and \"'Hello, world! 30'\""
+   ],
+   "exit": null
+  },
+  "pub": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 0'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 1'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 2'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 3'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 4'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 5'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 6'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 7'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 8'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 9'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 10'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 11'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 12'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 13'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 14'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 15'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 16'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 17'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 18'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 19'",
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 20'"
+   ],
+   "exit": null
+  }
+ }
+}

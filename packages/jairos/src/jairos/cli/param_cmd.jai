@@ -64,7 +64,7 @@ fn _servers(live: Live) -> list[str] {
 }
 
 fn _client(live: Live, fqn: str, timeout: float) -> SyncParametersClient? {
-    if not _servers(live).contains(fqn) {
+    if not live.spin_until(|| _servers(live).contains(fqn), live.wait(timeout)) {
         eprint("Node not found")
         return null
     }

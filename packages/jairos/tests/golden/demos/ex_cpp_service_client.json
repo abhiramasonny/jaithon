@@ -1,0 +1,20 @@
+{
+ "scenario": "ex_cpp_service_client",
+ "procs": {
+  "service": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [minimal_service]: request: 41 + 1",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  },
+  "client": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [minimal_client]: result of 41 + 1 = 42"
+   ],
+   "exit": 0
+  }
+ }
+}

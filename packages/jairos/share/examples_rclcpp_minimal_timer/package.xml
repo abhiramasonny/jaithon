@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>examples_rclcpp_minimal_timer</name>
+  <version>0.19.7</version>
+  <description>jaiROS equivalents of the examples_rclcpp_minimal_timer executables of ros2/examples (jazzy, Apache-2.0, see LICENSE).</description>
+  <maintainer email="noreply@jaithon.dev">jaiROS</maintainer>
+  <license>Apache License 2.0</license>
+  <export>
+    <jairos>
+      <module name="jairos.demos.examples"/>
+      <executable name="timer_lambda" component="jairos.demos.examples" plugin="examples_rclcpp_minimal_timer::Timer"/>
+      <executable name="timer_member_function" component="jairos.demos.examples" plugin="examples_rclcpp_minimal_timer::Timer"/>
+    </jairos>
+  </export>
+</package>

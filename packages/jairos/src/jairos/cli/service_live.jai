@@ -1,7 +1,7 @@
 #: `jros service call` and `jros service echo`, through one hidden node.
 from std.time import monotonic_ns
 from .args import Parser, eprint, discovery, expand
-from .live import Live, emit, qos_options, reader_qos
+from .live import Live, emit, qos_options, reader_qos, service_wait
 from .msgfmt import resolve, full_name, parse_values, build, py_repr, message_yaml, Abbrev
 
 fn _service_type(live: Live, name: str, given: str?) -> str {
@@ -39,7 +39,7 @@ pub fn cmd_call(args: list[str]) -> int {
     let live = Live()
     try {
         let client = live.node.client(srv, name)
-        while not client.wait_for_service(1.0) { emit("waiting for service to become available...") }
+        while not client.wait_for_service(service_wait(1.0)) { emit("waiting for service to become available...") }
         let req_type: str = srv.Request.TYPE_NAME
         let resp_type: str = srv.Response.TYPE_NAME
         let period_ns = if rate > 0.0 { int(1e9 / rate) } else { 0 }

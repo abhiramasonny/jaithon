@@ -93,6 +93,14 @@ pub fn main_run(args: list[str]) -> int {
     return run_component(exe, extra)
 }
 
+#: Whether `package` is an rclpy package (`<build_type>ament_python</build_type>`): rclpy prints
+#: nothing on SIGINT where rclcpp logs its signal handler.
+fn _is_python_package(package: str) -> bool {
+    let pkg = package_index().find(package)
+    if pkg == null or pkg.manifest == "" { return false }
+    return read_file(pkg.manifest).contains("<build_type>ament_python</build_type>")
+}
+
 #: Run a component executable (or a container) standalone in this process until its context
 #: shuts down; `argv` may hold `--ros-args`.
 pub fn run_component(exe: Executable, argv: list[str]) -> int {
@@ -129,7 +137,7 @@ pub fn run_component(exe: Executable, argv: list[str]) -> int {
         if not node.spin_driver(ex) { ex.spin() }
     } catch e: RuntimeError {
         if e.message != "interrupted" { throw e }
-        ros.get_logger("rclcpp").info("signal_handler(SIGINT/SIGTERM)")
+        if not _is_python_package(exe.package) { ros.get_logger("rclcpp").info("signal_handler(SIGINT/SIGTERM)") }
     }
     if not node.is_destroyed() { node.destroy_node() }
     if ctx.ok() { ctx.shutdown("jros run finished") }

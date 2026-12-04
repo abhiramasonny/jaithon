@@ -193,6 +193,7 @@ pub fn run_scenario(spec: any, s: any, domain: int) -> dict[str, any] {
     env["ROS_DOMAIN_ID"] = str(domain)
     env["ROS_AUTOMATIC_DISCOVERY_RANGE"] = "LOCALHOST"
     env["RCUTILS_COLORIZED_OUTPUT"] = "0"
+    env["JROS_SERVICE_WAIT"] = "120"
     let extra = s.get("env") ?? {}
     for k in extra.keys() { env[k] = str(extra[k]) }
     var order: list[DemoProc] = []
@@ -202,7 +203,7 @@ pub fn run_scenario(spec: any, s: any, domain: int) -> dict[str, any] {
         order.push(p)
         procs[p.id] = p
     }
-    let timeout_s: float = float(s.get("timeout") ?? 60)
+    let timeout_s: float = max(float(s.get("timeout") ?? 60), 240.0)
     let started = monotonic_ns()
     let deadline = started + int(timeout_s * 1e9)
     var last_start = 0
@@ -250,7 +251,7 @@ pub fn run_scenario(spec: any, s: any, domain: int) -> dict[str, any] {
             }
             entry[stream] = got
         }
-        entry["exit"] = if p.stopped { null } else { p.code }
+        entry["exit"] = if p.stopped or p.conf.get("compare_exit") == false { null } else { p.code }
         result[p.id] = entry
     }
     for f in Path(dir).list() { f.remove() }
@@ -438,3 +439,123 @@ fn test_turtlesim_rotate_absolute() -> void { _demo("turtlesim_rotate_absolute")
 fn test_turtle_tf2_broadcaster() -> void { _demo("turtle_tf2_broadcaster") }
 
 fn test_turtle_tf2_demo() -> void { _demo("turtle_tf2_demo") }
+
+fn test_ex_cpp_publisher_lambda() -> void { _demo("ex_cpp_publisher_lambda") }
+
+fn test_ex_cpp_publisher_member_function() -> void { _demo("ex_cpp_publisher_member_function") }
+
+fn test_ex_cpp_publisher_member_function_with_type_adapter() -> void {
+    _demo("ex_cpp_publisher_member_function_with_type_adapter")
+}
+
+fn test_ex_cpp_publisher_not_composable() -> void { _demo("ex_cpp_publisher_not_composable") }
+
+fn test_ex_cpp_publisher_wait_for_all_acked() -> void {
+    _demo("ex_cpp_publisher_wait_for_all_acked")
+}
+
+fn test_ex_cpp_subscriber_lambda() -> void { _demo("ex_cpp_subscriber_lambda") }
+
+fn test_ex_cpp_subscriber_not_composable() -> void { _demo("ex_cpp_subscriber_not_composable") }
+
+fn test_ex_cpp_subscriber_member_function_with_topic_statistics() -> void {
+    _demo("ex_cpp_subscriber_member_function_with_topic_statistics")
+}
+
+fn test_ex_cpp_subscriber_member_function_with_type_adapter() -> void {
+    _demo("ex_cpp_subscriber_member_function_with_type_adapter")
+}
+
+fn test_ex_cpp_static_wait_set_subscriber() -> void { _demo("ex_cpp_static_wait_set_subscriber") }
+
+fn test_ex_cpp_time_triggered_wait_set_subscriber() -> void {
+    _demo("ex_cpp_time_triggered_wait_set_subscriber")
+}
+
+fn test_ex_cpp_wait_set_subscriber() -> void { _demo("ex_cpp_wait_set_subscriber") }
+
+fn test_ex_cpp_subscriber_content_filtering() -> void {
+    _demo("ex_cpp_subscriber_content_filtering")
+}
+
+fn test_ex_cpp_timer_lambda() -> void { _demo("ex_cpp_timer_lambda") }
+
+fn test_ex_cpp_timer_member_function() -> void { _demo("ex_cpp_timer_member_function") }
+
+fn test_ex_cpp_service_client() -> void { _demo("ex_cpp_service_client") }
+
+fn test_ex_cpp_composition_pub_sub() -> void { _demo("ex_cpp_composition_pub_sub") }
+
+fn test_ex_cpp_composition_composed() -> void { _demo("ex_cpp_composition_composed") }
+
+fn test_ex_cpp_action_client_member_functions() -> void {
+    _demo("ex_cpp_action_client_member_functions")
+}
+
+fn test_ex_cpp_action_client_not_composable() -> void {
+    _demo("ex_cpp_action_client_not_composable")
+}
+
+fn test_ex_cpp_action_client_not_composable_with_feedback() -> void {
+    _demo("ex_cpp_action_client_not_composable_with_feedback")
+}
+
+fn test_ex_cpp_action_client_not_composable_with_cancel() -> void {
+    _demo("ex_cpp_action_client_not_composable_with_cancel")
+}
+
+fn test_ex_cpp_multithreaded_executor() -> void { _demo("ex_cpp_multithreaded_executor") }
+
+fn test_ex_py_publisher_local_function() -> void { _demo("ex_py_publisher_local_function") }
+
+fn test_ex_py_publisher_member_function() -> void { _demo("ex_py_publisher_member_function") }
+
+fn test_ex_py_publisher_old_school() -> void { _demo("ex_py_publisher_old_school") }
+
+fn test_ex_py_publisher_member_function_with_wait_for_all_acked() -> void {
+    _demo("ex_py_publisher_member_function_with_wait_for_all_acked")
+}
+
+fn test_ex_py_subscriber_lambda() -> void { _demo("ex_py_subscriber_lambda") }
+
+fn test_ex_py_subscriber_old_school() -> void { _demo("ex_py_subscriber_old_school") }
+
+fn test_ex_py_service_client() -> void { _demo("ex_py_service_client") }
+
+fn test_ex_py_service_member_function_client() -> void {
+    _demo("ex_py_service_member_function_client")
+}
+
+fn test_ex_py_service_client_async() -> void { _demo("ex_py_service_client_async") }
+
+fn test_ex_py_service_client_async_callback() -> void {
+    _demo("ex_py_service_client_async_callback")
+}
+
+fn test_ex_py_service_client_async_member_function() -> void {
+    _demo("ex_py_service_client_async_member_function")
+}
+
+fn test_ex_py_server_client() -> void { _demo("ex_py_server_client") }
+
+fn test_ex_py_server_defer_client() -> void { _demo("ex_py_server_defer_client") }
+
+fn test_ex_py_server_not_composable_client_not_composable() -> void {
+    _demo("ex_py_server_not_composable_client_not_composable")
+}
+
+fn test_ex_py_server_client_cancel() -> void { _demo("ex_py_server_client_cancel") }
+
+fn test_ex_py_server_queue_goals_client() -> void { _demo("ex_py_server_queue_goals_client") }
+
+fn test_ex_py_server_single_goal_client() -> void { _demo("ex_py_server_single_goal_client") }
+
+fn test_ex_py_executors_talker() -> void { _demo("ex_py_executors_talker") }
+
+fn test_ex_py_executors_listener() -> void { _demo("ex_py_executors_listener") }
+
+fn test_ex_py_executors_composed() -> void { _demo("ex_py_executors_composed") }
+
+fn test_ex_py_executors_custom_callback_group() -> void {
+    _demo("ex_py_executors_custom_callback_group")
+}

@@ -1,0 +1,10 @@
+{
+ "scenario": "ex_py_executors_listener",
+ "procs": {
+  "node": {
+   "stdout": [],
+   "stderr": [],
+   "exit": null
+  }
+ }
+}

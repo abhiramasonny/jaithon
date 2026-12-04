@@ -1,0 +1,14 @@
+{
+ "scenario": "ex_cpp_timer_member_function",
+ "procs": {
+  "node": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [minimal_timer]: Hello, world!",
+    "[INFO] [T] [minimal_timer]: Hello, world!",
+    "[INFO] [T] [minimal_timer]: Hello, world!"
+   ],
+   "exit": null
+  }
+ }
+}

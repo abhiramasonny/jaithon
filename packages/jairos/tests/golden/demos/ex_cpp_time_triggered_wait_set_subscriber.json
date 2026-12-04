@@ -1,0 +1,22 @@
+{
+ "scenario": "ex_cpp_time_triggered_wait_set_subscriber",
+ "procs": {
+  "sub": {
+   "stdout": [],
+   "stderr": [
+    "[WARN] [T] [time_triggered_wait_set_subscriber]: No message available",
+    "[WARN] [T] [time_triggered_wait_set_subscriber]: No message available",
+    "[WARN] [T] [time_triggered_wait_set_subscriber]: No message available",
+    "[WARN] [T] [time_triggered_wait_set_subscriber]: No message available"
+   ],
+   "exit": null
+  },
+  "pub": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 0'"
+   ],
+   "exit": null
+  }
+ }
+}
