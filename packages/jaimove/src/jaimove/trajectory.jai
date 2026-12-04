@@ -6,6 +6,13 @@ from jairos.msg.builtin_interfaces import Duration
 from .model import RobotModel, JointModelGroup, ModelError
 from .state import RobotState
 from .totg import time_optimal
+from .ruckig import min_duration
+
+fn _clamped(values: list[float], idx: list[int], limits: list[float]) -> list[float] {
+    var out: list[float] = []
+    for (j, k) in idx.enumerate() { out.push(max(-limits[j], min(limits[j], values[k]))) }
+    return out
+}
 
 #: Seconds as a `builtin_interfaces/Duration`.
 pub fn duration_msg(t: float) -> Duration {
@@ -165,6 +172,77 @@ pub class RobotTrajectory {
             a.push(b.max_acceleration * acceleration_scaling)
         }
         return (v, a)
+    }
+
+    #: MoveIt's `RuckigSmoothing::applySmoothing`: every segment checked for a jerk-limited move between its
+    #: waypoint states (velocities and accelerations clamped to the scaled limits); the last segment takes the
+    #: synchronized jerk-limited duration, and a segment without a move gets its duration stretched by 10% steps
+    #: (up to 50 times) from the original. Jerk limits come from the model (1000 when unset).
+    pub fn apply_ruckig_smoothing(
+        self,
+        velocity_scaling: float = 1.0,
+        acceleration_scaling: float = 1.0
+    ) -> bool {
+        let n = self.waypoints.len()
+        if n < 2 { return true }
+        let idx = self.group.variable_indices
+        var vmax: list[float] = []
+        var amax: list[float] = []
+        var jmax: list[float] = []
+        for k in idx {
+            let b = self.model.variable_bounds[k]
+            vmax.push(velocity_scaling * (if b.velocity_bounded { b.max_velocity } else { 5.0 }))
+            amax.push(acceleration_scaling * (if b.acceleration_bounded {
+                b.max_acceleration
+            } else {
+                10.0
+            }))
+            jmax.push(if b.jerk_bounded { b.max_jerk } else { 1000.0 })
+        }
+        let original = self.waypoints.map(|w| w.copy())
+        let original_durations = self.durations.slice(0, n)
+        var factor = 1.0
+        var i = 0
+        var complete = false
+        var failed = false
+        while factor <= 50.0 and not complete {
+            while i < n - 1 {
+                let a = self.waypoints[i]
+                let b = self.waypoints[i + 1]
+                let t = min_duration(
+                    idx.map(|k| a.positions[k]),
+                    _clamped(a.velocities, idx, vmax),
+                    _clamped(a.accelerations, idx, amax),
+                    idx.map(|k| b.positions[k]),
+                    _clamped(b.velocities, idx, vmax),
+                    _clamped(b.accelerations, idx, amax),
+                    vmax,
+                    amax,
+                    jmax
+                )
+                if t != null and i == n - 2 {
+                    self.durations[i + 1] = t ?? 0.0
+                    complete = true
+                    break
+                }
+                if t == null {
+                    factor *= 1.1
+                    self.waypoints = original.map(|w| w.copy())
+                    self.durations = original_durations.slice(0, n)
+                    self.durations[i + 1] = factor * original_durations[i + 1]
+                    let target = self.waypoints[i + 1]
+                    let prev = self.waypoints[i]
+                    for k in idx {
+                        target.velocities[k] = target.velocities[k] / factor
+                        target.accelerations[k] = (target.velocities[k] - prev.velocities[k]) /
+                            self.durations[i + 1]
+                    }
+                    break
+                }
+                i += 1
+            }
+        }
+        return complete
     }
 
     #: Retime with Time-Optimal Trajectory Generation, as MoveIt's `computeTimeStamps`: scaling factors outside
