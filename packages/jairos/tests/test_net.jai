@@ -574,7 +574,6 @@ fn test_environment_decides_whether_to_network() -> void {
     assert_true(local != null and not local.multicast, "LOCALHOST uses static peers only")
     assert_eq(local.peers, [("10.0.0.7", 0), ("robot", 7000)])
     set_env("ROS_AUTOMATIC_DISCOVERY_RANGE", "OFF")
-    let off = net_config_from_env()
-    assert_true(off != null and off.private and not off.multicast, "OFF keeps to static peers")
+    assert_eq(net_config_from_env(), null)
     for k in keys { set_env(k, saved[k] ?? "") }
 }

@@ -85,10 +85,6 @@ pub class Context {
         if cfg != null {
             cfg.resolve_for(id)
             if cfg.tag != "" { tag = cfg.tag }
-            if cfg.private {
-                tag = f"p{me}"
-                want_host = host != false
-            }
             if not want_host { cfg = null }
         }
         let graph = if want_host { HostGraph(id, me, tag) } else { null }

@@ -43,9 +43,6 @@ pub class NetConfig {
     pub var lease_ms: int
     #: The host registry tag (several simulated hosts on one machine), or "".
     pub var tag: str
-    #: Set by ROS_AUTOMATIC_DISCOVERY_RANGE=OFF with static peers: this process keeps a registry of
-    #: its own, so it reaches only its static peers.
-    pub var private: bool
     #: Test fault injection on received datagrams (`JAIROS_NET_FAULT=drop=10,reorder=10,max=1300`:
     #: percent dropped, percent held back behind the next one, larger datagrams dropped). While
     #: set, loopback peers are treated like remote ones (paced, normal datagram size).
@@ -74,7 +71,6 @@ pub class NetConfig {
         self.rate_mbps = 200
         self.lease_ms = lease_ms
         self.tag = tag
-        self.private = false
         self.fault = ""
     }
 
@@ -138,17 +134,18 @@ fn _split_peers(text: str) -> list[str] {
 #: The network configuration from the environment, or null when this process stays off the
 #: network. Networking starts only when asked: `JAIROS_NET=<ipv4|auto>`, or static peers in
 #: `JAIROS_PEERS` / `ROS_STATIC_PEERS` (comma or semicolon separated, `host[:port]`).
-#: `ROS_AUTOMATIC_DISCOVERY_RANGE`: OFF talks to static peers only, from a registry of its own;
-#: LOCALHOST talks to static peers only; SUBNET and SYSTEM_DEFAULT (the default) also scout by
-#: multicast on the interface (`JAIROS_NET_MULTICAST=0` turns that off). Also read:
+#: `ROS_AUTOMATIC_DISCOVERY_RANGE`, as Jazzy's RMWs behave (checked against Cyclone DDS and Fast DDS
+#: on this machine): OFF discovers nothing, static peers included; LOCALHOST reaches this host
+#: and the static peers; SUBNET and SYSTEM_DEFAULT (the default) also scout by multicast on the
+#: interface (`JAIROS_NET_MULTICAST=0` turns that off). Also read:
 #: `JAIROS_DISCOVERY_PORT`, `JAIROS_SCOUT_PORT`, `JAIROS_NET_MTU`, `JAIROS_NET_RATE_MBPS`, `JAIROS_NET_LEASE_MS`, `JAIROS_HOST_TAG`.
 pub fn net_config_from_env() -> NetConfig? {
     let range = (env("ROS_AUTOMATIC_DISCOVERY_RANGE") ?? "SYSTEM_DEFAULT").upper()
     let own = env("JAIROS_PEERS") ?? ""
     let peers = _split_peers(if own != "" { own } else { env("ROS_STATIC_PEERS") ?? "" })
     let address = env("JAIROS_NET") ?? ""
-    if address == "" and peers.len() == 0 { return null }
-    if (range == "OFF" or range == "LOCALHOST") and peers.len() == 0 { return null }
+    if range == "OFF" or address == "" and peers.len() == 0 { return null }
+    if range == "LOCALHOST" and peers.len() == 0 { return null }
     let cfg = NetConfig(
         address: address,
         port: (env("JAIROS_DISCOVERY_PORT") ?? "0").to_int() ?? 0,
@@ -158,7 +155,6 @@ pub fn net_config_from_env() -> NetConfig? {
         lease_ms: (env("JAIROS_NET_LEASE_MS") ?? "5000").to_int() ?? 5000,
         tag: env("JAIROS_HOST_TAG") ?? ""
     )
-    cfg.private = range == "OFF"
     cfg.scout_port = (env("JAIROS_SCOUT_PORT") ?? "0").to_int() ?? 0
     cfg.rate_mbps = (env("JAIROS_NET_RATE_MBPS") ?? "200").to_int() ?? 200
     cfg.fault = env("JAIROS_NET_FAULT") ?? ""
