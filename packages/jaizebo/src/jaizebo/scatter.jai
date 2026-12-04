@@ -477,12 +477,17 @@ pub class Scatter {
             st[o + 11] += self.height_at(st[o + 3], st[o + 7])
         }
         let colors = array(vec4, count, device: GPU)
-        _tint(count, salt + 11, color, spread, colors._storage())
+        _tint(count, salt + 11, [1.0, 1.0, 1.0], spread, colors._storage())
         let node = self.scene.add_instances(
             Mesh(mesh),
             mats,
             Material(
-                [1.0 - fog, 1.0 - fog, 1.0 - fog, 1.0],
+                [
+                    color[0] * (1.0 - fog),
+                    color[1] * (1.0 - fog),
+                    color[2] * (1.0 - fog),
+                    1.0,
+                ],
                 0.0,
                 roughness,
                 [self.haze[0] * fog, self.haze[1] * fog, self.haze[2] * fog],

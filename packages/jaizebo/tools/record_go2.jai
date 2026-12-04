@@ -1,6 +1,5 @@
-#: Unitree Go2 (MuJoCo Menagerie) standing up from a crouch and trotting at its standing height under the `Trot`
-#: controller (joint PD, torques clipped to the motors' ranges). Simulates first, then renders at 1080p60.
-#: Run: `jaithon run packages/jaizebo/tools/record_go2.jai <out.mp4> [--sim-only]`.
+#: Unitree Go2 (Menagerie) standing up and trotting under `Trot`; simulates, then renders 1080p60.
+#: Run: `jaithon run packages/jaizebo/tools/record_go2.jai -- <out.mp4> [--sim-only]`.
 import std.math as math
 import std.os as os
 from std.linalg import vec3
@@ -73,6 +72,8 @@ if sim_only { os.exit(0) }
 
 let sync = SceneSync(w, planes: false)
 let env = Environment(sync.scene, "airfield", pad: false)
+let look = demo_settings()
+look.aperture = 0.02
 let orbit = OrbitRig(vec3(0.0, 0.0, 0.25), 1.6, 0.45, 0.12, -2.0, 0.6)
 let chase = ChaseCam(1.0, 0.55, 2.5, fov_y: 0.6, rate: 2.0, look_rate: 12.0)
 chase.thirds = -0.1
@@ -116,6 +117,8 @@ fn camera_at(t: float) -> Camera {
         clock.offsets += p[0]
         clock.count += 1
     }
+    env.update(cam.pose.p)
+    look.focus_distance = (cam.pose.p - pos).length()
     return cam
 }
 
@@ -131,7 +134,7 @@ record_scene(
     codec: "h264",
     quality: 24000000.0,
     mode: RASTER,
-    settings: demo_settings()
+    settings: look
 )
 print(
     f"go2 framing: body center within {clock.worst:.2f} of the frame half-size, mean x {clock.offsets / max(1, clock.count):.2f}"
