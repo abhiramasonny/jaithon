@@ -1050,6 +1050,621 @@ pub fn row_params(
     out_aref[row] = -k * imp * pos_aref - b * vel
 }
 
+#: Rows of equality `e` (connect 3, weld 6, joint or tendon 1) from row `n`, as MuJoCo 4.0.1's
+#: mj_instantiateEquality builds them; `efc_aref` gets their Jdot v correction later (`eq_jdotv`). Returns the row
+#: count, or -1 past `cap`. `chain` (nv ints) and `jac` (6 nv floats) are scratch.
+@compile
+fn _eq_rows(
+    e: int,
+    n: int,
+    nv: int,
+    cap: int,
+    timestep: float,
+    eq_int: list[int],
+    eq_float: list[float],
+    ten_int: list[int],
+    ten_float: list[float],
+    xpos: list[float],
+    xmat: list[float],
+    xquat: list[float],
+    qpos: list[float],
+    qpos0: list[float],
+    qvel: list[float],
+    jnt_qposadr: list[int],
+    jnt_dofadr: list[int],
+    dof_invweight0: list[float],
+    dof_parentid: list[int],
+    body_lastdof: list[int],
+    body_rootid: list[int],
+    body_invweight0: list[float],
+    subtree_com: list[float],
+    cdof: list[float],
+    efc_type: list[int],
+    efc_id: list[int],
+    efc_nnz: list[int],
+    efc_ind: list[int],
+    efc_J: list[float],
+    efc_D: list[float],
+    efc_aref: list[float],
+    efc_floss: list[float],
+    efc_mu: list[float],
+    chain: list[int],
+    jac: list[float]
+) -> int {
+    let kind = eq_int[4 * e]
+    let o1 = eq_int[4 * e + 1]
+    let o2 = eq_int[4 * e + 2]
+    let fo = 18 * e
+    let s0 = eq_float[fo + 11]
+    let s1 = eq_float[fo + 12]
+    let i0 = eq_float[fo + 13]
+    let i1 = eq_float[fo + 14]
+    let i2 = eq_float[fo + 15]
+    let i3 = eq_float[fo + 16]
+    let i4 = eq_float[fo + 17]
+    if kind <= 1 {
+        let nrow = if kind == 0 { 3 } else { 6 }
+        if n + nrow > cap { return -1 }
+        let a1 = if kind == 0 { fo } else { fo + 3 }
+        let a2 = if kind == 0 { fo + 3 } else { fo }
+        var p1x = xmat[9 * o1] * eq_float[a1] +
+            xmat[9 * o1 + 1] * eq_float[a1 + 1] +
+            xmat[9 * o1 + 2] * eq_float[a1 + 2]
+        var p1y = xmat[9 * o1 + 3] * eq_float[a1] +
+            xmat[9 * o1 + 4] * eq_float[a1 + 1] +
+            xmat[9 * o1 + 5] * eq_float[a1 + 2]
+        var p1z = xmat[9 * o1 + 6] * eq_float[a1] +
+            xmat[9 * o1 + 7] * eq_float[a1 + 1] +
+            xmat[9 * o1 + 8] * eq_float[a1 + 2]
+        p1x = p1x + xpos[3 * o1]
+        p1y = p1y + xpos[3 * o1 + 1]
+        p1z = p1z + xpos[3 * o1 + 2]
+        var p2x = xmat[9 * o2] * eq_float[a2] +
+            xmat[9 * o2 + 1] * eq_float[a2 + 1] +
+            xmat[9 * o2 + 2] * eq_float[a2 + 2]
+        var p2y = xmat[9 * o2 + 3] * eq_float[a2] +
+            xmat[9 * o2 + 4] * eq_float[a2 + 1] +
+            xmat[9 * o2 + 5] * eq_float[a2 + 2]
+        var p2z = xmat[9 * o2 + 6] * eq_float[a2] +
+            xmat[9 * o2 + 7] * eq_float[a2 + 1] +
+            xmat[9 * o2 + 8] * eq_float[a2 + 2]
+        p2x = p2x + xpos[3 * o2]
+        p2y = p2y + xpos[3 * o2 + 1]
+        p2z = p2z + xpos[3 * o2 + 2]
+        let cp0 = p1x - p2x
+        let cp1 = p1y - p2y
+        let cp2 = p1z - p2z
+        var cp3 = 0.0
+        var cp4 = 0.0
+        var cp5 = 0.0
+        let ts = eq_float[fo + 10]
+        let q0 = 4 * o1
+        let r0 = fo + 6
+        let qw = xquat[q0] * eq_float[r0] - xquat[q0 + 1] * eq_float[r0 + 1] +
+            (-xquat[q0 + 2] * eq_float[r0 + 2] - xquat[q0 + 3] * eq_float[r0 + 3])
+        let qx = xquat[q0] * eq_float[r0 + 1] +
+            xquat[q0 + 1] * eq_float[r0] +
+            (xquat[q0 + 2] * eq_float[r0 + 3] - xquat[q0 + 3] * eq_float[r0 + 2])
+        let qy = xquat[q0] * eq_float[r0 + 2] - xquat[q0 + 1] * eq_float[r0 + 3] +
+            (xquat[q0 + 2] * eq_float[r0] + xquat[q0 + 3] * eq_float[r0 + 1])
+        let qz = xquat[q0] * eq_float[r0 + 3] +
+            xquat[q0 + 1] * eq_float[r0 + 2] +
+            (-xquat[q0 + 2] * eq_float[r0 + 1] + xquat[q0 + 3] * eq_float[r0])
+        let nw = xquat[4 * o2]
+        let nx = -xquat[4 * o2 + 1]
+        let ny = -xquat[4 * o2 + 2]
+        let nz = -xquat[4 * o2 + 3]
+        if kind == 1 {
+            cp3 = (nw * qx + nx * qw + (ny * qz - nz * qy)) * ts
+            cp4 = (nw * qy - nx * qz + (ny * qw + nz * qx)) * ts
+            cp5 = (nw * qz + nx * qy + (-ny * qx + nz * qw)) * ts
+        }
+        var nnz = 0
+        var d1 = body_lastdof[o1]
+        var d2 = body_lastdof[o2]
+        while d1 >= 0 or d2 >= 0 {
+            let da = max(d1, d2)
+            let in1 = d1 == da
+            let in2 = d2 == da
+            chain[nnz] = 4 * da + (if in1 { 1 } else { 0 }) + (if in2 { 2 } else { 0 })
+            nnz += 1
+            if in1 { d1 = dof_parentid[d1] }
+            if in2 { d2 = dof_parentid[d2] }
+        }
+        let c1 = 3 * body_rootid[o1]
+        let c2 = 3 * body_rootid[o2]
+        let ox1 = p1x - subtree_com[c1]
+        let oy1 = p1y - subtree_com[c1 + 1]
+        let oz1 = p1z - subtree_com[c1 + 2]
+        let ox2 = p2x - subtree_com[c2]
+        let oy2 = p2y - subtree_com[c2 + 1]
+        let oz2 = p2z - subtree_com[c2 + 2]
+        for r in 0..nrow { efc_aref[n + r] = 0.0 }
+        for k in 0..nnz {
+            let code = chain[k]
+            let d = code >> 2
+            let q = 6 * d
+            let w0 = cdof[q]
+            let w1 = cdof[q + 1]
+            let w2 = cdof[q + 2]
+            var tx = 0.0
+            var ty = 0.0
+            var tz = 0.0
+            var rx = 0.0
+            var ry = 0.0
+            var rz = 0.0
+            if code & 1 == 1 {
+                tx = cdof[q + 3] + w1 * oz1 - w2 * oy1
+                ty = cdof[q + 4] + w2 * ox1 - w0 * oz1
+                tz = cdof[q + 5] + w0 * oy1 - w1 * ox1
+                rx = w0
+                ry = w1
+                rz = w2
+            }
+            if code & 2 == 2 {
+                tx = tx - (cdof[q + 3] + w1 * oz2 - w2 * oy2)
+                ty = ty - (cdof[q + 4] + w2 * ox2 - w0 * oz2)
+                tz = tz - (cdof[q + 5] + w0 * oy2 - w1 * ox2)
+                rx = rx - w0
+                ry = ry - w1
+                rz = rz - w2
+            }
+            let qv = qvel[d]
+            var rb = n * nv + k
+            jac[0] = tx
+            jac[1] = ty
+            jac[2] = tz
+            if kind == 1 {
+                let aw = -nx * rx - ny * ry - nz * rz
+                let ax = nw * rx - nz * ry + ny * rz
+                let ay = nz * rx + nw * ry - nx * rz
+                let az = -ny * rx + nx * ry + nw * rz
+                jac[3] = 0.5 * (aw * qx + ax * qw + (ay * qz - az * qy)) * ts
+                jac[4] = 0.5 * (aw * qy - ax * qz + (ay * qw + az * qx)) * ts
+                jac[5] = 0.5 * (aw * qz + ax * qy + (-ay * qx + az * qw)) * ts
+            }
+            for r in 0..nrow {
+                let v = jac[r]
+                efc_ind[rb] = d
+                efc_J[rb] = v
+                efc_aref[n + r] += v * qv
+                rb += nv
+            }
+        }
+        let norm = if kind == 0 {
+            sqrt(cp0 * cp0 + cp1 * cp1 + cp2 * cp2)
+        } else {
+            sqrt(cp0 * cp0 + cp1 * cp1 + cp2 * cp2 + cp3 * cp3 + cp4 * cp4 + cp5 * cp5)
+        }
+        let wt = body_invweight0[2 * o1] + body_invweight0[2 * o2]
+        let wr = body_invweight0[2 * o1 + 1] + body_invweight0[2 * o2 + 1]
+        for r in 0..nrow {
+            let row = n + r
+            efc_type[row] = 0
+            efc_id[row] = e
+            efc_nnz[row] = nnz
+            let pos = if r == 0 {
+                cp0
+            } elif r == 1 {
+                cp1
+            } elif r == 2 {
+                cp2
+            } elif r == 3 {
+                cp3
+            } elif r == 4 {
+                cp4
+            } else {
+                cp5
+            }
+            row_params(timestep, pos, norm, efc_aref[row], if r < 3 {
+                wt
+            } else {
+                wr
+            }, s0, s1, i0, i1, i2, i3, i4, efc_D, efc_aref, row)
+            efc_floss[row] = 0.0
+            efc_mu[row] = 0.0
+        }
+        return nrow
+    }
+    if n + 1 > cap { return -1 }
+    for d in 0..nv { jac[d] = 0.0 }
+    var pos = 0.0
+    var invw = 0.0
+    var nnz = 0
+    if kind == 2 {
+        let qa = jnt_qposadr[o1]
+        let da = jnt_dofadr[o1]
+        jac[da] = 1.0
+        chain[da] = 1
+        invw = dof_invweight0[da]
+        if o2 >= 0 {
+            let qb = jnt_qposadr[o2]
+            let db = jnt_dofadr[o2]
+            let dif = qpos[qb] - qpos0[qb]
+            pos = qpos[qa] -
+                qpos0[qa] -
+                eq_float[fo] -
+                (eq_float[fo + 1] * dif + eq_float[fo + 2] * dif * dif + eq_float[fo + 3] * dif * dif * dif + eq_float[fo + 4] * dif * dif * dif * dif)
+            let deriv = eq_float[fo + 1] +
+                2.0 * eq_float[fo + 2] * dif +
+                3.0 * eq_float[fo + 3] * dif * dif +
+                4.0 * eq_float[fo + 4] * dif * dif * dif
+            jac[db] = jac[db] + -deriv
+            invw = invw + dof_invweight0[db]
+        } else {
+            pos = qpos[qa] - qpos0[qa] - eq_float[fo]
+        }
+    } else {
+        var len1 = 0.0
+        let w1 = ten_int[2 * o1]
+        for w in w1..w1 + ten_int[2 * o1 + 1] {
+            let j = ten_int[w]
+            len1 += ten_float[w] * qpos[jnt_qposadr[j]]
+            let d = jnt_dofadr[j]
+            jac[d] = jac[d] + ten_float[w]
+        }
+        invw = ten_float[2 * o1 + 1]
+        if o2 >= 0 {
+            var len2 = 0.0
+            let w2 = ten_int[2 * o2]
+            for w in w2..w2 + ten_int[2 * o2 + 1] {
+                let j = ten_int[w]
+                len2 += ten_float[w] * qpos[jnt_qposadr[j]]
+            }
+            let dif = len2 - ten_float[2 * o2]
+            pos = len1 -
+                ten_float[2 * o1] -
+                eq_float[fo] -
+                (eq_float[fo + 1] * dif + eq_float[fo + 2] * dif * dif + eq_float[fo + 3] * dif * dif * dif + eq_float[fo + 4] * dif * dif * dif * dif)
+            let deriv = eq_float[fo + 1] +
+                2.0 * eq_float[fo + 2] * dif +
+                3.0 * eq_float[fo + 3] * dif * dif +
+                4.0 * eq_float[fo + 4] * dif * dif * dif
+            for w in w2..w2 + ten_int[2 * o2 + 1] {
+                let d = jnt_dofadr[ten_int[w]]
+                jac[d] = jac[d] + ten_float[w] * -deriv
+            }
+            invw = invw + ten_float[2 * o2 + 1]
+        } else {
+            pos = len1 - ten_float[2 * o1] - eq_float[fo]
+        }
+    }
+    var vel = 0.0
+    let rb = n * nv
+    if kind == 2 {
+        let da = jnt_dofadr[o1]
+        let db = if o2 >= 0 { jnt_dofadr[o2] } else { da }
+        let lo = min(da, db)
+        let hi = max(da, db)
+        efc_ind[rb] = hi
+        efc_J[rb] = jac[hi]
+        nnz = 1
+        if hi != lo {
+            efc_ind[rb + 1] = lo
+            efc_J[rb + 1] = jac[lo]
+            nnz = 2
+        }
+        vel = jac[lo] * qvel[lo]
+        if hi != lo { vel += jac[hi] * qvel[hi] }
+    } else {
+        for d in 0..nv { chain[d] = 0 }
+        let w1 = ten_int[2 * o1]
+        for w in w1..w1 + ten_int[2 * o1 + 1] { chain[jnt_dofadr[ten_int[w]]] = 1 }
+        if o2 >= 0 {
+            let w2 = ten_int[2 * o2]
+            for w in w2..w2 + ten_int[2 * o2 + 1] { chain[jnt_dofadr[ten_int[w]]] = 1 }
+        }
+        for d in 0..nv {
+            if chain[d] != 0 { vel += jac[d] * qvel[d] }
+        }
+        for t in 0..nv {
+            let d = nv - 1 - t
+            if chain[d] == 0 { continue }
+            efc_ind[rb + nnz] = d
+            efc_J[rb + nnz] = jac[d]
+            nnz += 1
+        }
+    }
+    efc_type[n] = 0
+    efc_id[n] = e
+    efc_nnz[n] = nnz
+    row_params(timestep, pos, pos, vel, invw, s0, s1, i0, i1, i2, i3, i4, efc_D, efc_aref, n)
+    efc_floss[n] = 0.0
+    efc_mu[n] = 0.0
+    return 1
+}
+
+#: `out[oo:oo+4] = a * b` (MuJoCo's mju_mulQuat) for quaternions at `a[ao]`, `b[bo]`.
+@compile
+fn _qmul(a: list[float], ao: int, b: list[float], bo: int, out: list[float], oo: int) -> void {
+    let a0 = a[ao]
+    let a1 = a[ao + 1]
+    let a2 = a[ao + 2]
+    let a3 = a[ao + 3]
+    let b0 = b[bo]
+    let b1 = b[bo + 1]
+    let b2 = b[bo + 2]
+    let b3 = b[bo + 3]
+    out[oo] = a0 * b0 - a1 * b1 + (-a2 * b2 - a3 * b3)
+    out[oo + 1] = a0 * b1 + a1 * b0 + (a2 * b3 - a3 * b2)
+    out[oo + 2] = a0 * b2 - a1 * b3 + (a2 * b0 + a3 * b1)
+    out[oo + 3] = a0 * b3 + a1 * b2 + (-a2 * b1 + a3 * b0)
+}
+
+#: `out[oo:oo+4] = q * (0, v)` (MuJoCo's mju_mulQuatAxis).
+@compile
+fn _qmul_axis(
+    q: list[float],
+    qo: int,
+    vx: float,
+    vy: float,
+    vz: float,
+    out: list[float],
+    oo: int
+) -> void {
+    let q0 = q[qo]
+    let q1 = q[qo + 1]
+    let q2 = q[qo + 2]
+    let q3 = q[qo + 3]
+    out[oo] = -q1 * vx - q2 * vy - q3 * vz
+    out[oo + 1] = q0 * vx - q3 * vy + q2 * vz
+    out[oo + 2] = q3 * vx + q0 * vy - q1 * vz
+    out[oo + 3] = -q2 * vx + q1 * vy + q0 * vz
+}
+
+#: MuJoCo's mj_jacDot times `qvel` for world point `p` on `body`: translational into `out[oo:oo+3]`, rotational into
+#: `out[oo+3:oo+6]`.
+@compile
+fn _jacdot_v(
+    body: int,
+    px: float,
+    py: float,
+    pz: float,
+    body_rootid: list[int],
+    body_lastdof: list[int],
+    dof_parentid: list[int],
+    dof_jntid: list[int],
+    dof_bodyid: list[int],
+    jnt_type: list[int],
+    jnt_dofadr: list[int],
+    subtree_com: list[float],
+    cdof: list[float],
+    cdof_dot: list[float],
+    cvel: list[float],
+    qvel: list[float],
+    out: list[float],
+    oo: int
+) -> void {
+    let r = body_rootid[body]
+    let ox = px - subtree_com[3 * r]
+    let oy = py - subtree_com[3 * r + 1]
+    let oz = pz - subtree_com[3 * r + 2]
+    let v = 6 * body
+    let wx = cvel[v]
+    let wy = cvel[v + 1]
+    let wz = cvel[v + 2]
+    let lx = cvel[v + 3] - (oy * wz - oz * wy)
+    let ly = cvel[v + 4] - (oz * wx - ox * wz)
+    let lz = cvel[v + 5] - (ox * wy - oy * wx)
+    var tx = 0.0
+    var ty = 0.0
+    var tz = 0.0
+    var rx = 0.0
+    var ry = 0.0
+    var rz = 0.0
+    var i = body_lastdof[body]
+    while i >= 0 {
+        let q = 6 * i
+        var d0 = cdof_dot[q]
+        var d1 = cdof_dot[q + 1]
+        var d2 = cdof_dot[q + 2]
+        var d3 = cdof_dot[q + 3]
+        var d4 = cdof_dot[q + 4]
+        var d5 = cdof_dot[q + 5]
+        let j = dof_jntid[i]
+        let t = jnt_type[j]
+        if t == 1 or t == 0 and i >= jnt_dofadr[j] + 3 {
+            let b = 6 * dof_bodyid[i]
+            let c0 = cdof[q]
+            let c1 = cdof[q + 1]
+            let c2 = cdof[q + 2]
+            let c3 = cdof[q + 3]
+            let c4 = cdof[q + 4]
+            let c5 = cdof[q + 5]
+            let v0 = cvel[b]
+            let v1 = cvel[b + 1]
+            let v2 = cvel[b + 2]
+            let v3 = cvel[b + 3]
+            let v4 = cvel[b + 4]
+            let v5 = cvel[b + 5]
+            d0 = -v2 * c1 + v1 * c2
+            d1 = v2 * c0 - v0 * c2
+            d2 = -v1 * c0 + v0 * c1
+            d3 = -v2 * c4 + v1 * c5
+            d4 = v2 * c3 - v0 * c5
+            d5 = -v1 * c3 + v0 * c4
+            d3 += -v5 * c1 + v4 * c2
+            d4 += v5 * c0 - v3 * c2
+            d5 += -v4 * c0 + v3 * c1
+        }
+        let qv = qvel[i]
+        rx += d0 * qv
+        ry += d1 * qv
+        rz += d2 * qv
+        let c0 = cdof[q]
+        let c1 = cdof[q + 1]
+        let c2 = cdof[q + 2]
+        tx += (d3 + (d1 * oz - d2 * oy) + (c1 * lz - c2 * ly)) * qv
+        ty += (d4 + (d2 * ox - d0 * oz) + (c2 * lx - c0 * lz)) * qv
+        tz += (d5 + (d0 * oy - d1 * ox) + (c0 * ly - c1 * lx)) * qv
+        i = dof_parentid[i]
+    }
+    out[oo] = tx
+    out[oo + 1] = ty
+    out[oo + 2] = tz
+    out[oo + 3] = rx
+    out[oo + 4] = ry
+    out[oo + 5] = rz
+}
+
+#: World anchors of connect/weld equality `e` (MuJoCo's mj_equalityAnchors) into `out[0:6]`.
+@compile
+fn _eq_anchors(
+    e: int,
+    eq_int: list[int],
+    eq_float: list[float],
+    xpos: list[float],
+    xmat: list[float],
+    out: list[float]
+) -> void {
+    let kind = eq_int[4 * e]
+    let b1 = eq_int[4 * e + 1]
+    let b2 = eq_int[4 * e + 2]
+    let fo = 18 * e
+    let a1 = if kind == 0 { fo } else { fo + 3 }
+    let a2 = if kind == 0 { fo + 3 } else { fo }
+    for r in 0..3 {
+        out[r] = xmat[9 * b1 + 3 * r] * eq_float[a1] +
+            xmat[9 * b1 + 3 * r + 1] * eq_float[a1 + 1] +
+            xmat[9 * b1 + 3 * r + 2] * eq_float[a1 + 2]
+        out[r] = out[r] + xpos[3 * b1 + r]
+        out[3 + r] = xmat[9 * b2 + 3 * r] * eq_float[a2] +
+            xmat[9 * b2 + 3 * r + 1] * eq_float[a2 + 1] +
+            xmat[9 * b2 + 3 * r + 2] * eq_float[a2 + 2]
+        out[3 + r] = out[3 + r] + xpos[3 * b2 + r]
+    }
+}
+
+#: MuJoCo 4.0.1's Jdot v correction of connect and weld rows: subtracted from their `efc_aref` (equality rows come
+#: first, in equality order). `tmp` is scratch of at least 40 floats.
+@compile
+pub fn eq_jdotv(
+    eq_int: list[int],
+    eq_float: list[float],
+    xpos: list[float],
+    xmat: list[float],
+    xquat: list[float],
+    body_rootid: list[int],
+    body_lastdof: list[int],
+    dof_parentid: list[int],
+    dof_jntid: list[int],
+    dof_bodyid: list[int],
+    jnt_type: list[int],
+    jnt_dofadr: list[int],
+    subtree_com: list[float],
+    cdof: list[float],
+    cdof_dot: list[float],
+    cvel: list[float],
+    qvel: list[float],
+    efc_aref: list[float],
+    tmp: list[float]
+) -> void {
+    var row = 0
+    for e in 0..eq_int.len() // 4 {
+        if eq_int[4 * e + 3] == 0 { continue }
+        let kind = eq_int[4 * e]
+        if kind > 1 {
+            row += 1
+            continue
+        }
+        let b1 = eq_int[4 * e + 1]
+        let b2 = eq_int[4 * e + 2]
+        _eq_anchors(e, eq_int, eq_float, xpos, xmat, tmp)
+        _jacdot_v(
+            b1,
+            tmp[0],
+            tmp[1],
+            tmp[2],
+            body_rootid,
+            body_lastdof,
+            dof_parentid,
+            dof_jntid,
+            dof_bodyid,
+            jnt_type,
+            jnt_dofadr,
+            subtree_com,
+            cdof,
+            cdof_dot,
+            cvel,
+            qvel,
+            tmp,
+            6
+        )
+        _jacdot_v(
+            b2,
+            tmp[3],
+            tmp[4],
+            tmp[5],
+            body_rootid,
+            body_lastdof,
+            dof_parentid,
+            dof_jntid,
+            dof_bodyid,
+            jnt_type,
+            jnt_dofadr,
+            subtree_com,
+            cdof,
+            cdof_dot,
+            cvel,
+            qvel,
+            tmp,
+            12
+        )
+        for r in 0..3 { efc_aref[row + r] -= tmp[6 + r] - tmp[12 + r] }
+        row += 3
+        if kind == 1 {
+            let fo = 18 * e
+            let ts = eq_float[fo + 10]
+            _qmul(xquat, 4 * b1, eq_float, fo + 6, tmp, 18)
+            tmp[22] = xquat[4 * b2]
+            tmp[23] = -xquat[4 * b2 + 1]
+            tmp[24] = -xquat[4 * b2 + 2]
+            tmp[25] = -xquat[4 * b2 + 3]
+            let w1x = cvel[6 * b1]
+            let w1y = cvel[6 * b1 + 1]
+            let w1z = cvel[6 * b1 + 2]
+            let w2x = cvel[6 * b2]
+            let w2y = cvel[6 * b2 + 1]
+            let w2z = cvel[6 * b2 + 2]
+            let dx = w1x - w2x
+            let dy = w1y - w2y
+            let dz = w1z - w2z
+            let a = 4 * b1
+            let qa0 = xquat[a]
+            let qa1 = xquat[a + 1]
+            let qa2 = xquat[a + 2]
+            let qa3 = xquat[a + 3]
+            tmp[26] = 0.5 * (-w1x * qa1 - w1y * qa2 - w1z * qa3)
+            tmp[27] = 0.5 * (w1x * qa0 + w1y * qa3 - w1z * qa2)
+            tmp[28] = 0.5 * (-w1x * qa3 + w1y * qa0 + w1z * qa1)
+            tmp[29] = 0.5 * (w1x * qa2 - w1y * qa1 + w1z * qa0)
+            _qmul(tmp, 26, eq_float, fo + 6, tmp, 30)
+            let c = 4 * b2
+            let qb0 = xquat[c]
+            let qb1 = xquat[c + 1]
+            let qb2 = xquat[c + 2]
+            let qb3 = xquat[c + 3]
+            tmp[34] = 0.5 * (-w2x * qb1 - w2y * qb2 - w2z * qb3)
+            tmp[35] = -(0.5 * (w2x * qb0 + w2y * qb3 - w2z * qb2))
+            tmp[36] = -(0.5 * (-w2x * qb3 + w2y * qb0 + w2z * qb1))
+            tmp[37] = -(0.5 * (w2x * qb2 - w2y * qb1 + w2z * qb0))
+            let jx = tmp[9] - tmp[15]
+            let jy = tmp[10] - tmp[16]
+            let jz = tmp[11] - tmp[17]
+            _qmul_axis(tmp, 34, dx, dy, dz, tmp, 0)
+            _qmul(tmp, 0, tmp, 18, tmp, 6)
+            _qmul_axis(tmp, 22, jx, jy, jz, tmp, 0)
+            _qmul(tmp, 0, tmp, 18, tmp, 10)
+            _qmul_axis(tmp, 22, dx, dy, dz, tmp, 0)
+            _qmul(tmp, 0, tmp, 30, tmp, 14)
+            for r in 0..3 {
+                efc_aref[row + r] -= 0.5 * (tmp[7 + r] + tmp[11 + r] + tmp[15 + r]) * ts
+            }
+            row += 3
+        }
+    }
+}
+
 #: Build all rows. Contacts come packed `CON_STRIDE` floats each in `con` (see `collide.jai`).
 #: Returns the row count, or -1 when `cap` rows or `nv` nonzeros per row would be exceeded.
 @compile
@@ -1094,9 +1709,59 @@ pub fn make_rows(
     efc_mu: list[float],
     con_efc: list[int],
     chain: list[int],
-    jac: list[float]
+    jac: list[float],
+    xpos: list[float],
+    xmat: list[float],
+    xquat: list[float],
+    qpos0: list[float],
+    eq_int: list[int],
+    eq_float: list[float],
+    ten_int: list[int],
+    ten_float: list[float]
 ) -> int {
     var n = 0
+    for e in 0..eq_int.len() // 4 {
+        if eq_int[4 * e + 3] == 0 { continue }
+        let made = _eq_rows(
+            e,
+            n,
+            nv,
+            cap,
+            timestep,
+            eq_int,
+            eq_float,
+            ten_int,
+            ten_float,
+            xpos,
+            xmat,
+            xquat,
+            qpos,
+            qpos0,
+            qvel,
+            jnt_qposadr,
+            jnt_dofadr,
+            dof_invweight0,
+            dof_parentid,
+            body_lastdof,
+            body_rootid,
+            body_invweight0,
+            subtree_com,
+            cdof,
+            efc_type,
+            efc_id,
+            efc_nnz,
+            efc_ind,
+            efc_J,
+            efc_D,
+            efc_aref,
+            efc_floss,
+            efc_mu,
+            chain,
+            jac
+        )
+        if made < 0 { return -1 }
+        n += made
+    }
     for d in 0..nv {
         let fl = dof_frictionloss[d]
         if fl > 0.0 {
@@ -2252,6 +2917,8 @@ pub fn smooth_forces(
     actuator_forcerange: list[float],
     actuator_gain: list[float],
     actuator_bias: list[float],
+    ten_int: list[int],
+    ten_float: list[float],
     qpos: list[float],
     qvel: list[float],
     ctrl: list[float],
@@ -2282,13 +2949,41 @@ pub fn smooth_forces(
     }
     for a in 0..nu {
         let j = actuator_jnt[a]
-        let d = jnt_dofadr[j]
         let gear = actuator_gear[a]
         var c = ctrl[a]
         if actuator_ctrllimited[a] != 0 {
             c = min(max(c, actuator_ctrlrange[2 * a]), actuator_ctrlrange[2 * a + 1])
         }
         let b2 = actuator_bias[3 * a + 2]
+        if j < 0 {
+            let t = -1 - j
+            let w0 = ten_int[2 * t]
+            let nw = ten_int[2 * t + 1]
+            var length = 0.0
+            var velocity = 0.0
+            for w in w0..w0 + nw {
+                let jj = ten_int[w]
+                length += ten_float[w] * qpos[jnt_qposadr[jj]]
+                velocity += gear * ten_float[w] * qvel[jnt_dofadr[jj]]
+            }
+            var ft = actuator_gain[a] * c +
+                actuator_bias[3 * a] +
+                actuator_bias[3 * a + 1] * (gear * length) +
+                b2 * velocity
+            if actuator_forcelimited[a] != 0 {
+                ft = min(max(ft, actuator_forcerange[2 * a]), actuator_forcerange[2 * a + 1])
+            }
+            actuator_force[a] = ft
+            for w in w0..w0 + nw {
+                let dd = jnt_dofadr[ten_int[w]]
+                qfrc_actuator[dd] += gear * ten_float[w] * ft
+                if integrator == 3 {
+                    extra[dd] -= h * (gear * ten_float[w]) * (gear * ten_float[w]) * b2
+                }
+            }
+            continue
+        }
+        let d = jnt_dofadr[j]
         var f = actuator_gain[a] * c +
             actuator_bias[3 * a] +
             actuator_bias[3 * a + 1] * gear * qpos[jnt_qposadr[j]] +
@@ -2931,6 +3626,11 @@ pub fn step_fused(
     bvh_adr: list[int],
     bvh_node: list[int],
     iscratch: list[int],
+    dof_jntid: list[int],
+    eq_int: list[int],
+    eq_float: list[float],
+    ten_int: list[int],
+    ten_float: list[float],
     rk: list[float],
     nsteps: int
 ) -> int {
@@ -3131,7 +3831,15 @@ pub fn step_fused(
                 efc_mu,
                 con_efc,
                 chain,
-                jac
+                jac,
+                xpos,
+                xmat,
+                xquat,
+                qpos0,
+                eq_int,
+                eq_float,
+                ten_int,
+                ten_float
             )
             if nefc < 0 {
                 if rk4 and stage > 0 { rk_restore(nq, nv, rk, qpos, qvel) }
@@ -3149,6 +3857,29 @@ pub fn step_fused(
                 cvel,
                 cdof_dot
             )
+            if eq_int.len() > 0 {
+                eq_jdotv(
+                    eq_int,
+                    eq_float,
+                    xpos,
+                    xmat,
+                    xquat,
+                    body_rootid,
+                    body_lastdof,
+                    dof_parentid,
+                    dof_jntid,
+                    dof_bodyid,
+                    jnt_type,
+                    jnt_dofadr,
+                    subtree_com,
+                    cdof,
+                    cdof_dot,
+                    cvel,
+                    qvel,
+                    efc_aref,
+                    hc
+                )
+            }
             rne(
                 nbody,
                 nv,
@@ -3189,6 +3920,8 @@ pub fn step_fused(
                 actuator_forcerange,
                 actuator_gain,
                 actuator_bias,
+                ten_int,
+                ten_float,
                 qpos,
                 qvel,
                 ctrl,
