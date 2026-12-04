@@ -49,11 +49,19 @@ pub class StackVehicle extends Vehicle {
     pub fn gcs_heartbeat(self, now: int) -> void { self.stack.gcs_heartbeat(now) }
 
     pub fn mission_items(self, mission_type: int) -> list[MissionItem] {
-        return self.stack.navigator.mission_items(mission_type)
+        let n = self.stack.navigator
+        if mission_type == 1 { return n.geofence_items() }
+        if mission_type == 2 { return n.rally_points() }
+        return n.mission_items()
     }
 
     pub fn store_mission(self, mission_type: int, items: list[MissionItem], current: int) -> int {
-        return self.stack.navigator.store(mission_type, items, current)
+        let n = self.stack.navigator
+        if mission_type == 1 { return n.set_geofence(items) }
+        if mission_type == 2 { return n.set_rally_points(items) }
+        let r = n.set_mission(items)
+        if r == 0 and current >= 0 { let _c = n.set_current(current) }
+        return r
     }
 
     pub fn set_mission_current(self, seq: int) -> bool { return self.stack.navigator.set_current(seq) }

@@ -223,7 +223,7 @@ pub class FlightStack {
         let n = self.navigator
         let cmds = self.nav_commands
         self.nav_commands = []
-        n.run(
+        let _t = n.run(
             self.now,
             self.commander.status,
             self.ekf2.gpos,
@@ -234,12 +234,13 @@ pub class FlightStack {
         )
         self.triplet = n.triplet
         self.mission_result = n.mission_result
-        for c in n.take_commands() {
+        for c in n.commands_out {
             c.timestamp = self.now
             self.commands.push(c)
             self.command_log.push(c)
         }
-        for m in n.take_messages() { self.messages.push(m) }
+        for a in n.acks { self.acks.push(CommandAck(a.command, a.result, a.target_system, a.target_component)) }
+        for m in n.messages { self.messages.push(m) }
     }
 
     fn _flight_task(self) -> void {
@@ -299,7 +300,10 @@ pub class FlightStack {
         ci.gcs_heartbeat_time = self.gcs_heartbeat_time
         ci.offboard_time = self.offboard_time
         ci.offboard = self.offboard_flags
-        ci.geofence_breached = self.navigator.geofence_breached()
+        let gf = self.navigator.geofence_result
+        ci.geofence_breached = gf.geofence_max_dist_triggered or
+            gf.geofence_max_alt_triggered or
+            gf.geofence_custom_fence_triggered
         ci.mission_failure = self.mission_result.failure
         let cmds = self.commands
         self.commands = []

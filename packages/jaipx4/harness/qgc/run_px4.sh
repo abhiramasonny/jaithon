@@ -5,9 +5,14 @@ OUT="${1:?usage: run_px4.sh OUT}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 JAITHON="${JAITHON:-$HERE/../../../../jaithon}"
 mkdir -p "$OUT"
-"$JAITHON" run "$HERE/px4_serve.jai" -- "$OUT/px4_qgc" 260 > "$OUT/px4_serve.log" 2>&1 &
+"$JAITHON" run "$HERE/px4_serve.jai" -- "$OUT/px4_qgc" 200 > "$OUT/px4_serve.log" 2>&1 &
 SERVER=$!
-MAVLINK20=1 uv run -q --with pymavlink python -I "$HERE/qgc_role.py" --listen 14544 --sysid 5 --fly --timeout 200 > "$OUT/qgc_px4.json" 2> "$OUT/qgc_px4.log"
+n=0
+until grep -q "up; onboard link" "$OUT/px4_serve.log" 2>/dev/null || [ $n -ge 120 ]; do
+  sleep 1
+  n=$((n + 1))
+done
+MAVLINK20=1 uv run -q --with pymavlink python -I "$HERE/qgc_role.py" --listen 14544 --sysid 5 --fly --timeout 150 > "$OUT/qgc_px4.json" 2> "$OUT/qgc_px4.log"
 echo "qgc role exit $?"
 wait "$SERVER"
 echo "server exit $?"

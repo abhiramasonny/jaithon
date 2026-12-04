@@ -47,13 +47,22 @@ pub fn fly(scenario: str, out: str, seed: int = 1) -> bool {
 }
 
 #: Run JaiPX4 SITL for QGroundControl until interrupted (or for `seconds` of sim time when positive).
-pub fn serve(seconds: float = -1.0, realtime: bool = true, gcs_remote: int = 14550, log_dir: str = "") -> void {
+pub fn serve(
+    seconds: float = -1.0,
+    realtime: bool = true,
+    gcs_remote: int = 14550,
+    log_dir: str = "",
+    gcs_local: int = 18570,
+    onboard_local: int = 14580
+) -> void {
     let sim = make_sim("mission", 1)
     let params = ParamStore()
     let path = if log_dir == "" { "" } else { f"{log_dir}/jaipx4.ulg" }
     if log_dir != "" { let _mk = os.run_checked(["mkdir", "-p", log_dir]) }
-    let sitl = Sitl(sim, params, 18570, gcs_remote, 14580, 14540, path)
-    print(f"JaiPX4 SITL: x500 on jaiZebo; MAVLink GCS link UDP 127.0.0.1:18570 -> {gcs_remote}, onboard 14580 -> 14540")
+    let sitl = Sitl(sim, params, gcs_local, gcs_remote, onboard_local, 14540, path)
+    print(
+        f"JaiPX4 SITL: x500 on jaiZebo; MAVLink GCS link UDP 127.0.0.1:{gcs_local} -> {gcs_remote}, onboard {onboard_local} -> 14540"
+    )
     let t0 = monotonic_ns()
     let sim0 = sim.time_us
     let n = if seconds > 0.0 { int(seconds * 250.0) } else { -1 }
@@ -83,6 +92,8 @@ fn main() {
         var realtime = true
         var remote = 14550
         var logs = ""
+        var local = 18570
+        var onboard = 14580
         var i = 1
         while i < args.len() {
             if args[i] == "--seconds" and i + 1 < args.len() {
@@ -93,16 +104,22 @@ fn main() {
             } elif args[i] == "--gcs-port" and i + 1 < args.len() {
                 remote = args[i + 1].to_int() ?? 14550
                 i += 1
+            } elif args[i] == "--gcs-local" and i + 1 < args.len() {
+                local = args[i + 1].to_int() ?? 18570
+                i += 1
+            } elif args[i] == "--onboard-local" and i + 1 < args.len() {
+                onboard = args[i + 1].to_int() ?? 14580
+                i += 1
             } elif args[i] == "--log" and i + 1 < args.len() {
                 logs = args[i + 1]
                 i += 1
             }
             i += 1
         }
-        serve(seconds, realtime, remote, logs)
+        serve(seconds, realtime, remote, logs, local, onboard)
     } else {
         print(
-            "usage: jaipx4 fly <mission|steps|wind> <out-dir> [seed] | reference <mission|steps|wind> <out-dir> [seed] | serve [--seconds S] [--fast] [--gcs-port P] [--log DIR]"
+            "usage: jaipx4 fly <mission|steps|wind> <out-dir> [seed] | reference <mission|steps|wind> <out-dir> [seed] | serve [--seconds S] [--fast] [--gcs-port P] [--gcs-local P] [--onboard-local P (-1 disables)] [--log DIR]"
         )
         os.exit(2)
     }
