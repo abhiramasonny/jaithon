@@ -1,6 +1,6 @@
 #: JaiPX4 TECS: PX4's total energy control system for fixed-wing pitch and throttle (TECSAirspeedFilter,
 #: TECSAltitudeReferenceModel with ManualVelocitySmoothingZ, TECSControl and the TECS wrapper) in float32 on one buffer.
-#: Port of PX4 src/lib/tecs/TECS.cpp, Copyright (c) PX4 Development Team, BSD-3-Clause (see packages/jaipx4/NOTICE-PX4).
+#: Port of PX4 src/lib/tecs/TECS.cpp and src/lib/motion_planning/ManualVelocitySmoothingZ.cpp, Copyright (c) PX4 Development Team, BSD-3-Clause (see packages/jaipx4/NOTICE-PX4).
 from std.linalg import f32, round32, zeros32
 from std.math import fabs
 from jaipx4.fmath import finite as _finite, fmin as _min, fmax as _max, constrain as _constrain, nan as _nan
@@ -954,6 +954,8 @@ pub fn tecs_buffer() -> list[f32] {
 #: PX4's TECS, with the setters and getters FwLateralLongitudinalControl uses.
 #:
 #: ```
+#: from std.math import NAN
+#: from jaipx4.tecs import Tecs
 #: let t = Tecs()
 #: t.enable_airspeed(true)
 #: t.update(1000000, 100.0, 0.0, 110.0, NAN, 15.0, 0.0, 15.0, 1.0, 0.1, 1.0, 0.5, -0.26, 0.52, 3.0, 3.0)

@@ -1,7 +1,22 @@
 Parts of JaiPX4 are ports of PX4 Autopilot source code (https://github.com/PX4/PX4-Autopilot). Those files say so in
-their header and are distributed under PX4's licence:
+their header and are distributed under PX4's licence. The copyright lines of the ported sources:
 
-Copyright (c) 2012-2025 PX4 Development Team. All rights reserved.
+src/lib/tecs/TECS.cpp, TECS.hpp:
+Copyright (c) 2017-2023 PX4 Development Team. All rights reserved.
+
+src/lib/motion_planning/ManualVelocitySmoothingZ.cpp:
+Copyright (c) 2019 PX4 Development Team. All rights reserved.
+
+src/lib/npfg/DirectionalGuidance.cpp, CourseToAirspeedRefMapper.cpp, AirspeedDirectionController.cpp:
+Copyright (c) 2025 PX4 Development Team. All rights reserved.
+
+src/lib/fw_performance_model/PerformanceModel.cpp:
+Copyright (c) 2023 PX4 Development Team. All rights reserved.
+
+src/lib/atmosphere/atmosphere.cpp:
+Copyright (C) 2023 PX4 Development Team. All rights reserved.
+
+The licence:
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions

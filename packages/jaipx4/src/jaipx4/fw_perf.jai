@@ -1,6 +1,6 @@
 #: JaiPX4 fixed-wing performance model: PX4's PerformanceModel (airspeed limits with weight, load factor and flaps,
 #: density-compensated climb and sink rates, trim throttle) and the standard atmosphere it uses, in float32.
-#: Port of PX4 src/lib/fw_performance_model/PerformanceModel.cpp, Copyright (c) PX4 Development Team, BSD-3-Clause (see packages/jaipx4/NOTICE-PX4).
+#: Port of PX4 src/lib/fw_performance_model/PerformanceModel.cpp and src/lib/atmosphere/atmosphere.cpp, Copyright (c) PX4 Development Team, BSD-3-Clause (see packages/jaipx4/NOTICE-PX4).
 from std.linalg import f32, round32, zeros32
 from std.math import sqrt
 from jaipx4.fmath import finite as _finite, fmin as _min, fmax as _max, constrain as _constrain, nan as _nan
@@ -354,6 +354,7 @@ pub fn perf_buffer(params: dict[str, float]) -> list[f32] {
 #: PX4's fixed-wing performance model.
 #:
 #: ```
+#: from jaipx4.fw_perf import PerformanceModel, PERF_PARAMS
 #: let pm = PerformanceModel(PERF_PARAMS)
 #: pm.max_climb_rate(1.225)
 #: pm.min_airspeed(1.0, 0.0)

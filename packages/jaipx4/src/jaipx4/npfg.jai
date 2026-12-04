@@ -442,6 +442,7 @@ pub fn npfg_buffer() -> list[f32] {
 #: FwLateralLongitudinalControl configure them from the `NPFG_*` parameters.
 #:
 #: ```
+#: from jaipx4.npfg import Npfg
 #: let g = Npfg()
 #: g.configure(10.0, 0.7071, 0.5, 0.32, 1.5, true, true)
 #: g.guide_to_path(0.0, 10.0, 15.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0)
