@@ -62,6 +62,7 @@ from .executor import WaitSet, WaitResult, spin, spin_once, spin_until_future_co
 from .info import topic_info, describe_topic
 from .topic_stats import TopicStatisticsOptions, TopicStatisticsState, SubscriptionStatistics
 from .link import TopicLink, Loan, HostGraph
+from .network import NetConfig, net_config_from_env
 from .host import RegistryError
 from .service import Service, Client, RequestHeader, ServiceIntrospectionState, Introspection, SyncCallError, ServiceTimeoutError
 from .lifecycle import LifecycleNode, LifecyclePublisher, LifecycleManager, LifecycleState, TransitionInfo, TransitionCallbackReturn
@@ -110,6 +111,7 @@ export { AsyncParametersClient, SyncParametersClient, get_parameter_from_event, 
 export { SingleThreadedExecutor, StaticSingleThreadedExecutor, EventsExecutor, MultiThreadedExecutor }
 export { WaitSet, WaitResult, spin, spin_once, spin_until_future_complete, run }
 export { topic_info, describe_topic, TopicLink, Loan, HostGraph, RegistryError }
+export { NetConfig, net_config_from_env }
 export { TopicStatisticsOptions, TopicStatisticsState, SubscriptionStatistics }
 export { LifecycleNode, LifecyclePublisher, LifecycleManager, LifecycleState, TransitionInfo, TransitionCallbackReturn }
 export { InvalidTransitionError, lifecycle_state, TRANSITIONS }
