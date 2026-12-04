@@ -22,6 +22,16 @@ $(BUILD)/src/vm/bytecode/serialize.o: $(BUILD_ID_H)
 $(BUILD)/src/vm/bytecode/serialize_read.o: $(BUILD_ID_H)
 $(BUILD)/src/vm/bytecode/serialize_write.o: $(BUILD_ID_H)
 
+RENDER_MSL   := $(sort $(wildcard src/native/apple/shaders/*.metal))
+RENDER_MSL_H := $(BUILD_ROOT)/render_msl.h
+
+$(RENDER_MSL_H): $(RENDER_MSL) scripts/dev/gen_render_msl.sh
+	@mkdir -p $(dir $@)
+	@echo "  GEN     $@"
+	@sh scripts/dev/gen_render_msl.sh $@ $(RENDER_MSL)
+
+$(BUILD)/src/native/apple/render.o: $(RENDER_MSL_H)
+
 LINK_STAMP := $(BUILD_ROOT)/.link-id
 CC_STAMP   := $(BUILD)/.cc-id
 LINK_ID    := $(BUILD_NAME) | $(CC) | $(LDFLAGS) | $(EXTRA_LDFLAGS) | $(LIBS) $(CORE_LDFLAGS)
