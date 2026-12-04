@@ -9,7 +9,7 @@ from .ecs import Ecm, UpdateInfo, NULL_ENTITY
 from .system import System
 
 #: Velocity gain of the servo actuators that hold `JointVelocityCmd` (implicit, so stable at any gain).
-pub let SERVO_GAIN = 1.0e5
+pub let SERVO_GAIN = 1.0e4
 
 fn _q(w: World, b: int) -> Quaternion {
     let q = w.xquat
@@ -107,7 +107,6 @@ pub class Physics extends System {
 
     pub fn init(self) {
         super()
-        self.priority = -64
         self.world = null
         self.builder = null
         self.link_body = {}

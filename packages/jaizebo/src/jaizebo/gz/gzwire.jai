@@ -860,12 +860,7 @@ pub class GzWire {
         if c is null or (c ?? (throw RuntimeError("unreachable"))).closed {
             let (h, port) = _split_endpoint(t.address)
             try {
-                let made = ZmtpConn(
-                    TcpStream.connect(h, port, 1.0),
-                    "ROUTER",
-                    self.response_id,
-                    t.address
-                )
+                let made = ZmtpConn(TcpStream.connect(h, port, 1.0), "ROUTER", "", t.address)
                 self._req_out[t.address] = made
                 c = made
             } catch _e: OSError {
@@ -915,6 +910,17 @@ pub class GzWire {
             out.push(f"rep-in peer={c.peer_type} ready={c.ready} id={c.peer_identity}")
         }
         for (a, c) in self._reply_out.items() { out.push(f"reply-out {a} ready={c.ready}") }
+        for c in self._resp_conns {
+            out.push(
+                f"resp-in peer={c.peer_type} ready={c.ready} id={c.peer_identity} closed={c.closed}"
+            )
+        }
+        for (a, c) in self._req_out.items() {
+            out.push(
+                f"req-out {a} peer={c.peer_type} ready={c.ready} minor={c.peer_minor} closed={c.closed}"
+            )
+        }
+        out.push(f"responses {self._responses.keys()}")
         return out
     }
 

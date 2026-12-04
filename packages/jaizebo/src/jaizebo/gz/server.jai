@@ -213,6 +213,10 @@ pub class SimServer {
             self._queue = []
             for (s, e, el) in q {
                 s.entity = e
+                if el is not null {
+                    let pe = el.find("gz:system_priority")
+                    if pe is not null { s.priority = pe.text.strip().to_int() ?? s.priority }
+                }
                 s.configure(e, el, self.ecm, self)
                 self.systems.push(s)
                 self._entries.push(_Entry(s, self._entries.len()))

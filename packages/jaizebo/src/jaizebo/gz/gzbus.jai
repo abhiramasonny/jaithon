@@ -1,6 +1,6 @@
 #: gz-transport's Node API over an in-process bus: topics with typed protobuf messages, services, namespaces and
 #: partitions. A wire link (`gzwire.jai`) can attach to a bus to reach real gz-transport processes.
-from std.os import env as os_env
+from std.os import env as os_env, hostname, username
 from .gzmsgs import GzMsg, full_name, decode, encode
 
 #: A topic name made valid and absolute the way gz-transport's `TopicUtils::FullyQualifiedName` does, without the
@@ -20,7 +20,7 @@ pub fn resolve_topic(ns: str, topic: str) -> str {
 pub fn default_partition() -> str {
     let p = os_env("GZ_PARTITION") ?? ""
     if p != "" { return p }
-    return (os_env("HOSTNAME") ?? "localhost") + ":" + (os_env("USER") ?? "user")
+    return hostname() + ":" + username()
 }
 
 #: A subscription: the callback gets a `GzMsg`; `raw` subscriptions get (bytes, type name).

@@ -1,5 +1,5 @@
 #: The gz-sim layer: SDF world to entities, plugin keys, server stepping and world control, and DiffDrive against
-#: odometry recorded from real Gazebo Harmonic on the same world and command.
+#: odometry and ground-truth poses recorded from real Gazebo Harmonic on the same world and command.
 from std.io import read_file
 from std.json import parse as parse_json
 from std.math import fabs
@@ -100,4 +100,37 @@ fn test_diff_drive_matches_gazebo() {
         assert_eq(str(m["header"]["stamp"]["sec"]), str(g["header"]["stamp"].get("sec") ?? "0"))
     }
     assert_true(worst < 1e-4, f"odometry differs from Gazebo by {worst}")
+}
+
+fn test_ground_truth_pose_against_gazebo() {
+    let golden: list[any] = parse_json(
+        read_file(
+            "packages/jaizebo/tests/golden/gz/diff_drive_pose_gz.json"
+        )
+    )
+    let s = SimServer(_WORLD)
+    let n = GzNode(s.bus)
+    let p = n.advertise("/model/vehicle_blue/cmd_vel", "gz.msgs.Twist") ?? (throw RuntimeError("advertise"))
+    let _p = p.publish(GzMsg("gz.msgs.Twist", {"linear": {"x": 1.0}, "angular": {"z": 0.5}}))
+    var worst_xy = 0.0
+    var worst_z = 0.0
+    var worst_q = 0.0
+    for g in golden {
+        let ns: int = g["ns"]
+        while s.info.sim_ns < ns { s.step(1) }
+        let w = world_pose(s.ecm, s.ecm.by_scoped_name(g["name"]))
+        let gp: list[float] = g["p"]
+        let gq: list[float] = g["q"]
+        worst_xy = max(worst_xy, max(fabs(w.origin.x - gp[0]), fabs(w.origin.y - gp[1])))
+        worst_z = max(worst_z, fabs(w.origin.z - gp[2]))
+        let dot = fabs(
+            w.rotation.w * gq[0] +
+                w.rotation.x * gq[1] +
+                w.rotation.y * gq[2] +
+                w.rotation.z * gq[3]
+        )
+        worst_q = max(worst_q, 1.0 - dot)
+    }
+    let why = f"ground truth vs Gazebo: xy {worst_xy} z {worst_z} 1-|q.q| {worst_q}"
+    assert_true(worst_xy < 0.15 and worst_z < 2e-3 and worst_q < 5e-4, why)
 }
