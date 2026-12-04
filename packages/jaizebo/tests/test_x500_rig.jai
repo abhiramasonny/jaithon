@@ -6,7 +6,8 @@ import jaizebo.physics as physics
 import jaizebo.sensors as sensors
 import jaizebo.x500 as x500
 from jaizebo.sim import Sim
-from jaizebo.x500_rig import X500Rig
+from jaizebo.x500_rig import FrameFeed, X500Rig, render_frames, DEPTH_WIDTH, DEPTH_HEIGHT, LIDAR_SAMPLES
+from std.isolate import Channel, spawn
 from std.render import has_raytracing, is_available
 from std.test import assert_eq, assert_near, assert_true
 
@@ -75,4 +76,44 @@ fn test_airspeed_reads_dynamic_pressure_of_body_x_air() -> void {
     assert_near(headwind, 0.0, 1e-12)
     let tail = sensors.airspeed_pressure(s, [20.0, 0.0, 0.0], r, 0.0)
     assert_near(tail, -q, 1e-9)
+}
+
+#: The simulation side of the split test, run in a worker isolate.
+pub fn hover_feed(steps: int, feed: Channel[list[float]]) -> list[float] {
+    let sim = _hovering()
+    let ff = FrameFeed(feed)
+    for _k in 0..steps {
+        let _q = ff.update(sim)
+        sim.step()
+    }
+    ff.finish()
+    var out: list[float] = [float(ff.frames), float(ff.airspeed_samples)]
+    out.extend(sim.state)
+    return out
+}
+
+fn test_rendering_split_across_isolates_gives_the_same_frames() -> void {
+    if not _have_px4() or not is_available() or not has_raytracing() { return }
+    let a = _hovering()
+    let rig = X500Rig()
+    let want: list[float] = []
+    for _k in 0..100 {
+        if rig.update(a) > 0 {
+            rig.finish()
+            want.push(rig.depth.depth()[DEPTH_HEIGHT // 2 * DEPTH_WIDTH + DEPTH_WIDTH // 2])
+            want.push(
+                (rig.lidar.lidar ?? (throw RuntimeError("no lidar"))).ranges[LIDAR_SAMPLES // 2]
+            )
+        }
+        a.step()
+    }
+    let ch = Channel[list[float]](8)
+    let worker = spawn(hover_feed, 100, ch)
+    let stats = render_frames(X500Rig(), true, ch)
+    let side: list[float] = worker.join()
+    assert_eq(int(stats[0]), rig.frames)
+    assert_eq(int(side[0]), rig.frames)
+    assert_eq(int(side[1]), rig.airspeed_samples)
+    assert_eq(stats[4:], want)
+    assert_eq(side[2:], a.state)
 }

@@ -1,8 +1,8 @@
 #: The x500 with rendered sensors: PX4's x500 SDF as a World posed from a `Sim` each time a camera or lidar is due,
 #: in a scene of ground and obstacles, carrying the sensors of gz's `x500_depth` and `x500_lidar_2d` plus an airspeed
-#: tube, mounted where those models mount them. Two copies of the scene and sensors take frames in turn and renders are
+#: tube, mounted where those models mount them. `in_flight` copies of the scene and sensors (3 by default) take frames in turn and renders are
 #: submitted without waiting, so the GPU works while physics and PX4 run (gz renders on its own thread) and a frame is
-#: only waited for when its copy is posed again two frames later (or by `finish`). The flight itself (physics, IMU,
+#: only waited for when its copy is posed again `in_flight` frames later (or by `finish`). The flight itself (physics, IMU,
 #: baro, mag, GPS, what PX4 receives) stays in `Sim`, untouched by rendering.
 import std.math as math
 from std.time import monotonic_ns
@@ -12,6 +12,8 @@ from .phys.multibody import GEOM_BOX, GEOM_CYLINDER, GEOM_PLANE
 from .phys.sdf import load_sdf
 from .phys.world import World
 from std.gpu import Launch
+from std.isolate import Channel
+import .physics as physics
 from .robot_sensors import Camera, GpuLidar, RobotSensors
 from .sim import Sim
 import .x500 as x500
@@ -120,6 +122,7 @@ pub class X500Rig {
     pub var diff_pressure: float
     pub var airspeed_samples: int
     pub var render_ns: int
+    pub var wait_ns: int
     var slots: list[_Slot]
     var noise: list[int]
     var next_airspeed_us: int
@@ -129,8 +132,9 @@ pub class X500Rig {
 
     #: Load the model twice and set up the sensors; `seed` drives the airspeed noise (its own stream, so the flight's
     #: sensor noise does not change).
-    pub fn init(self, seed: int = 1) {
-        self.slots = [_Slot(), _Slot()]
+    pub fn init(self, seed: int = 1, in_flight: int = 3) {
+        self.slots = []
+        for _k in 0..max(1, in_flight) { self.slots.push(_Slot()) }
         let s0 = self.slots[0]
         self.world = s0.world
         self.rgb = s0.rgb
@@ -143,6 +147,7 @@ pub class X500Rig {
         self.next_airspeed_us = 0
         self.next_frame_us = 0.0
         self.render_ns = 0
+        self.wait_ns = 0
         self.rotor_angle = [0.0, 0.0, 0.0, 0.0]
         self.posed_us = 0
     }
@@ -169,12 +174,19 @@ pub class X500Rig {
         }
         if sim.time_us < self.next_frame_us { return 0 }
         self.next_frame_us += 1e6 / CAMERA_RATE
-        let slot = self.slots[self.frames % 2]
+        return self.render_at(sim.time_us, sim.state)
+    }
+
+    #: Render one frame of both cameras and the lidar for the x500 state `s` (a `physics` state vector; the first
+    #: `physics.S_ROTOR + 4` entries are read) at sim time `time_us`, stamped with that time. Returns 3.
+    pub fn render_at(self, time_us: int, s: list[float]) -> int {
+        let slot = self.slots[self.frames % self.slots.len()]
         let t0 = monotonic_ns()
         slot.wait()
+        self.wait_ns += monotonic_ns() - t0
         let w = slot.world
-        w.time = sim.time_us / 1e6
-        self._pose(sim, w)
+        w.time = time_us / 1e6
+        self._pose(time_us, s, w)
         w.sync()
         let sc = slot.sensors.scene ?? (throw RuntimeError("no GPU scene"))
         sc.update()
@@ -195,16 +207,15 @@ pub class X500Rig {
         return 3
     }
 
-    fn _pose(self, sim: Sim, w: World) -> void {
-        let s = sim.state
+    fn _pose(self, time_us: int, s: list[float], w: World) -> void {
         let r = sensors.rotation(s)
         let c = x500.com_height()
         w.qpos[0] = s[0] - r[2] * c
         w.qpos[1] = s[1] - r[5] * c
         w.qpos[2] = s[2] - r[8] * c
         for k in 0..4 { w.qpos[3 + k] = s[6 + k] }
-        let dt = (sim.time_us - self.posed_us) / 1e6
-        self.posed_us = sim.time_us
+        let dt = (time_us - self.posed_us) / 1e6
+        self.posed_us = time_us
         let nq = w.model.nq
         for i in 0..4 {
             if 7 + i >= nq { break }
@@ -213,4 +224,86 @@ pub class X500Rig {
             w.qpos[7 + i] = self.rotor_angle[i]
         }
     }
+}
+
+#: Frames per pose snapshot in `render_worker`'s optional check: the depth at the image centre and the lidar's middle
+#: range, read after the frame completes (only when `check` is set, since reading waits for the GPU).
+fn _frame_check(rig: X500Rig) -> list[float] {
+    rig.finish()
+    let d = rig.depth.depth()
+    let l = rig.lidar.lidar ?? (throw RuntimeError("no ray tracing"))
+    return [d[DEPTH_HEIGHT // 2 * DEPTH_WIDTH + DEPTH_WIDTH // 2], l.ranges[LIDAR_SAMPLES // 2]]
+}
+
+#: The rendering side of a split run, on the main (GPU-owning) isolate with a ready `rig`: renders one frame per
+#: snapshot `[time_us, state...]` received on `requests` until an empty list arrives, and returns `[frames, render s,
+#: GPU wait s, receive wait s]` followed, with `check`, by each frame's `_frame_check` pair.
+pub fn render_frames(rig: X500Rig, check: bool, requests: Channel[list[float]]) -> list[float] {
+    var checks: list[float] = []
+    var recv_ns = 0
+    loop {
+        let t0 = monotonic_ns()
+        let req = requests.recv()
+        recv_ns += monotonic_ns() - t0
+        if req.len() == 0 { break }
+        let _n = rig.render_at(int(req[0]), req[1:])
+        if check { checks.extend(_frame_check(rig)) }
+    }
+    rig.finish()
+    var out: list[float] = [
+        float(rig.frames),
+        rig.render_ns / 1e9,
+        rig.wait_ns / 1e9,
+        recv_ns / 1e9,
+    ]
+    out.extend(checks)
+    return out
+}
+
+#: The simulation side of a split run, in a worker isolate (GPU calls are main-isolate only): samples the airspeed
+#: tube and, on each 30 Hz frame, sends `render_frames` a snapshot of the state stamped with its sim time. Physics and
+#: PX4 never wait for rendering unless `requests` is full; then the send blocks, so no frame is dropped and the frames
+#: equal the synchronous rig's.
+pub class FrameFeed {
+    pub var frames: int
+    pub var diff_pressure: float
+    pub var airspeed_samples: int
+    pub var send_ns: int
+    var requests: Channel[list[float]]
+    var noise: list[int]
+    var next_airspeed_us: int
+    var next_frame_us: float
+
+    pub fn init(self, requests: Channel[list[float]], seed: int = 1) {
+        self.requests = requests
+        self.frames = 0
+        self.diff_pressure = 0.0
+        self.airspeed_samples = 0
+        self.send_ns = 0
+        self.noise = sensors.rng(seed ^ 0x5A17)
+        self.next_airspeed_us = 0
+        self.next_frame_us = 0.0
+    }
+
+    #: As `X500Rig.update`, but the frame is only sent to the rendering side.
+    pub fn update(self, sim: Sim) -> int {
+        if sim.time_us >= self.next_airspeed_us {
+            self.diff_pressure = sensors.airspeed_pressure(sim.state, sim.wind, self.noise)
+            self.airspeed_samples += 1
+            self.next_airspeed_us += AIRSPEED_PERIOD_US
+        }
+        if sim.time_us < self.next_frame_us { return 0 }
+        self.next_frame_us += 1e6 / CAMERA_RATE
+        let t0 = monotonic_ns()
+        let n = physics.S_ROTOR + 4
+        var snap: list[float] = [float(sim.time_us)]
+        for k in 0..n { snap.push(sim.state[k]) }
+        self.requests.send(snap)
+        self.send_ns += monotonic_ns() - t0
+        self.frames += 1
+        return 3
+    }
+
+    #: Tell the rendering side no more frames follow.
+    pub fn finish(self) -> void { self.requests.send([]) }
 }
