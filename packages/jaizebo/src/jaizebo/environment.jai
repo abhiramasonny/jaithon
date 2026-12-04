@@ -6,6 +6,7 @@ from std.render import Material, Mesh, Node, Scene, Texture, box, cone, cylinder
 from std.render import translation16
 from std.render.data import MeshData
 from .looks import pad_png, surface_png, terrain
+from .scatter import Scatter, canopy, conifer, grass_tuft, rock
 
 #: Render-only surroundings added to a `Scene`.
 pub class Environment {
@@ -23,7 +24,10 @@ pub class Environment {
         } else {
             self._ground("grass", 4.0, 0.95, -0.03, 32.0)
             self._apron()
-            if props { self._field_props() }
+            if props {
+                self._field_props()
+                self._ground_cover()
+            }
         }
         if pad { self.add_pad(vec3(0.0, 0.0, 0.0), 2.4) }
     }
@@ -52,8 +56,21 @@ pub class Environment {
 
     fn _ground(self, kind: str, tile: float, rough: float, z: float, hills: float) -> void {
         let tex = Texture(surface_png(kind, 512, 7))
-        let mat = Material([1.0, 1.0, 1.0, 1.0], 0.0, rough, texture: tex)
-        let _n = self._add(Mesh(terrain(tile: tile, peak: hills)), mat, translation16(0.0, 0.0, z))
+        let rings = [0.0, 70.0, 150.0, 260.0, 400.0, 1e9]
+        for i in 0..rings.len() - 1 {
+            let mid = if i == rings.len() - 2 { 600.0 } else { (rings[i] + rings[i + 1]) / 2.0 }
+            let f = if hills > 0.0 { fog_amount(mid) } else { 0.0 }
+            let h = self.scene.sky.horizon
+            let mat = Material(
+                [1.0 - f, 1.0 - f, 1.0 - f, 1.0],
+                0.0,
+                rough,
+                [h[0] * f, h[1] * f, h[2] * f],
+                texture: tex
+            )
+            let mesh = terrain(tile: tile, peak: hills, r_in: rings[i], r_out: rings[i + 1])
+            let _n = self._add(Mesh(mesh), mat, translation16(0.0, 0.0, z))
+        }
     }
 
     fn _apron(self) -> void {
@@ -128,6 +145,146 @@ pub class Environment {
         )
     }
 
+    fn _ground_cover(self) -> void {
+        let cover = Scatter(self.scene, [-14.5, 24.5, -14.5, 24.5])
+        let grass = [0.2, 0.3, 0.09]
+        let _a = cover.add(
+            grass_tuft(9, 3),
+            45000,
+            13.0,
+            45.0,
+            0.12,
+            0.3,
+            grass,
+            0.85,
+            0.3,
+            0.3,
+            -0.03,
+            1,
+            false
+        )
+        let _b = cover.add(
+            grass_tuft(7, 5),
+            30000,
+            40.0,
+            110.0,
+            0.25,
+            0.5,
+            grass,
+            0.85,
+            0.3,
+            0.3,
+            -0.03,
+            2,
+            false
+        )
+        let _r = cover.add(
+            rock(1),
+            260,
+            15.0,
+            160.0,
+            0.15,
+            0.8,
+            [0.36, 0.34, 0.31],
+            0.8,
+            0.25,
+            0.6,
+            -0.1,
+            3
+        )
+        let _r2 = cover.add(
+            rock(5),
+            120,
+            30.0,
+            220.0,
+            0.5,
+            1.6,
+            [0.4, 0.38, 0.34],
+            0.8,
+            0.25,
+            0.6,
+            -0.15,
+            4
+        )
+        let bark = [0.2, 0.15, 0.1]
+        cover.haze = self.scene.sky.horizon
+        let trunk = transformed(cylinder(0.05, 0.5, 10), translation16(0.0, 0.0, 0.25))
+        let crown = transformed(canopy(2), translation16(0.0, 0.0, 0.62))
+        let pine_trunk = transformed(cylinder(0.035, 0.3, 8), translation16(0.0, 0.0, 0.15))
+        let pine = transformed(conifer(4), translation16(0.0, 0.0, 0.2))
+        let bands = [(85.0, 150.0, 90, 60), (150.0, 260.0, 160, 140), (260.0, 420.0, 220, 220)]
+        for (i, band) in bands.enumerate() {
+            let (r0, r1, broad, pines) = band
+            let f = fog_amount((r0 + r1) / 2.0)
+            let salt = 20 + 4 * i
+            let _t = cover.add(
+                trunk,
+                broad,
+                r0,
+                r1,
+                6.0,
+                11.0,
+                bark,
+                0.9,
+                0.2,
+                0.06,
+                -0.02,
+                salt,
+                true,
+                f
+            )
+            let _c = cover.add(
+                crown,
+                broad,
+                r0,
+                r1,
+                6.0,
+                11.0,
+                [0.12, 0.21, 0.07],
+                0.85,
+                0.3,
+                0.06,
+                -0.02,
+                salt,
+                true,
+                f
+            )
+            let _p = cover.add(
+                pine_trunk,
+                pines,
+                r0,
+                r1,
+                9.0,
+                15.0,
+                bark,
+                0.9,
+                0.2,
+                0.04,
+                -0.02,
+                salt + 1,
+                true,
+                f
+            )
+            let _q = cover.add(
+                pine,
+                pines,
+                r0,
+                r1,
+                9.0,
+                15.0,
+                [0.06, 0.14, 0.08],
+                0.85,
+                0.25,
+                0.04,
+                -0.02,
+                salt + 1,
+                true,
+                f
+            )
+        }
+        for n in cover.nodes { self.nodes.push(n) }
+    }
+
     fn _field_props(self) -> void {
         for (x, y) in [(-4.0, -4.0), (4.5, -4.0), (-4.0, 13.0), (14.0, -4.0), (14.0, 14.0), (5.0, 15.5)] {
             self.add_cone(x, y)
@@ -148,6 +305,11 @@ pub class Environment {
         self.add_cone(4.0, 6.0)
         self.add_cone(-6.0, -7.0)
     }
+}
+
+#: The aerial-perspective blend toward the horizon color at `distance` meters.
+pub fn fog_amount(distance: float, scale: float = 1000.0) -> float {
+    return 1.0 - math.exp(-distance / scale)
 }
 
 fn _yaw16(x: float, y: float, z: float, yaw: float) -> list[float] {

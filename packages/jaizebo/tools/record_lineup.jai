@@ -166,7 +166,9 @@ for f in 0..frames {
     }
     if sim_only and f % 120 == 0 {
         var line = f"t {w.time:.1f}"
-        for r in robots { line += f"  {r.prefix} {w.qpos[r.qadr]:.1f},{w.qpos[r.qadr + 1]:.1f},{w.qpos[r.qadr + 2]:.2f}" }
+        for r in robots {
+            line += f"  {r.prefix} {w.qpos[r.qadr]:.1f},{w.qpos[r.qadr + 1]:.1f},{w.qpos[r.qadr + 2]:.2f}"
+        }
         print(line)
     }
 }
