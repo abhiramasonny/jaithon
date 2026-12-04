@@ -305,7 +305,7 @@ pub fn allocate(f: Func, order: list[int]) -> Alloc {
             let ip = al.pos[i]
             if _nl(f, i) {
                 let me = iv(i)
-                me.define(bs, if (is_trap(v.op) and not _reuses_operand(v)) or v.op == O_ARG { ip } else { ip + 1 })
+                me.define(bs, if v.op == O_ARG { bs } elif is_trap(v.op) and not _reuses_operand(v) { ip } else { ip + 1 })
                 me.weight += freq
                 if i in live { live.remove(i) }
                 if v.op == O_ARG and v.imm < 8 { me.hint = v.imm }
