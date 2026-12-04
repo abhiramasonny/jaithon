@@ -14,6 +14,19 @@ const TYPE_INT16: int = 2
 const TYPE_INT32: int = 3
 const TYPE_FLOAT: int = 4
 
+#: PX4 SITL x500 runtime defaults (`param_get_default_value`) that differ from the boot values: those parameters are
+#: set at boot by `param set`, calibration or learning. Read from PX4's own `param.pck?withdefaults=1`.
+pub let RUNTIME_DEFAULTS: dict[str, float] = {
+    "CAL_BARO0_ID": 0.0,
+    "CAL_BARO0_PRIO": -1.0,
+    "EKF2_MAG_DECL": 0.0,
+    "EKF2_MULTI_IMU": 3.0,
+    "SENS_GNSS0_DELAY": 10.0,
+    "SENS_GNSS1_DELAY": 10.0,
+    "SENS_IMU_MODE": 0.0,
+    "SYS_AUTOSTART": 0.0,
+}
+
 #: Whether `path` names the packed parameter file, with or without a query.
 pub fn is_param_path(path: str) -> bool {
     if not path.starts_with(PATH) { return false }
@@ -204,7 +217,10 @@ pub class ParamPck {
         out.push(common | name_len - 1 << 4)
         out.extend(suffix)
         out.extend(_value_bytes(self.store.values[i], is_int))
-        if self.with_defaults { out.extend(_value_bytes(self.store.defaults[i], is_int)) }
+        if self.with_defaults {
+            let dflt = RUNTIME_DEFAULTS.get(name) ?? self.store.defaults[i]
+            out.extend(_value_bytes(dflt, is_int))
+        }
         return out
     }
 

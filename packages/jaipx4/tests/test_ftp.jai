@@ -10,6 +10,7 @@ from jaipx4.mavlink import Message
 from jaipx4.mavlink_link import MavlinkLink, Vehicle, MODE_NORMAL
 from jaipx4.paramstore import ParamStore, crc32part
 from jaipx4.ftp import MavlinkFtp
+from jaipx4.param_pck import RUNTIME_DEFAULTS
 from jaipx4.log_handler import LogHandler
 from jaipx4.metadata import Metadata
 
@@ -303,12 +304,14 @@ fn test_param_pck_matches_the_store() -> void {
     assert_eq(data[4] | data[5] << 8, store.count())
     let entries = _decode_pck(data)
     assert_eq(entries.len(), store.count())
+    assert_eq(RUNTIME_DEFAULTS.len(), 8)
     for k in 0..entries.len() {
         let (name, ptype, value, dflt) = entries[k]
         assert_eq(name, store.names[k])
         assert_eq(ptype, if store.is_int[k] { 3 } else { 4 })
         assert_eq(value, _raw(store.values[k], store.is_int[k]))
-        assert_eq(dflt, _raw(store.defaults[k], store.is_int[k]))
+        let expect = RUNTIME_DEFAULTS.get(name) ?? store.defaults[k]
+        assert_eq(dflt, _raw(expect, store.is_int[k]))
     }
     let part = _decode_pck(_download(c, "@PARAM/param.pck?start=10&count=5"))
     assert_eq([e[0] for e in part], store.names.slice(10, 15))
