@@ -128,6 +128,7 @@ unit_args+=(
     "$ROOT/packages/jaiviz/tests"
     "$ROOT/packages/jaizebo/tests"
     "$ROOT/packages/jaipx4/tests"
+    "$ROOT/packages/jainav2/tests"
 )
 
 unit_pid=""
