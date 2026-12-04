@@ -247,3 +247,22 @@ fn test_cv_bridge_round_trips_and_conversions() -> void {
     let again = bridge.compressed_imgmsg_to_cv2(c, "rgb8")
     assert_eq(bridge.cv2_to_imgmsg(again, "rgb8").data, img.data)
 }
+
+fn test_png_round_trips_every_8bit_layout() -> void {
+    for (enc, ch) in [("mono8", 1), ("rgb8", 3), ("bgr8", 3), ("rgba8", 4), ("bgra8", 4)] {
+        var px: list[int] = []
+        for i in 0..37 * 23 * ch { px.push(i * 7919 % 256) }
+        let img = Image(height: 23, width: 37, encoding: enc, step: 37 * ch, data: bytes(px))
+        for level in [1, 3] {
+            let p = encode_png(img, level)
+            assert_eq(decode_png(p, enc).data, img.data)
+            assert_eq(decode_png(p).encoding, if ch == 1 {
+                "mono8"
+            } elif ch == 3 {
+                "rgb8"
+            } else {
+                "rgba8"
+            })
+        }
+    }
+}

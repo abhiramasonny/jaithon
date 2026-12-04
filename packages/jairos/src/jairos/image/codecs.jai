@@ -73,20 +73,17 @@ fn _swap16(px: list[int], channels: int) -> void {
     }
 }
 
-#: Encode `img` as PNG at zlib `level` (0 to 9). Rows use filter 0, so encoding is one native deflate.
+#: Encode `img` as PNG at zlib `level` (0 to 9). 8-bit images go through the platform codec (ImageIO on
+#: macOS; filtering in C and libdeflate or zlib elsewhere); 16-bit rows use filter 0 and one native deflate.
 pub fn encode_png(img: Image, level: int = 3) -> bytes {
     let (channels, depth) = encoding_layout(img.encoding)
-    if depth == 1 and channels >= 3 and img.encoding.lower().starts_with("bgr") {
+    if depth == 1 and channels != 2 {
         try {
-            return __prim__.render_image_encode(
-                _tight(img, img.width * channels),
-                img.width,
-                img.height,
-                channels,
-                1,
-                1,
-                1.0
-            )
+            return __prim__.render_image_encode(_tight(img, img.width * channels), img.width, img.height, channels, if img.encoding.lower().starts_with("bgr") {
+                1
+            } else {
+                0
+            }, 1, float(level))
         } catch err: RuntimeError {
         }
     }
@@ -113,19 +110,47 @@ pub fn encode_png(img: Image, level: int = 3) -> bytes {
 pub fn decode_png(data: bytes, encoding: str = "") -> Image {
     if data.len() < 33 or data.slice(0, 8) != _SIG { throw CodecError("not a PNG") }
     let want = encoding.lower()
-    if want == "bgr8" or want == "bgra8" {
+    let file_ch = if data[25] == 0 {
+        1
+    } elif data[25] == 2 {
+        3
+    } elif data[25] == 6 {
+        4
+    } else {
+        0
+    }
+    let ch = if want == "" { file_ch } else { encoding_layout(encoding)[0] }
+    let named = want == "" or
+        want == "mono8" or
+        want == "8uc1" or
+        want == "rgb8" or
+        want == "bgr8" or
+        want == "8uc3" or
+        want == "rgba8" or
+        want == "bgra8" or
+        want == "8uc4"
+    if data[24] == 8 and file_ch > 0 and ch == file_ch and named {
         try {
+            let img = Image()
+            img.data = __prim__.render_image_decode(data, ch, if want.starts_with("bgr") {
+                1
+            } else {
+                0
+            })
             let size: list[int] = __prim__.render_image_size(data)
-            let ch = if want == "bgr8" { 3 } else { 4 }
-            if size[2] == ch {
-                let img = Image()
-                img.width = size[0]
-                img.height = size[1]
-                img.encoding = encoding
-                img.step = size[0] * ch
-                img.data = __prim__.render_image_decode(data, ch, 1)
-                return img
+            img.width = size[0]
+            img.height = size[1]
+            img.encoding = if want != "" {
+                encoding
+            } elif ch == 1 {
+                "mono8"
+            } elif ch == 3 {
+                "rgb8"
+            } else {
+                "rgba8"
             }
+            img.step = size[0] * ch
+            return img
         } catch err: Error {
         }
     }
