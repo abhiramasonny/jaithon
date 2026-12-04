@@ -498,7 +498,7 @@ fn images_through(fault: str) -> void {
     h.close(ctx)
 }
 
-fn test_hosts_that_share_a_peer_find_each_other() -> void {
+fn test_hosts_in_a_chain_of_peers_find_each_other() -> void {
     if REMOTE != "" { return }
     let h = Hosts()
     let (ctx, node, ex) = setup(h)
@@ -506,14 +506,19 @@ fn test_hosts_that_share_a_peer_find_each_other() -> void {
     middle.expect("ready")
     let port_c = free_port()
     let tag_c = f"nc{pid() % 10000}"
-    let far = h.start("talker", "/n", 0, {"JAIROS_DISCOVERY_PORT": f"{port_c}", "JAIROS_PEERS": f"127.0.0.1:{h.port_b}", "JAIROS_HOST_TAG": tag_c})
+    let next = h.start("talker", "/c", 0, {"JAIROS_DISCOVERY_PORT": f"{port_c}", "JAIROS_PEERS": f"127.0.0.1:{h.port_b}", "JAIROS_HOST_TAG": tag_c})
+    next.expect("ready")
+    let tag_d = f"nd{pid() % 10000}"
+    let far = h.start("talker", "/n", 0, {"JAIROS_DISCOVERY_PORT": f"{free_port()}", "JAIROS_PEERS": f"127.0.0.1:{port_c}", "JAIROS_HOST_TAG": tag_d})
     let topic = far.expect("ready")
     var got = 0
     node.subscribe(String, topic, fn(m: any) -> void { got += 1 }, qos: QoS(depth: 10))
-    assert_true(spin_until(ex, || got >= 3, 20000), f"got {got} from a host only the middle one lists")
-    quit(node, ex, "/n")
-    far.finish()
-    forget(registry_name(h.domain, tag_c))
+    assert_true(spin_until(ex, || got >= 3, 20000), f"got {got} from a host three peer hops away")
+    for (who, ns, tag) in [(far, "/n", tag_d), (next, "/c", tag_c)] {
+        quit(node, ex, ns)
+        who.finish()
+        forget(registry_name(h.domain, tag))
+    }
     quit(node, ex, "/m")
     assert_eq(middle.finish(), 0)
     h.close(ctx)

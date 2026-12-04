@@ -409,6 +409,7 @@ pub class Gossip {
     var tombs: dict[str, int]
     var reg_seen: int
     var peers: dict[str, (str, int)]
+    var shared_from: int
     var remotes: dict[int, _Remote]
     var next_hb: int
     var next_scout: int
@@ -428,6 +429,7 @@ pub class Gossip {
         self.tombs = {}
         self.reg_seen = -1
         self.peers = {}
+        self.shared_from = 0
         for (ip, port) in cfg.peers { self.add_peer(ip, port) }
         self.remotes = {}
         self.next_hb = 0
@@ -484,8 +486,14 @@ pub class Gossip {
 
     fn hello(self) -> dict[str, any] {
         var known: list[list[any]] = []
-        for (ip, port) in self.peers.values() {
-            if known.len() < 16 { known.push([ip, port]) }
+        let all = self.peers.values()
+        let n = all.len()
+        if n > 0 {
+            for i in 0..min(n, 16) {
+                let (ip, port) = all[(self.shared_from + i) % n]
+                known.push([ip, port])
+            }
+            self.shared_from = (self.shared_from + 16) % n
         }
         return {"t": "hb", "e": self.epoch, "v": self.hv, "a": [self.cfg.address, self.cfg.port], "p": known}
     }
