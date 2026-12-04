@@ -1,5 +1,6 @@
 #: JaiPX4 EKF2 handle: the buffers of `jaipx4.ekf` with PX4's EKF2 parameter names and x500 SITL defaults,
-#: and the Ekf input calls (IMU, magnetometer, barometer, GNSS, landed and at-rest flags).
+#: and the Ekf input calls (IMU, magnetometer, barometer, GNSS, airspeed, landed, at-rest, fixed-wing and transition
+#: flags).
 from std.linalg import round32
 import .ekf as ekf
 from .wmm import wmm_tables
@@ -47,6 +48,11 @@ let _F_PARAMS: dict[str, int] = {
     "EKF2_VEL_LIM": ekf.P_VEL_LIM,
     "EKF2_ARSP_THR": ekf.P_ARSP_THR,
     "EKF2_GRAV_NOISE": ekf.P_GRAV_NOISE,
+    "EKF2_ASP_DELAY": ekf.P_ASP_DELAY,
+    "EKF2_TAS_GATE": ekf.P_TAS_GATE,
+    "EKF2_EAS_NOISE": ekf.P_EAS_NOISE,
+    "EKF2_BETA_GATE": ekf.P_BETA_GATE,
+    "EKF2_BETA_NOISE": ekf.P_BETA_NOISE,
 }
 
 let _N_PARAMS: dict[str, int] = {
@@ -63,6 +69,7 @@ let _N_PARAMS: dict[str, int] = {
     "EKF2_NOAID_TOUT": ekf.PN_NOAID_TOUT,
     "EKF2_RNG_CTRL": ekf.PN_RNG_CTRL,
     "EKF2_DRAG_CTRL": ekf.PN_DRAG_CTRL,
+    "EKF2_FUSE_BETA": ekf.PN_FUSE_BETA,
 }
 
 #: EKF2 parameter defaults (src/modules/ekf2/*.yaml) with SITL's EKF2_GPS_YAW_RST, for the x500.
@@ -123,6 +130,12 @@ pub let X500_EKF2: dict[str, float] = {
     "EKF2_ARSP_THR": 0.0,
     "EKF2_DRAG_CTRL": 0.0,
     "EKF2_GPS_YAW_RST": 0.5,
+    "EKF2_ASP_DELAY": 100.0,
+    "EKF2_TAS_GATE": 5.0,
+    "EKF2_EAS_NOISE": 1.4,
+    "EKF2_FUSE_BETA": 0.0,
+    "EKF2_BETA_GATE": 5.0,
+    "EKF2_BETA_NOISE": 0.3,
 }
 
 #: One EKF2 instance: `f`, `d`, `n`, `b` are the buffers `jaipx4.ekf` works on.
@@ -221,6 +234,24 @@ pub class Estimator {
         for k in 0..3 { self.n[ekf.N_IN + k] = ints[k] }
         for k in 0..4 { self.b[ekf.B_IN + k] = flags[k] }
         ekf.ekf_set_gps(self.f, self.d, self.n, self.b)
+    }
+
+    #: Airspeed sample: true airspeed (m/s) and the EAS to TAS factor.
+    pub fn set_airspeed(self, t: int, tas: float, eas2tas: float) -> void {
+        self.n[ekf.N_IN + 6] = t
+        self.f[ekf.F_IN + 16] = round32(tas)
+        self.f[ekf.F_IN + 17] = round32(eas2tas)
+        ekf.ekf_set_airspeed(self.f, self.d, self.n, self.b)
+    }
+
+    #: Fixed-wing flight (Ekf::set_is_fixed_wing).
+    pub fn set_fixed_wing(self, v: bool) -> void {
+        ekf.ekf_set_fixed_wing(self.f, self.d, self.n, self.b, v)
+    }
+
+    #: VTOL transition (Ekf::set_in_transition).
+    pub fn set_in_transition(self, v: bool) -> void {
+        ekf.ekf_set_in_transition(self.f, self.d, self.n, self.b, v)
     }
 
     #: Landed or flying (Ekf::set_in_air_status).
