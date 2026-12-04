@@ -61,7 +61,7 @@ typedef struct {
     id<MTLTexture> hdr, depth, nr, vel, aoRaw, aoTmp, aoHist[2], hist[2], tile, nb, tmp, accum, aux, nacc, irr[2],
         gbuf;
     id<MTLTexture> bloom[BLOOM_LEVELS];
-    id<MTLTexture> localShadow;
+    id<MTLTexture> localShadow, dof;
     id<MTLBuffer> expo;
     uint32_t frame, histIdx, accumCount;
     bool havePrev, histValid, expoValid;
@@ -688,10 +688,27 @@ static int localShadowViews(JaiRScene *s, float *lights, simd_float4x4 *views) {
     return n;
 }
 
-static bool rasterMain(JaiRTarget *t, JaiRScene *s, const JaiRenderView *v) {
+static JaiRenderView thinLens(const JaiRenderView *v, const JaiRenderSettings *st, uint32_t index) {
+    JaiRenderView out = *v;
+    float u1 = halton(index, 5), u2 = halton(index, 7);
+    float r = sqrtf(u1) * st->aperture * 0.5f, a = 6.2831853f * u2;
+    float ox = r * cosf(a), oy = r * sinf(a);
+    float zf = st->focusDistance > 0 ? st->focusDistance : 5.0f;
+    out.pose[3] += -v->pose[1] * ox - v->pose[2] * oy;
+    out.pose[7] += -v->pose[5] * ox - v->pose[6] * oy;
+    out.pose[11] += -v->pose[9] * ox - v->pose[10] * oy;
+    out.cx = v->cx + v->fx * ox / zf;
+    out.cy = v->cy + v->fy * oy / zf;
+    return out;
+}
+
+static bool rasterMain(JaiRTarget *t, JaiRScene *s, const JaiRenderView *view) {
     JaiRFrame *f = t->frame;
     JaiRHqTarget *q = hqTarget(t);
     const JaiRenderSettings *st = &t->settings;
+    JaiRenderView lens = *view;
+    if (st->accumulate && st->aperture > 0 && !view->ortho) lens = thinLens(view, st, q->accumCount + 1);
+    const JaiRenderView *v = &lens;
     if (!bakeEnv(f, s)) return false;
     bool wantRt = (st->ao || st->rtShadows || st->rtReflections) && [gDevice supportsRaytracing];
     if (wantRt && !buildRt(f, s)) return false;
@@ -999,6 +1016,20 @@ bool jrHqPost(JaiRTarget *t, float exposure) {
                 dispatch2(c, W, H, 1);
                 src = q->hist[q->histIdx];
                 q->ranTaa = true;
+            }
+            if (st->aperture > 0 && q->lastFrame.buf != nil) {
+                if (q->dof == nil) q->dof = rt(MTLPixelFormatRGBA16Float, q->w, q->h, 0);
+                FrameH *fh = q->lastFrame.ptr;
+                simd_float4 p = simd_make_float4(st->aperture, st->focusDistance > 0 ? st->focusDistance : 5.0f,
+                                                 fh->intr.x, (float)q->frame);
+                [c setComputePipelineState:hqKernel(@"dofGather")];
+                [c setTexture:src atIndex:0];
+                [c setTexture:q->depth atIndex:1];
+                [c setTexture:q->dof atIndex:2];
+                [c setBuffer:q->lastFrame.buf offset:q->lastFrame.off atIndex:0];
+                [c setBytes:&p length:sizeof p atIndex:1];
+                dispatch2(c, W, H, 1);
+                src = q->dof;
             }
             if (st->motionBlur) {
                 float scale = st->motionBlurScale > 0 ? st->motionBlurScale : 0.5f;
