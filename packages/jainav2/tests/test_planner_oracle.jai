@@ -25,3 +25,11 @@ fn test_theta_depot() -> void { _check("theta_depot") }
 fn test_theta_tb3_four_corners() -> void { _check("theta_tb3_four_corners") }
 
 fn test_theta_tb3_final_orientation() -> void { _check("theta_tb3_final_orientation") }
+
+fn test_smac2d_tb3_sandbox() -> void { _check("smac2d_tb3_sandbox") }
+
+fn test_smac2d_depot() -> void { _check("smac2d_depot") }
+
+fn test_smac2d_tb3_downsampled() -> void { _check("smac2d_tb3_downsampled") }
+
+fn test_smac2d_tb3_no_smoothing() -> void { _check("smac2d_tb3_no_smoothing") }

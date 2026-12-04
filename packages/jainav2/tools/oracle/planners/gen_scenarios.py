@@ -189,4 +189,30 @@ emit(
     {"use_final_approach_orientation": True, "w_euc_cost": 0.5},
     queries_for("tb3_sandbox", 8, 77),
 )
+smac2d = "nav2_smac_planner::SmacPlanner2D"
+for mapname, robot, n in [
+    ("tb3_sandbox", (-2.0, -0.5, 0.0), 14),
+    ("depot", (0.0, 0.0, 0.0), 10),
+]:
+    q = queries_for(mapname, n, 7 + n)
+    emit(f"smac2d_{mapname}", mapname, robot, smac2d, "GridBased", {}, q)
+q = queries_for("tb3_sandbox", 8, 41)
+emit(
+    "smac2d_tb3_downsampled",
+    "tb3_sandbox",
+    (-2.0, -0.5, 0.0),
+    smac2d,
+    "GridBased",
+    {"downsample_costmap": True, "downsampling_factor": 2, "tolerance": 0.25, "cost_travel_multiplier": 2.0},
+    q,
+)
+emit(
+    "smac2d_tb3_no_smoothing",
+    "tb3_sandbox",
+    (-2.0, -0.5, 0.0),
+    smac2d,
+    "GridBased",
+    {"smoother.max_iterations": 0, "allow_unknown": False, "use_final_approach_orientation": True},
+    queries_for("tb3_sandbox", 8, 55),
+)
 print("ok")
