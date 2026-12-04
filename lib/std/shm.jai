@@ -30,7 +30,6 @@
 #: seg.close()
 #: SharedMemory.unlink("/jaithon.doc")
 #: ```
-
 from std.isolate import SharedBuffer
 
 #: Bytes in front of the usable area of every segment.

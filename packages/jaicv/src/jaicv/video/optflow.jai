@@ -521,7 +521,7 @@ pub fn polynomial_expansion(image: Mat, radius: int, sigma: float) -> Mat {
 #: movement of each pixel.
 #:
 #: This is Farneback's method and behaves like OpenCV's, but the constants
-#: inside (the weighting of the fit and the averaging between iterations) 
+#: inside (the weighting of the fit and the averaging between iterations)
 #: follow the paper rather than OpenCV's tuned version, so the flow fields are
 #: close rather than identical. On a translated frame the flow comes back
 #: within about a twentieth of a pixel over one or two levels. More levels find

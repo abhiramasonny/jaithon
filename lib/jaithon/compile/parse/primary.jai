@@ -15,6 +15,7 @@
 #: stayed with the ladder.
 from jaithon.ast import CompKind, Node, NodeKind, Span, TypeExpr, Visibility
 from jaithon.compile.diag import Code
+from jaithon.compile.lexer import Lexer
 from jaithon.compile.token import Token, TokenKind
 from jaithon.compile.parse.state import Parser, parse_expression, parse_fn_rest, parse_if, parse_match
 from jaithon.compile.parse.state import parse_pattern, parse_unary
@@ -64,6 +65,42 @@ pub fn _parse_args(p: Parser, open_index: int) -> list[dict[str, any]] {
     return args
 }
 
+#: The pieces of a format spec that has `{expr}` fields in it: the text between
+#: them as string literals and each field as the expression it holds. The field
+#: is lexed out of the file at its own offset (the text before it blanked out),
+#: so its spans, and the line a traceback names, are the file's.
+fn _spec_pieces(p: Parser, text: str, at: int, file: int) -> list[Node] {
+    var pieces: list[Node] = []
+    var piece_start = 0
+    var depth = 0
+    var field_start = 0
+    for (index, character) in list(text).enumerate() {
+        if character == "{" {
+            if depth == 0 { field_start = index }
+            depth += 1
+        } elif character == "}" and depth > 0 {
+            depth -= 1
+            if depth > 0 { continue }
+            if field_start > piece_start {
+                let span = Span(file, at + piece_start, at + field_start)
+                pieces.push(_str_lit(span, text[piece_start:field_start]))
+            }
+            let inner = text[field_start + 1:index]
+            let source = " " * (at + field_start + 1) + inner
+            let parser = Parser(Lexer(source, file, p.diagnostics))
+            let parsed = parser.parse_expression_only()
+            let span = Span(file, at + field_start, at + index + 1)
+            pieces.push(parsed ?? p._error_expr(span))
+            piece_start = index + 1
+        }
+    }
+    if text.len() > piece_start {
+        let span = Span(file, at + piece_start, at + text.len())
+        pieces.push(_str_lit(span, text[piece_start:]))
+    }
+    return pieces
+}
+
 pub fn _apply_format_spec(p: Parser, value: Node) -> Node {
     if not p._match(TokenKind.Colon) { return value }
     let spec_span = p._cur_span()
@@ -77,11 +114,16 @@ pub fn _apply_format_spec(p: Parser, value: Node) -> Node {
 
     let span = value.span
     let text = p.lexer.text_of(Span(spec_span.file, spec_span.start, spec_end))
+    var spec = _str_lit(span, text)
+    if "{" in text {
+        let pieces = _spec_pieces(p, text, spec_span.start, spec_span.file)
+        spec = _node(NodeKind.FString, span, {"parts": pieces})
+    }
     let formatter = _member(NodeKind.Member, span, value, "__format__")
     return _node(
         NodeKind.Call,
         span,
-        {"callee": formatter, "args": [_arg(null, _str_lit(span, text), false, span)]}
+        {"callee": formatter, "args": [_arg(null, spec, false, span)]}
     )
 }
 

@@ -21,10 +21,11 @@ pub class ObjectRecognition_Feedback {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ObjectRecognition_Feedback) { return false }
+        if not other is ObjectRecognition_Feedback { return false }
         return true
     }
 
@@ -76,17 +77,14 @@ pub class ObjectRecognition_FeedbackMessage {
     pub static let NATIVE_SIZE: int = 17
     pub var goal_id: UUID
     pub var feedback: ObjectRecognition_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: ObjectRecognition_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: ObjectRecognition_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? ObjectRecognition_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ObjectRecognition_FeedbackMessage) { return false }
+        if not other is ObjectRecognition_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -140,15 +138,13 @@ pub class ObjectRecognition_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ObjectRecognition_GetResult_Request) { return false }
+        if not other is ObjectRecognition_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -202,17 +198,14 @@ pub class ObjectType {
     pub static let PLAIN: bool = false
     pub var key: str
     pub var db: str
-    fn init(
-        self,
-        key: str = "",
-        db: str = "",
-    ) {
+
+    fn init(self, key: str = "", db: str = "") {
         self.key = key
         self.db = db
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ObjectType) { return false }
+        if not other is ObjectType { return false }
         return self.key == other.key and self.db == other.db
     }
 
@@ -271,6 +264,7 @@ pub class RecognizedObject {
     pub var bounding_mesh: Mesh
     pub var bounding_contours: list[Point]
     pub var pose: PoseWithCovarianceStamped
+
     fn init(
         self,
         header: Header? = null,
@@ -279,7 +273,7 @@ pub class RecognizedObject {
         point_clouds: list[PointCloud2]? = null,
         bounding_mesh: Mesh? = null,
         bounding_contours: list[Point]? = null,
-        pose: PoseWithCovarianceStamped? = null,
+        pose: PoseWithCovarianceStamped? = null
     ) {
         self.header = header ?? Header()
         self.type_ = type_ ?? ObjectType()
@@ -291,8 +285,14 @@ pub class RecognizedObject {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RecognizedObject) { return false }
-        return self.header == other.header and self.type_ == other.type_ and self.confidence == other.confidence and self.point_clouds == other.point_clouds and self.bounding_mesh == other.bounding_mesh and self.bounding_contours == other.bounding_contours and self.pose == other.pose
+        if not other is RecognizedObject { return false }
+        return self.header == other.header and
+            self.type_ == other.type_ and
+            self.confidence == other.confidence and
+            self.point_clouds == other.point_clouds and
+            self.bounding_mesh == other.bounding_mesh and
+            self.bounding_contours == other.bounding_contours and
+            self.pose == other.pose
     }
 
     fn __repr__(self) -> str {
@@ -315,7 +315,14 @@ pub class RecognizedObject {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.type_.key, self.type_.db, self.confidence]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.type_.key,
+            self.type_.db,
+            self.confidence,
+        ]
         _wpack("iISSSf", v1)
         _wpack("I", [self.point_clouds.len()])
         for item in self.point_clouds {
@@ -326,7 +333,19 @@ pub class RecognizedObject {
         for item in self.bounding_contours {
             item.wire_put()
         }
-        let v2: list[any] = [self.pose.header.stamp.sec, self.pose.header.stamp.nanosec, self.pose.header.frame_id, self.pose.pose.pose.position.x, self.pose.pose.pose.position.y, self.pose.pose.pose.position.z, self.pose.pose.pose.orientation.x, self.pose.pose.pose.orientation.y, self.pose.pose.pose.orientation.z, self.pose.pose.pose.orientation.w, self.pose.pose.covariance]
+        let v2: list[any] = [
+            self.pose.header.stamp.sec,
+            self.pose.header.stamp.nanosec,
+            self.pose.header.frame_id,
+            self.pose.pose.pose.position.x,
+            self.pose.pose.pose.position.y,
+            self.pose.pose.pose.position.z,
+            self.pose.pose.pose.orientation.x,
+            self.pose.pose.pose.orientation.y,
+            self.pose.pose.pose.orientation.z,
+            self.pose.pose.pose.orientation.w,
+            self.pose.pose.covariance,
+        ]
         _wpack("iISddddddd36d", v2)
     }
 
@@ -365,7 +384,27 @@ pub class RecognizedObject {
         }
         let r1 = _unpack("iISddddddd36d", b, pos, m)
         pos = r1[11]
-        return (RecognizedObject(Header(Time(r0[0], r0[1]), r0[2]), ObjectType(r0[3], r0[4]), r0[5], a1, t2[0], a3, PoseWithCovarianceStamped(Header(Time(r1[0], r1[1]), r1[2]), PoseWithCovariance(Pose(Point(r1[3], r1[4], r1[5]), Quaternion(r1[6], r1[7], r1[8], r1[9])), r1[10]))), pos)
+        return (
+            RecognizedObject(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                ObjectType(r0[3], r0[4]),
+                r0[5],
+                a1,
+                t2[0],
+                a3,
+                PoseWithCovarianceStamped(
+                    Header(Time(r1[0], r1[1]), r1[2]),
+                    PoseWithCovariance(
+                        Pose(
+                            Point(r1[3], r1[4], r1[5]),
+                            Quaternion(r1[6], r1[7], r1[8], r1[9])
+                        ),
+                        r1[10]
+                    )
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -377,11 +416,12 @@ pub class RecognizedObjectArray {
     pub var header: Header
     pub var objects: list[RecognizedObject]
     pub var cooccurrence: list[float]
+
     fn init(
         self,
         header: Header? = null,
         objects: list[RecognizedObject]? = null,
-        cooccurrence: list[float]? = null,
+        cooccurrence: list[float]? = null
     ) {
         self.header = header ?? Header()
         self.objects = objects ?? []
@@ -389,8 +429,10 @@ pub class RecognizedObjectArray {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RecognizedObjectArray) { return false }
-        return self.header == other.header and self.objects == other.objects and self.cooccurrence == other.cooccurrence
+        if not other is RecognizedObjectArray { return false }
+        return self.header == other.header and
+            self.objects == other.objects and
+            self.cooccurrence == other.cooccurrence
     }
 
     fn __repr__(self) -> str {
@@ -458,15 +500,13 @@ pub class ObjectRecognition_Result {
     pub static let FIELDS: str = "recognized_objects:1:0:0:object_recognition_msgs/msg/RecognizedObjectArray"
     pub static let PLAIN: bool = false
     pub var recognized_objects: RecognizedObjectArray
-    fn init(
-        self,
-        recognized_objects: RecognizedObjectArray? = null,
-    ) {
+
+    fn init(self, recognized_objects: RecognizedObjectArray? = null) {
         self.recognized_objects = recognized_objects ?? RecognizedObjectArray()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ObjectRecognition_Result) { return false }
+        if not other is ObjectRecognition_Result { return false }
         return self.recognized_objects == other.recognized_objects
     }
 
@@ -519,17 +559,14 @@ pub class ObjectRecognition_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: ObjectRecognition_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: ObjectRecognition_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: ObjectRecognition_Result? = null) {
         self.status = status
         self.result = result ?? ObjectRecognition_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ObjectRecognition_GetResult_Response) { return false }
+        if not other is ObjectRecognition_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -569,7 +606,11 @@ pub class ObjectRecognition_GetResult_Response {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (ObjectRecognition_GetResult_Response, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (ObjectRecognition_GetResult_Response, int) {
         var pos = p
         let r0 = _unpack("b", b, pos, m)
         pos = r0[1]
@@ -587,11 +628,12 @@ pub class ObjectRecognition_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ObjectRecognition_GetResult_Request]
     pub var response: list[ObjectRecognition_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ObjectRecognition_GetResult_Request]? = null,
-        response: list[ObjectRecognition_GetResult_Response]? = null,
+        response: list[ObjectRecognition_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -599,8 +641,10 @@ pub class ObjectRecognition_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ObjectRecognition_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ObjectRecognition_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -623,17 +667,27 @@ pub class ObjectRecognition_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("object_recognition_msgs/action/ObjectRecognition_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "object_recognition_msgs/action/ObjectRecognition_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("object_recognition_msgs/action/ObjectRecognition_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "object_recognition_msgs/action/ObjectRecognition_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -672,7 +726,14 @@ pub class ObjectRecognition_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ObjectRecognition_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ObjectRecognition_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -683,17 +744,14 @@ pub class ObjectRecognition_Goal {
     pub static let PLAIN: bool = false
     pub var use_roi: bool
     pub var filter_limits: list[float]
-    fn init(
-        self,
-        use_roi: bool = false,
-        filter_limits: list[float]? = null,
-    ) {
+
+    fn init(self, use_roi: bool = false, filter_limits: list[float]? = null) {
         self.use_roi = use_roi
         self.filter_limits = filter_limits ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ObjectRecognition_Goal) { return false }
+        if not other is ObjectRecognition_Goal { return false }
         return self.use_roi == other.use_roi and self.filter_limits == other.filter_limits
     }
 
@@ -747,17 +805,14 @@ pub class ObjectRecognition_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: ObjectRecognition_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: ObjectRecognition_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: ObjectRecognition_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? ObjectRecognition_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ObjectRecognition_SendGoal_Request) { return false }
+        if not other is ObjectRecognition_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -800,7 +855,13 @@ pub class ObjectRecognition_SendGoal_Request {
         var pos = p
         let r0 = _unpack("16B?*f", b, pos, m)
         pos = r0[3]
-        return (ObjectRecognition_SendGoal_Request(UUID(r0[0]), ObjectRecognition_Goal(r0[1], r0[2])), pos)
+        return (
+            ObjectRecognition_SendGoal_Request(
+                UUID(r0[0]),
+                ObjectRecognition_Goal(r0[1], r0[2])
+            ),
+            pos
+        )
     }
 }
 
@@ -812,17 +873,14 @@ pub class ObjectRecognition_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ObjectRecognition_SendGoal_Response) { return false }
+        if not other is ObjectRecognition_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -877,11 +935,12 @@ pub class ObjectRecognition_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ObjectRecognition_SendGoal_Request]
     pub var response: list[ObjectRecognition_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ObjectRecognition_SendGoal_Request]? = null,
-        response: list[ObjectRecognition_SendGoal_Response]? = null,
+        response: list[ObjectRecognition_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -889,8 +948,10 @@ pub class ObjectRecognition_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ObjectRecognition_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ObjectRecognition_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -913,17 +974,27 @@ pub class ObjectRecognition_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("object_recognition_msgs/action/ObjectRecognition_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "object_recognition_msgs/action/ObjectRecognition_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("object_recognition_msgs/action/ObjectRecognition_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "object_recognition_msgs/action/ObjectRecognition_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -962,7 +1033,14 @@ pub class ObjectRecognition_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ObjectRecognition_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ObjectRecognition_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -974,11 +1052,12 @@ pub class ObjectInformation {
     pub var name: str
     pub var ground_truth_mesh: Mesh
     pub var ground_truth_point_cloud: PointCloud2
+
     fn init(
         self,
         name: str = "",
         ground_truth_mesh: Mesh? = null,
-        ground_truth_point_cloud: PointCloud2? = null,
+        ground_truth_point_cloud: PointCloud2? = null
     ) {
         self.name = name
         self.ground_truth_mesh = ground_truth_mesh ?? Mesh()
@@ -986,8 +1065,10 @@ pub class ObjectInformation {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ObjectInformation) { return false }
-        return self.name == other.name and self.ground_truth_mesh == other.ground_truth_mesh and self.ground_truth_point_cloud == other.ground_truth_point_cloud
+        if not other is ObjectInformation { return false }
+        return self.name == other.name and
+            self.ground_truth_mesh == other.ground_truth_mesh and
+            self.ground_truth_point_cloud == other.ground_truth_point_cloud
     }
 
     fn __repr__(self) -> str {
@@ -1047,20 +1128,18 @@ pub class Table {
     pub var header: Header
     pub var pose: Pose
     pub var convex_hull: list[Point]
-    fn init(
-        self,
-        header: Header? = null,
-        pose: Pose? = null,
-        convex_hull: list[Point]? = null,
-    ) {
+
+    fn init(self, header: Header? = null, pose: Pose? = null, convex_hull: list[Point]? = null) {
         self.header = header ?? Header()
         self.pose = pose ?? Pose()
         self.convex_hull = convex_hull ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Table) { return false }
-        return self.header == other.header and self.pose == other.pose and self.convex_hull == other.convex_hull
+        if not other is Table { return false }
+        return self.header == other.header and
+            self.pose == other.pose and
+            self.convex_hull == other.convex_hull
     }
 
     fn __repr__(self) -> str {
@@ -1083,7 +1162,18 @@ pub class Table {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+        ]
         _wpack("iISddddddd", v1)
         _wpack("I", [self.convex_hull.len()])
         for item in self.convex_hull {
@@ -1114,7 +1204,14 @@ pub class Table {
             a1.push(t1[0])
             pos = t1[1]
         }
-        return (Table(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), a1), pos)
+        return (
+            Table(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])),
+                a1
+            ),
+            pos
+        )
     }
 }
 
@@ -1125,17 +1222,14 @@ pub class TableArray {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var tables: list[Table]
-    fn init(
-        self,
-        header: Header? = null,
-        tables: list[Table]? = null,
-    ) {
+
+    fn init(self, header: Header? = null, tables: list[Table]? = null) {
         self.header = header ?? Header()
         self.tables = tables ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is TableArray) { return false }
+        if not other is TableArray { return false }
         return self.header == other.header and self.tables == other.tables
     }
 
@@ -1200,15 +1294,13 @@ pub class GetObjectInformation_Request {
     pub static let FIELDS: str = "type:1:0:0:object_recognition_msgs/msg/ObjectType"
     pub static let PLAIN: bool = false
     pub var type_: ObjectType
-    fn init(
-        self,
-        type_: ObjectType? = null,
-    ) {
+
+    fn init(self, type_: ObjectType? = null) {
         self.type_ = type_ ?? ObjectType()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetObjectInformation_Request) { return false }
+        if not other is GetObjectInformation_Request { return false }
         return self.type_ == other.type_
     }
 
@@ -1261,15 +1353,13 @@ pub class GetObjectInformation_Response {
     pub static let FIELDS: str = "information:1:0:0:object_recognition_msgs/msg/ObjectInformation"
     pub static let PLAIN: bool = false
     pub var information: ObjectInformation
-    fn init(
-        self,
-        information: ObjectInformation? = null,
-    ) {
+
+    fn init(self, information: ObjectInformation? = null) {
         self.information = information ?? ObjectInformation()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetObjectInformation_Response) { return false }
+        if not other is GetObjectInformation_Response { return false }
         return self.information == other.information
     }
 
@@ -1323,11 +1413,12 @@ pub class GetObjectInformation_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetObjectInformation_Request]
     pub var response: list[GetObjectInformation_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetObjectInformation_Request]? = null,
-        response: list[GetObjectInformation_Response]? = null,
+        response: list[GetObjectInformation_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1335,8 +1426,10 @@ pub class GetObjectInformation_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetObjectInformation_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetObjectInformation_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1359,17 +1452,27 @@ pub class GetObjectInformation_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("object_recognition_msgs/srv/GetObjectInformation_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "object_recognition_msgs/srv/GetObjectInformation_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("object_recognition_msgs/srv/GetObjectInformation_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "object_recognition_msgs/srv/GetObjectInformation_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1408,7 +1511,14 @@ pub class GetObjectInformation_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetObjectInformation_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetObjectInformation_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -1452,18 +1562,39 @@ pub let ObjectRecognition: ActionType = ActionType(
 )
 
 register("object_recognition_msgs/action/ObjectRecognition_Feedback", ObjectRecognition_Feedback)
-register("object_recognition_msgs/action/ObjectRecognition_FeedbackMessage", ObjectRecognition_FeedbackMessage)
-register("object_recognition_msgs/action/ObjectRecognition_GetResult_Request", ObjectRecognition_GetResult_Request)
+register(
+    "object_recognition_msgs/action/ObjectRecognition_FeedbackMessage",
+    ObjectRecognition_FeedbackMessage
+)
+register(
+    "object_recognition_msgs/action/ObjectRecognition_GetResult_Request",
+    ObjectRecognition_GetResult_Request
+)
 register("object_recognition_msgs/msg/ObjectType", ObjectType)
 register("object_recognition_msgs/msg/RecognizedObject", RecognizedObject)
 register("object_recognition_msgs/msg/RecognizedObjectArray", RecognizedObjectArray)
 register("object_recognition_msgs/action/ObjectRecognition_Result", ObjectRecognition_Result)
-register("object_recognition_msgs/action/ObjectRecognition_GetResult_Response", ObjectRecognition_GetResult_Response)
-register("object_recognition_msgs/action/ObjectRecognition_GetResult_Event", ObjectRecognition_GetResult_Event)
+register(
+    "object_recognition_msgs/action/ObjectRecognition_GetResult_Response",
+    ObjectRecognition_GetResult_Response
+)
+register(
+    "object_recognition_msgs/action/ObjectRecognition_GetResult_Event",
+    ObjectRecognition_GetResult_Event
+)
 register("object_recognition_msgs/action/ObjectRecognition_Goal", ObjectRecognition_Goal)
-register("object_recognition_msgs/action/ObjectRecognition_SendGoal_Request", ObjectRecognition_SendGoal_Request)
-register("object_recognition_msgs/action/ObjectRecognition_SendGoal_Response", ObjectRecognition_SendGoal_Response)
-register("object_recognition_msgs/action/ObjectRecognition_SendGoal_Event", ObjectRecognition_SendGoal_Event)
+register(
+    "object_recognition_msgs/action/ObjectRecognition_SendGoal_Request",
+    ObjectRecognition_SendGoal_Request
+)
+register(
+    "object_recognition_msgs/action/ObjectRecognition_SendGoal_Response",
+    ObjectRecognition_SendGoal_Response
+)
+register(
+    "object_recognition_msgs/action/ObjectRecognition_SendGoal_Event",
+    ObjectRecognition_SendGoal_Event
+)
 register("object_recognition_msgs/msg/ObjectInformation", ObjectInformation)
 register("object_recognition_msgs/msg/Table", Table)
 register("object_recognition_msgs/msg/TableArray", TableArray)

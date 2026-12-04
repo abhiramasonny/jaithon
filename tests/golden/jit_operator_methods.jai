@@ -13,7 +13,6 @@
 #: returns null once a few thousand calls in, which fails the result guard of a
 #: compiled caller in the middle of the operator, and `fields` sees a `W`, whose
 #: `__add__` overrides `V`'s, every thousandth call.
-
 class Counter {
     pub var n: int
 

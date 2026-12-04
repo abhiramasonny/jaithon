@@ -24,15 +24,13 @@ pub class ExecuteTrajectory_Feedback {
     pub static let FIELDS: str = "state:17:0:0:"
     pub static let PLAIN: bool = false
     pub var state: str
-    fn init(
-        self,
-        state: str = "",
-    ) {
+
+    fn init(self, state: str = "") {
         self.state = state
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ExecuteTrajectory_Feedback) { return false }
+        if not other is ExecuteTrajectory_Feedback { return false }
         return self.state == other.state
     }
 
@@ -86,17 +84,14 @@ pub class ExecuteTrajectory_FeedbackMessage {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var feedback: ExecuteTrajectory_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: ExecuteTrajectory_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: ExecuteTrajectory_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? ExecuteTrajectory_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ExecuteTrajectory_FeedbackMessage) { return false }
+        if not other is ExecuteTrajectory_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -139,7 +134,10 @@ pub class ExecuteTrajectory_FeedbackMessage {
         var pos = p
         let r0 = _unpack("16BS", b, pos, m)
         pos = r0[2]
-        return (ExecuteTrajectory_FeedbackMessage(UUID(r0[0]), ExecuteTrajectory_Feedback(r0[1])), pos)
+        return (
+            ExecuteTrajectory_FeedbackMessage(UUID(r0[0]), ExecuteTrajectory_Feedback(r0[1])),
+            pos
+        )
     }
 }
 
@@ -150,15 +148,13 @@ pub class ExecuteTrajectory_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ExecuteTrajectory_GetResult_Request) { return false }
+        if not other is ExecuteTrajectory_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -244,20 +240,18 @@ pub class MoveItErrorCodes {
     pub var val: int
     pub var message: str
     pub var source: str
-    fn init(
-        self,
-        val: int = 0,
-        message: str = "",
-        source: str = "",
-    ) {
+
+    fn init(self, val: int = 0, message: str = "", source: str = "") {
         self.val = val
         self.message = message
         self.source = source
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MoveItErrorCodes) { return false }
-        return self.val == other.val and self.message == other.message and self.source == other.source
+        if not other is MoveItErrorCodes { return false }
+        return self.val == other.val and
+            self.message == other.message and
+            self.source == other.source
     }
 
     fn __repr__(self) -> str {
@@ -309,15 +303,13 @@ pub class ExecuteTrajectory_Result {
     pub static let FIELDS: str = "error_code:1:0:0:moveit_msgs/msg/MoveItErrorCodes"
     pub static let PLAIN: bool = false
     pub var error_code: MoveItErrorCodes
-    fn init(
-        self,
-        error_code: MoveItErrorCodes? = null,
-    ) {
+
+    fn init(self, error_code: MoveItErrorCodes? = null) {
         self.error_code = error_code ?? MoveItErrorCodes()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ExecuteTrajectory_Result) { return false }
+        if not other is ExecuteTrajectory_Result { return false }
         return self.error_code == other.error_code
     }
 
@@ -371,17 +363,14 @@ pub class ExecuteTrajectory_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: ExecuteTrajectory_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: ExecuteTrajectory_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: ExecuteTrajectory_Result? = null) {
         self.status = status
         self.result = result ?? ExecuteTrajectory_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ExecuteTrajectory_GetResult_Response) { return false }
+        if not other is ExecuteTrajectory_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -391,40 +380,71 @@ pub class ExecuteTrajectory_GetResult_Response {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.status, self.result.error_code.val, self.result.error_code.message, self.result.error_code.source]
+        let v: list[any] = [
+            self.status,
+            self.result.error_code.val,
+            self.result.error_code.message,
+            self.result.error_code.source,
+        ]
         return _pack(1, "biSS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.status, self.result.error_code.val, self.result.error_code.message, self.result.error_code.source]
+        let v: list[any] = [
+            self.status,
+            self.result.error_code.val,
+            self.result.error_code.message,
+            self.result.error_code.source,
+        ]
         return _pack(0, "biSS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.status, self.result.error_code.val, self.result.error_code.message, self.result.error_code.source]
+        let v1: list[any] = [
+            self.status,
+            self.result.error_code.val,
+            self.result.error_code.message,
+            self.result.error_code.source,
+        ]
         _wpack("biSS", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> ExecuteTrajectory_GetResult_Response {
         let r0 = _unpack("biSS", data, 4, 1)
-        return ExecuteTrajectory_GetResult_Response(r0[0], ExecuteTrajectory_Result(MoveItErrorCodes(r0[1], r0[2], r0[3])))
+        return ExecuteTrajectory_GetResult_Response(
+            r0[0],
+            ExecuteTrajectory_Result(MoveItErrorCodes(r0[1], r0[2], r0[3]))
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> ExecuteTrajectory_GetResult_Response {
         let r0 = _unpack("biSS", data, 0, 0)
-        return ExecuteTrajectory_GetResult_Response(r0[0], ExecuteTrajectory_Result(MoveItErrorCodes(r0[1], r0[2], r0[3])))
+        return ExecuteTrajectory_GetResult_Response(
+            r0[0],
+            ExecuteTrajectory_Result(MoveItErrorCodes(r0[1], r0[2], r0[3]))
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (ExecuteTrajectory_GetResult_Response, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (ExecuteTrajectory_GetResult_Response, int) {
         var pos = p
         let r0 = _unpack("biSS", b, pos, m)
         pos = r0[4]
-        return (ExecuteTrajectory_GetResult_Response(r0[0], ExecuteTrajectory_Result(MoveItErrorCodes(r0[1], r0[2], r0[3]))), pos)
+        return (
+            ExecuteTrajectory_GetResult_Response(
+                r0[0],
+                ExecuteTrajectory_Result(MoveItErrorCodes(r0[1], r0[2], r0[3]))
+            ),
+            pos
+        )
     }
 }
 
@@ -436,11 +456,12 @@ pub class ExecuteTrajectory_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ExecuteTrajectory_GetResult_Request]
     pub var response: list[ExecuteTrajectory_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ExecuteTrajectory_GetResult_Request]? = null,
-        response: list[ExecuteTrajectory_GetResult_Response]? = null,
+        response: list[ExecuteTrajectory_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -448,8 +469,10 @@ pub class ExecuteTrajectory_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ExecuteTrajectory_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ExecuteTrajectory_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -472,17 +495,27 @@ pub class ExecuteTrajectory_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/action/ExecuteTrajectory_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/ExecuteTrajectory_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/action/ExecuteTrajectory_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/ExecuteTrajectory_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -521,7 +554,14 @@ pub class ExecuteTrajectory_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ExecuteTrajectory_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ExecuteTrajectory_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -532,18 +572,20 @@ pub class RobotTrajectory {
     pub static let PLAIN: bool = false
     pub var joint_trajectory: JointTrajectory
     pub var multi_dof_joint_trajectory: MultiDOFJointTrajectory
+
     fn init(
         self,
         joint_trajectory: JointTrajectory? = null,
-        multi_dof_joint_trajectory: MultiDOFJointTrajectory? = null,
+        multi_dof_joint_trajectory: MultiDOFJointTrajectory? = null
     ) {
         self.joint_trajectory = joint_trajectory ?? JointTrajectory()
         self.multi_dof_joint_trajectory = multi_dof_joint_trajectory ?? MultiDOFJointTrajectory()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RobotTrajectory) { return false }
-        return self.joint_trajectory == other.joint_trajectory and self.multi_dof_joint_trajectory == other.multi_dof_joint_trajectory
+        if not other is RobotTrajectory { return false }
+        return self.joint_trajectory == other.joint_trajectory and
+            self.multi_dof_joint_trajectory == other.multi_dof_joint_trajectory
     }
 
     fn __repr__(self) -> str {
@@ -598,18 +640,16 @@ pub class ExecuteTrajectory_Goal {
     pub static let PLAIN: bool = false
     pub var trajectory: RobotTrajectory
     pub var controller_names: list[str]
-    fn init(
-        self,
-        trajectory: RobotTrajectory? = null,
-        controller_names: list[str]? = null,
-    ) {
+
+    fn init(self, trajectory: RobotTrajectory? = null, controller_names: list[str]? = null) {
         self.trajectory = trajectory ?? RobotTrajectory()
         self.controller_names = controller_names ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ExecuteTrajectory_Goal) { return false }
-        return self.trajectory == other.trajectory and self.controller_names == other.controller_names
+        if not other is ExecuteTrajectory_Goal { return false }
+        return self.trajectory == other.trajectory and
+            self.controller_names == other.controller_names
     }
 
     fn __repr__(self) -> str {
@@ -665,17 +705,14 @@ pub class ExecuteTrajectory_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: ExecuteTrajectory_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: ExecuteTrajectory_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: ExecuteTrajectory_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? ExecuteTrajectory_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ExecuteTrajectory_SendGoal_Request) { return false }
+        if not other is ExecuteTrajectory_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -733,17 +770,14 @@ pub class ExecuteTrajectory_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ExecuteTrajectory_SendGoal_Response) { return false }
+        if not other is ExecuteTrajectory_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -798,11 +832,12 @@ pub class ExecuteTrajectory_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ExecuteTrajectory_SendGoal_Request]
     pub var response: list[ExecuteTrajectory_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ExecuteTrajectory_SendGoal_Request]? = null,
-        response: list[ExecuteTrajectory_SendGoal_Response]? = null,
+        response: list[ExecuteTrajectory_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -810,8 +845,10 @@ pub class ExecuteTrajectory_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ExecuteTrajectory_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ExecuteTrajectory_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -834,17 +871,27 @@ pub class ExecuteTrajectory_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/action/ExecuteTrajectory_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/ExecuteTrajectory_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/action/ExecuteTrajectory_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/ExecuteTrajectory_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -883,7 +930,14 @@ pub class ExecuteTrajectory_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ExecuteTrajectory_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ExecuteTrajectory_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -893,15 +947,13 @@ pub class GlobalPlanner_Feedback {
     pub static let FIELDS: str = "feedback:17:0:0:"
     pub static let PLAIN: bool = false
     pub var feedback: str
-    fn init(
-        self,
-        feedback: str = "",
-    ) {
+
+    fn init(self, feedback: str = "") {
         self.feedback = feedback
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GlobalPlanner_Feedback) { return false }
+        if not other is GlobalPlanner_Feedback { return false }
         return self.feedback == other.feedback
     }
 
@@ -955,17 +1007,14 @@ pub class GlobalPlanner_FeedbackMessage {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var feedback: GlobalPlanner_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: GlobalPlanner_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: GlobalPlanner_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? GlobalPlanner_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GlobalPlanner_FeedbackMessage) { return false }
+        if not other is GlobalPlanner_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -1019,15 +1068,13 @@ pub class GlobalPlanner_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GlobalPlanner_GetResult_Request) { return false }
+        if not other is GlobalPlanner_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -1096,6 +1143,7 @@ pub class CollisionObject {
     pub var subframe_names: list[str]
     pub var subframe_poses: list[Pose]
     pub var operation: int
+
     fn init(
         self,
         header: Header? = null,
@@ -1110,7 +1158,7 @@ pub class CollisionObject {
         plane_poses: list[Pose]? = null,
         subframe_names: list[str]? = null,
         subframe_poses: list[Pose]? = null,
-        operation: int = 0,
+        operation: int = 0
     ) {
         self.header = header ?? Header()
         self.pose = pose ?? Pose()
@@ -1128,8 +1176,20 @@ pub class CollisionObject {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is CollisionObject) { return false }
-        return self.header == other.header and self.pose == other.pose and self.id == other.id and self.type_ == other.type_ and self.primitives == other.primitives and self.primitive_poses == other.primitive_poses and self.meshes == other.meshes and self.mesh_poses == other.mesh_poses and self.planes == other.planes and self.plane_poses == other.plane_poses and self.subframe_names == other.subframe_names and self.subframe_poses == other.subframe_poses and self.operation == other.operation
+        if not other is CollisionObject { return false }
+        return self.header == other.header and
+            self.pose == other.pose and
+            self.id == other.id and
+            self.type_ == other.type_ and
+            self.primitives == other.primitives and
+            self.primitive_poses == other.primitive_poses and
+            self.meshes == other.meshes and
+            self.mesh_poses == other.mesh_poses and
+            self.planes == other.planes and
+            self.plane_poses == other.plane_poses and
+            self.subframe_names == other.subframe_names and
+            self.subframe_poses == other.subframe_poses and
+            self.operation == other.operation
     }
 
     fn __repr__(self) -> str {
@@ -1152,7 +1212,21 @@ pub class CollisionObject {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.id, self.type_.key, self.type_.db]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.id,
+            self.type_.key,
+            self.type_.db,
+        ]
         _wpack("iISdddddddSSS", v1)
         _wpack("I", [self.primitives.len()])
         for item in self.primitives {
@@ -1263,7 +1337,24 @@ pub class CollisionObject {
         }
         let r2 = _unpack("B", b, pos, m)
         pos = r2[1]
-        return (CollisionObject(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), r0[10], ObjectType(r0[11], r0[12]), a1, a2, a3, a4, a5, a6, r1[0], a7, r2[0]), pos)
+        return (
+            CollisionObject(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])),
+                r0[10],
+                ObjectType(r0[11], r0[12]),
+                a1,
+                a2,
+                a3,
+                a4,
+                a5,
+                a6,
+                r1[0],
+                a7,
+                r2[0]
+            ),
+            pos
+        )
     }
 }
 
@@ -1277,13 +1368,14 @@ pub class AttachedCollisionObject {
     pub var touch_links: list[str]
     pub var detach_posture: JointTrajectory
     pub var weight: float
+
     fn init(
         self,
         link_name: str = "",
         object: CollisionObject? = null,
         touch_links: list[str]? = null,
         detach_posture: JointTrajectory? = null,
-        weight: float = 0.0,
+        weight: float = 0.0
     ) {
         self.link_name = link_name
         self.object = object ?? CollisionObject()
@@ -1293,8 +1385,12 @@ pub class AttachedCollisionObject {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AttachedCollisionObject) { return false }
-        return self.link_name == other.link_name and self.object == other.object and self.touch_links == other.touch_links and self.detach_posture == other.detach_posture and self.weight == other.weight
+        if not other is AttachedCollisionObject { return false }
+        return self.link_name == other.link_name and
+            self.object == other.object and
+            self.touch_links == other.touch_links and
+            self.detach_posture == other.detach_posture and
+            self.weight == other.weight
     }
 
     fn __repr__(self) -> str {
@@ -1363,12 +1459,13 @@ pub class RobotState {
     pub var multi_dof_joint_state: MultiDOFJointState
     pub var attached_collision_objects: list[AttachedCollisionObject]
     pub var is_diff: bool
+
     fn init(
         self,
         joint_state: JointState? = null,
         multi_dof_joint_state: MultiDOFJointState? = null,
         attached_collision_objects: list[AttachedCollisionObject]? = null,
-        is_diff: bool = false,
+        is_diff: bool = false
     ) {
         self.joint_state = joint_state ?? JointState()
         self.multi_dof_joint_state = multi_dof_joint_state ?? MultiDOFJointState()
@@ -1377,8 +1474,11 @@ pub class RobotState {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RobotState) { return false }
-        return self.joint_state == other.joint_state and self.multi_dof_joint_state == other.multi_dof_joint_state and self.attached_collision_objects == other.attached_collision_objects and self.is_diff == other.is_diff
+        if not other is RobotState { return false }
+        return self.joint_state == other.joint_state and
+            self.multi_dof_joint_state == other.multi_dof_joint_state and
+            self.attached_collision_objects == other.attached_collision_objects and
+            self.is_diff == other.is_diff
     }
 
     fn __repr__(self) -> str {
@@ -1401,7 +1501,15 @@ pub class RobotState {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.joint_state.header.stamp.sec, self.joint_state.header.stamp.nanosec, self.joint_state.header.frame_id, self.joint_state.name, self.joint_state.position, self.joint_state.velocity, self.joint_state.effort]
+        let v1: list[any] = [
+            self.joint_state.header.stamp.sec,
+            self.joint_state.header.stamp.nanosec,
+            self.joint_state.header.frame_id,
+            self.joint_state.name,
+            self.joint_state.position,
+            self.joint_state.velocity,
+            self.joint_state.effort,
+        ]
         _wpack("iIS*S*d*d*d", v1)
         self.multi_dof_joint_state.wire_put()
         _wpack("I", [self.attached_collision_objects.len()])
@@ -1439,7 +1547,15 @@ pub class RobotState {
         }
         let r1 = _unpack("?", b, pos, m)
         pos = r1[1]
-        return (RobotState(JointState(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], r0[5], r0[6]), t1[0], a2, r1[0]), pos)
+        return (
+            RobotState(
+                JointState(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], r0[5], r0[6]),
+                t1[0],
+                a2,
+                r1[0]
+            ),
+            pos
+        )
     }
 }
 
@@ -1453,13 +1569,14 @@ pub class MotionPlanResponse {
     pub var trajectory: RobotTrajectory
     pub var planning_time: float
     pub var error_code: MoveItErrorCodes
+
     fn init(
         self,
         trajectory_start: RobotState? = null,
         group_name: str = "",
         trajectory: RobotTrajectory? = null,
         planning_time: float = 0.0,
-        error_code: MoveItErrorCodes? = null,
+        error_code: MoveItErrorCodes? = null
     ) {
         self.trajectory_start = trajectory_start ?? RobotState()
         self.group_name = group_name
@@ -1469,8 +1586,12 @@ pub class MotionPlanResponse {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MotionPlanResponse) { return false }
-        return self.trajectory_start == other.trajectory_start and self.group_name == other.group_name and self.trajectory == other.trajectory and self.planning_time == other.planning_time and self.error_code == other.error_code
+        if not other is MotionPlanResponse { return false }
+        return self.trajectory_start == other.trajectory_start and
+            self.group_name == other.group_name and
+            self.trajectory == other.trajectory and
+            self.planning_time == other.planning_time and
+            self.error_code == other.error_code
     }
 
     fn __repr__(self) -> str {
@@ -1497,7 +1618,12 @@ pub class MotionPlanResponse {
         let v1: list[any] = [self.group_name]
         _wpack("S", v1)
         self.trajectory.wire_put()
-        let v2: list[any] = [self.planning_time, self.error_code.val, self.error_code.message, self.error_code.source]
+        let v2: list[any] = [
+            self.planning_time,
+            self.error_code.val,
+            self.error_code.message,
+            self.error_code.source,
+        ]
         _wpack("diSS", v2)
     }
 
@@ -1522,7 +1648,16 @@ pub class MotionPlanResponse {
         pos = t2[1]
         let r1 = _unpack("diSS", b, pos, m)
         pos = r1[4]
-        return (MotionPlanResponse(t1[0], r0[0], t2[0], r1[0], MoveItErrorCodes(r1[1], r1[2], r1[3])), pos)
+        return (
+            MotionPlanResponse(
+                t1[0],
+                r0[0],
+                t2[0],
+                r1[0],
+                MoveItErrorCodes(r1[1], r1[2], r1[3])
+            ),
+            pos
+        )
     }
 }
 
@@ -1532,15 +1667,13 @@ pub class GlobalPlanner_Result {
     pub static let FIELDS: str = "response:1:0:0:moveit_msgs/msg/MotionPlanResponse"
     pub static let PLAIN: bool = false
     pub var response: MotionPlanResponse
-    fn init(
-        self,
-        response: MotionPlanResponse? = null,
-    ) {
+
+    fn init(self, response: MotionPlanResponse? = null) {
         self.response = response ?? MotionPlanResponse()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GlobalPlanner_Result) { return false }
+        if not other is GlobalPlanner_Result { return false }
         return self.response == other.response
     }
 
@@ -1593,17 +1726,14 @@ pub class GlobalPlanner_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: GlobalPlanner_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: GlobalPlanner_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: GlobalPlanner_Result? = null) {
         self.status = status
         self.result = result ?? GlobalPlanner_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GlobalPlanner_GetResult_Response) { return false }
+        if not other is GlobalPlanner_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -1661,11 +1791,12 @@ pub class GlobalPlanner_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GlobalPlanner_GetResult_Request]
     pub var response: list[GlobalPlanner_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GlobalPlanner_GetResult_Request]? = null,
-        response: list[GlobalPlanner_GetResult_Response]? = null,
+        response: list[GlobalPlanner_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1673,8 +1804,10 @@ pub class GlobalPlanner_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GlobalPlanner_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GlobalPlanner_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1697,17 +1830,27 @@ pub class GlobalPlanner_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/action/GlobalPlanner_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/GlobalPlanner_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/action/GlobalPlanner_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/GlobalPlanner_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1746,7 +1889,14 @@ pub class GlobalPlanner_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GlobalPlanner_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GlobalPlanner_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -1758,11 +1908,12 @@ pub class WorkspaceParameters {
     pub var header: Header
     pub var min_corner: Vector3
     pub var max_corner: Vector3
+
     fn init(
         self,
         header: Header? = null,
         min_corner: Vector3? = null,
-        max_corner: Vector3? = null,
+        max_corner: Vector3? = null
     ) {
         self.header = header ?? Header()
         self.min_corner = min_corner ?? Vector3()
@@ -1770,8 +1921,10 @@ pub class WorkspaceParameters {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is WorkspaceParameters) { return false }
-        return self.header == other.header and self.min_corner == other.min_corner and self.max_corner == other.max_corner
+        if not other is WorkspaceParameters { return false }
+        return self.header == other.header and
+            self.min_corner == other.min_corner and
+            self.max_corner == other.max_corner
     }
 
     fn __repr__(self) -> str {
@@ -1780,32 +1933,70 @@ pub class WorkspaceParameters {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.min_corner.x, self.min_corner.y, self.min_corner.z, self.max_corner.x, self.max_corner.y, self.max_corner.z]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.min_corner.x,
+            self.min_corner.y,
+            self.min_corner.z,
+            self.max_corner.x,
+            self.max_corner.y,
+            self.max_corner.z,
+        ]
         return _pack(1, "iISdddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.min_corner.x, self.min_corner.y, self.min_corner.z, self.max_corner.x, self.max_corner.y, self.max_corner.z]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.min_corner.x,
+            self.min_corner.y,
+            self.min_corner.z,
+            self.max_corner.x,
+            self.max_corner.y,
+            self.max_corner.z,
+        ]
         return _pack(0, "iISdddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.min_corner.x, self.min_corner.y, self.min_corner.z, self.max_corner.x, self.max_corner.y, self.max_corner.z]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.min_corner.x,
+            self.min_corner.y,
+            self.min_corner.z,
+            self.max_corner.x,
+            self.max_corner.y,
+            self.max_corner.z,
+        ]
         _wpack("iISdddddd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> WorkspaceParameters {
         let r0 = _unpack("iISdddddd", data, 4, 1)
-        return WorkspaceParameters(Header(Time(r0[0], r0[1]), r0[2]), Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8]))
+        return WorkspaceParameters(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Vector3(r0[3], r0[4], r0[5]),
+            Vector3(r0[6], r0[7], r0[8])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> WorkspaceParameters {
         let r0 = _unpack("iISdddddd", data, 0, 0)
-        return WorkspaceParameters(Header(Time(r0[0], r0[1]), r0[2]), Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8]))
+        return WorkspaceParameters(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Vector3(r0[3], r0[4], r0[5]),
+            Vector3(r0[6], r0[7], r0[8])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -1813,7 +2004,14 @@ pub class WorkspaceParameters {
         var pos = p
         let r0 = _unpack("iISdddddd", b, pos, m)
         pos = r0[9]
-        return (WorkspaceParameters(Header(Time(r0[0], r0[1]), r0[2]), Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8])), pos)
+        return (
+            WorkspaceParameters(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Vector3(r0[3], r0[4], r0[5]),
+                Vector3(r0[6], r0[7], r0[8])
+            ),
+            pos
+        )
     }
 }
 
@@ -1827,13 +2025,14 @@ pub class JointConstraint {
     pub var tolerance_above: float
     pub var tolerance_below: float
     pub var weight: float
+
     fn init(
         self,
         joint_name: str = "",
         position: float = 0.0,
         tolerance_above: float = 0.0,
         tolerance_below: float = 0.0,
-        weight: float = 0.0,
+        weight: float = 0.0
     ) {
         self.joint_name = joint_name
         self.position = position
@@ -1843,8 +2042,12 @@ pub class JointConstraint {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is JointConstraint) { return false }
-        return self.joint_name == other.joint_name and self.position == other.position and self.tolerance_above == other.tolerance_above and self.tolerance_below == other.tolerance_below and self.weight == other.weight
+        if not other is JointConstraint { return false }
+        return self.joint_name == other.joint_name and
+            self.position == other.position and
+            self.tolerance_above == other.tolerance_above and
+            self.tolerance_below == other.tolerance_below and
+            self.weight == other.weight
     }
 
     fn __repr__(self) -> str {
@@ -1853,19 +2056,37 @@ pub class JointConstraint {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.joint_name, self.position, self.tolerance_above, self.tolerance_below, self.weight]
+        let v: list[any] = [
+            self.joint_name,
+            self.position,
+            self.tolerance_above,
+            self.tolerance_below,
+            self.weight,
+        ]
         return _pack(1, "Sdddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.joint_name, self.position, self.tolerance_above, self.tolerance_below, self.weight]
+        let v: list[any] = [
+            self.joint_name,
+            self.position,
+            self.tolerance_above,
+            self.tolerance_below,
+            self.weight,
+        ]
         return _pack(0, "Sdddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.joint_name, self.position, self.tolerance_above, self.tolerance_below, self.weight]
+        let v1: list[any] = [
+            self.joint_name,
+            self.position,
+            self.tolerance_above,
+            self.tolerance_below,
+            self.weight,
+        ]
         _wpack("Sdddd", v1)
     }
 
@@ -1899,12 +2120,13 @@ pub class BoundingVolume {
     pub var primitive_poses: list[Pose]
     pub var meshes: list[Mesh]
     pub var mesh_poses: list[Pose]
+
     fn init(
         self,
         primitives: list[SolidPrimitive]? = null,
         primitive_poses: list[Pose]? = null,
         meshes: list[Mesh]? = null,
-        mesh_poses: list[Pose]? = null,
+        mesh_poses: list[Pose]? = null
     ) {
         self.primitives = primitives ?? []
         self.primitive_poses = primitive_poses ?? []
@@ -1913,8 +2135,11 @@ pub class BoundingVolume {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is BoundingVolume) { return false }
-        return self.primitives == other.primitives and self.primitive_poses == other.primitive_poses and self.meshes == other.meshes and self.mesh_poses == other.mesh_poses
+        if not other is BoundingVolume { return false }
+        return self.primitives == other.primitives and
+            self.primitive_poses == other.primitive_poses and
+            self.meshes == other.meshes and
+            self.mesh_poses == other.mesh_poses
     }
 
     fn __repr__(self) -> str {
@@ -2014,13 +2239,14 @@ pub class PositionConstraint {
     pub var target_point_offset: Vector3
     pub var constraint_region: BoundingVolume
     pub var weight: float
+
     fn init(
         self,
         header: Header? = null,
         link_name: str = "",
         target_point_offset: Vector3? = null,
         constraint_region: BoundingVolume? = null,
-        weight: float = 0.0,
+        weight: float = 0.0
     ) {
         self.header = header ?? Header()
         self.link_name = link_name
@@ -2030,8 +2256,12 @@ pub class PositionConstraint {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is PositionConstraint) { return false }
-        return self.header == other.header and self.link_name == other.link_name and self.target_point_offset == other.target_point_offset and self.constraint_region == other.constraint_region and self.weight == other.weight
+        if not other is PositionConstraint { return false }
+        return self.header == other.header and
+            self.link_name == other.link_name and
+            self.target_point_offset == other.target_point_offset and
+            self.constraint_region == other.constraint_region and
+            self.weight == other.weight
     }
 
     fn __repr__(self) -> str {
@@ -2054,7 +2284,15 @@ pub class PositionConstraint {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.link_name, self.target_point_offset.x, self.target_point_offset.y, self.target_point_offset.z]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.link_name,
+            self.target_point_offset.x,
+            self.target_point_offset.y,
+            self.target_point_offset.z,
+        ]
         _wpack("iISSddd", v1)
         self.constraint_region.wire_put()
         let v2: list[any] = [self.weight]
@@ -2080,7 +2318,16 @@ pub class PositionConstraint {
         pos = t1[1]
         let r1 = _unpack("d", b, pos, m)
         pos = r1[1]
-        return (PositionConstraint(Header(Time(r0[0], r0[1]), r0[2]), r0[3], Vector3(r0[4], r0[5], r0[6]), t1[0], r1[0]), pos)
+        return (
+            PositionConstraint(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                r0[3],
+                Vector3(r0[4], r0[5], r0[6]),
+                t1[0],
+                r1[0]
+            ),
+            pos
+        )
     }
 }
 
@@ -2099,6 +2346,7 @@ pub class OrientationConstraint {
     pub var absolute_z_axis_tolerance: float
     pub var parameterization: int
     pub var weight: float
+
     fn init(
         self,
         header: Header? = null,
@@ -2108,7 +2356,7 @@ pub class OrientationConstraint {
         absolute_y_axis_tolerance: float = 0.0,
         absolute_z_axis_tolerance: float = 0.0,
         parameterization: int = 0,
-        weight: float = 0.0,
+        weight: float = 0.0
     ) {
         self.header = header ?? Header()
         self.orientation = orientation ?? Quaternion()
@@ -2121,8 +2369,15 @@ pub class OrientationConstraint {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is OrientationConstraint) { return false }
-        return self.header == other.header and self.orientation == other.orientation and self.link_name == other.link_name and self.absolute_x_axis_tolerance == other.absolute_x_axis_tolerance and self.absolute_y_axis_tolerance == other.absolute_y_axis_tolerance and self.absolute_z_axis_tolerance == other.absolute_z_axis_tolerance and self.parameterization == other.parameterization and self.weight == other.weight
+        if not other is OrientationConstraint { return false }
+        return self.header == other.header and
+            self.orientation == other.orientation and
+            self.link_name == other.link_name and
+            self.absolute_x_axis_tolerance == other.absolute_x_axis_tolerance and
+            self.absolute_y_axis_tolerance == other.absolute_y_axis_tolerance and
+            self.absolute_z_axis_tolerance == other.absolute_z_axis_tolerance and
+            self.parameterization == other.parameterization and
+            self.weight == other.weight
     }
 
     fn __repr__(self) -> str {
@@ -2131,32 +2386,92 @@ pub class OrientationConstraint {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.orientation.x, self.orientation.y, self.orientation.z, self.orientation.w, self.link_name, self.absolute_x_axis_tolerance, self.absolute_y_axis_tolerance, self.absolute_z_axis_tolerance, self.parameterization, self.weight]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.orientation.x,
+            self.orientation.y,
+            self.orientation.z,
+            self.orientation.w,
+            self.link_name,
+            self.absolute_x_axis_tolerance,
+            self.absolute_y_axis_tolerance,
+            self.absolute_z_axis_tolerance,
+            self.parameterization,
+            self.weight,
+        ]
         return _pack(1, "iISddddSdddBd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.orientation.x, self.orientation.y, self.orientation.z, self.orientation.w, self.link_name, self.absolute_x_axis_tolerance, self.absolute_y_axis_tolerance, self.absolute_z_axis_tolerance, self.parameterization, self.weight]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.orientation.x,
+            self.orientation.y,
+            self.orientation.z,
+            self.orientation.w,
+            self.link_name,
+            self.absolute_x_axis_tolerance,
+            self.absolute_y_axis_tolerance,
+            self.absolute_z_axis_tolerance,
+            self.parameterization,
+            self.weight,
+        ]
         return _pack(0, "iISddddSdddBd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.orientation.x, self.orientation.y, self.orientation.z, self.orientation.w, self.link_name, self.absolute_x_axis_tolerance, self.absolute_y_axis_tolerance, self.absolute_z_axis_tolerance, self.parameterization, self.weight]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.orientation.x,
+            self.orientation.y,
+            self.orientation.z,
+            self.orientation.w,
+            self.link_name,
+            self.absolute_x_axis_tolerance,
+            self.absolute_y_axis_tolerance,
+            self.absolute_z_axis_tolerance,
+            self.parameterization,
+            self.weight,
+        ]
         _wpack("iISddddSdddBd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> OrientationConstraint {
         let r0 = _unpack("iISddddSdddBd", data, 4, 1)
-        return OrientationConstraint(Header(Time(r0[0], r0[1]), r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6]), r0[7], r0[8], r0[9], r0[10], r0[11], r0[12])
+        return OrientationConstraint(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Quaternion(r0[3], r0[4], r0[5], r0[6]),
+            r0[7],
+            r0[8],
+            r0[9],
+            r0[10],
+            r0[11],
+            r0[12]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> OrientationConstraint {
         let r0 = _unpack("iISddddSdddBd", data, 0, 0)
-        return OrientationConstraint(Header(Time(r0[0], r0[1]), r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6]), r0[7], r0[8], r0[9], r0[10], r0[11], r0[12])
+        return OrientationConstraint(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Quaternion(r0[3], r0[4], r0[5], r0[6]),
+            r0[7],
+            r0[8],
+            r0[9],
+            r0[10],
+            r0[11],
+            r0[12]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -2164,7 +2479,19 @@ pub class OrientationConstraint {
         var pos = p
         let r0 = _unpack("iISddddSdddBd", b, pos, m)
         pos = r0[13]
-        return (OrientationConstraint(Header(Time(r0[0], r0[1]), r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6]), r0[7], r0[8], r0[9], r0[10], r0[11], r0[12]), pos)
+        return (
+            OrientationConstraint(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Quaternion(r0[3], r0[4], r0[5], r0[6]),
+                r0[7],
+                r0[8],
+                r0[9],
+                r0[10],
+                r0[11],
+                r0[12]
+            ),
+            pos
+        )
     }
 }
 
@@ -2184,6 +2511,7 @@ pub class VisibilityConstraint {
     pub var max_range_angle: float
     pub var sensor_view_direction: int
     pub var weight: float
+
     fn init(
         self,
         target_radius: float = 0.0,
@@ -2193,7 +2521,7 @@ pub class VisibilityConstraint {
         max_view_angle: float = 0.0,
         max_range_angle: float = 0.0,
         sensor_view_direction: int = 0,
-        weight: float = 0.0,
+        weight: float = 0.0
     ) {
         self.target_radius = target_radius
         self.target_pose = target_pose ?? PoseStamped()
@@ -2206,8 +2534,15 @@ pub class VisibilityConstraint {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is VisibilityConstraint) { return false }
-        return self.target_radius == other.target_radius and self.target_pose == other.target_pose and self.cone_sides == other.cone_sides and self.sensor_pose == other.sensor_pose and self.max_view_angle == other.max_view_angle and self.max_range_angle == other.max_range_angle and self.sensor_view_direction == other.sensor_view_direction and self.weight == other.weight
+        if not other is VisibilityConstraint { return false }
+        return self.target_radius == other.target_radius and
+            self.target_pose == other.target_pose and
+            self.cone_sides == other.cone_sides and
+            self.sensor_pose == other.sensor_pose and
+            self.max_view_angle == other.max_view_angle and
+            self.max_range_angle == other.max_range_angle and
+            self.sensor_view_direction == other.sensor_view_direction and
+            self.weight == other.weight
     }
 
     fn __repr__(self) -> str {
@@ -2216,32 +2551,149 @@ pub class VisibilityConstraint {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.target_radius, self.target_pose.header.stamp.sec, self.target_pose.header.stamp.nanosec, self.target_pose.header.frame_id, self.target_pose.pose.position.x, self.target_pose.pose.position.y, self.target_pose.pose.position.z, self.target_pose.pose.orientation.x, self.target_pose.pose.orientation.y, self.target_pose.pose.orientation.z, self.target_pose.pose.orientation.w, self.cone_sides, self.sensor_pose.header.stamp.sec, self.sensor_pose.header.stamp.nanosec, self.sensor_pose.header.frame_id, self.sensor_pose.pose.position.x, self.sensor_pose.pose.position.y, self.sensor_pose.pose.position.z, self.sensor_pose.pose.orientation.x, self.sensor_pose.pose.orientation.y, self.sensor_pose.pose.orientation.z, self.sensor_pose.pose.orientation.w, self.max_view_angle, self.max_range_angle, self.sensor_view_direction, self.weight]
+        let v: list[any] = [
+            self.target_radius,
+            self.target_pose.header.stamp.sec,
+            self.target_pose.header.stamp.nanosec,
+            self.target_pose.header.frame_id,
+            self.target_pose.pose.position.x,
+            self.target_pose.pose.position.y,
+            self.target_pose.pose.position.z,
+            self.target_pose.pose.orientation.x,
+            self.target_pose.pose.orientation.y,
+            self.target_pose.pose.orientation.z,
+            self.target_pose.pose.orientation.w,
+            self.cone_sides,
+            self.sensor_pose.header.stamp.sec,
+            self.sensor_pose.header.stamp.nanosec,
+            self.sensor_pose.header.frame_id,
+            self.sensor_pose.pose.position.x,
+            self.sensor_pose.pose.position.y,
+            self.sensor_pose.pose.position.z,
+            self.sensor_pose.pose.orientation.x,
+            self.sensor_pose.pose.orientation.y,
+            self.sensor_pose.pose.orientation.z,
+            self.sensor_pose.pose.orientation.w,
+            self.max_view_angle,
+            self.max_range_angle,
+            self.sensor_view_direction,
+            self.weight,
+        ]
         return _pack(1, "diISdddddddiiISdddddddddBd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.target_radius, self.target_pose.header.stamp.sec, self.target_pose.header.stamp.nanosec, self.target_pose.header.frame_id, self.target_pose.pose.position.x, self.target_pose.pose.position.y, self.target_pose.pose.position.z, self.target_pose.pose.orientation.x, self.target_pose.pose.orientation.y, self.target_pose.pose.orientation.z, self.target_pose.pose.orientation.w, self.cone_sides, self.sensor_pose.header.stamp.sec, self.sensor_pose.header.stamp.nanosec, self.sensor_pose.header.frame_id, self.sensor_pose.pose.position.x, self.sensor_pose.pose.position.y, self.sensor_pose.pose.position.z, self.sensor_pose.pose.orientation.x, self.sensor_pose.pose.orientation.y, self.sensor_pose.pose.orientation.z, self.sensor_pose.pose.orientation.w, self.max_view_angle, self.max_range_angle, self.sensor_view_direction, self.weight]
+        let v: list[any] = [
+            self.target_radius,
+            self.target_pose.header.stamp.sec,
+            self.target_pose.header.stamp.nanosec,
+            self.target_pose.header.frame_id,
+            self.target_pose.pose.position.x,
+            self.target_pose.pose.position.y,
+            self.target_pose.pose.position.z,
+            self.target_pose.pose.orientation.x,
+            self.target_pose.pose.orientation.y,
+            self.target_pose.pose.orientation.z,
+            self.target_pose.pose.orientation.w,
+            self.cone_sides,
+            self.sensor_pose.header.stamp.sec,
+            self.sensor_pose.header.stamp.nanosec,
+            self.sensor_pose.header.frame_id,
+            self.sensor_pose.pose.position.x,
+            self.sensor_pose.pose.position.y,
+            self.sensor_pose.pose.position.z,
+            self.sensor_pose.pose.orientation.x,
+            self.sensor_pose.pose.orientation.y,
+            self.sensor_pose.pose.orientation.z,
+            self.sensor_pose.pose.orientation.w,
+            self.max_view_angle,
+            self.max_range_angle,
+            self.sensor_view_direction,
+            self.weight,
+        ]
         return _pack(0, "diISdddddddiiISdddddddddBd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.target_radius, self.target_pose.header.stamp.sec, self.target_pose.header.stamp.nanosec, self.target_pose.header.frame_id, self.target_pose.pose.position.x, self.target_pose.pose.position.y, self.target_pose.pose.position.z, self.target_pose.pose.orientation.x, self.target_pose.pose.orientation.y, self.target_pose.pose.orientation.z, self.target_pose.pose.orientation.w, self.cone_sides, self.sensor_pose.header.stamp.sec, self.sensor_pose.header.stamp.nanosec, self.sensor_pose.header.frame_id, self.sensor_pose.pose.position.x, self.sensor_pose.pose.position.y, self.sensor_pose.pose.position.z, self.sensor_pose.pose.orientation.x, self.sensor_pose.pose.orientation.y, self.sensor_pose.pose.orientation.z, self.sensor_pose.pose.orientation.w, self.max_view_angle, self.max_range_angle, self.sensor_view_direction, self.weight]
+        let v1: list[any] = [
+            self.target_radius,
+            self.target_pose.header.stamp.sec,
+            self.target_pose.header.stamp.nanosec,
+            self.target_pose.header.frame_id,
+            self.target_pose.pose.position.x,
+            self.target_pose.pose.position.y,
+            self.target_pose.pose.position.z,
+            self.target_pose.pose.orientation.x,
+            self.target_pose.pose.orientation.y,
+            self.target_pose.pose.orientation.z,
+            self.target_pose.pose.orientation.w,
+            self.cone_sides,
+            self.sensor_pose.header.stamp.sec,
+            self.sensor_pose.header.stamp.nanosec,
+            self.sensor_pose.header.frame_id,
+            self.sensor_pose.pose.position.x,
+            self.sensor_pose.pose.position.y,
+            self.sensor_pose.pose.position.z,
+            self.sensor_pose.pose.orientation.x,
+            self.sensor_pose.pose.orientation.y,
+            self.sensor_pose.pose.orientation.z,
+            self.sensor_pose.pose.orientation.w,
+            self.max_view_angle,
+            self.max_range_angle,
+            self.sensor_view_direction,
+            self.weight,
+        ]
         _wpack("diISdddddddiiISdddddddddBd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> VisibilityConstraint {
         let r0 = _unpack("diISdddddddiiISdddddddddBd", data, 4, 1)
-        return VisibilityConstraint(r0[0], PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), r0[11], PoseStamped(Header(Time(r0[12], r0[13]), r0[14]), Pose(Point(r0[15], r0[16], r0[17]), Quaternion(r0[18], r0[19], r0[20], r0[21]))), r0[22], r0[23], r0[24], r0[25])
+        return VisibilityConstraint(
+            r0[0],
+            PoseStamped(
+                Header(Time(r0[1], r0[2]), r0[3]),
+                Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+            ),
+            r0[11],
+            PoseStamped(
+                Header(Time(r0[12], r0[13]), r0[14]),
+                Pose(
+                    Point(r0[15], r0[16], r0[17]),
+                    Quaternion(r0[18], r0[19], r0[20], r0[21])
+                )
+            ),
+            r0[22],
+            r0[23],
+            r0[24],
+            r0[25]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> VisibilityConstraint {
         let r0 = _unpack("diISdddddddiiISdddddddddBd", data, 0, 0)
-        return VisibilityConstraint(r0[0], PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), r0[11], PoseStamped(Header(Time(r0[12], r0[13]), r0[14]), Pose(Point(r0[15], r0[16], r0[17]), Quaternion(r0[18], r0[19], r0[20], r0[21]))), r0[22], r0[23], r0[24], r0[25])
+        return VisibilityConstraint(
+            r0[0],
+            PoseStamped(
+                Header(Time(r0[1], r0[2]), r0[3]),
+                Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+            ),
+            r0[11],
+            PoseStamped(
+                Header(Time(r0[12], r0[13]), r0[14]),
+                Pose(
+                    Point(r0[15], r0[16], r0[17]),
+                    Quaternion(r0[18], r0[19], r0[20], r0[21])
+                )
+            ),
+            r0[22],
+            r0[23],
+            r0[24],
+            r0[25]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -2249,7 +2701,28 @@ pub class VisibilityConstraint {
         var pos = p
         let r0 = _unpack("diISdddddddiiISdddddddddBd", b, pos, m)
         pos = r0[26]
-        return (VisibilityConstraint(r0[0], PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), r0[11], PoseStamped(Header(Time(r0[12], r0[13]), r0[14]), Pose(Point(r0[15], r0[16], r0[17]), Quaternion(r0[18], r0[19], r0[20], r0[21]))), r0[22], r0[23], r0[24], r0[25]), pos)
+        return (
+            VisibilityConstraint(
+                r0[0],
+                PoseStamped(
+                    Header(Time(r0[1], r0[2]), r0[3]),
+                    Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+                ),
+                r0[11],
+                PoseStamped(
+                    Header(Time(r0[12], r0[13]), r0[14]),
+                    Pose(
+                        Point(r0[15], r0[16], r0[17]),
+                        Quaternion(r0[18], r0[19], r0[20], r0[21])
+                    )
+                ),
+                r0[22],
+                r0[23],
+                r0[24],
+                r0[25]
+            ),
+            pos
+        )
     }
 }
 
@@ -2263,13 +2736,14 @@ pub class Constraints {
     pub var position_constraints: list[PositionConstraint]
     pub var orientation_constraints: list[OrientationConstraint]
     pub var visibility_constraints: list[VisibilityConstraint]
+
     fn init(
         self,
         name: str = "",
         joint_constraints: list[JointConstraint]? = null,
         position_constraints: list[PositionConstraint]? = null,
         orientation_constraints: list[OrientationConstraint]? = null,
-        visibility_constraints: list[VisibilityConstraint]? = null,
+        visibility_constraints: list[VisibilityConstraint]? = null
     ) {
         self.name = name
         self.joint_constraints = joint_constraints ?? []
@@ -2279,8 +2753,12 @@ pub class Constraints {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Constraints) { return false }
-        return self.name == other.name and self.joint_constraints == other.joint_constraints and self.position_constraints == other.position_constraints and self.orientation_constraints == other.orientation_constraints and self.visibility_constraints == other.visibility_constraints
+        if not other is Constraints { return false }
+        return self.name == other.name and
+            self.joint_constraints == other.joint_constraints and
+            self.position_constraints == other.position_constraints and
+            self.orientation_constraints == other.orientation_constraints and
+            self.visibility_constraints == other.visibility_constraints
     }
 
     fn __repr__(self) -> str {
@@ -2380,15 +2858,13 @@ pub class TrajectoryConstraints {
     pub static let FIELDS: str = "constraints:145:0:0:moveit_msgs/msg/Constraints"
     pub static let PLAIN: bool = false
     pub var constraints: list[Constraints]
-    fn init(
-        self,
-        constraints: list[Constraints]? = null,
-    ) {
+
+    fn init(self, constraints: list[Constraints]? = null) {
         self.constraints = constraints ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is TrajectoryConstraints) { return false }
+        if not other is TrajectoryConstraints { return false }
         return self.constraints == other.constraints
     }
 
@@ -2452,20 +2928,18 @@ pub class CartesianPoint {
     pub var pose: Pose
     pub var velocity: Twist
     pub var acceleration: Accel
-    fn init(
-        self,
-        pose: Pose? = null,
-        velocity: Twist? = null,
-        acceleration: Accel? = null,
-    ) {
+
+    fn init(self, pose: Pose? = null, velocity: Twist? = null, acceleration: Accel? = null) {
         self.pose = pose ?? Pose()
         self.velocity = velocity ?? Twist()
         self.acceleration = acceleration ?? Accel()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is CartesianPoint) { return false }
-        return self.pose == other.pose and self.velocity == other.velocity and self.acceleration == other.acceleration
+        if not other is CartesianPoint { return false }
+        return self.pose == other.pose and
+            self.velocity == other.velocity and
+            self.acceleration == other.acceleration
     }
 
     fn __repr__(self) -> str {
@@ -2474,32 +2948,100 @@ pub class CartesianPoint {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.velocity.linear.x, self.velocity.linear.y, self.velocity.linear.z, self.velocity.angular.x, self.velocity.angular.y, self.velocity.angular.z, self.acceleration.linear.x, self.acceleration.linear.y, self.acceleration.linear.z, self.acceleration.angular.x, self.acceleration.angular.y, self.acceleration.angular.z]
+        let v: list[any] = [
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.velocity.linear.x,
+            self.velocity.linear.y,
+            self.velocity.linear.z,
+            self.velocity.angular.x,
+            self.velocity.angular.y,
+            self.velocity.angular.z,
+            self.acceleration.linear.x,
+            self.acceleration.linear.y,
+            self.acceleration.linear.z,
+            self.acceleration.angular.x,
+            self.acceleration.angular.y,
+            self.acceleration.angular.z,
+        ]
         return _pack(2, "ddddddddddddddddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.velocity.linear.x, self.velocity.linear.y, self.velocity.linear.z, self.velocity.angular.x, self.velocity.angular.y, self.velocity.angular.z, self.acceleration.linear.x, self.acceleration.linear.y, self.acceleration.linear.z, self.acceleration.angular.x, self.acceleration.angular.y, self.acceleration.angular.z]
+        let v: list[any] = [
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.velocity.linear.x,
+            self.velocity.linear.y,
+            self.velocity.linear.z,
+            self.velocity.angular.x,
+            self.velocity.angular.y,
+            self.velocity.angular.z,
+            self.acceleration.linear.x,
+            self.acceleration.linear.y,
+            self.acceleration.linear.z,
+            self.acceleration.angular.x,
+            self.acceleration.angular.y,
+            self.acceleration.angular.z,
+        ]
         return _pack(0, "ddddddddddddddddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.velocity.linear.x, self.velocity.linear.y, self.velocity.linear.z, self.velocity.angular.x, self.velocity.angular.y, self.velocity.angular.z, self.acceleration.linear.x, self.acceleration.linear.y, self.acceleration.linear.z, self.acceleration.angular.x, self.acceleration.angular.y, self.acceleration.angular.z]
+        let v1: list[any] = [
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.velocity.linear.x,
+            self.velocity.linear.y,
+            self.velocity.linear.z,
+            self.velocity.angular.x,
+            self.velocity.angular.y,
+            self.velocity.angular.z,
+            self.acceleration.linear.x,
+            self.acceleration.linear.y,
+            self.acceleration.linear.z,
+            self.acceleration.angular.x,
+            self.acceleration.angular.y,
+            self.acceleration.angular.z,
+        ]
         _wpack("ddddddddddddddddddd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> CartesianPoint {
         let r0 = _unpack("ddddddddddddddddddd", data, 4, 1)
-        return CartesianPoint(Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])), Twist(Vector3(r0[7], r0[8], r0[9]), Vector3(r0[10], r0[11], r0[12])), Accel(Vector3(r0[13], r0[14], r0[15]), Vector3(r0[16], r0[17], r0[18])))
+        return CartesianPoint(
+            Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])),
+            Twist(Vector3(r0[7], r0[8], r0[9]), Vector3(r0[10], r0[11], r0[12])),
+            Accel(Vector3(r0[13], r0[14], r0[15]), Vector3(r0[16], r0[17], r0[18]))
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> CartesianPoint {
         let r0 = _unpack("ddddddddddddddddddd", data, 0, 0)
-        return CartesianPoint(Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])), Twist(Vector3(r0[7], r0[8], r0[9]), Vector3(r0[10], r0[11], r0[12])), Accel(Vector3(r0[13], r0[14], r0[15]), Vector3(r0[16], r0[17], r0[18])))
+        return CartesianPoint(
+            Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])),
+            Twist(Vector3(r0[7], r0[8], r0[9]), Vector3(r0[10], r0[11], r0[12])),
+            Accel(Vector3(r0[13], r0[14], r0[15]), Vector3(r0[16], r0[17], r0[18]))
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -2507,7 +3049,14 @@ pub class CartesianPoint {
         var pos = p
         let r0 = _unpack("ddddddddddddddddddd", b, pos, m)
         pos = r0[19]
-        return (CartesianPoint(Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])), Twist(Vector3(r0[7], r0[8], r0[9]), Vector3(r0[10], r0[11], r0[12])), Accel(Vector3(r0[13], r0[14], r0[15]), Vector3(r0[16], r0[17], r0[18]))), pos)
+        return (
+            CartesianPoint(
+                Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])),
+                Twist(Vector3(r0[7], r0[8], r0[9]), Vector3(r0[10], r0[11], r0[12])),
+                Accel(Vector3(r0[13], r0[14], r0[15]), Vector3(r0[16], r0[17], r0[18]))
+            ),
+            pos
+        )
     }
 }
 
@@ -2519,17 +3068,14 @@ pub class CartesianTrajectoryPoint {
     pub static let NATIVE_SIZE: int = 160
     pub var point: CartesianPoint
     pub var time_from_start: Duration
-    fn init(
-        self,
-        point: CartesianPoint? = null,
-        time_from_start: Duration? = null,
-    ) {
+
+    fn init(self, point: CartesianPoint? = null, time_from_start: Duration? = null) {
         self.point = point ?? CartesianPoint()
         self.time_from_start = time_from_start ?? Duration()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is CartesianTrajectoryPoint) { return false }
+        if not other is CartesianTrajectoryPoint { return false }
         return self.point == other.point and self.time_from_start == other.time_from_start
     }
 
@@ -2539,32 +3085,112 @@ pub class CartesianTrajectoryPoint {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.point.pose.position.x, self.point.pose.position.y, self.point.pose.position.z, self.point.pose.orientation.x, self.point.pose.orientation.y, self.point.pose.orientation.z, self.point.pose.orientation.w, self.point.velocity.linear.x, self.point.velocity.linear.y, self.point.velocity.linear.z, self.point.velocity.angular.x, self.point.velocity.angular.y, self.point.velocity.angular.z, self.point.acceleration.linear.x, self.point.acceleration.linear.y, self.point.acceleration.linear.z, self.point.acceleration.angular.x, self.point.acceleration.angular.y, self.point.acceleration.angular.z, self.time_from_start.sec, self.time_from_start.nanosec]
+        let v: list[any] = [
+            self.point.pose.position.x,
+            self.point.pose.position.y,
+            self.point.pose.position.z,
+            self.point.pose.orientation.x,
+            self.point.pose.orientation.y,
+            self.point.pose.orientation.z,
+            self.point.pose.orientation.w,
+            self.point.velocity.linear.x,
+            self.point.velocity.linear.y,
+            self.point.velocity.linear.z,
+            self.point.velocity.angular.x,
+            self.point.velocity.angular.y,
+            self.point.velocity.angular.z,
+            self.point.acceleration.linear.x,
+            self.point.acceleration.linear.y,
+            self.point.acceleration.linear.z,
+            self.point.acceleration.angular.x,
+            self.point.acceleration.angular.y,
+            self.point.acceleration.angular.z,
+            self.time_from_start.sec,
+            self.time_from_start.nanosec,
+        ]
         return _pack(2, "dddddddddddddddddddiI", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.point.pose.position.x, self.point.pose.position.y, self.point.pose.position.z, self.point.pose.orientation.x, self.point.pose.orientation.y, self.point.pose.orientation.z, self.point.pose.orientation.w, self.point.velocity.linear.x, self.point.velocity.linear.y, self.point.velocity.linear.z, self.point.velocity.angular.x, self.point.velocity.angular.y, self.point.velocity.angular.z, self.point.acceleration.linear.x, self.point.acceleration.linear.y, self.point.acceleration.linear.z, self.point.acceleration.angular.x, self.point.acceleration.angular.y, self.point.acceleration.angular.z, self.time_from_start.sec, self.time_from_start.nanosec]
+        let v: list[any] = [
+            self.point.pose.position.x,
+            self.point.pose.position.y,
+            self.point.pose.position.z,
+            self.point.pose.orientation.x,
+            self.point.pose.orientation.y,
+            self.point.pose.orientation.z,
+            self.point.pose.orientation.w,
+            self.point.velocity.linear.x,
+            self.point.velocity.linear.y,
+            self.point.velocity.linear.z,
+            self.point.velocity.angular.x,
+            self.point.velocity.angular.y,
+            self.point.velocity.angular.z,
+            self.point.acceleration.linear.x,
+            self.point.acceleration.linear.y,
+            self.point.acceleration.linear.z,
+            self.point.acceleration.angular.x,
+            self.point.acceleration.angular.y,
+            self.point.acceleration.angular.z,
+            self.time_from_start.sec,
+            self.time_from_start.nanosec,
+        ]
         return _pack(0, "dddddddddddddddddddiI", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.point.pose.position.x, self.point.pose.position.y, self.point.pose.position.z, self.point.pose.orientation.x, self.point.pose.orientation.y, self.point.pose.orientation.z, self.point.pose.orientation.w, self.point.velocity.linear.x, self.point.velocity.linear.y, self.point.velocity.linear.z, self.point.velocity.angular.x, self.point.velocity.angular.y, self.point.velocity.angular.z, self.point.acceleration.linear.x, self.point.acceleration.linear.y, self.point.acceleration.linear.z, self.point.acceleration.angular.x, self.point.acceleration.angular.y, self.point.acceleration.angular.z, self.time_from_start.sec, self.time_from_start.nanosec]
+        let v1: list[any] = [
+            self.point.pose.position.x,
+            self.point.pose.position.y,
+            self.point.pose.position.z,
+            self.point.pose.orientation.x,
+            self.point.pose.orientation.y,
+            self.point.pose.orientation.z,
+            self.point.pose.orientation.w,
+            self.point.velocity.linear.x,
+            self.point.velocity.linear.y,
+            self.point.velocity.linear.z,
+            self.point.velocity.angular.x,
+            self.point.velocity.angular.y,
+            self.point.velocity.angular.z,
+            self.point.acceleration.linear.x,
+            self.point.acceleration.linear.y,
+            self.point.acceleration.linear.z,
+            self.point.acceleration.angular.x,
+            self.point.acceleration.angular.y,
+            self.point.acceleration.angular.z,
+            self.time_from_start.sec,
+            self.time_from_start.nanosec,
+        ]
         _wpack("dddddddddddddddddddiI", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> CartesianTrajectoryPoint {
         let r0 = _unpack("dddddddddddddddddddiI", data, 4, 1)
-        return CartesianTrajectoryPoint(CartesianPoint(Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])), Twist(Vector3(r0[7], r0[8], r0[9]), Vector3(r0[10], r0[11], r0[12])), Accel(Vector3(r0[13], r0[14], r0[15]), Vector3(r0[16], r0[17], r0[18]))), Duration(r0[19], r0[20]))
+        return CartesianTrajectoryPoint(
+            CartesianPoint(
+                Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])),
+                Twist(Vector3(r0[7], r0[8], r0[9]), Vector3(r0[10], r0[11], r0[12])),
+                Accel(Vector3(r0[13], r0[14], r0[15]), Vector3(r0[16], r0[17], r0[18]))
+            ),
+            Duration(r0[19], r0[20])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> CartesianTrajectoryPoint {
         let r0 = _unpack("dddddddddddddddddddiI", data, 0, 0)
-        return CartesianTrajectoryPoint(CartesianPoint(Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])), Twist(Vector3(r0[7], r0[8], r0[9]), Vector3(r0[10], r0[11], r0[12])), Accel(Vector3(r0[13], r0[14], r0[15]), Vector3(r0[16], r0[17], r0[18]))), Duration(r0[19], r0[20]))
+        return CartesianTrajectoryPoint(
+            CartesianPoint(
+                Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])),
+                Twist(Vector3(r0[7], r0[8], r0[9]), Vector3(r0[10], r0[11], r0[12])),
+                Accel(Vector3(r0[13], r0[14], r0[15]), Vector3(r0[16], r0[17], r0[18]))
+            ),
+            Duration(r0[19], r0[20])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -2572,7 +3198,17 @@ pub class CartesianTrajectoryPoint {
         var pos = p
         let r0 = _unpack("dddddddddddddddddddiI", b, pos, m)
         pos = r0[21]
-        return (CartesianTrajectoryPoint(CartesianPoint(Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])), Twist(Vector3(r0[7], r0[8], r0[9]), Vector3(r0[10], r0[11], r0[12])), Accel(Vector3(r0[13], r0[14], r0[15]), Vector3(r0[16], r0[17], r0[18]))), Duration(r0[19], r0[20])), pos)
+        return (
+            CartesianTrajectoryPoint(
+                CartesianPoint(
+                    Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])),
+                    Twist(Vector3(r0[7], r0[8], r0[9]), Vector3(r0[10], r0[11], r0[12])),
+                    Accel(Vector3(r0[13], r0[14], r0[15]), Vector3(r0[16], r0[17], r0[18]))
+                ),
+                Duration(r0[19], r0[20])
+            ),
+            pos
+        )
     }
 }
 
@@ -2584,11 +3220,12 @@ pub class CartesianTrajectory {
     pub var header: Header
     pub var tracked_frame: str
     pub var points: list[CartesianTrajectoryPoint]
+
     fn init(
         self,
         header: Header? = null,
         tracked_frame: str = "",
-        points: list[CartesianTrajectoryPoint]? = null,
+        points: list[CartesianTrajectoryPoint]? = null
     ) {
         self.header = header ?? Header()
         self.tracked_frame = tracked_frame
@@ -2596,8 +3233,10 @@ pub class CartesianTrajectory {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is CartesianTrajectory) { return false }
-        return self.header == other.header and self.tracked_frame == other.tracked_frame and self.points == other.points
+        if not other is CartesianTrajectory { return false }
+        return self.header == other.header and
+            self.tracked_frame == other.tracked_frame and
+            self.points == other.points
     }
 
     fn __repr__(self) -> str {
@@ -2620,7 +3259,12 @@ pub class CartesianTrajectory {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.tracked_frame]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.tracked_frame,
+        ]
         _wpack("iISS", v1)
         _wpack("I", [self.points.len()])
         for item in self.points {
@@ -2663,11 +3307,12 @@ pub class GenericTrajectory {
     pub var header: Header
     pub var joint_trajectory: list[JointTrajectory]
     pub var cartesian_trajectory: list[CartesianTrajectory]
+
     fn init(
         self,
         header: Header? = null,
         joint_trajectory: list[JointTrajectory]? = null,
-        cartesian_trajectory: list[CartesianTrajectory]? = null,
+        cartesian_trajectory: list[CartesianTrajectory]? = null
     ) {
         self.header = header ?? Header()
         self.joint_trajectory = joint_trajectory ?? []
@@ -2675,8 +3320,10 @@ pub class GenericTrajectory {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GenericTrajectory) { return false }
-        return self.header == other.header and self.joint_trajectory == other.joint_trajectory and self.cartesian_trajectory == other.cartesian_trajectory
+        if not other is GenericTrajectory { return false }
+        return self.header == other.header and
+            self.joint_trajectory == other.joint_trajectory and
+            self.cartesian_trajectory == other.cartesian_trajectory
     }
 
     fn __repr__(self) -> str {
@@ -2766,6 +3413,7 @@ pub class MotionPlanRequest {
     pub var max_acceleration_scaling_factor: float
     pub var cartesian_speed_limited_link: str
     pub var max_cartesian_speed: float
+
     fn init(
         self,
         workspace_parameters: WorkspaceParameters? = null,
@@ -2782,7 +3430,7 @@ pub class MotionPlanRequest {
         max_velocity_scaling_factor: float = 0.0,
         max_acceleration_scaling_factor: float = 0.0,
         cartesian_speed_limited_link: str = "",
-        max_cartesian_speed: float = 0.0,
+        max_cartesian_speed: float = 0.0
     ) {
         self.workspace_parameters = workspace_parameters ?? WorkspaceParameters()
         self.start_state = start_state ?? RobotState()
@@ -2802,8 +3450,22 @@ pub class MotionPlanRequest {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MotionPlanRequest) { return false }
-        return self.workspace_parameters == other.workspace_parameters and self.start_state == other.start_state and self.goal_constraints == other.goal_constraints and self.path_constraints == other.path_constraints and self.trajectory_constraints == other.trajectory_constraints and self.reference_trajectories == other.reference_trajectories and self.pipeline_id == other.pipeline_id and self.planner_id == other.planner_id and self.group_name == other.group_name and self.num_planning_attempts == other.num_planning_attempts and self.allowed_planning_time == other.allowed_planning_time and self.max_velocity_scaling_factor == other.max_velocity_scaling_factor and self.max_acceleration_scaling_factor == other.max_acceleration_scaling_factor and self.cartesian_speed_limited_link == other.cartesian_speed_limited_link and self.max_cartesian_speed == other.max_cartesian_speed
+        if not other is MotionPlanRequest { return false }
+        return self.workspace_parameters == other.workspace_parameters and
+            self.start_state == other.start_state and
+            self.goal_constraints == other.goal_constraints and
+            self.path_constraints == other.path_constraints and
+            self.trajectory_constraints == other.trajectory_constraints and
+            self.reference_trajectories == other.reference_trajectories and
+            self.pipeline_id == other.pipeline_id and
+            self.planner_id == other.planner_id and
+            self.group_name == other.group_name and
+            self.num_planning_attempts == other.num_planning_attempts and
+            self.allowed_planning_time == other.allowed_planning_time and
+            self.max_velocity_scaling_factor == other.max_velocity_scaling_factor and
+            self.max_acceleration_scaling_factor == other.max_acceleration_scaling_factor and
+            self.cartesian_speed_limited_link == other.cartesian_speed_limited_link and
+            self.max_cartesian_speed == other.max_cartesian_speed
     }
 
     fn __repr__(self) -> str {
@@ -2826,7 +3488,17 @@ pub class MotionPlanRequest {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.workspace_parameters.header.stamp.sec, self.workspace_parameters.header.stamp.nanosec, self.workspace_parameters.header.frame_id, self.workspace_parameters.min_corner.x, self.workspace_parameters.min_corner.y, self.workspace_parameters.min_corner.z, self.workspace_parameters.max_corner.x, self.workspace_parameters.max_corner.y, self.workspace_parameters.max_corner.z]
+        let v1: list[any] = [
+            self.workspace_parameters.header.stamp.sec,
+            self.workspace_parameters.header.stamp.nanosec,
+            self.workspace_parameters.header.frame_id,
+            self.workspace_parameters.min_corner.x,
+            self.workspace_parameters.min_corner.y,
+            self.workspace_parameters.min_corner.z,
+            self.workspace_parameters.max_corner.x,
+            self.workspace_parameters.max_corner.y,
+            self.workspace_parameters.max_corner.z,
+        ]
         _wpack("iISdddddd", v1)
         self.start_state.wire_put()
         _wpack("I", [self.goal_constraints.len()])
@@ -2839,7 +3511,17 @@ pub class MotionPlanRequest {
         for item in self.reference_trajectories {
             item.wire_put()
         }
-        let v2: list[any] = [self.pipeline_id, self.planner_id, self.group_name, self.num_planning_attempts, self.allowed_planning_time, self.max_velocity_scaling_factor, self.max_acceleration_scaling_factor, self.cartesian_speed_limited_link, self.max_cartesian_speed]
+        let v2: list[any] = [
+            self.pipeline_id,
+            self.planner_id,
+            self.group_name,
+            self.num_planning_attempts,
+            self.allowed_planning_time,
+            self.max_velocity_scaling_factor,
+            self.max_acceleration_scaling_factor,
+            self.cartesian_speed_limited_link,
+            self.max_cartesian_speed,
+        ]
         _wpack("SSSidddSd", v2)
     }
 
@@ -2882,7 +3564,30 @@ pub class MotionPlanRequest {
         }
         let r1 = _unpack("SSSidddSd", b, pos, m)
         pos = r1[9]
-        return (MotionPlanRequest(WorkspaceParameters(Header(Time(r0[0], r0[1]), r0[2]), Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8])), t1[0], a2, t3[0], t4[0], a5, r1[0], r1[1], r1[2], r1[3], r1[4], r1[5], r1[6], r1[7], r1[8]), pos)
+        return (
+            MotionPlanRequest(
+                WorkspaceParameters(
+                    Header(Time(r0[0], r0[1]), r0[2]),
+                    Vector3(r0[3], r0[4], r0[5]),
+                    Vector3(r0[6], r0[7], r0[8])
+                ),
+                t1[0],
+                a2,
+                t3[0],
+                t4[0],
+                a5,
+                r1[0],
+                r1[1],
+                r1[2],
+                r1[3],
+                r1[4],
+                r1[5],
+                r1[6],
+                r1[7],
+                r1[8]
+            ),
+            pos
+        )
     }
 }
 
@@ -2893,17 +3598,14 @@ pub class MotionSequenceItem {
     pub static let PLAIN: bool = false
     pub var req: MotionPlanRequest
     pub var blend_radius: float
-    fn init(
-        self,
-        req: MotionPlanRequest? = null,
-        blend_radius: float = 0.0,
-    ) {
+
+    fn init(self, req: MotionPlanRequest? = null, blend_radius: float = 0.0) {
         self.req = req ?? MotionPlanRequest()
         self.blend_radius = blend_radius
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MotionSequenceItem) { return false }
+        if not other is MotionSequenceItem { return false }
         return self.req == other.req and self.blend_radius == other.blend_radius
     }
 
@@ -2959,15 +3661,13 @@ pub class MotionSequenceRequest {
     pub static let FIELDS: str = "items:145:0:0:moveit_msgs/msg/MotionSequenceItem"
     pub static let PLAIN: bool = false
     pub var items: list[MotionSequenceItem]
-    fn init(
-        self,
-        items: list[MotionSequenceItem]? = null,
-    ) {
+
+    fn init(self, items: list[MotionSequenceItem]? = null) {
         self.items = items ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MotionSequenceRequest) { return false }
+        if not other is MotionSequenceRequest { return false }
         return self.items == other.items
     }
 
@@ -3029,18 +3729,16 @@ pub class GlobalPlanner_Goal {
     pub static let PLAIN: bool = false
     pub var planning_group: str
     pub var motion_sequence: MotionSequenceRequest
-    fn init(
-        self,
-        planning_group: str = "",
-        motion_sequence: MotionSequenceRequest? = null,
-    ) {
+
+    fn init(self, planning_group: str = "", motion_sequence: MotionSequenceRequest? = null) {
         self.planning_group = planning_group
         self.motion_sequence = motion_sequence ?? MotionSequenceRequest()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GlobalPlanner_Goal) { return false }
-        return self.planning_group == other.planning_group and self.motion_sequence == other.motion_sequence
+        if not other is GlobalPlanner_Goal { return false }
+        return self.planning_group == other.planning_group and
+            self.motion_sequence == other.motion_sequence
     }
 
     fn __repr__(self) -> str {
@@ -3096,17 +3794,14 @@ pub class GlobalPlanner_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: GlobalPlanner_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: GlobalPlanner_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: GlobalPlanner_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? GlobalPlanner_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GlobalPlanner_SendGoal_Request) { return false }
+        if not other is GlobalPlanner_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -3164,17 +3859,14 @@ pub class GlobalPlanner_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GlobalPlanner_SendGoal_Response) { return false }
+        if not other is GlobalPlanner_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -3229,11 +3921,12 @@ pub class GlobalPlanner_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GlobalPlanner_SendGoal_Request]
     pub var response: list[GlobalPlanner_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GlobalPlanner_SendGoal_Request]? = null,
-        response: list[GlobalPlanner_SendGoal_Response]? = null,
+        response: list[GlobalPlanner_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -3241,8 +3934,10 @@ pub class GlobalPlanner_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GlobalPlanner_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GlobalPlanner_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -3265,17 +3960,27 @@ pub class GlobalPlanner_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/action/GlobalPlanner_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/GlobalPlanner_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/action/GlobalPlanner_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/GlobalPlanner_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -3314,7 +4019,14 @@ pub class GlobalPlanner_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GlobalPlanner_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GlobalPlanner_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -3324,15 +4036,13 @@ pub class HybridPlanner_Feedback {
     pub static let FIELDS: str = "feedback:17:0:0:"
     pub static let PLAIN: bool = false
     pub var feedback: str
-    fn init(
-        self,
-        feedback: str = "",
-    ) {
+
+    fn init(self, feedback: str = "") {
         self.feedback = feedback
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is HybridPlanner_Feedback) { return false }
+        if not other is HybridPlanner_Feedback { return false }
         return self.feedback == other.feedback
     }
 
@@ -3386,17 +4096,14 @@ pub class HybridPlanner_FeedbackMessage {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var feedback: HybridPlanner_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: HybridPlanner_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: HybridPlanner_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? HybridPlanner_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is HybridPlanner_FeedbackMessage) { return false }
+        if not other is HybridPlanner_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -3450,15 +4157,13 @@ pub class HybridPlanner_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is HybridPlanner_GetResult_Request) { return false }
+        if not other is HybridPlanner_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -3512,17 +4217,14 @@ pub class HybridPlanner_Result {
     pub static let PLAIN: bool = false
     pub var error_code: MoveItErrorCodes
     pub var error_message: str
-    fn init(
-        self,
-        error_code: MoveItErrorCodes? = null,
-        error_message: str = "",
-    ) {
+
+    fn init(self, error_code: MoveItErrorCodes? = null, error_message: str = "") {
         self.error_code = error_code ?? MoveItErrorCodes()
         self.error_message = error_message
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is HybridPlanner_Result) { return false }
+        if not other is HybridPlanner_Result { return false }
         return self.error_code == other.error_code and self.error_message == other.error_message
     }
 
@@ -3532,19 +4234,34 @@ pub class HybridPlanner_Result {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.error_code.val, self.error_code.message, self.error_code.source, self.error_message]
+        let v: list[any] = [
+            self.error_code.val,
+            self.error_code.message,
+            self.error_code.source,
+            self.error_message,
+        ]
         return _pack(1, "iSSS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.error_code.val, self.error_code.message, self.error_code.source, self.error_message]
+        let v: list[any] = [
+            self.error_code.val,
+            self.error_code.message,
+            self.error_code.source,
+            self.error_message,
+        ]
         return _pack(0, "iSSS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.error_code.val, self.error_code.message, self.error_code.source, self.error_message]
+        let v1: list[any] = [
+            self.error_code.val,
+            self.error_code.message,
+            self.error_code.source,
+            self.error_message,
+        ]
         _wpack("iSSS", v1)
     }
 
@@ -3576,17 +4293,14 @@ pub class HybridPlanner_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: HybridPlanner_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: HybridPlanner_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: HybridPlanner_Result? = null) {
         self.status = status
         self.result = result ?? HybridPlanner_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is HybridPlanner_GetResult_Response) { return false }
+        if not other is HybridPlanner_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -3596,32 +4310,56 @@ pub class HybridPlanner_GetResult_Response {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.status, self.result.error_code.val, self.result.error_code.message, self.result.error_code.source, self.result.error_message]
+        let v: list[any] = [
+            self.status,
+            self.result.error_code.val,
+            self.result.error_code.message,
+            self.result.error_code.source,
+            self.result.error_message,
+        ]
         return _pack(1, "biSSS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.status, self.result.error_code.val, self.result.error_code.message, self.result.error_code.source, self.result.error_message]
+        let v: list[any] = [
+            self.status,
+            self.result.error_code.val,
+            self.result.error_code.message,
+            self.result.error_code.source,
+            self.result.error_message,
+        ]
         return _pack(0, "biSSS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.status, self.result.error_code.val, self.result.error_code.message, self.result.error_code.source, self.result.error_message]
+        let v1: list[any] = [
+            self.status,
+            self.result.error_code.val,
+            self.result.error_code.message,
+            self.result.error_code.source,
+            self.result.error_message,
+        ]
         _wpack("biSSS", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> HybridPlanner_GetResult_Response {
         let r0 = _unpack("biSSS", data, 4, 1)
-        return HybridPlanner_GetResult_Response(r0[0], HybridPlanner_Result(MoveItErrorCodes(r0[1], r0[2], r0[3]), r0[4]))
+        return HybridPlanner_GetResult_Response(
+            r0[0],
+            HybridPlanner_Result(MoveItErrorCodes(r0[1], r0[2], r0[3]), r0[4])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> HybridPlanner_GetResult_Response {
         let r0 = _unpack("biSSS", data, 0, 0)
-        return HybridPlanner_GetResult_Response(r0[0], HybridPlanner_Result(MoveItErrorCodes(r0[1], r0[2], r0[3]), r0[4]))
+        return HybridPlanner_GetResult_Response(
+            r0[0],
+            HybridPlanner_Result(MoveItErrorCodes(r0[1], r0[2], r0[3]), r0[4])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -3629,7 +4367,13 @@ pub class HybridPlanner_GetResult_Response {
         var pos = p
         let r0 = _unpack("biSSS", b, pos, m)
         pos = r0[5]
-        return (HybridPlanner_GetResult_Response(r0[0], HybridPlanner_Result(MoveItErrorCodes(r0[1], r0[2], r0[3]), r0[4])), pos)
+        return (
+            HybridPlanner_GetResult_Response(
+                r0[0],
+                HybridPlanner_Result(MoveItErrorCodes(r0[1], r0[2], r0[3]), r0[4])
+            ),
+            pos
+        )
     }
 }
 
@@ -3641,11 +4385,12 @@ pub class HybridPlanner_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[HybridPlanner_GetResult_Request]
     pub var response: list[HybridPlanner_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[HybridPlanner_GetResult_Request]? = null,
-        response: list[HybridPlanner_GetResult_Response]? = null,
+        response: list[HybridPlanner_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -3653,8 +4398,10 @@ pub class HybridPlanner_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is HybridPlanner_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is HybridPlanner_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -3677,17 +4424,27 @@ pub class HybridPlanner_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/action/HybridPlanner_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/HybridPlanner_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/action/HybridPlanner_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/HybridPlanner_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -3726,7 +4483,14 @@ pub class HybridPlanner_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (HybridPlanner_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            HybridPlanner_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -3737,18 +4501,16 @@ pub class HybridPlanner_Goal {
     pub static let PLAIN: bool = false
     pub var planning_group: str
     pub var motion_sequence: MotionSequenceRequest
-    fn init(
-        self,
-        planning_group: str = "",
-        motion_sequence: MotionSequenceRequest? = null,
-    ) {
+
+    fn init(self, planning_group: str = "", motion_sequence: MotionSequenceRequest? = null) {
         self.planning_group = planning_group
         self.motion_sequence = motion_sequence ?? MotionSequenceRequest()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is HybridPlanner_Goal) { return false }
-        return self.planning_group == other.planning_group and self.motion_sequence == other.motion_sequence
+        if not other is HybridPlanner_Goal { return false }
+        return self.planning_group == other.planning_group and
+            self.motion_sequence == other.motion_sequence
     }
 
     fn __repr__(self) -> str {
@@ -3804,17 +4566,14 @@ pub class HybridPlanner_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: HybridPlanner_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: HybridPlanner_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: HybridPlanner_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? HybridPlanner_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is HybridPlanner_SendGoal_Request) { return false }
+        if not other is HybridPlanner_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -3872,17 +4631,14 @@ pub class HybridPlanner_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is HybridPlanner_SendGoal_Response) { return false }
+        if not other is HybridPlanner_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -3937,11 +4693,12 @@ pub class HybridPlanner_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[HybridPlanner_SendGoal_Request]
     pub var response: list[HybridPlanner_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[HybridPlanner_SendGoal_Request]? = null,
-        response: list[HybridPlanner_SendGoal_Response]? = null,
+        response: list[HybridPlanner_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -3949,8 +4706,10 @@ pub class HybridPlanner_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is HybridPlanner_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is HybridPlanner_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -3973,17 +4732,27 @@ pub class HybridPlanner_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/action/HybridPlanner_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/HybridPlanner_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/action/HybridPlanner_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/HybridPlanner_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -4022,7 +4791,14 @@ pub class HybridPlanner_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (HybridPlanner_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            HybridPlanner_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -4032,15 +4808,13 @@ pub class LocalPlanner_Feedback {
     pub static let FIELDS: str = "feedback:17:0:0:"
     pub static let PLAIN: bool = false
     pub var feedback: str
-    fn init(
-        self,
-        feedback: str = "",
-    ) {
+
+    fn init(self, feedback: str = "") {
         self.feedback = feedback
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LocalPlanner_Feedback) { return false }
+        if not other is LocalPlanner_Feedback { return false }
         return self.feedback == other.feedback
     }
 
@@ -4094,17 +4868,14 @@ pub class LocalPlanner_FeedbackMessage {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var feedback: LocalPlanner_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: LocalPlanner_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: LocalPlanner_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? LocalPlanner_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LocalPlanner_FeedbackMessage) { return false }
+        if not other is LocalPlanner_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -4158,15 +4929,13 @@ pub class LocalPlanner_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LocalPlanner_GetResult_Request) { return false }
+        if not other is LocalPlanner_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -4220,17 +4989,14 @@ pub class LocalPlanner_Result {
     pub static let PLAIN: bool = false
     pub var error_code: MoveItErrorCodes
     pub var error_message: str
-    fn init(
-        self,
-        error_code: MoveItErrorCodes? = null,
-        error_message: str = "",
-    ) {
+
+    fn init(self, error_code: MoveItErrorCodes? = null, error_message: str = "") {
         self.error_code = error_code ?? MoveItErrorCodes()
         self.error_message = error_message
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LocalPlanner_Result) { return false }
+        if not other is LocalPlanner_Result { return false }
         return self.error_code == other.error_code and self.error_message == other.error_message
     }
 
@@ -4240,19 +5006,34 @@ pub class LocalPlanner_Result {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.error_code.val, self.error_code.message, self.error_code.source, self.error_message]
+        let v: list[any] = [
+            self.error_code.val,
+            self.error_code.message,
+            self.error_code.source,
+            self.error_message,
+        ]
         return _pack(1, "iSSS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.error_code.val, self.error_code.message, self.error_code.source, self.error_message]
+        let v: list[any] = [
+            self.error_code.val,
+            self.error_code.message,
+            self.error_code.source,
+            self.error_message,
+        ]
         return _pack(0, "iSSS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.error_code.val, self.error_code.message, self.error_code.source, self.error_message]
+        let v1: list[any] = [
+            self.error_code.val,
+            self.error_code.message,
+            self.error_code.source,
+            self.error_message,
+        ]
         _wpack("iSSS", v1)
     }
 
@@ -4284,17 +5065,14 @@ pub class LocalPlanner_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: LocalPlanner_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: LocalPlanner_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: LocalPlanner_Result? = null) {
         self.status = status
         self.result = result ?? LocalPlanner_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LocalPlanner_GetResult_Response) { return false }
+        if not other is LocalPlanner_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -4304,32 +5082,56 @@ pub class LocalPlanner_GetResult_Response {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.status, self.result.error_code.val, self.result.error_code.message, self.result.error_code.source, self.result.error_message]
+        let v: list[any] = [
+            self.status,
+            self.result.error_code.val,
+            self.result.error_code.message,
+            self.result.error_code.source,
+            self.result.error_message,
+        ]
         return _pack(1, "biSSS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.status, self.result.error_code.val, self.result.error_code.message, self.result.error_code.source, self.result.error_message]
+        let v: list[any] = [
+            self.status,
+            self.result.error_code.val,
+            self.result.error_code.message,
+            self.result.error_code.source,
+            self.result.error_message,
+        ]
         return _pack(0, "biSSS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.status, self.result.error_code.val, self.result.error_code.message, self.result.error_code.source, self.result.error_message]
+        let v1: list[any] = [
+            self.status,
+            self.result.error_code.val,
+            self.result.error_code.message,
+            self.result.error_code.source,
+            self.result.error_message,
+        ]
         _wpack("biSSS", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> LocalPlanner_GetResult_Response {
         let r0 = _unpack("biSSS", data, 4, 1)
-        return LocalPlanner_GetResult_Response(r0[0], LocalPlanner_Result(MoveItErrorCodes(r0[1], r0[2], r0[3]), r0[4]))
+        return LocalPlanner_GetResult_Response(
+            r0[0],
+            LocalPlanner_Result(MoveItErrorCodes(r0[1], r0[2], r0[3]), r0[4])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> LocalPlanner_GetResult_Response {
         let r0 = _unpack("biSSS", data, 0, 0)
-        return LocalPlanner_GetResult_Response(r0[0], LocalPlanner_Result(MoveItErrorCodes(r0[1], r0[2], r0[3]), r0[4]))
+        return LocalPlanner_GetResult_Response(
+            r0[0],
+            LocalPlanner_Result(MoveItErrorCodes(r0[1], r0[2], r0[3]), r0[4])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -4337,7 +5139,13 @@ pub class LocalPlanner_GetResult_Response {
         var pos = p
         let r0 = _unpack("biSSS", b, pos, m)
         pos = r0[5]
-        return (LocalPlanner_GetResult_Response(r0[0], LocalPlanner_Result(MoveItErrorCodes(r0[1], r0[2], r0[3]), r0[4])), pos)
+        return (
+            LocalPlanner_GetResult_Response(
+                r0[0],
+                LocalPlanner_Result(MoveItErrorCodes(r0[1], r0[2], r0[3]), r0[4])
+            ),
+            pos
+        )
     }
 }
 
@@ -4349,11 +5157,12 @@ pub class LocalPlanner_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[LocalPlanner_GetResult_Request]
     pub var response: list[LocalPlanner_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[LocalPlanner_GetResult_Request]? = null,
-        response: list[LocalPlanner_GetResult_Response]? = null,
+        response: list[LocalPlanner_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -4361,8 +5170,10 @@ pub class LocalPlanner_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LocalPlanner_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is LocalPlanner_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -4385,17 +5196,27 @@ pub class LocalPlanner_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/action/LocalPlanner_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/LocalPlanner_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/action/LocalPlanner_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/LocalPlanner_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -4434,7 +5255,14 @@ pub class LocalPlanner_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (LocalPlanner_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            LocalPlanner_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -4444,15 +5272,13 @@ pub class LocalPlanner_Goal {
     pub static let FIELDS: str = "local_constraints:145:0:0:moveit_msgs/msg/Constraints"
     pub static let PLAIN: bool = false
     pub var local_constraints: list[Constraints]
-    fn init(
-        self,
-        local_constraints: list[Constraints]? = null,
-    ) {
+
+    fn init(self, local_constraints: list[Constraints]? = null) {
         self.local_constraints = local_constraints ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LocalPlanner_Goal) { return false }
+        if not other is LocalPlanner_Goal { return false }
         return self.local_constraints == other.local_constraints
     }
 
@@ -4514,17 +5340,14 @@ pub class LocalPlanner_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: LocalPlanner_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: LocalPlanner_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: LocalPlanner_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? LocalPlanner_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LocalPlanner_SendGoal_Request) { return false }
+        if not other is LocalPlanner_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -4582,17 +5405,14 @@ pub class LocalPlanner_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LocalPlanner_SendGoal_Response) { return false }
+        if not other is LocalPlanner_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -4647,11 +5467,12 @@ pub class LocalPlanner_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[LocalPlanner_SendGoal_Request]
     pub var response: list[LocalPlanner_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[LocalPlanner_SendGoal_Request]? = null,
-        response: list[LocalPlanner_SendGoal_Response]? = null,
+        response: list[LocalPlanner_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -4659,8 +5480,10 @@ pub class LocalPlanner_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LocalPlanner_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is LocalPlanner_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -4683,17 +5506,27 @@ pub class LocalPlanner_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/action/LocalPlanner_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/LocalPlanner_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/action/LocalPlanner_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/LocalPlanner_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -4732,7 +5565,14 @@ pub class LocalPlanner_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (LocalPlanner_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            LocalPlanner_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -4742,15 +5582,13 @@ pub class MoveGroupSequence_Feedback {
     pub static let FIELDS: str = "state:17:0:0:"
     pub static let PLAIN: bool = false
     pub var state: str
-    fn init(
-        self,
-        state: str = "",
-    ) {
+
+    fn init(self, state: str = "") {
         self.state = state
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MoveGroupSequence_Feedback) { return false }
+        if not other is MoveGroupSequence_Feedback { return false }
         return self.state == other.state
     }
 
@@ -4804,17 +5642,14 @@ pub class MoveGroupSequence_FeedbackMessage {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var feedback: MoveGroupSequence_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: MoveGroupSequence_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: MoveGroupSequence_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? MoveGroupSequence_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MoveGroupSequence_FeedbackMessage) { return false }
+        if not other is MoveGroupSequence_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -4857,7 +5692,10 @@ pub class MoveGroupSequence_FeedbackMessage {
         var pos = p
         let r0 = _unpack("16BS", b, pos, m)
         pos = r0[2]
-        return (MoveGroupSequence_FeedbackMessage(UUID(r0[0]), MoveGroupSequence_Feedback(r0[1])), pos)
+        return (
+            MoveGroupSequence_FeedbackMessage(UUID(r0[0]), MoveGroupSequence_Feedback(r0[1])),
+            pos
+        )
     }
 }
 
@@ -4868,15 +5706,13 @@ pub class MoveGroupSequence_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MoveGroupSequence_GetResult_Request) { return false }
+        if not other is MoveGroupSequence_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -4932,12 +5768,13 @@ pub class MotionSequenceResponse {
     pub var sequence_start: RobotState
     pub var planned_trajectories: list[RobotTrajectory]
     pub var planning_time: float
+
     fn init(
         self,
         error_code: MoveItErrorCodes? = null,
         sequence_start: RobotState? = null,
         planned_trajectories: list[RobotTrajectory]? = null,
-        planning_time: float = 0.0,
+        planning_time: float = 0.0
     ) {
         self.error_code = error_code ?? MoveItErrorCodes()
         self.sequence_start = sequence_start ?? RobotState()
@@ -4946,8 +5783,11 @@ pub class MotionSequenceResponse {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MotionSequenceResponse) { return false }
-        return self.error_code == other.error_code and self.sequence_start == other.sequence_start and self.planned_trajectories == other.planned_trajectories and self.planning_time == other.planning_time
+        if not other is MotionSequenceResponse { return false }
+        return self.error_code == other.error_code and
+            self.sequence_start == other.sequence_start and
+            self.planned_trajectories == other.planned_trajectories and
+            self.planning_time == other.planning_time
     }
 
     fn __repr__(self) -> str {
@@ -5008,7 +5848,10 @@ pub class MotionSequenceResponse {
         }
         let r1 = _unpack("d", b, pos, m)
         pos = r1[1]
-        return (MotionSequenceResponse(MoveItErrorCodes(r0[0], r0[1], r0[2]), t1[0], a2, r1[0]), pos)
+        return (
+            MotionSequenceResponse(MoveItErrorCodes(r0[0], r0[1], r0[2]), t1[0], a2, r1[0]),
+            pos
+        )
     }
 }
 
@@ -5018,15 +5861,13 @@ pub class MoveGroupSequence_Result {
     pub static let FIELDS: str = "response:1:0:0:moveit_msgs/msg/MotionSequenceResponse"
     pub static let PLAIN: bool = false
     pub var response: MotionSequenceResponse
-    fn init(
-        self,
-        response: MotionSequenceResponse? = null,
-    ) {
+
+    fn init(self, response: MotionSequenceResponse? = null) {
         self.response = response ?? MotionSequenceResponse()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MoveGroupSequence_Result) { return false }
+        if not other is MoveGroupSequence_Result { return false }
         return self.response == other.response
     }
 
@@ -5079,17 +5920,14 @@ pub class MoveGroupSequence_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: MoveGroupSequence_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: MoveGroupSequence_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: MoveGroupSequence_Result? = null) {
         self.status = status
         self.result = result ?? MoveGroupSequence_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MoveGroupSequence_GetResult_Response) { return false }
+        if not other is MoveGroupSequence_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -5129,7 +5967,11 @@ pub class MoveGroupSequence_GetResult_Response {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (MoveGroupSequence_GetResult_Response, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (MoveGroupSequence_GetResult_Response, int) {
         var pos = p
         let r0 = _unpack("b", b, pos, m)
         pos = r0[1]
@@ -5147,11 +5989,12 @@ pub class MoveGroupSequence_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[MoveGroupSequence_GetResult_Request]
     pub var response: list[MoveGroupSequence_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[MoveGroupSequence_GetResult_Request]? = null,
-        response: list[MoveGroupSequence_GetResult_Response]? = null,
+        response: list[MoveGroupSequence_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -5159,8 +6002,10 @@ pub class MoveGroupSequence_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MoveGroupSequence_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is MoveGroupSequence_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -5183,17 +6028,27 @@ pub class MoveGroupSequence_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/action/MoveGroupSequence_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/MoveGroupSequence_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/action/MoveGroupSequence_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/MoveGroupSequence_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -5232,7 +6087,14 @@ pub class MoveGroupSequence_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (MoveGroupSequence_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            MoveGroupSequence_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -5242,15 +6104,13 @@ pub class AllowedCollisionEntry {
     pub static let FIELDS: str = "enabled:159:0:0:"
     pub static let PLAIN: bool = false
     pub var enabled: list[bool]
-    fn init(
-        self,
-        enabled: list[bool]? = null,
-    ) {
+
+    fn init(self, enabled: list[bool]? = null) {
         self.enabled = enabled ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AllowedCollisionEntry) { return false }
+        if not other is AllowedCollisionEntry { return false }
         return self.enabled == other.enabled
     }
 
@@ -5306,12 +6166,13 @@ pub class AllowedCollisionMatrix {
     pub var entry_values: list[AllowedCollisionEntry]
     pub var default_entry_names: list[str]
     pub var default_entry_values: list[bool]
+
     fn init(
         self,
         entry_names: list[str]? = null,
         entry_values: list[AllowedCollisionEntry]? = null,
         default_entry_names: list[str]? = null,
-        default_entry_values: list[bool]? = null,
+        default_entry_values: list[bool]? = null
     ) {
         self.entry_names = entry_names ?? []
         self.entry_values = entry_values ?? []
@@ -5320,8 +6181,11 @@ pub class AllowedCollisionMatrix {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AllowedCollisionMatrix) { return false }
-        return self.entry_names == other.entry_names and self.entry_values == other.entry_values and self.default_entry_names == other.default_entry_names and self.default_entry_values == other.default_entry_values
+        if not other is AllowedCollisionMatrix { return false }
+        return self.entry_names == other.entry_names and
+            self.entry_values == other.entry_values and
+            self.default_entry_names == other.default_entry_names and
+            self.default_entry_values == other.default_entry_values
     }
 
     fn __repr__(self) -> str {
@@ -5390,17 +6254,14 @@ pub class LinkPadding {
     pub static let PLAIN: bool = false
     pub var link_name: str
     pub var padding: float
-    fn init(
-        self,
-        link_name: str = "",
-        padding: float = 0.0,
-    ) {
+
+    fn init(self, link_name: str = "", padding: float = 0.0) {
         self.link_name = link_name
         self.padding = padding
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LinkPadding) { return false }
+        if not other is LinkPadding { return false }
         return self.link_name == other.link_name and self.padding == other.padding
     }
 
@@ -5454,17 +6315,14 @@ pub class LinkScale {
     pub static let PLAIN: bool = false
     pub var link_name: str
     pub var scale: float
-    fn init(
-        self,
-        link_name: str = "",
-        scale: float = 0.0,
-    ) {
+
+    fn init(self, link_name: str = "", scale: float = 0.0) {
         self.link_name = link_name
         self.scale = scale
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LinkScale) { return false }
+        if not other is LinkScale { return false }
         return self.link_name == other.link_name and self.scale == other.scale
     }
 
@@ -5518,17 +6376,14 @@ pub class ObjectColor {
     pub static let PLAIN: bool = false
     pub var id: str
     pub var color: ColorRGBA
-    fn init(
-        self,
-        id: str = "",
-        color: ColorRGBA? = null,
-    ) {
+
+    fn init(self, id: str = "", color: ColorRGBA? = null) {
         self.id = id
         self.color = color ?? ColorRGBA()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ObjectColor) { return false }
+        if not other is ObjectColor { return false }
         return self.id == other.id and self.color == other.color
     }
 
@@ -5582,17 +6437,18 @@ pub class PlanningSceneWorld {
     pub static let PLAIN: bool = false
     pub var collision_objects: list[CollisionObject]
     pub var octomap: OctomapWithPose
+
     fn init(
         self,
         collision_objects: list[CollisionObject]? = null,
-        octomap: OctomapWithPose? = null,
+        octomap: OctomapWithPose? = null
     ) {
         self.collision_objects = collision_objects ?? []
         self.octomap = octomap ?? OctomapWithPose()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is PlanningSceneWorld) { return false }
+        if not other is PlanningSceneWorld { return false }
         return self.collision_objects == other.collision_objects and self.octomap == other.octomap
     }
 
@@ -5620,7 +6476,25 @@ pub class PlanningSceneWorld {
         for item in self.collision_objects {
             item.wire_put()
         }
-        let v1: list[any] = [self.octomap.header.stamp.sec, self.octomap.header.stamp.nanosec, self.octomap.header.frame_id, self.octomap.origin.position.x, self.octomap.origin.position.y, self.octomap.origin.position.z, self.octomap.origin.orientation.x, self.octomap.origin.orientation.y, self.octomap.origin.orientation.z, self.octomap.origin.orientation.w, self.octomap.octomap.header.stamp.sec, self.octomap.octomap.header.stamp.nanosec, self.octomap.octomap.header.frame_id, self.octomap.octomap.binary, self.octomap.octomap.id, self.octomap.octomap.resolution, self.octomap.octomap.data]
+        let v1: list[any] = [
+            self.octomap.header.stamp.sec,
+            self.octomap.header.stamp.nanosec,
+            self.octomap.header.frame_id,
+            self.octomap.origin.position.x,
+            self.octomap.origin.position.y,
+            self.octomap.origin.position.z,
+            self.octomap.origin.orientation.x,
+            self.octomap.origin.orientation.y,
+            self.octomap.origin.orientation.z,
+            self.octomap.origin.orientation.w,
+            self.octomap.octomap.header.stamp.sec,
+            self.octomap.octomap.header.stamp.nanosec,
+            self.octomap.octomap.header.frame_id,
+            self.octomap.octomap.binary,
+            self.octomap.octomap.id,
+            self.octomap.octomap.resolution,
+            self.octomap.octomap.data,
+        ]
         _wpack("iISdddddddiIS?Sd*b", v1)
     }
 
@@ -5647,7 +6521,23 @@ pub class PlanningSceneWorld {
         }
         let r0 = _unpack("iISdddddddiIS?Sd*b", b, pos, m)
         pos = r0[17]
-        return (PlanningSceneWorld(a1, OctomapWithPose(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), Octomap(Header(Time(r0[10], r0[11]), r0[12]), r0[13], r0[14], r0[15], r0[16]))), pos)
+        return (
+            PlanningSceneWorld(
+                a1,
+                OctomapWithPose(
+                    Header(Time(r0[0], r0[1]), r0[2]),
+                    Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])),
+                    Octomap(
+                        Header(Time(r0[10], r0[11]), r0[12]),
+                        r0[13],
+                        r0[14],
+                        r0[15],
+                        r0[16]
+                    )
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -5666,6 +6556,7 @@ pub class PlanningScene {
     pub var object_colors: list[ObjectColor]
     pub var world: PlanningSceneWorld
     pub var is_diff: bool
+
     fn init(
         self,
         name: str = "",
@@ -5677,7 +6568,7 @@ pub class PlanningScene {
         link_scale: list[LinkScale]? = null,
         object_colors: list[ObjectColor]? = null,
         world: PlanningSceneWorld? = null,
-        is_diff: bool = false,
+        is_diff: bool = false
     ) {
         self.name = name
         self.robot_state = robot_state ?? RobotState()
@@ -5692,8 +6583,17 @@ pub class PlanningScene {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is PlanningScene) { return false }
-        return self.name == other.name and self.robot_state == other.robot_state and self.robot_model_name == other.robot_model_name and self.fixed_frame_transforms == other.fixed_frame_transforms and self.allowed_collision_matrix == other.allowed_collision_matrix and self.link_padding == other.link_padding and self.link_scale == other.link_scale and self.object_colors == other.object_colors and self.world == other.world and self.is_diff == other.is_diff
+        if not other is PlanningScene { return false }
+        return self.name == other.name and
+            self.robot_state == other.robot_state and
+            self.robot_model_name == other.robot_model_name and
+            self.fixed_frame_transforms == other.fixed_frame_transforms and
+            self.allowed_collision_matrix == other.allowed_collision_matrix and
+            self.link_padding == other.link_padding and
+            self.link_scale == other.link_scale and
+            self.object_colors == other.object_colors and
+            self.world == other.world and
+            self.is_diff == other.is_diff
     }
 
     fn __repr__(self) -> str {
@@ -5817,6 +6717,7 @@ pub class PlanningOptions {
     pub var replan: bool
     pub var replan_attempts: int
     pub var replan_delay: float
+
     fn init(
         self,
         planning_scene_diff: PlanningScene? = null,
@@ -5826,7 +6727,7 @@ pub class PlanningOptions {
         max_safe_execution_cost: float = 0.0,
         replan: bool = false,
         replan_attempts: int = 0,
-        replan_delay: float = 0.0,
+        replan_delay: float = 0.0
     ) {
         self.planning_scene_diff = planning_scene_diff ?? PlanningScene()
         self.plan_only = plan_only
@@ -5839,8 +6740,15 @@ pub class PlanningOptions {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is PlanningOptions) { return false }
-        return self.planning_scene_diff == other.planning_scene_diff and self.plan_only == other.plan_only and self.look_around == other.look_around and self.look_around_attempts == other.look_around_attempts and self.max_safe_execution_cost == other.max_safe_execution_cost and self.replan == other.replan and self.replan_attempts == other.replan_attempts and self.replan_delay == other.replan_delay
+        if not other is PlanningOptions { return false }
+        return self.planning_scene_diff == other.planning_scene_diff and
+            self.plan_only == other.plan_only and
+            self.look_around == other.look_around and
+            self.look_around_attempts == other.look_around_attempts and
+            self.max_safe_execution_cost == other.max_safe_execution_cost and
+            self.replan == other.replan and
+            self.replan_attempts == other.replan_attempts and
+            self.replan_delay == other.replan_delay
     }
 
     fn __repr__(self) -> str {
@@ -5864,7 +6772,15 @@ pub class PlanningOptions {
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
         self.planning_scene_diff.wire_put()
-        let v1: list[any] = [self.plan_only, self.look_around, self.look_around_attempts, self.max_safe_execution_cost, self.replan, self.replan_attempts, self.replan_delay]
+        let v1: list[any] = [
+            self.plan_only,
+            self.look_around,
+            self.look_around_attempts,
+            self.max_safe_execution_cost,
+            self.replan,
+            self.replan_attempts,
+            self.replan_delay,
+        ]
         _wpack("??id?id", v1)
     }
 
@@ -5896,17 +6812,18 @@ pub class MoveGroupSequence_Goal {
     pub static let PLAIN: bool = false
     pub var request: MotionSequenceRequest
     pub var planning_options: PlanningOptions
+
     fn init(
         self,
         request: MotionSequenceRequest? = null,
-        planning_options: PlanningOptions? = null,
+        planning_options: PlanningOptions? = null
     ) {
         self.request = request ?? MotionSequenceRequest()
         self.planning_options = planning_options ?? PlanningOptions()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MoveGroupSequence_Goal) { return false }
+        if not other is MoveGroupSequence_Goal { return false }
         return self.request == other.request and self.planning_options == other.planning_options
     }
 
@@ -5962,17 +6879,14 @@ pub class MoveGroupSequence_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: MoveGroupSequence_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: MoveGroupSequence_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: MoveGroupSequence_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? MoveGroupSequence_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MoveGroupSequence_SendGoal_Request) { return false }
+        if not other is MoveGroupSequence_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -6030,17 +6944,14 @@ pub class MoveGroupSequence_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MoveGroupSequence_SendGoal_Response) { return false }
+        if not other is MoveGroupSequence_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -6095,11 +7006,12 @@ pub class MoveGroupSequence_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[MoveGroupSequence_SendGoal_Request]
     pub var response: list[MoveGroupSequence_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[MoveGroupSequence_SendGoal_Request]? = null,
-        response: list[MoveGroupSequence_SendGoal_Response]? = null,
+        response: list[MoveGroupSequence_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -6107,8 +7019,10 @@ pub class MoveGroupSequence_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MoveGroupSequence_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is MoveGroupSequence_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -6131,17 +7045,27 @@ pub class MoveGroupSequence_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/action/MoveGroupSequence_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/MoveGroupSequence_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/action/MoveGroupSequence_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/MoveGroupSequence_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -6180,7 +7104,14 @@ pub class MoveGroupSequence_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (MoveGroupSequence_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            MoveGroupSequence_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -6190,15 +7121,13 @@ pub class MoveGroup_Feedback {
     pub static let FIELDS: str = "state:17:0:0:"
     pub static let PLAIN: bool = false
     pub var state: str
-    fn init(
-        self,
-        state: str = "",
-    ) {
+
+    fn init(self, state: str = "") {
         self.state = state
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MoveGroup_Feedback) { return false }
+        if not other is MoveGroup_Feedback { return false }
         return self.state == other.state
     }
 
@@ -6252,17 +7181,14 @@ pub class MoveGroup_FeedbackMessage {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var feedback: MoveGroup_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: MoveGroup_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: MoveGroup_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? MoveGroup_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MoveGroup_FeedbackMessage) { return false }
+        if not other is MoveGroup_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -6316,15 +7242,13 @@ pub class MoveGroup_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MoveGroup_GetResult_Request) { return false }
+        if not other is MoveGroup_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -6381,13 +7305,14 @@ pub class MoveGroup_Result {
     pub var planned_trajectory: RobotTrajectory
     pub var executed_trajectory: RobotTrajectory
     pub var planning_time: float
+
     fn init(
         self,
         error_code: MoveItErrorCodes? = null,
         trajectory_start: RobotState? = null,
         planned_trajectory: RobotTrajectory? = null,
         executed_trajectory: RobotTrajectory? = null,
-        planning_time: float = 0.0,
+        planning_time: float = 0.0
     ) {
         self.error_code = error_code ?? MoveItErrorCodes()
         self.trajectory_start = trajectory_start ?? RobotState()
@@ -6397,8 +7322,12 @@ pub class MoveGroup_Result {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MoveGroup_Result) { return false }
-        return self.error_code == other.error_code and self.trajectory_start == other.trajectory_start and self.planned_trajectory == other.planned_trajectory and self.executed_trajectory == other.executed_trajectory and self.planning_time == other.planning_time
+        if not other is MoveGroup_Result { return false }
+        return self.error_code == other.error_code and
+            self.trajectory_start == other.trajectory_start and
+            self.planned_trajectory == other.planned_trajectory and
+            self.executed_trajectory == other.executed_trajectory and
+            self.planning_time == other.planning_time
     }
 
     fn __repr__(self) -> str {
@@ -6453,7 +7382,16 @@ pub class MoveGroup_Result {
         pos = t3[1]
         let r1 = _unpack("d", b, pos, m)
         pos = r1[1]
-        return (MoveGroup_Result(MoveItErrorCodes(r0[0], r0[1], r0[2]), t1[0], t2[0], t3[0], r1[0]), pos)
+        return (
+            MoveGroup_Result(
+                MoveItErrorCodes(r0[0], r0[1], r0[2]),
+                t1[0],
+                t2[0],
+                t3[0],
+                r1[0]
+            ),
+            pos
+        )
     }
 }
 
@@ -6464,17 +7402,14 @@ pub class MoveGroup_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: MoveGroup_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: MoveGroup_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: MoveGroup_Result? = null) {
         self.status = status
         self.result = result ?? MoveGroup_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MoveGroup_GetResult_Response) { return false }
+        if not other is MoveGroup_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -6532,11 +7467,12 @@ pub class MoveGroup_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[MoveGroup_GetResult_Request]
     pub var response: list[MoveGroup_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[MoveGroup_GetResult_Request]? = null,
-        response: list[MoveGroup_GetResult_Response]? = null,
+        response: list[MoveGroup_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -6544,8 +7480,10 @@ pub class MoveGroup_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MoveGroup_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is MoveGroup_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -6568,17 +7506,27 @@ pub class MoveGroup_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/action/MoveGroup_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/MoveGroup_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/action/MoveGroup_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/MoveGroup_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -6617,7 +7565,14 @@ pub class MoveGroup_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (MoveGroup_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            MoveGroup_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -6628,17 +7583,14 @@ pub class MoveGroup_Goal {
     pub static let PLAIN: bool = false
     pub var request: MotionPlanRequest
     pub var planning_options: PlanningOptions
-    fn init(
-        self,
-        request: MotionPlanRequest? = null,
-        planning_options: PlanningOptions? = null,
-    ) {
+
+    fn init(self, request: MotionPlanRequest? = null, planning_options: PlanningOptions? = null) {
         self.request = request ?? MotionPlanRequest()
         self.planning_options = planning_options ?? PlanningOptions()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MoveGroup_Goal) { return false }
+        if not other is MoveGroup_Goal { return false }
         return self.request == other.request and self.planning_options == other.planning_options
     }
 
@@ -6694,17 +7646,14 @@ pub class MoveGroup_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: MoveGroup_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: MoveGroup_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: MoveGroup_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? MoveGroup_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MoveGroup_SendGoal_Request) { return false }
+        if not other is MoveGroup_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -6762,17 +7711,14 @@ pub class MoveGroup_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MoveGroup_SendGoal_Response) { return false }
+        if not other is MoveGroup_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -6827,11 +7773,12 @@ pub class MoveGroup_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[MoveGroup_SendGoal_Request]
     pub var response: list[MoveGroup_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[MoveGroup_SendGoal_Request]? = null,
-        response: list[MoveGroup_SendGoal_Response]? = null,
+        response: list[MoveGroup_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -6839,8 +7786,10 @@ pub class MoveGroup_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MoveGroup_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is MoveGroup_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -6863,17 +7812,27 @@ pub class MoveGroup_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/action/MoveGroup_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/MoveGroup_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/action/MoveGroup_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/MoveGroup_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -6912,7 +7871,14 @@ pub class MoveGroup_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (MoveGroup_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            MoveGroup_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -6922,15 +7888,13 @@ pub class Pickup_Feedback {
     pub static let FIELDS: str = "state:17:0:0:"
     pub static let PLAIN: bool = false
     pub var state: str
-    fn init(
-        self,
-        state: str = "",
-    ) {
+
+    fn init(self, state: str = "") {
         self.state = state
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Pickup_Feedback) { return false }
+        if not other is Pickup_Feedback { return false }
         return self.state == other.state
     }
 
@@ -6984,17 +7948,14 @@ pub class Pickup_FeedbackMessage {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var feedback: Pickup_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: Pickup_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: Pickup_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? Pickup_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Pickup_FeedbackMessage) { return false }
+        if not other is Pickup_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -7048,15 +8009,13 @@ pub class Pickup_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Pickup_GetResult_Request) { return false }
+        if not other is Pickup_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -7111,11 +8070,12 @@ pub class GripperTranslation {
     pub var direction: Vector3Stamped
     pub var desired_distance: float
     pub var min_distance: float
+
     fn init(
         self,
         direction: Vector3Stamped? = null,
         desired_distance: float = 0.0,
-        min_distance: float = 0.0,
+        min_distance: float = 0.0
     ) {
         self.direction = direction ?? Vector3Stamped()
         self.desired_distance = desired_distance
@@ -7123,8 +8083,10 @@ pub class GripperTranslation {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GripperTranslation) { return false }
-        return self.direction == other.direction and self.desired_distance == other.desired_distance and self.min_distance == other.min_distance
+        if not other is GripperTranslation { return false }
+        return self.direction == other.direction and
+            self.desired_distance == other.desired_distance and
+            self.min_distance == other.min_distance
     }
 
     fn __repr__(self) -> str {
@@ -7133,32 +8095,67 @@ pub class GripperTranslation {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.direction.header.stamp.sec, self.direction.header.stamp.nanosec, self.direction.header.frame_id, self.direction.vector.x, self.direction.vector.y, self.direction.vector.z, self.desired_distance, self.min_distance]
+        let v: list[any] = [
+            self.direction.header.stamp.sec,
+            self.direction.header.stamp.nanosec,
+            self.direction.header.frame_id,
+            self.direction.vector.x,
+            self.direction.vector.y,
+            self.direction.vector.z,
+            self.desired_distance,
+            self.min_distance,
+        ]
         return _pack(1, "iISdddff", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.direction.header.stamp.sec, self.direction.header.stamp.nanosec, self.direction.header.frame_id, self.direction.vector.x, self.direction.vector.y, self.direction.vector.z, self.desired_distance, self.min_distance]
+        let v: list[any] = [
+            self.direction.header.stamp.sec,
+            self.direction.header.stamp.nanosec,
+            self.direction.header.frame_id,
+            self.direction.vector.x,
+            self.direction.vector.y,
+            self.direction.vector.z,
+            self.desired_distance,
+            self.min_distance,
+        ]
         return _pack(0, "iISdddff", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.direction.header.stamp.sec, self.direction.header.stamp.nanosec, self.direction.header.frame_id, self.direction.vector.x, self.direction.vector.y, self.direction.vector.z, self.desired_distance, self.min_distance]
+        let v1: list[any] = [
+            self.direction.header.stamp.sec,
+            self.direction.header.stamp.nanosec,
+            self.direction.header.frame_id,
+            self.direction.vector.x,
+            self.direction.vector.y,
+            self.direction.vector.z,
+            self.desired_distance,
+            self.min_distance,
+        ]
         _wpack("iISdddff", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> GripperTranslation {
         let r0 = _unpack("iISdddff", data, 4, 1)
-        return GripperTranslation(Vector3Stamped(Header(Time(r0[0], r0[1]), r0[2]), Vector3(r0[3], r0[4], r0[5])), r0[6], r0[7])
+        return GripperTranslation(
+            Vector3Stamped(Header(Time(r0[0], r0[1]), r0[2]), Vector3(r0[3], r0[4], r0[5])),
+            r0[6],
+            r0[7]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> GripperTranslation {
         let r0 = _unpack("iISdddff", data, 0, 0)
-        return GripperTranslation(Vector3Stamped(Header(Time(r0[0], r0[1]), r0[2]), Vector3(r0[3], r0[4], r0[5])), r0[6], r0[7])
+        return GripperTranslation(
+            Vector3Stamped(Header(Time(r0[0], r0[1]), r0[2]), Vector3(r0[3], r0[4], r0[5])),
+            r0[6],
+            r0[7]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -7166,7 +8163,17 @@ pub class GripperTranslation {
         var pos = p
         let r0 = _unpack("iISdddff", b, pos, m)
         pos = r0[8]
-        return (GripperTranslation(Vector3Stamped(Header(Time(r0[0], r0[1]), r0[2]), Vector3(r0[3], r0[4], r0[5])), r0[6], r0[7]), pos)
+        return (
+            GripperTranslation(
+                Vector3Stamped(
+                    Header(Time(r0[0], r0[1]), r0[2]),
+                    Vector3(r0[3], r0[4], r0[5])
+                ),
+                r0[6],
+                r0[7]
+            ),
+            pos
+        )
     }
 }
 
@@ -7185,6 +8192,7 @@ pub class Grasp {
     pub var post_place_retreat: GripperTranslation
     pub var max_contact_force: float
     pub var allowed_touch_objects: list[str]
+
     fn init(
         self,
         id: str = "",
@@ -7196,7 +8204,7 @@ pub class Grasp {
         post_grasp_retreat: GripperTranslation? = null,
         post_place_retreat: GripperTranslation? = null,
         max_contact_force: float = 0.0,
-        allowed_touch_objects: list[str]? = null,
+        allowed_touch_objects: list[str]? = null
     ) {
         self.id = id
         self.pre_grasp_posture = pre_grasp_posture ?? JointTrajectory()
@@ -7211,8 +8219,17 @@ pub class Grasp {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Grasp) { return false }
-        return self.id == other.id and self.pre_grasp_posture == other.pre_grasp_posture and self.grasp_posture == other.grasp_posture and self.grasp_pose == other.grasp_pose and self.grasp_quality == other.grasp_quality and self.pre_grasp_approach == other.pre_grasp_approach and self.post_grasp_retreat == other.post_grasp_retreat and self.post_place_retreat == other.post_place_retreat and self.max_contact_force == other.max_contact_force and self.allowed_touch_objects == other.allowed_touch_objects
+        if not other is Grasp { return false }
+        return self.id == other.id and
+            self.pre_grasp_posture == other.pre_grasp_posture and
+            self.grasp_posture == other.grasp_posture and
+            self.grasp_pose == other.grasp_pose and
+            self.grasp_quality == other.grasp_quality and
+            self.pre_grasp_approach == other.pre_grasp_approach and
+            self.post_grasp_retreat == other.post_grasp_retreat and
+            self.post_place_retreat == other.post_place_retreat and
+            self.max_contact_force == other.max_contact_force and
+            self.allowed_touch_objects == other.allowed_touch_objects
     }
 
     fn __repr__(self) -> str {
@@ -7239,7 +8256,45 @@ pub class Grasp {
         _wpack("S", v1)
         self.pre_grasp_posture.wire_put()
         self.grasp_posture.wire_put()
-        let v2: list[any] = [self.grasp_pose.header.stamp.sec, self.grasp_pose.header.stamp.nanosec, self.grasp_pose.header.frame_id, self.grasp_pose.pose.position.x, self.grasp_pose.pose.position.y, self.grasp_pose.pose.position.z, self.grasp_pose.pose.orientation.x, self.grasp_pose.pose.orientation.y, self.grasp_pose.pose.orientation.z, self.grasp_pose.pose.orientation.w, self.grasp_quality, self.pre_grasp_approach.direction.header.stamp.sec, self.pre_grasp_approach.direction.header.stamp.nanosec, self.pre_grasp_approach.direction.header.frame_id, self.pre_grasp_approach.direction.vector.x, self.pre_grasp_approach.direction.vector.y, self.pre_grasp_approach.direction.vector.z, self.pre_grasp_approach.desired_distance, self.pre_grasp_approach.min_distance, self.post_grasp_retreat.direction.header.stamp.sec, self.post_grasp_retreat.direction.header.stamp.nanosec, self.post_grasp_retreat.direction.header.frame_id, self.post_grasp_retreat.direction.vector.x, self.post_grasp_retreat.direction.vector.y, self.post_grasp_retreat.direction.vector.z, self.post_grasp_retreat.desired_distance, self.post_grasp_retreat.min_distance, self.post_place_retreat.direction.header.stamp.sec, self.post_place_retreat.direction.header.stamp.nanosec, self.post_place_retreat.direction.header.frame_id, self.post_place_retreat.direction.vector.x, self.post_place_retreat.direction.vector.y, self.post_place_retreat.direction.vector.z, self.post_place_retreat.desired_distance, self.post_place_retreat.min_distance, self.max_contact_force, self.allowed_touch_objects]
+        let v2: list[any] = [
+            self.grasp_pose.header.stamp.sec,
+            self.grasp_pose.header.stamp.nanosec,
+            self.grasp_pose.header.frame_id,
+            self.grasp_pose.pose.position.x,
+            self.grasp_pose.pose.position.y,
+            self.grasp_pose.pose.position.z,
+            self.grasp_pose.pose.orientation.x,
+            self.grasp_pose.pose.orientation.y,
+            self.grasp_pose.pose.orientation.z,
+            self.grasp_pose.pose.orientation.w,
+            self.grasp_quality,
+            self.pre_grasp_approach.direction.header.stamp.sec,
+            self.pre_grasp_approach.direction.header.stamp.nanosec,
+            self.pre_grasp_approach.direction.header.frame_id,
+            self.pre_grasp_approach.direction.vector.x,
+            self.pre_grasp_approach.direction.vector.y,
+            self.pre_grasp_approach.direction.vector.z,
+            self.pre_grasp_approach.desired_distance,
+            self.pre_grasp_approach.min_distance,
+            self.post_grasp_retreat.direction.header.stamp.sec,
+            self.post_grasp_retreat.direction.header.stamp.nanosec,
+            self.post_grasp_retreat.direction.header.frame_id,
+            self.post_grasp_retreat.direction.vector.x,
+            self.post_grasp_retreat.direction.vector.y,
+            self.post_grasp_retreat.direction.vector.z,
+            self.post_grasp_retreat.desired_distance,
+            self.post_grasp_retreat.min_distance,
+            self.post_place_retreat.direction.header.stamp.sec,
+            self.post_place_retreat.direction.header.stamp.nanosec,
+            self.post_place_retreat.direction.header.frame_id,
+            self.post_place_retreat.direction.vector.x,
+            self.post_place_retreat.direction.vector.y,
+            self.post_place_retreat.direction.vector.z,
+            self.post_place_retreat.desired_distance,
+            self.post_place_retreat.min_distance,
+            self.max_contact_force,
+            self.allowed_touch_objects,
+        ]
         _wpack("iISddddddddiISdddffiISdddffiISdddfff*S", v2)
     }
 
@@ -7264,7 +8319,45 @@ pub class Grasp {
         pos = t2[1]
         let r1 = _unpack("iISddddddddiISdddffiISdddffiISdddfff*S", b, pos, m)
         pos = r1[37]
-        return (Grasp(r0[0], t1[0], t2[0], PoseStamped(Header(Time(r1[0], r1[1]), r1[2]), Pose(Point(r1[3], r1[4], r1[5]), Quaternion(r1[6], r1[7], r1[8], r1[9]))), r1[10], GripperTranslation(Vector3Stamped(Header(Time(r1[11], r1[12]), r1[13]), Vector3(r1[14], r1[15], r1[16])), r1[17], r1[18]), GripperTranslation(Vector3Stamped(Header(Time(r1[19], r1[20]), r1[21]), Vector3(r1[22], r1[23], r1[24])), r1[25], r1[26]), GripperTranslation(Vector3Stamped(Header(Time(r1[27], r1[28]), r1[29]), Vector3(r1[30], r1[31], r1[32])), r1[33], r1[34]), r1[35], r1[36]), pos)
+        return (
+            Grasp(
+                r0[0],
+                t1[0],
+                t2[0],
+                PoseStamped(
+                    Header(Time(r1[0], r1[1]), r1[2]),
+                    Pose(Point(r1[3], r1[4], r1[5]), Quaternion(r1[6], r1[7], r1[8], r1[9]))
+                ),
+                r1[10],
+                GripperTranslation(
+                    Vector3Stamped(
+                        Header(Time(r1[11], r1[12]), r1[13]),
+                        Vector3(r1[14], r1[15], r1[16])
+                    ),
+                    r1[17],
+                    r1[18]
+                ),
+                GripperTranslation(
+                    Vector3Stamped(
+                        Header(Time(r1[19], r1[20]), r1[21]),
+                        Vector3(r1[22], r1[23], r1[24])
+                    ),
+                    r1[25],
+                    r1[26]
+                ),
+                GripperTranslation(
+                    Vector3Stamped(
+                        Header(Time(r1[27], r1[28]), r1[29]),
+                        Vector3(r1[30], r1[31], r1[32])
+                    ),
+                    r1[33],
+                    r1[34]
+                ),
+                r1[35],
+                r1[36]
+            ),
+            pos
+        )
     }
 }
 
@@ -7279,6 +8372,7 @@ pub class Pickup_Result {
     pub var trajectory_descriptions: list[str]
     pub var grasp: Grasp
     pub var planning_time: float
+
     fn init(
         self,
         error_code: MoveItErrorCodes? = null,
@@ -7286,7 +8380,7 @@ pub class Pickup_Result {
         trajectory_stages: list[RobotTrajectory]? = null,
         trajectory_descriptions: list[str]? = null,
         grasp: Grasp? = null,
-        planning_time: float = 0.0,
+        planning_time: float = 0.0
     ) {
         self.error_code = error_code ?? MoveItErrorCodes()
         self.trajectory_start = trajectory_start ?? RobotState()
@@ -7297,8 +8391,13 @@ pub class Pickup_Result {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Pickup_Result) { return false }
-        return self.error_code == other.error_code and self.trajectory_start == other.trajectory_start and self.trajectory_stages == other.trajectory_stages and self.trajectory_descriptions == other.trajectory_descriptions and self.grasp == other.grasp and self.planning_time == other.planning_time
+        if not other is Pickup_Result { return false }
+        return self.error_code == other.error_code and
+            self.trajectory_start == other.trajectory_start and
+            self.trajectory_stages == other.trajectory_stages and
+            self.trajectory_descriptions == other.trajectory_descriptions and
+            self.grasp == other.grasp and
+            self.planning_time == other.planning_time
     }
 
     fn __repr__(self) -> str {
@@ -7366,7 +8465,17 @@ pub class Pickup_Result {
         pos = t3[1]
         let r2 = _unpack("d", b, pos, m)
         pos = r2[1]
-        return (Pickup_Result(MoveItErrorCodes(r0[0], r0[1], r0[2]), t1[0], a2, r1[0], t3[0], r2[0]), pos)
+        return (
+            Pickup_Result(
+                MoveItErrorCodes(r0[0], r0[1], r0[2]),
+                t1[0],
+                a2,
+                r1[0],
+                t3[0],
+                r2[0]
+            ),
+            pos
+        )
     }
 }
 
@@ -7377,17 +8486,14 @@ pub class Pickup_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: Pickup_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: Pickup_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: Pickup_Result? = null) {
         self.status = status
         self.result = result ?? Pickup_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Pickup_GetResult_Response) { return false }
+        if not other is Pickup_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -7445,11 +8551,12 @@ pub class Pickup_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[Pickup_GetResult_Request]
     pub var response: list[Pickup_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[Pickup_GetResult_Request]? = null,
-        response: list[Pickup_GetResult_Response]? = null,
+        response: list[Pickup_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -7457,8 +8564,10 @@ pub class Pickup_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Pickup_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is Pickup_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -7481,17 +8590,27 @@ pub class Pickup_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/action/Pickup_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/Pickup_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/action/Pickup_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/Pickup_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -7530,7 +8649,14 @@ pub class Pickup_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (Pickup_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            Pickup_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -7552,6 +8678,7 @@ pub class Pickup_Goal {
     pub var allowed_touch_objects: list[str]
     pub var allowed_planning_time: float
     pub var planning_options: PlanningOptions
+
     fn init(
         self,
         target_name: str = "",
@@ -7566,7 +8693,7 @@ pub class Pickup_Goal {
         planner_id: str = "",
         allowed_touch_objects: list[str]? = null,
         allowed_planning_time: float = 0.0,
-        planning_options: PlanningOptions? = null,
+        planning_options: PlanningOptions? = null
     ) {
         self.target_name = target_name
         self.group_name = group_name
@@ -7584,8 +8711,20 @@ pub class Pickup_Goal {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Pickup_Goal) { return false }
-        return self.target_name == other.target_name and self.group_name == other.group_name and self.end_effector == other.end_effector and self.possible_grasps == other.possible_grasps and self.support_surface_name == other.support_surface_name and self.allow_gripper_support_collision == other.allow_gripper_support_collision and self.attached_object_touch_links == other.attached_object_touch_links and self.minimize_object_distance == other.minimize_object_distance and self.path_constraints == other.path_constraints and self.planner_id == other.planner_id and self.allowed_touch_objects == other.allowed_touch_objects and self.allowed_planning_time == other.allowed_planning_time and self.planning_options == other.planning_options
+        if not other is Pickup_Goal { return false }
+        return self.target_name == other.target_name and
+            self.group_name == other.group_name and
+            self.end_effector == other.end_effector and
+            self.possible_grasps == other.possible_grasps and
+            self.support_surface_name == other.support_surface_name and
+            self.allow_gripper_support_collision == other.allow_gripper_support_collision and
+            self.attached_object_touch_links == other.attached_object_touch_links and
+            self.minimize_object_distance == other.minimize_object_distance and
+            self.path_constraints == other.path_constraints and
+            self.planner_id == other.planner_id and
+            self.allowed_touch_objects == other.allowed_touch_objects and
+            self.allowed_planning_time == other.allowed_planning_time and
+            self.planning_options == other.planning_options
     }
 
     fn __repr__(self) -> str {
@@ -7614,10 +8753,19 @@ pub class Pickup_Goal {
         for item in self.possible_grasps {
             item.wire_put()
         }
-        let v2: list[any] = [self.support_surface_name, self.allow_gripper_support_collision, self.attached_object_touch_links, self.minimize_object_distance]
+        let v2: list[any] = [
+            self.support_surface_name,
+            self.allow_gripper_support_collision,
+            self.attached_object_touch_links,
+            self.minimize_object_distance,
+        ]
         _wpack("S?*S?", v2)
         self.path_constraints.wire_put()
-        let v3: list[any] = [self.planner_id, self.allowed_touch_objects, self.allowed_planning_time]
+        let v3: list[any] = [
+            self.planner_id,
+            self.allowed_touch_objects,
+            self.allowed_planning_time,
+        ]
         _wpack("S*Sd", v3)
         self.planning_options.wire_put()
     }
@@ -7653,7 +8801,24 @@ pub class Pickup_Goal {
         pos = r2[3]
         let t3 = PlanningOptions.wire_get(b, pos, m)
         pos = t3[1]
-        return (Pickup_Goal(r0[0], r0[1], r0[2], a1, r1[0], r1[1], r1[2], r1[3], t2[0], r2[0], r2[1], r2[2], t3[0]), pos)
+        return (
+            Pickup_Goal(
+                r0[0],
+                r0[1],
+                r0[2],
+                a1,
+                r1[0],
+                r1[1],
+                r1[2],
+                r1[3],
+                t2[0],
+                r2[0],
+                r2[1],
+                r2[2],
+                t3[0]
+            ),
+            pos
+        )
     }
 }
 
@@ -7664,17 +8829,14 @@ pub class Pickup_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: Pickup_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: Pickup_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: Pickup_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? Pickup_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Pickup_SendGoal_Request) { return false }
+        if not other is Pickup_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -7732,17 +8894,14 @@ pub class Pickup_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Pickup_SendGoal_Response) { return false }
+        if not other is Pickup_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -7797,11 +8956,12 @@ pub class Pickup_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[Pickup_SendGoal_Request]
     pub var response: list[Pickup_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[Pickup_SendGoal_Request]? = null,
-        response: list[Pickup_SendGoal_Response]? = null,
+        response: list[Pickup_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -7809,8 +8969,10 @@ pub class Pickup_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Pickup_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is Pickup_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -7833,17 +8995,27 @@ pub class Pickup_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/action/Pickup_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/Pickup_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/action/Pickup_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/Pickup_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -7882,7 +9054,14 @@ pub class Pickup_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (Pickup_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            Pickup_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -7892,15 +9071,13 @@ pub class Place_Feedback {
     pub static let FIELDS: str = "state:17:0:0:"
     pub static let PLAIN: bool = false
     pub var state: str
-    fn init(
-        self,
-        state: str = "",
-    ) {
+
+    fn init(self, state: str = "") {
         self.state = state
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Place_Feedback) { return false }
+        if not other is Place_Feedback { return false }
         return self.state == other.state
     }
 
@@ -7954,17 +9131,14 @@ pub class Place_FeedbackMessage {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var feedback: Place_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: Place_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: Place_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? Place_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Place_FeedbackMessage) { return false }
+        if not other is Place_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -8018,15 +9192,13 @@ pub class Place_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Place_GetResult_Request) { return false }
+        if not other is Place_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -8085,6 +9257,7 @@ pub class PlaceLocation {
     pub var pre_place_approach: GripperTranslation
     pub var post_place_retreat: GripperTranslation
     pub var allowed_touch_objects: list[str]
+
     fn init(
         self,
         id: str = "",
@@ -8093,7 +9266,7 @@ pub class PlaceLocation {
         quality: float = 0.0,
         pre_place_approach: GripperTranslation? = null,
         post_place_retreat: GripperTranslation? = null,
-        allowed_touch_objects: list[str]? = null,
+        allowed_touch_objects: list[str]? = null
     ) {
         self.id = id
         self.post_place_posture = post_place_posture ?? JointTrajectory()
@@ -8105,8 +9278,14 @@ pub class PlaceLocation {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is PlaceLocation) { return false }
-        return self.id == other.id and self.post_place_posture == other.post_place_posture and self.place_pose == other.place_pose and self.quality == other.quality and self.pre_place_approach == other.pre_place_approach and self.post_place_retreat == other.post_place_retreat and self.allowed_touch_objects == other.allowed_touch_objects
+        if not other is PlaceLocation { return false }
+        return self.id == other.id and
+            self.post_place_posture == other.post_place_posture and
+            self.place_pose == other.place_pose and
+            self.quality == other.quality and
+            self.pre_place_approach == other.pre_place_approach and
+            self.post_place_retreat == other.post_place_retreat and
+            self.allowed_touch_objects == other.allowed_touch_objects
     }
 
     fn __repr__(self) -> str {
@@ -8132,7 +9311,36 @@ pub class PlaceLocation {
         let v1: list[any] = [self.id]
         _wpack("S", v1)
         self.post_place_posture.wire_put()
-        let v2: list[any] = [self.place_pose.header.stamp.sec, self.place_pose.header.stamp.nanosec, self.place_pose.header.frame_id, self.place_pose.pose.position.x, self.place_pose.pose.position.y, self.place_pose.pose.position.z, self.place_pose.pose.orientation.x, self.place_pose.pose.orientation.y, self.place_pose.pose.orientation.z, self.place_pose.pose.orientation.w, self.quality, self.pre_place_approach.direction.header.stamp.sec, self.pre_place_approach.direction.header.stamp.nanosec, self.pre_place_approach.direction.header.frame_id, self.pre_place_approach.direction.vector.x, self.pre_place_approach.direction.vector.y, self.pre_place_approach.direction.vector.z, self.pre_place_approach.desired_distance, self.pre_place_approach.min_distance, self.post_place_retreat.direction.header.stamp.sec, self.post_place_retreat.direction.header.stamp.nanosec, self.post_place_retreat.direction.header.frame_id, self.post_place_retreat.direction.vector.x, self.post_place_retreat.direction.vector.y, self.post_place_retreat.direction.vector.z, self.post_place_retreat.desired_distance, self.post_place_retreat.min_distance, self.allowed_touch_objects]
+        let v2: list[any] = [
+            self.place_pose.header.stamp.sec,
+            self.place_pose.header.stamp.nanosec,
+            self.place_pose.header.frame_id,
+            self.place_pose.pose.position.x,
+            self.place_pose.pose.position.y,
+            self.place_pose.pose.position.z,
+            self.place_pose.pose.orientation.x,
+            self.place_pose.pose.orientation.y,
+            self.place_pose.pose.orientation.z,
+            self.place_pose.pose.orientation.w,
+            self.quality,
+            self.pre_place_approach.direction.header.stamp.sec,
+            self.pre_place_approach.direction.header.stamp.nanosec,
+            self.pre_place_approach.direction.header.frame_id,
+            self.pre_place_approach.direction.vector.x,
+            self.pre_place_approach.direction.vector.y,
+            self.pre_place_approach.direction.vector.z,
+            self.pre_place_approach.desired_distance,
+            self.pre_place_approach.min_distance,
+            self.post_place_retreat.direction.header.stamp.sec,
+            self.post_place_retreat.direction.header.stamp.nanosec,
+            self.post_place_retreat.direction.header.frame_id,
+            self.post_place_retreat.direction.vector.x,
+            self.post_place_retreat.direction.vector.y,
+            self.post_place_retreat.direction.vector.z,
+            self.post_place_retreat.desired_distance,
+            self.post_place_retreat.min_distance,
+            self.allowed_touch_objects,
+        ]
         _wpack("iISddddddddiISdddffiISdddff*S", v2)
     }
 
@@ -8155,7 +9363,35 @@ pub class PlaceLocation {
         pos = t1[1]
         let r1 = _unpack("iISddddddddiISdddffiISdddff*S", b, pos, m)
         pos = r1[28]
-        return (PlaceLocation(r0[0], t1[0], PoseStamped(Header(Time(r1[0], r1[1]), r1[2]), Pose(Point(r1[3], r1[4], r1[5]), Quaternion(r1[6], r1[7], r1[8], r1[9]))), r1[10], GripperTranslation(Vector3Stamped(Header(Time(r1[11], r1[12]), r1[13]), Vector3(r1[14], r1[15], r1[16])), r1[17], r1[18]), GripperTranslation(Vector3Stamped(Header(Time(r1[19], r1[20]), r1[21]), Vector3(r1[22], r1[23], r1[24])), r1[25], r1[26]), r1[27]), pos)
+        return (
+            PlaceLocation(
+                r0[0],
+                t1[0],
+                PoseStamped(
+                    Header(Time(r1[0], r1[1]), r1[2]),
+                    Pose(Point(r1[3], r1[4], r1[5]), Quaternion(r1[6], r1[7], r1[8], r1[9]))
+                ),
+                r1[10],
+                GripperTranslation(
+                    Vector3Stamped(
+                        Header(Time(r1[11], r1[12]), r1[13]),
+                        Vector3(r1[14], r1[15], r1[16])
+                    ),
+                    r1[17],
+                    r1[18]
+                ),
+                GripperTranslation(
+                    Vector3Stamped(
+                        Header(Time(r1[19], r1[20]), r1[21]),
+                        Vector3(r1[22], r1[23], r1[24])
+                    ),
+                    r1[25],
+                    r1[26]
+                ),
+                r1[27]
+            ),
+            pos
+        )
     }
 }
 
@@ -8170,6 +9406,7 @@ pub class Place_Result {
     pub var trajectory_descriptions: list[str]
     pub var place_location: PlaceLocation
     pub var planning_time: float
+
     fn init(
         self,
         error_code: MoveItErrorCodes? = null,
@@ -8177,7 +9414,7 @@ pub class Place_Result {
         trajectory_stages: list[RobotTrajectory]? = null,
         trajectory_descriptions: list[str]? = null,
         place_location: PlaceLocation? = null,
-        planning_time: float = 0.0,
+        planning_time: float = 0.0
     ) {
         self.error_code = error_code ?? MoveItErrorCodes()
         self.trajectory_start = trajectory_start ?? RobotState()
@@ -8188,8 +9425,13 @@ pub class Place_Result {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Place_Result) { return false }
-        return self.error_code == other.error_code and self.trajectory_start == other.trajectory_start and self.trajectory_stages == other.trajectory_stages and self.trajectory_descriptions == other.trajectory_descriptions and self.place_location == other.place_location and self.planning_time == other.planning_time
+        if not other is Place_Result { return false }
+        return self.error_code == other.error_code and
+            self.trajectory_start == other.trajectory_start and
+            self.trajectory_stages == other.trajectory_stages and
+            self.trajectory_descriptions == other.trajectory_descriptions and
+            self.place_location == other.place_location and
+            self.planning_time == other.planning_time
     }
 
     fn __repr__(self) -> str {
@@ -8257,7 +9499,17 @@ pub class Place_Result {
         pos = t3[1]
         let r2 = _unpack("d", b, pos, m)
         pos = r2[1]
-        return (Place_Result(MoveItErrorCodes(r0[0], r0[1], r0[2]), t1[0], a2, r1[0], t3[0], r2[0]), pos)
+        return (
+            Place_Result(
+                MoveItErrorCodes(r0[0], r0[1], r0[2]),
+                t1[0],
+                a2,
+                r1[0],
+                t3[0],
+                r2[0]
+            ),
+            pos
+        )
     }
 }
 
@@ -8268,17 +9520,14 @@ pub class Place_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: Place_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: Place_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: Place_Result? = null) {
         self.status = status
         self.result = result ?? Place_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Place_GetResult_Response) { return false }
+        if not other is Place_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -8336,11 +9585,12 @@ pub class Place_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[Place_GetResult_Request]
     pub var response: list[Place_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[Place_GetResult_Request]? = null,
-        response: list[Place_GetResult_Response]? = null,
+        response: list[Place_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -8348,8 +9598,10 @@ pub class Place_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Place_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is Place_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -8372,17 +9624,27 @@ pub class Place_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/action/Place_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/Place_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/action/Place_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/Place_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -8421,7 +9683,14 @@ pub class Place_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (Place_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            Place_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -8441,6 +9710,7 @@ pub class Place_Goal {
     pub var allowed_touch_objects: list[str]
     pub var allowed_planning_time: float
     pub var planning_options: PlanningOptions
+
     fn init(
         self,
         group_name: str = "",
@@ -8453,7 +9723,7 @@ pub class Place_Goal {
         planner_id: str = "",
         allowed_touch_objects: list[str]? = null,
         allowed_planning_time: float = 0.0,
-        planning_options: PlanningOptions? = null,
+        planning_options: PlanningOptions? = null
     ) {
         self.group_name = group_name
         self.attached_object_name = attached_object_name
@@ -8469,8 +9739,18 @@ pub class Place_Goal {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Place_Goal) { return false }
-        return self.group_name == other.group_name and self.attached_object_name == other.attached_object_name and self.place_locations == other.place_locations and self.place_eef == other.place_eef and self.support_surface_name == other.support_surface_name and self.allow_gripper_support_collision == other.allow_gripper_support_collision and self.path_constraints == other.path_constraints and self.planner_id == other.planner_id and self.allowed_touch_objects == other.allowed_touch_objects and self.allowed_planning_time == other.allowed_planning_time and self.planning_options == other.planning_options
+        if not other is Place_Goal { return false }
+        return self.group_name == other.group_name and
+            self.attached_object_name == other.attached_object_name and
+            self.place_locations == other.place_locations and
+            self.place_eef == other.place_eef and
+            self.support_surface_name == other.support_surface_name and
+            self.allow_gripper_support_collision == other.allow_gripper_support_collision and
+            self.path_constraints == other.path_constraints and
+            self.planner_id == other.planner_id and
+            self.allowed_touch_objects == other.allowed_touch_objects and
+            self.allowed_planning_time == other.allowed_planning_time and
+            self.planning_options == other.planning_options
     }
 
     fn __repr__(self) -> str {
@@ -8499,10 +9779,18 @@ pub class Place_Goal {
         for item in self.place_locations {
             item.wire_put()
         }
-        let v2: list[any] = [self.place_eef, self.support_surface_name, self.allow_gripper_support_collision]
+        let v2: list[any] = [
+            self.place_eef,
+            self.support_surface_name,
+            self.allow_gripper_support_collision,
+        ]
         _wpack("?S?", v2)
         self.path_constraints.wire_put()
-        let v3: list[any] = [self.planner_id, self.allowed_touch_objects, self.allowed_planning_time]
+        let v3: list[any] = [
+            self.planner_id,
+            self.allowed_touch_objects,
+            self.allowed_planning_time,
+        ]
         _wpack("S*Sd", v3)
         self.planning_options.wire_put()
     }
@@ -8538,7 +9826,22 @@ pub class Place_Goal {
         pos = r2[3]
         let t3 = PlanningOptions.wire_get(b, pos, m)
         pos = t3[1]
-        return (Place_Goal(r0[0], r0[1], a1, r1[0], r1[1], r1[2], t2[0], r2[0], r2[1], r2[2], t3[0]), pos)
+        return (
+            Place_Goal(
+                r0[0],
+                r0[1],
+                a1,
+                r1[0],
+                r1[1],
+                r1[2],
+                t2[0],
+                r2[0],
+                r2[1],
+                r2[2],
+                t3[0]
+            ),
+            pos
+        )
     }
 }
 
@@ -8549,17 +9852,14 @@ pub class Place_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: Place_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: Place_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: Place_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? Place_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Place_SendGoal_Request) { return false }
+        if not other is Place_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -8617,17 +9917,14 @@ pub class Place_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Place_SendGoal_Response) { return false }
+        if not other is Place_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -8682,11 +9979,12 @@ pub class Place_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[Place_SendGoal_Request]
     pub var response: list[Place_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[Place_SendGoal_Request]? = null,
-        response: list[Place_SendGoal_Response]? = null,
+        response: list[Place_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -8694,8 +9992,10 @@ pub class Place_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Place_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is Place_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -8718,17 +10018,27 @@ pub class Place_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/action/Place_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/Place_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/action/Place_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/action/Place_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -8767,7 +10077,14 @@ pub class Place_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (Place_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            Place_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -8779,17 +10096,14 @@ pub class ConstraintEvalResult {
     pub static let NATIVE_SIZE: int = 9
     pub var result: bool
     pub var distance: float
-    fn init(
-        self,
-        result: bool = false,
-        distance: float = 0.0,
-    ) {
+
+    fn init(self, result: bool = false, distance: float = 0.0) {
         self.result = result
         self.distance = distance
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ConstraintEvalResult) { return false }
+        if not other is ConstraintEvalResult { return false }
         return self.result == other.result and self.distance == other.distance
     }
 
@@ -8852,6 +10166,7 @@ pub class ContactInformation {
     pub var body_type_1: int
     pub var contact_body_2: str
     pub var body_type_2: int
+
     fn init(
         self,
         header: Header? = null,
@@ -8861,7 +10176,7 @@ pub class ContactInformation {
         contact_body_1: str = "",
         body_type_1: int = 0,
         contact_body_2: str = "",
-        body_type_2: int = 0,
+        body_type_2: int = 0
     ) {
         self.header = header ?? Header()
         self.position = position ?? Point()
@@ -8874,8 +10189,15 @@ pub class ContactInformation {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ContactInformation) { return false }
-        return self.header == other.header and self.position == other.position and self.normal == other.normal and self.depth == other.depth and self.contact_body_1 == other.contact_body_1 and self.body_type_1 == other.body_type_1 and self.contact_body_2 == other.contact_body_2 and self.body_type_2 == other.body_type_2
+        if not other is ContactInformation { return false }
+        return self.header == other.header and
+            self.position == other.position and
+            self.normal == other.normal and
+            self.depth == other.depth and
+            self.contact_body_1 == other.contact_body_1 and
+            self.body_type_1 == other.body_type_1 and
+            self.contact_body_2 == other.contact_body_2 and
+            self.body_type_2 == other.body_type_2
     }
 
     fn __repr__(self) -> str {
@@ -8884,32 +10206,95 @@ pub class ContactInformation {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.position.x, self.position.y, self.position.z, self.normal.x, self.normal.y, self.normal.z, self.depth, self.contact_body_1, self.body_type_1, self.contact_body_2, self.body_type_2]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.position.x,
+            self.position.y,
+            self.position.z,
+            self.normal.x,
+            self.normal.y,
+            self.normal.z,
+            self.depth,
+            self.contact_body_1,
+            self.body_type_1,
+            self.contact_body_2,
+            self.body_type_2,
+        ]
         return _pack(1, "iISdddddddSISI", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.position.x, self.position.y, self.position.z, self.normal.x, self.normal.y, self.normal.z, self.depth, self.contact_body_1, self.body_type_1, self.contact_body_2, self.body_type_2]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.position.x,
+            self.position.y,
+            self.position.z,
+            self.normal.x,
+            self.normal.y,
+            self.normal.z,
+            self.depth,
+            self.contact_body_1,
+            self.body_type_1,
+            self.contact_body_2,
+            self.body_type_2,
+        ]
         return _pack(0, "iISdddddddSISI", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.position.x, self.position.y, self.position.z, self.normal.x, self.normal.y, self.normal.z, self.depth, self.contact_body_1, self.body_type_1, self.contact_body_2, self.body_type_2]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.position.x,
+            self.position.y,
+            self.position.z,
+            self.normal.x,
+            self.normal.y,
+            self.normal.z,
+            self.depth,
+            self.contact_body_1,
+            self.body_type_1,
+            self.contact_body_2,
+            self.body_type_2,
+        ]
         _wpack("iISdddddddSISI", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> ContactInformation {
         let r0 = _unpack("iISdddddddSISI", data, 4, 1)
-        return ContactInformation(Header(Time(r0[0], r0[1]), r0[2]), Point(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8]), r0[9], r0[10], r0[11], r0[12], r0[13])
+        return ContactInformation(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Point(r0[3], r0[4], r0[5]),
+            Vector3(r0[6], r0[7], r0[8]),
+            r0[9],
+            r0[10],
+            r0[11],
+            r0[12],
+            r0[13]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> ContactInformation {
         let r0 = _unpack("iISdddddddSISI", data, 0, 0)
-        return ContactInformation(Header(Time(r0[0], r0[1]), r0[2]), Point(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8]), r0[9], r0[10], r0[11], r0[12], r0[13])
+        return ContactInformation(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Point(r0[3], r0[4], r0[5]),
+            Vector3(r0[6], r0[7], r0[8]),
+            r0[9],
+            r0[10],
+            r0[11],
+            r0[12],
+            r0[13]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -8917,7 +10302,19 @@ pub class ContactInformation {
         var pos = p
         let r0 = _unpack("iISdddddddSISI", b, pos, m)
         pos = r0[14]
-        return (ContactInformation(Header(Time(r0[0], r0[1]), r0[2]), Point(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8]), r0[9], r0[10], r0[11], r0[12], r0[13]), pos)
+        return (
+            ContactInformation(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Point(r0[3], r0[4], r0[5]),
+                Vector3(r0[6], r0[7], r0[8]),
+                r0[9],
+                r0[10],
+                r0[11],
+                r0[12],
+                r0[13]
+            ),
+            pos
+        )
     }
 }
 
@@ -8930,20 +10327,18 @@ pub class CostSource {
     pub var cost_density: float
     pub var aabb_min: Vector3
     pub var aabb_max: Vector3
-    fn init(
-        self,
-        cost_density: float = 0.0,
-        aabb_min: Vector3? = null,
-        aabb_max: Vector3? = null,
-    ) {
+
+    fn init(self, cost_density: float = 0.0, aabb_min: Vector3? = null, aabb_max: Vector3? = null) {
         self.cost_density = cost_density
         self.aabb_min = aabb_min ?? Vector3()
         self.aabb_max = aabb_max ?? Vector3()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is CostSource) { return false }
-        return self.cost_density == other.cost_density and self.aabb_min == other.aabb_min and self.aabb_max == other.aabb_max
+        if not other is CostSource { return false }
+        return self.cost_density == other.cost_density and
+            self.aabb_min == other.aabb_min and
+            self.aabb_max == other.aabb_max
     }
 
     fn __repr__(self) -> str {
@@ -8952,19 +10347,43 @@ pub class CostSource {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.cost_density, self.aabb_min.x, self.aabb_min.y, self.aabb_min.z, self.aabb_max.x, self.aabb_max.y, self.aabb_max.z]
+        let v: list[any] = [
+            self.cost_density,
+            self.aabb_min.x,
+            self.aabb_min.y,
+            self.aabb_min.z,
+            self.aabb_max.x,
+            self.aabb_max.y,
+            self.aabb_max.z,
+        ]
         return _pack(2, "ddddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.cost_density, self.aabb_min.x, self.aabb_min.y, self.aabb_min.z, self.aabb_max.x, self.aabb_max.y, self.aabb_max.z]
+        let v: list[any] = [
+            self.cost_density,
+            self.aabb_min.x,
+            self.aabb_min.y,
+            self.aabb_min.z,
+            self.aabb_max.x,
+            self.aabb_max.y,
+            self.aabb_max.z,
+        ]
         return _pack(0, "ddddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.cost_density, self.aabb_min.x, self.aabb_min.y, self.aabb_min.z, self.aabb_max.x, self.aabb_max.y, self.aabb_max.z]
+        let v1: list[any] = [
+            self.cost_density,
+            self.aabb_min.x,
+            self.aabb_min.y,
+            self.aabb_min.z,
+            self.aabb_max.x,
+            self.aabb_max.y,
+            self.aabb_max.z,
+        ]
         _wpack("ddddddd", v1)
     }
 
@@ -8997,11 +10416,12 @@ pub class DisplayRobotState {
     pub var state: RobotState
     pub var highlight_links: list[ObjectColor]
     pub var hide: bool
+
     fn init(
         self,
         state: RobotState? = null,
         highlight_links: list[ObjectColor]? = null,
-        hide: bool = false,
+        hide: bool = false
     ) {
         self.state = state ?? RobotState()
         self.highlight_links = highlight_links ?? []
@@ -9009,8 +10429,10 @@ pub class DisplayRobotState {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DisplayRobotState) { return false }
-        return self.state == other.state and self.highlight_links == other.highlight_links and self.hide == other.hide
+        if not other is DisplayRobotState { return false }
+        return self.state == other.state and
+            self.highlight_links == other.highlight_links and
+            self.hide == other.hide
     }
 
     fn __repr__(self) -> str {
@@ -9079,11 +10501,12 @@ pub class DisplayTrajectory {
     pub var model_id: str
     pub var trajectory: list[RobotTrajectory]
     pub var trajectory_start: RobotState
+
     fn init(
         self,
         model_id: str = "",
         trajectory: list[RobotTrajectory]? = null,
-        trajectory_start: RobotState? = null,
+        trajectory_start: RobotState? = null
     ) {
         self.model_id = model_id
         self.trajectory = trajectory ?? []
@@ -9091,8 +10514,10 @@ pub class DisplayTrajectory {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DisplayTrajectory) { return false }
-        return self.model_id == other.model_id and self.trajectory == other.trajectory and self.trajectory_start == other.trajectory_start
+        if not other is DisplayTrajectory { return false }
+        return self.model_id == other.model_id and
+            self.trajectory == other.trajectory and
+            self.trajectory_start == other.trajectory_start
     }
 
     fn __repr__(self) -> str {
@@ -9168,6 +10593,7 @@ pub class JointLimits {
     pub var max_acceleration: float
     pub var has_jerk_limits: bool
     pub var max_jerk: float
+
     fn init(
         self,
         joint_name: str = "",
@@ -9179,7 +10605,7 @@ pub class JointLimits {
         has_acceleration_limits: bool = false,
         max_acceleration: float = 0.0,
         has_jerk_limits: bool = false,
-        max_jerk: float = 0.0,
+        max_jerk: float = 0.0
     ) {
         self.joint_name = joint_name
         self.has_position_limits = has_position_limits
@@ -9194,8 +10620,17 @@ pub class JointLimits {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is JointLimits) { return false }
-        return self.joint_name == other.joint_name and self.has_position_limits == other.has_position_limits and self.min_position == other.min_position and self.max_position == other.max_position and self.has_velocity_limits == other.has_velocity_limits and self.max_velocity == other.max_velocity and self.has_acceleration_limits == other.has_acceleration_limits and self.max_acceleration == other.max_acceleration and self.has_jerk_limits == other.has_jerk_limits and self.max_jerk == other.max_jerk
+        if not other is JointLimits { return false }
+        return self.joint_name == other.joint_name and
+            self.has_position_limits == other.has_position_limits and
+            self.min_position == other.min_position and
+            self.max_position == other.max_position and
+            self.has_velocity_limits == other.has_velocity_limits and
+            self.max_velocity == other.max_velocity and
+            self.has_acceleration_limits == other.has_acceleration_limits and
+            self.max_acceleration == other.max_acceleration and
+            self.has_jerk_limits == other.has_jerk_limits and
+            self.max_jerk == other.max_jerk
     }
 
     fn __repr__(self) -> str {
@@ -9204,19 +10639,52 @@ pub class JointLimits {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.joint_name, self.has_position_limits, self.min_position, self.max_position, self.has_velocity_limits, self.max_velocity, self.has_acceleration_limits, self.max_acceleration, self.has_jerk_limits, self.max_jerk]
+        let v: list[any] = [
+            self.joint_name,
+            self.has_position_limits,
+            self.min_position,
+            self.max_position,
+            self.has_velocity_limits,
+            self.max_velocity,
+            self.has_acceleration_limits,
+            self.max_acceleration,
+            self.has_jerk_limits,
+            self.max_jerk,
+        ]
         return _pack(1, "S?dd?d?d?d", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.joint_name, self.has_position_limits, self.min_position, self.max_position, self.has_velocity_limits, self.max_velocity, self.has_acceleration_limits, self.max_acceleration, self.has_jerk_limits, self.max_jerk]
+        let v: list[any] = [
+            self.joint_name,
+            self.has_position_limits,
+            self.min_position,
+            self.max_position,
+            self.has_velocity_limits,
+            self.max_velocity,
+            self.has_acceleration_limits,
+            self.max_acceleration,
+            self.has_jerk_limits,
+            self.max_jerk,
+        ]
         return _pack(0, "S?dd?d?d?d", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.joint_name, self.has_position_limits, self.min_position, self.max_position, self.has_velocity_limits, self.max_velocity, self.has_acceleration_limits, self.max_acceleration, self.has_jerk_limits, self.max_jerk]
+        let v1: list[any] = [
+            self.joint_name,
+            self.has_position_limits,
+            self.min_position,
+            self.max_position,
+            self.has_velocity_limits,
+            self.max_velocity,
+            self.has_acceleration_limits,
+            self.max_acceleration,
+            self.has_jerk_limits,
+            self.max_jerk,
+        ]
         _wpack("S?dd?d?d?d", v1)
     }
 
@@ -9237,7 +10705,10 @@ pub class JointLimits {
         var pos = p
         let r0 = _unpack("S?dd?d?d?d", b, pos, m)
         pos = r0[10]
-        return (JointLimits(r0[0], r0[1], r0[2], r0[3], r0[4], r0[5], r0[6], r0[7], r0[8], r0[9]), pos)
+        return (
+            JointLimits(r0[0], r0[1], r0[2], r0[3], r0[4], r0[5], r0[6], r0[7], r0[8], r0[9]),
+            pos
+        )
     }
 }
 
@@ -9249,11 +10720,12 @@ pub class KinematicSolverInfo {
     pub var joint_names: list[str]
     pub var limits: list[JointLimits]
     pub var link_names: list[str]
+
     fn init(
         self,
         joint_names: list[str]? = null,
         limits: list[JointLimits]? = null,
-        link_names: list[str]? = null,
+        link_names: list[str]? = null
     ) {
         self.joint_names = joint_names ?? []
         self.limits = limits ?? []
@@ -9261,8 +10733,10 @@ pub class KinematicSolverInfo {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is KinematicSolverInfo) { return false }
-        return self.joint_names == other.joint_names and self.limits == other.limits and self.link_names == other.link_names
+        if not other is KinematicSolverInfo { return false }
+        return self.joint_names == other.joint_names and
+            self.limits == other.limits and
+            self.link_names == other.link_names
     }
 
     fn __repr__(self) -> str {
@@ -9335,6 +10809,7 @@ pub class MotionPlanDetailedResponse {
     pub var description: list[str]
     pub var processing_time: list[float]
     pub var error_code: MoveItErrorCodes
+
     fn init(
         self,
         trajectory_start: RobotState? = null,
@@ -9342,7 +10817,7 @@ pub class MotionPlanDetailedResponse {
         trajectory: list[RobotTrajectory]? = null,
         description: list[str]? = null,
         processing_time: list[float]? = null,
-        error_code: MoveItErrorCodes? = null,
+        error_code: MoveItErrorCodes? = null
     ) {
         self.trajectory_start = trajectory_start ?? RobotState()
         self.group_name = group_name
@@ -9353,8 +10828,13 @@ pub class MotionPlanDetailedResponse {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MotionPlanDetailedResponse) { return false }
-        return self.trajectory_start == other.trajectory_start and self.group_name == other.group_name and self.trajectory == other.trajectory and self.description == other.description and self.processing_time == other.processing_time and self.error_code == other.error_code
+        if not other is MotionPlanDetailedResponse { return false }
+        return self.trajectory_start == other.trajectory_start and
+            self.group_name == other.group_name and
+            self.trajectory == other.trajectory and
+            self.description == other.description and
+            self.processing_time == other.processing_time and
+            self.error_code == other.error_code
     }
 
     fn __repr__(self) -> str {
@@ -9384,7 +10864,13 @@ pub class MotionPlanDetailedResponse {
         for item in self.trajectory {
             item.wire_put()
         }
-        let v2: list[any] = [self.description, self.processing_time, self.error_code.val, self.error_code.message, self.error_code.source]
+        let v2: list[any] = [
+            self.description,
+            self.processing_time,
+            self.error_code.val,
+            self.error_code.message,
+            self.error_code.source,
+        ]
         _wpack("*S*diSS", v2)
     }
 
@@ -9415,7 +10901,17 @@ pub class MotionPlanDetailedResponse {
         }
         let r1 = _unpack("*S*diSS", b, pos, m)
         pos = r1[5]
-        return (MotionPlanDetailedResponse(t1[0], r0[0], a2, r1[0], r1[1], MoveItErrorCodes(r1[2], r1[3], r1[4])), pos)
+        return (
+            MotionPlanDetailedResponse(
+                t1[0],
+                r0[0],
+                a2,
+                r1[0],
+                r1[1],
+                MoveItErrorCodes(r1[2], r1[3], r1[4])
+            ),
+            pos
+        )
     }
 }
 
@@ -9427,17 +10923,14 @@ pub class OrientedBoundingBox {
     pub static let NATIVE_SIZE: int = 68
     pub var pose: Pose
     pub var extents: Point32
-    fn init(
-        self,
-        pose: Pose? = null,
-        extents: Point32? = null,
-    ) {
+
+    fn init(self, pose: Pose? = null, extents: Point32? = null) {
         self.pose = pose ?? Pose()
         self.extents = extents ?? Point32()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is OrientedBoundingBox) { return false }
+        if not other is OrientedBoundingBox { return false }
         return self.pose == other.pose and self.extents == other.extents
     }
 
@@ -9447,32 +10940,71 @@ pub class OrientedBoundingBox {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.extents.x, self.extents.y, self.extents.z]
+        let v: list[any] = [
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.extents.x,
+            self.extents.y,
+            self.extents.z,
+        ]
         return _pack(2, "dddddddfff", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.extents.x, self.extents.y, self.extents.z]
+        let v: list[any] = [
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.extents.x,
+            self.extents.y,
+            self.extents.z,
+        ]
         return _pack(0, "dddddddfff", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.extents.x, self.extents.y, self.extents.z]
+        let v1: list[any] = [
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.extents.x,
+            self.extents.y,
+            self.extents.z,
+        ]
         _wpack("dddddddfff", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> OrientedBoundingBox {
         let r0 = _unpack("dddddddfff", data, 4, 1)
-        return OrientedBoundingBox(Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])), Point32(r0[7], r0[8], r0[9]))
+        return OrientedBoundingBox(
+            Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])),
+            Point32(r0[7], r0[8], r0[9])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> OrientedBoundingBox {
         let r0 = _unpack("dddddddfff", data, 0, 0)
-        return OrientedBoundingBox(Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])), Point32(r0[7], r0[8], r0[9]))
+        return OrientedBoundingBox(
+            Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])),
+            Point32(r0[7], r0[8], r0[9])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -9480,7 +11012,13 @@ pub class OrientedBoundingBox {
         var pos = p
         let r0 = _unpack("dddddddfff", b, pos, m)
         pos = r0[10]
-        return (OrientedBoundingBox(Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])), Point32(r0[7], r0[8], r0[9])), pos)
+        return (
+            OrientedBoundingBox(
+                Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])),
+                Point32(r0[7], r0[8], r0[9])
+            ),
+            pos
+        )
     }
 }
 
@@ -9492,11 +11030,12 @@ pub class PipelineState {
     pub var request: MotionPlanRequest
     pub var response: MotionPlanResponse
     pub var pipeline_stage: str
+
     fn init(
         self,
         request: MotionPlanRequest? = null,
         response: MotionPlanResponse? = null,
-        pipeline_stage: str = "",
+        pipeline_stage: str = ""
     ) {
         self.request = request ?? MotionPlanRequest()
         self.response = response ?? MotionPlanResponse()
@@ -9504,8 +11043,10 @@ pub class PipelineState {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is PipelineState) { return false }
-        return self.request == other.request and self.response == other.response and self.pipeline_stage == other.pipeline_stage
+        if not other is PipelineState { return false }
+        return self.request == other.request and
+            self.response == other.response and
+            self.pipeline_stage == other.pipeline_stage
     }
 
     fn __repr__(self) -> str {
@@ -9565,20 +11106,18 @@ pub class PlannerInterfaceDescription {
     pub var name: str
     pub var pipeline_id: str
     pub var planner_ids: list[str]
-    fn init(
-        self,
-        name: str = "",
-        pipeline_id: str = "",
-        planner_ids: list[str]? = null,
-    ) {
+
+    fn init(self, name: str = "", pipeline_id: str = "", planner_ids: list[str]? = null) {
         self.name = name
         self.pipeline_id = pipeline_id
         self.planner_ids = planner_ids ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is PlannerInterfaceDescription) { return false }
-        return self.name == other.name and self.pipeline_id == other.pipeline_id and self.planner_ids == other.planner_ids
+        if not other is PlannerInterfaceDescription { return false }
+        return self.name == other.name and
+            self.pipeline_id == other.pipeline_id and
+            self.planner_ids == other.planner_ids
     }
 
     fn __repr__(self) -> str {
@@ -9632,11 +11171,12 @@ pub class PlannerParams {
     pub var keys: list[str]
     pub var values: list[str]
     pub var descriptions: list[str]
+
     fn init(
         self,
         keys: list[str]? = null,
         values: list[str]? = null,
-        descriptions: list[str]? = null,
+        descriptions: list[str]? = null
     ) {
         self.keys = keys ?? []
         self.values = values ?? []
@@ -9644,8 +11184,10 @@ pub class PlannerParams {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is PlannerParams) { return false }
-        return self.keys == other.keys and self.values == other.values and self.descriptions == other.descriptions
+        if not other is PlannerParams { return false }
+        return self.keys == other.keys and
+            self.values == other.values and
+            self.descriptions == other.descriptions
     }
 
     fn __repr__(self) -> str {
@@ -9708,15 +11250,13 @@ pub class PlanningSceneComponents {
     pub static let LINK_PADDING_AND_SCALING: int = 256
     pub static let OBJECT_COLORS: int = 512
     pub var components: int
-    fn init(
-        self,
-        components: int = 0,
-    ) {
+
+    fn init(self, components: int = 0) {
         self.components = components
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is PlanningSceneComponents) { return false }
+        if not other is PlanningSceneComponents { return false }
         return self.components == other.components
     }
 
@@ -9777,6 +11317,7 @@ pub class PositionIKRequest {
     pub var ik_link_names: list[str]
     pub var pose_stamped_vector: list[PoseStamped]
     pub var timeout: Duration
+
     fn init(
         self,
         group_name: str = "",
@@ -9787,7 +11328,7 @@ pub class PositionIKRequest {
         pose_stamped: PoseStamped? = null,
         ik_link_names: list[str]? = null,
         pose_stamped_vector: list[PoseStamped]? = null,
-        timeout: Duration? = null,
+        timeout: Duration? = null
     ) {
         self.group_name = group_name
         self.robot_state = robot_state ?? RobotState()
@@ -9801,8 +11342,16 @@ pub class PositionIKRequest {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is PositionIKRequest) { return false }
-        return self.group_name == other.group_name and self.robot_state == other.robot_state and self.constraints == other.constraints and self.avoid_collisions == other.avoid_collisions and self.ik_link_name == other.ik_link_name and self.pose_stamped == other.pose_stamped and self.ik_link_names == other.ik_link_names and self.pose_stamped_vector == other.pose_stamped_vector and self.timeout == other.timeout
+        if not other is PositionIKRequest { return false }
+        return self.group_name == other.group_name and
+            self.robot_state == other.robot_state and
+            self.constraints == other.constraints and
+            self.avoid_collisions == other.avoid_collisions and
+            self.ik_link_name == other.ik_link_name and
+            self.pose_stamped == other.pose_stamped and
+            self.ik_link_names == other.ik_link_names and
+            self.pose_stamped_vector == other.pose_stamped_vector and
+            self.timeout == other.timeout
     }
 
     fn __repr__(self) -> str {
@@ -9829,7 +11378,21 @@ pub class PositionIKRequest {
         _wpack("S", v1)
         self.robot_state.wire_put()
         self.constraints.wire_put()
-        let v2: list[any] = [self.avoid_collisions, self.ik_link_name, self.pose_stamped.header.stamp.sec, self.pose_stamped.header.stamp.nanosec, self.pose_stamped.header.frame_id, self.pose_stamped.pose.position.x, self.pose_stamped.pose.position.y, self.pose_stamped.pose.position.z, self.pose_stamped.pose.orientation.x, self.pose_stamped.pose.orientation.y, self.pose_stamped.pose.orientation.z, self.pose_stamped.pose.orientation.w, self.ik_link_names]
+        let v2: list[any] = [
+            self.avoid_collisions,
+            self.ik_link_name,
+            self.pose_stamped.header.stamp.sec,
+            self.pose_stamped.header.stamp.nanosec,
+            self.pose_stamped.header.frame_id,
+            self.pose_stamped.pose.position.x,
+            self.pose_stamped.pose.position.y,
+            self.pose_stamped.pose.position.z,
+            self.pose_stamped.pose.orientation.x,
+            self.pose_stamped.pose.orientation.y,
+            self.pose_stamped.pose.orientation.z,
+            self.pose_stamped.pose.orientation.w,
+            self.ik_link_names,
+        ]
         _wpack("?SiISddddddd*S", v2)
         _wpack("I", [self.pose_stamped_vector.len()])
         for item in self.pose_stamped_vector {
@@ -9870,7 +11433,26 @@ pub class PositionIKRequest {
         }
         let r2 = _unpack("iI", b, pos, m)
         pos = r2[2]
-        return (PositionIKRequest(r0[0], t1[0], t2[0], r1[0], r1[1], PoseStamped(Header(Time(r1[2], r1[3]), r1[4]), Pose(Point(r1[5], r1[6], r1[7]), Quaternion(r1[8], r1[9], r1[10], r1[11]))), r1[12], a3, Duration(r2[0], r2[1])), pos)
+        return (
+            PositionIKRequest(
+                r0[0],
+                t1[0],
+                t2[0],
+                r1[0],
+                r1[1],
+                PoseStamped(
+                    Header(Time(r1[2], r1[3]), r1[4]),
+                    Pose(
+                        Point(r1[5], r1[6], r1[7]),
+                        Quaternion(r1[8], r1[9], r1[10], r1[11])
+                    )
+                ),
+                r1[12],
+                a3,
+                Duration(r2[0], r2[1])
+            ),
+            pos
+        )
     }
 }
 
@@ -9889,17 +11471,14 @@ pub class ServoStatus {
     pub static let JOINT_BOUND: int = 6
     pub var code: int
     pub var message: str
-    fn init(
-        self,
-        code: int = 0,
-        message: str = "",
-    ) {
+
+    fn init(self, code: int = 0, message: str = "") {
         self.code = code
         self.message = message
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ServoStatus) { return false }
+        if not other is ServoStatus { return false }
         return self.code == other.code and self.message == other.message
     }
 
@@ -9952,15 +11531,13 @@ pub class ApplyPlanningScene_Request {
     pub static let FIELDS: str = "scene:1:0:0:moveit_msgs/msg/PlanningScene"
     pub static let PLAIN: bool = false
     pub var scene: PlanningScene
-    fn init(
-        self,
-        scene: PlanningScene? = null,
-    ) {
+
+    fn init(self, scene: PlanningScene? = null) {
         self.scene = scene ?? PlanningScene()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ApplyPlanningScene_Request) { return false }
+        if not other is ApplyPlanningScene_Request { return false }
         return self.scene == other.scene
     }
 
@@ -10013,15 +11590,13 @@ pub class ApplyPlanningScene_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var success: bool
-    fn init(
-        self,
-        success: bool = false,
-    ) {
+
+    fn init(self, success: bool = false) {
         self.success = success
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ApplyPlanningScene_Response) { return false }
+        if not other is ApplyPlanningScene_Response { return false }
         return self.success == other.success
     }
 
@@ -10076,11 +11651,12 @@ pub class ApplyPlanningScene_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ApplyPlanningScene_Request]
     pub var response: list[ApplyPlanningScene_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ApplyPlanningScene_Request]? = null,
-        response: list[ApplyPlanningScene_Response]? = null,
+        response: list[ApplyPlanningScene_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -10088,8 +11664,10 @@ pub class ApplyPlanningScene_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ApplyPlanningScene_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ApplyPlanningScene_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -10112,17 +11690,27 @@ pub class ApplyPlanningScene_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/ApplyPlanningScene_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/ApplyPlanningScene_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/ApplyPlanningScene_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/ApplyPlanningScene_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -10161,7 +11749,14 @@ pub class ApplyPlanningScene_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ApplyPlanningScene_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ApplyPlanningScene_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -10172,17 +11767,14 @@ pub class CheckIfRobotStateExistsInWarehouse_Request {
     pub static let PLAIN: bool = false
     pub var name: str
     pub var robot: str
-    fn init(
-        self,
-        name: str = "",
-        robot: str = "",
-    ) {
+
+    fn init(self, name: str = "", robot: str = "") {
         self.name = name
         self.robot = robot
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is CheckIfRobotStateExistsInWarehouse_Request) { return false }
+        if not other is CheckIfRobotStateExistsInWarehouse_Request { return false }
         return self.name == other.name and self.robot == other.robot
     }
 
@@ -10221,7 +11813,11 @@ pub class CheckIfRobotStateExistsInWarehouse_Request {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (CheckIfRobotStateExistsInWarehouse_Request, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (CheckIfRobotStateExistsInWarehouse_Request, int) {
         var pos = p
         let r0 = _unpack("SS", b, pos, m)
         pos = r0[2]
@@ -10236,15 +11832,13 @@ pub class CheckIfRobotStateExistsInWarehouse_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var exists: bool
-    fn init(
-        self,
-        exists: bool = false,
-    ) {
+
+    fn init(self, exists: bool = false) {
         self.exists = exists
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is CheckIfRobotStateExistsInWarehouse_Response) { return false }
+        if not other is CheckIfRobotStateExistsInWarehouse_Response { return false }
         return self.exists == other.exists
     }
 
@@ -10283,7 +11877,11 @@ pub class CheckIfRobotStateExistsInWarehouse_Response {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (CheckIfRobotStateExistsInWarehouse_Response, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (CheckIfRobotStateExistsInWarehouse_Response, int) {
         var pos = p
         let r0 = _unpack("?", b, pos, m)
         pos = r0[1]
@@ -10299,11 +11897,12 @@ pub class CheckIfRobotStateExistsInWarehouse_Event {
     pub var info: ServiceEventInfo
     pub var request: list[CheckIfRobotStateExistsInWarehouse_Request]
     pub var response: list[CheckIfRobotStateExistsInWarehouse_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[CheckIfRobotStateExistsInWarehouse_Request]? = null,
-        response: list[CheckIfRobotStateExistsInWarehouse_Response]? = null,
+        response: list[CheckIfRobotStateExistsInWarehouse_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -10311,8 +11910,10 @@ pub class CheckIfRobotStateExistsInWarehouse_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is CheckIfRobotStateExistsInWarehouse_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is CheckIfRobotStateExistsInWarehouse_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -10335,17 +11936,27 @@ pub class CheckIfRobotStateExistsInWarehouse_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/CheckIfRobotStateExistsInWarehouse_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/CheckIfRobotStateExistsInWarehouse_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/CheckIfRobotStateExistsInWarehouse_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/CheckIfRobotStateExistsInWarehouse_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -10364,7 +11975,11 @@ pub class CheckIfRobotStateExistsInWarehouse_Event {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (CheckIfRobotStateExistsInWarehouse_Event, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (CheckIfRobotStateExistsInWarehouse_Event, int) {
         var pos = p
         let r0 = _unpack("BiI16Bq", b, pos, m)
         pos = r0[5]
@@ -10384,7 +11999,14 @@ pub class CheckIfRobotStateExistsInWarehouse_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (CheckIfRobotStateExistsInWarehouse_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            CheckIfRobotStateExistsInWarehouse_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -10395,17 +12017,14 @@ pub class DeleteRobotStateFromWarehouse_Request {
     pub static let PLAIN: bool = false
     pub var name: str
     pub var robot: str
-    fn init(
-        self,
-        name: str = "",
-        robot: str = "",
-    ) {
+
+    fn init(self, name: str = "", robot: str = "") {
         self.name = name
         self.robot = robot
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DeleteRobotStateFromWarehouse_Request) { return false }
+        if not other is DeleteRobotStateFromWarehouse_Request { return false }
         return self.name == other.name and self.robot == other.robot
     }
 
@@ -10444,7 +12063,11 @@ pub class DeleteRobotStateFromWarehouse_Request {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (DeleteRobotStateFromWarehouse_Request, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (DeleteRobotStateFromWarehouse_Request, int) {
         var pos = p
         let r0 = _unpack("SS", b, pos, m)
         pos = r0[2]
@@ -10458,10 +12081,11 @@ pub class DeleteRobotStateFromWarehouse_Response {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DeleteRobotStateFromWarehouse_Response) { return false }
+        if not other is DeleteRobotStateFromWarehouse_Response { return false }
         return true
     }
 
@@ -10498,7 +12122,11 @@ pub class DeleteRobotStateFromWarehouse_Response {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (DeleteRobotStateFromWarehouse_Response, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (DeleteRobotStateFromWarehouse_Response, int) {
         var pos = p
         pos += 1
         return (DeleteRobotStateFromWarehouse_Response(), pos)
@@ -10513,11 +12141,12 @@ pub class DeleteRobotStateFromWarehouse_Event {
     pub var info: ServiceEventInfo
     pub var request: list[DeleteRobotStateFromWarehouse_Request]
     pub var response: list[DeleteRobotStateFromWarehouse_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[DeleteRobotStateFromWarehouse_Request]? = null,
-        response: list[DeleteRobotStateFromWarehouse_Response]? = null,
+        response: list[DeleteRobotStateFromWarehouse_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -10525,8 +12154,10 @@ pub class DeleteRobotStateFromWarehouse_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DeleteRobotStateFromWarehouse_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is DeleteRobotStateFromWarehouse_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -10549,17 +12180,27 @@ pub class DeleteRobotStateFromWarehouse_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/DeleteRobotStateFromWarehouse_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/DeleteRobotStateFromWarehouse_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/DeleteRobotStateFromWarehouse_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/DeleteRobotStateFromWarehouse_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -10598,7 +12239,14 @@ pub class DeleteRobotStateFromWarehouse_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (DeleteRobotStateFromWarehouse_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            DeleteRobotStateFromWarehouse_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -10622,6 +12270,7 @@ pub class GetCartesianPath_Request {
     pub var max_acceleration_scaling_factor: float
     pub var cartesian_speed_limited_link: str
     pub var max_cartesian_speed: float
+
     fn init(
         self,
         header: Header? = null,
@@ -10638,7 +12287,7 @@ pub class GetCartesianPath_Request {
         max_velocity_scaling_factor: float = 0.0,
         max_acceleration_scaling_factor: float = 0.0,
         cartesian_speed_limited_link: str = "",
-        max_cartesian_speed: float = 0.0,
+        max_cartesian_speed: float = 0.0
     ) {
         self.header = header ?? Header()
         self.start_state = start_state ?? RobotState()
@@ -10658,8 +12307,22 @@ pub class GetCartesianPath_Request {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetCartesianPath_Request) { return false }
-        return self.header == other.header and self.start_state == other.start_state and self.group_name == other.group_name and self.link_name == other.link_name and self.waypoints == other.waypoints and self.max_step == other.max_step and self.jump_threshold == other.jump_threshold and self.prismatic_jump_threshold == other.prismatic_jump_threshold and self.revolute_jump_threshold == other.revolute_jump_threshold and self.avoid_collisions == other.avoid_collisions and self.path_constraints == other.path_constraints and self.max_velocity_scaling_factor == other.max_velocity_scaling_factor and self.max_acceleration_scaling_factor == other.max_acceleration_scaling_factor and self.cartesian_speed_limited_link == other.cartesian_speed_limited_link and self.max_cartesian_speed == other.max_cartesian_speed
+        if not other is GetCartesianPath_Request { return false }
+        return self.header == other.header and
+            self.start_state == other.start_state and
+            self.group_name == other.group_name and
+            self.link_name == other.link_name and
+            self.waypoints == other.waypoints and
+            self.max_step == other.max_step and
+            self.jump_threshold == other.jump_threshold and
+            self.prismatic_jump_threshold == other.prismatic_jump_threshold and
+            self.revolute_jump_threshold == other.revolute_jump_threshold and
+            self.avoid_collisions == other.avoid_collisions and
+            self.path_constraints == other.path_constraints and
+            self.max_velocity_scaling_factor == other.max_velocity_scaling_factor and
+            self.max_acceleration_scaling_factor == other.max_acceleration_scaling_factor and
+            self.cartesian_speed_limited_link == other.cartesian_speed_limited_link and
+            self.max_cartesian_speed == other.max_cartesian_speed
     }
 
     fn __repr__(self) -> str {
@@ -10691,10 +12354,21 @@ pub class GetCartesianPath_Request {
         for item in self.waypoints {
             item.wire_put()
         }
-        let v3: list[any] = [self.max_step, self.jump_threshold, self.prismatic_jump_threshold, self.revolute_jump_threshold, self.avoid_collisions]
+        let v3: list[any] = [
+            self.max_step,
+            self.jump_threshold,
+            self.prismatic_jump_threshold,
+            self.revolute_jump_threshold,
+            self.avoid_collisions,
+        ]
         _wpack("dddd?", v3)
         self.path_constraints.wire_put()
-        let v4: list[any] = [self.max_velocity_scaling_factor, self.max_acceleration_scaling_factor, self.cartesian_speed_limited_link, self.max_cartesian_speed]
+        let v4: list[any] = [
+            self.max_velocity_scaling_factor,
+            self.max_acceleration_scaling_factor,
+            self.cartesian_speed_limited_link,
+            self.max_cartesian_speed,
+        ]
         _wpack("ddSd", v4)
     }
 
@@ -10731,7 +12405,26 @@ pub class GetCartesianPath_Request {
         pos = t3[1]
         let r3 = _unpack("ddSd", b, pos, m)
         pos = r3[4]
-        return (GetCartesianPath_Request(Header(Time(r0[0], r0[1]), r0[2]), t1[0], r1[0], r1[1], a2, r2[0], r2[1], r2[2], r2[3], r2[4], t3[0], r3[0], r3[1], r3[2], r3[3]), pos)
+        return (
+            GetCartesianPath_Request(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                t1[0],
+                r1[0],
+                r1[1],
+                a2,
+                r2[0],
+                r2[1],
+                r2[2],
+                r2[3],
+                r2[4],
+                t3[0],
+                r3[0],
+                r3[1],
+                r3[2],
+                r3[3]
+            ),
+            pos
+        )
     }
 }
 
@@ -10744,12 +12437,13 @@ pub class GetCartesianPath_Response {
     pub var solution: RobotTrajectory
     pub var fraction: float
     pub var error_code: MoveItErrorCodes
+
     fn init(
         self,
         start_state: RobotState? = null,
         solution: RobotTrajectory? = null,
         fraction: float = 0.0,
-        error_code: MoveItErrorCodes? = null,
+        error_code: MoveItErrorCodes? = null
     ) {
         self.start_state = start_state ?? RobotState()
         self.solution = solution ?? RobotTrajectory()
@@ -10758,8 +12452,11 @@ pub class GetCartesianPath_Response {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetCartesianPath_Response) { return false }
-        return self.start_state == other.start_state and self.solution == other.solution and self.fraction == other.fraction and self.error_code == other.error_code
+        if not other is GetCartesianPath_Response { return false }
+        return self.start_state == other.start_state and
+            self.solution == other.solution and
+            self.fraction == other.fraction and
+            self.error_code == other.error_code
     }
 
     fn __repr__(self) -> str {
@@ -10784,7 +12481,12 @@ pub class GetCartesianPath_Response {
     pub fn wire_put(self) -> void {
         self.start_state.wire_put()
         self.solution.wire_put()
-        let v1: list[any] = [self.fraction, self.error_code.val, self.error_code.message, self.error_code.source]
+        let v1: list[any] = [
+            self.fraction,
+            self.error_code.val,
+            self.error_code.message,
+            self.error_code.source,
+        ]
         _wpack("diSS", v1)
     }
 
@@ -10807,7 +12509,15 @@ pub class GetCartesianPath_Response {
         pos = t2[1]
         let r0 = _unpack("diSS", b, pos, m)
         pos = r0[4]
-        return (GetCartesianPath_Response(t1[0], t2[0], r0[0], MoveItErrorCodes(r0[1], r0[2], r0[3])), pos)
+        return (
+            GetCartesianPath_Response(
+                t1[0],
+                t2[0],
+                r0[0],
+                MoveItErrorCodes(r0[1], r0[2], r0[3])
+            ),
+            pos
+        )
     }
 }
 
@@ -10819,11 +12529,12 @@ pub class GetCartesianPath_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetCartesianPath_Request]
     pub var response: list[GetCartesianPath_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetCartesianPath_Request]? = null,
-        response: list[GetCartesianPath_Response]? = null,
+        response: list[GetCartesianPath_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -10831,8 +12542,10 @@ pub class GetCartesianPath_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetCartesianPath_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetCartesianPath_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -10855,17 +12568,27 @@ pub class GetCartesianPath_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GetCartesianPath_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GetCartesianPath_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GetCartesianPath_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GetCartesianPath_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -10904,7 +12627,14 @@ pub class GetCartesianPath_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetCartesianPath_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetCartesianPath_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -10914,15 +12644,13 @@ pub class GetGroupUrdf_Request {
     pub static let FIELDS: str = "group_name:17:0:0:"
     pub static let PLAIN: bool = false
     pub var group_name: str
-    fn init(
-        self,
-        group_name: str = "",
-    ) {
+
+    fn init(self, group_name: str = "") {
         self.group_name = group_name
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetGroupUrdf_Request) { return false }
+        if not other is GetGroupUrdf_Request { return false }
         return self.group_name == other.group_name
     }
 
@@ -10976,17 +12704,14 @@ pub class GetGroupUrdf_Response {
     pub static let PLAIN: bool = false
     pub var error_code: MoveItErrorCodes
     pub var urdf_string: str
-    fn init(
-        self,
-        error_code: MoveItErrorCodes? = null,
-        urdf_string: str = "",
-    ) {
+
+    fn init(self, error_code: MoveItErrorCodes? = null, urdf_string: str = "") {
         self.error_code = error_code ?? MoveItErrorCodes()
         self.urdf_string = urdf_string
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetGroupUrdf_Response) { return false }
+        if not other is GetGroupUrdf_Response { return false }
         return self.error_code == other.error_code and self.urdf_string == other.urdf_string
     }
 
@@ -10996,19 +12721,34 @@ pub class GetGroupUrdf_Response {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.error_code.val, self.error_code.message, self.error_code.source, self.urdf_string]
+        let v: list[any] = [
+            self.error_code.val,
+            self.error_code.message,
+            self.error_code.source,
+            self.urdf_string,
+        ]
         return _pack(1, "iSSS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.error_code.val, self.error_code.message, self.error_code.source, self.urdf_string]
+        let v: list[any] = [
+            self.error_code.val,
+            self.error_code.message,
+            self.error_code.source,
+            self.urdf_string,
+        ]
         return _pack(0, "iSSS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.error_code.val, self.error_code.message, self.error_code.source, self.urdf_string]
+        let v1: list[any] = [
+            self.error_code.val,
+            self.error_code.message,
+            self.error_code.source,
+            self.urdf_string,
+        ]
         _wpack("iSSS", v1)
     }
 
@@ -11041,11 +12781,12 @@ pub class GetGroupUrdf_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetGroupUrdf_Request]
     pub var response: list[GetGroupUrdf_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetGroupUrdf_Request]? = null,
-        response: list[GetGroupUrdf_Response]? = null,
+        response: list[GetGroupUrdf_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -11053,8 +12794,10 @@ pub class GetGroupUrdf_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetGroupUrdf_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetGroupUrdf_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -11077,17 +12820,27 @@ pub class GetGroupUrdf_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GetGroupUrdf_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GetGroupUrdf_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GetGroupUrdf_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GetGroupUrdf_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -11126,7 +12879,14 @@ pub class GetGroupUrdf_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetGroupUrdf_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetGroupUrdf_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -11136,15 +12896,13 @@ pub class GetMotionPlan_Request {
     pub static let FIELDS: str = "motion_plan_request:1:0:0:moveit_msgs/msg/MotionPlanRequest"
     pub static let PLAIN: bool = false
     pub var motion_plan_request: MotionPlanRequest
-    fn init(
-        self,
-        motion_plan_request: MotionPlanRequest? = null,
-    ) {
+
+    fn init(self, motion_plan_request: MotionPlanRequest? = null) {
         self.motion_plan_request = motion_plan_request ?? MotionPlanRequest()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetMotionPlan_Request) { return false }
+        if not other is GetMotionPlan_Request { return false }
         return self.motion_plan_request == other.motion_plan_request
     }
 
@@ -11196,15 +12954,13 @@ pub class GetMotionPlan_Response {
     pub static let FIELDS: str = "motion_plan_response:1:0:0:moveit_msgs/msg/MotionPlanResponse"
     pub static let PLAIN: bool = false
     pub var motion_plan_response: MotionPlanResponse
-    fn init(
-        self,
-        motion_plan_response: MotionPlanResponse? = null,
-    ) {
+
+    fn init(self, motion_plan_response: MotionPlanResponse? = null) {
         self.motion_plan_response = motion_plan_response ?? MotionPlanResponse()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetMotionPlan_Response) { return false }
+        if not other is GetMotionPlan_Response { return false }
         return self.motion_plan_response == other.motion_plan_response
     }
 
@@ -11258,11 +13014,12 @@ pub class GetMotionPlan_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetMotionPlan_Request]
     pub var response: list[GetMotionPlan_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetMotionPlan_Request]? = null,
-        response: list[GetMotionPlan_Response]? = null,
+        response: list[GetMotionPlan_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -11270,8 +13027,10 @@ pub class GetMotionPlan_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetMotionPlan_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetMotionPlan_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -11294,17 +13053,27 @@ pub class GetMotionPlan_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GetMotionPlan_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GetMotionPlan_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GetMotionPlan_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GetMotionPlan_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -11343,7 +13112,14 @@ pub class GetMotionPlan_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetMotionPlan_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetMotionPlan_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -11353,15 +13129,13 @@ pub class GetMotionSequence_Request {
     pub static let FIELDS: str = "request:1:0:0:moveit_msgs/msg/MotionSequenceRequest"
     pub static let PLAIN: bool = false
     pub var request: MotionSequenceRequest
-    fn init(
-        self,
-        request: MotionSequenceRequest? = null,
-    ) {
+
+    fn init(self, request: MotionSequenceRequest? = null) {
         self.request = request ?? MotionSequenceRequest()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetMotionSequence_Request) { return false }
+        if not other is GetMotionSequence_Request { return false }
         return self.request == other.request
     }
 
@@ -11413,15 +13187,13 @@ pub class GetMotionSequence_Response {
     pub static let FIELDS: str = "response:1:0:0:moveit_msgs/msg/MotionSequenceResponse"
     pub static let PLAIN: bool = false
     pub var response: MotionSequenceResponse
-    fn init(
-        self,
-        response: MotionSequenceResponse? = null,
-    ) {
+
+    fn init(self, response: MotionSequenceResponse? = null) {
         self.response = response ?? MotionSequenceResponse()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetMotionSequence_Response) { return false }
+        if not other is GetMotionSequence_Response { return false }
         return self.response == other.response
     }
 
@@ -11475,11 +13247,12 @@ pub class GetMotionSequence_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetMotionSequence_Request]
     pub var response: list[GetMotionSequence_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetMotionSequence_Request]? = null,
-        response: list[GetMotionSequence_Response]? = null,
+        response: list[GetMotionSequence_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -11487,8 +13260,10 @@ pub class GetMotionSequence_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetMotionSequence_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetMotionSequence_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -11511,17 +13286,27 @@ pub class GetMotionSequence_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GetMotionSequence_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GetMotionSequence_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GetMotionSequence_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GetMotionSequence_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -11560,7 +13345,14 @@ pub class GetMotionSequence_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetMotionSequence_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetMotionSequence_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -11572,20 +13364,18 @@ pub class GetPlannerParams_Request {
     pub var pipeline_id: str
     pub var planner_config: str
     pub var group: str
-    fn init(
-        self,
-        pipeline_id: str = "",
-        planner_config: str = "",
-        group: str = "",
-    ) {
+
+    fn init(self, pipeline_id: str = "", planner_config: str = "", group: str = "") {
         self.pipeline_id = pipeline_id
         self.planner_config = planner_config
         self.group = group
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetPlannerParams_Request) { return false }
-        return self.pipeline_id == other.pipeline_id and self.planner_config == other.planner_config and self.group == other.group
+        if not other is GetPlannerParams_Request { return false }
+        return self.pipeline_id == other.pipeline_id and
+            self.planner_config == other.planner_config and
+            self.group == other.group
     }
 
     fn __repr__(self) -> str {
@@ -11637,15 +13427,13 @@ pub class GetPlannerParams_Response {
     pub static let FIELDS: str = "params:1:0:0:moveit_msgs/msg/PlannerParams"
     pub static let PLAIN: bool = false
     pub var params: PlannerParams
-    fn init(
-        self,
-        params: PlannerParams? = null,
-    ) {
+
+    fn init(self, params: PlannerParams? = null) {
         self.params = params ?? PlannerParams()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetPlannerParams_Response) { return false }
+        if not other is GetPlannerParams_Response { return false }
         return self.params == other.params
     }
 
@@ -11700,11 +13488,12 @@ pub class GetPlannerParams_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetPlannerParams_Request]
     pub var response: list[GetPlannerParams_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetPlannerParams_Request]? = null,
-        response: list[GetPlannerParams_Response]? = null,
+        response: list[GetPlannerParams_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -11712,8 +13501,10 @@ pub class GetPlannerParams_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetPlannerParams_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetPlannerParams_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -11736,17 +13527,27 @@ pub class GetPlannerParams_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GetPlannerParams_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GetPlannerParams_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GetPlannerParams_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GetPlannerParams_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -11785,7 +13586,14 @@ pub class GetPlannerParams_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetPlannerParams_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetPlannerParams_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -11796,15 +13604,13 @@ pub class GetPlanningScene_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 4
     pub var components: PlanningSceneComponents
-    fn init(
-        self,
-        components: PlanningSceneComponents? = null,
-    ) {
+
+    fn init(self, components: PlanningSceneComponents? = null) {
         self.components = components ?? PlanningSceneComponents()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetPlanningScene_Request) { return false }
+        if not other is GetPlanningScene_Request { return false }
         return self.components == other.components
     }
 
@@ -11857,15 +13663,13 @@ pub class GetPlanningScene_Response {
     pub static let FIELDS: str = "scene:1:0:0:moveit_msgs/msg/PlanningScene"
     pub static let PLAIN: bool = false
     pub var scene: PlanningScene
-    fn init(
-        self,
-        scene: PlanningScene? = null,
-    ) {
+
+    fn init(self, scene: PlanningScene? = null) {
         self.scene = scene ?? PlanningScene()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetPlanningScene_Response) { return false }
+        if not other is GetPlanningScene_Response { return false }
         return self.scene == other.scene
     }
 
@@ -11919,11 +13723,12 @@ pub class GetPlanningScene_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetPlanningScene_Request]
     pub var response: list[GetPlanningScene_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetPlanningScene_Request]? = null,
-        response: list[GetPlanningScene_Response]? = null,
+        response: list[GetPlanningScene_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -11931,8 +13736,10 @@ pub class GetPlanningScene_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetPlanningScene_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetPlanningScene_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -11955,17 +13762,27 @@ pub class GetPlanningScene_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GetPlanningScene_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GetPlanningScene_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GetPlanningScene_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GetPlanningScene_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -12004,7 +13821,14 @@ pub class GetPlanningScene_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetPlanningScene_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetPlanningScene_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -12016,11 +13840,12 @@ pub class GetPositionFK_Request {
     pub var header: Header
     pub var fk_link_names: list[str]
     pub var robot_state: RobotState
+
     fn init(
         self,
         header: Header? = null,
         fk_link_names: list[str]? = null,
-        robot_state: RobotState? = null,
+        robot_state: RobotState? = null
     ) {
         self.header = header ?? Header()
         self.fk_link_names = fk_link_names ?? []
@@ -12028,8 +13853,10 @@ pub class GetPositionFK_Request {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetPositionFK_Request) { return false }
-        return self.header == other.header and self.fk_link_names == other.fk_link_names and self.robot_state == other.robot_state
+        if not other is GetPositionFK_Request { return false }
+        return self.header == other.header and
+            self.fk_link_names == other.fk_link_names and
+            self.robot_state == other.robot_state
     }
 
     fn __repr__(self) -> str {
@@ -12052,7 +13879,12 @@ pub class GetPositionFK_Request {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.fk_link_names]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.fk_link_names,
+        ]
         _wpack("iIS*S", v1)
         self.robot_state.wire_put()
     }
@@ -12086,11 +13918,12 @@ pub class GetPositionFK_Response {
     pub var pose_stamped: list[PoseStamped]
     pub var fk_link_names: list[str]
     pub var error_code: MoveItErrorCodes
+
     fn init(
         self,
         pose_stamped: list[PoseStamped]? = null,
         fk_link_names: list[str]? = null,
-        error_code: MoveItErrorCodes? = null,
+        error_code: MoveItErrorCodes? = null
     ) {
         self.pose_stamped = pose_stamped ?? []
         self.fk_link_names = fk_link_names ?? []
@@ -12098,8 +13931,10 @@ pub class GetPositionFK_Response {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetPositionFK_Response) { return false }
-        return self.pose_stamped == other.pose_stamped and self.fk_link_names == other.fk_link_names and self.error_code == other.error_code
+        if not other is GetPositionFK_Response { return false }
+        return self.pose_stamped == other.pose_stamped and
+            self.fk_link_names == other.fk_link_names and
+            self.error_code == other.error_code
     }
 
     fn __repr__(self) -> str {
@@ -12126,7 +13961,12 @@ pub class GetPositionFK_Response {
         for item in self.pose_stamped {
             item.wire_put()
         }
-        let v1: list[any] = [self.fk_link_names, self.error_code.val, self.error_code.message, self.error_code.source]
+        let v1: list[any] = [
+            self.fk_link_names,
+            self.error_code.val,
+            self.error_code.message,
+            self.error_code.source,
+        ]
         _wpack("*SiSS", v1)
     }
 
@@ -12165,11 +14005,12 @@ pub class GetPositionFK_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetPositionFK_Request]
     pub var response: list[GetPositionFK_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetPositionFK_Request]? = null,
-        response: list[GetPositionFK_Response]? = null,
+        response: list[GetPositionFK_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -12177,8 +14018,10 @@ pub class GetPositionFK_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetPositionFK_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetPositionFK_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -12201,17 +14044,27 @@ pub class GetPositionFK_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GetPositionFK_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GetPositionFK_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GetPositionFK_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GetPositionFK_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -12250,7 +14103,14 @@ pub class GetPositionFK_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetPositionFK_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetPositionFK_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -12260,15 +14120,13 @@ pub class GetPositionIK_Request {
     pub static let FIELDS: str = "ik_request:1:0:0:moveit_msgs/msg/PositionIKRequest"
     pub static let PLAIN: bool = false
     pub var ik_request: PositionIKRequest
-    fn init(
-        self,
-        ik_request: PositionIKRequest? = null,
-    ) {
+
+    fn init(self, ik_request: PositionIKRequest? = null) {
         self.ik_request = ik_request ?? PositionIKRequest()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetPositionIK_Request) { return false }
+        if not other is GetPositionIK_Request { return false }
         return self.ik_request == other.ik_request
     }
 
@@ -12321,17 +14179,14 @@ pub class GetPositionIK_Response {
     pub static let PLAIN: bool = false
     pub var solution: RobotState
     pub var error_code: MoveItErrorCodes
-    fn init(
-        self,
-        solution: RobotState? = null,
-        error_code: MoveItErrorCodes? = null,
-    ) {
+
+    fn init(self, solution: RobotState? = null, error_code: MoveItErrorCodes? = null) {
         self.solution = solution ?? RobotState()
         self.error_code = error_code ?? MoveItErrorCodes()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetPositionIK_Response) { return false }
+        if not other is GetPositionIK_Response { return false }
         return self.solution == other.solution and self.error_code == other.error_code
     }
 
@@ -12389,11 +14244,12 @@ pub class GetPositionIK_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetPositionIK_Request]
     pub var response: list[GetPositionIK_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetPositionIK_Request]? = null,
-        response: list[GetPositionIK_Response]? = null,
+        response: list[GetPositionIK_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -12401,8 +14257,10 @@ pub class GetPositionIK_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetPositionIK_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetPositionIK_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -12425,17 +14283,27 @@ pub class GetPositionIK_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GetPositionIK_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GetPositionIK_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GetPositionIK_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GetPositionIK_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -12474,7 +14342,14 @@ pub class GetPositionIK_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetPositionIK_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetPositionIK_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -12485,17 +14360,14 @@ pub class GetRobotStateFromWarehouse_Request {
     pub static let PLAIN: bool = false
     pub var name: str
     pub var robot: str
-    fn init(
-        self,
-        name: str = "",
-        robot: str = "",
-    ) {
+
+    fn init(self, name: str = "", robot: str = "") {
         self.name = name
         self.robot = robot
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetRobotStateFromWarehouse_Request) { return false }
+        if not other is GetRobotStateFromWarehouse_Request { return false }
         return self.name == other.name and self.robot == other.robot
     }
 
@@ -12548,15 +14420,13 @@ pub class GetRobotStateFromWarehouse_Response {
     pub static let FIELDS: str = "state:1:0:0:moveit_msgs/msg/RobotState"
     pub static let PLAIN: bool = false
     pub var state: RobotState
-    fn init(
-        self,
-        state: RobotState? = null,
-    ) {
+
+    fn init(self, state: RobotState? = null) {
         self.state = state ?? RobotState()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetRobotStateFromWarehouse_Response) { return false }
+        if not other is GetRobotStateFromWarehouse_Response { return false }
         return self.state == other.state
     }
 
@@ -12610,11 +14480,12 @@ pub class GetRobotStateFromWarehouse_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetRobotStateFromWarehouse_Request]
     pub var response: list[GetRobotStateFromWarehouse_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetRobotStateFromWarehouse_Request]? = null,
-        response: list[GetRobotStateFromWarehouse_Response]? = null,
+        response: list[GetRobotStateFromWarehouse_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -12622,8 +14493,10 @@ pub class GetRobotStateFromWarehouse_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetRobotStateFromWarehouse_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetRobotStateFromWarehouse_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -12646,17 +14519,27 @@ pub class GetRobotStateFromWarehouse_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GetRobotStateFromWarehouse_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GetRobotStateFromWarehouse_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GetRobotStateFromWarehouse_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GetRobotStateFromWarehouse_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -12695,7 +14578,14 @@ pub class GetRobotStateFromWarehouse_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetRobotStateFromWarehouse_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetRobotStateFromWarehouse_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -12707,11 +14597,12 @@ pub class GetStateValidity_Request {
     pub var robot_state: RobotState
     pub var group_name: str
     pub var constraints: Constraints
+
     fn init(
         self,
         robot_state: RobotState? = null,
         group_name: str = "",
-        constraints: Constraints? = null,
+        constraints: Constraints? = null
     ) {
         self.robot_state = robot_state ?? RobotState()
         self.group_name = group_name
@@ -12719,8 +14610,10 @@ pub class GetStateValidity_Request {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetStateValidity_Request) { return false }
-        return self.robot_state == other.robot_state and self.group_name == other.group_name and self.constraints == other.constraints
+        if not other is GetStateValidity_Request { return false }
+        return self.robot_state == other.robot_state and
+            self.group_name == other.group_name and
+            self.constraints == other.constraints
     }
 
     fn __repr__(self) -> str {
@@ -12781,12 +14674,13 @@ pub class GetStateValidity_Response {
     pub var contacts: list[ContactInformation]
     pub var cost_sources: list[CostSource]
     pub var constraint_result: list[ConstraintEvalResult]
+
     fn init(
         self,
         valid: bool = false,
         contacts: list[ContactInformation]? = null,
         cost_sources: list[CostSource]? = null,
-        constraint_result: list[ConstraintEvalResult]? = null,
+        constraint_result: list[ConstraintEvalResult]? = null
     ) {
         self.valid = valid
         self.contacts = contacts ?? []
@@ -12795,8 +14689,11 @@ pub class GetStateValidity_Response {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetStateValidity_Response) { return false }
-        return self.valid == other.valid and self.contacts == other.contacts and self.cost_sources == other.cost_sources and self.constraint_result == other.constraint_result
+        if not other is GetStateValidity_Response { return false }
+        return self.valid == other.valid and
+            self.contacts == other.contacts and
+            self.cost_sources == other.cost_sources and
+            self.constraint_result == other.constraint_result
     }
 
     fn __repr__(self) -> str {
@@ -12886,11 +14783,12 @@ pub class GetStateValidity_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetStateValidity_Request]
     pub var response: list[GetStateValidity_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetStateValidity_Request]? = null,
-        response: list[GetStateValidity_Response]? = null,
+        response: list[GetStateValidity_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -12898,8 +14796,10 @@ pub class GetStateValidity_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetStateValidity_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetStateValidity_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -12922,17 +14822,27 @@ pub class GetStateValidity_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GetStateValidity_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GetStateValidity_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GetStateValidity_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GetStateValidity_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -12971,7 +14881,14 @@ pub class GetStateValidity_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetStateValidity_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetStateValidity_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -12985,13 +14902,14 @@ pub class GraspPlanning_Request {
     pub var support_surfaces: list[str]
     pub var candidate_grasps: list[Grasp]
     pub var movable_obstacles: list[CollisionObject]
+
     fn init(
         self,
         group_name: str = "",
         target: CollisionObject? = null,
         support_surfaces: list[str]? = null,
         candidate_grasps: list[Grasp]? = null,
-        movable_obstacles: list[CollisionObject]? = null,
+        movable_obstacles: list[CollisionObject]? = null
     ) {
         self.group_name = group_name
         self.target = target ?? CollisionObject()
@@ -13001,8 +14919,12 @@ pub class GraspPlanning_Request {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GraspPlanning_Request) { return false }
-        return self.group_name == other.group_name and self.target == other.target and self.support_surfaces == other.support_surfaces and self.candidate_grasps == other.candidate_grasps and self.movable_obstacles == other.movable_obstacles
+        if not other is GraspPlanning_Request { return false }
+        return self.group_name == other.group_name and
+            self.target == other.target and
+            self.support_surfaces == other.support_surfaces and
+            self.candidate_grasps == other.candidate_grasps and
+            self.movable_obstacles == other.movable_obstacles
     }
 
     fn __repr__(self) -> str {
@@ -13086,17 +15008,14 @@ pub class GraspPlanning_Response {
     pub static let PLAIN: bool = false
     pub var grasps: list[Grasp]
     pub var error_code: MoveItErrorCodes
-    fn init(
-        self,
-        grasps: list[Grasp]? = null,
-        error_code: MoveItErrorCodes? = null,
-    ) {
+
+    fn init(self, grasps: list[Grasp]? = null, error_code: MoveItErrorCodes? = null) {
         self.grasps = grasps ?? []
         self.error_code = error_code ?? MoveItErrorCodes()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GraspPlanning_Response) { return false }
+        if not other is GraspPlanning_Response { return false }
         return self.grasps == other.grasps and self.error_code == other.error_code
     }
 
@@ -13163,11 +15082,12 @@ pub class GraspPlanning_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GraspPlanning_Request]
     pub var response: list[GraspPlanning_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GraspPlanning_Request]? = null,
-        response: list[GraspPlanning_Response]? = null,
+        response: list[GraspPlanning_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -13175,8 +15095,10 @@ pub class GraspPlanning_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GraspPlanning_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GraspPlanning_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -13199,17 +15121,27 @@ pub class GraspPlanning_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GraspPlanning_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GraspPlanning_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/GraspPlanning_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/GraspPlanning_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -13248,7 +15180,14 @@ pub class GraspPlanning_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GraspPlanning_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GraspPlanning_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -13259,17 +15198,14 @@ pub class ListRobotStatesInWarehouse_Request {
     pub static let PLAIN: bool = false
     pub var regex: str
     pub var robot: str
-    fn init(
-        self,
-        regex: str = "",
-        robot: str = "",
-    ) {
+
+    fn init(self, regex: str = "", robot: str = "") {
         self.regex = regex
         self.robot = robot
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListRobotStatesInWarehouse_Request) { return false }
+        if not other is ListRobotStatesInWarehouse_Request { return false }
         return self.regex == other.regex and self.robot == other.robot
     }
 
@@ -13322,15 +15258,13 @@ pub class ListRobotStatesInWarehouse_Response {
     pub static let FIELDS: str = "states:161:0:0:"
     pub static let PLAIN: bool = false
     pub var states: list[str]
-    fn init(
-        self,
-        states: list[str]? = null,
-    ) {
+
+    fn init(self, states: list[str]? = null) {
         self.states = states ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListRobotStatesInWarehouse_Response) { return false }
+        if not other is ListRobotStatesInWarehouse_Response { return false }
         return self.states == other.states
     }
 
@@ -13385,11 +15319,12 @@ pub class ListRobotStatesInWarehouse_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ListRobotStatesInWarehouse_Request]
     pub var response: list[ListRobotStatesInWarehouse_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ListRobotStatesInWarehouse_Request]? = null,
-        response: list[ListRobotStatesInWarehouse_Response]? = null,
+        response: list[ListRobotStatesInWarehouse_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -13397,8 +15332,10 @@ pub class ListRobotStatesInWarehouse_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListRobotStatesInWarehouse_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ListRobotStatesInWarehouse_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -13421,17 +15358,27 @@ pub class ListRobotStatesInWarehouse_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/ListRobotStatesInWarehouse_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/ListRobotStatesInWarehouse_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/ListRobotStatesInWarehouse_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/ListRobotStatesInWarehouse_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -13470,7 +15417,14 @@ pub class ListRobotStatesInWarehouse_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ListRobotStatesInWarehouse_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ListRobotStatesInWarehouse_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -13480,15 +15434,13 @@ pub class LoadGeometryFromFile_Request {
     pub static let FIELDS: str = "file_path_and_name:17:0:0:"
     pub static let PLAIN: bool = false
     pub var file_path_and_name: str
-    fn init(
-        self,
-        file_path_and_name: str = "",
-    ) {
+
+    fn init(self, file_path_and_name: str = "") {
         self.file_path_and_name = file_path_and_name
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LoadGeometryFromFile_Request) { return false }
+        if not other is LoadGeometryFromFile_Request { return false }
         return self.file_path_and_name == other.file_path_and_name
     }
 
@@ -13542,15 +15494,13 @@ pub class LoadGeometryFromFile_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var success: bool
-    fn init(
-        self,
-        success: bool = false,
-    ) {
+
+    fn init(self, success: bool = false) {
         self.success = success
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LoadGeometryFromFile_Response) { return false }
+        if not other is LoadGeometryFromFile_Response { return false }
         return self.success == other.success
     }
 
@@ -13605,11 +15555,12 @@ pub class LoadGeometryFromFile_Event {
     pub var info: ServiceEventInfo
     pub var request: list[LoadGeometryFromFile_Request]
     pub var response: list[LoadGeometryFromFile_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[LoadGeometryFromFile_Request]? = null,
-        response: list[LoadGeometryFromFile_Response]? = null,
+        response: list[LoadGeometryFromFile_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -13617,8 +15568,10 @@ pub class LoadGeometryFromFile_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LoadGeometryFromFile_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is LoadGeometryFromFile_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -13641,17 +15594,27 @@ pub class LoadGeometryFromFile_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/LoadGeometryFromFile_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/LoadGeometryFromFile_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/LoadGeometryFromFile_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/LoadGeometryFromFile_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -13690,7 +15653,14 @@ pub class LoadGeometryFromFile_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (LoadGeometryFromFile_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            LoadGeometryFromFile_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -13700,15 +15670,13 @@ pub class LoadMap_Request {
     pub static let FIELDS: str = "filename:17:0:0:"
     pub static let PLAIN: bool = false
     pub var filename: str
-    fn init(
-        self,
-        filename: str = "",
-    ) {
+
+    fn init(self, filename: str = "") {
         self.filename = filename
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LoadMap_Request) { return false }
+        if not other is LoadMap_Request { return false }
         return self.filename == other.filename
     }
 
@@ -13762,15 +15730,13 @@ pub class LoadMap_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var success: bool
-    fn init(
-        self,
-        success: bool = false,
-    ) {
+
+    fn init(self, success: bool = false) {
         self.success = success
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LoadMap_Response) { return false }
+        if not other is LoadMap_Response { return false }
         return self.success == other.success
     }
 
@@ -13825,11 +15791,12 @@ pub class LoadMap_Event {
     pub var info: ServiceEventInfo
     pub var request: list[LoadMap_Request]
     pub var response: list[LoadMap_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[LoadMap_Request]? = null,
-        response: list[LoadMap_Response]? = null,
+        response: list[LoadMap_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -13837,8 +15804,10 @@ pub class LoadMap_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LoadMap_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is LoadMap_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -13861,17 +15830,27 @@ pub class LoadMap_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/LoadMap_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/LoadMap_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/LoadMap_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/LoadMap_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -13910,7 +15889,10 @@ pub class LoadMap_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (LoadMap_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            LoadMap_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2),
+            pos
+        )
     }
 }
 
@@ -13920,10 +15902,11 @@ pub class QueryPlannerInterfaces_Request {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is QueryPlannerInterfaces_Request) { return false }
+        if not other is QueryPlannerInterfaces_Request { return false }
         return true
     }
 
@@ -13973,15 +15956,13 @@ pub class QueryPlannerInterfaces_Response {
     pub static let FIELDS: str = "planner_interfaces:145:0:0:moveit_msgs/msg/PlannerInterfaceDescription"
     pub static let PLAIN: bool = false
     pub var planner_interfaces: list[PlannerInterfaceDescription]
-    fn init(
-        self,
-        planner_interfaces: list[PlannerInterfaceDescription]? = null,
-    ) {
+
+    fn init(self, planner_interfaces: list[PlannerInterfaceDescription]? = null) {
         self.planner_interfaces = planner_interfaces ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is QueryPlannerInterfaces_Response) { return false }
+        if not other is QueryPlannerInterfaces_Response { return false }
         return self.planner_interfaces == other.planner_interfaces
     }
 
@@ -14044,11 +16025,12 @@ pub class QueryPlannerInterfaces_Event {
     pub var info: ServiceEventInfo
     pub var request: list[QueryPlannerInterfaces_Request]
     pub var response: list[QueryPlannerInterfaces_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[QueryPlannerInterfaces_Request]? = null,
-        response: list[QueryPlannerInterfaces_Response]? = null,
+        response: list[QueryPlannerInterfaces_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -14056,8 +16038,10 @@ pub class QueryPlannerInterfaces_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is QueryPlannerInterfaces_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is QueryPlannerInterfaces_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -14080,17 +16064,27 @@ pub class QueryPlannerInterfaces_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/QueryPlannerInterfaces_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/QueryPlannerInterfaces_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/QueryPlannerInterfaces_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/QueryPlannerInterfaces_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -14129,7 +16123,14 @@ pub class QueryPlannerInterfaces_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (QueryPlannerInterfaces_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            QueryPlannerInterfaces_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -14141,20 +16142,18 @@ pub class RenameRobotStateInWarehouse_Request {
     pub var old_name: str
     pub var new_name: str
     pub var robot: str
-    fn init(
-        self,
-        old_name: str = "",
-        new_name: str = "",
-        robot: str = "",
-    ) {
+
+    fn init(self, old_name: str = "", new_name: str = "", robot: str = "") {
         self.old_name = old_name
         self.new_name = new_name
         self.robot = robot
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RenameRobotStateInWarehouse_Request) { return false }
-        return self.old_name == other.old_name and self.new_name == other.new_name and self.robot == other.robot
+        if not other is RenameRobotStateInWarehouse_Request { return false }
+        return self.old_name == other.old_name and
+            self.new_name == other.new_name and
+            self.robot == other.robot
     }
 
     fn __repr__(self) -> str {
@@ -14206,10 +16205,11 @@ pub class RenameRobotStateInWarehouse_Response {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RenameRobotStateInWarehouse_Response) { return false }
+        if not other is RenameRobotStateInWarehouse_Response { return false }
         return true
     }
 
@@ -14246,7 +16246,11 @@ pub class RenameRobotStateInWarehouse_Response {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (RenameRobotStateInWarehouse_Response, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (RenameRobotStateInWarehouse_Response, int) {
         var pos = p
         pos += 1
         return (RenameRobotStateInWarehouse_Response(), pos)
@@ -14261,11 +16265,12 @@ pub class RenameRobotStateInWarehouse_Event {
     pub var info: ServiceEventInfo
     pub var request: list[RenameRobotStateInWarehouse_Request]
     pub var response: list[RenameRobotStateInWarehouse_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[RenameRobotStateInWarehouse_Request]? = null,
-        response: list[RenameRobotStateInWarehouse_Response]? = null,
+        response: list[RenameRobotStateInWarehouse_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -14273,8 +16278,10 @@ pub class RenameRobotStateInWarehouse_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RenameRobotStateInWarehouse_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is RenameRobotStateInWarehouse_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -14297,17 +16304,27 @@ pub class RenameRobotStateInWarehouse_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/RenameRobotStateInWarehouse_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/RenameRobotStateInWarehouse_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/RenameRobotStateInWarehouse_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/RenameRobotStateInWarehouse_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -14346,7 +16363,14 @@ pub class RenameRobotStateInWarehouse_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (RenameRobotStateInWarehouse_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            RenameRobotStateInWarehouse_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -14356,15 +16380,13 @@ pub class SaveGeometryToFile_Request {
     pub static let FIELDS: str = "file_path_and_name:17:0:0:"
     pub static let PLAIN: bool = false
     pub var file_path_and_name: str
-    fn init(
-        self,
-        file_path_and_name: str = "",
-    ) {
+
+    fn init(self, file_path_and_name: str = "") {
         self.file_path_and_name = file_path_and_name
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SaveGeometryToFile_Request) { return false }
+        if not other is SaveGeometryToFile_Request { return false }
         return self.file_path_and_name == other.file_path_and_name
     }
 
@@ -14418,15 +16440,13 @@ pub class SaveGeometryToFile_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var success: bool
-    fn init(
-        self,
-        success: bool = false,
-    ) {
+
+    fn init(self, success: bool = false) {
         self.success = success
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SaveGeometryToFile_Response) { return false }
+        if not other is SaveGeometryToFile_Response { return false }
         return self.success == other.success
     }
 
@@ -14481,11 +16501,12 @@ pub class SaveGeometryToFile_Event {
     pub var info: ServiceEventInfo
     pub var request: list[SaveGeometryToFile_Request]
     pub var response: list[SaveGeometryToFile_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[SaveGeometryToFile_Request]? = null,
-        response: list[SaveGeometryToFile_Response]? = null,
+        response: list[SaveGeometryToFile_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -14493,8 +16514,10 @@ pub class SaveGeometryToFile_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SaveGeometryToFile_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is SaveGeometryToFile_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -14517,17 +16540,27 @@ pub class SaveGeometryToFile_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/SaveGeometryToFile_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/SaveGeometryToFile_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/SaveGeometryToFile_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/SaveGeometryToFile_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -14566,7 +16599,14 @@ pub class SaveGeometryToFile_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (SaveGeometryToFile_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            SaveGeometryToFile_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -14576,15 +16616,13 @@ pub class SaveMap_Request {
     pub static let FIELDS: str = "filename:17:0:0:"
     pub static let PLAIN: bool = false
     pub var filename: str
-    fn init(
-        self,
-        filename: str = "",
-    ) {
+
+    fn init(self, filename: str = "") {
         self.filename = filename
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SaveMap_Request) { return false }
+        if not other is SaveMap_Request { return false }
         return self.filename == other.filename
     }
 
@@ -14638,15 +16676,13 @@ pub class SaveMap_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var success: bool
-    fn init(
-        self,
-        success: bool = false,
-    ) {
+
+    fn init(self, success: bool = false) {
         self.success = success
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SaveMap_Response) { return false }
+        if not other is SaveMap_Response { return false }
         return self.success == other.success
     }
 
@@ -14701,11 +16737,12 @@ pub class SaveMap_Event {
     pub var info: ServiceEventInfo
     pub var request: list[SaveMap_Request]
     pub var response: list[SaveMap_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[SaveMap_Request]? = null,
-        response: list[SaveMap_Response]? = null,
+        response: list[SaveMap_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -14713,8 +16750,10 @@ pub class SaveMap_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SaveMap_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is SaveMap_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -14737,17 +16776,27 @@ pub class SaveMap_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/SaveMap_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/SaveMap_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/SaveMap_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/SaveMap_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -14786,7 +16835,10 @@ pub class SaveMap_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (SaveMap_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            SaveMap_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2),
+            pos
+        )
     }
 }
 
@@ -14798,19 +16850,15 @@ pub class SaveRobotStateToWarehouse_Request {
     pub var name: str
     pub var robot: str
     pub var state: RobotState
-    fn init(
-        self,
-        name: str = "",
-        robot: str = "",
-        state: RobotState? = null,
-    ) {
+
+    fn init(self, name: str = "", robot: str = "", state: RobotState? = null) {
         self.name = name
         self.robot = robot
         self.state = state ?? RobotState()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SaveRobotStateToWarehouse_Request) { return false }
+        if not other is SaveRobotStateToWarehouse_Request { return false }
         return self.name == other.name and self.robot == other.robot and self.state == other.state
     }
 
@@ -14867,15 +16915,13 @@ pub class SaveRobotStateToWarehouse_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var success: bool
-    fn init(
-        self,
-        success: bool = false,
-    ) {
+
+    fn init(self, success: bool = false) {
         self.success = success
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SaveRobotStateToWarehouse_Response) { return false }
+        if not other is SaveRobotStateToWarehouse_Response { return false }
         return self.success == other.success
     }
 
@@ -14930,11 +16976,12 @@ pub class SaveRobotStateToWarehouse_Event {
     pub var info: ServiceEventInfo
     pub var request: list[SaveRobotStateToWarehouse_Request]
     pub var response: list[SaveRobotStateToWarehouse_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[SaveRobotStateToWarehouse_Request]? = null,
-        response: list[SaveRobotStateToWarehouse_Response]? = null,
+        response: list[SaveRobotStateToWarehouse_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -14942,8 +16989,10 @@ pub class SaveRobotStateToWarehouse_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SaveRobotStateToWarehouse_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is SaveRobotStateToWarehouse_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -14966,17 +17015,27 @@ pub class SaveRobotStateToWarehouse_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/SaveRobotStateToWarehouse_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/SaveRobotStateToWarehouse_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/SaveRobotStateToWarehouse_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/SaveRobotStateToWarehouse_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -15015,7 +17074,14 @@ pub class SaveRobotStateToWarehouse_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (SaveRobotStateToWarehouse_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            SaveRobotStateToWarehouse_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -15029,15 +17095,13 @@ pub class ServoCommandType_Request {
     pub static let TWIST: int = 1
     pub static let POSE: int = 2
     pub var command_type: int
-    fn init(
-        self,
-        command_type: int = 0,
-    ) {
+
+    fn init(self, command_type: int = 0) {
         self.command_type = command_type
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ServoCommandType_Request) { return false }
+        if not other is ServoCommandType_Request { return false }
         return self.command_type == other.command_type
     }
 
@@ -15091,15 +17155,13 @@ pub class ServoCommandType_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var success: bool
-    fn init(
-        self,
-        success: bool = false,
-    ) {
+
+    fn init(self, success: bool = false) {
         self.success = success
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ServoCommandType_Response) { return false }
+        if not other is ServoCommandType_Response { return false }
         return self.success == other.success
     }
 
@@ -15154,11 +17216,12 @@ pub class ServoCommandType_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ServoCommandType_Request]
     pub var response: list[ServoCommandType_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ServoCommandType_Request]? = null,
-        response: list[ServoCommandType_Response]? = null,
+        response: list[ServoCommandType_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -15166,8 +17229,10 @@ pub class ServoCommandType_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ServoCommandType_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ServoCommandType_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -15190,17 +17255,27 @@ pub class ServoCommandType_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/ServoCommandType_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/ServoCommandType_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/ServoCommandType_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/ServoCommandType_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -15239,7 +17314,14 @@ pub class ServoCommandType_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ServoCommandType_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ServoCommandType_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -15253,13 +17335,14 @@ pub class SetPlannerParams_Request {
     pub var group: str
     pub var params: PlannerParams
     pub var replace: bool
+
     fn init(
         self,
         pipeline_id: str = "",
         planner_config: str = "",
         group: str = "",
         params: PlannerParams? = null,
-        replace: bool = false,
+        replace: bool = false
     ) {
         self.pipeline_id = pipeline_id
         self.planner_config = planner_config
@@ -15269,8 +17352,12 @@ pub class SetPlannerParams_Request {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetPlannerParams_Request) { return false }
-        return self.pipeline_id == other.pipeline_id and self.planner_config == other.planner_config and self.group == other.group and self.params == other.params and self.replace == other.replace
+        if not other is SetPlannerParams_Request { return false }
+        return self.pipeline_id == other.pipeline_id and
+            self.planner_config == other.planner_config and
+            self.group == other.group and
+            self.params == other.params and
+            self.replace == other.replace
     }
 
     fn __repr__(self) -> str {
@@ -15279,32 +17366,68 @@ pub class SetPlannerParams_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.pipeline_id, self.planner_config, self.group, self.params.keys, self.params.values, self.params.descriptions, self.replace]
+        let v: list[any] = [
+            self.pipeline_id,
+            self.planner_config,
+            self.group,
+            self.params.keys,
+            self.params.values,
+            self.params.descriptions,
+            self.replace,
+        ]
         return _pack(1, "SSS*S*S*S?", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.pipeline_id, self.planner_config, self.group, self.params.keys, self.params.values, self.params.descriptions, self.replace]
+        let v: list[any] = [
+            self.pipeline_id,
+            self.planner_config,
+            self.group,
+            self.params.keys,
+            self.params.values,
+            self.params.descriptions,
+            self.replace,
+        ]
         return _pack(0, "SSS*S*S*S?", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.pipeline_id, self.planner_config, self.group, self.params.keys, self.params.values, self.params.descriptions, self.replace]
+        let v1: list[any] = [
+            self.pipeline_id,
+            self.planner_config,
+            self.group,
+            self.params.keys,
+            self.params.values,
+            self.params.descriptions,
+            self.replace,
+        ]
         _wpack("SSS*S*S*S?", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> SetPlannerParams_Request {
         let r0 = _unpack("SSS*S*S*S?", data, 4, 1)
-        return SetPlannerParams_Request(r0[0], r0[1], r0[2], PlannerParams(r0[3], r0[4], r0[5]), r0[6])
+        return SetPlannerParams_Request(
+            r0[0],
+            r0[1],
+            r0[2],
+            PlannerParams(r0[3], r0[4], r0[5]),
+            r0[6]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> SetPlannerParams_Request {
         let r0 = _unpack("SSS*S*S*S?", data, 0, 0)
-        return SetPlannerParams_Request(r0[0], r0[1], r0[2], PlannerParams(r0[3], r0[4], r0[5]), r0[6])
+        return SetPlannerParams_Request(
+            r0[0],
+            r0[1],
+            r0[2],
+            PlannerParams(r0[3], r0[4], r0[5]),
+            r0[6]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -15312,7 +17435,16 @@ pub class SetPlannerParams_Request {
         var pos = p
         let r0 = _unpack("SSS*S*S*S?", b, pos, m)
         pos = r0[7]
-        return (SetPlannerParams_Request(r0[0], r0[1], r0[2], PlannerParams(r0[3], r0[4], r0[5]), r0[6]), pos)
+        return (
+            SetPlannerParams_Request(
+                r0[0],
+                r0[1],
+                r0[2],
+                PlannerParams(r0[3], r0[4], r0[5]),
+                r0[6]
+            ),
+            pos
+        )
     }
 }
 
@@ -15322,10 +17454,11 @@ pub class SetPlannerParams_Response {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetPlannerParams_Response) { return false }
+        if not other is SetPlannerParams_Response { return false }
         return true
     }
 
@@ -15377,11 +17510,12 @@ pub class SetPlannerParams_Event {
     pub var info: ServiceEventInfo
     pub var request: list[SetPlannerParams_Request]
     pub var response: list[SetPlannerParams_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[SetPlannerParams_Request]? = null,
-        response: list[SetPlannerParams_Response]? = null,
+        response: list[SetPlannerParams_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -15389,8 +17523,10 @@ pub class SetPlannerParams_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetPlannerParams_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is SetPlannerParams_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -15413,17 +17549,27 @@ pub class SetPlannerParams_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/SetPlannerParams_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/SetPlannerParams_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/SetPlannerParams_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/SetPlannerParams_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -15462,7 +17608,14 @@ pub class SetPlannerParams_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (SetPlannerParams_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            SetPlannerParams_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -15472,15 +17625,13 @@ pub class UpdatePointcloudOctomap_Request {
     pub static let FIELDS: str = "cloud:1:0:0:sensor_msgs/msg/PointCloud2"
     pub static let PLAIN: bool = false
     pub var cloud: PointCloud2
-    fn init(
-        self,
-        cloud: PointCloud2? = null,
-    ) {
+
+    fn init(self, cloud: PointCloud2? = null) {
         self.cloud = cloud ?? PointCloud2()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UpdatePointcloudOctomap_Request) { return false }
+        if not other is UpdatePointcloudOctomap_Request { return false }
         return self.cloud == other.cloud
     }
 
@@ -15533,15 +17684,13 @@ pub class UpdatePointcloudOctomap_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var success: bool
-    fn init(
-        self,
-        success: bool = false,
-    ) {
+
+    fn init(self, success: bool = false) {
         self.success = success
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UpdatePointcloudOctomap_Response) { return false }
+        if not other is UpdatePointcloudOctomap_Response { return false }
         return self.success == other.success
     }
 
@@ -15596,11 +17745,12 @@ pub class UpdatePointcloudOctomap_Event {
     pub var info: ServiceEventInfo
     pub var request: list[UpdatePointcloudOctomap_Request]
     pub var response: list[UpdatePointcloudOctomap_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[UpdatePointcloudOctomap_Request]? = null,
-        response: list[UpdatePointcloudOctomap_Response]? = null,
+        response: list[UpdatePointcloudOctomap_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -15608,8 +17758,10 @@ pub class UpdatePointcloudOctomap_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UpdatePointcloudOctomap_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is UpdatePointcloudOctomap_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -15632,17 +17784,27 @@ pub class UpdatePointcloudOctomap_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("moveit_msgs/srv/UpdatePointcloudOctomap_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/UpdatePointcloudOctomap_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("moveit_msgs/srv/UpdatePointcloudOctomap_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "moveit_msgs/srv/UpdatePointcloudOctomap_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -15681,7 +17843,14 @@ pub class UpdatePointcloudOctomap_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (UpdatePointcloudOctomap_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            UpdatePointcloudOctomap_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -16152,15 +18321,27 @@ pub let Place: ActionType = ActionType(
 
 register("moveit_msgs/action/ExecuteTrajectory_Feedback", ExecuteTrajectory_Feedback)
 register("moveit_msgs/action/ExecuteTrajectory_FeedbackMessage", ExecuteTrajectory_FeedbackMessage)
-register("moveit_msgs/action/ExecuteTrajectory_GetResult_Request", ExecuteTrajectory_GetResult_Request)
+register(
+    "moveit_msgs/action/ExecuteTrajectory_GetResult_Request",
+    ExecuteTrajectory_GetResult_Request
+)
 register("moveit_msgs/msg/MoveItErrorCodes", MoveItErrorCodes)
 register("moveit_msgs/action/ExecuteTrajectory_Result", ExecuteTrajectory_Result)
-register("moveit_msgs/action/ExecuteTrajectory_GetResult_Response", ExecuteTrajectory_GetResult_Response)
+register(
+    "moveit_msgs/action/ExecuteTrajectory_GetResult_Response",
+    ExecuteTrajectory_GetResult_Response
+)
 register("moveit_msgs/action/ExecuteTrajectory_GetResult_Event", ExecuteTrajectory_GetResult_Event)
 register("moveit_msgs/msg/RobotTrajectory", RobotTrajectory)
 register("moveit_msgs/action/ExecuteTrajectory_Goal", ExecuteTrajectory_Goal)
-register("moveit_msgs/action/ExecuteTrajectory_SendGoal_Request", ExecuteTrajectory_SendGoal_Request)
-register("moveit_msgs/action/ExecuteTrajectory_SendGoal_Response", ExecuteTrajectory_SendGoal_Response)
+register(
+    "moveit_msgs/action/ExecuteTrajectory_SendGoal_Request",
+    ExecuteTrajectory_SendGoal_Request
+)
+register(
+    "moveit_msgs/action/ExecuteTrajectory_SendGoal_Response",
+    ExecuteTrajectory_SendGoal_Response
+)
 register("moveit_msgs/action/ExecuteTrajectory_SendGoal_Event", ExecuteTrajectory_SendGoal_Event)
 register("moveit_msgs/action/GlobalPlanner_Feedback", GlobalPlanner_Feedback)
 register("moveit_msgs/action/GlobalPlanner_FeedbackMessage", GlobalPlanner_FeedbackMessage)
@@ -16213,10 +18394,16 @@ register("moveit_msgs/action/LocalPlanner_SendGoal_Response", LocalPlanner_SendG
 register("moveit_msgs/action/LocalPlanner_SendGoal_Event", LocalPlanner_SendGoal_Event)
 register("moveit_msgs/action/MoveGroupSequence_Feedback", MoveGroupSequence_Feedback)
 register("moveit_msgs/action/MoveGroupSequence_FeedbackMessage", MoveGroupSequence_FeedbackMessage)
-register("moveit_msgs/action/MoveGroupSequence_GetResult_Request", MoveGroupSequence_GetResult_Request)
+register(
+    "moveit_msgs/action/MoveGroupSequence_GetResult_Request",
+    MoveGroupSequence_GetResult_Request
+)
 register("moveit_msgs/msg/MotionSequenceResponse", MotionSequenceResponse)
 register("moveit_msgs/action/MoveGroupSequence_Result", MoveGroupSequence_Result)
-register("moveit_msgs/action/MoveGroupSequence_GetResult_Response", MoveGroupSequence_GetResult_Response)
+register(
+    "moveit_msgs/action/MoveGroupSequence_GetResult_Response",
+    MoveGroupSequence_GetResult_Response
+)
 register("moveit_msgs/action/MoveGroupSequence_GetResult_Event", MoveGroupSequence_GetResult_Event)
 register("moveit_msgs/msg/AllowedCollisionEntry", AllowedCollisionEntry)
 register("moveit_msgs/msg/AllowedCollisionMatrix", AllowedCollisionMatrix)
@@ -16227,8 +18414,14 @@ register("moveit_msgs/msg/PlanningSceneWorld", PlanningSceneWorld)
 register("moveit_msgs/msg/PlanningScene", PlanningScene)
 register("moveit_msgs/msg/PlanningOptions", PlanningOptions)
 register("moveit_msgs/action/MoveGroupSequence_Goal", MoveGroupSequence_Goal)
-register("moveit_msgs/action/MoveGroupSequence_SendGoal_Request", MoveGroupSequence_SendGoal_Request)
-register("moveit_msgs/action/MoveGroupSequence_SendGoal_Response", MoveGroupSequence_SendGoal_Response)
+register(
+    "moveit_msgs/action/MoveGroupSequence_SendGoal_Request",
+    MoveGroupSequence_SendGoal_Request
+)
+register(
+    "moveit_msgs/action/MoveGroupSequence_SendGoal_Response",
+    MoveGroupSequence_SendGoal_Response
+)
 register("moveit_msgs/action/MoveGroupSequence_SendGoal_Event", MoveGroupSequence_SendGoal_Event)
 register("moveit_msgs/action/MoveGroup_Feedback", MoveGroup_Feedback)
 register("moveit_msgs/action/MoveGroup_FeedbackMessage", MoveGroup_FeedbackMessage)
@@ -16281,11 +18474,26 @@ register("moveit_msgs/msg/ServoStatus", ServoStatus)
 register("moveit_msgs/srv/ApplyPlanningScene_Request", ApplyPlanningScene_Request)
 register("moveit_msgs/srv/ApplyPlanningScene_Response", ApplyPlanningScene_Response)
 register("moveit_msgs/srv/ApplyPlanningScene_Event", ApplyPlanningScene_Event)
-register("moveit_msgs/srv/CheckIfRobotStateExistsInWarehouse_Request", CheckIfRobotStateExistsInWarehouse_Request)
-register("moveit_msgs/srv/CheckIfRobotStateExistsInWarehouse_Response", CheckIfRobotStateExistsInWarehouse_Response)
-register("moveit_msgs/srv/CheckIfRobotStateExistsInWarehouse_Event", CheckIfRobotStateExistsInWarehouse_Event)
-register("moveit_msgs/srv/DeleteRobotStateFromWarehouse_Request", DeleteRobotStateFromWarehouse_Request)
-register("moveit_msgs/srv/DeleteRobotStateFromWarehouse_Response", DeleteRobotStateFromWarehouse_Response)
+register(
+    "moveit_msgs/srv/CheckIfRobotStateExistsInWarehouse_Request",
+    CheckIfRobotStateExistsInWarehouse_Request
+)
+register(
+    "moveit_msgs/srv/CheckIfRobotStateExistsInWarehouse_Response",
+    CheckIfRobotStateExistsInWarehouse_Response
+)
+register(
+    "moveit_msgs/srv/CheckIfRobotStateExistsInWarehouse_Event",
+    CheckIfRobotStateExistsInWarehouse_Event
+)
+register(
+    "moveit_msgs/srv/DeleteRobotStateFromWarehouse_Request",
+    DeleteRobotStateFromWarehouse_Request
+)
+register(
+    "moveit_msgs/srv/DeleteRobotStateFromWarehouse_Response",
+    DeleteRobotStateFromWarehouse_Response
+)
 register("moveit_msgs/srv/DeleteRobotStateFromWarehouse_Event", DeleteRobotStateFromWarehouse_Event)
 register("moveit_msgs/srv/GetCartesianPath_Request", GetCartesianPath_Request)
 register("moveit_msgs/srv/GetCartesianPath_Response", GetCartesianPath_Response)
@@ -16333,7 +18541,10 @@ register("moveit_msgs/srv/QueryPlannerInterfaces_Request", QueryPlannerInterface
 register("moveit_msgs/srv/QueryPlannerInterfaces_Response", QueryPlannerInterfaces_Response)
 register("moveit_msgs/srv/QueryPlannerInterfaces_Event", QueryPlannerInterfaces_Event)
 register("moveit_msgs/srv/RenameRobotStateInWarehouse_Request", RenameRobotStateInWarehouse_Request)
-register("moveit_msgs/srv/RenameRobotStateInWarehouse_Response", RenameRobotStateInWarehouse_Response)
+register(
+    "moveit_msgs/srv/RenameRobotStateInWarehouse_Response",
+    RenameRobotStateInWarehouse_Response
+)
 register("moveit_msgs/srv/RenameRobotStateInWarehouse_Event", RenameRobotStateInWarehouse_Event)
 register("moveit_msgs/srv/SaveGeometryToFile_Request", SaveGeometryToFile_Request)
 register("moveit_msgs/srv/SaveGeometryToFile_Response", SaveGeometryToFile_Response)

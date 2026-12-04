@@ -22,13 +22,14 @@ pub class Octomap {
     pub var id: str
     pub var resolution: float
     pub var data: list[int]
+
     fn init(
         self,
         header: Header? = null,
         binary: bool = false,
         id: str = "",
         resolution: float = 0.0,
-        data: list[int]? = null,
+        data: list[int]? = null
     ) {
         self.header = header ?? Header()
         self.binary = binary
@@ -38,8 +39,12 @@ pub class Octomap {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Octomap) { return false }
-        return self.header == other.header and self.binary == other.binary and self.id == other.id and self.resolution == other.resolution and self.data == other.data
+        if not other is Octomap { return false }
+        return self.header == other.header and
+            self.binary == other.binary and
+            self.id == other.id and
+            self.resolution == other.resolution and
+            self.data == other.data
     }
 
     fn __repr__(self) -> str {
@@ -48,19 +53,43 @@ pub class Octomap {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.binary, self.id, self.resolution, self.data]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.binary,
+            self.id,
+            self.resolution,
+            self.data,
+        ]
         return _pack(1, "iIS?Sd*b", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.binary, self.id, self.resolution, self.data]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.binary,
+            self.id,
+            self.resolution,
+            self.data,
+        ]
         return _pack(0, "iIS?Sd*b", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.binary, self.id, self.resolution, self.data]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.binary,
+            self.id,
+            self.resolution,
+            self.data,
+        ]
         _wpack("iIS?Sd*b", v1)
     }
 
@@ -93,20 +122,18 @@ pub class OctomapWithPose {
     pub var header: Header
     pub var origin: Pose
     pub var octomap: Octomap
-    fn init(
-        self,
-        header: Header? = null,
-        origin: Pose? = null,
-        octomap: Octomap? = null,
-    ) {
+
+    fn init(self, header: Header? = null, origin: Pose? = null, octomap: Octomap? = null) {
         self.header = header ?? Header()
         self.origin = origin ?? Pose()
         self.octomap = octomap ?? Octomap()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is OctomapWithPose) { return false }
-        return self.header == other.header and self.origin == other.origin and self.octomap == other.octomap
+        if not other is OctomapWithPose { return false }
+        return self.header == other.header and
+            self.origin == other.origin and
+            self.octomap == other.octomap
     }
 
     fn __repr__(self) -> str {
@@ -115,32 +142,94 @@ pub class OctomapWithPose {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.origin.position.x, self.origin.position.y, self.origin.position.z, self.origin.orientation.x, self.origin.orientation.y, self.origin.orientation.z, self.origin.orientation.w, self.octomap.header.stamp.sec, self.octomap.header.stamp.nanosec, self.octomap.header.frame_id, self.octomap.binary, self.octomap.id, self.octomap.resolution, self.octomap.data]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.origin.position.x,
+            self.origin.position.y,
+            self.origin.position.z,
+            self.origin.orientation.x,
+            self.origin.orientation.y,
+            self.origin.orientation.z,
+            self.origin.orientation.w,
+            self.octomap.header.stamp.sec,
+            self.octomap.header.stamp.nanosec,
+            self.octomap.header.frame_id,
+            self.octomap.binary,
+            self.octomap.id,
+            self.octomap.resolution,
+            self.octomap.data,
+        ]
         return _pack(1, "iISdddddddiIS?Sd*b", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.origin.position.x, self.origin.position.y, self.origin.position.z, self.origin.orientation.x, self.origin.orientation.y, self.origin.orientation.z, self.origin.orientation.w, self.octomap.header.stamp.sec, self.octomap.header.stamp.nanosec, self.octomap.header.frame_id, self.octomap.binary, self.octomap.id, self.octomap.resolution, self.octomap.data]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.origin.position.x,
+            self.origin.position.y,
+            self.origin.position.z,
+            self.origin.orientation.x,
+            self.origin.orientation.y,
+            self.origin.orientation.z,
+            self.origin.orientation.w,
+            self.octomap.header.stamp.sec,
+            self.octomap.header.stamp.nanosec,
+            self.octomap.header.frame_id,
+            self.octomap.binary,
+            self.octomap.id,
+            self.octomap.resolution,
+            self.octomap.data,
+        ]
         return _pack(0, "iISdddddddiIS?Sd*b", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.origin.position.x, self.origin.position.y, self.origin.position.z, self.origin.orientation.x, self.origin.orientation.y, self.origin.orientation.z, self.origin.orientation.w, self.octomap.header.stamp.sec, self.octomap.header.stamp.nanosec, self.octomap.header.frame_id, self.octomap.binary, self.octomap.id, self.octomap.resolution, self.octomap.data]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.origin.position.x,
+            self.origin.position.y,
+            self.origin.position.z,
+            self.origin.orientation.x,
+            self.origin.orientation.y,
+            self.origin.orientation.z,
+            self.origin.orientation.w,
+            self.octomap.header.stamp.sec,
+            self.octomap.header.stamp.nanosec,
+            self.octomap.header.frame_id,
+            self.octomap.binary,
+            self.octomap.id,
+            self.octomap.resolution,
+            self.octomap.data,
+        ]
         _wpack("iISdddddddiIS?Sd*b", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> OctomapWithPose {
         let r0 = _unpack("iISdddddddiIS?Sd*b", data, 4, 1)
-        return OctomapWithPose(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), Octomap(Header(Time(r0[10], r0[11]), r0[12]), r0[13], r0[14], r0[15], r0[16]))
+        return OctomapWithPose(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])),
+            Octomap(Header(Time(r0[10], r0[11]), r0[12]), r0[13], r0[14], r0[15], r0[16])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> OctomapWithPose {
         let r0 = _unpack("iISdddddddiIS?Sd*b", data, 0, 0)
-        return OctomapWithPose(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), Octomap(Header(Time(r0[10], r0[11]), r0[12]), r0[13], r0[14], r0[15], r0[16]))
+        return OctomapWithPose(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])),
+            Octomap(Header(Time(r0[10], r0[11]), r0[12]), r0[13], r0[14], r0[15], r0[16])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -148,7 +237,14 @@ pub class OctomapWithPose {
         var pos = p
         let r0 = _unpack("iISdddddddiIS?Sd*b", b, pos, m)
         pos = r0[17]
-        return (OctomapWithPose(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), Octomap(Header(Time(r0[10], r0[11]), r0[12]), r0[13], r0[14], r0[15], r0[16])), pos)
+        return (
+            OctomapWithPose(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])),
+                Octomap(Header(Time(r0[10], r0[11]), r0[12]), r0[13], r0[14], r0[15], r0[16])
+            ),
+            pos
+        )
     }
 }
 
@@ -160,17 +256,14 @@ pub class BoundingBoxQuery_Request {
     pub static let NATIVE_SIZE: int = 48
     pub var min: Point
     pub var max: Point
-    fn init(
-        self,
-        min: Point? = null,
-        max: Point? = null,
-    ) {
+
+    fn init(self, min: Point? = null, max: Point? = null) {
         self.min = min ?? Point()
         self.max = max ?? Point()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is BoundingBoxQuery_Request) { return false }
+        if not other is BoundingBoxQuery_Request { return false }
         return self.min == other.min and self.max == other.max
     }
 
@@ -213,7 +306,10 @@ pub class BoundingBoxQuery_Request {
         var pos = p
         let r0 = _unpack("dddddd", b, pos, m)
         pos = r0[6]
-        return (BoundingBoxQuery_Request(Point(r0[0], r0[1], r0[2]), Point(r0[3], r0[4], r0[5])), pos)
+        return (
+            BoundingBoxQuery_Request(Point(r0[0], r0[1], r0[2]), Point(r0[3], r0[4], r0[5])),
+            pos
+        )
     }
 }
 
@@ -223,10 +319,11 @@ pub class BoundingBoxQuery_Response {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is BoundingBoxQuery_Response) { return false }
+        if not other is BoundingBoxQuery_Response { return false }
         return true
     }
 
@@ -278,11 +375,12 @@ pub class BoundingBoxQuery_Event {
     pub var info: ServiceEventInfo
     pub var request: list[BoundingBoxQuery_Request]
     pub var response: list[BoundingBoxQuery_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[BoundingBoxQuery_Request]? = null,
-        response: list[BoundingBoxQuery_Response]? = null,
+        response: list[BoundingBoxQuery_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -290,8 +388,10 @@ pub class BoundingBoxQuery_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is BoundingBoxQuery_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is BoundingBoxQuery_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -314,17 +414,27 @@ pub class BoundingBoxQuery_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("octomap_msgs/srv/BoundingBoxQuery_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "octomap_msgs/srv/BoundingBoxQuery_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("octomap_msgs/srv/BoundingBoxQuery_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "octomap_msgs/srv/BoundingBoxQuery_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -363,7 +473,14 @@ pub class BoundingBoxQuery_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (BoundingBoxQuery_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            BoundingBoxQuery_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -373,10 +490,11 @@ pub class GetOctomap_Request {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetOctomap_Request) { return false }
+        if not other is GetOctomap_Request { return false }
         return true
     }
 
@@ -426,15 +544,13 @@ pub class GetOctomap_Response {
     pub static let FIELDS: str = "map:1:0:0:octomap_msgs/msg/Octomap"
     pub static let PLAIN: bool = false
     pub var map: Octomap
-    fn init(
-        self,
-        map: Octomap? = null,
-    ) {
+
+    fn init(self, map: Octomap? = null) {
         self.map = map ?? Octomap()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetOctomap_Response) { return false }
+        if not other is GetOctomap_Response { return false }
         return self.map == other.map
     }
 
@@ -444,32 +560,60 @@ pub class GetOctomap_Response {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.map.header.stamp.sec, self.map.header.stamp.nanosec, self.map.header.frame_id, self.map.binary, self.map.id, self.map.resolution, self.map.data]
+        let v: list[any] = [
+            self.map.header.stamp.sec,
+            self.map.header.stamp.nanosec,
+            self.map.header.frame_id,
+            self.map.binary,
+            self.map.id,
+            self.map.resolution,
+            self.map.data,
+        ]
         return _pack(1, "iIS?Sd*b", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.map.header.stamp.sec, self.map.header.stamp.nanosec, self.map.header.frame_id, self.map.binary, self.map.id, self.map.resolution, self.map.data]
+        let v: list[any] = [
+            self.map.header.stamp.sec,
+            self.map.header.stamp.nanosec,
+            self.map.header.frame_id,
+            self.map.binary,
+            self.map.id,
+            self.map.resolution,
+            self.map.data,
+        ]
         return _pack(0, "iIS?Sd*b", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.map.header.stamp.sec, self.map.header.stamp.nanosec, self.map.header.frame_id, self.map.binary, self.map.id, self.map.resolution, self.map.data]
+        let v1: list[any] = [
+            self.map.header.stamp.sec,
+            self.map.header.stamp.nanosec,
+            self.map.header.frame_id,
+            self.map.binary,
+            self.map.id,
+            self.map.resolution,
+            self.map.data,
+        ]
         _wpack("iIS?Sd*b", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> GetOctomap_Response {
         let r0 = _unpack("iIS?Sd*b", data, 4, 1)
-        return GetOctomap_Response(Octomap(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], r0[5], r0[6]))
+        return GetOctomap_Response(
+            Octomap(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], r0[5], r0[6])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> GetOctomap_Response {
         let r0 = _unpack("iIS?Sd*b", data, 0, 0)
-        return GetOctomap_Response(Octomap(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], r0[5], r0[6]))
+        return GetOctomap_Response(
+            Octomap(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], r0[5], r0[6])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -477,7 +621,12 @@ pub class GetOctomap_Response {
         var pos = p
         let r0 = _unpack("iIS?Sd*b", b, pos, m)
         pos = r0[7]
-        return (GetOctomap_Response(Octomap(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], r0[5], r0[6])), pos)
+        return (
+            GetOctomap_Response(
+                Octomap(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], r0[5], r0[6])
+            ),
+            pos
+        )
     }
 }
 
@@ -489,11 +638,12 @@ pub class GetOctomap_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetOctomap_Request]
     pub var response: list[GetOctomap_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetOctomap_Request]? = null,
-        response: list[GetOctomap_Response]? = null,
+        response: list[GetOctomap_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -501,8 +651,10 @@ pub class GetOctomap_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetOctomap_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetOctomap_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -525,17 +677,27 @@ pub class GetOctomap_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("octomap_msgs/srv/GetOctomap_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "octomap_msgs/srv/GetOctomap_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("octomap_msgs/srv/GetOctomap_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "octomap_msgs/srv/GetOctomap_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -574,7 +736,14 @@ pub class GetOctomap_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetOctomap_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetOctomap_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 

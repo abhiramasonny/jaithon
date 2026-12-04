@@ -292,11 +292,8 @@ pub class TotgTrajectory {
         for i in 0..self.path.n {
             let d = self.t1[i]
             if d != 0.0 {
-                best = min(best, self.max_acceleration[i] / (if d < 0.0 {
-                    -d
-                } else {
-                    d
-                }) - factor * self.t2[i] * v * v / d)
+                let term = self.max_acceleration[i] / abs(d) - factor * self.t2[i] * v * v / d
+                if term == term and term < best { best = term }
             }
         }
         return factor * best

@@ -82,7 +82,16 @@ fn test_primary_transitions_and_publisher_activation() -> void {
     ex.add_node(listener)
     ex.spin_all()
     assert_eq(got, ["first", "live"])
-    assert_eq(t.log, ["configure from unconfigured", "activate", "deactivate", "cleanup", "shutdown from unconfigured"])
+    assert_eq(
+        t.log,
+        [
+            "configure from unconfigured",
+            "activate",
+            "deactivate",
+            "cleanup",
+            "shutdown from unconfigured",
+        ]
+    )
     assert_throws(InvalidTransitionError, || t.activate())
     ctx.shutdown()
 }
@@ -122,18 +131,36 @@ fn test_services_events_and_labels() -> void {
     ex.add_node(probe)
     let change = probe.client(ChangeState, "/managed/change_state")
     let get = probe.client(GetState, "/managed/get_state")
-    assert_true(change.call(ChangeState.Request(transition: Transition(Transition.TRANSITION_CONFIGURE, "")), 1.0).success)
-    assert_true(change.call(ChangeState.Request(transition: Transition(0, "activate")), 1.0).success)
+    assert_true(
+        change.call(ChangeState.Request(transition: Transition(Transition.TRANSITION_CONFIGURE, "")), 1.0).success
+    )
+    assert_true(
+        change.call(ChangeState.Request(transition: Transition(0, "activate")), 1.0).success
+    )
     assert_eq(get.call(GetState.Request(), 1.0).current_state.id, StateMsg.PRIMARY_STATE_ACTIVE)
-    assert_false(change.call(ChangeState.Request(transition: Transition(Transition.TRANSITION_CONFIGURE, "")), 1.0).success)
-    let states = probe.client(GetAvailableStates, "/managed/get_available_states").call(GetAvailableStates.Request(), 1.0)
+    assert_false(
+        change.call(ChangeState.Request(transition: Transition(Transition.TRANSITION_CONFIGURE, "")), 1.0).success
+    )
+    let states = probe.client(GetAvailableStates, "/managed/get_available_states").call(
+        GetAvailableStates.Request(),
+        1.0
+    )
     assert_eq(states.available_states.len(), 11)
-    let avail = probe.client(GetAvailableTransitions, "/managed/get_available_transitions").call(GetAvailableTransitions.Request(), 1.0)
+    let avail = probe.client(GetAvailableTransitions, "/managed/get_available_transitions").call(
+        GetAvailableTransitions.Request(),
+        1.0
+    )
     assert_eq(avail.available_transitions.map(|d| d.transition.label), ["deactivate", "shutdown"])
-    let graph = probe.client(GetAvailableTransitions, "/managed/get_transition_graph").call(GetAvailableTransitions.Request(), 1.0)
+    let graph = probe.client(GetAvailableTransitions, "/managed/get_transition_graph").call(
+        GetAvailableTransitions.Request(),
+        1.0
+    )
     assert_eq(graph.available_transitions.len(), 25)
     ex.spin_all()
-    assert_eq(events.map(|e| e.goal_state.label), ["configuring", "inactive", "activating", "active"])
+    assert_eq(
+        events.map(|e| e.goal_state.label),
+        ["configuring", "inactive", "activating", "active"]
+    )
     assert_eq(events[1].transition.id, Transition.TRANSITION_ON_CONFIGURE_SUCCESS)
     ctx.shutdown()
 }
@@ -174,7 +201,16 @@ fn test_lifecycle_manager_orders_startup_and_shutdown() -> void {
     let down = mgr.shutdown()
     assert_true(ex.spin_until_future_complete(down, 2.0))
     assert_true(down.result())
-    assert_eq(b.log, ["configure from unconfigured", "activate", "deactivate", "cleanup", "shutdown from unconfigured"])
+    assert_eq(
+        b.log,
+        [
+            "configure from unconfigured",
+            "activate",
+            "deactivate",
+            "cleanup",
+            "shutdown from unconfigured",
+        ]
+    )
     let again = mgr.startup()
     ex.spin_until_future_complete(again, 2.0)
     assert_false(again.result())

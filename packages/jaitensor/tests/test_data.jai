@@ -124,7 +124,10 @@ fn picture_model(learning_rate: float) -> Sequential {
             jt.Dense(3, activation: jt.Activation.Softmax),
         ]
     )
-    model.compile(optimizer: jt.SGD(learning_rate: learning_rate), loss: jt.SparseCategoricalCrossentropy())
+    model.compile(
+        optimizer: jt.SGD(learning_rate: learning_rate),
+        loss: jt.SparseCategoricalCrossentropy()
+    )
     return model
 }
 
@@ -151,7 +154,10 @@ fn test_an_image_batch_away_from_the_start_trains_as_at_the_start() -> void {
     twice_pictures.extend(pictures)
     var twice_answers = answers.copy()
     twice_answers.extend(answers)
-    let twice = jt.Dataset(jt.Tensor([256, 32, 32, 3], twice_pictures), jt.Tensor([256], twice_answers))
+    let twice = jt.Dataset(
+        jt.Tensor([256, 32, 32, 3], twice_pictures),
+        jt.Tensor([256], twice_answers)
+    )
     defer { twice.free() }
     let first = picture_model(1.0e-30)
     defer { first.free() }
@@ -167,7 +173,10 @@ fn test_an_image_batch_away_from_the_start_trains_as_at_the_start() -> void {
 #: Fitting and evaluating images in order keeps no device buffer behind.
 fn test_an_image_fit_in_order_leaves_no_buffers() -> void {
     if not jt.is_available() { return }
-    let data = jt.Dataset(jt.Tensor([32, 32, 32, 3], picture_values(32)), jt.Tensor([32], [float(i % 3) for i in 0..32]))
+    let data = jt.Dataset(
+        jt.Tensor([32, 32, 32, 3], picture_values(32)),
+        jt.Tensor([32], [float(i % 3) for i in 0..32])
+    )
     defer { data.free() }
     let model = picture_model(0.01)
     defer { model.free() }
@@ -195,11 +204,23 @@ fn fused_fit_losses(adam: bool, shuffle: bool) -> tuple[list[float], str] {
     }
     let data = jt.Dataset(jt.Tensor([2048, 64], features), jt.Tensor([2048], labels))
     defer { data.free() }
-    let model = jt.Sequential([jt.Dense(512, activation: jt.Activation.Relu), jt.Dense(3, activation: jt.Activation.Softmax)])
+    let model = jt.Sequential(
+        [
+            jt.Dense(512, activation: jt.Activation.Relu),
+            jt.Dense(3, activation: jt.Activation.Softmax),
+        ]
+    )
     defer { model.free() }
     let optimizer = if adam { jt.Adam(learning_rate: 0.01) } else { jt.SGD(learning_rate: 0.1) }
     model.compile(optimizer: optimizer, loss: jt.SparseCategoricalCrossentropy())
-    let history = model.fit(data, epochs: 2, batch_size: 128, verbose: false, plot_path: null, shuffle: shuffle)
+    let history = model.fit(
+        data,
+        epochs: 2,
+        batch_size: 128,
+        verbose: false,
+        plot_path: null,
+        shuffle: shuffle
+    )
     return (history.loss, model.training_route())
 }
 

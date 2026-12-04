@@ -71,7 +71,13 @@ class Case {
     pub let gpu_run: fn(list[Tensor]) -> list[Tensor]
     pub let program: CoreMLProgram
 
-    pub fn init(self, name: str, inputs: list[Tensor], gpu_run: fn(list[Tensor]) -> list[Tensor], program: CoreMLProgram) {
+    pub fn init(
+        self,
+        name: str,
+        inputs: list[Tensor],
+        gpu_run: fn(list[Tensor]) -> list[Tensor],
+        program: CoreMLProgram
+    ) {
         self.name = name
         self.inputs = inputs
         self.gpu_run = gpu_run
@@ -83,11 +89,7 @@ fn jaitensor_case(kind: str, batch: int) -> Case? {
     let model = if kind == "mlp" {
         Sequential([Dense(512, activation: Activation.Relu), Dense(512, activation: Activation.Relu), Dense(10)])
     } else {
-        Sequential([
-            Conv2d(32, 3, padding: 1, activation: Activation.Relu), MaxPool2d(2),
-            Conv2d(64, 3, padding: 1, activation: Activation.Relu), MaxPool2d(2),
-            Conv2d(128, 3, padding: 1, activation: Activation.Relu), MaxPool2d(2),
-            Flatten(), Dense(256, activation: Activation.Relu), Dense(10)])
+        Sequential([Conv2d(32, 3, padding: 1, activation: Activation.Relu), MaxPool2d(2), Conv2d(64, 3, padding: 1, activation: Activation.Relu), MaxPool2d(2), Conv2d(128, 3, padding: 1, activation: Activation.Relu), MaxPool2d(2), Flatten(), Dense(256, activation: Activation.Relu), Dense(10)])
     }
     let shape = if kind == "mlp" { [784] } else { [32, 32, 3] }
     if kind == "mlp" {
@@ -112,9 +114,15 @@ fn jaitensor_case(kind: str, batch: int) -> Case? {
 fn gpt_layers(vocab: int, dim: int) -> list[Layer] {
     var layers: list[Layer] = [Embedding(vocab, dim), PositionalEmbedding(1024, dim)]
     for _block in 0..2 {
-        layers.extend([
-            LayerNorm(), MultiHeadAttention(dim, heads: 8, causal: true), LayerNorm(),
-            Dense(dim * 4, activation: Activation.Gelu), Dense(dim)])
+        layers.extend(
+            [
+                LayerNorm(),
+                MultiHeadAttention(dim, heads: 8, causal: true),
+                LayerNorm(),
+                Dense(dim * 4, activation: Activation.Gelu),
+                Dense(dim),
+            ]
+        )
     }
     layers.push(Dense(vocab))
     return layers
@@ -123,7 +131,7 @@ fn gpt_layers(vocab: int, dim: int) -> list[Layer] {
 fn gpt_case(tokens: int) -> Case? {
     let model = Sequential(gpt_layers(512, 256))
     model.build(1)
-    let x = Tensor([tokens, 1], [float((i * 37) % 512) for i in 0..tokens])
+    let x = Tensor([tokens, 1], [float(i * 37 % 512) for i in 0..tokens])
     let (program, why) = inference_program(model.layers, tokens, [1], false)
     if program is null or why is not null {
         print(f"jt:gpt:{tokens}: no program ({why})")
@@ -164,10 +172,14 @@ fn block_case(batch: int, seq: int) -> Case? {
             let c = norm2.forward(rows)
             let d = up.forward(c)
             out = down.forward(d)
-            for t in [shaped, a, rows, b, c, d] { t.free() }
+            for t in [shaped, a, rows, b, c, d] {
+                t.free()
+            }
         })
         let held = out
-        if held is null { return [] }
+        if held is null {
+            return []
+        }
         return [held]
     }, program)
 }
@@ -226,15 +238,15 @@ fn measure(work: Case) -> void {
     free_all(answer)
     free_all(reference)
 
-    let timed = interleaved_ms([
-        fn() {
-            let outs = work.gpu_run(work.inputs)
-            gpu.synchronize()
-            free_all(outs)
-        },
-        fn() { free_all(engine.run(work.inputs)) },
-        fn() { free_all(cpu.run(work.inputs)) },
-    ])
+    let timed = interleaved_ms([fn() {
+        let outs = work.gpu_run(work.inputs)
+        gpu.synchronize()
+        free_all(outs)
+    }, fn() {
+        free_all(engine.run(work.inputs))
+    }, fn() {
+        free_all(cpu.run(work.inputs))
+    }])
     let gpu_ms = timed[0]
     let ane_ms = timed[1]
     let cpu_ms = timed[2]
@@ -247,14 +259,24 @@ fn measure(work: Case) -> void {
         free_all(pending)
     })
     let share = engine_share(path)
-    let best = if ane_ms < gpu_ms * 0.9 and ane_ms <= cpu_ms { "ane" } elif cpu_ms < gpu_ms * 0.9 { "cpu" } else { "gpu" }
-    print(f"{work.name}\t{gpu_ms:.3f}\t{ane_ms:.3f}\t{cpu_ms:.3f}\t{both_ms:.3f}\t{gpu_ms + ane_ms:.3f}\t{share:.2f}\t{error:.1e}\t{best}\t{compile_ms:.0f}")
+    let best = if ane_ms < gpu_ms * 0.9 and ane_ms <= cpu_ms {
+        "ane"
+    } elif cpu_ms < gpu_ms * 0.9 {
+        "cpu"
+    } else {
+        "gpu"
+    }
+    print(
+        f"{work.name}\t{gpu_ms:.3f}\t{ane_ms:.3f}\t{cpu_ms:.3f}\t{both_ms:.3f}\t{gpu_ms + ane_ms:.3f}\t{share:.2f}\t{error:.1e}\t{best}\t{compile_ms:.0f}"
+    )
     engine.close()
     cpu.close()
 }
 
 fn main() -> void {
-    print("model\tgpu\tane\tcpu\tgpu+ane at once\tgpu+ane in turn\tane share\tane err\tpick\tcompile ms")
+    print(
+        "model\tgpu\tane\tcpu\tgpu+ane at once\tgpu+ane in turn\tane share\tane err\tpick\tcompile ms"
+    )
     for (index, arg) in argv().enumerate() {
         if index == 0 { continue }
         let parts = arg.split(":")

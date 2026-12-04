@@ -862,7 +862,16 @@ class _Printer {
                 self.expr(part, _P_LOWEST)
             } else {
                 self.expr(part.require("callee").child("object"), _P_LOWEST)
-                self.emit(":" + spec)
+                self.emit(":")
+                for piece in spec {
+                    if piece.kind == NodeKind.StrLit {
+                        self.emit(piece.opt_text("chars") ?? "")
+                    } else {
+                        self.emit("{")
+                        self.expr(piece, _P_LOWEST)
+                        self.emit("}")
+                    }
+                }
             }
             self.emit("}")
         }
@@ -1023,7 +1032,7 @@ fn _fstring_chunk(text: str) -> str {
     return out.build()
 }
 
-fn _format_spec(node: Node) -> str? {
+fn _format_spec(node: Node) -> list[Node]? {
     if node.kind != NodeKind.Call { return null }
     let callee = node.child("callee")
     if callee is null or callee.kind != NodeKind.Member { return null }
@@ -1031,7 +1040,9 @@ fn _format_spec(node: Node) -> str? {
     let args = node.records("args")
     if args.len() != 1 { return null }
     let spec = _node_at(args[0], "value")
-    if spec is null or spec.kind != NodeKind.StrLit { return null }
+    if spec is null { return null }
     if _text_at(args[0], "name") is not null { return null }
-    return spec.opt_text("chars")
+    if spec.kind == NodeKind.StrLit { return [spec] }
+    if spec.kind == NodeKind.FString { return spec.child_list("parts") }
+    return null
 }

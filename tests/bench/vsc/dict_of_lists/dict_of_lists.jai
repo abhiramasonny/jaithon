@@ -8,7 +8,7 @@ fn main() -> int {
     var s = 11
     for _i in 0..N {
         s = s *% 6364136223846793005 +% 1442695040888963407
-        let r = (s >> 33) & 0x7FFFFFFF
+        let r = s >> 33 & 0x7FFFFFFF
         let k = r % K
         let v = (r >> 11) % 1000
         if k in groups {

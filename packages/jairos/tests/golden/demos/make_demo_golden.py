@@ -42,7 +42,7 @@ def environment(domain, extra):
 
 def command(proc):
     if "ros" in proc:
-        words = proc["ros"]
+        words = [w.replace("{prefix}", str(prefix)) for w in proc["ros"]]
         if words[0].endswith(".py"):
             return [sys.executable, str(here / words[0])] + words[1:]
         return words

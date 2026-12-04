@@ -5,7 +5,18 @@ from .yaml import parse_yaml, dump_yaml, YamlError
 import jairos.msg.rcl_interfaces as rcl
 
 #: The type of a parameter value, numbered like `rcl_interfaces/ParameterType`.
-pub enum ParameterType { NOT_SET, BOOL, INTEGER, DOUBLE, STRING, BYTE_ARRAY, BOOL_ARRAY, INTEGER_ARRAY, DOUBLE_ARRAY, STRING_ARRAY }
+pub enum ParameterType {
+    NOT_SET,
+    BOOL,
+    INTEGER,
+    DOUBLE,
+    STRING,
+    BYTE_ARRAY,
+    BOOL_ARRAY,
+    INTEGER_ARRAY,
+    DOUBLE_ARRAY,
+    STRING_ARRAY,
+}
 
 let _TYPES: list[ParameterType] = [
     ParameterType.NOT_SET,
@@ -20,7 +31,18 @@ let _TYPES: list[ParameterType] = [
     ParameterType.STRING_ARRAY,
 ]
 
-let _TYPE_NAMES: list[str] = ["NOT_SET", "BOOL", "INTEGER", "DOUBLE", "STRING", "BYTE_ARRAY", "BOOL_ARRAY", "INTEGER_ARRAY", "DOUBLE_ARRAY", "STRING_ARRAY"]
+let _TYPE_NAMES: list[str] = [
+    "NOT_SET",
+    "BOOL",
+    "INTEGER",
+    "DOUBLE",
+    "STRING",
+    "BYTE_ARRAY",
+    "BOOL_ARRAY",
+    "INTEGER_ARRAY",
+    "DOUBLE_ARRAY",
+    "STRING_ARRAY",
+]
 
 fn _tname(t: ParameterType) -> str { return _TYPE_NAMES[t.ordinal()] }
 
@@ -46,10 +68,10 @@ pub class InvalidParameterValueError extends ValueError {
 }
 
 #: A value of the wrong type for a statically typed parameter (for example a double for an integer).
-pub class InvalidParameterTypeError extends InvalidParameterValueError {}
+pub class InvalidParameterTypeError extends InvalidParameterValueError { }
 
 #: A change to a read-only parameter.
-pub class ParameterImmutableError extends InvalidParameterValueError {}
+pub class ParameterImmutableError extends InvalidParameterValueError { }
 
 #: Reading a parameter declared with a type but no value and no override.
 pub class ParameterUninitializedError extends RuntimeError {
@@ -76,11 +98,27 @@ fn _element_type(items: list[any]) -> ParameterType {
         } elif x is str {
             has_str = true
         } else {
-            throw InvalidParameterTypeError(f"a parameter array cannot hold {type_of(x)} ({repr(x)}); arrays of arrays and maps are not parameters")
+            throw InvalidParameterTypeError(
+                f"a parameter array cannot hold {type_of(x)} ({repr(x)}); arrays of arrays and maps are not parameters"
+            )
         }
     }
-    let kinds = (if has_bool { 1 } else { 0 }) + (if has_str { 1 } else { 0 }) + (if has_int or has_float { 1 } else { 0 })
-    if kinds > 1 { throw InvalidParameterTypeError(f"a parameter array must hold one type, got {repr(items)}") }
+    let kinds = (if has_bool {
+        1
+    } else {
+        0
+    }) + (if has_str {
+        1
+    } else {
+        0
+    }) + (if has_int or has_float {
+        1
+    } else {
+        0
+    })
+    if kinds > 1 {
+        throw InvalidParameterTypeError(f"a parameter array must hold one type, got {repr(items)}")
+    }
     if has_bool { return ParameterType.BOOL_ARRAY }
     if has_float { return ParameterType.DOUBLE_ARRAY }
     if has_int { return ParameterType.INTEGER_ARRAY }
@@ -104,7 +142,7 @@ fn _is_array(t: ParameterType) -> bool { return t.ordinal() >= ParameterType.BYT
 
 fn _normalize(value: any, t: ParameterType) -> any {
     if value == null { return null }
-    if t == ParameterType.DOUBLE and value is int and not (value is bool) { return float(value) }
+    if t == ParameterType.DOUBLE and value is int and not value is bool { return float(value) }
     if t == ParameterType.DOUBLE_ARRAY { return list(value).map(|x| float(x)) }
     if t == ParameterType.BYTE_ARRAY and value is list { return bytes(value) }
     if value is tuple { return list(value) }
@@ -135,8 +173,16 @@ pub class Parameter {
         let t = type_ ?? parameter_type_of(value)
         if type_ != null and value != null {
             let got = parameter_type_of(value)
-            let ok = got == t or t == ParameterType.DOUBLE and got == ParameterType.INTEGER or t == ParameterType.DOUBLE_ARRAY and got == ParameterType.INTEGER_ARRAY or _is_array(t) and value is list and value.len() == 0 or t == ParameterType.BYTE_ARRAY and got == ParameterType.INTEGER_ARRAY
-            if not ok { throw InvalidParameterTypeError(f"parameter '{name}': {repr(value)} is {_tname(got)}, not {_tname(t)}") }
+            let ok = got == t or
+                t == ParameterType.DOUBLE and got == ParameterType.INTEGER or
+                t == ParameterType.DOUBLE_ARRAY and got == ParameterType.INTEGER_ARRAY or
+                _is_array(t) and value is list and value.len() == 0 or
+                t == ParameterType.BYTE_ARRAY and got == ParameterType.INTEGER_ARRAY
+            if not ok {
+                throw InvalidParameterTypeError(
+                    f"parameter '{name}': {repr(value)} is {_tname(got)}, not {_tname(t)}"
+                )
+            }
         }
         self.name = name
         self.type_ = t
@@ -147,7 +193,9 @@ pub class Parameter {
     pub fn get_parameter_value(self) -> any { return value_to_msg(self.value, self.type_) }
 
     #: The parameter as an `rcl_interfaces/Parameter`.
-    pub fn to_parameter_msg(self) -> any { return rcl.Parameter(self.name, self.get_parameter_value()) }
+    pub fn to_parameter_msg(self) -> any {
+        return rcl.Parameter(self.name, self.get_parameter_value())
+    }
 
     #: A parameter from an `rcl_interfaces/Parameter`.
     pub static fn from_parameter_msg(msg: any) -> Parameter {
@@ -164,7 +212,9 @@ pub class Parameter {
     #: rclcpp's `value_to_string`: doubles as `%f`, byte arrays as `0x%02x`, arrays in brackets.
     pub fn value_to_string(self) -> str {
         if self.type_ == ParameterType.NOT_SET { return "not set" }
-        if not (self.value is list or self.value is bytes) { return _scalar_text(self.value, self.type_) }
+        if not (self.value is list or self.value is bytes) {
+            return _scalar_text(self.value, self.type_)
+        }
         let items: list[any] = list(self.value)
         let one = if self.type_ == ParameterType.BOOL_ARRAY {
             ParameterType.BOOL
@@ -178,7 +228,12 @@ pub class Parameter {
         return "[" + ", ".join(items.map(|v| _scalar_text(v, one))) + "]"
     }
 
-    fn __eq__(self, other: any) -> bool { return other is Parameter and other.name == self.name and other.value == self.value and other.type_ == self.type_ }
+    fn __eq__(self, other: any) -> bool {
+        return other is Parameter and
+            other.name == self.name and
+            other.value == self.value and
+            other.type_ == self.type_
+    }
 
     fn __repr__(self) -> str { return f"Parameter({self.name}={repr(self.value)})" }
 }
@@ -267,7 +322,9 @@ pub class ParameterDescriptor {
         self.range = range
         self.step = step
         if floating_point_range.len() > 0 and integer_range.len() > 0 {
-            throw InvalidParameterValueError("a parameter descriptor takes a floating point range or an integer range, not both")
+            throw InvalidParameterValueError(
+                "a parameter descriptor takes a floating point range or an integer range, not both"
+            )
         }
         if floating_point_range.len() > 1 or integer_range.len() > 1 {
             throw InvalidParameterValueError("a parameter descriptor takes at most one range")
@@ -276,7 +333,18 @@ pub class ParameterDescriptor {
 
     #: A copy with the same fields.
     pub fn copy(self) -> ParameterDescriptor {
-        return ParameterDescriptor(self.description, self.read_only, self.dynamic_typing, self.range, self.step, self.additional_constraints, self.type_, self.name, self.floating_point_range, self.integer_range)
+        return ParameterDescriptor(
+            self.description,
+            self.read_only,
+            self.dynamic_typing,
+            self.range,
+            self.step,
+            self.additional_constraints,
+            self.type_,
+            self.name,
+            self.floating_point_range,
+            self.integer_range
+        )
     }
 
     #: Turn the `range` shorthand into a typed range for parameter type `t`.
@@ -285,27 +353,63 @@ pub class ParameterDescriptor {
         if r == null { return }
         let step = self.step
         if t == ParameterType.INTEGER or t == ParameterType.INTEGER_ARRAY {
-            if not (r[0] is int and r[1] is int) { throw InvalidParameterValueError(f"parameter '{self.name}' is an integer; its range ({r[0]}, {r[1]}) must be integers") }
-            self.integer_range = [rcl.IntegerRange(r[0], r[1], if step == null { 0 } else { int(step) })]
+            if not (r[0] is int and r[1] is int) {
+                throw InvalidParameterValueError(
+                    f"parameter '{self.name}' is an integer; its range ({r[0]}, {r[1]}) must be integers"
+                )
+            }
+            self.integer_range = [rcl.IntegerRange(r[0], r[1], if step == null {
+                0
+            } else {
+                int(step)
+            })]
         } elif t == ParameterType.DOUBLE or t == ParameterType.DOUBLE_ARRAY {
-            self.floating_point_range = [rcl.FloatingPointRange(float(r[0]), float(r[1]), if step == null { 0.0 } else { float(step) })]
+            self.floating_point_range = [rcl.FloatingPointRange(float(r[0]), float(r[1]), if step == null {
+                0.0
+            } else {
+                float(step)
+            })]
         } else {
-            throw InvalidParameterValueError(f"parameter '{self.name}' is {_tname(t)}; only integer and double parameters take a range")
+            throw InvalidParameterValueError(
+                f"parameter '{self.name}' is {_tname(t)}; only integer and double parameters take a range"
+            )
         }
         self.range = null
     }
 
     #: As an `rcl_interfaces/ParameterDescriptor`.
     pub fn to_msg(self) -> any {
-        return rcl.ParameterDescriptor(self.name, self.type_.ordinal(), self.description, self.additional_constraints, self.read_only, self.dynamic_typing, self.floating_point_range, self.integer_range)
+        return rcl.ParameterDescriptor(
+            self.name,
+            self.type_.ordinal(),
+            self.description,
+            self.additional_constraints,
+            self.read_only,
+            self.dynamic_typing,
+            self.floating_point_range,
+            self.integer_range
+        )
     }
 
     #: From an `rcl_interfaces/ParameterDescriptor`.
     pub static fn from_msg(m: any) -> ParameterDescriptor {
-        return ParameterDescriptor(m.description, m.read_only, m.dynamic_typing, null, null, m.additional_constraints, parameter_type_from_int(m.type_), m.name, m.floating_point_range, m.integer_range)
+        return ParameterDescriptor(
+            m.description,
+            m.read_only,
+            m.dynamic_typing,
+            null,
+            null,
+            m.additional_constraints,
+            parameter_type_from_int(m.type_),
+            m.name,
+            m.floating_point_range,
+            m.integer_range
+        )
     }
 
-    fn __repr__(self) -> str { return f"ParameterDescriptor({self.name}, {_tname(self.type_)}, read_only={self.read_only})" }
+    fn __repr__(self) -> str {
+        return f"ParameterDescriptor({self.name}, {_tname(self.type_)}, read_only={self.read_only})"
+    }
 }
 
 fn _as_descriptor(d: any) -> ParameterDescriptor {
@@ -327,7 +431,9 @@ pub class SetParametersResult {
     #: As an `rcl_interfaces/SetParametersResult`.
     pub fn to_msg(self) -> any { return rcl.SetParametersResult(self.successful, self.reason) }
 
-    fn __repr__(self) -> str { return f"SetParametersResult({self.successful}, {repr(self.reason)})" }
+    fn __repr__(self) -> str {
+        return f"SetParametersResult({self.successful}, {repr(self.reason)})"
+    }
 }
 
 #: A registered parameter callback; pass it back to the matching `remove_*` call.
@@ -344,18 +450,24 @@ fn _doubles_close(a: float, b: float) -> bool {
 
 fn _check_one(name: str, d: ParameterDescriptor, v: any) -> str? {
     for r in d.integer_range {
-        if v is int and not (v is bool) {
-            if v < r.from_value or v > r.to_value { return f"parameter '{name}' = {v} is outside its range [{r.from_value}, {r.to_value}]" }
+        if v is int and not v is bool {
+            if v < r.from_value or v > r.to_value {
+                return f"parameter '{name}' = {v} is outside its range [{r.from_value}, {r.to_value}]"
+            }
             if r.step > 0 and v != r.to_value and (v - r.from_value) % r.step != 0 {
                 return f"parameter '{name}' = {v} is not on the step {r.step} from {r.from_value}"
             }
         }
     }
     for r in d.floating_point_range {
-        if v is float or v is int and not (v is bool) {
+        if v is float or v is int and not v is bool {
             let x = float(v)
-            let inside = x >= r.from_value and x <= r.to_value or _doubles_close(x, r.from_value) or _doubles_close(x, r.to_value)
-            if not inside { return f"parameter '{name}' = {x} is outside its range [{r.from_value}, {r.to_value}]" }
+            let inside = x >= r.from_value and x <= r.to_value or
+                _doubles_close(x, r.from_value) or
+                _doubles_close(x, r.to_value)
+            if not inside {
+                return f"parameter '{name}' = {x} is outside its range [{r.from_value}, {r.to_value}]"
+            }
             if r.step > 0.0 and not _doubles_close(x, r.to_value) {
                 let k = (x - r.from_value) / r.step
                 if not _doubles_close(float(int(k + 0.5)) * r.step + r.from_value, x) {
@@ -381,23 +493,37 @@ pub fn range_violation(name: str, d: ParameterDescriptor, value: any) -> str? {
 }
 
 fn _type_hint(want: ParameterType, got: ParameterType) -> str {
-    if want == ParameterType.INTEGER and got == ParameterType.DOUBLE { return "; write it without a fractional part, or declare the parameter as a double" }
-    if want == ParameterType.STRING and got != ParameterType.STRING { return "; quote it to keep it a string (YAML reads 1, 1.0 and true as numbers and booleans)" }
-    if want == ParameterType.BOOL and got == ParameterType.STRING { return "; write true or false without quotes" }
+    if want == ParameterType.INTEGER and got == ParameterType.DOUBLE {
+        return "; write it without a fractional part, or declare the parameter as a double"
+    }
+    if want == ParameterType.STRING and got != ParameterType.STRING {
+        return "; quote it to keep it a string (YAML reads 1, 1.0 and true as numbers and booleans)"
+    }
+    if want == ParameterType.BOOL and got == ParameterType.STRING {
+        return "; write true or false without quotes"
+    }
     return "; declare it with dynamic_typing to allow changing its type"
 }
 
 #: The value `value` takes in a parameter of type `want`: integers widen to doubles (also inside
 #: arrays) and an empty list fits any array type; any other difference raises a typed error.
 pub fn conform(name: str, want: ParameterType, value: any, what: str) -> any {
-    if value == null or want == ParameterType.NOT_SET { return _normalize(value, parameter_type_of(value)) }
+    if value == null or want == ParameterType.NOT_SET {
+        return _normalize(value, parameter_type_of(value))
+    }
     let got = parameter_type_of(value)
     if got == want { return _normalize(value, want) }
     if want == ParameterType.DOUBLE and got == ParameterType.INTEGER { return float(value) }
-    if want == ParameterType.DOUBLE_ARRAY and got == ParameterType.INTEGER_ARRAY { return _normalize(value, want) }
+    if want == ParameterType.DOUBLE_ARRAY and got == ParameterType.INTEGER_ARRAY {
+        return _normalize(value, want)
+    }
     if _is_array(want) and value is list and value.len() == 0 { return _normalize(value, want) }
-    if want == ParameterType.BYTE_ARRAY and got == ParameterType.INTEGER_ARRAY { return bytes(value) }
-    throw InvalidParameterTypeError(f"parameter '{name}' is {_tname(want)} but {what} is {_tname(got)} ({repr(value)}){_type_hint(want, got)}")
+    if want == ParameterType.BYTE_ARRAY and got == ParameterType.INTEGER_ARRAY {
+        return bytes(value)
+    }
+    throw InvalidParameterTypeError(
+        f"parameter '{name}' is {_tname(want)} but {what} is {_tname(got)} ({repr(value)}){_type_hint(want, got)}"
+    )
 }
 
 class _Change {
@@ -449,12 +575,20 @@ pub class ParameterStore {
     #: Declare `name`. `value` is a default value, a `ParameterType` (typed, no default) or null
     #: (dynamically typed). An override wins over the default unless `ignore_override`. On-set and
     #: post-set callbacks run for the initial value. Returns the parameter.
-    pub fn declare(self, name: str, value: any = null, descriptor: any = null, ignore_override: bool = false) -> Parameter {
+    pub fn declare(
+        self,
+        name: str,
+        value: any = null,
+        descriptor: any = null,
+        ignore_override: bool = false
+    ) -> Parameter {
         if name == "" or name.starts_with(".") or name.ends_with(".") or name.contains("..") {
             throw InvalidParameterValueError(f"'{name}' is not a valid parameter name")
         }
         if self.values.has(name) or self.types.has(name) {
-            throw ParameterAlreadyDeclaredError(f"parameter '{name}' is already declared on {self.owner_name}")
+            throw ParameterAlreadyDeclaredError(
+                f"parameter '{name}' is already declared on {self.owner_name}"
+            )
         }
         let d = _as_descriptor(descriptor)
         d.name = name
@@ -467,12 +601,18 @@ pub class ParameterStore {
             t = parameter_type_of(value)
         }
         if d.type_ != ParameterType.NOT_SET {
-            if t != ParameterType.NOT_SET and value != null { v = conform(name, d.type_, v, "its default") }
+            if t != ParameterType.NOT_SET and value != null {
+                v = conform(name, d.type_, v, "its default")
+            }
             t = d.type_
         }
         if not ignore_override and self.overrides.has(name) {
             let o = self.overrides[name]
-            v = if d.dynamic_typing { _normalize(o, parameter_type_of(o)) } else { conform(name, t, o, "the override") }
+            v = if d.dynamic_typing {
+                _normalize(o, parameter_type_of(o))
+            } else {
+                conform(name, t, o, "the override")
+            }
         } else {
             v = conform(name, t, v, "its default")
         }
@@ -483,9 +623,17 @@ pub class ParameterStore {
         d.resolve_range(t)
         let why = range_violation(name, d, v)
         if why != null { throw InvalidParameterValueError(why) }
-        let p = Parameter(name, v, if v == null { ParameterType.NOT_SET } else { parameter_type_of(v) })
+        let p = Parameter(name, v, if v == null {
+            ParameterType.NOT_SET
+        } else {
+            parameter_type_of(v)
+        })
         let r = self.validate([p])
-        if not r.successful { throw InvalidParameterValueError(f"parameter '{name}' was rejected by an on-set callback: {r.reason}") }
+        if not r.successful {
+            throw InvalidParameterValueError(
+                f"parameter '{name}' was rejected by an on-set callback: {r.reason}"
+            )
+        }
         self.descriptors[name] = d
         self.types[name] = t
         if v != null { self.values[name] = v }
@@ -501,12 +649,16 @@ pub class ParameterStore {
     pub fn get(self, name: str) -> Parameter {
         if not self.types.has(name) {
             if self.allow_undeclared { return Parameter(name, null) }
-            throw ParameterNotDeclaredError(f"parameter '{name}' is not declared on {self.owner_name}")
+            throw ParameterNotDeclaredError(
+                f"parameter '{name}' is not declared on {self.owner_name}"
+            )
         }
         if not self.values.has(name) {
             let t = self.types[name]
             if t != ParameterType.NOT_SET and not self.descriptors[name].dynamic_typing {
-                throw ParameterUninitializedError(f"parameter '{name}' on {self.owner_name} is declared as {_tname(t)} without a default and was not overridden; pass -p {name}:=<value> or set it first")
+                throw ParameterUninitializedError(
+                    f"parameter '{name}' on {self.owner_name} is declared as {_tname(t)} without a default and was not overridden; pass -p {name}:=<value> or set it first"
+                )
             }
             return Parameter(name, null)
         }
@@ -520,8 +672,12 @@ pub class ParameterStore {
     #: The descriptor of `name`.
     pub fn describe(self, name: str) -> ParameterDescriptor {
         if not self.types.has(name) {
-            if self.allow_undeclared { return ParameterDescriptor(name: name, dynamic_typing: true) }
-            throw ParameterNotDeclaredError(f"parameter '{name}' is not declared on {self.owner_name}")
+            if self.allow_undeclared {
+                return ParameterDescriptor(name: name, dynamic_typing: true)
+            }
+            throw ParameterNotDeclaredError(
+                f"parameter '{name}' is not declared on {self.owner_name}"
+            )
         }
         return self.descriptors[name]
     }
@@ -530,7 +686,9 @@ pub class ParameterStore {
     pub fn type_of(self, name: str) -> ParameterType {
         if not self.types.has(name) {
             if self.allow_undeclared { return ParameterType.NOT_SET }
-            throw ParameterNotDeclaredError(f"parameter '{name}' is not declared on {self.owner_name}")
+            throw ParameterNotDeclaredError(
+                f"parameter '{name}' is not declared on {self.owner_name}"
+            )
         }
         if not self.values.has(name) { return ParameterType.NOT_SET }
         return parameter_type_of(self.values[name])
@@ -538,10 +696,22 @@ pub class ParameterStore {
 
     #: Remove `name`. Read-only and statically typed parameters cannot be undeclared.
     pub fn undeclare(self, name: str) -> void {
-        if not self.types.has(name) { throw ParameterNotDeclaredError(f"parameter '{name}' is not declared on {self.owner_name}") }
+        if not self.types.has(name) {
+            throw ParameterNotDeclaredError(
+                f"parameter '{name}' is not declared on {self.owner_name}"
+            )
+        }
         let d = self.descriptors[name]
-        if d.read_only { throw ParameterImmutableError(f"parameter '{name}' is read-only and cannot be undeclared") }
-        if not d.dynamic_typing { throw InvalidParameterTypeError(f"parameter '{name}' is statically typed ({_tname(self.types[name])}) and cannot be undeclared; declare it with dynamic_typing to allow it") }
+        if d.read_only {
+            throw ParameterImmutableError(
+                f"parameter '{name}' is read-only and cannot be undeclared"
+            )
+        }
+        if not d.dynamic_typing {
+            throw InvalidParameterTypeError(
+                f"parameter '{name}' is statically typed ({_tname(self.types[name])}) and cannot be undeclared; declare it with dynamic_typing to allow it"
+            )
+        }
         let old = self.get(name)
         self.values.remove(name)
         self.types.remove(name)
@@ -552,7 +722,11 @@ pub class ParameterStore {
     fn validate(self, params: list[Parameter]) -> SetParametersResult {
         for cb in self.on_set {
             let r = cb(params)
-            if r == null { throw TypeError("an on-set parameters callback returned null; return a SetParametersResult") }
+            if r == null {
+                throw TypeError(
+                    "an on-set parameters callback returned null; return a SetParametersResult"
+                )
+            }
             if not r.successful { return r }
         }
         return SetParametersResult(true)
@@ -560,21 +734,37 @@ pub class ParameterStore {
 
     fn plan(self, p: Parameter) -> _Change {
         if not self.types.has(p.name) {
-            if not self.allow_undeclared { throw ParameterNotDeclaredError(f"parameter '{p.name}' is not declared on {self.owner_name}") }
+            if not self.allow_undeclared {
+                throw ParameterNotDeclaredError(
+                    f"parameter '{p.name}' is not declared on {self.owner_name}"
+                )
+            }
             if p.value == null { return _Change(p.name, null, ParameterType.NOT_SET, "none") }
             return _Change(p.name, p.value, parameter_type_of(p.value), "new")
         }
         let d = self.descriptors[p.name]
         if d.read_only { throw ParameterImmutableError(f"parameter '{p.name}' is read-only") }
         if p.value == null {
-            if not d.dynamic_typing { throw InvalidParameterTypeError(f"parameter '{p.name}' is statically typed ({_tname(self.types[p.name])}); setting it to NOT_SET would undeclare it") }
+            if not d.dynamic_typing {
+                throw InvalidParameterTypeError(
+                    f"parameter '{p.name}' is statically typed ({_tname(self.types[p.name])}); setting it to NOT_SET would undeclare it"
+                )
+            }
             return _Change(p.name, null, ParameterType.NOT_SET, "deleted")
         }
         let want = self.types[p.name]
-        let v = if d.dynamic_typing { p.value } else { conform(p.name, want, p.value, "the new value") }
+        let v = if d.dynamic_typing {
+            p.value
+        } else {
+            conform(p.name, want, p.value, "the new value")
+        }
         let why = range_violation(p.name, d, v)
         if why != null { throw InvalidParameterValueError(why) }
-        return _Change(p.name, v, parameter_type_of(v), if self.values.has(p.name) { "changed" } else { "new_value" })
+        return _Change(p.name, v, parameter_type_of(v), if self.values.has(p.name) {
+            "changed"
+        } else {
+            "new_value"
+        })
     }
 
     #: Set every parameter in `params` or none of them. Returns one result.
@@ -584,7 +774,12 @@ pub class ParameterStore {
             let out = cb(list_)
             if out != null { list_ = out }
         }
-        if list_.len() == 0 { return SetParametersResult(false, "the parameter list is empty after the pre-set callbacks") }
+        if list_.len() == 0 {
+            return SetParametersResult(
+                false,
+                "the parameter list is empty after the pre-set callbacks"
+            )
+        }
         var changes: list[_Change] = []
         for p in list_ {
             try {
@@ -608,12 +803,18 @@ pub class ParameterStore {
                 self.descriptors.remove(c.name)
             } elif c.kind == "new" {
                 self.types[c.name] = c.type_
-                self.descriptors[c.name] = ParameterDescriptor(name: c.name, type_: c.type_, dynamic_typing: true)
+                self.descriptors[c.name] = ParameterDescriptor(
+                    name: c.name,
+                    type_: c.type_,
+                    dynamic_typing: true
+                )
                 self.values[c.name] = c.value
                 new_.push(p)
             } elif c.kind != "none" {
                 self.values[c.name] = c.value
-                if self.descriptors[c.name].dynamic_typing { self.descriptors[c.name].type_ = c.type_ }
+                if self.descriptors[c.name].dynamic_typing {
+                    self.descriptors[c.name].type_ = c.type_
+                }
                 changed.push(p)
             }
         }
@@ -626,19 +827,29 @@ pub class ParameterStore {
         var out: list[SetParametersResult] = []
         for p in params {
             if not self.types.has(p.name) and not self.allow_undeclared {
-                throw ParameterNotDeclaredError(f"parameter '{p.name}' is not declared on {self.owner_name}")
+                throw ParameterNotDeclaredError(
+                    f"parameter '{p.name}' is not declared on {self.owner_name}"
+                )
             }
             out.push(self.set_atomically([p]))
         }
         return out
     }
 
-    fn notify(self, new_: list[Parameter], changed: list[Parameter], deleted: list[Parameter], set_list: list[Parameter]) -> void {
+    fn notify(
+        self,
+        new_: list[Parameter],
+        changed: list[Parameter],
+        deleted: list[Parameter],
+        set_list: list[Parameter]
+    ) -> void {
         if set_list.len() > 0 {
             for cb in self.post_set { cb(set_list) }
         }
         let l = self.listener
-        if l != null and (new_.len() + changed.len() + deleted.len()) > 0 { l(new_, changed, deleted) }
+        if l != null and new_.len() + changed.len() + deleted.len() > 0 {
+            l(new_, changed, deleted)
+        }
     }
 
     #: rclcpp's `list_parameters(prefixes, depth)`: names under the prefixes (all with none), at
@@ -673,7 +884,9 @@ pub class ParameterStore {
         var out: dict[str, Parameter] = {}
         let p = if prefix == "" { "" } else { prefix + "." }
         for name in self.names() {
-            if name.starts_with(p) and self.values.has(name) { out[name.slice(p.len(), name.len())] = self.get(name) }
+            if name.starts_with(p) and self.values.has(name) {
+                out[name.slice(p.len(), name.len())] = self.get(name)
+            }
         }
         return out
     }
@@ -685,9 +898,9 @@ pub class ParameterStore {
             if not self.values.has(name) { continue }
             let parts = name.split(".")
             var level = out
-            for i in 0..(parts.len() - 1) {
+            for i in 0..parts.len() - 1 {
                 let key = parts[i]
-                if not level.has(key) or not (level[key] is dict) { level[key] = {} }
+                if not level.has(key) or not level[key] is dict { level[key] = {} }
                 level = level[key]
             }
             level[parts[parts.len() - 1]] = self.values[name]
@@ -731,16 +944,26 @@ fn _flatten(prefix: str, tree: dict[str, any], out: dict[str, any], where: str) 
 fn _collect(path: str, tree: dict[str, any], out: list[ParamFileEntry], where: str) -> void {
     for (k, v) in tree.items() {
         if k == "ros__parameters" {
-            if not (v is dict) { throw ParameterFileError(f"{where}: ros__parameters of {path} must be a mapping") }
+            if not v is dict {
+                throw ParameterFileError(f"{where}: ros__parameters of {path} must be a mapping")
+            }
             var params: dict[str, any] = {}
             _flatten("", v, params, where)
             let pattern = if path.starts_with("/") { path } else { "/" + path }
             out.push(ParamFileEntry(pattern, params))
         } elif v is dict {
-            let sub = if path == "" { k } elif path.ends_with("/") or k.starts_with("/") { path + k } else { path + "/" + k }
+            let sub = if path == "" {
+                k
+            } elif path.ends_with("/") or k.starts_with("/") {
+                path + k
+            } else {
+                path + "/" + k
+            }
             _collect(sub, v, out, where)
         } else {
-            throw ParameterFileError(f"{where}: '{k}' under {if path == "" { "the top level" } else { path }} is not a node; parameters go under <node name>: ros__parameters:")
+            throw ParameterFileError(
+                f"{where}: '{k}' under {if path == "" { "the top level" } else { path }} is not a node; parameters go under <node name>: ros__parameters:"
+            )
         }
     }
 }
@@ -757,7 +980,9 @@ pub fn parse_params_text(text: str, source: str = "<params>") -> list[ParamFileE
     }
     var out: list[ParamFileEntry] = []
     if tree == null { return out }
-    if not (tree is dict) { throw ParameterFileError(f"{source}: a parameter file is a mapping of node names") }
+    if not tree is dict {
+        throw ParameterFileError(f"{source}: a parameter file is a mapping of node names")
+    }
     _collect("", tree, out, source)
     return out
 }
@@ -777,7 +1002,7 @@ fn _match_tokens(pat: list[str], pi: int, name: list[str], ni: int) -> bool {
     if pi == pat.len() { return ni == name.len() }
     let p = pat[pi]
     if p == "**" {
-        for k in ni..(name.len() + 1) { if _match_tokens(pat, pi + 1, name, k) { return true } }
+        for k in ni..name.len() + 1 { if _match_tokens(pat, pi + 1, name, k) { return true } }
         return false
     }
     if ni == name.len() { return false }

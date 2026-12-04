@@ -46,7 +46,10 @@ fn test_recipes_decode_and_reencode_to_the_same_bytes() -> void {
         let wire = __prim__.bytes_from_hex(r["cdr"])
         let message = cls.from_cdr(wire)
         assert_eq(message.to_cdr().hex(), r["cdr"], r["name"])
-        assert_true(message == _build(r["type"], r["value"]) or r["name"].contains("float"), r["name"])
+        assert_true(
+            message == _build(r["type"], r["value"]) or r["name"].contains("float"),
+            r["name"]
+        )
     }
 }
 

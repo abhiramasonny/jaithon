@@ -24,6 +24,13 @@
 from std.core import Iterator, Printable
 from std.io import BufferedReader, File, Path
 
+#: Whether descriptor `fd` (or an open `File`) is a terminal.
+#:
+#: ```
+#: isatty(0)    # true at a prompt, false when input is piped
+#: ```
+pub fn isatty(fd: any) -> bool { return __prim__.os_isatty(fd) }
+
 #: The interrupt signal, as sent by Ctrl-C.
 pub const SIGINT = 2
 

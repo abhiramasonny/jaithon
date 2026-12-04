@@ -9,17 +9,17 @@ from jaithon.compile.jaic.bits import float_bits
 #: The float32 bit pattern of `x`, which must be exact in float32.
 pub fn f32_bits(x: float) -> int {
     let d = float_bits(x)
-    let sign = (d >> 63) & 1
-    let e = (d >> 52) & 0x7FF
+    let sign = d >> 63 & 1
+    let e = d >> 52 & 0x7FF
     let m = d & 0xFFFFFFFFFFFFF
     if e == 0x7FF {
-        let nan = if m != 0 { 0x400000 | (m >> 29) } else { 0 }
+        let nan = if m != 0 { 0x400000 | m >> 29 } else { 0 }
         return sign << 31 | 0x7F800000 | nan
     }
     if e == 0 and m == 0 { return sign << 31 }
     let ue = e - 1023
-    if ue >= -126 { return sign << 31 | (ue + 127) << 23 | (m >> 29) }
-    return sign << 31 | ((1 << 52 | m) >> (-97 - ue))
+    if ue >= -126 { return sign << 31 | ue + 127 << 23 | m >> 29 }
+    return sign << 31 | (1 << 52 | m) >> -97 - ue
 }
 
 #: True when `x` is a float32 value (NaN counts).
@@ -164,7 +164,11 @@ pub fn native_f32(f: Func) -> bool {
         if x.op == O_FRND {
             to32[v] = true
             let a = f.vals[x.args[0]]
-            if _rounds(a.op) and a.ty == T_F64 and uses[a.id] == 1 and live[a.id] and not marked[a.id] {
+            if _rounds(a.op) and
+                a.ty == T_F64 and
+                uses[a.id] == 1 and
+                live[a.id] and
+                not marked[a.id] {
                 var ok = true
                 for k in _float_args(f, a) {
                     if not compatible(a.args[k]) { ok = false }
@@ -226,7 +230,9 @@ pub fn native_f32(f: Func) -> bool {
                 native = true
                 for k in fa {
                     let a = f.vals[v.args[k]]
-                    if not (a.ty == T_F32 or (a.op == O_CF and is_f32_exact(a.fimm))) { native = false }
+                    if not (a.ty == T_F32 or a.op == O_CF and is_f32_exact(a.fimm)) {
+                        native = false
+                    }
                 }
                 var one32 = false
                 for k in fa {
