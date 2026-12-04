@@ -766,12 +766,14 @@ pub fn check_elim(f: Func, strict: bool) -> bool {
                     continue
                 }
                 let save = sym.at.len()
+                let save_nn = sym.nonneg.len()
                 sym.deps = 0
                 let up = sym.bound(v.args[0], true)
                 let dn = sym.bound(v.args[0], false)
                 let lenv = v.args[1]
                 if up < 0 or dn < 0 or f.vals[lenv].op != O_ARG {
                     while sym.at.len() > save { sym.at.pop() }
+                    while sym.nonneg.len() > save_nn { sym.nonneg.pop() }
                     sym.memo = {}
                     if il >= 0 and v.imm == 0 {
                         v.imm = 1
@@ -787,6 +789,7 @@ pub fn check_elim(f: Func, strict: bool) -> bool {
                 }
                 if not exact {
                     while sym.at.len() > save { sym.at.pop() }
+                    while sym.nonneg.len() > save_nn { sym.nonneg.pop() }
                     sym.memo = {}
                     if il >= 0 and v.imm == 0 {
                         v.imm = 1
