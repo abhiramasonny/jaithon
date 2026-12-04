@@ -7,7 +7,7 @@ from std.linalg import vec3
 from std.os import temp_dir
 from std.render import BASIC, Camera, EnvironmentMap, Material, PATHTRACE, RASTER, RenderSettings, Renderer
 from std.render import SURFACE_CONCRETE, Scene, Sky, Target, Texture, encode_rgba, has_raytracing, is_available
-from std.render import look_at, plane, procedural_textures
+from std.render import Terrain, grass, look_at, plane, procedural_textures
 from std.render.dae import parse_dae
 from std.render.gltf import parse_gltf
 from std.render.obj import load_obj
@@ -50,8 +50,8 @@ fn _center(mode: int, scene: Scene) -> int {
 
 fn test_settings_and_records_have_the_native_lengths() -> void {
     assert_eq(RenderSettings().record(RASTER).len(), 24)
-    assert_eq(Material().record().len(), 27)
-    assert_eq(Sky().record().len(), 30)
+    assert_eq(Material().record().len(), 30)
+    assert_eq(Sky().record().len(), 34)
 }
 
 fn test_raster_and_path_tracer_agree_under_a_uniform_sky() -> void {
@@ -184,4 +184,31 @@ fn test_collada_and_mtl_textures_load_from_disk() -> void {
     let om = obj.parts[0].material
     assert_true(om.base_color_texture is not null and om.normal_texture is not null)
     assert_near(om.clearcoat, 0.5, 1e-12)
+}
+
+fn test_terrain_is_flat_in_the_work_area_and_hilly_beyond() -> void {
+    let t = Terrain(height: 6.0, flat_radius: 20.0, flat_blend: 30.0)
+    assert_eq(t.height_at(3.0, -4.0), 0.0)
+    var spread = 0.0
+    for k in 0..20 { spread = max(spread, abs(t.height_at(200.0 + 9.0 * k, -150.0))) }
+    assert_true(spread > 0.5, "the hills rise away from the work area")
+    assert_near(t.height_at(220.0, 40.0), Terrain(height: 6.0, flat_radius: 20.0, flat_blend: 30.0).height_at(220.0, 40.0), 0.0)
+}
+
+fn test_terrain_and_grass_meshes_upload_and_keep_exclusions_bare() -> void {
+    if not _rt() { return }
+    let scene = Scene()
+    let t = Terrain(size: 100.0, resolution: 64)
+    let m = t.mesh()
+    assert_eq(m.triangle_count, 63 * 63 * 2)
+    let g = grass(scene, t, radius: 6.0, near_radius: 3.0, near_density: 200.0, far_density: 50.0, exclude: [0.0, 0.0, 2.0])
+    assert_true(g.index >= 0)
+    let target = Target.offscreen_target(32, 32, 1)
+    let r = Renderer(target, RASTER)
+    scene.add(m, Material([0.3, 0.3, 0.3, 1.0]))
+    r.render(scene, Camera(look_at(vec3(0.0, 0.0, 1.5), vec3(0.0, 0.0, 0.0)), fov_y: 0.6), wait: true)
+    let p = target.capture()[16 * 32 + 16]
+    assert_true(p & 255 > 5)
+    target.free()
+    scene.free()
 }
