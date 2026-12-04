@@ -689,6 +689,9 @@ pub class Publisher[T] {
         self.alive = true
     }
 
+    #: How many subscriptions were matched at the last refresh (no refresh).
+    pub fn matched(self) -> int { return self.links.len() }
+
     #: How many subscriptions are matched now.
     pub fn get_subscription_count(self) -> int {
         self.rt.refresh()
@@ -828,6 +831,9 @@ pub class Subscription[T] {
     pub var stats: any
     #: Reads `Framed` samples that arrive as bytes (first byte 0xEE), or null.
     pub var framed: any
+    #: Sees each sample from another isolate or process before it is queued; returning true
+    #: consumes it (service clients complete their futures this way, without an executor pass).
+    pub var intercept: any
     let node: any
     let rt: any
     let type_name: str
@@ -882,6 +888,7 @@ pub class Subscription[T] {
         self.loaned = false
         self.stats = null
         self.framed = null
+        self.intercept = null
         self.type_name = ros_type.TYPE_NAME
         self.with_info = with_info
         self.raw = raw
@@ -989,6 +996,11 @@ pub class Subscription[T] {
 
     #: Accept an entry that arrived through the inbox.
     pub fn receive_remote(self, entry: list[any]) -> void {
+        let hook = self.intercept
+        if hook != null and hook(entry) {
+            self.rt.completions += 1
+            return
+        }
         self.enqueue(entry, make_gid(self.rt.domain.pid, entry[4]))
     }
 

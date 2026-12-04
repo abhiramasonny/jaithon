@@ -240,7 +240,9 @@ pub class SingleThreadedExecutor {
         let rt = self.rt
         if not self.context.ok() { return false }
         if self.next_from_pass() { return true }
+        let completed = rt.completions
         rt.pump()
+        if rt.completions != completed { return true }
         rt.check_timing()
         self.pass_list = self.collect()
         if self.next_from_pass() { return true }
@@ -262,6 +264,7 @@ pub class SingleThreadedExecutor {
             } else {
                 rt.wait(until)
             }
+            if rt.completions != completed { return true }
             rt.check_timing()
             self.pass_list = self.collect()
             if self.next_from_pass() { return true }

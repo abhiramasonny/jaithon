@@ -5,7 +5,7 @@ from .qos import QoS, History
 from .time import Clock, Time, to_ns
 from .graph import endpoints_on
 from .endpoint import Publisher, Subscription, PublisherEventCallbacks, SubscriptionEventCallbacks, TypeMismatchError, Framed
-from .entities import Future, in_callback, spin_node_until
+from .entities import Future, in_callback, spin_node_until, enter_callback, exit_callback
 from jairos.msg.service_msgs import ServiceEventInfo
 from jairos.msg.builtin_interfaces import Time as StampMsg
 
@@ -201,7 +201,19 @@ pub class Service {
         }
         self.reply_pub = Publisher[any](node, srv_type.Event, reply_topic(name), qos, PublisherEventCallbacks())
         self.request_sub = Subscription[any](node, srv_type.Event, request_topic(name), self.on_request, qos, SubscriptionEventCallbacks(), group: group)
-        self.request_sub.framed = _frame_reader(srv_type.Request)
+        let read_request = _frame_reader(srv_type.Request)
+        self.request_sub.framed = read_request
+        self.request_sub.intercept = fn(entry: list[any]) -> bool {
+            let raw = entry[2]
+            if entry[6] != 1 or not (raw is bytes) or raw.len() < 34 or raw[0] != 0xEE { return false }
+            enter_callback()
+            try {
+                self.on_request(read_request(raw))
+            } finally {
+                exit_callback()
+            }
+            return true
+        }
         _servers[self.request_sub.id] = self
         group.add(self.request_sub)
         node.rt.structure += 1
@@ -340,7 +352,16 @@ pub class Client {
         self.seq = 0
         self.closed = false
         self.reply_sub = Subscription[any](node, srv_type.Event, reply_topic(name), self.on_reply, qos, SubscriptionEventCallbacks(), group: group)
-        self.reply_sub.framed = _frame_reader(srv_type.Response)
+        let read_reply = _frame_reader(srv_type.Response)
+        self.reply_sub.framed = read_reply
+        self.reply_sub.intercept = fn(entry: list[any]) -> bool {
+            let raw = entry[2]
+            if entry[6] != 1 or not (raw is bytes) or raw.len() < 34 or raw[0] != 0xEE { return false }
+            if raw.slice(18, 34) != self.gid { return true }
+            let frame = read_reply(raw)
+            self.complete(frame.seq, frame.body)
+            return true
+        }
         self.request_pub = Publisher[any](node, srv_type.Event, request_topic(name), qos, PublisherEventCallbacks(matched: self.on_server_matched))
         self.gid = bytes(self.request_pub.gid)
         group.add(self.reply_sub)
@@ -416,7 +437,7 @@ pub class Client {
     pub fn complete(self, seq: int, response: any) -> void {
         if self.in_flight.has(seq) {
             self.in_flight.remove(seq)
-            self.flush()
+            if self.held.len() > 0 { self.flush() }
         }
         let p = self.pending.get(seq)
         if p == null { return }
@@ -444,7 +465,7 @@ pub class Client {
     #: Can one more request go out now? A server must be matched, and with KEEP_LAST at most
     #: `depth` requests are in flight, so a burst never overruns the server's request queue.
     pub fn has_room(self) -> bool {
-        if self.request_pub.get_subscription_count() == 0 { return false }
+        if self.request_pub.matched() == 0 and self.request_pub.get_subscription_count() == 0 { return false }
         if self.qos.history == History.KEEP_ALL or self.qos.depth <= 0 { return true }
         return self.in_flight.len() < self.qos.depth
     }

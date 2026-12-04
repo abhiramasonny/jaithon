@@ -537,6 +537,12 @@ pub class HostPort {
                         payload = r.take_bytes(ref, hd[0])
                     }
                     r.note(hd[1], time.system_ns())
+                    let hook = s.intercept
+                    if hook != null and enc == ENC_NATIVE_BYTES and hook([DATA, sub_id, payload, hd[1], pub_id, hd[2], enc, hd[3], null, 0]) {
+                        self.rt.completions += 1
+                        n += 1
+                        continue
+                    }
                     let entry: list[any] = [
                         DATA,
                         sub_id,
