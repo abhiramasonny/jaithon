@@ -682,6 +682,9 @@ pub class Builder {
     pub var dicts: dict[str, _DictRef]
     #: The declared reference type of reference locals, by env key (narrowing rebinds them).
     pub var ref_decl: dict[str, str]
+    #: Check every entry of dict parameters at entry, so lookups after side effects need no checks.
+    #: Costs O(capacity) per call, so it is used only when lookups would otherwise check too late.
+    pub var dict_scan: bool
 
     pub fn init(self, unit: Unit, name: str) {
         self.f = Func(name)
@@ -724,6 +727,7 @@ pub class Builder {
         self.quiet = 0
         self.dicts = {}
         self.ref_decl = {}
+        self.dict_scan = false
     }
 
     fn _recording(self) -> bool {
@@ -4154,8 +4158,9 @@ pub class Builder {
     }
 
     #: Look `key` up in dict `d` by the table layout the VM's `jaiTableFindIntQuick` probes:
-    #: `(found, tag, payload, float payload, bool payload)` of its value. A same-hash key that is
-    #: not that int reruns the call interpreted.
+    #: `(found, tag, payload, float payload, bool payload)` of its value. Without `dict_scan` a
+    #: key that is not an int at the slot reruns the call interpreted; with it, the entry check
+    #: made sure every key is an int and every value has the declared kind.
     fn _dict_probe(self, d: int, key: int) -> tuple[int, int, int, int, int] {
         var h = key
         h = self._emit(O_IXOR, T_I64, [h, self._emit(O_ISHRU, T_I64, [h, self.ci(30)])])
@@ -4195,15 +4200,17 @@ pub class Builder {
         self.cur = live
         let eh = self._emit(O_OLOAD, T_I64, [entries, self._emit(O_IADD, T_I64, [w8, self.ci(4)])], E_I64)
         let same = self._emit(O_IAND, T_BOOL, [self._icmp(order, self.ci(0), C_GE), self._icmp(eh, h, C_EQ)])
+        let kcheck = self.f.new_block()
         let hit = self.f.new_block()
         let next = self.f.new_block()
-        self._branch(same, hit, next)
+        self._branch(same, kcheck, next)
+        self.cur = kcheck
+        if not self.dict_scan { self._deopt_if(self._icmp(self._emit(O_OLOAD, T_I64, [entries, w4], E_I32), self.ci(2), C_NE)) }
+        let kpay = self._emit(O_OLOAD, T_I64, [entries, self._emit(O_IADD, T_I64, [w8, self.ci(1)])], E_I64)
+        self._branch(self._icmp(kpay, key, C_EQ), hit, next)
         self.cur = next
         self._jump(head, [self._emit(O_IAND, T_I64, [self._emit(O_IADD, T_I64, [i, self.ci(1)]), mask])])
         self.cur = hit
-        let ktag = self._emit(O_OLOAD, T_I64, [entries, w4], E_I32)
-        let kpay = self._emit(O_OLOAD, T_I64, [entries, self._emit(O_IADD, T_I64, [w8, self.ci(1)])], E_I64)
-        self._deopt_if(self._emit(O_IOR, T_BOOL, [self._icmp(ktag, self.ci(2), C_NE), self._icmp(kpay, key, C_NE)]))
         let vat = self._emit(O_IADD, T_I64, [w8, self.ci(3)])
         let vtag = self._emit(O_OLOAD, T_I64, [entries, self._emit(O_IADD, T_I64, [w4, self.ci(4)])], E_I32)
         let vpay = self._emit(O_OLOAD, T_I64, [entries, vat], E_I64)
@@ -4226,13 +4233,18 @@ pub class Builder {
         if vst.starts_with("&") {
             if args.len() == 2 { _unsupported("a default for a dict of instances") }
             let (_found, tag, pay, _f, _b) = self._dict_probe(dr.ptr, key)
-            return self._ref_value(tag, pay, "&?" + vst[1:])
+            let rst = "&?" + vst[1:]
+            if not self.dict_scan { return self._ref_value(tag, pay, rst) }
+            self._ri(rst)
+            return self._mark(self._emit(O_SEL, T_I64, [self._icmp(tag, self.ci(4), C_EQ), pay, self.ci(0)]), rst)
         }
         if args.len() != 2 { _unsupported("`get` without a default on a dict of scalars") }
         let dflt = self._to(self._arg(args, 1), vst)
         let (found, tag, pay, fpay, bpay) = self._dict_probe(dr.ptr, key)
-        let want = if vst == "i64" { 2 } elif vst == "f64" { 3 } else { 1 }
-        self._deopt_if(self._emit(O_IAND, T_BOOL, [found, self._icmp(tag, self.ci(want), C_NE)]))
+        if not self.dict_scan {
+            let want = if vst == "i64" { 2 } elif vst == "f64" { 3 } else { 1 }
+            self._deopt_if(self._emit(O_IAND, T_BOOL, [found, self._icmp(tag, self.ci(want), C_NE)]))
+        }
         let v = if vst == "f64" { fpay } elif vst == "bool" { bpay } else { pay }
         return self._emit(O_SEL, self._vty(dflt), [found, v, dflt])
     }
@@ -4312,6 +4324,7 @@ pub class Builder {
         if st.starts_with("{") {
             self._record(name)
             self.dicts[name] = _DictRef(v, st)
+            if self.dict_scan { checks.push((v, st, null)) }
             return "d"
         }
         self._mark(v, st)
@@ -4321,8 +4334,58 @@ pub class Builder {
         return if st.starts_with("&?") { "p" } else { "o" }
     }
 
+    #: Check every entry of dict `d` of type `st` at entry: int keys, and values of the declared
+    #: kind (validated instances or null). Lookups in the body then need no checks, since compiled
+    #: code cannot change the dict.
+    fn _check_dict(self, d: int, st: str) -> void {
+        let vst = st[2:]
+        let count = self._oload(d, 9, E_I32, T_I64)
+        let some = self.f.new_block()
+        let join = self._new_join()
+        let none = self.f.new_block()
+        self._branch(self._icmp(count, self.ci(0), C_EQ), none, some)
+        self.cur = none
+        self._edge(join)
+        self.cur = some
+        let cap = self._oload(d, 11, E_I32, T_I64)
+        let entries = self._oload(d, 2, E_I64, T_I64)
+        fn each() -> void {
+            let i = self.env[self.names["#dchk"]]
+            let w4 = self._emit(O_IMUL, T_I64, [i, self.ci(12)])
+            let w8 = self._emit(O_IMUL, T_I64, [i, self.ci(6)])
+            let order = self._emit(O_OLOAD, T_I64, [entries, self._emit(O_IADD, T_I64, [w4, self.ci(10)])], E_I32)
+            let live = self.f.new_block()
+            let skip = self._new_join()
+            let dead = self.f.new_block()
+            self._branch(self._icmp(order, self.ci(0), C_GE), live, dead)
+            self.cur = dead
+            self._edge(skip)
+            self.cur = live
+            self._deopt_if(self._icmp(self._emit(O_OLOAD, T_I64, [entries, w4], E_I32), self.ci(2), C_NE))
+            let vtag = self._emit(O_OLOAD, T_I64, [entries, self._emit(O_IADD, T_I64, [w4, self.ci(4)])], E_I32)
+            if vst.starts_with("&") {
+                let pay = self._emit(O_OLOAD, T_I64, [entries, self._emit(O_IADD, T_I64, [w8, self.ci(3)])], E_I64)
+                self._ref_value(vtag, pay, "&?" + vst[1:])
+            } else {
+                let want = if vst == "i64" { 2 } elif vst == "f64" { 3 } else { 1 }
+                self._deopt_if(self._icmp(vtag, self.ci(want), C_NE))
+            }
+            self._edge(skip)
+            self._seal(skip)
+        }
+        self._push_scope()
+        self.range_loop(self.ci(0), cap, "#dchk", false, Node(NodeKind.Block), each)
+        self._pop_scope()
+        self._edge(join)
+        self._seal(join)
+    }
+
     fn _check_params(self, checks: list[tuple[int, str, _View?]]) -> void {
         for (v, st, view) in checks {
+            if st.starts_with("{") {
+                self._check_dict(v, st)
+                continue
+            }
             if view is null {
                 self._validate(v, self._ri(st), st.starts_with("&?"))
                 continue

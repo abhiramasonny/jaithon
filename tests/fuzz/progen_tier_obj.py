@@ -162,7 +162,7 @@ class ObjGen:
         return "\n".join(lines)
 
     def function(self, k):
-        kind = self.pick(["obj", "obj2", "list", "dict", "dicti", "link"])
+        kind = self.pick(["obj", "obj2", "list", "dict", "dictloop", "dicti", "link"])
         name = f"g{k}"
         lines = ["@compile"]
         scope = [("k", "int")]
@@ -196,6 +196,15 @@ class ObjGen:
             if self.r.random() < 0.5:
                 lines.append("    if (k + 1) in d { acc += 100 }")
             lines += self.body("o", scope, self.r.randint(1, 3), 1)
+        elif kind == "dictloop":
+            lines.append(f"fn {name}(d: dict[int, Base], k: int) -> int {{")
+            lines.append("    var acc: int = 0")
+            lines.append(f"    for j in 0..{self.r.randint(1, 5)} {{")
+            lines.append(f"        let o = d.get({self.pick(['k + j', 'j', 'k - j'])})")
+            lines.append("        if o != null {")
+            lines += self.body("o", scope + [("j", "int")], self.r.randint(1, 3), 3)
+            lines.append("        }")
+            lines.append("    }")
         elif kind == "dicti":
             lines.append(f"fn {name}(d: dict[int, int], k: int) -> int {{")
             lines.append("    var acc: int = 0")
@@ -267,7 +276,7 @@ class ObjGen:
                 args = f"{o}, {self.pick([o, f'os[{self.r.randrange(n)}]'])}, {k}"
             elif kind == "list":
                 args = f"{self.pick(['os', 'os', 'empty', 'os[1:]'])}, {k}"
-            elif kind == "dict":
+            elif kind in ("dict", "dictloop"):
                 args = f"d, {k}"
             elif kind == "dicti":
                 args = f"di, {k}"

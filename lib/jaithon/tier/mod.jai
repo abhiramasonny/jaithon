@@ -315,7 +315,12 @@ pub fn optimize(f: Func, strict: bool = true) -> Func {
 }
 
 fn _raw(unit: Unit, name: str) -> Func {
-    let f = Builder(unit, name).build(unit.fns[name].decl)
+    var f = Builder(unit, name).build(unit.fns[name].decl)
+    cleanup(f)
+    if deopt_ok(f) { return f }
+    let b = Builder(unit, name)
+    b.dict_scan = true
+    f = b.build(unit.fns[name].decl)
     cleanup(f)
     if not deopt_ok(f) { throw ValueError("tier: an object check after a side effect (a store or a call)") }
     return f
