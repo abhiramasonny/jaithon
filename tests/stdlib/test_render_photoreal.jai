@@ -1,0 +1,187 @@
+#: std.render's photoreal modes: raster and path tracer agree on a lit plane, accumulation counts frames,
+#: HDR maps decode with their sun split out, linear and procedural textures, and loader texture maps.
+from std.algo.codecs import base64_encode
+from std.gpu.launch import CPU, U32, array
+from std.io import Path, write_bytes, write_file
+from std.linalg import vec3
+from std.os import temp_dir
+from std.render import BASIC, Camera, EnvironmentMap, Material, PATHTRACE, RASTER, RenderSettings, Renderer
+from std.render import SURFACE_CONCRETE, Scene, Sky, Target, Texture, encode_rgba, has_raytracing, is_available
+from std.render import look_at, plane, procedural_textures
+from std.render.dae import parse_dae
+from std.render.gltf import parse_gltf
+from std.render.obj import load_obj
+from std.test import assert_eq, assert_near, assert_true
+
+fn _rt() -> bool { return is_available() and has_raytracing() }
+
+fn _png(value: int) -> bytes {
+    let px = array(U32, 4, device: CPU)
+    for i in 0..4 { px[i] = value }
+    return encode_rgba(px, 2, 2)
+}
+
+fn _uniform_scene() -> Scene {
+    let scene = Scene()
+    scene.sky.zenith = [0.2, 0.2, 0.2]
+    scene.sky.horizon = [0.2, 0.2, 0.2]
+    scene.sky.ground = [0.2, 0.2, 0.2]
+    scene.sky.ambient = 1.0
+    scene.sky.sun_intensity = 0.0
+    scene.update_sky()
+    scene.add_mesh(plane(50.0, 50.0), Material([0.5, 0.5, 0.5, 1.0], roughness: 1.0))
+    return scene
+}
+
+fn _center(mode: int, scene: Scene) -> int {
+    let target = Target.offscreen_target(32, 32, 1)
+    let r = Renderer(target, mode)
+    r.settings.ao = false
+    r.settings.bloom = false
+    r.settings.vignette = 0.0
+    r.settings.sharpen = 0.0
+    r.settings.tonemap = 0
+    r.render_still(scene, Camera(look_at(vec3(0.0, 0.0, 3.0), vec3(0.0, 0.0, 0.0)), fov_y: 0.5), 64)
+    let p = target.capture()[16 * 32 + 16]
+    assert_eq(r.samples(), 64)
+    target.free()
+    return p & 255
+}
+
+fn test_settings_and_records_have_the_native_lengths() -> void {
+    assert_eq(RenderSettings().record(RASTER).len(), 24)
+    assert_eq(Material().record().len(), 27)
+    assert_eq(Sky().record().len(), 30)
+}
+
+fn test_raster_and_path_tracer_agree_under_a_uniform_sky() -> void {
+    if not _rt() { return }
+    let scene = _uniform_scene()
+    let raster = _center(RASTER, scene)
+    let traced = _center(PATHTRACE, scene)
+    assert_near(float(traced), 99.0, 6.0, "albedo 0.5 under radiance 0.2 is 0.1, ACES maps it to 99")
+    assert_near(float(raster), float(traced), 6.0)
+    scene.free()
+}
+
+fn _rgbe() -> bytes {
+    var data: list[int] = []
+    for ch in "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 4 +X 8\n" { data.push(ord(ch)) }
+    for y in 0..4 {
+        for x in 0..8 {
+            if y == 0 and x == 4 {
+                data.extend([128, 128, 128, 128 + 12])
+            } else {
+                data.extend([128, 128, 128, 129])
+            }
+        }
+    }
+    return bytes(data)
+}
+
+fn test_hdr_maps_decode_and_split_out_the_sun() -> void {
+    if not is_available() { return }
+    let env = EnvironmentMap(_rgbe(), 10.0)
+    assert_eq((env.width, env.height), (8, 4))
+    assert_true(env.has_sun())
+    let d = env.sun_direction
+    assert_true(d.z < -0.9, "row 0 is near the zenith, so the light points down")
+    let plain = EnvironmentMap(_rgbe(), 0.0)
+    assert_true(not plain.has_sun())
+}
+
+fn test_linear_textures_skip_the_srgb_decode() -> void {
+    if not _rt() { return }
+    for (srgb, want) in [(true, 154), (false, 206)] {
+        let scene = Scene()
+        let tex = Texture(_png(0xFF808080), srgb)
+        scene.add_mesh(plane(10.0, 10.0), Material([1.0, 1.0, 1.0, 1.0], texture: tex, unlit: true))
+        let target = Target.offscreen_target(16, 16, 1)
+        let r = Renderer(target, BASIC)
+        r.render(scene, Camera(look_at(vec3(0.0, 0.0, 2.0), vec3(0.0, 0.0, 0.0)), fov_y: 0.5), wait: true)
+        let p = target.capture()[8 * 16 + 8]
+        assert_near(float(p & 255), float(want), 3.0)
+        target.free()
+        scene.free()
+    }
+}
+
+fn test_procedural_textures_render() -> void {
+    if not _rt() { return }
+    let t = procedural_textures(SURFACE_CONCRETE, 64)
+    assert_eq(t.len(), 3)
+    let scene = Scene()
+    scene.add_mesh(plane(10.0, 10.0), Material([1.0, 1.0, 1.0, 1.0], texture: t[0], normal_texture: t[1], metallic_roughness_texture: t[2]))
+    let target = Target.offscreen_target(16, 16, 1)
+    let r = Renderer(target, RASTER)
+    r.render(scene, Camera(look_at(vec3(0.0, 0.0, 2.0), vec3(0.0, 0.0, 0.0)), fov_y: 0.5), wait: true)
+    let p = target.capture()[8 * 16 + 8]
+    assert_true(p & 255 > 10, "the concrete is lit")
+    target.free()
+    scene.free()
+}
+
+fn test_gltf_reads_every_texture_map_and_extension() -> void {
+    let uri = "data:image/png;base64," + base64_encode(_png(0xFF00FF00).to_list())
+    let one = [0, 0, 128, 63]
+    var pos: list[int] = []
+    for v in [[0, 0, 0], [1, 0, 0], [0, 1, 0]] {
+        for c in v { pos.extend(if c == 1 { one } else { [0, 0, 0, 0] }) }
+    }
+    let buf = "data:application/octet-stream;base64," + base64_encode(pos)
+    let text = """{"asset": {"version": "2.0"},
+      "buffers": [{"uri": "BUF", "byteLength": 36}],
+      "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 36}],
+      "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"}],
+      "images": [{"uri": "URI"}], "textures": [{"source": 0}],
+      "materials": [{"name": "m", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0},
+        "metallicRoughnessTexture": {"index": 0}}, "normalTexture": {"index": 0, "scale": 0.5},
+        "occlusionTexture": {"index": 0, "strength": 0.7}, "emissiveTexture": {"index": 0},
+        "alphaMode": "MASK", "alphaCutoff": 0.3, "doubleSided": true,
+        "extensions": {"KHR_materials_clearcoat": {"clearcoatFactor": 1.0, "clearcoatRoughnessFactor": 0.1}}}],
+      "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "material": 0}]}],
+      "nodes": [{"mesh": 0}], "scenes": [{"nodes": [0]}], "scene": 0}""".replace("URI", uri).replace("BUF", buf)
+    let doc = parse_gltf(text)
+    assert_eq(doc.parts.len(), 1)
+    let m = doc.parts[0].material
+    for t in [m.base_color_texture, m.metallic_roughness_texture, m.normal_texture, m.occlusion_texture, m.emissive_texture] {
+        assert_true(t is not null)
+    }
+    assert_eq((m.normal_scale, m.occlusion_strength, m.alpha_mode, m.alpha_cutoff, m.double_sided), (0.5, 0.7, "mask", 0.3, true))
+    assert_eq((m.clearcoat, m.clearcoat_roughness), (1.0, 0.1))
+}
+
+fn test_collada_and_mtl_textures_load_from_disk() -> void {
+    let dir = Path(temp_dir()).join("jai_render_textures")
+    dir.mkdir(parents: true, exist_ok: true)
+    write_bytes(dir.join("cf.png").to_str(), _png(0xFF202020))
+    let dae = """<COLLADA><asset><up_axis>Z_UP</up_axis></asset>
+      <library_images><image id="cf_png"><init_from>cf.png</init_from></image></library_images>
+      <library_effects><effect id="cf-effect"><profile_COMMON>
+        <newparam sid="cf-surface"><surface type="2D"><init_from>cf_png</init_from></surface></newparam>
+        <newparam sid="cf-sampler"><sampler2D><source>cf-surface</source></sampler2D></newparam>
+        <technique sid="common"><phong><diffuse><texture texture="cf-sampler" texcoord="UV"/></diffuse>
+        <shininess><float>50</float></shininess></phong></technique>
+      </profile_COMMON></effect></library_effects>
+      <library_materials><material id="cf-material" name="cf"><instance_effect url="#cf-effect"/></material></library_materials>
+      <library_geometries><geometry id="g"><mesh>
+        <source id="p"><float_array count="9">0 0 0 1 0 0 0 1 0</float_array><technique_common><accessor source="#pa" count="3" stride="3"/></technique_common></source>
+        <vertices id="v"><input semantic="POSITION" source="#p"/></vertices>
+        <triangles material="cf" count="1"><input semantic="VERTEX" source="#v" offset="0"/><p>0 1 2</p></triangles>
+      </mesh></geometry></library_geometries>
+      <library_visual_scenes><visual_scene id="s"><node id="n"><instance_geometry url="#g">
+        <bind_material><technique_common><instance_material symbol="cf" target="#cf-material"/></technique_common></bind_material>
+      </instance_geometry></node></visual_scene></library_visual_scenes>
+      <scene><instance_visual_scene url="#s"/></scene></COLLADA>"""
+    let model = parse_dae(dae, dir.to_str())
+    assert_eq(model.parts.len(), 1)
+    let m = model.parts[0].material
+    assert_true(m.base_color_texture is not null, "the diffuse texture was followed to cf.png")
+    assert_near(m.roughness, (2.0 / 52.0) ** 0.5, 1e-9)
+    write_file(dir.join("t.mtl").to_str(), "newmtl a\nKd 1 1 1\nmap_Kd -s 1 1 1 cf.png\nmap_Bump cf.png\nPc 0.5\n")
+    write_file(dir.join("t.obj").to_str(), "mtllib t.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl a\nf 1 2 3\n")
+    let obj = load_obj(dir.join("t.obj").to_str())
+    let om = obj.parts[0].material
+    assert_true(om.base_color_texture is not null and om.normal_texture is not null)
+    assert_near(om.clearcoat, 0.5, 1e-12)
+}

@@ -2,11 +2,12 @@
 #: real-time isolate, a trajectory run through the action), then `jros control` and `jros diagnostics` on it.
 import std.os as os
 from std.os import Completed, Process
+from jairos.testing import claim_test_domain
 from std.io import Path
 from std.time import monotonic_ns
 from std.test import assert_eq, assert_true
 
-let DOMAIN: int = 140 + os.pid() % 90
+let DOMAIN: int = claim_test_domain()
 
 fn tests_dir() -> str {
     for line in __prim__.traceback() {

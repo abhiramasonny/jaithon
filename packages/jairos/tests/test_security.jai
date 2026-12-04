@@ -1,6 +1,7 @@
 #: Security: keystores, enclaves and SROS2 policies, local access checks under Enforce and
 #: Permissive, encrypted links between processes, refused publishers and tampered samples.
 import jairos as ros
+from jairos.testing import claim_test_domain
 from jairos import Context, Node, QoS, SingleThreadedExecutor, NetConfig
 from jairos.msg.std_msgs import String, Empty
 from jairos.security.keystore import SecurityError, create_keystore, create_enclave, create_permission
@@ -14,7 +15,7 @@ from std.os import environ, exe_path, pid, spawn, temp_dir, Process
 from std.time import monotonic_ns
 from std.test import assert_eq, assert_true, assert_false, assert_throws
 
-let DOMAIN: int = 101 + pid() % 59 * 2
+let DOMAIN: int = claim_test_domain()
 var _serial = 0
 
 let POLICY: str = "\n".join([

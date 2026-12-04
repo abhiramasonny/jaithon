@@ -62,12 +62,29 @@ pub class ComponentInfo {
     }
 }
 
+#: One joint or actuator of a transmission: name, role, mechanical reduction, offset and interfaces.
+pub class TransmissionEndInfo {
+    pub var name: str
+    pub var role: str
+    pub var mechanical_reduction: float
+    pub var offset: float
+    pub var interfaces: list[str]
+
+    pub fn init(self, name: str) {
+        self.name = name
+        self.role = ""
+        self.mechanical_reduction = 1.0
+        self.offset = 0.0
+        self.interfaces = []
+    }
+}
+
 #: A `<transmission>` inside `<ros2_control>`: name, plugin type, joints, actuators and parameters.
 pub class TransmissionInfo {
     pub var name: str
     pub var type_: str
-    pub var joints: list[str]
-    pub var actuators: list[str]
+    pub var joints: list[TransmissionEndInfo]
+    pub var actuators: list[TransmissionEndInfo]
     pub var parameters: dict[str, str]
 
     pub fn init(self, name: str) {
@@ -200,15 +217,31 @@ fn _component(el: Element, type_: str) -> ComponentInfo {
     return c
 }
 
+fn _end(el: Element) -> TransmissionEndInfo {
+    let e = TransmissionEndInfo(el.get("name") ?? "")
+    e.role = el.get("role") ?? ""
+    for c in el.children {
+        if c.name == "mechanical_reduction" {
+            e.mechanical_reduction = _to_float(c.text, f"mechanical_reduction of {e.name}", c.line)
+        } elif c.name == "offset" {
+            e.offset = _to_float(c.text, f"offset of {e.name}", c.line)
+        } elif c.name == "state_interface" or c.name == "command_interface" or c.name == "interface" {
+            let n = c.get("name") ?? c.text.strip()
+            if not e.interfaces.contains(n) { e.interfaces.push(n) }
+        }
+    }
+    return e
+}
+
 fn _transmission(el: Element) -> TransmissionInfo {
     let t = TransmissionInfo(el.get("name") ?? "")
     for child in el.children {
         if child.name == "plugin" {
             t.type_ = child.text.strip()
         } elif child.name == "joint" {
-            t.joints.push(child.get("name") ?? "")
+            t.joints.push(_end(child))
         } elif child.name == "actuator" {
-            t.actuators.push(child.get("name") ?? "")
+            t.actuators.push(_end(child))
         } elif child.name == "param" {
             t.parameters[child.get("name") ?? ""] = child.text.strip()
         }

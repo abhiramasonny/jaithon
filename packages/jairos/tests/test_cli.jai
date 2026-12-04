@@ -2,6 +2,7 @@
 #: components, parameters and bags. Each test uses its own domain (from the pid) and kills its peers.
 import std.os as os
 from std.os import Completed, Process
+from jairos.testing import claim_test_domain
 from std.io import Path, read_file
 from std.json import parse
 from std.time import monotonic_ns
@@ -170,7 +171,7 @@ pub class Diffs {
     pub fn text(self) -> str { return "\n\n".join(self.items) }
 }
 
-let GRAPH_DOMAIN: int = 100 + os.pid() % 43 * 3
+let GRAPH_DOMAIN: int = claim_test_domain()
 
 fn drop_lines(text: str, keep: any) -> str { return "\n".join(text.split("\n").filter(keep)) }
 
@@ -323,7 +324,7 @@ fn test_list_info_and_calls_match_ros2() -> void {
     assert_true(d.items.len() == 0, d.text())
 }
 
-let LIVE_DOMAIN: int = GRAPH_DOMAIN + 1
+let LIVE_DOMAIN: int = claim_test_domain()
 
 fn run_for(args: list[str], seconds: float) -> str {
     let p = spawn_jros(LIVE_DOMAIN, args)
@@ -642,7 +643,7 @@ fn test_live_verbs_lifecycle_components_and_params() -> void {
     assert_true(d.items.len() == 0, d.text())
 }
 
-let BAG_DOMAIN: int = GRAPH_DOMAIN + 2
+let BAG_DOMAIN: int = claim_test_domain()
 
 fn test_bag_record_play_info_convert_reindex_and_doctor() -> void {
     let peers = Peers(BAG_DOMAIN)

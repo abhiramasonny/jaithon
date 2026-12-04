@@ -6,14 +6,14 @@ from ..node import Node
 from ..runtime import Context
 from ..qos import QoS, Durability
 from ..time import Time, Duration
-from ..lifecycle import LifecycleState, TransitionCallbackReturn
+from ..lifecycle import LifecycleState, TransitionCallbackReturn, InvalidTransitionError
 from ..msg.std_msgs import String
 from ..msg.lifecycle_msgs import State as LifecycleStateMsg
 import jairos.msg.controller_manager_msgs as cmm
 import jairos.control.standard as _standard
 from .hardware import ReturnType, PluginError, state_label, state_id, UNKNOWN, UNCONFIGURED, INACTIVE, ACTIVE, FINALIZED
 from .resources import ResourceManager, ResourceError
-from .controller import ControllerInterface, InterfaceConfigurationType, make_controller, controller_types, string_list_param
+from .controller import ControllerInterface, ControllerNode, InterfaceConfigurationType, make_controller, controller_types, string_list_param
 from ..diagnostics.updater import Updater, DiagnosticStatusWrapper, OK as DIAG_OK, WARN as DIAG_WARN
 
 #: `SwitchController` strictness values.
@@ -63,7 +63,8 @@ fn _sorted_names(names: list[str]) -> list[str] { return sorted(names) }
 #: else it waits for `~/robot_description`), `<controller>.type`, `<controller>.params_file`,
 #: `hardware_components_initial_state.unconfigured` / `.inactive` (components not to activate at start),
 #: `plugin_modules` (modules imported at start so their controllers and hardware register), and
-#: `gc_pause_budget_us` (incremental GC slice for the real-time loop, default 200).
+#: `gc_pause_budget_us` (incremental GC slice for the real-time loop, default 200), and
+#: `enforce_command_limits` (clamp commands to the URDF and interface limits before `write`, default false as Jazzy).
 #:
 #: ```
 #: let cm = ControllerManager(robot_description: urdf, parameter_overrides: {"update_rate": 500})
@@ -81,6 +82,7 @@ pub class ControllerManager extends Node {
     pub var last_cycle_ns: int
     pub var stats: LoopStats
     pub var stopping: bool
+    pub var enforce_limits: bool
     pub var activity_pub: any
     pub var description_sub: any
     pub var robot_description: str
@@ -114,6 +116,7 @@ pub class ControllerManager extends Node {
         }
         self.declare_parameter("robot_description", "")
         self.declare_parameter("gc_pause_budget_us", 200)
+        self.enforce_limits = self.declare_parameter("enforce_command_limits", false).value
         for m in string_list_param(self, "plugin_modules") { __prim__.import_module(m) }
         let latched = QoS(1, durability: Durability.TRANSIENT_LOCAL)
         self.activity_pub = self.publisher(
@@ -252,7 +255,8 @@ pub class ControllerManager extends Node {
         let c = make_controller(t)
         c.name = name
         c.values = self.resource_manager.values
-        let n = Node(name, self.get_namespace(), self.context, args, true, true, {})
+        c.robot_description = self.robot_description
+        let n = ControllerNode(c, name, self.get_namespace(), self.context, args)
         c.node = n
         if not n.has_parameter("update_rate") { n.declare_parameter("update_rate", self.rate_hz) }
         c.update_rate = n.get_parameter("update_rate").value
@@ -280,41 +284,26 @@ pub class ControllerManager extends Node {
     }
 
     fn callback(self, c: ControllerInterface, what: str) -> TransitionCallbackReturn {
-        let prev = c.get_lifecycle_state()
+        let node: any = c.get_node()
+        let ids: dict[str, int] = {"configure": 1, "cleanup": 2, "activate": 3, "deactivate": 4}
+        var id = ids.get(what) ?? -1
+        if id < 0 {
+            id = if node.current == UNCONFIGURED {
+                5
+            } elif node.current == INACTIVE {
+                6
+            } else {
+                7
+            }
+        }
         var r = TransitionCallbackReturn.ERROR
         try {
-            if what == "configure" {
-                r = c.on_configure(prev)
-            } elif what == "activate" {
-                r = c.on_activate(prev)
-            } elif what == "deactivate" {
-                r = c.on_deactivate(prev)
-            } elif what == "cleanup" {
-                r = c.on_cleanup(prev)
-            } else {
-                r = c.on_shutdown(prev)
-            }
-        } catch e: Error {
-            self.get_logger().error(
-                f"Caught exception while {what} of controller '{c.name}': {e.message}"
-            )
-            r = TransitionCallbackReturn.ERROR
+            r = node.trigger_transition(id)
+        } catch e: InvalidTransitionError {
+            self.get_logger().error(f"Controller '{c.name}' cannot {what}: {e.message}")
+            r = TransitionCallbackReturn.FAILURE
         }
-        if r == TransitionCallbackReturn.ERROR {
-            var back = TransitionCallbackReturn.ERROR
-            try {
-                back = c.on_error(prev)
-            } catch e: Error {
-                self.get_logger().error(
-                    f"Caught exception in on_error of controller '{c.name}': {e.message}"
-                )
-            }
-            c.lifecycle_id = if back == TransitionCallbackReturn.SUCCESS {
-                UNCONFIGURED
-            } else {
-                FINALIZED
-            }
-        }
+        c.lifecycle_id = node.current
         return r
     }
 
@@ -395,7 +384,6 @@ pub class ControllerManager extends Node {
         if c.lifecycle_id == INACTIVE { self.cleanup_controller(name) }
         if c.lifecycle_id != FINALIZED {
             self.callback(c, "shutdown")
-            c.lifecycle_id = FINALIZED
         }
         self.resource_manager.remove_reference_interfaces(name)
         let n = c.get_node()
@@ -593,6 +581,7 @@ pub class ControllerManager extends Node {
         }
         for n in self.chain_sorted(to_deactivate) { self.deactivate_one(n) }
         rm.perform_command_mode_switch(start_ifaces, stop_ifaces)
+        rm.limiter.reset()
         var failed: list[str] = []
         for n in self.chain_sorted(to_activate).reversed() {
             if not self.activate_one(n) { failed.push(n) }
@@ -616,7 +605,6 @@ pub class ControllerManager extends Node {
         let c = self.controllers[name].controller
         if c.lifecycle_id != ACTIVE { return }
         let r = self.callback(c, "deactivate")
-        if c.lifecycle_id == ACTIVE { c.lifecycle_id = INACTIVE }
         if r != TransitionCallbackReturn.SUCCESS {
             self.get_logger().error(
                 f"After deactivating, controller '{name}' is in state '{state_label(c.lifecycle_id)}', expected Inactive"
@@ -663,9 +651,6 @@ pub class ControllerManager extends Node {
             c.command_interfaces = []
             c.state_interfaces = []
             if c.reference_names.len() > 0 { rm.set_reference_availability(name, false) }
-            if c.lifecycle_id != FINALIZED and c.lifecycle_id != UNCONFIGURED {
-                c.lifecycle_id = INACTIVE
-            }
             return false
         }
         c.lifecycle_id = ACTIVE
@@ -730,8 +715,9 @@ pub class ControllerManager extends Node {
         if failed.len() > 0 { self.drop_controllers_of(failed) }
     }
 
-    #: Write every active hardware component.
+    #: Write every active hardware component, clamping commands to the joint limits first with `enforce_command_limits`.
     pub fn write(self, time: Time, period: Duration) -> void {
+        if self.enforce_limits { self.resource_manager.enforce_command_limits(period) }
         let failed = self.resource_manager.write(time, period)
         if failed.len() > 0 { self.drop_controllers_of(failed) }
     }

@@ -158,7 +158,8 @@ pub class LifecyclePublisher {
 #: deactivated before `on_deactivate`, so overriding these callbacks never needs a call to the base
 #: class (in rclcpp, forgetting that call leaves publishers inactive). The node serves
 #: `~/change_state`, `~/get_state`, `~/get_available_states`, `~/get_available_transitions` and
-#: `~/get_transition_graph`, and publishes `~/transition_event`.
+#: `~/get_transition_graph`, and publishes `~/transition_event`, unless `enable_communication_interface`
+#: is false (as ros2_control creates controller nodes).
 pub class LifecycleNode extends Node {
     pub var current: int
     pub var managed: list[any]
@@ -182,7 +183,8 @@ pub class LifecycleNode extends Node {
         enable_logger_service: bool = false,
         start_parameter_event_publisher: bool = true,
         start_type_description_service: bool = true,
-        options: NodeOptions? = null
+        options: NodeOptions? = null,
+        enable_communication_interface: bool = true
     ) {
         super.init(
             name,
@@ -204,6 +206,8 @@ pub class LifecycleNode extends Node {
         self.current = 1
         self.managed = []
         self.busy = false
+        self.transition_pub = null
+        if not enable_communication_interface { return }
         self.transition_pub = self.publisher(lm.TransitionEvent, "~/transition_event", qos: QoS(10))
         self.service(lm.ChangeState, "~/change_state", self.srv_change_state)
         self.service(lm.GetState, "~/get_state", self.srv_get_state)
@@ -281,7 +285,7 @@ pub class LifecycleNode extends Node {
 
     fn emit(self, t: TransitionInfo) -> void {
         let ev = lm.TransitionEvent(self.clock.now().nanoseconds, lm.Transition(t.id, t.label), lifecycle_state(t.start).to_msg(), lifecycle_state(t.goal).to_msg())
-        self.transition_pub.publish(ev)
+        if self.transition_pub != null { self.transition_pub.publish(ev) }
         self.current = t.goal
     }
 
