@@ -54,6 +54,8 @@ typedef struct {
     id<MTLBuffer> instances, colors, points;
     JaiRMesh *windMesh;
     float windTime;
+    uint32_t body;
+    bool randomTexture;
     uint32_t instanceCount, instanceFormat, pointCount, pointStride, colorStride;
 }
 @end

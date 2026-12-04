@@ -7,7 +7,7 @@ from std.linalg import quat, transform, vec3
 from std.os import temp_dir
 from std.render import BASIC, Camera, CameraSensor, EnvironmentMap, Intrinsics, Material, PATHTRACE, RASTER, RenderSettings, Renderer
 from std.render import SURFACE_CONCRETE, Scene, Sky, Target, Texture, encode_rgba, has_raytracing, is_available
-from std.render import BatchCamera, MeshData, Mesh, GrassField, GrassPreset, Terrain, box, look_at, plane, procedural_textures, sphere
+from std.render import BatchCamera, Randomization, MeshData, Mesh, GrassField, GrassPreset, Terrain, box, look_at, plane, procedural_textures, sphere
 from std.render.dae import parse_dae
 from std.render.gltf import parse_gltf
 from std.render.obj import load_obj
@@ -458,29 +458,111 @@ fn test_wind_moves_the_same_geometry_in_raster_and_the_path_tracer() -> void {
     scene.free()
 }
 
+fn _batch_world(n: int, box_at: fn(int) -> vec3, cam_y: fn(int) -> float) -> list[any] {
+    let scene = Scene()
+    scene.add_mesh(plane(40.0, 40.0)).set_ids(1, 1)
+    let b = scene.add_mesh(box(0.8, 0.8, 0.8))
+    b.set_ids(7, 3)
+    b.bind_body(0)
+    let bodies = array(transform, n, device: GPU)
+    let cams = array(transform, n, device: GPU)
+    for w in 0..n {
+        bodies[w] = transform(quat(), box_at(w))
+        cams[w] = transform(quat(), vec3(0.0, cam_y(w), 0.5))
+    }
+    return [scene, bodies, cams]
+}
+
 fn test_batch_cameras_render_each_world_from_its_own_pose() -> void {
     if not is_available() { return }
-    let scene = Scene()
-    let floor = scene.add_mesh(plane(40.0, 40.0))
-    floor.set_ids(1, 1)
     let n = 3
-    let boxes = array(transform, n, device: GPU)
-    let poses = array(transform, n, device: GPU)
-    for w in 0..n {
-        boxes[w] = transform(quat(), vec3(3.0 + w, 0.0, 0.5))
-        poses[w] = transform(quat(), vec3(0.0, if w == 2 { 5.0 } else { 0.0 }, 0.5))
-    }
-    scene.add_instances(Mesh(box(0.8, 0.8, 0.8)), boxes).set_ids(100, 2, per_instance: true)
+    let wd = _batch_world(n, |w| vec3(3.0 + w, 0.0, 0.5), |w| if w == 2 { 5.0 } else { 0.0 })
     let k = Intrinsics(32, 32, 30.0, 30.0, 15.5, 15.5)
-    let cams = BatchCamera(k, n, depth: true, segmentation: true)
-    cams.render(scene, poses)
+    let cams = BatchCamera(k, n, depth: true, segmentation: true, semantic: true)
+    cams.render(wd[0], wd[2], bodies: wd[1], bodies_per_world: 1)
     let center = 16 * 32 + 16
     for w in 0..2 {
         assert_near(cams.depth()[w * 1024 + center], 2.6 + w, 0.02, f"world {w} sees its own box")
-        assert_eq(cams.instances()[w * 1024 + center], 100 + w)
+        assert_eq(cams.instances()[w * 1024 + center], 7)
+        assert_eq(cams.classes()[w * 1024 + center], 3)
     }
     assert_eq(cams.instances()[2 * 1024 + center], 0)
-    assert_eq(cams.instances()[2 * 1024 + 31 * 32 + 16], 1)
+    assert_eq(cams.classes()[2 * 1024 + 31 * 32 + 16], 1)
     assert_true(cams.depth()[2 * 1024 + center] > 1000.0, "world 2 looks past its box")
+    wd[0].free()
+}
+
+fn test_batch_shadows_stay_inside_their_world() -> void {
+    if not _rt() { return }
+    let scene = Scene()
+    scene.sky.sun_direction = vec3(0.0, 0.0, -1.0)
+    scene.update_sky()
+    scene.add_mesh(plane(40.0, 40.0), Material([0.8, 0.8, 0.8, 1.0]))
+    scene.add_mesh(box(1.5, 1.5, 0.1)).bind_body(0)
+    let bodies = array(transform, 2, device: GPU)
+    let cams = array(transform, 2, device: GPU)
+    bodies[0] = transform(quat(), vec3(4.0, 0.0, 1.5))
+    bodies[1] = transform(quat(), vec3(4.0, 30.0, 1.5))
+    let down = quat.from_axis_angle(vec3(0.0, 1.0, 0.0), 0.45)
+    for w in 0..2 { cams[w] = transform(down, vec3(0.0, 0.0, 1.2)) }
+    let k = Intrinsics(64, 64, 40.0, 40.0, 31.5, 31.5)
+    let lit = BatchCamera(k, 2, shadows: true, world_extent: 80.0)
+    lit.render(scene, cams, bodies: bodies, bodies_per_world: 1)
+    let px = k.project_world(cams[0], vec3(4.0, 0.0, 0.0)) ?? [0.0, 0.0]
+    let at = int(px[1]) * 64 + int(px[0])
+    let a = lit.rgb()[at] & 255
+    let b = lit.rgb()[4096 + at] & 255
+    assert_true(a + 40 < b, f"the occluder shades its own world only ({a} vs {b})")
     scene.free()
+}
+
+fn test_batch_randomization_is_seeded_and_reports_intrinsics() -> void {
+    if not is_available() { return }
+    let n = 4
+    let wd = _batch_world(n, |_w| vec3(3.0, 0.3, 0.5), |_w| 0.0)
+    let k = Intrinsics(48, 48, 40.0, 40.0, 23.5, 23.5)
+    let r = Randomization(focal: [0.7, 1.3], principal: 4.0, value: 0.5, hue: 0.3)
+    let seeds = array(U32, n, device: GPU)
+    for w in 0..n { seeds[w] = if w < 2 { 11 } else { 20 + w } }
+    let cams = BatchCamera(k, n, segmentation: true)
+    cams.render(wd[0], wd[2], bodies: wd[1], bodies_per_world: 1, randomize: r, seeds: seeds)
+    let rgb = cams.rgb()
+    var same = true
+    var differs = false
+    for i in 0..48 * 48 {
+        if rgb[i] != rgb[2304 + i] { same = false }
+        if rgb[i] != rgb[2 * 2304 + i] { differs = true }
+    }
+    assert_true(same, "equal seeds give equal images")
+    assert_true(differs, "different seeds give different images")
+    assert_true(abs(cams.intrinsics_of(2).fx - cams.intrinsics_of(3).fx) > 0.01, "focal lengths vary")
+    for w in 0..n {
+        let kw = cams.intrinsics_of(w)
+        let edge = kw.project_world(wd[2][w], vec3(2.6, 0.3 - 0.38, 0.5)) ?? [0.0, 0.0]
+        let inside = int(edge[1]) * 48 + int(edge[0]) - 1
+        let outside = int(edge[1]) * 48 + int(edge[0]) + 2
+        assert_eq(cams.instances()[w * 2304 + inside], 7)
+        assert_true(cams.instances()[w * 2304 + outside] != 7, f"world {w} box edge sits where its intrinsics say")
+    }
+    wd[0].free()
+}
+
+fn test_batch_flow_and_normals() -> void {
+    if not is_available() { return }
+    let wd = _batch_world(1, |_w| vec3(4.0, 0.0, 0.5), |_w| 0.0)
+    let k = Intrinsics(64, 64, 50.0, 50.0, 31.5, 31.5)
+    let cams = BatchCamera(k, 1, normals: true, flow: true)
+    cams.render(wd[0], wd[2], bodies: wd[1], bodies_per_world: 1)
+    wd[1][0] = transform(quat(), vec3(4.0, -0.2, 0.5))
+    cams.render(wd[0], wd[2], bodies: wd[1], bodies_per_world: 1)
+    let at = 32 * 64 + 34
+    let expect = 50.0 * 0.2 / 3.6
+    assert_near(cams.flow()[at * 2], expect, 0.3, "box moved right in the image")
+    assert_near(cams.flow()[at * 2 + 1], 0.0, 0.2)
+    assert_near(cams.flow()[(63 * 64 + 5) * 2], 0.0, 0.05, "the static floor has no flow")
+    let nz = cams.normals()[at]
+    assert_true((nz >> 16) & 255 < 10, "the box face looks back at the camera (-z)")
+    let nf = cams.normals()[63 * 64 + 5]
+    assert_true((nf >> 8) & 255 < 10, "the floor faces up (-y in the optical frame)")
+    wd[0].free()
 }

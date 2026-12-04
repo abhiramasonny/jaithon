@@ -741,20 +741,54 @@ static bool nRenderSourceIntrinsics(int argc, Value *args, Value *out) {
 
 static bool nRenderBatch(int argc, Value *args, Value *out) {
     (void)argc;
-    void *scene, *poses, *rgb, *depth, *ids;
+    const char *fn = "render_batch";
+    void *scene, *cams, *body, *seeds, *params;
     JaiRenderView view;
-    int64_t fmt, worlds;
-    if (!handleArg(args[0], 1, HANDLE_RENDER_SCENE, "render_batch", &scene)) return false;
-    if (!viewArg(args[1], 2, "render_batch", &view)) return false;
-    if (!jaiArgInt(args[3], 4, "render_batch", &fmt) || !jaiArgInt(args[4], 5, "render_batch", &worlds)) return false;
-    if (worlds <= 0 || worlds > 1000000 || (fmt != 1 && fmt != 2))
-        return jaiThrow(vm.cValueError, "render_batch(): bad world count or pose format");
-    size_t per = (size_t)view.width * (size_t)view.height * 4 * (size_t)worlds;
-    if (!arrayArg(args[2], 3, "render_batch", (size_t)worlds * (fmt == 1 ? 64 : 32), false, &poses) ||
-        !arrayArg(args[5], 6, "render_batch", per, true, &rgb) || !arrayArg(args[6], 7, "render_batch", per, true, &depth) ||
-        !arrayArg(args[7], 8, "render_batch", per, true, &ids))
+    int64_t fmt, bodies, worlds;
+    float opts[JAI_RENDER_BATCH_OPTIONS];
+    if (!handleArg(args[0], 1, HANDLE_RENDER_SCENE, fn, &scene) || !viewArg(args[1], 2, fn, &view)) return false;
+    if (!jaiArgInt(args[3], 4, fn, &fmt) || !jaiArgInt(args[5], 6, fn, &bodies) || !jaiArgInt(args[6], 7, fn, &worlds))
         return false;
-    return slotResult(jaiRenderBatch(scene, &view, poses, (int)fmt, (uint32_t)worlds, rgb, depth, ids), "render_batch", out);
+    if (worlds <= 0 || worlds > 1000000 || bodies < 0 || bodies > 65536 || (fmt != 1 && fmt != 2))
+        return jaiThrow(vm.cValueError, "%s(): bad world count, body count or pose format", fn);
+    size_t px = (size_t)view.width * (size_t)view.height * (size_t)worlds;
+    if (!arrayArg(args[2], 3, fn, (size_t)worlds * (fmt == 1 ? 64 : 32), false, &cams) ||
+        !arrayArg(args[4], 5, fn, (size_t)worlds * (size_t)bodies * 32, true, &body))
+        return false;
+    if (bodies > 0 && body == NULL) return jaiThrow(vm.cValueError, "%s(): bodies need a pose array", fn);
+    ObjList *ol;
+    if (!jaiArgList(args[7], 8, fn, &ol)) return false;
+    if (ol->count != 6) return jaiThrow(vm.cValueError, "%s(): expected 6 output slots", fn);
+    void *outs[6];
+    for (int k = 0; k < 6; k++)
+        if (!arrayArg(jaiListGet(ol, k), 8, fn, px * (k == 5 ? 8 : 4), true, &outs[k])) return false;
+    if (!floatsArg(args[8], 9, fn, JAI_RENDER_BATCH_OPTIONS, opts)) return false;
+    if (!arrayArg(args[9], 10, fn, (size_t)worlds * 4, true, &seeds) ||
+        !arrayArg(args[10], 11, fn, (size_t)worlds * 64, true, &params))
+        return false;
+    ObjList *pl;
+    if (!jaiArgList(args[11], 12, fn, &pl)) return false;
+    void *pool[8] = {0};
+    int poolCount = pl->count < 8 ? pl->count : 8;
+    for (int k = 0; k < poolCount; k++)
+        if (!handleArg(jaiListGet(pl, k), 12, HANDLE_RENDER_TEXTURE, fn, &pool[k])) return false;
+    return slotResult(jaiRenderBatch(scene, &view, cams, (int)fmt, body, (uint32_t)bodies, (uint32_t)worlds, outs, opts,
+                                     seeds, params, pool, poolCount),
+                      fn, out);
+}
+
+static bool nRenderNodeBody(int argc, Value *args, Value *out) {
+    (void)argc;
+    void *scene;
+    int64_t node, body;
+    bool rnd;
+    if (!handleArg(args[0], 1, HANDLE_RENDER_SCENE, "render_node_body", &scene)) return false;
+    if (!jaiArgInt(args[1], 2, "render_node_body", &node) || !jaiArgInt(args[2], 3, "render_node_body", &body) ||
+        !jaiArgBool(args[3], 4, "render_node_body", &rnd))
+        return false;
+    if (!jaiRenderNodeBody(scene, (int)node, (int)body, rnd)) return renderFail("render_node_body");
+    *out = NULL_VAL;
+    return true;
 }
 
 static bool nRenderCopyBytes(int argc, Value *args, Value *out) {
@@ -1068,7 +1102,8 @@ void jaiRegisterRenderPrimitives(void) {
     jaiDefineNative("__prim__.render_source_intrinsics", nRenderSourceIntrinsics, 1, 1);
     jaiDefineNative("__prim__.render_target_remap", nRenderTargetRemap, 3, 3);
     jaiDefineNative("__prim__.render_copy_bytes", nRenderCopyBytes, 4, 4);
-    jaiDefineNative("__prim__.render_batch", nRenderBatch, 8, 8);
+    jaiDefineNative("__prim__.render_batch", nRenderBatch, 12, 12);
+    jaiDefineNative("__prim__.render_node_body", nRenderNodeBody, 4, 4);
     jaiDefineNative("__prim__.render_lidar", nRenderLidar, 6, 6);
     jaiDefineNative("__prim__.render_png", nRenderPng, 6, 6);
     jaiDefineNative("__prim__.render_image_encode", nRenderImageEncode, 7, 7);

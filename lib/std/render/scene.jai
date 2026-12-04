@@ -603,6 +603,13 @@ pub class Node {
         __prim__.render_node_ids(self.scene, self.index, instance, cls, per_instance)
     }
 
+    #: Draw this node once per world in `BatchCamera` renders, posed by body `body` of each world: its own
+    #: transform becomes the body-to-node offset. With `random_texture` a randomized render gives it one of the
+    #: randomization's textures per world. `body` < 0 makes it shared again.
+    pub fn bind_body(self, body: int, random_texture: bool = false) -> void {
+        __prim__.render_node_body(self.scene, self.index, body, random_texture)
+    }
+
     #: Remove the node from the scene.
     pub fn remove(self) -> void { __prim__.render_node_remove(self.scene, self.index) }
 }
