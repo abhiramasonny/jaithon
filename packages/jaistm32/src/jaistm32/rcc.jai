@@ -63,7 +63,9 @@ pub fn clock_480() -> bool {
 
 #: The system clock source switch status: 0 HSI, 1 CSI, 2 HSE, 3 PLL1.
 @compile
-pub fn clock_source() -> int { return reg_read(CFGR) >> 3 & 7 }
+pub fn clock_source() -> int {
+    return reg_read(CFGR) >> 3 & 7
+}
 
 #: Turn on the clock gate `bit` of enable register `reg` and wait for the write to land.
 @compile

@@ -267,7 +267,21 @@ pub fn gps_sample(
     gf[GF_IN_SACC] = sacc
     gf[GF_IN_PDOP] = pdop
     let armed = fi[FI_PHASE] != PREFLIGHT and fi[FI_PHASE] != LANDED
-    let usable = gnss_checks_run(gf, gd, gn, gb, t, gi[0], gi[1], true, false, false, armed, armed, not armed)
+    let usable = gnss_checks_run(
+        gf,
+        gd,
+        gn,
+        gb,
+        t,
+        gi[0],
+        gi[1],
+        true,
+        false,
+        false,
+        armed,
+        armed,
+        not armed
+    )
     if usable { fi[FI_GNSS] = fi[FI_GNSS] + 1 }
     n[N_IN + 6] = t
     d[D_IN] = g[G_LAT]
@@ -294,7 +308,16 @@ pub fn gps_sample(
 #: The estimator half of a step on a HIL_SENSOR sample (`s` floats, `si` time and fields): EKF2 inputs,
 #: update and output predictor, leaving position, velocity, attitude and yaw in `fs`.
 @compile
-pub fn estimate(f: list[float], d: list[float], n: list[int], b: list[bool], fs: list[float], fi: list[int], s: list[float], si: list[int]) -> void {
+pub fn estimate(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    fs: list[float],
+    fi: list[int],
+    s: list[float],
+    si: list[int]
+) -> void {
     let t = si[0]
     let fields = si[1]
     var dt_us = t - fi[FI_LAST_US]
@@ -422,7 +445,16 @@ pub fn control(
 pub fn reply(fs: list[float], fi: list[int], si: list[int], tx: list[int]) -> int {
     let seq = fi[FI_SEQ]
     fi[FI_SEQ] = seq + 1
-    return actuators(tx, si[0], fs[FS_MOTORS], fs[FS_MOTORS + 1], fs[FS_MOTORS + 2], fs[FS_MOTORS + 3], armed(fi), seq)
+    return actuators(
+        tx,
+        si[0],
+        fs[FS_MOTORS],
+        fs[FS_MOTORS + 1],
+        fs[FS_MOTORS + 2],
+        fs[FS_MOTORS + 3],
+        armed(fi),
+        seq
+    )
 }
 
 #: One received byte through the whole flight core: GNSS samples go to the EKF, a sensor sample runs
@@ -504,7 +536,35 @@ pub fn on_bytes(
 ) -> int {
     var last = 0
     for k in 0..count {
-        let r = on_byte(f, d, n, b, gf, gd, gn, gb, gy, rc, ca, iv, bv, io, pc, ac, ob, oo, fs, fi, s, si, g, gi, pk, tx, rx[k])
+        let r = on_byte(
+            f,
+            d,
+            n,
+            b,
+            gf,
+            gd,
+            gn,
+            gb,
+            gy,
+            rc,
+            ca,
+            iv,
+            bv,
+            io,
+            pc,
+            ac,
+            ob,
+            oo,
+            fs,
+            fi,
+            s,
+            si,
+            g,
+            gi,
+            pk,
+            tx,
+            rx[k]
+        )
         if r > 0 { last = r }
     }
     return last
@@ -512,8 +572,12 @@ pub fn on_bytes(
 
 #: True once the sequencer has landed and disarmed.
 @compile
-pub fn done(fi: list[int]) -> bool { return fi[FI_PHASE] == LANDED }
+pub fn done(fi: list[int]) -> bool {
+    return fi[FI_PHASE] == LANDED
+}
 
 #: Whether the motors are armed.
 @compile
-pub fn armed(fi: list[int]) -> bool { return fi[FI_PHASE] != PREFLIGHT and fi[FI_PHASE] != LANDED }
+pub fn armed(fi: list[int]) -> bool {
+    return fi[FI_PHASE] != PREFLIGHT and fi[FI_PHASE] != LANDED
+}

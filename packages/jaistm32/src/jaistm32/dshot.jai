@@ -20,7 +20,7 @@ pub fn frame(value: int, telemetry: bool) -> int {
 #: The DShot value for a normalized motor command in [0, 1]; 0 stays 0 (motor stopped).
 @compile
 pub fn throttle(u: float) -> int {
-    if not (u > 0.0) { return 0 }
+    if not u > 0.0 { return 0 }
     let x = if u > 1.0 { 1.0 } else { u }
     return 48 + int(x * 1999.0 + 0.5)
 }
@@ -42,7 +42,7 @@ pub fn fill(addr: int, frames: list[int], one: int, zero: int) -> void {
         for ch in 0..4 {
             var w = 0
             if slot < BITS {
-                w = if frames[ch] >> (BITS - 1 - slot) & 1 == 1 { one } else { zero }
+                w = if frames[ch] >> BITS - 1 - slot & 1 == 1 { one } else { zero }
             }
             reg_write(addr + 16 * slot + 4 * ch, w)
         }

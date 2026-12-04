@@ -29,7 +29,14 @@ pub fn init(base: int, div_log2: int) -> void {
 #: Exchange `n` bytes: `tx[0..n]` out, `rx[0..n]` in, with chip select `cs_port`/`cs_pin` held low.
 #: False on a timeout.
 @compile
-pub fn transfer(base: int, cs_port: int, cs_pin: int, tx: list[int], rx: list[int], n: int) -> bool {
+pub fn transfer(
+    base: int,
+    cs_port: int,
+    cs_pin: int,
+    tx: list[int],
+    rx: list[int],
+    n: int
+) -> bool {
     gpio.write(cs_port, cs_pin, false)
     reg_write(base + CR2, n)
     reg_write(base + CR1, 1 << 12 | 1)
@@ -63,7 +70,14 @@ pub fn read_reg(base: int, cs_port: int, cs_pin: int, reg: int, scratch: list[in
 
 #: Write `value` to register `reg`.
 @compile
-pub fn write_reg(base: int, cs_port: int, cs_pin: int, reg: int, value: int, scratch: list[int]) -> bool {
+pub fn write_reg(
+    base: int,
+    cs_port: int,
+    cs_pin: int,
+    reg: int,
+    value: int,
+    scratch: list[int]
+) -> bool {
     scratch[0] = reg & 0x7F
     scratch[1] = value
     return transfer(base, cs_port, cs_pin, scratch, scratch, 2)

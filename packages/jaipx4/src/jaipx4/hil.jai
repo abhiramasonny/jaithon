@@ -1,6 +1,5 @@
 #: MAVLink v2 HIL link in typed Jaithon for firmware and host alike: a byte-at-a-time frame parser,
 #: HIL_SENSOR and HIL_GPS decoding, and HIL_ACTUATOR_CONTROLS encoding, all over int lists.
-
 from .fmath import nan as _nan
 
 pub const STX: int = 0xFD
@@ -221,7 +220,16 @@ fn _put(tx: list[int], at: int, v: int, n: int) -> void {
 
 #: Encode HIL_ACTUATOR_CONTROLS (time, four motor controls, armed) into `tx`; returns its length.
 @compile
-pub fn actuators(tx: list[int], time_us: int, c0: float, c1: float, c2: float, c3: float, armed: bool, seq: int) -> int {
+pub fn actuators(
+    tx: list[int],
+    time_us: int,
+    c0: float,
+    c1: float,
+    c2: float,
+    c3: float,
+    armed: bool,
+    seq: int
+) -> int {
     for j in 0..TX_SIZE { tx[j] = 0 }
     _put(tx, 10, time_us, 8)
     _put(tx, 26, f32_bits(c0), 4)

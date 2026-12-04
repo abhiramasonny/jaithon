@@ -32,15 +32,21 @@ pub fn irq_disable(irq: int) -> void {
 
 #: True when `irq` is enabled.
 @compile
-pub fn irq_enabled(irq: int) -> bool { return reg_read(NVIC_ISER + irq // 32 * 4) >> irq % 32 & 1 == 1 }
+pub fn irq_enabled(irq: int) -> bool {
+    return reg_read(NVIC_ISER + irq // 32 * 4) >> irq % 32 & 1 == 1
+}
 
 #: Clear a pending `irq`.
 @compile
-pub fn irq_unpend(irq: int) -> void { reg_write(NVIC_ICPR + irq // 32 * 4, 1 << irq % 32) }
+pub fn irq_unpend(irq: int) -> void {
+    reg_write(NVIC_ICPR + irq // 32 * 4, 1 << irq % 32)
+}
 
 #: Set a pending `irq` (software trigger).
 @compile
-pub fn irq_trigger(irq: int) -> void { reg_write(NVIC_ISPR + irq // 32 * 4, 1 << irq % 32) }
+pub fn irq_trigger(irq: int) -> void {
+    reg_write(NVIC_ISPR + irq // 32 * 4, 1 << irq % 32)
+}
 
 #: Priority of `irq`, 0 (highest) to 15; the H7 implements the top four bits.
 @compile
@@ -52,11 +58,15 @@ pub fn irq_priority(irq: int, level: int) -> void {
 
 #: The DWT cycle counter (32 bits, wraps).
 @compile
-pub fn cycle_count() -> int { return reg_read(DWT_CYCCNT) }
+pub fn cycle_count() -> int {
+    return reg_read(DWT_CYCCNT)
+}
 
 #: Cycles from `start` to now, through one 32-bit wrap.
 @compile
-pub fn cycles_since(start: int) -> int { return reg_read(DWT_CYCCNT) - start & 0xFFFFFFFF }
+pub fn cycles_since(start: int) -> int {
+    return reg_read(DWT_CYCCNT) - start & 0xFFFFFFFF
+}
 
 #: Make `[base, base + 2**size_log2)` normal non-cacheable memory with MPU region `region`, for
 #: buffers DMA reads and writes; the default memory map stays in force elsewhere.
@@ -66,7 +76,7 @@ pub fn mpu_noncacheable(region: int, base: int, size_log2: int) -> void {
     reg_write(MPU_CTRL, 0)
     reg_write(MPU_RNR, region)
     reg_write(MPU_RBAR, base)
-    reg_write(MPU_RASR, 1 << 28 | 3 << 24 | 1 << 19 | (size_log2 - 1) << 1 | 1)
+    reg_write(MPU_RASR, 1 << 28 | 3 << 24 | 1 << 19 | size_log2 - 1 << 1 | 1)
     reg_write(MPU_CTRL, 1 << 2 | 1)
     dsb()
     isb()

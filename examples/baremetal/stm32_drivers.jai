@@ -1,13 +1,13 @@
 #: STM32H743 driver check for Renode (`make baremetal-test`): clock, NVIC and timer interrupts, GPIO, DMA,
 #: interrupt-driven USART receive over a UART hub, PWM, DShot frames, SPI to an LSM6DSO and I2C to a BMP180.
 from std.baremetal import attach_interrupt
-from jaistm32.hw import reg_write, reg_read, shared_load, wfi, core_hz
+from jaistm32.hw import reg_write, reg_write8, reg_read, shared_load, wfi, core_hz
 from jaistm32.core import irq_enable, cycle_count, cycles_since
 from jaistm32.rcc import clock_480, clock_source, enable, APB1LENR, APB2ENR, AHB2ENR, PCLK_HZ, TIMCLK_HZ
 from jaistm32.gpio import output, write, latched, alternate, PB, PD, PE
-from jaistm32.usart import init, putc, on_rx_irq, ring_get, USART1, USART2
+from jaistm32.usart import init, putc, flush, on_rx_irq, ring_get, dma_tx_init, dma_send, dma_done, USART1, USART2
 from jaistm32.tim import periodic, ack_update, pwm_init, set_compare, compare, TIM6, TIM1
-from jaistm32.dma import copy_words, route, start, remaining, REQ_TIM1_UP
+from jaistm32.dma import copy_words, route, start, remaining, REQ_TIM1_UP, REQ_USART1_TX
 import jaistm32.dma as dma
 from jaistm32.dshot import frame, throttle, timing, fill, SLOTS
 import jaistm32.spi as spi
@@ -75,7 +75,13 @@ fn main() -> void {
     attach_interrupt(IRQ_USART2, on_usart2)
     init(USART2, PCLK_HZ, 921600, true)
     irq_enable(IRQ_USART2)
-    for k in 0..7 { putc(USART1, msg[k]) }
+    for k in 0..3 { putc(USART1, msg[k]) }
+    flush(USART1)
+    dma_tx_init(USART1, 3, REQ_USART1_TX)
+    for k in 3..7 { reg_write8(SRAM1 + 0x200 + k - 3, msg[k]) }
+    dma_send(USART1, 3, SRAM1 + 0x200, 4)
+    var waits = 0
+    while not dma_done(USART1, 3) and waits < 1000000 { waits += 1 }
     var got = 0
     var sum = 0
     var spins = 0
@@ -104,8 +110,12 @@ fn main() -> void {
     frames[2] = frame(0, false)
     frames[3] = frame(throttle(1.0), true)
     fill(SRAM1 + 0x400, frames, dsh[1], dsh[2])
-    print(f"dshot600 period {dsh[0]} one {dsh[1]} zero {dsh[2]} frames {frames[0]} {frames[1]} {frames[2]} {frames[3]}")
-    print(f"dshot slot0 {reg_read(SRAM1 + 0x400)} slot15 {reg_read(SRAM1 + 0x400 + 16 * 15)} slot17 {reg_read(SRAM1 + 0x400 + 16 * 17)}")
+    print(
+        f"dshot600 period {dsh[0]} one {dsh[1]} zero {dsh[2]} frames {frames[0]} {frames[1]} {frames[2]} {frames[3]}"
+    )
+    print(
+        f"dshot slot0 {reg_read(SRAM1 + 0x400)} slot15 {reg_read(SRAM1 + 0x400 + 16 * 15)} slot17 {reg_read(SRAM1 + 0x400 + 16 * 17)}"
+    )
     route(1, REQ_TIM1_UP)
     start(1, TIM1 + 0x4C, SRAM1 + 0x400, SLOTS * 4, 1, 2, false)
     print(f"dshot dma armed remaining {remaining(1)}")

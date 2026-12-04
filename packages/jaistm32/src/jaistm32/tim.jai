@@ -69,15 +69,21 @@ pub fn pwm_init(base: int, psc: int, arr: int) -> void {
 
 #: Set the compare value (high time in ticks) of channel `ch` (0 to 3).
 @compile
-pub fn set_compare(base: int, ch: int, ticks: int) -> void { reg_write(base + CCR1 + 4 * ch, ticks) }
+pub fn set_compare(base: int, ch: int, ticks: int) -> void {
+    reg_write(base + CCR1 + 4 * ch, ticks)
+}
 
 #: The compare value of channel `ch`.
 @compile
-pub fn compare(base: int, ch: int) -> int { return reg_read(base + CCR1 + 4 * ch) }
+pub fn compare(base: int, ch: int) -> int {
+    return reg_read(base + CCR1 + 4 * ch)
+}
 
 #: Standard servo-style PWM in microseconds on channel `ch`, for a timer ticking at 1 MHz.
 @compile
-pub fn set_pulse_us(base: int, ch: int, us: int) -> void { set_compare(base, ch, us) }
+pub fn set_pulse_us(base: int, ch: int, us: int) -> void {
+    set_compare(base, ch, us)
+}
 
 #: Point the update DMA request at a burst of the four compare registers (DMAR writes CCR1 to CCR4).
 @compile

@@ -28,7 +28,9 @@ pub const IRQ_STREAM7: int = 47
 
 #: The control register of `stream`; NDTR, PAR, M0AR follow at +4, +8, +12.
 @compile
-pub fn stream_cr(stream: int) -> int { return DMA1 + 0x10 + 0x18 * stream }
+pub fn stream_cr(stream: int) -> int {
+    return DMA1 + 0x10 + 0x18 * stream
+}
 
 #: The bit position of `stream`'s flag group in LISR/HISR.
 @compile
@@ -39,11 +41,15 @@ fn _flag_shift(stream: int) -> int {
 
 #: Clock DMA1 and DMAMUX1.
 @compile
-pub fn init() -> void { enable(_AHB1ENR, 0) }
+pub fn init() -> void {
+    enable(_AHB1ENR, 0)
+}
 
 #: Route DMAMUX1 channel `stream` to peripheral request `request`.
 @compile
-pub fn route(stream: int, request: int) -> void { reg_write(DMAMUX1 + 4 * stream, request & 0x7F) }
+pub fn route(stream: int, request: int) -> void {
+    reg_write(DMAMUX1 + 4 * stream, request & 0x7F)
+}
 
 #: Clear every flag of `stream`.
 @compile
@@ -64,13 +70,21 @@ pub fn flags(stream: int) -> int {
 pub fn stop(stream: int) -> void {
     let cr = stream_cr(stream)
     reg_write(cr, reg_read(cr) & ~1)
-    while reg_read(cr) & 1 != 0 {}
+    while reg_read(cr) & 1 != 0 { }
 }
 
 #: Start `n` items from `src` to `dst` (P2M and M2P: `src`/`dst` is the peripheral register as the
 #: direction says) with element size `size`, optionally circular, the memory side incrementing.
 @compile
-pub fn start(stream: int, periph: int, mem: int, n: int, dir: int, size: int, circular: bool) -> void {
+pub fn start(
+    stream: int,
+    periph: int,
+    mem: int,
+    n: int,
+    dir: int,
+    size: int,
+    circular: bool
+) -> void {
     stop(stream)
     clear(stream)
     let cr = stream_cr(stream)
@@ -100,11 +114,15 @@ pub fn copy_words(stream: int, src: int, dst: int, n: int) -> bool {
 
 #: Items `stream` has still to move.
 @compile
-pub fn remaining(stream: int) -> int { return reg_read(stream_cr(stream) + 4) & 0xFFFF }
+pub fn remaining(stream: int) -> int {
+    return reg_read(stream_cr(stream) + 4) & 0xFFFF
+}
 
 #: True while `stream` is enabled and not complete.
 @compile
-pub fn busy(stream: int) -> bool { return reg_read(stream_cr(stream)) & 1 != 0 and flags(stream) & 0x20 == 0 }
+pub fn busy(stream: int) -> bool {
+    return reg_read(stream_cr(stream)) & 1 != 0 and flags(stream) & 0x20 == 0
+}
 
 #: Enable the transfer-complete interrupt of `stream`.
 @compile
@@ -115,4 +133,6 @@ pub fn irq_on_complete(stream: int) -> void {
 
 #: NVIC number of `stream`'s interrupt.
 @compile
-pub fn irq_of(stream: int) -> int { return if stream == 7 { IRQ_STREAM7 } else { IRQ_STREAM0 + stream } }
+pub fn irq_of(stream: int) -> int {
+    return if stream == 7 { IRQ_STREAM7 } else { IRQ_STREAM0 + stream }
+}

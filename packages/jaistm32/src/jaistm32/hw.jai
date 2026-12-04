@@ -4,85 +4,119 @@
 #: Read the 32-bit register at `addr`.
 @compile
 @intrinsic
-pub fn reg_read(addr: int) -> int { return 0 }
+pub fn reg_read(addr: int) -> int {
+    return 0
+}
 
 #: Write the low 32 bits of `value` to the register at `addr`.
 @compile
 @intrinsic
-pub fn reg_write(addr: int, value: int) -> void { return }
+pub fn reg_write(addr: int, value: int) -> void {
+    return
+}
 
 #: Read the 16-bit register at `addr`.
 @compile
 @intrinsic
-pub fn reg_read16(addr: int) -> int { return 0 }
+pub fn reg_read16(addr: int) -> int {
+    return 0
+}
 
 #: Write the low 16 bits of `value` to the register at `addr`.
 @compile
 @intrinsic
-pub fn reg_write16(addr: int, value: int) -> void { return }
+pub fn reg_write16(addr: int, value: int) -> void {
+    return
+}
 
 #: Read the byte at `addr`.
 @compile
 @intrinsic
-pub fn reg_read8(addr: int) -> int { return 0 }
+pub fn reg_read8(addr: int) -> int {
+    return 0
+}
 
 #: Write the low 8 bits of `value` to `addr`.
 @compile
 @intrinsic
-pub fn reg_write8(addr: int, value: int) -> void { return }
+pub fn reg_write8(addr: int, value: int) -> void {
+    return
+}
 
 #: Data synchronization barrier.
 @compile
 @intrinsic
-pub fn dsb() -> void { return }
+pub fn dsb() -> void {
+    return
+}
 
 #: Instruction synchronization barrier.
 @compile
 @intrinsic
-pub fn isb() -> void { return }
+pub fn isb() -> void {
+    return
+}
 
 #: Sleep until the next interrupt.
 @compile
 @intrinsic
-pub fn wfi() -> void { return }
+pub fn wfi() -> void {
+    return
+}
 
 #: Mask interrupts; returns the previous PRIMASK for `irq_restore`.
 @compile
 @intrinsic
-pub fn irq_off() -> int { return 0 }
+pub fn irq_off() -> int {
+    return 0
+}
 
 #: Unmask interrupts if `mask` (from `irq_off`) says they were on.
 @compile
 @intrinsic
-pub fn irq_restore(mask: int) -> void { return }
+pub fn irq_restore(mask: int) -> void {
+    return
+}
 
 #: `buf[i]` read from memory every time: for slots an interrupt handler writes.
 @compile
 @intrinsic
-pub fn shared_load(buf: list[int], i: int) -> int { return buf[i] }
+pub fn shared_load(buf: list[int], i: int) -> int {
+    return buf[i]
+}
 
 #: `buf[i] = v` written through to memory: for slots an interrupt handler reads.
 @compile
 @intrinsic
-pub fn shared_store(buf: list[int], i: int, v: int) -> void { buf[i] = v }
+pub fn shared_store(buf: list[int], i: int, v: int) -> void {
+    buf[i] = v
+}
 
 #: The core clock in Hz the runtime assumes for SysTick.
 @compile
 @intrinsic
-pub fn core_hz() -> int { return 480000000 }
+pub fn core_hz() -> int {
+    return 480000000
+}
 
 #: Tell the runtime the core clock changed to `hz`; SysTick is reloaded for 1 kHz.
 @compile
 @intrinsic
-pub fn set_core_hz(hz: int) -> void { return }
+pub fn set_core_hz(hz: int) -> void {
+    return
+}
 
 #: Set the bits of `mask` in the register at `addr`.
 @compile
-pub fn reg_set(addr: int, mask: int) -> void { reg_write(addr, reg_read(addr) | mask) }
+pub fn reg_set(addr: int, mask: int) -> void {
+    reg_write(addr, reg_read(addr) | mask)
+}
 
 #: Clear the bits of `mask` in the register at `addr`.
 @compile
-pub fn reg_clear(addr: int, mask: int) -> void { reg_write(addr, reg_read(addr) & ~mask) }
+pub fn reg_clear(addr: int, mask: int) -> void {
+    reg_write(addr, reg_read(addr) & ~mask)
+}
 
 #: Replace the bits of `mask` in the register at `addr` with those of `value`.
 @compile

@@ -1,6 +1,7 @@
 #: The HIL MAVLink codec against jaiZebo's MAVLink implementation, and float32 bit conversion.
 from std.test import assert_eq, assert_true
 from std.linalg import round32
+from std.math import copysign
 import jaipx4.hil as hil
 import jaipx4.inner as inner
 import jaipx4.outer as outer
@@ -9,12 +10,23 @@ import jaipx4.gnss_checks as gc
 import jaizebo.mavlink as mav
 
 fn test_f32_bits_round_trip() -> void {
-    let values = [0.0, -0.0, 1.0, -1.5, 0.1, 3.4028234663852886e38, 1.1754943508222875e-38, 1.401298464324817e-45, 123456.789, -9.80665]
+    let values = [
+        0.0,
+        -0.0,
+        1.0,
+        -1.5,
+        0.1,
+        3.4028234663852886e38,
+        1.1754943508222875e-38,
+        1.401298464324817e-45,
+        123456.789,
+        -9.80665,
+    ]
     for v in values {
         let x = round32(v)
         let back = hil.from_f32_bits(hil.f32_bits(x))
         assert_eq(back, x)
-        assert_eq(1.0 / back > 0.0, 1.0 / x > 0.0)
+        assert_eq(copysign(1.0, back), copysign(1.0, x))
     }
     assert_eq(hil.f32_bits(1.0), 0x3F800000)
     assert_eq(hil.f32_bits(-2.0), 0xC0000000)
@@ -31,8 +43,41 @@ fn _feed_all(pk: list[int], data: bytes) -> list[int] {
 }
 
 fn test_decodes_jaizebo_sensor_and_gps_frames() -> void {
-    let sensor: list[any] = [123456789, 0.5, -0.25, -9.8, 0.01, 0.02, -0.03, 0.2, 0.0, 0.4, 1013.25, 0.0, 12.5, 15.0, 0x1FFF, 0]
-    let gps: list[any] = [0, 473977418, 85455939, 488000, 90, 178, 120, 100, -20, 5, 65535, 3, 10, 0, 0]
+    let sensor: list[any] = [
+        123456789,
+        0.5,
+        -0.25,
+        -9.8,
+        0.01,
+        0.02,
+        -0.03,
+        0.2,
+        0.0,
+        0.4,
+        1013.25,
+        0.0,
+        12.5,
+        15.0,
+        0x1FFF,
+        0,
+    ]
+    let gps: list[any] = [
+        0,
+        473977418,
+        85455939,
+        488000,
+        90,
+        178,
+        120,
+        100,
+        -20,
+        5,
+        65535,
+        3,
+        10,
+        0,
+        0,
+    ]
     let data = mav.encode(mav.HIL_SENSOR, sensor, 3).concat(mav.encode(mav.HIL_GPS, gps, 4))
     var pk = [0] * hil.PK_SIZE
     assert_eq(_feed_all(pk, data), [hil.HIL_SENSOR, hil.HIL_GPS])
@@ -55,7 +100,24 @@ fn test_decodes_jaizebo_sensor_and_gps_frames() -> void {
 }
 
 fn test_bad_checksum_is_counted_not_returned() -> void {
-    let sensor: list[any] = [1, 0.5, -0.25, -9.8, 0.0, 0.0, 0.0, 0.2, 0.0, 0.4, 1013.25, 0.0, 12.5, 15.0, 7, 0]
+    let sensor: list[any] = [
+        1,
+        0.5,
+        -0.25,
+        -9.8,
+        0.0,
+        0.0,
+        0.0,
+        0.2,
+        0.0,
+        0.4,
+        1013.25,
+        0.0,
+        12.5,
+        15.0,
+        7,
+        0,
+    ]
     var frame = mav.encode(mav.HIL_SENSOR, sensor, 0).to_list()
     frame[12] = frame[12] ^ 1
     var pk = [0] * hil.PK_SIZE
@@ -73,7 +135,7 @@ fn test_actuator_frame_parses_in_jaizebo() -> void {
     let t: int = m.get("time_usec")
     assert_eq(t, 4000)
     let c: list[float] = m.get("controls")
-    assert_eq(c[0..4], [0.25, 0.5, 0.75, 1.0])
+    assert_eq([c[0], c[1], c[2], c[3]], [0.25, 0.5, 0.75, 1.0])
     let mode: int = m.get("mode")
     assert_true(mode & 128 != 0)
 }
@@ -96,10 +158,26 @@ fn test_flight_slots_match_their_modules() -> void {
     assert_eq(inner.BV_ARMED, 0)
     assert_eq(inner.BV_LANDED, 1)
     assert_eq(inner.OUT_MOTORS, 18)
-    assert_eq([outer.OI_POS, outer.OI_VEL, outer.OI_ACC, outer.OI_YAW, outer.OI_POS_SP, outer.OI_VEL_SP], [0, 3, 6, 9, 10, 13])
-    assert_eq([outer.OI_ACC_SP, outer.OI_YAW_SP, outer.OI_YAWSPEED_SP, outer.OI_Q, outer.OI_DT, outer.OI_SP_DT], [16, 19, 20, 21, 25, 26])
+    assert_eq(
+        [outer.OI_POS, outer.OI_VEL, outer.OI_ACC, outer.OI_YAW, outer.OI_POS_SP, outer.OI_VEL_SP],
+        [0, 3, 6, 9, 10, 13]
+    )
+    assert_eq(
+        [
+            outer.OI_ACC_SP,
+            outer.OI_YAW_SP,
+            outer.OI_YAWSPEED_SP,
+            outer.OI_Q,
+            outer.OI_DT,
+            outer.OI_SP_DT,
+        ],
+        [16, 19, 20, 21, 25, 26]
+    )
     assert_eq(outer.OO_RATE_SP, 43)
     assert_eq(outer.OO_THRUST_Z, 40)
     assert_eq([hil.S_ACC, hil.S_GYRO, hil.S_MAG, hil.S_ALT], [0, 3, 6, 11])
-    assert_eq([hil.G_LAT, hil.G_LON, hil.G_ALT, hil.G_EPH, hil.G_EPV, hil.G_VEL], [0, 1, 2, 3, 4, 5])
+    assert_eq(
+        [hil.G_LAT, hil.G_LON, hil.G_ALT, hil.G_EPH, hil.G_EPV, hil.G_VEL],
+        [0, 1, 2, 3, 4, 5]
+    )
 }

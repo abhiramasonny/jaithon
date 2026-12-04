@@ -37,14 +37,14 @@ pub fn init(base: int, clock_hz: int, baud: int, rx_irq: bool) -> void {
 #: Send one byte, waiting for room.
 @compile
 pub fn putc(base: int, c: int) -> void {
-    while reg_read(base + ISR) & TXE == 0 {}
+    while reg_read(base + ISR) & TXE == 0 { }
     reg_write(base + TDR, c & 0xFF)
 }
 
 #: Wait until the last byte has left the shift register.
 @compile
 pub fn flush(base: int) -> void {
-    while reg_read(base + ISR) & TC == 0 {}
+    while reg_read(base + ISR) & TC == 0 { }
 }
 
 #: The next received byte, or -1 when none is waiting (polled receive).

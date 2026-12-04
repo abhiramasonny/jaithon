@@ -71,7 +71,9 @@ class Run {
         let n = p[1]
         let e = p[0]
         let dn = -p[2]
-        self.rows.push(f"{t},{n},{e},{dn},{v[1]},{v[0]},{-v[2]},{c[0]},{c[1]},{c[2]},{c[3]},{if armed { 1 } else { 0 }}")
+        self.rows.push(
+            f"{t},{n},{e},{dn},{v[1]},{v[0]},{-v[2]},{c[0]},{c[1]},{c[2]},{c[3]},{if armed { 1 } else { 0 }}"
+        )
         if armed { self.armed_seen = true }
         if self.armed_seen and not armed and self.disarmed_at == 0 { self.disarmed_at = t }
         if p[2] > self.max_up { self.max_up = p[2] }
@@ -94,8 +96,14 @@ class Run {
 
     pub fn summary(self) -> str {
         let p = sensors.sensor_position(self.sim.state)
-        let ok = self.armed_seen and self.disarmed_at > 0 and self.max_up > 4.5 and self.max_up < 5.6 and
-            self.corners[0] < 1.5 and self.corners[1] < 1.5 and self.corners[2] < 1.5 and self.corners[3] < 1.5 and
+        let ok = self.armed_seen and
+            self.disarmed_at > 0 and
+            self.max_up > 4.5 and
+            self.max_up < 5.6 and
+            self.corners[0] < 1.5 and
+            self.corners[1] < 1.5 and
+            self.corners[2] < 1.5 and
+            self.corners[3] < 1.5 and
             p[2] < 0.3
         return f"result {if ok { 'flew' } else { 'FAILED' }} steps {self.steps} sim {self.sim.time_us / 1.0e6:.3f} s wall {self.wall_ns / 1.0e9:.1f} s max alt {self.max_up:.3f} m corners {self.corners[0]:.3f} {self.corners[1]:.3f} {self.corners[2]:.3f} {self.corners[3]:.3f} m disarmed at {self.disarmed_at / 1.0e6:.3f} s final {p[1]:.3f} {p[0]:.3f} {p[2]:.3f}"
     }
@@ -112,9 +120,13 @@ fn fly_host(run: Run) -> void {
     while not run.finished() {
         let t = run.sim.time_us
         let reply = core.feed(run.frames())
-        if not run.apply(run.parser.feed(reply), t) { throw ValueError(f"no actuator reply at {t}") }
+        if not run.apply(run.parser.feed(reply), t) {
+            throw ValueError(f"no actuator reply at {t}")
+        }
         if env("FLY_DEBUG") is not null and t % 1000000 == 0 {
-            print(f"t {t / 1.0e6:.0f} phase {core.istate(flight.FI_PHASE)} est {core.state(flight.FS_POS):.2f} {core.state(flight.FS_POS + 1):.2f} {core.state(flight.FS_POS + 2):.2f} vz {core.state(flight.FS_VEL + 2):.2f} sp {core.state(flight.FS_POS_SP):.2f} {core.state(flight.FS_POS_SP + 1):.2f} {core.state(flight.FS_POS_SP + 2):.2f} home {core.state(flight.FS_HOME + 2):.2f} gnss {core.istate(flight.FI_GNSS)} upd {core.istate(flight.FI_UPDATES)} alt {_fb(core, "f", 2494):.2f} st789 {_fb(core, "f", 7):.2f} {_fb(core, "f", 8):.2f} {_fb(core, "f", 9):.2f} op {_fb(core, "f", 1497):.2f} {_fb(core, "f", 1498):.2f} {_fb(core, "f", 1499):.2f}")
+            print(
+                f"t {t / 1.0e6:.0f} phase {core.istate(flight.FI_PHASE)} est {core.state(flight.FS_POS):.2f} {core.state(flight.FS_POS + 1):.2f} {core.state(flight.FS_POS + 2):.2f} vz {core.state(flight.FS_VEL + 2):.2f} sp {core.state(flight.FS_POS_SP):.2f} {core.state(flight.FS_POS_SP + 1):.2f} {core.state(flight.FS_POS_SP + 2):.2f} home {core.state(flight.FS_HOME + 2):.2f} gnss {core.istate(flight.FI_GNSS)} upd {core.istate(flight.FI_UPDATES)} alt {_fb(core, "f", 2494):.2f} st789 {_fb(core, "f", 7):.2f} {_fb(core, "f", 8):.2f} {_fb(core, "f", 9):.2f} op {_fb(core, "f", 1497):.2f} {_fb(core, "f", 1498):.2f} {_fb(core, "f", 1499):.2f}"
+            )
         }
         run.sim.step()
         run.steps += 1
@@ -126,6 +138,16 @@ fn _wait_file(path: str, seconds: float) -> bool {
     let t0 = monotonic_ns()
     while (monotonic_ns() - t0) / 1.0e9 < seconds {
         let r = spawn(["test", "-e", path])
+        if r.wait() == 0 { return true }
+        sleep(0.2)
+    }
+    return false
+}
+
+fn _wait_line(path: str, line: str, seconds: float) -> bool {
+    let t0 = monotonic_ns()
+    while (monotonic_ns() - t0) / 1.0e9 < seconds {
+        let r = spawn(["grep", "-q", "-F", line, path])
         if r.wait() == 0 { return true }
         sleep(0.2)
     }
@@ -151,16 +173,30 @@ fn fly_hil(run: Run, elf: str, work: str) -> void {
     write_file(work + "/hil.resc", "\n".join(script) + "\n")
     let listener = TcpListener.bind("127.0.0.1", PORT)
     let rdir = renode[:renode.len() - "/renode".len()]
-    let rp = spawn(["sh", "-c", f"cd '{rdir}' && exec ./renode --disable-xwt --console --plain '{work}/hil.resc' > '{work}/renode.log' 2>&1"])
+    let rp = spawn(
+        [
+            "sh",
+            "-c",
+            f"cd '{rdir}' && exec ./renode --disable-xwt --console --plain '{work}/hil.resc' > '{work}/renode.log' 2>&1",
+        ]
+    )
     var sp: Process? = null
     try {
         if not _wait_file(pty, 60.0) { throw OSError("Renode did not create the UART pty") }
-        sp = spawn(["sh", "-c", f"exec socat -d0 FILE:{pty},raw,echo=0 TCP:127.0.0.1:{PORT} > '{work}/socat.log' 2>&1"])
+        sp = spawn(
+            [
+                "sh",
+                "-c",
+                f"exec socat -d0 FILE:{pty},raw,echo=0 TCP:127.0.0.1:{PORT} > '{work}/socat.log' 2>&1",
+            ]
+        )
         let s = listener.try_accept(30.0)
         if s is null { throw OSError("socat did not connect") }
         let stream = s ?? (throw ValueError("unreachable"))
         stream.set_nodelay(true)
-        sleep(1.0)
+        if not _wait_line(console, "jaipx4 hil: link up", 120.0) {
+            throw OSError("the firmware did not come up")
+        }
         let t0 = monotonic_ns()
         while not run.finished() {
             let t = run.sim.time_us
@@ -175,6 +211,11 @@ fn fly_hil(run: Run, elf: str, work: str) -> void {
             }
             run.sim.step()
             run.steps += 1
+            if run.steps % 2500 == 0 {
+                print(
+                    f"hil step {run.steps} sim {run.sim.time_us / 1.0e6:.1f} s wall {(monotonic_ns() - t0) / 1.0e9:.1f} s"
+                )
+            }
         }
         run.wall_ns = monotonic_ns() - t0
         stream.close()

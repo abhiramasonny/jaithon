@@ -110,7 +110,12 @@ let _HW_C: dict[str, str] = {
     "core_hz": "out[0] = bm_core_hz(); return 0;",
     "set_core_hz": "bm_set_core_hz((uint32_t)xs[0]); return 0;",
 }
-let _LIST_TYPES: dict[str, str] = {"f": "list[float]", "i": "list[int]", "b": "list[bool]", "s": "list[f32]"}
+let _LIST_TYPES: dict[str, str] = {
+    "f": "list[float]",
+    "i": "list[int]",
+    "b": "list[bool]",
+    "s": "list[f32]",
+}
 let _LIST_C: dict[str, str] = {"f": "double", "i": "int64_t", "b": "uint8_t", "s": "float"}
 
 class _Static {
@@ -289,7 +294,9 @@ class _Lowering {
             if data.len() == items.len() {
                 st.data = data
                 self.statics.push(st)
-                self.repls.push((decl.span.start, decl.span.end, self.blank(decl.span.start, decl.span.end)))
+                self.repls.push(
+                    (decl.span.start, decl.span.end, self.blank(decl.span.start, decl.span.end))
+                )
                 return true
             }
         }
@@ -329,18 +336,28 @@ class _Lowering {
             node = _uncast(node.require("operand"))
         }
         let sign = if neg { "-" } else { "" }
-        if node.kind == NodeKind.IntLit and code == "i" { return f"{sign}{node.number('intLit')}LL" }
-        if node.kind == NodeKind.BoolLit and code == "b" and not neg { return if node.flag("boolLit") { "1" } else { "0" } }
+        if node.kind == NodeKind.IntLit and code == "i" {
+            return f"{sign}{node.number('intLit')}LL"
+        }
+        if node.kind == NodeKind.BoolLit and code == "b" and not neg {
+            return if node.flag("boolLit") { "1" } else { "0" }
+        }
         if code == "f" or code == "s" {
             if node.kind == NodeKind.FloatLit {
                 let t = self.text[node.span.start:node.span.end]
                 for ch in t {
-                    if not (ch >= "0" and ch <= "9" or ch == "." or ch == "e" or ch == "E" or ch == "-" or ch == "+") { return "" }
+                    if not (ch >= "0" and ch <= "9" or ch == "." or ch == "e" or ch == "E" or ch == "-" or ch == "+") {
+                        return ""
+                    }
                 }
                 return sign + t
             }
-            if node.kind == NodeKind.Ident and node.text("name") == "NAN" and not neg { return "NAN" }
-            if node.kind == NodeKind.Ident and node.text("name") == "INF" { return sign + "INFINITY" }
+            if node.kind == NodeKind.Ident and node.text("name") == "NAN" and not neg {
+                return "NAN"
+            }
+            if node.kind == NodeKind.Ident and node.text("name") == "INF" {
+                return sign + "INFINITY"
+            }
         }
         return ""
     }
@@ -474,7 +491,10 @@ class _Lowering {
                     if name in mu.consts {
                         let v = _const_text(mu, mu.consts[name], mu.text)
                         if v == "" {
-                            self.err(n, f"constant `{alias}.{name}` is not an int or float literal expression")
+                            self.err(
+                                n,
+                                f"constant `{alias}.{name}` is not an int or float literal expression"
+                            )
                         } else {
                             self.repls.push((n.span.start, n.span.end, f"({v})"))
                         }
@@ -544,7 +564,8 @@ class _Lowering {
 
     fn is_attach(self, call: Node) -> bool {
         let callee = call.require("callee")
-        return callee.kind == NodeKind.Ident and callee.text("name") == "attach_interrupt" and
+        return callee.kind == NodeKind.Ident and
+            callee.text("name") == "attach_interrupt" and
             "attach_interrupt" in self.attachable
     }
 
@@ -593,9 +614,14 @@ class _Lowering {
             if name in mu.consts {
                 let v = _const_text(mu, mu.consts[name], text)
                 if v == "" {
-                    self.err(stmt, f"constant `{name}` of `{file}` is not an int or float literal expression")
+                    self.err(
+                        stmt,
+                        f"constant `{name}` of `{file}` is not an int or float literal expression"
+                    )
                 } else {
-                    self.consts_tail.push(f"const {alias ?? name}: {if v.contains('.') or v.contains('e') { 'float' } else { 'int' }} = {v}")
+                    self.consts_tail.push(
+                        f"const {alias ?? name}: {if v.contains('.') or v.contains('e') { 'float' } else { 'int' }} = {v}"
+                    )
                     copied = true
                     let iv = _const_int(mu, mu.consts[name])
                     if iv is not null { self.imported_ints[alias ?? name] = iv ?? 0 }
@@ -607,7 +633,9 @@ class _Lowering {
         if not copied { return }
         let source: str = stmt.get("path")
         let line = if kept.len() == 0 { "" } else { f"from {source} import {', '.join(kept)}" }
-        self.repls.push((stmt.span.start, stmt.span.end, line + self.blank(stmt.span.start, stmt.span.end)))
+        self.repls.push(
+            (stmt.span.start, stmt.span.end, line + self.blank(stmt.span.start, stmt.span.end))
+        )
     }
 
     fn imports(self, program: Node) -> void {
@@ -620,7 +648,8 @@ class _Lowering {
                     stmt,
                     f"`{source}` (isolates, threads and GPU) is not available on bare metal"
                 )
-            } elif source not in _ALLOWED_MODULES and (source.starts_with("std.") or source.starts_with("jaithon.")) {
+            } elif source not in _ALLOWED_MODULES and
+                (source.starts_with("std.") or source.starts_with("jaithon.")) {
                 self.err(
                     stmt,
                     f"module `{source}` is not available on bare metal; only {', '.join(_ALLOWED_MODULES)} and compiled user modules are"
@@ -642,7 +671,9 @@ class _Lowering {
                     let alias: str? = item.get("alias", null)
                     if name == "attach_interrupt" and alias is null {
                         self.attachable.add(name)
-                    } elif alias is not null or name not in _INTRINSIC_DECL or name.starts_with("__") {
+                    } elif alias is not null or
+                        name not in _INTRINSIC_DECL or
+                        name.starts_with("__") {
                         self.err(stmt, f"`{name}` is not a std.baremetal function (or is aliased)")
                     } else {
                         self.used.add(name)
@@ -883,7 +914,9 @@ fn _mark_intrinsics(unit: Unit) -> set[str] {
         for name in u.fns.keys() {
             let info = u.fns[name]
             if not _has_decorator(info.decl, "intrinsic") { continue }
-            if name not in _HW_C { throw ValueError(f"`{name}` is marked @intrinsic but has no bare-metal body") }
+            if name not in _HW_C {
+                throw ValueError(f"`{name}` is marked @intrinsic but has no bare-metal body")
+            }
             info.recursive = true
             names.add(name)
         }
@@ -919,7 +952,9 @@ fn _list_args(lw: _Lowering, names: list[str]) -> str {
     for (j, pname) in names.enumerate() {
         for (k, st) in lw.statics.enumerate() {
             if st.name == pname {
-                setup.push(f"xs[{2 * j}] = (int64_t)(intptr_t)bm_list_{k}; xs[{2 * j + 1}] = {st.size};")
+                setup.push(
+                    f"xs[{2 * j}] = (int64_t)(intptr_t)bm_list_{k}; xs[{2 * j + 1}] = {st.size};"
+                )
             }
         }
     }
@@ -928,7 +963,9 @@ fn _list_args(lw: _Lowering, names: list[str]) -> str {
 
 fn _call(index: int, slow: int, indent: str) -> str {
     var t = f"{indent}int64_t status = tier_fn_{index}(xs, ds, out);\n"
-    if slow >= 0 { t += f"{indent}if (status == {S_FALLBACK}) status = tier_fn_{slow}(xs, ds, out);\n" }
+    if slow >= 0 {
+        t += f"{indent}if (status == {S_FALLBACK}) status = tier_fn_{slow}(xs, ds, out);\n"
+    }
     return t + f"{indent}if (status != 0) bm_panic_status(status, out);\n"
 }
 
@@ -968,8 +1005,16 @@ pub fn firmware_c(path: str) -> str {
         names.push(s.name)
         let section = if s.size * 8 > 4096 { " __attribute__((section(\".bm_big\")))" } else { "" }
         if s.data.len() > 0 {
-            let ds = if s.size * 8 > 4096 { " __attribute__((section(\".bm_bigdata\")))" } else { "" }
-            out.push(f"static {_LIST_C[s.code]} bm_list_{k}[{s.size}]{ds} = {{" + ", ".join(s.data) + "};")
+            let ds = if s.size * 8 > 4096 {
+                " __attribute__((section(\".bm_bigdata\")))"
+            } else {
+                ""
+            }
+            out.push(
+                f"static {_LIST_C[s.code]} bm_list_{k}[{s.size}]{ds} = {{" +
+                    ", ".join(s.data) +
+                    "};"
+            )
         } else {
             out.push(f"static {_LIST_C[s.code]} bm_list_{k}[{s.size}]{section};")
         }

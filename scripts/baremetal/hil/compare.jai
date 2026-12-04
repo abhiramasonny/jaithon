@@ -27,8 +27,12 @@ fn main() -> void {
         for j in 7..11 { max_motor = max(max_motor, fabs(float(x[j]) - float(y[j]))) }
     }
     let steps = n - 1
-    print(f"compare steps {steps} (host {a.len() - 1}, hil {b.len() - 1}) identical {identical} max position diff {max_pos:.6f} m max motor diff {max_motor:.6f}")
-    if first >= 0 { print(f"compare first difference at step {first}: host {a[first]} hil {b[first]}") }
+    print(
+        f"compare steps {steps} (host {a.len() - 1}, hil {b.len() - 1}) identical {identical} max position diff {max_pos:.6f} m max motor diff {max_motor:.6f}"
+    )
+    if first >= 0 {
+        print(f"compare first difference at step {first}: host {a[first]} hil {b[first]}")
+    }
     if a.len() != b.len() and max_pos <= TOL_POS {
         print("compare: runs have different lengths")
     }

@@ -4,7 +4,7 @@
 from std.linalg import f32
 from std.math import NAN, INF
 from std.baremetal import attach_interrupt
-from jaistm32.hw import reg_write8, wfi, core_hz
+from jaistm32.hw import reg_write8, wfi, core_hz, shared_load
 from jaistm32.core import irq_enable, irq_priority, cycle_count, cycles_since, mpu_noncacheable
 from jaistm32.rcc import clock_480, clock_source, enable, APB1LENR, APB2ENR, AHB2ENR, PCLK_HZ, TIMCLK_HZ
 from jaistm32.gpio import alternate, PD, PE, PC
@@ -129,7 +129,7 @@ fn main() -> void {
         if steps % REPORT_STEPS == 0 or done(fi) and not reported_done {
             reported_done = done(fi)
             let gps_n: int = max(st[10], 1)
-            print(f"cycles steps {steps} phase {fi[FI_PHASE]} ekf {st[0] // steps} max {st[1]} control {st[2] // steps} max {st[3]} link {st[6] // steps} max {st[7]} step {st[4] // steps} max {st[5]} gps {st[8] // gps_n} max {st[9]} dropped {link[2]}")
+            print(f"cycles steps {steps} phase {fi[FI_PHASE]} ekf {st[0] // steps} max {st[1]} control {st[2] // steps} max {st[3]} link {st[6] // steps} max {st[7]} step {st[4] // steps} max {st[5]} gps {st[8] // gps_n} max {st[9]} dropped {shared_load(link, 2)}")
         }
     }
 }

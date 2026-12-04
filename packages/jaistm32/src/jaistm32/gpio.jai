@@ -20,7 +20,9 @@ pub const AFRL: int = 0x20
 
 #: Base address of `port`.
 @compile
-pub fn base(port: int) -> int { return 0x58020000 + 0x400 * port }
+pub fn base(port: int) -> int {
+    return 0x58020000 + 0x400 * port
+}
 
 #: Clock the port and put `pin` in alternate function `af` (very high speed).
 @compile
@@ -47,8 +49,12 @@ pub fn write(port: int, pin: int, high: bool) -> void {
 
 #: The input level of `pin`.
 @compile
-pub fn read(port: int, pin: int) -> bool { return reg_read(base(port) + IDR) >> pin & 1 == 1 }
+pub fn read(port: int, pin: int) -> bool {
+    return reg_read(base(port) + IDR) >> pin & 1 == 1
+}
 
 #: The output latch of `pin`.
 @compile
-pub fn latched(port: int, pin: int) -> bool { return reg_read(base(port) + ODR) >> pin & 1 == 1 }
+pub fn latched(port: int, pin: int) -> bool {
+    return reg_read(base(port) + ODR) >> pin & 1 == 1
+}
