@@ -38,6 +38,7 @@ from .time import Duration, Time, Clock, ClockType, ClockChange, ClockMismatchEr
 from .time import TimeJump, JumpHandle, Rate, hz, ms, sec
 from .qos import QoS, History, Reliability, Durability, Liveliness, PolicyKind, QoSIncompatibleError
 from .qos import Incompatibility, check_compatible, policy_name
+from .qos import QoSPresetProfiles, preset_profile, preset_short_keys, qos_profile_from_short_key
 from .names import InvalidNameError, RosArgsError, RemapRule, RosArgs, validate_node_name, validate_namespace
 from .names import validate_topic_name, validate_full_topic_name, expand_topic_name, parse_ros_args, is_hidden
 from .filter import ContentFilter, FilterError
@@ -86,6 +87,7 @@ from .launch.packages import package_index, PackageIndex
 export { Duration, Time, Clock, ClockType, ClockChange, ClockMismatchError, TimeSource, JumpThreshold }
 export { TimeJump, JumpHandle, Rate, hz, ms, sec }
 export { QoS, History, Reliability, Durability, Liveliness, PolicyKind, QoSIncompatibleError }
+export { QoSPresetProfiles, preset_profile, preset_short_keys, qos_profile_from_short_key }
 export { Incompatibility, check_compatible, policy_name }
 export { InvalidNameError, RosArgsError, RemapRule, RosArgs, validate_node_name, validate_namespace }
 export { validate_topic_name, validate_full_topic_name, expand_topic_name, parse_ros_args, is_hidden }

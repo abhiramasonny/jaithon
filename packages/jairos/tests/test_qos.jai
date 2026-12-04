@@ -174,3 +174,14 @@ fn test_matched_events_and_counts() -> void {
     assert_eq(s2.get_publisher_count(), 1)
     ctx.shutdown()
 }
+
+fn test_preset_profiles_by_short_key() -> void {
+    assert_eq(ros.preset_short_keys().len(), 9)
+    let sd = ros.qos_profile_from_short_key("SENSOR_DATA")
+    assert_eq((sd.reliability, sd.depth), (Reliability.BEST_EFFORT, 5))
+    assert_eq(ros.preset_profile(ros.QoSPresetProfiles.ACTION_STATUS_DEFAULT).durability, Durability.TRANSIENT_LOCAL)
+    assert_eq(ros.preset_profile(ros.QoSPresetProfiles.UNKNOWN).reliability, Reliability.UNKNOWN)
+    assert_eq(ros.preset_profile(ros.QoSPresetProfiles.SYSTEM_DEFAULT).history, History.SYSTEM_DEFAULT)
+    assert_eq(ros.qos_profile_from_short_key("best_available").reliability, Reliability.BEST_AVAILABLE)
+    assert_throws(ValueError, || ros.qos_profile_from_short_key("fast"))
+}

@@ -418,3 +418,45 @@ pub fn incompatible_message(topic: str, publisher: str, offered: QoS, subscripti
     for r in reasons { lines.push(f"  {policy_name(r.policy)}: {r.reason}. Fix: {r.fix}.") }
     return "\n".join(lines)
 }
+
+#: rclpy's `QoSPresetProfiles`: the named rmw profiles.
+pub enum QoSPresetProfiles { UNKNOWN, DEFAULT, SYSTEM_DEFAULT, SENSOR_DATA, SERVICES_DEFAULT, PARAMETERS, PARAMETER_EVENTS, ACTION_STATUS_DEFAULT, BEST_AVAILABLE }
+
+let _PRESET_KEYS: list[str] = ["unknown", "default", "system_default", "sensor_data", "services_default", "parameters", "parameter_events", "action_status_default", "best_available"]
+
+let _PRESETS: list[QoSPresetProfiles] = [
+    QoSPresetProfiles.UNKNOWN,
+    QoSPresetProfiles.DEFAULT,
+    QoSPresetProfiles.SYSTEM_DEFAULT,
+    QoSPresetProfiles.SENSOR_DATA,
+    QoSPresetProfiles.SERVICES_DEFAULT,
+    QoSPresetProfiles.PARAMETERS,
+    QoSPresetProfiles.PARAMETER_EVENTS,
+    QoSPresetProfiles.ACTION_STATUS_DEFAULT,
+    QoSPresetProfiles.BEST_AVAILABLE,
+]
+
+#: The profile of a preset (`QoSPresetProfiles.SENSOR_DATA.value` in rclpy).
+pub fn preset_profile(p: QoSPresetProfiles) -> QoS {
+    if p == QoSPresetProfiles.UNKNOWN { return QoS(0, History.UNKNOWN, Reliability.UNKNOWN, Durability.UNKNOWN, liveliness: Liveliness.UNKNOWN) }
+    if p == QoSPresetProfiles.DEFAULT { return QoS(10) }
+    if p == QoSPresetProfiles.SYSTEM_DEFAULT { return QoS.system_default() }
+    if p == QoSPresetProfiles.SENSOR_DATA { return QoS.sensor_data() }
+    if p == QoSPresetProfiles.SERVICES_DEFAULT { return QoS.services() }
+    if p == QoSPresetProfiles.PARAMETERS { return QoS.parameters() }
+    if p == QoSPresetProfiles.PARAMETER_EVENTS { return QoS.parameter_events() }
+    if p == QoSPresetProfiles.ACTION_STATUS_DEFAULT { return QoS.action_status() }
+    return QoS.best_available()
+}
+
+#: The short keys rclpy accepts (`QoSPresetProfiles.short_keys()`).
+pub fn preset_short_keys() -> list[str] { return _PRESET_KEYS.copy() }
+
+#: The profile for a short key such as `"sensor_data"` (`QoSPresetProfiles.get_from_short_key`).
+pub fn qos_profile_from_short_key(key: str) -> QoS {
+    let k = key.lower()
+    for i in 0.._PRESET_KEYS.len() {
+        if _PRESET_KEYS[i] == k { return preset_profile(_PRESETS[i]) }
+    }
+    throw ValueError(f"unknown QoS profile '{key}'; use one of {_PRESET_KEYS}")
+}
