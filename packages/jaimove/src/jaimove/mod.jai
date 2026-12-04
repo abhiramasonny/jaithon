@@ -22,3 +22,6 @@ from .trajectory import RobotTrajectory, duration_msg
 from .totg import time_optimal
 
 export { RobotTrajectory, duration_msg, time_optimal }
+from .planning import GroupSpace, RRTConnect, PRMstar, PathSimplifier, PlanResult, interpolate_path
+
+export { GroupSpace, RRTConnect, PRMstar, PathSimplifier, PlanResult, interpolate_path }
