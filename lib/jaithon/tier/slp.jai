@@ -64,7 +64,7 @@ class _Packer {
         let ra = if rx >= ry { rx } else { ry }
         let blk = if ra >= 1000000 { self.h } else { self.pre }
         let id = self.f.make(op, T_V2, args, imm, 0.0, blk)
-        if ra >= 2000000 or (ra >= 1000 and ra < 1000000) {
+        if ra >= 2000000 or ra >= 1000 and ra < 1000000 {
             if anchor not in self.after { self.after[anchor] = [] }
             self.after[anchor].push(id)
         } elif ra == 1000000 {
@@ -134,7 +134,11 @@ class _Packer {
             if px == py and lx == 0 and ly == 1 { return px }
         }
         let same_block = vx.block == vy.block and vx.block >= 0
-        if same_block and vx.op == O_LOAD and vy.op == O_LOAD and self.adjacent(vx, vy) and self.quiet_between(x, y) {
+        if same_block and
+            vx.op == O_LOAD and
+            vy.op == O_LOAD and
+            self.adjacent(vx, vy) and
+            self.quiet_between(x, y) {
             self.ops += 1
             return self.place(x, y, O_VLOAD, [vx.args[0], vx.args[1]])
         }
@@ -227,7 +231,9 @@ fn _slp_loop(f: Func, lp: Loop) -> bool {
         dry.pack(h.succ_args[0][index[a]], h.succ_args[0][index[b]])
         dry.pack(pb.succ_args[0][index[a]], pb.succ_args[0][index[b]])
     }
-    if (__prim__.os_env("JAITHON_TIER_SLPDEBUG") ?? "") != "" { print(f"slp {f.name}: {pairs.len()} pairs, {dry.ops} ops, {dry.packs} packs") }
+    if (__prim__.os_env("JAITHON_TIER_SLPDEBUG") ?? "") != "" {
+        print(f"slp {f.name}: {pairs.len()} pairs, {dry.ops} ops, {dry.packs} packs")
+    }
     if dry.packs * 12 > dry.ops { return false }
     let pk = _Packer(f, pre, h.id, false)
     var vps: list[int] = []
@@ -297,7 +303,7 @@ fn _slp_loop(f: Func, lp: Loop) -> bool {
             let v = f.vals[i]
             if v.op == O_VLANE and v.args[0] == rd { continue }
             for (j, arg) in v.args.enumerate() {
-                if arg == x and not (v.op == O_VPACK) { v.args[j] = rd }
+                if arg == x and not v.op == O_VPACK { v.args[j] = rd }
             }
             for (j, arg) in v.flush.enumerate() {
                 if j % 4 != 3 and arg == x { v.flush[j] = rd }

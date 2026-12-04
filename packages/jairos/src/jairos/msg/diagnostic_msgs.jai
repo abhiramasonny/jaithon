@@ -18,17 +18,14 @@ pub class KeyValue {
     pub static let PLAIN: bool = false
     pub var key: str
     pub var value: str
-    fn init(
-        self,
-        key: str = "",
-        value: str = "",
-    ) {
+
+    fn init(self, key: str = "", value: str = "") {
         self.key = key
         self.value = value
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is KeyValue) { return false }
+        if not other is KeyValue { return false }
         return self.key == other.key and self.value == other.value
     }
 
@@ -89,13 +86,14 @@ pub class DiagnosticStatus {
     pub var message: str
     pub var hardware_id: str
     pub var values: list[KeyValue]
+
     fn init(
         self,
         level: int = 0,
         name: str = "",
         message: str = "",
         hardware_id: str = "",
-        values: list[KeyValue]? = null,
+        values: list[KeyValue]? = null
     ) {
         self.level = level
         self.name = name
@@ -105,8 +103,12 @@ pub class DiagnosticStatus {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DiagnosticStatus) { return false }
-        return self.level == other.level and self.name == other.name and self.message == other.message and self.hardware_id == other.hardware_id and self.values == other.values
+        if not other is DiagnosticStatus { return false }
+        return self.level == other.level and
+            self.name == other.name and
+            self.message == other.message and
+            self.hardware_id == other.hardware_id and
+            self.values == other.values
     }
 
     fn __repr__(self) -> str {
@@ -171,17 +173,14 @@ pub class DiagnosticArray {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var status: list[DiagnosticStatus]
-    fn init(
-        self,
-        header: Header? = null,
-        status: list[DiagnosticStatus]? = null,
-    ) {
+
+    fn init(self, header: Header? = null, status: list[DiagnosticStatus]? = null) {
         self.header = header ?? Header()
         self.status = status ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DiagnosticArray) { return false }
+        if not other is DiagnosticArray { return false }
         return self.header == other.header and self.status == other.status
     }
 
@@ -246,15 +245,13 @@ pub class AddDiagnostics_Request {
     pub static let FIELDS: str = "load_namespace:17:0:0:"
     pub static let PLAIN: bool = false
     pub var load_namespace: str
-    fn init(
-        self,
-        load_namespace: str = "",
-    ) {
+
+    fn init(self, load_namespace: str = "") {
         self.load_namespace = load_namespace
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AddDiagnostics_Request) { return false }
+        if not other is AddDiagnostics_Request { return false }
         return self.load_namespace == other.load_namespace
     }
 
@@ -308,17 +305,14 @@ pub class AddDiagnostics_Response {
     pub static let PLAIN: bool = false
     pub var success: bool
     pub var message: str
-    fn init(
-        self,
-        success: bool = false,
-        message: str = "",
-    ) {
+
+    fn init(self, success: bool = false, message: str = "") {
         self.success = success
         self.message = message
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AddDiagnostics_Response) { return false }
+        if not other is AddDiagnostics_Response { return false }
         return self.success == other.success and self.message == other.message
     }
 
@@ -373,11 +367,12 @@ pub class AddDiagnostics_Event {
     pub var info: ServiceEventInfo
     pub var request: list[AddDiagnostics_Request]
     pub var response: list[AddDiagnostics_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[AddDiagnostics_Request]? = null,
-        response: list[AddDiagnostics_Response]? = null,
+        response: list[AddDiagnostics_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -385,8 +380,10 @@ pub class AddDiagnostics_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AddDiagnostics_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is AddDiagnostics_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -409,17 +406,27 @@ pub class AddDiagnostics_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("diagnostic_msgs/srv/AddDiagnostics_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "diagnostic_msgs/srv/AddDiagnostics_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("diagnostic_msgs/srv/AddDiagnostics_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "diagnostic_msgs/srv/AddDiagnostics_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -458,7 +465,14 @@ pub class AddDiagnostics_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (AddDiagnostics_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            AddDiagnostics_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -468,10 +482,11 @@ pub class SelfTest_Request {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SelfTest_Request) { return false }
+        if not other is SelfTest_Request { return false }
         return true
     }
 
@@ -523,19 +538,15 @@ pub class SelfTest_Response {
     pub var id: str
     pub var passed: int
     pub var status: list[DiagnosticStatus]
-    fn init(
-        self,
-        id: str = "",
-        passed: int = 0,
-        status: list[DiagnosticStatus]? = null,
-    ) {
+
+    fn init(self, id: str = "", passed: int = 0, status: list[DiagnosticStatus]? = null) {
         self.id = id
         self.passed = passed
         self.status = status ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SelfTest_Response) { return false }
+        if not other is SelfTest_Response { return false }
         return self.id == other.id and self.passed == other.passed and self.status == other.status
     }
 
@@ -602,11 +613,12 @@ pub class SelfTest_Event {
     pub var info: ServiceEventInfo
     pub var request: list[SelfTest_Request]
     pub var response: list[SelfTest_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[SelfTest_Request]? = null,
-        response: list[SelfTest_Response]? = null,
+        response: list[SelfTest_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -614,8 +626,10 @@ pub class SelfTest_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SelfTest_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is SelfTest_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -638,17 +652,27 @@ pub class SelfTest_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("diagnostic_msgs/srv/SelfTest_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "diagnostic_msgs/srv/SelfTest_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("diagnostic_msgs/srv/SelfTest_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "diagnostic_msgs/srv/SelfTest_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -687,7 +711,10 @@ pub class SelfTest_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (SelfTest_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            SelfTest_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2),
+            pos
+        )
     }
 }
 

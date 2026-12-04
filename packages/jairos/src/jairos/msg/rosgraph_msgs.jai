@@ -18,17 +18,14 @@ pub class TypeHash {
     pub static let NATIVE_SIZE: int = 33
     pub var version: int
     pub var value: bytes
-    fn init(
-        self,
-        version: int = 1,
-        value: bytes? = null,
-    ) {
+
+    fn init(self, version: int = 1, value: bytes? = null) {
         self.version = version
         self.value = value ?? __prim__.bytes_new([0] * 32)
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is TypeHash) { return false }
+        if not other is TypeHash { return false }
         return self.version == other.version and self.value == other.value
     }
 
@@ -82,17 +79,14 @@ pub class InterfaceType {
     pub static let PLAIN: bool = false
     pub var name: str
     pub var hash: TypeHash
-    fn init(
-        self,
-        name: str = "",
-        hash: TypeHash? = null,
-    ) {
+
+    fn init(self, name: str = "", hash: TypeHash? = null) {
         self.name = name
         self.hash = hash ?? TypeHash()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is InterfaceType) { return false }
+        if not other is InterfaceType { return false }
         return self.name == other.name and self.hash == other.hash
     }
 
@@ -172,6 +166,7 @@ pub class QoSProfile {
     pub var durability: int
     pub var liveliness: int
     pub var liveliness_lease_duration: Duration
+
     fn init(
         self,
         depth: int = 0,
@@ -181,7 +176,7 @@ pub class QoSProfile {
         reliability: int = 0,
         durability: int = 0,
         liveliness: int = 0,
-        liveliness_lease_duration: Duration? = null,
+        liveliness_lease_duration: Duration? = null
     ) {
         self.depth = depth
         self.deadline = deadline ?? Duration()
@@ -194,8 +189,15 @@ pub class QoSProfile {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is QoSProfile) { return false }
-        return self.depth == other.depth and self.deadline == other.deadline and self.lifespan == other.lifespan and self.history == other.history and self.reliability == other.reliability and self.durability == other.durability and self.liveliness == other.liveliness and self.liveliness_lease_duration == other.liveliness_lease_duration
+        if not other is QoSProfile { return false }
+        return self.depth == other.depth and
+            self.deadline == other.deadline and
+            self.lifespan == other.lifespan and
+            self.history == other.history and
+            self.reliability == other.reliability and
+            self.durability == other.durability and
+            self.liveliness == other.liveliness and
+            self.liveliness_lease_duration == other.liveliness_lease_duration
     }
 
     fn __repr__(self) -> str {
@@ -204,32 +206,86 @@ pub class QoSProfile {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.depth, self.deadline.sec, self.deadline.nanosec, self.lifespan.sec, self.lifespan.nanosec, self.history, self.reliability, self.durability, self.liveliness, self.liveliness_lease_duration.sec, self.liveliness_lease_duration.nanosec]
+        let v: list[any] = [
+            self.depth,
+            self.deadline.sec,
+            self.deadline.nanosec,
+            self.lifespan.sec,
+            self.lifespan.nanosec,
+            self.history,
+            self.reliability,
+            self.durability,
+            self.liveliness,
+            self.liveliness_lease_duration.sec,
+            self.liveliness_lease_duration.nanosec,
+        ]
         return _pack(2, "IiIiIBBBBiI", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.depth, self.deadline.sec, self.deadline.nanosec, self.lifespan.sec, self.lifespan.nanosec, self.history, self.reliability, self.durability, self.liveliness, self.liveliness_lease_duration.sec, self.liveliness_lease_duration.nanosec]
+        let v: list[any] = [
+            self.depth,
+            self.deadline.sec,
+            self.deadline.nanosec,
+            self.lifespan.sec,
+            self.lifespan.nanosec,
+            self.history,
+            self.reliability,
+            self.durability,
+            self.liveliness,
+            self.liveliness_lease_duration.sec,
+            self.liveliness_lease_duration.nanosec,
+        ]
         return _pack(0, "IiIiIBBBBiI", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.depth, self.deadline.sec, self.deadline.nanosec, self.lifespan.sec, self.lifespan.nanosec, self.history, self.reliability, self.durability, self.liveliness, self.liveliness_lease_duration.sec, self.liveliness_lease_duration.nanosec]
+        let v1: list[any] = [
+            self.depth,
+            self.deadline.sec,
+            self.deadline.nanosec,
+            self.lifespan.sec,
+            self.lifespan.nanosec,
+            self.history,
+            self.reliability,
+            self.durability,
+            self.liveliness,
+            self.liveliness_lease_duration.sec,
+            self.liveliness_lease_duration.nanosec,
+        ]
         _wpack("IiIiIBBBBiI", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> QoSProfile {
         let r0 = _unpack("IiIiIBBBBiI", data, 4, 1)
-        return QoSProfile(r0[0], Duration(r0[1], r0[2]), Duration(r0[3], r0[4]), r0[5], r0[6], r0[7], r0[8], Duration(r0[9], r0[10]))
+        return QoSProfile(
+            r0[0],
+            Duration(r0[1], r0[2]),
+            Duration(r0[3], r0[4]),
+            r0[5],
+            r0[6],
+            r0[7],
+            r0[8],
+            Duration(r0[9], r0[10])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> QoSProfile {
         let r0 = _unpack("IiIiIBBBBiI", data, 0, 0)
-        return QoSProfile(r0[0], Duration(r0[1], r0[2]), Duration(r0[3], r0[4]), r0[5], r0[6], r0[7], r0[8], Duration(r0[9], r0[10]))
+        return QoSProfile(
+            r0[0],
+            Duration(r0[1], r0[2]),
+            Duration(r0[3], r0[4]),
+            r0[5],
+            r0[6],
+            r0[7],
+            r0[8],
+            Duration(r0[9], r0[10])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -237,7 +293,19 @@ pub class QoSProfile {
         var pos = p
         let r0 = _unpack("IiIiIBBBBiI", b, pos, m)
         pos = r0[11]
-        return (QoSProfile(r0[0], Duration(r0[1], r0[2]), Duration(r0[3], r0[4]), r0[5], r0[6], r0[7], r0[8], Duration(r0[9], r0[10])), pos)
+        return (
+            QoSProfile(
+                r0[0],
+                Duration(r0[1], r0[2]),
+                Duration(r0[3], r0[4]),
+                r0[5],
+                r0[6],
+                r0[7],
+                r0[8],
+                Duration(r0[9], r0[10])
+            ),
+            pos
+        )
     }
 }
 
@@ -251,13 +319,14 @@ pub class Service {
     pub var request_qos: QoSProfile
     pub var response_type: InterfaceType
     pub var response_qos: QoSProfile
+
     fn init(
         self,
         name: str = "",
         request_type: InterfaceType? = null,
         request_qos: QoSProfile? = null,
         response_type: InterfaceType? = null,
-        response_qos: QoSProfile? = null,
+        response_qos: QoSProfile? = null
     ) {
         self.name = name
         self.request_type = request_type ?? InterfaceType()
@@ -267,8 +336,12 @@ pub class Service {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Service) { return false }
-        return self.name == other.name and self.request_type == other.request_type and self.request_qos == other.request_qos and self.response_type == other.response_type and self.response_qos == other.response_qos
+        if not other is Service { return false }
+        return self.name == other.name and
+            self.request_type == other.request_type and
+            self.request_qos == other.request_qos and
+            self.response_type == other.response_type and
+            self.response_qos == other.response_qos
     }
 
     fn __repr__(self) -> str {
@@ -277,32 +350,170 @@ pub class Service {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.name, self.request_type.name, self.request_type.hash.version, self.request_type.hash.value, self.request_qos.depth, self.request_qos.deadline.sec, self.request_qos.deadline.nanosec, self.request_qos.lifespan.sec, self.request_qos.lifespan.nanosec, self.request_qos.history, self.request_qos.reliability, self.request_qos.durability, self.request_qos.liveliness, self.request_qos.liveliness_lease_duration.sec, self.request_qos.liveliness_lease_duration.nanosec, self.response_type.name, self.response_type.hash.version, self.response_type.hash.value, self.response_qos.depth, self.response_qos.deadline.sec, self.response_qos.deadline.nanosec, self.response_qos.lifespan.sec, self.response_qos.lifespan.nanosec, self.response_qos.history, self.response_qos.reliability, self.response_qos.durability, self.response_qos.liveliness, self.response_qos.liveliness_lease_duration.sec, self.response_qos.liveliness_lease_duration.nanosec]
+        let v: list[any] = [
+            self.name,
+            self.request_type.name,
+            self.request_type.hash.version,
+            self.request_type.hash.value,
+            self.request_qos.depth,
+            self.request_qos.deadline.sec,
+            self.request_qos.deadline.nanosec,
+            self.request_qos.lifespan.sec,
+            self.request_qos.lifespan.nanosec,
+            self.request_qos.history,
+            self.request_qos.reliability,
+            self.request_qos.durability,
+            self.request_qos.liveliness,
+            self.request_qos.liveliness_lease_duration.sec,
+            self.request_qos.liveliness_lease_duration.nanosec,
+            self.response_type.name,
+            self.response_type.hash.version,
+            self.response_type.hash.value,
+            self.response_qos.depth,
+            self.response_qos.deadline.sec,
+            self.response_qos.deadline.nanosec,
+            self.response_qos.lifespan.sec,
+            self.response_qos.lifespan.nanosec,
+            self.response_qos.history,
+            self.response_qos.reliability,
+            self.response_qos.durability,
+            self.response_qos.liveliness,
+            self.response_qos.liveliness_lease_duration.sec,
+            self.response_qos.liveliness_lease_duration.nanosec,
+        ]
         return _pack(1, "SSB32BIiIiIBBBBiISB32BIiIiIBBBBiI", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.name, self.request_type.name, self.request_type.hash.version, self.request_type.hash.value, self.request_qos.depth, self.request_qos.deadline.sec, self.request_qos.deadline.nanosec, self.request_qos.lifespan.sec, self.request_qos.lifespan.nanosec, self.request_qos.history, self.request_qos.reliability, self.request_qos.durability, self.request_qos.liveliness, self.request_qos.liveliness_lease_duration.sec, self.request_qos.liveliness_lease_duration.nanosec, self.response_type.name, self.response_type.hash.version, self.response_type.hash.value, self.response_qos.depth, self.response_qos.deadline.sec, self.response_qos.deadline.nanosec, self.response_qos.lifespan.sec, self.response_qos.lifespan.nanosec, self.response_qos.history, self.response_qos.reliability, self.response_qos.durability, self.response_qos.liveliness, self.response_qos.liveliness_lease_duration.sec, self.response_qos.liveliness_lease_duration.nanosec]
+        let v: list[any] = [
+            self.name,
+            self.request_type.name,
+            self.request_type.hash.version,
+            self.request_type.hash.value,
+            self.request_qos.depth,
+            self.request_qos.deadline.sec,
+            self.request_qos.deadline.nanosec,
+            self.request_qos.lifespan.sec,
+            self.request_qos.lifespan.nanosec,
+            self.request_qos.history,
+            self.request_qos.reliability,
+            self.request_qos.durability,
+            self.request_qos.liveliness,
+            self.request_qos.liveliness_lease_duration.sec,
+            self.request_qos.liveliness_lease_duration.nanosec,
+            self.response_type.name,
+            self.response_type.hash.version,
+            self.response_type.hash.value,
+            self.response_qos.depth,
+            self.response_qos.deadline.sec,
+            self.response_qos.deadline.nanosec,
+            self.response_qos.lifespan.sec,
+            self.response_qos.lifespan.nanosec,
+            self.response_qos.history,
+            self.response_qos.reliability,
+            self.response_qos.durability,
+            self.response_qos.liveliness,
+            self.response_qos.liveliness_lease_duration.sec,
+            self.response_qos.liveliness_lease_duration.nanosec,
+        ]
         return _pack(0, "SSB32BIiIiIBBBBiISB32BIiIiIBBBBiI", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.name, self.request_type.name, self.request_type.hash.version, self.request_type.hash.value, self.request_qos.depth, self.request_qos.deadline.sec, self.request_qos.deadline.nanosec, self.request_qos.lifespan.sec, self.request_qos.lifespan.nanosec, self.request_qos.history, self.request_qos.reliability, self.request_qos.durability, self.request_qos.liveliness, self.request_qos.liveliness_lease_duration.sec, self.request_qos.liveliness_lease_duration.nanosec, self.response_type.name, self.response_type.hash.version, self.response_type.hash.value, self.response_qos.depth, self.response_qos.deadline.sec, self.response_qos.deadline.nanosec, self.response_qos.lifespan.sec, self.response_qos.lifespan.nanosec, self.response_qos.history, self.response_qos.reliability, self.response_qos.durability, self.response_qos.liveliness, self.response_qos.liveliness_lease_duration.sec, self.response_qos.liveliness_lease_duration.nanosec]
+        let v1: list[any] = [
+            self.name,
+            self.request_type.name,
+            self.request_type.hash.version,
+            self.request_type.hash.value,
+            self.request_qos.depth,
+            self.request_qos.deadline.sec,
+            self.request_qos.deadline.nanosec,
+            self.request_qos.lifespan.sec,
+            self.request_qos.lifespan.nanosec,
+            self.request_qos.history,
+            self.request_qos.reliability,
+            self.request_qos.durability,
+            self.request_qos.liveliness,
+            self.request_qos.liveliness_lease_duration.sec,
+            self.request_qos.liveliness_lease_duration.nanosec,
+            self.response_type.name,
+            self.response_type.hash.version,
+            self.response_type.hash.value,
+            self.response_qos.depth,
+            self.response_qos.deadline.sec,
+            self.response_qos.deadline.nanosec,
+            self.response_qos.lifespan.sec,
+            self.response_qos.lifespan.nanosec,
+            self.response_qos.history,
+            self.response_qos.reliability,
+            self.response_qos.durability,
+            self.response_qos.liveliness,
+            self.response_qos.liveliness_lease_duration.sec,
+            self.response_qos.liveliness_lease_duration.nanosec,
+        ]
         _wpack("SSB32BIiIiIBBBBiISB32BIiIiIBBBBiI", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> Service {
         let r0 = _unpack("SSB32BIiIiIBBBBiISB32BIiIiIBBBBiI", data, 4, 1)
-        return Service(r0[0], InterfaceType(r0[1], TypeHash(r0[2], r0[3])), QoSProfile(r0[4], Duration(r0[5], r0[6]), Duration(r0[7], r0[8]), r0[9], r0[10], r0[11], r0[12], Duration(r0[13], r0[14])), InterfaceType(r0[15], TypeHash(r0[16], r0[17])), QoSProfile(r0[18], Duration(r0[19], r0[20]), Duration(r0[21], r0[22]), r0[23], r0[24], r0[25], r0[26], Duration(r0[27], r0[28])))
+        return Service(
+            r0[0],
+            InterfaceType(r0[1], TypeHash(r0[2], r0[3])),
+            QoSProfile(
+                r0[4],
+                Duration(r0[5], r0[6]),
+                Duration(r0[7], r0[8]),
+                r0[9],
+                r0[10],
+                r0[11],
+                r0[12],
+                Duration(r0[13], r0[14])
+            ),
+            InterfaceType(r0[15], TypeHash(r0[16], r0[17])),
+            QoSProfile(
+                r0[18],
+                Duration(r0[19], r0[20]),
+                Duration(r0[21], r0[22]),
+                r0[23],
+                r0[24],
+                r0[25],
+                r0[26],
+                Duration(r0[27], r0[28])
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> Service {
         let r0 = _unpack("SSB32BIiIiIBBBBiISB32BIiIiIBBBBiI", data, 0, 0)
-        return Service(r0[0], InterfaceType(r0[1], TypeHash(r0[2], r0[3])), QoSProfile(r0[4], Duration(r0[5], r0[6]), Duration(r0[7], r0[8]), r0[9], r0[10], r0[11], r0[12], Duration(r0[13], r0[14])), InterfaceType(r0[15], TypeHash(r0[16], r0[17])), QoSProfile(r0[18], Duration(r0[19], r0[20]), Duration(r0[21], r0[22]), r0[23], r0[24], r0[25], r0[26], Duration(r0[27], r0[28])))
+        return Service(
+            r0[0],
+            InterfaceType(r0[1], TypeHash(r0[2], r0[3])),
+            QoSProfile(
+                r0[4],
+                Duration(r0[5], r0[6]),
+                Duration(r0[7], r0[8]),
+                r0[9],
+                r0[10],
+                r0[11],
+                r0[12],
+                Duration(r0[13], r0[14])
+            ),
+            InterfaceType(r0[15], TypeHash(r0[16], r0[17])),
+            QoSProfile(
+                r0[18],
+                Duration(r0[19], r0[20]),
+                Duration(r0[21], r0[22]),
+                r0[23],
+                r0[24],
+                r0[25],
+                r0[26],
+                Duration(r0[27], r0[28])
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -310,7 +521,34 @@ pub class Service {
         var pos = p
         let r0 = _unpack("SSB32BIiIiIBBBBiISB32BIiIiIBBBBiI", b, pos, m)
         pos = r0[29]
-        return (Service(r0[0], InterfaceType(r0[1], TypeHash(r0[2], r0[3])), QoSProfile(r0[4], Duration(r0[5], r0[6]), Duration(r0[7], r0[8]), r0[9], r0[10], r0[11], r0[12], Duration(r0[13], r0[14])), InterfaceType(r0[15], TypeHash(r0[16], r0[17])), QoSProfile(r0[18], Duration(r0[19], r0[20]), Duration(r0[21], r0[22]), r0[23], r0[24], r0[25], r0[26], Duration(r0[27], r0[28]))), pos)
+        return (
+            Service(
+                r0[0],
+                InterfaceType(r0[1], TypeHash(r0[2], r0[3])),
+                QoSProfile(
+                    r0[4],
+                    Duration(r0[5], r0[6]),
+                    Duration(r0[7], r0[8]),
+                    r0[9],
+                    r0[10],
+                    r0[11],
+                    r0[12],
+                    Duration(r0[13], r0[14])
+                ),
+                InterfaceType(r0[15], TypeHash(r0[16], r0[17])),
+                QoSProfile(
+                    r0[18],
+                    Duration(r0[19], r0[20]),
+                    Duration(r0[21], r0[22]),
+                    r0[23],
+                    r0[24],
+                    r0[25],
+                    r0[26],
+                    Duration(r0[27], r0[28])
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -322,19 +560,15 @@ pub class Topic {
     pub var name: str
     pub var type_: InterfaceType
     pub var qos: QoSProfile
-    fn init(
-        self,
-        name: str = "",
-        type_: InterfaceType? = null,
-        qos: QoSProfile? = null,
-    ) {
+
+    fn init(self, name: str = "", type_: InterfaceType? = null, qos: QoSProfile? = null) {
         self.name = name
         self.type_ = type_ ?? InterfaceType()
         self.qos = qos ?? QoSProfile()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Topic) { return false }
+        if not other is Topic { return false }
         return self.name == other.name and self.type_ == other.type_ and self.qos == other.qos
     }
 
@@ -344,32 +578,106 @@ pub class Topic {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.name, self.type_.name, self.type_.hash.version, self.type_.hash.value, self.qos.depth, self.qos.deadline.sec, self.qos.deadline.nanosec, self.qos.lifespan.sec, self.qos.lifespan.nanosec, self.qos.history, self.qos.reliability, self.qos.durability, self.qos.liveliness, self.qos.liveliness_lease_duration.sec, self.qos.liveliness_lease_duration.nanosec]
+        let v: list[any] = [
+            self.name,
+            self.type_.name,
+            self.type_.hash.version,
+            self.type_.hash.value,
+            self.qos.depth,
+            self.qos.deadline.sec,
+            self.qos.deadline.nanosec,
+            self.qos.lifespan.sec,
+            self.qos.lifespan.nanosec,
+            self.qos.history,
+            self.qos.reliability,
+            self.qos.durability,
+            self.qos.liveliness,
+            self.qos.liveliness_lease_duration.sec,
+            self.qos.liveliness_lease_duration.nanosec,
+        ]
         return _pack(1, "SSB32BIiIiIBBBBiI", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.name, self.type_.name, self.type_.hash.version, self.type_.hash.value, self.qos.depth, self.qos.deadline.sec, self.qos.deadline.nanosec, self.qos.lifespan.sec, self.qos.lifespan.nanosec, self.qos.history, self.qos.reliability, self.qos.durability, self.qos.liveliness, self.qos.liveliness_lease_duration.sec, self.qos.liveliness_lease_duration.nanosec]
+        let v: list[any] = [
+            self.name,
+            self.type_.name,
+            self.type_.hash.version,
+            self.type_.hash.value,
+            self.qos.depth,
+            self.qos.deadline.sec,
+            self.qos.deadline.nanosec,
+            self.qos.lifespan.sec,
+            self.qos.lifespan.nanosec,
+            self.qos.history,
+            self.qos.reliability,
+            self.qos.durability,
+            self.qos.liveliness,
+            self.qos.liveliness_lease_duration.sec,
+            self.qos.liveliness_lease_duration.nanosec,
+        ]
         return _pack(0, "SSB32BIiIiIBBBBiI", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.name, self.type_.name, self.type_.hash.version, self.type_.hash.value, self.qos.depth, self.qos.deadline.sec, self.qos.deadline.nanosec, self.qos.lifespan.sec, self.qos.lifespan.nanosec, self.qos.history, self.qos.reliability, self.qos.durability, self.qos.liveliness, self.qos.liveliness_lease_duration.sec, self.qos.liveliness_lease_duration.nanosec]
+        let v1: list[any] = [
+            self.name,
+            self.type_.name,
+            self.type_.hash.version,
+            self.type_.hash.value,
+            self.qos.depth,
+            self.qos.deadline.sec,
+            self.qos.deadline.nanosec,
+            self.qos.lifespan.sec,
+            self.qos.lifespan.nanosec,
+            self.qos.history,
+            self.qos.reliability,
+            self.qos.durability,
+            self.qos.liveliness,
+            self.qos.liveliness_lease_duration.sec,
+            self.qos.liveliness_lease_duration.nanosec,
+        ]
         _wpack("SSB32BIiIiIBBBBiI", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> Topic {
         let r0 = _unpack("SSB32BIiIiIBBBBiI", data, 4, 1)
-        return Topic(r0[0], InterfaceType(r0[1], TypeHash(r0[2], r0[3])), QoSProfile(r0[4], Duration(r0[5], r0[6]), Duration(r0[7], r0[8]), r0[9], r0[10], r0[11], r0[12], Duration(r0[13], r0[14])))
+        return Topic(
+            r0[0],
+            InterfaceType(r0[1], TypeHash(r0[2], r0[3])),
+            QoSProfile(
+                r0[4],
+                Duration(r0[5], r0[6]),
+                Duration(r0[7], r0[8]),
+                r0[9],
+                r0[10],
+                r0[11],
+                r0[12],
+                Duration(r0[13], r0[14])
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> Topic {
         let r0 = _unpack("SSB32BIiIiIBBBBiI", data, 0, 0)
-        return Topic(r0[0], InterfaceType(r0[1], TypeHash(r0[2], r0[3])), QoSProfile(r0[4], Duration(r0[5], r0[6]), Duration(r0[7], r0[8]), r0[9], r0[10], r0[11], r0[12], Duration(r0[13], r0[14])))
+        return Topic(
+            r0[0],
+            InterfaceType(r0[1], TypeHash(r0[2], r0[3])),
+            QoSProfile(
+                r0[4],
+                Duration(r0[5], r0[6]),
+                Duration(r0[7], r0[8]),
+                r0[9],
+                r0[10],
+                r0[11],
+                r0[12],
+                Duration(r0[13], r0[14])
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -377,7 +685,23 @@ pub class Topic {
         var pos = p
         let r0 = _unpack("SSB32BIiIiIBBBBiI", b, pos, m)
         pos = r0[15]
-        return (Topic(r0[0], InterfaceType(r0[1], TypeHash(r0[2], r0[3])), QoSProfile(r0[4], Duration(r0[5], r0[6]), Duration(r0[7], r0[8]), r0[9], r0[10], r0[11], r0[12], Duration(r0[13], r0[14]))), pos)
+        return (
+            Topic(
+                r0[0],
+                InterfaceType(r0[1], TypeHash(r0[2], r0[3])),
+                QoSProfile(
+                    r0[4],
+                    Duration(r0[5], r0[6]),
+                    Duration(r0[7], r0[8]),
+                    r0[9],
+                    r0[10],
+                    r0[11],
+                    r0[12],
+                    Duration(r0[13], r0[14])
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -392,6 +716,7 @@ pub class Action {
     pub var cancel_goal: Service
     pub var feedback: Topic
     pub var status: Topic
+
     fn init(
         self,
         name: str = "",
@@ -399,7 +724,7 @@ pub class Action {
         get_result: Service? = null,
         cancel_goal: Service? = null,
         feedback: Topic? = null,
-        status: Topic? = null,
+        status: Topic? = null
     ) {
         self.name = name
         self.send_goal = send_goal ?? Service()
@@ -410,8 +735,13 @@ pub class Action {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Action) { return false }
-        return self.name == other.name and self.send_goal == other.send_goal and self.get_result == other.get_result and self.cancel_goal == other.cancel_goal and self.feedback == other.feedback and self.status == other.status
+        if not other is Action { return false }
+        return self.name == other.name and
+            self.send_goal == other.send_goal and
+            self.get_result == other.get_result and
+            self.cancel_goal == other.cancel_goal and
+            self.feedback == other.feedback and
+            self.status == other.status
     }
 
     fn __repr__(self) -> str {
@@ -420,40 +750,741 @@ pub class Action {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.name, self.send_goal.name, self.send_goal.request_type.name, self.send_goal.request_type.hash.version, self.send_goal.request_type.hash.value, self.send_goal.request_qos.depth, self.send_goal.request_qos.deadline.sec, self.send_goal.request_qos.deadline.nanosec, self.send_goal.request_qos.lifespan.sec, self.send_goal.request_qos.lifespan.nanosec, self.send_goal.request_qos.history, self.send_goal.request_qos.reliability, self.send_goal.request_qos.durability, self.send_goal.request_qos.liveliness, self.send_goal.request_qos.liveliness_lease_duration.sec, self.send_goal.request_qos.liveliness_lease_duration.nanosec, self.send_goal.response_type.name, self.send_goal.response_type.hash.version, self.send_goal.response_type.hash.value, self.send_goal.response_qos.depth, self.send_goal.response_qos.deadline.sec, self.send_goal.response_qos.deadline.nanosec, self.send_goal.response_qos.lifespan.sec, self.send_goal.response_qos.lifespan.nanosec, self.send_goal.response_qos.history, self.send_goal.response_qos.reliability, self.send_goal.response_qos.durability, self.send_goal.response_qos.liveliness, self.send_goal.response_qos.liveliness_lease_duration.sec, self.send_goal.response_qos.liveliness_lease_duration.nanosec, self.get_result.name, self.get_result.request_type.name, self.get_result.request_type.hash.version, self.get_result.request_type.hash.value, self.get_result.request_qos.depth, self.get_result.request_qos.deadline.sec, self.get_result.request_qos.deadline.nanosec, self.get_result.request_qos.lifespan.sec, self.get_result.request_qos.lifespan.nanosec, self.get_result.request_qos.history, self.get_result.request_qos.reliability, self.get_result.request_qos.durability, self.get_result.request_qos.liveliness, self.get_result.request_qos.liveliness_lease_duration.sec, self.get_result.request_qos.liveliness_lease_duration.nanosec, self.get_result.response_type.name, self.get_result.response_type.hash.version, self.get_result.response_type.hash.value, self.get_result.response_qos.depth, self.get_result.response_qos.deadline.sec, self.get_result.response_qos.deadline.nanosec, self.get_result.response_qos.lifespan.sec, self.get_result.response_qos.lifespan.nanosec, self.get_result.response_qos.history, self.get_result.response_qos.reliability, self.get_result.response_qos.durability, self.get_result.response_qos.liveliness, self.get_result.response_qos.liveliness_lease_duration.sec, self.get_result.response_qos.liveliness_lease_duration.nanosec, self.cancel_goal.name, self.cancel_goal.request_type.name, self.cancel_goal.request_type.hash.version, self.cancel_goal.request_type.hash.value, self.cancel_goal.request_qos.depth, self.cancel_goal.request_qos.deadline.sec, self.cancel_goal.request_qos.deadline.nanosec, self.cancel_goal.request_qos.lifespan.sec, self.cancel_goal.request_qos.lifespan.nanosec, self.cancel_goal.request_qos.history, self.cancel_goal.request_qos.reliability, self.cancel_goal.request_qos.durability, self.cancel_goal.request_qos.liveliness, self.cancel_goal.request_qos.liveliness_lease_duration.sec, self.cancel_goal.request_qos.liveliness_lease_duration.nanosec, self.cancel_goal.response_type.name, self.cancel_goal.response_type.hash.version, self.cancel_goal.response_type.hash.value, self.cancel_goal.response_qos.depth, self.cancel_goal.response_qos.deadline.sec, self.cancel_goal.response_qos.deadline.nanosec, self.cancel_goal.response_qos.lifespan.sec, self.cancel_goal.response_qos.lifespan.nanosec, self.cancel_goal.response_qos.history, self.cancel_goal.response_qos.reliability, self.cancel_goal.response_qos.durability, self.cancel_goal.response_qos.liveliness, self.cancel_goal.response_qos.liveliness_lease_duration.sec, self.cancel_goal.response_qos.liveliness_lease_duration.nanosec, self.feedback.name, self.feedback.type_.name, self.feedback.type_.hash.version, self.feedback.type_.hash.value, self.feedback.qos.depth, self.feedback.qos.deadline.sec, self.feedback.qos.deadline.nanosec, self.feedback.qos.lifespan.sec, self.feedback.qos.lifespan.nanosec, self.feedback.qos.history, self.feedback.qos.reliability, self.feedback.qos.durability, self.feedback.qos.liveliness, self.feedback.qos.liveliness_lease_duration.sec, self.feedback.qos.liveliness_lease_duration.nanosec, self.status.name, self.status.type_.name, self.status.type_.hash.version, self.status.type_.hash.value, self.status.qos.depth, self.status.qos.deadline.sec, self.status.qos.deadline.nanosec, self.status.qos.lifespan.sec, self.status.qos.lifespan.nanosec, self.status.qos.history, self.status.qos.reliability, self.status.qos.durability, self.status.qos.liveliness, self.status.qos.liveliness_lease_duration.sec, self.status.qos.liveliness_lease_duration.nanosec]
-        return _pack(1, "SSSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISSB32BIiIiIBBBBiI", v)
+        let v: list[any] = [
+            self.name,
+            self.send_goal.name,
+            self.send_goal.request_type.name,
+            self.send_goal.request_type.hash.version,
+            self.send_goal.request_type.hash.value,
+            self.send_goal.request_qos.depth,
+            self.send_goal.request_qos.deadline.sec,
+            self.send_goal.request_qos.deadline.nanosec,
+            self.send_goal.request_qos.lifespan.sec,
+            self.send_goal.request_qos.lifespan.nanosec,
+            self.send_goal.request_qos.history,
+            self.send_goal.request_qos.reliability,
+            self.send_goal.request_qos.durability,
+            self.send_goal.request_qos.liveliness,
+            self.send_goal.request_qos.liveliness_lease_duration.sec,
+            self.send_goal.request_qos.liveliness_lease_duration.nanosec,
+            self.send_goal.response_type.name,
+            self.send_goal.response_type.hash.version,
+            self.send_goal.response_type.hash.value,
+            self.send_goal.response_qos.depth,
+            self.send_goal.response_qos.deadline.sec,
+            self.send_goal.response_qos.deadline.nanosec,
+            self.send_goal.response_qos.lifespan.sec,
+            self.send_goal.response_qos.lifespan.nanosec,
+            self.send_goal.response_qos.history,
+            self.send_goal.response_qos.reliability,
+            self.send_goal.response_qos.durability,
+            self.send_goal.response_qos.liveliness,
+            self.send_goal.response_qos.liveliness_lease_duration.sec,
+            self.send_goal.response_qos.liveliness_lease_duration.nanosec,
+            self.get_result.name,
+            self.get_result.request_type.name,
+            self.get_result.request_type.hash.version,
+            self.get_result.request_type.hash.value,
+            self.get_result.request_qos.depth,
+            self.get_result.request_qos.deadline.sec,
+            self.get_result.request_qos.deadline.nanosec,
+            self.get_result.request_qos.lifespan.sec,
+            self.get_result.request_qos.lifespan.nanosec,
+            self.get_result.request_qos.history,
+            self.get_result.request_qos.reliability,
+            self.get_result.request_qos.durability,
+            self.get_result.request_qos.liveliness,
+            self.get_result.request_qos.liveliness_lease_duration.sec,
+            self.get_result.request_qos.liveliness_lease_duration.nanosec,
+            self.get_result.response_type.name,
+            self.get_result.response_type.hash.version,
+            self.get_result.response_type.hash.value,
+            self.get_result.response_qos.depth,
+            self.get_result.response_qos.deadline.sec,
+            self.get_result.response_qos.deadline.nanosec,
+            self.get_result.response_qos.lifespan.sec,
+            self.get_result.response_qos.lifespan.nanosec,
+            self.get_result.response_qos.history,
+            self.get_result.response_qos.reliability,
+            self.get_result.response_qos.durability,
+            self.get_result.response_qos.liveliness,
+            self.get_result.response_qos.liveliness_lease_duration.sec,
+            self.get_result.response_qos.liveliness_lease_duration.nanosec,
+            self.cancel_goal.name,
+            self.cancel_goal.request_type.name,
+            self.cancel_goal.request_type.hash.version,
+            self.cancel_goal.request_type.hash.value,
+            self.cancel_goal.request_qos.depth,
+            self.cancel_goal.request_qos.deadline.sec,
+            self.cancel_goal.request_qos.deadline.nanosec,
+            self.cancel_goal.request_qos.lifespan.sec,
+            self.cancel_goal.request_qos.lifespan.nanosec,
+            self.cancel_goal.request_qos.history,
+            self.cancel_goal.request_qos.reliability,
+            self.cancel_goal.request_qos.durability,
+            self.cancel_goal.request_qos.liveliness,
+            self.cancel_goal.request_qos.liveliness_lease_duration.sec,
+            self.cancel_goal.request_qos.liveliness_lease_duration.nanosec,
+            self.cancel_goal.response_type.name,
+            self.cancel_goal.response_type.hash.version,
+            self.cancel_goal.response_type.hash.value,
+            self.cancel_goal.response_qos.depth,
+            self.cancel_goal.response_qos.deadline.sec,
+            self.cancel_goal.response_qos.deadline.nanosec,
+            self.cancel_goal.response_qos.lifespan.sec,
+            self.cancel_goal.response_qos.lifespan.nanosec,
+            self.cancel_goal.response_qos.history,
+            self.cancel_goal.response_qos.reliability,
+            self.cancel_goal.response_qos.durability,
+            self.cancel_goal.response_qos.liveliness,
+            self.cancel_goal.response_qos.liveliness_lease_duration.sec,
+            self.cancel_goal.response_qos.liveliness_lease_duration.nanosec,
+            self.feedback.name,
+            self.feedback.type_.name,
+            self.feedback.type_.hash.version,
+            self.feedback.type_.hash.value,
+            self.feedback.qos.depth,
+            self.feedback.qos.deadline.sec,
+            self.feedback.qos.deadline.nanosec,
+            self.feedback.qos.lifespan.sec,
+            self.feedback.qos.lifespan.nanosec,
+            self.feedback.qos.history,
+            self.feedback.qos.reliability,
+            self.feedback.qos.durability,
+            self.feedback.qos.liveliness,
+            self.feedback.qos.liveliness_lease_duration.sec,
+            self.feedback.qos.liveliness_lease_duration.nanosec,
+            self.status.name,
+            self.status.type_.name,
+            self.status.type_.hash.version,
+            self.status.type_.hash.value,
+            self.status.qos.depth,
+            self.status.qos.deadline.sec,
+            self.status.qos.deadline.nanosec,
+            self.status.qos.lifespan.sec,
+            self.status.qos.lifespan.nanosec,
+            self.status.qos.history,
+            self.status.qos.reliability,
+            self.status.qos.durability,
+            self.status.qos.liveliness,
+            self.status.qos.liveliness_lease_duration.sec,
+            self.status.qos.liveliness_lease_duration.nanosec,
+        ]
+        return _pack(
+            1,
+            "SSSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISSB32BIiIiIBBBBiI",
+            v
+        )
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.name, self.send_goal.name, self.send_goal.request_type.name, self.send_goal.request_type.hash.version, self.send_goal.request_type.hash.value, self.send_goal.request_qos.depth, self.send_goal.request_qos.deadline.sec, self.send_goal.request_qos.deadline.nanosec, self.send_goal.request_qos.lifespan.sec, self.send_goal.request_qos.lifespan.nanosec, self.send_goal.request_qos.history, self.send_goal.request_qos.reliability, self.send_goal.request_qos.durability, self.send_goal.request_qos.liveliness, self.send_goal.request_qos.liveliness_lease_duration.sec, self.send_goal.request_qos.liveliness_lease_duration.nanosec, self.send_goal.response_type.name, self.send_goal.response_type.hash.version, self.send_goal.response_type.hash.value, self.send_goal.response_qos.depth, self.send_goal.response_qos.deadline.sec, self.send_goal.response_qos.deadline.nanosec, self.send_goal.response_qos.lifespan.sec, self.send_goal.response_qos.lifespan.nanosec, self.send_goal.response_qos.history, self.send_goal.response_qos.reliability, self.send_goal.response_qos.durability, self.send_goal.response_qos.liveliness, self.send_goal.response_qos.liveliness_lease_duration.sec, self.send_goal.response_qos.liveliness_lease_duration.nanosec, self.get_result.name, self.get_result.request_type.name, self.get_result.request_type.hash.version, self.get_result.request_type.hash.value, self.get_result.request_qos.depth, self.get_result.request_qos.deadline.sec, self.get_result.request_qos.deadline.nanosec, self.get_result.request_qos.lifespan.sec, self.get_result.request_qos.lifespan.nanosec, self.get_result.request_qos.history, self.get_result.request_qos.reliability, self.get_result.request_qos.durability, self.get_result.request_qos.liveliness, self.get_result.request_qos.liveliness_lease_duration.sec, self.get_result.request_qos.liveliness_lease_duration.nanosec, self.get_result.response_type.name, self.get_result.response_type.hash.version, self.get_result.response_type.hash.value, self.get_result.response_qos.depth, self.get_result.response_qos.deadline.sec, self.get_result.response_qos.deadline.nanosec, self.get_result.response_qos.lifespan.sec, self.get_result.response_qos.lifespan.nanosec, self.get_result.response_qos.history, self.get_result.response_qos.reliability, self.get_result.response_qos.durability, self.get_result.response_qos.liveliness, self.get_result.response_qos.liveliness_lease_duration.sec, self.get_result.response_qos.liveliness_lease_duration.nanosec, self.cancel_goal.name, self.cancel_goal.request_type.name, self.cancel_goal.request_type.hash.version, self.cancel_goal.request_type.hash.value, self.cancel_goal.request_qos.depth, self.cancel_goal.request_qos.deadline.sec, self.cancel_goal.request_qos.deadline.nanosec, self.cancel_goal.request_qos.lifespan.sec, self.cancel_goal.request_qos.lifespan.nanosec, self.cancel_goal.request_qos.history, self.cancel_goal.request_qos.reliability, self.cancel_goal.request_qos.durability, self.cancel_goal.request_qos.liveliness, self.cancel_goal.request_qos.liveliness_lease_duration.sec, self.cancel_goal.request_qos.liveliness_lease_duration.nanosec, self.cancel_goal.response_type.name, self.cancel_goal.response_type.hash.version, self.cancel_goal.response_type.hash.value, self.cancel_goal.response_qos.depth, self.cancel_goal.response_qos.deadline.sec, self.cancel_goal.response_qos.deadline.nanosec, self.cancel_goal.response_qos.lifespan.sec, self.cancel_goal.response_qos.lifespan.nanosec, self.cancel_goal.response_qos.history, self.cancel_goal.response_qos.reliability, self.cancel_goal.response_qos.durability, self.cancel_goal.response_qos.liveliness, self.cancel_goal.response_qos.liveliness_lease_duration.sec, self.cancel_goal.response_qos.liveliness_lease_duration.nanosec, self.feedback.name, self.feedback.type_.name, self.feedback.type_.hash.version, self.feedback.type_.hash.value, self.feedback.qos.depth, self.feedback.qos.deadline.sec, self.feedback.qos.deadline.nanosec, self.feedback.qos.lifespan.sec, self.feedback.qos.lifespan.nanosec, self.feedback.qos.history, self.feedback.qos.reliability, self.feedback.qos.durability, self.feedback.qos.liveliness, self.feedback.qos.liveliness_lease_duration.sec, self.feedback.qos.liveliness_lease_duration.nanosec, self.status.name, self.status.type_.name, self.status.type_.hash.version, self.status.type_.hash.value, self.status.qos.depth, self.status.qos.deadline.sec, self.status.qos.deadline.nanosec, self.status.qos.lifespan.sec, self.status.qos.lifespan.nanosec, self.status.qos.history, self.status.qos.reliability, self.status.qos.durability, self.status.qos.liveliness, self.status.qos.liveliness_lease_duration.sec, self.status.qos.liveliness_lease_duration.nanosec]
-        return _pack(0, "SSSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISSB32BIiIiIBBBBiI", v)
+        let v: list[any] = [
+            self.name,
+            self.send_goal.name,
+            self.send_goal.request_type.name,
+            self.send_goal.request_type.hash.version,
+            self.send_goal.request_type.hash.value,
+            self.send_goal.request_qos.depth,
+            self.send_goal.request_qos.deadline.sec,
+            self.send_goal.request_qos.deadline.nanosec,
+            self.send_goal.request_qos.lifespan.sec,
+            self.send_goal.request_qos.lifespan.nanosec,
+            self.send_goal.request_qos.history,
+            self.send_goal.request_qos.reliability,
+            self.send_goal.request_qos.durability,
+            self.send_goal.request_qos.liveliness,
+            self.send_goal.request_qos.liveliness_lease_duration.sec,
+            self.send_goal.request_qos.liveliness_lease_duration.nanosec,
+            self.send_goal.response_type.name,
+            self.send_goal.response_type.hash.version,
+            self.send_goal.response_type.hash.value,
+            self.send_goal.response_qos.depth,
+            self.send_goal.response_qos.deadline.sec,
+            self.send_goal.response_qos.deadline.nanosec,
+            self.send_goal.response_qos.lifespan.sec,
+            self.send_goal.response_qos.lifespan.nanosec,
+            self.send_goal.response_qos.history,
+            self.send_goal.response_qos.reliability,
+            self.send_goal.response_qos.durability,
+            self.send_goal.response_qos.liveliness,
+            self.send_goal.response_qos.liveliness_lease_duration.sec,
+            self.send_goal.response_qos.liveliness_lease_duration.nanosec,
+            self.get_result.name,
+            self.get_result.request_type.name,
+            self.get_result.request_type.hash.version,
+            self.get_result.request_type.hash.value,
+            self.get_result.request_qos.depth,
+            self.get_result.request_qos.deadline.sec,
+            self.get_result.request_qos.deadline.nanosec,
+            self.get_result.request_qos.lifespan.sec,
+            self.get_result.request_qos.lifespan.nanosec,
+            self.get_result.request_qos.history,
+            self.get_result.request_qos.reliability,
+            self.get_result.request_qos.durability,
+            self.get_result.request_qos.liveliness,
+            self.get_result.request_qos.liveliness_lease_duration.sec,
+            self.get_result.request_qos.liveliness_lease_duration.nanosec,
+            self.get_result.response_type.name,
+            self.get_result.response_type.hash.version,
+            self.get_result.response_type.hash.value,
+            self.get_result.response_qos.depth,
+            self.get_result.response_qos.deadline.sec,
+            self.get_result.response_qos.deadline.nanosec,
+            self.get_result.response_qos.lifespan.sec,
+            self.get_result.response_qos.lifespan.nanosec,
+            self.get_result.response_qos.history,
+            self.get_result.response_qos.reliability,
+            self.get_result.response_qos.durability,
+            self.get_result.response_qos.liveliness,
+            self.get_result.response_qos.liveliness_lease_duration.sec,
+            self.get_result.response_qos.liveliness_lease_duration.nanosec,
+            self.cancel_goal.name,
+            self.cancel_goal.request_type.name,
+            self.cancel_goal.request_type.hash.version,
+            self.cancel_goal.request_type.hash.value,
+            self.cancel_goal.request_qos.depth,
+            self.cancel_goal.request_qos.deadline.sec,
+            self.cancel_goal.request_qos.deadline.nanosec,
+            self.cancel_goal.request_qos.lifespan.sec,
+            self.cancel_goal.request_qos.lifespan.nanosec,
+            self.cancel_goal.request_qos.history,
+            self.cancel_goal.request_qos.reliability,
+            self.cancel_goal.request_qos.durability,
+            self.cancel_goal.request_qos.liveliness,
+            self.cancel_goal.request_qos.liveliness_lease_duration.sec,
+            self.cancel_goal.request_qos.liveliness_lease_duration.nanosec,
+            self.cancel_goal.response_type.name,
+            self.cancel_goal.response_type.hash.version,
+            self.cancel_goal.response_type.hash.value,
+            self.cancel_goal.response_qos.depth,
+            self.cancel_goal.response_qos.deadline.sec,
+            self.cancel_goal.response_qos.deadline.nanosec,
+            self.cancel_goal.response_qos.lifespan.sec,
+            self.cancel_goal.response_qos.lifespan.nanosec,
+            self.cancel_goal.response_qos.history,
+            self.cancel_goal.response_qos.reliability,
+            self.cancel_goal.response_qos.durability,
+            self.cancel_goal.response_qos.liveliness,
+            self.cancel_goal.response_qos.liveliness_lease_duration.sec,
+            self.cancel_goal.response_qos.liveliness_lease_duration.nanosec,
+            self.feedback.name,
+            self.feedback.type_.name,
+            self.feedback.type_.hash.version,
+            self.feedback.type_.hash.value,
+            self.feedback.qos.depth,
+            self.feedback.qos.deadline.sec,
+            self.feedback.qos.deadline.nanosec,
+            self.feedback.qos.lifespan.sec,
+            self.feedback.qos.lifespan.nanosec,
+            self.feedback.qos.history,
+            self.feedback.qos.reliability,
+            self.feedback.qos.durability,
+            self.feedback.qos.liveliness,
+            self.feedback.qos.liveliness_lease_duration.sec,
+            self.feedback.qos.liveliness_lease_duration.nanosec,
+            self.status.name,
+            self.status.type_.name,
+            self.status.type_.hash.version,
+            self.status.type_.hash.value,
+            self.status.qos.depth,
+            self.status.qos.deadline.sec,
+            self.status.qos.deadline.nanosec,
+            self.status.qos.lifespan.sec,
+            self.status.qos.lifespan.nanosec,
+            self.status.qos.history,
+            self.status.qos.reliability,
+            self.status.qos.durability,
+            self.status.qos.liveliness,
+            self.status.qos.liveliness_lease_duration.sec,
+            self.status.qos.liveliness_lease_duration.nanosec,
+        ]
+        return _pack(
+            0,
+            "SSSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISSB32BIiIiIBBBBiI",
+            v
+        )
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.name, self.send_goal.name, self.send_goal.request_type.name, self.send_goal.request_type.hash.version, self.send_goal.request_type.hash.value, self.send_goal.request_qos.depth, self.send_goal.request_qos.deadline.sec, self.send_goal.request_qos.deadline.nanosec, self.send_goal.request_qos.lifespan.sec, self.send_goal.request_qos.lifespan.nanosec, self.send_goal.request_qos.history, self.send_goal.request_qos.reliability, self.send_goal.request_qos.durability, self.send_goal.request_qos.liveliness, self.send_goal.request_qos.liveliness_lease_duration.sec, self.send_goal.request_qos.liveliness_lease_duration.nanosec, self.send_goal.response_type.name, self.send_goal.response_type.hash.version, self.send_goal.response_type.hash.value, self.send_goal.response_qos.depth, self.send_goal.response_qos.deadline.sec, self.send_goal.response_qos.deadline.nanosec, self.send_goal.response_qos.lifespan.sec, self.send_goal.response_qos.lifespan.nanosec, self.send_goal.response_qos.history, self.send_goal.response_qos.reliability, self.send_goal.response_qos.durability, self.send_goal.response_qos.liveliness, self.send_goal.response_qos.liveliness_lease_duration.sec, self.send_goal.response_qos.liveliness_lease_duration.nanosec, self.get_result.name, self.get_result.request_type.name, self.get_result.request_type.hash.version, self.get_result.request_type.hash.value, self.get_result.request_qos.depth, self.get_result.request_qos.deadline.sec, self.get_result.request_qos.deadline.nanosec, self.get_result.request_qos.lifespan.sec, self.get_result.request_qos.lifespan.nanosec, self.get_result.request_qos.history, self.get_result.request_qos.reliability, self.get_result.request_qos.durability, self.get_result.request_qos.liveliness, self.get_result.request_qos.liveliness_lease_duration.sec, self.get_result.request_qos.liveliness_lease_duration.nanosec, self.get_result.response_type.name, self.get_result.response_type.hash.version, self.get_result.response_type.hash.value, self.get_result.response_qos.depth, self.get_result.response_qos.deadline.sec, self.get_result.response_qos.deadline.nanosec, self.get_result.response_qos.lifespan.sec, self.get_result.response_qos.lifespan.nanosec, self.get_result.response_qos.history, self.get_result.response_qos.reliability, self.get_result.response_qos.durability, self.get_result.response_qos.liveliness, self.get_result.response_qos.liveliness_lease_duration.sec, self.get_result.response_qos.liveliness_lease_duration.nanosec, self.cancel_goal.name, self.cancel_goal.request_type.name, self.cancel_goal.request_type.hash.version, self.cancel_goal.request_type.hash.value, self.cancel_goal.request_qos.depth, self.cancel_goal.request_qos.deadline.sec, self.cancel_goal.request_qos.deadline.nanosec, self.cancel_goal.request_qos.lifespan.sec, self.cancel_goal.request_qos.lifespan.nanosec, self.cancel_goal.request_qos.history, self.cancel_goal.request_qos.reliability, self.cancel_goal.request_qos.durability, self.cancel_goal.request_qos.liveliness, self.cancel_goal.request_qos.liveliness_lease_duration.sec, self.cancel_goal.request_qos.liveliness_lease_duration.nanosec, self.cancel_goal.response_type.name, self.cancel_goal.response_type.hash.version, self.cancel_goal.response_type.hash.value, self.cancel_goal.response_qos.depth, self.cancel_goal.response_qos.deadline.sec, self.cancel_goal.response_qos.deadline.nanosec, self.cancel_goal.response_qos.lifespan.sec, self.cancel_goal.response_qos.lifespan.nanosec, self.cancel_goal.response_qos.history, self.cancel_goal.response_qos.reliability, self.cancel_goal.response_qos.durability, self.cancel_goal.response_qos.liveliness, self.cancel_goal.response_qos.liveliness_lease_duration.sec, self.cancel_goal.response_qos.liveliness_lease_duration.nanosec, self.feedback.name, self.feedback.type_.name, self.feedback.type_.hash.version, self.feedback.type_.hash.value, self.feedback.qos.depth, self.feedback.qos.deadline.sec, self.feedback.qos.deadline.nanosec, self.feedback.qos.lifespan.sec, self.feedback.qos.lifespan.nanosec, self.feedback.qos.history, self.feedback.qos.reliability, self.feedback.qos.durability, self.feedback.qos.liveliness, self.feedback.qos.liveliness_lease_duration.sec, self.feedback.qos.liveliness_lease_duration.nanosec, self.status.name, self.status.type_.name, self.status.type_.hash.version, self.status.type_.hash.value, self.status.qos.depth, self.status.qos.deadline.sec, self.status.qos.deadline.nanosec, self.status.qos.lifespan.sec, self.status.qos.lifespan.nanosec, self.status.qos.history, self.status.qos.reliability, self.status.qos.durability, self.status.qos.liveliness, self.status.qos.liveliness_lease_duration.sec, self.status.qos.liveliness_lease_duration.nanosec]
-        _wpack("SSSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISSB32BIiIiIBBBBiI", v1)
+        let v1: list[any] = [
+            self.name,
+            self.send_goal.name,
+            self.send_goal.request_type.name,
+            self.send_goal.request_type.hash.version,
+            self.send_goal.request_type.hash.value,
+            self.send_goal.request_qos.depth,
+            self.send_goal.request_qos.deadline.sec,
+            self.send_goal.request_qos.deadline.nanosec,
+            self.send_goal.request_qos.lifespan.sec,
+            self.send_goal.request_qos.lifespan.nanosec,
+            self.send_goal.request_qos.history,
+            self.send_goal.request_qos.reliability,
+            self.send_goal.request_qos.durability,
+            self.send_goal.request_qos.liveliness,
+            self.send_goal.request_qos.liveliness_lease_duration.sec,
+            self.send_goal.request_qos.liveliness_lease_duration.nanosec,
+            self.send_goal.response_type.name,
+            self.send_goal.response_type.hash.version,
+            self.send_goal.response_type.hash.value,
+            self.send_goal.response_qos.depth,
+            self.send_goal.response_qos.deadline.sec,
+            self.send_goal.response_qos.deadline.nanosec,
+            self.send_goal.response_qos.lifespan.sec,
+            self.send_goal.response_qos.lifespan.nanosec,
+            self.send_goal.response_qos.history,
+            self.send_goal.response_qos.reliability,
+            self.send_goal.response_qos.durability,
+            self.send_goal.response_qos.liveliness,
+            self.send_goal.response_qos.liveliness_lease_duration.sec,
+            self.send_goal.response_qos.liveliness_lease_duration.nanosec,
+            self.get_result.name,
+            self.get_result.request_type.name,
+            self.get_result.request_type.hash.version,
+            self.get_result.request_type.hash.value,
+            self.get_result.request_qos.depth,
+            self.get_result.request_qos.deadline.sec,
+            self.get_result.request_qos.deadline.nanosec,
+            self.get_result.request_qos.lifespan.sec,
+            self.get_result.request_qos.lifespan.nanosec,
+            self.get_result.request_qos.history,
+            self.get_result.request_qos.reliability,
+            self.get_result.request_qos.durability,
+            self.get_result.request_qos.liveliness,
+            self.get_result.request_qos.liveliness_lease_duration.sec,
+            self.get_result.request_qos.liveliness_lease_duration.nanosec,
+            self.get_result.response_type.name,
+            self.get_result.response_type.hash.version,
+            self.get_result.response_type.hash.value,
+            self.get_result.response_qos.depth,
+            self.get_result.response_qos.deadline.sec,
+            self.get_result.response_qos.deadline.nanosec,
+            self.get_result.response_qos.lifespan.sec,
+            self.get_result.response_qos.lifespan.nanosec,
+            self.get_result.response_qos.history,
+            self.get_result.response_qos.reliability,
+            self.get_result.response_qos.durability,
+            self.get_result.response_qos.liveliness,
+            self.get_result.response_qos.liveliness_lease_duration.sec,
+            self.get_result.response_qos.liveliness_lease_duration.nanosec,
+            self.cancel_goal.name,
+            self.cancel_goal.request_type.name,
+            self.cancel_goal.request_type.hash.version,
+            self.cancel_goal.request_type.hash.value,
+            self.cancel_goal.request_qos.depth,
+            self.cancel_goal.request_qos.deadline.sec,
+            self.cancel_goal.request_qos.deadline.nanosec,
+            self.cancel_goal.request_qos.lifespan.sec,
+            self.cancel_goal.request_qos.lifespan.nanosec,
+            self.cancel_goal.request_qos.history,
+            self.cancel_goal.request_qos.reliability,
+            self.cancel_goal.request_qos.durability,
+            self.cancel_goal.request_qos.liveliness,
+            self.cancel_goal.request_qos.liveliness_lease_duration.sec,
+            self.cancel_goal.request_qos.liveliness_lease_duration.nanosec,
+            self.cancel_goal.response_type.name,
+            self.cancel_goal.response_type.hash.version,
+            self.cancel_goal.response_type.hash.value,
+            self.cancel_goal.response_qos.depth,
+            self.cancel_goal.response_qos.deadline.sec,
+            self.cancel_goal.response_qos.deadline.nanosec,
+            self.cancel_goal.response_qos.lifespan.sec,
+            self.cancel_goal.response_qos.lifespan.nanosec,
+            self.cancel_goal.response_qos.history,
+            self.cancel_goal.response_qos.reliability,
+            self.cancel_goal.response_qos.durability,
+            self.cancel_goal.response_qos.liveliness,
+            self.cancel_goal.response_qos.liveliness_lease_duration.sec,
+            self.cancel_goal.response_qos.liveliness_lease_duration.nanosec,
+            self.feedback.name,
+            self.feedback.type_.name,
+            self.feedback.type_.hash.version,
+            self.feedback.type_.hash.value,
+            self.feedback.qos.depth,
+            self.feedback.qos.deadline.sec,
+            self.feedback.qos.deadline.nanosec,
+            self.feedback.qos.lifespan.sec,
+            self.feedback.qos.lifespan.nanosec,
+            self.feedback.qos.history,
+            self.feedback.qos.reliability,
+            self.feedback.qos.durability,
+            self.feedback.qos.liveliness,
+            self.feedback.qos.liveliness_lease_duration.sec,
+            self.feedback.qos.liveliness_lease_duration.nanosec,
+            self.status.name,
+            self.status.type_.name,
+            self.status.type_.hash.version,
+            self.status.type_.hash.value,
+            self.status.qos.depth,
+            self.status.qos.deadline.sec,
+            self.status.qos.deadline.nanosec,
+            self.status.qos.lifespan.sec,
+            self.status.qos.lifespan.nanosec,
+            self.status.qos.history,
+            self.status.qos.reliability,
+            self.status.qos.durability,
+            self.status.qos.liveliness,
+            self.status.qos.liveliness_lease_duration.sec,
+            self.status.qos.liveliness_lease_duration.nanosec,
+        ]
+        _wpack(
+            "SSSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISSB32BIiIiIBBBBiI",
+            v1
+        )
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> Action {
-        let r0 = _unpack("SSSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISSB32BIiIiIBBBBiI", data, 4, 1)
-        return Action(r0[0], Service(r0[1], InterfaceType(r0[2], TypeHash(r0[3], r0[4])), QoSProfile(r0[5], Duration(r0[6], r0[7]), Duration(r0[8], r0[9]), r0[10], r0[11], r0[12], r0[13], Duration(r0[14], r0[15])), InterfaceType(r0[16], TypeHash(r0[17], r0[18])), QoSProfile(r0[19], Duration(r0[20], r0[21]), Duration(r0[22], r0[23]), r0[24], r0[25], r0[26], r0[27], Duration(r0[28], r0[29]))), Service(r0[30], InterfaceType(r0[31], TypeHash(r0[32], r0[33])), QoSProfile(r0[34], Duration(r0[35], r0[36]), Duration(r0[37], r0[38]), r0[39], r0[40], r0[41], r0[42], Duration(r0[43], r0[44])), InterfaceType(r0[45], TypeHash(r0[46], r0[47])), QoSProfile(r0[48], Duration(r0[49], r0[50]), Duration(r0[51], r0[52]), r0[53], r0[54], r0[55], r0[56], Duration(r0[57], r0[58]))), Service(r0[59], InterfaceType(r0[60], TypeHash(r0[61], r0[62])), QoSProfile(r0[63], Duration(r0[64], r0[65]), Duration(r0[66], r0[67]), r0[68], r0[69], r0[70], r0[71], Duration(r0[72], r0[73])), InterfaceType(r0[74], TypeHash(r0[75], r0[76])), QoSProfile(r0[77], Duration(r0[78], r0[79]), Duration(r0[80], r0[81]), r0[82], r0[83], r0[84], r0[85], Duration(r0[86], r0[87]))), Topic(r0[88], InterfaceType(r0[89], TypeHash(r0[90], r0[91])), QoSProfile(r0[92], Duration(r0[93], r0[94]), Duration(r0[95], r0[96]), r0[97], r0[98], r0[99], r0[100], Duration(r0[101], r0[102]))), Topic(r0[103], InterfaceType(r0[104], TypeHash(r0[105], r0[106])), QoSProfile(r0[107], Duration(r0[108], r0[109]), Duration(r0[110], r0[111]), r0[112], r0[113], r0[114], r0[115], Duration(r0[116], r0[117]))))
+        let r0 = _unpack(
+            "SSSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISSB32BIiIiIBBBBiI",
+            data,
+            4,
+            1
+        )
+        return Action(
+            r0[0],
+            Service(
+                r0[1],
+                InterfaceType(r0[2], TypeHash(r0[3], r0[4])),
+                QoSProfile(
+                    r0[5],
+                    Duration(r0[6], r0[7]),
+                    Duration(r0[8], r0[9]),
+                    r0[10],
+                    r0[11],
+                    r0[12],
+                    r0[13],
+                    Duration(r0[14], r0[15])
+                ),
+                InterfaceType(r0[16], TypeHash(r0[17], r0[18])),
+                QoSProfile(
+                    r0[19],
+                    Duration(r0[20], r0[21]),
+                    Duration(r0[22], r0[23]),
+                    r0[24],
+                    r0[25],
+                    r0[26],
+                    r0[27],
+                    Duration(r0[28], r0[29])
+                )
+            ),
+            Service(
+                r0[30],
+                InterfaceType(r0[31], TypeHash(r0[32], r0[33])),
+                QoSProfile(
+                    r0[34],
+                    Duration(r0[35], r0[36]),
+                    Duration(r0[37], r0[38]),
+                    r0[39],
+                    r0[40],
+                    r0[41],
+                    r0[42],
+                    Duration(r0[43], r0[44])
+                ),
+                InterfaceType(r0[45], TypeHash(r0[46], r0[47])),
+                QoSProfile(
+                    r0[48],
+                    Duration(r0[49], r0[50]),
+                    Duration(r0[51], r0[52]),
+                    r0[53],
+                    r0[54],
+                    r0[55],
+                    r0[56],
+                    Duration(r0[57], r0[58])
+                )
+            ),
+            Service(
+                r0[59],
+                InterfaceType(r0[60], TypeHash(r0[61], r0[62])),
+                QoSProfile(
+                    r0[63],
+                    Duration(r0[64], r0[65]),
+                    Duration(r0[66], r0[67]),
+                    r0[68],
+                    r0[69],
+                    r0[70],
+                    r0[71],
+                    Duration(r0[72], r0[73])
+                ),
+                InterfaceType(r0[74], TypeHash(r0[75], r0[76])),
+                QoSProfile(
+                    r0[77],
+                    Duration(r0[78], r0[79]),
+                    Duration(r0[80], r0[81]),
+                    r0[82],
+                    r0[83],
+                    r0[84],
+                    r0[85],
+                    Duration(r0[86], r0[87])
+                )
+            ),
+            Topic(
+                r0[88],
+                InterfaceType(r0[89], TypeHash(r0[90], r0[91])),
+                QoSProfile(
+                    r0[92],
+                    Duration(r0[93], r0[94]),
+                    Duration(r0[95], r0[96]),
+                    r0[97],
+                    r0[98],
+                    r0[99],
+                    r0[100],
+                    Duration(r0[101], r0[102])
+                )
+            ),
+            Topic(
+                r0[103],
+                InterfaceType(r0[104], TypeHash(r0[105], r0[106])),
+                QoSProfile(
+                    r0[107],
+                    Duration(r0[108], r0[109]),
+                    Duration(r0[110], r0[111]),
+                    r0[112],
+                    r0[113],
+                    r0[114],
+                    r0[115],
+                    Duration(r0[116], r0[117])
+                )
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> Action {
-        let r0 = _unpack("SSSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISSB32BIiIiIBBBBiI", data, 0, 0)
-        return Action(r0[0], Service(r0[1], InterfaceType(r0[2], TypeHash(r0[3], r0[4])), QoSProfile(r0[5], Duration(r0[6], r0[7]), Duration(r0[8], r0[9]), r0[10], r0[11], r0[12], r0[13], Duration(r0[14], r0[15])), InterfaceType(r0[16], TypeHash(r0[17], r0[18])), QoSProfile(r0[19], Duration(r0[20], r0[21]), Duration(r0[22], r0[23]), r0[24], r0[25], r0[26], r0[27], Duration(r0[28], r0[29]))), Service(r0[30], InterfaceType(r0[31], TypeHash(r0[32], r0[33])), QoSProfile(r0[34], Duration(r0[35], r0[36]), Duration(r0[37], r0[38]), r0[39], r0[40], r0[41], r0[42], Duration(r0[43], r0[44])), InterfaceType(r0[45], TypeHash(r0[46], r0[47])), QoSProfile(r0[48], Duration(r0[49], r0[50]), Duration(r0[51], r0[52]), r0[53], r0[54], r0[55], r0[56], Duration(r0[57], r0[58]))), Service(r0[59], InterfaceType(r0[60], TypeHash(r0[61], r0[62])), QoSProfile(r0[63], Duration(r0[64], r0[65]), Duration(r0[66], r0[67]), r0[68], r0[69], r0[70], r0[71], Duration(r0[72], r0[73])), InterfaceType(r0[74], TypeHash(r0[75], r0[76])), QoSProfile(r0[77], Duration(r0[78], r0[79]), Duration(r0[80], r0[81]), r0[82], r0[83], r0[84], r0[85], Duration(r0[86], r0[87]))), Topic(r0[88], InterfaceType(r0[89], TypeHash(r0[90], r0[91])), QoSProfile(r0[92], Duration(r0[93], r0[94]), Duration(r0[95], r0[96]), r0[97], r0[98], r0[99], r0[100], Duration(r0[101], r0[102]))), Topic(r0[103], InterfaceType(r0[104], TypeHash(r0[105], r0[106])), QoSProfile(r0[107], Duration(r0[108], r0[109]), Duration(r0[110], r0[111]), r0[112], r0[113], r0[114], r0[115], Duration(r0[116], r0[117]))))
+        let r0 = _unpack(
+            "SSSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISSB32BIiIiIBBBBiI",
+            data,
+            0,
+            0
+        )
+        return Action(
+            r0[0],
+            Service(
+                r0[1],
+                InterfaceType(r0[2], TypeHash(r0[3], r0[4])),
+                QoSProfile(
+                    r0[5],
+                    Duration(r0[6], r0[7]),
+                    Duration(r0[8], r0[9]),
+                    r0[10],
+                    r0[11],
+                    r0[12],
+                    r0[13],
+                    Duration(r0[14], r0[15])
+                ),
+                InterfaceType(r0[16], TypeHash(r0[17], r0[18])),
+                QoSProfile(
+                    r0[19],
+                    Duration(r0[20], r0[21]),
+                    Duration(r0[22], r0[23]),
+                    r0[24],
+                    r0[25],
+                    r0[26],
+                    r0[27],
+                    Duration(r0[28], r0[29])
+                )
+            ),
+            Service(
+                r0[30],
+                InterfaceType(r0[31], TypeHash(r0[32], r0[33])),
+                QoSProfile(
+                    r0[34],
+                    Duration(r0[35], r0[36]),
+                    Duration(r0[37], r0[38]),
+                    r0[39],
+                    r0[40],
+                    r0[41],
+                    r0[42],
+                    Duration(r0[43], r0[44])
+                ),
+                InterfaceType(r0[45], TypeHash(r0[46], r0[47])),
+                QoSProfile(
+                    r0[48],
+                    Duration(r0[49], r0[50]),
+                    Duration(r0[51], r0[52]),
+                    r0[53],
+                    r0[54],
+                    r0[55],
+                    r0[56],
+                    Duration(r0[57], r0[58])
+                )
+            ),
+            Service(
+                r0[59],
+                InterfaceType(r0[60], TypeHash(r0[61], r0[62])),
+                QoSProfile(
+                    r0[63],
+                    Duration(r0[64], r0[65]),
+                    Duration(r0[66], r0[67]),
+                    r0[68],
+                    r0[69],
+                    r0[70],
+                    r0[71],
+                    Duration(r0[72], r0[73])
+                ),
+                InterfaceType(r0[74], TypeHash(r0[75], r0[76])),
+                QoSProfile(
+                    r0[77],
+                    Duration(r0[78], r0[79]),
+                    Duration(r0[80], r0[81]),
+                    r0[82],
+                    r0[83],
+                    r0[84],
+                    r0[85],
+                    Duration(r0[86], r0[87])
+                )
+            ),
+            Topic(
+                r0[88],
+                InterfaceType(r0[89], TypeHash(r0[90], r0[91])),
+                QoSProfile(
+                    r0[92],
+                    Duration(r0[93], r0[94]),
+                    Duration(r0[95], r0[96]),
+                    r0[97],
+                    r0[98],
+                    r0[99],
+                    r0[100],
+                    Duration(r0[101], r0[102])
+                )
+            ),
+            Topic(
+                r0[103],
+                InterfaceType(r0[104], TypeHash(r0[105], r0[106])),
+                QoSProfile(
+                    r0[107],
+                    Duration(r0[108], r0[109]),
+                    Duration(r0[110], r0[111]),
+                    r0[112],
+                    r0[113],
+                    r0[114],
+                    r0[115],
+                    Duration(r0[116], r0[117])
+                )
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
     pub static fn wire_get(b: bytes, p: int, m: int) -> (Action, int) {
         var pos = p
-        let r0 = _unpack("SSSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISSB32BIiIiIBBBBiI", b, pos, m)
+        let r0 = _unpack(
+            "SSSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISB32BIiIiIBBBBiISSB32BIiIiIBBBBiISSB32BIiIiIBBBBiI",
+            b,
+            pos,
+            m
+        )
         pos = r0[118]
-        return (Action(r0[0], Service(r0[1], InterfaceType(r0[2], TypeHash(r0[3], r0[4])), QoSProfile(r0[5], Duration(r0[6], r0[7]), Duration(r0[8], r0[9]), r0[10], r0[11], r0[12], r0[13], Duration(r0[14], r0[15])), InterfaceType(r0[16], TypeHash(r0[17], r0[18])), QoSProfile(r0[19], Duration(r0[20], r0[21]), Duration(r0[22], r0[23]), r0[24], r0[25], r0[26], r0[27], Duration(r0[28], r0[29]))), Service(r0[30], InterfaceType(r0[31], TypeHash(r0[32], r0[33])), QoSProfile(r0[34], Duration(r0[35], r0[36]), Duration(r0[37], r0[38]), r0[39], r0[40], r0[41], r0[42], Duration(r0[43], r0[44])), InterfaceType(r0[45], TypeHash(r0[46], r0[47])), QoSProfile(r0[48], Duration(r0[49], r0[50]), Duration(r0[51], r0[52]), r0[53], r0[54], r0[55], r0[56], Duration(r0[57], r0[58]))), Service(r0[59], InterfaceType(r0[60], TypeHash(r0[61], r0[62])), QoSProfile(r0[63], Duration(r0[64], r0[65]), Duration(r0[66], r0[67]), r0[68], r0[69], r0[70], r0[71], Duration(r0[72], r0[73])), InterfaceType(r0[74], TypeHash(r0[75], r0[76])), QoSProfile(r0[77], Duration(r0[78], r0[79]), Duration(r0[80], r0[81]), r0[82], r0[83], r0[84], r0[85], Duration(r0[86], r0[87]))), Topic(r0[88], InterfaceType(r0[89], TypeHash(r0[90], r0[91])), QoSProfile(r0[92], Duration(r0[93], r0[94]), Duration(r0[95], r0[96]), r0[97], r0[98], r0[99], r0[100], Duration(r0[101], r0[102]))), Topic(r0[103], InterfaceType(r0[104], TypeHash(r0[105], r0[106])), QoSProfile(r0[107], Duration(r0[108], r0[109]), Duration(r0[110], r0[111]), r0[112], r0[113], r0[114], r0[115], Duration(r0[116], r0[117])))), pos)
+        return (
+            Action(
+                r0[0],
+                Service(
+                    r0[1],
+                    InterfaceType(r0[2], TypeHash(r0[3], r0[4])),
+                    QoSProfile(
+                        r0[5],
+                        Duration(r0[6], r0[7]),
+                        Duration(r0[8], r0[9]),
+                        r0[10],
+                        r0[11],
+                        r0[12],
+                        r0[13],
+                        Duration(r0[14], r0[15])
+                    ),
+                    InterfaceType(r0[16], TypeHash(r0[17], r0[18])),
+                    QoSProfile(
+                        r0[19],
+                        Duration(r0[20], r0[21]),
+                        Duration(r0[22], r0[23]),
+                        r0[24],
+                        r0[25],
+                        r0[26],
+                        r0[27],
+                        Duration(r0[28], r0[29])
+                    )
+                ),
+                Service(
+                    r0[30],
+                    InterfaceType(r0[31], TypeHash(r0[32], r0[33])),
+                    QoSProfile(
+                        r0[34],
+                        Duration(r0[35], r0[36]),
+                        Duration(r0[37], r0[38]),
+                        r0[39],
+                        r0[40],
+                        r0[41],
+                        r0[42],
+                        Duration(r0[43], r0[44])
+                    ),
+                    InterfaceType(r0[45], TypeHash(r0[46], r0[47])),
+                    QoSProfile(
+                        r0[48],
+                        Duration(r0[49], r0[50]),
+                        Duration(r0[51], r0[52]),
+                        r0[53],
+                        r0[54],
+                        r0[55],
+                        r0[56],
+                        Duration(r0[57], r0[58])
+                    )
+                ),
+                Service(
+                    r0[59],
+                    InterfaceType(r0[60], TypeHash(r0[61], r0[62])),
+                    QoSProfile(
+                        r0[63],
+                        Duration(r0[64], r0[65]),
+                        Duration(r0[66], r0[67]),
+                        r0[68],
+                        r0[69],
+                        r0[70],
+                        r0[71],
+                        Duration(r0[72], r0[73])
+                    ),
+                    InterfaceType(r0[74], TypeHash(r0[75], r0[76])),
+                    QoSProfile(
+                        r0[77],
+                        Duration(r0[78], r0[79]),
+                        Duration(r0[80], r0[81]),
+                        r0[82],
+                        r0[83],
+                        r0[84],
+                        r0[85],
+                        Duration(r0[86], r0[87])
+                    )
+                ),
+                Topic(
+                    r0[88],
+                    InterfaceType(r0[89], TypeHash(r0[90], r0[91])),
+                    QoSProfile(
+                        r0[92],
+                        Duration(r0[93], r0[94]),
+                        Duration(r0[95], r0[96]),
+                        r0[97],
+                        r0[98],
+                        r0[99],
+                        r0[100],
+                        Duration(r0[101], r0[102])
+                    )
+                ),
+                Topic(
+                    r0[103],
+                    InterfaceType(r0[104], TypeHash(r0[105], r0[106])),
+                    QoSProfile(
+                        r0[107],
+                        Duration(r0[108], r0[109]),
+                        Duration(r0[110], r0[111]),
+                        r0[112],
+                        r0[113],
+                        r0[114],
+                        r0[115],
+                        Duration(r0[116], r0[117])
+                    )
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -464,15 +1495,13 @@ pub class Clock {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 8
     pub var clock: Time
-    fn init(
-        self,
-        clock: Time? = null,
-    ) {
+
+    fn init(self, clock: Time? = null) {
         self.clock = clock ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Clock) { return false }
+        if not other is Clock { return false }
         return self.clock == other.clock
     }
 
@@ -533,6 +1562,7 @@ pub class Node {
     pub var service_servers: list[Service]
     pub var action_clients: list[Action]
     pub var action_servers: list[Action]
+
     fn init(
         self,
         name: str = "",
@@ -543,7 +1573,7 @@ pub class Node {
         service_clients: list[Service]? = null,
         service_servers: list[Service]? = null,
         action_clients: list[Action]? = null,
-        action_servers: list[Action]? = null,
+        action_servers: list[Action]? = null
     ) {
         self.name = name
         self.parameters = parameters ?? []
@@ -557,8 +1587,16 @@ pub class Node {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Node) { return false }
-        return self.name == other.name and self.parameters == other.parameters and self.parameter_values == other.parameter_values and self.publishers == other.publishers and self.subscriptions == other.subscriptions and self.service_clients == other.service_clients and self.service_servers == other.service_servers and self.action_clients == other.action_clients and self.action_servers == other.action_servers
+        if not other is Node { return false }
+        return self.name == other.name and
+            self.parameters == other.parameters and
+            self.parameter_values == other.parameter_values and
+            self.publishers == other.publishers and
+            self.subscriptions == other.subscriptions and
+            self.service_clients == other.service_clients and
+            self.service_servers == other.service_servers and
+            self.action_clients == other.action_clients and
+            self.action_servers == other.action_servers
     }
 
     fn __repr__(self) -> str {
@@ -706,15 +1744,13 @@ pub class Graph {
     pub static let FIELDS: str = "nodes:145:0:0:rosgraph_msgs/msg/Node"
     pub static let PLAIN: bool = false
     pub var nodes: list[Node]
-    fn init(
-        self,
-        nodes: list[Node]? = null,
-    ) {
+
+    fn init(self, nodes: list[Node]? = null) {
         self.nodes = nodes ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Graph) { return false }
+        if not other is Graph { return false }
         return self.nodes == other.nodes
     }
 

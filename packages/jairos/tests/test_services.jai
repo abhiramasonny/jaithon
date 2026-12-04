@@ -67,7 +67,9 @@ fn test_deferred_and_future_responses() -> void {
     let ctx = fresh()
     let n = quiet(ctx, "later")
     var waiting: list[any] = []
-    let deferred = n.service(SetBool, "deferred", fn(h: RequestHeader, req: any) -> void { waiting.push([h, req]) }, deferred: true)
+    let deferred = n.service(SetBool, "deferred", fn(h: RequestHeader, req: any) -> void {
+        waiting.push([h, req])
+    }, deferred: true)
     let gate = Future()
     n.service(AddTwoInts, "async_add", fn(req: any, resp: any) -> any {
         return gate.then(fn(bonus: int) -> any {
@@ -103,7 +105,11 @@ fn test_blocking_call_inside_callback_raises() -> void {
     var message = ""
     var via_async = 0
     n.every(ros.ms(10), fn() -> void {
-        try { cli.call(AddTwoInts.Request(a: 1, b: 2)) } catch e: SyncCallError { message = e.message }
+        try {
+            cli.call(AddTwoInts.Request(a: 1, b: 2))
+        } catch e: SyncCallError {
+            message = e.message
+        }
         cli.call_async(AddTwoInts.Request(a: 1, b: 2)).then(fn(r: any) -> any {
             via_async = r.sum
             return null
@@ -181,8 +187,17 @@ fn test_graph_queries_and_hidden_wire_topics() -> void {
     assert_eq(services, [("/add", ["example_interfaces/srv/AddTwoInts"])])
     let mine = a.get_service_names_and_types_by_node("server_node", "/")
     assert_true(mine.contains(("/add", ["example_interfaces/srv/AddTwoInts"])))
-    assert_true(mine.contains(("/server_node/get_parameters", ["rcl_interfaces/srv/GetParameters"])))
-    assert_true(mine.contains(("/server_node/get_type_description", ["type_description_interfaces/srv/GetTypeDescription"])))
+    assert_true(
+        mine.contains(("/server_node/get_parameters", ["rcl_interfaces/srv/GetParameters"]))
+    )
+    assert_true(
+        mine.contains(
+            (
+                "/server_node/get_type_description",
+                ["type_description_interfaces/srv/GetTypeDescription"]
+            )
+        )
+    )
     assert_eq(mine.len(), 8)
     assert_eq(a.get_client_names_and_types_by_node("client_node", "/").len(), 2)
     assert_eq(a.count_services("add"), 1)
@@ -199,7 +214,10 @@ fn test_type_and_qos_mismatches_are_errors() -> void {
     var message = ""
     try { n.client(Trigger, "svc") } catch e: TypeMismatchError { message = e.message }
     assert_true(message.contains("service /svc already has type example_interfaces/srv/AddTwoInts"))
-    assert_throws(QoSIncompatibleError, || n.client(AddTwoInts, "svc", qos: QoS(10, reliability: Reliability.BEST_EFFORT)))
+    assert_throws(
+        QoSIncompatibleError,
+        || n.client(AddTwoInts, "svc", qos: QoS(10, reliability: Reliability.BEST_EFFORT))
+    )
     ctx.shutdown()
 }
 
@@ -238,11 +256,20 @@ fn test_introspection_publishes_service_events() -> void {
     cli.call(AddTwoInts.Request(a: 1, b: 2), 1.0)
     ex.spin_all()
     let kinds = events.map(|e| e.info.event_type)
-    assert_eq(kinds, [ServiceEventInfo.REQUEST_SENT, ServiceEventInfo.REQUEST_RECEIVED, ServiceEventInfo.RESPONSE_SENT, ServiceEventInfo.RESPONSE_RECEIVED])
+    assert_eq(
+        kinds,
+        [
+            ServiceEventInfo.REQUEST_SENT,
+            ServiceEventInfo.REQUEST_RECEIVED,
+            ServiceEventInfo.RESPONSE_SENT,
+            ServiceEventInfo.RESPONSE_RECEIVED,
+        ]
+    )
     for e in events {
         assert_eq(e.info.client_gid, cli.gid)
         assert_eq(e.info.sequence_number, 1)
-        let mine = e.info.event_type == ServiceEventInfo.REQUEST_SENT or e.info.event_type == ServiceEventInfo.RESPONSE_RECEIVED
+        let mine = e.info.event_type == ServiceEventInfo.REQUEST_SENT or
+            e.info.event_type == ServiceEventInfo.RESPONSE_RECEIVED
         if mine { assert_eq(e.request.len() + e.response.len(), 0) }
     }
     let received = events.filter(|e| e.info.event_type == ServiceEventInfo.REQUEST_RECEIVED)[0]
@@ -286,7 +313,11 @@ fn test_cross_isolate_service() -> void {
     assert_true(cli.wait_for_service(5.0))
     for i in 0..20 { assert_eq(cli.call(AddTwoInts.Request(a: i, b: i), 5.0).sum, 2 * i) }
     var got: list[int] = []
-    for i in 0..5 { cli.call_async(AddTwoInts.Request(a: i, b: 1)).add_done_callback(|f| got.push(f.result().sum)) }
+    for i in 0..5 {
+        cli.call_async(AddTwoInts.Request(a: i, b: 1)).add_done_callback(
+            |f| got.push(f.result().sum)
+        )
+    }
     let t0 = monotonic_ns()
     while got.len() < 5 and monotonic_ns() - t0 < 5_000_000_000 { ex.spin_once(0.05) }
     assert_eq(sorted(got), [1, 2, 3, 4, 5])

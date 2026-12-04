@@ -439,7 +439,13 @@ fn _reduce(
         } else {
             (a.storage.view(a.offset, n), true)
         }
-        accel.reduce(source, out.storage, n, if op == OP_SUM { 0 } elif op == OP_MIN { 1 } else { 2 })
+        accel.reduce(source, out.storage, n, if op == OP_SUM {
+            0
+        } elif op == OP_MIN {
+            1
+        } else {
+            2
+        })
         if owned { source.free() }
         return out
     }

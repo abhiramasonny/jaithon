@@ -37,6 +37,46 @@ const _REPL_AS_STATEMENT = 0
 const _REPL_AS_EXPRESSION = 1
 const _REPL_NEED_MORE = 2
 
+fn _starts_statement(tokens: list[Token], at: int) -> bool {
+    if at == 0 { return true }
+    let before = tokens[at - 1].kind
+    return before == TokenKind.Newline or
+        before == TokenKind.Semicolon or
+        before == TokenKind.LBrace or
+        before == TokenKind.RBrace
+}
+
+#: The name every `import a.b.c [as d]` in `tokens` binds, found before the
+#: parse so a pattern may use a module imported further down the file.
+fn _scan_module_names(tokens: list[Token]) -> set[str] {
+    var names: set[str] = set()
+    let count = tokens.len()
+    var at = 0
+    while at < count {
+        if tokens[at].kind != TokenKind.KwImport or not _starts_statement(tokens, at) {
+            at += 1
+            continue
+        }
+        var cursor = at + 1
+        while cursor < count and tokens[cursor].kind == TokenKind.Dot { cursor += 1 }
+        var bound = ""
+        while cursor < count and tokens[cursor].kind == TokenKind.Ident {
+            bound = tokens[cursor].word
+            cursor += 1
+            if cursor >= count or tokens[cursor].kind != TokenKind.Dot { break }
+            cursor += 1
+        }
+        if cursor + 1 < count and
+            tokens[cursor].kind == TokenKind.KwAs and
+            tokens[cursor + 1].kind == TokenKind.Ident {
+            bound = tokens[cursor + 1].word
+        }
+        if bound != "" { names.add(bound) }
+        at += 1
+    }
+    return names
+}
+
 #: The parser.
 pub class Parser {
     #: The token stream being read.
@@ -59,6 +99,10 @@ pub class Parser {
     pub var expr_depth: int
     pub var yield_count: int
 
+    #: The names this file binds with `import`, which a pattern needs to tell
+    #: `m.Color.Red` (a variant of another module's enum) from `Color.Red`.
+    pub let module_names: set[str]
+
     pub var trial_active: bool
     var trial_failed: bool
     var trial_error_tok: int
@@ -69,6 +113,7 @@ pub class Parser {
         self.lexer = lexer
         self.file_id = lexer.file_id
         self.tokens = lexer.tokenize()
+        self.module_names = _scan_module_names(self.tokens)
         self.diagnostics = lexer.diagnostics
         self.had_error = false
         self.current = 0

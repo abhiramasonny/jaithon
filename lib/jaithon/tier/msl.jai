@@ -151,7 +151,11 @@ class _Msl {
                         let p = ps[j]
                         if f.vals[p].ty != T_I64 or self.ity[p] != "int" { continue }
                         let av = f.vals[a]
-                        let fits = if av.op == O_CI { av.imm >= -2147483648 and av.imm <= 2147483647 } else { self.int_type(a) == "int" }
+                        let fits = if av.op == O_CI {
+                            av.imm >= -2147483648 and av.imm <= 2147483647
+                        } else {
+                            self.int_type(a) == "int"
+                        }
                         if not fits {
                             self.ity[p] = "long"
                             changed = true
@@ -211,7 +215,9 @@ class _Msl {
                 out.push(f"    v{id} = as_type<int>(P[{w}]);")
             }
         }
-        out.push(f"    if (gid.x >= P[{self.nwords - 3}] || gid.y >= P[{self.nwords - 2}] || gid.z >= P[{self.nwords - 1}]) return;")
+        out.push(
+            f"    if (gid.x >= P[{self.nwords - 3}] || gid.y >= P[{self.nwords - 2}] || gid.z >= P[{self.nwords - 1}]) return;"
+        )
         for blk in f.blocks {
             if blk.dead { continue }
             for i in blk.insts {
@@ -258,7 +264,9 @@ class _Msl {
         return s + f"bb = {target}; continue;"
     }
 
-    pub fn fail(self, code: int, a: str, b: str, at: int) -> str { return f"{{ jfail(E, {code}u, {a}, {b}, {at}u); return; }}" }
+    pub fn fail(self, code: int, a: str, b: str, at: int) -> str {
+        return f"{{ jfail(E, {code}u, {a}, {b}, {at}u); return; }}"
+    }
 
     pub fn inst(self, id: int) -> str {
         let f = self.f
@@ -291,7 +299,11 @@ class _Msl {
         }
         if op == O_EXT {
             let w = v.imm & 63
-            let t = if v.imm < 64 { ["", "char", "short", "", "int"][w // 8] } else { ["", "uchar", "ushort", "", "uint"][w // 8] }
+            let t = if v.imm < 64 {
+                ["", "char", "short", "", "int"][w // 8]
+            } else {
+                ["", "uchar", "ushort", "", "uint"][w // 8]
+            }
             return f"{d} = ({self.ctype(id)})({t})({r(0)});"
         }
         if op == O_FADD { return f"{d} = {r(0)} + {r(1)};" }
@@ -313,7 +325,9 @@ class _Msl {
         if op == O_SEL { return f"{d} = {r(0)} ? {r(1)} : {r(2)};" }
         if op == O_FCMP and v.imm == C_UO { return f"{d} = isnan({r(0)}) || isnan({r(1)});" }
         if op == O_FCMP { return f"{d} = {r(0)} {_cop(v.imm)} {r(1)};" }
-        if op == O_ICMP and self.narrow(a[0]) and self.narrow(a[1]) { return f"{d} = {r(0)} {_cop(v.imm)} {r(1)};" }
+        if op == O_ICMP and self.narrow(a[0]) and self.narrow(a[1]) {
+            return f"{d} = {r(0)} {_cop(v.imm)} {r(1)};"
+        }
         if op == O_ICMP { return f"{d} = {l(0)} {_cop(v.imm)} {l(1)};" }
         if op == O_INDEX and self.int_type(id) == "int" {
             let fail = self.fail(ERR_INDEX, l(0), l(1), 0)

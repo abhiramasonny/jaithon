@@ -1,6 +1,8 @@
 // Photoreal raster passes: depth/normal/velocity prepass, forward PBR with image-based light, PCSS sun shadows,
 // ray-traced local-light shadows and reflections, the environment background and ray-traced ambient occlusion.
 
+constant bool kMask [[function_constant(0)]];
+
 struct HOut {
     float4 pos [[position, invariant]];
     float3 world;
@@ -85,6 +87,8 @@ static MatS evalMaterial(HOut in, bool front, constant NodeH &n, texture2d<float
     }
     m.base = b.rgb;
     m.alpha = b.a;
+    float ck = n.p4.y > 0.0 ? smoothstep(n.p4.x, n.p4.y, dist) : 0.0;
+    if (ck > 0.0) m.base = mix(m.base, canopyColor(in.world.xy, n.p4.z, n.p4.w), ck);
     float3 Ng = normalize(in.normal);
     if (!front) Ng = -Ng;
     if (n.p1.z < 0.5 && dot(Ng, V) < 0.0) Ng = -Ng;
@@ -107,7 +111,8 @@ static MatS evalMaterial(HOut in, bool front, constant NodeH &n, texture2d<float
         m.rough *= mr.g;
         m.metal *= mr.b;
     }
-    m.rough = clamp(m.rough, 0.035, 1.0);
+    m.rough = clamp(mix(m.rough, 0.9, ck), 0.035, 1.0);
+    m.N = normalize(mix(m.N, Ng, ck * 0.6));
     m.occl = 1.0;
     if ((tex & 8u) != 0) m.occl = mix(1.0, detailSample(t3, s, in.uv, far, k).r, n.p0.z);
     m.emissive = n.emissive.rgb;
@@ -124,7 +129,13 @@ fragment POutH fsPre(HOut in [[stage_in]], bool front [[front_facing]], constant
                      sampler s [[sampler(0)]]) {
     float3 V = f.viewport.z > 0.0 ? -normalize(f.invView[2].xyz) : normalize(f.camPos.xyz - in.world);
     MatS m = evalMaterial(in, front, n, t0, t1, t2, t3, t4, s, V, length(f.camPos.xyz - in.world));
-    if (n.p1.y > 1.5 && n.p1.y < 2.5 && m.alpha < n.p1.x) discard_fragment();
+    if (kMask && n.p1.y > 1.5 && n.p1.y < 2.5 && m.alpha < n.p1.x) discard_fragment();
+    if (kMask && n.p3.w > 0.0) {
+        float fd = length(f.camPos.xyz - in.world);
+        float fk = smoothstep(n.p3.w * 0.7, n.p3.w, fd);
+        float hv = float(pcgHash(uint(in.pos.x) * 1973u + uint(in.pos.y) * 9277u + uint(f.viewport.w) * 26699u) & 0xFFFFu) / 65535.0;
+        if (hv < fk) discard_fragment();
+    }
     POutH o;
     o.nr = float4(m.N, n.ids.w != 0 ? 1.0 : m.rough);
     float2 c = in.curr.xy / in.curr.w, p = in.prev.xy / max(in.prev.w, 1e-6);
@@ -325,7 +336,13 @@ fragment float4 fsHq(HOut in [[stage_in]], bool front [[front_facing]], constant
                      constant float4x4 *lmats [[buffer(11)]], sampler s [[sampler(0)]]) {
     float3 V = f.viewport.z > 0.0 ? -normalize(f.invView[2].xyz) : normalize(f.camPos.xyz - in.world);
     MatS m = evalMaterial(in, front, n, t0, t1, t2, t3, t4, s, V, length(f.camPos.xyz - in.world));
-    if (n.p1.y > 1.5 && n.p1.y < 2.5 && m.alpha < n.p1.x) discard_fragment();
+    if (kMask && n.p1.y > 1.5 && n.p1.y < 2.5 && m.alpha < n.p1.x) discard_fragment();
+    if (kMask && n.p3.w > 0.0) {
+        float fd = length(f.camPos.xyz - in.world);
+        float fk = smoothstep(n.p3.w * 0.7, n.p3.w, fd);
+        float hv = float(pcgHash(uint(in.pos.x) * 1973u + uint(in.pos.y) * 9277u + uint(f.viewport.w) * 26699u) & 0xFFFFu) / 65535.0;
+        if (hv < fk) discard_fragment();
+    }
     float alpha = (n.p1.y > 2.5 || (n.p1.y < 0.5 && m.alpha < 0.999)) ? m.alpha : 1.0;
     if (n.ids.w != 0) return float4(m.base + m.emissive, alpha);
     float3 N = m.N;

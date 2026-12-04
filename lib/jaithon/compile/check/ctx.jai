@@ -82,6 +82,9 @@ pub class Ctx {
     pub var imported_names: set[str]
     #: The module signature each `import` binding names, by that binding.
     pub var module_aliases: dict[str, any]
+    #: The enum each qualified pattern `m.Enum.Variant` named, by the owner as
+    #: written (`m.Enum`), for the emitter to read a variant's tag from.
+    pub var qualified_enums: dict[str, Node]
     #: The directory of the file being checked, where an import resolves from.
     pub var source_dir: str
     var narrow_symbols: list[Symbol]
@@ -161,6 +164,7 @@ pub class Ctx {
         self.foreign_origin = null
         self.imported_names = set()
         self.module_aliases = {}
+        self.qualified_enums = {}
         self.source_dir = ""
         self.narrow_symbols = []
         self.narrow_saved = []
@@ -302,6 +306,7 @@ pub class Ctx {
             let node = declared.node
             if declared.is_enum and node is not null { out[name] = node }
         }
+        for name in self.qualified_enums.keys() { out[name] = self.qualified_enums[name] }
         return out
     }
 

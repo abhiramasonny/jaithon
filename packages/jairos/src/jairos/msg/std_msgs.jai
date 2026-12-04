@@ -17,15 +17,13 @@ pub class Bool {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var data: bool
-    fn init(
-        self,
-        data: bool = false,
-    ) {
+
+    fn init(self, data: bool = false) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Bool) { return false }
+        if not other is Bool { return false }
         return self.data == other.data
     }
 
@@ -79,15 +77,13 @@ pub class Byte {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var data: int
-    fn init(
-        self,
-        data: int = 0,
-    ) {
+
+    fn init(self, data: int = 0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Byte) { return false }
+        if not other is Byte { return false }
         return self.data == other.data
     }
 
@@ -142,19 +138,15 @@ pub class MultiArrayDimension {
     pub var label: str
     pub var size: int
     pub var stride: int
-    fn init(
-        self,
-        label: str = "",
-        size: int = 0,
-        stride: int = 0,
-    ) {
+
+    fn init(self, label: str = "", size: int = 0, stride: int = 0) {
         self.label = label
         self.size = size
         self.stride = stride
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MultiArrayDimension) { return false }
+        if not other is MultiArrayDimension { return false }
         return self.label == other.label and self.size == other.size and self.stride == other.stride
     }
 
@@ -208,17 +200,14 @@ pub class MultiArrayLayout {
     pub static let PLAIN: bool = false
     pub var dim: list[MultiArrayDimension]
     pub var data_offset: int
-    fn init(
-        self,
-        dim: list[MultiArrayDimension]? = null,
-        data_offset: int = 0,
-    ) {
+
+    fn init(self, dim: list[MultiArrayDimension]? = null, data_offset: int = 0) {
         self.dim = dim ?? []
         self.data_offset = data_offset
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MultiArrayLayout) { return false }
+        if not other is MultiArrayLayout { return false }
         return self.dim == other.dim and self.data_offset == other.data_offset
     }
 
@@ -284,17 +273,14 @@ pub class ByteMultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: bytes
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: bytes? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: bytes? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? _EMPTY
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ByteMultiArray) { return false }
+        if not other is ByteMultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 
@@ -351,15 +337,13 @@ pub class Char {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var data: int
-    fn init(
-        self,
-        data: int = 0,
-    ) {
+
+    fn init(self, data: int = 0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Char) { return false }
+        if not other is Char { return false }
         return self.data == other.data
     }
 
@@ -416,13 +400,8 @@ pub class ColorRGBA {
     pub var g: float
     pub var b: float
     pub var a: float
-    fn init(
-        self,
-        r: float = 0.0,
-        g: float = 0.0,
-        b: float = 0.0,
-        a: float = 0.0,
-    ) {
+
+    fn init(self, r: float = 0.0, g: float = 0.0, b: float = 0.0, a: float = 0.0) {
         self.r = r
         self.g = g
         self.b = b
@@ -430,7 +409,7 @@ pub class ColorRGBA {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ColorRGBA) { return false }
+        if not other is ColorRGBA { return false }
         return self.r == other.r and self.g == other.g and self.b == other.b and self.a == other.a
     }
 
@@ -483,10 +462,11 @@ pub class Empty {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Empty) { return false }
+        if not other is Empty { return false }
         return true
     }
 
@@ -537,15 +517,13 @@ pub class Float32 {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 4
     pub var data: float
-    fn init(
-        self,
-        data: float = 0.0,
-    ) {
+
+    fn init(self, data: float = 0.0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Float32) { return false }
+        if not other is Float32 { return false }
         return self.data == other.data
     }
 
@@ -599,17 +577,14 @@ pub class Float32MultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: list[float]
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: list[float]? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: list[float]? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Float32MultiArray) { return false }
+        if not other is Float32MultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 
@@ -666,15 +641,13 @@ pub class Float64 {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 8
     pub var data: float
-    fn init(
-        self,
-        data: float = 0.0,
-    ) {
+
+    fn init(self, data: float = 0.0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Float64) { return false }
+        if not other is Float64 { return false }
         return self.data == other.data
     }
 
@@ -728,17 +701,14 @@ pub class Float64MultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: list[float]
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: list[float]? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: list[float]? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Float64MultiArray) { return false }
+        if not other is Float64MultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 
@@ -795,17 +765,14 @@ pub class Header {
     pub static let PLAIN: bool = false
     pub var stamp: Time
     pub var frame_id: str
-    fn init(
-        self,
-        stamp: Time? = null,
-        frame_id: str = "",
-    ) {
+
+    fn init(self, stamp: Time? = null, frame_id: str = "") {
         self.stamp = stamp ?? Time()
         self.frame_id = frame_id
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Header) { return false }
+        if not other is Header { return false }
         return self.stamp == other.stamp and self.frame_id == other.frame_id
     }
 
@@ -859,15 +826,13 @@ pub class Int16 {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 2
     pub var data: int
-    fn init(
-        self,
-        data: int = 0,
-    ) {
+
+    fn init(self, data: int = 0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Int16) { return false }
+        if not other is Int16 { return false }
         return self.data == other.data
     }
 
@@ -921,17 +886,14 @@ pub class Int16MultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: list[int]
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: list[int]? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: list[int]? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Int16MultiArray) { return false }
+        if not other is Int16MultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 
@@ -988,15 +950,13 @@ pub class Int32 {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 4
     pub var data: int
-    fn init(
-        self,
-        data: int = 0,
-    ) {
+
+    fn init(self, data: int = 0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Int32) { return false }
+        if not other is Int32 { return false }
         return self.data == other.data
     }
 
@@ -1050,17 +1010,14 @@ pub class Int32MultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: list[int]
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: list[int]? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: list[int]? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Int32MultiArray) { return false }
+        if not other is Int32MultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 
@@ -1117,15 +1074,13 @@ pub class Int64 {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 8
     pub var data: int
-    fn init(
-        self,
-        data: int = 0,
-    ) {
+
+    fn init(self, data: int = 0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Int64) { return false }
+        if not other is Int64 { return false }
         return self.data == other.data
     }
 
@@ -1179,17 +1134,14 @@ pub class Int64MultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: list[int]
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: list[int]? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: list[int]? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Int64MultiArray) { return false }
+        if not other is Int64MultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 
@@ -1246,15 +1198,13 @@ pub class Int8 {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var data: int
-    fn init(
-        self,
-        data: int = 0,
-    ) {
+
+    fn init(self, data: int = 0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Int8) { return false }
+        if not other is Int8 { return false }
         return self.data == other.data
     }
 
@@ -1308,17 +1258,14 @@ pub class Int8MultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: list[int]
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: list[int]? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: list[int]? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Int8MultiArray) { return false }
+        if not other is Int8MultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 
@@ -1374,15 +1321,13 @@ pub class String {
     pub static let FIELDS: str = "data:17:0:0:"
     pub static let PLAIN: bool = false
     pub var data: str
-    fn init(
-        self,
-        data: str = "",
-    ) {
+
+    fn init(self, data: str = "") {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is String) { return false }
+        if not other is String { return false }
         return self.data == other.data
     }
 
@@ -1436,15 +1381,13 @@ pub class UInt16 {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 2
     pub var data: int
-    fn init(
-        self,
-        data: int = 0,
-    ) {
+
+    fn init(self, data: int = 0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UInt16) { return false }
+        if not other is UInt16 { return false }
         return self.data == other.data
     }
 
@@ -1498,17 +1441,14 @@ pub class UInt16MultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: list[int]
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: list[int]? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: list[int]? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UInt16MultiArray) { return false }
+        if not other is UInt16MultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 
@@ -1565,15 +1505,13 @@ pub class UInt32 {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 4
     pub var data: int
-    fn init(
-        self,
-        data: int = 0,
-    ) {
+
+    fn init(self, data: int = 0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UInt32) { return false }
+        if not other is UInt32 { return false }
         return self.data == other.data
     }
 
@@ -1627,17 +1565,14 @@ pub class UInt32MultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: list[int]
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: list[int]? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: list[int]? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UInt32MultiArray) { return false }
+        if not other is UInt32MultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 
@@ -1694,15 +1629,13 @@ pub class UInt64 {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 8
     pub var data: int
-    fn init(
-        self,
-        data: int = 0,
-    ) {
+
+    fn init(self, data: int = 0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UInt64) { return false }
+        if not other is UInt64 { return false }
         return self.data == other.data
     }
 
@@ -1756,17 +1689,14 @@ pub class UInt64MultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: list[int]
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: list[int]? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: list[int]? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UInt64MultiArray) { return false }
+        if not other is UInt64MultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 
@@ -1823,15 +1753,13 @@ pub class UInt8 {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var data: int
-    fn init(
-        self,
-        data: int = 0,
-    ) {
+
+    fn init(self, data: int = 0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UInt8) { return false }
+        if not other is UInt8 { return false }
         return self.data == other.data
     }
 
@@ -1885,17 +1813,14 @@ pub class UInt8MultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: bytes
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: bytes? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: bytes? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? _EMPTY
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UInt8MultiArray) { return false }
+        if not other is UInt8MultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 

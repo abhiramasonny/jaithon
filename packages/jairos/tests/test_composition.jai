@@ -45,14 +45,36 @@ fn test_container_services_load_list_unload() -> void {
     let load = user.client(LoadNode, "/ComponentManager/_container/load_node")
     let unload = user.client(UnloadNode, "/ComponentManager/_container/unload_node")
     let list_ = user.client(ListNodes, "/ComponentManager/_container/list_nodes")
-    let r1 = load.call(LoadNode.Request(package_name: "jairos.demos.composition", plugin_name: "composition::Talker"), 2.0)
+    let r1 = load.call(
+        LoadNode.Request(
+            package_name: "jairos.demos.composition",
+            plugin_name: "composition::Talker"
+        ),
+        2.0
+    )
     assert_true(r1.success)
     assert_eq(r1.full_node_name, "/talker")
     assert_eq(r1.unique_id, 1)
-    let r2 = load.call(LoadNode.Request(package_name: "jairos.demos.composition", plugin_name: "composition::Listener", node_name: "ears", node_namespace: "/robot", remap_rules: ["chatter:=/chatter"], log_level: 40), 2.0)
+    let r2 = load.call(
+        LoadNode.Request(
+            package_name: "jairos.demos.composition",
+            plugin_name: "composition::Listener",
+            node_name: "ears",
+            node_namespace: "/robot",
+            remap_rules: ["chatter:=/chatter"],
+            log_level: 40
+        ),
+        2.0
+    )
     assert_true(r2.success)
     assert_eq(r2.full_node_name, "/robot/ears")
-    let bad = load.call(LoadNode.Request(package_name: "jairos.demos.composition", plugin_name: "composition::Nope"), 2.0)
+    let bad = load.call(
+        LoadNode.Request(
+            package_name: "jairos.demos.composition",
+            plugin_name: "composition::Nope"
+        ),
+        2.0
+    )
     assert_false(bad.success)
     assert_true(bad.error_message.contains("no component named composition::Nope"))
     let listed = list_.call(ListNodes.Request(), 2.0)
@@ -80,12 +102,22 @@ fn test_parameters_and_extra_arguments_through_load_node() -> void {
     ros.register_component("test::Plain", Plain)
     let pv = Parameter("rate", 30).to_parameter_msg()
     let extra = Parameter("use_intra_process_comms", true).to_parameter_msg()
-    let resp = container.on_load(LoadNode.Request(plugin_name: "test::Plain", parameters: [pv], extra_arguments: [extra]), LoadNode.Response())
+    let resp = container.on_load(
+        LoadNode.Request(
+            plugin_name: "test::Plain",
+            parameters: [pv],
+            extra_arguments: [extra]
+        ),
+        LoadNode.Response()
+    )
     assert_true(resp.success)
     let n: any = container.loaded[resp.unique_id]
     assert_eq(n.get_parameter("rate").value, 30)
     let wrong = Parameter("use_intra_process_comms", 1).to_parameter_msg()
-    let refused = container.on_load(LoadNode.Request(plugin_name: "test::Plain", extra_arguments: [wrong]), LoadNode.Response())
+    let refused = container.on_load(
+        LoadNode.Request(plugin_name: "test::Plain", extra_arguments: [wrong]),
+        LoadNode.Response()
+    )
     assert_false(refused.success)
     assert_true(refused.error_message.contains("must be a bool"))
     ctx.shutdown()
@@ -94,8 +126,14 @@ fn test_parameters_and_extra_arguments_through_load_node() -> void {
 fn test_manual_composition() -> void {
     let ctx = fresh()
     let container = ComponentContainer(context: ctx)
-    let talker = ros.with_node_options(NodeOptions(context: ctx), || __prim__.import_module("jairos.demos.composition").Talker())
-    let listener = ros.with_node_options(NodeOptions(context: ctx), || __prim__.import_module("jairos.demos.composition").Listener())
+    let talker = ros.with_node_options(
+        NodeOptions(context: ctx),
+        || __prim__.import_module("jairos.demos.composition").Talker()
+    )
+    let listener = ros.with_node_options(
+        NodeOptions(context: ctx),
+        || __prim__.import_module("jairos.demos.composition").Listener()
+    )
     assert_eq(container.add_node(talker), 1)
     assert_eq(container.add_node(listener), 2)
     ctx.domain.time.advance(ros.sec(1.0))
@@ -113,20 +151,35 @@ fn test_isolated_container_runs_each_component_in_its_own_isolate() -> void {
     container.executor.add_node(probe)
     var heard: list[str] = []
     probe.subscribe(String, "/chatter", |m| heard.push(m.data))
-    let (sid, sname) = container.load(LoadRequest("jairos.demos.composition", "composition::Server"))
-    let (tid, tname) = container.load(LoadRequest("jairos.demos.composition", "composition::Talker", "fast_talker"))
+    let (sid, sname) = container.load(
+        LoadRequest("jairos.demos.composition", "composition::Server")
+    )
+    let (tid, tname) = container.load(
+        LoadRequest(
+            "jairos.demos.composition",
+            "composition::Talker",
+            "fast_talker"
+        )
+    )
     assert_eq(sname, "/Server")
     assert_eq(tname, "/fast_talker")
-    assert_throws(ComponentError, || container.load(LoadRequest("jairos.demos.composition", "composition::Nope")))
+    assert_throws(
+        ComponentError,
+        || container.load(LoadRequest("jairos.demos.composition", "composition::Nope"))
+    )
     let add = probe.client(ros.lookup("example_interfaces/srv/AddTwoInts"), "add_two_ints")
     assert_true(add.wait_for_service(5.0))
     let t0 = monotonic_ns()
-    while heard.len() == 0 and monotonic_ns() - t0 < 5_000_000_000 { container.executor.spin_once(0.05) }
+    while heard.len() == 0 and monotonic_ns() - t0 < 5_000_000_000 {
+        container.executor.spin_once(0.05)
+    }
     assert_true(heard.len() >= 1)
     assert_eq(container.list().map(|p| p[1]), ["/Server", "/fast_talker"])
     assert_true(container.unload(sid))
     let t1 = monotonic_ns()
-    while add.service_is_ready() and monotonic_ns() - t1 < 5_000_000_000 { probe.wait_for_graph_change(timeout: 0.05) }
+    while add.service_is_ready() and monotonic_ns() - t1 < 5_000_000_000 {
+        probe.wait_for_graph_change(timeout: 0.05)
+    }
     assert_false(add.service_is_ready())
     assert_true(container.unload(tid))
     ctx.shutdown()

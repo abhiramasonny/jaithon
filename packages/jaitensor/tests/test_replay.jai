@@ -239,7 +239,13 @@ fn test_fit_replays_and_agrees_with_the_graph() -> void {
                 ]
             )
             model.compile(optimizer: optimizer_named(name), loss: SparseCategoricalCrossentropy())
-            let history = model.fit(data, epochs: 6, batch_size: 32, verbose: false, plot_path: null)
+            let history = model.fit(
+                data,
+                epochs: 6,
+                batch_size: 32,
+                verbose: false,
+                plot_path: null
+            )
             assert_eq(model.training_route(), "compiled", f"{name} took the wrong path")
             if replaying {
                 assert_true(replay_refusal() is null, f"{name} did not replay: {replay_refusal()}")

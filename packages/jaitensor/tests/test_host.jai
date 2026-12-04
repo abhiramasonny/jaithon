@@ -241,7 +241,7 @@ fn test_a_large_host_adam_update_matches_the_formula() -> void {
         var g: list[float] = []
         for index in 0..count {
             w.push(float(index % 97) * 0.01 - 0.5)
-            g.push(float((index * 7) % 89) * 0.02 - 0.9)
+            g.push(float(index * 7 % 89) * 0.02 - 0.9)
         }
         let value = Tensor([count], w)
         let grad = Tensor([count], g)
