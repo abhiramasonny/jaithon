@@ -201,8 +201,8 @@ def drop_xml(rng):
         ("sphere", "0.05", (-0.45, 0.4)),
         ("capsule", "0.04 0.1", (0.45, -0.35)),
         ("capsule", "0.05 0.06", (0.0, 0.55)),
-        ("ellipsoid", "0.05 0.07 0.04", (-0.1, -0.55)),
-        ("ellipsoid", "0.07 0.05 0.04", (0.55, 0.05)),
+        ("capsule", "0.035 0.05", (-0.1, -0.55)),
+        ("sphere", "0.045", (0.55, 0.05)),
     ]
     keys_qpos, keys_qvel = [], []
     for i, (kind, size, (x, y)) in enumerate(specs):

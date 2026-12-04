@@ -1,11 +1,11 @@
-#: Height fields against MuJoCo 4.0.1 (tools/make_hfield_golden.py): loading, contacts against every convex geom, a drop
-#: trajectory; box and cylinder prisms are FMA-sensitive in MuJoCo's EPA, so they get bounded counts and a settle test.
+#: Height fields against MuJoCo 4.0.1 (tools/make_hfield_golden.py): loading, contacts against every convex geom and a
+#: sphere and capsule drop; box prisms hit MuJoCo's FMA-dependent EPA stop, so boxes get a bounded count and a settle test.
 import std.math as math
 import jaizebo.phys.kernels as kernels
 from std.io import read_file
 from std.json import parse
 from std.test import assert_eq, assert_true
-from jaizebo.phys.mjcf import load_mjcf_string
+from jaizebo.phys.mjcf import load_mjcf_string, MjcfLoader
 from jaizebo.phys.multibody import Builder, Model, GEOM_HFIELD, JNT_FREE
 from jaizebo.phys.world import World
 
@@ -168,7 +168,7 @@ fn test_bodies_dropped_on_hfield_match_mujoco() -> void {
     print(f"hfield_drop: worst qpos error {worst}, up to {most} contacts")
     assert_eq(__prim__.tier_stats()[1], before[1], "the step fell back to the interpreter")
     assert_true(most > 8, "bodies rest on the hfield")
-    assert_true(worst < 2e-6, f"hfield_drop: worst qpos error {worst}")
+    assert_true(worst < 1e-8, f"hfield_drop: worst qpos error {worst}")
 }
 
 let _BOXES = """<mujoco><option timestep="0.002"/><asset>
@@ -195,5 +195,19 @@ fn test_boxes_and_a_cylinder_settle_on_hfield() -> void {
     assert_true(ground >= 6, f"{ground} hfield contacts at rest")
     assert_true(deepest > -2e-3, f"penetration {deepest}")
     for k in 0..w.model.nv { assert_true(math.fabs(w.qvel[k]) < 0.1, f"qvel[{k}] = {w.qvel[k]}") }
-    for b in 0..3 { assert_true(w.qpos[7 * b + 2] > 0.0, f"body {b} fell through") }
+    let rest: list[float] = [0.062, 0.044, 0.034]
+    for b in 0..3 {
+        assert_true(
+            math.fabs(w.qpos[7 * b + 2] - rest[b]) < 1.5e-3,
+            f"body {b} rests at {w.qpos[7 * b + 2]}"
+        )
+    }
+}
+
+fn test_geoms_on_a_skipped_hfield_file_are_skipped() -> void {
+    let loader = MjcfLoader()
+    let b = loader.load_string("""<mujoco><asset><hfield name="t" file="terrain.png" size="1 1 0.1 0.1"/></asset>
+<worldbody><geom type="hfield" hfield="t"/><body><freejoint/><geom type="sphere" size="0.1"/></body></worldbody></mujoco>""")
+    assert_eq(b.geoms.len(), 1)
+    assert_eq(loader.issues.len(), 2)
 }
