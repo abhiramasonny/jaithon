@@ -233,6 +233,35 @@ pub class Node {
         let me = self.id
         let isolate_rid = rt.rid
         let enclave = ctx.args.enclave ?? "/"
+        ctx.domain.hold()
+        try {
+            self.build(ctx, rt, me, new_name, new_ns, isolate_rid, enclave, logger_name, with_rosout, start_parameter_event_publisher, with_services, start_type_description_service, enable_logger_service)
+        } finally {
+            ctx.domain.release()
+        }
+        self.parameters.listener = self.on_parameters_changed
+        if automatically_declare_parameters_from_overrides {
+            for (k, v) in overrides.items() { self.declare_parameter(k, v) }
+        }
+        if not self.parameters.has("use_sim_time") { self.declare_parameter("use_sim_time", false) }
+    }
+
+    fn build(
+        self,
+        ctx: Context,
+        rt: any,
+        me: int,
+        new_name: str,
+        new_ns: str,
+        isolate_rid: int,
+        enclave: str,
+        logger_name: str,
+        with_rosout: bool,
+        start_parameter_event_publisher: bool,
+        with_services: bool,
+        start_type_description_service: bool,
+        enable_logger_service: bool
+    ) -> void {
         ctx.domain.update(fn(gr: dict[str, any]) -> any {
             gr["nodes"][me] = {"name": new_name, "ns": new_ns, "rid": isolate_rid, "enclave": enclave}
             return null
@@ -251,11 +280,6 @@ pub class Node {
         if start_parameter_event_publisher {
             self.parameter_events = Publisher[ParameterEvent](self, ParameterEvent, "/parameter_events", QoS.parameter_events(), PublisherEventCallbacks())
         }
-        self.parameters.listener = self.on_parameters_changed
-        if automatically_declare_parameters_from_overrides {
-            for (k, v) in overrides.items() { self.declare_parameter(k, v) }
-        }
-        if not self.parameters.has("use_sim_time") { self.declare_parameter("use_sim_time", false) }
         if with_services { self.own(ParameterService(self)) }
         if start_type_description_service { self.own(TypeDescriptionService(self)) }
         if enable_logger_service { self.own(LoggerService(self)) }
