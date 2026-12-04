@@ -7,12 +7,12 @@ import jairos as ros
 from jairos import Context, TimeSource, SingleThreadedExecutor, Node, Time
 from jairos.image import encode_png, decode_png, encode_jpeg, decode_jpeg, ImagePublisher, ImageSubscriber
 from jairos.image import CameraPublisher, CameraSubscriber, camera_info_topic, compress, decompress, list_transports
-from jairos.image import encode_compressed_depth, decode_compressed_depth, CvBridge, CvBridgeError
+from jairos.image import encode_compressed_depth, decode_compressed_depth, CvBridge, CvBridgeError, CodecError
 from jairos.message_filters import SimpleFilter, Cache, TimeSynchronizer, ApproximateTimeSynchronizer, Chain, PassThrough
 from jairos.msg.sensor_msgs import Image, CameraInfo
 from jairos.msg.std_msgs import Header
 from jairos.msg.builtin_interfaces import Time as TimeMsg
-from std.test import assert_eq, assert_true, assert_false, assert_throws
+from std.test import assert_eq, assert_true, assert_false, assert_throws, assert_near
 
 fn golden(name: str) -> str {
     for line in __prim__.traceback() {
@@ -217,17 +217,7 @@ fn test_compressed_depth_both_kinds() -> void {
     assert_eq(raw[0], [500, 0, 9999])
 }
 
-fn _jaicv_ok() -> bool {
-    try {
-        __prim__.import_module("jaicv.core.mat").Mat.from_bytes(1, 1, 0, bytes([1]))
-        return true
-    } catch e: Error {
-        return false
-    }
-}
-
 fn test_cv_bridge_round_trips_and_conversions() -> void {
-    if not _jaicv_ok() { return }
     let bridge = CvBridge()
     let img = rgb_image()
     let mat = bridge.imgmsg_to_cv2(img)
@@ -256,4 +246,80 @@ fn test_cv_bridge_round_trips_and_conversions() -> void {
     assert_eq(c.format, "png")
     let again = bridge.compressed_imgmsg_to_cv2(c, "rgb8")
     assert_eq(bridge.cv2_to_imgmsg(again, "rgb8").data, img.data)
+}
+
+fn test_png_round_trips_every_8bit_layout() -> void {
+    for (enc, ch) in [("mono8", 1), ("rgb8", 3), ("bgr8", 3), ("rgba8", 4), ("bgra8", 4)] {
+        var px: list[int] = []
+        for i in 0..37 * 23 * ch { px.push(i * 7919 % 256) }
+        let img = Image(height: 23, width: 37, encoding: enc, step: 37 * ch, data: bytes(px))
+        for level in [1, 3] {
+            let p = encode_png(img, level)
+            assert_eq(decode_png(p, enc).data, img.data)
+            assert_eq(decode_png(p).encoding, if ch == 1 {
+                "mono8"
+            } elif ch == 3 {
+                "rgb8"
+            } else {
+                "rgba8"
+            })
+        }
+    }
+}
+
+fn test_compressed_depth_rvl() -> void {
+    let tiny = Image(height: 1, width: 3, encoding: "16UC1", step: 6)
+    tiny.data = __prim__.bytes_pack(0, "3H", [[0, 0, 5]])
+    let (t, tf) = encode_compressed_depth(tiny, format: "rvl")
+    assert_eq(tf, "16UC1; compressedDepth rvl")
+    assert_eq(t.slice(12, t.len()), bytes([3, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0xA1, 0x21]))
+    var px: list[int] = []
+    for i in 0..64 * 48 { px.push(if i % 7 == 0 { 0 } else { 500 + i % 97 * 13 }) }
+    let mm = Image(height: 48, width: 64, encoding: "16UC1", step: 128)
+    mm.data = __prim__.bytes_pack(0, f"{px.len()}H", [px])
+    let (d16, f16) = encode_compressed_depth(mm, format: "rvl")
+    assert_eq(decode_compressed_depth(d16, "16UC1", "rvl").data, mm.data)
+    let depth = Image(height: 1, width: 4, encoding: "32FC1", step: 16)
+    depth.data = __prim__.bytes_pack(0, "4f", [[0.5, 2.0, 12.0, 3.25]])
+    let (df, ff) = encode_compressed_depth(depth, format: "rvl")
+    assert_eq(ff, "32FC1; compressedDepth rvl")
+    let back: list[any] = __prim__.bytes_unpack(
+        "4f",
+        decode_compressed_depth(df, "32FC1", "rvl").data,
+        0,
+        0
+    )
+    let vals: list[float] = back[0]
+    assert_near(vals[0], 0.5, 0.001)
+    assert_near(vals[3], 3.25, 0.01)
+    assert_true(vals[2] != vals[2])
+    assert_throws(CodecError, || decode_compressed_depth(df.slice(0, 20), "32FC1", "rvl"))
+}
+
+fn test_malformed_depth_and_png_are_refused() -> void {
+    assert_eq(__prim__.inflate(bytes([]), 1000).len(), 0)
+    assert_throws(ValueError, || __prim__.inflate(__prim__.deflate(bytes([0] * 5000), 6), 100, 200))
+    var px: list[int] = []
+    for i in 0..16 * 12 { px.push(if i % 5 == 0 { 0 } else { 400 + i * 37 % 3000 }) }
+    let img = Image(height: 12, width: 16, encoding: "16UC1", step: 32)
+    img.data = __prim__.bytes_pack(0, f"{px.len()}H", [px])
+    var seed = 7
+    for round in 0..400 {
+        let kind = if round % 2 == 0 { "rvl" } else { "png" }
+        let (data, _f) = encode_compressed_depth(img, format: kind)
+        var b: list[int] = __prim__.bytes_to_list(data)
+        for e in 0..3 {
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            let at = seed % b.len()
+            if seed % 5 == 0 { b = b.slice(0, max(1, at)) } else { b[at] = seed // 7 % 256 }
+        }
+        try {
+            decode_compressed_depth(bytes(b), "16UC1", kind)
+        } catch err: Error {
+        }
+        try {
+            decode_png(bytes(b).slice(12, b.len()))
+        } catch err: Error {
+        }
+    }
 }

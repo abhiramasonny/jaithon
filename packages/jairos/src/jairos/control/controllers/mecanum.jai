@@ -10,8 +10,20 @@ from ...msg.control_msgs import MecanumDriveControllerState
 from ..hardware import ReturnType
 from ..controller import ChainableControllerInterface, InterfaceConfiguration, InterfaceConfigurationType, register_controller
 from ..kernels import is_finite
+from ..rate_limiter import RateLimiter
 
 let _WHEELS = ["front_left", "front_right", "rear_right", "rear_left"]
+let _AXES = ["linear.x", "linear.y", "angular.z"]
+let _LIMITS = [
+    "min_velocity",
+    "max_velocity",
+    "max_acceleration_reverse",
+    "max_acceleration",
+    "max_deceleration",
+    "max_deceleration_reverse",
+    "min_jerk",
+    "max_jerk",
+]
 
 #: mecanum_drive_controller's Odometry: base velocities from the four wheel velocities (front left, rear left,
 #: rear right, front right), with the base frame offset `(x, y, theta)` from the robot center.
@@ -90,9 +102,13 @@ pub class MecanumDriveController extends ChainableControllerInterface {
     pub var odom_pub: any
     pub var tf_pub: any
     pub var state_pub: any
+    pub var limiters: list[RateLimiter]
+    pub var previous: list[list[float]]
 
     pub fn init(self) {
         super.init()
+        self.limiters = [RateLimiter(), RateLimiter(), RateLimiter()]
+        self.previous = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
         self.chainable = true
         self.commands = []
         self.states = []
@@ -126,6 +142,9 @@ pub class MecanumDriveController extends ChainableControllerInterface {
         self.param("enable_odom_tf", true)
         self.floats("pose_covariance_diagonal")
         self.floats("twist_covariance_diagonal")
+        for a in _AXES {
+            for l in _LIMITS { self.param(a + "." + l, float("nan")) }
+        }
         return TransitionCallbackReturn.SUCCESS
     }
 
@@ -163,6 +182,13 @@ pub class MecanumDriveController extends ChainableControllerInterface {
         let tc = self.floats("twist_covariance_diagonal")
         self.pose_cov = if pc.len() == 6 { pc } else { [0.0] * 6 }
         self.twist_cov = if tc.len() == 6 { tc } else { [0.0] * 6 }
+        try {
+            self.limiters = _AXES.map(|a| self.limiter_for(a))
+        } catch err: ValueError {
+            self.get_logger().error(f"Failed to configure speed limiters: {err.message}")
+            return TransitionCallbackReturn.ERROR
+        }
+        self.previous = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
         let n = self.get_node()
         if self.sub == null {
             self.sub = n.subscribe(TwistStamped, "~/reference", self.on_reference)
@@ -171,6 +197,11 @@ pub class MecanumDriveController extends ChainableControllerInterface {
             self.state_pub = n.publisher(MecanumDriveControllerState, "~/controller_state")
         }
         return TransitionCallbackReturn.SUCCESS
+    }
+
+    fn limiter_for(self, axis: str) -> RateLimiter {
+        let v = _LIMITS.map(|l| float(self.param(axis + "." + l, float("nan"))))
+        return RateLimiter(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7])
     }
 
     fn on_reference(self, msg: TwistStamped) -> void {
@@ -202,6 +233,7 @@ pub class MecanumDriveController extends ChainableControllerInterface {
     pub fn on_activate(self, previous: LifecycleState) -> TransitionCallbackReturn {
         for i in 0..3 { self.set_reference(i, float("nan")) }
         self.have_ref = false
+        self.previous = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
         return TransitionCallbackReturn.SUCCESS
     }
 
@@ -226,11 +258,18 @@ pub class MecanumDriveController extends ChainableControllerInterface {
         if s.all(|v| v == v) {
             self.odom.update(s[0], s[3], s[2], s[1], float(period.nanoseconds) / 1e9)
         }
-        let vx = self.get_reference(0)
-        let vy = self.get_reference(1)
-        let wz = self.get_reference(2)
+        var vx = self.get_reference(0)
+        var vy = self.get_reference(1)
+        var wz = self.get_reference(2)
         var wheels = [0.0, 0.0, 0.0, 0.0]
-        if is_finite(vx) and is_finite(vy) and is_finite(wz) {
+        if vx == vx and vy == vy and wz == wz {
+            let dt = float(period.nanoseconds) / 1e9
+            let last = self.previous[1]
+            let before = self.previous[0]
+            vx = self.limiters[0].limit(vx, last[0], before[0], dt)
+            vy = self.limiters[1].limit(vy, last[1], before[1], dt)
+            wz = self.limiters[2].limit(wz, last[2], before[2], dt)
+            self.previous = [last, [vx, vy, wz]]
             let th = self.odom.offset[2]
             let c = cos(th)
             let sn = sin(th)
@@ -239,6 +278,8 @@ pub class MecanumDriveController extends ChainableControllerInterface {
             let k = self.odom.lxly * wz
             let r = self.odom.radius
             wheels = [(cx - cy - k) / r, (cx + cy + k) / r, (cx - cy + k) / r, (cx + cy - k) / r]
+        } else {
+            self.previous = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
         }
         for i in 0..4 { self.values[self.command_interfaces[i].slot] = wheels[i] }
         if self.timeout_ns == 0 {
