@@ -4,6 +4,7 @@
     "packages/jaicv",
     "packages/jaiframe",
     "packages/jailearn",
+    "packages/jailocalization",
     "packages/jainum",
     "packages/jaiplot",
     "packages/jaipx4",

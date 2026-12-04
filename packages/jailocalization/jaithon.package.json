@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "name": "jailocalization",
+  "version": "0.1.0",
+  "description": "robot_localization on jaiROS: the EKF and UKF state estimation nodes and navsat_transform, with upstream's parameters, topics and services",
+  "source": "src",
+  "dependencies": {
+    "jairos": "^0.1.0"
+  }
+}
