@@ -1,6 +1,6 @@
 #: Every compiled kernel of the physics step in one module, so the whole step is a single compiled call
 #: (the typed tier only calls compiled code within a module): math, dynamics, constraints, solver, integrator, collision.
-from std.math import sqrt, floor, fabs
+from std.math import sqrt, floor, ceil, fabs
 
 @compile
 fn _kcos(x: float) -> float {
@@ -2650,6 +2650,7 @@ pub fn collide_pairs(
                 continue
             }
         }
+        let ncap = if t1 == 1 { 50 } else { 8 }
         let k = narrowphase(
             g1,
             g2,
@@ -2667,7 +2668,7 @@ pub fn collide_pairs(
             margin,
             nout,
             0,
-            8,
+            ncap,
             bvh_adr,
             bvh_box,
             bvh_node,
@@ -3599,7 +3600,7 @@ pub fn col_aabb(
         var cx = geom_xpos[3 * g]
         var cy = geom_xpos[3 * g + 1]
         var cz = geom_xpos[3 * g + 2]
-        if t == 7 {
+        if t == 7 or t == 1 {
             let lx = geom_lbox[6 * g]
             let ly = geom_lbox[6 * g + 1]
             let lz = geom_lbox[6 * g + 2]
@@ -6286,6 +6287,21 @@ fn _n_gsup1(w: list[float], iw: list[int], vert: list[float], k: int, d: int, re
     let t = iw[ib]
     let mode = iw[ib + 1]
     let m = ob + 3
+    if t == 1 {
+        let p = if w[d + 2] < 0.0 { _NH_PRISM } else { _NH_PRISM + 9 }
+        var bi = p
+        var best = w[p] * w[d] + w[p + 1] * w[d + 1] + w[p + 2] * w[d + 2]
+        for j in 1..3 {
+            let q = p + 3 * j
+            let dt = w[q] * w[d] + w[q + 1] * w[d + 1] + w[q + 2] * w[d + 2]
+            if dt > best {
+                best = dt
+                bi = q
+            }
+        }
+        _n_gcopy(w, res, bi)
+        return
+    }
     if mode == 1 {
         _n_gcopy(w, res, ob)
         return
@@ -6412,7 +6428,7 @@ fn _n_gdiscrete(w: list[float], iw: list[int], k: int) -> bool {
     let mode = iw[128 + 8 * k + 1]
     if mode != 0 { return true }
     let t = iw[128 + 8 * k]
-    return t == 6 or t == 7
+    return t == 6 or t == 7 or t == 1
 }
 
 @compile
@@ -7674,6 +7690,173 @@ fn _n_convex(
     )
 }
 
+const _NH_PRISM: int = 3900
+const _NH_DIR: int = 3920
+const _NH_RES: int = 3923
+const _NH_MAXCON: int = 50
+
+@compile
+fn _n_hprism(
+    w: list[float],
+    vert: list[float],
+    h: int,
+    r: int,
+    c: int,
+    i: int,
+    dx: float,
+    dy: float
+) -> void {
+    let p = _NH_PRISM
+    for k in 0..3 {
+        w[p + k] = w[p + 3 + k]
+        w[p + 3 + k] = w[p + 6 + k]
+        w[p + 9 + k] = w[p + 12 + k]
+        w[p + 12 + k] = w[p + 15 + k]
+    }
+    let rr = r + 1 - i
+    let x = dx * float(c) - vert[h + 2]
+    let y = dy * float(rr) - vert[h + 3]
+    w[p + 6] = x
+    w[p + 15] = x
+    w[p + 7] = y
+    w[p + 16] = y
+    w[p + 17] = vert[h + 6 + rr * int(vert[h + 1]) + c] * vert[h + 4]
+}
+
+@compile
+fn _n_hsup(
+    w: list[float],
+    iw: list[int],
+    vert: list[float],
+    x: float,
+    y: float,
+    z: float,
+    c: int
+) -> float {
+    w[_NH_DIR] = x
+    w[_NH_DIR + 1] = y
+    w[_NH_DIR + 2] = z
+    _n_gsup1(w, iw, vert, 1, _NH_DIR, _NH_RES)
+    return w[_NH_RES + c]
+}
+
+@compile
+fn _n_hfield(
+    out: list[float],
+    o: int,
+    cap: int,
+    margin: float,
+    xp: list[float],
+    xm: list[float],
+    sz: list[float],
+    g1: int,
+    g2: int,
+    t2: int,
+    dataid: list[int],
+    mesh_vertadr: list[int],
+    mesh_vertnum: list[int],
+    vert: list[float],
+    w: list[float],
+    iw: list[int]
+) -> int {
+    let mid = dataid[g1]
+    if mid < 0 or t2 == 7 and dataid[g2] < 0 { return 0 }
+    let h = 3 * mesh_vertadr[mid]
+    let nrow = int(vert[h])
+    let ncol = int(vert[h + 1])
+    let size0 = vert[h + 2]
+    let size1 = vert[h + 3]
+    let size2 = vert[h + 4]
+    let size3 = vert[h + 5]
+    let a = 9 * g1
+    let b = 9 * g2
+    let px = xp[3 * g2] - xp[3 * g1]
+    let py = xp[3 * g2 + 1] - xp[3 * g1 + 1]
+    let pz = xp[3 * g2 + 2] - xp[3 * g1 + 2]
+    _n_gload(w, iw, 1, g2, t2, xp, xm, sz, dataid, mesh_vertadr, mesh_vertnum, 0.0)
+    w[528] = xm[a] * px + xm[a + 3] * py + xm[a + 6] * pz
+    w[529] = xm[a + 1] * px + xm[a + 4] * py + xm[a + 7] * pz
+    w[530] = xm[a + 2] * px + xm[a + 5] * py + xm[a + 8] * pz
+    for i in 0..3 {
+        for j in 0..3 {
+            w[531 + 3 * i + j] = xm[a + i] * xm[b + j] +
+                xm[a + 3 + i] * xm[b + 3 + j] +
+                xm[a + 6 + i] * xm[b + 6 + j]
+        }
+    }
+    w[527] = margin
+    iw[128] = 1
+    iw[129] = 0
+    iw[130] = -1
+    iw[131] = 0
+    iw[132] = 0
+    let xmax = _n_hsup(w, iw, vert, 1.0, 0.0, 0.0, 0) + margin
+    let xmin = _n_hsup(w, iw, vert, -1.0, 0.0, 0.0, 0) - margin
+    let ymax = _n_hsup(w, iw, vert, 0.0, 1.0, 0.0, 1) + margin
+    let ymin = _n_hsup(w, iw, vert, 0.0, -1.0, 0.0, 1) - margin
+    let zmax = _n_hsup(w, iw, vert, 0.0, 0.0, 1.0, 2) + margin
+    let zmin = _n_hsup(w, iw, vert, 0.0, 0.0, -1.0, 2) - margin
+    if xmin > size0 or
+        xmax < -size0 or
+        ymin > size1 or
+        ymax < -size1 or
+        zmin > size2 or
+        zmax < -size3 {
+        return 0
+    }
+    let cmin = max(0, int(floor((xmin + size0) / (2.0 * size0) * float(ncol - 1))))
+    let cmax = min(ncol - 1, int(ceil((xmax + size0) / (2.0 * size0) * float(ncol - 1))))
+    let rmin = max(0, int(floor((ymin + size1) / (2.0 * size1) * float(nrow - 1))))
+    let rmax = min(nrow - 1, int(ceil((ymax + size1) / (2.0 * size1) * float(nrow - 1))))
+    w[543] = margin
+    let dx = 2.0 * size0 / float(ncol - 1)
+    let dy = 2.0 * size1 / float(nrow - 1)
+    let p = _NH_PRISM
+    w[p + 2] = -size3
+    w[p + 5] = -size3
+    w[p + 8] = -size3
+    let lim = min(cap, _NH_MAXCON)
+    let nrm = _NG_T + 170
+    var n = 0
+    for r in rmin..rmax {
+        _n_hprism(w, vert, h, r, cmin, 0, dx, dy)
+        _n_hprism(w, vert, h, r, cmin, 1, dx, dy)
+        for c in cmin + 1..cmax + 1 {
+            for i in 0..2 {
+                _n_hprism(w, vert, h, r, c, i, dx, dy)
+                if w[p + 11] < zmin and w[p + 14] < zmin and w[p + 17] < zmin { continue }
+                for k in 0..3 {
+                    var s = 0.0
+                    for v in 0..6 { s += w[p + 3 * v + k] }
+                    w[512 + k] = s * (1.0 / 6.0)
+                }
+                let d = _n_gccd(w, iw, vert, margin)
+                if not d < 0.0 { continue }
+                _n_gsub(w, nrm, _NG_X1, _NG_X2)
+                _n_normalize(w, nrm)
+                let lx = (w[_NG_X1] + w[_NG_X2]) * 0.5
+                let ly = (w[_NG_X1 + 1] + w[_NG_X2 + 1]) * 0.5
+                let lz = (w[_NG_X1 + 2] + w[_NG_X2 + 2]) * 0.5
+                n = _n_put(
+                    out,
+                    o,
+                    n,
+                    cap,
+                    margin + d,
+                    xm[a] * lx + xm[a + 1] * ly + xm[a + 2] * lz + xp[3 * g1],
+                    xm[a + 3] * lx + xm[a + 4] * ly + xm[a + 5] * lz + xp[3 * g1 + 1],
+                    xm[a + 6] * lx + xm[a + 7] * ly + xm[a + 8] * lz + xp[3 * g1 + 2],
+                    xm[a] * w[nrm] + xm[a + 1] * w[nrm + 1] + xm[a + 2] * w[nrm + 2],
+                    xm[a + 3] * w[nrm] + xm[a + 4] * w[nrm + 1] + xm[a + 5] * w[nrm + 2],
+                    xm[a + 6] * w[nrm] + xm[a + 7] * w[nrm + 1] + xm[a + 8] * w[nrm + 2]
+                )
+                if n >= lim { return n }
+            }
+        }
+    }
+    return n
+}
+
 #: Contacts between geoms `g1` and `g2` (geom_type[g1] <= geom_type[g2]) within `margin` (the pair margin,
 #: geom_margin[g1] + geom_margin[g2] as MuJoCo sums them), written to out[o + 7k] as (dist, pos xyz, normal
 #: xyz from g1 to g2), at most `cap`; returns the count. `scratch`/`iscratch` hold SCRATCH_F/SCRATCH_I
@@ -7710,6 +7893,27 @@ pub fn narrowphase(
     let xp = geom_xpos
     let xm = geom_xmat
     let sz = geom_size
+    if t1 == 1 {
+        if t2 < 2 or t2 > 7 { return 0 }
+        return _n_hfield(
+            out,
+            o,
+            cap,
+            margin,
+            xp,
+            xm,
+            sz,
+            g1,
+            g2,
+            t2,
+            geom_dataid,
+            mesh_vertadr,
+            mesh_vertnum,
+            mesh_vert,
+            scratch,
+            iscratch
+        )
+    }
     let analytic = t1 == 2 and (t2 == 5 or t2 == 6) or t1 == 3 and t2 == 6 or t1 == 6 and t2 == 6
     if t1 >= 2 and t2 >= 4 and t2 <= 7 and not analytic {
         return _n_convex(
