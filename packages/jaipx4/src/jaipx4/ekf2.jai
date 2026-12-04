@@ -21,6 +21,9 @@ pub class Ekf2 {
     pub var accel_bias: list[float]
     pub var bias_valid: bool
     pub var updates: int
+    #: `estimator_status` test ratios and bias variances (`ekf.ST_*` slots), refreshed on each filter update.
+    pub var status: list[float]
+    pub var status_time: int
     var flags: list[list[any]]
     var last_flags: list[bool]
 
@@ -40,6 +43,8 @@ pub class Ekf2 {
         self.accel_bias = [0.0, 0.0, 0.0]
         self.bias_valid = false
         self.updates = 0
+        self.status = [math.NAN] * ekf.ST_SIZE
+        self.status_time = 0
         self.flags = []
         self.last_flags = [false, false, false, false]
     }
@@ -125,6 +130,8 @@ pub class Ekf2 {
             self._publish_local(t)
             self._publish_global(t)
             self._bias()
+            ekf.ekf_status_report(e.f, e.b, self.status)
+            self.status_time = t
         }
         self._publish_attitude(t)
         return updated
