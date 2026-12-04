@@ -1,6 +1,6 @@
 #: ROS logging: severities, hierarchical per-logger levels, once/throttle/skip_first/expression
 #: variants, rcutils console formatting and colors from the environment, and the `/rosout` hook.
-from std.io import stdout, stderr
+from std.io import stdout, stderr, open
 from std.os import env
 from std.time import monotonic_ns, realtime_ns
 
@@ -42,6 +42,7 @@ var _sink: any = null
 var _rosout: dict[str, any] = {}
 var _in_rosout = false
 var _stdout_enabled = true
+var _file: any = null
 var _callsites: dict[str, list[int]] = {}
 
 #: Set the level of loggers that have none of their own (and no ancestor with one).
@@ -72,6 +73,13 @@ pub fn get_effective_level(name: str) -> Severity {
         n = n.slice(0, dot)
     }
     return _default_level
+}
+
+#: Also append every emitted record, formatted like the console without colors, to the file at
+#: `path` (rcl_logging_spdlog's log file); `null` stops.
+pub fn set_log_file(path: str?) -> void {
+    if _file != null { _file.close() }
+    _file = if path == null { null } else { open(path, "a") }
 }
 
 #: Route console output to `sink(severity, name, line)` instead of stderr; `null` restores stderr.
@@ -154,18 +162,20 @@ pub fn emit(severity: Severity, name: str, message: str) -> void {
     if level_number(severity) < level_number(get_effective_level(name)) { return }
     let stamp = realtime_ns()
     let (file, function, line) = _frame()
-    if _stdout_enabled {
-        let format = env("RCUTILS_CONSOLE_OUTPUT_FORMAT") ?? DEFAULT_FORMAT
-        var text = format_line(format, severity, name, message, stamp, file, function, line)
-        if _colorize() and _COLORS[severity.ordinal()] != "" { text = _COLORS[severity.ordinal()] + text + "\u{1b}[0m" }
-        if _sink != null {
-            _sink(severity, name, text)
-        } elif env("RCUTILS_LOGGING_USE_STDOUT") == "1" {
-            stdout.write(text + "\n")
-            if env("RCUTILS_LOGGING_BUFFERED_STREAM") != "1" { stdout.flush() }
-        } else {
-            stderr.write(text + "\n")
-            if env("RCUTILS_LOGGING_BUFFERED_STREAM") == "0" or env("RCUTILS_LOGGING_BUFFERED_STREAM") == null { stderr.flush() }
+    if _stdout_enabled or _file != null {
+        var text = format_line(env("RCUTILS_CONSOLE_OUTPUT_FORMAT") ?? DEFAULT_FORMAT, severity, name, message, stamp, file, function, line)
+        if _file != null { _file.write(text + "\n") }
+        if _stdout_enabled {
+            if _colorize() and _COLORS[severity.ordinal()] != "" { text = _COLORS[severity.ordinal()] + text + "\u{1b}[0m" }
+            if _sink != null {
+                _sink(severity, name, text)
+            } elif env("RCUTILS_LOGGING_USE_STDOUT") == "1" {
+                stdout.write(text + "\n")
+                if env("RCUTILS_LOGGING_BUFFERED_STREAM") != "1" { stdout.flush() }
+            } else {
+                stderr.write(text + "\n")
+                if env("RCUTILS_LOGGING_BUFFERED_STREAM") == "0" or env("RCUTILS_LOGGING_BUFFERED_STREAM") == null { stderr.flush() }
+            }
         }
     }
     let hook = _rosout_for(name)

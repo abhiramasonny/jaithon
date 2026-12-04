@@ -235,7 +235,7 @@ pub class RosArgs {
         self.log_levels = []
         self.rosout_logs = true
         self.stdout_logs = true
-        self.external_lib_logs = false
+        self.external_lib_logs = true
         self.enclave = null
         self.log_config_file = null
         self.log_file_name = null
