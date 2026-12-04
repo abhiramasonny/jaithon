@@ -467,7 +467,13 @@ pub class MessageLostTalker extends Node {
 pub class MessageLostListener extends Node {
     pub fn init(self) {
         super.init("MessageLostListener")
-        self.subscribe(Image, "message_lost_chatter", self.on_image, qos: 1, on_message_lost: self.on_lost)
+        self.subscribe(
+            Image,
+            "message_lost_chatter",
+            self.on_image,
+            qos: 1,
+            on_message_lost: self.on_lost
+        )
     }
 
     #: One image.
