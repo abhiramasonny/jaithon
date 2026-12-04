@@ -221,6 +221,7 @@ pub class FlightStack {
 
     fn _navigator(self) -> void {
         let n = self.navigator
+        n.takeoff_state = self.pos.takeoff.state()
         let cmds = self.nav_commands
         self.nav_commands = []
         let _t = n.run(

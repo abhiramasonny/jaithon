@@ -364,6 +364,7 @@ pub class Commander {
     var home_heading_counter: int
     var gps_home_valid: bool
     var last_status_pub: int
+    var last_mission_ts: int
 
     pub fn init(self, p: ParamStore) {
         self.p = p
@@ -411,6 +412,7 @@ pub class Commander {
         self.home_heading_counter = 0
         self.gps_home_valid = false
         self.last_status_pub = 0
+        self.last_mission_ts = 0
         let _boot = self._change_intention(p.get_int("COM_FLTMODE_BOOT"), true)
         self.status.nav_state = self.user_intention
         self.status.nav_state_user_intention = self.user_intention
@@ -892,6 +894,7 @@ pub class Commander {
         self._home_update(inp, not self.armed() and inp.land.landed and not self.mission_in_progress)
         self.flags.home_position_invalid = not self.home.valid_hpos
         self._auto_disarm(inp)
+        self._mission_update(inp)
         self._battery()
         self.flags.auto_mission_missing = not inp.mission.valid or inp.mission.seq_total == 0
         self.flags.mission_failure = inp.mission_failure
@@ -918,6 +921,20 @@ pub class Commander {
         }
         self.status_changed = false
         return published
+    }
+
+    fn _mission_update(self, inp: CommanderInputs) -> void {
+        let r = inp.mission
+        if r.timestamp == self.last_mission_ts { return }
+        self.last_mission_ts = r.timestamp
+        if self.armed() and not inp.land.landed and r.timestamp >= self.status.nav_state_timestamp and r.finished {
+            let nav = self.status.nav_state
+            if nav == NAV_AUTO_TAKEOFF or nav == 22 {
+                let _c = self._change_intention(NAV_AUTO_LOITER, true)
+            } elif nav == NAV_AUTO_MISSION and self.user_intention == NAV_AUTO_MISSION {
+                let _c = self._change_intention(NAV_AUTO_LOITER, false)
+            }
+        }
     }
 
     fn _land_detector(self, inp: CommanderInputs) -> void {
