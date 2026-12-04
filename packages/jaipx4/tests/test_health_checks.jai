@@ -7,7 +7,7 @@ import jaipx4.ekf as ekf
 from jaipx4.estimator import Estimator
 from jaipx4.failsafe import FailsafeFlags, VEHICLE_TYPE_ROTARY_WING
 from jaipx4.health_checks import HealthChecks, HealthInputs, CheckContext, BatteryState, Report, NAV_ALL, NAV_NONE, LOG_INFO, LOG_WARNING, HC_REMOTE_CONTROL, HC_LOCAL_POSITION_ESTIMATE, HC_BATTERY, HC_GPS, HC_ACCEL, HC_ABSOLUTE_PRESSURE, estimator_gps_fail_flags, calibration_index
-from jaipx4.topics import VehicleLocalPosition, VehicleGlobalPosition, VehicleAttitude, NAV_POSCTL, NAV_STAB, NAV_AUTO_MISSION, NAV_AUTO_LOITER, NAV_MANUAL
+from jaipx4.topics import VehicleLocalPosition, VehicleGlobalPosition, VehicleAttitude, NAV_POSCTL, NAV_STAB, NAV_AUTO_MISSION, NAV_AUTO_LOITER, NAV_MANUAL, NAV_OFFBOARD, NAV_TERMINATION
 
 const T: int = 20000000
 
@@ -458,4 +458,82 @@ fn test_ekf_status_report_follows_ekf_helper_test_ratios() -> void {
     assert_true(abs(out[ekf.ST_VEL_Z] - 0.4) < 1e-6)
     assert_true(out[ekf.ST_POS_XY] != out[ekf.ST_POS_XY])
     assert_true(abs(out[ekf.ST_HGT] - 0.5) < 1e-6)
+}
+
+fn test_system_geofence_esc_and_open_drone_id() -> void {
+    let x = Fixture()
+    x.c.nav_state = NAV_TERMINATION
+    let _a = x.begin()
+    x.hc.system(x.c, x.h, x.f)
+    var r = x.finish()
+    assert_false(r.can_arm_in(NAV_TERMINATION))
+    assert_true(x.has_text("Preflight Fail: Flight termination active"))
+    x.c.nav_state = NAV_AUTO_LOITER
+    let _w = x.p.set("COM_ARM_WO_GPS", 0.0)
+    x.f.global_position_invalid = true
+    let _b = x.begin()
+    x.hc.system(x.c, x.h, x.f)
+    r = x.finish()
+    assert_true(x.has_text("Preflight Fail: Global position estimate required"))
+    let _c = x.begin()
+    x.hc.geofence(x.f, 2, false, true, false)
+    r = x.finish()
+    assert_true(x.f.geofence_breached)
+    assert_false(r.can_arm_in(NAV_AUTO_LOITER))
+    assert_true(x.has_text("Geofence: exceeding maximum altitude above Home\t"))
+    let _d = x.begin()
+    x.hc.geofence(x.f, 0, false, true, false)
+    r = x.finish()
+    assert_false(x.f.geofence_breached)
+    x.f.fd_motor_stuck_failure = true
+    x.f.fd_motor_failure = true
+    let _e = x.begin()
+    x.hc.esc(x.c, x.h, x.f)
+    r = x.finish()
+    assert_false(x.f.fd_motor_stuck_failure)
+    assert_true(x.f.fd_motor_failure)
+    x.h.esc_count = 4
+    let _f = x.begin()
+    x.hc.esc(x.c, x.h, x.f)
+    r = x.finish()
+    assert_false(x.f.fd_motor_failure)
+    assert_true(r.can_arm_in(NAV_AUTO_LOITER))
+    let _g = x.begin()
+    x.hc.open_drone_id(x.f)
+    r = x.finish()
+    assert_true(x.f.remote_id_unhealthy)
+    assert_true(r.can_arm_in(NAV_AUTO_LOITER))
+    let _o = x.p.set("COM_ARM_ODID", 2.0)
+    let _h = x.begin()
+    x.hc.open_drone_id(x.f)
+    r = x.finish()
+    assert_false(r.can_arm_in(NAV_AUTO_LOITER))
+    assert_true(x.has_text("Preflight Fail: Open Drone ID system missing"))
+}
+
+fn test_offboard_signal_and_specific_reasons() -> void {
+    let x = Fixture()
+    let _a = x.begin()
+    x.hc.offboard(x.c, x.f, 0, [false, false, false, false, false])
+    var r = x.finish()
+    assert_true(x.f.offboard_control_signal_lost)
+    assert_eq(r.failures_for(NAV_OFFBOARD), ["No offboard signal"])
+    assert_false(r.can_run_in(NAV_OFFBOARD))
+    assert_true(r.can_arm_in(NAV_AUTO_LOITER))
+    x.f.local_position_invalid = false
+    let _b = x.begin()
+    x.hc.offboard(x.c, x.f, T, [true, false, false, false, false])
+    r = x.finish()
+    assert_false(x.f.offboard_control_signal_lost)
+    assert_true(r.can_arm_in(NAV_OFFBOARD))
+    x.f.local_position_invalid = true
+    let _c = x.begin()
+    x.hc.offboard(x.c, x.f, T, [true, false, false, false, false])
+    r = x.finish()
+    assert_eq(r.failures_for(NAV_OFFBOARD), ["Offboard requires local position"])
+    let _d = x.begin()
+    x.hc.offboard(x.c, x.f, T - 2000000, [false, true, false, false, false])
+    r = x.finish()
+    assert_true(x.f.offboard_control_signal_lost)
+    assert_eq(r.failures_for(NAV_OFFBOARD), ["No offboard signal"])
 }

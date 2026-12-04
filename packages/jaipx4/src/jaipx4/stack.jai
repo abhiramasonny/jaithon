@@ -309,10 +309,15 @@ pub class FlightStack {
             ci.gnss_sacc = s.gps_sacc
             ci.gnss_fix = s.gps_fix
         }
+        ci.ekf_tilt_align = e.cs(0)
+        ci.ekf_yaw_align = e.cs(1)
         ci.gcs_heartbeat_time = self.gcs_heartbeat_time
         ci.offboard_time = self.offboard_time
         ci.offboard = self.offboard_flags
         let gf = self.navigator.geofence_result
+        ci.geofence_breached = gf.geofence_max_dist_triggered or
+            gf.geofence_max_alt_triggered or
+            gf.geofence_custom_fence_triggered
         ci.gf_max_dist = gf.geofence_max_dist_triggered
         ci.gf_max_alt = gf.geofence_max_alt_triggered
         ci.gf_custom = gf.geofence_custom_fence_triggered

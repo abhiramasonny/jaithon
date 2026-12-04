@@ -1059,6 +1059,41 @@ pub class HealthChecks {
         }
     }
 
+    #: `OffboardChecks`: `offboard_control_mode` (time 0 when never published; flags position, velocity,
+    #: acceleration, attitude, body rate) against COM_OF_LOSS_T and the estimate each setpoint type needs.
+    pub fn offboard(self, c: CheckContext, f: FailsafeFlags, time: int, mode: list[bool]) -> void {
+        let r = self.report
+        f.offboard_control_signal_lost = true
+        let affected = f.mode_req_offboard_signal
+        let has_affected = affected != NAV_NONE
+        var specific = false
+        if time != 0 {
+            let recent = c.now < time + int(self.p.get("COM_OF_LOSS_T") * 1e6)
+            var available = (mode[0] or mode[1] or mode[2] or mode[3] or mode[4]) and recent
+            var reason = ""
+            if mode[0] and f.local_position_invalid {
+                reason = "Offboard requires local position"
+            } elif mode[1] and f.local_velocity_invalid {
+                reason = "Offboard requires local velocity"
+            } elif (mode[2] or mode[3]) and f.attitude_invalid {
+                reason = "Offboard requires attitude estimate"
+            }
+            if reason != "" {
+                available = false
+                specific = true
+                if has_affected {
+                    r.arming_failure(affected, HC_SYSTEM, LOG_ERROR, reason)
+                    r.clear_can_run(affected)
+                }
+            }
+            f.offboard_control_signal_lost = not available
+        }
+        if f.offboard_control_signal_lost and not specific and has_affected {
+            r.arming_failure(affected, HC_SYSTEM, LOG_ERROR, "No offboard signal")
+            r.clear_can_run(affected)
+        }
+    }
+
     #: `ModeChecks`: mode requirements against the failsafe flags.
     pub fn modes(self, c: CheckContext, f: FailsafeFlags) -> void {
         let r = self.report

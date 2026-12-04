@@ -26,6 +26,7 @@ pub const CMD_DO_ORBIT: int = 34
 pub const CMD_COMPONENT_ARM_DISARM: int = 400
 pub const CMD_MISSION_START: int = 300
 pub const CMD_SET_NAV_STATE: int = 100000
+pub const CMD_RUN_PREARM_CHECKS: int = 401
 
 pub const RESULT_ACCEPTED: int = 0
 pub const RESULT_TEMPORARILY_REJECTED: int = 1
@@ -349,9 +350,12 @@ pub class CommanderInputs {
     pub var gnss_epv: float
     pub var gnss_sacc: float
     pub var gnss_fix: int
+    pub var ekf_tilt_align: bool
+    pub var ekf_yaw_align: bool
     pub var gcs_heartbeat_time: int
     pub var offboard_time: int
     pub var offboard: list[bool]
+    pub var geofence_breached: bool
     pub var mission_failure: bool
     pub var navigator_failure: bool
     pub var setpoint_takeoff: bool
@@ -379,9 +383,12 @@ pub class CommanderInputs {
         self.gnss_epv = 100.0
         self.gnss_sacc = 100.0
         self.gnss_fix = 0
+        self.ekf_tilt_align = false
+        self.ekf_yaw_align = false
         self.gcs_heartbeat_time = 0
         self.offboard_time = 0
         self.offboard = [false, false, false, false, false]
+        self.geofence_breached = false
         self.mission_failure = false
         self.navigator_failure = false
         self.setpoint_takeoff = false
@@ -556,8 +563,7 @@ pub class Commander {
             }
             f.auto_mission_missing = inp.mission.seq_total == 0
         }
-        f.offboard_control_signal_lost = inp.offboard_time == 0 or
-            self.now > inp.offboard_time + int(self.p.get("COM_OF_LOSS_T") * 1e6)
+        hc.offboard(c, f, inp.offboard_time, inp.offboard)
         hc.modes(c, f)
         hc.open_drone_id(f)
         hc.system(c, h, f)
@@ -767,6 +773,9 @@ pub class Commander {
             } else {
                 self._say(SEV_CRITICAL, "Mission start denied! No valid mission")
             }
+        } elif c == CMD_RUN_PREARM_CHECKS {
+            let _r = self._run_checks(inp, true, false)
+            result = RESULT_ACCEPTED
         } elif c == CMD_DO_ORBIT {
             result = if self._change_intention(NAV_ORBIT, false) {
                 RESULT_ACCEPTED
