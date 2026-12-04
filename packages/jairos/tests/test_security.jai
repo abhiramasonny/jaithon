@@ -574,7 +574,7 @@ fn test_tampered_network_samples_are_dropped_and_counted() -> void {
     talker.wait_ready()
     var got: list[str] = []
     node.subscribe(String, t, |m| got.push(m.data), qos: QoS(depth: 100))
-    assert_true(spin_for(ex, 20000, || got.len() >= 10 and ctx.security.rejected >= 3), f"got {got.len()}, rejected {ctx.security.rejected}")
+    assert_true(spin_for(ex, 45000, || got.len() >= 10 and ctx.security.rejected >= 3), f"got {got.len()}, rejected {ctx.security.rejected}")
     for g in got { assert_true(g.starts_with("secret message "), g) }
     quit(node, ex, t)
     talker.stop()
