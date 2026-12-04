@@ -1,0 +1,746 @@
+{
+ "features": {
+  "/private/tmp/claude-501/-Users-abhiramasonny-Developer-projects-misc-jaithon/bf5d946b-7afc-4a3b-be44-77e6fb93e64d/scratchpad/runs/cgz1": {
+   "liftoff_s": 3.692,
+   "touchdown_s": 260.268,
+   "disarm_s": 262.104,
+   "reached0_s": 9.244,
+   "reached1_s": 49.263999999999996,
+   "reached2_s": 74.468,
+   "reached3_s": 124.36800000000001,
+   "reached4_s": 181.76799999999997,
+   "reached5_s": 197.952,
+   "reached6_s": 260.292,
+   "ground_roll_m": 12.107592582702637,
+   "to_10m_s": 6.256,
+   "touchdown_east_m": 102.7492904663086,
+   "touchdown_north_m": 0.11209943145513535,
+   "max_alt_m": 49.86552047729492,
+   "cruise_throttle": 0.6412767767906189,
+   "cruise_elevator": -0.06840211898088455,
+   "cruise_aileron": -0.006430055480450392,
+   "cruise_pitch_deg": -0.9271623492240906,
+   "cruise_roll_deg": -1.2275331020355225,
+   "cruise_airspeed": 14.894383430480957,
+   "cruise_groundspeed": 15.304848670959473
+  },
+  "/private/tmp/claude-501/-Users-abhiramasonny-Developer-projects-misc-jaithon/bf5d946b-7afc-4a3b-be44-77e6fb93e64d/scratchpad/runs/cgz2": {
+   "liftoff_s": 3.7439999999999998,
+   "touchdown_s": 261.24399999999997,
+   "disarm_s": 263.104,
+   "reached0_s": 9.240000000000002,
+   "reached1_s": 49.46,
+   "reached2_s": 74.964,
+   "reached3_s": 124.95600000000002,
+   "reached4_s": 182.364,
+   "reached5_s": 198.488,
+   "reached6_s": 261.292,
+   "ground_roll_m": 12.621700286865234,
+   "to_10m_s": 6.260000000000002,
+   "touchdown_east_m": 100.37984466552734,
+   "touchdown_north_m": 0.06586815416812897,
+   "max_alt_m": 49.96123123168945,
+   "cruise_throttle": 0.6462323069572449,
+   "cruise_elevator": -0.0643942579627037,
+   "cruise_aileron": -0.005326810758560896,
+   "cruise_pitch_deg": -1.0979957580566406,
+   "cruise_roll_deg": -1.004549264907837,
+   "cruise_airspeed": 14.74294376373291,
+   "cruise_groundspeed": 15.164966583251953,
+   "xtrack_rms_m": 0.6405432730690929,
+   "xtrack_max_m": 2.8201213151716753,
+   "alt_rms_m": 0.5678838173628123,
+   "alt_max_m": 1.7190017700195312
+  },
+  "/private/tmp/claude-501/-Users-abhiramasonny-Developer-projects-misc-jaithon/bf5d946b-7afc-4a3b-be44-77e6fb93e64d/scratchpad/runs/cgz3": {
+   "liftoff_s": 3.719999999999999,
+   "touchdown_s": 256.384,
+   "disarm_s": 258.06,
+   "reached0_s": 9.288,
+   "reached1_s": 49.56,
+   "reached2_s": 74.864,
+   "reached3_s": 124.89999999999999,
+   "reached4_s": 181.908,
+   "reached5_s": 197.684,
+   "reached6_s": 256.4,
+   "ground_roll_m": 12.02847957611084,
+   "to_10m_s": 6.300000000000001,
+   "touchdown_east_m": 88.86286163330078,
+   "touchdown_north_m": 0.1362335979938507,
+   "max_alt_m": 50.73497772216797,
+   "cruise_throttle": 0.6429227590560913,
+   "cruise_elevator": -0.06433888524770737,
+   "cruise_aileron": -0.005376185290515423,
+   "cruise_pitch_deg": -0.8629264831542969,
+   "cruise_roll_deg": -0.9353786706924438,
+   "cruise_airspeed": 14.802396774291992,
+   "cruise_groundspeed": 15.204063415527344,
+   "xtrack_rms_m": 0.616505531836991,
+   "xtrack_max_m": 4.612955952516185,
+   "alt_rms_m": 1.1197839509735537,
+   "alt_max_m": 2.345703125
+  },
+  "/private/tmp/claude-501/-Users-abhiramasonny-Developer-projects-misc-jaithon/bf5d946b-7afc-4a3b-be44-77e6fb93e64d/scratchpad/runs/cgz4": {
+   "liftoff_s": 3.6880000000000024,
+   "touchdown_s": 261.656,
+   "disarm_s": 263.616,
+   "reached0_s": 9.296,
+   "reached1_s": 49.61600000000001,
+   "reached2_s": 74.816,
+   "reached3_s": 124.75999999999999,
+   "reached4_s": 182.56799999999998,
+   "reached5_s": 198.896,
+   "reached6_s": 261.656,
+   "ground_roll_m": 12.362665176391602,
+   "to_10m_s": 6.2520000000000024,
+   "touchdown_east_m": 102.25468444824219,
+   "touchdown_north_m": 0.185074582695961,
+   "max_alt_m": 49.634788513183594,
+   "cruise_throttle": 0.6459925770759583,
+   "cruise_elevator": -0.07282143831253052,
+   "cruise_aileron": -0.0048046959564089775,
+   "cruise_pitch_deg": -1.0343579053878784,
+   "cruise_roll_deg": -1.001110315322876,
+   "cruise_airspeed": 14.93917465209961,
+   "cruise_groundspeed": 15.367387771606445,
+   "xtrack_rms_m": 0.653471245966339,
+   "xtrack_max_m": 2.508491951784614,
+   "alt_rms_m": 0.4646437900617513,
+   "alt_max_m": 1.0381584167480469
+  },
+  "/private/tmp/claude-501/-Users-abhiramasonny-Developer-projects-misc-jaithon/bf5d946b-7afc-4a3b-be44-77e6fb93e64d/scratchpad/runs/cgz5": {
+   "liftoff_s": 4.404,
+   "touchdown_s": 258.55600000000004,
+   "disarm_s": 260.124,
+   "reached0_s": 10.091999999999999,
+   "reached1_s": 50.412000000000006,
+   "reached2_s": 75.668,
+   "reached3_s": 125.65199999999999,
+   "reached4_s": 182.756,
+   "reached5_s": 198.84,
+   "reached6_s": 258.56399999999996,
+   "ground_roll_m": 11.5460844039917,
+   "to_10m_s": 7.100000000000001,
+   "touchdown_east_m": 94.957763671875,
+   "touchdown_north_m": 0.6338909268379211,
+   "max_alt_m": 50.4800910949707,
+   "cruise_throttle": 0.6401836276054382,
+   "cruise_elevator": -0.0673709437251091,
+   "cruise_aileron": -0.0054619647562503815,
+   "cruise_pitch_deg": -1.0568723678588867,
+   "cruise_roll_deg": -0.9793631434440613,
+   "cruise_airspeed": 14.879905700683594,
+   "cruise_groundspeed": 15.284506797790527,
+   "xtrack_rms_m": 0.5198248503710164,
+   "xtrack_max_m": 2.0868423573752013,
+   "alt_rms_m": 0.7774855346168327,
+   "alt_max_m": 1.916107177734375
+  },
+  "/private/tmp/claude-501/-Users-abhiramasonny-Developer-projects-misc-jaithon/bf5d946b-7afc-4a3b-be44-77e6fb93e64d/scratchpad/runs/cjz1": {
+   "liftoff_s": 4.124000000000002,
+   "touchdown_s": 263.25199999999995,
+   "disarm_s": 265.12800000000004,
+   "reached0_s": 9.756,
+   "reached1_s": 50.476,
+   "reached2_s": 75.724,
+   "reached3_s": 125.67599999999999,
+   "reached4_s": 182.876,
+   "reached5_s": 199.004,
+   "reached6_s": 263.26800000000003,
+   "ground_roll_m": 10.725751876831055,
+   "to_10m_s": 6.700000000000003,
+   "touchdown_east_m": 98.50331115722656,
+   "touchdown_north_m": 1.0682992935180664,
+   "max_alt_m": 50.092010498046875,
+   "cruise_throttle": 0.6342952847480774,
+   "cruise_elevator": -0.0661676675081253,
+   "cruise_aileron": -0.00583722023293376,
+   "cruise_pitch_deg": -1.0194908380508423,
+   "cruise_roll_deg": -1.0741934776306152,
+   "cruise_airspeed": 14.897074699401855,
+   "cruise_groundspeed": 15.2892484664917,
+   "xtrack_rms_m": 0.9382197936011014,
+   "xtrack_max_m": 4.371310698189864,
+   "alt_rms_m": 0.5957373308984159,
+   "alt_max_m": 2.2580509185791016
+  },
+  "/private/tmp/claude-501/-Users-abhiramasonny-Developer-projects-misc-jaithon/bf5d946b-7afc-4a3b-be44-77e6fb93e64d/scratchpad/runs/cjz2": {
+   "liftoff_s": 3.6439999999999984,
+   "touchdown_s": 257.724,
+   "disarm_s": 259.584,
+   "reached0_s": 9.148,
+   "reached1_s": 49.972,
+   "reached2_s": 75.32400000000001,
+   "reached3_s": 125.268,
+   "reached4_s": 182.46800000000002,
+   "reached5_s": 198.5,
+   "reached6_s": 257.772,
+   "ground_roll_m": 11.681690216064453,
+   "to_10m_s": 6.172000000000001,
+   "touchdown_east_m": 91.90231323242188,
+   "touchdown_north_m": 0.24534963071346283,
+   "max_alt_m": 50.298004150390625,
+   "cruise_throttle": 0.6386634707450867,
+   "cruise_elevator": -0.06389226764440536,
+   "cruise_aileron": -0.005563256796449423,
+   "cruise_pitch_deg": -0.9526869058609009,
+   "cruise_roll_deg": -1.068187952041626,
+   "cruise_airspeed": 14.80135440826416,
+   "cruise_groundspeed": 15.207071304321289,
+   "xtrack_rms_m": 0.8839129950127538,
+   "xtrack_max_m": 3.9652299225272247,
+   "alt_rms_m": 0.8711071895793655,
+   "alt_max_m": 1.89239501953125
+  },
+  "/private/tmp/claude-501/-Users-abhiramasonny-Developer-projects-misc-jaithon/bf5d946b-7afc-4a3b-be44-77e6fb93e64d/scratchpad/runs/cjz3": {
+   "liftoff_s": 3.6359999999999992,
+   "touchdown_s": 257.00399999999996,
+   "disarm_s": 258.568,
+   "reached0_s": 9.139999999999997,
+   "reached1_s": 49.908,
+   "reached2_s": 75.06,
+   "reached3_s": 124.956,
+   "reached4_s": 182.212,
+   "reached5_s": 198.38799999999998,
+   "reached6_s": 257.05199999999996,
+   "ground_roll_m": 11.516100883483887,
+   "to_10m_s": 6.167999999999999,
+   "touchdown_east_m": 82.41099548339844,
+   "touchdown_north_m": 0.9457364678382874,
+   "max_alt_m": 49.435028076171875,
+   "cruise_throttle": 0.637924075126648,
+   "cruise_elevator": -0.06948356330394745,
+   "cruise_aileron": -0.0059112743474543095,
+   "cruise_pitch_deg": -0.9994812607765198,
+   "cruise_roll_deg": -1.1726512908935547,
+   "cruise_airspeed": 14.940947532653809,
+   "cruise_groundspeed": 15.337218284606934,
+   "xtrack_rms_m": 0.8848503711450608,
+   "xtrack_max_m": 4.002851277110644,
+   "alt_rms_m": 0.8369010797242353,
+   "alt_max_m": 2.0721092224121094
+  }
+ },
+ "gate": {
+  "liftoff_s": {
+   "band": [
+    3.1880000000000024,
+    4.904
+   ],
+   "runs": {
+    "cjz1": [
+     4.124000000000002,
+     true
+    ],
+    "cjz2": [
+     3.6439999999999984,
+     true
+    ],
+    "cjz3": [
+     3.6359999999999992,
+     true
+    ]
+   }
+  },
+  "to_10m_s": {
+   "band": [
+    5.7520000000000024,
+    7.600000000000001
+   ],
+   "runs": {
+    "cjz1": [
+     6.700000000000003,
+     true
+    ],
+    "cjz2": [
+     6.172000000000001,
+     true
+    ],
+    "cjz3": [
+     6.167999999999999,
+     true
+    ]
+   }
+  },
+  "ground_roll_m": {
+   "band": [
+    9.5460844039917,
+    14.621700286865234
+   ],
+   "runs": {
+    "cjz1": [
+     10.725751876831055,
+     true
+    ],
+    "cjz2": [
+     11.681690216064453,
+     true
+    ],
+    "cjz3": [
+     11.516100883483887,
+     true
+    ]
+   }
+  },
+  "reached0_s": {
+   "band": [
+    8.240000000000002,
+    11.091999999999999
+   ],
+   "runs": {
+    "cjz1": [
+     9.756,
+     true
+    ],
+    "cjz2": [
+     9.148,
+     true
+    ],
+    "cjz3": [
+     9.139999999999997,
+     true
+    ]
+   }
+  },
+  "reached1_s": {
+   "band": [
+    47.263999999999996,
+    52.412000000000006
+   ],
+   "runs": {
+    "cjz1": [
+     50.476,
+     true
+    ],
+    "cjz2": [
+     49.972,
+     true
+    ],
+    "cjz3": [
+     49.908,
+     true
+    ]
+   }
+  },
+  "reached2_s": {
+   "band": [
+    72.468,
+    77.668
+   ],
+   "runs": {
+    "cjz1": [
+     75.724,
+     true
+    ],
+    "cjz2": [
+     75.32400000000001,
+     true
+    ],
+    "cjz3": [
+     75.06,
+     true
+    ]
+   }
+  },
+  "reached3_s": {
+   "band": [
+    122.36800000000001,
+    127.65199999999999
+   ],
+   "runs": {
+    "cjz1": [
+     125.67599999999999,
+     true
+    ],
+    "cjz2": [
+     125.268,
+     true
+    ],
+    "cjz3": [
+     124.956,
+     true
+    ]
+   }
+  },
+  "reached4_s": {
+   "band": [
+    179.76799999999997,
+    184.756
+   ],
+   "runs": {
+    "cjz1": [
+     182.876,
+     true
+    ],
+    "cjz2": [
+     182.46800000000002,
+     true
+    ],
+    "cjz3": [
+     182.212,
+     true
+    ]
+   }
+  },
+  "reached5_s": {
+   "band": [
+    195.684,
+    200.896
+   ],
+   "runs": {
+    "cjz1": [
+     199.004,
+     true
+    ],
+    "cjz2": [
+     198.5,
+     true
+    ],
+    "cjz3": [
+     198.38799999999998,
+     true
+    ]
+   }
+  },
+  "reached6_s": {
+   "band": [
+    253.39999999999998,
+    264.656
+   ],
+   "runs": {
+    "cjz1": [
+     263.26800000000003,
+     true
+    ],
+    "cjz2": [
+     257.772,
+     true
+    ],
+    "cjz3": [
+     257.05199999999996,
+     true
+    ]
+   }
+  },
+  "touchdown_s": {
+   "band": [
+    253.38400000000001,
+    264.656
+   ],
+   "runs": {
+    "cjz1": [
+     263.25199999999995,
+     true
+    ],
+    "cjz2": [
+     257.724,
+     true
+    ],
+    "cjz3": [
+     257.00399999999996,
+     true
+    ]
+   }
+  },
+  "disarm_s": {
+   "band": [
+    255.06,
+    266.616
+   ],
+   "runs": {
+    "cjz1": [
+     265.12800000000004,
+     true
+    ],
+    "cjz2": [
+     259.584,
+     true
+    ],
+    "cjz3": [
+     258.568,
+     true
+    ]
+   }
+  },
+  "touchdown_east_m": {
+   "band": [
+    78.86286163330078,
+    112.7492904663086
+   ],
+   "runs": {
+    "cjz1": [
+     98.50331115722656,
+     true
+    ],
+    "cjz2": [
+     91.90231323242188,
+     true
+    ],
+    "cjz3": [
+     82.41099548339844,
+     true
+    ]
+   }
+  },
+  "touchdown_north_m": {
+   "band": [
+    -0.934131845831871,
+    1.6338909268379211
+   ],
+   "runs": {
+    "cjz1": [
+     1.0682992935180664,
+     true
+    ],
+    "cjz2": [
+     0.24534963071346283,
+     true
+    ],
+    "cjz3": [
+     0.9457364678382874,
+     true
+    ]
+   }
+  },
+  "max_alt_m": {
+   "band": [
+    48.634788513183594,
+    51.73497772216797
+   ],
+   "runs": {
+    "cjz1": [
+     50.092010498046875,
+     true
+    ],
+    "cjz2": [
+     50.298004150390625,
+     true
+    ],
+    "cjz3": [
+     49.435028076171875,
+     true
+    ]
+   }
+  },
+  "cruise_throttle": {
+   "band": [
+    0.6201836276054382,
+    0.6662323069572449
+   ],
+   "runs": {
+    "cjz1": [
+     0.6342952847480774,
+     true
+    ],
+    "cjz2": [
+     0.6386634707450867,
+     true
+    ],
+    "cjz3": [
+     0.637924075126648,
+     true
+    ]
+   }
+  },
+  "cruise_elevator": {
+   "band": [
+    -0.09282143831253052,
+    -0.04433888524770736
+   ],
+   "runs": {
+    "cjz1": [
+     -0.0661676675081253,
+     true
+    ],
+    "cjz2": [
+     -0.06389226764440536,
+     true
+    ],
+    "cjz3": [
+     -0.06948356330394745,
+     true
+    ]
+   }
+  },
+  "cruise_aileron": {
+   "band": [
+    -0.016430055480450394,
+    0.005195304043591023
+   ],
+   "runs": {
+    "cjz1": [
+     -0.00583722023293376,
+     true
+    ],
+    "cjz2": [
+     -0.005563256796449423,
+     true
+    ],
+    "cjz3": [
+     -0.0059112743474543095,
+     true
+    ]
+   }
+  },
+  "cruise_pitch_deg": {
+   "band": [
+    -2.0979957580566406,
+    0.13707351684570312
+   ],
+   "runs": {
+    "cjz1": [
+     -1.0194908380508423,
+     true
+    ],
+    "cjz2": [
+     -0.9526869058609009,
+     true
+    ],
+    "cjz3": [
+     -0.9994812607765198,
+     true
+    ]
+   }
+  },
+  "cruise_roll_deg": {
+   "band": [
+    -2.2275331020355225,
+    0.06462132930755615
+   ],
+   "runs": {
+    "cjz1": [
+     -1.0741934776306152,
+     true
+    ],
+    "cjz2": [
+     -1.068187952041626,
+     true
+    ],
+    "cjz3": [
+     -1.1726512908935547,
+     true
+    ]
+   }
+  },
+  "cruise_airspeed": {
+   "band": [
+    14.24294376373291,
+    15.43917465209961
+   ],
+   "runs": {
+    "cjz1": [
+     14.897074699401855,
+     true
+    ],
+    "cjz2": [
+     14.80135440826416,
+     true
+    ],
+    "cjz3": [
+     14.940947532653809,
+     true
+    ]
+   }
+  },
+  "cruise_groundspeed": {
+   "band": [
+    14.664966583251953,
+    15.867387771606445
+   ],
+   "runs": {
+    "cjz1": [
+     15.2892484664917,
+     true
+    ],
+    "cjz2": [
+     15.207071304321289,
+     true
+    ],
+    "cjz3": [
+     15.337218284606934,
+     true
+    ]
+   }
+  },
+  "xtrack_rms_m": {
+   "band": [
+    0.0,
+    1.653471245966339
+   ],
+   "runs": {
+    "cjz1": [
+     0.9382197936011014,
+     true
+    ],
+    "cjz2": [
+     0.8839129950127538,
+     true
+    ],
+    "cjz3": [
+     0.8848503711450608,
+     true
+    ]
+   }
+  },
+  "xtrack_max_m": {
+   "band": [
+    0.0,
+    7.612955952516185
+   ],
+   "runs": {
+    "cjz1": [
+     4.371310698189864,
+     true
+    ],
+    "cjz2": [
+     3.9652299225272247,
+     true
+    ],
+    "cjz3": [
+     4.002851277110644,
+     true
+    ]
+   }
+  },
+  "alt_rms_m": {
+   "band": [
+    0.0,
+    2.1197839509735537
+   ],
+   "runs": {
+    "cjz1": [
+     0.5957373308984159,
+     true
+    ],
+    "cjz2": [
+     0.8711071895793655,
+     true
+    ],
+    "cjz3": [
+     0.8369010797242353,
+     true
+    ]
+   }
+  },
+  "alt_max_m": {
+   "band": [
+    0.0,
+    4.345703125
+   ],
+   "runs": {
+    "cjz1": [
+     2.2580509185791016,
+     true
+    ],
+    "cjz2": [
+     1.89239501953125,
+     true
+    ],
+    "cjz3": [
+     2.0721092224121094,
+     true
+    ]
+   }
+  }
+ }
+}
