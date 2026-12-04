@@ -676,14 +676,15 @@ pub class HostPort {
     pub fn drain(self) -> int {
         var n = if self.recv != null { self.recv.drain() } else { 0 }
         if self.readers.len() == 0 { return n }
-        for (sub_id, mine) in self.readers.items() {
+        for (sub_id, mine) in list(self.readers.items()) {
             let s = self.rt.subs.get(sub_id)
             if s == null { continue }
             let loaned = s.loaned
             let time = self.rt.domain.time
-            for (pub_id, a) in mine.items() {
+            for (pub_id, a) in list(mine.items()) {
                 let r = a.reader
                 loop {
+                    if not self.rt.subs.has(sub_id) or not self.readers.has(sub_id) { break }
                     if a.keep_all and s.queued() >= a.cap { break }
                     let ref = r.pop()
                     if ref < 0 { break }

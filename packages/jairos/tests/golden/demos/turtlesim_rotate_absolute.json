@@ -1,0 +1,43 @@
+{
+ "scenario": "turtlesim_rotate_absolute",
+ "procs": {
+  "turtlesim": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [turtlesim]: Starting turtlesim with node name /turtlesim",
+    "[INFO] [T] [turtlesim]: Spawning turtle [turtle1] at x=[5.544445], y=[5.544445], theta=[0.000000]",
+    "[INFO] [T] [turtlesim]: Rotation goal completed successfully",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  },
+  "goal": {
+   "stdout": [
+    "Waiting for an action server to become available...",
+    "Sending goal:",
+    "     theta: 1.57",
+    "",
+    "Goal accepted with ID: <ID>",
+    "",
+    "Result:",
+    "    delta: -1.5520000457763672",
+    "",
+    "Goal finished with status: SUCCEEDED"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "pose": {
+   "stdout": [
+    "x: 5.544444561004639",
+    "y: 5.544444561004639",
+    "theta: 1.5520000457763672",
+    "linear_velocity: 0.0",
+    "angular_velocity: 0.0",
+    "---"
+   ],
+   "stderr": [],
+   "exit": 0
+  }
+ }
+}
