@@ -117,14 +117,15 @@ pub class DemoProc {
         self.stopped = false
     }
 
-    #: Start `jros <args>` with `env`.
+    #: Start `jros <args>` with `env`, with SIGINT back at its default even when the test runner was
+    #: started with it ignored (a background job), since the demos are stopped with SIGINT.
     pub fn start(self, env: dict[str, str]) -> void {
         let cmd = [os.exe_path(), "run", _main(), "--"] + _jros_args(self.conf)
         var e = env.copy()
         e["OUT"] = self.out
         e["ERR"] = self.err
         let p = os.spawn(
-            ["/bin/sh", "-c", "exec \"$@\" >\"$OUT\" 2>\"$ERR\"", "sh"] + cmd,
+            ["/bin/sh", "-c", "exec /usr/bin/perl -e '$SIG{INT} = \"DEFAULT\"; exec @ARGV or die' \"$@\" >\"$OUT\" 2>\"$ERR\"", "sh"] + cmd,
             cwd: Path(self.out).parent().text,
             environment: e
         )
