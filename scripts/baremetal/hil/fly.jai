@@ -108,6 +108,8 @@ class Run {
     }
 
     pub fn finished(self) -> bool {
+        let limit = env("FLY_MAX_STEPS")
+        if limit is not null and self.steps >= int(limit ?? "0") { return true }
         return self.disarmed_at > 0 and self.sim.time_us > self.disarmed_at + 2000000 or
             self.sim.time_us > int(MAX_SECONDS * 1.0e6)
     }
@@ -185,10 +187,12 @@ fn fly_hil(run: Run, elf: str, work: str) -> void {
         "mach create \"h7\"",
         "machine LoadPlatformDescription @platforms/cpus/stm32h743.repl",
         "cpu PerformanceInMips 480",
+        "logLevel 3",
         "emulation SetGlobalAdvanceImmediately true",
         f"emulation CreateUartPtyTerminal \"link\" \"{pty}\" true",
         "connector Connect usart2 link",
         f"usart3 CreateFileBackend @{console} true",
+        env("FLY_RESC_EXTRA") ?? "",
         f"sysbus LoadELF @{elf}",
         "start",
     ]
