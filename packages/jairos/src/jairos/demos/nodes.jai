@@ -76,12 +76,12 @@ pub class AddTwoIntsServer extends Node {
 #: demo_nodes_cpp `add_two_ints_client`: asks for 2 + 3 once the server is up, logs the sum and
 #: shuts its context down, as the demo exits after one call.
 pub class AddTwoIntsClient extends Node {
-    pub var client: any
+    pub var add_client: any
     pub var sent: bool
 
     pub fn init(self) {
         super.init("add_two_ints_client")
-        self.client = self.client(AddTwoInts, "add_two_ints")
+        self.add_client = self.client(AddTwoInts, "add_two_ints")
         self.sent = false
         self.every(ros.ms(100), self.poll)
     }
@@ -89,12 +89,12 @@ pub class AddTwoIntsClient extends Node {
     #: Send the request once the service is ready.
     pub fn poll(self) -> void {
         if self.sent { return }
-        if not self.client.service_is_ready() {
+        if not self.add_client.service_is_ready() {
             self.get_logger().info("service not available, waiting again...")
             return
         }
         self.sent = true
-        self.client.call_async(AddTwoInts.Request(a: 2, b: 3)).then(self.on_result)
+        self.add_client.call_async(AddTwoInts.Request(a: 2, b: 3)).then(self.on_result)
     }
 
     #: The sum arrived.
