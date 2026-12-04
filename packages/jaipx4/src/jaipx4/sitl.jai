@@ -7,6 +7,7 @@ from std.time import monotonic_ns, sleep_until_ns
 from jaizebo.sim import Sim
 import jaizebo.mavlink as zmav
 import jaizebo.sensors as zsensors
+import .hil_frames as hil
 import .mavlink as mav
 from .mavlink import Message
 from .mavlink_link import MavlinkLink, Vehicle, MODE_NORMAL, MODE_ONBOARD, FIRMWARE_VERSION
@@ -447,6 +448,8 @@ pub class Sitl {
     pub var profile: bool
     pub var profile_ns: list[int]
     var parser: zmav.Parser
+    #: Whole frames from the simulator are decoded directly until one is not a single unsigned v2 frame.
+    var direct: bool
     var vehicle: StackVehicle
 
     #: `sim` settled on the ground, `params` for the stack, the GCS link (`gcs_local` to `gcs_remote`) and the
@@ -478,6 +481,7 @@ pub class Sitl {
             self.vehicle.ftp = true
         }
         self.parser = zmav.Parser()
+        self.direct = true
         self.log = null
         self.log_path = log_path
         self.logger_at = 5100000
@@ -498,6 +502,43 @@ pub class Sitl {
         let s = self.stack.sensors
         s.clear()
         for f in self.sim.messages(false) {
+            if self.direct {
+                let id = hil.frame_id(f)
+                if id == zmav.HIL_SENSOR {
+                    let v = hil.unpack(id, f)
+                    let k = hil.SENSOR_FIELDS
+                    s.hil_sensor(
+                        v[k[0]],
+                        [v[k[1]], v[k[2]], v[k[3]]],
+                        [v[k[4]], v[k[5]], v[k[6]]],
+                        [v[k[7]], v[k[8]], v[k[9]]],
+                        v[k[10]],
+                        v[k[11]],
+                        v[k[12]]
+                    )
+                    continue
+                } elif id == zmav.HIL_GPS {
+                    let v = hil.unpack(id, f)
+                    let k = hil.GPS_FIELDS
+                    s.hil_gps(
+                        self.sim.time_us,
+                        v[k[0]],
+                        v[k[1]],
+                        v[k[2]],
+                        v[k[3]],
+                        v[k[4]],
+                        v[k[5]],
+                        v[k[6]],
+                        v[k[7]],
+                        v[k[8]],
+                        v[k[9]]
+                    )
+                    continue
+                } elif id >= 0 {
+                    continue
+                }
+                self.direct = false
+            }
             for msg in self.parser.feed(f) {
                 let v = msg.values
                 if msg.msgid == zmav.HIL_SENSOR {
