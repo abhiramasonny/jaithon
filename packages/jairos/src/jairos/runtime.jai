@@ -129,6 +129,8 @@ pub class Context {
         let poller = Poller()
         let shared = NetShared(self.domain.domain_id, key, cfg.address, data.local_addr()[1], cfg.mtu, data.fd, poller.fileno(), cfg.fault)
         shared.slot = reg.put({"k": "net", "ip": shared.ip, "port": shared.port, "key": key})
+        reg.wake_fd = data.fd
+        reg.wake_ip = cfg.address
         self.domain.net = shared
         reg.bump()
         self.net_isolate = spawn_with(net_main, [self, shared, cfg, data, poller], name: "jairos-net")

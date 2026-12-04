@@ -3,6 +3,7 @@
 #: the `ros2 topic info -v` view of every publisher/subscription pair.
 from std.isolate import Atomic
 from std.json import stringify
+from std.net import Poller, READABLE
 from std.time import monotonic_ns
 from .host import HostRegistry
 from .transport import TopicWriter, TopicReader, Loan, Inbox, segment_name, ENC_LOAN, ENC_NATIVE_BYTES
@@ -412,6 +413,7 @@ pub class HostPort {
     pub let net: any
     #: The receiving side (`netrx.NetReceiver`), or null when this process is off the network.
     pub let recv: any
+    let rx_poller: any
 
     pub fn init(self, rt: any, graph: HostGraph, inbox: Inbox) {
         self.rt = rt
@@ -429,6 +431,12 @@ pub class HostPort {
         self.net = if shared != null { NetSender(shared) } else { null }
         self.recv = if shared != null { NetReceiver(rt, shared, shared.fault) } else { null }
         if shared != null { shared.commands.send([CMD_RX, self.recv.sock.fd, inbox.slot]) }
+        self.rx_poller = null
+        if shared != null {
+            let p = Poller()
+            p.register(self.recv.sock, READABLE)
+            self.rx_poller = p
+        }
     }
 
     #: Open a network stream from publisher `p` to the subscription `rec` on another host, or null
@@ -783,8 +791,13 @@ pub class HostPort {
             if __prim__.shm_load_u32(h, bell) != seen { continue }
             if rxfd >= 0 and __prim__.net_wait(rxfd, 1, 0) > 0 { continue }
             if until_ns >= 0 and monotonic_ns() >= until_ns { continue }
-            __prim__.shm_store_u32(h, bell + 4, 1)
-            if rxfd >= 0 { let _armed = __prim__.net_poller_set(rt.domain.net.poller_fd, rxfd, 1) }
+            let on_socket = rxfd >= 0 and self.readers.len() == 0
+            if on_socket {
+                self.reg.sleep_on_socket(self.slot, self.recv.port)
+            } else {
+                __prim__.shm_store_u32(h, bell + 4, 1)
+            }
+            if rxfd >= 0 and not on_socket { let _armed = __prim__.net_poller_set(rt.domain.net.poller_fd, rxfd, 1) }
             let word = __prim__.shm_fetch_add_u32(h, bell, 0)
             if word == seen and
                 (rxfd < 0 or __prim__.net_wait(rxfd, 1, 0) <= 0) and
@@ -796,7 +809,13 @@ pub class HostPort {
                 } else {
                     min(100_000_000, until_ns - monotonic_ns())
                 }
-                if cap > 0 { __prim__.shm_wait_u32(h, bell, word, cap) }
+                if cap > 0 {
+                    if on_socket {
+                        let _ready = self.rx_poller.wait(float(min(cap, 50_000_000)) / 1e9)
+                    } else {
+                        __prim__.shm_wait_u32(h, bell, word, cap)
+                    }
+                }
             }
             __prim__.shm_store_u32(h, bell + 4, 0)
         }
