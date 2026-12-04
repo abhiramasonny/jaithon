@@ -1,5 +1,7 @@
 # Compares scenario flights (PX4 SITL or JaiPX4 on jaiZebo) through their ULogs, phase-aligned on events read from
-# the logs (vehicle_command, vehicle_status, vehicle_land_detected), against the tolerances of the Phase 3 gate.
+# the logs (vehicle_command, vehicle_status, vehicle_land_detected), against the tolerances of the Phase 3 gate. The
+# mission phase starts at the navigator's first mission setpoint: PX4 reads the items with a blocking dataman call
+# that lets 20-200 ms of lockstep time pass after the mode switch, a delay no deterministic stack reproduces.
 # Run: uv run --with pyulog --with numpy python compare.py REF_DIR RUN_DIR [RUN_DIR ...]
 import glob
 import json
@@ -19,6 +21,7 @@ TOPICS = [
     "vehicle_status",
     "vehicle_land_detected",
     "trajectory_setpoint",
+    "position_setpoint_triplet",
 ]
 
 # Tolerances fixed before measuring, from Phase 2's gz-vs-gz spread: positions within 0.3 m RMS per phase, attitude
@@ -72,6 +75,10 @@ class Run:
         else:
             out["mission"] = self.first("vehicle_command", "command", 176, out["hover"])
             start = out["mission"]
+            auto = self.first("vehicle_status", "nav_state", 3, start)
+            out["mission_start"] = self.first(
+                "position_setpoint_triplet", "current.valid", 1, auto - 1
+            )
         out["touchdown"] = self.first("vehicle_land_detected", "landed", 1, start)
         out["landed"] = self.first("vehicle_status", "arming_state", 1, start)
         return out
@@ -136,8 +143,18 @@ def step_times(r):
     d = r.data["trajectory_setpoint"]
     t = d["timestamp"].astype(np.int64)
     sel = (t >= r.events["offboard"]) & (t < r.events["land"])
-    cols = ["position[0]", "position[1]", "position[2]", "yaw", "velocity[0]", "velocity[1]", "velocity[2]"]
-    v = np.stack([np.nan_to_num(d[c][sel].astype(float), nan=1e6) for c in cols], axis=1)
+    cols = [
+        "position[0]",
+        "position[1]",
+        "position[2]",
+        "yaw",
+        "velocity[0]",
+        "velocity[1]",
+        "velocity[2]",
+    ]
+    v = np.stack(
+        [np.nan_to_num(d[c][sel].astype(float), nan=1e6) for c in cols], axis=1
+    )
     ts = t[sel]
     jumps = np.nonzero(np.max(np.abs(np.diff(v, axis=0)), axis=1) > 0.5)[0]
     out = []
@@ -177,7 +194,13 @@ def steps_aligned(a, b, window=5.5, search=0.3):
             de[:, 2] = (de[:, 2] + 180.0) % 360.0 - 180.0
             cost = np.mean(np.sum(d * d, axis=1)) + np.mean((np.radians(de[:, 2])) ** 2)
             if best is None or cost < best[0]:
-                best = (cost, sh, np.sum(d * d, axis=1), (de[:, 0] ** 2 + de[:, 1] ** 2) / 2, de[:, 2] ** 2)
+                best = (
+                    cost,
+                    sh,
+                    np.sum(d * d, axis=1),
+                    (de[:, 0] ** 2 + de[:, 1] ** 2) / 2,
+                    de[:, 2] ** 2,
+                )
         shifts.append(round(float(best[1]), 3))
         pos.append(best[2])
         att.append(best[3])
@@ -250,8 +273,8 @@ def compare(a, b):
         out["offboard_steps_aligned"] = steps_aligned(a, b)
         out["landing"] = phase(a, b, "land", "touchdown")
     else:
-        out["mission"] = phase(a, b, "mission", "touchdown")
-        out["mission_shifted"] = phase_shifted(a, b, "mission", "touchdown")
+        out["mission"] = phase(a, b, "mission_start", "touchdown")
+        out["mission_shifted"] = phase_shifted(a, b, "mission_start", "touchdown")
     da = describe(a)
     db = describe(b)
     checks = []
