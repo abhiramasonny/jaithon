@@ -489,7 +489,8 @@ const B_OPVB_FW: int = 389
 pub const B_IN: int = 390
 const B_ASPB: int = 420
 const B_BUF_ASPD: int = 441
-const B_SYNTH_ASPD: int = 442
+#: Set when airspeed samples are synthetic (`ekf_set_synthetic_airspeed`).
+pub const B_SYNTH_ASPD: int = 442
 #: Size of the flag buffer `b`.
 pub const B_SIZE: int = 450
 
