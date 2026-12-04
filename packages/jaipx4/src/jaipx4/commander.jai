@@ -8,6 +8,8 @@ from .paramstore import ParamStore
 from .failsafe import Failsafe, FailsafeFlags, FailsafeState, mode_requirements, failsafe_defaults, ACTION_WARN, ACTION_DISARM, ACTION_TERMINATE, VEHICLE_TYPE_ROTARY_WING
 from .health_checks import HealthChecks, HealthInputs, CheckContext, BatteryState, NAV_ALL, HC_SYSTEM, LOG_ERROR
 from .failure_detector import FailureDetector, FailureDetectorInputs
+from .manual_control import ManualControlSetpoint, ActionRequest
+import .manual_control as mc
 from .topics import VehicleStatus, VehicleControlMode, HomePosition, VehicleCommand, VehicleLocalPosition, VehicleGlobalPosition, VehicleAttitude, VehicleAttitudeSetpoint, VehicleLandDetected, MissionResult, ARMING_STATE_ARMED, ARMING_STATE_DISARMED, NAV_MANUAL, NAV_ALTCTL, NAV_POSCTL, NAV_AUTO_MISSION, NAV_AUTO_LOITER, NAV_AUTO_RTL, NAV_ACRO, NAV_DESCEND, NAV_TERMINATION, NAV_OFFBOARD, NAV_STAB, NAV_AUTO_TAKEOFF, NAV_AUTO_LAND, NAV_AUTO_FOLLOW_TARGET, NAV_AUTO_PRECLAND, NAV_ORBIT
 
 pub const CMD_NAV_WAYPOINT: int = 16
@@ -89,11 +91,15 @@ pub const SEV_CRITICAL: int = 2
 pub const SEV_WARNING: int = 4
 pub const SEV_INFO: int = 6
 
+const REASON_STICK_GESTURE: int = 1
+const REASON_RC_SWITCH: int = 2
 const REASON_COMMAND_INTERNAL: int = 3
 const REASON_COMMAND_EXTERNAL: int = 4
 const REASON_MISSION_START: int = 5
 const REASON_LANDING: int = 6
 const REASON_PREFLIGHT_INACTION: int = 7
+const REASON_KILL_SWITCH: int = 8
+const REASON_RC_BUTTON: int = 13
 const REASON_FAILSAFE: int = 14
 
 pub const MAIN_MANUAL: int = 1
@@ -113,6 +119,10 @@ pub const SUB_AUTO_FOLLOW_TARGET: int = 8
 pub const SUB_AUTO_PRECLAND: int = 9
 
 fn _reason_str(r: int) -> str {
+    if r == REASON_STICK_GESTURE { return "stick gesture" }
+    if r == REASON_RC_SWITCH { return "RC switch" }
+    if r == REASON_KILL_SWITCH { return "kill-switch" }
+    if r == REASON_RC_BUTTON { return "RC button" }
     if r == REASON_COMMAND_INTERNAL { return "internal command" }
     if r == REASON_COMMAND_EXTERNAL { return "external command" }
     if r == REASON_MISSION_START { return "mission start" }
@@ -367,6 +377,11 @@ pub class CommanderInputs {
     pub var health: HealthInputs
     pub var att_sp: VehicleAttitudeSetpoint
     pub var fd: FailureDetectorInputs
+    #: The latest `manual_control_setpoint`, whether it was published since the last cycle, and the
+    #: `action_request`s since then.
+    pub var manual: ManualControlSetpoint
+    pub var manual_updated: bool
+    pub var actions: list[ActionRequest]
 
     pub fn init(self) {
         self.lpos = VehicleLocalPosition()
@@ -398,6 +413,9 @@ pub class CommanderInputs {
         self.health = HealthInputs()
         self.att_sp = VehicleAttitudeSetpoint()
         self.fd = FailureDetectorInputs()
+        self.manual = ManualControlSetpoint()
+        self.manual_updated = false
+        self.actions = []
     }
 }
 
@@ -422,6 +440,7 @@ pub class Commander {
     var last_land: VehicleLandDetected?
     var mission_in_progress: bool
     var auto_disarm: Hysteresis
+    var auto_disarm_killed: Hysteresis
     var last_hb_gcs: int
     pub var checks: HealthChecks
     pub var failure_detector: FailureDetector
@@ -432,6 +451,13 @@ pub class Commander {
     var gps_home_valid: bool
     var last_status_pub: int
     var last_mission_ts: int
+    #: `actuator_armed.kill` (ACTION_KILL), the last valid manual throttle, the stick override request for the
+    #: failsafe, the last manual control loss state and the last disarm time.
+    pub var kill: bool
+    var last_manual_throttle: float
+    var override_request: bool
+    var manual_lost_prev: bool
+    var last_disarmed: int
 
     pub fn init(self, p: ParamStore) {
         self.p = p
@@ -469,6 +495,7 @@ pub class Commander {
         self.last_land = null
         self.mission_in_progress = false
         self.auto_disarm = Hysteresis()
+        self.auto_disarm_killed = Hysteresis()
         self.last_hb_gcs = 0
         self.status.gcs_connection_lost = true
         self.checks = HealthChecks(p)
@@ -480,6 +507,11 @@ pub class Commander {
         self.gps_home_valid = false
         self.last_status_pub = 0
         self.last_mission_ts = 0
+        self.kill = false
+        self.last_manual_throttle = 0.0
+        self.override_request = false
+        self.manual_lost_prev = false
+        self.last_disarmed = 0
         let _boot = self._change_intention(p.get_int("COM_FLTMODE_BOOT"), true)
         self.status.nav_state = self.user_intention
         self.status.nav_state_user_intention = self.user_intention
@@ -579,7 +611,27 @@ pub class Commander {
 
     fn _arm(self, reason: int, run_checks: bool, inp: CommanderInputs) -> int {
         if self.armed() { return 0 }
-        if run_checks {
+        var checks = run_checks
+        if reason == REASON_RC_SWITCH and
+            self.last_disarmed != 0 and
+            self.now - self.last_disarmed < 5000000 {
+            checks = false
+        }
+        if checks and
+            self.control_mode.flag_control_manual_enabled and
+            not self.flags.manual_control_signal_lost {
+            let thr = self.last_manual_throttle
+            let safe = if self.control_mode.flag_control_climb_rate_enabled {
+                thr <= 0.20000000298023224
+            } else {
+                thr < -0.800000011920929
+            }
+            if not safe {
+                self._say(SEV_CRITICAL, "Arming denied: throttle not in safe position")
+                return -1
+            }
+        }
+        if checks {
             let _r = self._run_checks(inp, false, true)
             if not self.checks.report.can_arm_in(self.status.nav_state) {
                 self._say(SEV_CRITICAL, "Arming denied: Resolve system health failures first")
@@ -603,8 +655,15 @@ pub class Commander {
         if not self.armed() { return 0 }
         if not forced {
             let landed = inp.land.landed or inp.land.maybe_landed
-            if not landed {
-                self._say(SEV_CRITICAL, "Disarming denied: not landed")
+            let manual_thrust = self.control_mode.flag_control_manual_enabled and
+                not self.control_mode.flag_control_climb_rate_enabled
+            let by_rc = reason == REASON_STICK_GESTURE or
+                reason == REASON_RC_SWITCH or
+                reason == REASON_RC_BUTTON
+            if not landed and not (manual_thrust and by_rc) {
+                if reason != REASON_STICK_GESTURE {
+                    self._say(SEV_CRITICAL, "Disarming denied: not landed")
+                }
                 return -1
             }
         }
@@ -614,6 +673,7 @@ pub class Commander {
         self.status.takeoff_time = 0
         self.have_taken_off = false
         self.user_intention = self.after_disarm
+        self.last_disarmed = self.now
         self._say(SEV_INFO, f"Disarmed by {_reason_str(reason)}")
         let _u = self.p.set("COM_FLIGHT_UUID", self.p.get("COM_FLIGHT_UUID") + 1.0)
         self.status_changed = true
@@ -949,6 +1009,8 @@ pub class Commander {
         )
         self._auto_disarm(inp)
         self._mission_update(inp)
+        self._manual_control_check(inp)
+        self._manual_control_loss_mode_switch()
         self._data_link(inp)
         if self.failure_detector.update(
             now,
@@ -973,6 +1035,7 @@ pub class Commander {
         for cmd in commands {
             if self.handle_command(cmd, inp) { self.status_changed = true }
         }
+        for a in inp.actions { self._execute_action(a, inp) }
         let published = now >= self.last_status_pub + 500000 or self.status_changed or changed
         if published {
             control_mode_for(self.status.nav_state, inp.offboard, self.control_mode)
@@ -983,6 +1046,77 @@ pub class Commander {
         }
         self.status_changed = false
         return published
+    }
+
+    fn _manual_control_check(self, inp: CommanderInputs) -> void {
+        let m = inp.manual
+        if not (inp.manual_updated and m.valid) { return }
+        self.last_manual_throttle = m.throttle
+        if not self.armed() { return }
+        let overridable = self.control_mode.flag_control_auto_enabled or
+            self.control_mode.flag_control_offboard_enabled
+        if m.sticks_moving and overridable {
+            if self.failsafe.selected_action() <= ACTION_WARN {
+                if self._change_intention(NAV_POSCTL, false) {
+                    self._say(SEV_INFO, "Pilot took over using sticks")
+                }
+            } else {
+                self.override_request = true
+            }
+        }
+    }
+
+    fn _manual_control_loss_mode_switch(self) -> void {
+        let lost = self.flags.manual_control_signal_lost
+        if lost and
+            not self.manual_lost_prev and
+            self.armed() and
+            self.p.get_int("NAV_RCL_ACT") == 7 and
+            self.control_mode.flag_control_manual_enabled {
+            let _c = self._change_intention(NAV_AUTO_LOITER, true)
+            self._say(SEV_INFO, "Manual control lost: switching to Hold")
+        }
+        self.manual_lost_prev = lost
+    }
+
+    #: `Commander::executeActionRequest`.
+    fn _execute_action(self, a: ActionRequest, inp: CommanderInputs) -> void {
+        var reason = 0
+        if a.source == mc.SOURCE_STICK_GESTURE {
+            reason = REASON_STICK_GESTURE
+        } elif a.source == mc.SOURCE_RC_SWITCH {
+            reason = REASON_RC_SWITCH
+        } elif a.source == mc.SOURCE_RC_BUTTON {
+            reason = REASON_RC_BUTTON
+        }
+        let act = a.action
+        if act == mc.ACTION_DISARM {
+            let _d = self._disarm(reason, false, inp)
+        } elif act == mc.ACTION_ARM {
+            let _a = self._arm(reason, true, inp)
+        } elif act == mc.ACTION_TOGGLE_ARMING {
+            if self.armed() {
+                let _d = self._disarm(reason, false, inp)
+            } else {
+                let _a = self._arm(reason, true, inp)
+            }
+        } elif act == mc.ACTION_UNKILL {
+            if self.kill {
+                self._say(SEV_INFO, "Kill disengaged")
+                self.status_changed = true
+                self.kill = false
+            }
+        } elif act == mc.ACTION_KILL {
+            if not self.kill {
+                self._say(if inp.land.landed { SEV_INFO } else { SEV_CRITICAL }, "Kill engaged")
+                self.status_changed = true
+                self.kill = true
+            }
+        } elif act == mc.ACTION_TERMINATION {
+            let _t = self._change_intention(NAV_TERMINATION, false)
+        } elif act == mc.ACTION_SWITCH_MODE {
+            if not self._change_intention(a.mode, false) { self._reject_mode(a.mode) }
+        }
     }
 
     fn _mission_update(self, inp: CommanderInputs) -> void {
@@ -1048,8 +1182,13 @@ pub class Commander {
                     let _d = self._disarm(reason, false, inp)
                 }
             }
+            let k = self.auto_disarm_killed
+            k.delay_true = 5000000
+            k.update(self.kill, self.now)
+            if k.state { let _k = self._disarm(REASON_KILL_SWITCH, true, inp) }
         } else {
             h.update(false, self.now)
+            self.auto_disarm_killed.update(false, self.now)
         }
     }
 
@@ -1085,8 +1224,10 @@ pub class Commander {
             self.user_intention,
             self.flags,
             false,
-            requested
+            requested,
+            self.override_request
         )
+        self.override_request = false
         let intended = self.failsafe.user_intended_mode()
         if intended != self.user_intention {
             let _c = self._change_intention(intended, true)
