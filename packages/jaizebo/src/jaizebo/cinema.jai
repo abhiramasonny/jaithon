@@ -1,8 +1,40 @@
 #: Camera rigs for demo recordings: a smoothed chase camera behind a moving subject, an orbit, and a fixed tripod
 #: that pans and zooms to keep its subject framed. Each returns a std.render `Camera` per frame.
 import std.math as math
-from std.linalg import vec3
+from std.linalg import quat, transform, vec3
 from std.render import Camera, look_at
+
+#: The point to aim at from `eye` so that `subject` lands `thirds` of the half-width right of center (negative
+#: is left; -1/3 puts it on the left third line) for a 16:9 frame with vertical field of view `fov_y`.
+pub fn framed(eye: vec3, subject: vec3, fov_y: float, thirds: float) -> vec3 {
+    if thirds == 0.0 { return subject }
+    let d = subject - eye
+    let dist = d.length()
+    let right = d.cross(vec3(0.0, 0.0, 1.0)).normalized()
+    let half = math.tan(fov_y / 2.0) * 16.0 / 9.0
+    return subject - right * (thirds * half * dist)
+}
+
+#: Ease between two cameras: positions and fields of view interpolated, orientations by normalized quaternion
+#: interpolation, with a smoothstep on `s` (0 gives `a`, 1 gives `b`).
+pub fn blend(a: Camera, b: Camera, s: float) -> Camera {
+    let u0 = min(1.0, max(0.0, s))
+    let u = u0 * u0 * (3.0 - 2.0 * u0)
+    if u <= 0.0 { return a }
+    if u >= 1.0 { return b }
+    let qa = a.pose.q
+    var qb = b.pose.q
+    let dot = qa.x * qb.x + qa.y * qb.y + qa.z * qb.z + qa.w * qb.w
+    let sign = if dot < 0.0 { -1.0 } else { 1.0 }
+    let q = quat(qa.x + (sign * qb.x - qa.x) * u, qa.y + (sign * qb.y - qa.y) * u, qa.z + (sign * qb.z - qa.z) * u, qa.w + (sign * qb.w - qa.w) * u).normalized()
+    let p = a.pose.p + (b.pose.p - a.pose.p) * u
+    return Camera(
+        transform(q, p),
+        fov_y: a.fov_y + (b.fov_y - a.fov_y) * u,
+        near: a.near,
+        far: a.far
+    )
+}
 
 fn _damp(current: vec3, target: vec3, rate: float, dt: float) -> vec3 {
     let k = 1.0 - math.exp(-rate * dt)
@@ -16,7 +48,8 @@ fn _angle_damp(current: float, target: float, rate: float, dt: float) -> float {
     return current + d * (1.0 - math.exp(-rate * dt))
 }
 
-#: Follows a subject from behind and above its heading (or its velocity when moving), with exponential smoothing.
+#: Follows a subject from behind and above its heading (or its velocity when moving), with exponential smoothing;
+#: `thirds` places the subject off center and `focus` is its distance (for depth of field).
 pub class ChaseCam {
     pub var distance: float
     pub var height: float
@@ -24,6 +57,8 @@ pub class ChaseCam {
     pub var fov_y: float
     pub var rate: float
     pub var look_rate: float
+    pub var thirds: float
+    pub var focus: float
     var _eye: vec3
     var _look: vec3
     var _yaw: float
@@ -45,6 +80,8 @@ pub class ChaseCam {
         self.fov_y = fov_y
         self.rate = rate
         self.look_rate = look_rate
+        self.thirds = 0.0
+        self.focus = distance
         self._eye = vec3()
         self._look = vec3()
         self._yaw = 0.0
@@ -74,7 +111,13 @@ pub class ChaseCam {
             self._look = _damp(self._look, look, self.look_rate, dt)
         }
         if self._eye.z < 0.25 { self._eye = vec3(self._eye.x, self._eye.y, 0.25) }
-        return Camera(look_at(self._eye, self._look), fov_y: self.fov_y, near: 0.08, far: 1500.0)
+        self.focus = (pos - self._eye).length()
+        return Camera(
+            look_at(self._eye, framed(self._eye, self._look, self.fov_y, self.thirds)),
+            fov_y: self.fov_y,
+            near: 0.08,
+            far: 1500.0
+        )
     }
 }
 
@@ -114,13 +157,16 @@ pub class OrbitRig {
     }
 }
 
-#: A fixed camera that pans smoothly after its subject and zooms so the subject keeps `size` meters of frame height.
+#: A fixed camera that pans smoothly after its subject and zooms so the subject keeps `size` meters of frame height;
+#: `thirds` places the subject off center and `focus` is its distance (for depth of field).
 pub class Tripod {
     pub var eye: vec3
     pub var size: float
     pub var rate: float
     pub var min_fov: float
     pub var max_fov: float
+    pub var thirds: float
+    pub var focus: float
     var _look: vec3
     var _fov: float
     var _started: bool
@@ -139,6 +185,8 @@ pub class Tripod {
         self.rate = rate
         self.min_fov = min_fov
         self.max_fov = max_fov
+        self.thirds = 0.0
+        self.focus = 1.0
         self._look = vec3()
         self._fov = max_fov
         self._started = false
@@ -156,6 +204,12 @@ pub class Tripod {
             self._look = _damp(self._look, subject, self.rate, dt)
             self._fov = self._fov + (want - self._fov) * (1.0 - math.exp(-self.rate * 0.5 * dt))
         }
-        return Camera(look_at(self.eye, self._look), fov_y: self._fov, near: 0.08, far: 1500.0)
+        self.focus = dist
+        return Camera(
+            look_at(self.eye, framed(self.eye, self._look, self._fov, self.thirds)),
+            fov_y: self._fov,
+            near: 0.08,
+            far: 1500.0
+        )
     }
 }
