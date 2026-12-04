@@ -79,6 +79,7 @@ pub class World {
     pub var search: list[float]
     pub var mv: list[float]
     pub var hc: list[float]
+    pub var rk: list[float]
     pub var hfirst: list[int]
     pub var solver_iters: int
     pub var max_solver_iters: int
@@ -141,6 +142,7 @@ pub class World {
         self.search = [0.0] * max(1, nv)
         self.mv = [0.0] * max(1, nv)
         self.hc = [0.0] * (100 + 10 * nv + nv * nv)
+        self.rk = [0.0] * (model.nq + 6 * nv)
         self.hfirst = [0] * max(1, nv)
         self.chain = [0] * max(1, nv)
         self.jac = [0.0] * (6 * max(1, nv))
@@ -782,6 +784,7 @@ pub class World {
                 c.bvh_adr,
                 c.bvh_node,
                 c.iscratch,
+                self.rk,
                 left
             )
             let done = self.stats[4]

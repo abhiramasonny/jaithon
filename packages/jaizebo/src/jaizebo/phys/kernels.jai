@@ -2266,7 +2266,11 @@ pub fn smooth_forces(
     for d in 0..nv {
         qfrc_passive[d] = -dof_damping[d] * qvel[d]
         qfrc_actuator[d] = 0.0
-        extra[d] = if integrator == 3 or eulerdamp { h * dof_damping[d] } else { 0.0 }
+        extra[d] = if integrator == 3 or integrator == 0 and eulerdamp {
+            h * dof_damping[d]
+        } else {
+            0.0
+        }
     }
     for j in 0..njnt {
         let t = jnt_type[j]
@@ -2315,21 +2319,37 @@ pub fn advance(
     qpos: list[float]
 ) -> void {
     for d in 0..nv { qvel[d] += h * qacc[d] }
+    integrate_pos(njnt, h, jnt_type, jnt_qposadr, jnt_dofadr, qvel, qpos, 0)
+}
+
+#: `qpos` moved by velocity `vel` over `h` (MuJoCo's mj_integratePos): positions linearly, quaternions by the
+#: exponential map.
+@compile
+pub fn integrate_pos(
+    njnt: int,
+    h: float,
+    jnt_type: list[int],
+    jnt_qposadr: list[int],
+    jnt_dofadr: list[int],
+    qvel: list[float],
+    qpos: list[float],
+    voff: int
+) -> void {
     for j in 0..njnt {
         let t = jnt_type[j]
         var a = jnt_qposadr[j]
         var d = jnt_dofadr[j]
         if t == 0 {
-            qpos[a] += h * qvel[d]
-            qpos[a + 1] += h * qvel[d + 1]
-            qpos[a + 2] += h * qvel[d + 2]
+            qpos[a] += h * qvel[voff + d]
+            qpos[a + 1] += h * qvel[voff + d + 1]
+            qpos[a + 2] += h * qvel[voff + d + 2]
             a += 3
             d += 3
         }
         if t <= 1 {
-            let wx = qvel[d]
-            let wy = qvel[d + 1]
-            let wz = qvel[d + 2]
+            let wx = qvel[voff + d]
+            let wy = qvel[voff + d + 1]
+            let wz = qvel[voff + d + 2]
             let n = sqrt(wx * wx + wy * wy + wz * wz)
             var qw = qpos[a]
             var qx = qpos[a + 1]
@@ -2362,9 +2382,76 @@ pub fn advance(
             qpos[a + 2] = qy
             qpos[a + 3] = qz
         } else {
-            qpos[a] += h * qvel[d]
+            qpos[a] += h * qvel[voff + d]
         }
     }
+}
+
+#: MuJoCo's RKMK correction (rkCorrectVel): the rotational velocity of each ball and free joint in `vel` (at `off`)
+#: becomes the rate of its rotation vector `rot = h dxv`: `vel + rot x vel / 2 + c(|rot|^2) rot x (rot x vel)`.
+@compile
+pub fn rk_correct(
+    njnt: int,
+    h: float,
+    jnt_type: list[int],
+    jnt_dofadr: list[int],
+    dxv: list[float],
+    vel: list[float],
+    off: int,
+    doff: int
+) -> void {
+    for j in 0..njnt {
+        let t = jnt_type[j]
+        if t > 1 { continue }
+        let d = jnt_dofadr[j] + (if t == 0 { 3 } else { 0 })
+        var rx = h * dxv[doff + d]
+        var ry = h * dxv[doff + d + 1]
+        var rz = h * dxv[doff + d + 2]
+        var xx = rx * rx + ry * ry + rz * rz
+        let pi = 3.141592653589793
+        if xx > pi * pi {
+            let x = sqrt(xx)
+            let sc = (x - 2.0 * pi * floor(x / (2.0 * pi) + 0.5)) / x
+            rx *= sc
+            ry *= sc
+            rz *= sc
+            xx = rx * rx + ry * ry + rz * rz
+        }
+        var c = 0.0
+        if xx < 1.75 * 1.75 {
+            c = 1.230313397310169e-14
+            c = 3.1615515500778219e-13 + xx * c
+            c = 1.3455485951057888e-11 + xx * c
+            c = 5.2828494303844588e-10 + xx * c
+            c = 2.0876900642039142e-08 + xx * c
+            c = 8.2671949071520734e-07 + xx * c
+            c = 3.3068783094433201e-05 + xx * c
+            c = 0.0013888888888859755 + xx * c
+            c = 0.083333333333333384 + xx * c
+        } else {
+            let x = sqrt(xx)
+            c = (1.0 - 0.5 * x * fcos(0.5 * x) / fsin(0.5 * x)) / xx
+        }
+        let vx = vel[off + d]
+        let vy = vel[off + d + 1]
+        let vz = vel[off + d + 2]
+        let ax = ry * vz - rz * vy
+        let ay = rz * vx - rx * vz
+        let az = rx * vy - ry * vx
+        let bx = ry * az - rz * ay
+        let by = rz * ax - rx * az
+        let bz = rx * ay - ry * ax
+        vel[off + d] = vx + 0.5 * ax + c * bx
+        vel[off + d + 1] = vy + 0.5 * ay + c * by
+        vel[off + d + 2] = vz + 0.5 * az + c * bz
+    }
+}
+
+#: Put back the state saved at the start of an RK4 step (`rk[0:nq]` positions, `rk[nq:nq+nv]` velocities).
+@compile
+pub fn rk_restore(nq: int, nv: int, rk: list[float], qpos: list[float], qvel: list[float]) -> void {
+    for i in 0..nq { qpos[i] = rk[i] }
+    for i in 0..nv { qvel[i] = rk[nq + i] }
 }
 
 #: Whether the oriented boxes of two box or mesh geoms (local bounds for meshes) are separated by more than `margin`
@@ -2844,384 +2931,446 @@ pub fn step_fused(
     bvh_adr: list[int],
     bvh_node: list[int],
     iscratch: list[int],
+    rk: list[float],
     nsteps: int
 ) -> int {
     stats[4] = 0
     stats[2] = 0
     var nefc_last = 0
+    let rk4 = integrator == 1
+    let nq = qpos.len()
+    let x0v = nq
+    let pv = nq + nv
+    let pf = nq + 2 * nv
+    let av = nq + 3 * nv
+    let aa = nq + 4 * nv
+    let dv = nq + 5 * nv
     for _step in 0..nsteps {
-        kinematics(
-            nbody,
-            body_parent,
-            body_jntadr,
-            body_jntnum,
-            body_pos,
-            body_quat,
-            body_ipos,
-            body_iquat,
-            jnt_type,
-            jnt_qposadr,
-            jnt_pos,
-            jnt_axis,
-            qpos0,
-            qpos,
-            xpos,
-            xquat,
-            xmat,
-            xipos,
-            ximat,
-            xanchor,
-            xaxis
-        )
-        com_pos(
-            nbody,
-            njnt,
-            body_parent,
-            body_rootid,
-            body_mass,
-            body_subtreemass,
-            body_inertia,
-            jnt_type,
-            jnt_bodyid,
-            jnt_dofadr,
-            xmat,
-            xipos,
-            ximat,
-            xanchor,
-            xaxis,
-            subtree_com,
-            cinert,
-            cdof
-        )
-        geom_frames_sel(
-            ncol,
-            col_geoms,
-            geom_bodyid,
-            geom_pos,
-            geom_quat,
-            xpos,
-            xquat,
-            geom_xpos,
-            geom_xmat
-        )
-        var ncon = 0
-        var npair = 0
-        if ncol >= 2 {
-            col_aabb(
+        let nstage = if rk4 { 4 } else { 1 }
+        for stage in 0..nstage {
+            if rk4 {
+                if stage == 0 {
+                    for i in 0..nq { rk[i] = qpos[i] }
+                    for i in 0..nv {
+                        rk[x0v + i] = qvel[i]
+                        rk[pv + i] = qvel[i]
+                        rk[av + i] = 0.0
+                        rk[aa + i] = 0.0
+                    }
+                } else {
+                    let a = if stage == 3 { 1.0 } else { 0.5 }
+                    for i in 0..nq { qpos[i] = rk[i] }
+                    for i in 0..nv {
+                        rk[dv + i] = a * rk[pv + i]
+                        qvel[i] = rk[x0v + i] + a * rk[pf + i] * timestep
+                        rk[pv + i] = qvel[i]
+                    }
+                    integrate_pos(njnt, timestep, jnt_type, jnt_qposadr, jnt_dofadr, rk, qpos, dv)
+                    rk_correct(njnt, timestep, jnt_type, jnt_dofadr, rk, rk, pv, dv)
+                }
+            }
+            kinematics(
+                nbody,
+                body_parent,
+                body_jntadr,
+                body_jntnum,
+                body_pos,
+                body_quat,
+                body_ipos,
+                body_iquat,
+                jnt_type,
+                jnt_qposadr,
+                jnt_pos,
+                jnt_axis,
+                qpos0,
+                qpos,
+                xpos,
+                xquat,
+                xmat,
+                xipos,
+                ximat,
+                xanchor,
+                xaxis
+            )
+            com_pos(
+                nbody,
+                njnt,
+                body_parent,
+                body_rootid,
+                body_mass,
+                body_subtreemass,
+                body_inertia,
+                jnt_type,
+                jnt_bodyid,
+                jnt_dofadr,
+                xmat,
+                xipos,
+                ximat,
+                xanchor,
+                xaxis,
+                subtree_com,
+                cinert,
+                cdof
+            )
+            geom_frames_sel(
                 ncol,
                 col_geoms,
-                geom_type,
-                geom_size,
-                geom_rbound,
-                geom_lbox,
-                geom_margin,
-                geom_xpos,
-                geom_xmat,
-                aabb
-            )
-            npair = sweep_and_prune(ncol, aabb, order, pairs, pair_cap)
-            if npair < 0 { return -1 }
-            ncon = collide_pairs(
-                npair,
-                pairs,
-                col_geoms,
-                con_cap,
-                filterparent,
-                nexclude,
-                geom_type,
                 geom_bodyid,
-                geom_contype,
-                geom_conaffinity,
-                geom_condim,
-                geom_priority,
-                geom_dataid,
-                geom_size,
-                geom_friction,
-                geom_margin,
-                geom_gap,
-                geom_solmix,
-                geom_solref,
-                geom_solimp,
-                geom_rbound,
-                geom_lbox,
-                body_parent,
-                body_weldid,
-                pair_exclude,
-                mesh_vertadr,
-                mesh_vertnum,
-                mesh_vert,
-                mesh_faceadr,
-                mesh_facenum,
-                mesh_face,
+                geom_pos,
+                geom_quat,
+                xpos,
+                xquat,
                 geom_xpos,
-                geom_xmat,
-                nout,
-                con,
-                bvh_adr,
-                bvh_box,
-                bvh_node,
-                scratch,
-                iscratch
+                geom_xmat
             )
-            if ncon < 0 { return -2 }
-        }
-        let nefc = make_rows(
-            nv,
-            njnt,
-            ncon,
-            efc_cap,
-            cone,
-            timestep,
-            impratio,
-            jnt_type,
-            jnt_qposadr,
-            jnt_dofadr,
-            jnt_limited,
-            jnt_range,
-            jnt_margin,
-            jnt_solref,
-            jnt_solimp,
-            dof_frictionloss,
-            dof_invweight0,
-            dof_solref,
-            dof_solimp,
-            dof_parentid,
-            body_lastdof,
-            body_rootid,
-            body_invweight0,
-            geom_bodyid,
-            qpos,
-            qvel,
-            subtree_com,
-            cdof,
-            con,
-            efc_type,
-            efc_id,
-            efc_nnz,
-            efc_ind,
-            efc_J,
-            efc_D,
-            efc_aref,
-            efc_floss,
-            efc_mu,
-            con_efc,
-            chain,
-            jac
-        )
-        if nefc < 0 { return -2 }
-        com_vel(
-            nbody,
-            body_parent,
-            body_jntadr,
-            body_jntnum,
-            jnt_type,
-            jnt_dofadr,
-            qvel,
-            cdof,
-            cvel,
-            cdof_dot
-        )
-        rne(
-            nbody,
-            nv,
-            body_parent,
-            body_dofadr,
-            body_dofnum,
-            dof_bodyid,
-            opt_gravity,
-            qvel,
-            qacc,
-            false,
-            cinert,
-            cdof,
-            cdof_dot,
-            cvel,
-            cacc,
-            cfrc,
-            qfrc_bias
-        )
-        smooth_forces(
-            nv,
-            njnt,
-            nu,
-            integrator,
-            eulerdamp,
-            timestep,
-            jnt_type,
-            jnt_qposadr,
-            jnt_dofadr,
-            jnt_stiffness,
-            jnt_springref,
-            dof_damping,
-            actuator_jnt,
-            actuator_ctrllimited,
-            actuator_forcelimited,
-            actuator_gear,
-            actuator_ctrlrange,
-            actuator_forcerange,
-            actuator_gain,
-            actuator_bias,
-            qpos,
-            qvel,
-            ctrl,
-            qfrc_bias,
-            qfrc_applied,
-            qfrc_passive,
-            qfrc_actuator,
-            actuator_force,
-            qfrc_smooth,
-            extra
-        )
-        var implicit = false
-        for i in 0..nv {
-            if extra[i] != 0.0 { implicit = true }
-        }
-        var iters = 0
-        if nefc == 0 and use_aba {
-            if implicit {
-                aba(
-                    nbody,
-                    nv,
-                    body_parent,
-                    body_dofadr,
-                    body_dofnum,
-                    dof_armature,
-                    extra,
-                    cinert,
-                    cdof,
-                    qfrc_smooth,
-                    aba_ia,
-                    aba_pa,
-                    aba_u,
-                    aba_d,
-                    aba_acc,
-                    tmp_nv
+            var ncon = 0
+            var npair = 0
+            if ncol >= 2 {
+                col_aabb(
+                    ncol,
+                    col_geoms,
+                    geom_type,
+                    geom_size,
+                    geom_rbound,
+                    geom_lbox,
+                    geom_margin,
+                    geom_xpos,
+                    geom_xmat,
+                    aabb
                 )
-            } else {
-                aba(
-                    nbody,
-                    nv,
+                npair = sweep_and_prune(ncol, aabb, order, pairs, pair_cap)
+                if npair < 0 {
+                    if rk4 and stage > 0 { rk_restore(nq, nv, rk, qpos, qvel) }
+                    return -1
+                }
+                ncon = collide_pairs(
+                    npair,
+                    pairs,
+                    col_geoms,
+                    con_cap,
+                    filterparent,
+                    nexclude,
+                    geom_type,
+                    geom_bodyid,
+                    geom_contype,
+                    geom_conaffinity,
+                    geom_condim,
+                    geom_priority,
+                    geom_dataid,
+                    geom_size,
+                    geom_friction,
+                    geom_margin,
+                    geom_gap,
+                    geom_solmix,
+                    geom_solref,
+                    geom_solimp,
+                    geom_rbound,
+                    geom_lbox,
                     body_parent,
-                    body_dofadr,
-                    body_dofnum,
-                    dof_armature,
-                    zero_nv,
-                    cinert,
-                    cdof,
-                    qfrc_smooth,
-                    aba_ia,
-                    aba_pa,
-                    aba_u,
-                    aba_d,
-                    aba_acc,
-                    tmp_nv
+                    body_weldid,
+                    pair_exclude,
+                    mesh_vertadr,
+                    mesh_vertnum,
+                    mesh_vert,
+                    mesh_faceadr,
+                    mesh_facenum,
+                    mesh_face,
+                    geom_xpos,
+                    geom_xmat,
+                    nout,
+                    con,
+                    bvh_adr,
+                    bvh_box,
+                    bvh_node,
+                    scratch,
+                    iscratch
                 )
+                if ncon < 0 {
+                    if rk4 and stage > 0 { rk_restore(nq, nv, rk, qpos, qvel) }
+                    return -2
+                }
             }
-            for i in 0..nv {
-                qacc[i] = tmp_nv[i]
-                qacc_smooth[i] = tmp_nv[i]
-                qfrc_constraint[i] = 0.0
-                qacc_warm[i] = tmp_nv[i]
+            let nefc = make_rows(
+                nv,
+                njnt,
+                ncon,
+                efc_cap,
+                cone,
+                timestep,
+                impratio,
+                jnt_type,
+                jnt_qposadr,
+                jnt_dofadr,
+                jnt_limited,
+                jnt_range,
+                jnt_margin,
+                jnt_solref,
+                jnt_solimp,
+                dof_frictionloss,
+                dof_invweight0,
+                dof_solref,
+                dof_solimp,
+                dof_parentid,
+                body_lastdof,
+                body_rootid,
+                body_invweight0,
+                geom_bodyid,
+                qpos,
+                qvel,
+                subtree_com,
+                cdof,
+                con,
+                efc_type,
+                efc_id,
+                efc_nnz,
+                efc_ind,
+                efc_J,
+                efc_D,
+                efc_aref,
+                efc_floss,
+                efc_mu,
+                con_efc,
+                chain,
+                jac
+            )
+            if nefc < 0 {
+                if rk4 and stage > 0 { rk_restore(nq, nv, rk, qpos, qvel) }
+                return -2
             }
-        } else {
-            crb(
+            com_vel(
+                nbody,
+                body_parent,
+                body_jntadr,
+                body_jntnum,
+                jnt_type,
+                jnt_dofadr,
+                qvel,
+                cdof,
+                cvel,
+                cdof_dot
+            )
+            rne(
                 nbody,
                 nv,
                 body_parent,
+                body_dofadr,
+                body_dofnum,
                 dof_bodyid,
-                dof_parentid,
-                dof_armature,
+                opt_gravity,
+                qvel,
+                qacc,
+                false,
                 cinert,
                 cdof,
-                crb_,
-                M
+                cdof_dot,
+                cvel,
+                cacc,
+                cfrc,
+                qfrc_bias
             )
-            factor(nv, dof_parentid, M, zero_nv, L, Dinv)
-            for i in 0..nv { qacc_smooth[i] = qfrc_smooth[i] }
-            solve(nv, dof_parentid, L, Dinv, qacc_smooth, 0)
-            if nefc == 0 {
+            smooth_forces(
+                nv,
+                njnt,
+                nu,
+                integrator,
+                eulerdamp,
+                timestep,
+                jnt_type,
+                jnt_qposadr,
+                jnt_dofadr,
+                jnt_stiffness,
+                jnt_springref,
+                dof_damping,
+                actuator_jnt,
+                actuator_ctrllimited,
+                actuator_forcelimited,
+                actuator_gear,
+                actuator_ctrlrange,
+                actuator_forcerange,
+                actuator_gain,
+                actuator_bias,
+                qpos,
+                qvel,
+                ctrl,
+                qfrc_bias,
+                qfrc_applied,
+                qfrc_passive,
+                qfrc_actuator,
+                actuator_force,
+                qfrc_smooth,
+                extra
+            )
+            var implicit = false
+            for i in 0..nv {
+                if extra[i] != 0.0 { implicit = true }
+            }
+            var iters = 0
+            if nefc == 0 and use_aba {
+                if implicit {
+                    aba(
+                        nbody,
+                        nv,
+                        body_parent,
+                        body_dofadr,
+                        body_dofnum,
+                        dof_armature,
+                        extra,
+                        cinert,
+                        cdof,
+                        qfrc_smooth,
+                        aba_ia,
+                        aba_pa,
+                        aba_u,
+                        aba_d,
+                        aba_acc,
+                        tmp_nv
+                    )
+                } else {
+                    aba(
+                        nbody,
+                        nv,
+                        body_parent,
+                        body_dofadr,
+                        body_dofnum,
+                        dof_armature,
+                        zero_nv,
+                        cinert,
+                        cdof,
+                        qfrc_smooth,
+                        aba_ia,
+                        aba_pa,
+                        aba_u,
+                        aba_d,
+                        aba_acc,
+                        tmp_nv
+                    )
+                }
                 for i in 0..nv {
-                    qacc[i] = qacc_smooth[i]
+                    qacc[i] = tmp_nv[i]
+                    qacc_smooth[i] = tmp_nv[i]
                     qfrc_constraint[i] = 0.0
+                    if not rk4 { qacc_warm[i] = tmp_nv[i] }
                 }
             } else {
-                let warm_cost = warmstart(
+                crb(
+                    nbody,
                     nv,
-                    nefc,
-                    impratio,
-                    M,
-                    efc_type,
-                    efc_id,
-                    efc_nnz,
-                    efc_ind,
-                    efc_J,
-                    efc_D,
-                    efc_aref,
-                    efc_floss,
-                    efc_mu,
-                    qfrc_smooth,
-                    qacc_smooth,
-                    qacc_warm,
-                    qacc,
-                    ma,
-                    efc_jaref,
-                    efc_force,
-                    efc_state,
-                    dof_parentid
-                )
-                iters = newton(
-                    nv,
-                    nefc,
-                    iterations,
-                    tolerance,
-                    impratio,
-                    M,
-                    efc_type,
-                    efc_id,
-                    efc_nnz,
-                    efc_ind,
-                    efc_J,
-                    efc_D,
-                    efc_aref,
-                    efc_floss,
-                    efc_mu,
-                    qfrc_smooth,
-                    qacc_smooth,
-                    qacc,
-                    ma,
-                    efc_jaref,
-                    efc_jv,
-                    efc_force,
-                    efc_state,
-                    grad,
-                    search,
-                    mv,
-                    qfrc_constraint,
-                    hc,
-                    H,
-                    hfirst,
+                    body_parent,
+                    dof_bodyid,
                     dof_parentid,
-                    L,
-                    Dinv,
-                    warm_cost
+                    dof_armature,
+                    cinert,
+                    cdof,
+                    crb_,
+                    M
                 )
+                factor(nv, dof_parentid, M, zero_nv, L, Dinv)
+                for i in 0..nv { qacc_smooth[i] = qfrc_smooth[i] }
+                solve(nv, dof_parentid, L, Dinv, qacc_smooth, 0)
+                if nefc == 0 {
+                    for i in 0..nv {
+                        qacc[i] = qacc_smooth[i]
+                        qfrc_constraint[i] = 0.0
+                    }
+                } else {
+                    let warm_cost = warmstart(
+                        nv,
+                        nefc,
+                        impratio,
+                        M,
+                        efc_type,
+                        efc_id,
+                        efc_nnz,
+                        efc_ind,
+                        efc_J,
+                        efc_D,
+                        efc_aref,
+                        efc_floss,
+                        efc_mu,
+                        qfrc_smooth,
+                        qacc_smooth,
+                        qacc_warm,
+                        qacc,
+                        ma,
+                        efc_jaref,
+                        efc_force,
+                        efc_state,
+                        dof_parentid
+                    )
+                    iters = newton(
+                        nv,
+                        nefc,
+                        iterations,
+                        tolerance,
+                        impratio,
+                        M,
+                        efc_type,
+                        efc_id,
+                        efc_nnz,
+                        efc_ind,
+                        efc_J,
+                        efc_D,
+                        efc_aref,
+                        efc_floss,
+                        efc_mu,
+                        qfrc_smooth,
+                        qacc_smooth,
+                        qacc,
+                        ma,
+                        efc_jaref,
+                        efc_jv,
+                        efc_force,
+                        efc_state,
+                        grad,
+                        search,
+                        mv,
+                        qfrc_constraint,
+                        hc,
+                        H,
+                        hfirst,
+                        dof_parentid,
+                        L,
+                        Dinv,
+                        warm_cost
+                    )
+                }
+                if not rk4 {
+                    for i in 0..nv { qacc_warm[i] = qacc[i] }
+                }
+                if implicit {
+                    for i in 0..nv { tmp_nv[i] = qfrc_smooth[i] + qfrc_constraint[i] }
+                    factor(nv, dof_parentid, M, extra, L, Dinv)
+                    solve(nv, dof_parentid, L, Dinv, tmp_nv, 0)
+                } else {
+                    for i in 0..nv { tmp_nv[i] = qacc[i] }
+                }
             }
-            for i in 0..nv { qacc_warm[i] = qacc[i] }
-            if implicit {
-                for i in 0..nv { tmp_nv[i] = qfrc_smooth[i] + qfrc_constraint[i] }
-                factor(nv, dof_parentid, M, extra, L, Dinv)
-                solve(nv, dof_parentid, L, Dinv, tmp_nv, 0)
-            } else {
-                for i in 0..nv { tmp_nv[i] = qacc[i] }
+            if rk4 {
+                let bw = if stage == 0 or stage == 3 { 1.0 / 6.0 } else { 1.0 / 3.0 }
+                for i in 0..nv {
+                    rk[av + i] += rk[pv + i] * bw
+                    rk[aa + i] += qacc[i] * bw
+                    rk[pf + i] = qacc[i]
+                }
             }
+            stats[0] = ncon
+            stats[1] = nefc
+            stats[2] = max(stats[2], iters)
+            stats[3] = npair
+            stats[4] = stats[4] + 1
+            nefc_last = nefc
         }
-        advance(nv, njnt, timestep, jnt_type, jnt_qposadr, jnt_dofadr, tmp_nv, qvel, qpos)
-        stats[0] = ncon
-        stats[1] = nefc
-        stats[2] = max(stats[2], iters)
-        stats[3] = npair
-        stats[4] = stats[4] + 1
-        nefc_last = nefc
+        if rk4 {
+            for i in 0..nv { qacc_warm[i] = qacc[i] }
+            rk_restore(nq, nv, rk, qpos, qvel)
+            for i in 0..nv {
+                qvel[i] += rk[aa + i] * timestep
+                qacc[i] = rk[aa + i]
+            }
+            integrate_pos(njnt, timestep, jnt_type, jnt_qposadr, jnt_dofadr, rk, qpos, av)
+        } else {
+            advance(nv, njnt, timestep, jnt_type, jnt_qposadr, jnt_dofadr, tmp_nv, qvel, qpos)
+        }
     }
     return nefc_last
 }

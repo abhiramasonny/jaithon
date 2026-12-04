@@ -444,7 +444,7 @@ pub class MjcfLoader {
         if a.has("integrator") {
             let name = a.get("integrator") ?? "Euler"
             b.integrator = _INTEGRATORS.get(name) ?? 0
-            if name not in ["Euler", "implicitfast"] {
+            if name not in ["Euler", "RK4", "implicitfast"] {
                 self._issue(f"integrator {name} is recorded but not implemented")
             }
         }
