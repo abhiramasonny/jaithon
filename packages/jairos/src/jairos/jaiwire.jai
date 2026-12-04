@@ -53,6 +53,11 @@ const MAX_PARTS: int = 64
 const HB_FIRST_NS: int = 2_000_000
 const HB_MAX_NS: int = 250_000_000
 const NACK_GAP_NS: int = 2_000_000
+const RATE_FLOOR: float = 0.0625
+const RATE_STEP: float = 0.05
+const QUEUE_TARGET_NS: int = 2_000_000
+const LOSS_CONGESTION: float = 0.3
+const BASE_RTT_NS: int = 10_000_000_000
 
 #: The datagram size limit towards `ip`: `LOOPBACK_MTU` for 127.0.0.0/8 (unless `like_remote`, as
 #: under fault injection), else `mtu`.
@@ -377,6 +382,10 @@ pub class TxStream {
     pub var resent: int
     #: Smoothed round trip from a heartbeat to the acknack it draws (0 until measured).
     pub var rtt: int
+    #: The round trip measured by the last acknack, or 0 when it answered no heartbeat.
+    pub var rtt_sample: int
+    #: The share of the unacknowledged fragments the last acknack reported missing (0 to 1).
+    pub var loss: float
     var hb_sent_at: int
     var resent_at: dict[int, int]
 
@@ -400,6 +409,8 @@ pub class TxStream {
         self.evicted = 0
         self.resent = 0
         self.rtt = 0
+        self.rtt_sample = 0
+        self.loss = 0.0
         self.hb_sent_at = 0
         self.resent_at = {}
     }
@@ -438,8 +449,9 @@ pub class TxStream {
         return self.first
     }
 
-    #: The heartbeat to send at `now`, or null when none is due.
-    pub fn heartbeat(self, now: int) -> Frame? {
+    #: The heartbeat to send at `now`, or null when none is due. `queued_ns` is how long it will wait
+    #: in the local send queue, which is left out of the round trip it measures.
+    pub fn heartbeat(self, now: int, queued_ns: int = 0) -> Frame? {
         if not self.reliable or self.hb_due < 0 or now < self.hb_due { return null }
         if self.acked_seq >= self.last {
             self.hb_due = -1
@@ -447,7 +459,7 @@ pub class TxStream {
         }
         self.hb_step = min(HB_MAX_NS, self.hb_step * 4)
         self.hb_due = now + self.hb_step
-        self.hb_sent_at = now
+        self.hb_sent_at = now + queued_ns
         return hb_frame(self.sub, self.pub_id, self.first_held(), self.last)
     }
 
@@ -455,9 +467,11 @@ pub class TxStream {
     #: only where the receiver listed them), at most `budget` frames. A sample resent less than one
     #: and a half round trips ago is not resent again (its repair may still be on the way).
     pub fn on_acknack(self, next: int, missing: list[(int, list[int])], mtu: int, now: int, budget: int = 256, queued_ns: int = 0) -> list[Frame] {
+        self.rtt_sample = 0
         if self.hb_sent_at > 0 {
-            let sample = now - self.hb_sent_at
+            let sample = max(1, now - self.hb_sent_at)
             self.rtt = if self.rtt == 0 { sample } else { (7 * self.rtt + sample) // 8 }
+            self.rtt_sample = sample
             self.hb_sent_at = 0
         }
         let gap = max(HB_FIRST_NS, self.rtt + self.rtt // 2) + queued_ns
@@ -471,6 +485,16 @@ pub class TxStream {
             self.acked.store(upto)
             if self.first <= upto { self.first = upto + 1 }
         }
+        var outstanding = 0
+        let size = frag_size(mtu)
+        for seq in self.held.keys() { outstanding += max(1, (self.held[seq].payload.len() + size - 1) // size) }
+        var lost = 0
+        for (seq, frags) in missing {
+            let h = self.held.get(seq)
+            if h == null { continue }
+            lost += if frags.len() > 0 { frags.len() } else { max(1, (h.payload.len() + size - 1) // size) }
+        }
+        self.loss = if outstanding > 0 { min(1.0, float(lost) / float(outstanding)) } else { 0.0 }
         var out: list[Frame] = []
         var gone = false
         for (seq, frags) in missing {
@@ -499,6 +523,46 @@ pub class TxStream {
             self.hb_due = now + HB_FIRST_NS
         }
         return out
+    }
+}
+
+#: The paced send rate towards one destination. Congestion is a round trip that grows past the
+#: smallest one seen recently (a queue building up somewhere) or more than 30 % of the outstanding
+#: fragments reported missing (a shallow buffer overflowing); scattered random loss is neither, so
+#: it costs repairs but not rate. On congestion the rate drops by 15 % (once per round trip, never
+#: below 1/16 of the ceiling); otherwise each clean round trip adds 5 % of the ceiling.
+pub class RateControl {
+    pub let ceiling: float
+    pub var rate: float
+    pub var base: int
+    var base_at: int
+    var cut_at: int
+
+    pub fn init(self, ceiling: float) {
+        self.ceiling = ceiling
+        self.rate = ceiling
+        self.base = 0
+        self.base_at = 0
+        self.cut_at = 0
+    }
+
+    #: Take in one acknack's report: the round trip it measured (0 when none), the smoothed round
+    #: trip and the missing share. Returns the new rate in bytes per second.
+    pub fn update(self, sample: int, srtt: int, loss: float, now: int) -> float {
+        if sample > 0 and (self.base == 0 or sample < self.base or now - self.base_at > BASE_RTT_NS) {
+            self.base = sample
+            self.base_at = now
+        }
+        let queued = sample > 0 and sample - self.base > max(QUEUE_TARGET_NS, self.base // 4)
+        if queued or loss > LOSS_CONGESTION {
+            if now - self.cut_at > max(srtt, 2_000_000) {
+                self.rate = max(self.ceiling * RATE_FLOOR, self.rate * 0.85)
+                self.cut_at = now
+            }
+        } elif sample > 0 {
+            self.rate = min(self.ceiling, self.rate + self.ceiling * RATE_STEP)
+        }
+        return self.rate
     }
 }
 

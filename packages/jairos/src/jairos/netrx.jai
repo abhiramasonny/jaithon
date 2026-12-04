@@ -17,14 +17,19 @@ pub class Fault {
     let drop_pct: int
     let reorder_pct: int
     let max_bytes: int
+    let bw: float
+    var tokens: float
+    var refilled: int
     var held: bytes?
     var state: int
 
-    #: Parse `drop=N,reorder=N,max=N`.
+    #: Parse `drop=N,reorder=N,max=N,bw=N` (bw: a bottleneck of N Mbit/s with a 64 KB buffer that
+    #: drops what does not fit).
     pub fn init(self, spec: str) {
         var drop_pct = 0
         var reorder_pct = 0
         var max_bytes = 0
+        var bw = 0
         for part in spec.split(",") {
             let kv = part.strip().split("=")
             if kv.len() != 2 { continue }
@@ -32,10 +37,14 @@ pub class Fault {
             if kv[0] == "drop" { drop_pct = v }
             if kv[0] == "reorder" { reorder_pct = v }
             if kv[0] == "max" { max_bytes = v }
+            if kv[0] == "bw" { bw = v }
         }
         self.drop_pct = drop_pct
         self.reorder_pct = reorder_pct
         self.max_bytes = max_bytes
+        self.bw = float(bw) * 125_000.0
+        self.tokens = 65_536.0
+        self.refilled = monotonic_ns()
         self.held = null
         self.state = 88172645463325252
     }
@@ -49,6 +58,13 @@ pub class Fault {
     #: place of the next one, which is held in turn.
     pub fn filter(self, d: bytes) -> bytes? {
         if self.max_bytes > 0 and d.len() > self.max_bytes { return null }
+        if self.bw > 0.0 {
+            let now = monotonic_ns()
+            self.tokens = min(65_536.0, self.tokens + self.bw * float(now - self.refilled) / 1e9)
+            self.refilled = now
+            if self.tokens < float(d.len()) { return null }
+            self.tokens -= float(d.len())
+        }
         if self.roll() < self.drop_pct { return null }
         if self.roll() < self.reorder_pct {
             let before = self.held

@@ -3,7 +3,7 @@
 from std.json import parse, stringify
 from std.net import UdpSocket, Poller, READABLE
 from std.time import monotonic_ns
-from .jaiwire import Batch, Sample, TxStream, RxStream, parse_header, parse_frames, sample_frames
+from .jaiwire import Batch, Sample, TxStream, RxStream, RateControl, parse_header, parse_frames, sample_frames
 from .jaiwire import frag_datagrams, fits_one, mtu_for, ping_frame, MAGIC, VERSION, ACK_REQ
 from .jaiwire import acknack_frame, K_DATA, K_FRAG, K_HB, K_ACKNACK
 from .log import Logger
@@ -22,8 +22,6 @@ const REQ_NS: int = 50_000_000
 const KEEP_ALL_DEFAULT_CAP: int = 1000
 const RECV_MAX: int = 65536
 const PING_NS: int = 2_000_000_000
-const RATE_FLOOR: float = 0.0625
-const RATE_STEP: float = 0.05
 const RATE_BURST: float = 65_536.0
 const GRAPH_NS: int = 20_000_000
 
@@ -58,7 +56,7 @@ pub class NetDaemon {
     var queued: dict[str, int]
     var tokens: dict[str, float]
     var refilled: dict[str, int]
-    var cut_at: dict[str, int]
+    var control: dict[str, RateControl]
     let rate_max: float
     var spin: int
     var next_hb: int
@@ -85,7 +83,7 @@ pub class NetDaemon {
         self.queued = {}
         self.tokens = {}
         self.refilled = {}
-        self.cut_at = {}
+        self.control = {}
         self.rate_max = float(cfg.rate_mbps) * 125_000.0
         self.spin = 20_000
         self.next_hb = 0
@@ -265,18 +263,16 @@ pub class NetDaemon {
         }
     }
 
-    fn adapt_rate(self, s: TxStream, loss: bool) -> void {
+    fn adapt_rate(self, s: TxStream) -> void {
+        if s.rtt_sample <= 0 and s.loss == 0.0 { return }
         let k = f"{s.ip}:{s.port}"
-        let r = self.rate.get(k) ?? self.rate_max
-        let now = monotonic_ns()
-        if loss {
-            if now - (self.cut_at.get(k) ?? 0) > max(s.rtt, 2_000_000) {
-                self.rate[k] = max(self.rate_max * RATE_FLOOR, r * 0.7)
-                self.cut_at[k] = now
-            }
-        } else {
-            self.rate[k] = min(self.rate_max, r + self.rate_max * RATE_STEP)
+        var c = self.control.get(k)
+        if c == null {
+            c = RateControl(self.rate_max)
+            self.control[k] = c
         }
+        let rc: RateControl = c
+        self.rate[k] = rc.update(s.rtt_sample, s.rtt, s.loss, monotonic_ns())
     }
 
     fn receive(self) -> int {
@@ -310,7 +306,7 @@ pub class NetDaemon {
                 if t == null { continue }
                 let s: TxStream = t
                 let resend = s.on_acknack(f.a, f.missing, s.mtu, monotonic_ns(), 256, self.queue_delay(s.ip, s.port))
-                self.adapt_rate(s, f.missing.len() > 0)
+                self.adapt_rate(s)
                 if resend.len() > 0 {
                     let b = self.batch(s.ip, s.port)
                     for r in resend { b.add(r) }
@@ -325,7 +321,7 @@ pub class NetDaemon {
         if self.next_hb > 0 and now >= self.next_hb {
             var next = 0
             for s in self.tx.values() {
-                let hb = s.heartbeat(now)
+                let hb = s.heartbeat(now, self.queue_delay(s.ip, s.port))
                 if hb != null { self.batch(s.ip, s.port).add(hb) }
                 if s.hb_due >= 0 and (next == 0 or s.hb_due < next) { next = s.hb_due }
             }
