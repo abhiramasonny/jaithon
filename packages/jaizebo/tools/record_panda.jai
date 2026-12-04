@@ -248,7 +248,7 @@ print(
 if sim_only { os.exit(0) }
 
 let sync = SceneSync(w, planes: false)
-let env = Environment(sync.scene, "lab", pad: false)
+let env = Environment(sync.scene, "airfield", pad: false)
 let orbit = OrbitRig(vec3(0.45, 0.0, 0.35), 1.45, 0.55, 0.07, -0.9, 0.62)
 let close = Tripod(vec3(1.1, -0.6, 0.62), 0.65)
 close.thirds = 1.0 / 3.0
