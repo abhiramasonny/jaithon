@@ -346,6 +346,8 @@ static void gen_tecs(FILE *fp, unsigned seed, int rows, int variant)
 
 		if (variant == 4 && coin(0.004f)) { plant.v = uni(4.f, 10.f); }
 
+		if (variant == 5 && coin(t->getStatus().fast_descend > 0.f ? 0.03f : 0.003f)) { s[S_FD_ALT_ERR] = coin(0.5f) ? -1.f : uni(10.f, 40.f); }
+
 		const float load = 1.f / cosf(roll);
 		s[S_LOAD] = load;
 		s[S_EAS_MIN] = pm.getMinimumCalibratedAirspeed(load, flaps);
@@ -799,6 +801,8 @@ static void gen_perf(FILE *fp, unsigned seed, int rows)
 			fwref_params["FW_AIRSPD_MAX"] = coin(0.05f) ? uni(3.f, 9.f) : uni(18.f, 30.f);
 			fwref_params["FW_AIRSPD_TRIM"] = coin(0.1f) ? fwref_params["FW_AIRSPD_MIN"] : uni(12.f, 22.f);
 			fwref_params["FW_AIRSPD_STALL"] = uni(5.f, 12.f);
+
+			if (coin(0.1f)) { fwref_params["FW_AIRSPD_MAX"] = fwref_params["FW_AIRSPD_TRIM"]; }
 		}
 
 		if (coin(0.5f)) {
@@ -1118,14 +1122,14 @@ static void write_all(const std::string &dir, int tecs_rows, int tecs_runs, int 
 
 	fclose(f);
 	f = open_out(dir, "perf");
-	gen_perf(f, 700, perf_rows);
+	for (int i = 0; i < 4; i++) { gen_perf(f, 700 + i, perf_rows / 4); }
 	fclose(f);
 }
 
 int main(int argc, char *argv[])
 {
 	if (argc == 3 && strcmp(argv[1], "fixture") == 0) {
-		write_all(argv[2], 220, 7, 400, 150, 4, 300);
+		write_all(argv[2], 70, 7, 250, 80, 4, 240);
 		return 0;
 	}
 
