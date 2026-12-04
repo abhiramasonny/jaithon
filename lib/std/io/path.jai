@@ -203,9 +203,9 @@ pub class Path: Comparable, Hashable, Printable {
     #: Whether a directory exists at this path.
     pub fn is_dir(self) -> bool { return self._kind() == "dir" }
 
-    #: Whether a file exists at this path with an execute bit set.
+    #: Whether a file exists at this path (following symbolic links) with an execute bit set.
     pub fn is_executable(self) -> bool {
-        let info = __prim__.io_stat(self.text)
+        let info = __prim__.io_stat(self.text, true)
         if info is null { return false }
         if info["kind"] != "file" { return false }
         return info["mode"] & 0o111 != 0

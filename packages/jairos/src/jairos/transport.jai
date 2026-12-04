@@ -4,42 +4,69 @@ from std.isolate import Channel, Policy
 from std.time import monotonic_ns
 from .host import HostRegistry, LARGE_GENS, shm_open_handle, unlink_segments
 
-const SEG_MAGIC: int = 0x4A525431
+const SEG_MAGIC: int = 0x4A525432
 const SG_MAGIC: int = 0
-const SG_N: int = 8
-const SG_STRIDE: int = 12
+#: Segment header: slots in the small pool, and their stride in bytes.
+pub const SG_N: int = 8
+pub const SG_STRIDE: int = 12
 const SG_READERS_VER: int = 32
 const SG_SPACE: int = 36
 const SG_WAITING: int = 40
 const SG_LAST_PUB: int = 64
 const SG_PID: int = 72
 const SG_RT: int = 80
-const SG_HEADER: int = 256
-const READERS: int = 32
-const RD_BYTES: int = 128
-const RD_STATE: int = 0
+#: Segment header word: how payloads are protected (0 none; see `jairos.security`).
+pub const SG_PROTECT: int = 88
+#: Bytes before the first reader slot.
+pub const SG_HEADER: int = 256
+#: Reader slots per segment.
+pub const READERS: int = 32
+#: Bytes per reader slot.
+pub const RD_BYTES: int = 256
+#: Reader slot word: 2 while the slot is attached.
+pub const RD_STATE: int = 0
 const RD_RT: int = 4
-const RD_PID: int = 8
-const RD_SUB: int = 16
+#: Reader slot: the subscriber's pid.
+pub const RD_PID: int = 8
+#: Reader slot: the subscriber's id in its process.
+pub const RD_SUB: int = 16
 const RD_HEAD: int = 24
 const RD_TAIL: int = 32
 const RD_CAP: int = 40
 const RD_FLAGS: int = 44
-const RD_SENT: int = 48
-const RD_DROPPED: int = 56
+#: Reader slot: samples queued for the reader.
+pub const RD_SENT: int = 48
+#: Reader slot: samples evicted or dropped before the reader took them.
+pub const RD_DROPPED: int = 56
 const RD_SPACE: int = 64
 const RD_WAITING: int = 68
 const RD_GEN: int = 72
+#: Reader slot: samples the reader took.
+pub const RD_TAKEN: int = 80
+#: Reader slot: the sum of publish-to-take ages in nanoseconds.
+pub const RD_AGE_SUM: int = 88
+#: Reader slot: the largest publish-to-take age in nanoseconds.
+pub const RD_AGE_MAX: int = 96
+#: Reader slot: the system time of the first and the last take.
+pub const RD_FIRST: int = 104
+pub const RD_LAST: int = 112
+#: Reader slot: samples the reader rejected (failed authentication or decryption).
+pub const RD_REJECTED: int = 120
+#: Reader slot: the data key wrapped for this reader (state word, then 48 bytes).
+pub const RD_KEY_STATE: int = 128
+pub const RD_KEY: int = 136
 const QUEUE: int = 1024
 const QUEUE_BASE: int = SG_HEADER + READERS * RD_BYTES
-const CHUNK_BASE: int = QUEUE_BASE + READERS * QUEUE * 4
+#: Where the small slot pool starts.
+pub const CHUNK_BASE: int = QUEUE_BASE + READERS * QUEUE * 4
 const CH_REF: int = 0
 const CH_HOLD: int = 4
 const CH_SEQ: int = 8
 const CH_TS: int = 16
 const CH_EXPIRES: int = 24
 const CH_LEN: int = 32
-const CH_HEAD: int = 64
+#: Bytes of slot header before the payload.
+pub const CH_HEAD: int = 64
 const LARGE_BIT: int = 0x80000000
 const LG_HEADER: int = 64
 const SMALL_PAYLOAD: int = 4032
@@ -268,8 +295,13 @@ pub class TopicWriter {
     pub var copied: int
     #: Loans published without a copy.
     pub var loans: int
+    #: Payload protection (`security.guard.PROTECT_*`) and the data key, when protected.
+    pub var mode: int
+    pub var key: any
 
     pub fn init(self, reg: HostRegistry, name: str, plain_size: int, depth: int, rt_slot: int) {
+        self.mode = 0
+        self.key = null
         self.reg = reg
         self.name = name
         let payload = if plain_size > 0 { _round(max(plain_size, 8), 8) } else { SMALL_PAYLOAD }
@@ -458,6 +490,20 @@ pub class TopicWriter {
             self.pools,
             length
         )
+    }
+
+    #: Protect every payload of this segment with `mode` under data `key`, and say so in the header.
+    pub fn protect(self, mode: int, key: bytes) -> void {
+        self.mode = mode
+        self.key = key
+        __prim__.shm_store_u32(self.h, SG_PROTECT, mode)
+    }
+
+    #: Give reader slot `r` its wrapped data key (48 bytes).
+    pub fn grant(self, r: int, wrapped: bytes) -> void {
+        let at = SG_HEADER + r * RD_BYTES
+        __prim__.shm_write_bytes(self.h, at + RD_KEY, wrapped)
+        __prim__.shm_store_u32(self.h, at + RD_KEY_STATE, 1)
     }
 
     #: Find the active reader slot of subscription `sub_id` in process `pid` (any process when
@@ -658,8 +704,10 @@ pub class TopicReader {
                 0
             })
             __prim__.shm_store_u32(h, at + RD_FLAGS, flags)
-            __prim__.shm_store_u64(h, at + RD_SENT, 0)
-            __prim__.shm_store_u64(h, at + RD_DROPPED, 0)
+            for f in [RD_SENT, RD_DROPPED, RD_TAKEN, RD_AGE_SUM, RD_AGE_MAX, RD_FIRST, RD_LAST, RD_REJECTED] {
+                __prim__.shm_store_u64(h, at + f, 0)
+            }
+            __prim__.shm_store_u32(h, at + RD_KEY_STATE, 0)
             __prim__.shm_store_u32(h, at + RD_WAITING, 0)
             __prim__.shm_fetch_add_u32(h, at + RD_GEN, 1)
             __prim__.shm_store_u32(h, at + RD_STATE, R_ACTIVE)
@@ -749,6 +797,37 @@ pub class TopicReader {
         self.out -= 1
         if self.closed and self.out == 0 { self.pools.close() }
     }
+
+    #: Count one taken sample published at system time `sent` and taken at `now`.
+    pub fn note(self, sent: int, now: int) -> void {
+        let h = self.h
+        let at = self.at
+        let age = max(0, now - sent)
+        let n = __prim__.shm_load_u64(h, at + RD_TAKEN)
+        if n == 0 { __prim__.shm_store_u64(h, at + RD_FIRST, now) }
+        __prim__.shm_store_u64(h, at + RD_TAKEN, n + 1)
+        __prim__.shm_store_u64(h, at + RD_AGE_SUM, __prim__.shm_load_u64(h, at + RD_AGE_SUM) + age)
+        if age > __prim__.shm_load_u64(h, at + RD_AGE_MAX) { __prim__.shm_store_u64(h, at + RD_AGE_MAX, age) }
+        __prim__.shm_store_u64(h, at + RD_LAST, now)
+    }
+
+    #: Count one sample this reader refused.
+    pub fn reject(self) -> void { __prim__.shm_fetch_add_u64(self.h, self.at + RD_REJECTED, 1) }
+
+    #: `(state, wrapped data key, generation)` of this reader slot (state 1 once granted).
+    pub fn wrapped_key(self) -> (int, bytes, int) {
+        return (
+            __prim__.shm_load_u32(self.h, self.at + RD_KEY_STATE),
+            __prim__.shm_read_bytes(self.h, self.at + RD_KEY, 48),
+            __prim__.shm_load_u32(self.h, self.at + RD_GEN)
+        )
+    }
+
+    #: The segment's payload protection word (`SG_PROTECT`).
+    pub fn protection(self) -> int { return __prim__.shm_load_u32(self.h, SG_PROTECT) }
+
+    #: The shared memory handle and the offset of this reader's slot.
+    pub fn slot_at(self) -> (int, int) { return (self.h, self.at) }
 
     #: The steady time of the writer's last publish.
     pub fn last_publish(self) -> int { return __prim__.shm_load_u64(self.h, SG_LAST_PUB) }

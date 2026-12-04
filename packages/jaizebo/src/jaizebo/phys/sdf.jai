@@ -9,6 +9,7 @@ from .multibody import Builder, GeomSpec, normalize
 from .multibody import JNT_FREE, JNT_BALL, JNT_SLIDE, JNT_HINGE
 from .multibody import GEOM_PLANE, GEOM_SPHERE, GEOM_CAPSULE, GEOM_ELLIPSOID, GEOM_CYLINDER, GEOM_BOX, GEOM_MESH
 from .multibody import GEOM_TRIMESH
+from .appearance import MaterialSpec
 from .mjcf import load_mesh_file, pose_mul, pose_inv, rotate_vec, z_to_quat
 
 fn _tf(t: Transform) -> (list[float], list[float]) {
@@ -27,6 +28,32 @@ fn _child_text(el: Element?, path: list[str]) -> str? {
     if cur is null { return null }
     return cur.text.strip()
 }
+
+fn _rgba4(c: list[float]) -> list[float] {
+    if c.len() >= 4 { return c[:4] }
+    if c.len() == 3 { return [c[0], c[1], c[2], 1.0] }
+    return [1.0, 1.0, 1.0, 1.0]
+}
+
+let _SCRIPT_COLORS: dict[str, list[float]] = {
+    "Gazebo/Black": [0.0, 0.0, 0.0, 1.0],
+    "Gazebo/DarkGrey": [0.175, 0.175, 0.175, 1.0],
+    "Gazebo/Grey": [0.7, 0.7, 0.7, 1.0],
+    "Gazebo/Gray": [0.7, 0.7, 0.7, 1.0],
+    "Gazebo/White": [1.0, 1.0, 1.0, 1.0],
+    "Gazebo/Red": [1.0, 0.0, 0.0, 1.0],
+    "Gazebo/Green": [0.0, 1.0, 0.0, 1.0],
+    "Gazebo/Blue": [0.0, 0.0, 1.0, 1.0],
+    "Gazebo/Yellow": [1.0, 1.0, 0.0, 1.0],
+    "Gazebo/Orange": [1.0, 0.5088, 0.0468, 1.0],
+    "Gazebo/Purple": [1.0, 0.0, 1.0, 1.0],
+    "Gazebo/Turquoise": [0.0, 1.0, 1.0, 1.0],
+    "Gazebo/Wood": [0.6, 0.4, 0.2, 1.0],
+    "Gazebo/WoodFloor": [0.6, 0.45, 0.3, 1.0],
+}
+
+#: The diffuse color of a stock `gazebo.material` script such as `Gazebo/DarkGrey`, or null.
+pub fn gazebo_script_color(name: str) -> list[float]? { return _SCRIPT_COLORS.get(name) }
 
 class _LinkRec {
     pub var name: str
@@ -105,6 +132,7 @@ pub class SdfImporter {
         self.wquat = [[1.0, 0.0, 0.0, 0.0]]
         self.moving = [false]
         self.top_dir = Path(path).parent().to_str()
+        self.b.mesh_materials = true
         let sdf = self.loader.load(path)
         let w = sdf.world()
         if w is not null {
@@ -478,7 +506,7 @@ pub class SdfImporter {
             let sc = geo.scale
             let vert: list[float] = [0.0] * v.len()
             for i in 0..v.len() { vert[i] = v[i] * sc[i % 3] }
-            mesh = self.b.add_mesh(name, vert, f[:], path)
+            mesh = self.b.add_mesh(name, vert, f[:], path, sc[:])
             kind = if moving { GEOM_MESH } else { GEOM_TRIMESH }
         } else {
             self._issue(f"{name}: geometry {k} is not supported; skipped")
@@ -540,6 +568,40 @@ pub class SdfImporter {
                 let mat = v.material ?? (throw ValueError("unreachable"))
                 let rgba = mat.diffuse ?? mat.ambient
                 if rgba is not null { gs.rgba = rgba ?? [] }
+                let spec = MaterialSpec(name, _rgba4(gs.rgba))
+                let explicit = rgba is not null
+                let el = mat.element
+                let script = _child_text(el, ["script", "name"])
+                if script is not null {
+                    spec.script = script ?? ""
+                    let named = gazebo_script_color(spec.script)
+                    if named is not null and not explicit {
+                        gs.rgba = named ?? []
+                        spec.rgba = _rgba4(gs.rgba)
+                    }
+                }
+                let albedo = _child_text(el, ["pbr", "metal", "albedo_map"])
+                if albedo is not null {
+                    let file = self.loader.resolve_uri(albedo ?? "", l.dir)
+                    if file is not null { spec.texture_file = file ?? "" }
+                }
+                let rough = _child_text(el, ["pbr", "metal", "roughness"])
+                if rough is not null { spec.roughness = (rough ?? "").to_float() ?? -1.0 }
+                let metal = _child_text(el, ["pbr", "metal", "metalness"])
+                if metal is not null { spec.metallic = (metal ?? "").to_float() ?? -1.0 }
+                let em = mat.emissive
+                if em is not null {
+                    let e = em ?? []
+                    spec.emission = max(e[0], max(e[1], e[2]))
+                }
+                spec.cast_shadows = v.cast_shadows
+                gs.material = name
+                self.b.materials[name] = spec
+            } elif not v.cast_shadows {
+                let spec = MaterialSpec(name, _rgba4(gs.rgba))
+                spec.cast_shadows = false
+                gs.material = name
+                self.b.materials[name] = spec
             }
         }
     }

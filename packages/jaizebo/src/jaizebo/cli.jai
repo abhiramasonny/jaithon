@@ -108,6 +108,7 @@ pub fn fly(simulator: str, out: str, seed: int = 1) -> bool {
     let sim = Sim(seed)
     if simulator == "jaizebo" {
         for _k in 0..SETTLE_STEPS { sim.step() }
+        sim.tracing = true
         bridge = Bridge(sim)
     }
     let proc = px4.launch(simulator, out)
@@ -157,6 +158,7 @@ pub fn fly(simulator: str, out: str, seed: int = 1) -> bool {
     }
     gcs.close()
     write_file(f"{out}/track.csv", scenario.track_csv())
+    if sim.tracing { write_file(f"{out}/states.csv", sim.trace_csv()) }
     write_file(f"{out}/summary.json", json.stringify(summary))
     write_file(f"{out}/events.log", "\n".join(gcs.log) + "\n")
     print(json.stringify(summary))

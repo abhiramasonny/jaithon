@@ -166,10 +166,16 @@ fn test_daemon_security_doctor_and_multicast() -> void {
         daemon.stdout.starts_with("The daemon is not running\njaiROS needs no daemon"),
         daemon.stdout
     )
-    let sec = jros(["security", "create_keystore", "ks"])
-    assert_eq(sec.exit_code, 1)
-    assert_true(sec.stderr.contains("phase 1j"), sec.stderr)
-    assert_eq(jros(["security", "list_enclaves", "ks"]).exit_code, 0)
+    let ks = f"{os.temp_dir()}/jros_ks_{os.pid()}"
+    assert_eq(jros(["security", "create_keystore", ks]).exit_code, 0)
+    assert_eq(jros(["security", "create_enclave", ks, "/demo/talker"]).exit_code, 0)
+    let listed = jros(["security", "list_enclaves", ks])
+    assert_eq(listed.exit_code, 0)
+    assert_eq(listed.stdout, "/demo/talker\n")
+    let missing = jros(["security", "list_enclaves", ks + "_none"])
+    assert_eq(missing.exit_code, 1)
+    assert_true(missing.stderr.contains("not a keystore"), missing.stderr)
+    Path(ks).remove(recursive: true)
     __prim__.shm_unlink(f"/jairos.{DOMAIN}.registry")
     let doc = jros(["wtf", "--report"])
     assert_eq(doc.exit_code, 0)

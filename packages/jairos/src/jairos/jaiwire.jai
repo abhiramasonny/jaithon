@@ -1,0 +1,665 @@
+#: jaiwire, the UDP protocol between hosts: datagram and frame codecs, batching per destination,
+#: fragmentation, and the per-stream reliability state machines (no sockets, time passed in).
+from std.isolate import Atomic
+
+#: The first two bytes of every jaiwire datagram ("JW").
+pub const MAGIC: int = 0x4A57
+#: The protocol version every datagram carries.
+pub const VERSION: int = 1
+#: Datagram header: magic, version, domain id, sender process key.
+pub const HEADER_FMT: str = "HBBI"
+#: Size of the datagram header.
+pub const HEADER_BYTES: int = 8
+#: A whole sample: kind, subscription, publisher, stream sequence, publish sequence, source stamp, payload.
+pub const DATA_FMT: str = "BIIIIq*B"
+#: Size of a DATA frame without its payload.
+pub const DATA_BYTES: int = 29
+#: One fragment: the DATA fields plus total length, index and count.
+pub const FRAG_FMT: str = "BIIIIqIHH*B"
+#: Size of a FRAG frame without its chunk.
+pub const FRAG_BYTES: int = 37
+#: Heartbeat: kind, subscription, publisher, first sequence still held, last sequence sent.
+pub const HB_FMT: str = "BIIII"
+#: Size of a heartbeat frame.
+pub const HB_BYTES: int = 17
+#: Acknack: kind, subscription, publisher, next expected sequence, entry count, then per entry the
+#: sequence, a fragment count and that many fragment indices (no indices: the whole sample).
+pub const ACKNACK_FMT: str = "BIIIH"
+#: Size of an acknack frame with no entries.
+pub const ACKNACK_BYTES: int = 15
+#: Frame kind: a whole sample.
+pub const K_DATA: int = 1
+#: Frame kind: one fragment of a sample.
+pub const K_FRAG: int = 2
+#: Frame kind: a heartbeat.
+pub const K_HB: int = 3
+#: Frame kind: an acknack.
+pub const K_ACKNACK: int = 4
+#: An empty frame a receiver sends to every remote process it knows, so stateful filters on its
+#: side (Tailscale, NAT) let that process's datagrams in.
+pub const K_PING: int = 5
+#: Set on the kind byte when the sender wants an acknack right away.
+pub const ACK_REQ: int = 0x80
+#: Default datagram size limit in bytes (UDP payload) towards other hosts: fits a 1280-byte path
+#: (Tailscale, WireGuard, IPv6 minimum) without IP fragmentation, which loses whole datagrams.
+pub const DEFAULT_MTU: int = 1200
+#: Datagram size limit towards loopback addresses, where the kernel moves large datagrams whole.
+pub const LOOPBACK_MTU: int = 60000
+const MAX_NACK_SEQS: int = 64
+const MAX_NACK_FRAGS: int = 256
+const MAX_PARTS: int = 64
+const HB_FIRST_NS: int = 2_000_000
+const HB_MAX_NS: int = 250_000_000
+const NACK_GAP_NS: int = 2_000_000
+
+#: The datagram size limit towards `ip`: `LOOPBACK_MTU` for 127.0.0.0/8 (unless `like_remote`, as
+#: under fault injection), else `mtu`.
+pub fn mtu_for(ip: str, mtu: int, like_remote: bool = false) -> int {
+    if ip.starts_with("127.") and not like_remote { return max(mtu, LOOPBACK_MTU) }
+    return mtu
+}
+
+#: Every fragment of a sample (or those in `only`) as finished datagrams, one fragment each:
+#: `head` is the datagram header values (magic, version, domain id, sender key).
+pub fn frag_datagrams(
+    head: list[any],
+    sub: int,
+    pub_id: int,
+    seq: int,
+    pseq: int,
+    ts: int,
+    payload: bytes,
+    mtu: int,
+    flags: int = 0
+) -> list[bytes] {
+    let size = frag_size(mtu)
+    let total = payload.len()
+    let count = (total + size - 1) // size
+    let fmt = HEADER_FMT + FRAG_FMT
+    var out: list[bytes] = []
+    for i in 0..count {
+        let start = i * size
+        let kind = if i == count - 1 { K_FRAG | flags } else { K_FRAG }
+        let chunk = payload.slice(start, min(total, start + size))
+        out.push(__prim__.bytes_pack(0, fmt, [head[0], head[1], head[2], head[3], kind, sub, pub_id, seq, pseq & 0xFFFFFFFF, ts, total, i, count, chunk]))
+    }
+    return out
+}
+
+#: Payload bytes that fit one fragment in a datagram of `mtu` bytes.
+pub fn frag_size(mtu: int) -> int { return mtu - HEADER_BYTES - FRAG_BYTES }
+
+#: Whether a payload of `n` bytes travels as one DATA frame in a datagram of `mtu` bytes.
+pub fn fits_one(n: int, mtu: int) -> bool { return n + DATA_BYTES + HEADER_BYTES <= mtu }
+
+#: One encoded frame waiting for a datagram: its pack format, values and size.
+pub class Frame {
+    pub let fmt: str
+    pub let values: list[any]
+    pub let size: int
+
+    pub fn init(self, fmt: str, values: list[any], size: int) {
+        self.fmt = fmt
+        self.values = values
+        self.size = size
+    }
+}
+
+#: A whole-sample frame.
+pub fn data_frame(sub: int, pub_id: int, seq: int, pseq: int, ts: int, payload: bytes, flags: int = 0) -> Frame {
+    return Frame(DATA_FMT, [K_DATA | flags, sub, pub_id, seq, pseq & 0xFFFFFFFF, ts, payload], DATA_BYTES + payload.len())
+}
+
+#: The fragment frames of a sample, all of them or only the indices in `only`.
+pub fn frag_frames(
+    sub: int,
+    pub_id: int,
+    seq: int,
+    pseq: int,
+    ts: int,
+    payload: bytes,
+    mtu: int,
+    only: list[int]? = null,
+    flags: int = 0
+) -> list[Frame] {
+    let size = frag_size(mtu)
+    let total = payload.len()
+    let count = (total + size - 1) // size
+    var out: list[Frame] = []
+    let indices = if only == null { 0..count } else { only }
+    for i in indices {
+        if i < 0 or i >= count { continue }
+        let start = i * size
+        let chunk = payload.slice(start, min(total, start + size))
+        let kind = if i == count - 1 { K_FRAG | flags } else { K_FRAG }
+        out.push(Frame(FRAG_FMT, [kind, sub, pub_id, seq, pseq & 0xFFFFFFFF, ts, total, i, count, chunk], FRAG_BYTES + chunk.len()))
+    }
+    return out
+}
+
+#: The frames that carry a sample: one DATA frame, or its fragments.
+pub fn sample_frames(sub: int, pub_id: int, seq: int, pseq: int, ts: int, payload: bytes, mtu: int, flags: int = 0) -> list[Frame] {
+    if fits_one(payload.len(), mtu) { return [data_frame(sub, pub_id, seq, pseq, ts, payload, flags)] }
+    return frag_frames(sub, pub_id, seq, pseq, ts, payload, mtu, null, flags)
+}
+
+#: A heartbeat frame.
+pub fn hb_frame(sub: int, pub_id: int, first: int, last: int) -> Frame {
+    return Frame(HB_FMT, [K_HB, sub, pub_id, first, last], HB_BYTES)
+}
+
+#: An acknack frame: everything before `next` arrived; `missing` lists `(seq, fragment indices)`,
+#: where no indices means the whole sample.
+pub fn acknack_frame(sub: int, pub_id: int, next: int, missing: list[(int, list[int])]) -> Frame {
+    var fmt = ACKNACK_FMT
+    var values: list[any] = [K_ACKNACK, sub, pub_id, next, missing.len()]
+    var size = ACKNACK_BYTES
+    for (seq, frags) in missing {
+        fmt = fmt + "IH"
+        values.push(seq)
+        values.push(frags.len())
+        size += 6
+        for f in frags {
+            fmt = fmt + "H"
+            values.push(f)
+            size += 2
+        }
+    }
+    return Frame(fmt, values, size)
+}
+
+#: A ping frame.
+pub fn ping_frame() -> Frame { return Frame("B", [K_PING], 1) }
+
+#: Frames bound for one destination, packed into datagrams of at most `mtu` bytes.
+pub class Batch {
+    pub let mtu: int
+    let head: list[any]
+    var fmts: list[str]
+    var values: list[any]
+    var size: int
+    #: Datagrams completed and not yet sent.
+    pub var ready: list[bytes]
+
+    pub fn init(self, domain_id: int, key: int, mtu: int) {
+        self.mtu = mtu
+        self.head = [MAGIC, VERSION, domain_id, key]
+        self.fmts = []
+        self.values = []
+        self.size = 0
+        self.ready = []
+    }
+
+    #: Add `f`, closing the current datagram first when `f` does not fit.
+    pub fn add(self, f: Frame) -> void {
+        if self.size > 0 and self.size + f.size > self.mtu - HEADER_BYTES { self.close() }
+        self.fmts.push(f.fmt)
+        for v in f.values { self.values.push(v) }
+        self.size += f.size
+    }
+
+    #: Whether frames are waiting.
+    pub fn pending(self) -> bool { return self.size > 0 or self.ready.len() > 0 }
+
+    #: Close the current datagram.
+    pub fn close(self) -> void {
+        if self.size == 0 { return }
+        var values: list[any] = []
+        for v in self.head { values.push(v) }
+        for v in self.values { values.push(v) }
+        self.ready.push(__prim__.bytes_pack(0, HEADER_FMT + "".join(self.fmts), values))
+        self.fmts = []
+        self.values = []
+        self.size = 0
+    }
+
+    #: Every complete datagram, closing the open one.
+    pub fn take(self) -> list[bytes] {
+        self.close()
+        let out = self.ready
+        self.ready = []
+        return out
+    }
+}
+
+#: One parsed frame: kind (without flags), whether an acknack was requested, and its fields.
+pub class Parsed {
+    pub let kind: int
+    pub let ack_req: bool
+    pub let sub: int
+    pub let pub_id: int
+    pub let a: int
+    pub let b: int
+    pub let ts: int
+    pub let payload: any
+    pub let total: int
+    pub let index: int
+    pub let count: int
+    pub let missing: list[(int, list[int])]
+
+    pub fn init(self, kind: int, ack_req: bool, sub: int, pub_id: int, a: int, b: int, ts: int, payload: any, total: int, index: int, count: int, missing: list[(int, list[int])]) {
+        self.kind = kind
+        self.ack_req = ack_req
+        self.sub = sub
+        self.pub_id = pub_id
+        self.a = a
+        self.b = b
+        self.ts = ts
+        self.payload = payload
+        self.total = total
+        self.index = index
+        self.count = count
+        self.missing = missing
+    }
+}
+
+#: The `(domain id, sender key)` of datagram `data`, or null when it is not jaiwire.
+pub fn parse_header(data: bytes) -> (int, int)? {
+    if data.len() < HEADER_BYTES { return null }
+    let h = __prim__.bytes_unpack(HEADER_FMT, data, 0, 0)
+    if h[0] != MAGIC or h[1] != VERSION { return null }
+    return (h[2], h[3])
+}
+
+#: Every frame of datagram `data` (after its header). Stops at the first malformed frame.
+pub fn parse_frames(data: bytes) -> list[Parsed] {
+    var out: list[Parsed] = []
+    var pos = HEADER_BYTES
+    let n = data.len()
+    let none: list[(int, list[int])] = []
+    try {
+        while pos < n {
+            let raw = data.at(pos)
+            let kind = raw & 0x7F
+            let req = raw & ACK_REQ != 0
+            if kind == K_DATA {
+                let v = __prim__.bytes_unpack(DATA_FMT, data, pos, 0)
+                out.push(Parsed(kind, req, v[1], v[2], v[3], v[4], v[5], v[6], v[6].len(), 0, 1, none))
+                pos = v[7]
+            } elif kind == K_FRAG {
+                let v = __prim__.bytes_unpack(FRAG_FMT, data, pos, 0)
+                out.push(Parsed(kind, req, v[1], v[2], v[3], v[4], v[5], v[9], v[6], v[7], v[8], none))
+                pos = v[10]
+            } elif kind == K_HB {
+                let v = __prim__.bytes_unpack(HB_FMT, data, pos, 0)
+                out.push(Parsed(kind, req, v[1], v[2], v[3], v[4], 0, null, 0, 0, 0, none))
+                pos = v[5]
+            } elif kind == K_ACKNACK {
+                let v = __prim__.bytes_unpack(ACKNACK_FMT, data, pos, 0)
+                pos = v[5]
+                var missing: list[(int, list[int])] = []
+                for _ in 0..v[4] {
+                    let e = __prim__.bytes_unpack("IH", data, pos, 0)
+                    pos = e[2]
+                    var frags: list[int] = []
+                    if e[1] > 0 {
+                        let f = __prim__.bytes_unpack(f"{e[1]}H", data, pos, 0)
+                        frags = f[0]
+                        pos = f[1]
+                    }
+                    missing.push((e[0], frags))
+                }
+                out.push(Parsed(kind, req, v[1], v[2], v[3], 0, 0, null, 0, 0, 0, missing))
+            } elif kind == K_PING {
+                pos += 1
+            } else {
+                break
+            }
+        }
+    } catch _err: ValueError {
+        return out
+    }
+    return out
+}
+
+#: A held or received sample: payload, publish sequence and source stamp.
+pub class Sample {
+    pub let payload: bytes
+    pub let pseq: int
+    pub let ts: int
+
+    pub fn init(self, payload: bytes, pseq: int, ts: int) {
+        self.payload = payload
+        self.pseq = pseq
+        self.ts = ts
+    }
+}
+
+#: The sending end of one publisher/subscription stream: the retransmit history (RELIABLE),
+#: acknowledgements and heartbeat schedule. `acked` is shared with the publishing isolate, which
+#: blocks KEEP_ALL publishes on it.
+pub class TxStream {
+    pub let sid: int
+    pub let ip: str
+    pub let port: int
+    pub let sub: int
+    pub let pub_id: int
+    pub let reliable: bool
+    pub let keep_all: bool
+    pub let cap: int
+    pub let acked: Atomic
+    #: The datagram size limit towards the subscriber.
+    pub var mtu: int
+    pub var held: dict[int, Sample]
+    pub var first: int
+    pub var last: int
+    pub var acked_seq: int
+    pub var hb_due: int
+    pub var hb_step: int
+    pub var evicted: int
+    pub var resent: int
+    #: Smoothed round trip from a heartbeat to the acknack it draws (0 until measured).
+    pub var rtt: int
+    var hb_sent_at: int
+    var resent_at: dict[int, int]
+
+    pub fn init(self, sid: int, ip: str, port: int, sub: int, pub_id: int, reliable: bool, keep_all: bool, cap: int, acked: Atomic) {
+        self.sid = sid
+        self.ip = ip
+        self.port = port
+        self.sub = sub
+        self.pub_id = pub_id
+        self.reliable = reliable
+        self.keep_all = keep_all
+        self.cap = max(cap, 1)
+        self.acked = acked
+        self.mtu = DEFAULT_MTU
+        self.held = {}
+        self.first = 1
+        self.last = 0
+        self.acked_seq = 0
+        self.hb_due = -1
+        self.hb_step = HB_FIRST_NS
+        self.evicted = 0
+        self.resent = 0
+        self.rtt = 0
+        self.hb_sent_at = 0
+        self.resent_at = {}
+    }
+
+    #: Record sample `seq` as sent at `now`; RELIABLE streams keep it until acknowledged or, for
+    #: KEEP_LAST, until `cap` newer samples push it out.
+    pub fn store(self, seq: int, sample: Sample, now: int) -> void {
+        if seq > self.last { self.last = seq }
+        if not self.reliable {
+            self.first = self.last + 1
+            return
+        }
+        self.held[seq] = sample
+        let limit = if self.keep_all { self.cap * 4 } else { self.cap }
+        while self.held.len() > limit {
+            if self.held.has(self.first) {
+                self.held.remove(self.first)
+                self.evicted += 1
+            }
+            self.first += 1
+        }
+        if self.hb_due < 0 or self.hb_due > now + HB_FIRST_NS {
+            self.hb_due = now + HB_FIRST_NS
+            self.hb_step = HB_FIRST_NS
+        }
+    }
+
+    #: Whether the receiver should acknowledge sample `seq` at once (KEEP_ALL window half full).
+    pub fn wants_ack(self, seq: int) -> bool {
+        return self.reliable and self.keep_all and seq - self.acked_seq >= max(1, self.cap // 2)
+    }
+
+    #: The lowest sequence still held (or the next one when nothing is).
+    pub fn first_held(self) -> int {
+        while self.first <= self.last and not self.held.has(self.first) { self.first += 1 }
+        return self.first
+    }
+
+    #: The heartbeat to send at `now`, or null when none is due.
+    pub fn heartbeat(self, now: int) -> Frame? {
+        if not self.reliable or self.hb_due < 0 or now < self.hb_due { return null }
+        if self.acked_seq >= self.last {
+            self.hb_due = -1
+            return null
+        }
+        self.hb_step = min(HB_MAX_NS, self.hb_step * 4)
+        self.hb_due = now + self.hb_step
+        self.hb_sent_at = now
+        return hb_frame(self.sub, self.pub_id, self.first_held(), self.last)
+    }
+
+    #: Apply an acknack: release acknowledged samples and return the frames to resend (fragments
+    #: only where the receiver listed them), at most `budget` frames. A sample resent less than one
+    #: and a half round trips ago is not resent again (its repair may still be on the way).
+    pub fn on_acknack(self, next: int, missing: list[(int, list[int])], mtu: int, now: int, budget: int = 256, queued_ns: int = 0) -> list[Frame] {
+        if self.hb_sent_at > 0 {
+            let sample = now - self.hb_sent_at
+            self.rtt = if self.rtt == 0 { sample } else { (7 * self.rtt + sample) // 8 }
+            self.hb_sent_at = 0
+        }
+        let gap = max(HB_FIRST_NS, self.rtt + self.rtt // 2) + queued_ns
+        let upto = min(next - 1, self.last)
+        if upto > self.acked_seq {
+            for s in (self.acked_seq + 1)..(upto + 1) {
+                self.held.remove(s)
+                self.resent_at.remove(s)
+            }
+            self.acked_seq = upto
+            self.acked.store(upto)
+            if self.first <= upto { self.first = upto + 1 }
+        }
+        var out: list[Frame] = []
+        var gone = false
+        for (seq, frags) in missing {
+            if out.len() >= budget { break }
+            let s = self.held.get(seq)
+            if s == null {
+                if seq <= self.last { gone = true }
+                continue
+            }
+            let before = self.resent_at.get(seq)
+            if before != null and now - before < gap { continue }
+            self.resent_at[seq] = now
+            let sample: Sample = s
+            let only = if frags.len() == 0 { null } else { frags }
+            if only == null and fits_one(sample.payload.len(), mtu) {
+                out.push(data_frame(self.sub, self.pub_id, seq, sample.pseq, sample.ts, sample.payload))
+            } else {
+                for f in frag_frames(self.sub, self.pub_id, seq, sample.pseq, sample.ts, sample.payload, mtu, only) { out.push(f) }
+            }
+            self.resent += 1
+        }
+        if gone or out.len() > 0 {
+            self.hb_due = now
+            self.hb_step = HB_FIRST_NS
+        } elif self.acked_seq < self.last and self.hb_due < 0 {
+            self.hb_due = now + HB_FIRST_NS
+        }
+        return out
+    }
+}
+
+class _Partial {
+    pub let count: int
+    pub let total: int
+    pub let pseq: int
+    pub let ts: int
+    pub var chunks: list[any]
+    pub var have: int
+
+    pub fn init(self, count: int, total: int, pseq: int, ts: int) {
+        self.count = count
+        self.total = total
+        self.pseq = pseq
+        self.ts = ts
+        self.chunks = [null] * count
+        self.have = 0
+    }
+
+    #: Indices of the fragments not received yet, at most `limit`.
+    pub fn missing(self, limit: int) -> list[int] {
+        var out: list[int] = []
+        for i in 0..self.count {
+            if self.chunks[i] == null {
+                out.push(i)
+                if out.len() >= limit { break }
+            }
+        }
+        return out
+    }
+
+    #: The reassembled payload.
+    pub fn join(self) -> bytes {
+        __prim__.bytes_wbegin(0)
+        for c in self.chunks {
+            let chunk: bytes = c ?? bytes("")
+            __prim__.bytes_wpack(f"{chunk.len()}B", [chunk])
+        }
+        return __prim__.bytes_wend()
+    }
+}
+
+#: The receiving end of one stream: reassembly, in-order delivery for RELIABLE (gaps held until
+#: repaired or given up by the sender's heartbeat), newest-wins for BEST_EFFORT, and acknacks.
+pub class RxStream {
+    pub let reliable: bool
+    pub var next: int
+    pub var skip_to: int
+    pub var top: int
+    pub var done: dict[int, Sample]
+    pub var parts: dict[int, _Partial]
+    pub var lost: int
+    pub var last_nack: int
+    pub var ack_now: bool
+
+    pub fn init(self, reliable: bool) {
+        self.reliable = reliable
+        self.next = 1
+        self.skip_to = 1
+        self.top = 0
+        self.done = {}
+        self.parts = {}
+        self.lost = 0
+        self.last_nack = 0
+        self.ack_now = false
+    }
+
+    fn complete(self, seq: int, sample: Sample) -> void {
+        if seq < self.next or self.done.has(seq) { return }
+        if not self.reliable {
+            var stale: list[int] = []
+            for s in self.parts.keys() { if s < seq { stale.push(s) } }
+            for s in stale { self.parts.remove(s) }
+        }
+        self.done[seq] = sample
+    }
+
+    #: Take in a whole sample.
+    pub fn on_data(self, seq: int, pseq: int, ts: int, payload: bytes, ack_req: bool) -> void {
+        if seq > self.top { self.top = seq }
+        if ack_req { self.ack_now = true }
+        self.complete(seq, Sample(payload, pseq, ts))
+    }
+
+    #: Take in one fragment.
+    pub fn on_frag(self, seq: int, pseq: int, ts: int, total: int, index: int, count: int, chunk: bytes, ack_req: bool) -> void {
+        if seq > self.top { self.top = seq }
+        if ack_req { self.ack_now = true }
+        if seq < self.next or self.done.has(seq) or index >= count { return }
+        var p = self.parts.get(seq)
+        if p == null {
+            if self.parts.len() >= MAX_PARTS {
+                var oldest = seq
+                for s in self.parts.keys() { if s < oldest { oldest = s } }
+                if oldest == seq { return }
+                self.parts.remove(oldest)
+            }
+            p = _Partial(count, total, pseq, ts)
+            self.parts[seq] = p
+        }
+        let part: _Partial = p
+        if part.chunks[index] != null { return }
+        part.chunks[index] = chunk
+        part.have += 1
+        if part.have == part.count {
+            self.parts.remove(seq)
+            self.complete(seq, Sample(part.join(), part.pseq, part.ts))
+        }
+    }
+
+    #: Take in a heartbeat: samples before `first` are gone at the sender. Returns whether an
+    #: acknack should go out now.
+    pub fn on_heartbeat(self, first: int, last: int) -> bool {
+        if last > self.top { self.top = last }
+        if first > self.skip_to { self.skip_to = first }
+        if not self.reliable {
+            if first > self.next { self.next = first }
+            return false
+        }
+        return true
+    }
+
+    #: The next sample to deliver, or null. RELIABLE streams deliver strictly in order; call
+    #: `delivered` after handing it over.
+    pub fn peek(self) -> (int, Sample)? {
+        if not self.reliable {
+            var best = -1
+            for s in self.done.keys() { if s >= self.next and (best < 0 or s < best) { best = s } }
+            if best < 0 { return null }
+            return (best, self.done[best])
+        }
+        loop {
+            let s = self.done.get(self.next)
+            if s != null { return (self.next, s) }
+            if self.next < self.skip_to {
+                self.parts.remove(self.next)
+                self.lost += 1
+                self.next += 1
+                continue
+            }
+            return null
+        }
+    }
+
+    #: Mark sample `seq` (from `peek`) as handed over.
+    pub fn delivered(self, seq: int) -> void {
+        self.done.remove(seq)
+        if not self.reliable {
+            var stale: list[int] = []
+            for s in self.done.keys() { if s < seq { stale.push(s) } }
+            for s in stale { self.done.remove(s) }
+            if seq >= self.next {
+                self.lost += seq - self.next
+                self.next = seq + 1
+            }
+            return
+        }
+        if seq == self.next { self.next += 1 }
+    }
+
+    #: Whether samples after a gap are waiting (a NACK is worth sending before the heartbeat).
+    pub fn has_gap(self) -> bool { return self.reliable and self.top > self.next and not self.done.has(self.next) }
+
+    #: The acknack for this stream: `(next, missing)`.
+    pub fn acknack(self, now: int) -> (int, list[(int, list[int])]) {
+        self.last_nack = now
+        self.ack_now = false
+        var missing: list[(int, list[int])] = []
+        var frags_left = MAX_NACK_FRAGS
+        var s = self.next
+        while s <= self.top and missing.len() < MAX_NACK_SEQS and frags_left > 0 {
+            if not self.done.has(s) {
+                let p = self.parts.get(s)
+                if p == null {
+                    missing.push((s, []))
+                } else {
+                    let part: _Partial = p
+                    let m = part.missing(frags_left)
+                    frags_left -= m.len()
+                    missing.push((s, m))
+                }
+            }
+            s += 1
+        }
+        return (self.next, missing)
+    }
+
+    #: Whether a gap NACK may go out at `now` (rate limited).
+    pub fn nack_due(self, now: int) -> bool { return now - self.last_nack >= NACK_GAP_NS }
+}

@@ -1,12 +1,19 @@
-#: Render a PX4 x500 flight from a `jaizebo fly` run's `track.csv` (local NED pose at 1 Hz-ish GCS rate) as an MP4,
-#: using PX4's own x500 SDF model. Run: `jaithon run packages/jaizebo/tools/record_x500.jai <run-dir> <out.mp4> [speedup]`.
+#: Render a PX4 SITL x500 flight from a `jaizebo fly jaizebo` run's `states.csv` (sim truth every 4 ms step: pose and
+#: rotor speeds) with PX4's own x500 meshes, spinning blurred props and cinematic cameras, as a 1080p60 MP4.
+#: Run: `jaithon run packages/jaizebo/tools/record_x500.jai <run-dir> <out.mp4> [width height fps] [--world <gz world.sdf>]`.
 import std.math as math
 import std.os as os
 from std.io import read_file
-from jaizebo.phys.multibody import GEOM_PLANE
+from std.linalg import vec3
+from std.render import Camera, record_scene
+from std.time import monotonic_ns
+import jaizebo.x500 as x500
+from jaizebo.cinema import ChaseCam, Tripod
+from jaizebo.environment import Environment
 from jaizebo.phys.sdf import load_sdf
 from jaizebo.phys.world import World
-from jaizebo.viewer import record
+from jaizebo.rotors import RotorFx
+from jaizebo.scene_sync import SceneSync, visual_model
 
 let args = os.argv()
 var k = 0
@@ -15,53 +22,151 @@ for (i, a) in args.enumerate() {
 }
 let run_dir = args[k + 1]
 let out = args[k + 2]
-let speedup = if args.len() > k + 3 { float(args[k + 3]) } else { 2.0 }
-let rows: list[list[float]] = []
-for line in read_file(f"{run_dir}/track.csv").split("\n")[1:] {
+let sized = args.len() > k + 5 and args[k + 3] != "--world"
+let width = if sized { int(args[k + 3]) } else { 1920 }
+let height = if sized { int(args[k + 4]) } else { 1080 }
+let fps = if sized { float(args[k + 5]) } else { 60.0 }
+
+let lines = read_file(f"{run_dir}/states.csv").split("\n")
+var rows: list[list[float]] = []
+for line in lines[1:] {
     if line.strip() == "" { continue }
     rows.push(line.split(",").map(|x| float(x)))
 }
-let t0 = 20.0
-let t1 = rows[rows.len() - 1][0]
+let events = read_file(f"{run_dir}/summary.json")
+
+fn _event(name: str) -> float {
+    let at = events.find(f"\"{name}\":")
+    let rest = events.slice(at + name.len() + 3, events.len())
+    var end = 0
+    while end < rest.len() and (rest[end].is_digit() or rest[end] == ".") { end += 1 }
+    return float(rest.slice(0, end)) / 1000.0
+}
+let t_arm = _event("armed")
+let t_takeoff = _event("takeoff")
+let t_land = _event("landed")
+let t0 = t_arm - 3.0
+let t1 = min(rows[rows.len() - 1][0], t_land + 3.5)
+
 let model = f"{os.home_dir()}/Developer/forks/PX4-Autopilot/Tools/simulation/gz/models/x500/model.sdf"
-let b = load_sdf(model)
+var world_file = ""
+for (i, a) in args.enumerate() {
+    if a == "--world" and i + 1 < args.len() { world_file = args[i + 1] }
+}
+let b = if world_file != "" { load_sdf(world_file) } else { load_sdf(model) }
+if world_file != "" { b.merge(load_sdf(model), "x500::") }
 b.gravity = [0.0, 0.0, 0.0]
-let floor = b.add_geom("floor", 0, GEOM_PLANE, [0.0, 0.0, 1.0])
-floor.contype = 0
-floor.conaffinity = 0
-floor.rgba = [0.55, 0.6, 0.55, 1.0]
 let w = World(b.build())
-let base = 1
+let m = w.model
+let sync = SceneSync(w)
+if world_file != "" {
+    print(f"world {world_file}: {sync.apply_model_lights()} lights from the SDF")
+}
+let env: Environment? = if world_file == "" { Environment(sync.scene, "airfield") } else { null }
+let fx = RotorFx(sync)
+var blade_files: list[str] = []
+for i in 0..4 {
+    var joint = -1
+    for (j, name) in m.jnt_names.enumerate() {
+        if name.ends_with(f"rotor_{i}_joint") { joint = j }
+    }
+    var blades: list[int] = []
+    for (g, name) in m.geom_names.enumerate() {
+        if name.ends_with(f"rotor_{i}_visual") {
+            blades.push(g)
+            blade_files.push(m.mesh_files[m.geom_dataid[g]])
+        }
+    }
+    fx.add(joint, x500.ROTOR_DIR[i], blades)
+}
+let prop = visual_model(blade_files[0]) ?? (throw ValueError("no prop mesh"))
+let (lo, hi) = prop.parts[0].mesh.bounds()
+let radius = 0.5 * 0.8461538461538461 * max(hi[0] - lo[0], hi[1] - lo[1])
+for i in 0..4 { fx.set_disc(i, radius, -0.016 + 0.8461538461538461 * (lo[2] + hi[2]) / 2.0) }
+print(f"prop radius {radius:.3f} m, {sync.part_nodes.len()} model parts")
 
-fn pose_at(t: float) -> list[float] {
-    var i = 0
-    while i + 2 < rows.len() and rows[i + 1][0] < t { i += 1 }
-    let a = rows[i]
-    let c = rows[i + 1]
-    let s = max(0.0, min(1.0, (t - a[0]) / max(1e-9, c[0] - a[0])))
-    let out: list[float] = [0.0] * 10
-    for j in 0..10 { out[j] = a[j] + s * (c[j] - a[j]) }
-    return out
+let c = x500.com_height()
+
+class Clock {
+    pub var cursor: int
+    pub var last_t: float
+    pub var last_frame: float
+    pub var angles: list[float]
+
+    fn init(self, t: float) {
+        self.cursor = 0
+        self.last_t = t
+        self.last_frame = -1.0
+        self.angles = [0.0, 0.0, 0.0, 0.0]
+    }
 }
 
-fn place(wd: World) -> void {
-    let p = pose_at(t0 + speedup * wd.time)
-    let roll = p[7]
-    let pitch = -p[8]
-    let yaw = math.PI / 2.0 - p[9]
-    let (cr, sr) = (math.cos(roll / 2.0), math.sin(roll / 2.0))
-    let (cp, sp) = (math.cos(pitch / 2.0), math.sin(pitch / 2.0))
-    let (cy, sy) = (math.cos(yaw / 2.0), math.sin(yaw / 2.0))
-    wd.qpos[0] = p[2]
-    wd.qpos[1] = p[1]
-    wd.qpos[2] = 0.24 - p[3]
-    wd.qpos[3] = cr * cp * cy + sr * sp * sy
-    wd.qpos[4] = sr * cp * cy - cr * sp * sy
-    wd.qpos[5] = cr * sp * cy + sr * cp * sy
-    wd.qpos[6] = cr * cp * sy - sr * sp * cy
-    for d in 0..wd.model.nv { wd.qvel[d] = 0.0 }
+let clock = Clock(rows[0][0])
+let chase = ChaseCam(1.7, 0.55, 0.55, fov_y: 0.6, rate: 2.6)
+let launch = Tripod(vec3(2.4, -1.9, 0.35), 1.2)
+let landing = Tripod(vec3(-2.4, -2.8, 1.1), 1.6)
+
+fn _row_at(t: float) -> list[float] {
+    while clock.cursor + 1 < rows.len() and rows[clock.cursor + 1][0] <= t {
+        clock.cursor += 1
+        let r = rows[clock.cursor]
+        let dt = r[0] - clock.last_t
+        clock.last_t = r[0]
+        for i in 0..4 {
+            clock.angles[i] = (clock.angles[i] + x500.ROTOR_DIR[i] * r[14 + i] * dt) %
+                (2.0 * math.PI)
+        }
+    }
+    return rows[clock.cursor]
 }
 
-let seconds = (t1 - t0) / speedup
-let n = record(w, out, seconds, fps: 30, width: 960, height: 540, track: base, on_step: place)
-print(f"x500: {n} frames from {run_dir} -> {out}")
+fn camera_at(tv: float) -> Camera {
+    let t = t0 + tv
+    let r = _row_at(t)
+    let qw = r[7]
+    let qx = r[8]
+    let qy = r[9]
+    let qz = r[10]
+    let rz0 = 2.0 * (qx * qz + qw * qy)
+    let rz1 = 2.0 * (qy * qz - qw * qx)
+    let rz2 = 1.0 - 2.0 * (qx * qx + qy * qy)
+    w.qpos[0] = r[1] - rz0 * c
+    w.qpos[1] = r[2] - rz1 * c
+    w.qpos[2] = r[3] - rz2 * c
+    w.qpos[3] = qw
+    w.qpos[4] = qx
+    w.qpos[5] = qy
+    w.qpos[6] = qz
+    fx.set_angles(w, clock.angles)
+    w.sync()
+    sync.update()
+    let speeds = [r[14], r[15], r[16], r[17]]
+    fx.update(w, speeds, 1.0 / fps)
+    let dt = if clock.last_frame < 0.0 { 1.0 / fps } else { tv - clock.last_frame }
+    clock.last_frame = tv
+    let pos = vec3(w.qpos[0], w.qpos[1], w.qpos[2])
+    let yaw = math.atan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy * qy + qz * qz))
+    let vel = vec3(r[4], r[5], r[6])
+    let chase_cam = chase.update(pos, yaw, vel, dt)
+    let launch_cam = launch.update(pos + vec3(0.0, 0.0, 0.05), dt)
+    let landing_cam = landing.update(pos, dt)
+    if t < t_takeoff + 5.0 { return launch_cam }
+    if t > t_land - 7.0 { return landing_cam }
+    return chase_cam
+}
+
+let frames = int((t1 - t0) * fps)
+let start = monotonic_ns()
+record_scene(
+    sync.scene,
+    camera_at,
+    out,
+    frames,
+    width,
+    height,
+    fps,
+    codec: "h264",
+    quality: 24000000.0
+)
+let wall = (monotonic_ns() - start) / 1e9
+print(f"x500: {frames} frames ({t1 - t0:.1f} s of flight) in {wall:.1f} s -> {out}")
