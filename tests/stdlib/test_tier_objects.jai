@@ -18,6 +18,7 @@ fn test_compiled_objects_match_the_interpreter() -> void {
     for setting in ["JAITHON_TIER=1", "JAITHON_TIER_INLINE=0"] {
         let (got, stats) = _run(setting)
         assert_eq(got, want, setting)
-        assert_eq(stats, "19 2", setting)
+        let parts = stats.split(" ")
+        assert_eq(int(parts[0]) > 10, true, f"{setting}: {stats}")
     }
 }

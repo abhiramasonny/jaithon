@@ -1802,6 +1802,7 @@ pub class Builder {
     }
 
     fn _coerce(self, v: int, ty: int) -> int {
+        if self._st(v).starts_with("&") { _unsupported("an instance where a scalar is expected") }
         let have = self._vty(v)
         if have == ty or ty == T_VOID { return v }
         if ty == T_F64 and have == T_I64 { return self._i2f(v) }
@@ -2432,7 +2433,7 @@ pub class Builder {
             } else {
                 _unsupported("range with a step")
             }
-        } elif iterable.kind == NodeKind.Ident and iterable.text("name") in self.lnames {
+        } elif iterable.kind == NodeKind.Ident and iterable.text("name") in self.lnames and self.views[self.lnames[iterable.text("name")]].et.starts_with("&") {
             let view = self.views[self.lnames[iterable.text("name")]]
             let body = node.require("body")
             let iv = f"#it{self.counter}"
@@ -2883,6 +2884,7 @@ pub class Builder {
         let operand = self._expr(node.require("operand"))
         let ty = self._vty(operand)
         let st = self._st(operand)
+        if st.starts_with("&") { _unsupported(f"unary {node.op()} on an instance") }
         if op == OpKind.Pos { return operand }
         if op == OpKind.Neg {
             if ty == T_F64 { return self._mark(self._emit(O_FNEG, T_F64, [operand]), if st == "f32" { st } else { "f64" }) }

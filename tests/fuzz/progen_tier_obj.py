@@ -162,7 +162,7 @@ class ObjGen:
         return "\n".join(lines)
 
     def function(self, k):
-        kind = self.pick(["obj", "obj2", "list", "dict", "dictloop", "dicti", "link"])
+        kind = self.pick(["obj", "obj2", "list", "dict", "dictloop", "dicti", "link", "mixed", "mixed"])
         name = f"g{k}"
         lines = ["@compile"]
         scope = [("k", "int")]
@@ -173,9 +173,12 @@ class ObjGen:
         elif kind == "obj2":
             lines.append(f"fn {name}(o: Base, p: Base, k: int) -> int {{")
             lines.append("    var acc: int = 0")
+            lines.append("    acc += o.a")
             lines += self.body("o", scope, self.r.randint(1, 3), 1)
             lines += self.body("p", scope, self.r.randint(1, 3), 1)
             lines.append("    acc += o.a")
+            lines.append("    if o.on { acc += 1 }")
+            lines.append("    acc += int(o.x)")
         elif kind == "list":
             lines.append(f"fn {name}(xs: list[Base], k: int) -> int {{")
             lines.append("    var acc: int = 0")
@@ -205,6 +208,19 @@ class ObjGen:
             lines += self.body("o", scope + [("j", "int")], self.r.randint(1, 3), 3)
             lines.append("        }")
             lines.append("    }")
+        elif kind == "mixed":
+            lines.append(f"fn {name}(o: Base, xs: list[float], ys: list[int], k: int) -> int {{")
+            lines.append("    var acc: int = 0")
+            sc = scope + [("i", "int"), ("xs[i]", "float"), ("ys[i % ys.len()]", "int")]
+            lines.append(f"    for i in 0..{self.pick(['xs.len()', '4', 'k'])} {{")
+            lines.append(f"        xs[i] = xs[i] * {self.pick(['o.x', self.fexpr(self.obj_scope('o', sc))])}")
+            lines.append(f"        o.a += {self.pick(['i', 'ys[i % ys.len()]', self.iexpr(self.obj_scope('o', sc))])}")
+            if self.r.random() < 0.5:
+                lines.append(f"        ys[i % ys.len()] += {self.iexpr(self.obj_scope('o', sc))}")
+            if self.r.random() < 0.5:
+                lines.append("        o.x = o.x + xs[i]")
+            lines.append("    }")
+            lines += self.body("o", scope, self.r.randint(0, 2), 1)
         elif kind == "dicti":
             lines.append(f"fn {name}(d: dict[int, int], k: int) -> int {{")
             lines.append("    var acc: int = 0")
@@ -241,7 +257,8 @@ class ObjGen:
             "    }",
             "}",
             "",
-            "fn dump(os: list[Base]) -> void {",
+            "fn dump(os: list[Base], lf: list[float], li: list[int]) -> void {",
+            '    print(lf, li)',
             "    for o in os {",
             '        print(f"  {o.a} {o.x} {o.on} {o.nxt is null}")',
             "    }",
@@ -253,6 +270,9 @@ class ObjGen:
             "    for (i, o) in os.enumerate() { d[i] = o }",
             "    var di: dict[int, int] = {1: 5, 2: -3, 3: 9223372036854775807}",
             "    let empty: list[Base] = []",
+            "    var lf: list[float] = [0.5, 1.5, -2.0, 3.0, 0.25]",
+            "    var li: list[int] = [1, 2, 3, 4, 5]",
+            "    var li0: list[int] = []",
         ]
         n = len(objs)
         for _rep in range(self.r.randint(3, 8)):
@@ -273,19 +293,21 @@ class ObjGen:
             if kind == "obj":
                 args = f"{o}, {k}"
             elif kind == "obj2":
-                args = f"{o}, {self.pick([o, f'os[{self.r.randrange(n)}]'])}, {k}"
+                args = f"{o}, {self.pick([o, o, f'os[{self.r.randrange(n)}]'])}, {k}"
             elif kind == "list":
                 args = f"{self.pick(['os', 'os', 'empty', 'os[1:]'])}, {k}"
             elif kind in ("dict", "dictloop"):
                 args = f"d, {k}"
             elif kind == "dicti":
                 args = f"di, {k}"
+            elif kind == "mixed":
+                args = f"{o}, lf, {self.pick(['li', 'li0'])}, {self.pick(['0', '1', '3', '4', '6'])}"
             else:
                 args = (
                     f"{o}, {self.pick(['null', o, f'os[{self.r.randrange(n)}]'])}, {k}"
                 )
             main.append(f'    show("{name}", || {name}({args}))')
-            main.append("    dump(os)")
+            main.append("    dump(os, lf, li)")
         main.append("}")
         parts.append("\n".join(main))
         return "\n".join(parts) + "\n"
