@@ -252,6 +252,53 @@ class _AutoRun {
     }
 }
 
+fn _manual_row(traj: AutoTrajectory, r: Row) -> list[float] {
+    let (t, lp, home) = _auto_inputs(r)
+    lp.unaided_heading = r.get("unaided_heading")
+    lp.hagl_min = r.get("hagl_min")
+    lp.hagl_max_z = r.get("hagl_max_z")
+    lp.hagl_max_xy = r.get("hagl_max_xy")
+    lp.vxy_max = r.get("vxy_max")
+    traj.set_manual_control(
+        r.int_of("now"),
+        r.get("roll"),
+        r.get("pitch"),
+        r.get("yaw_stick"),
+        r.get("throttle"),
+        r.flag("stick_valid"),
+        r.int_of("stick_gen")
+    )
+    traj.set_failsafe_flags(r.int_of("fs_gen"), r.flag("fs_lost"))
+    traj.set_takeoff_status(r.int_of("tko_gen"), r.get("tilt_limit"))
+    traj.set_lpos_setpoint(
+        r.int_of("lpsp_ts"),
+        r.get("lpsp_vx"),
+        r.get("lpsp_vy"),
+        r.get("lpsp_vz")
+    )
+    let (sp, con) = traj.update(
+        r.int_of("now"),
+        r.int_of("nav_state"),
+        t,
+        lp,
+        home,
+        r.int_of("takeoff_state")
+    )
+    var out: list[float] = []
+    for v in sp.position { out.push(v) }
+    for v in sp.velocity { out.push(v) }
+    for v in sp.acceleration { out.push(v) }
+    for v in sp.jerk { out.push(v) }
+    out.push(sp.yaw)
+    out.push(sp.yawspeed)
+    out.push(con.speed_up)
+    out.push(con.speed_down)
+    out.push(if con.want_takeoff { 1.0 } else { 0.0 })
+    out.push(float(traj.landing_gear()))
+    out.push(float(traj.task()))
+    return out
+}
+
 fn _auto_row(run: _AutoRun, r: Row) -> tuple[list[float], list[float]] {
     let (t, lp, home) = _auto_inputs(r)
     let (sp, con) = run.traj.update(
@@ -310,7 +357,7 @@ pub fn compare_file(path: str, report: Report) -> void {
             hs = zeros32(mo.VS_SIZE)
             hs[mo.VS_MAX_VEL] = 6.283185307179586
             ps = zeros32(mo.PS_SIZE + mo.PIO_SIZE)
-            if kind == "auto" {
+            if kind == "auto" or kind == "manual" {
                 var params: dict[str, float] = {}
                 for w in words[3:] {
                     let eq = w.find("=")
@@ -376,6 +423,10 @@ pub fn compare_file(path: str, report: Report) -> void {
             for k in 0..n { s.add(out[k], r.outs[k], f"{place} out {k}") }
             let t = report.stat("auto takeoff")
             for k in 0..2 { t.add(tko[k], r.outs[n + k], f"{place} tk {k}") }
+        } elif kind == "manual" {
+            let out = _manual_row(run.traj, r)
+            let s = report.stat("manual tasks")
+            for k in 0..out.len() { s.add(out[k], r.outs[k], f"{place} out {k}") }
         }
     }
 }

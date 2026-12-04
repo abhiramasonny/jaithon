@@ -1,6 +1,6 @@
 #: JaiPX4 manual flight tasks: PX4's FlightTaskManualAltitude, ManualAltitudeSmoothVel, ManualPosition and
 #: ManualAcceleration with Sticks, StickTiltXY, StickYaw, StickAccelerationXY and ManualVelocitySmoothingZ, on auto.jai's buffers.
-from std.linalg import f32
+from std.linalg import f32, vec3
 from std.math import fabs, sqrt
 from jaipx4.fmath import finite as _finite, fmin as _min, fmax as _max, constrain as _constrain, nan as _nan
 from jaipx4.outer import sinf, cosf, wrap_pi
@@ -751,6 +751,26 @@ fn _smooth_vel_setpoints(f: list[f32], iv: list[int], b: list[bool]) -> void {
     _altitude_setpoints(f, iv, b)
     let dt: f32 = f[T_DT]
     let target: f32 = f[T_VEL_SP + 2]
+    _mvsz_update(f, b, dt, target)
+    f[T_JERK_SP + 2] = f[M_VS + VS_J]
+    f[T_ACC_SP + 2] = f[M_VS + VS_A]
+    f[T_VEL_SP + 2] = f[M_VS + VS_V]
+    if b[M_Z_TERRAIN] {
+        let sz: f32 = f[T_POS_SP + 2]
+        _mvs_set_position(f, b, sz)
+    } else {
+        if b[M_Z_TERRAIN_PREV] {
+            let pz: f32 = f[T_POS + 2]
+            _mvs_set_position(f, b, pz)
+        }
+        f[T_POS_SP + 2] = f[M_LOCKED]
+    }
+    b[M_Z_TERRAIN_PREV] = b[M_Z_TERRAIN]
+}
+
+#: ManualVelocitySmoothingZ::update.
+@ieee
+fn _mvsz_update(f: list[f32], b: list[bool], dt: f32, target: f32) -> void {
     if target < 0.0 {
         f[M_VS + VS_MAX_ACCEL] = f[M_ACC_UP]
         f[M_VS + VS_MAX_VEL] = f[M_VEL_UP]
@@ -777,20 +797,56 @@ fn _smooth_vel_setpoints(f: list[f32], iv: list[int], b: list[bool]) -> void {
     vs_update_durations(f, M_VS, target)
     let one: f32 = 1.0
     vs_update_traj(f, M_VS, dt, one)
-    f[T_JERK_SP + 2] = f[M_VS + VS_J]
-    f[T_ACC_SP + 2] = f[M_VS + VS_A]
-    f[T_VEL_SP + 2] = f[M_VS + VS_V]
-    if b[M_Z_TERRAIN] {
-        let sz: f32 = f[T_POS_SP + 2]
-        _mvs_set_position(f, b, sz)
-    } else {
-        if b[M_Z_TERRAIN_PREV] {
-            let pz: f32 = f[T_POS + 2]
-            _mvs_set_position(f, b, pz)
-        }
-        f[T_POS_SP + 2] = f[M_LOCKED]
-    }
-    b[M_Z_TERRAIN_PREV] = b[M_Z_TERRAIN]
+}
+
+#: ManualVelocitySmoothingZ on a manual task buffer: `reset(accel, vel, pos)` with the limits (jerk, accel up and
+#: down, velocity up and down), for unit tests.
+@compile
+@ieee
+pub fn mvsz_reset(
+    f: list[f32],
+    b: list[bool],
+    accel: f32,
+    vel: f32,
+    pos: f32,
+    jerk: f32,
+    acc_up: f32,
+    acc_dn: f32,
+    vel_up: f32,
+    vel_dn: f32
+) -> void {
+    f[M_VS + VS_MAX_JERK] = jerk
+    f[M_ACC_UP] = acc_up
+    f[M_ACC_DN] = acc_dn
+    f[M_VEL_UP] = vel_up
+    f[M_VEL_DN] = vel_dn
+    vs_reset(f, M_VS, accel, vel, pos)
+    b[M_LOCK] = false
+    f[M_LOCKED] = _nan()
+}
+
+#: ManualVelocitySmoothingZ::update(dt, velocity_target); returns getCurrentPosition (the locked position).
+@compile
+@ieee
+pub fn mvsz_update(f: list[f32], b: list[bool], dt: f32, target: f32) -> f32 {
+    _mvsz_update(f, b, dt, target)
+    return f[M_LOCKED]
+}
+
+#: StickTiltXY::generateAccelerationSetpoints from a constructed manual task buffer (MPC_MAN_TILT_MAX in
+#: `P_MAN_TILT_MAX`, `man_init_params` run); the acceleration is (x, y, 0).
+@compile
+@ieee
+pub fn stick_tilt_xy(f: list[f32], pitch: f32, roll: f32, dt: f32, yaw: f32, yaw_sp: f32) -> vec3 {
+    f[M_STICK] = roll
+    f[M_STICK + 1] = pitch
+    f[T_DT] = dt
+    f[T_YAW] = yaw
+    f[T_YAW_SP] = yaw_sp
+    _update_xy(f)
+    let x: f32 = f[T_ACC_SP]
+    let y: f32 = f[T_ACC_SP + 1]
+    return vec3(x, y, 0.0)
 }
 
 @ieee
