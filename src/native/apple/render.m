@@ -627,7 +627,7 @@ static static void drawMasked(id<MTLRenderCommandEncoder> e, JaiRFrame *f, JaiRS
     [e setRenderPipelineState:shadowPipe()];
 }
 
-id<MTLTexture> jrShadowTexture(void) {
+static id<MTLTexture> jrShadowTexture(void) {
     MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
                                                                                  width:R_SHADOW_SIZE
                                                                                 height:R_SHADOW_SIZE
