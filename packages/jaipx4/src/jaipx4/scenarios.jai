@@ -1,0 +1,164 @@
+#: The Phase 2/3 flight scenarios, flown by `Gcs` against any autopilot (PX4 SITL or JaiPX4) and timed in the
+#: vehicle's clock: `mission` (takeoff, hover, 10 m square, landing), `steps` (offboard position, altitude, yaw
+#: and velocity steps, then a landing) and `wind` (the mission in a 5 m/s east, 2 m/s north wind).
+import std.math as math
+from std.time import monotonic_ns
+from .gcs import Gcs, square_mission, MAV_CMD_ARM, MAV_CMD_TAKEOFF, MAV_CMD_LAND, MAV_CMD_SET_MODE, AUTO_LOITER, OFFBOARD
+
+#: Runs a scenario, advancing the simulation through `pump` and recording phase times (vehicle milliseconds).
+pub class Scenario {
+    pub var gcs: Gcs
+    pub var pump: fn() -> void
+    pub var events: dict[str, int]
+    pub var ok: bool
+    pub var wall_limit: float
+
+    pub fn init(self, gcs: Gcs, pump: fn() -> void) {
+        self.gcs = gcs
+        self.pump = pump
+        self.events = {}
+        self.ok = false
+        self.wall_limit = 600.0
+    }
+
+    fn _until(self, done: fn() -> bool, seconds: float, what: str) -> bool {
+        let start = self.gcs.time_ms
+        let wall = monotonic_ns()
+        while not done() {
+            self.pump()
+            self.gcs.poll()
+            if self.gcs.heard and self.gcs.time_ms - start > int(seconds * 1000.0) {
+                print(f"timeout waiting for {what}")
+                return false
+            }
+            if (monotonic_ns() - wall) / 1e9 > seconds * 20.0 + 120.0 {
+                print(f"wall-clock timeout waiting for {what}")
+                return false
+            }
+        }
+        return true
+    }
+
+    fn _wait(self, seconds: float) -> void {
+        let until = self.gcs.time_ms + int(seconds * 1000.0)
+        let g = self.gcs
+        let _ok = self._until(|| g.time_ms >= until, seconds + 5.0, "a pause")
+    }
+
+    fn _mark(self, name: str) -> void {
+        self.events[name] = self.gcs.time_ms
+        print(f"[{self.gcs.time_ms / 1000.0:.3f}] == {name}")
+    }
+
+    fn _command(self, cmd: int, params: list[float], what: str, attempts: int = 30) -> bool {
+        let g = self.gcs
+        for _k in 0..attempts {
+            g.command(cmd, params)
+            let start = g.time_ms
+            let _got = self._until(|| g.acks.contains(cmd) or g.time_ms - start > 1000, 5.0, what)
+            if g.acks.get(cmd) == 0 { return true }
+            self._wait(1.0)
+        }
+        print(f"{what} was refused")
+        return false
+    }
+
+    fn _ready(self) -> bool {
+        let g = self.gcs
+        if not self._until(|| g.heard and g.lat != 0 and g.logging, 300.0, "the autopilot") { return false }
+        self._mark("logging")
+        self._wait(15.0)
+        return true
+    }
+
+    fn _takeoff(self) -> bool {
+        let g = self.gcs
+        if not self._command(MAV_CMD_ARM, [1.0], "arming") { return false }
+        self._mark("armed")
+        let nan = math.NAN
+        if not self._command(MAV_CMD_TAKEOFF, [0.0, 0.0, 0.0, nan, nan, nan, nan], "takeoff", 3) { return false }
+        self._mark("takeoff")
+        if not self._until(|| g.custom_mode == AUTO_LOITER and g.position[2] < -4.0, 60.0, "takeoff to finish") {
+            return false
+        }
+        self._mark("hover")
+        return true
+    }
+
+    #: Takeoff to 5 m, a `hover_seconds` hover, a `side` metre square mission at 5 m and its landing.
+    pub fn mission(self, side: float = 10.0, hover_seconds: float = 20.0) -> bool {
+        let g = self.gcs
+        if not self._ready() { return false }
+        g.upload(square_mission(g.lat, g.lon, side, 5.0))
+        if not self._until(|| g.mission_acked >= 0, 30.0, "mission upload") { return false }
+        if g.mission_acked != 0 { return false }
+        self._mark("ready")
+        if not self._takeoff() { return false }
+        self._wait(hover_seconds)
+        if not self._command(MAV_CMD_SET_MODE, [1.0, 4.0, 4.0], "mission start", 3) { return false }
+        self._mark("mission")
+        if not self._until(|| not g.armed, 300.0, "landing") { return false }
+        self._mark("landed")
+        self._wait(2.0)
+        self.ok = true
+        return true
+    }
+
+    fn _hold_offboard(self, seconds: float, sp: fn() -> void) -> void {
+        let g = self.gcs
+        let until = g.time_ms + int(seconds * 1000.0)
+        let next: list[int] = [0]
+        let done = fn() -> bool {
+            if g.time_ms >= next[0] {
+                sp()
+                next[0] = g.time_ms + 50
+            }
+            return g.time_ms >= until
+        }
+        let _ok = self._until(done, seconds + 5.0, "an offboard step")
+    }
+
+    #: Takeoff, then offboard steps: 5 m north, 5 m east, 3 m up, a 90 degree yaw, a 3 m/s north velocity and
+    #: a stop, each held 6 s, then a landing.
+    pub fn steps(self) -> bool {
+        let g = self.gcs
+        if not self._ready() { return false }
+        self._mark("ready")
+        if not self._takeoff() { return false }
+        self._wait(5.0)
+        let x0 = g.position[0]
+        let y0 = g.position[1]
+        let z0 = g.position[2]
+        let yaw0 = g.attitude[2]
+        self._hold_offboard(1.0, || g.offboard_position(x0, y0, z0, yaw0))
+        if not self._command(MAV_CMD_SET_MODE, [1.0, 6.0, 0.0], "offboard", 3) { return false }
+        self._mark("offboard")
+        self._hold_offboard(6.0, || g.offboard_position(x0 + 5.0, y0, z0, yaw0))
+        self._mark("step_north")
+        self._hold_offboard(6.0, || g.offboard_position(x0 + 5.0, y0 + 5.0, z0, yaw0))
+        self._mark("step_east")
+        self._hold_offboard(6.0, || g.offboard_position(x0 + 5.0, y0 + 5.0, z0 - 3.0, yaw0))
+        self._mark("step_up")
+        let yaw1 = yaw0 + math.PI / 2.0
+        self._hold_offboard(6.0, || g.offboard_position(x0 + 5.0, y0 + 5.0, z0 - 3.0, yaw1))
+        self._mark("step_yaw")
+        self._hold_offboard(4.0, || g.offboard_velocity(3.0, 0.0, 0.0, yaw1))
+        self._mark("step_velocity")
+        self._hold_offboard(6.0, || g.offboard_velocity(0.0, 0.0, 0.0, yaw1))
+        self._mark("stop")
+        if not self._command(MAV_CMD_LAND, [], "land", 3) { return false }
+        self._mark("land")
+        if not self._until(|| not g.armed, 120.0, "landing") { return false }
+        self._mark("landed")
+        self._wait(2.0)
+        self.ok = true
+        return true
+    }
+
+    #: The recorded trajectory as CSV: time (s), NED position and velocity, roll, pitch, yaw.
+    pub fn track_csv(self) -> str {
+        var lines: list[str] = ["t,x,y,z,vx,vy,vz,roll,pitch,yaw"]
+        for r in self.gcs.track { lines.push(",".join([f"{x}" for x in r])) }
+        return "\n".join(lines) + "\n"
+    }
+}
