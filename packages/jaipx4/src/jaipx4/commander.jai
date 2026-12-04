@@ -564,7 +564,8 @@ pub class Commander {
         hc.battery(c, self.battery, f)
         hc.geofence(f, self.p.get_int("GF_ACTION"), inp.gf_max_dist, inp.gf_max_alt, inp.gf_custom)
         hc.rc_and_data_link(c, h, f)
-        let _changed = r.finalize()
+        let changed = r.finalize()
+        if self.now > f.timestamp + 500000 or changed { f.timestamp = self.now }
         let reported = r.report(self.now, force)
         if reported {
             for (sev, text) in r.texts { self.messages.push((sev, text)) }
