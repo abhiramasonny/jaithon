@@ -18,3 +18,7 @@ export { RobotState, pose_error, rotation_vector_of, IKSolver, SPEED, DISTANCE, 
 from .planning_scene import PlanningScene, pose_to_12, pose_from_12, inverse_12, mul_12
 
 export { PlanningScene, pose_to_12, pose_from_12, inverse_12, mul_12 }
+from .trajectory import RobotTrajectory, duration_msg
+from .totg import time_optimal
+
+export { RobotTrajectory, duration_msg, time_optimal }
