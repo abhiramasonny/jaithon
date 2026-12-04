@@ -1,6 +1,6 @@
 #: Go2 trotting against MuJoCo 4.0.1: the same open-loop target table (tools/make_dynamics_golden.py `walk`) drives PD
 #: joint servos for 6 s; the whole trajectory, the gait (distance, height, uprightness) and the per-step Newton
-#: iteration counts must agree, for elliptic and pyramidal cones. Skipped when the menagerie checkout is absent.
+#: iteration counts must agree step for step in total, for elliptic and pyramidal cones. Skipped when the menagerie checkout is absent.
 from std.io import read_file
 from std.json import parse as parse_json
 from std.os import home_dir
@@ -55,7 +55,7 @@ fn _walk(cone: str, tol: float) -> void {
     assert_near(up, float(s["up"]), 1e-4)
     var diff = 0
     for k in 0..12 { diff += abs(hist[k] - int(g["iters"][k])) }
-    assert_true(diff < w.steps // 20, f"{cone}: iteration histogram {hist} vs MuJoCo {g['iters']}")
+    assert_true(diff == 0, f"{cone}: iteration histogram {hist} vs MuJoCo {g['iters']}")
 }
 
 fn test_go2_trot_matches_mujoco_with_elliptic_cones() -> void { _walk("elliptic", 1e-12) }

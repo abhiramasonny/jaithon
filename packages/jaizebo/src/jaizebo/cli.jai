@@ -131,6 +131,7 @@ pub fn fly(
     var ok = false
     var pump: fn() -> void = || gcs.poll(0.002)
     let free: list[int] = [0, 0, 0, 0]
+    let rigs: list[X500Rig] = []
     if simulator == "jaizebo" {
         let b = bridge ?? (throw ValueError("unreachable"))
         if not b.accept(60.0) {
@@ -140,6 +141,7 @@ pub fn fly(
         pump = _paced(b, gcs, free)
         if render {
             let rig = X500Rig(seed)
+            rigs.push(rig)
             let stepped = pump
             pump = fn() -> void {
                 stepped()
@@ -175,6 +177,11 @@ pub fn fly(
         summary["actuator_messages"] = br.actuator_messages
         summary["timeouts"] = br.timeouts
         summary["sim_cpu_s"] = br.sim_ns / 1e9
+        for r in rigs {
+            r.finish()
+            summary["render_s"] = r.render_ns / 1e9
+            summary["rendered_frames"] = r.frames
+        }
         if free[2] > free[0] {
             let lock_wall = (free[2] - free[0]) / 1e9
             summary["lockstep_steps"] = free[3] - free[1]

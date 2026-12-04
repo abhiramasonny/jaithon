@@ -92,8 +92,8 @@ fn test_weld_with_computed_and_given_relpose_matches_mujoco() -> void {
 
 fn test_joint_coupling_polynomial_matches_mujoco() -> void { _scene("eq_joint", [], 1e-12) }
 
-#: From 0.55 s some steps take two Newton iterations; MuJoCo updates the Hessian factor incrementally there while this
-#: rebuilds it, and the results part by about 1e-5 m; until then the match is 1e-17.
+#: From 0.55 s some steps take two Newton iterations and the two engines part by about 1e-5 m there (unexplained; the
+#: rows are all equality rows, so it is not the active set); until then the match is 1e-17.
 fn test_fixed_tendons_tendon_actuator_and_tendon_equality_match_mujoco() -> void {
     _scene("eq_tendon", [0.15, 0.3], 2e-5)
 }
