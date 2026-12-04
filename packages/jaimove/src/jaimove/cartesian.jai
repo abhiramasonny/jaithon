@@ -93,7 +93,7 @@ pub fn cartesian_states(
     avoid_collisions: bool = true
 ) -> (list[RobotState], float) {
     let group = scene.model.group(group_name)
-    let solver = IKSolver(scene.model, group, tip: link, timeout: 0.005)
+    let solver = IKSolver(scene.model, group, tip: link, timeout: 0.05)
     solver.set_reference_state(start)
     var states: list[RobotState] = [start.copy()]
     var current = start.global_transform(link)

@@ -114,7 +114,8 @@ pub fn goal_state(
     return (q, MoveItErrorCodes.SUCCESS)
 }
 
-#: The planning pipeline: planners by `planner_id` (RRTConnect by default, PRM*), simplification, interpolation
+#: The planning pipeline: planners by `planner_id` (RRTConnect by default, PRM*), each of `num_planning_attempts`
+#: simplified and the shortest kept (as MoveIt picks among parallel attempts), interpolation
 #: and TOTG, as MoveIt's OMPL pipeline with its default adapters.
 pub class PlanningPipeline {
     pub var seed: int
@@ -199,8 +200,14 @@ pub class PlanningPipeline {
                 RRTConnect(space, seed: self.seed + a).solve(sq, gq, left / float(attempts))
             }
             if res.path != null {
-                path = res.path
-                break
+                var p = res.path ?? []
+                if self.simplify {
+                    p = PathSimplifier(space, seed: self.seed + a).simplify(
+                        p,
+                        max(0.0, min(1.0, budget - elapsed()))
+                    )
+                }
+                if path == null or space.path_length(p) < space.path_length(path ?? []) { path = p }
             }
         }
         self.seed += attempts
@@ -212,11 +219,7 @@ pub class PlanningPipeline {
             r.planning_time = elapsed()
             return r
         }
-        var p = path ?? []
-        if self.simplify {
-            p = PathSimplifier(space, seed: self.seed).simplify(p, max(0.0, budget - elapsed()))
-        }
-        p = interpolate_path(space, p)
+        let p = interpolate_path(space, path ?? [])
         let traj = RobotTrajectory(scene.model, group)
         for q in p {
             let s = start.copy()

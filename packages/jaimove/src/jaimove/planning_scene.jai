@@ -192,7 +192,7 @@ pub class PlanningScene {
     pub fn apply_collision_object(self, msg: CollisionObject) -> bool {
         if msg.operation == CollisionObject.REMOVE {
             if msg.id == "" {
-                self.env.world = {}
+                self.env.clear_world()
                 self.objects = {}
                 return true
             }
@@ -353,7 +353,7 @@ pub class PlanningScene {
     #: Apply a `PlanningScene` message (diff or full): robot state, world objects, attached objects, ACM.
     pub fn apply_message(self, msg: PlanningSceneMsg) -> void {
         if not msg.is_diff {
-            self.env.world = {}
+            self.env.clear_world()
             self.objects = {}
             for id in self.env.attached.keys() { self.env.detach(id) }
             self.attached_messages = {}
@@ -370,7 +370,7 @@ pub class PlanningScene {
             not msg.allowed_collision_matrix.default_entry_names.is_empty() {
             self.apply_acm(msg.allowed_collision_matrix)
         }
-        for p in msg.link_padding { self.env.link_padding[p.link_name] = p.padding }
+        for p in msg.link_padding { self.env.set_link_padding(p.link_name, p.padding) }
     }
 
     #: Set the current state from a `moveit_msgs/RobotState` (the joints it names).

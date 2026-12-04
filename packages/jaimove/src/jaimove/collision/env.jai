@@ -9,15 +9,20 @@ from ..model import RobotModel
 from ..state import RobotState
 
 let _IDENTITY: list[float] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+let _ACM_SERIAL: list[int] = [0]
 
 #: MoveIt's AllowedCollisionMatrix: per-pair entries and per-object defaults.
 pub class AllowedCollisionMatrix {
     pub var entries: dict[str, bool]
     pub var defaults: dict[str, bool]
+    #: Bumped on every change, so collision environments know to rebuild their pair lists.
+    pub var version: int
 
     pub fn init(self) {
         self.entries = {}
         self.defaults = {}
+        _ACM_SERIAL[0] += 1
+        self.version = _ACM_SERIAL[0] * 1000000
     }
 
     #: The entry key of the pair `a`, `b` (names joined by `|`, sorted).
@@ -26,13 +31,20 @@ pub class AllowedCollisionMatrix {
     #: Allow (or forbid) collisions between `a` and `b`.
     pub fn set_entry(self, a: str, b: str, allowed: bool) -> void {
         self.entries[self.key(a, b)] = allowed
+        self.version += 1
     }
 
     #: Allow (or forbid) collisions between `a` and everything without an explicit entry.
-    pub fn set_default_entry(self, a: str, allowed: bool) -> void { self.defaults[a] = allowed }
+    pub fn set_default_entry(self, a: str, allowed: bool) -> void {
+        self.defaults[a] = allowed
+        self.version += 1
+    }
 
     #: Remove the entry for `a` and `b`.
-    pub fn remove_entry(self, a: str, b: str) -> void { self.entries.remove(self.key(a, b)) }
+    pub fn remove_entry(self, a: str, b: str) -> void {
+        self.entries.remove(self.key(a, b))
+        self.version += 1
+    }
 
     #: Whether collisions between `a` and `b` are allowed: the pair entry, else either default.
     pub fn allowed(self, a: str, b: str) -> bool {
@@ -114,6 +126,18 @@ pub class CollisionEnv {
     var stack: list[int]
     var pairs: list[int]
     var witness: list[float]
+    var version: int
+    var plan_key: str
+    var plan_shapes: list[Shape]
+    var plan_owner: list[int]
+    var plan_local: list[float]
+    var plan_bound: list[float]
+    var plan_names: list[str]
+    var plan_pairs: list[int]
+    var plan_margins: list[float]
+    var plan_split: int
+    var plan_posed: list[float]
+    var plan_cand: list[int]
 
     pub fn init(self, model: RobotModel) {
         self.model = model
@@ -139,19 +163,55 @@ pub class CollisionEnv {
         self.stack = [0] * 256
         self.pairs = [0] * 1024
         self.witness = [0.0] * 6
+        self.version = 0
+        self.plan_key = ""
+        self.plan_shapes = []
+        self.plan_owner = []
+        self.plan_local = []
+        self.plan_bound = []
+        self.plan_names = []
+        self.plan_pairs = []
+        self.plan_margins = []
+        self.plan_split = 0
+        self.plan_posed = []
+        self.plan_cand = []
     }
 
     #: Add or replace world object `body` (its shape poses are in the model frame).
-    pub fn add_world(self, body: Body) -> void { self.world[body.name] = body }
+    pub fn add_world(self, body: Body) -> void {
+        self.world[body.name] = body
+        self.version += 1
+    }
 
     #: Remove world object `name`.
-    pub fn remove_world(self, name: str) -> void { self.world.remove(name) }
+    pub fn remove_world(self, name: str) -> void {
+        self.world.remove(name)
+        self.version += 1
+    }
+
+    #: Remove every world object.
+    pub fn clear_world(self) -> void {
+        self.world = {}
+        self.version += 1
+    }
+
+    #: Set the padding of robot link or attached object `name`.
+    pub fn set_link_padding(self, name: str, padding: float) -> void {
+        self.link_padding[name] = padding
+        self.version += 1
+    }
 
     #: Attach `body` to link `body.link` (shape poses relative to the link).
-    pub fn attach(self, body: Body) -> void { self.attached[body.name] = body }
+    pub fn attach(self, body: Body) -> void {
+        self.attached[body.name] = body
+        self.version += 1
+    }
 
     #: Detach object `name`.
-    pub fn detach(self, name: str) -> void { self.attached.remove(name) }
+    pub fn detach(self, name: str) -> void {
+        self.attached.remove(name)
+        self.version += 1
+    }
 
     fn pad(self, name: str) -> float { return self.link_padding.get(name) ?? self.padding }
 
@@ -247,87 +307,6 @@ pub class CollisionEnv {
         )
     }
 
-    fn body_pose(self, body: Body, i: int, links: list[float], out: list[float], o: int) -> void {
-        if body.link < 0 {
-            for k in 0..12 { out[o + k] = body.poses[i][k] }
-        } else {
-            compose(links, 12 * body.link, body.poses[i], 0, out, o)
-        }
-    }
-
-    fn sphere_gap(
-        self,
-        a: Shape,
-        pa: list[float],
-        pao: int,
-        b: Shape,
-        pb: list[float],
-        pbo: int
-    ) -> float {
-        let ax = pa[pao] * a.bound[0] +
-            pa[pao + 1] * a.bound[1] +
-            pa[pao + 2] * a.bound[2] +
-            pa[pao + 3]
-        let ay = pa[pao + 4] * a.bound[0] +
-            pa[pao + 5] * a.bound[1] +
-            pa[pao + 6] * a.bound[2] +
-            pa[pao + 7]
-        let az = pa[pao + 8] * a.bound[0] +
-            pa[pao + 9] * a.bound[1] +
-            pa[pao + 10] * a.bound[2] +
-            pa[pao + 11]
-        let bx = pb[pbo] * b.bound[0] +
-            pb[pbo + 1] * b.bound[1] +
-            pb[pbo + 2] * b.bound[2] +
-            pb[pbo + 3]
-        let by = pb[pbo + 4] * b.bound[0] +
-            pb[pbo + 5] * b.bound[1] +
-            pb[pbo + 6] * b.bound[2] +
-            pb[pbo + 7]
-        let bz = pb[pbo + 8] * b.bound[0] +
-            pb[pbo + 9] * b.bound[1] +
-            pb[pbo + 10] * b.bound[2] +
-            pb[pbo + 11]
-        let d = sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by) + (az - bz) * (az - bz))
-        return d - a.bound[3] - b.bound[3]
-    }
-
-    fn check_bodies(
-        self,
-        a: Body,
-        b: Body,
-        links: list[float],
-        margin: float,
-        result: CollisionResult,
-        max_contacts: int,
-        distance: bool
-    ) -> void {
-        for i in 0..a.shapes.len() {
-            self.body_pose(a, i, links, self.poses, 0)
-            for j in 0..b.shapes.len() {
-                self.body_pose(b, j, links, self.poses, 12)
-                let sa = a.shapes[i]
-                let sb = b.shapes[j]
-                let limit = if distance { max(margin, result.distance) } else { margin }
-                if sa.kind != PLANE and
-                    sb.kind != PLANE and
-                    self.sphere_gap(sa, self.poses, 0, sb, self.poses, 12) > limit {
-                    continue
-                }
-                result.tests += 1
-                let d = self.shape_distance(sa, self.poses, 0, sb, self.poses, 12, limit)
-                if d < result.distance { result.distance = d }
-                if d < margin or d < 0.0 {
-                    result.collision = true
-                    if result.contacts.len() < max_contacts {
-                        result.contacts.push(Contact(a.name, b.name, d))
-                    }
-                    if not distance { return }
-                }
-            }
-        }
-    }
-
     fn robot_bodies(self) -> list[Body] {
         var out: list[Body] = []
         for b in self.link_bodies {
@@ -353,8 +332,86 @@ pub class CollisionEnv {
         return false
     }
 
+    fn rebuild(self, acm: AllowedCollisionMatrix) -> void {
+        let robot = self.robot_bodies()
+        let world = self.world.values()
+        var shapes: list[Shape] = []
+        var owner: list[int] = []
+        var local: list[float] = []
+        var bound: list[float] = []
+        var names: list[str] = []
+        var first: list[int] = []
+        for b in robot + world {
+            first.push(shapes.len())
+            for (i, s) in b.shapes.enumerate() {
+                shapes.push(s)
+                owner.push(b.link)
+                for v in b.poses[i] { local.push(v) }
+                if s.kind == PLANE {
+                    bound = bound + [0.0, 0.0, 0.0, -1.0]
+                } else {
+                    for v in s.bound { bound.push(v) }
+                }
+                names.push(b.name)
+            }
+        }
+        first.push(shapes.len())
+        var pairs: list[int] = []
+        var margins: list[float] = []
+        let nr = robot.len()
+        for i in 0..nr {
+            for j in i + 1..nr {
+                if self.allowed(acm, robot[i], robot[j]) { continue }
+                for si in first[i]..first[i + 1] {
+                    for sj in first[j]..first[j + 1] {
+                        pairs.push(si)
+                        pairs.push(sj)
+                        margins.push(0.0)
+                    }
+                }
+            }
+        }
+        let split = margins.len()
+        for i in 0..nr {
+            for (wi, w) in world.enumerate() {
+                if acm.allowed(robot[i].name, w.name) { continue }
+                let j = nr + wi
+                let pad = self.pad(robot[i].name)
+                for si in first[i]..first[i + 1] {
+                    for sj in first[j]..first[j + 1] {
+                        pairs.push(si)
+                        pairs.push(sj)
+                        margins.push(pad)
+                    }
+                }
+            }
+        }
+        self.plan_shapes = shapes
+        self.plan_owner = owner
+        self.plan_local = local
+        self.plan_bound = bound
+        self.plan_names = names
+        self.plan_pairs = pairs
+        self.plan_margins = margins
+        self.plan_split = split
+        self.plan_posed = [0.0] * (12 * shapes.len())
+        self.plan_cand = [0] * margins.len()
+    }
+
+    fn ensure_plan(self, acm: AllowedCollisionMatrix) -> void {
+        let key = f"{acm.version}/{self.version}/{self.padding}/{self.world.len()}/{self.attached.len()}"
+        if key != self.plan_key {
+            self.rebuild(acm)
+            self.plan_key = key
+        }
+    }
+
+    #: Call after changing bodies, shapes or link padding in place, so the next check rebuilds its pair list.
+    pub fn touch(self) -> void { self.version += 1 }
+
     #: Check `state`: self collision (`self_check`) and robot against world objects (`world_check`), skipping
-    #: pairs `acm` allows. With `distance`, every pair is tested and the minimum distance kept.
+    #: pairs `acm` allows. As in MoveIt, padding applies against the world and self collision is unpadded. With
+    #: `distance`, every pair is tested and the minimum distance kept.
     pub fn check(
         self,
         state: RobotState,
@@ -364,41 +421,121 @@ pub class CollisionEnv {
         max_contacts: int = 1,
         distance: bool = false
     ) -> CollisionResult {
+        self.ensure_plan(acm)
         let links = state.link_transforms()
         let result = CollisionResult()
-        let robot = self.robot_bodies()
-        if self_check {
-            for i in 0..robot.len() {
-                for j in i + 1..robot.len() {
-                    let a = robot[i]
-                    let b = robot[j]
-                    if self.allowed(acm, a, b) { continue }
-                    self.check_bodies(
-                        a,
-                        b,
-                        links,
-                        self.pad(a.name) + self.pad(b.name),
-                        result,
-                        max_contacts,
-                        distance
-                    )
-                    if result.collision and not distance and result.contacts.len() >= max_contacts {
-                        return result
-                    }
+        let n = self.plan_shapes.len()
+        _place(links, self.plan_owner, self.plan_local, self.plan_posed, n)
+        let lo = if self_check { 0 } else { self.plan_split }
+        let hi = if world_check { self.plan_margins.len() } else { self.plan_split }
+        let count = _cull(self.plan_posed, self.plan_bound, self.plan_pairs, self.plan_margins, lo, hi, if distance {
+            1.0e300
+        } else {
+            0.0
+        }, self.plan_cand)
+        for c in 0..count {
+            let p = self.plan_cand[c]
+            let i = self.plan_pairs[2 * p]
+            let j = self.plan_pairs[2 * p + 1]
+            let margin = self.plan_margins[p]
+            let limit = if distance { max(margin, result.distance) } else { margin }
+            result.tests += 1
+            let d = self.shape_distance(
+                self.plan_shapes[i],
+                self.plan_posed,
+                12 * i,
+                self.plan_shapes[j],
+                self.plan_posed,
+                12 * j,
+                limit
+            )
+            if d < result.distance { result.distance = d }
+            if d < margin or d < 0.0 {
+                result.collision = true
+                if result.contacts.len() < max_contacts {
+                    result.contacts.push(Contact(self.plan_names[i], self.plan_names[j], d))
                 }
-            }
-        }
-        if world_check {
-            for a in robot {
-                for (name, w) in self.world.items() {
-                    if acm.allowed(a.name, w.name) { continue }
-                    self.check_bodies(a, w, links, self.pad(a.name), result, max_contacts, distance)
-                    if result.collision and not distance and result.contacts.len() >= max_contacts {
-                        return result
-                    }
-                }
+                if not distance and result.contacts.len() >= max_contacts { return result }
             }
         }
         return result
     }
+}
+
+@compile
+fn _place(
+    links: list[float],
+    owner: list[int],
+    local: list[float],
+    out: list[float],
+    n: int
+) -> void {
+    for s in 0..n {
+        let o: int = owner[s]
+        if o < 0 {
+            for k in 0..12 { out[12 * s + k] = local[12 * s + k] }
+        } else {
+            compose(links, 12 * o, local, 12 * s, out, 12 * s)
+        }
+    }
+}
+
+@compile
+fn _cull(
+    posed: list[float],
+    bound: list[float],
+    pairs: list[int],
+    margins: list[float],
+    lo: int,
+    hi: int,
+    extra: float,
+    cand: list[int]
+) -> int {
+    var count: int = 0
+    for p in lo..hi {
+        let i: int = pairs[2 * p]
+        let j: int = pairs[2 * p + 1]
+        let ri: float = bound[4 * i + 3]
+        let rj: float = bound[4 * j + 3]
+        if ri < 0.0 or rj < 0.0 or extra > 1.0e299 {
+            cand[count] = p
+            count += 1
+        } else {
+            let a: int = 12 * i
+            let b: int = 12 * j
+            let ax: float = posed[a] * bound[4 * i] +
+                posed[a + 1] * bound[4 * i + 1] +
+                posed[a + 2] * bound[4 * i + 2] +
+                posed[a + 3]
+            let ay: float = posed[a + 4] * bound[4 * i] +
+                posed[a + 5] * bound[4 * i + 1] +
+                posed[a + 6] * bound[4 * i + 2] +
+                posed[a + 7]
+            let az: float = posed[a + 8] * bound[4 * i] +
+                posed[a + 9] * bound[4 * i + 1] +
+                posed[a + 10] * bound[4 * i + 2] +
+                posed[a + 11]
+            let bx: float = posed[b] * bound[4 * j] +
+                posed[b + 1] * bound[4 * j + 1] +
+                posed[b + 2] * bound[4 * j + 2] +
+                posed[b + 3]
+            let by: float = posed[b + 4] * bound[4 * j] +
+                posed[b + 5] * bound[4 * j + 1] +
+                posed[b + 6] * bound[4 * j + 2] +
+                posed[b + 7]
+            let bz: float = posed[b + 8] * bound[4 * j] +
+                posed[b + 9] * bound[4 * j + 1] +
+                posed[b + 10] * bound[4 * j + 2] +
+                posed[b + 11]
+            let dx: float = ax - bx
+            let dy: float = ay - by
+            let dz: float = az - bz
+            let reach: float = ri + rj + margins[p]
+            if dx * dx + dy * dy + dz * dz <= reach * reach {
+                cand[count] = p
+                count += 1
+            }
+        }
+    }
+    return count
 }
