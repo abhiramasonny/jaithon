@@ -51,6 +51,7 @@ pub class ComponentInfo {
     pub var state_interfaces: list[InterfaceInfo]
     pub var parameters: dict[str, str]
     pub var is_mimic: bool
+    pub var enable_limits: bool
 
     pub fn init(self, name: str, type_: str) {
         self.name = name
@@ -59,6 +60,7 @@ pub class ComponentInfo {
         self.state_interfaces = []
         self.parameters = {}
         self.is_mimic = false
+        self.enable_limits = true
     }
 }
 
@@ -187,6 +189,8 @@ fn _interface(el: Element) -> InterfaceInfo {
         _to_float(info.initial_value, f"initial_value of interface {name}", el.line)
     }
     if params.has("enable_limits") { info.enable_limits = parse_bool(params["enable_limits"]) }
+    let limits = el.find("limits")
+    if limits != null { info.enable_limits = parse_bool((limits ?? el).get("enable") ?? "true") }
     for (k, v) in params.items() {
         if k != "min" and k != "max" and k != "initial_value" and k != "enable_limits" {
             info.parameters[k] = v
@@ -199,6 +203,8 @@ fn _component(el: Element, type_: str) -> ComponentInfo {
     let name = el.get("name") ?? (throw HardwareDescriptionError(f"<{el.name}> has no name attribute", el.line))
     let c = ComponentInfo(name, type_)
     c.is_mimic = parse_bool(el.get("mimic") ?? "false")
+    let limits = el.find("limits")
+    if limits != null { c.enable_limits = parse_bool((limits ?? el).get("enable") ?? "true") }
     for child in el.children {
         if child.name == "command_interface" {
             c.command_interfaces.push(_interface(child))
@@ -207,12 +213,15 @@ fn _component(el: Element, type_: str) -> ComponentInfo {
         } elif child.name == "param" {
             let pname = child.get("name") ?? (throw HardwareDescriptionError(f"<param> in <{el.name}> has no name", child.line))
             c.parameters[pname] = child.text.strip()
-        } else {
+        } elif child.name != "limits" {
             throw HardwareDescriptionError(
                 f"unknown element <{child.name}> in <{el.name} name=\"{name}\">",
                 child.line
             )
         }
+    }
+    for i in c.command_interfaces + c.state_interfaces {
+        i.enable_limits = i.enable_limits and c.enable_limits
     }
     return c
 }

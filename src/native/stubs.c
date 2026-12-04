@@ -1068,15 +1068,25 @@ bool jaiPosixJpegEncode(const uint8_t *pixels, int width, int height, int channe
                         uint8_t *out, size_t capacity, size_t *written);
 bool jaiPosixJpegSize(const uint8_t *data, size_t length, int *width, int *height, int *channels);
 bool jaiPosixJpegDecode(const uint8_t *data, size_t length, int channels, int bgr, uint8_t *out, size_t capacity);
+bool jaiPosixPngEncode(const uint8_t *pixels, int width, int height, int channels, int bgr, int level,
+                       uint8_t *out, size_t capacity, size_t *written);
+bool jaiPosixPngSize(const uint8_t *data, size_t length, int *width, int *height, int *channels);
+bool jaiPosixPngDecode(const uint8_t *data, size_t length, int channels, int bgr, uint8_t *out, size_t capacity);
+static bool isPng(const uint8_t *data, size_t length) {
+    return length >= 8 && data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47;
+}
 bool jaiImageEncode(const uint8_t *pixels, int width, int height, int channels, int bgr, int format,
                     double quality, uint8_t *out, size_t capacity, size_t *written) {
+    if (format == 1) return jaiPosixPngEncode(pixels, width, height, channels, bgr, (int)quality, out, capacity, written);
     if (format != 0) return false;
     return jaiPosixJpegEncode(pixels, width, height, channels, bgr, quality, out, capacity, written);
 }
 bool jaiImageDecodeSize(const uint8_t *data, size_t length, int *width, int *height, int *channels) {
+    if (isPng(data, length)) return jaiPosixPngSize(data, length, width, height, channels);
     return jaiPosixJpegSize(data, length, width, height, channels);
 }
 bool jaiImageDecode(const uint8_t *data, size_t length, int channels, int bgr, uint8_t *out, size_t capacity) {
+    if (isPng(data, length)) return jaiPosixPngDecode(data, length, channels, bgr, out, capacity);
     return jaiPosixJpegDecode(data, length, channels, bgr, out, capacity);
 }
 #else

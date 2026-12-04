@@ -9,7 +9,7 @@ bool jaiPosixJpegEncode(const uint8_t *pixels, int width, int height, int channe
 bool jaiPosixJpegSize(const uint8_t *data, size_t length, int *width, int *height, int *channels);
 bool jaiPosixJpegDecode(const uint8_t *data, size_t length, int channels, int bgr, uint8_t *out, size_t capacity);
 
-#if !defined(__APPLE__) && defined(__has_include)
+#if (!defined(__APPLE__) || defined(JAI_POSIX_CODECS)) && defined(__has_include)
 #if __has_include(<jpeglib.h>)
 #define JAI_HAVE_JPEGLIB 1
 #endif
@@ -151,6 +151,10 @@ bool jaiPosixJpegSize(const uint8_t *data, size_t length, int *width, int *heigh
     J.create_decompress(&d, JPEG_LIB_VERSION, sizeof d);
     J.mem_src(&d, data, (unsigned long)length);
     J.read_header(&d, TRUE);
+    if (d.image_width == 0 || d.image_height == 0 || (uint64_t)d.image_width * d.image_height > ((uint64_t)1 << 28)) {
+        J.destroy_decompress(&d);
+        return false;
+    }
     *width = (int)d.image_width;
     *height = (int)d.image_height;
     *channels = d.num_components == 1 ? 1 : 3;
@@ -173,6 +177,11 @@ bool jaiPosixJpegDecode(const uint8_t *data, size_t length, int channels, int bg
     J.create_decompress(&d, JPEG_LIB_VERSION, sizeof d);
     J.mem_src(&d, data, (unsigned long)length);
     J.read_header(&d, TRUE);
+    if (out == NULL || d.image_width == 0 || d.image_height == 0 ||
+        (uint64_t)d.image_width * d.image_height * (uint64_t)channels > capacity) {
+        J.destroy_decompress(&d);
+        return false;
+    }
     d.out_color_space = space;
     J.start_decompress(&d);
     size_t stride = (size_t)d.output_width * (size_t)channels;
@@ -189,7 +198,7 @@ bool jaiPosixJpegDecode(const uint8_t *data, size_t length, int channels, int bg
     return true;
 }
 
-#elif !defined(__APPLE__)
+#elif !defined(__APPLE__) || defined(JAI_POSIX_CODECS)
 
 bool jaiPosixJpegEncode(const uint8_t *pixels, int width, int height, int channels, int bgr, double quality,
                         uint8_t *out, size_t capacity, size_t *written) {

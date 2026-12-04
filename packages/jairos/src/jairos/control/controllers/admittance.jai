@@ -1,15 +1,15 @@
-#: admittance_controller/AdmittanceController: a chainable mass-spring-damper in Cartesian space driven by a
-#: force-torque sensor, mapped to joint offsets through the URDF Jacobian (damped least squares).
-from std.math import sqrt
+#: admittance_controller/AdmittanceController: Jazzy's admittance rule on a gravity-compensated force-torque
+#: sensor, with stiffness and damping in a control frame, integrated to joint offsets through the URDF Jacobian.
+from std.math import sqrt, atan2
 from ...lifecycle import LifecycleState, TransitionCallbackReturn
 from ...time import Time, Duration
 from ...urdf.parser import parse as parse_urdf
 from ...urdf.kinematics import KinematicModel
-from ...tf2.math import Transform, Vector3
+from ...tf2.math import Transform, Vector3, Quaternion
 from ...msg.trajectory_msgs import JointTrajectoryPoint
-from ...msg.geometry_msgs import Vector3 as Vector3Msg
+from ...msg.geometry_msgs import Vector3 as Vector3Msg, WrenchStamped
 from ...msg.control_msgs import AdmittanceControllerState
-from ...msg.std_msgs import Float64MultiArray
+from ...msg.std_msgs import Float64MultiArray, Int8MultiArray
 from ..hardware import ReturnType
 from ..controller import ChainableControllerInterface, InterfaceConfiguration, InterfaceConfigurationType, register_controller
 from ..kernels import is_finite
@@ -106,11 +106,42 @@ pub fn jacobian(
     return rows
 }
 
-#: The controller. Parameters as in ros2_controllers: `joints`, `command_interfaces`, `state_interfaces`,
-#: `chainable_command_interfaces`, `kinematics.base`, `kinematics.tip`, `kinematics.alpha`, `ft_sensor.name`,
-#: `ft_sensor.frame.id`, `ft_sensor.filter_coefficient`, `admittance.selected_axes`, `admittance.mass`,
-#: `admittance.damping_ratio`, `admittance.stiffness`. The robot description comes from the controller
-#: manager. The kinematics are the URDF chain (no plugin is loaded); the control frame is `kinematics.base`.
+fn _cross(a: list[float], b: list[float]) -> list[float] {
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+fn _rot(q: Quaternion, v: list[float]) -> list[float] {
+    let r = q.rotate(Vector3(v[0], v[1], v[2]))
+    return [r.x, r.y, r.z]
+}
+
+fn _rot6(q: Quaternion, v: list[float]) -> list[float] {
+    return _rot(q, v.slice(0, 3)) + _rot(q, v.slice(3, 6))
+}
+
+fn _rotation_vector(q: Quaternion) -> list[float] {
+    var w = q.w
+    var v = [q.x, q.y, q.z]
+    if w < 0.0 {
+        w = -w
+        v = v.map(|c| -c)
+    }
+    let s = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+    if s < 1e-12 { return v.map(|c| 2.0 * c) }
+    let angle = 2.0 * atan2(s, w)
+    return v.map(|c| angle * c / s)
+}
+
+#: The controller, following Jazzy's AdmittanceRule. Parameters as in ros2_controllers: `joints`,
+#: `command_interfaces`, `state_interfaces`, `chainable_command_interfaces`, `kinematics.base`, `kinematics.tip`,
+#: `kinematics.alpha`, `ft_sensor.name`, `ft_sensor.frame.id`, `ft_sensor.filter_coefficient`,
+#: `control.frame.id`, `fixed_world_frame.frame.id`, `gravity_compensation.frame.id`,
+#: `gravity_compensation.CoG.pos`, `gravity_compensation.CoG.force`, `admittance.selected_axes`,
+#: `admittance.mass`, `admittance.damping_ratio`, `admittance.stiffness`, `admittance.joint_damping`. The
+#: wrench is gravity compensated in the fixed world frame, filtered, rotated to the base frame; stiffness,
+#: damping and axis selection act in the control frame; the rule integrates joint offsets through the
+#: Jacobian of the sensor frame. Kinematics come from the URDF (`kinematics.plugin_name` is accepted and
+#: not loaded).
 pub class AdmittanceController extends ChainableControllerInterface {
     pub var joints: list[str]
     pub var cmd_kinds: list[str]
@@ -121,20 +152,31 @@ pub class AdmittanceController extends ChainableControllerInterface {
     pub var tip: str
     pub var ft_frame: str
     pub var ft_name: str
+    pub var control_frame: str
+    pub var world_frame: str
+    pub var cog_frame: str
+    pub var cog_pos: list[float]
+    pub var cog_force: float
     pub var alpha: float
     pub var filter: float
-    pub var selected: list[bool]
+    pub var selected: list[float]
     pub var mass: list[float]
     pub var damping: list[float]
     pub var stiffness: list[float]
-    pub var wrench: list[float]
+    pub var joint_damping: float
+    pub var wrench_world: list[float]
+    pub var wrench_base: list[float]
+    pub var wrench_cmd: list[float]
+    pub var joint_pos: list[float]
+    pub var joint_vel: list[float]
+    pub var joint_acc: list[float]
+    pub var adm_vel: list[float]
     pub var x: list[float]
-    pub var v: list[float]
-    pub var ref_pos: list[float]
-    pub var ref_vel: list[float]
+    pub var last_ref: list[float]
     pub var have_topic_ref: bool
     pub var topic_ref: list[float]
     pub var sub: any
+    pub var wrench_sub: any
     pub var status_pub: any
 
     pub fn init(self) {
@@ -149,42 +191,64 @@ pub class AdmittanceController extends ChainableControllerInterface {
         self.tip = ""
         self.ft_frame = ""
         self.ft_name = ""
+        self.control_frame = ""
+        self.world_frame = ""
+        self.cog_frame = ""
+        self.cog_pos = [0.0, 0.0, 0.0]
+        self.cog_force = 0.0
         self.alpha = 0.01
         self.filter = 0.05
         self.selected = []
         self.mass = []
         self.damping = []
         self.stiffness = []
-        self.wrench = [0.0] * 6
+        self.joint_damping = 5.0
+        self.wrench_world = [0.0] * 6
+        self.wrench_base = [0.0] * 6
+        self.wrench_cmd = [0.0] * 6
+        self.joint_pos = []
+        self.joint_vel = []
+        self.joint_acc = []
+        self.adm_vel = [0.0] * 6
         self.x = [0.0] * 6
-        self.v = [0.0] * 6
-        self.ref_pos = []
-        self.ref_vel = []
+        self.last_ref = []
         self.have_topic_ref = false
         self.topic_ref = []
         self.sub = null
+        self.wrench_sub = null
         self.status_pub = null
     }
 
     pub fn on_init(self) -> TransitionCallbackReturn {
-        for n in [
-            "joints",
-            "command_interfaces",
-            "state_interfaces",
-            "chainable_command_interfaces",
-            "admittance.selected_axes_names",
-        ] {
+        for n in ["joints", "command_interfaces", "state_interfaces", "chainable_command_interfaces"] {
             self.strings(n)
         }
-        for n in ["admittance.mass", "admittance.damping_ratio", "admittance.stiffness"] {
+        for n in [
+            "admittance.mass",
+            "admittance.damping_ratio",
+            "admittance.stiffness",
+            "gravity_compensation.CoG.pos",
+        ] {
             self.floats(n)
         }
-        self.param("kinematics.base", "")
-        self.param("kinematics.tip", "")
+        for n in [
+            "kinematics.plugin_name",
+            "kinematics.plugin_package",
+            "kinematics.base",
+            "kinematics.tip",
+            "ft_sensor.name",
+            "ft_sensor.frame.id",
+            "control.frame.id",
+            "fixed_world_frame.frame.id",
+            "gravity_compensation.frame.id",
+        ] {
+            self.param(n, "")
+        }
         self.param("kinematics.alpha", 0.01)
-        self.param("ft_sensor.name", "")
-        self.param("ft_sensor.frame.id", "")
         self.param("ft_sensor.filter_coefficient", 0.05)
+        self.param("gravity_compensation.CoG.force", 0.0)
+        self.param("admittance.joint_damping", 5.0)
+        self.param("enable_parameter_update_without_reactivation", true)
         return TransitionCallbackReturn.SUCCESS
     }
 
@@ -199,9 +263,19 @@ pub class AdmittanceController extends ChainableControllerInterface {
         self.tip = self.param("kinematics.tip", "")
         self.alpha = self.param("kinematics.alpha", 0.01)
         self.ft_name = self.param("ft_sensor.name", "")
-        let frame: str = self.param("ft_sensor.frame.id", "")
-        self.ft_frame = if frame == "" { self.tip } else { frame }
+        fn frame(name: str, fallback: str) -> str {
+            let f: str = self.param(name, "")
+            return if f == "" { fallback } else { f }
+        }
+        self.ft_frame = frame("ft_sensor.frame.id", self.tip)
+        self.control_frame = frame("control.frame.id", self.base)
+        self.world_frame = frame("fixed_world_frame.frame.id", self.base)
+        self.cog_frame = frame("gravity_compensation.frame.id", self.ft_frame)
+        let cog = self.floats("gravity_compensation.CoG.pos")
+        self.cog_pos = if cog.len() == 3 { cog } else { [0.0, 0.0, 0.0] }
+        self.cog_force = self.param("gravity_compensation.CoG.force", 0.0)
         self.filter = self.param("ft_sensor.filter_coefficient", 0.05)
+        self.joint_damping = self.param("admittance.joint_damping", 5.0)
         self.mass = self.floats("admittance.mass")
         let ratio = self.floats("admittance.damping_ratio")
         self.stiffness = self.floats("admittance.stiffness")
@@ -226,16 +300,25 @@ pub class AdmittanceController extends ChainableControllerInterface {
             node.declare_parameter("admittance.selected_axes", [true, true, true, true, true, true])
         }
         let sel: list[any] = node.get_parameter("admittance.selected_axes").value
-        self.selected = sel.map(|b| b == true)
+        self.selected = sel.map(|b| if b == true { 1.0 } else { 0.0 })
         self.damping = []
-        for i in 0..6 { self.damping.push(2.0 * ratio[i] * sqrt(self.stiffness[i] * self.mass[i])) }
+        for i in 0..6 { self.damping.push(ratio[i] * 2.0 * sqrt(self.mass[i] * self.stiffness[i])) }
         if self.robot_description == "" {
             log.error("no robot description; the controller manager provides it")
             return TransitionCallbackReturn.ERROR
         }
-        self.model = KinematicModel(parse_urdf(self.robot_description))
+        let model = KinematicModel(parse_urdf(self.robot_description))
+        let poses = model.link_poses({})
+        for f in [self.base, self.tip, self.ft_frame, self.control_frame, self.world_frame, self.cog_frame] {
+            if not poses.has(f) {
+                log.error(f"frame '{f}' is not a link of the robot description")
+                return TransitionCallbackReturn.ERROR
+            }
+        }
+        self.model = model
         if self.sub == null {
             self.sub = node.subscribe(JointTrajectoryPoint, "~/joint_references", self.on_reference)
+            self.wrench_sub = node.subscribe(WrenchStamped, "~/wrench_reference", self.on_wrench)
             self.status_pub = node.publisher(AdmittanceControllerState, "~/status")
         }
         return TransitionCallbackReturn.SUCCESS
@@ -249,6 +332,11 @@ pub class AdmittanceController extends ChainableControllerInterface {
             [0.0] * self.joints.len()
         })
         self.have_topic_ref = true
+    }
+
+    fn on_wrench(self, msg: WrenchStamped) -> void {
+        let w = msg.wrench
+        self.wrench_cmd = [w.force.x, w.force.y, w.force.z, w.torque.x, w.torque.y, w.torque.z]
     }
 
     pub fn on_export_reference_interfaces(self) -> list[str] {
@@ -291,9 +379,14 @@ pub class AdmittanceController extends ChainableControllerInterface {
             self.set_reference(i, q[i])
             if self.chain_kinds.len() > 1 { self.set_reference(n + i, 0.0) }
         }
+        self.last_ref = q + [0.0] * n
+        self.joint_pos = [0.0] * n
+        self.joint_vel = [0.0] * n
+        self.joint_acc = [0.0] * n
+        self.adm_vel = [0.0] * 6
         self.x = [0.0] * 6
-        self.v = [0.0] * 6
-        self.wrench = [0.0] * 6
+        self.wrench_world = [0.0] * 6
+        self.wrench_base = [0.0] * 6
         self.have_topic_ref = false
         return TransitionCallbackReturn.SUCCESS
     }
@@ -308,18 +401,25 @@ pub class AdmittanceController extends ChainableControllerInterface {
         return ReturnType.OK
     }
 
-    fn measured_wrench(self, q: list[float]) -> list[float] {
-        let k = self.state_interfaces.len() - 6
-        var w: list[float] = []
-        for i in 0..6 { w.push(self.values[self.state_interfaces[k + i].slot]) }
+    fn base_to(self, poses: dict[str, Transform], frame: str) -> Transform {
+        return poses[self.base].inverse() * poses[frame]
+    }
+
+    fn poses_at(self, q: list[float]) -> dict[str, Transform] {
         var pos: dict[str, float] = {}
         for (i, j) in self.joints.enumerate() { pos[j] = q[i] }
         let m = self.model ?? (throw RuntimeError("no kinematics"))
-        let poses = m.link_poses(pos)
-        let rot = (poses[self.base].inverse() * poses[self.ft_frame]).rotation
-        let f = rot.rotate(Vector3(w[0], w[1], w[2]))
-        let t = rot.rotate(Vector3(w[3], w[4], w[5]))
-        return [f.x, f.y, f.z, t.x, t.y, t.z]
+        return m.link_poses(pos)
+    }
+
+    fn jac_times(self, jac: list[list[float]], v: list[float]) -> list[float] {
+        var out: list[float] = []
+        for r in 0..6 {
+            var s = 0.0
+            for k in 0..v.len() { s += jac[r][k] * v[k] }
+            out.push(s)
+        }
+        return out
     }
 
     pub fn update_and_write_commands(self, time: Time, period: Duration) -> ReturnType {
@@ -327,43 +427,87 @@ pub class AdmittanceController extends ChainableControllerInterface {
         let n = self.joints.len()
         let q = self.read_q()
         if not q.all(|v| is_finite(v)) { return ReturnType.OK }
-        let raw = self.measured_wrench(q)
-        for i in 0..6 {
-            let r = if is_finite(raw[i]) { raw[i] } else { 0.0 }
-            self.wrench[i] = (1.0 - self.filter) * self.wrench[i] + self.filter * r
-        }
-        if dt > 0.0 {
-            for i in 0..6 {
-                if not self.selected[i] {
-                    self.x[i] = 0.0
-                    self.v[i] = 0.0
-                    continue
-                }
-                let acc = (self.wrench[i] - self.damping[i] * self.v[i] - self.stiffness[i] * self.x[i]) /
-                    self.mass[i]
-                self.v[i] += acc * dt
-                self.x[i] += self.v[i] * dt
-            }
-        }
-        let m = self.model ?? (throw RuntimeError("no kinematics"))
         var ref_q: list[float] = []
         var ref_dq: list[float] = []
         for i in 0..n {
-            let r = self.get_reference(i)
-            ref_q.push(if is_finite(r) { r } else { q[i] })
-            let rv = if self.chain_kinds.len() > 1 { self.get_reference(n + i) } else { 0.0 }
-            ref_dq.push(if is_finite(rv) { rv } else { 0.0 })
+            var r = self.get_reference(i)
+            if not is_finite(r) {
+                r = self.last_ref[i]
+                self.set_reference(i, r)
+            }
+            ref_q.push(r)
+            var rv = if self.chain_kinds.len() > 1 { self.get_reference(n + i) } else { 0.0 }
+            if not is_finite(rv) { rv = self.last_ref[n + i] }
+            ref_dq.push(rv)
         }
-        let jac = jacobian(m, self.base, self.tip, self.joints, ref_q)
-        let dq = damped_pseudo_inverse(jac, self.x, self.alpha)
-        let dqd = damped_pseudo_inverse(jac, self.v, self.alpha)
+        self.last_ref = ref_q + ref_dq
+        let k0 = self.state_interfaces.len() - 6
+        var f: list[float] = []
+        for i in 0..6 {
+            let v = self.values[self.state_interfaces[k0 + i].slot]
+            f.push((if is_finite(v) { v } else { 0.0 }) + self.wrench_cmd[i])
+        }
+        let now = self.poses_at(q)
+        let refp = self.poses_at(ref_q)
+        let base_world = self.base_to(now, self.world_frame).rotation
+        let base_ft = self.base_to(now, self.ft_frame)
+        let base_cog = self.base_to(now, self.cog_frame).rotation
+        let base_control = self.base_to(now, self.control_frame).rotation
+        let ref_ft = self.base_to(refp, self.ft_frame)
+        let world_sensor = base_world * base_ft.rotation
+        let world_cog = base_world * base_cog
+        let weight = [0.0, 0.0, -self.cog_force]
+        var fw = _rot6(world_sensor, f)
+        fw[2] -= weight[2]
+        let lever = _cross(_rot(world_cog, self.cog_pos), weight)
+        for i in 0..3 { fw[3 + i] -= lever[i] }
+        for i in 0..6 {
+            self.wrench_world[i] = self.filter * fw[i] + (1.0 - self.filter) * self.wrench_world[i]
+        }
+        let world_inv = base_world.inverse()
+        self.wrench_base = _rot6(world_inv, self.wrench_world)
+        let ctrl_inv = base_control.inverse()
+        var x = [
+            base_ft.origin.x - ref_ft.origin.x,
+            base_ft.origin.y - ref_ft.origin.y,
+            base_ft.origin.z - ref_ft.origin.z,
+        ]
+        x = x + _rotation_vector(base_ft.rotation * ref_ft.rotation.inverse())
+        self.x = x
+        let xc = _rot6(ctrl_inv, x)
+        let vc = _rot6(ctrl_inv, self.adm_vel)
+        var kx: list[float] = []
+        var dv: list[float] = []
+        for i in 0..6 {
+            kx.push(self.stiffness[i] * xc[i])
+            dv.push(self.damping[i] * vc[i])
+        }
+        let kx_base = _rot6(base_control, kx)
+        let dv_base = _rot6(base_control, dv)
+        let fc = _rot6(ctrl_inv, self.wrench_base)
+        var fs: list[float] = []
+        for i in 0..6 { fs.push(fc[i] * self.selected[i]) }
+        let f_base = _rot6(base_control, fs)
+        var xdd: list[float] = []
+        for i in 0..6 { xdd.push((f_base[i] - dv_base[i] - kx_base[i]) / self.mass[i]) }
+        let m = self.model ?? (throw RuntimeError("no kinematics"))
+        let jac = jacobian(m, self.base, self.ft_frame, self.joints, q)
+        let acc = damped_pseudo_inverse(jac, xdd, self.alpha)
+        for i in 0..n {
+            self.joint_acc[i] = acc[i] - self.joint_damping * self.joint_vel[i]
+            self.joint_vel[i] += self.joint_acc[i] * dt
+            self.joint_pos[i] += self.joint_vel[i] * dt
+        }
+        self.adm_vel = self.jac_times(jac, self.joint_vel)
         for (k, kind) in self.cmd_kinds.enumerate() {
             for i in 0..n {
                 let slot = self.command_interfaces[k * n + i].slot
                 if kind == "position" {
-                    self.values[slot] = ref_q[i] + dq[i]
+                    self.values[slot] = ref_q[i] + self.joint_pos[i]
                 } elif kind == "velocity" {
-                    self.values[slot] = ref_dq[i] + dqd[i]
+                    self.values[slot] = ref_dq[i] + self.joint_vel[i]
+                } elif kind == "acceleration" {
+                    self.values[slot] = self.joint_acc[i]
                 }
             }
         }
@@ -371,13 +515,49 @@ pub class AdmittanceController extends ChainableControllerInterface {
         st.mass = Float64MultiArray(data: self.mass)
         st.damping = Float64MultiArray(data: self.damping)
         st.stiffness = Float64MultiArray(data: self.stiffness)
+        st.selected_axes = Int8MultiArray(data: self.selected.map(|s| int(s)))
         st.wrench_base.header.stamp = time.to_msg()
         st.wrench_base.header.frame_id = self.base
-        st.wrench_base.wrench.force = Vector3Msg(self.wrench[0], self.wrench[1], self.wrench[2])
-        st.wrench_base.wrench.torque = Vector3Msg(self.wrench[3], self.wrench[4], self.wrench[5])
-        st.admittance_position.transform.translation = Vector3Msg(self.x[0], self.x[1], self.x[2])
+        st.wrench_base.wrench.force = Vector3Msg(
+            self.wrench_base[0],
+            self.wrench_base[1],
+            self.wrench_base[2]
+        )
+        st.wrench_base.wrench.torque = Vector3Msg(
+            self.wrench_base[3],
+            self.wrench_base[4],
+            self.wrench_base[5]
+        )
+        st.admittance_velocity.header.frame_id = self.base
+        st.admittance_velocity.twist.linear = Vector3Msg(
+            self.adm_vel[0],
+            self.adm_vel[1],
+            self.adm_vel[2]
+        )
+        st.admittance_velocity.twist.angular = Vector3Msg(
+            self.adm_vel[3],
+            self.adm_vel[4],
+            self.adm_vel[5]
+        )
+        st.admittance_position.header.frame_id = self.base
+        st.admittance_position.child_frame_id = "admittance_offset"
+        st.admittance_position.transform.translation = Vector3Msg(x[0], x[1], x[2])
+        st.ref_trans_base_ft.header.frame_id = self.base
+        st.ref_trans_base_ft.child_frame_id = self.ft_frame
+        st.ref_trans_base_ft.transform.translation = Vector3Msg(
+            ref_ft.origin.x,
+            ref_ft.origin.y,
+            ref_ft.origin.z
+        )
+        st.rot_base_control.x = base_control.x
+        st.rot_base_control.y = base_control.y
+        st.rot_base_control.z = base_control.z
+        st.rot_base_control.w = base_control.w
+        st.ft_sensor_frame.data = self.ft_frame
         st.joint_state.name = self.joints
-        st.joint_state.position = dq
+        st.joint_state.position = self.joint_pos
+        st.joint_state.velocity = self.joint_vel
+        st.joint_state.effort = self.joint_acc
         self.status_pub.publish(st)
         return ReturnType.OK
     }

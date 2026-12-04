@@ -113,7 +113,7 @@ pub fn prime(out: str, seed: int, instance: int) -> bool {
             print(f"priming failed: {e}")
         }
     }
-    px4.stop(proc, "jaizebo")
+    px4.stop(proc, "jaizebo", out)
     bridge.close()
     gcs.close()
     return ok
@@ -130,13 +130,13 @@ pub fn fly_px4(scenario: str, out: str, seed: int = 1, instance: int = INSTANCE)
     let proc = launch(out, instance)
     let wall0 = monotonic_ns()
     if not bridge.accept(60.0) {
-        px4.stop(proc, "jaizebo")
+        px4.stop(proc, "jaizebo", out)
         bridge.close()
         gcs.close()
         throw OSError("PX4 did not connect to jaiZebo")
     }
     let s = fly_scenario(scenario, gcs, _paced(sim, bridge, gcs))
-    px4.stop(proc, "jaizebo")
+    px4.stop(proc, "jaizebo", out)
     let summary: dict[str, any] = {
         "autopilot": "px4",
         "scenario": scenario,
