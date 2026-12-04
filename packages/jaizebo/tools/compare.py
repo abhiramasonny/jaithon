@@ -139,6 +139,12 @@ def ground_imu(r):
     }
 
 
+def hover_attitude(r):
+    t, e = r.euler(r.events["hover"])
+    sel = (t > 5.0) & (t < 19.0)
+    return {"hover_roll_deg": float(np.mean(e[sel, 0])), "hover_pitch_deg": float(np.mean(e[sel, 1]))}
+
+
 def describe(r):
     e = r.events
     out = {
@@ -148,6 +154,7 @@ def describe(r):
         "mission_to_touchdown_s": (e["touchdown"] - e["mission"]) / 1e6,
     }
     out.update(hover_throttle(r))
+    out.update(hover_attitude(r))
     out.update(ground_imu(r))
     if "steps" in r.summary:
         out["rtf"] = r.summary["steps"] / 250.0 / r.summary["wall_s"]

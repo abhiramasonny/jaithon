@@ -1,5 +1,7 @@
 """Compare `jaizebo fly ... steps` runs (gz and jaiZebo) through their PX4 ULogs. Each phase is aligned on its
-`MAV_CMD_MARKER` in `vehicle_command`; responses come from PX4's ground-truth topics.
+`MAV_CMD_MARKER` in `vehicle_command`. Position and attitude come from PX4's ground-truth topics; velocity and body rates from PX4's own
+estimates (`vehicle_local_position`, `vehicle_angular_velocity`), because gz's ground-truth velocity and rates are
+not usable in fast rotations (a -0.5 m/s bump at the start of the velocity step, rate spikes above 300 rad/s).
 Run with PX4's venv: `$PX4/.venv/bin/python -I compare_steps.py [--bands BANDS.json] REF_DIR RUN_DIR [...]`.
 With `--bands`, the first `--gz N` runs define the pass bands (gz min/max widened by the stated tolerance)
 and the rest are checked against them."""
@@ -36,9 +38,10 @@ PHASES = [
 ]
 TOPICS = [
     "vehicle_command",
+    "vehicle_local_position",
+    "vehicle_angular_velocity",
     "vehicle_local_position_groundtruth",
     "vehicle_attitude_groundtruth",
-    "vehicle_angular_velocity_groundtruth",
     "actuator_motors",
 ]
 #: Tolerance added to each side of the gz band, from ref-px4-gz-x500.md section 7: absolute (units of the
@@ -88,8 +91,12 @@ class Run:
         out = {"t": grid}
         lp = self.data["vehicle_local_position_groundtruth"]
         t = (lp["timestamp"].astype(np.int64) - t0) / 1e6
-        for f in ["x", "y", "z", "vx", "vy", "vz"]:
+        for f in ["x", "y", "z"]:
             out[f] = np.interp(grid, t, lp[f].astype(float))
+        est = self.data["vehicle_local_position"]
+        t = (est["timestamp"].astype(np.int64) - t0) / 1e6
+        for f in ["vx", "vy", "vz"]:
+            out[f] = np.interp(grid, t, est[f].astype(float))
         at = self.data["vehicle_attitude_groundtruth"]
         t = (at["timestamp"].astype(np.int64) - t0) / 1e6
         e = quat_euler(
@@ -98,7 +105,7 @@ class Run:
         e[:, 2] = np.degrees(np.unwrap(np.radians(e[:, 2])))
         for k, f in enumerate(["roll", "pitch", "yaw"]):
             out[f] = np.interp(grid, t, e[:, k])
-        av = self.data["vehicle_angular_velocity_groundtruth"]
+        av = self.data["vehicle_angular_velocity"]
         t = (av["timestamp"].astype(np.int64) - t0) / 1e6
         for k, f in enumerate(["p", "q", "r"]):
             out[f] = np.degrees(np.interp(grid, t, av[f"xyz[{k}]"].astype(float)))
