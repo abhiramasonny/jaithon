@@ -1,6 +1,7 @@
 #: TECS, NPFG and the fixed-wing performance model against PX4's C++ bit for bit, plus class behaviour.
 #: Fixtures: `harness/fwlib/build.sh <out> crlibm`, then `<out>/fwref_crlibm fixture packages/jaipx4/tests/fixtures/fwlib`.
 import std.math as math
+from std.linalg import zeros32
 from std.test import assert_eq, assert_gt, assert_lt, assert_near, assert_true, assert_false
 from jaipx4.equiv import Report
 from jaipx4.fwlib_equiv import compare_file
@@ -64,36 +65,100 @@ fn test_tecs_mirrors_the_velocity_smoothing_slots() -> void {
     assert_eq(te.TM_VEL - te.TM_ALT, mo.VS_SIZE)
 }
 
-fn test_entry_points_run_compiled() -> void {
+fn _compiled(name: str, calls: int) -> int {
+    let now = __prim__.tier_stats()[0]
+    assert_gt(now, calls, f"{name} ran interpreted")
+    return now
+}
+
+fn test_every_entry_point_runs_compiled() -> void {
     let t = te.Tecs()
-    let f = ng.npfg_buffer()
+    let f = t.f
+    let i = t.i
+    let b = t.b
+    let g = ng.npfg_buffer()
+    let gb = [true, true]
     let p = pf.perf_buffer(pf.PERF_PARAMS)
-    var calls = __prim__.tier_stats()[0]
-    t.update(
-        1000000,
-        100.0,
-        0.0,
-        120.0,
-        math.NAN,
-        15.0,
-        0.0,
-        15.0,
-        1.0,
-        0.0,
-        1.0,
-        0.6,
-        -0.26,
-        0.52,
-        3.0,
-        2.0
-    )
-    assert_gt(__prim__.tier_stats()[0], calls)
-    calls = __prim__.tier_stats()[0]
-    ng.npfg_guide(f, [true, true])
-    assert_gt(__prim__.tier_stats()[0], calls)
-    calls = __prim__.tier_stats()[0]
+    var c = __prim__.tier_stats()[0]
+    te.tecs_af_initialize(f, 15.0, 15.0, true)
+    c = _compiled("tecs_af_initialize", c)
+    te.tecs_af_update(f, 0.02, 15.0, 0.0, 15.0, true)
+    c = _compiled("tecs_af_update", c)
+    te.tecs_ref_initialize(f, b, 100.0, 0.0)
+    c = _compiled("tecs_ref_initialize", c)
+    te.tecs_ref_update(f, b, 0.02, 110.0, math.NAN, 100.0, 0.0)
+    c = _compiled("tecs_ref_update", c)
+    te.tecs_reset_integrals(f)
+    c = _compiled("tecs_reset_integrals", c)
+    te.tecs_control_initialize(f, b)
+    c = _compiled("tecs_control_initialize", c)
+    te.tecs_control_update(f, b, 0.02)
+    c = _compiled("tecs_control_update", c)
+    i[te.TT_NOW] = 1000000
+    te.tecs_update(f, i, b)
+    c = _compiled("tecs_update", c)
+    te.tecs_set_alt_time_constant(f, 5.0)
+    c = _compiled("tecs_set_alt_time_constant", c)
+    te.tecs_set_airspeed_time_constant(f, 5.0)
+    c = _compiled("tecs_set_airspeed_time_constant", c)
+    te.tecs_alt_time_constant(f)
+    c = _compiled("tecs_alt_time_constant", c)
+    var rows = zeros32(15)
+    rows[0] = 100.0
+    rows[7] = 1.0
+    te.tecs_run(f, i, b, rows, [1020000], 20000, 2)
+    c = _compiled("tecs_run", c)
+    ng.npfg_configure(g, 12.0, 0.7, 0.5, 0.32, 1.5)
+    c = _compiled("npfg_configure", c)
+    ng.npfg_set_heading_gain(g, 0.7, 12.0)
+    c = _compiled("npfg_set_heading_gain", c)
+    g[ng.NI_GROUND_VEL] = 15.0
+    g[ng.NI_TANGENT] = 1.0
+    ng.npfg_guide(g, gb)
+    c = _compiled("npfg_guide", c)
+    ng.npfg_switch_distance(g, 500.0)
+    c = _compiled("npfg_switch_distance", c)
+    ng.npfg_control_heading(g, 0.1, 0.0, 15.0)
+    c = _compiled("npfg_control_heading", c)
+    ng.npfg_course_to_heading(0.1, 2.0, 3.0, 15.0)
+    c = _compiled("npfg_course_to_heading", c)
+    ng.npfg_min_airspeed(0.1, 2.0, 3.0, 25.0, 5.0)
+    c = _compiled("npfg_min_airspeed", c)
+    var path = zeros32(11)
+    path[2] = 15.0
+    path[6] = 1.0
+    ng.npfg_run(g, gb, path, 2)
+    c = _compiled("npfg_run", c)
+    pf.perf_pow_base(p)
+    c = _compiled("perf_pow_base", c)
+    pf.perf_pow_exponent()
+    c = _compiled("perf_pow_exponent", c)
+    pf.perf_weight_ratio(p)
+    c = _compiled("perf_weight_ratio", c)
     pf.perf_max_climb_rate(p, 1.0)
-    assert_gt(__prim__.tier_stats()[0], calls)
+    c = _compiled("perf_max_climb_rate", c)
+    pf.perf_min_sink_rate(p, 1.0)
+    c = _compiled("perf_min_sink_rate", c)
+    pf.perf_density_throttle_scale(p, 1.0)
+    c = _compiled("perf_density_throttle_scale", c)
+    pf.perf_trim_throttle(p, 0.0, 1.0, 15.0, 1.0)
+    c = _compiled("perf_trim_throttle", c)
+    pf.perf_trim_airspeed(p)
+    c = _compiled("perf_trim_airspeed", c)
+    pf.perf_min_airspeed(p, 1.0, 0.0)
+    c = _compiled("perf_min_airspeed", c)
+    pf.perf_stall_airspeed(p, 1.0, 0.0)
+    c = _compiled("perf_stall_airspeed", c)
+    pf.perf_max_airspeed(p)
+    c = _compiled("perf_max_airspeed", c)
+    pf.perf_set_fuel_fraction(p, 0.5)
+    c = _compiled("perf_set_fuel_fraction", c)
+    pf.perf_fuel_fraction(50, 1.0, 2.0, 1.0)
+    c = _compiled("perf_fuel_fraction", c)
+    pf.perf_sanity_checks(p)
+    c = _compiled("perf_sanity_checks", c)
+    pf.perf_fuel_compensation(p)
+    c = _compiled("perf_fuel_compensation", c)
 }
 
 fn _tecs_cessna() -> te.Tecs {

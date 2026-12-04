@@ -196,8 +196,9 @@ fn _score(
     for k in 0..got.len() { s.add(got[k], want[start + k], f"{where} out {start + k}") }
 }
 
-#: Compare every scenario in the recorded file at `path` and add the scores to `report`.
-pub fn compare_file(path: str, report: Report) -> void {
+#: Compare every scenario in the recorded file at `path` and add the scores to `report`, one score per module, or
+#: per module and scenario with `by_scenario`.
+pub fn compare_file(path: str, report: Report, by_scenario: bool = false) -> void {
     var kind = ""
     var where = ""
     var at: dict[str, int] = {}
@@ -245,18 +246,19 @@ pub fn compare_file(path: str, report: Report) -> void {
         prev_in = r.ins
         prev_out = r.outs
         let place = f"{where} row {row_n}"
+        let tag = if by_scenario { f" [{where}]" } else { "" }
         row_n += 1
         if kind == "tecs" {
-            _score(report, "tecs", _tecs_row(tecs, r), r.outs, 0, place)
+            _score(report, "tecs" + tag, _tecs_row(tecs, r), r.outs, 0, place)
         } elif kind == "parts" {
-            _score(report, "tecs parts", _parts_row(parts_f, parts_b, r), r.outs, 0, place)
+            _score(report, "tecs parts" + tag, _parts_row(parts_f, parts_b, r), r.outs, 0, place)
         } elif kind == "npfg" {
             let (guide, mapper, heading) = _npfg_row(npfg_f, npfg_b, r)
-            _score(report, "npfg guidance", guide, r.outs, 0, place)
-            _score(report, "course mapper", mapper, r.outs, 9, place)
-            _score(report, "heading control", heading, r.outs, 11, place)
+            _score(report, "npfg guidance" + tag, guide, r.outs, 0, place)
+            _score(report, "course mapper" + tag, mapper, r.outs, 9, place)
+            _score(report, "heading control" + tag, heading, r.outs, 11, place)
         } elif kind == "perf" {
-            _score(report, "performance model", _perf_row(perf_f, r), r.outs, 0, place)
+            _score(report, "performance model" + tag, _perf_row(perf_f, r), r.outs, 0, place)
         }
     }
 }
