@@ -1,0 +1,41 @@
+{
+ "scenario": "ex_py_server_not_composable_client_not_composable",
+ "procs": {
+  "server": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [minimal_action_server]: Executing goal...",
+    "[INFO] [T] [minimal_action_server]: Publishing feedback: array('i', [0, 1, 1])",
+    "[INFO] [T] [minimal_action_server]: Publishing feedback: array('i', [0, 1, 1, 2])",
+    "[INFO] [T] [minimal_action_server]: Publishing feedback: array('i', [0, 1, 1, 2, 3])",
+    "[INFO] [T] [minimal_action_server]: Publishing feedback: array('i', [0, 1, 1, 2, 3, 5])",
+    "[INFO] [T] [minimal_action_server]: Publishing feedback: array('i', [0, 1, 1, 2, 3, 5, 8])",
+    "[INFO] [T] [minimal_action_server]: Publishing feedback: array('i', [0, 1, 1, 2, 3, 5, 8, 13])",
+    "[INFO] [T] [minimal_action_server]: Publishing feedback: array('i', [0, 1, 1, 2, 3, 5, 8, 13, 21])",
+    "[INFO] [T] [minimal_action_server]: Publishing feedback: array('i', [0, 1, 1, 2, 3, 5, 8, 13, 21, 34])",
+    "[INFO] [T] [minimal_action_server]: Publishing feedback: array('i', [0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55])",
+    "[INFO] [T] [minimal_action_server]: Returning result: array('i', [0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55])"
+   ],
+   "exit": null
+  },
+  "client": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [minimal_action_client]: Waiting for action server...",
+    "[INFO] [T] [minimal_action_client]: Sending goal request...",
+    "[INFO] [T] [minimal_action_client]: Goal accepted :)",
+    "[INFO] [T] [minimal_action_client]: Received feedback: array('i', [0, 1, 1])",
+    "[INFO] [T] [minimal_action_client]: Received feedback: array('i', [0, 1, 1, 2])",
+    "[INFO] [T] [minimal_action_client]: Received feedback: array('i', [0, 1, 1, 2, 3])",
+    "[INFO] [T] [minimal_action_client]: Received feedback: array('i', [0, 1, 1, 2, 3, 5])",
+    "[INFO] [T] [minimal_action_client]: Received feedback: array('i', [0, 1, 1, 2, 3, 5, 8])",
+    "[INFO] [T] [minimal_action_client]: Received feedback: array('i', [0, 1, 1, 2, 3, 5, 8, 13])",
+    "[INFO] [T] [minimal_action_client]: Received feedback: array('i', [0, 1, 1, 2, 3, 5, 8, 13, 21])",
+    "[INFO] [T] [minimal_action_client]: Received feedback: array('i', [0, 1, 1, 2, 3, 5, 8, 13, 21, 34])",
+    "[INFO] [T] [minimal_action_client]: Received feedback: array('i', [0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55])",
+    "[INFO] [T] [minimal_action_client]: Goal succeeded! Result: array('i', [0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55])"
+   ],
+   "exit": 0
+  }
+ }
+}

@@ -9,7 +9,6 @@
 #: hoisted for that local is read for the other. The rest reach the calls via a
 #: parameter, a field, a list element and a local that changes class mid-loop,
 #: where a guard on the slot must catch the new class.
-
 class V {
     pub var x: float
 

@@ -55,7 +55,11 @@ fn assert_devices_agree(model: Sequential, x: Tensor, what: str) -> void {
     gpu.synchronize()
     assert_eq(full.shape, want.shape, f"{what}: the exported program answers in the GPU's shape")
     assert_lt(relative_error([full], [want]), 1.0e-5, f"{what}: full precision matches the GPU")
-    assert_lt(relative_error([half], [want]), TOLERANCE, f"{what}: half precision is within tolerance")
+    assert_lt(
+        relative_error([half], [want]),
+        TOLERANCE,
+        f"{what}: half precision is within tolerance"
+    )
     want.free()
     full.free()
     half.free()
@@ -63,32 +67,40 @@ fn assert_devices_agree(model: Sequential, x: Tensor, what: str) -> void {
 
 fn test_a_dense_model_exports_and_matches_the_gpu() -> void {
     if not here() { return }
-    let model = Sequential([
-        Dense(64, activation: Activation.Relu),
-        Dropout(0.5),
-        Dense(32, activation: Activation.Gelu),
-        Dense(16, activation: Activation.Silu),
-        Dense(5, activation: Activation.Softmax),
-    ])
+    let model = Sequential(
+        [
+            Dense(64, activation: Activation.Relu),
+            Dropout(0.5),
+            Dense(32, activation: Activation.Gelu),
+            Dense(16, activation: Activation.Silu),
+            Dense(5, activation: Activation.Softmax),
+        ]
+    )
     model.build(20)
-    for rows in [1, 7] { assert_devices_agree(model, random([rows, 20], rows), f"dense rows {rows}") }
+    for rows in [1, 7] {
+        assert_devices_agree(model, random([rows, 20], rows), f"dense rows {rows}")
+    }
     model.free()
 }
 
 fn test_channels_last_convolutions_pools_and_norms_export() -> void {
     if not here() { return }
-    let model = image_model([
-        Conv2d(8, 3, padding: 1, activation: Activation.Relu),
-        BatchNorm2d(relu: true),
-        MaxPool2d(2),
-        Conv2d(6, 3, stride: 2, padding: 1, activation: Activation.Tanh),
-        AvgPool2d(2),
-        Activate(Activation.LeakyRelu),
-        Flatten(),
-        Dense(12, activation: Activation.Sigmoid),
-        LayerNorm(),
-        Dense(3),
-    ], 16, 3)
+    let model = image_model(
+        [
+            Conv2d(8, 3, padding: 1, activation: Activation.Relu),
+            BatchNorm2d(relu: true),
+            MaxPool2d(2),
+            Conv2d(6, 3, stride: 2, padding: 1, activation: Activation.Tanh),
+            AvgPool2d(2),
+            Activate(Activation.LeakyRelu),
+            Flatten(),
+            Dense(12, activation: Activation.Sigmoid),
+            LayerNorm(),
+            Dense(3),
+        ],
+        16,
+        3
+    )
     assert_devices_agree(model, random([5, 16 * 16 * 3], 9), "convolutional")
     model.free()
 }
@@ -123,7 +135,10 @@ fn test_a_layer_core_ml_cannot_take_stays_on_the_gpu() -> void {
         got.free()
     }
     let refused = assert_throws(RuntimeError, fn() { model.predict(x, device: "ane") })
-    assert_true(refused.message.contains("cannot run"), "an explicit neural engine call says it cannot")
+    assert_true(
+        refused.message.contains("cannot run"),
+        "an explicit neural engine call says it cannot"
+    )
     want.free()
     model.free()
 }
@@ -143,7 +158,9 @@ fn test_an_operation_the_exporter_lacks_refuses_the_program() -> void {
     let router = InferenceRouter(program, "test")
     assert_eq(router.route(), "gpu", "the router keeps such a model on the GPU")
     let feed = Tensor([4], [0.0, 1.0, 2.0, 1.0])
-    let ran = router.run([feed], fn(given: list[Tensor]) -> list[Tensor] { return [given[0]] }, "auto")
+    let ran = router.run([feed], fn(given: list[Tensor]) -> list[Tensor] {
+        return [given[0]]
+    }, "auto")
     assert_true(ran[0] is feed, "auto ran the GPU path")
     router.free()
 }
@@ -225,7 +242,11 @@ fn test_the_router_takes_the_faster_device_and_keeps_its_timing() -> void {
     for _call in 0..4 { for t in remembered.run([fed], gpu_path, "auto") { t.free() } }
     remembered.settle([fed], gpu_path)
     assert_eq(remembered.choice, deciding.choice, "a later router reads the decision back")
-    assert_eq(f"{remembered.gpu_ms:.4f}", f"{deciding.gpu_ms:.4f}", "with the timing it was made on")
+    assert_eq(
+        f"{remembered.gpu_ms:.4f}",
+        f"{deciding.gpu_ms:.4f}",
+        "with the timing it was made on"
+    )
     deciding.free()
     remembered.free()
 }
@@ -316,7 +337,11 @@ fn test_a_model_retrained_every_few_calls_never_exports() -> void {
     for round in 0..5 {
         model.set_weights(model.get_weights())
         for _call in 0..CHECK_EVERY // 3 { model.predict(x).free() }
-        assert_eq(model.routed_shapes(), 0, f"round {round}: ten calls between weight changes never pay for an export")
+        assert_eq(
+            model.routed_shapes(),
+            0,
+            f"round {round}: ten calls between weight changes never pay for an export"
+        )
     }
     assert_eq(compile_count(), before, "and nothing was compiled")
     model.free()

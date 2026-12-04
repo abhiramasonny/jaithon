@@ -19,17 +19,14 @@ pub class GoalInfo {
     pub static let NATIVE_SIZE: int = 24
     pub var goal_id: UUID
     pub var stamp: Time
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, stamp: Time? = null) {
         self.goal_id = goal_id ?? UUID()
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GoalInfo) { return false }
+        if not other is GoalInfo { return false }
         return self.goal_id == other.goal_id and self.stamp == other.stamp
     }
 
@@ -91,17 +88,14 @@ pub class GoalStatus {
     pub static let STATUS_ABORTED: int = 6
     pub var goal_info: GoalInfo
     pub var status: int
-    fn init(
-        self,
-        goal_info: GoalInfo? = null,
-        status: int = 0,
-    ) {
+
+    fn init(self, goal_info: GoalInfo? = null, status: int = 0) {
         self.goal_info = goal_info ?? GoalInfo()
         self.status = status
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GoalStatus) { return false }
+        if not other is GoalStatus { return false }
         return self.goal_info == other.goal_info and self.status == other.status
     }
 
@@ -111,19 +105,34 @@ pub class GoalStatus {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.goal_info.goal_id.uuid, self.goal_info.stamp.sec, self.goal_info.stamp.nanosec, self.status]
+        let v: list[any] = [
+            self.goal_info.goal_id.uuid,
+            self.goal_info.stamp.sec,
+            self.goal_info.stamp.nanosec,
+            self.status,
+        ]
         return _pack(2, "16BiIb", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.goal_info.goal_id.uuid, self.goal_info.stamp.sec, self.goal_info.stamp.nanosec, self.status]
+        let v: list[any] = [
+            self.goal_info.goal_id.uuid,
+            self.goal_info.stamp.sec,
+            self.goal_info.stamp.nanosec,
+            self.status,
+        ]
         return _pack(0, "16BiIb", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.goal_info.goal_id.uuid, self.goal_info.stamp.sec, self.goal_info.stamp.nanosec, self.status]
+        let v1: list[any] = [
+            self.goal_info.goal_id.uuid,
+            self.goal_info.stamp.sec,
+            self.goal_info.stamp.nanosec,
+            self.status,
+        ]
         _wpack("16BiIb", v1)
     }
 
@@ -154,15 +163,13 @@ pub class GoalStatusArray {
     pub static let FIELDS: str = "status_list:145:0:0:action_msgs/msg/GoalStatus"
     pub static let PLAIN: bool = false
     pub var status_list: list[GoalStatus]
-    fn init(
-        self,
-        status_list: list[GoalStatus]? = null,
-    ) {
+
+    fn init(self, status_list: list[GoalStatus]? = null) {
         self.status_list = status_list ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GoalStatusArray) { return false }
+        if not other is GoalStatusArray { return false }
         return self.status_list == other.status_list
     }
 
@@ -224,15 +231,13 @@ pub class CancelGoal_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 24
     pub var goal_info: GoalInfo
-    fn init(
-        self,
-        goal_info: GoalInfo? = null,
-    ) {
+
+    fn init(self, goal_info: GoalInfo? = null) {
         self.goal_info = goal_info ?? GoalInfo()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is CancelGoal_Request) { return false }
+        if not other is CancelGoal_Request { return false }
         return self.goal_info == other.goal_info
     }
 
@@ -242,19 +247,31 @@ pub class CancelGoal_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.goal_info.goal_id.uuid, self.goal_info.stamp.sec, self.goal_info.stamp.nanosec]
+        let v: list[any] = [
+            self.goal_info.goal_id.uuid,
+            self.goal_info.stamp.sec,
+            self.goal_info.stamp.nanosec,
+        ]
         return _pack(2, "16BiI", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.goal_info.goal_id.uuid, self.goal_info.stamp.sec, self.goal_info.stamp.nanosec]
+        let v: list[any] = [
+            self.goal_info.goal_id.uuid,
+            self.goal_info.stamp.sec,
+            self.goal_info.stamp.nanosec,
+        ]
         return _pack(0, "16BiI", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.goal_info.goal_id.uuid, self.goal_info.stamp.sec, self.goal_info.stamp.nanosec]
+        let v1: list[any] = [
+            self.goal_info.goal_id.uuid,
+            self.goal_info.stamp.sec,
+            self.goal_info.stamp.nanosec,
+        ]
         _wpack("16BiI", v1)
     }
 
@@ -290,18 +307,16 @@ pub class CancelGoal_Response {
     pub static let ERROR_GOAL_TERMINATED: int = 3
     pub var return_code: int
     pub var goals_canceling: list[GoalInfo]
-    fn init(
-        self,
-        return_code: int = 0,
-        goals_canceling: list[GoalInfo]? = null,
-    ) {
+
+    fn init(self, return_code: int = 0, goals_canceling: list[GoalInfo]? = null) {
         self.return_code = return_code
         self.goals_canceling = goals_canceling ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is CancelGoal_Response) { return false }
-        return self.return_code == other.return_code and self.goals_canceling == other.goals_canceling
+        if not other is CancelGoal_Response { return false }
+        return self.return_code == other.return_code and
+            self.goals_canceling == other.goals_canceling
     }
 
     fn __repr__(self) -> str {
@@ -367,11 +382,12 @@ pub class CancelGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[CancelGoal_Request]
     pub var response: list[CancelGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[CancelGoal_Request]? = null,
-        response: list[CancelGoal_Response]? = null,
+        response: list[CancelGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -379,8 +395,10 @@ pub class CancelGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is CancelGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is CancelGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -403,17 +421,27 @@ pub class CancelGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("action_msgs/srv/CancelGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "action_msgs/srv/CancelGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("action_msgs/srv/CancelGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "action_msgs/srv/CancelGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -452,7 +480,14 @@ pub class CancelGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (CancelGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            CancelGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 

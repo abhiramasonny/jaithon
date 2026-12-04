@@ -2,12 +2,13 @@
 #: incompatible_qos, qos_overrides), as components. The demos that are a `main()` in ROS take the
 #: same command line arguments after `jros run quality_of_service_demo_cpp <name>`.
 import jairos as ros
-from jairos import Node, QoS, Reliability, Durability, Liveliness, PolicyKind
+from jairos import Node, QoS, Reliability, Durability, Liveliness, PolicyKind, History
 from jairos import SingleThreadedExecutor, QosOverridingOptions, QosCallbackResult
 from jairos.component import register_component
 from jairos.msg.std_msgs import String
 from jairos.msg.sensor_msgs import Image
-from std.io import stdout
+from std.io import stdout, stderr
+from std.tty import isatty, with_cbreak, read_key
 
 #: quality_of_service_demo's `Talker`: "Talker says <n>" every `period_ms`, at most `count`
 #: messages when `count` is not 0.
@@ -493,7 +494,185 @@ pub class MessageLostListener extends Node {
     }
 }
 
+fn _seconds_g(ns: int) -> str {
+    let s = if ns <= 0 { 9223372036.854775807 } else { float(ns) / 1e9 }
+    return f"{s:g}"
+}
+
+#: quality_of_service_demo's `print_qos`: the profile as the interactive demos print it.
+pub fn print_qos(q: QoS) -> void {
+    let history = if q.history == History.KEEP_LAST {
+        "keep last"
+    } elif q.history == History.KEEP_ALL {
+        "keep all"
+    } else {
+        "invalid"
+    }
+    print(f"HISTORY POLICY: {history} (depth: {q.depth})")
+    print(
+        f"RELIABILITY POLICY: {if q.reliability == Reliability.RELIABLE { "reliable" } elif q.reliability == Reliability.BEST_EFFORT { "best effort" } else { "invalid" }}"
+    )
+    print(
+        f"DURABILITY POLICY: {if q.durability == Durability.TRANSIENT_LOCAL { "transient local" } elif q.durability == Durability.VOLATILE { "volatile" } else { "invalid" }}"
+    )
+    print(f"DEADLINE: {_seconds_g(q.deadline_ns)}")
+    print(f"LIFESPAN: {_seconds_g(q.lifespan_ns)}")
+    let kind = if q.liveliness == Liveliness.MANUAL_BY_TOPIC {
+        "manual by topic"
+    } elif q.liveliness == Liveliness.AUTOMATIC or q.liveliness == Liveliness.SYSTEM_DEFAULT {
+        "automatic"
+    } else {
+        "invalid"
+    }
+    print(f"LIVELINESS POLICY: {kind} (lease duration: {_seconds_g(q.lease_ns)})")
+    stdout.flush()
+}
+
+fn _interactive_qos(args: list[str]) -> QoS? {
+    var q = QoS(10)
+    let deadline = _option(args, "--deadline")
+    if deadline != null {
+        q = q.replace(deadline: ros.ms(int(1000.0 * (deadline.to_float() ?? 0.0))))
+    }
+    let kind = _option(args, "--liveliness")
+    if kind != null {
+        if kind == "AUTOMATIC" {
+            q = q.replace(liveliness: Liveliness.AUTOMATIC)
+        } elif kind == "MANUAL_BY_TOPIC" {
+            q = q.replace(liveliness: Liveliness.MANUAL_BY_TOPIC)
+        } else {
+            print("error: invalid liveliness kind specified")
+            print("must be one of: AUTOMATIC, MANUAL_BY_TOPIC")
+            return null
+        }
+    }
+    let lease = _option(args, "--lease")
+    if lease != null { q = q.replace(lease: ros.ms(int(1000.0 * (lease.to_float() ?? 0.0)))) }
+    return q
+}
+
+#: The interactive demos' key loop: `on_key(key)` for each key until it returns false; the node's
+#: callbacks run between keys.
+fn _key_loop(node: Node, executor: any, on_key: any) -> void {
+    if not isatty(0) {
+        stderr.write(
+            "terminate called after throwing an instance of 'std::runtime_error'\n  what():  Failed to get old console mode\n"
+        )
+        node.context.shutdown("no terminal")
+        return
+    }
+    with_cbreak(fn() -> any {
+        loop {
+            if not node.context.ok() {
+                break
+            }
+            executor.spin_once(0.0)
+            let key = read_key(timeout_ms: 100)
+            if key == null {
+                continue
+            }
+            if not on_key(key.lower()) {
+                break
+            }
+        }
+        return null
+    })
+    node.context.shutdown("interactive demo quit")
+}
+
+#: `interactive_publisher [--delay s] [--deadline s] [--liveliness KIND] [--lease s]`: p asserts
+#: liveliness, s toggles publishing, q prints the QoS, x exits.
+pub class InteractivePublisher extends Talker {
+    pub fn init(self) {
+        let args = ros.default_context().args.unparsed
+        let q = _interactive_qos(args)
+        let delay = _option(args, "--delay")
+        super.init(q ?? QoS(10), "qos_chatter", 0, if delay != null {
+            int(1000.0 * (delay.to_float() ?? 0.5))
+        } else {
+            500
+        })
+        if q == null {
+            self.context.shutdown("bad arguments")
+            return
+        }
+        self.on_deadline = fn(e: any) -> void {
+            self.get_logger().info(f"Deadline missed - total {e.total_count} (delta {e.total_count_change})")
+        }
+        self.initialize()
+        print_qos(self.pub_.qos)
+    }
+
+    #: Keys.
+    pub fn spin_driver(self, executor: any) -> bool {
+        _key_loop(self, executor, fn(k: str) -> bool {
+            if k == "x" {
+                return false
+            }
+            if k == "p" {
+                self.assert_liveliness()
+            }
+            if k == "s" {
+                self.toggle_publish()
+            }
+            if k == "q" {
+                print_qos(self.pub_.qos)
+            }
+            return true
+        })
+        return true
+    }
+
+    #: Start or stop the publish timer.
+    pub fn toggle_publish(self) -> void {
+        if self.publish_timer.is_canceled() {
+            print("start sending messages")
+            self.publish_timer.reset()
+        } else {
+            print("stop sending messages")
+            self.publish_timer.cancel()
+        }
+        stdout.flush()
+    }
+}
+
+#: `interactive_subscriber [--deadline s] [--liveliness KIND] [--lease s]`: q prints the QoS, x exits.
+pub class InteractiveSubscriber extends Listener {
+    pub fn init(self) {
+        let q = _interactive_qos(ros.default_context().args.unparsed)
+        super.init(q ?? QoS(10), "qos_chatter")
+        if q == null {
+            self.context.shutdown("bad arguments")
+            return
+        }
+        self.on_deadline = fn(e: any) -> void {
+            self.get_logger().info(f"Deadline missed - total {e.total_count} (delta {e.total_count_change})")
+        }
+        self.on_liveliness = fn(e: any) -> void {
+            self.get_logger().info(f"Liveliness changed - alive {e.alive_count} (delta {e.alive_count_change}), not alive {e.not_alive_count} (delta {e.not_alive_count_change})")
+        }
+        self.initialize()
+        print_qos(self.sub.qos)
+    }
+
+    #: Keys.
+    pub fn spin_driver(self, executor: any) -> bool {
+        _key_loop(self, executor, fn(k: str) -> bool {
+            if k == "x" {
+                return false
+            }
+            if k == "q" {
+                print_qos(self.sub.qos)
+            }
+            return true
+        })
+        return true
+    }
+}
+
 register_component("quality_of_service_demo::Deadline", DeadlineDemo)
+register_component("quality_of_service_demo::InteractivePublisher", InteractivePublisher)
+register_component("quality_of_service_demo::InteractiveSubscriber", InteractiveSubscriber)
 register_component("quality_of_service_demo::Lifespan", LifespanDemo)
 register_component("quality_of_service_demo::Liveliness", LivelinessDemo)
 register_component("quality_of_service_demo::IncompatibleQos", IncompatibleQosDemo)

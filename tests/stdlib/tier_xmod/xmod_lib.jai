@@ -39,4 +39,6 @@ pub fn sum_list(xs: list[float], n: int) -> float {
 }
 
 @compile
-pub fn twice(x: float) -> float { return x + x }
+pub fn twice(x: float) -> float {
+    return x + x
+}

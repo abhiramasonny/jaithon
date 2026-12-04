@@ -1,0 +1,17 @@
+{
+ "scenario": "ex_cpp_composition_composed",
+ "procs": {
+  "node": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [publisher_node]: Publisher: 'Hello, world! 0'",
+    "[INFO] [T] [subscriber_node]: Subscriber: 'Hello, world! 0'",
+    "[INFO] [T] [publisher_node]: Publisher: 'Hello, world! 1'",
+    "[INFO] [T] [subscriber_node]: Subscriber: 'Hello, world! 1'",
+    "[INFO] [T] [publisher_node]: Publisher: 'Hello, world! 2'",
+    "[INFO] [T] [subscriber_node]: Subscriber: 'Hello, world! 2'"
+   ],
+   "exit": null
+  }
+ }
+}

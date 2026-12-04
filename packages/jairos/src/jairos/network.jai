@@ -82,12 +82,16 @@ pub class NetConfig {
         if self.scout_port == 0 { self.scout_port = self.port + 1 }
         var fixed: list[(str, int)] = []
         let six = is_ipv6(self.address)
-        for (h, p) in self.peers { fixed.push((_ip_of(h, six), if p == 0 { self.port } else { p })) }
+        for (h, p) in self.peers {
+            fixed.push((_ip_of(h, six), if p == 0 { self.port } else { p }))
+        }
         self.peers = fixed
         if self.address == "" or self.address == "auto" {
             if self.peers.len() > 0 and is_ipv6(self.peers[0][0]) { self.multicast = false }
             if self.peers.len() == 0 {
-                throw ValueError("jaiROS networking needs an interface address (JAIROS_NET=<ipv4>) or static peers")
+                throw ValueError(
+                    "jaiROS networking needs an interface address (JAIROS_NET=<ipv4>) or static peers"
+                )
             }
             self.address = route_to(self.peers[0][0])
         }
@@ -107,7 +111,11 @@ pub fn parse_peer(text: str, default_port: int) -> (str, int) {
         let close = t.find("]")
         if close > 0 {
             let rest = t.slice(close + 1, t.len())
-            let port = if rest.starts_with(":") { rest.slice(1, rest.len()).to_int() ?? default_port } else { default_port }
+            let port = if rest.starts_with(":") {
+                rest.slice(1, rest.len()).to_int() ?? default_port
+            } else {
+                default_port
+            }
             return (t.slice(1, close), port)
         }
     }
@@ -164,7 +172,9 @@ pub fn net_config_from_env() -> NetConfig? {
         address: address,
         port: (env("JAIROS_DISCOVERY_PORT") ?? "0").to_int() ?? 0,
         peers: peers,
-        multicast: range != "OFF" and range != "LOCALHOST" and (env("JAIROS_NET_MULTICAST") ?? "1") != "0",
+        multicast: range != "OFF" and
+            range != "LOCALHOST" and
+            (env("JAIROS_NET_MULTICAST") ?? "1") != "0",
         mtu: (env("JAIROS_NET_MTU") ?? "1200").to_int() ?? 1200,
         lease_ms: (env("JAIROS_NET_LEASE_MS") ?? "5000").to_int() ?? 5000,
         tag: env("JAIROS_HOST_TAG") ?? ""
@@ -198,7 +208,17 @@ pub class NetShared {
     #: The registry entry that publishes this process's data address.
     pub var slot: int
 
-    pub fn init(self, domain_id: int, key: int, ip: str, port: int, mtu: int, fd: int, poller_fd: int, fault: str = "") {
+    pub fn init(
+        self,
+        domain_id: int,
+        key: int,
+        ip: str,
+        port: int,
+        mtu: int,
+        fd: int,
+        poller_fd: int,
+        fault: str = ""
+    ) {
         self.commands = Channel[any](capacity: 65536, policy: Policy.BLOCK)
         self.sleeping = Atomic(0)
         self.stop = Atomic(0)
@@ -267,7 +287,17 @@ pub class NetLink {
     pub var secret: bytes
     pub var alg: int
 
-    pub fn init(self, sid: int, ip: str, port: int, rkey: int, sub: int, reliable: bool, keep_all: bool, cap: int) {
+    pub fn init(
+        self,
+        sid: int,
+        ip: str,
+        port: int,
+        rkey: int,
+        sub: int,
+        reliable: bool,
+        keep_all: bool,
+        cap: int
+    ) {
         self.sid = sid
         self.ip = ip
         self.port = port
@@ -344,7 +374,18 @@ pub class NetSender {
     #: Open a stream from publisher `pub_id` to the remote subscription record `rec`.
     #: Open a stream to remote subscription `rec`, protected with `mode` under `secret` and cipher
     #: `alg` when `mode` is not PROTECT_NONE (control frames then carry MACs too).
-    pub fn open(self, sid: int, pub_id: int, rec: dict[str, any], reliable: bool, keep_all: bool, cap: int, mode: int = 0, secret: bytes = bytes(""), alg: int = 0) -> NetLink {
+    pub fn open(
+        self,
+        sid: int,
+        pub_id: int,
+        rec: dict[str, any],
+        reliable: bool,
+        keep_all: bool,
+        cap: int,
+        mode: int = 0,
+        secret: bytes = bytes(""),
+        alg: int = 0
+    ) -> NetLink {
         let addr = rec["net"]
         let link = NetLink(sid, addr[0], addr[1], addr[2], rec["src_id"], reliable, keep_all, cap)
         link.mode = mode
@@ -354,7 +395,22 @@ pub class NetSender {
         link.unpaced = is_loopback(link.ip) and not self.shared.like_remote
         let _b = self.batch(link.ip, link.port)
         let macs = if mode != 0 { control_keys(secret) } else { null }
-        self.shared.commands.send([CMD_OPEN, sid, addr[0], addr[1], addr[2], rec["src_id"], pub_id, reliable, keep_all, cap, link.acked, macs])
+        self.shared.commands.send(
+            [
+                CMD_OPEN,
+                sid,
+                addr[0],
+                addr[1],
+                addr[2],
+                rec["src_id"],
+                pub_id,
+                reliable,
+                keep_all,
+                cap,
+                link.acked,
+                macs,
+            ]
+        )
         return link
     }
 
@@ -365,7 +421,11 @@ pub class NetSender {
         let k = f"{ip}:{port}"
         let found = self.batches.get(k)
         if found != null { return found }
-        let b = Batch(self.shared.domain_id, self.shared.key, mtu_for(ip, self.shared.mtu, self.shared.like_remote))
+        let b = Batch(
+            self.shared.domain_id,
+            self.shared.key,
+            mtu_for(ip, self.shared.mtu, self.shared.like_remote)
+        )
         self.batches[k] = b
         self.where_[k] = (ip, port)
         return b
@@ -373,11 +433,31 @@ pub class NetSender {
 
     #: Queue sample `pseq` of publisher `pub_id` (native encoding `payload`) on `link`. Returns
     #: PUSH_FULL when a KEEP_ALL subscriber stayed `timeout_ns` behind.
-    pub fn push(self, pub_id: int, link: NetLink, payload: any, pseq: int, ts: int, timeout_ns: int) -> int {
+    pub fn push(
+        self,
+        pub_id: int,
+        link: NetLink,
+        payload: any,
+        pseq: int,
+        ts: int,
+        timeout_ns: int
+    ) -> int {
         if link.mode != 0 {
             self.post(pub_id)
             let plain: bytes = if payload is bytes { payload } else { payload.to_native() }
-            let sealed = _Staged(pseq, seal_payload(link.mode, link.secret, net_label(link.seq + 1), pseq, ts, plain, link.alg), ts)
+            let sealed = _Staged(
+                pseq,
+                seal_payload(
+                    link.mode,
+                    link.secret,
+                    net_label(link.seq + 1),
+                    pseq,
+                    ts,
+                    plain,
+                    link.alg
+                ),
+                ts
+            )
             self.staged[pub_id] = sealed
             let code = self.send_staged(pub_id, link, sealed, timeout_ns)
             self.post(pub_id)
@@ -412,15 +492,36 @@ pub class NetSender {
         link.seq += 1
         let mtu = link.mtu
         var direct = fits_one(s.payload.len(), mtu)
-        let ask = link.keep_all and link.reliable and link.seq - link.acked.load() >= max(1, link.cap // 2)
+        let ask = link.keep_all and
+            link.reliable and
+            link.seq - link.acked.load() >= max(1, link.cap // 2)
         let flags = if ask { ACK_REQ } else { 0 }
         if direct {
-            self.batches[link.key].add_data(link.sub, pub_id, link.seq, s.pseq, s.ts, s.payload, flags)
+            self.batches[link.key].add_data(
+                link.sub,
+                pub_id,
+                link.seq,
+                s.pseq,
+                s.ts,
+                s.payload,
+                flags
+            )
             self.dirty[link.key] = true
         } elif link.unpaced {
             let fd = self.conn(link.key, link.ip, link.port)
             let head: list[any] = [MAGIC, VERSION, self.shared.domain_id, self.shared.key]
-            send_fragments(fd, head, link.sub, pub_id, link.seq, s.pseq, s.ts, s.payload, mtu, flags)
+            send_fragments(
+                fd,
+                head,
+                link.sub,
+                pub_id,
+                link.seq,
+                s.pseq,
+                s.ts,
+                s.payload,
+                mtu,
+                flags
+            )
             direct = true
         } else {
             s.hand_off = true
@@ -458,7 +559,11 @@ pub class NetSender {
             let (ip, port) = self.where_[k]
             let fd = self.conn(k, ip, port)
             for d in b.take() {
-                let n = if fd >= 0 { __prim__.net_send(fd, d) } else { __prim__.net_send_to(self.shared.fd, d, ip, port) }
+                let n = if fd >= 0 {
+                    __prim__.net_send(fd, d)
+                } else {
+                    __prim__.net_send_to(self.shared.fd, d, ip, port)
+                }
                 if n < 0 {
                     self.shared.commands.send([CMD_RAW, ip, port, d])
                     handed = true
@@ -472,7 +577,12 @@ pub class NetSender {
     #: Wake the network isolate if it sleeps in its poller.
     pub fn wake(self) -> void {
         if self.shared.sleeping.load() != 0 {
-            let _sent = __prim__.net_send_to(self.shared.fd, bytes("w"), self.shared.ip, self.shared.port)
+            let _sent = __prim__.net_send_to(
+                self.shared.fd,
+                bytes("w"),
+                self.shared.ip,
+                self.shared.port
+            )
         }
     }
 

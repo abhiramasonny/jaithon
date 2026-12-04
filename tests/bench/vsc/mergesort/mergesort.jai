@@ -16,7 +16,7 @@ fn msort(a: list[int], tmp: list[int], lo: int, hi: int) -> void {
         }
         return
     }
-    let mid: int = lo + ((hi - lo) >> 1)
+    let mid: int = lo + (hi - lo >> 1)
     msort(a, tmp, lo, mid)
     msort(a, tmp, mid, hi)
     if a[mid - 1] <= a[mid] { return }
@@ -51,7 +51,7 @@ fn fill(a: list[int], n: int) -> void {
     var s: int = 2025
     for i in 0..n {
         s = s *% 6364136223846793005 +% 1442695040888963407
-        a[i] = (s >> 33) & 0x7FFFFFFF
+        a[i] = s >> 33 & 0x7FFFFFFF
     }
 }
 

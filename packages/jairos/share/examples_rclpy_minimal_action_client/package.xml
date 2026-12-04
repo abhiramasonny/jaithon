@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>examples_rclpy_minimal_action_client</name>
+  <version>0.19.7</version>
+  <description>jaiROS equivalents of the examples_rclpy_minimal_action_client executables of ros2/examples (jazzy, Apache-2.0, see LICENSE).</description>
+  <maintainer email="noreply@jaithon.dev">jaiROS</maintainer>
+  <license>Apache License 2.0</license>
+  <export>
+    <build_type>ament_python</build_type>
+    <jairos>
+      <module name="jairos.demos.examples"/>
+      <executable name="client" component="jairos.demos.examples" plugin="examples_rclpy_minimal_action_client::Client"/>
+      <executable name="client_not_composable" component="jairos.demos.examples" plugin="examples_rclpy_minimal_action_client::NotComposable"/>
+      <executable name="client_cancel" component="jairos.demos.examples" plugin="examples_rclpy_minimal_action_client::Cancel"/>
+    </jairos>
+  </export>
+</package>

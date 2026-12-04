@@ -167,7 +167,11 @@ fn test_aes_256_gcm_against_the_spec_and_cryptography() -> void {
     for at in [0, 63, 64, ct.len() - 17, ct.len() - 1] {
         var c = ct.to_list()
         c[at] = c[at] ^ 1
-        assert_eq(gcm_open(unhex(v["key"]), unhex(v["nonce"]), unhex(v["aad"]), bytes(c)), null, f"flipped byte {at}")
+        assert_eq(
+            gcm_open(unhex(v["key"]), unhex(v["nonce"]), unhex(v["aad"]), bytes(c)),
+            null,
+            f"flipped byte {at}"
+        )
     }
     assert_eq(gcm_open(unhex(v["key"]), nonce(3), unhex(v["aad"]), ct), null)
     assert_true(gcm_hardware())
@@ -175,7 +179,10 @@ fn test_aes_256_gcm_against_the_spec_and_cryptography() -> void {
 
 fn test_this_mac_selects_the_hardware_aes_gcm_path() -> void {
     if __prim__.os_platform() == "macos" and __prim__.os_env().get("JAIROS_EXPECT_NO_AES") == null {
-        assert_true(gcm_hardware(), "Apple silicon has ARMv8 AES and PMULL; AES-GCM must run on them")
+        assert_true(
+            gcm_hardware(),
+            "Apple silicon has ARMv8 AES and PMULL; AES-GCM must run on them"
+        )
         assert_eq(link_cipher(), ALG_GCM)
     }
     if not gcm_hardware() { assert_eq(link_cipher(), ALG_CHACHA) }

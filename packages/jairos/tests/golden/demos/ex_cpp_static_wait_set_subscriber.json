@@ -1,0 +1,22 @@
+{
+ "scenario": "ex_cpp_static_wait_set_subscriber",
+ "procs": {
+  "sub": {
+   "stdout": [],
+   "stderr": [
+    "[WARN] [T] [static_wait_set_subscriber]: Timeout. No message received after given wait-time",
+    "[WARN] [T] [static_wait_set_subscriber]: Timeout. No message received after given wait-time",
+    "[WARN] [T] [static_wait_set_subscriber]: Timeout. No message received after given wait-time",
+    "[WARN] [T] [static_wait_set_subscriber]: Timeout. No message received after given wait-time"
+   ],
+   "exit": null
+  },
+  "pub": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [minimal_publisher]: Publishing: 'Hello, world! 0'"
+   ],
+   "exit": null
+  }
+ }
+}

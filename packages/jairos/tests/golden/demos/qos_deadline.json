@@ -21,8 +21,7 @@
     "[INFO] [T] [talker]: Publishing: 'Talker says 5'",
     "[INFO] [T] [listener]: Listener heard: [Talker says 5]",
     "[INFO] [T] [talker]: Publishing: 'Talker says 6'",
-    "[INFO] [T] [listener]: Listener heard: [Talker says 6]",
-    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+    "[INFO] [T] [listener]: Listener heard: [Talker says 6]"
    ],
    "exit": null
   }

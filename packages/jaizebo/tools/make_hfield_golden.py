@@ -1,9 +1,11 @@
 """Generate MuJoCo 4.0.1 goldens for height fields: tests/golden/collision/hfield_*.json (mj_collision contacts of
 an hfield against every convex geom at random poses) and tests/golden/dynamics/hfield_drop.json (bodies dropped
-onto a bumpy hfield). Run: uv run --project ~/Developer/envs/mujoco python packages/jaizebo/tools/make_hfield_golden.py"""
+onto a bumpy hfield) and tests/golden/hfield_png/ (PNG height fields of every color type and filter, their
+MuJoCo elevation data and a drop onto one). Run: uv run --project ~/Developer/envs/mujoco python packages/jaizebo/tools/make_hfield_golden.py"""
 
 import json
 import os
+import sys
 
 import mujoco
 import numpy as np
@@ -258,6 +260,99 @@ def dynamics(rng):
     )
 
 
+def png_bytes(rows, ctype, depth, palette=None, filters=(0, 1, 2, 3, 4)):
+    import struct
+    import zlib
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    h, w = len(rows), len(rows[0]) // {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[ctype]
+    bpp = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[ctype] * depth // 8
+    raw = bytearray()
+    prev = bytes(len(rows[0]) * depth // 8)
+    for r, row in enumerate(rows):
+        cur = b"".join(int(v).to_bytes(depth // 8, "big") for v in row)
+        f = filters[r % len(filters)]
+        out = bytearray()
+        for x in range(len(cur)):
+            a = cur[x - bpp] if x >= bpp else 0
+            b = prev[x]
+            c = prev[x - bpp] if x >= bpp else 0
+            if f == 0:
+                p = 0
+            elif f == 1:
+                p = a
+            elif f == 2:
+                p = b
+            elif f == 3:
+                p = (a + b) // 2
+            else:
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                p = a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+            out.append((cur[x] - p) & 255)
+        raw += bytes([f]) + out
+        prev = cur
+    data = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, depth, ctype, 0, 0, 0))
+    if palette is not None:
+        data += chunk(b"PLTE", bytes(palette))
+    return data + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b"")
+
+
+def pngs(rng):
+    out = os.path.join(os.path.dirname(COLLISION), "hfield_png")
+    os.makedirs(out, exist_ok=True)
+    w, h = 23, 17
+    yy, xx = np.mgrid[0:h, 0:w]
+    base = 0.5 + 0.25 * np.sin(xx / 3.0) * np.cos(yy / 2.5) + 0.2 * rng.random((h, w))
+    g8 = np.clip(base * 255, 0, 255).astype(int)
+    g16 = np.clip(base * 65535, 0, 65535).astype(int)
+    pal = [int(v) for v in rng.integers(0, 256, 3 * 256)]
+    cases = {
+        "grey8": png_bytes([list(r) for r in g8], 0, 8),
+        "grey16": png_bytes([list(r) for r in g16], 0, 16),
+        "rgb8": png_bytes([[v for x in r for v in (x, 255 - x, (x * 7) % 256)] for r in g8], 2, 8),
+        "rgba16": png_bytes([[v for x in r for v in (x, 1000, 40000, 65535)] for r in g16], 6, 16),
+        "palette": png_bytes([list(r) for r in g8], 3, 8, pal),
+    }
+    golden = {}
+    for name, data in cases.items():
+        with open(os.path.join(out, f"{name}.png"), "wb") as f:
+            f.write(data)
+        xml = (
+            f'<mujoco><asset><hfield name="h" file="{name}.png" size="0.8 0.6 0.15 0.05"/></asset>'
+            '<worldbody><geom type="hfield" hfield="h"/></worldbody></mujoco>'
+        )
+        with open(os.path.join(out, f"{name}.xml"), "w") as f:
+            f.write(xml)
+        m = mujoco.MjModel.from_xml_path(os.path.join(out, f"{name}.xml"))
+        golden[name] = {
+            "nrow": int(m.hfield_nrow[0]),
+            "ncol": int(m.hfield_ncol[0]),
+            "data": [float(x) for x in m.hfield_data],
+        }
+    xml = (
+        '<mujoco model="hfield_png_drop"><option timestep="0.002"/>'
+        '<asset><hfield name="ground" file="grey8.png" size="0.9 0.7 0.2 0.05"/></asset>'
+        '<worldbody><geom name="ground" type="hfield" hfield="ground"/>'
+        '<body pos="0.1 0.05 0.5"><freejoint/><geom type="sphere" size="0.08"/></body>'
+        '<body pos="-0.3 0.2 0.6" quat="0.9 0.2 0.3 0.1"><freejoint/><geom type="capsule" size="0.05 0.04"/></body>'
+        '<body pos="0.35 -0.25 0.55" quat="0.8 0.1 0.5 0.2"><freejoint/><geom type="capsule" size="0.04 0.07"/></body>'
+        "</worldbody></mujoco>"
+    )
+    with open(os.path.join(out, "drop.xml"), "w") as f:
+        f.write(xml)
+    m = mujoco.MjModel.from_xml_path(os.path.join(out, "drop.xml"))
+    golden["drop"] = trajectory(m, 500, 10)
+    path = os.path.join(out, "golden.json")
+    with open(path, "w") as f:
+        json.dump(golden, f, separators=(",", ":"))
+    print(path, os.path.getsize(path), "drop max ncon", golden["drop"]["max_ncon"])
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["png"]:
+        pngs(np.random.default_rng(20261206))
+        sys.exit()
     collision(np.random.default_rng(20261204))
     dynamics(np.random.default_rng(20261205))

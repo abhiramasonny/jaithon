@@ -18,20 +18,41 @@ fn test_graph_queries() -> void {
     b.subscribe(String, "/demo/chatter", |m| null)
     a.publisher(Int32, "_hidden/x")
     assert_eq(b.get_node_names_and_namespaces(), [("listener", "/"), ("talker", "/demo")])
-    assert_eq(b.get_topic_names_and_types(), [("/demo/chatter", ["std_msgs/msg/String"]), ("/parameter_events", ["rcl_interfaces/msg/ParameterEvent"])])
+    assert_eq(
+        b.get_topic_names_and_types(),
+        [
+            ("/demo/chatter", ["std_msgs/msg/String"]),
+            ("/parameter_events", ["rcl_interfaces/msg/ParameterEvent"]),
+        ]
+    )
     assert_eq(b.get_topic_names_and_types(include_hidden_topics: true).len(), 3)
-    assert_eq(b.get_publisher_names_and_types_by_node("talker", "/demo"), [("/demo/chatter", ["std_msgs/msg/String"]), ("/parameter_events", ["rcl_interfaces/msg/ParameterEvent"])])
-    assert_eq(b.get_subscriber_names_and_types_by_node("listener", "/"), [("/demo/chatter", ["std_msgs/msg/String"])])
+    assert_eq(
+        b.get_publisher_names_and_types_by_node("talker", "/demo"),
+        [
+            ("/demo/chatter", ["std_msgs/msg/String"]),
+            ("/parameter_events", ["rcl_interfaces/msg/ParameterEvent"]),
+        ]
+    )
+    assert_eq(
+        b.get_subscriber_names_and_types_by_node("listener", "/"),
+        [("/demo/chatter", ["std_msgs/msg/String"])]
+    )
     assert_eq(a.count_publishers("chatter"), 1)
     assert_eq(a.count_subscribers("chatter"), 1)
     let info = b.get_publishers_info_by_topic("/demo/chatter")[0]
-    assert_eq((info.node_name, info.node_namespace, info.topic_type), ("talker", "/demo", "std_msgs/msg/String"))
+    assert_eq(
+        (info.node_name, info.node_namespace, info.topic_type),
+        ("talker", "/demo", "std_msgs/msg/String")
+    )
     assert_eq(info.topic_type_hash, String.TYPE_HASH)
     assert_eq(info.endpoint_type, EndpointType.PUBLISHER)
     assert_eq(info.endpoint_gid, p.gid)
     assert_eq(info.endpoint_gid.len(), 16)
     assert_eq(info.qos_profile.durability, Durability.TRANSIENT_LOCAL)
-    assert_eq(b.get_subscriptions_info_by_topic("/demo/chatter")[0].endpoint_type, EndpointType.SUBSCRIPTION)
+    assert_eq(
+        b.get_subscriptions_info_by_topic("/demo/chatter")[0].endpoint_type,
+        EndpointType.SUBSCRIPTION
+    )
     assert_eq(a.get_service_names_and_types().len(), 14)
     a.destroy_node()
     assert_eq(b.get_node_names(), ["listener"])
@@ -70,7 +91,11 @@ fn test_levels_are_hierarchical() -> void {
 
 fn log_twice(logger: Logger, once: bool, skip_first: bool, throttle: float) -> list[bool] {
     var out: list[bool] = []
-    for _i in 0..3 { out.push(logger.info("x", once: once, skip_first: skip_first, throttle_duration_sec: throttle)) }
+    for _i in 0..3 {
+        out.push(
+            logger.info("x", once: once, skip_first: skip_first, throttle_duration_sec: throttle)
+        )
+    }
     return out
 }
 
@@ -91,7 +116,16 @@ fn test_once_skip_first_throttle_and_condition() -> void {
 }
 
 fn test_console_format_tokens() -> void {
-    let text = rlog.format_line("{severity}|{name}|{message}|{time}|{time_as_nanoseconds}|{function_name}|{line_number}|{date_time_with_ms}", Severity.WARN, "n", "hi", 3_000_000_005, "f.jai", "fn_a", 12)
+    let text = rlog.format_line(
+        "{severity}|{name}|{message}|{time}|{time_as_nanoseconds}|{function_name}|{line_number}|{date_time_with_ms}",
+        Severity.WARN,
+        "n",
+        "hi",
+        3_000_000_005,
+        "f.jai",
+        "fn_a",
+        12
+    )
     assert_eq(text, "WARN|n|hi|3.000000005|3000000005|fn_a|12|00:00:03.000")
 }
 

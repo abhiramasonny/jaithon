@@ -139,7 +139,7 @@ fn sniff_dtype(fields: list[str], words: dict[str, bool]) -> Dtype {
 #: This is the bulk conversion the reader is built around. Every field is
 #: parsed into a host lane list and the whole lane reaches the device in the
 #: single `Buffer.upload` inside the matching `Column.from_*` constructor.
-#: The obvious alternative (allocate the column and `Column.set` each cell) 
+#: The obvious alternative (allocate the column and `Column.set` each cell)
 #: is a device round trip per cell, which on a million-row file is seconds of
 #: wall clock for a file that reads in well under one.
 #:
@@ -351,7 +351,7 @@ fn lift_index(
 
 #: Read delimited text as a frame.
 #:
-#: The split is `std.io.parse_csv` (RFC 4180 quoting, `\n` or `\r\n` records) 
+#: The split is `std.io.parse_csv` (RFC 4180 quoting, `\n` or `\r\n` records)
 #: and everything after it is this module's: each column's fields are parsed
 #: into a host lane and uploaded in one call.
 #:

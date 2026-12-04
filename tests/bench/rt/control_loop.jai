@@ -6,7 +6,13 @@ from std.time import Rate, monotonic_ns
 import std.gc as gc
 
 let LEVEL = env_or("BENCH_LEVEL", "hard")
-let SECONDS = int(env_or("CONTROL_SECONDS", if LEVEL == "easy" { "1" } elif LEVEL == "medium" { "5" } else { "30" }))
+let SECONDS = int(env_or("CONTROL_SECONDS", if LEVEL == "easy" {
+    "1"
+} elif LEVEL == "medium" {
+    "5"
+} else {
+    "30"
+}))
 let BUDGET_US = int(env_or("CONTROL_BUDGET_US", "50"))
 let CHURNERS = int(env_or("CONTROL_CHURNERS", "4"))
 let WARMUP = 1000
@@ -14,6 +20,7 @@ let WARMUP = 1000
 class Tree {
     pub var left: Tree?
     pub var right: Tree?
+
     fn init(self, left: Tree?, right: Tree?) {
         self.left = left
         self.right = right
@@ -47,6 +54,7 @@ class Sample {
     pub let at: int
     pub let x: float
     pub let u: float
+
     fn init(self, at: int, x: float, u: float) {
         self.at = at
         self.x = x
@@ -57,6 +65,7 @@ class Sample {
 class Joint {
     pub var angle: float
     pub var history: list[float]
+
     fn init(self, angle: float) {
         self.angle = angle
         self.history = [angle, angle, angle, angle]
@@ -86,7 +95,7 @@ fn control(seconds: int, budget_us: int) -> list[float] {
         let now = monotonic_ns()
         periods[i] = now - prev
         prev = now
-        let target = if (i // 500) % 2 == 0 { 1.0 } else { -1.0 }
+        let target = if i // 500 % 2 == 0 { 1.0 } else { -1.0 }
         let err = target - x
         integral += err * 0.001
         let u = 40.0 * err + 2.0 * integral - 6.0 * v
@@ -108,10 +117,22 @@ fn control(seconds: int, budget_us: int) -> list[float] {
     work.sort()
     let s = gc.stats()
     return [
-        pct(jitter, 0.5), pct(jitter, 0.99), pct(jitter, 0.999), jitter[jitter.len() - 1] / 1000.0,
-        s.max_pause_us, s.p99_pause_us, s.collections * 1.0, s.incremental * 1.0, s.pauses * 1.0,
-        s.overruns * 1.0, rate.missed() * 1.0, x,
-        pct(work, 0.5), pct(work, 0.99), pct(work, 0.999), work[work.len() - 1] / 1000.0,
+        pct(jitter, 0.5),
+        pct(jitter, 0.99),
+        pct(jitter, 0.999),
+        jitter[jitter.len() - 1] / 1000.0,
+        s.max_pause_us,
+        s.p99_pause_us,
+        s.collections * 1.0,
+        s.incremental * 1.0,
+        s.pauses * 1.0,
+        s.overruns * 1.0,
+        rate.missed() * 1.0,
+        x,
+        pct(work, 0.5),
+        pct(work, 0.99),
+        pct(work, 0.999),
+        work[work.len() - 1] / 1000.0,
         s.max_pause_cpu_us,
     ]
 }
@@ -125,10 +146,14 @@ fn main() -> int {
     stop.store(1)
     var built = 0
     for w in churners { built += w.join() }
-    print(f"control loop: {SECONDS} s at 1 kHz, budget {BUDGET_US} us, {CHURNERS} churners ({built} nodes built)")
+    print(
+        f"control loop: {SECONDS} s at 1 kHz, budget {BUDGET_US} us, {CHURNERS} churners ({built} nodes built)"
+    )
     print(f"period jitter us: p50 {r[0]:.2f}  p99 {r[1]:.2f}  p99.9 {r[2]:.2f}  max {r[3]:.2f}")
     print(f"tick work us: p50 {r[12]:.2f}  p99 {r[13]:.2f}  p99.9 {r[14]:.2f}  max {r[15]:.2f}")
-    print(f"gc pauses us: max {r[4]:.1f} (cpu {r[16]:.1f})  p99 {r[5]:.1f}  collections {int(r[6])}  incremental {int(r[7])}  pauses {int(r[8])}  overruns {int(r[9])}")
+    print(
+        f"gc pauses us: max {r[4]:.1f} (cpu {r[16]:.1f})  p99 {r[5]:.1f}  collections {int(r[6])}  incremental {int(r[7])}  pauses {int(r[8])}  overruns {int(r[9])}"
+    )
     print(f"missed ticks {int(r[10])}")
     return 0
 }

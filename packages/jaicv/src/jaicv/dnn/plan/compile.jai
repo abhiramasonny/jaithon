@@ -236,7 +236,9 @@ fn best_of(graph: Graph, feeds: dict[str, Tensor], device: str, queued: bool) ->
     if env("JAICV_GRAPH_PLAN") == "0" { return run_graph(graph, feeds) }
     let held = _plans.get(graph.id, null)
     if held is not null {
-        if held.fits(feeds) { return if queued { held.submit(feeds, wanted) } else { held.run(feeds, wanted) } }
+        if held.fits(feeds) {
+            return if queued { held.submit(feeds, wanted) } else { held.run(feeds, wanted) }
+        }
         #: The shapes moved, so the plan is no longer about this call.
         held.free()
         _plans.remove(graph.id)

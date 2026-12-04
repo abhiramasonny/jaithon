@@ -38,9 +38,15 @@ pub fn inference_program(
     var shape = [batch]
     for dim in input_shape { shape.push(dim) }
     var carried = Built(input, [batch, features])
-    if input_shape.len() > 1 { carried = Built(__prim__.graph_reshape(builder, input, shape), shape) }
+    if input_shape.len() > 1 {
+        carried = Built(__prim__.graph_reshape(builder, input, shape), shape)
+    }
     for layer in layers {
-        let next = if layer is Dropout { carried } else { emit_inference_layer(state, layer, carried) }
+        let next = if layer is Dropout {
+            carried
+        } else {
+            emit_inference_layer(state, layer, carried)
+        }
         if next is null {
             __prim__.graph_free(builder)
             return (null, state.refused ?? "a layer the exporter does not express")
@@ -139,7 +145,12 @@ fn emit_attention(state: Build, layer: any, input: Built) -> Built? {
         for row in 0..seq {
             for column in 0..seq { mask.push(if column > row { MASKED } else { 0.0 }) }
         }
-        scores = __prim__.graph_binary(b, scores, __prim__.graph_constant(b, mask, [seq, seq]), OP_ADD)
+        scores = __prim__.graph_binary(
+            b,
+            scores,
+            __prim__.graph_constant(b, mask, [seq, seq]),
+            OP_ADD
+        )
     }
     let weights = __prim__.graph_softmax(b, scores, 3)
     let context = __prim__.graph_matmul(b, weights, vh)
@@ -207,7 +218,12 @@ fn emit_group_norm(state: Build, layer: any, input: Built) -> Built? {
         return null
     }
     let params = layer.parameters()
-    let scaled = __prim__.graph_binary(b, reshaped(state, normed, s), state.parameter(params[0]), OP_MUL)
+    let scaled = __prim__.graph_binary(
+        b,
+        reshaped(state, normed, s),
+        state.parameter(params[0]),
+        OP_MUL
+    )
     return Built(__prim__.graph_binary(b, scaled, state.parameter(params[1]), OP_ADD), s)
 }
 

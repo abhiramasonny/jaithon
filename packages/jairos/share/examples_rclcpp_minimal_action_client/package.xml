@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>examples_rclcpp_minimal_action_client</name>
+  <version>0.19.7</version>
+  <description>jaiROS equivalents of the examples_rclcpp_minimal_action_client executables of ros2/examples (jazzy, Apache-2.0, see LICENSE).</description>
+  <maintainer email="noreply@jaithon.dev">jaiROS</maintainer>
+  <license>Apache License 2.0</license>
+  <export>
+    <jairos>
+      <module name="jairos.demos.examples"/>
+      <executable name="action_client_member_functions" component="jairos.demos.examples" plugin="examples_rclcpp_minimal_action_client::Member"/>
+      <executable name="action_client_not_composable" component="jairos.demos.examples" plugin="examples_rclcpp_minimal_action_client::NotComposable"/>
+      <executable name="action_client_not_composable_with_feedback" component="jairos.demos.examples" plugin="examples_rclcpp_minimal_action_client::WithFeedback"/>
+      <executable name="action_client_not_composable_with_cancel" component="jairos.demos.examples" plugin="examples_rclcpp_minimal_action_client::WithCancel"/>
+    </jairos>
+  </export>
+</package>

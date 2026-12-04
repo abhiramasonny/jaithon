@@ -31,7 +31,7 @@ for probe in tests/bench/shapes/*.jai; do run run "$probe"; done
 echo "  PGO     training: compiler"
 run check --no-cache lib/jaithon
 run fmt --check lib/jaithon
-run run --no-cache examples/hello.jai
+run run --no-cache examples/tour/main.jai
 
 echo "  PGO     training: suites"
 JAITHON_TEST_FORK=0 run test tests/lang tests/stdlib tests/checker

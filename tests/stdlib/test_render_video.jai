@@ -21,7 +21,21 @@ fn _ffprobe() -> str {
 }
 
 fn _entry(tool: str, path: str, what: str) -> str {
-    let r = run([tool, "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries", what, "-of", "csv=p=0", path])
+    let r = run(
+        [
+            tool,
+            "-v",
+            "error",
+            "-count_frames",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            what,
+            "-of",
+            "csv=p=0",
+            path,
+        ]
+    )
     return r.stdout.strip()
 }
 
@@ -44,7 +58,9 @@ fn _scene() -> Scene {
         Material([0.8, 0.15, 0.12, 1.0], roughness: 0.4),
         transform(quat.from_axis_angle(vec3(0.0, 0.0, 1.0), 0.6), vec3(2.0, 1.0, 0.5))
     )
-    scene.add_light(PointLight(vec3(-1.0, -2.0, 3.0), [1.0, 0.8, 0.6], intensity: 15.0, range: 12.0))
+    scene.add_light(
+        PointLight(vec3(-1.0, -2.0, 3.0), [1.0, 0.8, 0.6], intensity: 15.0, range: 12.0)
+    )
     return scene
 }
 
@@ -62,8 +78,8 @@ fn _mean_abs_diff(a: array[any], b: array[any], count: int) -> float {
     while i < count {
         let p = x[i]
         let q = y[i]
-        total += math.abs((p & 255) - (q & 255)) + math.abs(((p >> 8) & 255) - ((q >> 8) & 255))
-        total += math.abs(((p >> 16) & 255) - ((q >> 16) & 255))
+        total += math.abs((p & 255) - (q & 255)) + math.abs((p >> 8 & 255) - (q >> 8 & 255))
+        total += math.abs((p >> 16 & 255) - (q >> 16 & 255))
         n += 3
         i += 5
     }
@@ -78,7 +94,10 @@ fn test_a_rotating_scene_records_to_hevc() -> void {
     let scene = _scene()
     defer { scene.free() }
     let path = f"{dir}/rot.mp4"
-    assert_eq(record_scene(scene, _camera, path, frames: 60, width: 640, height: 360, fps: 30.0), 60)
+    assert_eq(
+        record_scene(scene, _camera, path, frames: 60, width: 640, height: 360, fps: 30.0),
+        60
+    )
     assert_eq(_entry(probe_tool, path, "stream=codec_name"), "hevc")
     assert_eq(_entry(probe_tool, path, "stream=nb_read_frames"), "60")
     assert_eq(_entry(probe_tool, path, "stream=width"), "640")
@@ -118,7 +137,7 @@ fn test_pixels_write_an_odd_sized_h264_mov_with_explicit_times() -> void {
     let path = f"{dir}/odd.mov"
     let video = VideoWriter(path, 101, 75, fps: 10.0, codec: "h264", quality: 0.9)
     let pixels = array(U32, 101 * 75, device: CPU)
-    for i in 0..(101 * 75) { pixels[i] = 0xFF2020F0 }
+    for i in 0..101 * 75 { pixels[i] = 0xFF2020F0 }
     for k in 0..10 { video.write(pixels, time: k * 0.1) }
     assert_eq(video.close(), 10)
     assert_eq(video.close(), 10)
@@ -127,9 +146,9 @@ fn test_pixels_write_an_odd_sized_h264_mov_with_explicit_times() -> void {
     assert_eq(_entry(probe_tool, path, "stream=width"), "102")
     assert_eq(_entry(probe_tool, path, "stream=height"), "76")
     let (px, w, h) = read_frame(path, 0.5)
-    let p = px.raw()[(h // 2) * w + w // 2]
+    let p = px.raw()[h // 2 * w + w // 2]
     assert_near(p & 255, 0xF0, 12.0)
-    assert_near((p >> 16) & 255, 0x20, 12.0)
+    assert_near(p >> 16 & 255, 0x20, 12.0)
 }
 
 fn test_video_writer_rejects_bad_use() -> void {
@@ -160,7 +179,7 @@ fn test_the_ffmpeg_pipe_fallback_writes_an_odd_sized_video() -> void {
     defer { unset_env("JAITHON_VIDEO_FFMPEG") }
     let video = VideoWriter(path, 101, 75, fps: 10.0, codec: "hevc")
     let pixels = array(U32, 101 * 75, device: CPU)
-    for i in 0..(101 * 75) { pixels[i] = 0xFF2020F0 }
+    for i in 0..101 * 75 { pixels[i] = 0xFF2020F0 }
     for _ in 0..5 { video.write(pixels) }
     assert_eq(video.close(), 5)
     assert_eq(_entry(probe_tool, path, "stream=codec_name"), "hevc")

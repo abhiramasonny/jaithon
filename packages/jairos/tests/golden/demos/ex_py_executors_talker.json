@@ -1,0 +1,14 @@
+{
+ "scenario": "ex_py_executors_talker",
+ "procs": {
+  "node": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [talker]: Publishing: \"Hello World: 0\"",
+    "[INFO] [T] [talker]: Publishing: \"Hello World: 1\"",
+    "[INFO] [T] [talker]: Publishing: \"Hello World: 2\""
+   ],
+   "exit": null
+  }
+ }
+}

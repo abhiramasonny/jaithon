@@ -28,7 +28,7 @@ JAITHON_PATH="$root/lib" "$jaithon" run "$root/tests/baremetal/fmt_test.jai" >"$
     || { fail "float formatter"; cat "$out/fmt_test.txt" >&2; }
 
 for demo in quat_integrate kalman15 attitude_loop; do
-    src="$root/examples/baremetal/$demo.jai"
+    src="$root/tests/baremetal/$demo.jai"
     if ! "$root/scripts/baremetal/build.sh" "$src" >"$out/$demo.build.log" 2>&1; then
         fail "$demo: build"; cat "$out/$demo.build.log" >&2; continue
     fi
@@ -75,7 +75,7 @@ if [[ -x "$renode" ]]; then
         (cd "$renode_dir" && perl -e 'alarm 120; exec @ARGV' ./renode --disable-xwt --console --plain "$out/h7.resc") >"$out/renode.log" 2>&1
     }
     for demo in quat_integrate kalman15 attitude_loop; do
-        "$root/scripts/baremetal/build.sh" "$root/examples/baremetal/$demo.jai" -b stm32h743 >"$out/$demo.h7.build.log" 2>&1 \
+        "$root/scripts/baremetal/build.sh" "$root/tests/baremetal/$demo.jai" -b stm32h743 >"$out/$demo.h7.build.log" 2>&1 \
             || { fail "$demo: stm32h743 build"; continue; }
         run_renode "$out/$demo-stm32h743.elf" "$out/$demo.h7.txt"
         if diff <(grep -v -E '^(cycles per iteration|ticks) ' "$out/$demo.host.txt") \

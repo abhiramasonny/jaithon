@@ -11,6 +11,7 @@
       <executable name="turtlesim_node" component="jairos.demos.turtlesim" plugin="turtlesim::Turtlesim"/>
       <executable name="mimic" component="jairos.demos.turtlesim" plugin="turtlesim::Mimic"/>
       <executable name="draw_square" component="jairos.demos.turtlesim" plugin="turtlesim::DrawSquare"/>
+      <executable name="turtle_teleop_key" component="jairos.demos.turtlesim" plugin="turtlesim::TeleopTurtle"/>
     </jairos>
   </export>
 </package>

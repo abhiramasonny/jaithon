@@ -75,7 +75,11 @@ fn bench_video(codec: str, width: int, height: int, frames: int) -> void {
     let target = Target.offscreen_target(width, height)
     defer { target.free() }
     let r = Renderer(target)
-    let cam = Camera(look_at(vec3(-60.0, -45.0, 35.0), vec3(0.0, 0.0, 0.0)), fov_y: 0.8, far: 1000.0)
+    let cam = Camera(
+        look_at(vec3(-60.0, -45.0, 35.0), vec3(0.0, 0.0, 0.0)),
+        fov_y: 0.8,
+        far: 1000.0
+    )
     let path = f"{temp_dir()}/jaithon_bench_{codec}.mp4"
     let video = VideoWriter(path, width, height, 60.0, codec, 0.7)
     r.render(scene, cam)
@@ -88,7 +92,9 @@ fn bench_video(codec: str, width: int, height: int, frames: int) -> void {
     }
     video.close()
     let per = (monotonic_ns() - t0) / 1e9 / frames
-    print(f"| {codec} encode from a GPU target, {width}x{height}, render + encode | {1.0 / per:.0f} fps | {per * 1000.0:.2f} ms/frame | |")
+    print(
+        f"| {codec} encode from a GPU target, {width}x{height}, render + encode | {1.0 / per:.0f} fps | {per * 1000.0:.2f} ms/frame | |"
+    )
 }
 
 fn bench_camera(width: int, height: int, renders: int, depth: bool) -> void {

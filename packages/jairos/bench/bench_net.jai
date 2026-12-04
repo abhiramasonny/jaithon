@@ -108,7 +108,19 @@ fn ping(kind: str, size: int, n: int) -> list[float] {
         let at = REMOTE.find(":")
         let home = env("HOME") ?? ""
         let line = f"cd {REMOTE.slice(at + 1, REMOTE.len())} && JAIROS_NET={REMOTE_IP} JAIROS_PEERS={LOCAL_IP} JAIROS_NET_MULTICAST=0 JAIROS_NET_MTU={MTU} ./jaithon run packages/jairos/bench/bench_net.jai pong {kind} {size} {n} -"
-        child = spawn(["ssh", "-o", "IdentityAgent=none", "-i", f"{home}/.ssh/id_ed25519", "-o", "BatchMode=yes", REMOTE.slice(0, at), line])
+        child = spawn(
+            [
+                "ssh",
+                "-o",
+                "IdentityAgent=none",
+                "-i",
+                f"{home}/.ssh/id_ed25519",
+                "-o",
+                "BatchMode=yes",
+                REMOTE.slice(0, at),
+                line,
+            ]
+        )
     } else {
         port_a = free_port()
         port_b = free_port()
@@ -119,17 +131,28 @@ fn ping(kind: str, size: int, n: int) -> list[float] {
         e["JAIROS_PEERS"] = f"127.0.0.1:{port_a}"
         e["JAIROS_NET_MULTICAST"] = "0"
         e["JAIROS_HOST_TAG"] = f"bq{pid() % 100000}"
-        child = spawn([exe_path(), "run", argv()[0], "pong", kind, f"{size}", f"{n}", report], environment: e)
+        child = spawn(
+            [exe_path(), "run", argv()[0], "pong", kind, f"{size}", f"{n}", report],
+            environment: e
+        )
     }
     child.close_stdin()
-    let cfg = NetConfig(address: LOCAL_IP, port: port_a, peers: [f"{REMOTE_IP}:{port_b}"], tag: tag, mtu: MTU)
+    let cfg = NetConfig(
+        address: LOCAL_IP,
+        port: port_a,
+        peers: [f"{REMOTE_IP}:{port_b}"],
+        tag: tag,
+        mtu: MTU
+    )
     let ctx = Context(args: [], domain_id: DOMAIN, net: cfg)
     let node = Node("bench_net_ping", context: ctx, enable_rosout: false)
     let ex = SingleThreadedExecutor(ctx)
     ex.add_node(node)
     var acked = 0
     var rtts: list[int] = []
-    node.subscribe(Int64, "bench_net_ack", fn(m: any) -> void { acked = m.data }, qos: QoS(depth: 10))
+    node.subscribe(Int64, "bench_net_ack", fn(m: any) -> void {
+        acked = m.data
+    }, qos: QoS(depth: 10))
     node.subscribe(type_of_kind(kind), "bench_net_pong", fn(m: any) -> void {
         rtts.push(monotonic_ns() - read_stamp(kind, m))
         acked += 1
@@ -138,7 +161,8 @@ fn ping(kind: str, size: int, n: int) -> list[float] {
     let msg = make(kind, size)
     let back = if echo { "bench_net_pong" } else { "bench_net_ack" }
     let deadline = monotonic_ns() + 60_000_000_000
-    while (p.get_subscription_count() == 0 or node.count_publishers(back) == 0) and monotonic_ns() < deadline {
+    while (p.get_subscription_count() == 0 or node.count_publishers(back) == 0) and
+        monotonic_ns() < deadline {
         ex.spin_once(0.01)
     }
     var start = 0
@@ -159,7 +183,12 @@ fn ping(kind: str, size: int, n: int) -> list[float] {
     } else {
         let parts = read_file(report).strip().split(" ")
         Path(report).remove()
-        out = [parts[0].to_float() ?? 0.0, parts[1].to_float() ?? 0.0, parts[2].to_float() ?? 0.0, rate]
+        out = [
+            parts[0].to_float() ?? 0.0,
+            parts[1].to_float() ?? 0.0,
+            parts[2].to_float() ?? 0.0,
+            rate,
+        ]
         for t in [tag, f"bq{pid() % 100000}"] {
             let name = registry_name(DOMAIN, t)
             if SharedMemory.exists(name) { SharedMemory.unlink(name) }

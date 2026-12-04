@@ -3,9 +3,11 @@
 #: that refine them back to a kind, and objects held across collecting calls.
 class Cell {
     pub var v: any
+
     fn init(self, v: any) {
         self.v = v
     }
+
     pub fn get(self) -> any {
         return self.v
     }
@@ -14,10 +16,12 @@ class Cell {
 class Pair {
     pub var a: int
     pub var b: int
+
     fn init(self, a: int, b: int) {
         self.a = a
         self.b = b
     }
+
     pub fn sum(self) -> int {
         return self.a + self.b
     }
@@ -26,6 +30,7 @@ class Pair {
 class Holder {
     pub var item: any
     pub var count: int
+
     fn init(self) {
         self.item = null
         self.count = 0
@@ -34,6 +39,7 @@ class Holder {
 
 class Leaf {
     pub var w: int
+
     fn init(self, w: int) {
         self.w = w
     }
@@ -120,7 +126,7 @@ fn sorter(c: Cell, n: int) -> int {
         if v < i {
             lt = lt + 1
         }
-        if not (v >= i) {
+        if not v >= i {
             lt = lt + 1
         }
         i = i + 1
@@ -136,7 +142,7 @@ fn mix(n: int) -> int {
         let v = pick(i)
         if v == null {
             nulls = nulls + 1
-        } else if v == i {
+        } elif v == i {
             ints = ints + 1
         }
         i = i + 1
@@ -207,7 +213,7 @@ fn widen(n: int) -> float {
     var t = 0.0
     var i = 0
     while i < n {
-        let f: float = pick(i * 4 + (i % 2))
+        let f: float = pick(i * 4 + i % 2)
         t = t + f
         i = i + 1
     }
@@ -337,7 +343,7 @@ fn decs(n: int) -> int {
     var i = 0
     while i < n {
         let v = pick(i * 4)
-        acc = acc + (v - 1) + (v * 3) + (v + 2)
+        acc = acc + (v - 1) + v * 3 + (v + 2)
         i = i + 1
     }
     return acc
