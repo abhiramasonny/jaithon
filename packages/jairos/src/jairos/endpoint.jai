@@ -295,6 +295,11 @@ fn _late_mismatch(node: any, warned: dict[int, bool], topic: str, pub_rec: any, 
     node.get_logger().error(incompatible_message(topic, who_pub, offered, who_sub, requested, reasons))
 }
 
+fn _id_record(g: dict[str, any], rec: dict[str, any]) -> any {
+    if rec.get("net") != null { return (g.get("net_ids") ?? {}).get(f"{rec["host"]}/{rec["pid"]}") }
+    return (g.get("ids") ?? {}).get(rec["pid"])
+}
+
 fn _record_incompat(node: any, peer: int, policy: PolicyKind) -> void {
     node.rt.domain.update(fn(g: dict[str, any]) -> any {
         let seen = g["incompat"].get(peer) ?? [0, 0]
@@ -464,8 +469,7 @@ pub class Publisher[T] {
                 var peer: any = null
                 let sec = rt.ctx.security
                 if remote and sec != null {
-                    if rec.get("net") != null { continue }
-                    peer = sec.peer_from(rt.domain.domain_id, rec["pid"], (g.get("ids") ?? {}).get(rec["pid"]))
+                    peer = sec.peer_from(rt.domain.domain_id, rec["pid"], _id_record(g, rec))
                     if not sec.admit(peer, rec, false) { continue }
                 }
                 let reliable = self.qos.reliability == Reliability.RELIABLE and requested.reliability != Reliability.BEST_EFFORT
@@ -475,7 +479,7 @@ pub class Publisher[T] {
                 let local = if rec["rid"] == rt.rid { rt.subs.get(rec["id"]) } else { null }
                 let inbox = if local == null { g["inboxes"].get(rec["rid"]) } else { null }
                 let shm = if remote and not over_net { rt.port.link_for(self, rec, peer) } else { (-1, 0) }
-                let net = if over_net and rt.port != null { rt.port.net_link(self, rec, reliable, keep_all, cap) } else { null }
+                let net = if over_net and rt.port != null { rt.port.net_link(self, rec, reliable, keep_all, cap, peer) } else { null }
                 if local == null and inbox == null and shm[0] < 0 and net == null { continue }
                 let transient = self.qos.durability == Durability.TRANSIENT_LOCAL and requested.durability != Durability.VOLATILE
                 let made = _Link(rec["id"], local, inbox, rec["pending"], reliable, keep_all, cap, transient, rec["adapter"])
@@ -1225,8 +1229,7 @@ pub class Subscription[T] {
             let offered = QoS.from_dict(rec["qos"])
             if check_compatible(offered, self.qos).len() > 0 { continue }
             if sec != null and rec.get("remote") == true {
-                if rec.get("net") != null { continue }
-                let peer = sec.peer_from(self.rt.domain.domain_id, rec["pid"], (g.get("ids") ?? {}).get(rec["pid"]))
+                let peer = sec.peer_from(self.rt.domain.domain_id, rec["pid"], _id_record(g, rec))
                 if not sec.admit(peer, rec, true) { continue }
                 rec["xpub"] = if peer != null { peer.x_public } else { null }
             }

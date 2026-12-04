@@ -12,7 +12,8 @@ from .transport import SG_HEADER, READERS, RD_BYTES, RD_STATE, RD_PID, RD_SUB, R
 from .transport import RD_TAKEN, RD_AGE_SUM, RD_AGE_MAX, RD_FIRST, RD_LAST, RD_REJECTED
 from .qos import QoS, History, Reliability, check_compatible, policy_name
 from .network import NetSender, NetLink, NetAssert, net_id, CMD_RX
-from .netrx import NetReceiver
+from .netrx import NetReceiver, net_key
+from .security.guard import PROTECT_NONE
 from .security.crypto import random_bytes
 from .security.guard import seal_payload, open_payload
 
@@ -189,12 +190,13 @@ pub class HostGraph {
         var ids: dict[int, any] = {}
         g["ids"] = ids
         let entries = self.reg.entries()
+        g["net_ids"] = {}
         var addrs: dict[str, list[any]] = {}
         var net_on = false
         for (_slot, owner, rec) in entries {
             if rec["k"] != "net" { continue }
             if rec.get("host") != null {
-                addrs[f"{rec["host"]}/{rec["hpid"]}"] = [rec["ip"], rec["port"], rec["key"]]
+                addrs[f"{rec["host"]}/{rec["hpid"]}"] = [rec["ip"], rec["port"], rec["key"], rec.get("nsig")]
             } elif owner != 0 {
                 net_on = true
             }
@@ -284,6 +286,12 @@ pub class HostGraph {
         let hpid = rec["hpid"]
         if host == my_host { return }
         let kind = rec["k"]
+        if kind == "id" {
+            let addr = addrs.get(f"{host}/{hpid}")
+            if self.security == null or addr == null or not self.security.net_verified(self.domain_id, hpid, host, addr, rec) { return }
+            g["net_ids"][f"{host}/{hpid}"] = rec
+            return
+        }
         if kind == "node" {
             let n: dict[str, any] = {
                 "name": rec["name"],
@@ -441,10 +449,15 @@ pub class HostPort {
 
     #: Open a network stream from publisher `p` to the subscription `rec` on another host, or null
     #: when this process is off the network.
-    pub fn net_link(self, p: any, rec: dict[str, any], reliable: bool, keep_all: bool, cap: int) -> NetLink? {
+    pub fn net_link(self, p: any, rec: dict[str, any], reliable: bool, keep_all: bool, cap: int, peer: any = null) -> NetLink? {
         if self.net == null or rec.get("net") == null { return null }
         let sender: NetSender = self.net
-        return sender.open(self.rt.domain.next_id(), p.id, rec, reliable, keep_all, cap)
+        let sec = self.rt.ctx.security
+        let mode = if sec != null { sec.protection(p.topic) } else { PROTECT_NONE }
+        if mode != PROTECT_NONE and peer == null { return null }
+        let link = sender.open(self.rt.domain.next_id(), p.id, rec, reliable, keep_all, cap)
+        if mode != PROTECT_NONE { link.protect(mode, net_key(sec, peer.x_public, p.gid, rec["gid"])) }
+        return link
     }
 
     #: Queue the sample `p` is publishing on network stream `link`; returns a `PUSH_*` code.

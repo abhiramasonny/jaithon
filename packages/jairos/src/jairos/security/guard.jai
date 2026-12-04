@@ -55,6 +55,10 @@ pub fn open_payload(mode: int, key: bytes, segment: str, seq: int, ts: int, payl
     return open(key, nonce(seq), aad, payload)
 }
 
+fn _net_statement(domain_id: int, pid: int, host: int, ip: str, port: int, key: int, x: str) -> str {
+    return f"jairos net|{domain_id}|{pid}|{host}|{ip}|{port}|{key}|{x}"
+}
+
 fn _truthy(v: str?) -> bool { return v != null and v.lower() == "true" }
 
 let _NODE_SERVICES: list[str] = [
@@ -87,6 +91,7 @@ pub class Security {
     var warned: dict[str, bool]
     var record_key: str
     var record: dict[str, any]
+    var nets: dict[str, bool]
 
     pub fn init(self, identity: Identity, keystore: str, strategy: Strategy) {
         self.identity = identity
@@ -99,6 +104,7 @@ pub class Security {
         self.warned = {}
         self.record_key = ""
         self.record = {}
+        self.nets = {}
     }
 
     #: The security of a context from the environment, like rcl: `ROS_SECURITY_ENABLE=true` turns
@@ -178,6 +184,33 @@ pub class Security {
             "sig": ed25519_sign(self.identity.seed, statement).hex(),
         }
         return self.record
+    }
+
+    #: The signature that binds this process's network address (host id, ip, port, key) to its
+    #: identity, carried in its gossiped `net` record.
+    pub fn sign_net(self, domain_id: int, pid: int, host: int, ip: str, port: int, key: int) -> str {
+        return ed25519_sign(self.identity.seed, _net_statement(domain_id, pid, host, ip, port, key, self.x_public.hex())).hex()
+    }
+
+    #: Whether the identity in record `rec` of process `pid` on `host` signed that process's network
+    #: address `addr` (`[ip, port, key, signature]`), so a copied identity record cannot be
+    #: presented from another address.
+    pub fn net_verified(self, domain_id: int, pid: int, host: int, addr: list[any], rec: dict[str, any]) -> bool {
+        if addr.len() < 4 or addr[3] == null { return false }
+        let key = f"{host}|{pid}|{addr}|{rec.get("sig")}"
+        let known = self.nets.get(key)
+        if known != null { return known }
+        var ok = false
+        try {
+            let doc = verify_cert(self.identity.ca, rec["cert"], unhex(rec["csig"]), __prim__.time_wall() // 1_000_000_000)
+            let statement = _net_statement(domain_id, pid, host, addr[0], addr[1], addr[2], rec["x"])
+            ok = doc["enclave"] == rec["enclave"] and ed25519_verify(unhex(doc["public"]), statement, unhex(addr[3]))
+        } catch e: Error {
+            ok = false
+        }
+        if not ok { get_logger("jairos.security").warn(f"process {pid} on host {host} presents an identity its network address does not prove") }
+        self.nets[key] = ok
+        return ok
     }
 
     #: The verified peer behind identity record `rec` of process `pid`, or null when it does not

@@ -8,7 +8,7 @@ from jairos.msg.example_interfaces import AddTwoInts, Fibonacci
 from jairos.msg.sensor_msgs import Image
 from jairos.msg.tf2_msgs import TFMessage
 from jairos.tf2.buffer import BufferCore
-from jairos.host import registry_name, HostRegistry
+from jairos.host import registry_name, HostRegistry, host_enabled
 from jairos.network import net_config_from_env, parse_peer
 from std.io import Path, read_file
 from std.net import UdpSocket
@@ -619,5 +619,6 @@ fn test_environment_decides_whether_to_network() -> void {
     assert_eq(parse_peer("robot:7000", 0), ("robot", 7000))
     set_env("ROS_AUTOMATIC_DISCOVERY_RANGE", "OFF")
     assert_eq(net_config_from_env(), null)
+    assert_false(host_enabled(null, false), "OFF also keeps this host's processes apart")
     for k in keys { set_env(k, saved[k] ?? "") }
 }

@@ -376,7 +376,7 @@ class _Remote {
 }
 
 fn _kind_rank(k: str) -> int {
-    if k == "net" { return 0 }
+    if k == "net" or k == "id" { return 0 }
     if k == "node" { return 1 }
     if k == "sub" { return 2 }
     if k == "pub" { return 3 }
@@ -386,6 +386,7 @@ fn _kind_rank(k: str) -> int {
 fn _record_key(pid: int, rec: dict[str, any]) -> str? {
     let k = rec["k"]
     if k == "net" { return f"{pid}a" }
+    if k == "id" { return f"{pid}d" }
     if k == "node" { return f"{pid}n{rec["id"]}" }
     if k == "pub" or k == "sub" { return f"{pid}e{rec["id"]}" }
     if k == "incompat" { return f"{pid}i{rec.get("target_host") ?? 0}:{rec["target_pid"]}:{rec["target"]}" }

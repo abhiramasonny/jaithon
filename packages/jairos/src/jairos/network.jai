@@ -4,6 +4,7 @@ from std.isolate import Atomic, Channel, Policy
 from std.net import UdpSocket, resolve
 from std.os import env
 from std.time import monotonic_ns, sleep_until_ns
+from .security.guard import seal_payload
 from .jaiwire import Batch, data_frame, fits_one, mtu_for, send_fragments, is_loopback, is_ipv6, ACK_REQ, MAGIC, VERSION
 
 #: Network isolate command: open a stream to a subscription in another host.
@@ -240,6 +241,9 @@ pub class NetAssert {
     pub fn load(self) -> int { return max(self.created, self.atom.load()) }
 }
 
+#: The label protected network samples are sealed under, with the publication sequence and stamp.
+pub const NET_LABEL: str = "jairos net"
+
 #: One publisher-to-remote-subscription stream as the publishing isolate sees it.
 pub class NetLink {
     pub let sid: int
@@ -260,6 +264,9 @@ pub class NetLink {
     pub var key: str
     pub var mtu: int
     pub var unpaced: bool
+    #: Payload protection (`PROTECT_*`) and the stream's data key (see `netrx.net_key`).
+    pub var mode: int
+    pub var secret: bytes
 
     pub fn init(self, sid: int, ip: str, port: int, rkey: int, sub: int, reliable: bool, keep_all: bool, cap: int) {
         self.sid = sid
@@ -277,6 +284,14 @@ pub class NetLink {
         self.key = f"{ip}:{port}"
         self.mtu = 1200
         self.unpaced = false
+        self.mode = 0
+        self.secret = bytes("")
+    }
+
+    #: Protect this stream's samples with `mode` under `secret`.
+    pub fn protect(self, mode: int, secret: bytes) -> void {
+        self.mode = mode
+        self.secret = secret
     }
 }
 
@@ -359,6 +374,15 @@ pub class NetSender {
     #: Queue sample `pseq` of publisher `pub_id` (native encoding `payload`) on `link`. Returns
     #: PUSH_FULL when a KEEP_ALL subscriber stayed `timeout_ns` behind.
     pub fn push(self, pub_id: int, link: NetLink, payload: any, pseq: int, ts: int, timeout_ns: int) -> int {
+        if link.mode != 0 {
+            self.post(pub_id)
+            let plain: bytes = if payload is bytes { payload } else { payload.to_native() }
+            let sealed = _Staged(pseq, seal_payload(link.mode, link.secret, NET_LABEL, pseq, ts, plain), ts)
+            self.staged[pub_id] = sealed
+            let code = self.send_staged(pub_id, link, sealed, timeout_ns)
+            self.post(pub_id)
+            return code
+        }
         var st = self.staged.get(pub_id)
         if st != null and st.pseq != pseq {
             self.post(pub_id)
@@ -369,6 +393,10 @@ pub class NetSender {
             st = _Staged(pseq, data, ts)
             self.staged[pub_id] = st
         }
+        return self.send_staged(pub_id, link, st, timeout_ns)
+    }
+
+    fn send_staged(self, pub_id: int, link: NetLink, st: any, timeout_ns: int) -> int {
         let s: _Staged = st
         if link.reliable and link.keep_all and link.seq - link.acked.load() >= link.cap {
             self.post(pub_id)
@@ -387,12 +415,12 @@ pub class NetSender {
         let ask = link.keep_all and link.reliable and link.seq - link.acked.load() >= max(1, link.cap // 2)
         let flags = if ask { ACK_REQ } else { 0 }
         if direct {
-            self.batches[link.key].add_data(link.sub, pub_id, link.seq, pseq, ts, s.payload, flags)
+            self.batches[link.key].add_data(link.sub, pub_id, link.seq, s.pseq, s.ts, s.payload, flags)
             self.dirty[link.key] = true
         } elif link.unpaced {
             let fd = self.conn(link.key, link.ip, link.port)
             let head: list[any] = [MAGIC, VERSION, self.shared.domain_id, self.shared.key]
-            send_fragments(fd, head, link.sub, pub_id, link.seq, pseq, ts, s.payload, mtu, flags)
+            send_fragments(fd, head, link.sub, pub_id, link.seq, s.pseq, s.ts, s.payload, mtu, flags)
             direct = true
         } else {
             s.hand_off = true

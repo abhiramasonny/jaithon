@@ -4,7 +4,9 @@ from std.net import UdpSocket
 from std.time import monotonic_ns
 from .jaiwire import Batch, RxStream, parse_header, parse_frames, parse_single_data, acknack_frame, ping_frame
 from .jaiwire import K_DATA, K_FRAG, K_HB
-from .network import NetShared, net_id
+from .network import NetShared, net_id, NET_LABEL
+from .security.crypto import derive, x25519
+from .security.guard import open_payload, PROTECT_NONE
 
 const DATA: int = 0
 const ENC_NATIVE: int = 1
@@ -12,24 +14,32 @@ const RECV_MAX: int = 65536
 const PING_NS: int = 2_000_000_000
 const KEEP_ALL_DEFAULT_CAP: int = 1000
 
+#: The data key of the network stream from publisher `pub_gid` to subscription `sub_gid`: X25519
+#: between this process's identity key and the peer's, so only those two processes know it.
+pub fn net_key(sec: any, peer_x: bytes, pub_gid: list[int], sub_gid: list[int]) -> bytes {
+    return derive("jairos net key", [x25519(sec.x_secret, peer_x), bytes(pub_gid).hex(), bytes(sub_gid).hex()])
+}
+
 #: Fault injection for tests: drops, reorders and size limits applied to received datagrams.
 pub class Fault {
     let drop_pct: int
     let reorder_pct: int
     let max_bytes: int
+    let flip_pct: int
     let bw: float
     var tokens: float
     var refilled: int
     var held: bytes?
     var state: int
 
-    #: Parse `drop=N,reorder=N,max=N,bw=N` (bw: a bottleneck of N Mbit/s with a 64 KB buffer that
-    #: drops what does not fit).
+    #: Parse `drop=N,reorder=N,max=N,bw=N,flip=N` (bw: a bottleneck of N Mbit/s with a 64 KB buffer
+    #: that drops what does not fit; flip: percent of datagrams whose last byte is changed).
     pub fn init(self, spec: str) {
         var drop_pct = 0
         var reorder_pct = 0
         var max_bytes = 0
         var bw = 0
+        var flip_pct = 0
         for part in spec.split(",") {
             let kv = part.strip().split("=")
             if kv.len() != 2 { continue }
@@ -38,10 +48,12 @@ pub class Fault {
             if kv[0] == "reorder" { reorder_pct = v }
             if kv[0] == "max" { max_bytes = v }
             if kv[0] == "bw" { bw = v }
+            if kv[0] == "flip" { flip_pct = v }
         }
         self.drop_pct = drop_pct
         self.reorder_pct = reorder_pct
         self.max_bytes = max_bytes
+        self.flip_pct = flip_pct
         self.bw = float(bw) * 125_000.0
         self.tokens = 65_536.0
         self.refilled = monotonic_ns()
@@ -66,6 +78,12 @@ pub class Fault {
             self.tokens -= float(d.len())
         }
         if self.roll() < self.drop_pct { return null }
+        if self.flip_pct > 0 and d.len() > 0 and self.roll() < self.flip_pct {
+            var b: list[int] = []
+            for x in d { b.push(x) }
+            b[b.len() - 1] = b[b.len() - 1] ^ 0x5A
+            return bytes(b)
+        }
         if self.roll() < self.reorder_pct {
             let before = self.held
             self.held = d
@@ -90,6 +108,9 @@ class _Rx {
     pub var lifespan: int
     pub var atom: any
     pub var cap: int
+    pub var mode: int
+    pub var secret: bytes
+    pub var last_pseq: int
 
     pub fn init(self, stream: RxStream, ip: str, port: int, sub: int, pub_id: int, gid_id: int) {
         self.stream = stream
@@ -105,6 +126,19 @@ class _Rx {
         self.lifespan = 0
         self.atom = null
         self.cap = 0
+        self.mode = 0
+        self.secret = bytes("")
+        self.last_pseq = 0
+    }
+
+    #: The payload of publication `pseq` stamped `ts`, opened when the stream is protected; null
+    #: when it does not authenticate or replays an earlier publication.
+    pub fn open(self, pseq: int, ts: int, payload: bytes) -> bytes? {
+        if self.mode == 0 { return payload }
+        if pseq <= self.last_pseq { return null }
+        let data = open_payload(self.mode, self.secret, NET_LABEL, pseq, ts, payload)
+        if data != null { self.last_pseq = pseq }
+        return data
     }
 }
 
@@ -298,7 +332,31 @@ pub class NetReceiver {
         let p = g["endpoints"].get(gid_id)
         if p == null { return null }
         let reliable = p["qos"]["reliability"] == 1 and s["qos"]["reliability"] != 2
-        return _Rx(RxStream(reliable), peer.ip, peer.port, sub, pub_id, gid_id)
+        let rx = _Rx(RxStream(reliable), peer.ip, peer.port, sub, pub_id, gid_id)
+        if not self.guard(g, rx, p, s) { return null }
+        return rx
+    }
+
+    fn guard(self, g: dict[str, any], rx: _Rx, p: dict[str, any], s: dict[str, any]) -> bool {
+        let sec = self.rt.ctx.security
+        if sec == null { return true }
+        let id_rec = (g.get("net_ids") ?? {}).get(f"{p["host"]}/{p["pid"]}")
+        let who = sec.peer_from(self.rt.domain.domain_id, p["pid"], id_rec)
+        if not sec.admit(who, p, true) { return false }
+        let mode = sec.protection(p["topic"])
+        rx.mode = PROTECT_NONE
+        if mode == PROTECT_NONE { return true }
+        if who == null { return id_rec == null }
+        rx.mode = mode
+        rx.secret = net_key(sec, who.x_public, p["gid"], s["gid"])
+        return true
+    }
+
+    #: How many open receive streams are signed or encrypted.
+    pub fn protected(self) -> int {
+        var n = 0
+        for rx in self.rx.values() { if rx.mode != PROTECT_NONE { n += 1 } }
+        return n
     }
 
     fn hand_over(self, g: dict[str, any], rx: _Rx, pseq: int, ts: int, payload: bytes) -> bool {
@@ -307,6 +365,8 @@ pub class NetReceiver {
             let p = g["endpoints"].get(rx.gid_id)
             let sub = self.rt.subs.get(rx.sub)
             rx.target = if p == null { null } else { sub }
+            let s_rec = g["endpoints"].get(rx.sub)
+            if p != null and s_rec != null and not self.guard(g, rx, p, s_rec) { rx.target = null }
             if p != null {
                 rx.gid = p["gid"]
                 rx.lifespan = p["qos"]["lifespan"]
@@ -324,8 +384,13 @@ pub class NetReceiver {
             rx.stream.next -= 1
             return false
         }
+        let data = rx.open(pseq, ts, payload)
+        if data == null {
+            self.rt.ctx.security.rejected += 1
+            return true
+        }
         let expires = if rx.lifespan > 0 { self.rt.domain.time.system_ns() + rx.lifespan } else { 0 }
-        s.enqueue([DATA, rx.sub, payload, ts, rx.gid_id, pseq, ENC_NATIVE, expires, null, 0], rx.gid)
+        s.enqueue([DATA, rx.sub, data, ts, rx.gid_id, pseq, ENC_NATIVE, expires, null, 0], rx.gid)
         if rx.atom != null { rx.atom.store(monotonic_ns()) }
         if rx.stream.lost > rx.lost_told {
             s.note_lost(rx.stream.lost - rx.lost_told)
@@ -357,8 +422,14 @@ pub class NetReceiver {
                 st.delivered(seq)
                 continue
             }
+            let data = rx.open(sample.pseq, sample.ts, sample.payload)
+            if data == null {
+                self.rt.ctx.security.rejected += 1
+                st.delivered(seq)
+                continue
+            }
             let expires = if lifespan > 0 { self.rt.domain.time.system_ns() + lifespan } else { 0 }
-            let entry: list[any] = [DATA, rx.sub, sample.payload, sample.ts, rx.gid_id, sample.pseq, ENC_NATIVE, expires, null, 0]
+            let entry: list[any] = [DATA, rx.sub, data, sample.ts, rx.gid_id, sample.pseq, ENC_NATIVE, expires, null, 0]
             s.enqueue(entry, p["gid"])
             st.delivered(seq)
             if assert_ != null {
