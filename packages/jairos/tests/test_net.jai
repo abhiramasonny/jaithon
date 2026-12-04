@@ -472,6 +472,29 @@ fn test_imports_left_by_a_crashed_host_are_dropped_at_start() -> void {
     h.close(ctx)
 }
 
+fn test_keep_all_images_cross_a_lossy_link() -> void {
+    let h = Hosts()
+    let fault = "drop=10,reorder=10,max=1300"
+    let cfg = NetConfig(address: "127.0.0.1", port: h.port_a, peers: [f"127.0.0.1:{h.port_b}"], tag: h.tag_a)
+    cfg.fault = fault
+    cfg.rate_mbps = 100
+    let ctx = Context(args: [], domain_id: h.domain, net: cfg)
+    let node = Node("net_test", context: ctx, enable_rosout: false)
+    let ex = SingleThreadedExecutor(ctx)
+    ex.add_node(node)
+    let pre = "/n"
+    let p = node.publisher(Image, pre + "/image", qos: QoS(depth: 4, history: History.KEEP_ALL, keep_all_timeout: 30.0))
+    let child = h.start("image_sub", pre, 6, {"JAIROS_NET_FAULT": fault, "JAIROS_NET_RATE_MBPS": "100"})
+    assert_true(spin_until(ex, || p.get_subscription_count() == 1, 20000), "the receiver never matched")
+    let frame = __prim__.bytes_new([3] * (512 * 2048))
+    for _i in 0..6 { p.publish(Image(width: 512, height: 512, encoding: "rgba8", step: 2048, data: frame)) }
+    assert_eq(child.expect("count", 60000), "6")
+    assert_eq(child.expect("size"), f"{512 * 2048}")
+    quit(node, ex, pre)
+    assert_eq(child.finish(), 0)
+    h.close(ctx)
+}
+
 fn test_other_domains_stay_apart() -> void {
     let h = Hosts()
     let (ctx, node, ex) = setup(h)

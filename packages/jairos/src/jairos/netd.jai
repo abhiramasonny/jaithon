@@ -89,6 +89,7 @@ pub class NetDaemon {
     var backlog: dict[str, list[bytes]]
     var where_: dict[str, (str, int)]
     var rate: dict[str, float]
+    var queued: dict[str, int]
     var tokens: dict[str, float]
     var refilled: dict[str, int]
     var cut_at: dict[str, int]
@@ -101,6 +102,7 @@ pub class NetDaemon {
     var next_hb: int
     var gossip: Gossip?
     var next_elect: int
+    var fault: Fault?
 
     pub fn init(self, ctx: any, shared: NetShared, cfg: NetConfig, data: UdpSocket) {
         self.ctx = ctx
@@ -119,6 +121,7 @@ pub class NetDaemon {
         self.backlog = {}
         self.where_ = {}
         self.rate = {}
+        self.queued = {}
         self.tokens = {}
         self.refilled = {}
         self.cut_at = {}
@@ -131,6 +134,7 @@ pub class NetDaemon {
         self.next_hb = 0
         self.gossip = null
         self.next_elect = 0
+        self.fault = if cfg.fault != "" { Fault(cfg.fault) } else { null }
     }
 
     #: Serve until the context shuts down.
@@ -187,7 +191,7 @@ pub class NetDaemon {
         let k = f"{ip}:{port}"
         let found = self.out.get(k)
         if found != null { return found }
-        let b = Batch(self.shared.domain_id, self.shared.key, mtu_for(ip, self.cfg.mtu))
+        let b = Batch(self.shared.domain_id, self.shared.key, mtu_for(ip, self.cfg.mtu, self.shared.like_remote))
         self.out[k] = b
         self.where_[k] = (ip, port)
         return b
@@ -223,7 +227,7 @@ pub class NetDaemon {
                 }
             } elif kind == CMD_OPEN {
                 let s = TxStream(c[1], c[2], c[3], c[5], c[6], c[7], c[8], c[9], c[10])
-                s.mtu = mtu_for(s.ip, self.cfg.mtu)
+                s.mtu = mtu_for(s.ip, self.cfg.mtu, self.shared.like_remote)
                 self.tx[c[1]] = s
                 self.tx_by_key[f"{c[4]}:{c[5]}:{c[6]}"] = s
             } elif kind == CMD_CLOSE {
@@ -249,6 +253,15 @@ pub class NetDaemon {
         }
         let list_: list[bytes] = q
         list_.push(d)
+        self.queued[k] = (self.queued.get(k) ?? 0) + d.len()
+    }
+
+    fn queue_delay(self, ip: str, port: int) -> int {
+        let k = f"{ip}:{port}"
+        let bytes_ = self.queued.get(k) ?? 0
+        if bytes_ == 0 { return 0 }
+        let r = self.rate.get(k) ?? self.rate_max
+        return int(float(bytes_) / r * 1_000_000_000.0)
     }
 
     fn send_out(self) -> void {
@@ -262,7 +275,7 @@ pub class NetDaemon {
         for k in self.backlog.keys() {
             let q: list[bytes] = self.backlog[k]
             let (ip, port) = self.where_[k]
-            let paced = not ip.starts_with("127.")
+            let paced = not ip.starts_with("127.") or self.shared.like_remote
             var budget = 0.0
             if paced {
                 let r = self.rate.get(k) ?? self.rate_max
@@ -279,6 +292,9 @@ pub class NetDaemon {
                 i += 1
             }
             if paced { self.tokens[k] = budget }
+            var sent_bytes = 0
+            for j in 0..i { sent_bytes += q[j].len() }
+            self.queued[k] = max(0, (self.queued.get(k) ?? 0) - sent_bytes)
             if i >= q.len() {
                 self.backlog.remove(k)
             } else {
@@ -331,7 +347,13 @@ pub class NetDaemon {
             let got = __prim__.net_recv_from(self.data.fd, RECV_MAX, 0)
             if isinstance(got, int) { break }
             n += 1
-            let d: bytes = got[0]
+            var d: bytes = got[0]
+            if self.fault != null {
+                let f: any = self.fault
+                let passed = f.filter(d)
+                if passed == null { continue }
+                d = passed
+            }
             let head = parse_header(d)
             if head == null { continue }
             let (dom, key) = head
@@ -355,7 +377,7 @@ pub class NetDaemon {
                 let t = self.tx_by_key.get(f"{key}:{f.sub}:{f.pub_id}")
                 if t == null { continue }
                 let s: TxStream = t
-                let resend = s.on_acknack(f.a, f.missing, s.mtu, monotonic_ns())
+                let resend = s.on_acknack(f.a, f.missing, s.mtu, monotonic_ns(), 256, self.queue_delay(s.ip, s.port))
                 self.adapt_rate(s, f.missing.len() > 0)
                 if resend.len() > 0 {
                     let b = self.batch(s.ip, s.port)
@@ -510,6 +532,53 @@ pub class NetDaemon {
             let due = gs.next_due
             if self.next_hb == 0 or due < self.next_hb { self.next_hb = due }
         }
+    }
+}
+
+#: Fault injection for tests: drops, reorders and size limits applied to received datagrams.
+pub class Fault {
+    let drop_pct: int
+    let reorder_pct: int
+    let max_bytes: int
+    var held: bytes?
+    var state: int
+
+    #: Parse `drop=N,reorder=N,max=N`.
+    pub fn init(self, spec: str) {
+        var drop_pct = 0
+        var reorder_pct = 0
+        var max_bytes = 0
+        for part in spec.split(",") {
+            let kv = part.strip().split("=")
+            if kv.len() != 2 { continue }
+            let v = kv[1].to_int() ?? 0
+            if kv[0] == "drop" { drop_pct = v }
+            if kv[0] == "reorder" { reorder_pct = v }
+            if kv[0] == "max" { max_bytes = v }
+        }
+        self.drop_pct = drop_pct
+        self.reorder_pct = reorder_pct
+        self.max_bytes = max_bytes
+        self.held = null
+        self.state = 88172645463325252
+    }
+
+    fn roll(self) -> int {
+        self.state = (self.state *% 6364136223846793005 +% 1442695040888963407) & 0x7FFFFFFFFFFFFFFF
+        return (self.state >> 33) % 100
+    }
+
+    #: The datagram to process instead of `d`, or null to drop it. A held datagram is released in
+    #: place of the next one, which is held in turn.
+    pub fn filter(self, d: bytes) -> bytes? {
+        if self.max_bytes > 0 and d.len() > self.max_bytes { return null }
+        if self.roll() < self.drop_pct { return null }
+        if self.roll() < self.reorder_pct {
+            let before = self.held
+            self.held = d
+            return before
+        }
+        return d
     }
 }
 

@@ -110,7 +110,7 @@ pub class Context {
         try { data.set_recv_buffer(8 * 1024 * 1024) } catch _e: Error { }
         try { data.set_send_buffer(4 * 1024 * 1024) } catch _e2: Error { }
         let key = (__prim__.random_u64() & 0x7FFFFFFF) | 1
-        let shared = NetShared(self.domain.domain_id, key, cfg.address, data.local_addr()[1], cfg.mtu, data.fd)
+        let shared = NetShared(self.domain.domain_id, key, cfg.address, data.local_addr()[1], cfg.mtu, data.fd, cfg.fault != "")
         shared.slot = reg.put({"k": "net", "ip": shared.ip, "port": shared.port, "key": key})
         self.domain.net = shared
         reg.bump()

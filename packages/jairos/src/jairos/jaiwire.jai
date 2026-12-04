@@ -40,8 +40,9 @@ pub const K_ACKNACK: int = 4
 pub const K_PING: int = 5
 #: Set on the kind byte when the sender wants an acknack right away.
 pub const ACK_REQ: int = 0x80
-#: Default datagram size limit in bytes (UDP payload).
-pub const DEFAULT_MTU: int = 1400
+#: Default datagram size limit in bytes (UDP payload) towards other hosts: fits a 1280-byte path
+#: (Tailscale, WireGuard, IPv6 minimum) without IP fragmentation, which loses whole datagrams.
+pub const DEFAULT_MTU: int = 1200
 #: Datagram size limit towards loopback addresses, where the kernel moves large datagrams whole.
 pub const LOOPBACK_MTU: int = 60000
 const MAX_NACK_SEQS: int = 64
@@ -51,9 +52,10 @@ const HB_FIRST_NS: int = 2_000_000
 const HB_MAX_NS: int = 250_000_000
 const NACK_GAP_NS: int = 2_000_000
 
-#: The datagram size limit towards `ip`: `LOOPBACK_MTU` for 127.0.0.0/8, else `mtu`.
-pub fn mtu_for(ip: str, mtu: int) -> int {
-    if ip.starts_with("127.") { return max(mtu, LOOPBACK_MTU) }
+#: The datagram size limit towards `ip`: `LOOPBACK_MTU` for 127.0.0.0/8 (unless `like_remote`, as
+#: under fault injection), else `mtu`.
+pub fn mtu_for(ip: str, mtu: int, like_remote: bool = false) -> int {
+    if ip.starts_with("127.") and not like_remote { return max(mtu, LOOPBACK_MTU) }
     return mtu
 }
 
@@ -425,13 +427,13 @@ pub class TxStream {
     #: Apply an acknack: release acknowledged samples and return the frames to resend (fragments
     #: only where the receiver listed them), at most `budget` frames. A sample resent less than one
     #: and a half round trips ago is not resent again (its repair may still be on the way).
-    pub fn on_acknack(self, next: int, missing: list[(int, list[int])], mtu: int, now: int, budget: int = 256) -> list[Frame] {
+    pub fn on_acknack(self, next: int, missing: list[(int, list[int])], mtu: int, now: int, budget: int = 256, queued_ns: int = 0) -> list[Frame] {
         if self.hb_sent_at > 0 {
             let sample = now - self.hb_sent_at
             self.rtt = if self.rtt == 0 { sample } else { (7 * self.rtt + sample) // 8 }
             self.hb_sent_at = 0
         }
-        let gap = max(HB_FIRST_NS, self.rtt + self.rtt // 2)
+        let gap = max(HB_FIRST_NS, self.rtt + self.rtt // 2) + queued_ns
         let upto = min(next - 1, self.last)
         if upto > self.acked_seq {
             for s in (self.acked_seq + 1)..(upto + 1) {

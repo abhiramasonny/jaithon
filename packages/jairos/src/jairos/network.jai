@@ -43,6 +43,10 @@ pub class NetConfig {
     #: Set by ROS_AUTOMATIC_DISCOVERY_RANGE=OFF with static peers: this process keeps a registry of
     #: its own, so it reaches only its static peers.
     pub var private: bool
+    #: Test fault injection on received datagrams (`JAIROS_NET_FAULT=drop=10,reorder=10,max=1300`:
+    #: percent dropped, percent held back behind the next one, larger datagrams dropped). While
+    #: set, loopback peers are treated like remote ones (paced, normal datagram size).
+    pub var fault: str
 
     #: `address` is the IPv4 address of the interface to use ("" picks the one that routes to the
     #: first peer). `port` 0 means the domain's default discovery port.
@@ -52,7 +56,7 @@ pub class NetConfig {
         port: int = 0,
         peers: list[str] = [],
         multicast: bool = false,
-        mtu: int = 1400,
+        mtu: int = 1200,
         lease_ms: int = 5000,
         tag: str = ""
     ) {
@@ -68,6 +72,7 @@ pub class NetConfig {
         self.lease_ms = lease_ms
         self.tag = tag
         self.private = false
+        self.fault = ""
     }
 
     #: Fill defaults that depend on the domain: the discovery port, peer ports and the address.
@@ -146,13 +151,14 @@ pub fn net_config_from_env() -> NetConfig? {
         port: (env("JAIROS_DISCOVERY_PORT") ?? "0").to_int() ?? 0,
         peers: peers,
         multicast: range != "OFF" and range != "LOCALHOST" and (env("JAIROS_NET_MULTICAST") ?? "1") != "0",
-        mtu: (env("JAIROS_NET_MTU") ?? "1400").to_int() ?? 1400,
+        mtu: (env("JAIROS_NET_MTU") ?? "1200").to_int() ?? 1200,
         lease_ms: (env("JAIROS_NET_LEASE_MS") ?? "5000").to_int() ?? 5000,
         tag: env("JAIROS_HOST_TAG") ?? ""
     )
     cfg.private = range == "OFF"
     cfg.scout_port = (env("JAIROS_SCOUT_PORT") ?? "0").to_int() ?? 0
     cfg.rate_mbps = (env("JAIROS_NET_RATE_MBPS") ?? "200").to_int() ?? 200
+    cfg.fault = env("JAIROS_NET_FAULT") ?? ""
     return cfg
 }
 
@@ -170,10 +176,12 @@ pub class NetShared {
     #: The data socket's descriptor: every datagram this process sends to another host leaves from
     #: it, so a peer that pinged it is let back in by stateful filters.
     pub let fd: int
+    #: Treat loopback peers like remote ones (fault injection is on).
+    pub let like_remote: bool
     #: The registry entry that publishes this process's data address.
     pub var slot: int
 
-    pub fn init(self, domain_id: int, key: int, ip: str, port: int, mtu: int, fd: int) {
+    pub fn init(self, domain_id: int, key: int, ip: str, port: int, mtu: int, fd: int, like_remote: bool = false) {
         self.commands = Channel[any](capacity: 65536, policy: Policy.BLOCK)
         self.sleeping = Atomic(0)
         self.stop = Atomic(0)
@@ -183,6 +191,7 @@ pub class NetShared {
         self.port = port
         self.mtu = mtu
         self.fd = fd
+        self.like_remote = like_remote
         self.slot = -1
     }
 }
@@ -283,7 +292,7 @@ pub class NetSender {
     fn conn(self, k: str, ip: str, port: int) -> int {
         let found = self.conns.get(k)
         if found != null { return found }
-        if not ip.starts_with("127.") {
+        if not ip.starts_with("127.") or self.shared.like_remote {
             self.conns[k] = -1
             return -1
         }
@@ -311,7 +320,7 @@ pub class NetSender {
         let k = f"{ip}:{port}"
         let found = self.batches.get(k)
         if found != null { return found }
-        let b = Batch(self.shared.domain_id, self.shared.key, mtu_for(ip, self.shared.mtu))
+        let b = Batch(self.shared.domain_id, self.shared.key, mtu_for(ip, self.shared.mtu, self.shared.like_remote))
         self.batches[k] = b
         self.where_[k] = (ip, port)
         return b
@@ -343,7 +352,7 @@ pub class NetSender {
             }
         }
         link.seq += 1
-        let direct = fits_one(s.payload.len(), mtu_for(link.ip, self.shared.mtu))
+        let direct = fits_one(s.payload.len(), mtu_for(link.ip, self.shared.mtu, self.shared.like_remote))
         if direct {
             let ask = link.reliable and link.keep_all and link.seq - link.acked.load() >= max(1, link.cap // 2)
             self.batch(link.ip, link.port).add(data_frame(link.sub, pub_id, link.seq, pseq, ts, s.payload, if ask { ACK_REQ } else { 0 }))
