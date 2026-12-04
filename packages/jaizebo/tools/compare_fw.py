@@ -100,7 +100,12 @@ def features(d):
         hi = t0 + a + 0.8 * (b - a)
         m = d["actuator_motors"]
         sel = (m["timestamp"] / 1e6 > lo) & (m["timestamp"] / 1e6 < hi)
-        f["cruise_throttle"] = float(np.mean(m["control[0]"][sel]))
+        motors = [
+            np.nanmean(m[f"control[{i}]"][sel])
+            for i in range(8)
+            if f"control[{i}]" in m
+        ]
+        f["cruise_throttle"] = float(np.nanmax(motors))
         sv = d["actuator_servos"]
         sel = (sv["timestamp"] / 1e6 > lo) & (sv["timestamp"] / 1e6 < hi)
         f["cruise_elevator"] = float(np.mean(sv["control[2]"][sel]))
@@ -130,8 +135,20 @@ def features(d):
         ve = np.interp(att, gt, gp["vy"])
         vd = np.interp(att, gt, gp["vz"])
         # body x and z axes (FRD) of the NED attitude quaternion
-        bx = np.stack([1 - 2 * (q2 * q2 + q3 * q3), 2 * (q1 * q2 + q0 * q3), 2 * (q1 * q3 - q0 * q2)])
-        bz = np.stack([2 * (q1 * q3 + q0 * q2), 2 * (q2 * q3 - q0 * q1), 1 - 2 * (q1 * q1 + q2 * q2)])
+        bx = np.stack(
+            [
+                1 - 2 * (q2 * q2 + q3 * q3),
+                2 * (q1 * q2 + q0 * q3),
+                2 * (q1 * q3 - q0 * q2),
+            ]
+        )
+        bz = np.stack(
+            [
+                2 * (q1 * q3 + q0 * q2),
+                2 * (q2 * q3 - q0 * q1),
+                1 - 2 * (q1 * q1 + q2 * q2),
+            ]
+        )
         u = bx[0] * vn + bx[1] * ve + bx[2] * vd
         w = bz[0] * vn + bz[1] * ve + bz[2] * vd
         alpha = np.degrees(np.arctan2(w, u))
@@ -152,6 +169,7 @@ def features(d):
         f["aero_bank_aileron"] = float(np.mean(np.abs(sv["control[0]"][ssel])))
         sel = win(4, 5)
         f["aero_pullup_peak_pitch_deg"] = float(np.max(pitch[sel]))
+        f["aero_stall_break_pitch_deg"] = float(np.min(pitch[sel]))
         f["aero_pullup_peak_alpha_deg"] = float(np.max(alpha[sel]))
         f["aero_pullup_min_speed"] = float(np.min(speed[sel]))
         gsel = (gt > marks[4]) & (gt < marks[5])
@@ -167,14 +185,20 @@ def features(d):
         ends = [stt[i] for i in edges if not tr[i]]
         if starts:
             f["vtol_front_start_s"] = starts[0] - t0
-            f["vtol_front_dur_s"] = min([e for e in ends if e > starts[0]] or [np.nan]) - starts[0]
+            f["vtol_front_dur_s"] = (
+                min([e for e in ends if e > starts[0]] or [np.nan]) - starts[0]
+            )
         if len(starts) > 1:
             f["vtol_back_start_s"] = starts[1] - t0
-            f["vtol_back_dur_s"] = min([e for e in ends if e > starts[1]] or [np.nan]) - starts[1]
+            f["vtol_back_dur_s"] = (
+                min([e for e in ends if e > starts[1]] or [np.nan]) - starts[1]
+            )
         m = d["actuator_motors"]
         mt = m["timestamp"] / 1e6
         sel = (mt > liftoff + 1.0) & (mt < liftoff + 4.0)
-        f["vtol_climb_motor"] = float(np.mean([np.mean(m[f"control[{i}]"][sel]) for i in range(4)]))
+        f["vtol_climb_motor"] = float(
+            np.mean([np.mean(m[f"control[{i}]"][sel]) for i in range(4)])
+        )
     # Post hoc (added after the gate was set): the turn at waypoint 1, 2 s before to 6 s after reaching it.
     if a is not None:
         lo = t0 + a - 2.0
@@ -278,6 +302,7 @@ MARGINS = {
     "aero_bank_alt_change_m": 3.0,
     "aero_bank_aileron": 0.05,
     "aero_pullup_peak_pitch_deg": 3.0,
+    "aero_stall_break_pitch_deg": 5.0,
     "aero_pullup_peak_alpha_deg": 3.0,
     "aero_pullup_min_speed": 1.0,
     "aero_pullup_alt_gain_m": 3.0,
@@ -316,7 +341,9 @@ def gate(rows, ref_runs, test_runs):
     out = {}
     ok_all = True
     for k, m in MARGINS.items():
-        vals = [rows[r][k] for r in ref_runs if k in rows[r] and np.isfinite(rows[r][k])]
+        vals = [
+            rows[r][k] for r in ref_runs if k in rows[r] and np.isfinite(rows[r][k])
+        ]
         if not vals:
             continue
         lo, hi = min(vals) - m, max(vals) + m

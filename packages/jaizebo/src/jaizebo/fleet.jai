@@ -77,10 +77,8 @@ pub fn fly(
 ) -> bool {
     let v = vehicles.get(vehicle)
     let w = if world == "" { v.world } else { world }
-    if simulator == "jaizebo" and w != "default" {
-        throw ValueError(
-            f"jaiZebo models only the default world for {vehicle} (no wind, elevation 488 m)"
-        )
+    if w != "default" and w != "windy" {
+        throw ValueError(f"unknown world {w}: expected default or windy")
     }
     let _rm = os.run(["rm", "-rf", out])
     let _mk = os.run_checked(["mkdir", "-p", out])
