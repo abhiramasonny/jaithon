@@ -87,6 +87,8 @@ static MatS evalMaterial(HOut in, bool front, constant NodeH &n, texture2d<float
     }
     m.base = b.rgb;
     m.alpha = b.a;
+    float ck = n.p4.y > 0.0 ? smoothstep(n.p4.x, n.p4.y, dist) : 0.0;
+    if (ck > 0.0) m.base = mix(m.base, canopyColor(in.world.xy, n.p4.z, n.p4.w), ck);
     float3 Ng = normalize(in.normal);
     if (!front) Ng = -Ng;
     if (n.p1.z < 0.5 && dot(Ng, V) < 0.0) Ng = -Ng;
@@ -109,7 +111,8 @@ static MatS evalMaterial(HOut in, bool front, constant NodeH &n, texture2d<float
         m.rough *= mr.g;
         m.metal *= mr.b;
     }
-    m.rough = clamp(m.rough, 0.035, 1.0);
+    m.rough = clamp(mix(m.rough, 0.9, ck), 0.035, 1.0);
+    m.N = normalize(mix(m.N, Ng, ck * 0.6));
     m.occl = 1.0;
     if ((tex & 8u) != 0) m.occl = mix(1.0, detailSample(t3, s, in.uv, far, k).r, n.p0.z);
     m.emissive = n.emissive.rgb;

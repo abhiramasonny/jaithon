@@ -22,7 +22,7 @@ struct PtHit {
 };
 
 static PtHit ptIntersect(instance_acceleration_structure as, device const RtInst *insts, device const RtMat *mats,
-                         device const TexRef *texs, float3 o, float3 d) {
+                         device const TexRef *texs, float3 o, float3 d, float3 camPos) {
     PtHit h;
     h.hit = false;
     TraceHit x = traceScene(as, insts, mats, texs, o, d, 1e6, 0x01, false);
@@ -71,6 +71,11 @@ static PtHit ptIntersect(instance_acceleration_structure as, device const RtInst
         float4 mr = texs[m.tex.z].t.sample(s, uv, level(lod));
         h.rough *= mr.g;
         h.metal *= mr.b;
+    }
+    if (m.p4.y > 0.0) {
+        float ck = smoothstep(m.p4.x, m.p4.y, length(h.p - camPos));
+        h.base = mix(h.base, canopyColor(h.p.xy, m.p4.z, m.p4.w), ck);
+        h.rough = mix(h.rough, 0.9, ck);
     }
     h.rough = clamp(h.rough, 0.03, 1.0);
     h.emissive = m.emissive.rgb;
@@ -238,7 +243,7 @@ kernel void ptTrace(texture2d<float, access::read_write> acc [[texture(0)]],
         float firstZ = 1e9, fogK = 0.0;
         float3 haze = 0.0;
         for (int depth = 0; depth <= int(u.z); depth++) {
-            PtHit h = ptIntersect(as, insts, mats, texs, o, d);
+            PtHit h = ptIntersect(as, insts, mats, texs, o, d, f.camPos.xyz);
             if (!h.hit) {
                 float3 e = ptEnv(d, f, cube, map);
                 if (depth == 0) {

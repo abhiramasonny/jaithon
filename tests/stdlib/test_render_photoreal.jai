@@ -52,7 +52,7 @@ fn _center(mode: int, scene: Scene) -> int {
 
 fn test_settings_and_records_have_the_native_lengths() -> void {
     assert_eq(RenderSettings().record(RASTER).len(), 27)
-    assert_eq(Material().record().len(), 31)
+    assert_eq(Material().record().len(), 35)
     assert_eq(Sky().record().len(), 34)
 }
 

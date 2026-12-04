@@ -369,6 +369,14 @@ pub class GrassField {
         return swapped
     }
 
+    #: Carry this field's colors on to the horizon over `ground` (the terrain node): beyond `preset.mid` meters
+    #: from the camera its surface blends into the grass canopy's color field, fully so by `preset.radius`.
+    pub fn cover(self, ground: Node) -> void {
+        let m = ground.material
+        m.canopy = [self.preset.mid, self.preset.radius * 0.95, float(self.seed), self.preset.dryness]
+        ground.set_material(m)
+    }
+
     #: Tiles still being built in the background.
     pub fn pending(self) -> int { return self._jobs.len() }
 

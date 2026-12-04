@@ -51,6 +51,7 @@ struct NodeH {
     float4 p2;
     float4 uv;
     float4 p3;
+    float4 p4;
     uint4 ids;
     uint4 counts;
     uint4 tex;
@@ -78,6 +79,7 @@ struct RtMat {
     float4 p2;
     float4 uv;
     float4 p3;
+    float4 p4;
     int4 tex;
     int4 tex2;
 };
@@ -445,6 +447,38 @@ static TraceHit traceScene(instance_acceleration_structure as, device const RtIn
     h.triangle_barycentric_coord = h.hit ? q.get_committed_triangle_barycentric_coord() : float2(0.0);
     h.distance = h.hit ? q.get_committed_distance() : tmax;
     return h;
+}
+
+static uint mixHash(uint x) {
+    x ^= x >> 16;
+    x *= 0x7feb352du;
+    x ^= x >> 15;
+    x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+
+static float groundHash(int x, int y, uint seed) {
+    uint h = mixHash(uint(x) * 1973u ^ mixHash(uint(y) * 9277u ^ mixHash(seed * 26699u + 17u)));
+    return float(h >> 8) / 16777216.0;
+}
+
+static float groundNoise(float2 p, uint seed) {
+    float2 i = floor(p), f = p - i;
+    float2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    int2 c = int2(i);
+    float a = groundHash(c.x, c.y, seed), b = groundHash(c.x + 1, c.y, seed);
+    float cc = groundHash(c.x, c.y + 1, seed), d = groundHash(c.x + 1, c.y + 1, seed);
+    return mix(mix(a, b, u.x), mix(cc, d, u.x), u.y);
+}
+
+static float3 canopyColor(float2 xy, float seedf, float dryness) {
+    uint seed = uint(seedf);
+    float hue = saturate(groundNoise(xy / 5.5, seed + 9u) * 1.2 - 0.2 + dryness);
+    float t = smoothstep(0.2, 1.0, hue) * 0.85;
+    float3 green = mix(float3(0.04, 0.085, 0.022), float3(0.075, 0.12, 0.032), groundNoise(xy / 1.3, seed + 31u));
+    float3 c = mix(green, float3(0.27, 0.22, 0.11), t);
+    return c * (0.8 + 0.25 * groundNoise(xy / 0.45, seed + 41u));
 }
 
 static float3 aces3(float3 x) { return saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)); }

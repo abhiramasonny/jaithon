@@ -15,7 +15,7 @@
 #define ENV_FLOATS 19
 #define ENV_FLOATS_FULL 34
 #define MATERIAL_FLOATS 13
-#define MATERIAL_FLOATS_FULL 31
+#define MATERIAL_FLOATS_FULL 35
 #define SETTINGS_FLOATS 27
 #define LIGHT_FLOATS 16
 
@@ -386,6 +386,7 @@ static bool nRenderNodeMaterial(int argc, Value *args, Value *out) {
         m.translucency = f[28];
         m.wind = f[29];
         m.fade = f[30];
+        memcpy(m.canopy, f + 31, sizeof m.canopy);
     }
     if (!jaiRenderNodeMaterial(scene, node, &m, tex)) return renderFail("render_node_material");
     *out = NULL_VAL;

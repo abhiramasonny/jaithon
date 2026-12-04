@@ -490,6 +490,7 @@ typedef struct {
     float clearcoat, clearcoatRoughness, transmission, ior, specular;
     float uv[4];
     float detail, translucency, wind, fade;
+    float canopy[4];
 } JaiRenderMaterial;
 
 typedef struct {
