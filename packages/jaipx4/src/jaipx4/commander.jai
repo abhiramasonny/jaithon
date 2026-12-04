@@ -8,6 +8,7 @@ from .paramstore import ParamStore
 from .failsafe import Failsafe, FailsafeFlags, FailsafeState, mode_requirements, failsafe_defaults, ACTION_WARN, ACTION_DISARM, ACTION_TERMINATE, VEHICLE_TYPE_ROTARY_WING
 from .health_checks import HealthChecks, HealthInputs, CheckContext, BatteryState, NAV_ALL, HC_SYSTEM, LOG_ERROR
 from .failure_detector import FailureDetector, FailureDetectorInputs
+from .failure_injection import Config, process_battery
 from .topics import VehicleStatus, VehicleControlMode, HomePosition, VehicleCommand, VehicleLocalPosition, VehicleGlobalPosition, VehicleAttitude, VehicleAttitudeSetpoint, VehicleLandDetected, MissionResult, ARMING_STATE_ARMED, ARMING_STATE_DISARMED, NAV_MANUAL, NAV_ALTCTL, NAV_POSCTL, NAV_AUTO_MISSION, NAV_AUTO_LOITER, NAV_AUTO_RTL, NAV_ACRO, NAV_DESCEND, NAV_TERMINATION, NAV_OFFBOARD, NAV_STAB, NAV_AUTO_TAKEOFF, NAV_AUTO_LAND, NAV_AUTO_FOLLOW_TARGET, NAV_AUTO_PRECLAND, NAV_ORBIT
 
 pub const CMD_NAV_WAYPOINT: int = 16
@@ -111,6 +112,7 @@ pub const SUB_AUTO_RTL: int = 5
 pub const SUB_AUTO_LAND: int = 6
 pub const SUB_AUTO_FOLLOW_TARGET: int = 8
 pub const SUB_AUTO_PRECLAND: int = 9
+pub const SUB_AUTO_DESCEND: int = 20
 
 fn _reason_str(r: int) -> str {
     if r == REASON_COMMAND_INTERNAL { return "internal command" }
@@ -157,7 +159,7 @@ pub fn custom_mode(nav_state: int) -> int {
         main = MAIN_ACRO
     } elif nav_state == NAV_DESCEND {
         main = MAIN_AUTO
-        sub = SUB_AUTO_LAND
+        sub = SUB_AUTO_DESCEND
     } elif nav_state == NAV_TERMINATION {
         main = MAIN_MANUAL
     } elif nav_state == NAV_OFFBOARD {
@@ -426,6 +428,8 @@ pub class Commander {
     pub var checks: HealthChecks
     pub var failure_detector: FailureDetector
     pub var battery: BatteryState
+    #: The battery simulator's `failure_injection` config (battery Off suppresses, Wrong reports SYS_FAIL_BAT_LVL).
+    pub var failure_config: Config
     var ctx: CheckContext
     var last_check: int
     var home_heading_counter: int
@@ -474,6 +478,7 @@ pub class Commander {
         self.checks = HealthChecks(p)
         self.failure_detector = FailureDetector(p)
         self.battery = BatteryState()
+        self.failure_config = Config()
         self.ctx = CheckContext()
         self.last_check = -1000000000
         self.home_heading_counter = 0
@@ -921,15 +926,19 @@ pub class Commander {
         faults: int,
         time_remaining: float
     ) -> void {
-        let b = self.battery
+        let b = BatteryState()
         b.timestamp = timestamp
         b.connected = connected
+        b.required = self.battery.required
         b.remaining = remaining
         b.warning = warning
         b.faults = faults
         b.time_remaining_s = time_remaining
+        let _u = self.failure_config.update()
+        if not process_battery(self.failure_config, 1, b, self.p) { return }
+        self.battery = b
         self.battery_voltage = voltage
-        self.battery_remaining = remaining
+        self.battery_remaining = b.remaining
     }
 
     #: One Commander cycle at `now` (us) with the new commands; returns whether vehicle_status was published.

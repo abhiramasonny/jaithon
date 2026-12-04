@@ -548,6 +548,7 @@ pub class Sitl {
         let st = self.stack
         st.rate_loop()
         if prof { t = self._lap(1, t) }
+        st.sensors.update_failure_config()
         self.sim.set_controls(st.motors, st.armed())
         st.estimate_and_control(now)
         if prof { t = self._lap(2, t) }

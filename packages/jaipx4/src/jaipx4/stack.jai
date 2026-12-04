@@ -17,6 +17,7 @@ from .battery import BatterySimulator
 from .navigator import Navigator
 from .trajectory import AutoTrajectory
 import .auto as auto
+from .failure_injection import Config, FailureInjectionManager, FailureInjectionTopic, VEHICLE_CMD_INJECT_FAILURE
 from .topics import TrajectorySetpoint, VehicleConstraints, VehicleControlMode, VehicleLandDetected, HoverThrustEstimate, VehicleAttitudeSetpoint, VehicleCommand, PositionSetpointTriplet, MissionResult, MissionItem, NAV_OFFBOARD
 
 const ONE_G: float = 9.80665
@@ -57,6 +58,9 @@ pub class FlightStack {
     pub var att_sp: VehicleAttitudeSetpoint
     pub var triplet: PositionSetpointTriplet
     pub var mission_result: MissionResult
+    #: The `failure_injection` topic and its manager (null unless SYS_FAILURE_EN was set at start).
+    pub var failure_topic: FailureInjectionTopic
+    pub var failure_manager: FailureInjectionManager?
     pub var now: int
     pub var motors: list[float]
     pub var thrust_sp: list[float]
@@ -96,6 +100,13 @@ pub class FlightStack {
             params
         )
         self.sensors.qnh_pa = params.get("SENS_BARO_QNH") * 100.0
+        self.failure_topic = FailureInjectionTopic()
+        self.failure_manager = if params.get_int("SYS_FAILURE_EN") == 1 {
+            FailureInjectionManager(params, self.failure_topic)
+        } else {
+            null
+        }
+        self.sensors.attach_failure_injection(self.failure_topic, params)
         self.ekf2 = Ekf2(params)
         self.pos = PositionControlModule(params)
         self.att = AttitudeControlModule(params)
@@ -104,6 +115,7 @@ pub class FlightStack {
         self.hte_module = MulticopterHoverThrustEstimator(pd)
         self.commander = Commander(params)
         self.battery_sim = BatterySimulator(params)
+        self.commander.failure_config = Config(self.failure_topic)
         self.navigator = Navigator(params)
         self.flight_task = AutoTrajectory(pd)
         self.land = VehicleLandDetected()
@@ -142,12 +154,21 @@ pub class FlightStack {
     #: True when armed.
     pub fn armed(self) -> bool { return self.commander.armed() }
 
-    #: Queue a vehicle command (from MAVLink or a module) for the commander and the navigator.
+    #: Queue a vehicle command (from MAVLink or a module) for the commander and the navigator; the failure injection
+    #: manager handles MAV_CMD_INJECT_FAILURE at once (its own work item in PX4).
     pub fn command(self, cmd: VehicleCommand) -> void {
         cmd.timestamp = self.now
         self.commands.push(cmd)
         self.nav_commands.push(cmd)
         self.command_log.push(cmd)
+        let fm = self.failure_manager
+        if fm is not null and cmd.command == VEHICLE_CMD_INJECT_FAILURE {
+            fm.run(self.now, [cmd])
+            for (c, r) in fm.acks { self.acks.push(CommandAck(c, r, 0, 0)) }
+            for m in fm.messages { self.messages.push(m) }
+            fm.acks = []
+            fm.messages = []
+        }
     }
 
     #: An offboard trajectory setpoint with its control flags (position, velocity, acceleration, attitude, rates).

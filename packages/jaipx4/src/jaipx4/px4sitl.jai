@@ -41,6 +41,8 @@ pub fn fly_scenario(scenario: str, gcs: Gcs, pump: fn() -> void) -> Scenario {
             let _ok = s.qgc()
         } elif FAILSAFES.contains(scenario) {
             let _ok = s.failsafe(scenario)
+        } elif scenario == "posloss" {
+            let _ok = s.posloss()
         } else {
             let _ok = s.mission()
         }
