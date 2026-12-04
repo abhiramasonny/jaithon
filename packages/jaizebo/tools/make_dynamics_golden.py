@@ -217,6 +217,29 @@ def main():
     ]:
         m = mujoco.MjModel.from_xml_string(xml)
         write(name, {"xml": xml, "traj": trajectory(m, steps, every=every, key=0 if m.nkey else None)})
+    rk4()
+
+
+TUMBLE = """<mujoco model="tumble"><option timestep="0.01" gravity="0 0 0"/>
+<worldbody><body name="t" pos="0 0 1"><freejoint/>
+<inertial pos="0 0 0" mass="1" diaginertia="0.2 0.3 0.4"/></body></worldbody>
+<keyframe><key name="spin" qpos="0 0 1 1 0 0 0" qvel="0.1 0 0 3 0.2 1"/></keyframe></mujoco>"""
+
+
+def rk4():
+    """RK4 trajectories (MuJoCo's mj_RungeKutta with its RKMK correction for ball and free joints)."""
+    for name, xml, steps, every, setup in [
+        ("chain", CHAIN, 500, 10, lambda m, d: d.qvel.__setitem__(slice(None), 0.5)),
+        ("double_pendulum", DOUBLE, 3000, 10, lambda m, d: (d.qpos.__setitem__(0, 1.2), d.qpos.__setitem__(1, -0.5))),
+        ("tumble", TUMBLE, 1000, 10, None),
+        ("box_slide", BOX_SLIDE, 1000, 10, None),
+    ]:
+        rk = xml.replace('integrator="Euler"', 'integrator="RK4"')
+        if 'integrator="RK4"' not in rk:
+            rk = rk.replace("<option ", '<option integrator="RK4" ', 1)
+        m = mujoco.MjModel.from_xml_string(rk)
+        assert m.opt.integrator == mujoco.mjtIntegrator.mjINT_RK4
+        write(f"{name}_rk4", {"xml": rk, "traj": trajectory(m, steps, every=every, key=0 if m.nkey else None, setup=setup)})
 
 
 GRASP = """<mujoco model="grasp"><option timestep="0.002"/>

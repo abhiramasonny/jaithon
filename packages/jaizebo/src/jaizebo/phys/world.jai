@@ -542,7 +542,7 @@ pub class World {
             self.solver_iters = 0
             return
         }
-        k.warmstart(
+        let warm_cost = k.warmstart(
             nv,
             self.nefc,
             m.opt[4],
@@ -599,7 +599,8 @@ pub class World {
             self.hfirst,
             m.dof_parentid,
             self.L,
-            self.Dinv
+            self.Dinv,
+            warm_cost
         )
     }
 

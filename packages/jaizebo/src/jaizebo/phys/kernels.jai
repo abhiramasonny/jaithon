@@ -1199,6 +1199,25 @@ pub fn make_rows(
         let ox2 = px - subtree_com[3 * body_rootid[b2]]
         let oy2 = py - subtree_com[3 * body_rootid[b2] + 1]
         let oz2 = pz - subtree_com[3 * body_rootid[b2] + 2]
+        let nrow = if cone == 1 { dim } elif dim == 1 { 1 } else { 2 * (dim - 1) }
+        if n + nrow > cap { return -1 }
+        con_efc[c] = n
+        let plain = cone == 1 or dim == 1
+        let c4 = con[o + 4]
+        let c5 = con[o + 5]
+        let c6 = con[o + 6]
+        let c7 = con[o + 7]
+        let c8 = con[o + 8]
+        let c9 = con[o + 9]
+        let c10 = con[o + 10]
+        let c11 = con[o + 11]
+        let c12 = con[o + 12]
+        let f1 = con[o + 13]
+        let f2 = if dim > 2 { con[o + 14] } else { 0.0 }
+        let f3 = if dim > 3 { con[o + 15] } else { 0.0 }
+        let f4 = if dim > 4 { con[o + 16] } else { 0.0 }
+        let f5 = if dim > 5 { con[o + 17] } else { 0.0 }
+        for r in 0..nrow { efc_aref[n + r] = 0.0 }
         for k in 0..nnz {
             let code = chain[k]
             let d = code >> 1
@@ -1217,17 +1236,50 @@ pub fn make_rows(
             let ax = sg * w0
             let ay = sg * w1
             let az = sg * w2
-            jac[6 * k] = jx * con[o + 4] + jy * con[o + 5] + jz * con[o + 6]
-            jac[6 * k + 1] = jx * con[o + 7] + jy * con[o + 8] + jz * con[o + 9]
-            jac[6 * k + 2] = jx * con[o + 10] + jy * con[o + 11] + jz * con[o + 12]
-            jac[6 * k + 3] = ax * con[o + 4] + ay * con[o + 5] + az * con[o + 6]
-            jac[6 * k + 4] = ax * con[o + 7] + ay * con[o + 8] + az * con[o + 9]
-            jac[6 * k + 5] = ax * con[o + 10] + ay * con[o + 11] + az * con[o + 12]
-            chain[k] = d
+            let p0 = jx * c4 + jy * c5 + jz * c6
+            let p1 = jx * c7 + jy * c8 + jz * c9
+            let p2 = jx * c10 + jy * c11 + jz * c12
+            let p3 = ax * c4 + ay * c5 + az * c6
+            let p4 = ax * c7 + ay * c8 + az * c9
+            let p5 = ax * c10 + ay * c11 + az * c12
+            let qv = qvel[d]
+            var rb = n * nv + k
+            for r in 0..nrow {
+                let pick = if plain { r } else { (r >> 1) + 1 }
+                let pp = if pick == 0 {
+                    p0
+                } elif pick == 1 {
+                    p1
+                } elif pick == 2 {
+                    p2
+                } elif pick == 3 {
+                    p3
+                } elif pick == 4 {
+                    p4
+                } else {
+                    p5
+                }
+                var v = pp
+                if not plain {
+                    let fp = if pick == 1 {
+                        f1
+                    } elif pick == 2 {
+                        f2
+                    } elif pick == 3 {
+                        f3
+                    } elif pick == 4 {
+                        f4
+                    } else {
+                        f5
+                    }
+                    v = p0 + (if r & 1 == 0 { fp } else { -fp }) * pp
+                }
+                efc_ind[rb] = d
+                efc_J[rb] = v
+                efc_aref[n + r] += v * qv
+                rb += nv
+            }
         }
-        let nrow = if cone == 1 { dim } elif dim == 1 { 1 } else { 2 * (dim - 1) }
-        if n + nrow > cap { return -1 }
-        con_efc[c] = n
         let mu0 = con[o + 13]
         var invw = body_invweight0[2 * b1] + body_invweight0[2 * b2]
         let ctype = if dim == 1 { 3 } elif cone == 1 { 5 } else { 4 }
@@ -1245,33 +1297,7 @@ pub fn make_rows(
             efc_type[row] = ctype
             efc_id[row] = c
             efc_nnz[row] = nnz
-            var vel = 0.0
-            let pick = if cone == 1 or dim == 1 { r } else { r // 2 + 1 }
-            let fsg = if cone == 1 or dim == 1 {
-                0.0
-            } elif r % 2 == 0 {
-                con[o + 12 + pick]
-            } else {
-                -con[o + 12 + pick]
-            }
-            let rb = row * nv
-            if cone == 1 or dim == 1 {
-                for k in 0..nnz {
-                    let v = jac[6 * k + pick]
-                    let d = chain[k]
-                    efc_ind[rb + k] = d
-                    efc_J[rb + k] = v
-                    vel += v * qvel[d]
-                }
-            } else {
-                for k in 0..nnz {
-                    let v = jac[6 * k] + fsg * jac[6 * k + pick]
-                    let d = chain[k]
-                    efc_ind[rb + k] = d
-                    efc_J[rb + k] = v
-                    vel += v * qvel[d]
-                }
-            }
+            let vel = efc_aref[row]
             var w = invw
             var pa = pos
             var kk = k0
@@ -1988,7 +2014,7 @@ pub fn linesearch(
 #: Newton iterations from `qacc` (warm start), terminating as MuJoCo 4.0.1's primal solver does: with scale
 #: 1/trace(M), no iteration when the warm start's duality-gap bound and gradient are both below `tolerance` (or, after
 #: the Hessian, its Newton decrement and gradient are); in the loop, stop on small improvement, gradient or decrement.
-#: `L`/`Dinv` factor `M`. Leaves `qacc`, `force`, `state` and `qfrc_constraint` solved; returns the iteration count.
+#: `L`/`Dinv` factor `M`; `warm_cost` is `warmstart`'s result (state already evaluated at `qacc` when not negative). Leaves `qacc`, `force`, `state` and `qfrc_constraint` solved; returns the iteration count.
 @compile
 pub fn newton(
     nv: int,
@@ -2023,27 +2049,31 @@ pub fn newton(
     hfirst: list[int],
     dof_parentid: list[int],
     L: list[float],
-    Dinv: list[float]
+    Dinv: list[float],
+    warm_cost: float
 ) -> int {
     var trace = 0.0
     for i in 0..nv { trace += M[i * nv + i] }
     let scale = 1.0 / max(1e-15, trace)
-    mulm(nv, dof_parentid, M, qacc, ma)
-    jmul(nefc, nv, efc_nnz, efc_ind, efc_J, qacc, jaref)
-    for r in 0..nefc { jaref[r] -= efc_aref[r] }
-    var cost = update_rows(
-        nefc,
-        impratio,
-        efc_type,
-        efc_id,
-        efc_D,
-        efc_floss,
-        efc_mu,
-        jaref,
-        force,
-        state
-    )
-    for i in 0..nv { cost += 0.5 * (ma[i] - qfrc_smooth[i]) * (qacc[i] - qacc_smooth[i]) }
+    var cost = warm_cost
+    if warm_cost < 0.0 {
+        mulm(nv, dof_parentid, M, qacc, ma)
+        jmul(nefc, nv, efc_nnz, efc_ind, efc_J, qacc, jaref)
+        for r in 0..nefc { jaref[r] -= efc_aref[r] }
+        cost = update_rows(
+            nefc,
+            impratio,
+            efc_type,
+            efc_id,
+            efc_D,
+            efc_floss,
+            efc_mu,
+            jaref,
+            force,
+            state
+        )
+        for i in 0..nv { cost += 0.5 * (ma[i] - qfrc_smooth[i]) * (qacc[i] - qacc_smooth[i]) }
+    }
     jtmul(nefc, nv, efc_nnz, efc_ind, efc_J, force, qfrc_constraint)
     var gn = 0.0
     for i in 0..nv {
@@ -2135,6 +2165,8 @@ pub fn newton(
 }
 
 #: Start Newton from the previous step's `qacc_warm` or from `qacc_smooth`, whichever costs less (as MuJoCo does).
+#: `qacc_smooth` is evaluated first, so when the warm start wins, `ma`, `jaref`, `force` and `state` already hold its
+#: values; returns its cost then (Newton skips recomputing them), or -1 when `qacc_smooth` won.
 @compile
 pub fn warmstart(
     nv: int,
@@ -2159,7 +2191,21 @@ pub fn warmstart(
     force: list[float],
     state: list[int],
     dof_parentid: list[int]
-) -> void {
+) -> float {
+    jmul(nefc, nv, efc_nnz, efc_ind, efc_J, qacc_smooth, jaref)
+    for r in 0..nefc { jaref[r] -= efc_aref[r] }
+    let cs = update_rows(
+        nefc,
+        impratio,
+        efc_type,
+        efc_id,
+        efc_D,
+        efc_floss,
+        efc_mu,
+        jaref,
+        force,
+        state
+    )
     mulm(nv, dof_parentid, M, qacc_warm, ma)
     jmul(nefc, nv, efc_nnz, efc_ind, efc_J, qacc_warm, jaref)
     for r in 0..nefc { jaref[r] -= efc_aref[r] }
@@ -2176,21 +2222,12 @@ pub fn warmstart(
         state
     )
     for i in 0..nv { cw += 0.5 * (ma[i] - qfrc_smooth[i]) * (qacc_warm[i] - qacc_smooth[i]) }
-    jmul(nefc, nv, efc_nnz, efc_ind, efc_J, qacc_smooth, jaref)
-    for r in 0..nefc { jaref[r] -= efc_aref[r] }
-    let cs = update_rows(
-        nefc,
-        impratio,
-        efc_type,
-        efc_id,
-        efc_D,
-        efc_floss,
-        efc_mu,
-        jaref,
-        force,
-        state
-    )
-    for i in 0..nv { qacc[i] = if cw < cs { qacc_warm[i] } else { qacc_smooth[i] } }
+    if cw < cs {
+        for i in 0..nv { qacc[i] = qacc_warm[i] }
+        return cw
+    }
+    for i in 0..nv { qacc[i] = qacc_smooth[i] }
+    return -1.0
 }
 
 @compile
@@ -3108,7 +3145,7 @@ pub fn step_fused(
                     qfrc_constraint[i] = 0.0
                 }
             } else {
-                warmstart(
+                let warm_cost = warmstart(
                     nv,
                     nefc,
                     impratio,
@@ -3165,7 +3202,8 @@ pub fn step_fused(
                     hfirst,
                     dof_parentid,
                     L,
-                    Dinv
+                    Dinv,
+                    warm_cost
                 )
             }
             for i in 0..nv { qacc_warm[i] = qacc[i] }
