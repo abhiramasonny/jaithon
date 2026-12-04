@@ -77,7 +77,10 @@ pub const FS_MOTORS: int = 23
 pub const FS_REF: int = 27
 pub const FS_REF_COS: int = 30
 pub const FS_ACC_SP: int = 31
-pub const FS_SIZE: int = 34
+#: The 16 HIL_ACTUATOR_CONTROLS values: four motors, then local position, velocity and attitude
+#: quaternion as telemetry (jaiZebo reads only the motors).
+pub const FS_CTL: int = 34
+pub const FS_SIZE: int = 50
 #: Int state: phase, last sample time, phase start, leg, landed-candidate start, steps, EKF updates,
 #: GNSS samples used, sequence number.
 pub const FI_PHASE: int = 0
@@ -445,17 +448,15 @@ pub fn control(
 pub fn reply(fs: list[float], fi: list[int], si: list[int], tx: list[int]) -> int {
     let seq = fi[FI_SEQ]
     fi[FI_SEQ] = seq + 1
-    return actuators(
-        tx,
-        si[0],
-        fs[FS_MOTORS],
-        fs[FS_MOTORS + 1],
-        fs[FS_MOTORS + 2],
-        fs[FS_MOTORS + 3],
-        armed(fi),
-        seq,
-        fi[FI_PHASE]
-    )
+    for k in 0..4 { fs[FS_CTL + k] = fs[FS_MOTORS + k] }
+    for k in 0..3 {
+        fs[FS_CTL + 4 + k] = fs[FS_POS + k]
+        fs[FS_CTL + 7 + k] = fs[FS_VEL + k]
+    }
+    for k in 0..4 { fs[FS_CTL + 10 + k] = fs[FS_Q + k] }
+    fs[FS_CTL + 14] = 0.0
+    fs[FS_CTL + 15] = 0.0
+    return actuators(tx, si[0], fs, FS_CTL, armed(fi), seq, fi[FI_PHASE])
 }
 
 #: One received byte through the whole flight core: GNSS samples go to the EKF, a sensor sample runs

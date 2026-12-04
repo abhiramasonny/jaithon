@@ -34,7 +34,9 @@ class Run {
 
     pub fn init(self) {
         self.sim = Sim(1)
-        self.rows = ["t_us,x_n,y_e,z_d,vn,ve,vd,m0,m1,m2,m3,armed,phase"]
+        self.rows = [
+            "t_us,x_n,y_e,z_d,vn,ve,vd,m0,m1,m2,m3,armed,phase,est_n,est_e,est_d,est_vn,est_ve,est_vd,qw,qx,qy,qz",
+        ]
         self.parser = Parser()
         self.armed_seen = false
         self.disarmed_at = 0
@@ -77,7 +79,7 @@ class Run {
         let e = p[0]
         let dn = -p[2]
         self.rows.push(
-            f"{t},{n},{e},{dn},{v[1]},{v[0]},{-v[2]},{c[0]},{c[1]},{c[2]},{c[3]},{if armed { 1 } else { 0 }},{phase}"
+            f"{t},{n},{e},{dn},{v[1]},{v[0]},{-v[2]},{c[0]},{c[1]},{c[2]},{c[3]},{if armed { 1 } else { 0 }},{phase},{c[4]},{c[5]},{c[6]},{c[7]},{c[8]},{c[9]},{c[10]},{c[11]},{c[12]},{c[13]}"
         )
         if armed { self.armed_seen = true }
         if self.armed_seen and not armed and self.disarmed_at == 0 { self.disarmed_at = t }

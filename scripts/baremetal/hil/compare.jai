@@ -1,10 +1,8 @@
 #: `jaithon run compare.jai <host.csv> <hil.csv>`: compare the host and HIL flights step by step (truth
-#: trajectory and motor commands); exits 1 when they differ by more than the stated tolerance.
+#: trajectory, motor commands, EKF2 estimate); exits 1 unless every row is identical.
 from std.io import read_file
 from std.os import argv, exit
 from std.math import fabs
-
-const TOL_POS: float = 0.05
 
 fn main() -> void {
     let args = argv()
@@ -33,11 +31,8 @@ fn main() -> void {
     if first >= 0 {
         print(f"compare first difference at step {first}: host {a[first]} hil {b[first]}")
     }
-    if a.len() != b.len() and max_pos <= TOL_POS {
-        print("compare: runs have different lengths")
-    }
-    if max_pos > TOL_POS {
-        print(f"compare: trajectories differ by more than {TOL_POS} m")
+    if a.len() != b.len() or identical != steps {
+        print("compare: the runs differ")
         exit(1)
     }
 }

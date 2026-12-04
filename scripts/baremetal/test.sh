@@ -106,6 +106,7 @@ if [[ -x "$renode" ]]; then
     fi
 
     hil_mode="${BAREMETAL_HIL:-short}"
+    case "$hil_mode" in 0|short|full) ;; *) fail "BAREMETAL_HIL must be 0, short or full, not $hil_mode"; hil_mode=0 ;; esac
     if [[ "$hil_mode" != 0 ]] && command -v socat >/dev/null; then
         if "$root/scripts/baremetal/hil/run.sh" "$out/hil" "$hil_mode" >"$out/hil.log" 2>&1; then
             grep -E '^(ok|result|cycles|compare)' "$out/hil.log" | sed 's/^/hil: /'

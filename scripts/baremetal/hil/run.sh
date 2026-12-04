@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # JaiPX4 HIL check: run.sh <work dir> [short|full]. Builds the STM32H743 flight-core firmware, flies
 # in-process on the host and on Renode against jaiZebo, and requires both runs to agree step for step.
-# short (default) stops after 2,500 steps (10 s of sim time); full flies the whole scenario and also
+# short (default) stops after 2,600 steps (10.4 s of sim time; the vehicle is still on the ground, so it compares
+# the EKF2 estimate the firmware reports in the spare actuator slots); full flies the whole scenario and also
 # requires both runs to pass the scenario checks.
 set -euo pipefail
 
@@ -12,7 +13,11 @@ mkdir -p "$work"
 work="$(cd "$work" && pwd)"
 mode="${2:-short}"
 export JAITHON_PATH="$root/lib"
-if [[ "$mode" == short ]]; then export FLY_MAX_STEPS="${FLY_MAX_STEPS:-2500}"; fi
+case "$mode" in
+    short) export FLY_MAX_STEPS="${FLY_MAX_STEPS:-2600}" ;;
+    full) ;;
+    *) echo "run.sh: unknown mode $mode (short or full)" >&2; exit 2 ;;
+esac
 
 "$jaithon" run "$root/scripts/baremetal/hil/gen.jai" "$work/fw.jai"
 "$root/scripts/baremetal/build.sh" "$work/fw.jai" -b stm32h743 -o "$work/fw.elf" | tail -2

@@ -127,15 +127,21 @@ fn test_bad_checksum_is_counted_not_returned() -> void {
 
 fn test_actuator_frame_parses_in_jaizebo() -> void {
     var tx = [0] * hil.TX_SIZE
-    let n = hil.actuators(tx, 4000, 0.25, 0.5, 0.75, 1.0, true, 9, 3)
+    var c = [0.0] * 18
+    c[2] = 0.25
+    c[3] = 0.5
+    c[4] = 0.75
+    c[5] = 1.0
+    c[17] = -2.5
+    let n = hil.actuators(tx, 4000, c, 2, true, 9, 3)
     let msgs = mav.Parser().feed(bytes([tx[k] for k in 0..n]))
     assert_eq(msgs.len(), 1)
     let m = msgs[0]
     assert_eq(m.msgid, mav.HIL_ACTUATOR_CONTROLS)
     let t: int = m.get("time_usec")
     assert_eq(t, 4000)
-    let c: list[float] = m.get("controls")
-    assert_eq([c[0], c[1], c[2], c[3]], [0.25, 0.5, 0.75, 1.0])
+    let got: list[float] = m.get("controls")
+    assert_eq([got[0], got[1], got[2], got[3], got[15]], [0.25, 0.5, 0.75, 1.0, -2.5])
     let mode: int = m.get("mode")
     assert_true(mode & 128 != 0)
     let flags: int = m.get("flags")
