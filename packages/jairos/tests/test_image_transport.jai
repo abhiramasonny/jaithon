@@ -323,3 +323,30 @@ fn test_malformed_depth_and_png_are_refused() -> void {
         }
     }
 }
+
+fn test_png_parallel_strips_round_trip_at_every_level() -> void {
+    var px: list[int] = []
+    var seed = 12345
+    for y in 0..300 {
+        for x in 0..256 {
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            let noise = if y < 100 {
+                seed % 256
+            } elif y < 200 {
+                (x + y) % 256
+            } else {
+                (x // 16 * 40 + seed % 5) % 256
+            }
+            px.push(noise)
+            px.push((x * 3 + y) % 256)
+            px.push(if y % 37 == 0 { 255 } else { x % 7 })
+        }
+    }
+    for enc in ["rgb8", "bgr8"] {
+        let img = Image(height: 300, width: 256, encoding: enc, step: 768, data: bytes(px))
+        for level in 0..10 {
+            let png = encode_png(img, level)
+            assert_eq(decode_png(png, enc).data, img.data, f"{enc} level {level}")
+        }
+    }
+}

@@ -1,5 +1,5 @@
-// 8-bit PNG encode/decode for platforms without ImageIO: filtering in C, deflate through libdeflate
-// (opened with dlopen) when the system has it, zlib otherwise; large images deflate in parallel strips.
+// 8-bit PNG encode/decode for platforms without ImageIO: Up-filtered rows deflated in parallel strips, by
+// libdeflate (dlopen) with the strips' bits joined into one stream when present, else zlib with sync flushes.
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -28,6 +28,8 @@ static struct {
     void *(*alloc_decompressor)(void);
     int (*zlib_decompress)(void *, const void *, size_t, void *, size_t, size_t *);
     void (*free_decompressor)(void *);
+    size_t (*deflate_compress)(void *, const void *, size_t, void *, size_t);
+    uint32_t (*adler32)(uint32_t, const void *, size_t);
 } D;
 
 static bool loadDeflate(void) {
@@ -43,6 +45,8 @@ static bool loadDeflate(void) {
     SYM(alloc_decompressor, "libdeflate_alloc_decompressor");
     SYM(zlib_decompress, "libdeflate_zlib_decompress");
     SYM(free_decompressor, "libdeflate_free_decompressor");
+    SYM(deflate_compress, "libdeflate_deflate_compress");
+    SYM(adler32, "libdeflate_adler32");
 #undef SYM
     D.ok = D.alloc_compressor && D.zlib_compress && D.free_compressor && D.alloc_decompressor &&
            D.zlib_decompress && D.free_decompressor;
@@ -97,41 +101,244 @@ static size_t chunk(uint8_t *out, const char *type, const uint8_t *data, size_t 
     return n + 12;
 }
 
-static void filterRows(const uint8_t *pixels, int width, int channels, int bgr, int y0, int y1, uint8_t *raw) {
-    size_t stride = (size_t)width * (size_t)channels, cn = (size_t)channels;
-    for (int y = y0; y < y1; y++) {
-        const uint8_t *src = pixels + (size_t)y * stride;
-        uint8_t *dst = raw + (size_t)(y - y0) * (stride + 1);
-        dst[0] = 1;
-        if (bgr && channels >= 3) {
-            uint8_t pr = 0, pg = 0, pb = 0, pa = 0;
-            for (size_t x = 0; x < stride; x += cn) {
-                uint8_t r = src[x + 2], g = src[x + 1], b = src[x];
-                dst[1 + x] = (uint8_t)(r - pr);
-                dst[2 + x] = (uint8_t)(g - pg);
-                dst[3 + x] = (uint8_t)(b - pb);
-                pr = r;
-                pg = g;
-                pb = b;
-                if (cn == 4) {
-                    dst[4 + x] = (uint8_t)(src[x + 3] - pa);
-                    pa = src[x + 3];
+typedef struct {
+    const uint8_t *in;
+    size_t length;
+    size_t bit;
+    bool bad;
+} Bits;
+
+static int need(Bits *b, int n) {
+    if (n == 0) return 0;
+    if (b->bit + (size_t)n > b->length * 8) {
+        b->bad = true;
+        return 0;
+    }
+    size_t at = b->bit >> 3;
+    uint32_t word = b->in[at];
+    if (at + 1 < b->length) word |= (uint32_t)b->in[at + 1] << 8;
+    if (at + 2 < b->length) word |= (uint32_t)b->in[at + 2] << 16;
+    b->bit += (size_t)n;
+    return (int)((word >> (b->bit - (size_t)n - at * 8)) & ((1u << n) - 1));
+}
+
+typedef struct {
+    short count[16];
+    short symbol[288];
+} Huffman;
+
+static bool construct(Huffman *h, const short *lengths, int n) {
+    short offs[16];
+    for (int len = 0; len < 16; len++) h->count[len] = 0;
+    for (int s = 0; s < n; s++) h->count[lengths[s]]++;
+    if (h->count[0] == n) return true;
+    int left = 1;
+    for (int len = 1; len < 16; len++) {
+        left <<= 1;
+        left -= h->count[len];
+        if (left < 0) return false;
+    }
+    offs[1] = 0;
+    for (int len = 1; len < 15; len++) offs[len + 1] = (short)(offs[len] + h->count[len]);
+    for (int s = 0; s < n; s++) {
+        if (lengths[s] != 0) h->symbol[offs[lengths[s]]++] = (short)s;
+    }
+    return true;
+}
+
+static int decodeSymbol(Bits *b, const Huffman *h) {
+    int code = 0, first = 0, index = 0;
+    for (int len = 1; len < 16; len++) {
+        code |= need(b, 1);
+        if (b->bad) return -1;
+        int count = h->count[len];
+        if (code - count < first) return h->symbol[index + (code - first)];
+        index += count;
+        first += count;
+        first <<= 1;
+        code <<= 1;
+    }
+    b->bad = true;
+    return -1;
+}
+
+static const short kLengthExtra[29] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2,
+                                       3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0};
+static const short kDistExtra[30] = {0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6,
+                                     7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13};
+
+static bool walkCodes(Bits *b, const Huffman *lit, const Huffman *dist) {
+    for (;;) {
+        int s = decodeSymbol(b, lit);
+        if (s < 0 || b->bad) return false;
+        if (s < 256) continue;
+        if (s == 256) return true;
+        s -= 257;
+        if (s >= 29) return false;
+        need(b, kLengthExtra[s]);
+        int d = decodeSymbol(b, dist);
+        if (d < 0 || d >= 30 || b->bad) return false;
+        need(b, kDistExtra[d]);
+        if (b->bad) return false;
+    }
+}
+
+// Walk a raw deflate stream without inflating it: the bit where its final block's header starts and the
+// bit just past its end-of-block code, so streams can be joined into one.
+static bool deflateWalk(const uint8_t *in, size_t length, size_t *finalHeader, size_t *end) {
+    static const short order[19] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
+    Bits b = {in, length, 0, false};
+    for (;;) {
+        size_t header = b.bit;
+        int last = need(&b, 1);
+        int type = need(&b, 2);
+        if (b.bad) return false;
+        if (type == 0) {
+            b.bit = (b.bit + 7) & ~(size_t)7;
+            int len = need(&b, 16);
+            int nlen = need(&b, 16);
+            if (b.bad || (len ^ 0xFFFF) != nlen) return false;
+            b.bit += (size_t)len * 8;
+            if (b.bit > length * 8) return false;
+        } else if (type == 1) {
+            Huffman lit, dist;
+            short l[288], dl[30];
+            for (int s = 0; s < 288; s++) l[s] = (short)(s < 144 ? 8 : s < 256 ? 9 : s < 280 ? 7 : 8);
+            for (int s = 0; s < 30; s++) dl[s] = 5;
+            construct(&lit, l, 288);
+            construct(&dist, dl, 30);
+            if (!walkCodes(&b, &lit, &dist)) return false;
+        } else if (type == 2) {
+            int nlen = need(&b, 5) + 257, ndist = need(&b, 5) + 1, ncode = need(&b, 4) + 4;
+            if (b.bad || nlen > 286 || ndist > 30) return false;
+            short lengths[320];
+            for (int i = 0; i < 19; i++) lengths[order[i]] = (short)(i < ncode ? need(&b, 3) : 0);
+            Huffman code, lit, dist;
+            if (b.bad || !construct(&code, lengths, 19)) return false;
+            int at = 0;
+            while (at < nlen + ndist) {
+                int sym = decodeSymbol(&b, &code);
+                if (sym < 0) return false;
+                if (sym < 16) {
+                    lengths[at++] = (short)sym;
+                    continue;
                 }
+                short value = 0;
+                int repeat;
+                if (sym == 16) {
+                    if (at == 0) return false;
+                    value = lengths[at - 1];
+                    repeat = 3 + need(&b, 2);
+                } else if (sym == 17) {
+                    repeat = 3 + need(&b, 3);
+                } else {
+                    repeat = 11 + need(&b, 7);
+                }
+                if (b.bad || at + repeat > nlen + ndist) return false;
+                while (repeat-- > 0) lengths[at++] = value;
             }
+            if (lengths[256] == 0) return false;
+            if (!construct(&lit, lengths, nlen) || !construct(&dist, lengths + nlen, ndist)) return false;
+            if (!walkCodes(&b, &lit, &dist)) return false;
         } else {
-            memcpy(dst + 1, src, cn);
-            for (size_t x = cn; x < stride; x++) dst[1 + x] = (uint8_t)(src[x] - src[x - cn]);
+            return false;
+        }
+        if (last) {
+            *finalHeader = header;
+            *end = b.bit;
+            return true;
         }
     }
+}
+
+// Append `nbits` bits of `src` (LSB first) at bit `*at` of `dst`, clearing bit `clear` of the source.
+static void appendBits(uint8_t *dst, size_t *at, const uint8_t *src, size_t nbits, size_t clear) {
+    size_t shift = *at & 7, base = *at >> 3;
+    size_t bytes = (nbits + 7) >> 3;
+    if (shift == 0) {
+        memcpy(dst + base, src, bytes);
+    } else {
+        for (size_t i = 0; i < bytes; i++) {
+            dst[base + i] |= (uint8_t)(src[i] << shift);
+            dst[base + i + 1] = (uint8_t)(src[i] >> (8 - shift));
+        }
+    }
+    if (clear != (size_t)-1) {
+        size_t bit = *at + clear;
+        dst[bit >> 3] &= (uint8_t)~(1u << (bit & 7));
+    }
+    *at += nbits;
+    size_t tail = *at;
+    if (tail & 7) dst[tail >> 3] &= (uint8_t)((1u << (tail & 7)) - 1);
+}
+
+static void filterRows(const uint8_t *pixels, int width, int channels, int bgr, int y0, int y1, uint8_t *raw) {
+    size_t stride = (size_t)width * (size_t)channels, cn = (size_t)channels;
+    bool swap = bgr && channels >= 3;
+    for (int y = y0; y < y1; y++) {
+        const uint8_t *src = pixels + (size_t)y * stride;
+        const uint8_t *up = y > 0 ? src - stride : NULL;
+        uint8_t *dst = raw + (size_t)(y - y0) * (stride + 1);
+        dst[0] = up != NULL ? 2 : 0;
+        if (!swap) {
+            if (up == NULL) {
+                memcpy(dst + 1, src, stride);
+            } else {
+                for (size_t x = 0; x < stride; x++) dst[1 + x] = (uint8_t)(src[x] - up[x]);
+            }
+            continue;
+        }
+        for (size_t x = 0; x < stride; x += cn) {
+            for (size_t c = 0; c < cn; c++) {
+                size_t from = c < 3 ? 2 - c : c;
+                dst[1 + x + c] = (uint8_t)(src[x + from] - (up != NULL ? up[x + from] : 0));
+            }
+        }
+    }
+}
+
+static pthread_mutex_t gPoolLock = PTHREAD_MUTEX_INITIALIZER;
+static void *gPool[16];
+static int gPoolLevel[16];
+static int gPoolCount;
+
+static void *takeCompressor(int level) {
+    pthread_mutex_lock(&gPoolLock);
+    for (int i = 0; i < gPoolCount; i++) {
+        if (gPoolLevel[i] == level) {
+            void *c = gPool[i];
+            gPool[i] = gPool[gPoolCount - 1];
+            gPoolLevel[i] = gPoolLevel[gPoolCount - 1];
+            gPoolCount--;
+            pthread_mutex_unlock(&gPoolLock);
+            return c;
+        }
+    }
+    pthread_mutex_unlock(&gPoolLock);
+    return D.alloc_compressor(level);
+}
+
+static void giveCompressor(void *c, int level) {
+    if (c == NULL) return;
+    pthread_mutex_lock(&gPoolLock);
+    if (gPoolCount < 16) {
+        gPool[gPoolCount] = c;
+        gPoolLevel[gPoolCount] = level;
+        gPoolCount++;
+        c = NULL;
+    }
+    pthread_mutex_unlock(&gPoolLock);
+    if (c != NULL) D.free_compressor(c);
 }
 
 typedef struct {
     const uint8_t *pixels;
     int width, channels, bgr, level, y0, y1;
-    bool last, ok;
+    bool last, ok, fast;
     uint8_t *packed;
     size_t packedLength;
     size_t rawLength;
+    size_t finalHeader, endBit;
     uLong adler;
 } Strip;
 
@@ -142,7 +349,21 @@ static void *runStrip(void *arg) {
     uint8_t *raw = malloc(s->rawLength);
     if (raw == NULL) return NULL;
     filterRows(s->pixels, s->width, s->channels, s->bgr, s->y0, s->y1, raw);
-    s->adler = adler32(adler32(0L, Z_NULL, 0), raw, (uInt)s->rawLength);
+    s->adler = D.adler32 != NULL ? D.adler32(1, raw, s->rawLength)
+                                 : adler32(adler32(0L, Z_NULL, 0), raw, (uInt)s->rawLength);
+    if (s->fast) {
+        size_t room = s->rawLength + s->rawLength / 8 + 1024;
+        s->packed = malloc(room + 1);
+        void *c = takeCompressor(s->level);
+        if (s->packed != NULL && c != NULL) {
+            s->packedLength = D.deflate_compress(c, raw, s->rawLength, s->packed, room);
+            s->ok = s->packedLength > 0 &&
+                    deflateWalk(s->packed, s->packedLength, &s->finalHeader, &s->endBit);
+        }
+        giveCompressor(c, s->level);
+        free(raw);
+        return NULL;
+    }
     z_stream zs;
     memset(&zs, 0, sizeof zs);
     if (deflateInit2(&zs, s->level, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY) != Z_OK) {
@@ -170,7 +391,11 @@ static size_t compressStrips(const uint8_t *pixels, int width, int height, int c
     long cpus = sysconf(_SC_NPROCESSORS_ONLN);
     int count = (int)(cpus < 1 ? 1 : cpus > 8 ? 8 : cpus);
     if (count > height / 32) count = height / 32;
-    if (count < 2) {
+    if (count < 1) count = 1;
+    bool fast = loadDeflate() && D.deflate_compress != NULL;
+    static const int kLibdeflateLevel[10] = {0, 1, 1, 1, 2, 5, 6, 7, 10, 10};
+    if (fast) level = kLibdeflateLevel[level < 0 ? 0 : level > 9 ? 9 : level];
+    if (!fast && count < 2) {
         size_t rawSize = ((size_t)width * (size_t)channels + 1) * (size_t)height;
         uint8_t *raw = malloc(rawSize);
         if (raw == NULL) return 0;
@@ -184,7 +409,7 @@ static size_t compressStrips(const uint8_t *pixels, int width, int height, int c
     bool started[8] = {false};
     for (int i = 0; i < count; i++) {
         strips[i] = (Strip){pixels, width, channels, bgr, level, height * i / count, height * (i + 1) / count,
-                            i == count - 1, false, NULL, 0, 0, 0};
+                            i == count - 1, false, fast, NULL, 0, 0, 0, 0, 0};
         if (i > 0) started[i] = pthread_create(&threads[i], NULL, runStrip, &strips[i]) == 0;
     }
     runStrip(&strips[0]);
@@ -195,23 +420,31 @@ static size_t compressStrips(const uint8_t *pixels, int width, int height, int c
             runStrip(&strips[i]);
         }
     }
-    size_t at = 0;
     bool ok = room >= 6;
+    size_t total = 0;
+    for (int i = 0; i < count; i++) {
+        ok = ok && strips[i].ok;
+        total += strips[i].packedLength + 1;
+    }
+    ok = ok && total + 8 <= room;
+    size_t at = 2;
+    uLong adler = adler32(0L, Z_NULL, 0);
     if (ok) {
         out[0] = 0x78;
         out[1] = 0x01;
-        at = 2;
-    }
-    uLong adler = adler32(0L, Z_NULL, 0);
-    for (int i = 0; i < count; i++) {
-        ok = ok && strips[i].ok && at + strips[i].packedLength + 4 <= room;
-        if (ok) {
-            memcpy(out + at, strips[i].packed, strips[i].packedLength);
-            at += strips[i].packedLength;
-            adler = adler32_combine(adler, strips[i].adler, (z_off_t)strips[i].rawLength);
+        size_t bit = 16;
+        for (int i = 0; i < count; i++) {
+            Strip *s = &strips[i];
+            if (fast) {
+                appendBits(out, &bit, s->packed, s->endBit, s->last ? (size_t)-1 : s->finalHeader);
+            } else {
+                appendBits(out, &bit, s->packed, s->packedLength * 8, (size_t)-1);
+            }
+            adler = adler32_combine(adler, s->adler, (z_off_t)s->rawLength);
         }
-        free(strips[i].packed);
+        at = (bit + 7) >> 3;
     }
+    for (int i = 0; i < count; i++) free(strips[i].packed);
     if (!ok) return 0;
     put32(out + at, (uint32_t)adler);
     return at + 4;
