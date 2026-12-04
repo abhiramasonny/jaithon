@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <sys/socket.h>
 #include <sys/types.h>
+#include <sys/uio.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -444,6 +445,37 @@ static bool nNetSendTo(int argc, Value *args, Value *out) {
     do {
         n = sendto((int)fd, data->data, data->length, SEND_FLAGS,
                    (struct sockaddr *)&a.storage, a.length);
+    } while (n < 0 && errno == EINTR);
+    if (n < 0) return failErrno(out);
+    *out = INT_VAL((int64_t)n);
+    return true;
+}
+
+static bool nNetSendParts(int argc, Value *args, Value *out) {
+    (void)argc;
+    int64_t fd, start, length;
+    ObjBytes *head, *data;
+    if (!jaiArgInt(args[0], 1, "net_send_parts", &fd)) return false;
+    if (!dataArg(args[1], 2, "net_send_parts", &head)) return false;
+    if (!dataArg(args[2], 3, "net_send_parts", &data)) return false;
+    if (!jaiArgInt(args[3], 4, "net_send_parts", &start)) return false;
+    if (!jaiArgInt(args[4], 5, "net_send_parts", &length)) return false;
+    if (start < 0 || length < 0 || (uint64_t)(start + length) > data->length) {
+        return jaiThrow(vm.cValueError, "net_send_parts(): range %lld+%lld is outside the %u bytes",
+                        (long long)start, (long long)length, data->length);
+    }
+    struct iovec iov[2];
+    iov[0].iov_base = head->data;
+    iov[0].iov_len = head->length;
+    iov[1].iov_base = data->data + start;
+    iov[1].iov_len = (size_t)length;
+    struct msghdr msg;
+    memset(&msg, 0, sizeof msg);
+    msg.msg_iov = iov;
+    msg.msg_iovlen = 2;
+    ssize_t n;
+    do {
+        n = sendmsg((int)fd, &msg, SEND_FLAGS);
     } while (n < 0 && errno == EINTR);
     if (n < 0) return failErrno(out);
     *out = INT_VAL((int64_t)n);
@@ -1026,6 +1058,7 @@ void jaiRegisterNetPrimitives(void) {
     jaiDefineNative("__prim__.net_peername", nNetPeername, 1, 1);
     jaiDefineNative("__prim__.net_send", nNetSend, 2, 2);
     jaiDefineNative("__prim__.net_send_to", nNetSendTo, 4, 4);
+    jaiDefineNative("__prim__.net_send_parts", nNetSendParts, 5, 5);
     jaiDefineNative("__prim__.net_send_all", nNetSendAll, 3, 3);
     jaiDefineNative("__prim__.net_recv", nNetRecv, 3, 3);
     jaiDefineNative("__prim__.net_recv_from", nNetRecvFrom, 3, 3);
