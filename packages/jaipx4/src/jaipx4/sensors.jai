@@ -195,6 +195,23 @@ pub class SensorFrontEnd {
     pub var gps_selection_count: int
     pub var gps_delay_us: int
     pub var qnh_pa: float
+    #: Last `sensor_accel`, `sensor_gyro`, `sensor_mag`, `sensor_baro` of instance 0 as the commander checks read them:
+    #: device id and timestamp (0 before the first sample).
+    pub var accel_device_id: int
+    pub var accel_timestamp: int
+    pub var gyro_device_id: int
+    pub var gyro_timestamp: int
+    pub var mag_device_id: int
+    pub var mag_timestamp: int
+    pub var baro_device_id: int
+    pub var baro_timestamp: int
+    #: `sensors_status_imu` of instance 0: inconsistency (m/s^2, rad/s) and voter health.
+    pub var accel_inconsistency: float
+    pub var gyro_inconsistency: float
+    pub var accel_healthy: bool
+    pub var gyro_healthy: bool
+    #: `sensor_preflight_mag.mag_inconsistency_angle` (rad).
+    pub var mag_inconsistency_angle: float
     var last_raw_a: list[int]
     var last_raw_g: list[int]
     var last_fifo_ts: int
@@ -254,6 +271,19 @@ pub class SensorFrontEnd {
         self.gps_selection_count = 1
         self.gps_delay_us = gps_delay_ms * 1000
         self.qnh_pa = 101325.0
+        self.accel_device_id = 0
+        self.accel_timestamp = 0
+        self.gyro_device_id = 0
+        self.gyro_timestamp = 0
+        self.mag_device_id = 0
+        self.mag_timestamp = 0
+        self.baro_device_id = 0
+        self.baro_timestamp = 0
+        self.accel_inconsistency = 0.0
+        self.gyro_inconsistency = 0.0
+        self.accel_healthy = false
+        self.gyro_healthy = false
+        self.mag_inconsistency_angle = 0.0
         self.last_raw_a = [0, 0, 0]
         self.last_raw_g = [0, 0, 0]
         self.last_fifo_ts = 0
@@ -297,6 +327,24 @@ pub class SensorFrontEnd {
         temperature: float,
         fields: int
     ) -> void {
+        if fields & 0x7 == 0x7 {
+            self.accel_device_id = 1310988
+            self.accel_timestamp = t
+            self.accel_healthy = true
+        }
+        if fields & 0x38 == 0x38 {
+            self.gyro_device_id = 1310988
+            self.gyro_timestamp = t
+            self.gyro_healthy = true
+        }
+        if fields & 0x1C0 == 0x1C0 {
+            self.mag_device_id = 197388
+            self.mag_timestamp = t
+        }
+        if fields & 0x1A00 == 0x1A00 {
+            self.baro_device_id = 6620172
+            self.baro_timestamp = t
+        }
         if fields & 0x7 != 0 and fields & 0x38 != 0 { self._imu(t, acc, gyr) }
         if fields & 0x1C0 != 0 { self.mag_avg.put(t, [_r(mag[0]), _r(mag[1]), _r(mag[2])]) }
         if fields & 0x1A00 != 0 {
