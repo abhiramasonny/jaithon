@@ -149,29 +149,55 @@ static float linearDepth(float d, constant FrameH &f) {
     return n * fa / max(fa - d * (fa - n), 1e-6);
 }
 
-kernel void dofGather(texture2d<float> src [[texture(0)]], texture2d<float> depth [[texture(1)]],
-                      texture2d<float, access::write> out [[texture(2)]], constant FrameH &f [[buffer(0)]],
-                      constant float4 &p [[buffer(1)]], uint2 g [[thread_position_in_grid]]) {
+static float cocOf(float z, constant float4 &p) {
+    return min(0.5 * p.x * p.z * abs(z - p.y) / max(z * p.y, 1e-4), 18.0);
+}
+
+kernel void dofTile(texture2d<float> depth [[texture(0)]], texture2d<float, access::write> tile [[texture(1)]],
+                    constant FrameH &f [[buffer(0)]], constant float4 &p [[buffer(1)]],
+                    uint2 g [[thread_position_in_grid]]) {
+    if (g.x >= tile.get_width() || g.y >= tile.get_height()) return;
+    uint2 size = uint2(depth.get_width(), depth.get_height());
+    float best = 0.0;
+    for (uint y = 0; y < 16; y += 2)
+        for (uint x = 0; x < 16; x += 2) {
+            uint2 q = min(g * 16 + uint2(x, y), size - 1);
+            float z = linearDepth(depth.read(q).r, f);
+            if (z < p.y) best = max(best, cocOf(z, p));
+        }
+    tile.write(float4(best, 0.0, 0.0, 0.0), g);
+}
+
+kernel void dofDilate(texture2d<float> tile [[texture(0)]], texture2d<float, access::write> out [[texture(1)]],
+                      uint2 g [[thread_position_in_grid]]) {
     uint w = out.get_width(), h = out.get_height();
     if (g.x >= w || g.y >= h) return;
-    const float maxR = 18.0;
+    float best = 0.0;
+    for (int y = -1; y <= 1; y++)
+        for (int x = -1; x <= 1; x++)
+            best = max(best, tile.read(uint2(clamp(int2(g) + int2(x, y), int2(0), int2(w - 1, h - 1)))).r);
+    out.write(float4(best), g);
+}
+
+kernel void dofGather(texture2d<float> src [[texture(0)]], texture2d<float> depth [[texture(1)]],
+                      texture2d<float, access::write> out [[texture(2)]], texture2d<float> nearTile [[texture(3)]],
+                      constant FrameH &f [[buffer(0)]], constant float4 &p [[buffer(1)]],
+                      uint2 g [[thread_position_in_grid]]) {
+    uint w = out.get_width(), h = out.get_height();
+    if (g.x >= w || g.y >= h) return;
     float zc = linearDepth(depth.read(g).r, f);
-    float cc = min(0.5 * p.x * p.z * abs(zc - p.y) / max(zc * p.y, 1e-4), maxR);
+    float cc = cocOf(zc, p);
     float3 c0 = src.read(g).rgb;
-    float R = cc;
-    for (int k = 0; k < 16; k++) {
-        float a = float(k) * 0.7853982 + (k >= 8 ? 0.39 : 0.0);
-        float d = (k >= 8 ? 0.4 : 0.85) * maxR;
-        int2 q = clamp(int2(float2(g) + float2(cos(a), sin(a)) * d), int2(0), int2(w - 1, h - 1));
-        float zs = linearDepth(depth.read(uint2(q)).r, f);
-        if (zs < zc) R = max(R, min(0.5 * p.x * p.z * abs(zs - p.y) / max(zs * p.y, 1e-4), maxR));
-    }
+    float R = max(cc, nearTile.read(g / 16).r);
     if (R < 0.5) {
         out.write(float4(c0, 1.0), g);
         return;
     }
-    float3 sum = c0;
-    float ws = 1.0;
+    bool centerNear = zc < p.y && cc > 1.0;
+    float3 bg = centerNear ? float3(0.0) : c0;
+    float bgw = centerNear ? 0.0 : 1.0;
+    float3 fg = centerNear ? c0 : float3(0.0);
+    float fgw = centerNear ? 1.0 : 0.0;
     float ang = float(pcgHash(g.x * 1973u + g.y * 9277u + uint(p.w) * 26699u) & 1023u) / 1024.0 * 6.2831853;
     const int N = 48;
     for (int i = 0; i < N; i++) {
@@ -179,13 +205,23 @@ kernel void dofGather(texture2d<float> src [[texture(0)]], texture2d<float> dept
         float a = float(i) * 2.39996 + ang;
         int2 q = clamp(int2(float2(g) + float2(cos(a), sin(a)) * r + 0.5), int2(0), int2(w - 1, h - 1));
         float zs = linearDepth(depth.read(uint2(q)).r, f);
-        float cs = min(0.5 * p.x * p.z * abs(zs - p.y) / max(zs * p.y, 1e-4), maxR);
-        float reach = zs < zc ? cs : min(cs, cc);
-        float wgt = smoothstep(r - 1.0, r + 0.5, reach);
-        sum += src.read(uint2(q)).rgb * wgt;
-        ws += wgt;
+        float cs = cocOf(zs, p);
+        float3 col = src.read(uint2(q)).rgb;
+        if (zs < p.y && cs > 1.0) {
+            float cover = smoothstep(r - 1.0, r + 0.5, cs);
+            fg += col * cover;
+            fgw += cover;
+        } else {
+            float cover = centerNear ? 1.0 : smoothstep(r - 1.0, r + 0.5, min(cs, max(cc, 0.5)));
+            bg += col * cover;
+            bgw += cover;
+        }
     }
-    out.write(float4(sum / ws, 1.0), g);
+    float3 bgc = bgw > 0.0 ? bg / bgw : c0;
+    float3 fgc = fgw > 0.0 ? fg / fgw : c0;
+    float alpha = saturate(fgw / float(N + 1) * (centerNear ? 1.6 : 1.15));
+    if (bgw <= 0.0) alpha = 1.0;
+    out.write(float4(mix(bgc, fgc, alpha), 1.0), g);
 }
 
 kernel void mbTile(texture2d<float> vel [[texture(0)]], texture2d<float, access::write> tile [[texture(1)]],

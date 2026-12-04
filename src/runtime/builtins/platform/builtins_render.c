@@ -15,7 +15,7 @@
 #define ENV_FLOATS 19
 #define ENV_FLOATS_FULL 34
 #define MATERIAL_FLOATS 13
-#define MATERIAL_FLOATS_FULL 31
+#define MATERIAL_FLOATS_FULL 35
 #define SETTINGS_FLOATS 27
 #define LIGHT_FLOATS 16
 
@@ -386,6 +386,7 @@ static bool nRenderNodeMaterial(int argc, Value *args, Value *out) {
         m.translucency = f[28];
         m.wind = f[29];
         m.fade = f[30];
+        memcpy(m.canopy, f + 31, sizeof m.canopy);
     }
     if (!jaiRenderNodeMaterial(scene, node, &m, tex)) return renderFail("render_node_material");
     *out = NULL_VAL;
@@ -738,6 +739,24 @@ static bool nRenderSourceIntrinsics(int argc, Value *args, Value *out) {
     return true;
 }
 
+static bool nRenderBatch(int argc, Value *args, Value *out) {
+    (void)argc;
+    void *scene, *poses, *rgb, *depth, *ids;
+    JaiRenderView view;
+    int64_t fmt, worlds;
+    if (!handleArg(args[0], 1, HANDLE_RENDER_SCENE, "render_batch", &scene)) return false;
+    if (!viewArg(args[1], 2, "render_batch", &view)) return false;
+    if (!jaiArgInt(args[3], 4, "render_batch", &fmt) || !jaiArgInt(args[4], 5, "render_batch", &worlds)) return false;
+    if (worlds <= 0 || worlds > 1000000 || (fmt != 1 && fmt != 2))
+        return jaiThrow(vm.cValueError, "render_batch(): bad world count or pose format");
+    size_t per = (size_t)view.width * (size_t)view.height * 4 * (size_t)worlds;
+    if (!arrayArg(args[2], 3, "render_batch", (size_t)worlds * (fmt == 1 ? 64 : 32), false, &poses) ||
+        !arrayArg(args[5], 6, "render_batch", per, true, &rgb) || !arrayArg(args[6], 7, "render_batch", per, true, &depth) ||
+        !arrayArg(args[7], 8, "render_batch", per, true, &ids))
+        return false;
+    return slotResult(jaiRenderBatch(scene, &view, poses, (int)fmt, (uint32_t)worlds, rgb, depth, ids), "render_batch", out);
+}
+
 static bool nRenderCopyBytes(int argc, Value *args, Value *out) {
     (void)argc;
     void *src, *dst;
@@ -1049,6 +1068,7 @@ void jaiRegisterRenderPrimitives(void) {
     jaiDefineNative("__prim__.render_source_intrinsics", nRenderSourceIntrinsics, 1, 1);
     jaiDefineNative("__prim__.render_target_remap", nRenderTargetRemap, 3, 3);
     jaiDefineNative("__prim__.render_copy_bytes", nRenderCopyBytes, 4, 4);
+    jaiDefineNative("__prim__.render_batch", nRenderBatch, 8, 8);
     jaiDefineNative("__prim__.render_lidar", nRenderLidar, 6, 6);
     jaiDefineNative("__prim__.render_png", nRenderPng, 6, 6);
     jaiDefineNative("__prim__.render_image_encode", nRenderImageEncode, 7, 7);

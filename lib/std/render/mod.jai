@@ -17,7 +17,7 @@ from std.render.scene import Scene, Sky, SpotLight, Texture, has_raytracing, is_
 from std.render.scene import EnvironmentMap, SKY_GRADIENT, SKY_MAP, SKY_PHYSICAL, SKY_STUDIO, SKY_WAREHOUSE
 from std.render.scene import SURFACE_RIM, SURFACE_BLADE, SURFACE_ASPHALT, SURFACE_CARBON, SURFACE_CONCRETE, SURFACE_DIRT, SURFACE_GRASS
 from std.render.scene import procedural_textures
-from std.render.sensors import CameraSensor, Lidar
+from std.render.sensors import BatchCamera, CameraSensor, Lidar
 from std.render.shapes import arrow, axes, axis_matrix, box, capsule, cone, cylinder, grid, lines
 from std.render.shapes import merged, plane, sphere, transformed, translation16
 from std.render.video import VideoInfo, VideoWriter, contact_sheet, extract_frames, probe, read_frame
@@ -36,7 +36,7 @@ export { load_model }
 export { GrassField, GrassPreset, Terrain, grass, rim, outdoor, pad, procedural_material, studio, texture_set, warehouse }
 export { INSTANCE_MAT44, INSTANCE_TRANSFORM, Material, Mesh, Node, PointLight, Scene, Sky }
 export { SpotLight, Texture, has_raytracing, is_available }
-export { CameraSensor, Lidar }
+export { BatchCamera, CameraSensor, Lidar }
 export { arrow, axes, axis_matrix, box, capsule, cone, cylinder, grid, lines, merged, plane }
 export { sphere, transformed, translation16 }
 

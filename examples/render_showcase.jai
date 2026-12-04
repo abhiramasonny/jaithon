@@ -197,8 +197,9 @@ fn _drone_scene() -> tuple[Scene, X500] {
     let scene = Scene()
     let ground = _ground_set("aerial_grass_rock", 9.0)
     let terrain = Terrain()
-    outdoor(scene, hdr: _hdr("kloofendal_48d_partly_cloudy_puresky"), ground: ground, terrain: terrain)
+    let land = outdoor(scene, hdr: _hdr("kloofendal_48d_partly_cloudy_puresky"), ground: ground, terrain: terrain)
     _field = [GrassField(scene, terrain, GrassPreset.airfield(), exclude: [0.0, 0.0, 1.62, 1.62])]
+    _field[0].cover(land)
     rim(scene, terrain, vec3(0.0, 0.0, 0.0), 1.6, 1.6, 0.55)
     scene.sky.background = 1.0
     scene.update_sky()
@@ -307,7 +308,7 @@ fn main() -> void {
     pt.settings.samples_per_frame = 8
     let (drone_scene, drone) = _drone_scene()
     let drone_cam = Camera(look_at(vec3(-1.05, -0.8, 0.5), vec3(0.0, 0.0, 0.3)), fov_y: 0.6)
-    let _built = _field[0].update(drone_cam.pose.p)
+    let _built = _field[0].update(drone_cam.pose.p, wait: true)
     let studio_scene = _studio_scene()
     let studio_cam = Camera(look_at(vec3(-2.4, 0.25, 1.0), vec3(0.2, 0.08, 0.42)), fov_y: 0.52)
     let grid_scene = _grid_scene()

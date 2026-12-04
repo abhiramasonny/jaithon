@@ -24,7 +24,7 @@ typedef struct {
 
 typedef struct {
     simd_float4x4 model, prevModel, normalM;
-    simd_float4 base, emissive, p0, p1, p2, uv, p3;
+    simd_float4 base, emissive, p0, p1, p2, uv, p3, p4;
     simd_uint4 ids, counts, tex;
 } NodeH;
 
@@ -35,13 +35,14 @@ typedef struct {
 } RtInst;
 
 typedef struct {
-    simd_float4 base, emissive, p0, p1, p2, uv, p3;
+    simd_float4 base, emissive, p0, p1, p2, uv, p3, p4;
     simd_int4 tex, tex2;
 } RtMat;
 
 @interface JaiRHqScene : NSObject {
   @public
     uint64_t envVersion, rtVersion;
+    bool rtPt;
     id<MTLTexture> srcCube, specCube, irrCube, latlong;
     id<MTLBuffer> weight, marg;
     EnvP envp;
@@ -71,6 +72,7 @@ typedef struct {
     JaiRScene *lastSceneObj;
     Slice lastFrame;
     bool ranTaa;
+    float lastTime;
 }
 @end
 @implementation JaiRHqTarget
@@ -285,12 +287,61 @@ static int texIndex(NSMutableArray *list, NSMapTable *map, id<MTLTexture> t) {
     return (int)list.count - 1;
 }
 
-static bool buildRt(JaiRFrame *f, JaiRScene *s) {
+static JaiRMesh *rtMesh(JaiRNode *n, bool pt) { return pt && n->windMesh != nil && n->mat.wind > 0 ? n->windMesh : n->mesh; }
+
+static bool windMeshes(JaiRFrame *f, JaiRScene *s, bool *dirty) {
+    id<MTLComputePipelineState> k = nil;
+    id<MTLComputeCommandEncoder> c = nil;
+    simd_float4 wind = simd_make_float4(s->env.wind[0], s->env.wind[1], s->env.gust, s->time);
+    for (JaiRNode *n in s->nodes) {
+        if (!rtUsable(n) || n->mat.wind <= 0 || n->instances != nil) continue;
+        JaiRMesh *src = n->mesh;
+        if (n->windMesh == nil || n->windMesh->vcount != src->vcount) {
+            JaiRMesh *w = [[JaiRMesh alloc] init];
+            w->vb = [gDevice newBufferWithLength:[src->vb length] options:MTLResourceStorageModePrivate];
+            if (w->vb == nil) return jrFail("no room for wind-displaced vertices");
+            w->ib = src->ib;
+            w->tb = src->tb;
+            w->vcount = src->vcount;
+            w->icount = src->icount;
+            w->prim = src->prim;
+            w->center = src->center;
+            n->windMesh = w;
+            n->windTime = NAN;
+        }
+        if (n->windTime == s->time) continue;
+        if (k == nil) {
+            k = hqKernel(@"windDisplace");
+            if (k == nil) return false;
+            c = [f->cmd computeCommandEncoder];
+            [c setComputePipelineState:k];
+        }
+        simd_float4x4 inv = simd_inverse(n->model);
+        simd_float4 p = simd_make_float4(n->mat.wind, (float)src->vcount, 0, 0);
+        [c setBuffer:src->vb offset:0 atIndex:0];
+        [c setBuffer:n->windMesh->vb offset:0 atIndex:1];
+        [c setBytes:&n->model length:sizeof n->model atIndex:2];
+        [c setBytes:&inv length:sizeof inv atIndex:3];
+        [c setBytes:&wind length:sizeof wind atIndex:4];
+        [c setBytes:&p length:sizeof p atIndex:5];
+        [c dispatchThreads:MTLSizeMake(src->vcount, 1, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
+        n->windMesh->blas = nil;
+        n->windTime = s->time;
+        *dirty = true;
+    }
+    if (c != nil) [c endEncoding];
+    return true;
+}
+
+static bool buildRt(JaiRFrame *f, JaiRScene *s, bool pt) {
     JaiRHqScene *h = hqScene(s);
     bool instanced = false;
     for (JaiRNode *n in s->nodes)
         if (n->instances != nil && rtUsable(n)) instanced = true;
-    if (h->rtVersion == s->version && !instanced && h->tlas != nil) return true;
+    bool windDirty = false;
+    if (pt && !windMeshes(f, s, &windDirty)) return false;
+    if (h->rtVersion == s->version && !instanced && !windDirty && h->rtPt == pt && h->tlas != nil) return true;
+    h->rtPt = pt;
     NSMutableArray<JaiRMesh *> *meshes = [[NSMutableArray alloc] init];
     NSMapTable *meshIndex = [NSMapTable strongToStrongObjectsMapTable];
     NSMutableArray *textures = [[NSMutableArray alloc] init];
@@ -299,9 +350,10 @@ static bool buildRt(JaiRFrame *f, JaiRScene *s) {
     for (JaiRNode *n in s->nodes) {
         if (!rtUsable(n)) continue;
         total += n->instances != nil ? n->instanceCount : 1;
-        if ([meshIndex objectForKey:n->mesh] == nil) {
-            [meshIndex setObject:@(meshes.count) forKey:n->mesh];
-            [meshes addObject:n->mesh];
+        JaiRMesh *rm = rtMesh(n, pt);
+        if ([meshIndex objectForKey:rm] == nil) {
+            [meshIndex setObject:@(meshes.count) forKey:rm];
+            [meshes addObject:rm];
         }
     }
     NSUInteger nodeCount = s->nodes.count ? s->nodes.count : 1;
@@ -347,12 +399,14 @@ static bool buildRt(JaiRFrame *f, JaiRScene *s) {
         rm->p2 = simd_make_float4(mt->clearcoatRoughness, mt->transmission, mt->ior, mt->specular);
         rm->uv = simd_make_float4(mt->uv[0], mt->uv[1], mt->uv[2], mt->uv[3]);
         rm->p3 = simd_make_float4(mt->detail, mt->translucency, mt->wind, 0);
+        rm->p4 = simd_make_float4(mt->canopy[0], mt->canopy[1], mt->canopy[2], mt->canopy[3]);
         rm->tex = simd_make_int4(texIndex(textures, texMap, n->tex[0]), texIndex(textures, texMap, n->tex[1]),
                                  texIndex(textures, texMap, n->tex[2]), texIndex(textures, texMap, n->tex[3]));
         rm->tex2 = simd_make_int4(texIndex(textures, texMap, n->tex[4]), -1, -1, -1);
         if (!rtUsable(n)) continue;
         uint32_t count = n->instances != nil ? n->instanceCount : 1;
-        uint32_t mi = (uint32_t)[[meshIndex objectForKey:n->mesh] unsignedIntValue];
+        JaiRMesh *gm = rtMesh(n, pt);
+        uint32_t mi = (uint32_t)[[meshIndex objectForKey:gm] unsignedIntValue];
         const float *cols = n->colors != nil ? (const float *)[n->colors contents] : NULL;
         for (uint32_t j = 0; j < count; j++) {
             simd_float4x4 m = n->instances != nil ? simd_mul(n->model, jrInstanceMatrix(n, j)) : n->model;
@@ -369,9 +423,9 @@ static bool buildRt(JaiRFrame *f, JaiRScene *s) {
             d->accelerationStructureIndex = mi;
             RtInst *ri = &insts[k];
             memset(ri, 0, sizeof *ri);
-            ri->vtx = n->mesh->vb.gpuAddress;
-            ri->idx = n->mesh->ib.gpuAddress;
-            ri->tan = n->mesh->tb.gpuAddress;
+            ri->vtx = gm->vb.gpuAddress;
+            ri->idx = gm->ib.gpuAddress;
+            ri->tan = gm->tb.gpuAddress;
             ri->mat = (uint32_t)i;
             ri->tint = cols != NULL ? simd_make_float4(cols[j * 4], cols[j * 4 + 1], cols[j * 4 + 2], cols[j * 4 + 3])
                                     : simd_make_float4(1, 1, 1, 1);
@@ -601,6 +655,7 @@ static void writeNodesH(JaiRFrame *f, JaiRScene *s, Slice *out) {
         x->p2 = simd_make_float4(m->clearcoatRoughness, m->transmission, m->ior, m->specular);
         x->uv = simd_make_float4(m->uv[0], m->uv[1], m->uv[2], m->uv[3]);
         x->p3 = simd_make_float4(m->detail, m->translucency, m->wind, m->fade);
+        x->p4 = simd_make_float4(m->canopy[0], m->canopy[1], m->canopy[2], m->canopy[3]);
         x->ids = simd_make_uint4(n->inst, n->cls, n->perInstance ? 1u : 0u, m->unlit ? 1u : 0u);
         x->counts = simd_make_uint4(n->pointStride, n->colorStride, n->colors != nil ? 1u : 0u,
                                     n->instances != nil ? n->instanceFormat : 0u);
@@ -740,7 +795,7 @@ static bool rasterMain(JaiRTarget *t, JaiRScene *s, const JaiRenderView *view) {
     const JaiRenderView *v = &lens;
     if (!bakeEnv(f, s)) return false;
     bool wantRt = (st->ao || st->rtShadows || st->rtReflections) && [gDevice supportsRaytracing];
-    if (wantRt && !buildRt(f, s)) return false;
+    if (wantRt && !buildRt(f, s, false)) return false;
     JaiRHqScene *hs = hqScene(s);
     bool rtOn = wantRt && hs->instCount > 0 && hs->tlas != nil;
     bool changed = viewChanged(q, v, s);
@@ -920,10 +975,11 @@ static bool ptMain(JaiRTarget *t, JaiRScene *s, const JaiRenderView *v) {
     JaiRHqTarget *q = hqTarget(t);
     const JaiRenderSettings *st = &t->settings;
     if (![gDevice supportsRaytracing]) return jrFail("path tracing needs a GPU with ray tracing");
-    if (!bakeEnv(f, s) || !buildRt(f, s)) return false;
+    if (!bakeEnv(f, s) || !buildRt(f, s, true)) return false;
     JaiRHqScene *hs = hqScene(s);
     ensureAccum(q, true);
-    bool changed = viewChanged(q, v, s);
+    bool changed = viewChanged(q, v, s) || q->lastTime != s->time;
+    q->lastTime = s->time;
     if (changed && !st->accumulate) q->accumCount = 0;
     Slice fu = frameH(f, t, q, s, v, 0, 0);
     Slice lights = jrArenaAlloc(f, s->lightCount > 0 ? (size_t)s->lightCount * 64 : 64);
@@ -1062,10 +1118,21 @@ bool jrHqPost(JaiRTarget *t, float exposure) {
                 FrameH *fh = q->lastFrame.ptr;
                 simd_float4 p = simd_make_float4(st->aperture, st->focusDistance > 0 ? st->focusDistance : 5.0f,
                                                  fh->intr.x, (float)q->frame);
+                [c setComputePipelineState:hqKernel(@"dofTile")];
+                [c setTexture:q->depth atIndex:0];
+                [c setTexture:q->tile atIndex:1];
+                [c setBuffer:q->lastFrame.buf offset:q->lastFrame.off atIndex:0];
+                [c setBytes:&p length:sizeof p atIndex:1];
+                dispatch2(c, q->tile.width, q->tile.height, 1);
+                [c setComputePipelineState:hqKernel(@"dofDilate")];
+                [c setTexture:q->tile atIndex:0];
+                [c setTexture:q->nb atIndex:1];
+                dispatch2(c, q->nb.width, q->nb.height, 1);
                 [c setComputePipelineState:hqKernel(@"dofGather")];
                 [c setTexture:src atIndex:0];
                 [c setTexture:q->depth atIndex:1];
                 [c setTexture:q->dof atIndex:2];
+                [c setTexture:q->nb atIndex:3];
                 [c setBuffer:q->lastFrame.buf offset:q->lastFrame.off atIndex:0];
                 [c setBytes:&p length:sizeof p atIndex:1];
                 dispatch2(c, W, H, 1);

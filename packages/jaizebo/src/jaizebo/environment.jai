@@ -19,6 +19,7 @@ pub class Environment {
     pub var assets: str
     pub var terrain: Terrain?
     pub var grass: GrassField?
+    var _land: Node?
     var _cache: TextureCache
 
     #: Add a `kind` world ("airfield": asphalt apron in grass with a pad; "lab": concrete hall floor) to `scene`.
@@ -39,6 +40,7 @@ pub class Environment {
         self._cache = TextureCache()
         self.terrain = null
         self.grass = null
+        self._land = null
         self._sky(kind)
         if kind == "lab" {
             self._ground("concrete", 3.0, 0.0, 0.0)
@@ -159,7 +161,7 @@ pub class Environment {
         if hills > 0.0 {
             let t = Terrain(1600.0, 512, hills, 260.0, 45.0, 200.0, 7, vec3(5.0, 5.0, 0.0))
             self.terrain = t
-            let _t = self._add(t.mesh(), mat, translation16(0.0, 0.0, z))
+            self._land = self._add(t.mesh(), mat, translation16(0.0, 0.0, z))
         } else {
             let _n = self._add(Mesh(terrain(tile: 1.0, peak: 0.0)), mat, translation16(0.0, 0.0, z))
         }
@@ -308,6 +310,8 @@ pub class Environment {
             preset.dryness = 0.12
             let field = GrassField(self.scene, t, preset, exclude: holes)
             for m in [field.material, field.far_material] { m.base_color = BLADE_TINT }
+            let land = self._land
+            if land is not null { field.cover(land) }
             self.grass = field
             self.nodes.push(rim(self.scene, t, vec3(5.0, 5.0, 0.0), 18.0, 18.0, 0.6))
         }
