@@ -13,6 +13,7 @@ from ...msg.std_msgs import Float64MultiArray, Int8MultiArray
 from ..hardware import ReturnType
 from ..controller import ChainableControllerInterface, InterfaceConfiguration, InterfaceConfigurationType, register_controller
 from ..kernels import is_finite
+from ..kinematics import load_kinematics
 
 let _FT = ["force.x", "force.y", "force.z", "torque.x", "torque.y", "torque.z"]
 
@@ -140,14 +141,14 @@ fn _rotation_vector(q: Quaternion) -> list[float] {
 #: `admittance.mass`, `admittance.damping_ratio`, `admittance.stiffness`, `admittance.joint_damping`. The
 #: wrench is gravity compensated in the fixed world frame, filtered, rotated to the base frame; stiffness,
 #: damping and axis selection act in the control frame; the rule integrates joint offsets through the
-#: Jacobian of the sensor frame. Kinematics come from the URDF (`kinematics.plugin_name` is accepted and
-#: not loaded).
+#: Jacobian of the sensor frame. Kinematics come from the `kinematics.plugin_name` plugin
+#: (`kinematics_interface_kdl/KinematicsInterfaceKDL` on the URDF chain).
 pub class AdmittanceController extends ChainableControllerInterface {
     pub var joints: list[str]
     pub var cmd_kinds: list[str]
     pub var state_kinds: list[str]
     pub var chain_kinds: list[str]
-    pub var model: KinematicModel?
+    pub var kinematics: any
     pub var base: str
     pub var tip: str
     pub var ft_frame: str
@@ -186,7 +187,7 @@ pub class AdmittanceController extends ChainableControllerInterface {
         self.cmd_kinds = []
         self.state_kinds = []
         self.chain_kinds = []
-        self.model = null
+        self.kinematics = null
         self.base = ""
         self.tip = ""
         self.ft_frame = ""
@@ -307,15 +308,22 @@ pub class AdmittanceController extends ChainableControllerInterface {
             log.error("no robot description; the controller manager provides it")
             return TransitionCallbackReturn.ERROR
         }
-        let model = KinematicModel(parse_urdf(self.robot_description))
-        let poses = model.link_poses({})
-        for f in [self.base, self.tip, self.ft_frame, self.control_frame, self.world_frame, self.cog_frame] {
-            if not poses.has(f) {
-                log.error(f"frame '{f}' is not a link of the robot description")
-                return TransitionCallbackReturn.ERROR
-            }
+        let plugin: str = self.param("kinematics.plugin_name", "")
+        if plugin == "" {
+            log.error("A differential IK plugin name was not specified in the config file.")
+            return TransitionCallbackReturn.ERROR
         }
-        self.model = model
+        let kin = load_kinematics(plugin)
+        if kin == null {
+            log.error(
+                f"Exception while loading the IK plugin '{plugin}': no such kinematics plugin"
+            )
+            return TransitionCallbackReturn.ERROR
+        }
+        if not kin.initialize(self.robot_description, node, "kinematics") {
+            return TransitionCallbackReturn.ERROR
+        }
+        self.kinematics = kin
         if self.sub == null {
             self.sub = node.subscribe(JointTrajectoryPoint, "~/joint_references", self.on_reference)
             self.wrench_sub = node.subscribe(WrenchStamped, "~/wrench_reference", self.on_wrench)
@@ -401,25 +409,18 @@ pub class AdmittanceController extends ChainableControllerInterface {
         return ReturnType.OK
     }
 
-    fn base_to(self, poses: dict[str, Transform], frame: str) -> Transform {
-        return poses[self.base].inverse() * poses[frame]
-    }
-
-    fn poses_at(self, q: list[float]) -> dict[str, Transform] {
-        var pos: dict[str, float] = {}
-        for (i, j) in self.joints.enumerate() { pos[j] = q[i] }
-        let m = self.model ?? (throw RuntimeError("no kinematics"))
-        return m.link_poses(pos)
-    }
-
-    fn jac_times(self, jac: list[list[float]], v: list[float]) -> list[float] {
-        var out: list[float] = []
-        for r in 0..6 {
-            var s = 0.0
-            for k in 0..v.len() { s += jac[r][k] * v[k] }
-            out.push(s)
+    fn write_reference(self, ref_q: list[float], ref_dq: list[float]) -> void {
+        let n = self.joints.len()
+        for (k, kind) in self.cmd_kinds.enumerate() {
+            for i in 0..n {
+                let slot = self.command_interfaces[k * n + i].slot
+                if kind == "position" {
+                    self.values[slot] = ref_q[i]
+                } elif kind == "velocity" {
+                    self.values[slot] = ref_dq[i]
+                }
+            }
         }
-        return out
     }
 
     pub fn update_and_write_commands(self, time: Time, period: Duration) -> ReturnType {
@@ -447,13 +448,27 @@ pub class AdmittanceController extends ChainableControllerInterface {
             let v = self.values[self.state_interfaces[k0 + i].slot]
             f.push((if is_finite(v) { v } else { 0.0 }) + self.wrench_cmd[i])
         }
-        let now = self.poses_at(q)
-        let refp = self.poses_at(ref_q)
-        let base_world = self.base_to(now, self.world_frame).rotation
-        let base_ft = self.base_to(now, self.ft_frame)
-        let base_cog = self.base_to(now, self.cog_frame).rotation
-        let base_control = self.base_to(now, self.control_frame).rotation
-        let ref_ft = self.base_to(refp, self.ft_frame)
+        let kin = self.kinematics
+        let ref_ft_ = kin.calculate_link_transform(ref_q, self.ft_frame)
+        let base_ft_ = kin.calculate_link_transform(q, self.ft_frame)
+        let base_tip_ = kin.calculate_link_transform(q, self.tip)
+        let base_world_ = kin.calculate_link_transform(q, self.world_frame)
+        let base_cog_ = kin.calculate_link_transform(q, self.cog_frame)
+        let base_control_ = kin.calculate_link_transform(q, self.control_frame)
+        if ref_ft_ == null or
+            base_ft_ == null or
+            base_tip_ == null or
+            base_world_ == null or
+            base_cog_ == null or
+            base_control_ == null {
+            self.write_reference(ref_q, ref_dq)
+            return ReturnType.ERROR
+        }
+        let ref_ft = ref_ft_ ?? Transform()
+        let base_ft = base_ft_ ?? Transform()
+        let base_world = (base_world_ ?? Transform()).rotation
+        let base_cog = (base_cog_ ?? Transform()).rotation
+        let base_control = (base_control_ ?? Transform()).rotation
         let world_sensor = base_world * base_ft.rotation
         let world_cog = base_world * base_cog
         let weight = [0.0, 0.0, -self.cog_force]
@@ -490,15 +505,18 @@ pub class AdmittanceController extends ChainableControllerInterface {
         let f_base = _rot6(base_control, fs)
         var xdd: list[float] = []
         for i in 0..6 { xdd.push((f_base[i] - dv_base[i] - kx_base[i]) / self.mass[i]) }
-        let m = self.model ?? (throw RuntimeError("no kinematics"))
-        let jac = jacobian(m, self.base, self.ft_frame, self.joints, q)
-        let acc = damped_pseudo_inverse(jac, xdd, self.alpha)
+        let acc_ = kin.convert_cartesian_deltas_to_joint_deltas(q, xdd, self.ft_frame)
+        if acc_ == null {
+            self.write_reference(ref_q, ref_dq)
+            return ReturnType.ERROR
+        }
+        let acc = acc_ ?? []
         for i in 0..n {
             self.joint_acc[i] = acc[i] - self.joint_damping * self.joint_vel[i]
             self.joint_vel[i] += self.joint_acc[i] * dt
             self.joint_pos[i] += self.joint_vel[i] * dt
         }
-        self.adm_vel = self.jac_times(jac, self.joint_vel)
+        self.adm_vel = kin.convert_joint_deltas_to_cartesian_deltas(q, self.joint_vel, self.ft_frame) ?? [0.0] * 6
         for (k, kind) in self.cmd_kinds.enumerate() {
             for i in 0..n {
                 let slot = self.command_interfaces[k * n + i].slot
