@@ -1,6 +1,5 @@
-#: JaiPX4's land detector against PX4's MulticopterLandDetector (harness/landhte/ldref, 40 ms ticks): a flight with
-#: takeoff, hover, descent, touchdown and a bounce, and edge cases (manual landing without vz, NaN, stale and future
-#: inputs, freefall, vibration, disarm in flight); every published vehicle_land_detected equal.
+#: The land detector against PX4 (harness/landhte/ldref fixtures: flight with bounce, edge cases with NaN, stale
+#: inputs, freefall, manual landing): every published vehicle_land_detected equal.
 from std.test import assert_eq, assert_gt, assert_true, assert_false
 from jaipx4.landhte_equiv import replay_file
 from jaipx4.land_detector import MulticopterLandDetector
@@ -57,4 +56,19 @@ fn test_lands_after_low_thrust_at_rest() -> void {
     assert_true(ld.landed)
     assert_true(ld.ground_contact)
     assert_false(ld.freefall)
+}
+
+fn test_flight_time_adds_on_disarm() -> void {
+    let ld = MulticopterLandDetector({"LND_FLIGHT_T_HI": 1.0, "LND_FLIGHT_T_LO": 5.0})
+    ld.update(1000000)
+    assert_eq(ld.total_flight_time, 4294967301)
+    ld.actuator_armed(true)
+    ld.vehicle_thrust_setpoint([0.0, 0.0, -0.6])
+    ld.update(1020000)
+    assert_false(ld.landed)
+    assert_eq(ld.takeoff_time, 1020000)
+    ld.actuator_armed(false)
+    ld.update(3520000)
+    assert_eq(ld.takeoff_time, 0)
+    assert_eq(ld.total_flight_time, 4294967301 + 2500000)
 }

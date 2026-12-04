@@ -1,6 +1,5 @@
-#: JaiPX4's hover thrust estimator against PX4's: ZeroOrderHoverThrustEkf on random operation sequences (gating,
-#: recovery, NaN, limits) and MulticopterHoverThrustEstimator coupled to the land detector in a recorded flight;
-#: every float32 output bit for bit.
+#: The hover thrust EKF and estimator module against PX4 (harness/landhte/ldref fixtures): every float32 output
+#: bit for bit.
 from std.test import assert_eq, assert_gt, assert_true, assert_false
 from jaipx4.landhte_equiv import replay_file
 from jaipx4.hover_thrust import MulticopterHoverThrustEstimator

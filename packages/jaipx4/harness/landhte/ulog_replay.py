@@ -1,8 +1,5 @@
-# ULog replay for the land detector and hover thrust estimator. `events in.ulg dir` writes dir/land.events (the land
-# detector's logged inputs, the logged hover_thrust_estimate, Run() scheduled as PX4 schedules it) and dir/hover.events
-# (the estimator's inputs, the logged vehicle_land_detected, Run() on every local position); `score in.ulg land.out
-# hover.out` compares ldref's (or JaiPX4's) outputs on them with the logged topics.
-# Run: uv run --with pyulog python ulog_replay.py ...
+# ULog replay of the land detector and hover thrust estimator (uv run --with pyulog python ulog_replay.py): `events
+# in.ulg dir` writes ldref event files with PX4's scheduling, `score in.ulg land.out hover.out` scores replay outputs.
 import math
 import sys
 

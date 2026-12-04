@@ -1,6 +1,5 @@
-// Runs PX4's MulticopterLandDetector, MulticopterHoverThrustEstimator and ZeroOrderHoverThrustEkf on event files
-// (harness uORB, parameter table, settable clock). `gen <dir> [tick_us] [scale]` writes the scenarios with PX4's
-// outputs; `run <events> <out>` replays one event file (a ULog replay) and writes it back with the outputs.
+// PX4's land detector, hover thrust estimator and its EKF on event files (harness uORB, parameters, clock):
+// `gen <dir> [tick_us] [scale] [ops]` writes scenarios with PX4's outputs, `run <events> <out>` replays one file.
 #include <cinttypes>
 #include <cmath>
 #include <cstdarg>
