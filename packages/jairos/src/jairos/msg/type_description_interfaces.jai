@@ -108,12 +108,13 @@ pub class FieldType {
     pub var capacity: int
     pub var string_capacity: int
     pub var nested_type_name: str
+
     fn init(
         self,
         type_id: int = 0,
         capacity: int = 0,
         string_capacity: int = 0,
-        nested_type_name: str = "",
+        nested_type_name: str = ""
     ) {
         self.type_id = type_id
         self.capacity = capacity
@@ -122,8 +123,11 @@ pub class FieldType {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FieldType) { return false }
-        return self.type_id == other.type_id and self.capacity == other.capacity and self.string_capacity == other.string_capacity and self.nested_type_name == other.nested_type_name
+        if not other is FieldType { return false }
+        return self.type_id == other.type_id and
+            self.capacity == other.capacity and
+            self.string_capacity == other.string_capacity and
+            self.nested_type_name == other.nested_type_name
     }
 
     fn __repr__(self) -> str {
@@ -147,9 +151,16 @@ pub class FieldType {
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
         if self.nested_type_name.len() > 255 {
-            throw ValueError("type_description_interfaces/msg/FieldType.nested_type_name exceeds its bound of 255 characters")
+            throw ValueError(
+                "type_description_interfaces/msg/FieldType.nested_type_name exceeds its bound of 255 characters"
+            )
         }
-        let v1: list[any] = [self.type_id, self.capacity, self.string_capacity, self.nested_type_name]
+        let v1: list[any] = [
+            self.type_id,
+            self.capacity,
+            self.string_capacity,
+            self.nested_type_name,
+        ]
         _wpack("BQQS", v1)
     }
 
@@ -182,20 +193,18 @@ pub class Field {
     pub var name: str
     pub var type_: FieldType
     pub var default_value: str
-    fn init(
-        self,
-        name: str = "",
-        type_: FieldType? = null,
-        default_value: str = "",
-    ) {
+
+    fn init(self, name: str = "", type_: FieldType? = null, default_value: str = "") {
         self.name = name
         self.type_ = type_ ?? FieldType()
         self.default_value = default_value
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Field) { return false }
-        return self.name == other.name and self.type_ == other.type_ and self.default_value == other.default_value
+        if not other is Field { return false }
+        return self.name == other.name and
+            self.type_ == other.type_ and
+            self.default_value == other.default_value
     }
 
     fn __repr__(self) -> str {
@@ -219,9 +228,18 @@ pub class Field {
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
         if self.type_.nested_type_name.len() > 255 {
-            throw ValueError("type_description_interfaces/msg/FieldType.nested_type_name exceeds its bound of 255 characters")
+            throw ValueError(
+                "type_description_interfaces/msg/FieldType.nested_type_name exceeds its bound of 255 characters"
+            )
         }
-        let v1: list[any] = [self.name, self.type_.type_id, self.type_.capacity, self.type_.string_capacity, self.type_.nested_type_name, self.default_value]
+        let v1: list[any] = [
+            self.name,
+            self.type_.type_id,
+            self.type_.capacity,
+            self.type_.string_capacity,
+            self.type_.nested_type_name,
+            self.default_value,
+        ]
         _wpack("SBQQSS", v1)
     }
 
@@ -253,17 +271,14 @@ pub class IndividualTypeDescription {
     pub static let PLAIN: bool = false
     pub var type_name: str
     pub var fields: list[Field]
-    fn init(
-        self,
-        type_name: str = "",
-        fields: list[Field]? = null,
-    ) {
+
+    fn init(self, type_name: str = "", fields: list[Field]? = null) {
         self.type_name = type_name
         self.fields = fields ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is IndividualTypeDescription) { return false }
+        if not other is IndividualTypeDescription { return false }
         return self.type_name == other.type_name and self.fields == other.fields
     }
 
@@ -288,7 +303,9 @@ pub class IndividualTypeDescription {
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
         if self.type_name.len() > 255 {
-            throw ValueError("type_description_interfaces/msg/IndividualTypeDescription.type_name exceeds its bound of 255 characters")
+            throw ValueError(
+                "type_description_interfaces/msg/IndividualTypeDescription.type_name exceeds its bound of 255 characters"
+            )
         }
         let v1: list[any] = [self.type_name]
         _wpack("S", v1)
@@ -332,17 +349,14 @@ pub class KeyValue {
     pub static let PLAIN: bool = false
     pub var key: str
     pub var value: str
-    fn init(
-        self,
-        key: str = "",
-        value: str = "",
-    ) {
+
+    fn init(self, key: str = "", value: str = "") {
         self.key = key
         self.value = value
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is KeyValue) { return false }
+        if not other is KeyValue { return false }
         return self.key == other.key and self.value == other.value
     }
 
@@ -396,18 +410,20 @@ pub class TypeDescription {
     pub static let PLAIN: bool = false
     pub var type_description: IndividualTypeDescription
     pub var referenced_type_descriptions: list[IndividualTypeDescription]
+
     fn init(
         self,
         type_description: IndividualTypeDescription? = null,
-        referenced_type_descriptions: list[IndividualTypeDescription]? = null,
+        referenced_type_descriptions: list[IndividualTypeDescription]? = null
     ) {
         self.type_description = type_description ?? IndividualTypeDescription()
         self.referenced_type_descriptions = referenced_type_descriptions ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is TypeDescription) { return false }
-        return self.type_description == other.type_description and self.referenced_type_descriptions == other.referenced_type_descriptions
+        if not other is TypeDescription { return false }
+        return self.type_description == other.type_description and
+            self.referenced_type_descriptions == other.referenced_type_descriptions
     }
 
     fn __repr__(self) -> str {
@@ -472,20 +488,18 @@ pub class TypeSource {
     pub var type_name: str
     pub var encoding: str
     pub var raw_file_contents: str
-    fn init(
-        self,
-        type_name: str = "",
-        encoding: str = "",
-        raw_file_contents: str = "",
-    ) {
+
+    fn init(self, type_name: str = "", encoding: str = "", raw_file_contents: str = "") {
         self.type_name = type_name
         self.encoding = encoding
         self.raw_file_contents = raw_file_contents
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is TypeSource) { return false }
-        return self.type_name == other.type_name and self.encoding == other.encoding and self.raw_file_contents == other.raw_file_contents
+        if not other is TypeSource { return false }
+        return self.type_name == other.type_name and
+            self.encoding == other.encoding and
+            self.raw_file_contents == other.raw_file_contents
     }
 
     fn __repr__(self) -> str {
@@ -539,20 +553,18 @@ pub class GetTypeDescription_Request {
     pub var type_name: str
     pub var type_hash: str
     pub var include_type_sources: bool
-    fn init(
-        self,
-        type_name: str = "",
-        type_hash: str = "",
-        include_type_sources: bool = true,
-    ) {
+
+    fn init(self, type_name: str = "", type_hash: str = "", include_type_sources: bool = true) {
         self.type_name = type_name
         self.type_hash = type_hash
         self.include_type_sources = include_type_sources
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetTypeDescription_Request) { return false }
-        return self.type_name == other.type_name and self.type_hash == other.type_hash and self.include_type_sources == other.include_type_sources
+        if not other is GetTypeDescription_Request { return false }
+        return self.type_name == other.type_name and
+            self.type_hash == other.type_hash and
+            self.include_type_sources == other.include_type_sources
     }
 
     fn __repr__(self) -> str {
@@ -608,13 +620,14 @@ pub class GetTypeDescription_Response {
     pub var type_description: TypeDescription
     pub var type_sources: list[TypeSource]
     pub var extra_information: list[KeyValue]
+
     fn init(
         self,
         successful: bool = false,
         failure_reason: str = "",
         type_description: TypeDescription? = null,
         type_sources: list[TypeSource]? = null,
-        extra_information: list[KeyValue]? = null,
+        extra_information: list[KeyValue]? = null
     ) {
         self.successful = successful
         self.failure_reason = failure_reason
@@ -624,8 +637,12 @@ pub class GetTypeDescription_Response {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetTypeDescription_Response) { return false }
-        return self.successful == other.successful and self.failure_reason == other.failure_reason and self.type_description == other.type_description and self.type_sources == other.type_sources and self.extra_information == other.extra_information
+        if not other is GetTypeDescription_Response { return false }
+        return self.successful == other.successful and
+            self.failure_reason == other.failure_reason and
+            self.type_description == other.type_description and
+            self.type_sources == other.type_sources and
+            self.extra_information == other.extra_information
     }
 
     fn __repr__(self) -> str {
@@ -706,11 +723,12 @@ pub class GetTypeDescription_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetTypeDescription_Request]
     pub var response: list[GetTypeDescription_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetTypeDescription_Request]? = null,
-        response: list[GetTypeDescription_Response]? = null,
+        response: list[GetTypeDescription_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -718,8 +736,10 @@ pub class GetTypeDescription_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetTypeDescription_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetTypeDescription_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -742,17 +762,27 @@ pub class GetTypeDescription_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("type_description_interfaces/srv/GetTypeDescription_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "type_description_interfaces/srv/GetTypeDescription_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("type_description_interfaces/srv/GetTypeDescription_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "type_description_interfaces/srv/GetTypeDescription_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -791,7 +821,14 @@ pub class GetTypeDescription_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetTypeDescription_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetTypeDescription_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 

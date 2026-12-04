@@ -858,7 +858,9 @@ pub class Launcher {
             } else {
                 self.say("ERROR", "launch_ros.actions.load_composable_nodes", f"Failed to load node '{spec.name}' of type '{spec.plugin}' in container '{container}': {resp.error_message}")
             }
-            if i + 1 < specs.len() { self.load_one(c, container, specs, i + 1) }
+            if i + 1 < specs.len() {
+                self.load_one(c, container, specs, i + 1)
+            }
         })
     }
 

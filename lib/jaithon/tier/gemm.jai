@@ -121,7 +121,9 @@ fn _aff(node: Node, cx: _Ctx) -> list[Term]? {
     var out: list[Term] = []
     if op == OpKind.Add or op == OpKind.Sub {
         for t in lt { out.push(t) }
-        for t in rt { out.push(Term(if op == OpKind.Sub { -t.sign } else { t.sign }, t.iv, t.factors)) }
+        for t in rt {
+            out.push(Term(if op == OpKind.Sub { -t.sign } else { t.sign }, t.iv, t.factors))
+        }
         return if out.len() > 16 { null } else { out }
     }
     if op != OpKind.Mul { return null }
@@ -157,7 +159,9 @@ fn _header(node: Node, cx: _Ctx) -> tuple[str, list[Term]]? {
         if it.flag("inclusive") { return null }
         start = it.require("start")
         stop = it.require("stop")
-    } elif it.kind == NodeKind.Call and it.require("callee").kind == NodeKind.Ident and it.require("callee").text("name") == "range" {
+    } elif it.kind == NodeKind.Call and
+        it.require("callee").kind == NodeKind.Ident and
+        it.require("callee").text("name") == "range" {
         let args = it.records("args")
         if args.len() == 1 {
             stop = arg_value(args[0])
@@ -293,7 +297,9 @@ pub fn match_gemm(node: Node, lists: set[str]) -> Gemm? {
             if loops.len() == 2 and dot is null and st.kind == NodeKind.VarDecl {
                 let init = st.child("init")
                 let pat = st.require("pattern")
-                if init is not null and _is_zero(init ?? (throw ValueError("tier: init"))) and pat.kind == NodeKind.PatBind {
+                if init is not null and
+                    _is_zero(init ?? (throw ValueError("tier: init"))) and
+                    pat.kind == NodeKind.PatBind {
                     let name = pat.text("name")
                     if name in cx.ivs or name in cx.locals { return null }
                     cx.locals.add(name)
@@ -363,7 +369,9 @@ pub fn match_gemm(node: Node, lists: set[str]) -> Gemm? {
     for v in cx.ivs {
         if v != k { ij.push(v) }
     }
-    if k == "" or ij.len() != 2 or ca.uses(k) or not ca.uses(ij[0]) or not ca.uses(ij[1]) { return null }
+    if k == "" or ij.len() != 2 or ca.uses(k) or not ca.uses(ij[0]) or not ca.uses(ij[1]) {
+        return null
+    }
     var i = ij[0]
     var j = ij[1]
     if not is_unit(ca.coef(j)) {
@@ -398,7 +406,9 @@ pub fn match_zero(node: Node, c: str) -> list[Term]? {
     if h is null { return null }
     let (v, stop) = h ?? (throw ValueError("tier: header"))
     let body = _stmts(node.require("body"))
-    if body.len() != 1 or body[0].kind != NodeKind.Assign or body[0].flag("isCompound") { return null }
+    if body.len() != 1 or body[0].kind != NodeKind.Assign or body[0].flag("isCompound") {
+        return null
+    }
     let target = body[0].require("target")
     if target.kind != NodeKind.Index { return null }
     let obj = target.require("object")

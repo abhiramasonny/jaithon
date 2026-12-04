@@ -10,7 +10,7 @@ fn make_adder(k) {
 }
 
 fn make_scaler(k) {
-    return |x| (x * k) % MOD
+    return |x| x * k % MOD
 }
 
 fn compose(f, g) {
@@ -22,7 +22,8 @@ fn main() -> int {
     var acc = 0
     for r in 0..REPS {
         let bias = r
-        acc = (acc + xs.map(|x| x * 3 + bias).filter(|x| x % 2 == 0).map(|x| x // 2).reduce(0, |a, b| (a + b) % MOD)) % MOD
+        acc = (acc + xs.map(|x| x * 3 + bias).filter(|x| x % 2 == 0).map(|x| x // 2).reduce(0, |a, b| (a + b) % MOD)) %
+            MOD
     }
     let h = compose(make_adder(3), compose(make_scaler(5), make_adder(11)))
     var t = 0

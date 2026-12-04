@@ -23,6 +23,7 @@ pub class DisparityImage {
     pub var min_disparity: float
     pub var max_disparity: float
     pub var delta_d: float
+
     fn init(
         self,
         header: Header? = null,
@@ -32,7 +33,7 @@ pub class DisparityImage {
         valid_window: RegionOfInterest? = null,
         min_disparity: float = 0.0,
         max_disparity: float = 0.0,
-        delta_d: float = 0.0,
+        delta_d: float = 0.0
     ) {
         self.header = header ?? Header()
         self.image = image ?? Image()
@@ -45,8 +46,15 @@ pub class DisparityImage {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DisparityImage) { return false }
-        return self.header == other.header and self.image == other.image and self.f == other.f and self.t == other.t and self.valid_window == other.valid_window and self.min_disparity == other.min_disparity and self.max_disparity == other.max_disparity and self.delta_d == other.delta_d
+        if not other is DisparityImage { return false }
+        return self.header == other.header and
+            self.image == other.image and
+            self.f == other.f and
+            self.t == other.t and
+            self.valid_window == other.valid_window and
+            self.min_disparity == other.min_disparity and
+            self.max_disparity == other.max_disparity and
+            self.delta_d == other.delta_d
     }
 
     fn __repr__(self) -> str {
@@ -55,32 +63,135 @@ pub class DisparityImage {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.image.header.stamp.sec, self.image.header.stamp.nanosec, self.image.header.frame_id, self.image.height, self.image.width, self.image.encoding, self.image.is_bigendian, self.image.step, self.image.data, self.f, self.t, self.valid_window.x_offset, self.valid_window.y_offset, self.valid_window.height, self.valid_window.width, self.valid_window.do_rectify, self.min_disparity, self.max_disparity, self.delta_d]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.image.header.stamp.sec,
+            self.image.header.stamp.nanosec,
+            self.image.header.frame_id,
+            self.image.height,
+            self.image.width,
+            self.image.encoding,
+            self.image.is_bigendian,
+            self.image.step,
+            self.image.data,
+            self.f,
+            self.t,
+            self.valid_window.x_offset,
+            self.valid_window.y_offset,
+            self.valid_window.height,
+            self.valid_window.width,
+            self.valid_window.do_rectify,
+            self.min_disparity,
+            self.max_disparity,
+            self.delta_d,
+        ]
         return _pack(1, "iISiISIISBI*BffIIII?fff", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.image.header.stamp.sec, self.image.header.stamp.nanosec, self.image.header.frame_id, self.image.height, self.image.width, self.image.encoding, self.image.is_bigendian, self.image.step, self.image.data, self.f, self.t, self.valid_window.x_offset, self.valid_window.y_offset, self.valid_window.height, self.valid_window.width, self.valid_window.do_rectify, self.min_disparity, self.max_disparity, self.delta_d]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.image.header.stamp.sec,
+            self.image.header.stamp.nanosec,
+            self.image.header.frame_id,
+            self.image.height,
+            self.image.width,
+            self.image.encoding,
+            self.image.is_bigendian,
+            self.image.step,
+            self.image.data,
+            self.f,
+            self.t,
+            self.valid_window.x_offset,
+            self.valid_window.y_offset,
+            self.valid_window.height,
+            self.valid_window.width,
+            self.valid_window.do_rectify,
+            self.min_disparity,
+            self.max_disparity,
+            self.delta_d,
+        ]
         return _pack(0, "iISiISIISBI*BffIIII?fff", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.image.header.stamp.sec, self.image.header.stamp.nanosec, self.image.header.frame_id, self.image.height, self.image.width, self.image.encoding, self.image.is_bigendian, self.image.step, self.image.data, self.f, self.t, self.valid_window.x_offset, self.valid_window.y_offset, self.valid_window.height, self.valid_window.width, self.valid_window.do_rectify, self.min_disparity, self.max_disparity, self.delta_d]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.image.header.stamp.sec,
+            self.image.header.stamp.nanosec,
+            self.image.header.frame_id,
+            self.image.height,
+            self.image.width,
+            self.image.encoding,
+            self.image.is_bigendian,
+            self.image.step,
+            self.image.data,
+            self.f,
+            self.t,
+            self.valid_window.x_offset,
+            self.valid_window.y_offset,
+            self.valid_window.height,
+            self.valid_window.width,
+            self.valid_window.do_rectify,
+            self.min_disparity,
+            self.max_disparity,
+            self.delta_d,
+        ]
         _wpack("iISiISIISBI*BffIIII?fff", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> DisparityImage {
         let r0 = _unpack("iISiISIISBI*BffIIII?fff", data, 4, 1)
-        return DisparityImage(Header(Time(r0[0], r0[1]), r0[2]), Image(Header(Time(r0[3], r0[4]), r0[5]), r0[6], r0[7], r0[8], r0[9], r0[10], r0[11]), r0[12], r0[13], RegionOfInterest(r0[14], r0[15], r0[16], r0[17], r0[18]), r0[19], r0[20], r0[21])
+        return DisparityImage(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Image(
+                Header(Time(r0[3], r0[4]), r0[5]),
+                r0[6],
+                r0[7],
+                r0[8],
+                r0[9],
+                r0[10],
+                r0[11]
+            ),
+            r0[12],
+            r0[13],
+            RegionOfInterest(r0[14], r0[15], r0[16], r0[17], r0[18]),
+            r0[19],
+            r0[20],
+            r0[21]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> DisparityImage {
         let r0 = _unpack("iISiISIISBI*BffIIII?fff", data, 0, 0)
-        return DisparityImage(Header(Time(r0[0], r0[1]), r0[2]), Image(Header(Time(r0[3], r0[4]), r0[5]), r0[6], r0[7], r0[8], r0[9], r0[10], r0[11]), r0[12], r0[13], RegionOfInterest(r0[14], r0[15], r0[16], r0[17], r0[18]), r0[19], r0[20], r0[21])
+        return DisparityImage(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Image(
+                Header(Time(r0[3], r0[4]), r0[5]),
+                r0[6],
+                r0[7],
+                r0[8],
+                r0[9],
+                r0[10],
+                r0[11]
+            ),
+            r0[12],
+            r0[13],
+            RegionOfInterest(r0[14], r0[15], r0[16], r0[17], r0[18]),
+            r0[19],
+            r0[20],
+            r0[21]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -88,7 +199,27 @@ pub class DisparityImage {
         var pos = p
         let r0 = _unpack("iISiISIISBI*BffIIII?fff", b, pos, m)
         pos = r0[22]
-        return (DisparityImage(Header(Time(r0[0], r0[1]), r0[2]), Image(Header(Time(r0[3], r0[4]), r0[5]), r0[6], r0[7], r0[8], r0[9], r0[10], r0[11]), r0[12], r0[13], RegionOfInterest(r0[14], r0[15], r0[16], r0[17], r0[18]), r0[19], r0[20], r0[21]), pos)
+        return (
+            DisparityImage(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Image(
+                    Header(Time(r0[3], r0[4]), r0[5]),
+                    r0[6],
+                    r0[7],
+                    r0[8],
+                    r0[9],
+                    r0[10],
+                    r0[11]
+                ),
+                r0[12],
+                r0[13],
+                RegionOfInterest(r0[14], r0[15], r0[16], r0[17], r0[18]),
+                r0[19],
+                r0[20],
+                r0[21]
+            ),
+            pos
+        )
     }
 }
 

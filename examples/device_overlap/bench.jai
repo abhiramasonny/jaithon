@@ -46,7 +46,11 @@ fn random(shape: list[int], seed: int) -> Tensor {
 fn product_program(rows: int, inner: int, columns: int) -> CoreMLProgram {
     let builder = __prim__.graph_new()
     let x = __prim__.graph_input(builder, [rows, inner])
-    let w = __prim__.graph_constant(builder, [float((i * 7) % 13) * 0.01 - 0.06 for i in 0..inner * columns], [inner, columns])
+    let w = __prim__.graph_constant(
+        builder,
+        [float(i * 7 % 13) * 0.01 - 0.06 for i in 0..inner * columns],
+        [inner, columns]
+    )
     let y = __prim__.graph_unary(builder, __prim__.graph_matmul(builder, x, w), 1)
     let program = CoreMLProgram.of(builder, [x], [y])
     __prim__.graph_free(builder)
@@ -66,16 +70,16 @@ fn overlap_row() -> void {
     let b = random([2048, 2048], 5)
     let c = Tensor([2048, 2048])
     let gpu_work = fn() {
-        for _i in 0..6 { gpu.matmul_async(a.buffer(), b.buffer(), c.buffer(), 2048, 2048, 2048) }
+        for _i in 0..6 {
+            gpu.matmul_async(a.buffer(), b.buffer(), c.buffer(), 2048, 2048, 2048)
+        }
     }
     let engine_runs = 12
     let gpu_alone = fn() {
         gpu_work()
         gpu.synchronize()
     }
-    let ane_alone = fn() {
-        for _i in 0..engine_runs { free_all(engine.run([x])) }
-    }
+    let ane_alone = fn() { for _i in 0..engine_runs { free_all(engine.run([x])) } }
     let in_turn = fn() {
         ane_alone()
         gpu_alone()
@@ -90,10 +94,14 @@ fn overlap_row() -> void {
         gpu_work()
         gpu.synchronize()
         sched.wait_all()
-        for outs in held { free_all(outs) }
+        for outs in held {
+            free_all(outs)
+        }
     }
     let ms = interleaved([gpu_alone, ane_alone, in_turn, at_once])
-    print(f"overlap\tgpu {ms[0]:.2f}\tane {ms[1]:.2f}\tin turn {ms[2]:.2f}\tat once {ms[3]:.2f}\tslower {max(ms[0], ms[1]):.2f}")
+    print(
+        f"overlap\tgpu {ms[0]:.2f}\tane {ms[1]:.2f}\tin turn {ms[2]:.2f}\tat once {ms[3]:.2f}\tslower {max(ms[0], ms[1]):.2f}"
+    )
     free_all([x, a, b, c])
     engine.close()
     program.free()
@@ -123,11 +131,15 @@ fn pipeline_row(tag: str) -> void {
         return Tensor([1, 3, 224, 224], storage: blob.buffer().view(blob.offset, 3 * 224 * 224))
     }
     let prep_alone = fn() {
-        for i in 0..frame_count { prepare(i) }
+        for i in 0..frame_count {
+            prepare(i)
+        }
         gpu.synchronize()
     }
     let model_alone = fn() {
-        for _i in 0..frame_count { held.run({input: warm}, "ane")[output].download() }
+        for _i in 0..frame_count {
+            held.run({input: warm}, "ane")[output].download()
+        }
     }
     let in_turn = fn() {
         for i in 0..frame_count {
@@ -148,14 +160,20 @@ fn pipeline_row(tag: str) -> void {
                 ahead = [ahead[1]]
             }
             let shown = previous
-            if shown is not null { shown.download() }
+            if shown is not null {
+                shown.download()
+            }
             previous = outs[output]
         }
         let last = previous
-        if last is not null { last.download() }
+        if last is not null {
+            last.download()
+        }
     }
     let ms = interleaved([prep_alone, model_alone, in_turn, pipelined])
-    print(f"pipeline {tag} x{frame_count}\tgpu prep {ms[0]:.2f}\tane model {ms[1]:.2f}\tin turn {ms[2]:.2f}\tpipelined {ms[3]:.2f}\tslower {max(ms[0], ms[1]):.2f}")
+    print(
+        f"pipeline {tag} x{frame_count}\tgpu prep {ms[0]:.2f}\tane model {ms[1]:.2f}\tin turn {ms[2]:.2f}\tpipelined {ms[3]:.2f}\tslower {max(ms[0], ms[1]):.2f}"
+    )
 
     let router = held.inference_router()
     if router is null { return }
@@ -181,7 +199,9 @@ fn pipeline_row(tag: str) -> void {
     let split = fn() { read(router.run_many(calls, gpu_path, "auto")) }
     let split_ms = interleaved([all_gpu, all_ane, split])
     let share = sched.split(31, ane_ms, gpu_ms)
-    print(f"split {tag} x32\tgpu {split_ms[0]:.2f}\tane {split_ms[1]:.2f}\tsplit {split_ms[2]:.2f} ({share + 1} on the engine)\tone call gpu {gpu_ms:.3f} ane {ane_ms:.3f}")
+    print(
+        f"split {tag} x32\tgpu {split_ms[0]:.2f}\tane {split_ms[1]:.2f}\tsplit {split_ms[2]:.2f} ({share + 1} on the engine)\tone call gpu {gpu_ms:.3f} ane {ane_ms:.3f}"
+    )
 }
 
 fn main() -> void {

@@ -1,0 +1,229 @@
+{
+ "scenario": "turtlesim_services",
+ "procs": {
+  "turtlesim": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [turtlesim]: Starting turtlesim with node name /turtlesim",
+    "[INFO] [T] [turtlesim]: Spawning turtle [turtle1] at x=[5.544445], y=[5.544445], theta=[0.000000]",
+    "[INFO] [T] [turtlesim]: Spawning turtle [turtle2] at x=[2.000000], y=[3.000000], theta=[0.500000]",
+    "[ERROR] [T] [turtlesim]: A turtle named [turtle2] already exists",
+    "[ERROR] [T] [turtlesim]: Tried to kill turtle [nobody], which does not exist",
+    "[INFO] [T] [turtlesim]: Clearing turtlesim.",
+    "[INFO] [T] [turtlesim]: Resetting turtlesim.",
+    "[INFO] [T] [turtlesim]: Spawning turtle [turtle1] at x=[5.544445], y=[5.544445], theta=[0.000000]",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  },
+  "params": {
+   "stdout": [
+    "  background_b",
+    "  background_g",
+    "  background_r",
+    "  holonomic",
+    "  qos_overrides./parameter_events.publisher.depth",
+    "  qos_overrides./parameter_events.publisher.durability",
+    "  qos_overrides./parameter_events.publisher.history",
+    "  qos_overrides./parameter_events.publisher.reliability",
+    "  start_type_description_service",
+    "  use_sim_time"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "bg": {
+   "stdout": [
+    "Integer value is: 255"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "spawn": {
+   "stdout": [
+    "requester: making request: turtlesim.srv.Spawn_Request(x=2.0, y=3.0, theta=0.5, name='')",
+    "",
+    "response:",
+    "turtlesim.srv.Spawn_Response(name='turtle2')",
+    ""
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "spawn_dup": {
+   "stdout": [
+    "requester: making request: turtlesim.srv.Spawn_Request(x=2.0, y=3.0, theta=0.5, name='turtle2')",
+    "",
+    "response:",
+    "turtlesim.srv.Spawn_Response(name='')",
+    ""
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "teleport": {
+   "stdout": [
+    "requester: making request: turtlesim.srv.TeleportAbsolute_Request(x=1.0, y=1.0, theta=0.0)",
+    "",
+    "response:",
+    "turtlesim.srv.TeleportAbsolute_Response()",
+    ""
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "pose": {
+   "stdout": [
+    "x: 1.0",
+    "y: 1.0",
+    "theta: 0.0",
+    "linear_velocity: 0.0",
+    "angular_velocity: 0.0",
+    "---"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "color": {
+   "stdout": [
+    "r: 179",
+    "g: 184",
+    "b: 255",
+    "---"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "pen_off": {
+   "stdout": [
+    "requester: making request: turtlesim.srv.SetPen_Request(r=255, g=0, b=0, width=5, off=1)",
+    "",
+    "response:",
+    "turtlesim.srv.SetPen_Response()",
+    ""
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "relative": {
+   "stdout": [
+    "requester: making request: turtlesim.srv.TeleportRelative_Request(linear=2.0, angular=0.0)",
+    "",
+    "response:",
+    "turtlesim.srv.TeleportRelative_Response()",
+    ""
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "pose2": {
+   "stdout": [
+    "x: 3.0",
+    "y: 1.0",
+    "theta: 0.0",
+    "linear_velocity: 0.0",
+    "angular_velocity: 0.0",
+    "---"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "color2": {
+   "stdout": [
+    "r: 255",
+    "g: 255",
+    "b: 255",
+    "---"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "kill": {
+   "stdout": [
+    "requester: making request: turtlesim.srv.Kill_Request(name='turtle2')",
+    "",
+    "response:",
+    "turtlesim.srv.Kill_Response()",
+    ""
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "kill_none": {
+   "stdout": [
+    "requester: making request: turtlesim.srv.Kill_Request(name='nobody')",
+    "",
+    "response:",
+    "turtlesim.srv.Kill_Response()",
+    ""
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "clear": {
+   "stdout": [
+    "requester: making request: std_srvs.srv.Empty_Request()",
+    "",
+    "response:",
+    "std_srvs.srv.Empty_Response()",
+    ""
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "reset": {
+   "stdout": [
+    "requester: making request: std_srvs.srv.Empty_Request()",
+    "",
+    "response:",
+    "std_srvs.srv.Empty_Response()",
+    ""
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "pose3": {
+   "stdout": [
+    "x: 5.544444561004639",
+    "y: 5.544444561004639",
+    "theta: 0.0",
+    "linear_velocity: 0.0",
+    "angular_velocity: 0.0",
+    "---"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "topics": {
+   "stdout": [
+    "/parameter_events",
+    "/rosout",
+    "/turtle1/cmd_vel",
+    "/turtle1/color_sensor",
+    "/turtle1/pose"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "services": {
+   "stdout": [
+    "/clear",
+    "/kill",
+    "/reset",
+    "/spawn",
+    "/turtle1/set_pen",
+    "/turtle1/teleport_absolute",
+    "/turtle1/teleport_relative",
+    "/turtlesim/describe_parameters",
+    "/turtlesim/get_parameter_types",
+    "/turtlesim/get_parameters",
+    "/turtlesim/get_type_description",
+    "/turtlesim/list_parameters",
+    "/turtlesim/set_parameters",
+    "/turtlesim/set_parameters_atomically"
+   ],
+   "stderr": [],
+   "exit": 0
+  }
+ }
+}

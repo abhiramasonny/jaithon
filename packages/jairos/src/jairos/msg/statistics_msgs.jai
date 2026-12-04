@@ -16,17 +16,14 @@ pub class StatisticDataPoint {
     pub static let NATIVE_SIZE: int = 9
     pub var data_type: int
     pub var data: float
-    fn init(
-        self,
-        data_type: int = 0,
-        data: float = 0.0,
-    ) {
+
+    fn init(self, data_type: int = 0, data: float = 0.0) {
         self.data_type = data_type
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is StatisticDataPoint) { return false }
+        if not other is StatisticDataPoint { return false }
         return self.data_type == other.data_type and self.data == other.data
     }
 
@@ -84,6 +81,7 @@ pub class MetricsMessage {
     pub var window_start: Time
     pub var window_stop: Time
     pub var statistics: list[StatisticDataPoint]
+
     fn init(
         self,
         measurement_source_name: str = "",
@@ -91,7 +89,7 @@ pub class MetricsMessage {
         unit: str = "",
         window_start: Time? = null,
         window_stop: Time? = null,
-        statistics: list[StatisticDataPoint]? = null,
+        statistics: list[StatisticDataPoint]? = null
     ) {
         self.measurement_source_name = measurement_source_name
         self.metrics_source = metrics_source
@@ -102,8 +100,13 @@ pub class MetricsMessage {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MetricsMessage) { return false }
-        return self.measurement_source_name == other.measurement_source_name and self.metrics_source == other.metrics_source and self.unit == other.unit and self.window_start == other.window_start and self.window_stop == other.window_stop and self.statistics == other.statistics
+        if not other is MetricsMessage { return false }
+        return self.measurement_source_name == other.measurement_source_name and
+            self.metrics_source == other.metrics_source and
+            self.unit == other.unit and
+            self.window_start == other.window_start and
+            self.window_stop == other.window_stop and
+            self.statistics == other.statistics
     }
 
     fn __repr__(self) -> str {
@@ -126,7 +129,15 @@ pub class MetricsMessage {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.measurement_source_name, self.metrics_source, self.unit, self.window_start.sec, self.window_start.nanosec, self.window_stop.sec, self.window_stop.nanosec]
+        let v1: list[any] = [
+            self.measurement_source_name,
+            self.metrics_source,
+            self.unit,
+            self.window_start.sec,
+            self.window_start.nanosec,
+            self.window_stop.sec,
+            self.window_stop.nanosec,
+        ]
         _wpack("SSSiIiI", v1)
         _wpack("I", [self.statistics.len()])
         for item in self.statistics {
@@ -157,7 +168,10 @@ pub class MetricsMessage {
             a1.push(t1[0])
             pos = t1[1]
         }
-        return (MetricsMessage(r0[0], r0[1], r0[2], Time(r0[3], r0[4]), Time(r0[5], r0[6]), a1), pos)
+        return (
+            MetricsMessage(r0[0], r0[1], r0[2], Time(r0[3], r0[4]), Time(r0[5], r0[6]), a1),
+            pos
+        )
     }
 }
 
@@ -173,10 +187,11 @@ pub class StatisticDataType {
     pub static let STATISTICS_DATA_TYPE_MAXIMUM: int = 3
     pub static let STATISTICS_DATA_TYPE_STDDEV: int = 4
     pub static let STATISTICS_DATA_TYPE_SAMPLE_COUNT: int = 5
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is StatisticDataType) { return false }
+        if not other is StatisticDataType { return false }
         return true
     }
 

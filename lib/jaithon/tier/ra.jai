@@ -9,7 +9,30 @@ pub const SLOT: int = 1000
 
 let _GPR_CALLER: list[int] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
 let _GPR_CALLEE: list[int] = [19, 20, 21, 22, 23, 24, 25, 26, 27, 28]
-let _FPR_CALLER: list[int] = [32, 33, 34, 35, 36, 37, 38, 39, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61]
+let _FPR_CALLER: list[int] = [
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+]
 let _FPR_CALLEE: list[int] = [40, 41, 42, 43, 44, 45, 46, 47]
 
 #: True when values of type `ty` live in v registers.
@@ -109,7 +132,9 @@ class _Interval {
         var pairs: list[tuple[int, int]] = []
         var k = 0
         while k < self.ranges.len() {
-            if self.ranges[k] < self.ranges[k + 1] { pairs.push((self.ranges[k], self.ranges[k + 1])) }
+            if self.ranges[k] < self.ranges[k + 1] {
+                pairs.push((self.ranges[k], self.ranges[k + 1]))
+            }
             k += 2
         }
         pairs.sort(|pr| pr[0])
@@ -167,7 +192,9 @@ pub fn layout(f: Func) -> list[int] {
         let li = if b < f.loop_of.len() { f.loop_of[b] } else { -1 }
         if li >= 0 and f.loops[li].header == b {
             var outer = li
-            while f.loops[outer].parent >= 0 and f.loops[f.loops[outer].parent].header == b { outer = f.loops[outer].parent }
+            while f.loops[outer].parent >= 0 and f.loops[f.loops[outer].parent].header == b {
+                outer = f.loops[outer].parent
+            }
             let members = f.loops[outer].blocks
             for x in f.rpo {
                 if x in members { place(x) }
@@ -195,7 +222,9 @@ pub fn allocate(f: Func, order: list[int]) -> Alloc {
         p += 2
         for i in blk.insts {
             al.pos[i] = p
-            if f.vals[i].op == O_CALL or f.vals[i].op == O_CCALL or f.vals[i].op == O_GEMM { calls.push(p) }
+            if f.vals[i].op == O_CALL or f.vals[i].op == O_CCALL or f.vals[i].op == O_GEMM {
+                calls.push(p)
+            }
             p += 2
         }
         bend[b] = p
@@ -305,7 +334,13 @@ pub fn allocate(f: Func, order: list[int]) -> Alloc {
             let ip = al.pos[i]
             if _nl(f, i) {
                 let me = iv(i)
-                me.define(bs, if v.op == O_ARG { bs } elif is_trap(v.op) and not _reuses_operand(v) { ip } else { ip + 1 })
+                me.define(bs, if v.op == O_ARG {
+                    bs
+                } elif is_trap(v.op) and not _reuses_operand(v) {
+                    ip
+                } else {
+                    ip + 1
+                })
                 me.weight += freq
                 if i in live { live.remove(i) }
                 if v.op == O_ARG and v.imm < 8 { me.hint = v.imm }
@@ -325,7 +360,9 @@ pub fn allocate(f: Func, order: list[int]) -> Alloc {
             }
             if v.args.len() > 0 and _nl(f, i) {
                 let a0 = v.args[0]
-                if _nl(f, a0) and is_fpr(f.vals[a0].ty) == is_fpr(v.ty) and iv(i).hint_from < 0 { iv(i).hint_from = a0 }
+                if _nl(f, a0) and is_fpr(f.vals[a0].ty) == is_fpr(v.ty) and iv(i).hint_from < 0 {
+                    iv(i).hint_from = a0
+                }
             }
             k -= 1
         }

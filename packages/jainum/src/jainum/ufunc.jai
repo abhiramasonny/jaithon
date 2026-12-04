@@ -126,8 +126,21 @@ fn _unary(a: NDArray, entry: str, p0: float = 0.0, p1: float = 0.0, p2: float = 
         let expr = EXPRESSIONS[entry]
         if deferring(expr, count) {
             elementwise(
-                out.storage, count, expr, _VALUE, [a.storage], _DENSE, _ZERO, params,
-                mode, low, high, kernel, buffers, (count + 3) // 4, scalars
+                out.storage,
+                count,
+                expr,
+                _VALUE,
+                [a.storage],
+                _DENSE,
+                _ZERO,
+                params,
+                mode,
+                low,
+                high,
+                kernel,
+                buffers,
+                (count + 3) // 4,
+                scalars
             )
         } else {
             kernel.dispatch_async(buffers, (count + 3) // 4, scalars)
@@ -179,8 +192,21 @@ fn _binary(
         if deferring(expr, count) {
             handed = true
             elementwise(
-                out.storage, count, expr, _AB, [a.storage, b.storage], [a_step, b_step], _ZEROS,
-                params, mode, low, high, kernel, buffers, (count + 3) // 4, scalars,
+                out.storage,
+                count,
+                expr,
+                _AB,
+                [a.storage, b.storage],
+                [a_step, b_step],
+                _ZEROS,
+                params,
+                mode,
+                low,
+                high,
+                kernel,
+                buffers,
+                (count + 3) // 4,
+                scalars,
                 _owned_storage(a, owns_a, b, owns_b)
             )
         } else {
@@ -234,9 +260,22 @@ fn _ternary(
         if deferring(expr, count) {
             handed = true
             elementwise(
-                out.storage, count, expr, _ABC,
-                [first.storage, second.storage, third.storage], [one, two, three], _ZEROS3,
-                _NONE, mode, low, high, kernel, buffers, (count + 3) // 4, scalars, owned
+                out.storage,
+                count,
+                expr,
+                _ABC,
+                [first.storage, second.storage, third.storage],
+                [one, two, three],
+                _ZEROS3,
+                _NONE,
+                mode,
+                low,
+                high,
+                kernel,
+                buffers,
+                (count + 3) // 4,
+                scalars,
+                owned
             )
         } else {
             kernel.dispatch_async(buffers, (count + 3) // 4, scalars)

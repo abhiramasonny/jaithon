@@ -8,7 +8,12 @@ from std.render import Camera, Material, Mesh, MeshData, PointLight, Scene, Spot
 from std.render import RASTER, SKY_PHYSICAL, contact_sheet, cylinder, look_at, plane, record_scene, sphere
 import std.math
 
-fn torus_knot(radius: float = 0.6, tube: float = 0.12, steps: int = 400, sides: int = 16) -> MeshData {
+fn torus_knot(
+    radius: float = 0.6,
+    tube: float = 0.12,
+    steps: int = 400,
+    sides: int = 16
+) -> MeshData {
     var pos: list[float] = []
     var idx: list[int] = []
     for i in 0..=steps {
@@ -17,7 +22,11 @@ fn torus_knot(radius: float = 0.6, tube: float = 0.12, steps: int = 400, sides: 
         let c = vec3(r * math.cos(2.0 * t), r * math.sin(2.0 * t), radius * math.sin(3.0 * t) / 3.0)
         let t2 = t + 0.001
         let r2 = radius * (2.0 + math.cos(3.0 * t2)) / 3.0
-        let n = vec3(r2 * math.cos(2.0 * t2), r2 * math.sin(2.0 * t2), radius * math.sin(3.0 * t2) / 3.0)
+        let n = vec3(
+            r2 * math.cos(2.0 * t2),
+            r2 * math.sin(2.0 * t2),
+            radius * math.sin(3.0 * t2) / 3.0
+        )
         let along = (n - c).normalized()
         let side = along.cross(vec3(0.0, 0.0, 1.0)).normalized()
         let up = side.cross(along)
@@ -83,9 +92,21 @@ fn build_scene() -> Scene {
             vec3(r * math.cos(a), r * math.sin(a), 0.25 + 0.25 * (i % 4))
         )
     }
-    scene.add_instances(Mesh(box(0.35, 0.35, 0.35)), ring, Material([0.7, 0.7, 0.72, 1.0], roughness: 0.5))
+    scene.add_instances(
+        Mesh(box(0.35, 0.35, 0.35)),
+        ring,
+        Material([0.7, 0.7, 0.72, 1.0], roughness: 0.5)
+    )
     scene.add_light(PointLight(vec3(0.0, 0.0, 3.0), [1.0, 0.6, 0.3], intensity: 12.0, range: 12.0))
-    scene.add_light(SpotLight(vec3(-6.0, 0.0, 5.0), vec3(1.0, 0.0, -1.0), [0.4, 0.6, 1.0], intensity: 60.0, range: 20.0))
+    scene.add_light(
+        SpotLight(
+            vec3(-6.0, 0.0, 5.0),
+            vec3(1.0, 0.0, -1.0),
+            [0.4, 0.6, 1.0],
+            intensity: 60.0,
+            range: 20.0
+        )
+    )
     return scene
 }
 

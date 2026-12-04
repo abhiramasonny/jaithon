@@ -5,6 +5,8 @@ from std.time import monotonic_ns
 from .jaiwire import Batch, RxStream, parse_header, parse_frames, parse_single_data, acknack_frame, ping_frame
 from .jaiwire import K_DATA, K_FRAG, K_HB
 from .network import NetShared, net_id
+from .netsec import net_key, net_cipher, net_ciphers, net_label, alg_of, control_keys
+from .security.guard import open_payload, PROTECT_NONE
 
 const DATA: int = 0
 const ENC_NATIVE: int = 1
@@ -17,19 +19,21 @@ pub class Fault {
     let drop_pct: int
     let reorder_pct: int
     let max_bytes: int
+    let flip_pct: int
     let bw: float
     var tokens: float
     var refilled: int
     var held: bytes?
     var state: int
 
-    #: Parse `drop=N,reorder=N,max=N,bw=N` (bw: a bottleneck of N Mbit/s with a 64 KB buffer that
-    #: drops what does not fit).
+    #: Parse `drop=N,reorder=N,max=N,bw=N,flip=N` (bw: a bottleneck of N Mbit/s with a 64 KB buffer
+    #: that drops what does not fit; flip: percent of datagrams whose last byte is changed).
     pub fn init(self, spec: str) {
         var drop_pct = 0
         var reorder_pct = 0
         var max_bytes = 0
         var bw = 0
+        var flip_pct = 0
         for part in spec.split(",") {
             let kv = part.strip().split("=")
             if kv.len() != 2 { continue }
@@ -38,10 +42,12 @@ pub class Fault {
             if kv[0] == "reorder" { reorder_pct = v }
             if kv[0] == "max" { max_bytes = v }
             if kv[0] == "bw" { bw = v }
+            if kv[0] == "flip" { flip_pct = v }
         }
         self.drop_pct = drop_pct
         self.reorder_pct = reorder_pct
         self.max_bytes = max_bytes
+        self.flip_pct = flip_pct
         self.bw = float(bw) * 125_000.0
         self.tokens = 65_536.0
         self.refilled = monotonic_ns()
@@ -50,7 +56,7 @@ pub class Fault {
     }
 
     fn roll(self) -> int {
-        self.state = (self.state *% 6364136223846793005 +% 1442695040888963407) & 0x7FFFFFFFFFFFFFFF
+        self.state = self.state *% 6364136223846793005 +% 1442695040888963407 & 0x7FFFFFFFFFFFFFFF
         return (self.state >> 33) % 100
     }
 
@@ -66,6 +72,12 @@ pub class Fault {
             self.tokens -= float(d.len())
         }
         if self.roll() < self.drop_pct { return null }
+        if self.flip_pct > 0 and d.len() > 0 and self.roll() < self.flip_pct {
+            var b: list[int] = []
+            for x in d { b.push(x) }
+            b[b.len() - 1] = b[b.len() - 1] ^ 0x5A
+            return bytes(b)
+        }
         if self.roll() < self.reorder_pct {
             let before = self.held
             self.held = d
@@ -90,6 +102,11 @@ class _Rx {
     pub var lifespan: int
     pub var atom: any
     pub var cap: int
+    pub var mode: int
+    pub var secret: bytes
+    pub var alg: int
+    pub var macs: any
+    pub var last_pseq: int
 
     pub fn init(self, stream: RxStream, ip: str, port: int, sub: int, pub_id: int, gid_id: int) {
         self.stream = stream
@@ -105,6 +122,27 @@ class _Rx {
         self.lifespan = 0
         self.atom = null
         self.cap = 0
+        self.mode = 0
+        self.secret = bytes("")
+        self.alg = 0
+        self.macs = null
+        self.last_pseq = 0
+    }
+
+    #: The payload of stream sample `seq` (publication `pseq` stamped `ts`), opened when the stream
+    #: is protected; null when it does not authenticate.
+    pub fn open(self, seq: int, pseq: int, ts: int, payload: bytes) -> bytes? {
+        if self.mode == 0 { return payload }
+        return open_payload(self.mode, self.secret, net_label(seq), pseq, ts, payload, self.alg)
+    }
+
+    #: Whether publication `pseq` is newer than the last one delivered (always, when unprotected);
+    #: a protected stream drops replays.
+    pub fn fresh(self, pseq: int) -> bool {
+        if self.mode == 0 { return true }
+        if pseq <= self.last_pseq { return false }
+        self.last_pseq = pseq
+        return true
     }
 }
 
@@ -140,7 +178,7 @@ pub class NetReceiver {
     pub fn init(self, rt: any, shared: NetShared, fault: str) {
         self.rt = rt
         self.shared = shared
-        let s = UdpSocket()
+        let s = UdpSocket(shared.ip.contains(":"))
         s.bind(shared.ip, 0)
         s.set_nonblocking(true)
         try { s.set_recv_buffer(8 * 1024 * 1024) } catch _e: Error { }
@@ -182,9 +220,9 @@ pub class NetReceiver {
         return g
     }
 
-    fn send(self, ip: str, port: int, frames: list[any]) -> void {
+    fn send(self, ip: str, port: int, frames: list[any], macs: any = null) -> void {
         let b = Batch(self.shared.domain_id, self.shared.key, 1200)
-        for f in frames { b.add(f) }
+        for f in frames { b.add_signed(f, macs) }
         for d in b.take() { let _n = __prim__.net_send_to(self.sock.fd, d, ip, port) }
     }
 
@@ -234,7 +272,14 @@ pub class NetReceiver {
                 }
                 let rx: _Rx = r
                 let req = v[4] & 0x80 != 0
-                if not self.stalled.has(rk) and rx.stream.take_next(v[7], req) and self.hand_over(gr1, rx, v[8], v[9], v[10]) {
+                let plain = rx.open(v[7], v[8], v[9], v[10])
+                if plain == null {
+                    self.rt.ctx.security.rejected += 1
+                    continue
+                }
+                if not self.stalled.has(rk) and
+                    rx.stream.take_next(v[7], req) and
+                    self.hand_over(gr1, rx, v[8], v[9], plain) {
                     if req or rx.stream.ack_now { touched[rk] = rx }
                     continue
                 }
@@ -263,13 +308,34 @@ pub class NetReceiver {
                 let rx: _Rx = r
                 let st = rx.stream
                 if f.kind == K_DATA {
-                    if not self.stalled.has(rk) and st.take_next(f.a, f.ack_req) and self.hand_over(gr, rx, f.b, f.ts, f.payload) {
+                    let plain = rx.open(f.a, f.b, f.ts, f.payload)
+                    if plain == null {
+                        self.rt.ctx.security.rejected += 1
+                        continue
+                    }
+                    if not self.stalled.has(rk) and
+                        st.take_next(f.a, f.ack_req) and
+                        self.hand_over(gr, rx, f.b, f.ts, plain) {
                         touched[rk] = rx
                         continue
                     }
                     st.on_data(f.a, f.b, f.ts, f.payload, f.ack_req)
                 } elif f.kind == K_FRAG {
-                    st.on_frag(f.a, f.b, f.ts, f.total, f.index, f.count, f.payload, f.off, f.n, f.ack_req)
+                    st.on_frag(
+                        f.a,
+                        f.b,
+                        f.ts,
+                        f.total,
+                        f.index,
+                        f.count,
+                        f.payload,
+                        f.off,
+                        f.n,
+                        f.ack_req
+                    )
+                } elif rx.macs != null and not f.authentic(rx.macs, d) {
+                    self.rt.ctx.security.rejected += 1
+                    continue
                 } elif st.on_heartbeat(f.a, f.b) {
                     acks[rk] = true
                 }
@@ -279,13 +345,20 @@ pub class NetReceiver {
         if n == 0 and self.stalled.len() == 0 { return 0 }
         let gr: dict[str, any] = g ?? self.graph()
         let now = monotonic_ns()
-        for rk in self.stalled.keys() { if not touched.has(rk) and self.rx.has(rk) { touched[rk] = self.rx[rk] } }
+        for rk in self.stalled.keys() {
+            if not touched.has(rk) and self.rx.has(rk) { touched[rk] = self.rx[rk] }
+        }
         for (rk, rx) in touched.items() {
             self.deliver(gr, rk, rx)
             let st = rx.stream
             if st.reliable and (acks.has(rk) or st.ack_now or st.has_gap() and st.nack_due(now)) {
                 let (next, missing) = st.acknack(now)
-                self.send(rx.ip, rx.port, [acknack_frame(rx.sub, rx.pub_id, next, missing)])
+                self.send(
+                    rx.ip,
+                    rx.port,
+                    [acknack_frame(rx.sub, rx.pub_id, next, missing)],
+                    rx.macs
+                )
             }
         }
         return n
@@ -293,12 +366,52 @@ pub class NetReceiver {
 
     fn open_rx(self, g: dict[str, any], peer: _Proc, sub: int, pub_id: int) -> _Rx? {
         let s = g["endpoints"].get(sub)
-        if s == null or s.get("remote") == true or s["kind"] != "sub" or s["rid"] != self.rt.rid { return null }
+        if s == null or s.get("remote") == true or s["kind"] != "sub" or s["rid"] != self.rt.rid {
+            return null
+        }
         let gid_id = net_id(peer.host, peer.hpid, pub_id)
         let p = g["endpoints"].get(gid_id)
         if p == null { return null }
         let reliable = p["qos"]["reliability"] == 1 and s["qos"]["reliability"] != 2
-        return _Rx(RxStream(reliable), peer.ip, peer.port, sub, pub_id, gid_id)
+        let rx = _Rx(RxStream(reliable), peer.ip, peer.port, sub, pub_id, gid_id)
+        if not self.guard(g, rx, p, s) { return null }
+        return rx
+    }
+
+    fn guard(self, g: dict[str, any], rx: _Rx, p: dict[str, any], s: dict[str, any]) -> bool {
+        let sec = self.rt.ctx.security
+        if sec == null { return true }
+        let id_rec = (g.get("net_ids") ?? {}).get(f"{p["host"]}/{p["pid"]}")
+        let who = if p.get("signed") == true {
+            sec.peer_from(self.rt.domain.domain_id, p["pid"], id_rec)
+        } else {
+            null
+        }
+        if not sec.admit(who, p, true) { return false }
+        let mode = sec.net_protection(p["topic"])
+        rx.mode = PROTECT_NONE
+        rx.macs = null
+        if mode == PROTECT_NONE { return true }
+        if who == null { return sec.protection(p["topic"]) == PROTECT_NONE or id_rec == null }
+        let cipher = net_cipher(net_ciphers(), p.get("ciph"))
+        if cipher == "" { return false }
+        if rx.mode != mode or rx.secret.len() == 0 {
+            rx.secret = net_key(sec, who.x_public, p["gid"], s["gid"], cipher)
+            rx.macs = control_keys(rx.secret)
+        }
+        rx.mode = mode
+        rx.alg = alg_of(cipher)
+        return true
+    }
+
+    #: How many open receive streams are signed or encrypted.
+    pub fn protected(self) -> int { return self.protections().len() }
+
+    #: `[mode, alg]` of each open receive stream that is signed or encrypted (`PROTECT_*`, `ALG_*`).
+    pub fn protections(self) -> list[list[int]] {
+        var out: list[list[int]] = []
+        for rx in self.rx.values() { if rx.mode != PROTECT_NONE { out.push([rx.mode, rx.alg]) } }
+        return out
     }
 
     fn hand_over(self, g: dict[str, any], rx: _Rx, pseq: int, ts: int, payload: bytes) -> bool {
@@ -307,6 +420,8 @@ pub class NetReceiver {
             let p = g["endpoints"].get(rx.gid_id)
             let sub = self.rt.subs.get(rx.sub)
             rx.target = if p == null { null } else { sub }
+            let s_rec = g["endpoints"].get(rx.sub)
+            if p != null and s_rec != null and not self.guard(g, rx, p, s_rec) { rx.target = null }
             if p != null {
                 rx.gid = p["gid"]
                 rx.lifespan = p["qos"]["lifespan"]
@@ -324,8 +439,19 @@ pub class NetReceiver {
             rx.stream.next -= 1
             return false
         }
-        let expires = if rx.lifespan > 0 { self.rt.domain.time.system_ns() + rx.lifespan } else { 0 }
-        s.enqueue([DATA, rx.sub, payload, ts, rx.gid_id, pseq, ENC_NATIVE, expires, null, 0], rx.gid)
+        if not rx.fresh(pseq) {
+            self.rt.ctx.security.rejected += 1
+            return true
+        }
+        let expires = if rx.lifespan > 0 {
+            self.rt.domain.time.system_ns() + rx.lifespan
+        } else {
+            0
+        }
+        s.enqueue(
+            [DATA, rx.sub, payload, ts, rx.gid_id, pseq, ENC_NATIVE, expires, null, 0],
+            rx.gid
+        )
         if rx.atom != null { rx.atom.store(monotonic_ns()) }
         if rx.stream.lost > rx.lost_told {
             s.note_lost(rx.stream.lost - rx.lost_told)
@@ -357,8 +483,25 @@ pub class NetReceiver {
                 st.delivered(seq)
                 continue
             }
+            let data = rx.open(seq, sample.pseq, sample.ts, sample.payload)
+            if data == null or not rx.fresh(sample.pseq) {
+                self.rt.ctx.security.rejected += 1
+                st.delivered(seq)
+                continue
+            }
             let expires = if lifespan > 0 { self.rt.domain.time.system_ns() + lifespan } else { 0 }
-            let entry: list[any] = [DATA, rx.sub, sample.payload, sample.ts, rx.gid_id, sample.pseq, ENC_NATIVE, expires, null, 0]
+            let entry: list[any] = [
+                DATA,
+                rx.sub,
+                data,
+                sample.ts,
+                rx.gid_id,
+                sample.pseq,
+                ENC_NATIVE,
+                expires,
+                null,
+                0,
+            ]
             s.enqueue(entry, p["gid"])
             st.delivered(seq)
             if assert_ != null {
@@ -376,7 +519,12 @@ pub class NetReceiver {
             self.stalled.remove(rk)
             if st.reliable {
                 let (next, missing) = st.acknack(monotonic_ns())
-                self.send(rx.ip, rx.port, [acknack_frame(rx.sub, rx.pub_id, next, missing)])
+                self.send(
+                    rx.ip,
+                    rx.port,
+                    [acknack_frame(rx.sub, rx.pub_id, next, missing)],
+                    rx.macs
+                )
             }
         }
     }

@@ -9,6 +9,7 @@ test: $(GATES) check $(TARGET) $(UNIT_BINS)
 	@for bin in $(UNIT_RUN); do $$bin || exit 1; done
 	@./scripts/run_tests.sh
 	@./scripts/bench/bench_smoke.sh
+	@$(MAKE) --no-print-directory fmt-check
 	@$(MAKE) --no-print-directory fmt-roundtrip
 	@$(MAKE) --no-print-directory gc-stress-test
 

@@ -6,7 +6,7 @@ from std.io import Path, read_bytes
 from std.linalg import quat, transform, vec3
 from std.render import Material, Mesh, Node, Scene, Texture, box, cone, cylinder, merged, plane, sphere, transformed
 from std.render import EnvironmentMap, SKY_PHYSICAL, SURFACE_ASPHALT, SURFACE_CONCRETE, SURFACE_GRASS
-from std.render import Terrain, grass, procedural_material, texture_set, translation16
+from std.render import GrassField, Terrain, grass, procedural_material, texture_set, translation16
 from std.render.data import MeshData, ModelData
 from .looks import TextureCache, pad_png, surface_png, terrain
 from .scene_sync import visual_model
@@ -18,6 +18,8 @@ pub class Environment {
     pub var nodes: list[Node]
     pub var assets: str
     pub var terrain: Terrain?
+    pub var grass: GrassField?
+    var _land: Node?
     var _cache: TextureCache
 
     #: Add a `kind` world ("airfield": asphalt apron in grass with a pad; "lab": concrete hall floor) to `scene`.
@@ -37,6 +39,8 @@ pub class Environment {
         self.assets = (assets ?? os.env("JAIZEBO_ASSETS")) ?? f"{os.home_dir()}/Developer/datasets/polyhaven"
         self._cache = TextureCache()
         self.terrain = null
+        self.grass = null
+        self._land = null
         self._sky(kind)
         if kind == "lab" {
             self._ground("concrete", 3.0, 0.0, 0.0)
@@ -136,7 +140,7 @@ pub class Environment {
         if hills > 0.0 {
             let t = Terrain(1600.0, 512, hills, 260.0, 45.0, 200.0, 7, vec3(5.0, 5.0, 0.0))
             self.terrain = t
-            let _t = self._add(t.mesh(), mat, translation16(0.0, 0.0, z))
+            self._land = self._add(t.mesh(), mat, translation16(0.0, 0.0, z))
         } else {
             let _n = self._add(Mesh(terrain(tile: 1.0, peak: 0.0)), mat, translation16(0.0, 0.0, z))
         }
@@ -275,15 +279,10 @@ pub class Environment {
                 gx += 9.0
             }
             holes.extend([32.0, -26.0, 15.5, -30.0, 30.0, 11.5])
-            let g = grass(
-                self.scene,
-                t ?? Terrain(),
-                radius: 70.0,
-                near_radius: 25.0,
-                exclude: holes,
-                center: vec3(5.0, 5.0, 0.0)
-            )
-            self.nodes.push(g)
+            let g = grass(self.scene, t ?? Terrain(), exclude: holes, center: vec3(5.0, 5.0, 0.0))
+            let land = self._land
+            if land is not null { g.cover(land) }
+            self.grass = g
         }
         let _r = cover.add(
             rock(1),

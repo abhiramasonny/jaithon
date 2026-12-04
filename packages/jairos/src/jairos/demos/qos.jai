@@ -440,9 +440,64 @@ pub class QosOverridesListener extends Node {
     }
 }
 
+#: `message_lost_talker [-s KiB]`: a large Image (8 MiB by default) every 3 s on a depth-1 topic.
+pub class MessageLostTalker extends Node {
+    pub var msg: Image
+    pub var pub_: any
+
+    pub fn init(self) {
+        let args = ros.default_context().args.unparsed
+        super.init("message_lost_talker")
+        let size = _int_option(args, "-s", 8192)
+        self.msg = Image(data: bytes([0] * (size * 1024)))
+        self.pub_ = self.publisher(Image, "message_lost_chatter", qos: 1)
+        self.create_wall_timer(ros.sec(3.0), self.on_timer)
+    }
+
+    #: Stamp and publish the image.
+    pub fn on_timer(self) -> void {
+        let now = self.get_clock().now()
+        self.msg.header.stamp = now.to_msg()
+        self.get_logger().info(f"Publishing an image, sent at [{now.nanoseconds / 1e9:.6f}]")
+        self.pub_.publish(self.msg)
+    }
+}
+
+#: `message_lost_listener`: logs each image and every message lost event.
+pub class MessageLostListener extends Node {
+    pub fn init(self) {
+        super.init("MessageLostListener")
+        self.subscribe(
+            Image,
+            "message_lost_chatter",
+            self.on_image,
+            qos: 1,
+            on_message_lost: self.on_lost
+        )
+    }
+
+    #: One image.
+    pub fn on_image(self, msg: Image) -> void {
+        let now = self.get_clock().now()
+        let sent = ros.Time.from_msg(msg.header.stamp)
+        self.get_logger().info(
+            f"I heard an image. Message single trip latency: [{(now.nanoseconds - sent.nanoseconds) / 1e9:.6f}]"
+        )
+    }
+
+    #: Samples were lost.
+    pub fn on_lost(self, info: any) -> void {
+        self.get_logger().info(
+            f"Some messages were lost:\n>\tNumber of new lost messages: {info.total_count_change} \n>\tTotal number of messages lost: {info.total_count}"
+        )
+    }
+}
+
 register_component("quality_of_service_demo::Deadline", DeadlineDemo)
 register_component("quality_of_service_demo::Lifespan", LifespanDemo)
 register_component("quality_of_service_demo::Liveliness", LivelinessDemo)
 register_component("quality_of_service_demo::IncompatibleQos", IncompatibleQosDemo)
 register_component("quality_of_service_demo::QosOverridesTalker", QosOverridesTalker)
 register_component("quality_of_service_demo::QosOverridesListener", QosOverridesListener)
+register_component("quality_of_service_demo::MessageLostTalker", MessageLostTalker)
+register_component("quality_of_service_demo::MessageLostListener", MessageLostListener)

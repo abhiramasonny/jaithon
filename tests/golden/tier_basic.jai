@@ -89,7 +89,7 @@ fn flags(a: list[bool], n: int) -> int {
     var count: int = 0
     for i in 0..n {
         a[i] = i % 3 == 1 or i > 7
-        if a[i] and not (i == 9) { count += 1 }
+        if a[i] and not i == 9 { count += 1 }
     }
     return count
 }
@@ -104,13 +104,19 @@ fn mixed(a: int, b: float, c: bool) -> float {
 }
 
 @compile
-fn last(a: list[float]) -> float { return a[-1] + a[-2] }
+fn last(a: list[float]) -> float {
+    return a[-1] + a[-2]
+}
 
 @compile
-fn bits(x: int) -> int { return (x << 3) ^ (x >> 1) & 255 | ~x & 7 }
+fn bits(x: int) -> int {
+    return x << 3 ^ x >> 1 & 255 | ~x & 7
+}
 
 @compile
-fn hyp(x: float, y: float) -> float { return sqrt(x * x + y * y) }
+fn hyp(x: float, y: float) -> float {
+    return sqrt(x * x + y * y)
+}
 
 fn main() -> int {
     print(sum_squares(1000))

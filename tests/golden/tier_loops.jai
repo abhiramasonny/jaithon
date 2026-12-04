@@ -1,7 +1,6 @@
 #: Typed tier loop passes against the interpreter: elements kept in registers across a loop
 #: must be stored back when a check fails mid-loop, vector loops must handle every remainder,
 #: aliased arguments must fall back, and unrolled and paired loops must match exactly.
-
 @compile
 fn accumulate(acc: list[float], d: list[int], n: int) -> void {
     for k in 0..n {

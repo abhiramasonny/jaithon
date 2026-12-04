@@ -80,11 +80,17 @@ pub class Plan {
         let direct = self.run_gpu
         let gpu_path = fn(given: list[Tensor]) -> list[Tensor] {
             var keyed: dict[str, Tensor] = {}
-            for (index, name) in names.enumerate() { keyed[name] = given[index] }
+            for (index, name) in names.enumerate() {
+                keyed[name] = given[index]
+            }
             let made = direct(keyed)
             return [made[name] for name in self.outputs]
         }
-        let produced = if queued { router.submit(ordered, gpu_path, device) } else { router.run(ordered, gpu_path, device) }
+        let produced = if queued {
+            router.submit(ordered, gpu_path, device)
+        } else {
+            router.run(ordered, gpu_path, device)
+        }
         var out: dict[str, Tensor] = {}
         for (index, name) in self.outputs.enumerate() { out[name] = produced[index] }
         return out

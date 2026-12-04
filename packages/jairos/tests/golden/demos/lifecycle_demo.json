@@ -1,0 +1,40 @@
+{
+ "scenario": "lifecycle_demo",
+ "procs": {
+  "talker": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [lc_talker]: on_configure() is called."
+   ],
+   "exit": null
+  },
+  "listener": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [lc_listener]: notify callback: Transition from state unconfigured to configuring",
+    "[INFO] [T] [lc_listener]: notify callback: Transition from state configuring to inactive"
+   ],
+   "exit": null
+  },
+  "client": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [lc_client]: Transition 1 successfully triggered.",
+    "[INFO] [T] [lc_client]: Node lc_talker has current state inactive.",
+    "[INFO] [T] [lc_client]: Transition 3 successfully triggered.",
+    "[INFO] [T] [lc_client]: Node lc_talker has current state active.",
+    "[INFO] [T] [lc_client]: Transition 4 successfully triggered.",
+    "[INFO] [T] [lc_client]: Node lc_talker has current state inactive.",
+    "[INFO] [T] [lc_client]: Transition 3 successfully triggered.",
+    "[INFO] [T] [lc_client]: Node lc_talker has current state active.",
+    "[INFO] [T] [lc_client]: Transition 4 successfully triggered.",
+    "[INFO] [T] [lc_client]: Node lc_talker has current state inactive.",
+    "[INFO] [T] [lc_client]: Transition 2 successfully triggered.",
+    "[INFO] [T] [lc_client]: Node lc_talker has current state unconfigured.",
+    "[INFO] [T] [lc_client]: Transition 5 successfully triggered.",
+    "[INFO] [T] [lc_client]: Node lc_talker has current state finalized."
+   ],
+   "exit": 0
+  }
+ }
+}

@@ -1,6 +1,7 @@
 #: The network transport end to end between two simulated hosts on 127.0.0.1, or a real second machine
 #: over ssh with JAIROS_TEST_REMOTE=user@host:dir, JAIROS_TEST_LOCAL_IP and JAIROS_TEST_REMOTE_IP.
 import jairos as ros
+from jairos.testing import claim_test_domain
 from jairos import Context, Node, QoS, Durability, History, Liveliness, SingleThreadedExecutor, NetConfig
 from jairos import QoSIncompatibleError, TypeMismatchError, BackPressureError, ActionClient
 from jairos.msg.std_msgs import String, Int32, Empty, UInt8MultiArray, MultiArrayLayout
@@ -8,8 +9,8 @@ from jairos.msg.example_interfaces import AddTwoInts, Fibonacci
 from jairos.msg.sensor_msgs import Image
 from jairos.msg.tf2_msgs import TFMessage
 from jairos.tf2.buffer import BufferCore
-from jairos.host import registry_name, HostRegistry
-from jairos.network import net_config_from_env
+from jairos.host import registry_name, HostRegistry, host_enabled
+from jairos.network import net_config_from_env, parse_peer
 from std.io import Path, read_file
 from std.net import UdpSocket
 from std.os import exe_path, pid, spawn, temp_dir, environ, set_env, env, Process
@@ -39,17 +40,29 @@ fn forget(name: str) -> void {
     if SharedMemory.exists(name) { SharedMemory.unlink(name) }
 }
 
+let PORT_DOMAIN: int = claim_test_domain()
+var _ports = 0
+
+#: A discovery port for this test file: below every ephemeral range (so no socket bound to port 0
+#: anywhere can take it between choosing and binding) and inside a block only this file uses,
+#: picked by the test domain it claimed.
 fn free_port() -> int {
-    let s = UdpSocket()
-    s.bind("127.0.0.1", 0)
-    let p = s.local_addr()[1]
-    s.close()
-    return p
+    _ports = (_ports + 1) % 64
+    return 20000 + (PORT_DOMAIN - 100) * 64 + _ports
 }
 
 fn ssh_command(remote: str) -> list[str] {
     let home = env("HOME") ?? ""
-    return ["ssh", "-o", "IdentityAgent=none", "-i", f"{home}/.ssh/id_ed25519", "-o", "BatchMode=yes", remote]
+    return [
+        "ssh",
+        "-o",
+        "IdentityAgent=none",
+        "-i",
+        f"{home}/.ssh/id_ed25519",
+        "-o",
+        "BatchMode=yes",
+        remote,
+    ]
 }
 
 class Peer {
@@ -71,7 +84,10 @@ class Peer {
     pub fn kill(self) -> void {
         if REMOTE != "" {
             let at = REMOTE.find(":")
-            let k = spawn(ssh_command(REMOTE.slice(0, at)) + [f"pkill -9 -f '[n]{self.pattern.slice(1, self.pattern.len())}'"])
+            let k = spawn(
+                ssh_command(REMOTE.slice(0, at)) +
+                    [f"pkill -9 -f '[n]{self.pattern.slice(1, self.pattern.len())}'"]
+            )
             k.close_stdin()
             k.wait()
         }
@@ -89,7 +105,9 @@ class Peer {
             }
             if monotonic_ns() > deadline or self.process.poll() != null {
                 let text = if Path(self.report).exists() { read_file(self.report) } else { "" }
-                throw RuntimeError(f"peer did not report {key}: {text} {self.process.read_stderr()}")
+                throw RuntimeError(
+                    f"peer did not report {key}: {text} {self.process.read_stderr()}"
+                )
             }
             __prim__.sleep(0.002)
         }
@@ -137,7 +155,13 @@ class Hosts {
 
     pub fn context(self, peers: bool = true) -> Context {
         let peer_list = if peers { [f"{REMOTE_IP}:{self.port_b}"] } else { [] }
-        let cfg = NetConfig(address: LOCAL_IP, port: self.port_a, peers: peer_list, tag: self.tag_a, lease_ms: self.lease_ms)
+        let cfg = NetConfig(
+            address: LOCAL_IP,
+            port: self.port_a,
+            peers: peer_list,
+            tag: self.tag_a,
+            lease_ms: self.lease_ms
+        )
         return Context(args: [], domain_id: self.domain, net: cfg)
     }
 
@@ -163,7 +187,19 @@ class Hosts {
             child.close_stdin()
             return Peer(child, report, "", self.domain, pattern)
         }
-        let child = spawn([exe_path(), "run", peer_script(), role, f"{self.domain}", pre, f"{n}", report], environment: env)
+        let child = spawn(
+            [
+                exe_path(),
+                "run",
+                peer_script(),
+                role,
+                f"{self.domain}",
+                pre,
+                f"{n}",
+                report,
+            ],
+            environment: env
+        )
         child.close_stdin()
         return Peer(child, report, self.tag_b, self.domain, pattern)
     }
@@ -202,7 +238,10 @@ fn test_talker_to_listener_on_another_host() -> void {
     let p = node.publisher(String, pre + "/chatter", qos: QoS(depth: 100))
     let child = h.start("listener", pre, 30)
     let started = child.expect("start").to_int() ?? 0
-    assert_true(spin_until(ex, || p.get_subscription_count() == 1, 20000), "the listener never matched")
+    assert_true(
+        spin_until(ex, || p.get_subscription_count() == 1, 20000),
+        "the listener never matched"
+    )
     let took = monotonic_ns() - started
     assert_true(took < 10_000_000_000, f"discovery took {took // 1_000_000} ms")
     assert_eq(p.link_stats()[0].transport, "network")
@@ -226,12 +265,15 @@ fn test_large_messages_are_fragmented_and_reassembled() -> void {
     let pre = "/n"
     let p = node.publisher(UInt8MultiArray, pre + "/big", qos: QoS(depth: 4))
     let child = h.start("big", pre, 3)
-    assert_true(spin_until(ex, || p.get_subscription_count() == 1, 20000), "the receiver never matched")
+    assert_true(
+        spin_until(ex, || p.get_subscription_count() == 1, 20000),
+        "the receiver never matched"
+    )
     var sizes: list[int] = []
     for k in 0..3 {
         let size = [1_000_000, 70_000, 1399][k]
         var vals: list[int] = []
-        for i in 0..size { vals.push((i * 7 + k) & 255) }
+        for i in 0..size { vals.push(i * 7 + k & 255) }
         let data = __prim__.bytes_new(vals)
         sizes.push(size)
         p.publish(UInt8MultiArray(MultiArrayLayout(), data))
@@ -250,9 +292,17 @@ fn test_late_joiner_gets_transient_local_history_from_another_host() -> void {
     let pre = "/n"
     let child = h.start("latched_pub", pre, 8)
     assert_eq(child.expect("ready"), "8")
-    assert_true(spin_until(ex, || node.count_publishers(pre + "/latched") >= 1, 20000), "the publisher never appeared")
+    assert_true(
+        spin_until(ex, || node.count_publishers(pre + "/latched") >= 1, 20000),
+        "the publisher never appeared"
+    )
     var got: list[int] = []
-    node.subscribe(Int32, pre + "/latched", |m| got.push(m.data), qos: QoS(depth: 10, durability: Durability.TRANSIENT_LOCAL))
+    node.subscribe(
+        Int32,
+        pre + "/latched",
+        |m| got.push(m.data),
+        qos: QoS(depth: 10, durability: Durability.TRANSIENT_LOCAL)
+    )
     assert_true(spin_until(ex, || got.len() >= 5, 10000), f"got {got}")
     assert_eq(got, [3, 4, 5, 6, 7])
     quit(node, ex, pre)
@@ -268,7 +318,14 @@ fn test_qos_and_type_mismatch_across_hosts_raise() -> void {
     let topic = child.expect("ready")
     let typed = h.start("string_pub", pre)
     let typed_topic = typed.expect("ready")
-    assert_true(spin_until(ex, || node.count_publishers(topic) >= 1 and node.count_publishers(typed_topic) >= 1, 20000), "the publishers never appeared")
+    assert_true(
+        spin_until(
+            ex,
+            || node.count_publishers(topic) >= 1 and node.count_publishers(typed_topic) >= 1,
+            20000
+        ),
+        "the publishers never appeared"
+    )
     var message = ""
     try {
         node.subscribe(Int32, topic, |m| null, qos: QoS(depth: 10))
@@ -295,9 +352,16 @@ fn test_stalled_keep_all_subscriber_on_another_host_raises_back_pressure() -> vo
     let h = Hosts()
     let (ctx, node, ex) = setup(h)
     let pre = "/n"
-    let p = node.publisher(Int32, pre + "/stall", qos: QoS(depth: 16, history: History.KEEP_ALL, keep_all_timeout: 0.3))
+    let p = node.publisher(
+        Int32,
+        pre + "/stall",
+        qos: QoS(depth: 16, history: History.KEEP_ALL, keep_all_timeout: 0.3)
+    )
     let child = h.start("stalled_sub", pre)
-    assert_true(spin_until(ex, || p.get_subscription_count() == 1, 20000), "the subscriber never matched")
+    assert_true(
+        spin_until(ex, || p.get_subscription_count() == 1, 20000),
+        "the subscriber never matched"
+    )
     child.expect("matched")
     var raised = false
     var sent = 0
@@ -392,7 +456,11 @@ fn test_deadline_and_manual_liveliness_across_hosts() -> void {
     }, on_liveliness_changed: fn(st: any) -> void {
         changes.push((st.alive_count_change, st.not_alive_count_change))
     })
-    assert_true(spin_until(ex, || got == 5, 20000), f"got {got}")
+    assert_true(
+        spin_until(ex, || node.count_publishers(topic) == 1, 20000),
+        "the publisher was never discovered"
+    )
+    assert_true(spin_until(ex, || got == 5, 20000), f"got {got} of 5 after discovery")
     assert_true(spin_until(ex, || changes.contains((-1, 1)), 3000), f"liveliness changes {changes}")
     assert_true(spin_until(ex, || missed > 0, 2000), "no deadline missed")
     assert_eq(changes[0], (1, 0))
@@ -415,10 +483,16 @@ fn test_speaker_leaving_does_not_drop_its_neighbours() -> void {
     }, qos: QoS(depth: 10), on_liveliness_changed: fn(st: any) -> void {
         changes.push(st.alive_count_change)
     })
-    assert_true(spin_until(ex, || got >= 3 and node.count_publishers(topic_1) == 1, 20000), f"got {got}")
+    assert_true(
+        spin_until(ex, || got >= 3 and node.count_publishers(topic_1) == 1, 20000),
+        f"got {got}"
+    )
     quit(node, ex, "/s1")
     assert_eq(first.finish(), 0)
-    assert_true(spin_until(ex, || node.count_publishers(topic_1) == 0, 5000), "the leaving process stayed")
+    assert_true(
+        spin_until(ex, || node.count_publishers(topic_1) == 0, 5000),
+        "the leaving process stayed"
+    )
     let before = got
     spin_until(ex, || false, 1500)
     assert_true(got > before + 10, f"messages stopped: {before} then {got}")
@@ -438,12 +512,21 @@ fn test_image_stream_and_tf_across_hosts() -> void {
     let buffer = BufferCore()
     var transforms = 0
     node.subscribe(TFMessage, "/tf", fn(m: any) -> void {
-        for t in m.transforms { buffer.set_transform(t, "net", false) }
+        for t in m.transforms {
+            buffer.set_transform(t, "net", false)
+        }
         transforms += 1
     }, qos: QoS(depth: 100))
-    let p = node.publisher(Image, pre + "/image", qos: QoS(depth: 4, history: History.KEEP_ALL, keep_all_timeout: 30.0))
+    let p = node.publisher(
+        Image,
+        pre + "/image",
+        qos: QoS(depth: 4, history: History.KEEP_ALL, keep_all_timeout: 30.0)
+    )
     let child = h.start("image_sub", pre, 20)
-    assert_true(spin_until(ex, || p.get_subscription_count() == 1 and transforms >= 5, 20000), f"tf {transforms}")
+    assert_true(
+        spin_until(ex, || p.get_subscription_count() == 1 and transforms >= 5, 20000),
+        f"tf {transforms}"
+    )
     let frame = __prim__.bytes_new([9] * (512 * 2048))
     for i in 0..20 {
         p.publish(Image(width: 512, height: 512, encoding: "rgba8", step: 2048, data: frame))
@@ -464,21 +547,53 @@ fn test_imports_left_by_a_crashed_host_are_dropped_at_start() -> void {
     let h = Hosts()
     let reg = HostRegistry(h.domain, pid(), h.tag_a)
     let ghost_host = 12345
-    reg.put({"k": "net", "ip": "127.0.0.1", "port": 9, "key": 7, "host": ghost_host, "hpid": 4242, "gk": "4242a", "gh": "x"}, true)
-    reg.put({"k": "node", "id": 1, "name": "ghost", "ns": "/", "enclave": "/", "host": ghost_host, "hpid": 4242, "gk": "4242n1", "gh": "y"}, true)
+    reg.put(
+        {
+            "k": "net",
+            "ip": "127.0.0.1",
+            "port": 9,
+            "key": 7,
+            "host": ghost_host,
+            "hpid": 4242,
+            "gk": "4242a",
+            "gh": "x",
+        },
+        true
+    )
+    reg.put(
+        {
+            "k": "node",
+            "id": 1,
+            "name": "ghost",
+            "ns": "/",
+            "enclave": "/",
+            "host": ghost_host,
+            "hpid": 4242,
+            "gk": "4242n1",
+            "gh": "y",
+        },
+        true
+    )
     let ctx = h.context(false)
     let node = Node("net_test", context: ctx, enable_rosout: false)
     assert_false(node.get_node_names().contains("ghost"), f"{node.get_node_names()}")
     h.close(ctx)
 }
 
-fn test_keep_all_images_cross_a_lossy_link() -> void { images_through("drop=10,reorder=10,max=1300") }
+fn test_keep_all_images_cross_a_lossy_link() -> void {
+    images_through("drop=10,reorder=10,max=1300")
+}
 
 fn test_keep_all_images_cross_a_bottleneck() -> void { images_through("bw=30") }
 
 fn images_through(fault: str) -> void {
     let h = Hosts()
-    let cfg = NetConfig(address: "127.0.0.1", port: h.port_a, peers: [f"127.0.0.1:{h.port_b}"], tag: h.tag_a)
+    let cfg = NetConfig(
+        address: "127.0.0.1",
+        port: h.port_a,
+        peers: [f"127.0.0.1:{h.port_b}"],
+        tag: h.tag_a
+    )
     cfg.fault = fault
     cfg.rate_mbps = 100
     let ctx = Context(args: [], domain_id: h.domain, net: cfg)
@@ -486,14 +601,97 @@ fn images_through(fault: str) -> void {
     let ex = SingleThreadedExecutor(ctx)
     ex.add_node(node)
     let pre = "/n"
-    let p = node.publisher(Image, pre + "/image", qos: QoS(depth: 4, history: History.KEEP_ALL, keep_all_timeout: 30.0))
-    let child = h.start("image_sub", pre, 6, {"JAIROS_NET_FAULT": fault, "JAIROS_NET_RATE_MBPS": "100"})
-    assert_true(spin_until(ex, || p.get_subscription_count() == 1, 20000), "the receiver never matched")
+    let p = node.publisher(
+        Image,
+        pre + "/image",
+        qos: QoS(depth: 4, history: History.KEEP_ALL, keep_all_timeout: 30.0)
+    )
+    let child = h.start(
+        "image_sub",
+        pre,
+        6,
+        {"JAIROS_NET_FAULT": fault, "JAIROS_NET_RATE_MBPS": "100"}
+    )
+    assert_true(
+        spin_until(ex, || p.get_subscription_count() == 1, 20000),
+        "the receiver never matched"
+    )
     let frame = __prim__.bytes_new([3] * (512 * 2048))
-    for _i in 0..6 { p.publish(Image(width: 512, height: 512, encoding: "rgba8", step: 2048, data: frame)) }
+    for _i in 0..6 {
+        p.publish(Image(width: 512, height: 512, encoding: "rgba8", step: 2048, data: frame))
+    }
     assert_eq(child.expect("count", 60000), "6")
     assert_eq(child.expect("size"), f"{512 * 2048}")
     quit(node, ex, pre)
+    assert_eq(child.finish(), 0)
+    h.close(ctx)
+}
+
+fn test_hosts_in_a_chain_of_peers_find_each_other() -> void {
+    if REMOTE != "" { return }
+    let h = Hosts()
+    let (ctx, node, ex) = setup(h)
+    let middle = h.start("talker", "/m")
+    middle.expect("ready")
+    let port_c = free_port()
+    let tag_c = f"nc{pid() % 10000}"
+    let next = h.start(
+        "talker",
+        "/c",
+        0,
+        {
+            "JAIROS_DISCOVERY_PORT": f"{port_c}",
+            "JAIROS_PEERS": f"127.0.0.1:{h.port_b}",
+            "JAIROS_HOST_TAG": tag_c,
+        }
+    )
+    next.expect("ready")
+    let tag_d = f"nd{pid() % 10000}"
+    let far = h.start(
+        "talker",
+        "/n",
+        0,
+        {
+            "JAIROS_DISCOVERY_PORT": f"{free_port()}",
+            "JAIROS_PEERS": f"127.0.0.1:{port_c}",
+            "JAIROS_HOST_TAG": tag_d,
+        }
+    )
+    let topic = far.expect("ready")
+    var got = 0
+    node.subscribe(String, topic, fn(m: any) -> void { got += 1 }, qos: QoS(depth: 10))
+    assert_true(spin_until(ex, || got >= 3, 20000), f"got {got} from a host three peer hops away")
+    for (who, ns, tag) in [(far, "/n", tag_d), (next, "/c", tag_c)] {
+        quit(node, ex, ns)
+        who.finish()
+        forget(registry_name(h.domain, tag))
+    }
+    quit(node, ex, "/m")
+    assert_eq(middle.finish(), 0)
+    h.close(ctx)
+}
+
+fn test_talker_to_listener_over_ipv6() -> void {
+    if REMOTE != "" { return }
+    let h = Hosts()
+    let cfg = NetConfig(address: "::1", port: h.port_a, peers: [f"[::1]:{h.port_b}"], tag: h.tag_a)
+    let ctx = Context(args: [], domain_id: h.domain, net: cfg)
+    let node = Node("net_test", context: ctx, enable_rosout: false)
+    let ex = SingleThreadedExecutor(ctx)
+    ex.add_node(node)
+    let child = h.start(
+        "talker",
+        "/n",
+        0,
+        {"JAIROS_NET": "::1", "JAIROS_PEERS": f"[::1]:{h.port_a}"}
+    )
+    let topic = child.expect("ready")
+    var got = 0
+    node.subscribe(String, topic, fn(m: any) -> void { got += 1 }, qos: QoS(depth: 10))
+    assert_true(spin_until(ex, || got >= 3, 20000), f"got {got} over ::1")
+    let pubs = node.get_publishers_info_by_topic(topic)
+    assert_eq(pubs.len(), 1)
+    quit(node, ex, "/n")
     assert_eq(child.finish(), 0)
     h.close(ctx)
 }
@@ -505,11 +703,23 @@ fn test_other_domains_stay_apart() -> void {
     let child = h.start("talker", pre)
     child.expect("ready")
     let other = Hosts()
-    let far = Context(args: [], domain_id: other.domain, net: NetConfig(address: "127.0.0.1", port: other.port_a, peers: [f"127.0.0.1:{h.port_b}"], tag: other.tag_a))
+    let far = Context(
+        args: [],
+        domain_id: other.domain,
+        net: NetConfig(
+            address: "127.0.0.1",
+            port: other.port_a,
+            peers: [f"127.0.0.1:{h.port_b}"],
+            tag: other.tag_a
+        )
+    )
     let far_node = Node("far", context: far, enable_rosout: false)
     let far_ex = SingleThreadedExecutor(far)
     far_ex.add_node(far_node)
-    assert_true(spin_until(ex, || node.count_publishers(pre + "/chatter") >= 1, 20000), "same domain not seen")
+    assert_true(
+        spin_until(ex, || node.count_publishers(pre + "/chatter") >= 1, 20000),
+        "same domain not seen"
+    )
     spin_until(far_ex, || false, 300)
     assert_eq(far_node.count_publishers(pre + "/chatter"), 0)
     other.close(far)
@@ -550,16 +760,34 @@ fn test_multicast_scouting_finds_a_host_without_static_peers() -> void {
     let ex = SingleThreadedExecutor(ctx)
     ex.add_node(node)
     let pre = "/n"
-    let child = h.start("talker", pre, 0, {"JAIROS_PEERS": "", "JAIROS_NET_MULTICAST": "1", "JAIROS_SCOUT_PORT": f"{scout}"})
+    let child = h.start(
+        "talker",
+        pre,
+        0,
+        {
+            "JAIROS_PEERS": "",
+            "JAIROS_NET_MULTICAST": "1",
+            "JAIROS_SCOUT_PORT": f"{scout}",
+        }
+    )
     child.expect("ready")
-    assert_true(spin_until(ex, || node.count_publishers(pre + "/chatter") >= 1, 20000), "scouting found nothing")
+    assert_true(
+        spin_until(ex, || node.count_publishers(pre + "/chatter") >= 1, 20000),
+        "scouting found nothing"
+    )
     quit(node, ex, pre)
     assert_eq(child.finish(), 0)
     h.close(ctx)
 }
 
 fn test_environment_decides_whether_to_network() -> void {
-    let keys = ["ROS_AUTOMATIC_DISCOVERY_RANGE", "JAIROS_PEERS", "ROS_STATIC_PEERS", "JAIROS_NET", "JAIROS_NET_MULTICAST"]
+    let keys = [
+        "ROS_AUTOMATIC_DISCOVERY_RANGE",
+        "JAIROS_PEERS",
+        "ROS_STATIC_PEERS",
+        "JAIROS_NET",
+        "JAIROS_NET_MULTICAST",
+    ]
     var saved: dict[str, str?] = {}
     for k in keys { saved[k] = __prim__.os_env().get(k) }
     for k in keys { set_env(k, "") }
@@ -573,8 +801,11 @@ fn test_environment_decides_whether_to_network() -> void {
     let local = net_config_from_env()
     assert_true(local != null and not local.multicast, "LOCALHOST uses static peers only")
     assert_eq(local.peers, [("10.0.0.7", 0), ("robot", 7000)])
+    assert_eq(parse_peer("[fd7a::1]:7000", 0), ("fd7a::1", 7000))
+    assert_eq(parse_peer("fd7a::1", 9), ("fd7a::1", 9))
+    assert_eq(parse_peer("robot:7000", 0), ("robot", 7000))
     set_env("ROS_AUTOMATIC_DISCOVERY_RANGE", "OFF")
-    let off = net_config_from_env()
-    assert_true(off != null and off.private and not off.multicast, "OFF keeps to static peers")
+    assert_eq(net_config_from_env(), null)
+    assert_false(host_enabled(null, false), "OFF also keeps this host's processes apart")
     for k in keys { set_env(k, saved[k] ?? "") }
 }

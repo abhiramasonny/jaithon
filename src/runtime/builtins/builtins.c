@@ -182,6 +182,7 @@ void jaiRegisterAllBuiltins(void) {
     jaiRegisterIOPrimitives();
     jaiRegisterOSPrimitives();
     jaiRegisterProcessPrimitives();
+    jaiRegisterTtyPrimitives();
     jaiRegisterTimePrimitives();
     jaiRegisterClockPrimitives();
     jaiRegisterNetPrimitives();
