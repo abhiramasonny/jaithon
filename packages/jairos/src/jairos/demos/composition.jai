@@ -61,20 +61,20 @@ pub class Server extends Node {
 
 #: Calls `add_two_ints` every two seconds without blocking.
 pub class Client extends Node {
-    pub var client: any
+    pub var add_client: any
     pub var sums: list[int]
 
     pub fn init(self) {
         super.init("Client")
         self.sums = []
-        self.client = self.client(AddTwoInts, "add_two_ints")
+        self.add_client = self.client(AddTwoInts, "add_two_ints")
         self.every(ros.sec(2.0), self.on_timer)
     }
 
     #: Send one request.
     pub fn on_timer(self) -> void {
-        if not self.client.service_is_ready() { return }
-        self.client.call_async(AddTwoInts.Request(a: 2, b: 3)).then(self.on_response)
+        if not self.add_client.service_is_ready() { return }
+        self.add_client.call_async(AddTwoInts.Request(a: 2, b: 3)).then(self.on_response)
     }
 
     #: One response arrived.

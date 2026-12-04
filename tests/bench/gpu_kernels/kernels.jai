@@ -61,7 +61,13 @@ fn cloth_forces(pos: array[vec3], force: array[vec3], w: int, h: int, rest: floa
 }
 
 @kernel
-fn ray_sphere(origin: array[vec3], dir: array[vec3], center: vec3, radius: float32, hit: array[float32]) {
+fn ray_sphere(
+    origin: array[vec3],
+    dir: array[vec3],
+    center: vec3,
+    radius: float32,
+    hit: array[float32]
+) {
     let i = tid()
     let o = origin[i] - center
     let d = dir[i]
@@ -207,22 +213,34 @@ fn main() {
     let bx = Buffer(n)
     let by = Buffer(n)
     let ks = Kernel.compile(_HAND, "saxpy")
-    _row("saxpy 16M", reps, || launch(saxpy, dim: n, inputs: [x, y, 1.5]).wait(),
-         || ks.dispatch([bx, by], n, [n, _bits(1.5)]))
+    _row(
+        "saxpy 16M",
+        reps,
+        || launch(saxpy, dim: n, inputs: [x, y, 1.5]).wait(),
+        || ks.dispatch([bx, by], n, [n, _bits(1.5)])
+    )
     let half = n // 2
     let z = array(F32, half, device: GPU)
     let bz = Buffer(half)
     let kr = Kernel.compile(_HAND, "reduce_step")
-    _row("reduce step 16M", reps, || launch(reduce_step, dim: half, inputs: [x, z, n]).wait(),
-         || kr.dispatch([bx, bz], half, [n, half]))
+    _row(
+        "reduce step 16M",
+        reps,
+        || launch(reduce_step, dim: half, inputs: [x, z, n]).wait(),
+        || kr.dispatch([bx, bz], half, [n, half])
+    )
     let m = 1 << 22
     let si = array(I32, m, device: GPU)
     let so = array(I32, m, device: GPU)
     let bsi = Buffer(m)
     let bso = Buffer(m)
     let kc = Kernel.compile(_HAND, "scan_step")
-    _row("scan step 4M", reps, || launch(scan_step, dim: m, inputs: [si, so, 4096]).wait(),
-         || kc.dispatch([bsi, bso], m, [m, 4096]))
+    _row(
+        "scan step 4M",
+        reps,
+        || launch(scan_step, dim: m, inputs: [si, so, 4096]).wait(),
+        || kc.dispatch([bsi, bso], m, [m, 4096])
+    )
     let nb = 8192
     let pos = array(vec3, nb, device: GPU)
     let mass = array(F32, nb, device: GPU)
@@ -235,8 +253,12 @@ fn main() {
     let bmass = Buffer.of(mass.raw())
     let bacc = Buffer(4 * nb)
     let kn = Kernel.compile(_HAND, "nbody_accel")
-    _row("nbody 8192", 10, || launch(nbody_accel, dim: nb, inputs: [pos, mass, acc, nb, 0.01]).wait(),
-         || kn.dispatch([bpos, bmass, bacc], nb, [nb, _bits(0.01)]))
+    _row(
+        "nbody 8192",
+        10,
+        || launch(nbody_accel, dim: nb, inputs: [pos, mass, acc, nb, 0.01]).wait(),
+        || kn.dispatch([bpos, bmass, bacc], nb, [nb, _bits(0.01)])
+    )
     let w = 1024
     let h = 1024
     let cp = array(vec3, w * h, device: GPU)
@@ -245,8 +267,12 @@ fn main() {
     let bcp = Buffer.of(cp.raw())
     let bcf = Buffer(4 * w * h)
     let kcl = Kernel.compile(_HAND, "cloth_forces")
-    _row("cloth 1024x1024", reps, || launch(cloth_forces, dim: (w, h), inputs: [cp, cf, w, h, 0.1, 50.0]).wait(),
-         || kcl.dispatch([bcp, bcf], w * h, [w, h, _bits(0.1), _bits(50.0)]))
+    _row(
+        "cloth 1024x1024",
+        reps,
+        || launch(cloth_forces, dim: (w, h), inputs: [cp, cf, w, h, 0.1, 50.0]).wait(),
+        || kcl.dispatch([bcp, bcf], w * h, [w, h, _bits(0.1), _bits(50.0)])
+    )
     let nr = 1 << 22
     let ro = array(vec3, nr, device: GPU)
     let rd = array(vec3, nr, device: GPU)
@@ -255,14 +281,22 @@ fn main() {
     let brd = Buffer(4 * nr)
     let brh = Buffer(nr)
     let krs = Kernel.compile(_HAND, "ray_sphere")
-    _row("ray-sphere 4M", reps, || launch(ray_sphere, dim: nr, inputs: [ro, rd, vec3(0.5, -0.25, 0.0), 1.5, rh]).wait(),
-         || krs.dispatch([bro, brd, brh], nr, [nr, _bits(0.5), _bits(-0.25), _bits(0.0), _bits(1.5)]))
+    _row(
+        "ray-sphere 4M",
+        reps,
+        || launch(ray_sphere, dim: nr, inputs: [ro, rd, vec3(0.5, -0.25, 0.0), 1.5, rh]).wait(),
+        || krs.dispatch([bro, brd, brh], nr, [nr, _bits(0.5), _bits(-0.25), _bits(0.0), _bits(1.5)])
+    )
     let nq = 1 << 22
     let q = array(quat, nq, device: GPU)
     let om = array(vec3, nq, device: GPU)
     let bq = Buffer(4 * nq)
     let bom = Buffer(4 * nq)
     let kq = Kernel.compile(_HAND, "quat_step")
-    _row("quat step 4M", reps, || launch(quat_step, dim: nq, inputs: [q, om, 0.01]).wait(),
-         || kq.dispatch([bq, bom], nq, [nq, _bits(0.01)]))
+    _row(
+        "quat step 4M",
+        reps,
+        || launch(quat_step, dim: nq, inputs: [q, om, 0.01]).wait(),
+        || kq.dispatch([bq, bom], nq, [nq, _bits(0.01)])
+    )
 }

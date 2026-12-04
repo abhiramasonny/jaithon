@@ -183,7 +183,8 @@ pub fn _pattern(
             _pattern(r, element, declare, mutability, decl, position > 0 or or_alternative)
         }
     } elif kind == NodeKind.PatClass or kind == NodeKind.PatEnum {
-        r._mark_named_type(pattern.opt_text("typeName"))
+        let written = pattern.opt_text("typeName")
+        r._mark_named_type(if written is null { null } else { written.split(".")[0] })
         for element in pattern.child_list("subPatterns") {
             _pattern(r, element, declare, mutability, decl, or_alternative)
         }

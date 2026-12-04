@@ -13,7 +13,12 @@ import std.math as math
 #: A PBR material from a texture set on disk: `<dir>/<name>_diff*.jpg|png` (sRGB albedo), `_nor_gl*`
 #: (OpenGL normal map) and `_arm*` (occlusion, roughness, metallic), tiled every `tile` meters by a mesh
 #: whose uvs are in meters. Returns null when the albedo is missing.
-pub fn texture_set(dir: str, tile: float = 1.0, roughness: float = 1.0, normal_scale: float = 1.0) -> Material? {
+pub fn texture_set(
+    dir: str,
+    tile: float = 1.0,
+    roughness: float = 1.0,
+    normal_scale: float = 1.0
+) -> Material? {
     let d = Path(dir)
     if not d.is_dir() { return null }
     var diff: Texture? = null
@@ -45,7 +50,12 @@ pub fn texture_set(dir: str, tile: float = 1.0, roughness: float = 1.0, normal_s
 }
 
 #: A tiled material from GPU-generated textures of `kind` (`SURFACE_*`), repeating every `tile` meters.
-pub fn procedural_material(kind: int, tile: float = 2.0, size: int = 1024, seed: int = 1) -> Material {
+pub fn procedural_material(
+    kind: int,
+    tile: float = 2.0,
+    size: int = 1024,
+    seed: int = 1
+) -> Material {
     let t = procedural_textures(kind, size, seed)
     return Material(
         [1.0, 1.0, 1.0, 1.0],
@@ -185,22 +195,86 @@ pub class GrassPreset {
 
     #: A mowed lawn: 4 to 8 cm fine blades with clover.
     pub static fn lawn() -> GrassPreset {
-        return GrassPreset(0.06, 0.0035, 2200.0, height_var: 0.3, segments: 1, clumping: 0.2, clump_size: 0.12, weeds: 0.02, clover: 0.12, dryness: 0.05, edge: 0.4, near: 4.0, far_density: 0.06, radius: 22.0, mid: 10.0, mid_density: 0.25)
+        return GrassPreset(
+            0.06,
+            0.0035,
+            2200.0,
+            height_var: 0.3,
+            segments: 1,
+            clumping: 0.2,
+            clump_size: 0.12,
+            weeds: 0.02,
+            clover: 0.12,
+            dryness: 0.05,
+            edge: 0.4,
+            near: 4.0,
+            far_density: 0.06,
+            radius: 22.0,
+            mid: 10.0,
+            mid_density: 0.25
+        )
     }
 
     #: Rough, unmowed grass: 15 to 30 cm tufts with weeds.
     pub static fn rough() -> GrassPreset {
-        return GrassPreset(0.22, 0.005, 700.0, height_var: 0.4, segments: 2, clumping: 0.55, clump_size: 0.22, weeds: 0.05, clover: 0.04, dryness: 0.2, edge: 0.8, near: 10.0, far_density: 0.18, radius: 35.0)
+        return GrassPreset(
+            0.22,
+            0.005,
+            700.0,
+            height_var: 0.4,
+            segments: 2,
+            clumping: 0.55,
+            clump_size: 0.22,
+            weeds: 0.05,
+            clover: 0.04,
+            dryness: 0.2,
+            edge: 0.8,
+            near: 10.0,
+            far_density: 0.18,
+            radius: 35.0
+        )
     }
 
     #: A meadow: 40 to 60 cm grass gone partly to straw.
     pub static fn meadow() -> GrassPreset {
-        return GrassPreset(0.5, 0.007, 300.0, height_var: 0.25, segments: 3, clumping: 0.6, clump_size: 0.3, weeds: 0.06, clover: 0.0, dryness: 0.4, edge: 1.0, near: 12.0, far_density: 0.25, radius: 40.0)
+        return GrassPreset(
+            0.5,
+            0.007,
+            300.0,
+            height_var: 0.25,
+            segments: 3,
+            clumping: 0.6,
+            clump_size: 0.3,
+            weeds: 0.06,
+            clover: 0.0,
+            dryness: 0.4,
+            edge: 1.0,
+            near: 12.0,
+            far_density: 0.25,
+            radius: 40.0
+        )
     }
 
     #: An airfield: mowed 4 to 9 cm grass with clover and a few weeds, the default outdoors.
     pub static fn airfield() -> GrassPreset {
-        return GrassPreset(0.06, 0.004, 2800.0, height_var: 0.3, segments: 1, clumping: 0.3, clump_size: 0.18, weeds: 0.04, clover: 0.08, dryness: 0.0, edge: 0.6, near: 4.0, far_density: 0.03, radius: 25.0, mid: 10.0, mid_density: 0.2)
+        return GrassPreset(
+            0.06,
+            0.004,
+            2800.0,
+            height_var: 0.3,
+            segments: 1,
+            clumping: 0.3,
+            clump_size: 0.18,
+            weeds: 0.04,
+            clover: 0.08,
+            dryness: 0.0,
+            edge: 0.6,
+            near: 4.0,
+            far_density: 0.03,
+            radius: 25.0,
+            mid: 10.0,
+            mid_density: 0.2
+        )
     }
 }
 
@@ -276,25 +350,19 @@ pub class GrassField {
         let far = lod > 0
         let d = p.density * frac
         let ws = (1.0 / frac) ** 0.5 * 0.6 + (if lod == 0 { 0.4 } else { 0.0 })
-        return [
-            x0,
-            y0,
-            x0 + self.tile,
-            y0 + self.tile,
-            d,
-            p.height,
-            p.height_var,
-            p.width,
-            float(if far { 1 } else { p.segments }),
-            float(self.seed),
-            p.clumping,
-            p.clump_size,
-            if far { 0.0 } else { p.weeds },
-            if far { 0.0 } else { p.clover },
-            p.dryness,
-            p.edge,
-            ws,
-        ]
+        return [x0, y0, x0 + self.tile, y0 + self.tile, d, p.height, p.height_var, p.width, float(if far {
+            1
+        } else {
+            p.segments
+        }), float(self.seed), p.clumping, p.clump_size, if far {
+            0.0
+        } else {
+            p.weeds
+        }, if far {
+            0.0
+        } else {
+            p.clover
+        }, p.dryness, p.edge, ws]
     }
 
     #: Bring the field to `radius` around `at`: tiles that are missing or need another level of detail are
@@ -333,7 +401,11 @@ pub class GrassField {
                 if job[1] == lod { continue }
                 __prim__.render_grass_cancel(job[0])
             }
-            let id = __prim__.render_grass_tile_async(self.terrain.record(), self._params(x0, y0, lod), self.exclude)
+            let id = __prim__.render_grass_tile_async(
+                self.terrain.record(),
+                self._params(x0, y0, lod),
+                self.exclude
+            )
             self._jobs[key] = (id, lod)
         }
         for key in [k for k in self._jobs.keys()] {
@@ -354,7 +426,11 @@ pub class GrassField {
                 self._tiles[key] = (null, null, job[1])
             } else {
                 let mesh = Mesh(null, handle: res[0], triangles: res[1])
-                let n = self.scene.add(mesh, if job[1] == 0 { self.material } else { self.far_material })
+                let n = self.scene.add(mesh, if job[1] == 0 {
+                    self.material
+                } else {
+                    self.far_material
+                })
                 n.set_ids(0, 0)
                 self._tiles[key] = (n, mesh, job[1])
             }
@@ -373,7 +449,12 @@ pub class GrassField {
     #: from the camera its surface blends into the grass canopy's color field, fully so by `preset.radius`.
     pub fn cover(self, ground: Node) -> void {
         let m = ground.material
-        m.canopy = [self.preset.mid, self.preset.radius * 0.95, float(self.seed), self.preset.dryness]
+        m.canopy = [
+            self.preset.mid,
+            self.preset.radius * 0.95,
+            float(self.seed),
+            self.preset.dryness,
+        ]
         ground.set_material(m)
     }
 
@@ -408,7 +489,14 @@ pub class GrassField {
 
 #: A worn dirt band `width` meters wide around the rectangle of half sizes `hx`, `hy` centered at `at`,
 #: fading from bare earth at the edge into the ground: the soft transition between a pad and grass.
-pub fn rim(scene: Scene, terrain: Terrain, at: vec3, hx: float, hy: float, width: float = 0.5) -> Node {
+pub fn rim(
+    scene: Scene,
+    terrain: Terrain,
+    at: vec3,
+    hx: float,
+    hy: float,
+    width: float = 0.5
+) -> Node {
     let t = procedural_textures(SURFACE_RIM, 512, 5)
     let dirt = procedural_textures(SURFACE_DIRT, 512, 5)
     let m = Material(
@@ -520,7 +608,10 @@ pub fn outdoor(
 }
 
 fn _cyclorama(width: float, depth: float, height: float, radius: float, steps: int) -> MeshData {
-    var prof: list[tuple[float, float, float, float]] = [(-depth, 0.0, 0.0, 1.0), (0.0, 0.0, 0.0, 1.0)]
+    var prof: list[tuple[float, float, float, float]] = [
+        (-depth, 0.0, 0.0, 1.0),
+        (0.0, 0.0, 0.0, 1.0),
+    ]
     for i in 1..steps {
         let a = math.PI / 2.0 * i / steps
         prof.push((radius * math.sin(a), radius * (1.0 - math.cos(a)), -math.sin(a), math.cos(a)))
@@ -580,7 +671,9 @@ pub fn studio(
     let r = 3.2
     let at = vec3(r * math.cos(key_azimuth) * 0.8, r * math.sin(key_azimuth) * 0.8, 2.4)
     let aim = vec3(-at.x, -at.y, 0.4 - at.z)
-    let _k = scene.add_light(SpotLight(at, aim, [1.0, 0.97, 0.93], key * r * r, 0.0, 0.5, 0.95, 0.45))
+    let _k = scene.add_light(
+        SpotLight(at, aim, [1.0, 0.97, 0.93], key * r * r, 0.0, 0.5, 0.95, 0.45)
+    )
     let mesh = _cyclorama(14.0, 12.0, 7.0, 2.5, 24)
     let m = Material(color, 0.0, 0.62)
     let n = scene.add_mesh(mesh, m, transform(quat(), vec3(distance, 0.0, 0.0)))
@@ -590,7 +683,12 @@ pub fn studio(
 
 #: An indoor warehouse lit by rows of ceiling strips and windows (or the HDR image at `hdr`), over a
 #: concrete floor (`ground`, or procedural concrete). Returns the floor node.
-pub fn warehouse(scene: Scene, hdr: str? = null, ground: Material? = null, size: float = 60.0) -> Node {
+pub fn warehouse(
+    scene: Scene,
+    hdr: str? = null,
+    ground: Material? = null,
+    size: float = 60.0
+) -> Node {
     let sky = scene.sky
     if hdr is not null {
         let env = EnvironmentMap(read_bytes(hdr))
@@ -608,9 +706,18 @@ pub fn warehouse(scene: Scene, hdr: str? = null, ground: Material? = null, size:
 }
 
 #: A tiled asphalt (or `ground`) pad of `size` meters centered at `at`, a few millimeters above the ground.
-pub fn pad(scene: Scene, size: float = 3.0, at: vec3 = vec3(0.0, 0.0, 0.0), ground: Material? = null) -> Node {
+pub fn pad(
+    scene: Scene,
+    size: float = 3.0,
+    at: vec3 = vec3(0.0, 0.0, 0.0),
+    ground: Material? = null
+) -> Node {
     let m = ground ?? procedural_material(SURFACE_ASPHALT, 2.0)
-    let n = scene.add_mesh(plane(size, size, 1.0), m, transform(quat(), vec3(at.x, at.y, at.z + 0.004)))
+    let n = scene.add_mesh(
+        plane(size, size, 1.0),
+        m,
+        transform(quat(), vec3(at.x, at.y, at.z + 0.004))
+    )
     n.set_ids(0, 0)
     return n
 }

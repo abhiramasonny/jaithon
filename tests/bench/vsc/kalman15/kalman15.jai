@@ -108,7 +108,7 @@ fn main() -> int {
             }
         }
         for r in 0..M {
-            seed = (seed * 1103515245 + 12345) & 0x7fffffff
+            seed = seed * 1103515245 + 12345 & 0x7fffffff
             let z: float = float(seed) * (1.0 / 1073741824.0) - 1.0
             var s: float = 0.0
             for j in 0..N { s += h[r * N + j] * x[j] }

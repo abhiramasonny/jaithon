@@ -33,7 +33,9 @@ pub fn thread(f: Func) -> bool {
     let uses = f.use_counts()
     var changed = false
     for blk in f.blocks {
-        if blk.dead or blk.id == 0 or blk.id in headers or blk.kind != K_BR or blk.insts.len() > 0 { continue }
+        if blk.dead or blk.id == 0 or blk.id in headers or blk.kind != K_BR or blk.insts.len() > 0 {
+            continue
+        }
         if blk.cond not in blk.params or not _local_params(f, blk, uses) { continue }
         let k = blk.params.index(blk.cond)
         for p in blk.preds.copy() {
@@ -51,7 +53,10 @@ pub fn thread(f: Func) -> bool {
                     pb.kind = K_BR
                     pb.cond = c
                     pb.succ = blk.succ.copy()
-                    pb.succ_args = [_subst(blk.succ_args[0], blk.params, incoming), _subst(blk.succ_args[1], blk.params, incoming)]
+                    pb.succ_args = [
+                        _subst(blk.succ_args[0], blk.params, incoming),
+                        _subst(blk.succ_args[1], blk.params, incoming),
+                    ]
                     pb.hint = blk.hint
                     changed = true
                     break

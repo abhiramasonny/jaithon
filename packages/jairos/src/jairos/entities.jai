@@ -22,14 +22,20 @@ pub class CallbackGroup {
     #: The executor that owns this group, if any.
     pub var executor: any
 
-    pub fn init(self, group_type: CallbackGroupType = CallbackGroupType.MUTUALLY_EXCLUSIVE, automatically_add_to_executor_with_node: bool = true) {
+    pub fn init(
+        self,
+        group_type: CallbackGroupType = CallbackGroupType.MUTUALLY_EXCLUSIVE,
+        automatically_add_to_executor_with_node: bool = true
+    ) {
         self.group_type = group_type
         self.automatically_add_to_executor_with_node = automatically_add_to_executor_with_node
         self.entities = []
         self.executor = null
         if group_type == CallbackGroupType.REENTRANT and not _reentrant_noted {
             _reentrant_noted = true
-            Logger("jairos").info("a REENTRANT callback group runs its callbacks one at a time in jaiROS; put nodes in separate isolates (MultiThreadedExecutor.add_isolate) for parallelism")
+            Logger("jairos").info(
+                "a REENTRANT callback group runs its callbacks one at a time in jaiROS; put nodes in separate isolates (MultiThreadedExecutor.add_isolate) for parallelism"
+            )
         }
     }
 
@@ -37,7 +43,9 @@ pub class CallbackGroup {
     pub fn add(self, entity: any) -> void { self.entities.push(entity) }
 
     #: Remove `entity`.
-    pub fn remove(self, entity: any) -> void { self.entities = self.entities.filter(|e| id(e) != id(entity)) }
+    pub fn remove(self, entity: any) -> void {
+        self.entities = self.entities.filter(|e| id(e) != id(entity))
+    }
 
     #: Always true: callbacks of one isolate never run at the same time.
     pub fn can_execute(self, entity: any) -> bool { return true }
@@ -69,7 +77,16 @@ pub class Timer {
     var canceled: bool
     var calls: int
 
-    pub fn init(self, id: int, period: any, callback: any, clock: Clock, autostart: bool = true, with_info: bool = false, group: any = null) {
+    pub fn init(
+        self,
+        id: int,
+        period: any,
+        callback: any,
+        clock: Clock,
+        autostart: bool = true,
+        with_info: bool = false,
+        group: any = null
+    ) {
         let p = to_ns(period)
         if p <= 0 { throw ValueError(f"timer period must be positive, got {p} ns") }
         self.id = id
@@ -94,7 +111,9 @@ pub class Timer {
     }
 
     #: Is a call due now?
-    pub fn is_ready(self) -> bool { return not self.canceled and self.clock.now_ns() >= self.next_ns }
+    pub fn is_ready(self) -> bool {
+        return not self.canceled and self.clock.now_ns() >= self.next_ns
+    }
 
     #: Time left until the next call (negative when overdue), or null when canceled.
     pub fn time_until_trigger(self) -> Duration? {
@@ -138,7 +157,9 @@ pub class Timer {
         let now = self.clock.now_ns()
         let expected = self.next_ns
         self.next_ns += self.period_ns
-        if self.next_ns <= now { self.next_ns += ((now - self.next_ns) // self.period_ns + 1) * self.period_ns }
+        if self.next_ns <= now {
+            self.next_ns += ((now - self.next_ns) // self.period_ns + 1) * self.period_ns
+        }
         self.calls += 1
         if self.with_info { self.callback(TimerInfo(expected, now)) } else { self.callback() }
         return true
@@ -218,7 +239,9 @@ pub fn set_spin_until(spinner: any) -> void { _spin_until = spinner }
 #: Spin `node` until `future` completes or `timeout_sec` passes, with the executor module's spinner.
 pub fn spin_node_until(node: any, future: any, timeout_sec: any) -> bool {
     let spinner = _spin_until
-    if spinner == null { throw RuntimeError("import jairos (the executor module) before making blocking calls") }
+    if spinner == null {
+        throw RuntimeError("import jairos (the executor module) before making blocking calls")
+    }
     return spinner(node, future, timeout_sec)
 }
 
@@ -244,7 +267,9 @@ pub class Future {
 
     #: The result; raises the stored exception, or `RuntimeError` when not done.
     pub fn result(self) -> any {
-        if not self.finished { throw RuntimeError("the future is not done yet; spin until it completes") }
+        if not self.finished {
+            throw RuntimeError("the future is not done yet; spin until it completes")
+        }
         if self.failure != null { throw self.failure }
         return self.value
     }

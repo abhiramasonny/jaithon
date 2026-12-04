@@ -130,7 +130,9 @@ fn _material(doc: _Doc, m: dict[str, any]) -> MaterialData {
     if normal is not null { material.normal_scale = float(normal.get("scale") ?? 1.0) }
     let occlusion = m.get("occlusionTexture")
     material.occlusion_texture = _texture(doc, occlusion)
-    if occlusion is not null { material.occlusion_strength = float(occlusion.get("strength") ?? 1.0) }
+    if occlusion is not null {
+        material.occlusion_strength = float(occlusion.get("strength") ?? 1.0)
+    }
     material.emissive_texture = _texture(doc, m.get("emissiveTexture"))
     material.alpha_mode = (m.get("alphaMode") ?? "OPAQUE").lower()
     material.alpha_cutoff = float(m.get("alphaCutoff") ?? 0.5)
@@ -148,7 +150,11 @@ fn _material(doc: _Doc, m: dict[str, any]) -> MaterialData {
     let strength = ext.get("KHR_materials_emissive_strength")
     if strength is not null {
         let k = float(strength.get("emissiveStrength") ?? 1.0)
-        material.emissive = [material.emissive[0] * k, material.emissive[1] * k, material.emissive[2] * k]
+        material.emissive = [
+            material.emissive[0] * k,
+            material.emissive[1] * k,
+            material.emissive[2] * k,
+        ]
     }
     return material
 }

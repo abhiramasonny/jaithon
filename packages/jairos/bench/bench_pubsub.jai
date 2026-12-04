@@ -128,7 +128,9 @@ fn fmt(x: float) -> str {
 
 fn row(path: str, label: str, size: int, r: list[float]) -> void {
     let mbs = r[4] * float(size) / 1e6
-    print(f"| {path} | {label} | {fmt(r[0])} | {fmt(r[1])} | {fmt(r[2])} | {int(r[4])} | {fmt(mbs)} |")
+    print(
+        f"| {path} | {label} | {fmt(r[0])} | {fmt(r[1])} | {fmt(r[2])} | {int(r[4])} | {fmt(mbs)} |"
+    )
 }
 
 if is_main() {

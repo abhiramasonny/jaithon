@@ -8,14 +8,14 @@ fn main() -> int {
     var s: int = 31337
     for _i in 0..N {
         s = s *% 6364136223846793005 +% 1442695040888963407
-        let r: int = (s >> 20) & 0xFFFFFFFFFFF
-        let len: int = 6 + ((s >> 59) & 7)
+        let r: int = s >> 20 & 0xFFFFFFFFFFF
+        let len: int = 6 + (s >> 59 & 7)
         var x: int = r
         var w: str = ""
         for _k in 0..len {
             w = w + LETTERS[x % 26]
             x = x // 26
-            if x == 0 { x = (s >> 7) & 0xFFFFFF }
+            if x == 0 { x = s >> 7 & 0xFFFFFF }
         }
         xs.push(w)
     }

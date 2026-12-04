@@ -5,7 +5,9 @@ from std.math import sqrt
 import std.math as m
 
 @compile
-fn get(a: list[float], i: int) -> float { return a[i] }
+fn get(a: list[float], i: int) -> float {
+    return a[i]
+}
 
 @compile
 fn put_then_get(a: list[float], i: int) -> float {
@@ -14,43 +16,69 @@ fn put_then_get(a: list[float], i: int) -> float {
 }
 
 @compile
-fn add(x: int, y: int) -> int { return x + y }
+fn add(x: int, y: int) -> int {
+    return x + y
+}
 
 @compile
-fn sub(x: int, y: int) -> int { return x - y }
+fn sub(x: int, y: int) -> int {
+    return x - y
+}
 
 @compile
-fn mul(x: int, y: int) -> int { return x * y }
+fn mul(x: int, y: int) -> int {
+    return x * y
+}
 
 @compile
-fn neg(x: int) -> int { return -x }
+fn neg(x: int) -> int {
+    return -x
+}
 
 @compile
-fn fdiv(x: int, y: int) -> int { return x // y }
+fn fdiv(x: int, y: int) -> int {
+    return x // y
+}
 
 @compile
-fn imod(x: int, y: int) -> int { return x % y }
+fn imod(x: int, y: int) -> int {
+    return x % y
+}
 
 @compile
-fn tdiv(x: int, y: int) -> float { return x / y }
+fn tdiv(x: int, y: int) -> float {
+    return x / y
+}
 
 @compile
-fn ratio(x: float, y: float) -> float { return x / y }
+fn ratio(x: float, y: float) -> float {
+    return x / y
+}
 
 @compile
-fn root(x: float) -> float { return sqrt(x) }
+fn root(x: float) -> float {
+    return sqrt(x)
+}
 
 @compile
-fn to_int(x: float) -> int { return int(x) }
+fn to_int(x: float) -> int {
+    return int(x)
+}
 
 @compile
-fn shl(x: int, y: int) -> int { return x << y }
+fn shl(x: int, y: int) -> int {
+    return x << y
+}
 
 @compile
-fn absolute(x: int) -> int { return abs(x) }
+fn absolute(x: int) -> int {
+    return abs(x)
+}
 
 @compile
-fn math_abs(x: int) -> int { return m.abs(x) }
+fn math_abs(x: int) -> int {
+    return m.abs(x)
+}
 
 @compile
 fn total(a: list[float]) -> float {
@@ -60,7 +88,9 @@ fn total(a: list[float]) -> float {
 }
 
 @compile
-fn half(x: float) -> float { return x * 0.5 }
+fn half(x: float) -> float {
+    return x * 0.5
+}
 
 @compile
 fn fill(a: list[int], n: int) -> void {

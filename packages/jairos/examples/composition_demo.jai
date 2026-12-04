@@ -32,12 +32,22 @@ if is_main() {
     container.executor.add_node(cli)
     let load = cli.client(LoadNode, "/ComponentManager/_container/load_node")
     for plugin in ["composition::Talker", "composition::Listener", "composition::Server", "composition::Client"] {
-        let r = load.call(LoadNode.Request(package_name: "jairos.demos.composition", plugin_name: plugin), 5.0)
-        log.info(f"Loaded component {r.unique_id} into '/ComponentManager' container node as '{r.full_node_name}'")
+        let r = load.call(
+            LoadNode.Request(package_name: "jairos.demos.composition", plugin_name: plugin),
+            5.0
+        )
+        log.info(
+            f"Loaded component {r.unique_id} into '/ComponentManager' container node as '{r.full_node_name}'"
+        )
     }
     spin_for(container, 2.2)
-    let listed = cli.client(ListNodes, "/ComponentManager/_container/list_nodes").call(ListNodes.Request(), 5.0)
-    for i in 0..listed.unique_ids.len() { log.info(f"  {listed.unique_ids[i]}  {listed.full_node_names[i]}") }
+    let listed = cli.client(ListNodes, "/ComponentManager/_container/list_nodes").call(
+        ListNodes.Request(),
+        5.0
+    )
+    for i in 0..listed.unique_ids.len() {
+        log.info(f"  {listed.unique_ids[i]}  {listed.full_node_names[i]}")
+    }
     let unload = cli.client(UnloadNode, "/ComponentManager/_container/unload_node")
     for id in listed.unique_ids { unload.call(UnloadNode.Request(unique_id: id), 5.0) }
     container.destroy()

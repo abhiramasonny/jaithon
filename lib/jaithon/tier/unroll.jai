@@ -194,7 +194,9 @@ fn _unroll(f: Func, lp: Loop, c: Counted, trips: int) -> void {
                 for a in v.args { args.push(map.get(a, a)) }
                 let ni = f.make(v.op, v.ty, args, v.imm, v.fimm, nb.id)
                 var fl: list[int] = []
-                for (j, a) in v.flush.enumerate() { fl.push(if j % 4 == 3 { a } else { map.get(a, a) }) }
+                for (j, a) in v.flush.enumerate() {
+                    fl.push(if j % 4 == 3 { a } else { map.get(a, a) })
+                }
                 f.vals[ni].flush = fl
                 f.vals[ni].elem = v.elem
                 nb.insts.push(ni)
@@ -245,7 +247,9 @@ fn _unroll(f: Func, lp: Loop, c: Counted, trips: int) -> void {
         for b in order {
             let nb = f.blocks[bmap[b]]
             for (s, t) in nb.succ.enumerate() {
-                if t == -1 and nb.id != lb.id { throw ValueError("tier: a second back edge in an unrolled loop") }
+                if t == -1 and nb.id != lb.id {
+                    throw ValueError("tier: a second back edge in an unrolled loop")
+                }
             }
         }
     }

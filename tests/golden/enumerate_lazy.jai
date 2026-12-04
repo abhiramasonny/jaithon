@@ -11,16 +11,19 @@
 #:
 #: Every function below is driven past the function tier's threshold, and the
 #: last section walks a list long enough for the OSR tier to land on its head.
-
 class Node {
     pub var k: int
+
     fn init(self, k: int) -> void { self.k = k }
+
     pub fn weight(self) -> int { return self.k }
 }
 
 class Leaf {
     pub var k: int
+
     fn init(self, k: int) -> void { self.k = k }
+
     pub fn weight(self) -> int { return self.k * 10 }
 }
 
@@ -163,7 +166,9 @@ fn whole(xs: list[str]) -> str {
 
 class Bag {
     pub var made: int
+
     fn init(self) -> void { self.made = 0 }
+
     pub fn enumerate(self) -> list[tuple[int, str]] {
         self.made += 1
         return [(self.made, "own")]

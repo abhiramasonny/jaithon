@@ -268,8 +268,18 @@ fn test_lapack_and_the_interpreted_loops_agree() -> void {
             assert_close(product(us, m, k, vt.to_list(), n), values, 1e-5, f"svd {m}x{n} {on}")
             spectra.push(s.to_list())
             let (q, r) = qr(a, mode: "complete")
-            assert_close(product(q.to_list(), m, m, r.to_list(), n), values, 1e-5, f"qr {m}x{n} {on}")
-            assert_identity(product(transposed(q.to_list(), m, m), m, m, q.to_list(), m), m, 1e-5, "q")
+            assert_close(
+                product(q.to_list(), m, m, r.to_list(), n),
+                values,
+                1e-5,
+                f"qr {m}x{n} {on}"
+            )
+            assert_identity(
+                product(transposed(q.to_list(), m, m), m, m, q.to_list(), m),
+                m,
+                1e-5,
+                "q"
+            )
             triangles.push(magnitudes(r.to_list()))
             u.free()
             s.free()
@@ -283,7 +293,11 @@ fn test_lapack_and_the_interpreted_loops_agree() -> void {
     }
 
     let n = 6
-    let symmetric = conjugated(rotation(n, 223), diagonal_matrix([3.0, -1.0, 0.25, 2.0, 2.0, -4.0]), n)
+    let symmetric = conjugated(
+        rotation(n, 223),
+        diagonal_matrix([3.0, -1.0, 0.25, 2.0, 2.0, -4.0]),
+        n
+    )
     let upper = conjugated(rotation(n, 227), diagonal_matrix([5.0, 1.0, -2.0, 0.5, 3.0, -1.5]), n)
     var general = [value for value in upper]
     general[1] += 0.3
@@ -297,11 +311,21 @@ fn test_lapack_and_the_interpreted_loops_agree() -> void {
         set_lapack(on)
         let (w, v) = eigh(sa)
         let left = product(symmetric, n, n, v.to_list(), n)
-        assert_close(left, product(v.to_list(), n, n, diagonal_matrix(w.to_list()), n), 1e-5, "eigh")
+        assert_close(
+            left,
+            product(v.to_list(), n, n, diagonal_matrix(w.to_list()), n),
+            1e-5,
+            "eigh"
+        )
         symmetric_spectra.push(w.to_list())
         let (gw, gv) = eig(ga)
         let gleft = product(general, n, n, gv.to_list(), n)
-        assert_close(gleft, product(gv.to_list(), n, n, diagonal_matrix(gw.to_list()), n), 1e-4, "eig")
+        assert_close(
+            gleft,
+            product(gv.to_list(), n, n, diagonal_matrix(gw.to_list()), n),
+            1e-4,
+            "eig"
+        )
         general_spectra.push(sorted_copy(gw.to_list()))
         w.free()
         v.free()

@@ -97,8 +97,16 @@ fn report_lines(path: str) -> list[str] {
 fn describe(spec: dict[str, any]) -> str {
     var parts: list[str] = []
     for c in spec["cells"] {
-        let subs = c["subs"].map(|s| s["name"] + (if s["late"] { "(late)" } elif s["flap"] { "(flap)" } else { "" }))
-        parts.push(f"proc {c["proc"]} iso {c["iso"]}: pubs {c["pubs"]} subs {subs}{if c["churn"] { " churn" } else { "" }}")
+        let subs = c["subs"].map(|s| s["name"] + (if s["late"] {
+            "(late)"
+        } elif s["flap"] {
+            "(flap)"
+        } else {
+            ""
+        }))
+        parts.push(
+            f"proc {c["proc"]} iso {c["iso"]}: pubs {c["pubs"]} subs {subs}{if c["churn"] { " churn" } else { "" }}"
+        )
     }
     let mode = if spec["transient"] { "transient local" } else { "volatile" }
     return f"{mode}; " + "; ".join(parts)
@@ -120,7 +128,17 @@ fn run_topology(spec: dict[str, any], context_note: str) -> void {
     }
     for p in sorted(cells_of.keys()) {
         let report = f"{base}_p{p}"
-        let child = spawn([exe_path(), "run", here() + "delivery_peer.jai", spec_file, f"{p}", f"{DOMAIN}", report])
+        let child = spawn(
+            [
+                exe_path(),
+                "run",
+                here() + "delivery_peer.jai",
+                spec_file,
+                f"{p}",
+                f"{DOMAIN}",
+                report,
+            ]
+        )
         child.close_stdin()
         procs.push(child)
         for i in cells_of[p] { reports.push(f"{report}.{i}") }
@@ -136,20 +154,30 @@ fn run_topology(spec: dict[str, any], context_note: str) -> void {
         loop {
             var done: dict[str, bool] = {}
             for r in reports {
-                for line in report_lines(r) { if line.starts_with("complete ") { done[line.slice(9, line.len())] = true } }
+                for line in report_lines(r) {
+                    if line.starts_with("complete ") { done[line.slice(9, line.len())] = true }
+                }
             }
             if want.all(|w| done.has(w)) { break }
             for pr in procs {
-                if pr.poll() != null { throw RuntimeError(f"{what}: a peer exited early: {pr.read_stderr()}") }
+                if pr.poll() != null {
+                    throw RuntimeError(f"{what}: a peer exited early: {pr.read_stderr()}")
+                }
             }
-            if monotonic_ns() > deadline { throw RuntimeError(f"{what}: incomplete after 90 s: have {done.keys()}, want {want}") }
+            if monotonic_ns() > deadline {
+                throw RuntimeError(
+                    f"{what}: incomplete after 90 s: have {done.keys()}, want {want}"
+                )
+            }
             ex.spin_once(0.01)
         }
         let settle = monotonic_ns() + 300_000_000
         while monotonic_ns() < settle { ex.spin_once(0.01) }
         let cells = spec["cells"].len()
         let waited = monotonic_ns() + 10_000_000_000
-        while quit.get_subscription_count() < cells and monotonic_ns() < waited { ex.spin_once(0.01) }
+        while quit.get_subscription_count() < cells and monotonic_ns() < waited {
+            ex.spin_once(0.01)
+        }
         quit.publish(Empty())
         for pr in procs {
             let end = monotonic_ns() + 20_000_000_000
@@ -172,7 +200,9 @@ fn run_topology(spec: dict[str, any], context_note: str) -> void {
                     assert_true(count <= n, f"{what}: {label} got {count} of {n} from {pub_label}")
                     if full { assert_eq(count, n, f"{what}: {label} from {pub_label}") }
                 }
-                if full { assert_eq(counts.len(), spec["pubs"], f"{what}: {label} heard {counts.keys()}") }
+                if full {
+                    assert_eq(counts.len(), spec["pubs"], f"{what}: {label} heard {counts.keys()}")
+                }
                 checked += 1
             }
         }

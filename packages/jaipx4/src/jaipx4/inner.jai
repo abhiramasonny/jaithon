@@ -124,7 +124,9 @@ fn _radians(deg: f32) -> f32 {
 
 #: The allocator's actuator count, kept within PX4's fixed `NUM_ACTUATORS`-sized arrays.
 @ieee
-fn _actuators(iv: list[int]) -> int { return min(max(iv[IV_N], 0), NUM_ACTUATORS) }
+fn _actuators(iv: list[int]) -> int {
+    return min(max(iv[IV_N], 0), NUM_ACTUATORS)
+}
 
 #: PX4 `AlphaFilter::setParameters(dt, tau)`.
 @compile

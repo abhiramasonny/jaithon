@@ -28,7 +28,11 @@ fn _verify_file(ca: bytes, path: Path) -> str {
     if not Path(p + ".sig").exists() { throw SecurityError(f"{p}.sig is missing") }
     let text = read_file(p)
     let sig = unhex(read_file(p + ".sig").strip())
-    if not ed25519_verify(ca, text, sig) { throw SecurityError(f"{p} is not signed by the keystore's CA (changed or from another keystore)") }
+    if not ed25519_verify(ca, text, sig) {
+        throw SecurityError(
+            f"{p} is not signed by the keystore's CA (changed or from another keystore)"
+        )
+    }
     return text
 }
 
@@ -41,7 +45,11 @@ pub fn enclave_dir(keystore: str, name: str) -> Path {
 
 fn _ca_seed(keystore: str) -> bytes {
     let p = Path(keystore).join("private", "ca.key")
-    if not p.exists() { throw SecurityError(f"{keystore} is not a keystore (no private/ca.key); create one with `jros security create_keystore {keystore}`") }
+    if not p.exists() {
+        throw SecurityError(
+            f"{keystore} is not a keystore (no private/ca.key); create one with `jros security create_keystore {keystore}`"
+        )
+    }
     return unhex(read_file(p.to_str()).strip())
 }
 
@@ -71,7 +79,11 @@ pub fn create_keystore(root: str, data_protection: str = "ENCRYPT") -> bool {
 #: allow-everything permissions document (narrow it with `create_permission`). Returns false when
 #: the enclave exists already.
 pub fn create_enclave(keystore: str, name: str) -> bool {
-    if not name.starts_with("/") { throw SecurityError(f"enclave names are absolute paths like /talker_listener/talker, got {name}") }
+    if not name.starts_with("/") {
+        throw SecurityError(
+            f"enclave names are absolute paths like /talker_listener/talker, got {name}"
+        )
+    }
     let ca = _ca_seed(keystore)
     let dir = enclave_dir(keystore, name)
     if dir.join("identity.json").exists() { return false }
@@ -87,7 +99,10 @@ pub fn create_enclave(keystore: str, name: str) -> bool {
     }
     write_file(dir.join("identity.json").to_str(), stringify(cert) + "\n")
     _sign_file(ca, dir.join("identity.json"))
-    write_file(dir.join("ca.pub").to_str(), read_file(Path(keystore).join("public", "ca.pub").to_str()))
+    write_file(
+        dir.join("ca.pub").to_str(),
+        read_file(Path(keystore).join("public", "ca.pub").to_str())
+    )
     for f in ["governance.xml", "governance.xml.sig"] {
         write_file(dir.join(f).to_str(), read_file(Path(keystore).join("public", f).to_str()))
     }
@@ -98,7 +113,11 @@ pub fn create_enclave(keystore: str, name: str) -> bool {
 #: Sign and store `perms` as its enclave's permissions.
 pub fn write_permissions(keystore: str, perms: Permissions) -> void {
     let dir = enclave_dir(keystore, perms.enclave)
-    if not dir.join("identity.json").exists() { throw SecurityError(f"enclave {perms.enclave} does not exist in {keystore}; create it with `jros security create_enclave {keystore} {perms.enclave}`") }
+    if not dir.join("identity.json").exists() {
+        throw SecurityError(
+            f"enclave {perms.enclave} does not exist in {keystore}; create it with `jros security create_enclave {keystore} {perms.enclave}`"
+        )
+    }
     let p = dir.join("permissions.json")
     write_file(p.to_str(), perms.to_json() + "\n")
     _sign_file(_ca_seed(keystore), p)
@@ -108,7 +127,11 @@ pub fn write_permissions(keystore: str, perms: Permissions) -> void {
 pub fn create_permission(keystore: str, name: str, policy_file: str) -> Permissions {
     let rules = parse_policy(read_file(policy_file), policy_file)
     let mine = rules.get(name)
-    if mine == null { throw PolicyError(f"{policy_file} has no <enclave path=\"{name}\">; it lists {rules.keys()}") }
+    if mine == null {
+        throw PolicyError(
+            f"{policy_file} has no <enclave path=\"{name}\">; it lists {rules.keys()}"
+        )
+    }
     let perms = Permissions(name, mine)
     write_permissions(keystore, perms)
     let dir = enclave_dir(keystore, name)
@@ -132,7 +155,11 @@ pub fn list_enclaves(keystore: str) -> list[str] {
 
 #: Create the keystore if needed, the enclaves named and those the policies list, and apply the
 #: policies (SROS2's `generate_artifacts`). Returns the enclaves touched.
-pub fn generate_artifacts(keystore: str, enclaves: list[str], policy_files: list[str]) -> list[str] {
+pub fn generate_artifacts(
+    keystore: str,
+    enclaves: list[str],
+    policy_files: list[str]
+) -> list[str] {
     create_keystore(keystore)
     var touched: list[str] = []
     for e in enclaves {
@@ -161,7 +188,17 @@ pub class Identity {
     pub let permissions: Permissions
     pub let governance: Governance
 
-    pub fn init(self, enclave: str, seed: bytes, public: bytes, cert: str, cert_sig: bytes, ca: bytes, permissions: Permissions, governance: Governance) {
+    pub fn init(
+        self,
+        enclave: str,
+        seed: bytes,
+        public: bytes,
+        cert: str,
+        cert_sig: bytes,
+        ca: bytes,
+        permissions: Permissions,
+        governance: Governance
+    ) {
         self.enclave = enclave
         self.seed = seed
         self.public = public
@@ -175,9 +212,13 @@ pub class Identity {
 
 #: Check a certificate text against `ca`; returns its document.
 pub fn verify_cert(ca: bytes, cert: str, sig: bytes, now: int) -> dict[str, any] {
-    if not ed25519_verify(ca, cert, sig) { throw SecurityError("the identity certificate is not signed by the keystore's CA") }
+    if not ed25519_verify(ca, cert, sig) {
+        throw SecurityError("the identity certificate is not signed by the keystore's CA")
+    }
     let doc = parse(cert)
-    if now < doc["not_before"] or now > doc["not_after"] { throw SecurityError(f"the identity certificate of {doc["enclave"]} is not valid now") }
+    if now < doc["not_before"] or now > doc["not_after"] {
+        throw SecurityError(f"the identity certificate of {doc["enclave"]} is not valid now")
+    }
     return doc
 }
 
@@ -185,14 +226,20 @@ pub fn verify_cert(ca: bytes, cert: str, sig: bytes, now: int) -> dict[str, any]
 pub fn load_permissions(keystore: str, name: str, ca: bytes) -> Permissions {
     let text = _verify_file(ca, enclave_dir(keystore, name).join("permissions.json"))
     let perms = Permissions.from_doc(parse(text))
-    if perms.enclave != name { throw SecurityError(f"the permissions of {name} name enclave {perms.enclave}") }
+    if perms.enclave != name {
+        throw SecurityError(f"the permissions of {name} name enclave {perms.enclave}")
+    }
     return perms
 }
 
 #: Load enclave `name` of `keystore`, verifying every document against the keystore's CA.
 pub fn load_enclave(keystore: str, name: str) -> Identity {
     let dir = enclave_dir(keystore, name)
-    if not dir.join("identity.json").exists() { throw SecurityError(f"enclave {name} not found in keystore {keystore} ({dir.to_str()}/identity.json); create it with `jros security create_enclave {keystore} {name}`") }
+    if not dir.join("identity.json").exists() {
+        throw SecurityError(
+            f"enclave {name} not found in keystore {keystore} ({dir.to_str()}/identity.json); create it with `jros security create_enclave {keystore} {name}`"
+        )
+    }
     let ca = ca_public(keystore)
     let cert_path = dir.join("identity.json")
     let cert = _verify_file(ca, cert_path)
@@ -200,7 +247,9 @@ pub fn load_enclave(keystore: str, name: str) -> Identity {
     let doc = verify_cert(ca, cert, sig, __prim__.time_wall() // 1_000_000_000)
     let seed = unhex(read_file(dir.join("key").to_str()).strip())
     let public = ed25519_public(seed)
-    if public.hex() != doc["public"] { throw SecurityError(f"the key of enclave {name} does not match its certificate") }
+    if public.hex() != doc["public"] {
+        throw SecurityError(f"the key of enclave {name} does not match its certificate")
+    }
     let gov = parse_governance(_verify_file(ca, dir.join("governance.xml")))
     return Identity(name, seed, public, cert, sig, ca, load_permissions(keystore, name, ca), gov)
 }

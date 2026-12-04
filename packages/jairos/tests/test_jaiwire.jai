@@ -15,14 +15,14 @@ class Rng {
     pub fn init(self, seed: int) { self.state = seed }
 
     pub fn below(self, n: int) -> int {
-        self.state = (self.state *% 6364136223846793005 +% 1442695040888963407) & 0x7FFFFFFFFFFFFFFF
+        self.state = self.state *% 6364136223846793005 +% 1442695040888963407 & 0x7FFFFFFFFFFFFFFF
         return (self.state >> 33) % n
     }
 }
 
 fn payload(i: int, size: int) -> bytes {
     var out: list[int] = []
-    for k in 0..size { out.push((i * 31 + k) & 255) }
+    for k in 0..size { out.push(i * 31 + k & 255) }
     return __prim__.bytes_new(out)
 }
 
@@ -56,7 +56,9 @@ class Link {
     pub fn send(self, seq: int, data: bytes) -> void {
         let s = Sample(data, seq, 1000 + seq)
         self.tx.store(seq, s, self.now)
-        for d in datagrams(sample_frames(5, 9, seq, seq, 1000 + seq, data, MTU)) { self.wire.push(d) }
+        for d in datagrams(sample_frames(5, 9, seq, seq, 1000 + seq, data, MTU)) {
+            self.wire.push(d)
+        }
     }
 
     fn lossy(self, items: list[bytes]) -> list[bytes] {
@@ -92,7 +94,18 @@ class Link {
                 if f.kind == K_DATA {
                     self.rx.on_data(f.a, f.b, f.ts, f.payload, f.ack_req)
                 } elif f.kind == K_FRAG {
-                    self.rx.on_frag(f.a, f.b, f.ts, f.total, f.index, f.count, f.payload, f.off, f.n, f.ack_req)
+                    self.rx.on_frag(
+                        f.a,
+                        f.b,
+                        f.ts,
+                        f.total,
+                        f.index,
+                        f.count,
+                        f.payload,
+                        f.off,
+                        f.n,
+                        f.ack_req
+                    )
                 } elif f.kind == K_HB {
                     if self.rx.on_heartbeat(f.a, f.b) { reply = true }
                 }
@@ -104,7 +117,8 @@ class Link {
             self.got.push(p[1])
             self.rx.delivered(p[0])
         }
-        if self.rx.reliable and (reply or self.rx.ack_now or self.rx.has_gap() and self.rx.nack_due(self.now)) {
+        if self.rx.reliable and
+            (reply or self.rx.ack_now or self.rx.has_gap() and self.rx.nack_due(self.now)) {
             let (next, missing) = self.rx.acknack(self.now)
             for d in datagrams([acknack_frame(5, 9, next, missing)]) { self.back.push(d) }
         }
@@ -157,7 +171,10 @@ fn test_frames_round_trip_and_batch_small_messages() -> void {
     assert_eq(parsed.len(), 3)
     assert_eq(parsed[0].kind, K_DATA)
     assert_eq(parsed[0].payload, bytes("hi"))
-    assert_eq((parsed[0].sub, parsed[0].pub_id, parsed[0].a, parsed[0].b, parsed[0].ts), (1, 2, 3, 4, 5))
+    assert_eq(
+        (parsed[0].sub, parsed[0].pub_id, parsed[0].a, parsed[0].b, parsed[0].ts),
+        (1, 2, 3, 4, 5)
+    )
     assert_eq(parsed[1].kind, K_HB)
     assert_eq((parsed[1].a, parsed[1].b), (3, 9))
     assert_eq(parsed[2].kind, K_ACKNACK)
@@ -179,7 +196,9 @@ fn test_fragments_reassemble_in_any_order() -> void {
     var dg = datagrams(frames)
     dg = [dg[3], dg[0], dg[dg.len() - 1], dg[1], dg[0]] + dg.slice(2, dg.len())
     for d in dg {
-        for f in parse_frames(d) { rx.on_frag(f.a, f.b, f.ts, f.total, f.index, f.count, f.payload, f.off, f.n, false) }
+        for f in parse_frames(d) {
+            rx.on_frag(f.a, f.b, f.ts, f.total, f.index, f.count, f.payload, f.off, f.n, false)
+        }
     }
     let p: any = rx.peek()
     assert_true(p != null, "sample incomplete")
@@ -188,7 +207,7 @@ fn test_fragments_reassemble_in_any_order() -> void {
 
 fn run_link(reliable: bool, loss: int, seed: int, sizes: list[int], n: int, cap: int) -> Link {
     let link = Link(reliable, false, cap, loss, seed)
-    for i in 1..(n + 1) {
+    for i in 1..n + 1 {
         link.send(i, payload(i, sizes[i % sizes.len()]))
         link.step()
     }
@@ -200,7 +219,9 @@ fn test_reliable_stream_repairs_loss_reorder_and_duplicates() -> void {
     let link = run_link(true, 20, 11, [10, 900, 3000, 64], 60, 100)
     assert_eq(link.got.len(), 60)
     for i in 0..60 { assert_eq(link.got[i].pseq, i + 1) }
-    for i in 0..60 { assert_eq(link.got[i].payload, payload(i + 1, [10, 900, 3000, 64][(i + 1) % 4])) }
+    for i in 0..60 {
+        assert_eq(link.got[i].payload, payload(i + 1, [10, 900, 3000, 64][(i + 1) % 4]))
+    }
     assert_eq(link.rx.lost, 0)
     assert_true(link.tx.resent > 0, "no retransmission happened")
     assert_eq(link.tx.acked_seq, 60)
@@ -222,7 +243,9 @@ fn test_best_effort_delivers_newest_and_never_retransmits() -> void {
     let link = run_link(false, 30, 3, [50, 2000], 80, 10)
     assert_true(link.got.len() < 80, "nothing was lost")
     assert_true(link.got.len() > 20, f"only {link.got.len()} arrived")
-    for i in 1..link.got.len() { assert_true(link.got[i].pseq > link.got[i - 1].pseq, "out of order") }
+    for i in 1..link.got.len() {
+        assert_true(link.got[i].pseq > link.got[i - 1].pseq, "out of order")
+    }
     assert_eq(link.tx.resent, 0)
     assert_eq(link.tx.held.len(), 0)
 }
@@ -245,7 +268,7 @@ fn test_random_loss_is_not_congestion_but_queueing_and_heavy_loss_are() -> void 
     var now = 0
     for i in 0..200 {
         now += 5 * ms
-        random.update(4 * ms + (i % 3) * 100_000, 4 * ms, 0.1, now)
+        random.update(4 * ms + i % 3 * 100_000, 4 * ms, 0.1, now)
     }
     assert_eq(random.rate, 1000.0)
     let queue = RateControl(1000.0)
