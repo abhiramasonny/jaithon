@@ -9,6 +9,7 @@ import jaipx4.motion as mo
 import jaipx4.tecs as te
 import jaipx4.npfg as ng
 import jaipx4.fw_perf as pf
+import jaipx4.fw_lat_lon as fl
 
 let _DIR = "packages/jaipx4/tests/fixtures/fwlib"
 
@@ -41,6 +42,34 @@ fn test_performance_model_matches_px4() -> void { _bit_exact("perf", ["performan
 fn test_fw_rate_control_matches_px4() -> void { _bit_exact("frate", ["fw rate control"]) }
 
 fn test_fw_attitude_control_matches_px4() -> void { _bit_exact("fatt", ["fw attitude control"]) }
+
+#: Fixture: `harness/fwlib/build_lat.sh <out> crlibm`, then `<out>/fwlat_crlibm gen packages/jaipx4/tests/fixtures/fwlib 150`.
+fn test_fw_lateral_longitudinal_matches_px4() -> void {
+    _bit_exact("flat", ["fw lateral longitudinal"])
+}
+
+fn test_fw_lat_lon_mirrors_the_tecs_slots() -> void {
+    assert_eq(fl.TP_MAX_SINK, te.TP_MAX_SINK)
+    assert_eq(fl.TP_MIN_SINK, te.TP_MIN_SINK)
+    assert_eq(fl.TP_MAX_CLIMB, te.TP_MAX_CLIMB)
+    assert_eq(fl.TP_EAS_TRIM, te.TP_EAS_TRIM)
+    assert_eq(fl.TP_SPEED_WEIGHT, te.TP_SPEED_WEIGHT)
+    assert_eq(fl.TP_LOAD, te.TP_LOAD)
+    assert_eq(fl.TR_MAX_CLIMB, te.TR_MAX_CLIMB)
+    assert_eq(fl.TR_MAX_SINK, te.TR_MAX_SINK)
+    assert_eq(fl.TW_EAS_MIN, te.TW_EAS_MIN)
+    assert_eq(fl.TW_EAS_STALL, te.TW_EAS_STALL)
+    assert_eq(fl.TW_EAS_MAX, te.TW_EAS_MAX)
+    assert_eq(fl.TC_PITCH_SP, te.TC_PITCH_SP)
+    assert_eq(fl.TC_THR_SP, te.TC_THR_SP)
+    assert_eq(fl.TC_UNDERSPEED, te.TC_UNDERSPEED)
+    assert_eq(fl.TS_ALT_REF, te.TS_ALT_REF)
+    assert_eq(fl.TS_HR_REF, te.TS_HR_REF)
+    assert_eq(fl.TI_ALT, te.TI_ALT)
+    assert_eq(fl.TT_NOW, te.TT_NOW)
+    assert_eq(fl.TB_AIRSPEED, te.TB_AIRSPEED)
+    assert_eq(fl.TB_UNDERSPEED, te.TB_UNDERSPEED)
+}
 
 fn test_tecs_mirrors_the_velocity_smoothing_slots() -> void {
     assert_eq(

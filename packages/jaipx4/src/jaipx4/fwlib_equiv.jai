@@ -7,6 +7,7 @@ import .tecs as te
 import .npfg as ng
 import .fw_perf as pf
 import .fw_ctrl as fc
+import .fw_lat_lon as fl
 
 #: One recorded row: input and output values with the header's names.
 class _Row {
@@ -295,6 +296,99 @@ fn _fatt_row(f: list[f32], b: list[bool], io: list[f32], r: _Row) -> list[float]
     return out
 }
 
+let _FLAT_FLOATS: list[tuple[int, str]] = [
+    (fl.X_Z, "z"),
+    (fl.X_VX, "vx"),
+    (fl.X_VY, "vy"),
+    (fl.X_VZ, "vz"),
+    (fl.X_REF_ALT, "ref_alt"),
+    (fl.X_EVH, "evh"),
+    (fl.X_DIST_BOTTOM, "dist_bottom"),
+    (fl.X_RHO, "rho"),
+    (fl.X_FLAPS, "flaps"),
+    (fl.X_Q, "q0"),
+    (fl.X_Q + 1, "q1"),
+    (fl.X_Q + 2, "q2"),
+    (fl.X_Q + 3, "q3"),
+    (fl.X_CAS, "cas"),
+    (fl.X_TAS, "tas"),
+    (fl.X_WN, "wn"),
+    (fl.X_WE, "we"),
+    (fl.X_LS_ALT, "ls_alt"),
+    (fl.X_LS_HRATE, "ls_hrate"),
+    (fl.X_LS_EAS, "ls_eas"),
+    (fl.X_LS_PITCH, "ls_pitch"),
+    (fl.X_LS_THR, "ls_thr"),
+    (fl.X_LAT_COURSE, "lat_course"),
+    (fl.X_LAT_AIRSPEED_DIR, "lat_airspeed_dir"),
+    (fl.X_LAT_ACCEL, "lat_accel"),
+    (fl.X_LCFG, "lcfg_pitch_min"),
+    (fl.X_LCFG + 1, "lcfg_pitch_max"),
+    (fl.X_LCFG + 2, "lcfg_thr_min"),
+    (fl.X_LCFG + 3, "lcfg_thr_max"),
+    (fl.X_LCFG + 4, "lcfg_climb"),
+    (fl.X_LCFG + 5, "lcfg_sink"),
+    (fl.X_LCFG + 6, "lcfg_weight"),
+    (fl.X_LATCFG_ACCEL_MAX, "latcfg_accel_max"),
+]
+
+let _FLAT_INTS: list[tuple[int, str]] = [
+    (fl.XI_NOW, "now"),
+    (fl.XI_HRT_NOW, "hrt_now"),
+    (fl.XI_Z_GLOBAL, "z_global"),
+    (fl.XI_DIST_BOTTOM_VALID, "dist_bottom_valid"),
+    (fl.XI_Z_RESET, "z_reset_counter"),
+    (fl.XI_AIR_DATA_UPDATED, "air_data_updated"),
+    (fl.XI_LANDED_UPDATED, "landed_updated"),
+    (fl.XI_LANDED, "landed"),
+    (fl.XI_VTYPE_FW, "vtype_fw"),
+    (fl.XI_IN_TRANSITION, "in_transition"),
+    (fl.XI_IS_VTOL, "is_vtol"),
+    (fl.XI_TAILSITTER, "tailsitter"),
+    (fl.XI_CM_POSITION, "cm_position"),
+    (fl.XI_CM_VELOCITY, "cm_velocity"),
+    (fl.XI_CM_ALTITUDE, "cm_altitude"),
+    (fl.XI_CM_CLIMB_RATE, "cm_climb_rate"),
+    (fl.XI_CM_MANUAL, "cm_manual"),
+    (fl.XI_FLAPS_UPDATED, "flaps_updated"),
+    (fl.XI_ATT_UPDATED, "att_updated"),
+    (fl.XI_ASP_UPDATED, "asp_updated"),
+    (fl.XI_ASP_SYNTH, "asp_synth"),
+    (fl.XI_ASP_TS, "asp_ts"),
+    (fl.XI_WIND_UPDATED, "wind_updated"),
+    (fl.XI_LS_UPDATED, "ls_updated"),
+    (fl.XI_LAT_UPDATED, "lat_updated"),
+    (fl.XI_LCFG_UPDATED, "lcfg_updated"),
+    (fl.XI_LCFG_EVER, "lcfg_ever"),
+    (fl.XI_LCFG_ENFORCE, "lcfg_enforce"),
+    (fl.XI_LCFG_DISABLE_US, "lcfg_disable_us"),
+    (fl.XI_LATCFG_UPDATED, "latcfg_updated"),
+    (fl.XI_LATCFG_EVER, "latcfg_ever"),
+    (fl.XI_PARAMS_UPDATED, "params_updated"),
+]
+
+fn _flat_params(r: _Row) -> dict[str, float] {
+    var p: dict[str, float] = {}
+    for name in r.at.keys() {
+        if name[0:1] >= "A" and name[0:1] <= "Z" { p[name] = r.get(name) }
+    }
+    return p
+}
+
+fn _flat_row(ctl: fl.FwLatLon, started: bool, r: _Row) -> list[float] {
+    let params = _flat_params(r)
+    if not started { ctl.parameters_update(params) }
+    let x: list[f32] = zeros32(fl.X_SIZE)
+    let xi: list[int] = [0] * fl.XI_SIZE
+    for item in _FLAT_FLOATS { x[item[0]] = r.get(item[1]) }
+    for item in _FLAT_INTS { xi[item[0]] = r.int_of(item[1]) }
+    if xi[fl.XI_PARAMS_UPDATED] != 0 { ctl.parameters_update(params) }
+    ctl.run(x, xi)
+    var out: list[float] = []
+    for k in 0..fl.O_SIZE { out.push(ctl.out[k]) }
+    return out
+}
+
 fn _score(
     report: Report,
     name: str,
@@ -325,6 +419,8 @@ pub fn compare_file(path: str, report: Report, by_scenario: bool = false) -> voi
     var npfg_b: list[bool] = [true, true]
     var perf_f = pf.perf_buffer({})
     var fw_f = fc.fw_buffer()
+    var lat_ctl = fl.FwLatLon()
+    var lat_started = false
     var fw_b: list[bool] = [false] * fc.FB_SIZE
     var fw_io: list[f32] = zeros32(40)
     for line in read_lines(path) {
@@ -339,6 +435,8 @@ pub fn compare_file(path: str, report: Report, by_scenario: bool = false) -> voi
             npfg_b = [true, true]
             perf_f = pf.perf_buffer({})
             fw_f = fc.fw_buffer()
+            lat_ctl = fl.FwLatLon()
+            lat_started = false
             fw_b = [false] * fc.FB_SIZE
             fw_io = zeros32(40)
             continue
@@ -385,6 +483,16 @@ pub fn compare_file(path: str, report: Report, by_scenario: bool = false) -> voi
                 0,
                 place
             )
+        } elif kind == "flat" {
+            _score(
+                report,
+                "fw lateral longitudinal" + tag,
+                _flat_row(lat_ctl, lat_started, r),
+                r.outs,
+                0,
+                place
+            )
+            lat_started = true
         } elif kind == "fatt" {
             _score(
                 report,
