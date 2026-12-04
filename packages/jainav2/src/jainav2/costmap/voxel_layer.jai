@@ -1,6 +1,6 @@
 #: nav2_costmap_2d::VoxelLayer: the obstacle layer over a 3D voxel grid (16 z cells per column), marking voxels and
 #: clearing them along 3D rays; a cell is lethal when its column has more marked voxels than mark_threshold.
-from std.math import sqrt, hypot
+from std.math import sqrt
 from jairos import QoS, SetParametersResult, ParameterType
 from jainav2.msg.nav2_msgs import VoxelGrid as VoxelGridMsg
 from jairos.msg.sensor_msgs import PointCloud2
@@ -9,7 +9,7 @@ from .layers import Bounds
 from .obstacle_layer import ObstacleLayer, bounds_list, bounds_back
 from .observation import Observation, Cloud
 from .voxel_grid import VoxelGrid
-from ..util.fmath import fma
+from ..util.fmath import fma, hypot
 
 const VOXEL_BITS: int = 16
 

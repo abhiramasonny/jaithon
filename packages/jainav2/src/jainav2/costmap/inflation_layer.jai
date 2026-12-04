@@ -1,7 +1,8 @@
 #: nav2_costmap_2d::InflationLayer: exponential decay of cost around lethal cells, spread in Nav2's integer
 #: distance-bucket order. Buckets are linked lists in a flat pool; entries left in passed buckets carry over to the
 #: next update exactly as Nav2's vectors do.
-from std.math import hypot, exp
+from std.math import exp
+from ..util.fmath import hypot
 from jairos import SetParametersResult, ParameterType
 from .costmap_2d import Costmap2D, LETHAL_OBSTACLE, INSCRIBED_INFLATED_OBSTACLE, NO_INFORMATION, FREE_SPACE
 from .layers import Layer, Bounds, DBL_MAX

@@ -1,10 +1,10 @@
 #: nav2_costmap_2d::Costmap2D: a 2D grid of 0..255 costs over a world rectangle, with Nav2's world/map conversions,
 #: window copies, origin shifts, Bresenham raytracing and convex polygon filling (unsigned-int quirks included).
-from std.math import hypot, ceil, floor
+from std.math import ceil, floor
 from jairos.msg.nav_msgs import OccupancyGrid
 from jairos.msg.geometry_msgs import Point
 from std.io import write_file
-from ..util.fmath import fma
+from ..util.fmath import fma, hypot
 
 pub let NO_INFORMATION: int = 255
 pub let LETHAL_OBSTACLE: int = 254

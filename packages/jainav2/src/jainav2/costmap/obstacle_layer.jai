@@ -1,6 +1,7 @@
 #: nav2_costmap_2d::ObstacleLayer: marks LaserScan/PointCloud2 hits as lethal and raytraces free space to them,
 #: with observation persistence, footprint clearing and the three combination methods.
-from std.math import hypot, ceil, INF, is_nan
+from std.math import ceil, INF, is_nan
+from ..util.fmath import hypot
 from jairos import QoS, Reliability, SetParametersResult, ParameterType
 from jairos.msg.sensor_msgs import LaserScan, PointCloud2
 from jairos.msg.geometry_msgs import Point
