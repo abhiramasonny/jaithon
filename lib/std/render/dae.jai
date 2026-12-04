@@ -1,17 +1,17 @@
-#: Minimal Collada (.dae) loader: triangle, polylist and polygon meshes, common-profile colors
-#: and the visual scene's node tree, scaled to meters.
+#: Minimal Collada (.dae) loader: triangle, polylist and polygon meshes, common-profile colors, diffuse
+#: textures and shininess, and the visual scene's node tree, scaled to meters.
 from std.io import Path, read_bytes, read_file
 from std.math import cos, radians, sin
 from std.render.data import MaterialData, MeshData, ModelData, ModelPart, identity16, mul16
 
-#: Load a Collada file; diffuse texture images resolve against its directory.
+#: Load a Collada file.
 pub fn load_dae(path: str) -> ModelData {
     return parse_dae(read_file(path), Path(path).parent().to_str())
 }
 
-#: Parse Collada XML text; positions and node translations are converted to meters. With `base_dir`, a
-#: diffuse `<texture>` loads its `library_images` file (relative to `base_dir`) as the base color texture.
-pub fn parse_dae(text: str, base_dir: str? = null) -> ModelData {
+#: Parse Collada XML text; positions and node translations are converted to meters, and texture images
+#: are read relative to `base_dir`.
+pub fn parse_dae(text: str, base_dir: str = "") -> ModelData {
     let root = _parse_xml(text)
     let asset = root.child("asset")
     var meter = 1.0
@@ -23,7 +23,7 @@ pub fn parse_dae(text: str, base_dir: str? = null) -> ModelData {
         let axis = a.child("up_axis")
         if axis is not null { up = (axis ?? a).text.strip() }
     }
-    let effects = _effects(root, _images(root), base_dir)
+    let effects = _effects(root, _images(root, base_dir))
     let materials = _materials(root, effects)
     let geometries = _geometries(root, meter)
     var base = identity16()
@@ -193,53 +193,54 @@ fn _color(holder: _Element?) -> list[float]? {
     return [values[0], values[1], values[2], if values.len() >= 4 { values[3] } else { 1.0 }]
 }
 
-fn _images(root: _Element) -> dict[str, str] {
+fn _images(root: _Element, base_dir: str) -> dict[str, str] {
     var out: dict[str, str] = {}
     let library = root.child("library_images")
     if library is null { return out }
     for image in (library ?? root).all("image") {
         let init = image.child("init_from")
         if init is null { continue }
-        let at = init ?? root
-        let nested = at.child("ref")
-        let file = if nested is not null { (nested ?? at).text.strip() } else { at.text.strip() }
+        var file = (init ?? root).text.strip()
+        let r = (init ?? root).child("ref")
+        if r is not null { file = (r ?? root).text.strip() }
+        if file.starts_with("file://") { file = file.slice(7, file.len()) }
+        if not file.starts_with("/") and base_dir != "" { file = Path(base_dir).join(file).to_str() }
         out[image.id()] = file
     }
     return out
 }
 
-fn _texture_file(profile: _Element, sampler: str, images: dict[str, str]) -> str? {
-    if images.has(sampler) { return images[sampler] }
-    var params: dict[str, _Element] = {}
-    for p in profile.all("newparam") { params[p.attrs.get("sid") ?? ""] = p }
-    var key = sampler
-    for _hop in 0..4 {
-        let p = params.get(key)
-        if p is null { return images.get(key) }
-        let param = p ?? profile
-        let s2d = param.child("sampler2D")
-        if s2d is not null {
-            let src = (s2d ?? param).child("source")
-            if src is not null {
-                key = (src ?? param).text.strip()
-                continue
+fn _texture(profile: _Element, holder: _Element?, images: dict[str, str]) -> bytes? {
+    if holder is null { return null }
+    let tex = (holder ?? profile).child("texture")
+    if tex is null { return null }
+    var name = (tex ?? profile).attrs.get("texture") ?? ""
+    for _hop in 0..3 {
+        for param in profile.all("newparam") {
+            if (param.attrs.get("sid") ?? "") != name { continue }
+            let sampler = param.child("sampler2D")
+            let surface = param.child("surface")
+            if sampler is not null {
+                let src = (sampler ?? profile).child("source")
+                let inst = (sampler ?? profile).child("instance_image")
+                if src is not null { name = (src ?? profile).text.strip() }
+                if inst is not null { name = _ref((inst ?? profile).attrs.get("url") ?? "") }
+            } elif surface is not null {
+                let init = (surface ?? profile).child("init_from")
+                if init is not null { name = (init ?? profile).text.strip() }
             }
-            let inst = (s2d ?? param).child("instance_image")
-            if inst is not null { return images.get(_ref((inst ?? param).attrs.get("url") ?? "")) }
-            return null
         }
-        let surface = param.child("surface")
-        if surface is not null {
-            let init = (surface ?? param).child("init_from")
-            if init is null { return null }
-            return images.get((init ?? param).text.strip())
-        }
+    }
+    let file = images.get(name)
+    if file is null { return null }
+    try {
+        return read_bytes(file ?? "")
+    } catch _e: Error {
         return null
     }
-    return null
 }
 
-fn _effects(root: _Element, images: dict[str, str], base_dir: str?) -> dict[str, MaterialData] {
+fn _effects(root: _Element, images: dict[str, str]) -> dict[str, MaterialData] {
     var out: dict[str, MaterialData] = {}
     let library = root.child("library_effects")
     if library is null { return out }
@@ -247,40 +248,28 @@ fn _effects(root: _Element, images: dict[str, str], base_dir: str?) -> dict[str,
         let material = MaterialData(effect.attrs.get("name") ?? effect.id())
         let profile = effect.child("profile_COMMON")
         if profile is not null {
-            let prof = profile ?? root
-            let technique = prof.child("technique")
+            let technique = (profile ?? root).child("technique")
             if technique is not null {
                 for shading in (technique ?? root).children {
                     let diffuse = _color(shading.child("diffuse"))
                     if diffuse is not null { material.base_color = diffuse ?? [] }
+                    let image = _texture(profile ?? root, shading.child("diffuse"), images)
+                    if image is not null {
+                        material.base_color_texture = image
+                        material.base_color = [1.0, 1.0, 1.0, 1.0]
+                    }
+                    let shininess = shading.child("shininess")
+                    if shininess is not null {
+                        let f = (shininess ?? root).child("float")
+                        if f is not null {
+                            let ns = float((f ?? root).text.strip())
+                            if ns > 0.0 { material.roughness = (2.0 / (ns + 2.0)) ** 0.5 }
+                        }
+                    }
                     let emission = _color(shading.child("emission"))
                     if emission is not null {
                         let e = emission ?? []
                         material.emissive = [e[0], e[1], e[2]]
-                    }
-                    let shine = shading.child("shininess")
-                    if shine is not null {
-                        let f = (shine ?? root).child("float")
-                        if f is not null {
-                            let n = max(0.0, float((f ?? root).text.strip()))
-                            material.roughness = min(1.0, max(0.05, (2.0 / (n + 2.0)) ** 0.5))
-                        }
-                    }
-                    let holder = shading.child("diffuse")
-                    if holder is null or base_dir is null { continue }
-                    let tex = (holder ?? root).child("texture")
-                    if tex is null { continue }
-                    let file = _texture_file(prof, (tex ?? root).attrs.get("texture") ?? "", images)
-                    if file is null { continue }
-                    let name = (file ?? "").replace("file://", "")
-                    let path = if Path(name).is_absolute() {
-                        Path(name)
-                    } else {
-                        Path(base_dir ?? ".").join(name)
-                    }
-                    if path.is_file() {
-                        material.base_color_texture = read_bytes(path.to_str())
-                        material.base_color = [1.0, 1.0, 1.0, 1.0]
                     }
                 }
             }

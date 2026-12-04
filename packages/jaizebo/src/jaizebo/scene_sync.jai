@@ -78,36 +78,59 @@ fn _unweld(
     vadr: int,
     fadr: int,
     nf: int,
+    nv: int,
     pos: list[float],
     nrm: list[float],
     idx: list[int]
 ) -> void {
+    let fn_: list[float] = [0.0] * (3 * nf)
+    let acc: list[float] = [0.0] * (3 * nv)
     for f in 0..nf {
-        let a = 3 * (vadr + face[3 * (fadr + f)])
-        let b = 3 * (vadr + face[3 * (fadr + f) + 1])
-        let c = 3 * (vadr + face[3 * (fadr + f) + 2])
+        let ia = face[3 * (fadr + f)]
+        let ib = face[3 * (fadr + f) + 1]
+        let ic = face[3 * (fadr + f) + 2]
+        let a = 3 * (vadr + ia)
+        let b = 3 * (vadr + ib)
+        let c = 3 * (vadr + ic)
         let ux = vert[b] - vert[a]
         let uy = vert[b + 1] - vert[a + 1]
         let uz = vert[b + 2] - vert[a + 2]
         let vx = vert[c] - vert[a]
         let vy = vert[c + 1] - vert[a + 1]
         let vz = vert[c + 2] - vert[a + 2]
-        var nx = uy * vz - uz * vy
-        var ny = uz * vx - ux * vz
-        var nz = ux * vy - uy * vx
+        let nx = uy * vz - uz * vy
+        let ny = uz * vx - ux * vz
+        let nz = ux * vy - uy * vx
+        for i in [ia, ib, ic] {
+            acc[3 * i] += nx
+            acc[3 * i + 1] += ny
+            acc[3 * i + 2] += nz
+        }
         let len = (nx * nx + ny * ny + nz * nz) ** 0.5
         if len > 0.0 {
-            nx = nx / len
-            ny = ny / len
-            nz = nz / len
+            fn_[3 * f] = nx / len
+            fn_[3 * f + 1] = ny / len
+            fn_[3 * f + 2] = nz / len
         }
+    }
+    for f in 0..nf {
         let o = 9 * f
-        for k in 0..3 {
-            pos[o + k] = vert[a + k]
-            pos[o + 3 + k] = vert[b + k]
-            pos[o + 6 + k] = vert[c + k]
-        }
         for v in 0..3 {
+            let i = face[3 * (fadr + f) + v]
+            let p = 3 * (vadr + i)
+            for k in 0..3 { pos[o + 3 * v + k] = vert[p + k] }
+            let sx = acc[3 * i]
+            let sy = acc[3 * i + 1]
+            let sz = acc[3 * i + 2]
+            let sl = (sx * sx + sy * sy + sz * sz) ** 0.5
+            var nx = fn_[3 * f]
+            var ny = fn_[3 * f + 1]
+            var nz = fn_[3 * f + 2]
+            if sl > 0.0 and (sx * nx + sy * ny + sz * nz) / sl > 0.8 {
+                nx = sx / sl
+                ny = sy / sl
+                nz = sz / sl
+            }
             nrm[o + 3 * v] = nx
             nrm[o + 3 * v + 1] = ny
             nrm[o + 3 * v + 2] = nz
@@ -196,7 +219,7 @@ fn _mesh_data(m: Model, id: int) -> MeshData {
     let pos: list[float] = [0.0] * (9 * nf)
     let nrm: list[float] = [0.0] * (9 * nf)
     let idx: list[int] = [0] * (3 * nf)
-    _unweld(m.mesh_vert, m.mesh_face, m.mesh_vertadr[id], m.mesh_faceadr[id], nf, pos, nrm, idx)
+    _unweld(m.mesh_vert, m.mesh_face, m.mesh_vertadr[id], m.mesh_faceadr[id], nf, m.mesh_vertnum[id], pos, nrm, idx)
     return MeshData(pos, idx, nrm)
 }
 

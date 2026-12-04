@@ -68,6 +68,8 @@ pub class Domain {
     pub let host: any
     #: The registry change count this isolate last took into the graph.
     pub var host_seen: int
+    #: What this process shares with its network isolate (`network.NetShared`), or null.
+    pub var net: any
     let host_handle: int
     let box: Channel[any]
     let lock: Mutex
@@ -85,6 +87,7 @@ pub class Domain {
         self.uid = monotonic_ns()
         self.host = host
         self.host_seen = -1
+        self.net = null
         self.host_handle = if host == null { 0 } else { host.reg.handle }
         self.box = Channel[any](capacity: 1)
         self.lock = Mutex()

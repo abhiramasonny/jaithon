@@ -41,19 +41,90 @@ pub class Mesh {
     pub fn free(self) -> void { __prim__.render_mesh_free(self.handle) }
 }
 
-#: An sRGB color texture decoded from PNG or JPEG bytes.
+#: Sky models for `Sky.model`: the legacy three-color gradient, a physically based atmosphere lit by the
+#: sun, an equirectangular HDR map (`Sky.map`), a photo studio with soft boxes and an indoor warehouse.
+pub const SKY_GRADIENT: int = 0
+#: See `SKY_GRADIENT`.
+pub const SKY_PHYSICAL: int = 1
+#: See `SKY_GRADIENT`.
+pub const SKY_MAP: int = 2
+#: See `SKY_GRADIENT`.
+pub const SKY_STUDIO: int = 3
+#: See `SKY_GRADIENT`.
+pub const SKY_WAREHOUSE: int = 4
+
+#: Kinds of GPU-generated surface textures for `procedural_textures`.
+pub const SURFACE_GRASS: int = 0
+#: See `SURFACE_GRASS`.
+pub const SURFACE_ASPHALT: int = 1
+#: See `SURFACE_GRASS`.
+pub const SURFACE_CONCRETE: int = 2
+#: See `SURFACE_GRASS`.
+pub const SURFACE_DIRT: int = 3
+#: See `SURFACE_GRASS`.
+pub const SURFACE_CARBON: int = 4
+
+#: A mipmapped GPU texture: sRGB color decoded from PNG or JPEG bytes, or linear data (normal,
+#: metallic-roughness, occlusion maps) when `srgb` is false.
 pub class Texture {
     pub let handle: int
 
-    #: Decode `data` (a PNG or JPEG file's bytes) into a mipmapped texture.
-    pub fn init(self, data: bytes) { self.handle = __prim__.render_texture_new(data) }
+    #: Decode `data` (a PNG or JPEG file's bytes) into a mipmapped texture; a negative `handle` wraps an
+    #: existing native texture instead.
+    pub fn init(self, data: bytes?, srgb: bool = true, handle: int = -1) {
+        self.handle = if handle >= 0 {
+            handle
+        } else {
+            __prim__.render_texture_new(data ?? bytes([]), if srgb { 0 } else { 1 })
+        }
+    }
 
     #: Release the texture.
     pub fn free(self) -> void { __prim__.render_texture_free(self.handle) }
 }
 
-#: Surface parameters: glTF metallic-roughness plus flags for unlit markers, shadow casting,
-#: lidar return strength (`retro`) and point size in pixels.
+#: An HDR environment image (Radiance `.hdr` or OpenEXR) for `Sky.map`, with its sun split out: pixels
+#: brighter than `clip_sun` become an analytic sun (`sun_direction`, `sun_irradiance`) that casts shadows.
+pub class EnvironmentMap {
+    pub let texture: Texture
+    pub let width: int
+    pub let height: int
+    pub let sun_direction: vec3
+    pub let sun_irradiance: list[float]
+
+    #: Decode `data`; `clip_sun` 0 keeps the image as it is.
+    pub fn init(self, data: bytes, clip_sun: float = 50.0) {
+        let r = __prim__.render_texture_hdr(data, clip_sun)
+        self.texture = Texture(null, handle: r[0])
+        self.width = int(r[1])
+        self.height = int(r[2])
+        self.sun_direction = vec3(r[3], r[4], r[5])
+        self.sun_irradiance = [r[6], r[7], r[8]]
+    }
+
+    #: Whether a sun was found and clipped.
+    pub fn has_sun(self) -> bool {
+        return self.sun_irradiance[0] + self.sun_irradiance[1] + self.sun_irradiance[2] > 0.0
+    }
+}
+
+#: Albedo, normal and occlusion-roughness-metallic textures of a tileable surface generated on the GPU:
+#: one of the `SURFACE_*` kinds at `size` pixels square. `bump` scales the normal map, `tint` the albedo.
+pub fn procedural_textures(
+    kind: int,
+    size: int = 1024,
+    seed: int = 1,
+    bump: float = 2.0,
+    tint: float = 1.0
+) -> list[Texture] {
+    let hs = __prim__.render_texture_procedural(kind, size, seed, [bump, tint, 0.0, 0.0])
+    return [Texture(null, handle: h) for h in hs]
+}
+
+#: Surface parameters: glTF 2.0 metallic-roughness with every texture map (base color, tangent-space
+#: normal, metallic-roughness in G and B, occlusion in R, emissive), alpha modes ("auto", "opaque",
+#: "mask", "blend"), clearcoat and transmission, plus flags for unlit markers, shadow casting, lidar return
+#: strength (`retro`) and point size in pixels. `uv_scale` and `uv_offset` transform texture coordinates.
 pub class Material {
     pub var base_color: list[float]
     pub var metallic: float
@@ -64,6 +135,22 @@ pub class Material {
     pub var cast_shadows: bool
     pub var retro: float
     pub var point_size: float
+    pub var normal_texture: Texture?
+    pub var metallic_roughness_texture: Texture?
+    pub var occlusion_texture: Texture?
+    pub var emissive_texture: Texture?
+    pub var normal_scale: float
+    pub var occlusion_strength: float
+    pub var alpha_mode: str
+    pub var alpha_cutoff: float
+    pub var double_sided: bool
+    pub var clearcoat: float
+    pub var clearcoat_roughness: float
+    pub var transmission: float
+    pub var ior: float
+    pub var specular: float
+    pub var uv_scale: list[float]
+    pub var uv_offset: list[float]
 
     #: A material with linear RGBA `base_color`.
     pub fn init(
@@ -76,7 +163,23 @@ pub class Material {
         unlit: bool = false,
         cast_shadows: bool = true,
         retro: float = 1.0,
-        point_size: float = 3.0
+        point_size: float = 3.0,
+        normal_texture: Texture? = null,
+        metallic_roughness_texture: Texture? = null,
+        occlusion_texture: Texture? = null,
+        emissive_texture: Texture? = null,
+        normal_scale: float = 1.0,
+        occlusion_strength: float = 1.0,
+        alpha_mode: str = "auto",
+        alpha_cutoff: float = 0.5,
+        double_sided: bool = true,
+        clearcoat: float = 0.0,
+        clearcoat_roughness: float = 0.05,
+        transmission: float = 0.0,
+        ior: float = 1.5,
+        specular: float = 1.0,
+        uv_scale: list[float] = [1.0, 1.0],
+        uv_offset: list[float] = [0.0, 0.0]
     ) {
         self.base_color = if base_color.len() == 3 {
             [base_color[0], base_color[1], base_color[2], 1.0]
@@ -91,35 +194,117 @@ pub class Material {
         self.cast_shadows = cast_shadows
         self.retro = retro
         self.point_size = point_size
+        self.normal_texture = normal_texture
+        self.metallic_roughness_texture = metallic_roughness_texture
+        self.occlusion_texture = occlusion_texture
+        self.emissive_texture = emissive_texture
+        self.normal_scale = normal_scale
+        self.occlusion_strength = occlusion_strength
+        self.alpha_mode = alpha_mode
+        self.alpha_cutoff = alpha_cutoff
+        self.double_sided = double_sided
+        self.clearcoat = clearcoat
+        self.clearcoat_roughness = clearcoat_roughness
+        self.transmission = transmission
+        self.ior = ior
+        self.specular = specular
+        self.uv_scale = uv_scale
+        self.uv_offset = uv_offset
     }
 
-    #: The material a loader produced, with its texture decoded.
+    #: The material a loader produced, with its textures decoded (data maps as linear).
     pub static fn from_data(d: MaterialData) -> Material {
-        var tex: Texture? = null
-        let raw = d.base_color_texture
-        if raw is not null {
-            try {
-                tex = Texture(raw)
-            } catch e: RuntimeError {
-                tex = null
-            }
-        }
-        return Material(d.base_color, d.metallic, d.roughness, d.emissive, tex)
+        return Material(
+            d.base_color,
+            d.metallic,
+            d.roughness,
+            d.emissive,
+            _decode(d.base_color_texture, true),
+            normal_texture: _decode(d.normal_texture, false),
+            metallic_roughness_texture: _decode(d.metallic_roughness_texture, false),
+            occlusion_texture: _decode(d.occlusion_texture, false),
+            emissive_texture: _decode(d.emissive_texture, true),
+            normal_scale: d.normal_scale,
+            occlusion_strength: d.occlusion_strength,
+            alpha_mode: d.alpha_mode,
+            alpha_cutoff: d.alpha_cutoff,
+            double_sided: d.double_sided,
+            clearcoat: d.clearcoat,
+            clearcoat_roughness: d.clearcoat_roughness,
+            transmission: d.transmission,
+            ior: d.ior
+        )
     }
 
-    #: The 13 floats the render primitives take.
+    #: The texture handles in shader order: base color, normal, metallic-roughness, occlusion, emissive.
+    pub fn texture_handles(self) -> list[int?] {
+        return [
+            _handle(self.texture),
+            _handle(self.normal_texture),
+            _handle(self.metallic_roughness_texture),
+            _handle(self.occlusion_texture),
+            _handle(self.emissive_texture),
+        ]
+    }
+
+    #: The 27 floats the render primitives take.
     pub fn record(self) -> list[float] {
         let c = self.base_color
         let e = self.emissive
-        return [c[0], c[1], c[2], c[3], e[0], e[1], e[2], self.metallic, self.roughness, self.point_size, self.retro, if self.unlit {
-            1.0
-        } else {
-            0.0
-        }, if self.cast_shadows {
-            1.0
-        } else {
-            0.0
-        }]
+        return [
+            c[0],
+            c[1],
+            c[2],
+            c[3],
+            e[0],
+            e[1],
+            e[2],
+            self.metallic,
+            self.roughness,
+            self.point_size,
+            self.retro,
+            _flag(self.unlit),
+            _flag(self.cast_shadows),
+            self.normal_scale,
+            self.occlusion_strength,
+            self.alpha_cutoff,
+            float(_alpha_mode(self.alpha_mode)),
+            _flag(self.double_sided),
+            self.clearcoat,
+            self.clearcoat_roughness,
+            self.transmission,
+            self.ior,
+            self.specular,
+            self.uv_scale[0],
+            self.uv_scale[1],
+            self.uv_offset[0],
+            self.uv_offset[1],
+        ]
+    }
+}
+
+fn _flag(b: bool) -> float { return if b { 1.0 } else { 0.0 } }
+
+fn _alpha_mode(mode: str) -> int {
+    return match mode.lower() {
+        "opaque" => 1,
+        "mask" => 2,
+        "blend" => 3,
+        _ => 0,
+    }
+}
+
+fn _handle(t: Texture?) -> int? {
+    if t is null { return null }
+    return t.handle
+}
+
+fn _decode(raw: bytes?, srgb: bool) -> Texture? {
+    if raw is null { return null }
+    try {
+        return Texture(raw, srgb)
+    } catch e: RuntimeError {
+        return null
     }
 }
 
@@ -129,19 +314,25 @@ pub class PointLight {
     pub var color: list[float]
     pub var intensity: float
     pub var range: float
+    pub var radius: float
+    pub var cast_shadows: bool
 
-    #: A light at `position`.
+    #: A light at `position`; `radius` softens its ray-traced shadows in the photoreal modes.
     pub fn init(
         self,
         position: vec3,
         color: list[float] = [1.0, 1.0, 1.0],
         intensity: float = 10.0,
-        range: float = 0.0
+        range: float = 0.0,
+        radius: float = 0.05,
+        cast_shadows: bool = true
     ) {
         self.position = position
         self.color = color
         self.intensity = intensity
         self.range = range
+        self.radius = radius
+        self.cast_shadows = cast_shadows
     }
 
     #: The 16 floats the render primitives take.
@@ -160,10 +351,10 @@ pub class PointLight {
             c[0] * i,
             c[1] * i,
             c[2] * i,
-            0.0,
+            _flag(self.cast_shadows),
             1.0,
             0.0,
-            0.0,
+            self.radius,
             0.0,
         ]
     }
@@ -178,6 +369,8 @@ pub class SpotLight {
     pub var range: float
     pub var inner: float
     pub var outer: float
+    pub var radius: float
+    pub var cast_shadows: bool
 
     #: A spot light at `position` pointing along `direction`.
     pub fn init(
@@ -188,7 +381,9 @@ pub class SpotLight {
         intensity: float = 20.0,
         range: float = 0.0,
         inner: float = 0.3,
-        outer: float = 0.5
+        outer: float = 0.5,
+        radius: float = 0.05,
+        cast_shadows: bool = true
     ) {
         self.position = position
         self.direction = direction
@@ -197,6 +392,8 @@ pub class SpotLight {
         self.range = range
         self.inner = inner
         self.outer = outer
+        self.radius = radius
+        self.cast_shadows = cast_shadows
     }
 
     #: The 16 floats the render primitives take.
@@ -216,17 +413,21 @@ pub class SpotLight {
             c[0] * i,
             c[1] * i,
             c[2] * i,
-            0.0,
+            _flag(self.cast_shadows),
             math.cos(self.inner),
             math.cos(self.outer),
-            0.0,
+            self.radius,
             0.0,
         ]
     }
 }
 
-#: The sun and a procedural sky: the sun casts cascaded shadows, the sky lights everything from
-#: every direction (image-based ambient) and fills the background.
+#: The sun and the environment: the sun casts cascaded shadows, the environment lights everything from
+#: every direction (image-based light) and fills the background. `model` picks the environment (see
+#: `SKY_GRADIENT`); the basic renderer always draws the gradient. `intensity` scales the environment,
+#: `rotation` turns it about +Z, `sun_radius` is the sun's angular radius (soft shadow size), `blur`
+#: (0 to 1) softens the background, `background` scales only what the camera sees directly, and `fog` (per
+#: meter) fades distant geometry into the horizon haze in the photoreal modes.
 pub class Sky {
     pub var sun_direction: vec3
     pub var sun_color: list[float]
@@ -238,6 +439,16 @@ pub class Sky {
     pub var shadow_distance: float
     pub var shadow_bias: float
     pub var cascades: int
+    pub var model: int
+    pub var intensity: float
+    pub var rotation: float
+    pub var turbidity: float
+    pub var sun_radius: float
+    pub var blur: float
+    pub var background: float
+    pub var ground_albedo: list[float]
+    pub var fog: float
+    pub var map: Texture?
 
     #: A clear day: sun from the south-west, 45 degrees up.
     pub fn init(self) {
@@ -251,9 +462,41 @@ pub class Sky {
         self.shadow_distance = 60.0
         self.shadow_bias = 0.0005
         self.cascades = 3
+        self.model = SKY_GRADIENT
+        self.intensity = 1.0
+        self.rotation = 0.0
+        self.turbidity = 2.0
+        self.sun_radius = 0.0047
+        self.blur = 0.0
+        self.background = 1.0
+        self.ground_albedo = [0.2, 0.2, 0.18]
+        self.fog = 0.0
+        self.map = null
     }
 
-    #: The 19 floats the render primitives take.
+    #: Place the sun `elevation` radians above the horizon at `azimuth` radians from +X toward +Y.
+    pub fn set_sun(self, elevation: float, azimuth: float) -> void {
+        let c = math.cos(elevation)
+        self.sun_direction = vec3(-c * math.cos(azimuth), -c * math.sin(azimuth), -math.sin(elevation))
+    }
+
+    #: Light the scene with `env`, using its clipped sun (scaled by `sun_scale`) as the shadow-casting sun.
+    pub fn use_map(self, env: EnvironmentMap, sun_scale: float = 1.0) -> void {
+        self.model = SKY_MAP
+        self.map = env.texture
+        if env.has_sun() {
+            self.sun_direction = env.sun_direction
+            let e = env.sun_irradiance
+            self.sun_color = [1.0, 1.0, 1.0]
+            let s = (e[0] + e[1] + e[2]) / 3.0
+            self.sun_color = [e[0] / s, e[1] / s, e[2] / s]
+            self.sun_intensity = s * sun_scale
+        } else {
+            self.sun_intensity = 0.0
+        }
+    }
+
+    #: The 30 floats the render primitives take.
     pub fn record(self) -> list[float] {
         let d = self.sun_direction
         let i = self.sun_intensity
@@ -263,6 +506,10 @@ pub class Sky {
         out.extend(self.horizon)
         out.extend(self.ground)
         out.extend([self.ambient, self.shadow_distance, self.shadow_bias, float(self.cascades)])
+        out.extend([float(self.model), self.intensity, self.rotation, self.turbidity, self.sun_radius])
+        out.extend([self.blur, self.background])
+        out.extend(self.ground_albedo)
+        out.push(self.fog)
         return out
     }
 }
@@ -299,9 +546,7 @@ pub class Node {
     #: Replace the node's material.
     pub fn set_material(self, m: Material) -> void {
         self.material = m
-        let tex = m.texture
-        let th = if tex is not null { tex.handle } else { null }
-        __prim__.render_node_material(self.scene, self.index, m.record(), th)
+        __prim__.render_node_material(self.scene, self.index, m.record(), m.texture_handles())
     }
 
     #: Show or hide the node in every view and sensor.
@@ -347,7 +592,11 @@ pub class Scene {
     }
 
     #: Send `sky` to the GPU after changing its fields.
-    pub fn update_sky(self) -> void { __prim__.render_scene_env(self.handle, self.sky.record()) }
+    pub fn update_sky(self) -> void {
+        let m = self.sky.map
+        let h = if m is not null and self.sky.model == SKY_MAP { m.handle } else { null }
+        __prim__.render_scene_env(self.handle, self.sky.record(), h)
+    }
 
     fn _node(self, mesh: int?, material: Material) -> Node {
         let index = __prim__.render_node_add(self.handle, mesh)
