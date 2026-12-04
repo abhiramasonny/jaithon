@@ -1210,6 +1210,10 @@ int jaiRenderBatch(void *scene, const JaiRenderView *view, void *cameraPoses, in
     (void)outs; (void)options; (void)seeds; (void)paramsOut; (void)pool; (void)poolCount;
     return -1;
 }
+bool jaiRenderMeshBounds(void *mesh, float out[6]) {
+    (void)mesh; (void)out;
+    return false;
+}
 bool jaiRenderNodeBody(void *scene, int node, int body, bool randomTexture) {
     (void)scene; (void)node; (void)body; (void)randomTexture;
     return false;

@@ -36,7 +36,7 @@ typedef struct {
 @interface JaiRMesh : NSObject {
   @public
     id<MTLBuffer> vb, ib, tb;
-    simd_float3 center;
+    simd_float3 center, lo, hi;
     uint32_t vcount, icount;
     int prim;
     id<MTLAccelerationStructure> blas;

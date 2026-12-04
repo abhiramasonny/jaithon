@@ -2,12 +2,13 @@
 #: HDR maps decode with their sun split out, linear and procedural textures, and loader texture maps.
 from std.algo.codecs import base64_encode
 from std.gpu.launch import CPU, GPU, U32, array
-from std.io import Path, write_bytes, write_file
+from std.io import Path, read_file, write_bytes, write_file
+import std.json as json
 from std.linalg import quat, transform, vec3
 from std.os import temp_dir
 from std.render import BASIC, Camera, CameraSensor, EnvironmentMap, Intrinsics, Material, PATHTRACE, RASTER, RenderSettings, Renderer
 from std.render import SURFACE_CONCRETE, Scene, Sky, Target, Texture, encode_rgba, has_raytracing, is_available
-from std.render import BatchCamera, Randomization, MeshData, Mesh, GrassField, GrassPreset, Terrain, box, look_at, plane, procedural_textures, sphere
+from std.render import BatchCamera, DatasetWriter, Object3D, Randomization, MeshData, Mesh, GrassField, GrassPreset, Terrain, box, look_at, plane, procedural_textures, sphere
 from std.render.dae import parse_dae
 from std.render.gltf import parse_gltf
 from std.render.obj import load_obj
@@ -565,4 +566,48 @@ fn test_batch_flow_and_normals() -> void {
     let nf = cams.normals()[63 * 64 + 5]
     assert_true((nf >> 8) & 255 < 10, "the floor faces up (-y in the optical frame)")
     wd[0].free()
+}
+
+fn test_dataset_writer_coco_and_kitti_match_the_geometry() -> void {
+    if not is_available() { return }
+    let scene = Scene()
+    scene.add_mesh(plane(40.0, 40.0)).set_ids(1, 1)
+    let mesh = Mesh(box(0.8, 0.8, 0.8))
+    let b = scene.add(mesh)
+    b.set_ids(7, 2)
+    b.bind_body(0)
+    let bodies = array(transform, 1, device: GPU)
+    let cams = array(transform, 1, device: GPU)
+    bodies[0] = transform(quat(), vec3(4.0, 0.0, 0.5))
+    cams[0] = transform(quat(), vec3(0.0, 0.0, 0.5))
+    let k = Intrinsics(64, 64, 50.0, 50.0, 31.5, 31.5)
+    let cam = BatchCamera(k, 1, depth: true, segmentation: true, semantic: true, flow: true)
+    cam.render(scene, cams, bodies: bodies, bodies_per_world: 1)
+    let root = f"{temp_dir()}/jai_dataset_{monotonic_ns()}"
+    let wr = DatasetWriter(root, {1: "ground", 2: "crate"})
+    wr.write(cam, 0, [Object3D.of_mesh(mesh, bodies[0], 7, 2, "Crate")])
+    wr.close()
+    let doc = json.parse(read_file(f"{root}/annotations.json"))
+    var crate: any = null
+    for a in doc["annotations"] {
+        if a["category_id"] == 2 { crate = a }
+    }
+    assert_true(crate is not null, "the crate is annotated")
+    let e = 50.0 * 0.4 / 3.6
+    assert_near(float(crate["bbox"][0]), 31.5 - e, 1.0)
+    assert_near(float(crate["bbox"][2]), 2.0 * e, 1.5)
+    var runs = 0
+    for c in crate["segmentation"]["counts"] { runs += c }
+    assert_eq(runs, 64 * 64)
+    let line = read_file(f"{root}/kitti/label_2/000000.txt").split("\n")[0].split(" ")
+    assert_eq(line[0], "Crate")
+    assert_near(float(line[8]), 0.8, 0.01, "height")
+    assert_near(float(line[11]), 0.0, 0.01, "x")
+    assert_near(float(line[12]), 0.4, 0.01, "y is the bottom, down from the camera")
+    assert_near(float(line[13]), 4.0, 0.01, "z")
+    assert_near(float(line[14]), -1.57, 0.01, "heading along the optical axis")
+    assert_true(Path(f"{root}/kitti/depth_2/000000.png").exists(), "depth written")
+    assert_true(Path(f"{root}/kitti/flow/000000.png").exists(), "flow written")
+    assert_true(read_file(f"{root}/kitti/calib/000000.txt").starts_with("P0: 50.00 0.00 31.50"), "calib")
+    scene.free()
 }

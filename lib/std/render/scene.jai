@@ -41,6 +41,9 @@ pub class Mesh {
 
     #: Release the GPU buffers; nodes already using the mesh keep it alive.
     pub fn free(self) -> void { __prim__.render_mesh_free(self.handle) }
+
+    #: The axis-aligned bounds of the vertices as `[min x, min y, min z, max x, max y, max z]`.
+    pub fn bounds(self) -> list[float] { return __prim__.render_mesh_bounds(self.handle) }
 }
 
 #: Sky models for `Sky.model`: the legacy three-color gradient, a physically based atmosphere lit by the

@@ -416,6 +416,7 @@ pub class BatchCamera {
     let _out: list[array[any]?]
     let _params: array[any]
     var _randomized: bool
+    var _cameras: array[any]?
 
     #: Cameras of `intrinsics` for `worlds` worlds producing the outputs switched on.
     pub fn init(
@@ -454,12 +455,30 @@ pub class BatchCamera {
         ]
         self._params = array(F32, worlds * 16, device: GPU)
         self._randomized = false
+        self._cameras = null
     }
 
     fn _need(self, k: int, what: str) -> array[any] {
         let a = self._out[k]
         if a is null { throw ValueError(f"these cameras were made without {what}") }
         return a
+    }
+
+    #: Whether these cameras make output `what` ("rgb", "depth", "segmentation", "semantic", "normals", "flow").
+    pub fn has(self, what: str) -> bool {
+        let names = ["rgb", "depth", "segmentation", "semantic", "normals", "flow"]
+        for (i, n) in names.enumerate() {
+            if n == what { return self._out[i] is not null }
+        }
+        return false
+    }
+
+    #: The pose world `w`'s camera had in the last render (body to world); needs `transform` camera poses.
+    pub fn camera_pose(self, w: int) -> transform {
+        let c = self._cameras
+        if c is null { throw ValueError("nothing has been rendered yet") }
+        if c.elem.name != "transform" { throw TypeError("camera_pose needs transform camera poses") }
+        return c[w]
     }
 
     #: Every world's color image, packed RGBA8.
@@ -577,6 +596,7 @@ pub class BatchCamera {
             pool
         )
         self._randomized = on
+        self._cameras = cameras
         let l = adopt("batch", slot, adopted)
         if wait { l.wait() }
         return l

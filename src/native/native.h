@@ -580,6 +580,7 @@ int         jaiRenderBatch(void *scene, const JaiRenderView *view, void *cameraP
                            void *bodyPoses, uint32_t bodies, uint32_t worlds, void *const outs[6],
                            const float *options, void *seeds, void *paramsOut, void *const *pool, int poolCount);
 bool        jaiRenderNodeBody(void *scene, int node, int body, bool randomTexture);
+bool        jaiRenderMeshBounds(void *mesh, float out[6]);
 int         jaiRenderCamera(void *scene, const JaiRenderView *view, void *rgb, void *depth,
                             void *instances, void *classes);
 int         jaiRenderLidarScan(void *scene, const JaiRenderLidar *lidar, void *ranges,
