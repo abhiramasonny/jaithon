@@ -9,7 +9,7 @@ fn main() -> int {
     let dir = args[args.len() - 1]
     let by_scenario = "--by-scenario" in args
     let report = Report()
-    for name in ["tecs", "tecs_parts", "npfg", "perf"] {
+    for name in ["tecs", "tecs_parts", "npfg", "perf", "frate", "fatt"] {
         compare_file(f"{dir}/{name}.txt", report, by_scenario)
     }
     print(report.text())

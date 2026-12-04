@@ -37,6 +37,11 @@ fn test_npfg_matches_px4() -> void {
 
 fn test_performance_model_matches_px4() -> void { _bit_exact("perf", ["performance model"]) }
 
+#: Fixtures for the next two: `harness/fwctl/build.sh <out> crlibm`, then `<out>/fwctl_crlibm gen packages/jaipx4/tests/fixtures/fwlib 60`.
+fn test_fw_rate_control_matches_px4() -> void { _bit_exact("frate", ["fw rate control"]) }
+
+fn test_fw_attitude_control_matches_px4() -> void { _bit_exact("fatt", ["fw attitude control"]) }
+
 fn test_tecs_mirrors_the_velocity_smoothing_slots() -> void {
     assert_eq(
         [

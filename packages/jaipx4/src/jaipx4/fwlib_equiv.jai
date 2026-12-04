@@ -1,11 +1,12 @@
 #: Fixed-wing library equivalence against PX4: replays the rows `harness/fwlib/fwref` recorded from PX4's TECS,
 #: NPFG and PerformanceModel through JaiPX4 and scores every output.
 from std.io import read_lines
-from std.linalg import f32
+from std.linalg import f32, zeros32
 from .equiv import Report
 import .tecs as te
 import .npfg as ng
 import .fw_perf as pf
+import .fw_ctrl as fc
 
 #: One recorded row: input and output values with the header's names.
 class _Row {
@@ -184,6 +185,116 @@ fn _perf_row(f: list[f32], r: _Row) -> list[float] {
     }, pf.perf_fuel_fraction(r.int_of("percent"), r.get("remaining"), r.get("capacity"), r.get("consumed"))]
 }
 
+fn _set3(f: list[f32], at: int, r: _Row, prefix: str) -> void {
+    f[at] = r.get(prefix + "r")
+    f[at + 1] = r.get(prefix + "p")
+    f[at + 2] = r.get(prefix + "y")
+}
+
+fn _frate_row(f: list[f32], b: list[bool], io: list[f32], r: _Row) -> list[float] {
+    _set3(f, 0, r, "p_")
+    _set3(f, 3, r, "i_")
+    _set3(f, 6, r, "d_")
+    _set3(f, 12, r, "imax_")
+    _set3(f, fc.FW_GAIN_FF, r, "ff_")
+    _set3(f, fc.FW_TRIM, r, "trim_")
+    _set3(f, fc.FW_DTRIM_VMIN, r, "dtmin_")
+    _set3(f, fc.FW_DTRIM_VMAX, r, "dtmax_")
+    f[fc.FW_ASP_TRIM] = r.get("asp_trim")
+    f[fc.FW_ASP_MIN] = r.get("asp_min")
+    f[fc.FW_ASP_MAX] = r.get("asp_max")
+    f[fc.FW_ASP_STALL] = r.get("asp_stall")
+    f[fc.FW_RLL_TO_YAW] = r.get("rll_to_yaw")
+    f[fc.FW_ASP_FILTER + 1] = 1.0
+    fc.gc_set_min(f, r.get("gc_min"))
+    b[fc.FB_USE_AIRSPD] = r.flag("use_airspd")
+    b[fc.FB_SCALE_EN] = r.flag("scale_en")
+    b[fc.FB_GC_EN] = r.flag("gc_en")
+    b[fc.FB_BAT_EN] = r.flag("bat_en")
+    b[fc.FB_TAILSITTER] = r.flag("tailsitter")
+    b[fc.FB_VTOL_HOVER] = r.flag("vtol_hover")
+    b[fc.FB_LANDED] = r.flag("landed")
+    b[fc.FB_IN_FW] = r.flag("in_fw")
+    b[fc.FB_RATES_EN] = r.flag("rates_en")
+    b[fc.FB_ATT_EN] = r.flag("att_en")
+    b[fc.FB_MANUAL] = r.flag("manual")
+    b[fc.FB_LOCKED] = r.flag("locked")
+    b[fc.FB_RESET_IN] = r.flag("reset_in")
+    b[fc.FB_UPDATED0] = r.flag("upd0")
+    b[fc.FB_UPDATED1] = r.flag("upd1")
+    b[fc.FB_DIFFTHR] = r.flag("diff_r")
+    b[fc.FB_DIFFTHR + 1] = r.flag("diff_p")
+    b[fc.FB_DIFFTHR + 2] = r.flag("diff_y")
+    b[fc.FB_ACRO_YAW] = r.flag("acro_yaw")
+    _set3(io, fc.IR_RATES, r, "rate_")
+    _set3(io, fc.IR_ACCEL, r, "accel_")
+    _set3(io, fc.IR_RATE_SP, r, "sp_")
+    io[fc.IR_THRUST] = r.get("thrust")
+    io[fc.IR_DT] = r.get("dt")
+    io[fc.IR_AIRSPEED] = r.get("cas")
+    io[fc.IR_BATTERY] = r.get("battery")
+    _set3(io, fc.IR_UNALLOC0, r, "un0_")
+    _set3(io, fc.IR_UNALLOC1, r, "un1_")
+    io[fc.IR_ACRO_YAW] = r.get("acro_yaw_in")
+    _set3(io, fc.IR_TORQUE_IN, r, "tq_in_")
+    fc.fw_rate_step(f, b, io)
+    var out: list[float] = []
+    for k in 0..15 { out.push(io[fc.OR_TORQUE + k]) }
+    return out
+}
+
+fn _fatt_row(f: list[f32], b: list[bool], io: list[f32], r: _Row) -> list[float] {
+    f[fc.FW_ASP_STALL] = r.get("asp_stall")
+    f[fc.FW_ASP_TRIM] = r.get("asp_trim")
+    f[fc.FW_ASP_MAX] = r.get("asp_max")
+    fc.att_set_gains(f, r.get("r_tc"), r.get("p_tc"))
+    f[fc.FW_R_RMAX] = r.get("r_rmax")
+    f[fc.FW_P_RMAX_NEG] = r.get("p_rmax_neg")
+    f[fc.FW_P_RMAX_POS] = r.get("p_rmax_pos")
+    f[fc.FW_Y_RMAX] = r.get("y_rmax")
+    f[fc.FW_MAN_YR_MAX] = r.get("man_yr_max")
+    fc.wheel_configure(
+        f,
+        r.get("wr_p"),
+        r.get("wr_i"),
+        r.get("wr_ff"),
+        r.get("wr_imax"),
+        r.get("w_rmax")
+    )
+    for k in 0..4 { f[fc.FW_QMC + k] = r.get(f"qmc{k}") }
+    b[fc.FB_USE_AIRSPD] = r.flag("use_airspd")
+    b[fc.FB_RATES_EN] = r.flag("rates_en")
+    b[fc.FB_ATT_EN] = r.flag("att_en")
+    b[fc.FB_IN_FW] = r.flag("in_fw")
+    b[fc.FB_LANDED] = r.flag("landed")
+    b[fc.FB_MANUAL] = r.flag("manual")
+    b[fc.FB_AUTOTUNE] = r.flag("autotune")
+    b[fc.FB_TAILSITTER] = r.flag("tailsitter")
+    b[fc.FB_VTOL_HOVER] = r.flag("vtol_hover")
+    b[fc.FB_WHEEL_ON] = r.flag("wheel_on")
+    for k in 0..4 { io[fc.IA_Q + k] = r.get(f"q{k}") }
+    for k in 0..4 { io[fc.IA_QSP + k] = r.get(f"qsp{k}") }
+    io[fc.IA_AIRSPEED] = r.get("cas")
+    io[fc.IA_RHO] = r.get("rho")
+    io[fc.IA_MAN_YAW] = r.get("man_yaw")
+    for k in 0..3 { io[fc.IA_AUTOTUNE + k] = r.get(f"at{k}") }
+    io[fc.IA_RUNWAY_YAW] = r.get("runway_yaw")
+    io[fc.IA_NUDGE] = r.get("nudge")
+    io[fc.IA_GS] = r.get("gs")
+    io[fc.IA_BODY_YAW_RATE] = r.get("body_yaw_rate")
+    io[fc.IA_DT] = r.get("dt")
+    fc.fw_att_step(f, b, io)
+    var out: list[float] = []
+    for k in 0..3 { out.push(io[fc.OA_RATE_SP + k]) }
+    out.push(io[fc.OA_WHEEL])
+    for k in 0..3 { out.push(io[fc.OA_ERR + k]) }
+    out.push(io[fc.OA_V])
+    out.push(io[fc.OA_YAW])
+    out.push(io[fc.OA_PUBLISHED])
+    out.push(if b[fc.FB_RESET_OUT] { 1.0 } else { 0.0 })
+    return out
+}
+
 fn _score(
     report: Report,
     name: str,
@@ -193,7 +304,9 @@ fn _score(
     where: str
 ) -> void {
     let s = report.stat(name)
-    for k in 0..got.len() { s.add(got[k], want[start + k], f"{where} out {start + k}") }
+    for k in 0..got.len() {
+        s.add(got[k], want[start + k], f"{where} out {start + k}")
+    }
 }
 
 #: Compare every scenario in the recorded file at `path` and add the scores to `report`, one score per module, or
@@ -211,6 +324,9 @@ pub fn compare_file(path: str, report: Report, by_scenario: bool = false) -> voi
     var npfg_f = ng.npfg_buffer()
     var npfg_b: list[bool] = [true, true]
     var perf_f = pf.perf_buffer({})
+    var fw_f = fc.fw_buffer()
+    var fw_b: list[bool] = [false] * fc.FB_SIZE
+    var fw_io: list[f32] = zeros32(40)
     for line in read_lines(path) {
         if line.starts_with("S ") {
             kind = line.split(" ")[1]
@@ -222,6 +338,9 @@ pub fn compare_file(path: str, report: Report, by_scenario: bool = false) -> voi
             npfg_f = ng.npfg_buffer()
             npfg_b = [true, true]
             perf_f = pf.perf_buffer({})
+            fw_f = fc.fw_buffer()
+            fw_b = [false] * fc.FB_SIZE
+            fw_io = zeros32(40)
             continue
         }
         if line.starts_with("H ") {
@@ -257,6 +376,24 @@ pub fn compare_file(path: str, report: Report, by_scenario: bool = false) -> voi
             _score(report, "npfg guidance" + tag, guide, r.outs, 0, place)
             _score(report, "course mapper" + tag, mapper, r.outs, 9, place)
             _score(report, "heading control" + tag, heading, r.outs, 11, place)
+        } elif kind == "frate" {
+            _score(
+                report,
+                "fw rate control" + tag,
+                _frate_row(fw_f, fw_b, fw_io, r),
+                r.outs,
+                0,
+                place
+            )
+        } elif kind == "fatt" {
+            _score(
+                report,
+                "fw attitude control" + tag,
+                _fatt_row(fw_f, fw_b, fw_io, r),
+                r.outs,
+                0,
+                place
+            )
         } elif kind == "perf" {
             _score(report, "performance model" + tag, _perf_row(perf_f, r), r.outs, 0, place)
         }
