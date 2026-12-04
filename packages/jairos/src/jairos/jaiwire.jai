@@ -16,6 +16,8 @@ pub const DATA_FMT: str = "BIIIIq*B"
 pub const DATA_BYTES: int = 29
 #: One fragment: the DATA fields plus total length, index and count.
 pub const FRAG_FMT: str = "BIIIIqIHH*B"
+#: The FRAG fields up to and including the chunk length, so the chunk can be read in place.
+pub const FRAG_HEAD_FMT: str = "BIIIIqIHHI"
 #: Size of a FRAG frame without its chunk.
 pub const FRAG_BYTES: int = 37
 #: Heartbeat: kind, subscription, publisher, first sequence still held, last sequence sent.
@@ -137,6 +139,22 @@ pub fn frag_frames(
     return out
 }
 
+#: Send every fragment of a sample through the connected socket `fd`, each a header packed here
+#: plus the chunk read in place from `payload` (no copy of the payload in this process).
+pub fn send_fragments(fd: int, head: list[any], sub: int, pub_id: int, seq: int, pseq: int, ts: int, payload: bytes, mtu: int, flags: int = 0) -> void {
+    let size = frag_size(mtu)
+    let total = payload.len()
+    let count = (total + size - 1) // size
+    let fmt = HEADER_FMT + FRAG_HEAD_FMT
+    for i in 0..count {
+        let start = i * size
+        let n = min(total, start + size) - start
+        let kind = if i == count - 1 { K_FRAG | flags } else { K_FRAG }
+        let h = __prim__.bytes_pack(0, fmt, [head[0], head[1], head[2], head[3], kind, sub, pub_id, seq, pseq & 0xFFFFFFFF, ts, total, i, count, n])
+        let _sent = __prim__.net_send_parts(fd, h, payload, start, n)
+    }
+}
+
 #: The frames that carry a sample: one DATA frame, or its fragments.
 pub fn sample_frames(sub: int, pub_id: int, seq: int, pseq: int, ts: int, payload: bytes, mtu: int, flags: int = 0) -> list[Frame] {
     if fits_one(payload.len(), mtu) { return [data_frame(sub, pub_id, seq, pseq, ts, payload, flags)] }
@@ -236,6 +254,9 @@ pub class Parsed {
     pub let index: int
     pub let count: int
     pub let missing: list[(int, list[int])]
+    #: For a fragment: where its chunk starts in `payload` (the whole datagram) and how long it is.
+    pub var off: int
+    pub var n: int
 
     pub fn init(self, kind: int, ack_req: bool, sub: int, pub_id: int, a: int, b: int, ts: int, payload: any, total: int, index: int, count: int, missing: list[(int, list[int])]) {
         self.kind = kind
@@ -250,6 +271,8 @@ pub class Parsed {
         self.index = index
         self.count = count
         self.missing = missing
+        self.off = 0
+        self.n = 0
     }
 }
 
@@ -277,9 +300,13 @@ pub fn parse_frames(data: bytes) -> list[Parsed] {
                 out.push(Parsed(kind, req, v[1], v[2], v[3], v[4], v[5], v[6], v[6].len(), 0, 1, none))
                 pos = v[7]
             } elif kind == K_FRAG {
-                let v = __prim__.bytes_unpack(FRAG_FMT, data, pos, 0)
-                out.push(Parsed(kind, req, v[1], v[2], v[3], v[4], v[5], v[9], v[6], v[7], v[8], none))
-                pos = v[10]
+                let v = __prim__.bytes_unpack(FRAG_HEAD_FMT, data, pos, 0)
+                let f = Parsed(kind, req, v[1], v[2], v[3], v[4], v[5], data, v[6], v[7], v[8], none)
+                f.off = v[10]
+                f.n = v[9]
+                if f.off + f.n > n { break }
+                out.push(f)
+                pos = f.off + f.n
             } elif kind == K_HB {
                 let v = __prim__.bytes_unpack(HB_FMT, data, pos, 0)
                 out.push(Parsed(kind, req, v[1], v[2], v[3], v[4], 0, null, 0, 0, 0, none))
@@ -481,6 +508,8 @@ class _Partial {
     pub let pseq: int
     pub let ts: int
     pub var chunks: list[any]
+    pub var offs: list[int]
+    pub var lens: list[int]
     pub var have: int
 
     pub fn init(self, count: int, total: int, pseq: int, ts: int) {
@@ -489,6 +518,8 @@ class _Partial {
         self.pseq = pseq
         self.ts = ts
         self.chunks = [null] * count
+        self.offs = [0] * count
+        self.lens = [0] * count
         self.have = 0
     }
 
@@ -505,14 +536,7 @@ class _Partial {
     }
 
     #: The reassembled payload.
-    pub fn join(self) -> bytes {
-        __prim__.bytes_wbegin(0)
-        for c in self.chunks {
-            let chunk: bytes = c ?? bytes("")
-            __prim__.bytes_wpack(f"{chunk.len()}B", [chunk])
-        }
-        return __prim__.bytes_wend()
-    }
+    pub fn join(self) -> bytes { return __prim__.bytes_join_ranges(self.chunks, self.offs, self.lens) }
 }
 
 #: The receiving end of one stream: reassembly, in-order delivery for RELIABLE (gaps held until
@@ -557,8 +581,8 @@ pub class RxStream {
         self.complete(seq, Sample(payload, pseq, ts))
     }
 
-    #: Take in one fragment.
-    pub fn on_frag(self, seq: int, pseq: int, ts: int, total: int, index: int, count: int, chunk: bytes, ack_req: bool) -> void {
+    #: Take in one fragment: `n` bytes at `off` in `buf`.
+    pub fn on_frag(self, seq: int, pseq: int, ts: int, total: int, index: int, count: int, buf: bytes, off: int, n: int, ack_req: bool) -> void {
         if seq > self.top { self.top = seq }
         if ack_req { self.ack_now = true }
         if seq < self.next or self.done.has(seq) or index >= count { return }
@@ -575,7 +599,9 @@ pub class RxStream {
         }
         let part: _Partial = p
         if part.chunks[index] != null { return }
-        part.chunks[index] = chunk
+        part.chunks[index] = buf
+        part.offs[index] = off
+        part.lens[index] = n
         part.have += 1
         if part.have == part.count {
             self.parts.remove(seq)

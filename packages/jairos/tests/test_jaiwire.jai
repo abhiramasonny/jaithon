@@ -90,7 +90,7 @@ class Link {
                 if f.kind == K_DATA {
                     self.rx.on_data(f.a, f.b, f.ts, f.payload, f.ack_req)
                 } elif f.kind == K_FRAG {
-                    self.rx.on_frag(f.a, f.b, f.ts, f.total, f.index, f.count, f.payload, f.ack_req)
+                    self.rx.on_frag(f.a, f.b, f.ts, f.total, f.index, f.count, f.payload, f.off, f.n, f.ack_req)
                 } elif f.kind == K_HB {
                     if self.rx.on_heartbeat(f.a, f.b) { reply = true }
                 }
@@ -152,7 +152,7 @@ fn test_fragments_reassemble_in_any_order() -> void {
     var dg = datagrams(frames)
     dg = [dg[3], dg[0], dg[dg.len() - 1], dg[1], dg[0]] + dg.slice(2, dg.len())
     for d in dg {
-        for f in parse_frames(d) { rx.on_frag(f.a, f.b, f.ts, f.total, f.index, f.count, f.payload, false) }
+        for f in parse_frames(d) { rx.on_frag(f.a, f.b, f.ts, f.total, f.index, f.count, f.payload, f.off, f.n, false) }
     }
     let p: any = rx.peek()
     assert_true(p != null, "sample incomplete")

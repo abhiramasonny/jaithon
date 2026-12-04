@@ -990,6 +990,7 @@ pub class Subscription[T] {
             "ignore_local": ignore_local_publications,
             "adapter": id(adapter),
         }
+        if node.rt.port != null and node.rt.port.recv != null { rec["np"] = node.rt.port.recv.port }
         let sec = node.context.security
         if sec != null { sec.check_local(topic, false, me) }
         node.rt.domain.check_open(f"subscription to {self.topic}")

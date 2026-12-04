@@ -28,6 +28,9 @@ pub class Poller {
     #: Create an empty poller.
     pub fn init(self) { self.fd = check(__prim__.net_poller_new(), "poller") }
 
+    #: The poller's descriptor. Other threads may register on it while it waits.
+    pub fn fileno(self) -> int { return self.fd }
+
     #: Watch `target` (a socket or a descriptor) for `events`; call again to change them.
     pub fn register(self, target: any, events: int = 1) -> void {
         let _done = check(__prim__.net_poller_set(self.fd, _descriptor(target), events), "register")
