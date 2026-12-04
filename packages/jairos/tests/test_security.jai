@@ -439,14 +439,11 @@ fn test_loans_are_signed_in_place() -> void { loans_on(true) }
 
 fn test_loans_are_encrypted_in_place() -> void { loans_on(false) }
 
-#: The network transport is not secured yet: a secured context refuses it under Enforce and stays
-#: off it under Permissive, so protected topics never leave the host unprotected.
+var _ports = 0
+
 fn free_port() -> int {
-    let s = UdpSocket()
-    s.bind("127.0.0.1", 0)
-    let port = s.local_addr()[1]
-    s.close()
-    return port
+    _ports = (_ports + 1) % 64
+    return 20000 + (DOMAIN - 100) * 64 + _ports
 }
 
 fn net_listener(strategy: str = "Enforce", fault: str = "", open: bool = false) -> (Context, Node, SingleThreadedExecutor, dict[str, str]) {

@@ -1,6 +1,7 @@
 #: The network transport end to end between two simulated hosts on 127.0.0.1, or a real second machine
 #: over ssh with JAIROS_TEST_REMOTE=user@host:dir, JAIROS_TEST_LOCAL_IP and JAIROS_TEST_REMOTE_IP.
 import jairos as ros
+from jairos.testing import claim_test_domain
 from jairos import Context, Node, QoS, Durability, History, Liveliness, SingleThreadedExecutor, NetConfig
 from jairos import QoSIncompatibleError, TypeMismatchError, BackPressureError, ActionClient
 from jairos.msg.std_msgs import String, Int32, Empty, UInt8MultiArray, MultiArrayLayout
@@ -39,12 +40,15 @@ fn forget(name: str) -> void {
     if SharedMemory.exists(name) { SharedMemory.unlink(name) }
 }
 
+let PORT_DOMAIN: int = claim_test_domain()
+var _ports = 0
+
+#: A discovery port for this test file: below every ephemeral range (so no socket bound to port 0
+#: anywhere can take it between choosing and binding) and inside a block only this file uses,
+#: picked by the test domain it claimed.
 fn free_port() -> int {
-    let s = UdpSocket()
-    s.bind("127.0.0.1", 0)
-    let p = s.local_addr()[1]
-    s.close()
-    return p
+    _ports = (_ports + 1) % 64
+    return 20000 + (PORT_DOMAIN - 100) * 64 + _ports
 }
 
 fn ssh_command(remote: str) -> list[str] {
@@ -392,7 +396,8 @@ fn test_deadline_and_manual_liveliness_across_hosts() -> void {
     }, on_liveliness_changed: fn(st: any) -> void {
         changes.push((st.alive_count_change, st.not_alive_count_change))
     })
-    assert_true(spin_until(ex, || got == 5, 20000), f"got {got}")
+    assert_true(spin_until(ex, || node.count_publishers(topic) == 1, 20000), "the publisher was never discovered")
+    assert_true(spin_until(ex, || got == 5, 20000), f"got {got} of 5 after discovery")
     assert_true(spin_until(ex, || changes.contains((-1, 1)), 3000), f"liveliness changes {changes}")
     assert_true(spin_until(ex, || missed > 0, 2000), "no deadline missed")
     assert_eq(changes[0], (1, 0))
