@@ -1,7 +1,9 @@
 """Compare `jaizebo fly ... steps` runs (gz and jaiZebo) through their PX4 ULogs. Each phase is aligned on its
-`MAV_CMD_MARKER` in `vehicle_command`. Position and attitude come from PX4's ground-truth topics; velocity and body rates from PX4's own
-estimates (`vehicle_local_position`, `vehicle_angular_velocity`), because gz's ground-truth velocity and rates are
-not usable in fast rotations (a -0.5 m/s bump at the start of the velocity step, rate spikes above 300 rad/s).
+`MAV_CMD_MARKER` in `vehicle_command`. Position and attitude come from PX4's ground-truth topics, taken at `base_link`
+on both sides: gz_bridge publishes the model frame's pose, whose origin sits 0.24 m below `base_link` (x500_base's
+merged `<pose>0 0 .24`), so gz positions are moved up that lever arm. Velocity and body rates come from PX4's own
+estimates (`vehicle_local_position`, `vehicle_angular_velocity`), since gz_bridge differentiates the model-origin
+position for velocity and Euler angles for rates.
 Run with PX4's venv: `$PX4/.venv/bin/python -I compare_steps.py [--bands BANDS.json] REF_DIR RUN_DIR [...]`.
 With `--bands`, the first `--gz N` runs define the pass bands (gz min/max widened by the stated tolerance)
 and the rest are checked against them."""
@@ -67,9 +69,14 @@ def quat_euler(q):
     return np.degrees(np.stack([roll, pitch, yaw], axis=1))
 
 
+GZ_MODEL_TO_BASE_LINK = 0.24
+
+
 class Run:
     def __init__(self, path):
         self.path = path
+        with open(f"{path}/summary.json") as f:
+            self.gz = json.load(f)["simulator"] == "gz"
         logs = sorted(glob.glob(f"{path}/fs/log/*/*.ulg"))
         self.ulog = ULog(logs[-1], TOPICS)
         self.data = {d.name: d.data for d in self.ulog.data_list if d.multi_id == 0}
@@ -99,9 +106,14 @@ class Run:
             out[f] = np.interp(grid, t, est[f].astype(float))
         at = self.data["vehicle_attitude_groundtruth"]
         t = (at["timestamp"].astype(np.int64) - t0) / 1e6
-        e = quat_euler(
-            np.stack([at[f"q[{k}]"].astype(float) for k in range(4)], axis=1)
-        )
+        q = np.stack([at[f"q[{k}]"].astype(float) for k in range(4)], axis=1)
+        if self.gz:
+            w, x, y, z = (np.interp(grid, t, q[:, k]) for k in range(4))
+            h = GZ_MODEL_TO_BASE_LINK
+            out["x"] -= h * 2 * (x * z + w * y)
+            out["y"] -= h * 2 * (y * z - w * x)
+            out["z"] -= h * (1 - 2 * (x * x + y * y))
+        e = quat_euler(q)
         e[:, 2] = np.degrees(np.unwrap(np.radians(e[:, 2])))
         for k, f in enumerate(["roll", "pitch", "yaw"]):
             out[f] = np.interp(grid, t, e[:, k])

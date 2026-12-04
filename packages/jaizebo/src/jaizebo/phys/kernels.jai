@@ -1201,12 +1201,13 @@ pub fn make_rows(
         let oz2 = pz - subtree_com[3 * body_rootid[b2] + 2]
         for k in 0..nnz {
             let code = chain[k]
-            let d = code // 2
+            let d = code >> 1
             let q = 6 * d
-            let sg = if code % 2 == 1 { 1.0 } else { -1.0 }
-            let ox = if code % 2 == 1 { ox2 } else { ox1 }
-            let oy = if code % 2 == 1 { oy2 } else { oy1 }
-            let oz = if code % 2 == 1 { oz2 } else { oz1 }
+            let second = code & 1 == 1
+            let sg = if second { 1.0 } else { -1.0 }
+            let ox = if second { ox2 } else { ox1 }
+            let oy = if second { oy2 } else { oy1 }
+            let oz = if second { oz2 } else { oz1 }
             let w0 = cdof[q]
             let w1 = cdof[q + 1]
             let w2 = cdof[q + 2]
