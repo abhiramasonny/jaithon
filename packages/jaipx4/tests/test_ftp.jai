@@ -153,6 +153,8 @@ fn test_list_open_read_crc_and_naks() -> void {
     assert_eq(c.ask(9, "fs/d").opcode, 128)
     assert_eq(c.ask(9, "fs/d").data, [8])
     assert_eq(c.ask(5, "", 0, 10).data, [8])
+    assert_eq(c.ask(3, "fs/d", 2).data, [6])
+    assert_eq(c.ask(5, "", 0, 10).data, [4])
     assert_eq(c.ask(6, "fs/d/a.txt").opcode, 128)
     assert_eq(c.raw(7, "hello world".to_bytes().to_list()).u32(), 11)
     assert_eq(c.ask(1).opcode, 128)

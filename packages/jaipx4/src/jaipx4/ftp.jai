@@ -327,6 +327,7 @@ pub class MavlinkFtp {
         var i = req[8] | req[9] << 8 | req[10] << 16 | req[11] << 24
         loop {
             if i >= entries.len() {
+                self.our_errno = 0
                 if out.len() == 0 { code = ERR_EOF }
                 break
             }
