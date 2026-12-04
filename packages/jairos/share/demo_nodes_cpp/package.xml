@@ -35,6 +35,8 @@
       <executable name="talker_loaned_message" component="jairos.demos.topics" plugin="demo_nodes_cpp::LoanedMessageTalker"/>
       <executable name="matched_event_detect" component="jairos.demos.topics" plugin="demo_nodes_cpp::MatchedEventDetect"/>
       <executable name="use_logger_service" component="jairos.demos.topics" plugin="demo_nodes_cpp::UseLoggerService"/>
+      <executable name="introspection_service" component="jairos.demos.topics" plugin="demo_nodes_cpp::IntrospectionServiceNode"/>
+      <executable name="introspection_client" component="jairos.demos.topics" plugin="demo_nodes_cpp::IntrospectionClientNode"/>
     </jairos>
   </export>
 </package>

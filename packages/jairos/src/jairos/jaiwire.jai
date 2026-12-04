@@ -1,6 +1,7 @@
 #: jaiwire, the UDP protocol between hosts: datagram and frame codecs, batching per destination,
 #: fragmentation, and the per-stream reliability state machines (no sockets, time passed in).
 from std.isolate import Atomic
+from .netsec import mac16, mac_ok
 
 #: The first two bytes of every jaiwire datagram ("JW").
 pub const MAGIC: int = 0x4A57
@@ -42,6 +43,12 @@ pub const K_ACKNACK: int = 4
 #: An empty frame a receiver sends to every remote process it knows, so stateful filters on its
 #: side (Tailscale, NAT) let that process's datagrams in.
 pub const K_PING: int = 5
+#: Frame kind: the MAC of the frame before it (secured streams' heartbeats and acknacks).
+pub const K_MAC: int = 6
+#: MAC frame: kind and the 16-byte tag.
+pub const MAC_FMT: str = "B*B"
+#: Size of a MAC frame.
+pub const MAC_BYTES: int = 21
 #: Set on the kind byte when the sender wants an acknack right away.
 pub const ACK_REQ: int = 0x80
 #: Default datagram size limit in bytes (UDP payload) towards other hosts: fits a 1280-byte path
@@ -61,10 +68,16 @@ const QUEUE_TARGET_NS: int = 2_000_000
 const LOSS_CONGESTION: float = 0.3
 const BASE_RTT_NS: int = 10_000_000_000
 
-#: The datagram size limit towards `ip`: `LOOPBACK_MTU` for 127.0.0.0/8 (unless `like_remote`, as
+#: Whether `ip` is a loopback address (127.0.0.0/8 or ::1).
+pub fn is_loopback(ip: str) -> bool { return ip.starts_with("127.") or ip == "::1" }
+
+#: Whether `ip` is an IPv6 address.
+pub fn is_ipv6(ip: str) -> bool { return ip.contains(":") }
+
+#: The datagram size limit towards `ip`: `LOOPBACK_MTU` for loopback (unless `like_remote`, as
 #: under fault injection), else `mtu`.
 pub fn mtu_for(ip: str, mtu: int, like_remote: bool = false) -> int {
-    if ip.starts_with("127.") and not like_remote { return max(mtu, LOOPBACK_MTU) }
+    if is_loopback(ip) and not like_remote { return max(mtu, LOOPBACK_MTU) }
     return mtu
 }
 
@@ -223,6 +236,20 @@ pub class Batch {
         self.size += f.size
     }
 
+    #: Add `f` followed by its MAC under `keys` (see `netsec.control_keys`), both in one datagram;
+    #: just `f` when `keys` is null.
+    pub fn add_signed(self, f: Frame, keys: any) -> void {
+        if keys == null {
+            self.add(f)
+            return
+        }
+        if self.size > 0 and self.size + f.size + MAC_BYTES > self.mtu - HEADER_BYTES { self.close() }
+        let head = __prim__.bytes_pack(0, HEADER_FMT, self.head)
+        let body = __prim__.bytes_pack(0, f.fmt, f.values)
+        self.add(f)
+        self.add(Frame(MAC_FMT, [K_MAC, mac16(keys, head.concat(body))], MAC_BYTES))
+    }
+
     #: Add a whole-sample frame (what `data_frame` builds) without building it first.
     pub fn add_data(self, sub: int, pub_id: int, seq: int, pseq: int, ts: int, payload: bytes, flags: int) -> void {
         let n = DATA_BYTES + payload.len()
@@ -278,6 +305,10 @@ pub class Parsed {
     #: For a fragment: where its chunk starts in `payload` (the whole datagram) and how long it is.
     pub var off: int
     pub var n: int
+    #: Where the frame sits in the datagram, and the tag of the MAC frame after it (or null).
+    pub var start: int
+    pub var end: int
+    pub var tag: bytes?
 
     pub fn init(self, kind: int, ack_req: bool, sub: int, pub_id: int, a: int, b: int, ts: int, payload: any, total: int, index: int, count: int, missing: list[(int, list[int])]) {
         self.kind = kind
@@ -294,6 +325,14 @@ pub class Parsed {
         self.missing = missing
         self.off = 0
         self.n = 0
+        self.start = 0
+        self.end = 0
+        self.tag = null
+    }
+
+    #: Whether this frame of datagram `data` carries a valid MAC under `keys`.
+    pub fn authentic(self, keys: list[bytes], data: bytes) -> bool {
+        return mac_ok(keys, data.slice(0, HEADER_BYTES).concat(data.slice(self.start, self.end)), self.tag)
     }
 }
 
@@ -343,9 +382,17 @@ pub fn parse_frames(data: bytes) -> list[Parsed] {
                 pos = f.off + f.n
             } elif kind == K_HB {
                 let v = __prim__.bytes_unpack(HB_FMT, data, pos, 0)
-                out.push(Parsed(kind, req, v[1], v[2], v[3], v[4], 0, null, 0, 0, 0, none))
+                let f = Parsed(kind, req, v[1], v[2], v[3], v[4], 0, null, 0, 0, 0, none)
+                f.start = pos
+                f.end = v[5]
+                out.push(f)
                 pos = v[5]
+            } elif kind == K_MAC {
+                let v = __prim__.bytes_unpack(MAC_FMT, data, pos, 0)
+                if out.len() > 0 and v[1].len() == 16 { out[out.len() - 1].tag = v[1] }
+                pos = v[2]
             } elif kind == K_ACKNACK {
+                let start = pos
                 let v = __prim__.bytes_unpack(ACKNACK_FMT, data, pos, 0)
                 pos = v[5]
                 var missing: list[(int, list[int])] = []
@@ -360,7 +407,10 @@ pub fn parse_frames(data: bytes) -> list[Parsed] {
                     }
                     missing.push((e[0], frags))
                 }
-                out.push(Parsed(kind, req, v[1], v[2], v[3], 0, 0, null, 0, 0, 0, missing))
+                let f = Parsed(kind, req, v[1], v[2], v[3], 0, 0, null, 0, 0, 0, missing)
+                f.start = start
+                f.end = pos
+                out.push(f)
             } elif kind == K_PING {
                 pos += 1
             } else {
@@ -399,6 +449,8 @@ pub class TxStream {
     pub let keep_all: bool
     pub let cap: int
     pub let acked: Atomic
+    #: Control frame MAC keys of a secured stream (`netsec.control_keys`), or null.
+    pub var macs: any
     #: The datagram size limit towards the subscriber.
     pub var mtu: int
     pub var held: dict[int, Sample]
@@ -428,6 +480,7 @@ pub class TxStream {
         self.keep_all = keep_all
         self.cap = max(cap, 1)
         self.acked = acked
+        self.macs = null
         self.mtu = DEFAULT_MTU
         self.held = {}
         self.first = 1

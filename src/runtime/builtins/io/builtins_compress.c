@@ -380,6 +380,11 @@ static bool nInflate(int argc, Value *args, Value *out) {
         if (hint < 0) return jaiThrow(vm.cValueError,
                                       "inflate(): the size hint must not be negative");
     }
+    int64_t limit = 0;
+    if (argc > 2 && !IS_NULL(args[2])) {
+        if (!jaiArgInt(args[2], 3, "inflate", &limit)) return false;
+        if (limit < 0) return jaiThrow(vm.cValueError, "inflate(): the limit must not be negative");
+    }
 
     size_t capacity = hint > 0 ? (size_t)hint : (data->length * 4u + 1024u);
     uint8_t *buffer = JAI_GROW_ARRAY(uint8_t, NULL, 0, capacity);
@@ -401,8 +406,16 @@ static bool nInflate(int argc, Value *args, Value *out) {
         int status = inflate(&stream, Z_NO_FLUSH);
         produced = capacity - stream.avail_out;
         if (status == Z_STREAM_END) break;
+        if (status == Z_BUF_ERROR && stream.avail_in == 0 && stream.avail_out > 0) break;
         if (status == Z_BUF_ERROR || (status == Z_OK && stream.avail_out == 0)) {
+            if (limit > 0 && capacity >= (size_t)limit) {
+                inflateEnd(&stream);
+                JAI_FREE_ARRAY(uint8_t, buffer, capacity);
+                return jaiThrow(vm.cValueError, "inflate(): the data expands past the limit of %lld bytes",
+                                (long long)limit);
+            }
             size_t grown = capacity * 2u;
+            if (limit > 0 && grown > (size_t)limit) grown = (size_t)limit;
             uint8_t *bigger = JAI_GROW_ARRAY(uint8_t, buffer, capacity, grown);
             if (bigger == NULL) {
                 inflateEnd(&stream);
@@ -632,7 +645,7 @@ static bool nUnlz4(int argc, Value *args, Value *out) {
 
 void jaiRegisterCompressPrimitives(void) {
     jaiDefineNative("__prim__.deflate",  nDeflate,  2, 2);
-    jaiDefineNative("__prim__.inflate",  nInflate,  1, 2);
+    jaiDefineNative("__prim__.inflate",  nInflate,  1, 3);
     jaiDefineNative("__prim__.crc32",   nCrc32,   1, 2);
     jaiDefineNative("__prim__.bytes_join", nBytesJoin, 1, 1);
     jaiDefineNative("__prim__.bytes_codecs", nCodecs, 0, 0);
