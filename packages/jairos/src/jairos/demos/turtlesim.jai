@@ -5,6 +5,10 @@
 import jairos as ros
 import std.os as os
 from std.math import cos, sin, sqrt, floor, atan2
+from std.io import read_bytes
+from std.random import int_range
+from jairos.image.codecs import decode_png
+from jairos.launch.packages import package_index
 from std.gpu.launch import CPU, U32, array
 from std.render import encode_rgba, save_png
 from jairos import Node, QoS, Reliability, Parameter, ParameterDescriptor, ActionServer
@@ -137,6 +141,7 @@ pub class Turtle {
     pub var pose_pub: any
     pub var color_pub: any
     pub var action: ActionServer?
+    pub var image: int
 
     pub fn init(self, sim: any, name: str, x: float, y: float, orient: float) {
         self.sim = sim
@@ -167,6 +172,7 @@ pub class Turtle {
         self.entities.push(
             node.service(TeleportAbsolute, f"{name}/teleport_absolute", self.on_teleport_absolute)
         )
+        self.image = int_range(0, _IMAGE_NAMES.len() - 1)
         self.action = ActionServer(node, RotateAbsolute, f"{name}/rotate_absolute", fn(h: ServerGoalHandle) -> any {
             return null
         }, goal_callback: fn(g: any) -> GoalResponse {
@@ -340,6 +346,66 @@ fn _channel(name: str, default: int, what: str) -> any {
     ]
 }
 
+let _IMAGE_NAMES: list[str] = [
+    "ardent",
+    "bouncy",
+    "crystal",
+    "dashing",
+    "eloquent",
+    "foxy",
+    "galactic",
+    "humble",
+    "iron",
+    "jazzy",
+    "rolling",
+]
+var _images: dict[int, any] = {}
+
+#: Turtle image `index` (ROS turtlesim's PNGs, BSD, in `share/turtlesim/images`) as rgba8.
+fn _turtle_image(index: int) -> any {
+    let known = _images.get(index)
+    if known != null { return known }
+    let dir = package_index().get("turtlesim").share
+    let img = decode_png(read_bytes(f"{dir}/images/{_IMAGE_NAMES[index]}.png"), "rgba8")
+    _images[index] = img
+    return img
+}
+
+#: Draw `img` rotated by `degrees` (Qt's `QTransform::rotate`, clockwise on the y-down canvas) with
+#: its center at `(cx, cy)`, alpha-blended over `out` (packed RGBA8, red in the low byte).
+fn _blit_rotated(out: list[int], img: any, cx: float, cy: float, degrees: float) -> void {
+    let a = degrees * PI / 180.0
+    let ca = cos(a)
+    let sa = sin(a)
+    let w = img.width
+    let h = img.height
+    let half = sqrt(float(w * w + h * h)) / 2.0
+    let data: bytes = img.data
+    for oy in _round(cy - half).._round(cy + half) + 1 {
+        if oy < 0 or oy >= SIZE { continue }
+        for ox in _round(cx - half).._round(cx + half) + 1 {
+            if ox < 0 or ox >= SIZE { continue }
+            let dx = float(ox) - cx
+            let dy = float(oy) - cy
+            let sx = int(floor(dx * ca + dy * sa + float(w) / 2.0))
+            let sy = int(floor(-dx * sa + dy * ca + float(h) / 2.0))
+            if sx < 0 or sy < 0 or sx >= w or sy >= h { continue }
+            let i = (sy * w + sx) * 4
+            let alpha = data[i + 3]
+            if alpha == 0 { continue }
+            let k = oy * SIZE + ox
+            let under = out[k]
+            var mixed = 0
+            for (c, shift) in [(0, 0), (1, 8), (2, 16)] {
+                let u = under >> shift & 255
+                let v = (data[i + c] * alpha + u * (255 - alpha) + 127) // 255
+                mixed |= v << shift
+            }
+            out[k] = 0xFF000000 | mixed
+        }
+    }
+}
+
 #: `turtlesim_node`: the turtle frame of ROS 2 turtlesim, without a window.
 pub class Turtlesim extends Node {
     pub var canvas: Canvas
@@ -464,7 +530,7 @@ pub class Turtlesim extends Node {
         if path != null and self.frames % 62 == 0 { save_png(path, self.render()) }
     }
 
-    #: A PNG of the frame: background, pen paths, and each turtle as a disc with a heading mark.
+    #: A PNG of the frame: background, pen paths, and each turtle's image rotated to its heading.
     pub fn render(self) -> bytes {
         let r: int = self.get_parameter("background_r").value
         let g: int = self.get_parameter("background_g").value
@@ -480,25 +546,13 @@ pub class Turtlesim extends Node {
         }
         for name in self.order {
             let t = self.turtles[name]
-            let cx = t.x * METER
-            let cy = t.y * METER
-            for dy in -12..13 {
-                for dx in -12..13 {
-                    if dx * dx + dy * dy > 144 { continue }
-                    let px = _round(cx) + dx
-                    let py = _round(cy) + dy
-                    if px >= 0 and py >= 0 and px < SIZE and py < SIZE {
-                        out[py * SIZE + px] = 0xFF2E7D32
-                    }
-                }
-            }
-            for i in 0..16 {
-                let px = _round(cx + cos(t.orient) * float(i))
-                let py = _round(cy - sin(t.orient) * float(i))
-                if px >= 0 and py >= 0 and px < SIZE and py < SIZE {
-                    out[py * SIZE + px] = 0xFF0D2B10
-                }
-            }
+            _blit_rotated(
+                out,
+                _turtle_image(t.image),
+                t.x * METER,
+                t.y * METER,
+                -t.orient * 180.0 / PI + 90.0
+            )
         }
         return encode_rgba(array.of(U32, out, device: CPU), SIZE, SIZE)
     }
