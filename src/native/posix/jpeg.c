@@ -1,6 +1,13 @@
 // JPEG encode/decode for platforms without ImageIO: the system libjpeg (libjpeg-turbo), opened with dlopen.
 
-#include "common/common.h"
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+bool jaiPosixJpegEncode(const uint8_t *pixels, int width, int height, int channels, int bgr, double quality,
+                        uint8_t *out, size_t capacity, size_t *written);
+bool jaiPosixJpegSize(const uint8_t *data, size_t length, int *width, int *height, int *channels);
+bool jaiPosixJpegDecode(const uint8_t *data, size_t length, int channels, int bgr, uint8_t *out, size_t capacity);
 
 #if !defined(__APPLE__) && defined(__has_include)
 #if __has_include(<jpeglib.h>)
