@@ -244,8 +244,15 @@ pub class SceneSync {
     var _out: list[float]
 
     #: Upload every drawn geom of `world` into a new scene (or `scene`), placed under the row-major 4x4 `root`
-    #: (identity by default), and pose it at the current state.
-    pub fn init(self, world: World, scene: Scene? = null, root: list[float]? = null) {
+    #: (identity by default), and pose it at the current state; `planes` false leaves out ground planes (when a
+    #: render-only environment provides the ground).
+    pub fn init(
+        self,
+        world: World,
+        scene: Scene? = null,
+        root: list[float]? = null,
+        planes: bool = true
+    ) {
         self.world = world
         self.scene = scene ?? Scene()
         self.root = root ?? _diag16(1.0, 1.0, 1.0)
@@ -264,7 +271,7 @@ pub class SceneSync {
         self._meshes = {}
         self._local = []
         self._out = []
-        self._build()
+        self._build(planes)
         world.sync()
         self.update()
     }
@@ -425,9 +432,9 @@ pub class SceneSync {
         return n
     }
 
-    fn _build(self) -> void {
+    fn _build(self, planes: bool) -> void {
         let m = self.world.model
-        let drawn = render_geoms(m)
+        let drawn = render_geoms(m).filter(|g| planes or m.geom_type[g] != GEOM_PLANE)
         var used: list[bool] = [false] * m.ngeom
         var k = 0
         while k < drawn.len() {

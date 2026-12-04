@@ -62,7 +62,8 @@ pub class ChaseCam {
         }
         let c = math.cos(self._yaw)
         let s = math.sin(self._yaw)
-        let want = pos + vec3(-c * self.distance + s * self.side, -s * self.distance - c * self.side, self.height)
+        let want = pos +
+            vec3(-c * self.distance + s * self.side, -s * self.distance - c * self.side, self.height)
         let look = pos + vec3(c * 0.6, s * 0.6, 0.1)
         if not self._started {
             self._eye = want
@@ -107,7 +108,8 @@ pub class OrbitRig {
     #: The camera at time `t` seconds, looking at `center` (or `look` when given).
     pub fn at(self, t: float, look: vec3? = null) -> Camera {
         let a = self.phase + self.rate * t
-        let eye = self.center + vec3(self.radius * math.cos(a), self.radius * math.sin(a), self.height)
+        let eye = self.center +
+            vec3(self.radius * math.cos(a), self.radius * math.sin(a), self.height)
         return Camera(look_at(eye, look ?? self.center), fov_y: self.fov_y, near: 0.08, far: 1500.0)
     }
 }

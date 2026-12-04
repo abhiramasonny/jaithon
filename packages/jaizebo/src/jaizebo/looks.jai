@@ -231,10 +231,10 @@ fn _surface_pixels(
                 let s = _fbm(u * 0.5, v * 0.5, cells // 2, 3, seed + 5)
                 if s > 0.62 { spot = (s - 0.62) * 1.6 }
             } elif kind == 1 {
-                t = 0.35 * n + 0.65 * fine
+                t = 0.6 * n + 0.4 * fine
                 if fine > 0.985 { spot = -0.6 }
             } elif kind == 3 {
-                let rib = (x * 16 % size) * 1.0 / size
+                let rib = x * 16 % size * 1.0 / size
                 t = 0.55 + 0.35 * (if rib < 0.5 { rib * 2.0 } else { 2.0 - rib * 2.0 }) + 0.1 * n
             } else {
                 let blades = _hash(x, y // 3, seed + 3)
@@ -265,11 +265,19 @@ fn _surface_pixels(
 
 #: PNG bytes of a seamless procedural surface: "concrete", "asphalt", "grass" or "siding" (ribbed metal), `size` pixels square.
 pub fn surface_png(kind: str, size: int = 512, seed: int = 7) -> bytes {
-    let k = if kind == "concrete" { 0 } elif kind == "asphalt" { 1 } elif kind == "siding" { 3 } else { 2 }
+    let k = if kind == "concrete" {
+        0
+    } elif kind == "asphalt" {
+        1
+    } elif kind == "siding" {
+        3
+    } else {
+        2
+    }
     let (c1, c2) = if k == 0 {
         ([0.47, 0.46, 0.43], [0.70, 0.69, 0.66])
     } elif k == 1 {
-        ([0.13, 0.13, 0.14], [0.33, 0.33, 0.34])
+        ([0.12, 0.12, 0.13], [0.3, 0.3, 0.31])
     } elif k == 3 {
         ([0.35, 0.37, 0.4], [0.85, 0.87, 0.9])
     } else {
@@ -359,8 +367,10 @@ fn _terrain_fill(
             pos[3 * v + 1] = y
             pos[3 * v + 2] = h
             let e = step * 0.5
-            let dx = _terrain_height(x + e, y, flat, rise, peak) - _terrain_height(x - e, y, flat, rise, peak)
-            let dy = _terrain_height(x, y + e, flat, rise, peak) - _terrain_height(x, y - e, flat, rise, peak)
+            let dx = _terrain_height(x + e, y, flat, rise, peak) -
+                _terrain_height(x - e, y, flat, rise, peak)
+            let dy = _terrain_height(x, y + e, flat, rise, peak) -
+                _terrain_height(x, y - e, flat, rise, peak)
             var nx = -dx / (2.0 * e)
             var ny = -dy / (2.0 * e)
             let l = (nx * nx + ny * ny + 1.0) ** 0.5

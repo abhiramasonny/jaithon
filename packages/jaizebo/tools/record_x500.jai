@@ -33,6 +33,7 @@ for line in lines[1:] {
     rows.push(line.split(",").map(|x| float(x)))
 }
 let events = read_file(f"{run_dir}/summary.json")
+
 fn _event(name: str) -> float {
     let at = events.find(f"\"{name}\":")
     let rest = events.slice(at + name.len() + 3, events.len())
@@ -73,9 +74,12 @@ let prop = visual_model(blade_files[0]) ?? (throw ValueError("no prop mesh"))
 let (lo, hi) = prop.parts[0].mesh.bounds()
 let radius = 0.5 * 0.8461538461538461 * max(hi[0] - lo[0], hi[1] - lo[1])
 for i in 0..4 { fx.set_disc(i, radius, -0.016 + 0.8461538461538461 * (lo[2] + hi[2]) / 2.0) }
-print(f"prop radius {radius:.3f} m, {sync.part_nodes.len()} model parts, {env.nodes.len()} world parts")
+print(
+    f"prop radius {radius:.3f} m, {sync.part_nodes.len()} model parts, {env.nodes.len()} world parts"
+)
 
 let c = x500.com_height()
+
 class Clock {
     pub var cursor: int
     pub var last_t: float
@@ -102,7 +106,8 @@ fn _row_at(t: float) -> list[float] {
         let dt = r[0] - clock.last_t
         clock.last_t = r[0]
         for i in 0..4 {
-            clock.angles[i] = (clock.angles[i] + x500.ROTOR_DIR[i] * r[14 + i] * dt) % (2.0 * math.PI)
+            clock.angles[i] = (clock.angles[i] + x500.ROTOR_DIR[i] * r[14 + i] * dt) %
+                (2.0 * math.PI)
         }
     }
     return rows[clock.cursor]

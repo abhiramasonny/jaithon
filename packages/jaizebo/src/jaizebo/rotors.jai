@@ -96,7 +96,12 @@ pub class RotorFx {
             for _i in 0..GHOSTS {
                 let n = scene.add(
                     sync.part_meshes[k],
-                    Material([c[0], c[1], c[2], 0.5], node.material.metallic, node.material.roughness, cast_shadows: false)
+                    Material(
+                        [c[0], c[1], c[2], 0.5],
+                        node.material.metallic,
+                        node.material.roughness,
+                        cast_shadows: false
+                    )
                 )
                 n.set_ids(0, 0)
                 n.set_visible(false)
@@ -181,7 +186,9 @@ pub class RotorFx {
                     let rot = _align_z(a)
                     let placed = mul16(_translate(p), mul16(rot, disc))
                     r.disc.set_matrix(placed)
-                    r.disc.set_material(Material([0.03, 0.03, 0.035, 0.12 * fade], 0.0, 0.5, cast_shadows: false))
+                    r.disc.set_material(
+                        Material([0.03, 0.03, 0.035, 0.12 * fade], 0.0, 0.5, cast_shadows: false)
+                    )
                     r.disc.set_visible(true)
                 }
             } else {

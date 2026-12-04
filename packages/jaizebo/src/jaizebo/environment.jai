@@ -18,10 +18,10 @@ pub class Environment {
         self.nodes = []
         self._sky(kind)
         if kind == "lab" {
-            self._ground("concrete", 3.0, 0.82)
+            self._ground("concrete", 3.0, 0.82, 0.0, 0.0)
             if props { self._lab_props() }
         } else {
-            self._ground("grass", 4.0, 0.95)
+            self._ground("grass", 4.0, 0.95, -0.03, 32.0)
             self._apron()
             if props { self._field_props() }
         }
@@ -50,40 +50,48 @@ pub class Environment {
         return n
     }
 
-    fn _ground(self, kind: str, tile: float, rough: float) -> void {
+    fn _ground(self, kind: str, tile: float, rough: float, z: float, hills: float) -> void {
         let tex = Texture(surface_png(kind, 512, 7))
         let mat = Material([1.0, 1.0, 1.0, 1.0], 0.0, rough, texture: tex)
-        let _n = self._add(Mesh(terrain(tile: tile)), mat, translation16(0.0, 0.0, -0.03))
+        let _n = self._add(Mesh(terrain(tile: tile, peak: hills)), mat, translation16(0.0, 0.0, z))
     }
 
     fn _apron(self) -> void {
         let tex = Texture(surface_png("asphalt", 512, 3))
         let mat = Material([1.0, 1.0, 1.0, 1.0], 0.0, 0.8, texture: tex)
-        let _a = self._add(Mesh(plane(36.0, 36.0, 3.0)), mat, translation16(5.0, 5.0, -0.015))
+        let _a = self._add(Mesh(plane(36.0, 36.0, 3.0)), mat, translation16(5.0, 5.0, 0.0))
         let paint = Material([0.82, 0.82, 0.78, 1.0], 0.0, 0.6)
         let yellow = Material([0.85, 0.62, 0.05, 1.0], 0.0, 0.6)
-        let edge = Mesh(merged([
-            transformed(plane(36.0, 0.15, 1.0), translation16(0.0, 17.7, 0.0)),
-            transformed(plane(36.0, 0.15, 1.0), translation16(0.0, -17.7, 0.0)),
-            transformed(plane(0.15, 36.0, 1.0), translation16(17.7, 0.0, 0.0)),
-            transformed(plane(0.15, 36.0, 1.0), translation16(-17.7, 0.0, 0.0)),
-        ]))
-        let _e = self._add(edge, paint, translation16(5.0, 5.0, -0.008))
+        let edge = Mesh(
+            merged(
+                [
+                    transformed(plane(36.0, 0.15, 1.0), translation16(0.0, 17.7, 0.0)),
+                    transformed(plane(36.0, 0.15, 1.0), translation16(0.0, -17.7, 0.0)),
+                    transformed(plane(0.15, 36.0, 1.0), translation16(17.7, 0.0, 0.0)),
+                    transformed(plane(0.15, 36.0, 1.0), translation16(-17.7, 0.0, 0.0)),
+                ]
+            )
+        )
+        let _e = self._add(edge, paint, translation16(5.0, 5.0, 0.002))
         var dashes: list[MeshData] = []
         var x = -12.0
         while x < 20.0 {
             dashes.push(transformed(plane(1.6, 0.12, 1.0), translation16(x, 0.0, 0.0)))
             x += 3.0
         }
-        let _d = self._add(Mesh(merged(dashes)), yellow, translation16(5.0, -4.0, -0.008))
-        let _d2 = self._add(Mesh(merged(dashes)), yellow, translation16(5.0, 14.0, -0.008))
+        let _d = self._add(Mesh(merged(dashes)), yellow, translation16(5.0, -4.0, 0.002))
+        let _d2 = self._add(Mesh(merged(dashes)), yellow, translation16(5.0, 14.0, 0.002))
     }
 
     #: Add a landing pad decal `size` meters square centered at `at`.
     pub fn add_pad(self, at: vec3, size: float) -> Node {
         let tex = Texture(pad_png(512))
         let mat = Material([1.0, 1.0, 1.0, 1.0], 0.0, 0.7, texture: tex)
-        return self._add(Mesh(plane(size, size, size)), mat, translation16(at.x, at.y, at.z - 0.003))
+        return self._add(
+            Mesh(plane(size, size, size)),
+            mat,
+            translation16(at.x, at.y, at.z + 0.003)
+        )
     }
 
     #: Add a traffic cone at `(x, y)`.
