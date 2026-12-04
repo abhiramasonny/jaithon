@@ -1,6 +1,8 @@
 // Photoreal raster passes: depth/normal/velocity prepass, forward PBR with image-based light, PCSS sun shadows,
 // ray-traced local-light shadows and reflections, the environment background and ray-traced ambient occlusion.
 
+constant bool kMask [[function_constant(0)]];
+
 struct HOut {
     float4 pos [[position, invariant]];
     float3 world;
@@ -124,7 +126,13 @@ fragment POutH fsPre(HOut in [[stage_in]], bool front [[front_facing]], constant
                      sampler s [[sampler(0)]]) {
     float3 V = f.viewport.z > 0.0 ? -normalize(f.invView[2].xyz) : normalize(f.camPos.xyz - in.world);
     MatS m = evalMaterial(in, front, n, t0, t1, t2, t3, t4, s, V, length(f.camPos.xyz - in.world));
-    if (n.p1.y > 1.5 && n.p1.y < 2.5 && m.alpha < n.p1.x) discard_fragment();
+    if (kMask && n.p1.y > 1.5 && n.p1.y < 2.5 && m.alpha < n.p1.x) discard_fragment();
+    if (kMask && n.p3.w > 0.0) {
+        float fd = length(f.camPos.xyz - in.world);
+        float fk = smoothstep(n.p3.w * 0.7, n.p3.w, fd);
+        float hv = float(pcgHash(uint(in.pos.x) * 1973u + uint(in.pos.y) * 9277u + uint(f.viewport.w) * 26699u) & 0xFFFFu) / 65535.0;
+        if (hv < fk) discard_fragment();
+    }
     POutH o;
     o.nr = float4(m.N, n.ids.w != 0 ? 1.0 : m.rough);
     float2 c = in.curr.xy / in.curr.w, p = in.prev.xy / max(in.prev.w, 1e-6);
@@ -325,7 +333,13 @@ fragment float4 fsHq(HOut in [[stage_in]], bool front [[front_facing]], constant
                      constant float4x4 *lmats [[buffer(11)]], sampler s [[sampler(0)]]) {
     float3 V = f.viewport.z > 0.0 ? -normalize(f.invView[2].xyz) : normalize(f.camPos.xyz - in.world);
     MatS m = evalMaterial(in, front, n, t0, t1, t2, t3, t4, s, V, length(f.camPos.xyz - in.world));
-    if (n.p1.y > 1.5 && n.p1.y < 2.5 && m.alpha < n.p1.x) discard_fragment();
+    if (kMask && n.p1.y > 1.5 && n.p1.y < 2.5 && m.alpha < n.p1.x) discard_fragment();
+    if (kMask && n.p3.w > 0.0) {
+        float fd = length(f.camPos.xyz - in.world);
+        float fk = smoothstep(n.p3.w * 0.7, n.p3.w, fd);
+        float hv = float(pcgHash(uint(in.pos.x) * 1973u + uint(in.pos.y) * 9277u + uint(f.viewport.w) * 26699u) & 0xFFFFu) / 65535.0;
+        if (hv < fk) discard_fragment();
+    }
     float alpha = (n.p1.y > 2.5 || (n.p1.y < 0.5 && m.alpha < 0.999)) ? m.alpha : 1.0;
     if (n.ids.w != 0) return float4(m.base + m.emissive, alpha);
     float3 N = m.N;

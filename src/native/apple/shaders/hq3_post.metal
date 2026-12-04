@@ -144,6 +144,50 @@ kernel void taaResolve(texture2d<float> cur [[texture(0)]], texture2d<float> his
     out.write(float4((c * wc + hcl * wh) / (wc + wh), 1.0), g);
 }
 
+static float linearDepth(float d, constant FrameH &f) {
+    float n = f.misc.z, fa = f.misc.w;
+    return n * fa / max(fa - d * (fa - n), 1e-6);
+}
+
+kernel void dofGather(texture2d<float> src [[texture(0)]], texture2d<float> depth [[texture(1)]],
+                      texture2d<float, access::write> out [[texture(2)]], constant FrameH &f [[buffer(0)]],
+                      constant float4 &p [[buffer(1)]], uint2 g [[thread_position_in_grid]]) {
+    uint w = out.get_width(), h = out.get_height();
+    if (g.x >= w || g.y >= h) return;
+    const float maxR = 18.0;
+    float zc = linearDepth(depth.read(g).r, f);
+    float cc = min(0.5 * p.x * p.z * abs(zc - p.y) / max(zc * p.y, 1e-4), maxR);
+    float3 c0 = src.read(g).rgb;
+    float R = cc;
+    for (int k = 0; k < 16; k++) {
+        float a = float(k) * 0.7853982 + (k >= 8 ? 0.39 : 0.0);
+        float d = (k >= 8 ? 0.4 : 0.85) * maxR;
+        int2 q = clamp(int2(float2(g) + float2(cos(a), sin(a)) * d), int2(0), int2(w - 1, h - 1));
+        float zs = linearDepth(depth.read(uint2(q)).r, f);
+        if (zs < zc) R = max(R, min(0.5 * p.x * p.z * abs(zs - p.y) / max(zs * p.y, 1e-4), maxR));
+    }
+    if (R < 0.5) {
+        out.write(float4(c0, 1.0), g);
+        return;
+    }
+    float3 sum = c0;
+    float ws = 1.0;
+    float ang = float(pcgHash(g.x * 1973u + g.y * 9277u + uint(p.w) * 26699u) & 1023u) / 1024.0 * 6.2831853;
+    const int N = 48;
+    for (int i = 0; i < N; i++) {
+        float r = sqrt((float(i) + 0.5) / N) * R;
+        float a = float(i) * 2.39996 + ang;
+        int2 q = clamp(int2(float2(g) + float2(cos(a), sin(a)) * r + 0.5), int2(0), int2(w - 1, h - 1));
+        float zs = linearDepth(depth.read(uint2(q)).r, f);
+        float cs = min(0.5 * p.x * p.z * abs(zs - p.y) / max(zs * p.y, 1e-4), maxR);
+        float reach = zs < zc ? cs : min(cs, cc);
+        float wgt = smoothstep(r - 1.0, r + 0.5, reach);
+        sum += src.read(uint2(q)).rgb * wgt;
+        ws += wgt;
+    }
+    out.write(float4(sum / ws, 1.0), g);
+}
+
 kernel void mbTile(texture2d<float> vel [[texture(0)]], texture2d<float, access::write> tile [[texture(1)]],
                    constant float4 &p [[buffer(0)]], uint2 g [[thread_position_in_grid]]) {
     if (g.x >= tile.get_width() || g.y >= tile.get_height()) return;

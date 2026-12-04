@@ -27,6 +27,7 @@ pub class CameraSensor {
     pub var spp: int
     var _target: Target?
     var _renderer: Renderer?
+    var _staging: list[array[any]]
     let _rgb: array[any]?
     let _depth: array[any]?
     let _instances: array[any]?
@@ -57,6 +58,7 @@ pub class CameraSensor {
         self.spp = spp
         self._target = null
         self._renderer = null
+        self._staging = []
         let n = intrinsics.width * intrinsics.height
         self._rgb = if rgb { array(U32, n, device: GPU) } else { null }
         self._depth = if depth { array(F32, n, device: GPU) } else { null }
@@ -164,6 +166,40 @@ pub class CameraSensor {
             for a in self.outputs() { a.sync() }
         }
         return l
+    }
+
+    #: Render with a rolling shutter: rows are read top to bottom over `readout` seconds starting at `t`, in
+    #: `bands` strips; strip `k` is rendered at its own time from `pose_at(time)`, which may also move the
+    #: scene. Every output (color, depth, segmentation) gets the same row timing.
+    pub fn render_rolling(
+        self,
+        scene: Scene,
+        pose_at: fn(float) -> transform,
+        t: float,
+        readout: float,
+        bands: int = 16
+    ) -> void {
+        let outs = self.outputs()
+        let w = self.intrinsics.width
+        let h = self.intrinsics.height
+        if self._staging.len() != outs.len() {
+            self._staging = [array(a.elem, a.len(), device: GPU) for a in outs]
+        }
+        let n = max(1, min(bands, h))
+        for k in 0..n {
+            let tk = t + readout * (k + 0.5) / n
+            let _l = self.render(scene, pose_at(tk), wait: true)
+            let r0 = k * h // n
+            let r1 = (k + 1) * h // n
+            for (i, src) in outs.enumerate() {
+                let dst = self._staging[i]
+                adopt("rows", __prim__.render_copy_bytes(src._storage(), dst._storage(), r0 * w * 4, (r1 - r0) * w * 4), [dst]).wait()
+            }
+        }
+        for (i, dst) in outs.enumerate() {
+            let src = self._staging[i]
+            adopt("rows", __prim__.render_copy_bytes(src._storage(), dst._storage(), 0, w * h * 4), [dst]).wait()
+        }
     }
 
     #: Release the photoreal render target, if one was made.
