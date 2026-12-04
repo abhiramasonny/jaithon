@@ -243,9 +243,7 @@ pub fn load_tape(e: Estimator, tape: str) -> tuple[int, int] {
         if line != "" and line[0] != "P" and line[0] != "X" { count += 1 }
     }
     let d = [0.0] * (ekf.D_SIZE + ekf.TAPE_D * count)
-    for i in 0..ekf.D_SIZE { d[i] = e.d[i] }
     let n = [0] * (ekf.N_SIZE + ekf.TAPE_N * count)
-    for i in 0..ekf.N_SIZE { n[i] = e.n[i] }
     var k = 0
     var imu = 0
     for line in lines {
@@ -311,6 +309,8 @@ pub fn load_tape(e: Estimator, tape: str) -> tuple[int, int] {
             n[ni + 8] = int(v[19])
         }
     }
+    for i in 0..ekf.D_SIZE { d[i] = e.d[i] }
+    for i in 0..ekf.N_SIZE { n[i] = e.n[i] }
     e.d = d
     e.n = n
     return (count, imu)
