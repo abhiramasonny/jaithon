@@ -1,6 +1,7 @@
 #: The network transport end to end between two simulated hosts on 127.0.0.1, or a real second machine
 #: over ssh with JAIROS_TEST_REMOTE=user@host:dir, JAIROS_TEST_LOCAL_IP and JAIROS_TEST_REMOTE_IP.
 import jairos as ros
+from jairos.testing import claim_test_domain
 from jairos import Context, Node, QoS, Durability, History, Liveliness, SingleThreadedExecutor, NetConfig
 from jairos import QoSIncompatibleError, TypeMismatchError, BackPressureError, ActionClient
 from jairos.msg.std_msgs import String, Int32, Empty, UInt8MultiArray, MultiArrayLayout
@@ -8,8 +9,8 @@ from jairos.msg.example_interfaces import AddTwoInts, Fibonacci
 from jairos.msg.sensor_msgs import Image
 from jairos.msg.tf2_msgs import TFMessage
 from jairos.tf2.buffer import BufferCore
-from jairos.host import registry_name, HostRegistry
-from jairos.network import net_config_from_env
+from jairos.host import registry_name, HostRegistry, host_enabled
+from jairos.network import net_config_from_env, parse_peer
 from std.io import Path, read_file
 from std.net import UdpSocket
 from std.os import exe_path, pid, spawn, temp_dir, environ, set_env, env, Process
@@ -39,12 +40,15 @@ fn forget(name: str) -> void {
     if SharedMemory.exists(name) { SharedMemory.unlink(name) }
 }
 
+let PORT_DOMAIN: int = claim_test_domain()
+var _ports = 0
+
+#: A discovery port for this test file: below every ephemeral range (so no socket bound to port 0
+#: anywhere can take it between choosing and binding) and inside a block only this file uses,
+#: picked by the test domain it claimed.
 fn free_port() -> int {
-    let s = UdpSocket()
-    s.bind("127.0.0.1", 0)
-    let p = s.local_addr()[1]
-    s.close()
-    return p
+    _ports = (_ports + 1) % 64
+    return 20000 + (PORT_DOMAIN - 100) * 64 + _ports
 }
 
 fn ssh_command(remote: str) -> list[str] {
@@ -392,7 +396,8 @@ fn test_deadline_and_manual_liveliness_across_hosts() -> void {
     }, on_liveliness_changed: fn(st: any) -> void {
         changes.push((st.alive_count_change, st.not_alive_count_change))
     })
-    assert_true(spin_until(ex, || got == 5, 20000), f"got {got}")
+    assert_true(spin_until(ex, || node.count_publishers(topic) == 1, 20000), "the publisher was never discovered")
+    assert_true(spin_until(ex, || got == 5, 20000), f"got {got} of 5 after discovery")
     assert_true(spin_until(ex, || changes.contains((-1, 1)), 3000), f"liveliness changes {changes}")
     assert_true(spin_until(ex, || missed > 0, 2000), "no deadline missed")
     assert_eq(changes[0], (1, 0))
@@ -498,6 +503,52 @@ fn images_through(fault: str) -> void {
     h.close(ctx)
 }
 
+fn test_hosts_in_a_chain_of_peers_find_each_other() -> void {
+    if REMOTE != "" { return }
+    let h = Hosts()
+    let (ctx, node, ex) = setup(h)
+    let middle = h.start("talker", "/m")
+    middle.expect("ready")
+    let port_c = free_port()
+    let tag_c = f"nc{pid() % 10000}"
+    let next = h.start("talker", "/c", 0, {"JAIROS_DISCOVERY_PORT": f"{port_c}", "JAIROS_PEERS": f"127.0.0.1:{h.port_b}", "JAIROS_HOST_TAG": tag_c})
+    next.expect("ready")
+    let tag_d = f"nd{pid() % 10000}"
+    let far = h.start("talker", "/n", 0, {"JAIROS_DISCOVERY_PORT": f"{free_port()}", "JAIROS_PEERS": f"127.0.0.1:{port_c}", "JAIROS_HOST_TAG": tag_d})
+    let topic = far.expect("ready")
+    var got = 0
+    node.subscribe(String, topic, fn(m: any) -> void { got += 1 }, qos: QoS(depth: 10))
+    assert_true(spin_until(ex, || got >= 3, 20000), f"got {got} from a host three peer hops away")
+    for (who, ns, tag) in [(far, "/n", tag_d), (next, "/c", tag_c)] {
+        quit(node, ex, ns)
+        who.finish()
+        forget(registry_name(h.domain, tag))
+    }
+    quit(node, ex, "/m")
+    assert_eq(middle.finish(), 0)
+    h.close(ctx)
+}
+
+fn test_talker_to_listener_over_ipv6() -> void {
+    if REMOTE != "" { return }
+    let h = Hosts()
+    let cfg = NetConfig(address: "::1", port: h.port_a, peers: [f"[::1]:{h.port_b}"], tag: h.tag_a)
+    let ctx = Context(args: [], domain_id: h.domain, net: cfg)
+    let node = Node("net_test", context: ctx, enable_rosout: false)
+    let ex = SingleThreadedExecutor(ctx)
+    ex.add_node(node)
+    let child = h.start("talker", "/n", 0, {"JAIROS_NET": "::1", "JAIROS_PEERS": f"[::1]:{h.port_a}"})
+    let topic = child.expect("ready")
+    var got = 0
+    node.subscribe(String, topic, fn(m: any) -> void { got += 1 }, qos: QoS(depth: 10))
+    assert_true(spin_until(ex, || got >= 3, 20000), f"got {got} over ::1")
+    let pubs = node.get_publishers_info_by_topic(topic)
+    assert_eq(pubs.len(), 1)
+    quit(node, ex, "/n")
+    assert_eq(child.finish(), 0)
+    h.close(ctx)
+}
+
 fn test_other_domains_stay_apart() -> void {
     let h = Hosts()
     let (ctx, node, ex) = setup(h)
@@ -573,8 +624,11 @@ fn test_environment_decides_whether_to_network() -> void {
     let local = net_config_from_env()
     assert_true(local != null and not local.multicast, "LOCALHOST uses static peers only")
     assert_eq(local.peers, [("10.0.0.7", 0), ("robot", 7000)])
+    assert_eq(parse_peer("[fd7a::1]:7000", 0), ("fd7a::1", 7000))
+    assert_eq(parse_peer("fd7a::1", 9), ("fd7a::1", 9))
+    assert_eq(parse_peer("robot:7000", 0), ("robot", 7000))
     set_env("ROS_AUTOMATIC_DISCOVERY_RANGE", "OFF")
-    let off = net_config_from_env()
-    assert_true(off != null and off.private and not off.multicast, "OFF keeps to static peers")
+    assert_eq(net_config_from_env(), null)
+    assert_false(host_enabled(null, false), "OFF also keeps this host's processes apart")
     for k in keys { set_env(k, saved[k] ?? "") }
 }
