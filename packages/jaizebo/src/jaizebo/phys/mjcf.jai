@@ -5,7 +5,7 @@ from std.io import Path, read_file
 from std.xml import Element, parse as parse_xml
 from std.render.load import load_model
 from .multibody import Builder, JointSpec, GeomSpec, ActuatorSpec, KeySpec, normalize, quat_to_mat, mat_to_quat
-from .multibody import EqSpec, EQ_CONNECT, EQ_WELD, EQ_JOINT, EQ_TENDON
+from .multibody import EqSpec, EQ_CONNECT, EQ_WELD, EQ_JOINT, EQ_TENDON, WRAP_SITE, WRAP_PULLEY, WRAP_SPHERE, WRAP_CYLINDER
 from .multibody import JNT_FREE, JNT_BALL, JNT_SLIDE, JNT_HINGE
 from .multibody import GEOM_PLANE, GEOM_SPHERE, GEOM_CAPSULE, GEOM_ELLIPSOID, GEOM_CYLINDER, GEOM_BOX, GEOM_MESH
 from .multibody import GEOM_HFIELD
@@ -950,26 +950,61 @@ pub class MjcfLoader {
         }
     }
 
+    fn _site_index(self, name: str) -> int {
+        var k = 0
+        for p in self.b.plugins {
+            if p.get("kind") != "site" { continue }
+            if p.get("name") == name { return k }
+            k += 1
+        }
+        return -1
+    }
+
     fn _tendons(self, el: Element) -> void {
         for c in el.children {
-            let a = self._attrs(c, "main")
+            if c.name != "fixed" and c.name != "spatial" { continue }
+            let base = self._class(c.get("class") ?? "main").attrs("tendon")
+            let a = _merge(
+                _merge(base, self._class(c.get("class") ?? "main").attrs(c.name)),
+                c.attrs
+            )
             let name = a.get("name") ?? ""
-            if c.name != "fixed" {
-                self.b.plugins.push({"kind": "tendon", "type": c.name, "name": name, "attrs": a})
-                self._issue(f"tendon <{c.name}> {name} is recorded but not simulated")
-                continue
-            }
             let t = self.b.add_tendon(name)
+            t.spatial = c.name == "spatial"
             for w in c.children {
-                if w.name != "joint" { continue }
-                let j = self.b.joint_id(w.get("joint") ?? "")
-                if j < 0 { throw ValueError(f"MJCF: tendon {name} names an unknown joint") }
-                t.joints.push(j)
-                t.coefs.push(_num(w.attrs, "coef", 1.0))
+                if not t.spatial {
+                    if w.name != "joint" { continue }
+                    let j = self.b.joint_id(w.get("joint") ?? "")
+                    if j < 0 { throw ValueError(f"MJCF: tendon {name} names an unknown joint") }
+                    t.joints.push(j)
+                    t.coefs.push(_num(w.attrs, "coef", 1.0))
+                } elif w.name == "site" {
+                    let sid = self._site_index(w.get("site") ?? "")
+                    if sid < 0 { throw ValueError(f"MJCF: tendon {name} names an unknown site") }
+                    t.wraps.push((WRAP_SITE, sid, 0.0))
+                } elif w.name == "pulley" {
+                    t.wraps.push((WRAP_PULLEY, -1, _num(w.attrs, "divisor", 1.0)))
+                } elif w.name == "geom" {
+                    t.wraps.push((if true { WRAP_SPHERE } else { WRAP_CYLINDER }, -1, -1.0))
+                    self._issue(
+                        f"tendon {name}: wrapping around geoms is treated as a straight segment"
+                    )
+                }
             }
-            for k in ["stiffness", "damping", "frictionloss", "range", "limited", "springlength"] {
-                if a.has(k) { self._issue(f"tendon {name}: {k} is ignored") }
-            }
+            t.range = _vec(a, "range", [0.0, 0.0])
+            t.limited = _limited(a, "limited", t.range, self.autolimits)
+            t.margin = _num(a, "margin", 0.0)
+            t.stiffness = _num(a, "stiffness", 0.0)
+            t.damping = _num(a, "damping", 0.0)
+            t.frictionloss = _num(a, "frictionloss", 0.0)
+            let sl = _vec(a, "springlength", [-1.0, -1.0])
+            t.springlength = if sl.len() == 1 { [sl[0], sl[0]] } else { sl }
+            t.solref_limit = _vec(a, "solreflimit", t.solref_limit)
+            let sil = _vec(a, "solimplimit", t.solimp_limit)
+            for k in 0..sil.len() { t.solimp_limit[k] = sil[k] }
+            t.solref_friction = _vec(a, "solreffriction", t.solref_friction)
+            let sif = _vec(a, "solimpfriction", t.solimp_friction)
+            for k in 0..sif.len() { t.solimp_friction[k] = sif[k] }
         }
     }
 
@@ -981,11 +1016,24 @@ pub class MjcfLoader {
                 c.attrs
             )
             let name = a.get("name") ?? ""
-            if a.has("site1") or a.has("site2") {
-                self.b.plugins.push({"kind": "equality", "type": c.name, "name": name, "attrs": a})
-                self._issue(
-                    f"equality <{c.name}> {name}: site semantics are recorded but not simulated"
-                )
+            if (c.name == "connect" or c.name == "weld") and a.has("site1") {
+                let s1 = self._site_index(a.get("site1") ?? "")
+                let s2 = self._site_index(a.get("site2") ?? "")
+                if s1 < 0 or s2 < 0 {
+                    throw ValueError(f"MJCF: equality {name} names an unknown site")
+                }
+                let spec = self.b.add_equality(name, if c.name == "connect" {
+                    EQ_CONNECT
+                } else {
+                    EQ_WELD
+                }, s1, s2)
+                spec.sites = true
+                spec.relpose_auto = false
+                if c.name == "weld" { spec.data[10] = _num(a, "torquescale", 1.0) }
+                spec.solref = _vec(a, "solref", spec.solref)
+                let si = _vec(a, "solimp", spec.solimp)
+                for k in 0..si.len() { spec.solimp[k] = si[k] }
+                spec.active = _bool(a, "active", true)
                 continue
             }
             var e: EqSpec? = null

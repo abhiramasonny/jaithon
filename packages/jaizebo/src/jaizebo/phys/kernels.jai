@@ -1139,12 +1139,12 @@ fn _eq_rows(
         p2y = p2y + xpos[3 * b2 + 1]
         p2z = p2z + xpos[3 * b2 + 2]
         if sites {
-            p1x = site_xpos[3 * b1]
-            p1y = site_xpos[3 * b1 + 1]
-            p1z = site_xpos[3 * b1 + 2]
-            p2x = site_xpos[3 * b2]
-            p2y = site_xpos[3 * b2 + 1]
-            p2z = site_xpos[3 * b2 + 2]
+            p1x = site_xpos[3 * o1]
+            p1y = site_xpos[3 * o1 + 1]
+            p1z = site_xpos[3 * o1 + 2]
+            p2x = site_xpos[3 * o2]
+            p2y = site_xpos[3 * o2 + 1]
+            p2z = site_xpos[3 * o2 + 2]
         }
         let cp0 = p1x - p2x
         let cp1 = p1y - p2y
