@@ -322,11 +322,11 @@ class _Lowering {
 
     #: The C text of a constant list item for storage `code`, or "" when it is not a constant.
     fn c_const(self, item: Node, code: str) -> str {
-        var node = item
+        var node = _uncast(item)
         var neg = false
         if node.kind == NodeKind.Unary and node.op() == OpKind.Neg {
             neg = true
-            node = node.require("operand")
+            node = _uncast(node.require("operand"))
         }
         let sign = if neg { "-" } else { "" }
         if node.kind == NodeKind.IntLit and code == "i" { return f"{sign}{node.number('intLit')}LL" }

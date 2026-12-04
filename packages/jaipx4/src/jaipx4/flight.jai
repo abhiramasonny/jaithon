@@ -2,7 +2,7 @@
 #: EKF2, the position, attitude and rate controllers, allocation, and a scenario sequencer standing in
 #: for the commander and navigator (takeoff, hover, a square mission, land, disarm).
 from std.linalg import f32
-from std.math import sqrt, atan2
+from std.math import sqrt, atan2, cos
 from .ekf import ekf_set_imu, ekf_set_mag, ekf_set_baro, ekf_set_gps, ekf_set_in_air, ekf_set_at_rest
 from .ekf import ekf_update, ekf_output
 from .gnss_checks import gnss_checks_run, sacc_passes_strict
@@ -20,7 +20,8 @@ const F_IN: int = 2470
 const D_IN: int = 80
 const N_IN: int = 320
 const B_IN: int = 390
-const F_OP_POS: int = 1497
+const DEG2RAD: float = 0.017453292519943295
+const EARTH_RADIUS: float = 6371000.0
 const B_CS: int = 0
 const CS_GNSS_POS: int = 2
 const GF_IN_ALT: int = 21
@@ -60,7 +61,8 @@ const G_EPH: int = 3
 const G_EPV: int = 4
 const G_VEL: int = 5
 
-#: Float state: position, velocity and yaw estimate, setpoints, home, leg progress, motor outputs.
+#: Float state: local NED position (from EKF2's global output about the first GNSS-aided estimate),
+#: velocity, attitude and yaw, setpoints, home, leg progress, motor outputs, the local reference.
 pub const FS_POS: int = 0
 pub const FS_VEL: int = 3
 pub const FS_Q: int = 6
@@ -72,7 +74,10 @@ pub const FS_HOME: int = 18
 pub const FS_LEG_S: int = 21
 pub const FS_LEG_V: int = 22
 pub const FS_MOTORS: int = 23
-pub const FS_SIZE: int = 27
+pub const FS_REF: int = 27
+pub const FS_REF_COS: int = 30
+pub const FS_ACC_SP: int = 31
+pub const FS_SIZE: int = 34
 #: Int state: phase, last sample time, phase start, leg, landed-candidate start, steps, EKF updates,
 #: GNSS samples used, sequence number.
 pub const FI_PHASE: int = 0
@@ -85,7 +90,8 @@ pub const FI_UPDATES: int = 6
 pub const FI_GNSS: int = 7
 pub const FI_SEQ: int = 8
 pub const FI_DT_US: int = 9
-pub const FI_SIZE: int = 10
+pub const FI_REF: int = 10
+pub const FI_SIZE: int = 11
 
 pub const PREFLIGHT: int = 0
 pub const TAKEOFF: int = 1
@@ -131,7 +137,7 @@ fn _sequence(fs: list[float], fi: list[int], t: int, dt: float) -> void {
             fs[FS_POS_SP + k] = fs[FS_POS + k]
             fs[FS_VEL_SP + k] = 0.0
         }
-        if t >= ARM_US and fi[FI_GNSS] > 0 {
+        if t >= ARM_US and fi[FI_REF] == 1 {
             for k in 0..3 {
                 fs[FS_HOME + k] = fs[FS_POS + k]
                 fs[FS_POS_SP + k] = fs[FS_POS + k]
@@ -173,6 +179,7 @@ fn _sequence(fs: list[float], fi: list[int], t: int, dt: float) -> void {
         let length = sqrt(dx * dx + dy * dy)
         var s: float = fs[FS_LEG_S]
         var v: float = fs[FS_LEG_V]
+        let v0 = v
         let left = max(length - s, 0.0)
         let stop = sqrt(2.0 * ACC_HOR * left)
         let want = min(CRUISE, stop)
@@ -193,6 +200,10 @@ fn _sequence(fs: list[float], fi: list[int], t: int, dt: float) -> void {
         fs[FS_VEL_SP] = ux * v
         fs[FS_VEL_SP + 1] = uy * v
         fs[FS_VEL_SP + 2] = 0.0
+        let acc = (v - v0) / dt
+        fs[FS_ACC_SP] = ux * acc
+        fs[FS_ACC_SP + 1] = uy * acc
+        fs[FS_ACC_SP + 2] = 0.0
         let ex: float = fs[FS_POS] - bx
         let ey: float = fs[FS_POS + 1] - by
         if s >= length and ex * ex + ey * ey < ACCEPT * ACCEPT {
@@ -331,9 +342,21 @@ pub fn estimate(f: list[float], d: list[float], n: list[int], b: list[bool], fs:
     let qy: f32 = f[F_IN + 27]
     let qz: f32 = f[F_IN + 28]
     for k in 0..4 { fs[FS_Q + k] = f[F_IN + 25 + k] }
-    for k in 0..3 {
-        fs[FS_VEL + k] = f[F_IN + 29 + k]
-        fs[FS_POS + k] = f[F_OP_POS + k]
+    for k in 0..3 { fs[FS_VEL + k] = f[F_IN + 29 + k] }
+    let lat: float = d[D_IN + 4]
+    let lon: float = d[D_IN + 5]
+    let alt: float = f[F_IN + 24]
+    if fi[FI_REF] == 0 and b[B_CS + CS_GNSS_POS] {
+        fi[FI_REF] = 1
+        fs[FS_REF] = lat
+        fs[FS_REF + 1] = lon
+        fs[FS_REF + 2] = alt
+        fs[FS_REF_COS] = cos(lat * DEG2RAD)
+    }
+    if fi[FI_REF] == 1 {
+        fs[FS_POS] = (lat - fs[FS_REF]) * DEG2RAD * EARTH_RADIUS
+        fs[FS_POS + 1] = (lon - fs[FS_REF + 1]) * DEG2RAD * EARTH_RADIUS * fs[FS_REF_COS]
+        fs[FS_POS + 2] = fs[FS_REF + 2] - alt
     }
     let two: f32 = 2.0
     let one: f32 = 1.0
@@ -372,7 +395,7 @@ pub fn control(
         oo[OI_ACC + k] = 0.0
         oo[OI_POS_SP + k] = fs[FS_POS_SP + k]
         oo[OI_VEL_SP + k] = fs[FS_VEL_SP + k]
-        oo[OI_ACC_SP + k] = _nan()
+        oo[OI_ACC_SP + k] = if now == MISSION { fs[FS_ACC_SP + k] } else { _nan() }
     }
     oo[OI_YAW] = fs[FS_YAW]
     oo[OI_YAW_SP] = fs[FS_YAW_SP]

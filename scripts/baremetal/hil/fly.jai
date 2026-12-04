@@ -101,6 +101,11 @@ class Run {
     }
 }
 
+fn _fb(core: FlightCore, name: str, k: int) -> float {
+    let v: list[float] = core.bufs[name]
+    return v[k]
+}
+
 fn fly_host(run: Run) -> void {
     let core = FlightCore()
     let t0 = monotonic_ns()
@@ -108,6 +113,9 @@ fn fly_host(run: Run) -> void {
         let t = run.sim.time_us
         let reply = core.feed(run.frames())
         if not run.apply(run.parser.feed(reply), t) { throw ValueError(f"no actuator reply at {t}") }
+        if env("FLY_DEBUG") is not null and t % 1000000 == 0 {
+            print(f"t {t / 1.0e6:.0f} phase {core.istate(flight.FI_PHASE)} est {core.state(flight.FS_POS):.2f} {core.state(flight.FS_POS + 1):.2f} {core.state(flight.FS_POS + 2):.2f} vz {core.state(flight.FS_VEL + 2):.2f} sp {core.state(flight.FS_POS_SP):.2f} {core.state(flight.FS_POS_SP + 1):.2f} {core.state(flight.FS_POS_SP + 2):.2f} home {core.state(flight.FS_HOME + 2):.2f} gnss {core.istate(flight.FI_GNSS)} upd {core.istate(flight.FI_UPDATES)} alt {_fb(core, "f", 2494):.2f} st789 {_fb(core, "f", 7):.2f} {_fb(core, "f", 8):.2f} {_fb(core, "f", 9):.2f} op {_fb(core, "f", 1497):.2f} {_fb(core, "f", 1498):.2f} {_fb(core, "f", 1499):.2f}")
+        }
         run.sim.step()
         run.steps += 1
     }
