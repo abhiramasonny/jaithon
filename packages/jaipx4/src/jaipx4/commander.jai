@@ -8,6 +8,7 @@ from .paramstore import ParamStore
 from .failsafe import Failsafe, FailsafeFlags, FailsafeState, mode_requirements, failsafe_defaults, ACTION_WARN, ACTION_DISARM, ACTION_TERMINATE, VEHICLE_TYPE_ROTARY_WING
 from .health_checks import HealthChecks, HealthInputs, CheckContext, BatteryState, NAV_ALL, HC_SYSTEM, LOG_ERROR
 from .failure_detector import FailureDetector, FailureDetectorInputs
+from .failure_injection import Config, process_battery
 from .topics import VehicleStatus, VehicleControlMode, HomePosition, VehicleCommand, VehicleLocalPosition, VehicleGlobalPosition, VehicleAttitude, VehicleAttitudeSetpoint, VehicleLandDetected, MissionResult, ARMING_STATE_ARMED, ARMING_STATE_DISARMED, NAV_MANUAL, NAV_ALTCTL, NAV_POSCTL, NAV_AUTO_MISSION, NAV_AUTO_LOITER, NAV_AUTO_RTL, NAV_ACRO, NAV_DESCEND, NAV_TERMINATION, NAV_OFFBOARD, NAV_STAB, NAV_AUTO_TAKEOFF, NAV_AUTO_LAND, NAV_AUTO_FOLLOW_TARGET, NAV_AUTO_PRECLAND, NAV_ORBIT
 
 pub const CMD_NAV_WAYPOINT: int = 16
@@ -427,6 +428,8 @@ pub class Commander {
     pub var checks: HealthChecks
     pub var failure_detector: FailureDetector
     pub var battery: BatteryState
+    #: The battery simulator's `failure_injection` config (battery Off suppresses, Wrong reports SYS_FAIL_BAT_LVL).
+    pub var failure_config: Config
     var ctx: CheckContext
     var last_check: int
     var last_bat: int
@@ -476,6 +479,7 @@ pub class Commander {
         self.checks = HealthChecks(p)
         self.failure_detector = FailureDetector(p)
         self.battery = BatteryState()
+        self.failure_config = Config()
         self.ctx = CheckContext()
         self.last_check = -1000000000
         self.last_bat = 0
@@ -927,7 +931,13 @@ pub class Commander {
         self.battery_voltage = (ve + self.battery_remaining * (vc - ve)) *
             self.p.get("BAT1_N_CELLS")
         self.last_bat = if self.armed() { now } else { 0 }
-        let b = self.battery
+        let last = self.battery
+        let b = BatteryState()
+        b.connected = last.connected
+        b.required = last.required
+        b.faults = last.faults
+        b.time_remaining_s = last.time_remaining_s
+        b.warning = last.warning
         let r = self.battery_remaining
         b.timestamp = now
         b.remaining = r
@@ -942,6 +952,8 @@ pub class Commander {
                 0
             }
         }
+        let _u = self.failure_config.update()
+        if process_battery(self.failure_config, 1, b, self.p) { self.battery = b }
     }
 
     #: One Commander cycle at `now` (us) with the new commands; returns whether vehicle_status was published.

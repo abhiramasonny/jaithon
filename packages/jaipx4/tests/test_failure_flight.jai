@@ -105,3 +105,27 @@ fn test_no_manager_without_sys_failure_en() -> void {
     assert_eq(s.take_acks().len(), 0)
     assert_eq(s.failure_topic.generation, 0)
 }
+
+#: The battery simulator's process_battery: Wrong reports SYS_FAIL_BAT_LVL (3, emergency) just below BAT_EMERGEN_THR,
+#: Off stops the battery_status updates.
+fn test_battery_wrong_and_off_on_the_ground() -> void {
+    let sitl = Sitl(make_sim("mission", 2), ParamStore(), 0, 9, -1, 0, "")
+    sitl.links = []
+    let s = sitl.stack
+    while s.now < 3000000 { sitl.step() }
+    assert_eq(s.commander.battery.warning, 0)
+    s.command(_cmd(420, [100.0, 4.0, 1.0]))
+    assert_true(_acked(s, 420, 0))
+    while s.now < 3500000 { sitl.step() }
+    assert_eq(s.commander.battery.warning, 3)
+    assert_true(s.commander.battery.remaining < s.params.get("BAT_EMERGEN_THR"))
+    s.command(_cmd(420, [100.0, 1.0, 1.0]))
+    while s.now < 4000000 { sitl.step() }
+    let frozen = s.commander.battery.timestamp
+    while s.now < 4500000 { sitl.step() }
+    assert_eq(s.commander.battery.timestamp, frozen)
+    s.command(_cmd(420, [100.0, 0.0, 0.0]))
+    while s.now < 5000000 { sitl.step() }
+    assert_true(s.commander.battery.timestamp > frozen)
+    assert_eq(s.commander.battery.warning, 0)
+}

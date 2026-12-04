@@ -15,7 +15,7 @@ from .commander import Commander, CommanderInputs, CommandAck
 from .navigator import Navigator
 from .trajectory import AutoTrajectory
 import .auto as auto
-from .failure_injection import FailureInjectionManager, FailureInjectionTopic, VEHICLE_CMD_INJECT_FAILURE
+from .failure_injection import Config, FailureInjectionManager, FailureInjectionTopic, VEHICLE_CMD_INJECT_FAILURE
 from .topics import TrajectorySetpoint, VehicleConstraints, VehicleControlMode, VehicleLandDetected, HoverThrustEstimate, VehicleAttitudeSetpoint, VehicleCommand, PositionSetpointTriplet, MissionResult, MissionItem, NAV_OFFBOARD
 
 const ONE_G: float = 9.80665
@@ -106,6 +106,7 @@ pub class FlightStack {
         self.land_detector = MulticopterLandDetector(pd)
         self.hte_module = MulticopterHoverThrustEstimator(pd)
         self.commander = Commander(params)
+        self.commander.failure_config = Config(self.failure_topic)
         self.navigator = Navigator(params)
         self.flight_task = AutoTrajectory(pd)
         self.land = VehicleLandDetected()
