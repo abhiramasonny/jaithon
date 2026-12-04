@@ -8,3 +8,6 @@ import jairos.control.controllers.diff_drive as _diff_drive
 import jairos.control.controllers.gripper as _gripper
 import jairos.control.controllers.sensors as _sensors
 import jairos.control.controllers.pid as _pid
+import jairos.control.controllers.steering as _steering
+import jairos.control.controllers.mecanum as _mecanum
+import jairos.control.controllers.admittance as _admittance

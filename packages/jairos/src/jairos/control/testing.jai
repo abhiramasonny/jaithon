@@ -107,6 +107,54 @@ pub fn diffbot_urdf() -> str {
     return out + "    </sensor>\n  </ros2_control>\n</robot>\n"
 }
 
+#: A URDF of a wheeled base on mock hardware with dynamics: each name in `wheels` is a continuous joint with a
+#: velocity command, each name in `steering` a revolute joint with a position command; all report position
+#: and velocity.
+pub fn wheeled_urdf(wheels: list[str], steering: list[str] = []) -> str {
+    var out = "<?xml version=\"1.0\"?>\n<robot name=\"base\">\n  <link name=\"base_link\"/>\n"
+    for j in wheels + steering {
+        let kind = if steering.contains(j) { "revolute" } else { "continuous" }
+        let lim = if kind == "revolute" {
+            "<limit lower=\"-1.2\" upper=\"1.2\" effort=\"10\" velocity=\"10\"/>"
+        } else {
+            ""
+        }
+        out += f"  <link name=\"{j}_link\"/>\n  <joint name=\"{j}\" type=\"{kind}\"><parent link=\"base_link\"/><child link=\"{j}_link\"/><axis xyz=\"0 0 1\"/>{lim}</joint>\n"
+    }
+    out += "  <ros2_control name=\"BaseSystem\" type=\"system\">\n" +
+        _hardware({"calculate_dynamics": "true"})
+    for j in wheels + steering {
+        let cmd = if steering.contains(j) { "position" } else { "velocity" }
+        out += f"    <joint name=\"{j}\">\n" + _iface("command_interface", cmd, null)
+        out += _iface("state_interface", "position", 0.0) +
+            _iface("state_interface", "velocity", 0.0) +
+            "    </joint>\n"
+    }
+    return out + "  </ros2_control>\n</robot>\n"
+}
+
+#: A URDF of a planar 2-link arm (joint1 about z at the base, joint2 about z 0.5 m out, tool 0.5 m further)
+#: on mock hardware with position commands and a force-torque sensor `ft` at `tool`.
+pub fn ft_arm_urdf() -> str {
+    var out = "<?xml version=\"1.0\"?>\n<robot name=\"ftarm\">\n  <link name=\"base_link\"/><link name=\"l1\"/><link name=\"l2\"/><link name=\"tool\"/>\n"
+    out += "  <joint name=\"joint1\" type=\"revolute\"><parent link=\"base_link\"/><child link=\"l1\"/><axis xyz=\"0 0 1\"/><limit lower=\"-3\" upper=\"3\" effort=\"10\" velocity=\"2\"/></joint>\n"
+    out += "  <joint name=\"joint2\" type=\"revolute\"><parent link=\"l1\"/><child link=\"l2\"/><origin xyz=\"0.5 0 0\" rpy=\"0 0 0\"/><axis xyz=\"0 0 1\"/><limit lower=\"-3\" upper=\"3\" effort=\"10\" velocity=\"2\"/></joint>\n"
+    out += "  <joint name=\"tool_joint\" type=\"fixed\"><parent link=\"l2\"/><child link=\"tool\"/><origin xyz=\"0.5 0 0\" rpy=\"0 0 0\"/></joint>\n"
+    out += "  <ros2_control name=\"FtArm\" type=\"system\">\n" + _hardware({})
+    for j in ["joint1", "joint2"] {
+        out += f"    <joint name=\"{j}\">\n" +
+            _iface("command_interface", "position", null) +
+            _iface("state_interface", "position", 0.0) +
+            _iface("state_interface", "velocity", 0.0) +
+            "    </joint>\n"
+    }
+    out += "    <sensor name=\"ft\">\n"
+    for k in ["force.x", "force.y", "force.z", "torque.x", "torque.y", "torque.z"] {
+        out += _iface("state_interface", k, 0.0)
+    }
+    return out + "    </sensor>\n  </ros2_control>\n</robot>\n"
+}
+
 #: A controller manager, its executor and a `probe` node on one manual clock. `run(n)` advances the clock
 #: one period per cycle, steps read, update and write, then lets the executor deliver messages.
 pub class ControlRig {

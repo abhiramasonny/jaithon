@@ -1,7 +1,8 @@
 #: Controllers (controller_interface): the lifecycle every controller goes through, the interfaces it
 #: asks for, chainable controllers with reference interfaces, and the registry controller types resolve in.
-from ..lifecycle import LifecycleState, TransitionCallbackReturn
+from ..lifecycle import LifecycleNode, LifecycleState, TransitionCallbackReturn
 from ..node import Node
+from ..runtime import Context
 from ..params import ParameterType, ParameterUninitializedError
 from ..time import Time, Duration
 from ..log import Logger
@@ -42,6 +43,7 @@ pub class ControllerInterface {
     pub var reference_names: list[str]
     pub var reference_slots: list[int]
     pub var values: list[float]
+    pub var robot_description: str
 
     pub fn init(self) { self.base_setup() }
 
@@ -61,6 +63,7 @@ pub class ControllerInterface {
         self.reference_names = []
         self.reference_slots = []
         self.values = []
+        self.robot_description = ""
     }
 
     #: Declare parameters here; FAILURE or ERROR keeps the controller from loading.
@@ -205,6 +208,48 @@ pub fn float_list_param(node: Node, name: str) -> list[float] {
         return []
     }
     return []
+}
+
+#: The lifecycle node of a controller, as ros2_control Jazzy makes it: named after the controller,
+#: without lifecycle services or transition events, its transitions running the controller's callbacks.
+pub class ControllerNode extends LifecycleNode {
+    pub var controller: ControllerInterface
+
+    pub fn init(
+        self,
+        controller: ControllerInterface,
+        name: str,
+        namespace: str = "",
+        context: Context? = null,
+        cli_args: list[str] = []
+    ) {
+        super.init(name, namespace, context, cli_args, enable_communication_interface: false)
+        self.controller = controller
+    }
+
+    pub fn on_configure(self, state: LifecycleState) -> TransitionCallbackReturn {
+        return self.controller.on_configure(state)
+    }
+
+    pub fn on_cleanup(self, state: LifecycleState) -> TransitionCallbackReturn {
+        return self.controller.on_cleanup(state)
+    }
+
+    pub fn on_activate(self, state: LifecycleState) -> TransitionCallbackReturn {
+        return self.controller.on_activate(state)
+    }
+
+    pub fn on_deactivate(self, state: LifecycleState) -> TransitionCallbackReturn {
+        return self.controller.on_deactivate(state)
+    }
+
+    pub fn on_shutdown(self, state: LifecycleState) -> TransitionCallbackReturn {
+        return self.controller.on_shutdown(state)
+    }
+
+    pub fn on_error(self, state: LifecycleState) -> TransitionCallbackReturn {
+        return self.controller.on_error(state)
+    }
 }
 
 var _controllers: dict[str, any] = {}

@@ -6,6 +6,9 @@ from ..time import Time, Duration
 from .description import HardwareInfo, InterfaceInfo, parse_control_resources_from_urdf
 from .hardware import HardwareComponent, InterfaceDescription, ReturnType, make_hardware, state_label
 from .hardware import UNKNOWN, UNCONFIGURED, INACTIVE, ACTIVE, FINALIZED
+from .joint_limits import JointSaturationLimiter, limits_from_urdf, soft_limits_from_urdf
+from ..urdf.parser import parse as parse_urdf
+from ..urdf.model import Robot
 
 #: A claim that cannot be granted: the interface is unknown, unavailable or already claimed.
 pub class ResourceError extends RuntimeError {
@@ -102,6 +105,7 @@ pub class ResourceManager {
     pub var logger: Logger
     pub var rw: list[HardwareComponent]
     pub var writers: list[HardwareComponent]
+    pub var limiter: JointSaturationLimiter
 
     #: Load and initialize every component of `urdf` (an empty string loads nothing; `load_urdf` later).
     pub fn init(self, urdf: str = "") {
@@ -121,6 +125,7 @@ pub class ResourceManager {
         self.logger = get_logger("resource_manager")
         self.rw = []
         self.writers = []
+        self.limiter = JointSaturationLimiter()
         if urdf != "" { self.load_urdf(urdf) }
     }
 
@@ -129,10 +134,44 @@ pub class ResourceManager {
 
     #: Parse `urdf` and load, initialize and import each component it describes.
     pub fn load_urdf(self, urdf: str) -> void {
-        for info in parse_control_resources_from_urdf(urdf) {
+        let infos = parse_control_resources_from_urdf(urdf)
+        for info in infos {
             let hw = make_hardware(info.hardware_plugin_name)
             self.import_component(hw, info)
         }
+        self.build_limiter(parse_urdf(urdf), infos)
+    }
+
+    fn build_limiter(self, robot: Robot, infos: list[HardwareInfo]) -> void {
+        for info in infos {
+            for j in info.joints {
+                let uj = robot.joint(j.name)
+                if uj == null { continue }
+                let joint = uj ?? (throw ResourceError(j.name))
+                let limits = limits_from_urdf(joint)
+                for c in j.command_interfaces {
+                    let lo = if c.min != "" { c.min.to_float() ?? -1e308 } else { -1e308 }
+                    let hi = if c.max != "" { c.max.to_float() ?? 1e308 } else { 1e308 }
+                    if c.min != "" or c.max != "" { limits.restrict(c.name, lo, hi) }
+                }
+                let n = j.name
+                let slots = [
+                    self.state_slots.get(n + "/position") ?? -1,
+                    self.state_slots.get(n + "/velocity") ?? -1,
+                    self.command_slots.get(n + "/position") ?? -1,
+                    self.command_slots.get(n + "/velocity") ?? -1,
+                    self.command_slots.get(n + "/effort") ?? -1,
+                    self.command_slots.get(n + "/acceleration") ?? -1,
+                ]
+                self.limiter.add_joint(n, limits, soft_limits_from_urdf(joint), slots)
+            }
+        }
+    }
+
+    #: Clamp every joint command to its limits (URDF limits, command interface `min`/`max` and soft limits)
+    #: for a cycle of `period`; the controller manager calls this before `write` when `enforce_command_limits` is set.
+    pub fn enforce_command_limits(self, period: Duration) -> int {
+        return self.limiter.enforce(self.values, float(period.nanoseconds) / 1e9)
     }
 
     fn add_state(self, owner: str, name: str, info: InterfaceInfo) -> void {

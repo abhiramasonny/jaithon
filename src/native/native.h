@@ -532,6 +532,10 @@ void       *jaiRenderTextureHdr(const void *data, size_t length, float clipSun, 
 bool        jaiRenderTextureProcedural(int kind, int size, uint32_t seed, const float *params,
                                        void **out);
 void        jaiRenderTextureFree(void *texture);
+bool        jaiImageEncode(const uint8_t *pixels, int width, int height, int channels, int bgr, int format,
+                           double quality, uint8_t *out, size_t capacity, size_t *written);
+bool        jaiImageDecodeSize(const uint8_t *data, size_t length, int *width, int *height, int *channels);
+bool        jaiImageDecode(const uint8_t *data, size_t length, int channels, int bgr, uint8_t *out, size_t capacity);
 void       *jaiRenderSceneNew(void);
 void        jaiRenderSceneFree(void *scene);
 int         jaiRenderNodeAdd(void *scene, void *mesh);

@@ -6,7 +6,7 @@ from .hardware import ReturnType, HardwareComponent, SystemInterface, ActuatorIn
 from .hardware import InterfaceDescription, PluginError, register_hardware, hardware_types, make_hardware
 from .hardware import state_label, state_id, UNKNOWN, UNCONFIGURED, INACTIVE, ACTIVE, FINALIZED
 from .resources import ResourceManager, ResourceError, LoanedStateInterface, LoanedCommandInterface
-from .controller import ControllerInterface, ChainableControllerInterface, InterfaceConfiguration, InterfaceConfigurationType
+from .controller import ControllerNode, ControllerInterface, ChainableControllerInterface, InterfaceConfiguration, InterfaceConfigurationType
 from .controller import register_controller, controller_types, make_controller, string_list_param, float_list_param
 from .manager import ControllerManager, ControllerManagerError, ControllerSpec, LoopStats, BEST_EFFORT, STRICT
 from .mock import GenericSystem
@@ -20,7 +20,7 @@ export { ReturnType, HardwareComponent, SystemInterface, ActuatorInterface, Sens
 export { InterfaceDescription, PluginError, register_hardware, hardware_types, make_hardware }
 export { state_label, state_id, UNKNOWN, UNCONFIGURED, INACTIVE, ACTIVE, FINALIZED }
 export { ResourceManager, ResourceError, LoanedStateInterface, LoanedCommandInterface }
-export { ControllerInterface, ChainableControllerInterface, InterfaceConfiguration, InterfaceConfigurationType }
+export { ControllerNode, ControllerInterface, ChainableControllerInterface, InterfaceConfiguration, InterfaceConfigurationType }
 export { register_controller, controller_types, make_controller, string_list_param, float_list_param }
 export { ControllerManager, ControllerManagerError, ControllerSpec, LoopStats, BEST_EFFORT, STRICT }
 export { GenericSystem, JointStateBroadcaster, ForwardCommandController, MultiInterfaceForwardCommandController }
@@ -36,3 +36,18 @@ export { GripperActionController, EffortGripperActionController, IMUSensorBroadc
 export { PidController }
 from .spawner import Spawner
 export { Spawner }
+from .joint_limits import JointLimits, SoftJointLimits, JointSaturationLimiter, limits_from_urdf, soft_limits_from_urdf, declare_joint_limits
+from .transmissions import Transmission, SimpleTransmission, DifferentialTransmission, FourBarLinkageTransmission, TransmissionError, load_transmission
+from .description import TransmissionEndInfo
+
+export { JointLimits, SoftJointLimits, JointSaturationLimiter, limits_from_urdf, soft_limits_from_urdf, declare_joint_limits }
+export { Transmission, SimpleTransmission, DifferentialTransmission, FourBarLinkageTransmission, TransmissionError, load_transmission }
+export { TransmissionEndInfo }
+from .controllers.steering import SteeringKinematics, SteeringController, AckermannSteeringController, BicycleSteeringController
+from .controllers.steering import TricycleSteeringController, BICYCLE_CONFIG, TRICYCLE_CONFIG, ACKERMANN_CONFIG
+from .controllers.mecanum import MecanumDriveController, MecanumOdometry
+from .controllers.admittance import AdmittanceController, jacobian, damped_pseudo_inverse
+
+export { SteeringKinematics, SteeringController, AckermannSteeringController, BicycleSteeringController }
+export { TricycleSteeringController, BICYCLE_CONFIG, TRICYCLE_CONFIG, ACKERMANN_CONFIG }
+export { MecanumDriveController, MecanumOdometry, AdmittanceController, jacobian, damped_pseudo_inverse }

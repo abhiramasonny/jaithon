@@ -68,7 +68,7 @@ fn _client(live: Live, fqn: str, timeout: float) -> SyncParametersClient? {
         eprint("Node not found")
         return null
     }
-    let wait = max(timeout, 30.0)
+    let wait = live.wait(max(timeout, 30.0))
     let c = SyncParametersClient(live.node, fqn, timeout_sec: wait)
     if not c.wait_for_service(wait) {
         eprint(f"Wait for service timed out waiting for parameter services for node {fqn}")

@@ -7,6 +7,7 @@ import jairos as ros
 from jairos import Context, TimeSource, SingleThreadedExecutor, Node, Time
 from jairos.image import encode_png, decode_png, encode_jpeg, decode_jpeg, ImagePublisher, ImageSubscriber
 from jairos.image import CameraPublisher, CameraSubscriber, camera_info_topic, compress, decompress, list_transports
+from jairos.image import encode_compressed_depth, decode_compressed_depth, CvBridge, CvBridgeError
 from jairos.message_filters import SimpleFilter, Cache, TimeSynchronizer, ApproximateTimeSynchronizer, Chain, PassThrough
 from jairos.msg.sensor_msgs import Image, CameraInfo
 from jairos.msg.std_msgs import Header
@@ -89,7 +90,12 @@ fn test_compressed_format_strings() -> void {
     assert_eq(decompress(p).encoding, "rgb8")
     assert_eq(
         list_transports(),
-        ["image_transport/raw", "image_transport/compressed", "image_transport/zstd"]
+        [
+            "image_transport/raw",
+            "image_transport/compressed",
+            "image_transport/zstd",
+            "image_transport/compressedDepth",
+        ]
     )
     assert_eq(camera_info_topic("/camera/image_raw"), "/camera/camera_info")
 }
@@ -178,4 +184,76 @@ fn test_cache_and_chain() -> void {
     chain.add(Stamped(1, "x"))
     assert_eq(out, ["x"])
     assert_eq(chain.get_filter(1).cache.len(), 1)
+}
+
+fn test_compressed_depth_both_kinds() -> void {
+    let w = 4
+    let h = 2
+    let depths = [0.5, 1.0, 2.0, 9.5, 12.0, 0.25, 3.0, 4.0]
+    let img = Image(height: h, width: w, encoding: "32FC1", step: w * 4)
+    img.data = __prim__.bytes_pack(0, "8f", [depths])
+    let (data, format) = encode_compressed_depth(img)
+    assert_eq(format, "32FC1; compressedDepth png")
+    let head: list[any] = __prim__.bytes_unpack("iff", data, 0, 0)
+    assert_eq(head[0], 0)
+    assert_true(head[1] == 10100.0)
+    let back = decode_compressed_depth(data, "32FC1")
+    let got: list[any] = __prim__.bytes_unpack("8f", back.data, 0, 0)
+    let vals: list[float] = got[0]
+    for i in 0..8 {
+        if depths[i] >= 10.0 {
+            assert_true(vals[i] != vals[i], f"{i} should be NaN")
+        } else {
+            let rel = (vals[i] - depths[i]) / depths[i]
+            assert_true(rel < 0.002 and rel > -0.002, f"{i}: {vals[i]} vs {depths[i]}")
+        }
+    }
+    let mm = Image(height: 1, width: 3, encoding: "16UC1", step: 6)
+    mm.data = __prim__.bytes_pack(0, "3H", [[500, 12000, 9999]])
+    let (d16, f16) = encode_compressed_depth(mm)
+    assert_eq(f16, "16UC1; compressedDepth png")
+    let b16 = decode_compressed_depth(d16, "16UC1")
+    let raw: list[any] = __prim__.bytes_unpack("3H", b16.data, 0, 0)
+    assert_eq(raw[0], [500, 0, 9999])
+}
+
+fn _jaicv_ok() -> bool {
+    try {
+        __prim__.import_module("jaicv.core.mat").Mat.from_bytes(1, 1, 0, bytes([1]))
+        return true
+    } catch e: Error {
+        return false
+    }
+}
+
+fn test_cv_bridge_round_trips_and_conversions() -> void {
+    if not _jaicv_ok() { return }
+    let bridge = CvBridge()
+    let img = rgb_image()
+    let mat = bridge.imgmsg_to_cv2(img)
+    assert_eq((mat.rows, mat.cols, mat.channels()), (24, 32, 3))
+    let back = bridge.cv2_to_imgmsg(mat, "rgb8")
+    assert_eq(back.data, img.data)
+    assert_eq(bridge.cv2_to_imgmsg(mat).encoding, "8UC3")
+    let bgr = bridge.imgmsg_to_cv2(img, "bgr8").to_bytes()
+    assert_eq(
+        bgr.slice(0, 6),
+        bytes([img.data[2], img.data[1], img.data[0], img.data[5], img.data[4], img.data[3]])
+    )
+    let gray = bridge.imgmsg_to_cv2(img, "mono8")
+    assert_eq(gray.channels(), 1)
+    let px = img.data
+    let want = int(0.299 * float(px[3]) + 0.587 * float(px[4]) + 0.114 * float(px[5]) + 0.5)
+    let g = gray.to_bytes()[1]
+    assert_true(g - want <= 1 and want - g <= 1, f"{g} vs {want}")
+    assert_throws(CvBridgeError, || bridge.cv2_to_imgmsg(mat, "mono16"))
+    let depth = Image(height: 1, width: 2, encoding: "32FC1", step: 8)
+    depth.data = __prim__.bytes_pack(0, "2f", [[1.5, -2.0]])
+    let dm = bridge.imgmsg_to_cv2(depth)
+    assert_eq(dm.to_list(), [1.5, -2.0])
+    assert_eq(bridge.cv2_to_imgmsg(dm, "32FC1").data, depth.data)
+    let c = bridge.cv2_to_compressed_imgmsg(bridge.imgmsg_to_cv2(img, "bgr8"), "png")
+    assert_eq(c.format, "png")
+    let again = bridge.compressed_imgmsg_to_cv2(c, "rgb8")
+    assert_eq(bridge.cv2_to_imgmsg(again, "rgb8").data, img.data)
 }

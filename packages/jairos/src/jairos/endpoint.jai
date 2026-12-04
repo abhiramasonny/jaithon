@@ -895,6 +895,8 @@ pub class Subscription[T] {
     pub var group: any
     #: Whether messages from other processes arrive as `Loan`s read in place (see `receive_loans`).
     pub var loaned: bool
+    #: Whether this subscription is in its runtime's `ready` list.
+    pub var listed: bool
     #: Topic statistics fed after each callback (`topic_stats.SubscriptionStatistics`), or null.
     pub var stats: any
     let node: any
@@ -950,6 +952,7 @@ pub class Subscription[T] {
         self.callback = callback
         self.group = group
         self.loaned = false
+        self.listed = false
         self.stats = null
         self.type_name = ros_type.TYPE_NAME
         self.with_info = with_info
@@ -1016,6 +1019,7 @@ pub class Subscription[T] {
             "ignore_local": ignore_local_publications,
             "adapter": id(adapter),
         }
+        if node.rt.port != null and node.rt.port.recv != null { rec["np"] = node.rt.port.recv.port }
         let sec = node.context.security
         if sec != null { sec.check_local(topic, false, me) }
         node.rt.domain.check_open(f"subscription to {self.topic}")
@@ -1035,6 +1039,10 @@ pub class Subscription[T] {
         if self.closed { return 0 }
         self.queue.push(entry)
         self.rt.backlog += 1
+        if not self.listed {
+            self.listed = true
+            self.rt.ready.push(self)
+        }
         self.received += 1
         if self.qos.deadline_ns > 0 { self.deadline_due = self.rt.domain.time.steady_ns() + self.qos.deadline_ns }
         entry.push(self.rt.domain.time.system_ns())
@@ -1095,6 +1103,10 @@ pub class Subscription[T] {
                 continue
             }
             self.compact()
+            if not self.listed and self.head < self.queue.len() {
+                self.listed = true
+                self.rt.ready.push(self)
+            }
             return e
         }
         return null
