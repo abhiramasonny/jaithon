@@ -8,6 +8,9 @@ import .ieee as ie
 from .mavlink import Message
 from .paramstore import ParamStore, crc32part
 from .topics import VehicleCommand, MissionItem
+from .ftp import MavlinkFtp
+from .log_handler import LogHandler
+from .metadata import Metadata
 
 pub const MODE_NORMAL: int = 0
 pub const MODE_ONBOARD: int = 2
@@ -158,6 +161,10 @@ pub class MavlinkLink {
     var slow_last: int
     var statustext_id: int
     var command_peers: dict[int, list[int]]
+    var ftp: MavlinkFtp?
+    var logs: LogHandler?
+    var metadata: Metadata?
+    var files_last: int
 
     pub fn init(
         self,
@@ -208,6 +215,17 @@ pub class MavlinkLink {
         self.slow_last = 0
         self.statustext_id = 0
         self.command_peers = {}
+        self.ftp = null
+        self.logs = null
+        self.metadata = null
+        self.files_last = -1000000
+    }
+
+    #: Serve MAVLink FTP and the log protocol from the SITL working directory `root`, and COMPONENT_METADATA.
+    pub fn enable_files(self, root: str, metadata: Metadata?) -> void {
+        self.ftp = MavlinkFtp(root, self.vehicle.params(), self.sysid, self.compid)
+        self.logs = LogHandler(root, self.sysid, self.compid)
+        self.metadata = metadata
     }
 
     #: Send message `name` with `fields` to the peer.
@@ -299,6 +317,21 @@ pub class MavlinkLink {
         }
         self._params_out()
         self._mission_out(now)
+        if now - self.files_last > 10000 {
+            self.files_last = now
+            self._files_out(now)
+        }
+    }
+
+    fn _files_out(self, now: int) -> void {
+        let ftp = self.ftp
+        if ftp is not null {
+            for fields in ftp.send(now) { self.send("FILE_TRANSFER_PROTOCOL", fields) }
+        }
+        let logs = self.logs
+        if logs is not null {
+            for (name, fields) in logs.send() { self.send(name, fields) }
+        }
     }
 
     #: Cap every stream at `hz` (headless scenario runs, where nobody reads 50 Hz telemetry).
@@ -399,6 +432,22 @@ pub class MavlinkLink {
             n == "SET_POSITION_TARGET_GLOBAL_INT" or
             n == "SET_ATTITUDE_TARGET" {
             if self._targets_us(m) { self.vehicle.offboard(m) }
+        } elif n == "FILE_TRANSFER_PROTOCOL" {
+            let ftp = self.ftp
+            if ftp is not null {
+                let replies = ftp.handle(
+                    m.int_of("target_system"),
+                    m.int_of("target_component"),
+                    m.get("payload"),
+                    m.sysid,
+                    m.compid,
+                    self.vehicle.now()
+                )
+                for fields in replies { self.send("FILE_TRANSFER_PROTOCOL", fields) }
+            }
+        } elif n.starts_with("LOG_") {
+            let logs = self.logs
+            if logs is not null { logs.handle(n, m.values) }
         }
     }
 
@@ -482,6 +531,27 @@ pub class MavlinkLink {
     }
 
     fn _request_message(self, id: int, params: list[float], m: Message) -> void {
+        let meta = self.metadata
+        if (id == 397 or id == 395) and meta is not null {
+            let boot = self.vehicle.now() // 1000
+            if id == 397 {
+                self.send(
+                    "COMPONENT_METADATA",
+                    {"time_boot_ms": boot, "file_crc": meta.crc, "uri": meta.uri}
+                )
+            } else {
+                self.send(
+                    "COMPONENT_INFORMATION",
+                    {
+                        "time_boot_ms": boot,
+                        "general_metadata_file_crc": meta.crc,
+                        "general_metadata_uri": meta.uri,
+                    }
+                )
+            }
+            self.ack(512, 0, m.sysid, m.compid)
+            return
+        }
         let supported = [0, 1, 24, 30, 31, 32, 33, 49, 74, 105, 111, 141, 147, 148, 242, 245, 300]
         if id in supported and self._send_message_by_id(id) {
             self.ack(512, 0, m.sysid, m.compid)

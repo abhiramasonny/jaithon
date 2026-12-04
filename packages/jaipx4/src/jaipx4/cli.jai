@@ -48,20 +48,23 @@ pub fn fly(scenario: str, out: str, seed: int = 1) -> bool {
     return s.ok
 }
 
-#: Run JaiPX4 SITL for QGroundControl until interrupted (or for `seconds` of sim time when positive).
+#: Run JaiPX4 SITL for QGroundControl until interrupted (or for `seconds` of sim time when positive). With a `root`
+#: the links serve it over MAVLink FTP (PX4's SITL working directory: `etc/extras`, logs in `fs/log/<date>`).
 pub fn serve(
     seconds: float = -1.0,
     realtime: bool = true,
     gcs_remote: int = 14550,
     log_dir: str = "",
     gcs_local: int = 18570,
-    onboard_local: int = 14580
+    onboard_local: int = 14580,
+    root: str = ""
 ) -> void {
     let sim = make_sim("mission", 1)
     let params = ParamStore()
     let path = if log_dir == "" { "" } else { f"{log_dir}/jaipx4.ulg" }
     if log_dir != "" { let _mk = os.run_checked(["mkdir", "-p", log_dir]) }
-    let sitl = Sitl(sim, params, gcs_local, gcs_remote, onboard_local, 14540, path)
+    if root != "" { let _mk = os.run_checked(["mkdir", "-p", f"{root}/fs"]) }
+    let sitl = Sitl(sim, params, gcs_local, gcs_remote, onboard_local, 14540, path, root)
     print(
         f"JaiPX4 SITL: x500 on jaiZebo; MAVLink GCS link UDP 127.0.0.1:{gcs_local} -> {gcs_remote}, onboard {onboard_local} -> 14540"
     )
@@ -96,6 +99,7 @@ fn main() {
         var logs = ""
         var local = 18570
         var onboard = 14580
+        var root = ""
         var i = 1
         while i < args.len() {
             if args[i] == "--seconds" and i + 1 < args.len() {
@@ -115,13 +119,17 @@ fn main() {
             } elif args[i] == "--log" and i + 1 < args.len() {
                 logs = args[i + 1]
                 i += 1
+            } elif args[i] == "--root" and i + 1 < args.len() {
+                root = args[i + 1]
+                i += 1
             }
             i += 1
         }
-        serve(seconds, realtime, remote, logs, local, onboard)
+        if root == "" { root = f"{os.temp_dir()}/jaipx4-{local}" }
+        serve(seconds, realtime, remote, logs, local, onboard, root)
     } else {
         print(
-            "usage: jaipx4 fly <mission|steps|wind> <out-dir> [seed] | reference <mission|steps|wind> <out-dir> [seed] | serve [--seconds S] [--fast] [--gcs-port P] [--gcs-local P] [--onboard-local P (-1 disables)] [--log DIR]"
+            "usage: jaipx4 fly <mission|steps|wind> <out-dir> [seed] | reference <mission|steps|wind> <out-dir> [seed] | serve [--seconds S] [--fast] [--gcs-port P] [--gcs-local P] [--onboard-local P (-1 disables)] [--log DIR] [--root DIR (default $TMPDIR/jaipx4-<gcs-local>)]"
         )
         os.exit(2)
     }
