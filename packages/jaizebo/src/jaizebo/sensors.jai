@@ -120,6 +120,27 @@ pub fn baro(s: list[float], r: list[int]) -> float {
     return pressure(sensor_position(s)[2]) + BARO_SIGMA * gaussian(r)
 }
 
+#: Differential pressure (Pa) of a pitot tube along body X, as gz-sensors' AirSpeedSensor computes it: air density
+#: from the ISA temperature at the home elevation plus height, `q = sign(u) 0.5 rho u^2` for the body-X air velocity
+#: `u` (velocity minus `wind`, ENU m/s), plus Gaussian noise of `sigma` Pa.
+pub fn airspeed_pressure(
+    s: list[float],
+    wind: list[float],
+    r: list[int],
+    sigma: float = 0.01
+) -> float {
+    let m = rotation(s)
+    let v = sensor_velocity(s)
+    let ax = v[0] - wind[0]
+    let ay = v[1] - wind[1]
+    let az = v[2] - wind[2]
+    let u = m[0] * ax + m[3] * ay + m[6] * az
+    let t = 288.15 - 0.0065 * (HOME_ALT + sensor_position(s)[2])
+    let rho = 1.225 / (288.15 / t) ** 4.256
+    let q = 0.5 * rho * u * u
+    return (if u < 0.0 { -q } else { q }) + sigma * gaussian(r)
+}
+
 #: Magnetometer sample in gauss, FRD body frame.
 pub fn mag(s: list[float], r: list[int]) -> list[float] {
     let m = rotation(s)

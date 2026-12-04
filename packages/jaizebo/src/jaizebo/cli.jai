@@ -16,6 +16,9 @@ from .robot_sensors import RobotSensors
 from .ros_bridge import RosBridge
 from .scenario import Gcs, Scenario
 from .sim import Sim
+import .physics as physics
+import .x500 as x500
+from .x500_rig import X500Rig
 from .viewer import SimViewer, record
 
 const SETTLE_STEPS: int = 500
@@ -97,13 +100,15 @@ pub fn prime(out: str, seed: int = 1) -> bool {
 }
 
 #: Fly `scenario` (`mission` or `steps`) with PX4 on `simulator` (`jaizebo` or `gz`) in the PX4 gz
-#: world `world` (`default` or `windy`), writing results into `out`.
+#: world `world` (`default` or `windy`), writing results into `out`. With `render` (jaiZebo only) the `X500Rig` cameras,
+#: lidar and airspeed run alongside on sim time.
 pub fn fly(
     simulator: str,
     out: str,
     seed: int = 1,
     scenario_name: str = "mission",
-    world: str = "default"
+    world: str = "default",
+    render: bool = false
 ) -> bool {
     if scenario_name != "mission" and scenario_name != "steps" {
         throw ValueError(f"unknown scenario {scenario_name}: expected mission or steps")
@@ -132,6 +137,14 @@ pub fn fly(
             throw OSError("PX4 did not connect to jaiZebo")
         }
         pump = _paced(b, gcs, free)
+        if render {
+            let rig = X500Rig(seed)
+            let stepped = pump
+            pump = fn() -> void {
+                stepped()
+                let _done = rig.update(sim)
+            }
+        }
     }
     let scenario = Scenario(gcs, pump)
     try {
@@ -148,6 +161,7 @@ pub fn fly(
         "scenario": scenario_name,
         "world": world,
         "seed": seed,
+        "rendered_sensors": render and simulator == "jaizebo",
         "ok": ok,
         "events_ms": scenario.events,
         "wall_s": wall,
@@ -176,16 +190,31 @@ pub fn fly(
     return ok
 }
 
-#: Standalone speed: `seconds` of sim time with physics, full sensors and HIL message encoding.
-pub fn bench(seconds: float = 60.0) -> float {
+#: Standalone speed: `seconds` of sim time with physics, IMU, baro, mag, GPS and HIL message encoding, and with
+#: `full` also the rendered sensors of `X500Rig` (RGB 1920x1080 and depth 640x480 at 30 Hz, a 1080-ray lidar at
+#: 30 Hz, airspeed at 50 Hz), hovering 2 m up. Returns the real-time factor.
+pub fn bench(seconds: float = 60.0, full: bool = false) -> float {
     let sim = Sim(7)
+    sim.state = physics.initial_state(0.0, 0.0, 2.0)
+    let hover = x500.motor_speed(0.7284, true)
+    for i in 0..4 { sim.state[physics.S_ROTOR + i] = hover }
     let n = int(seconds * 250.0)
-    var hover: list[float] = [0.7284, 0.7284, 0.7284, 0.7284]
-    sim.set_controls(hover, true)
+    let controls: list[float] = [0.7284, 0.7284, 0.7284, 0.7284]
+    sim.set_controls(controls, true)
+    var rig: X500Rig? = null
+    if full {
+        let r = X500Rig()
+        if not r.rendering() {
+            throw RuntimeError("full-sensor bench needs a Metal GPU with ray tracing")
+        }
+        rig = r
+    }
     var bytes_out = 0
     let t0 = monotonic_ns()
     for _k in 0..n {
         for f in sim.messages() { bytes_out += f.len() }
+        let r = rig
+        if r is not null { let _done = r.update(sim) }
         sim.step()
     }
     let wall = (monotonic_ns() - t0) / 1e9
@@ -193,6 +222,13 @@ pub fn bench(seconds: float = 60.0) -> float {
     print(
         f"{n} steps ({seconds} s sim) in {wall:.3f} s wall: {n / wall:.0f} steps/s, real-time factor {rtf:.1f}, {bytes_out} bytes encoded"
     )
+    let r = rig
+    if r is not null {
+        let c = r.sensors.sensors
+        print(
+            f"rendered: rgb {c[0].count} frames, depth {c[1].count}, lidar {c[2].count} scans in {r.render_ns / 1e9:.3f} s; airspeed {r.airspeed_samples} samples"
+        )
+    }
     return rtf
 }
 
@@ -314,17 +350,20 @@ fn main() {
         let seed = if args.len() > 3 { args[3].to_int() ?? 1 } else { 1 }
         let scenario_name = if args.len() > 4 { args[4] } else { "mission" }
         let world = if args.len() > 5 { args[5] } else { "default" }
-        if not fly(simulator, out, seed, scenario_name, world) { os.exit(1) }
+        let render = args.len() > 6 and args[6] == "--render"
+        if not fly(simulator, out, seed, scenario_name, world, render) { os.exit(1) }
     } elif cmd == "prime" {
         let out = if args.len() > 1 { args[1] } else { f"{os.temp_dir()}/jaizebo-px4" }
         if not prime(out) { os.exit(1) }
     } elif cmd == "bench" {
-        let _rtf = bench(if args.len() > 1 { args[1].to_float() ?? 60.0 } else { 60.0 })
+        let full = args.contains("--full")
+        let rest = args.filter(|a| a != "--full")
+        let _rtf = bench(if rest.len() > 1 { rest[1].to_float() ?? 60.0 } else { 60.0 }, full)
     } elif cmd == "run" {
         _run_args(args)
     } else {
         print(
-            "usage: jaizebo [serve | prime [px4-dir] | fly jaizebo|gz [out-dir] [seed] [mission|steps] [default|windy] | bench [seconds] | run <file> [--headless] [--ros] [--seconds S] [--record out.mp4] [--rtf (pace headless runs to real time)]]"
+            "usage: jaizebo [serve | prime [px4-dir] | fly jaizebo|gz [out-dir] [seed] [mission|steps] [default|windy] [--render] | bench [seconds] [--full] | run <file> [--headless] [--ros] [--seconds S] [--record out.mp4] [--rtf (pace headless runs to real time)]]"
         )
         os.exit(2)
     }

@@ -1,5 +1,5 @@
 #!/bin/sh
-# jaiZebo entry point: `jaizebo serve`, `jaizebo prime [px4-dir]`, `jaizebo fly jaizebo|gz [out-dir] [seed] [mission|steps] [default|windy]`, `jaizebo bench [seconds]`, `jaizebo run <file> [--headless] [--ros] [--seconds S] [--record out.mp4] [--rtf]`.
+# jaiZebo entry point: `jaizebo serve`, `jaizebo prime [px4-dir]`, `jaizebo fly jaizebo|gz [out-dir] [seed] [mission|steps] [default|windy] [--render]`, `jaizebo bench [seconds] [--full]`, `jaizebo run <file> [--headless] [--ros] [--seconds S] [--record out.mp4] [--rtf]`.
 here="$(cd "$(dirname "$0")" && pwd)"
 jaithon="${JAITHON:-$here/../../../jaithon}"
 [ -x "$jaithon" ] || jaithon=jaithon
