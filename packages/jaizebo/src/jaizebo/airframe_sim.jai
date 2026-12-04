@@ -14,6 +14,7 @@ from .mavlink import Message, Parser
 import .sensors as sensors
 from .sensors import GpsNoise, Schedule
 from .vehicles import Vehicle
+import .x500 as x500
 
 pub const ACCEL_GYRO: int = 0x3F
 pub const MAG_BITS: int = 0x1C0
@@ -40,6 +41,9 @@ pub class AirframeSim {
     pub var steps: int
     pub var armed: bool
     pub var elevation: float
+    pub var world: str
+    pub var wind: list[float]
+    var wind_magnitude: float
     pub var tracing: bool
     pub var trace: list[float]
     var noise: list[int]
@@ -56,7 +60,7 @@ pub class AirframeSim {
     var motor_channel: dict[int, int]
     var servo_channel: dict[int, int]
 
-    pub fn init(self, vehicle: Vehicle, seed: int = 1) {
+    pub fn init(self, vehicle: Vehicle, seed: int = 1, world: str = "default") {
         self.vehicle = vehicle
         self.airframe = Airframe(vehicle.model, vehicle.autostart)
         self.params = self.airframe.params
@@ -66,7 +70,11 @@ pub class AirframeSim {
         self.time_us = 0
         self.steps = 0
         self.armed = false
-        self.elevation = sensors.HOME_ALT
+        self.world = world
+        let (wind, elevation) = x500.world_settings(world)
+        self.wind = wind
+        self.elevation = elevation
+        self.wind_magnitude = 0.0
         self.tracing = false
         self.trace = []
         self.noise = sensors.rng(seed)
@@ -120,8 +128,16 @@ pub class AirframeSim {
         }
     }
 
-    #: Advance physics by one step.
+    #: Advance physics by one step. The world's wind ramps up as gz's WindEffects does (first-order, 1 s time constant
+    #: on the horizontal speed from rest) and reaches LiftDrag and the rotor drag through `P_WIND`.
     pub fn step(self) -> void {
+        let target = math.sqrt(self.wind[0] * self.wind[0] + self.wind[1] * self.wind[1])
+        if target > 0.0 {
+            let k = af.DT / 1.0
+            self.wind_magnitude = (1.0 - k) * self.wind_magnitude + k * target
+            self.params[af.P_WIND] = self.wind_magnitude * self.wind[0] / target
+            self.params[af.P_WIND + 1] = self.wind_magnitude * self.wind[1] / target
+        }
         st.step(self.state, self.params, self.cmd, self.scratch)
         self.time_us += 4000
         self.steps += 1

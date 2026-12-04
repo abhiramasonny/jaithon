@@ -12,6 +12,8 @@ pub class Vehicle {
     pub var outputs: list[int]
     #: Scenario parameters set for both simulators (on top of `px4.COMMON_PARAMS`).
     pub var scenario_params: dict[str, str]
+    #: `fw` or `vtol`: which mission `fleet` flies.
+    pub var kind: str
 
     pub fn init(
         self,
@@ -21,7 +23,8 @@ pub class Vehicle {
         world: str,
         motors: int,
         outputs: list[int],
-        scenario_params: dict[str, str]
+        scenario_params: dict[str, str],
+        kind: str = "fw"
     ) {
         self.name = name
         self.autostart = autostart
@@ -30,6 +33,7 @@ pub class Vehicle {
         self.motors = motors
         self.outputs = outputs
         self.scenario_params = scenario_params
+        self.kind = kind
     }
 
     #: Parameters that undo what the mavlink simulator path changes, so PX4 behaves as it does under gz.
@@ -59,6 +63,16 @@ pub fn all() -> dict[str, Vehicle] {
             1,
             [101, 201, 202, 203, 204, 205, 206],
             {"FW_LND_ABORT": "0"}
+        ),
+        "standard_vtol": Vehicle(
+            "standard_vtol",
+            4004,
+            "standard_vtol",
+            "default",
+            5,
+            [101, 102, 103, 104, 105, 201, 202, 203],
+            {},
+            "vtol"
         ),
     }
 }

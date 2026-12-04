@@ -49,6 +49,9 @@ pub const R_WMAX: int = 13
 pub const R_SLOW: int = 14
 pub const R_IROT: int = 15
 pub const R_TILT: int = 16
+#: The rotor link's z axis: MulticopterMotorModel applies thrust and the yaw reaction along it, while drag, the
+#: spin-up reaction and the gyroscopic momentum follow the joint axis (`R_AXIS`).
+pub const R_ZAXIS: int = 17
 pub const P_SERVOS: int = P_ROTORS + MAX_ROTORS * ROTOR_STRIDE
 pub const SERVO_STRIDE: int = 16
 pub const V_AXIS: int = 0
@@ -95,7 +98,31 @@ pub const W_MU2: int = 10
 pub const W_FDIR: int = 11
 pub const P_POINTS: int = P_WHEELS + MAX_WHEELS * WHEEL_STRIDE
 pub const POINT_STRIDE: int = 4
-pub const P_SIZE: int = P_POINTS + MAX_POINTS * POINT_STRIDE
+#: One AdvancedLiftDrag block (gz-sim AdvancedLiftDrag.cc), absent when `P_ADV + A_ON` is 0.
+pub const P_ADV: int = P_POINTS + MAX_POINTS * POINT_STRIDE
+pub const A_ON: int = 0
+pub const A_CP: int = 1
+pub const A_FORWARD: int = 4
+pub const A_UPWARD: int = 7
+pub const A_RHO: int = 10
+pub const A_AREA: int = 11
+pub const A_AR: int = 12
+pub const A_MAC: int = 13
+pub const A_EFF: int = 14
+pub const A_M: int = 15
+pub const A_K1: int = 16
+pub const A_K2: int = 17
+pub const A_STALL: int = 18
+#: CL0, CD0, Cem0, CLa, CYa, Cella, Cema, Cena, CLb, CYb, Cellb, Cemb, Cenb, Cema_stall in this order.
+pub const A_COEF: int = 19
+#: CDp, CYp, CLp, Cellp, Cemp, Cenp, then the q and r sets in the same order.
+pub const A_RATE: int = 33
+pub const A_NCTRL: int = 51
+#: Per control surface: servo index, direction, CD, CY, CL, Cell, Cem, Cen (per degree).
+pub const A_CTRL: int = 52
+pub const A_CTRL_STRIDE: int = 8
+pub const MAX_ADV_CTRL: int = 6
+pub const P_SIZE: int = P_ADV + A_CTRL + MAX_ADV_CTRL * A_CTRL_STRIDE
 
 #: The PX4-Autopilot checkout's gz models and airframes.
 pub fn px4_root() -> str {
@@ -116,6 +143,12 @@ fn _vec(p: Plugin, tag: str, fallback: list[float]) -> list[float] {
 }
 
 fn _v(v: Vector3) -> list[float] { return [v.x, v.y, v.z] }
+
+fn _unit(v: list[float]) -> list[float] {
+    let n = math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+    if n == 0.0 { return v }
+    return [v[0] / n, v[1] / n, v[2] / n]
+}
 
 fn _rot(t: Transform, v: list[float]) -> list[float] {
     return _v(t.rotation.rotate(Vector3(v[0], v[1], v[2])))
@@ -277,7 +310,12 @@ pub class Airframe {
         var servo_joints: list[str] = []
         for (name, _pl) in driven.items() { servo_joints.push(name) }
         for pl in m.plugins {
-            if pl.filename.contains("lift-drag") {
+            if pl.filename.contains("advanced-lift-drag") {
+                for cs in pl.element.find_all("control_surface") {
+                    let j = _child_text(cs, ["name"]) ?? ""
+                    if j != "" and not servo_joints.contains(j) { servo_joints.push(j) }
+                }
+            } elif pl.filename.contains("lift-drag") {
                 let j = pl.param("control_joint_name") ?? ""
                 if j != "" and not servo_joints.contains(j) { servo_joints.push(j) }
             }
@@ -292,7 +330,9 @@ pub class Airframe {
             if pl.filename.contains("multicopter-motor-model") {
                 self._rotor(nrot, pl, servo_joints)
                 nrot += 1
-            } elif pl.filename.contains("lift-drag") and not pl.filename.contains("advanced") {
+            } elif pl.filename.contains("advanced-lift-drag") {
+                self._advanced(pl, servo_joints)
+            } elif pl.filename.contains("lift-drag") {
                 self._surface(nsurf, pl, servo_joints)
                 nsurf += 1
             }
@@ -425,6 +465,8 @@ pub class Airframe {
         let child = m.link(link) ?? (throw ValueError(f"no link {link}"))
         p[o + R_IROT] = _axis_inertia(self, child, lt, axis)
         p[o + R_TILT] = -1.0
+        let z = _rot(lt, [0.0, 0.0, 1.0])
+        for a in 0..3 { p[o + R_ZAXIS + a] = z[a] }
         self.rotor_of_motor[int(_num(pl, "motorNumber", float(k)))] = k
     }
 
@@ -458,6 +500,100 @@ pub class Airframe {
         p[o + F_SERVO] = float(if servos.contains(j) { servos.index(j) } else { -1 })
         p[o + F_RAD_TO_CL] = _num(pl, "control_joint_rad_to_cl", 4.0)
         p[o + F_RADIAL] = if (pl.param("radial_symmetry") ?? "false") == "true" { 1.0 } else { 0.0 }
+    }
+
+    fn _advanced(self, pl: Plugin, servos: list[str]) -> void {
+        let p = self.params
+        let o = P_ADV
+        let link = pl.param("link_name") ?? "base_link"
+        if link != "base_link" {
+            throw ValueError(f"advanced lift-drag on link {link} is not supported yet")
+        }
+        if p[o + A_ON] > 0.5 {
+            throw ValueError("only one advanced lift-drag per model is supported")
+        }
+        p[o + A_ON] = 1.0
+        let cp = _vec(pl, "cp", [0.0, 0.0, 0.0])
+        let fw = _unit(_vec(pl, "forward", [1.0, 0.0, 0.0]))
+        let up = _unit(_vec(pl, "upward", [0.0, 0.0, 1.0]))
+        for a in 0..3 {
+            p[o + A_CP + a] = cp[a]
+            p[o + A_FORWARD + a] = fw[a]
+            p[o + A_UPWARD + a] = up[a]
+        }
+        p[o + A_RHO] = _num(pl, "air_density", 1.2041)
+        let area = _num(pl, "area", 1.0)
+        let ar = _num(pl, "AR", 0.0)
+        p[o + A_AREA] = area
+        p[o + A_AR] = ar
+        var mac = _num(pl, "mac", 0.0)
+        if math.fabs(mac) <= 1e-9 { mac = area / math.sqrt(area * ar) }
+        p[o + A_MAC] = mac
+        p[o + A_EFF] = _num(pl, "eff", 0.0)
+        p[o + A_M] = 15.0
+        p[o + A_K1] = -0.224
+        p[o + A_K2] = -0.115
+        p[o + A_STALL] = _num(pl, "alpha_stall", math.PI / 2.0)
+        let names = [
+            "CL0",
+            "CD0",
+            "Cem0",
+            "CLa",
+            "CYa",
+            "Cella",
+            "Cema",
+            "Cena",
+            "CLb",
+            "CYb",
+            "Cellb",
+            "Cemb",
+            "Cenb",
+            "Cema_stall",
+        ]
+        for (k, n) in names.enumerate() { p[o + A_COEF + k] = _num(pl, n, 0.0) }
+        let rates = [
+            "CDp",
+            "CYp",
+            "CLp",
+            "Cellp",
+            "Cemp",
+            "Cenp",
+            "CDq",
+            "CYq",
+            "CLq",
+            "Cellq",
+            "Cemq",
+            "Cenq",
+            "CDr",
+            "CYr",
+            "CLr",
+            "Cellr",
+            "Cemr",
+            "Cenr",
+        ]
+        for (k, n) in rates.enumerate() { p[o + A_RATE + k] = _num(pl, n, 0.0) }
+        let surfaces = pl.element.find_all("control_surface")
+        if surfaces.len() > MAX_ADV_CTRL {
+            throw ValueError("too many advanced lift-drag control surfaces")
+        }
+        p[o + A_NCTRL] = float(surfaces.len())
+        for (k, cs) in surfaces.enumerate() {
+            let c = o + A_CTRL + A_CTRL_STRIDE * k
+            let j = _child_text(cs, ["name"]) ?? ""
+            p[c] = float(if servos.contains(j) { servos.index(j) } else { -1 })
+            let fields = [
+                "direction",
+                "CD_ctrl",
+                "CY_ctrl",
+                "CL_ctrl",
+                "Cell_ctrl",
+                "Cem_ctrl",
+                "Cen_ctrl",
+            ]
+            for (f, n) in fields.enumerate() {
+                p[c + 1 + f] = (_child_text(cs, [n]) ?? "0").to_float() ?? 0.0
+            }
+        }
     }
 
     fn _wheel(self, k: int, joint: str, child: Link, col: Element, radius: float) -> void {

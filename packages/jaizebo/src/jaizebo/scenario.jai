@@ -44,6 +44,8 @@ pub class Gcs {
     pub var track: list[list[float]]
     pub var mission_requested: int
     pub var mission_acked: int
+    #: The mission item PX4 is flying (`MISSION_CURRENT.seq`), -1 until heard.
+    pub var mission_current: int
     pub var heard: bool
     pub var logging: bool
     pub var params: dict[str, float]
@@ -82,6 +84,7 @@ pub class Gcs {
         self.mission = []
         self.mission_requested = -1
         self.mission_acked = -1
+        self.mission_current = -1
         self.heard = false
         self.logging = false
         self.params = {}
@@ -198,6 +201,8 @@ pub class Gcs {
             let as_int: list[any] = __prim__.bytes_unpack("i", m.payload, 0, 0)
             let value: float = if kind == 6 { float(as_int[0]) } else { v["param_value"] }
             self.params[name] = value
+        } elif m.msgid == mav.MISSION_CURRENT {
+            self.mission_current = v["seq"]
         } elif m.msgid == mav.MISSION_ACK {
             self.mission_acked = v["type"]
             self._note(f"mission ack {self.mission_acked}")

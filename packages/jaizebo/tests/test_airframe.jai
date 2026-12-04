@@ -111,6 +111,7 @@ fn test_step_runs_compiled_with_the_block_offsets_it_hardcodes() -> void {
     assert_eq(af.P_SURFACES, 384)
     assert_eq(af.P_WHEELS, 576)
     assert_eq(af.P_POINTS, 640)
+    assert_eq(af.P_ADV, 768)
     assert_eq(af.ROTOR_STRIDE, 24)
     assert_eq(af.SERVO_STRIDE, 16)
     assert_eq(af.SURFACE_STRIDE, 24)
@@ -123,6 +124,53 @@ fn test_step_runs_compiled_with_the_block_offsets_it_hardcodes() -> void {
     let before = __prim__.tier_stats()[0]
     st.step(s, a.params, cmd, w)
     assert_true(__prim__.tier_stats()[0] > before)
+}
+
+fn _adv_force(a: af.Airframe, u: float, w: float) -> list[float] {
+    let p = a.params
+    let s = st.initial_state(p, 0.0, 0.0, 100.0)
+    s[3] = u
+    s[5] = w
+    let cmd: list[float] = [0.0] * st.C_SIZE
+    let scratch: list[float] = [0.0] * 64
+    st.step(s, p, cmd, scratch)
+    let m = p[af.P_MASS]
+    return [(s[3] - u) * m / af.DT, (s[5] - w) * m / af.DT + m * af.GRAVITY]
+}
+
+fn test_advanced_lift_drag_matches_its_attached_flow_closed_form() -> void {
+    let a = af.Airframe("advanced_plane", 4008)
+    let p = a.params
+    let o = af.P_ADV
+    assert_eq(p[o + af.A_ON], 1.0)
+    for k in 0..int(p[af.P_NSURF]) { assert_true(false) }
+    let zero = _adv_force(a, 15.0, 0.0)
+    assert_near(zero[0], 0.0, 1e-12)
+    assert_near(zero[1], 0.0, 1e-12)
+    let u = 15.0
+    let w = -0.5
+    let f = _adv_force(a, u, w)
+    let alpha = math.atan2(-w, u)
+    let c = o + af.A_COEF
+    let mm = p[o + af.A_M]
+    let stall = p[o + af.A_STALL]
+    let e1 = math.exp(-mm * (alpha - stall))
+    let e2 = math.exp(mm * (alpha + stall))
+    let sigma = (1.0 + e1 + e2) / ((1.0 + e1) * (1.0 + e2))
+    let sa = math.sin(alpha)
+    let cl = (1.0 - sigma) * (p[c] + p[c + 3] * alpha) + sigma * 2.0 * sa * sa * math.cos(alpha)
+    let ar = p[o + af.A_AR]
+    let cd_fp = 2.0 / (1.0 + math.exp(p[o + af.A_K1] + p[o + af.A_K2] * max(ar, 1.0 / ar)))
+    let cd = (1.0 - sigma) * (p[c + 1] + cl * cl / (math.PI * ar * p[o + af.A_EFF])) +
+        sigma * math.fabs(cd_fp * (0.5 - 0.5 * math.cos(2.0 * alpha)))
+    let q = 0.5 * p[o + af.A_RHO] * (u * u + w * w) * p[o + af.A_AREA]
+    let lift = cl * q
+    let drag = cd * q
+    let ex = -drag * math.cos(alpha) + lift * math.sin(alpha)
+    let ez = lift * math.cos(alpha) + drag * math.sin(alpha)
+    assert_near(f[0], ex, 1e-9)
+    assert_near(f[1], ez, 1e-9)
+    assert_true(ez > 0.0)
 }
 
 fn test_full_throttle_rolls_and_lifts_off() -> void {

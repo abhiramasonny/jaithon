@@ -1,4 +1,4 @@
-#: `fleet fly <sim> <out> <vehicle> [seed] [world]`: fly PX4 SITL's scenario for a vehicle other than the x500
+#: `fleet fly <sim> <out> <vehicle> [seed] [world] [--aero]`: fly PX4 SITL's scenario for a vehicle other than the x500
 #: on stock Gazebo (`gz`) or jaiZebo, writing the run directory as `cli.fly` does.
 import std.json as json
 import std.os as os
@@ -6,7 +6,7 @@ from std.io import write_file
 from std.time import monotonic_ns, sleep_until_ns
 from .airframe_sim import AirframeSim, AirframeBridge
 import .px4 as px4
-from .fw_scenario import FwScenario
+from .fw_scenario import FwScenario, circuit, vtol_circuit
 from .scenario import Gcs, Scenario
 import .vehicles as vehicles
 from .vehicles import Vehicle
@@ -40,8 +40,8 @@ fn _paced(b: AirframeBridge, gcs: Gcs, free: list[int]) -> fn() -> void {
     }
 }
 
-fn _settled(v: Vehicle, seed: int) -> AirframeSim {
-    let sim = AirframeSim(v, seed)
+fn _settled(v: Vehicle, seed: int, world: str = "default") -> AirframeSim {
+    let sim = AirframeSim(v, seed, world)
     for _k in 0..SETTLE_STEPS { sim.step() }
     return sim
 }
@@ -67,7 +67,14 @@ pub fn prime(out: str, v: Vehicle, seed: int = 1) -> bool {
 }
 
 #: Fly the scenario of `vehicle` on `simulator` into `out`; true when it landed and disarmed.
-pub fn fly(simulator: str, out: str, vehicle: str, seed: int = 1, world: str = "") -> bool {
+pub fn fly(
+    simulator: str,
+    out: str,
+    vehicle: str,
+    seed: int = 1,
+    world: str = "",
+    aero: bool = false
+) -> bool {
     let v = vehicles.get(vehicle)
     let w = if world == "" { v.world } else { world }
     if simulator == "jaizebo" and w != "default" {
@@ -84,7 +91,7 @@ pub fn fly(simulator: str, out: str, vehicle: str, seed: int = 1, world: str = "
     var bridge: AirframeBridge? = null
     var sim: AirframeSim? = null
     if simulator == "jaizebo" {
-        let s = _settled(v, seed)
+        let s = _settled(v, seed, w)
         s.tracing = true
         sim = s
         bridge = AirframeBridge(s)
@@ -100,7 +107,8 @@ pub fn fly(simulator: str, out: str, vehicle: str, seed: int = 1, world: str = "
         }
         pump = _paced(bridge, gcs, free)
     }
-    let scenario = FwScenario(gcs, pump)
+    let plan = if v.kind == "vtol" { vtol_circuit() } else { circuit() }
+    let scenario = FwScenario(gcs, pump, plan, aero)
     var ok = false
     try {
         ok = scenario.run()
@@ -114,6 +122,7 @@ pub fn fly(simulator: str, out: str, vehicle: str, seed: int = 1, world: str = "
         "vehicle": vehicle,
         "world": w,
         "seed": seed,
+        "aero": aero,
         "ok": ok,
         "events_ms": scenario.events,
         "wall_s": wall,
@@ -141,10 +150,12 @@ pub fn fly(simulator: str, out: str, vehicle: str, seed: int = 1, world: str = "
 fn main() {
     let args = _args()
     if args.len() < 4 or args[0] != "fly" {
-        print("usage: fleet fly gz|jaizebo <out-dir> <vehicle> [seed] [world]")
+        print("usage: fleet fly gz|jaizebo <out-dir> <vehicle> [seed] [default|windy] [--aero]")
         os.exit(2)
     }
     let seed = if args.len() > 4 { args[4].to_int() ?? 1 } else { 1 }
-    let world = if args.len() > 5 { args[5] } else { "" }
-    if not fly(args[1], args[2], args[3], seed, world) { os.exit(1) }
+    let aero = args.contains("--aero")
+    let rest = args.filter(|a| a != "--aero")
+    let world = if rest.len() > 5 { rest[5] } else { "" }
+    if not fly(rest[1], rest[2], rest[3], seed, world, aero) { os.exit(1) }
 }

@@ -102,6 +102,9 @@ pub fn step(s: list[float], p: list[float], cmd: list[float], w: list[float]) ->
         let awx = r00 * abx + r01 * aby + r02 * abz
         let awy = r10 * abx + r11 * aby + r12 * abz
         let awz = r20 * abx + r21 * aby + r22 * abz
+        let zwx = r00 * p[o + 17] + r01 * p[o + 18] + r02 * p[o + 19]
+        let zwy = r10 * p[o + 17] + r11 * p[o + 18] + r12 * p[o + 19]
+        let zwz = r20 * p[o + 17] + r21 * p[o + 18] + r22 * p[o + 19]
         let prev = s[24 + i]
         let thrust = p[o + 7] * prev * prev
         let ex = vx + wwy * rwz - wwz * rwy - windx
@@ -113,16 +116,16 @@ pub fn step(s: list[float], p: list[float], cmd: list[float], w: list[float]) ->
         let pz = ez - along * awz
         let kd = -prev * p[o + 9]
         let kr = -prev * p[o + 10]
-        let gx = thrust * awx + kd * px
-        let gy = thrust * awy + kd * py
-        let gz = thrust * awz + kd * pz
+        let gx = thrust * zwx + kd * px
+        let gy = thrust * zwy + kd * py
+        let gz = thrust * zwz + kd * pz
         fx += gx
         fy += gy
         fz += gz
         let yaw = -dir * thrust * p[o + 8]
-        twx += rwy * gz - rwz * gy + kr * px + yaw * awx
-        twy += rwz * gx - rwx * gz + kr * py + yaw * awy
-        twz += rwx * gy - rwy * gx + kr * pz + yaw * awz
+        twx += rwy * gz - rwz * gy + kr * px + yaw * zwx
+        twy += rwz * gx - rwx * gz + kr * py + yaw * zwy
+        twz += rwx * gy - rwy * gx + kr * pz + yaw * zwz
         let target = min(cmd[i], p[o + 13])
         let alpha = if target > prev { p[o + 11] } else { p[o + 12] }
         let next = alpha * prev + (1.0 - alpha) * target
@@ -262,6 +265,132 @@ pub fn step(s: list[float], p: list[float], cmd: list[float], w: list[float]) ->
         twx += cm * qa * spx + ly * gz - lz * gy
         twy += cm * qa * spy + lz * gx - lx * gz
         twz += cm * qa * spz + lx * gy - ly * gx
+    }
+    if p[768] > 0.5 {
+        let o = 768
+        let cpx = r00 * p[o + 1] + r01 * p[o + 2] + r02 * p[o + 3]
+        let cpy = r10 * p[o + 1] + r11 * p[o + 2] + r12 * p[o + 3]
+        let cpz = r20 * p[o + 1] + r21 * p[o + 2] + r22 * p[o + 3]
+        let lx = rox + cpx
+        let ly = roy + cpy
+        let lz = roz + cpz
+        let ux = vx + wwy * lz - wwz * ly - windx
+        let uy = vy + wwz * lx - wwx * lz - windy
+        let uz = vz + wwx * ly - wwy * lx - windz
+        let bxx = r00 * p[o + 4] + r01 * p[o + 5] + r02 * p[o + 6]
+        let bxy = r10 * p[o + 4] + r11 * p[o + 5] + r12 * p[o + 6]
+        let bxz = r20 * p[o + 4] + r21 * p[o + 5] + r22 * p[o + 6]
+        let bzx = -(r00 * p[o + 7] + r01 * p[o + 8] + r02 * p[o + 9])
+        let bzy = -(r10 * p[o + 7] + r11 * p[o + 8] + r12 * p[o + 9])
+        let bzz = -(r20 * p[o + 7] + r21 * p[o + 8] + r22 * p[o + 9])
+        let byx = bzy * bxz - bzz * bxy
+        let byy = bzz * bxx - bzx * bxz
+        let byz = bzx * bxy - bzy * bxx
+        let vby = ux * byx + uy * byy + uz * byz
+        let ldx = ux - vby * byx
+        let ldy = uy - vby * byy
+        let ldz = uz - vby * byz
+        let speed = math.sqrt(ldx * ldx + ldy * ldy + ldz * ldz)
+        if speed > 1e-9 {
+            let sxx = ldx / speed
+            let sxy = ldy / speed
+            let sxz = ldz / speed
+            let szx = sxy * byz - sxz * byy
+            let szy = sxz * byx - sxx * byz
+            let szz = sxx * byy - sxy * byx
+            let area = p[o + 11]
+            let ar = p[o + 12]
+            let span = math.sqrt(area * ar)
+            let mac = p[o + 13]
+            let rr = wbx
+            let pr = -wby
+            let yr = -wbz
+            let alpha = math.atan2(
+                sxx * bzx + sxy * bzy + sxz * bzz,
+                sxx * bxx + sxy * bxy + sxz * bxz
+            )
+            let sa = math.sin(alpha)
+            let ca = math.cos(alpha)
+            let vsw = ux * byx + uy * byy + uz * byz
+            let vfw = ux * bxx + uy * bxy + uz * bxz
+            let beta = math.atan2(vsw, vfw)
+            let rho = p[o + 10]
+            let dyn = 0.5 * rho * speed * speed
+            let hrv = 0.5 * rho * speed
+            let mm = p[o + 15]
+            let stall = p[o + 18]
+            let e1 = math.exp(-1.0 * mm * (alpha - stall))
+            let e2 = math.exp(mm * (alpha + stall))
+            let sigma = (1.0 + e1 + e2) / ((1.0 + e1) * (1.0 + e2))
+            let c = o + 19
+            let q = o + 33
+            var cl_ctrl = 0.0
+            var cd_ctrl = 0.0
+            var cy_ctrl = 0.0
+            var cell_ctrl = 0.0
+            var cem_ctrl = 0.0
+            var cen_ctrl = 0.0
+            for k in 0..int(p[o + 51]) {
+                let cs = o + 52 + 8 * k
+                let srv = int(p[cs])
+                var angle = 0.0
+                if srv >= 0 { angle = s[32 + srv] * 180.0 / 3.141592653589793 }
+                let dir = p[cs + 1]
+                cd_ctrl += angle * p[cs + 2] * dir
+                cy_ctrl += angle * p[cs + 3] * dir
+                cl_ctrl += angle * p[cs + 4] * dir
+                cell_ctrl += angle * p[cs + 5] * dir
+                cem_ctrl += angle * p[cs + 6] * dir
+                cen_ctrl += angle * p[cs + 7] * dir
+            }
+            let rspan = rr * span / 2.0
+            let pmac = pr * mac / 2.0
+            let yspan = yr * span / 2.0
+            var fx2 = 0.0
+            var fy2 = 0.0
+            var fz2 = 0.0
+            let cy = p[c + 4] * alpha + p[c + 9] * beta + cy_ctrl
+            let side = (cy * dyn + p[q + 1] * rspan * hrv + p[q + 7] * pmac * hrv + p[q + 13] * yspan * hrv) *
+                area
+            if alpha != 0.0 {
+                let sgn = if alpha > 0.0 { 1.0 } else { -1.0 }
+                var cl = (1.0 - sigma) * (p[c] + p[c + 3] * alpha) +
+                    sigma * (2.0 * sgn * sa * sa * ca)
+                cl = cl + p[c + 8] * beta
+                cl = cl + cl_ctrl
+                let lift = (cl * dyn + p[q + 2] * rspan * hrv + p[q + 8] * pmac * hrv + p[q + 14] * yspan * hrv) *
+                    area
+                let k1 = p[o + 16]
+                let k2 = p[o + 17]
+                let cd_fp = 2.0 / (1.0 + math.exp(k1 + k2 * max(ar, 1.0 / ar)))
+                var cd = (1.0 - sigma) * (p[c + 1] + cl * cl / (3.141592653589793 * ar * p[o + 14])) +
+                    sigma * math.fabs(cd_fp * (0.5 - 0.5 * math.cos(2.0 * alpha)))
+                cd = cd + cd_ctrl
+                let drag = (cd * dyn + p[q] * rspan * hrv + p[q + 6] * pmac * hrv + p[q + 12] * yspan * hrv) *
+                    area
+                fx2 = -lift * szx - drag * sxx + side * byx
+                fy2 = -lift * szy - drag * sxy + side * byy
+                fz2 = -lift * szz - drag * sxz + side * byz
+            }
+            let cem = p[c + 11] * beta + cem_ctrl
+            let pm = (cem * dyn + p[q + 4] * rspan * hrv + p[q + 10] * pmac * hrv + p[q + 16] * yspan * hrv) *
+                area *
+                mac
+            let cell = p[c + 5] * alpha + p[c + 10] * beta + cell_ctrl
+            let rm = (cell * dyn + p[q + 3] * rspan * hrv + p[q + 9] * pmac * hrv + p[q + 15] * yspan * hrv) *
+                area *
+                span
+            let cen = p[c + 7] * alpha + p[c + 12] * beta + cen_ctrl
+            let ym = (cen * dyn + p[q + 5] * rspan * hrv + p[q + 11] * pmac * hrv + p[q + 17] * yspan * hrv) *
+                area *
+                span
+            fx += fx2
+            fy += fy2
+            fz += fz2
+            twx += pm * byx + rm * bxx + ym * bzx + ly * fz2 - lz * fy2
+            twy += pm * byy + rm * bxy + ym * bzy + lz * fx2 - lx * fz2
+            twz += pm * byz + rm * bxz + ym * bzz + lx * fy2 - ly * fx2
+        }
     }
     let nsrv = int(p[13])
     for k in 0..nsrv {
