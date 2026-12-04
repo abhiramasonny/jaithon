@@ -137,7 +137,10 @@ fn test_talker_to_listener_process_with_fast_discovery() -> void {
     assert_eq(links[0].sent, 20)
     assert_eq(links[0].dropped, 0)
     assert_eq(links[0].taken, 20)
-    assert_true(links[0].age_ms >= 0.0 and links[0].age_max_ms >= links[0].age_ms, links[0].counters())
+    assert_true(
+        links[0].age_ms >= 0.0 and links[0].age_max_ms >= links[0].age_ms,
+        links[0].counters()
+    )
     assert_true(links[0].rate_hz > 0.0, links[0].counters())
     assert_true(links[0].counters().contains("taken 20, age "), links[0].counters())
     let text = ros.describe_topic(node, pre + "/chatter")

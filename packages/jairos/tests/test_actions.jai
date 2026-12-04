@@ -56,7 +56,12 @@ fn test_goal_feedback_and_result() -> void {
     let client = ActionClient(r.client_node, Fibonacci, "fibonacci")
     assert_true(client.wait_for_server(1.0))
     var feedback: list[int] = []
-    let h: ClientGoalHandle = r.wait(client.send_goal_async(Fibonacci.Goal(order: 5), feedback_callback: |m| feedback.push(m.feedback.sequence.len())))
+    let h: ClientGoalHandle = r.wait(
+        client.send_goal_async(
+            Fibonacci.Goal(order: 5),
+            feedback_callback: |m| feedback.push(m.feedback.sequence.len())
+        )
+    )
     assert_true(h.accepted)
     let res = r.wait(h.get_result_async())
     assert_eq(res.status, GoalStatus.STATUS_SUCCEEDED)
@@ -69,7 +74,10 @@ fn test_goal_feedback_and_result() -> void {
 
 fn test_state_machine_transitions() -> void {
     assert_eq(goal_transition(GoalStatus.STATUS_ACCEPTED, "execute"), GoalStatus.STATUS_EXECUTING)
-    assert_eq(goal_transition(GoalStatus.STATUS_ACCEPTED, "cancel_goal"), GoalStatus.STATUS_CANCELING)
+    assert_eq(
+        goal_transition(GoalStatus.STATUS_ACCEPTED, "cancel_goal"),
+        GoalStatus.STATUS_CANCELING
+    )
     assert_eq(goal_transition(GoalStatus.STATUS_EXECUTING, "succeed"), GoalStatus.STATUS_SUCCEEDED)
     assert_eq(goal_transition(GoalStatus.STATUS_CANCELING, "abort"), GoalStatus.STATUS_ABORTED)
     assert_eq(goal_transition(GoalStatus.STATUS_CANCELING, "canceled"), GoalStatus.STATUS_CANCELED)
@@ -108,11 +116,19 @@ class Stepper {
 fn test_cancel_while_executing() -> void {
     let r = Rig()
     let st = Stepper()
-    ActionServer(r.server_node, Fibonacci, "steps", st.execute, cancel_callback: |gh| CancelResponse.ACCEPT)
+    ActionServer(
+        r.server_node,
+        Fibonacci,
+        "steps",
+        st.execute,
+        cancel_callback: |gh| CancelResponse.ACCEPT
+    )
     r.server_node.every(ros.ms(10), st.tick)
     let client = ActionClient(r.client_node, Fibonacci, "steps")
     var feedback = 0
-    let h: ClientGoalHandle = r.wait(client.send_goal_async(Fibonacci.Goal(order: 3), feedback_callback: fn(m: any) -> void { feedback += 1 }))
+    let h: ClientGoalHandle = r.wait(client.send_goal_async(Fibonacci.Goal(order: 3), feedback_callback: fn(m: any) -> void {
+        feedback += 1
+    }))
     r.ex.spin_all()
     assert_eq(st.handles[0].status, GoalStatus.STATUS_EXECUTING)
     r.ctx.domain.time.advance(ros.ms(10))
@@ -135,7 +151,11 @@ fn test_cancel_while_executing() -> void {
 fn test_reject_goal_and_reject_cancel() -> void {
     let r = Rig()
     let st = Stepper()
-    ActionServer(r.server_node, Fibonacci, "picky", st.execute, goal_callback: |g| if g.order > 10 { GoalResponse.REJECT } else { GoalResponse.ACCEPT })
+    ActionServer(r.server_node, Fibonacci, "picky", st.execute, goal_callback: |g| if g.order > 10 {
+        GoalResponse.REJECT
+    } else {
+        GoalResponse.ACCEPT
+    })
     let client = ActionClient(r.client_node, Fibonacci, "picky")
     let no: ClientGoalHandle = r.wait(client.send_goal_async(Fibonacci.Goal(order: 50)))
     assert_false(no.accepted)
@@ -143,7 +163,13 @@ fn test_reject_goal_and_reject_cancel() -> void {
     assert_true(yes.accepted)
     let c = r.wait(yes.cancel_goal_async())
     assert_eq(c.return_code, CancelGoal.Response.ERROR_REJECTED)
-    let unknown = r.wait(client.cancel_client.call_async(CancelGoal.Request(goal_info: ros.ServerGoalHandle(null, ros.new_goal_uuid(), null, ros.Time()).goal_info())))
+    let unknown = r.wait(
+        client.cancel_client.call_async(
+            CancelGoal.Request(
+                goal_info: ros.ServerGoalHandle(null, ros.new_goal_uuid(), null, ros.Time()).goal_info()
+            )
+        )
+    )
     assert_eq(unknown.return_code, CancelGoal.Response.ERROR_UNKNOWN_GOAL_ID)
     r.ctx.shutdown()
 }
@@ -151,7 +177,13 @@ fn test_reject_goal_and_reject_cancel() -> void {
 fn test_cancel_all_and_cancel_before_stamp() -> void {
     let r = Rig()
     let st = Stepper()
-    ActionServer(r.server_node, Fibonacci, "many", st.execute, cancel_callback: |gh| CancelResponse.ACCEPT)
+    ActionServer(
+        r.server_node,
+        Fibonacci,
+        "many",
+        st.execute,
+        cancel_callback: |gh| CancelResponse.ACCEPT
+    )
     let client = ActionClient(r.client_node, Fibonacci, "many")
     var hs: list[ClientGoalHandle] = []
     for i in 0..3 {
@@ -219,10 +251,21 @@ fn test_single_goal_preemption() -> void {
 
 fn test_result_caching_and_expiry() -> void {
     let r = Rig()
-    let server = ActionServer(r.server_node, Fibonacci, "cached", sync_execute, result_timeout: 0.05)
+    let server = ActionServer(
+        r.server_node,
+        Fibonacci,
+        "cached",
+        sync_execute,
+        result_timeout: 0.05
+    )
     let client = ActionClient(r.client_node, Fibonacci, "cached")
     var statuses: list[int] = []
-    r.client_node.subscribe(GoalStatusArray, "/cached/_action/status", |m| statuses.push(m.status_list.len()), qos: ros.QoS.action_status())
+    r.client_node.subscribe(
+        GoalStatusArray,
+        "/cached/_action/status",
+        |m| statuses.push(m.status_list.len()),
+        qos: ros.QoS.action_status()
+    )
     let h: ClientGoalHandle = r.wait(client.send_goal_async(Fibonacci.Goal(order: 3)))
     assert_eq(r.wait(h.get_result_async()).status, GoalStatus.STATUS_SUCCEEDED)
     let again = r.wait(client.request_result(h))
@@ -258,18 +301,35 @@ fn test_action_graph_queries_and_blocking_guard() -> void {
     let r = Rig()
     ActionServer(r.server_node, Fibonacci, "fibonacci", sync_execute)
     let client = ActionClient(r.client_node, Fibonacci, "fibonacci")
-    assert_eq(ros.get_action_names_and_types(r.client_node), [("/fibonacci", ["example_interfaces/action/Fibonacci"])])
-    assert_eq(ros.get_action_server_names_and_types_by_node(r.client_node, "fib_server", "/").len(), 1)
-    assert_eq(ros.get_action_client_names_and_types_by_node(r.client_node, "fib_client", "/").len(), 1)
+    assert_eq(
+        ros.get_action_names_and_types(r.client_node),
+        [("/fibonacci", ["example_interfaces/action/Fibonacci"])]
+    )
+    assert_eq(
+        ros.get_action_server_names_and_types_by_node(r.client_node, "fib_server", "/").len(),
+        1
+    )
+    assert_eq(
+        ros.get_action_client_names_and_types_by_node(r.client_node, "fib_client", "/").len(),
+        1
+    )
     let topics = r.client_node.get_topic_names_and_types(true).map(|t| t[0])
     assert_true(topics.contains("/fibonacci/_action/feedback"))
     assert_true(topics.contains("/fibonacci/_action/status"))
-    assert_false(r.client_node.get_topic_names_and_types().map(|t| t[0]).contains("/fibonacci/_action/status"))
+    assert_false(
+        r.client_node.get_topic_names_and_types().map(|t| t[0]).contains(
+            "/fibonacci/_action/status"
+        )
+    )
     let h = client.send_goal(Fibonacci.Goal(order: 2), timeout_sec: 1.0)
     assert_true(h.accepted)
     var message = ""
     r.client_node.every(ros.ms(1), fn() -> void {
-        try { client.send_goal(Fibonacci.Goal(order: 2)) } catch e: SyncCallError { message = e.message }
+        try {
+            client.send_goal(Fibonacci.Goal(order: 2))
+        } catch e: SyncCallError {
+            message = e.message
+        }
     })
     r.ctx.domain.time.advance(ros.ms(2))
     r.ex.spin_all()
@@ -294,7 +354,9 @@ fn test_action_server_in_another_isolate() -> void {
     let client = ActionClient(n, Fibonacci, "remote_fibonacci")
     assert_true(client.wait_for_server(5.0))
     var feedback = 0
-    let gf = client.send_goal_async(Fibonacci.Goal(order: 8), feedback_callback: fn(m: any) -> void { feedback += 1 })
+    let gf = client.send_goal_async(Fibonacci.Goal(order: 8), feedback_callback: fn(m: any) -> void {
+        feedback += 1
+    })
     assert_true(ex.spin_until_future_complete(gf, 5.0))
     let h: ClientGoalHandle = gf.result()
     let rf = h.get_result_async()

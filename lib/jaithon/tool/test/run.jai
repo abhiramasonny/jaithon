@@ -45,7 +45,7 @@ pub fn run_file(path: str, filter: str?, verbose: bool) -> list[TestResult] {
 
     let namespace = f"<test {path}>"
     try {
-        __prim__.exec(source, namespace)
+        __prim__.exec(source, namespace, path)
     } catch error: Error {
         let unparseable = _unless_unparseable(source, path, suite)
         if unparseable.len() > 0 { return unparseable }

@@ -19,17 +19,14 @@ pub class Goals {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var goals: list[PoseStamped]
-    fn init(
-        self,
-        header: Header? = null,
-        goals: list[PoseStamped]? = null,
-    ) {
+
+    fn init(self, header: Header? = null, goals: list[PoseStamped]? = null) {
         self.header = header ?? Header()
         self.goals = goals ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Goals) { return false }
+        if not other is Goals { return false }
         return self.header == other.header and self.goals == other.goals
     }
 
@@ -97,12 +94,13 @@ pub class GridCells {
     pub var cell_width: float
     pub var cell_height: float
     pub var cells: list[Point]
+
     fn init(
         self,
         header: Header? = null,
         cell_width: float = 0.0,
         cell_height: float = 0.0,
-        cells: list[Point]? = null,
+        cells: list[Point]? = null
     ) {
         self.header = header ?? Header()
         self.cell_width = cell_width
@@ -111,8 +109,11 @@ pub class GridCells {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GridCells) { return false }
-        return self.header == other.header and self.cell_width == other.cell_width and self.cell_height == other.cell_height and self.cells == other.cells
+        if not other is GridCells { return false }
+        return self.header == other.header and
+            self.cell_width == other.cell_width and
+            self.cell_height == other.cell_height and
+            self.cells == other.cells
     }
 
     fn __repr__(self) -> str {
@@ -135,7 +136,13 @@ pub class GridCells {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.cell_width, self.cell_height]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.cell_width,
+            self.cell_height,
+        ]
         _wpack("iISff", v1)
         _wpack("I", [self.cells.len()])
         for item in self.cells {
@@ -181,13 +188,14 @@ pub class MapMetaData {
     pub var width: int
     pub var height: int
     pub var origin: Pose
+
     fn init(
         self,
         map_load_time: Time? = null,
         resolution: float = 0.0,
         width: int = 0,
         height: int = 0,
-        origin: Pose? = null,
+        origin: Pose? = null
     ) {
         self.map_load_time = map_load_time ?? Time()
         self.resolution = resolution
@@ -197,8 +205,12 @@ pub class MapMetaData {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MapMetaData) { return false }
-        return self.map_load_time == other.map_load_time and self.resolution == other.resolution and self.width == other.width and self.height == other.height and self.origin == other.origin
+        if not other is MapMetaData { return false }
+        return self.map_load_time == other.map_load_time and
+            self.resolution == other.resolution and
+            self.width == other.width and
+            self.height == other.height and
+            self.origin == other.origin
     }
 
     fn __repr__(self) -> str {
@@ -207,32 +219,83 @@ pub class MapMetaData {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.map_load_time.sec, self.map_load_time.nanosec, self.resolution, self.width, self.height, self.origin.position.x, self.origin.position.y, self.origin.position.z, self.origin.orientation.x, self.origin.orientation.y, self.origin.orientation.z, self.origin.orientation.w]
+        let v: list[any] = [
+            self.map_load_time.sec,
+            self.map_load_time.nanosec,
+            self.resolution,
+            self.width,
+            self.height,
+            self.origin.position.x,
+            self.origin.position.y,
+            self.origin.position.z,
+            self.origin.orientation.x,
+            self.origin.orientation.y,
+            self.origin.orientation.z,
+            self.origin.orientation.w,
+        ]
         return _pack(2, "iIfIIddddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.map_load_time.sec, self.map_load_time.nanosec, self.resolution, self.width, self.height, self.origin.position.x, self.origin.position.y, self.origin.position.z, self.origin.orientation.x, self.origin.orientation.y, self.origin.orientation.z, self.origin.orientation.w]
+        let v: list[any] = [
+            self.map_load_time.sec,
+            self.map_load_time.nanosec,
+            self.resolution,
+            self.width,
+            self.height,
+            self.origin.position.x,
+            self.origin.position.y,
+            self.origin.position.z,
+            self.origin.orientation.x,
+            self.origin.orientation.y,
+            self.origin.orientation.z,
+            self.origin.orientation.w,
+        ]
         return _pack(0, "iIfIIddddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.map_load_time.sec, self.map_load_time.nanosec, self.resolution, self.width, self.height, self.origin.position.x, self.origin.position.y, self.origin.position.z, self.origin.orientation.x, self.origin.orientation.y, self.origin.orientation.z, self.origin.orientation.w]
+        let v1: list[any] = [
+            self.map_load_time.sec,
+            self.map_load_time.nanosec,
+            self.resolution,
+            self.width,
+            self.height,
+            self.origin.position.x,
+            self.origin.position.y,
+            self.origin.position.z,
+            self.origin.orientation.x,
+            self.origin.orientation.y,
+            self.origin.orientation.z,
+            self.origin.orientation.w,
+        ]
         _wpack("iIfIIddddddd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> MapMetaData {
         let r0 = _unpack("iIfIIddddddd", data, 4, 1)
-        return MapMetaData(Time(r0[0], r0[1]), r0[2], r0[3], r0[4], Pose(Point(r0[5], r0[6], r0[7]), Quaternion(r0[8], r0[9], r0[10], r0[11])))
+        return MapMetaData(
+            Time(r0[0], r0[1]),
+            r0[2],
+            r0[3],
+            r0[4],
+            Pose(Point(r0[5], r0[6], r0[7]), Quaternion(r0[8], r0[9], r0[10], r0[11]))
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> MapMetaData {
         let r0 = _unpack("iIfIIddddddd", data, 0, 0)
-        return MapMetaData(Time(r0[0], r0[1]), r0[2], r0[3], r0[4], Pose(Point(r0[5], r0[6], r0[7]), Quaternion(r0[8], r0[9], r0[10], r0[11])))
+        return MapMetaData(
+            Time(r0[0], r0[1]),
+            r0[2],
+            r0[3],
+            r0[4],
+            Pose(Point(r0[5], r0[6], r0[7]), Quaternion(r0[8], r0[9], r0[10], r0[11]))
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -240,7 +303,16 @@ pub class MapMetaData {
         var pos = p
         let r0 = _unpack("iIfIIddddddd", b, pos, m)
         pos = r0[12]
-        return (MapMetaData(Time(r0[0], r0[1]), r0[2], r0[3], r0[4], Pose(Point(r0[5], r0[6], r0[7]), Quaternion(r0[8], r0[9], r0[10], r0[11]))), pos)
+        return (
+            MapMetaData(
+                Time(r0[0], r0[1]),
+                r0[2],
+                r0[3],
+                r0[4],
+                Pose(Point(r0[5], r0[6], r0[7]), Quaternion(r0[8], r0[9], r0[10], r0[11]))
+            ),
+            pos
+        )
     }
 }
 
@@ -252,19 +324,15 @@ pub class OccupancyGrid {
     pub var header: Header
     pub var info: MapMetaData
     pub var data: list[int]
-    fn init(
-        self,
-        header: Header? = null,
-        info: MapMetaData? = null,
-        data: list[int]? = null,
-    ) {
+
+    fn init(self, header: Header? = null, info: MapMetaData? = null, data: list[int]? = null) {
         self.header = header ?? Header()
         self.info = info ?? MapMetaData()
         self.data = data ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is OccupancyGrid) { return false }
+        if not other is OccupancyGrid { return false }
         return self.header == other.header and self.info == other.info and self.data == other.data
     }
 
@@ -274,32 +342,103 @@ pub class OccupancyGrid {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.info.map_load_time.sec, self.info.map_load_time.nanosec, self.info.resolution, self.info.width, self.info.height, self.info.origin.position.x, self.info.origin.position.y, self.info.origin.position.z, self.info.origin.orientation.x, self.info.origin.orientation.y, self.info.origin.orientation.z, self.info.origin.orientation.w, self.data]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.info.map_load_time.sec,
+            self.info.map_load_time.nanosec,
+            self.info.resolution,
+            self.info.width,
+            self.info.height,
+            self.info.origin.position.x,
+            self.info.origin.position.y,
+            self.info.origin.position.z,
+            self.info.origin.orientation.x,
+            self.info.origin.orientation.y,
+            self.info.origin.orientation.z,
+            self.info.origin.orientation.w,
+            self.data,
+        ]
         return _pack(1, "iISiIfIIddddddd*b", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.info.map_load_time.sec, self.info.map_load_time.nanosec, self.info.resolution, self.info.width, self.info.height, self.info.origin.position.x, self.info.origin.position.y, self.info.origin.position.z, self.info.origin.orientation.x, self.info.origin.orientation.y, self.info.origin.orientation.z, self.info.origin.orientation.w, self.data]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.info.map_load_time.sec,
+            self.info.map_load_time.nanosec,
+            self.info.resolution,
+            self.info.width,
+            self.info.height,
+            self.info.origin.position.x,
+            self.info.origin.position.y,
+            self.info.origin.position.z,
+            self.info.origin.orientation.x,
+            self.info.origin.orientation.y,
+            self.info.origin.orientation.z,
+            self.info.origin.orientation.w,
+            self.data,
+        ]
         return _pack(0, "iISiIfIIddddddd*b", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.info.map_load_time.sec, self.info.map_load_time.nanosec, self.info.resolution, self.info.width, self.info.height, self.info.origin.position.x, self.info.origin.position.y, self.info.origin.position.z, self.info.origin.orientation.x, self.info.origin.orientation.y, self.info.origin.orientation.z, self.info.origin.orientation.w, self.data]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.info.map_load_time.sec,
+            self.info.map_load_time.nanosec,
+            self.info.resolution,
+            self.info.width,
+            self.info.height,
+            self.info.origin.position.x,
+            self.info.origin.position.y,
+            self.info.origin.position.z,
+            self.info.origin.orientation.x,
+            self.info.origin.orientation.y,
+            self.info.origin.orientation.z,
+            self.info.origin.orientation.w,
+            self.data,
+        ]
         _wpack("iISiIfIIddddddd*b", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> OccupancyGrid {
         let r0 = _unpack("iISiIfIIddddddd*b", data, 4, 1)
-        return OccupancyGrid(Header(Time(r0[0], r0[1]), r0[2]), MapMetaData(Time(r0[3], r0[4]), r0[5], r0[6], r0[7], Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))), r0[15])
+        return OccupancyGrid(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            MapMetaData(
+                Time(r0[3], r0[4]),
+                r0[5],
+                r0[6],
+                r0[7],
+                Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))
+            ),
+            r0[15]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> OccupancyGrid {
         let r0 = _unpack("iISiIfIIddddddd*b", data, 0, 0)
-        return OccupancyGrid(Header(Time(r0[0], r0[1]), r0[2]), MapMetaData(Time(r0[3], r0[4]), r0[5], r0[6], r0[7], Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))), r0[15])
+        return OccupancyGrid(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            MapMetaData(
+                Time(r0[3], r0[4]),
+                r0[5],
+                r0[6],
+                r0[7],
+                Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))
+            ),
+            r0[15]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -307,7 +446,23 @@ pub class OccupancyGrid {
         var pos = p
         let r0 = _unpack("iISiIfIIddddddd*b", b, pos, m)
         pos = r0[16]
-        return (OccupancyGrid(Header(Time(r0[0], r0[1]), r0[2]), MapMetaData(Time(r0[3], r0[4]), r0[5], r0[6], r0[7], Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))), r0[15]), pos)
+        return (
+            OccupancyGrid(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                MapMetaData(
+                    Time(r0[3], r0[4]),
+                    r0[5],
+                    r0[6],
+                    r0[7],
+                    Pose(
+                        Point(r0[8], r0[9], r0[10]),
+                        Quaternion(r0[11], r0[12], r0[13], r0[14])
+                    )
+                ),
+                r0[15]
+            ),
+            pos
+        )
     }
 }
 
@@ -320,12 +475,13 @@ pub class Odometry {
     pub var child_frame_id: str
     pub var pose: PoseWithCovariance
     pub var twist: TwistWithCovariance
+
     fn init(
         self,
         header: Header? = null,
         child_frame_id: str = "",
         pose: PoseWithCovariance? = null,
-        twist: TwistWithCovariance? = null,
+        twist: TwistWithCovariance? = null
     ) {
         self.header = header ?? Header()
         self.child_frame_id = child_frame_id
@@ -334,8 +490,11 @@ pub class Odometry {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Odometry) { return false }
-        return self.header == other.header and self.child_frame_id == other.child_frame_id and self.pose == other.pose and self.twist == other.twist
+        if not other is Odometry { return false }
+        return self.header == other.header and
+            self.child_frame_id == other.child_frame_id and
+            self.pose == other.pose and
+            self.twist == other.twist
     }
 
     fn __repr__(self) -> str {
@@ -344,32 +503,114 @@ pub class Odometry {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.child_frame_id, self.pose.pose.position.x, self.pose.pose.position.y, self.pose.pose.position.z, self.pose.pose.orientation.x, self.pose.pose.orientation.y, self.pose.pose.orientation.z, self.pose.pose.orientation.w, self.pose.covariance, self.twist.twist.linear.x, self.twist.twist.linear.y, self.twist.twist.linear.z, self.twist.twist.angular.x, self.twist.twist.angular.y, self.twist.twist.angular.z, self.twist.covariance]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.child_frame_id,
+            self.pose.pose.position.x,
+            self.pose.pose.position.y,
+            self.pose.pose.position.z,
+            self.pose.pose.orientation.x,
+            self.pose.pose.orientation.y,
+            self.pose.pose.orientation.z,
+            self.pose.pose.orientation.w,
+            self.pose.covariance,
+            self.twist.twist.linear.x,
+            self.twist.twist.linear.y,
+            self.twist.twist.linear.z,
+            self.twist.twist.angular.x,
+            self.twist.twist.angular.y,
+            self.twist.twist.angular.z,
+            self.twist.covariance,
+        ]
         return _pack(1, "iISSddddddd36ddddddd36d", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.child_frame_id, self.pose.pose.position.x, self.pose.pose.position.y, self.pose.pose.position.z, self.pose.pose.orientation.x, self.pose.pose.orientation.y, self.pose.pose.orientation.z, self.pose.pose.orientation.w, self.pose.covariance, self.twist.twist.linear.x, self.twist.twist.linear.y, self.twist.twist.linear.z, self.twist.twist.angular.x, self.twist.twist.angular.y, self.twist.twist.angular.z, self.twist.covariance]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.child_frame_id,
+            self.pose.pose.position.x,
+            self.pose.pose.position.y,
+            self.pose.pose.position.z,
+            self.pose.pose.orientation.x,
+            self.pose.pose.orientation.y,
+            self.pose.pose.orientation.z,
+            self.pose.pose.orientation.w,
+            self.pose.covariance,
+            self.twist.twist.linear.x,
+            self.twist.twist.linear.y,
+            self.twist.twist.linear.z,
+            self.twist.twist.angular.x,
+            self.twist.twist.angular.y,
+            self.twist.twist.angular.z,
+            self.twist.covariance,
+        ]
         return _pack(0, "iISSddddddd36ddddddd36d", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.child_frame_id, self.pose.pose.position.x, self.pose.pose.position.y, self.pose.pose.position.z, self.pose.pose.orientation.x, self.pose.pose.orientation.y, self.pose.pose.orientation.z, self.pose.pose.orientation.w, self.pose.covariance, self.twist.twist.linear.x, self.twist.twist.linear.y, self.twist.twist.linear.z, self.twist.twist.angular.x, self.twist.twist.angular.y, self.twist.twist.angular.z, self.twist.covariance]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.child_frame_id,
+            self.pose.pose.position.x,
+            self.pose.pose.position.y,
+            self.pose.pose.position.z,
+            self.pose.pose.orientation.x,
+            self.pose.pose.orientation.y,
+            self.pose.pose.orientation.z,
+            self.pose.pose.orientation.w,
+            self.pose.covariance,
+            self.twist.twist.linear.x,
+            self.twist.twist.linear.y,
+            self.twist.twist.linear.z,
+            self.twist.twist.angular.x,
+            self.twist.twist.angular.y,
+            self.twist.twist.angular.z,
+            self.twist.covariance,
+        ]
         _wpack("iISSddddddd36ddddddd36d", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> Odometry {
         let r0 = _unpack("iISSddddddd36ddddddd36d", data, 4, 1)
-        return Odometry(Header(Time(r0[0], r0[1]), r0[2]), r0[3], PoseWithCovariance(Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10])), r0[11]), TwistWithCovariance(Twist(Vector3(r0[12], r0[13], r0[14]), Vector3(r0[15], r0[16], r0[17])), r0[18]))
+        return Odometry(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            r0[3],
+            PoseWithCovariance(
+                Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10])),
+                r0[11]
+            ),
+            TwistWithCovariance(
+                Twist(Vector3(r0[12], r0[13], r0[14]), Vector3(r0[15], r0[16], r0[17])),
+                r0[18]
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> Odometry {
         let r0 = _unpack("iISSddddddd36ddddddd36d", data, 0, 0)
-        return Odometry(Header(Time(r0[0], r0[1]), r0[2]), r0[3], PoseWithCovariance(Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10])), r0[11]), TwistWithCovariance(Twist(Vector3(r0[12], r0[13], r0[14]), Vector3(r0[15], r0[16], r0[17])), r0[18]))
+        return Odometry(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            r0[3],
+            PoseWithCovariance(
+                Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10])),
+                r0[11]
+            ),
+            TwistWithCovariance(
+                Twist(Vector3(r0[12], r0[13], r0[14]), Vector3(r0[15], r0[16], r0[17])),
+                r0[18]
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -377,7 +618,21 @@ pub class Odometry {
         var pos = p
         let r0 = _unpack("iISSddddddd36ddddddd36d", b, pos, m)
         pos = r0[19]
-        return (Odometry(Header(Time(r0[0], r0[1]), r0[2]), r0[3], PoseWithCovariance(Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10])), r0[11]), TwistWithCovariance(Twist(Vector3(r0[12], r0[13], r0[14]), Vector3(r0[15], r0[16], r0[17])), r0[18])), pos)
+        return (
+            Odometry(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                r0[3],
+                PoseWithCovariance(
+                    Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10])),
+                    r0[11]
+                ),
+                TwistWithCovariance(
+                    Twist(Vector3(r0[12], r0[13], r0[14]), Vector3(r0[15], r0[16], r0[17])),
+                    r0[18]
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -388,17 +643,14 @@ pub class Path {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var poses: list[PoseStamped]
-    fn init(
-        self,
-        header: Header? = null,
-        poses: list[PoseStamped]? = null,
-    ) {
+
+    fn init(self, header: Header? = null, poses: list[PoseStamped]? = null) {
         self.header = header ?? Header()
         self.poses = poses ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Path) { return false }
+        if not other is Path { return false }
         return self.header == other.header and self.poses == other.poses
     }
 
@@ -467,13 +719,14 @@ pub class TrajectoryPoint {
     pub var velocity: Twist
     pub var acceleration: Accel
     pub var effort: Wrench
+
     fn init(
         self,
         header: Header? = null,
         pose: Pose? = null,
         velocity: Twist? = null,
         acceleration: Accel? = null,
-        effort: Wrench? = null,
+        effort: Wrench? = null
     ) {
         self.header = header ?? Header()
         self.pose = pose ?? Pose()
@@ -483,8 +736,12 @@ pub class TrajectoryPoint {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is TrajectoryPoint) { return false }
-        return self.header == other.header and self.pose == other.pose and self.velocity == other.velocity and self.acceleration == other.acceleration and self.effort == other.effort
+        if not other is TrajectoryPoint { return false }
+        return self.header == other.header and
+            self.pose == other.pose and
+            self.velocity == other.velocity and
+            self.acceleration == other.acceleration and
+            self.effort == other.effort
     }
 
     fn __repr__(self) -> str {
@@ -493,32 +750,131 @@ pub class TrajectoryPoint {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.velocity.linear.x, self.velocity.linear.y, self.velocity.linear.z, self.velocity.angular.x, self.velocity.angular.y, self.velocity.angular.z, self.acceleration.linear.x, self.acceleration.linear.y, self.acceleration.linear.z, self.acceleration.angular.x, self.acceleration.angular.y, self.acceleration.angular.z, self.effort.force.x, self.effort.force.y, self.effort.force.z, self.effort.torque.x, self.effort.torque.y, self.effort.torque.z]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.velocity.linear.x,
+            self.velocity.linear.y,
+            self.velocity.linear.z,
+            self.velocity.angular.x,
+            self.velocity.angular.y,
+            self.velocity.angular.z,
+            self.acceleration.linear.x,
+            self.acceleration.linear.y,
+            self.acceleration.linear.z,
+            self.acceleration.angular.x,
+            self.acceleration.angular.y,
+            self.acceleration.angular.z,
+            self.effort.force.x,
+            self.effort.force.y,
+            self.effort.force.z,
+            self.effort.torque.x,
+            self.effort.torque.y,
+            self.effort.torque.z,
+        ]
         return _pack(1, "iISddddddddddddddddddddddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.velocity.linear.x, self.velocity.linear.y, self.velocity.linear.z, self.velocity.angular.x, self.velocity.angular.y, self.velocity.angular.z, self.acceleration.linear.x, self.acceleration.linear.y, self.acceleration.linear.z, self.acceleration.angular.x, self.acceleration.angular.y, self.acceleration.angular.z, self.effort.force.x, self.effort.force.y, self.effort.force.z, self.effort.torque.x, self.effort.torque.y, self.effort.torque.z]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.velocity.linear.x,
+            self.velocity.linear.y,
+            self.velocity.linear.z,
+            self.velocity.angular.x,
+            self.velocity.angular.y,
+            self.velocity.angular.z,
+            self.acceleration.linear.x,
+            self.acceleration.linear.y,
+            self.acceleration.linear.z,
+            self.acceleration.angular.x,
+            self.acceleration.angular.y,
+            self.acceleration.angular.z,
+            self.effort.force.x,
+            self.effort.force.y,
+            self.effort.force.z,
+            self.effort.torque.x,
+            self.effort.torque.y,
+            self.effort.torque.z,
+        ]
         return _pack(0, "iISddddddddddddddddddddddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.velocity.linear.x, self.velocity.linear.y, self.velocity.linear.z, self.velocity.angular.x, self.velocity.angular.y, self.velocity.angular.z, self.acceleration.linear.x, self.acceleration.linear.y, self.acceleration.linear.z, self.acceleration.angular.x, self.acceleration.angular.y, self.acceleration.angular.z, self.effort.force.x, self.effort.force.y, self.effort.force.z, self.effort.torque.x, self.effort.torque.y, self.effort.torque.z]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.velocity.linear.x,
+            self.velocity.linear.y,
+            self.velocity.linear.z,
+            self.velocity.angular.x,
+            self.velocity.angular.y,
+            self.velocity.angular.z,
+            self.acceleration.linear.x,
+            self.acceleration.linear.y,
+            self.acceleration.linear.z,
+            self.acceleration.angular.x,
+            self.acceleration.angular.y,
+            self.acceleration.angular.z,
+            self.effort.force.x,
+            self.effort.force.y,
+            self.effort.force.z,
+            self.effort.torque.x,
+            self.effort.torque.y,
+            self.effort.torque.z,
+        ]
         _wpack("iISddddddddddddddddddddddddd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> TrajectoryPoint {
         let r0 = _unpack("iISddddddddddddddddddddddddd", data, 4, 1)
-        return TrajectoryPoint(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), Twist(Vector3(r0[10], r0[11], r0[12]), Vector3(r0[13], r0[14], r0[15])), Accel(Vector3(r0[16], r0[17], r0[18]), Vector3(r0[19], r0[20], r0[21])), Wrench(Vector3(r0[22], r0[23], r0[24]), Vector3(r0[25], r0[26], r0[27])))
+        return TrajectoryPoint(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])),
+            Twist(Vector3(r0[10], r0[11], r0[12]), Vector3(r0[13], r0[14], r0[15])),
+            Accel(Vector3(r0[16], r0[17], r0[18]), Vector3(r0[19], r0[20], r0[21])),
+            Wrench(Vector3(r0[22], r0[23], r0[24]), Vector3(r0[25], r0[26], r0[27]))
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> TrajectoryPoint {
         let r0 = _unpack("iISddddddddddddddddddddddddd", data, 0, 0)
-        return TrajectoryPoint(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), Twist(Vector3(r0[10], r0[11], r0[12]), Vector3(r0[13], r0[14], r0[15])), Accel(Vector3(r0[16], r0[17], r0[18]), Vector3(r0[19], r0[20], r0[21])), Wrench(Vector3(r0[22], r0[23], r0[24]), Vector3(r0[25], r0[26], r0[27])))
+        return TrajectoryPoint(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])),
+            Twist(Vector3(r0[10], r0[11], r0[12]), Vector3(r0[13], r0[14], r0[15])),
+            Accel(Vector3(r0[16], r0[17], r0[18]), Vector3(r0[19], r0[20], r0[21])),
+            Wrench(Vector3(r0[22], r0[23], r0[24]), Vector3(r0[25], r0[26], r0[27]))
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -526,7 +882,16 @@ pub class TrajectoryPoint {
         var pos = p
         let r0 = _unpack("iISddddddddddddddddddddddddd", b, pos, m)
         pos = r0[28]
-        return (TrajectoryPoint(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), Twist(Vector3(r0[10], r0[11], r0[12]), Vector3(r0[13], r0[14], r0[15])), Accel(Vector3(r0[16], r0[17], r0[18]), Vector3(r0[19], r0[20], r0[21])), Wrench(Vector3(r0[22], r0[23], r0[24]), Vector3(r0[25], r0[26], r0[27]))), pos)
+        return (
+            TrajectoryPoint(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])),
+                Twist(Vector3(r0[10], r0[11], r0[12]), Vector3(r0[13], r0[14], r0[15])),
+                Accel(Vector3(r0[16], r0[17], r0[18]), Vector3(r0[19], r0[20], r0[21])),
+                Wrench(Vector3(r0[22], r0[23], r0[24]), Vector3(r0[25], r0[26], r0[27]))
+            ),
+            pos
+        )
     }
 }
 
@@ -537,17 +902,14 @@ pub class Trajectory {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var points: list[TrajectoryPoint]
-    fn init(
-        self,
-        header: Header? = null,
-        points: list[TrajectoryPoint]? = null,
-    ) {
+
+    fn init(self, header: Header? = null, points: list[TrajectoryPoint]? = null) {
         self.header = header ?? Header()
         self.points = points ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Trajectory) { return false }
+        if not other is Trajectory { return false }
         return self.header == other.header and self.points == other.points
     }
 
@@ -612,10 +974,11 @@ pub class GetMap_Request {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetMap_Request) { return false }
+        if not other is GetMap_Request { return false }
         return true
     }
 
@@ -665,15 +1028,13 @@ pub class GetMap_Response {
     pub static let FIELDS: str = "map:1:0:0:nav_msgs/msg/OccupancyGrid"
     pub static let PLAIN: bool = false
     pub var map: OccupancyGrid
-    fn init(
-        self,
-        map: OccupancyGrid? = null,
-    ) {
+
+    fn init(self, map: OccupancyGrid? = null) {
         self.map = map ?? OccupancyGrid()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetMap_Response) { return false }
+        if not other is GetMap_Response { return false }
         return self.map == other.map
     }
 
@@ -683,32 +1044,113 @@ pub class GetMap_Response {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.map.header.stamp.sec, self.map.header.stamp.nanosec, self.map.header.frame_id, self.map.info.map_load_time.sec, self.map.info.map_load_time.nanosec, self.map.info.resolution, self.map.info.width, self.map.info.height, self.map.info.origin.position.x, self.map.info.origin.position.y, self.map.info.origin.position.z, self.map.info.origin.orientation.x, self.map.info.origin.orientation.y, self.map.info.origin.orientation.z, self.map.info.origin.orientation.w, self.map.data]
+        let v: list[any] = [
+            self.map.header.stamp.sec,
+            self.map.header.stamp.nanosec,
+            self.map.header.frame_id,
+            self.map.info.map_load_time.sec,
+            self.map.info.map_load_time.nanosec,
+            self.map.info.resolution,
+            self.map.info.width,
+            self.map.info.height,
+            self.map.info.origin.position.x,
+            self.map.info.origin.position.y,
+            self.map.info.origin.position.z,
+            self.map.info.origin.orientation.x,
+            self.map.info.origin.orientation.y,
+            self.map.info.origin.orientation.z,
+            self.map.info.origin.orientation.w,
+            self.map.data,
+        ]
         return _pack(1, "iISiIfIIddddddd*b", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.map.header.stamp.sec, self.map.header.stamp.nanosec, self.map.header.frame_id, self.map.info.map_load_time.sec, self.map.info.map_load_time.nanosec, self.map.info.resolution, self.map.info.width, self.map.info.height, self.map.info.origin.position.x, self.map.info.origin.position.y, self.map.info.origin.position.z, self.map.info.origin.orientation.x, self.map.info.origin.orientation.y, self.map.info.origin.orientation.z, self.map.info.origin.orientation.w, self.map.data]
+        let v: list[any] = [
+            self.map.header.stamp.sec,
+            self.map.header.stamp.nanosec,
+            self.map.header.frame_id,
+            self.map.info.map_load_time.sec,
+            self.map.info.map_load_time.nanosec,
+            self.map.info.resolution,
+            self.map.info.width,
+            self.map.info.height,
+            self.map.info.origin.position.x,
+            self.map.info.origin.position.y,
+            self.map.info.origin.position.z,
+            self.map.info.origin.orientation.x,
+            self.map.info.origin.orientation.y,
+            self.map.info.origin.orientation.z,
+            self.map.info.origin.orientation.w,
+            self.map.data,
+        ]
         return _pack(0, "iISiIfIIddddddd*b", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.map.header.stamp.sec, self.map.header.stamp.nanosec, self.map.header.frame_id, self.map.info.map_load_time.sec, self.map.info.map_load_time.nanosec, self.map.info.resolution, self.map.info.width, self.map.info.height, self.map.info.origin.position.x, self.map.info.origin.position.y, self.map.info.origin.position.z, self.map.info.origin.orientation.x, self.map.info.origin.orientation.y, self.map.info.origin.orientation.z, self.map.info.origin.orientation.w, self.map.data]
+        let v1: list[any] = [
+            self.map.header.stamp.sec,
+            self.map.header.stamp.nanosec,
+            self.map.header.frame_id,
+            self.map.info.map_load_time.sec,
+            self.map.info.map_load_time.nanosec,
+            self.map.info.resolution,
+            self.map.info.width,
+            self.map.info.height,
+            self.map.info.origin.position.x,
+            self.map.info.origin.position.y,
+            self.map.info.origin.position.z,
+            self.map.info.origin.orientation.x,
+            self.map.info.origin.orientation.y,
+            self.map.info.origin.orientation.z,
+            self.map.info.origin.orientation.w,
+            self.map.data,
+        ]
         _wpack("iISiIfIIddddddd*b", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> GetMap_Response {
         let r0 = _unpack("iISiIfIIddddddd*b", data, 4, 1)
-        return GetMap_Response(OccupancyGrid(Header(Time(r0[0], r0[1]), r0[2]), MapMetaData(Time(r0[3], r0[4]), r0[5], r0[6], r0[7], Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))), r0[15]))
+        return GetMap_Response(
+            OccupancyGrid(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                MapMetaData(
+                    Time(r0[3], r0[4]),
+                    r0[5],
+                    r0[6],
+                    r0[7],
+                    Pose(
+                        Point(r0[8], r0[9], r0[10]),
+                        Quaternion(r0[11], r0[12], r0[13], r0[14])
+                    )
+                ),
+                r0[15]
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> GetMap_Response {
         let r0 = _unpack("iISiIfIIddddddd*b", data, 0, 0)
-        return GetMap_Response(OccupancyGrid(Header(Time(r0[0], r0[1]), r0[2]), MapMetaData(Time(r0[3], r0[4]), r0[5], r0[6], r0[7], Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))), r0[15]))
+        return GetMap_Response(
+            OccupancyGrid(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                MapMetaData(
+                    Time(r0[3], r0[4]),
+                    r0[5],
+                    r0[6],
+                    r0[7],
+                    Pose(
+                        Point(r0[8], r0[9], r0[10]),
+                        Quaternion(r0[11], r0[12], r0[13], r0[14])
+                    )
+                ),
+                r0[15]
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -716,7 +1158,25 @@ pub class GetMap_Response {
         var pos = p
         let r0 = _unpack("iISiIfIIddddddd*b", b, pos, m)
         pos = r0[16]
-        return (GetMap_Response(OccupancyGrid(Header(Time(r0[0], r0[1]), r0[2]), MapMetaData(Time(r0[3], r0[4]), r0[5], r0[6], r0[7], Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))), r0[15])), pos)
+        return (
+            GetMap_Response(
+                OccupancyGrid(
+                    Header(Time(r0[0], r0[1]), r0[2]),
+                    MapMetaData(
+                        Time(r0[3], r0[4]),
+                        r0[5],
+                        r0[6],
+                        r0[7],
+                        Pose(
+                            Point(r0[8], r0[9], r0[10]),
+                            Quaternion(r0[11], r0[12], r0[13], r0[14])
+                        )
+                    ),
+                    r0[15]
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -728,11 +1188,12 @@ pub class GetMap_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetMap_Request]
     pub var response: list[GetMap_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetMap_Request]? = null,
-        response: list[GetMap_Response]? = null,
+        response: list[GetMap_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -740,8 +1201,10 @@ pub class GetMap_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetMap_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetMap_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -764,7 +1227,13 @@ pub class GetMap_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
             throw ValueError("nav_msgs/srv/GetMap_Event.request exceeds its bound of 1 elements")
@@ -813,7 +1282,10 @@ pub class GetMap_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetMap_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetMap_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2),
+            pos
+        )
     }
 }
 
@@ -825,20 +1297,18 @@ pub class GetPlan_Request {
     pub var start: PoseStamped
     pub var goal: PoseStamped
     pub var tolerance: float
-    fn init(
-        self,
-        start: PoseStamped? = null,
-        goal: PoseStamped? = null,
-        tolerance: float = 0.0,
-    ) {
+
+    fn init(self, start: PoseStamped? = null, goal: PoseStamped? = null, tolerance: float = 0.0) {
         self.start = start ?? PoseStamped()
         self.goal = goal ?? PoseStamped()
         self.tolerance = tolerance
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetPlan_Request) { return false }
-        return self.start == other.start and self.goal == other.goal and self.tolerance == other.tolerance
+        if not other is GetPlan_Request { return false }
+        return self.start == other.start and
+            self.goal == other.goal and
+            self.tolerance == other.tolerance
     }
 
     fn __repr__(self) -> str {
@@ -847,32 +1317,124 @@ pub class GetPlan_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.start.header.stamp.sec, self.start.header.stamp.nanosec, self.start.header.frame_id, self.start.pose.position.x, self.start.pose.position.y, self.start.pose.position.z, self.start.pose.orientation.x, self.start.pose.orientation.y, self.start.pose.orientation.z, self.start.pose.orientation.w, self.goal.header.stamp.sec, self.goal.header.stamp.nanosec, self.goal.header.frame_id, self.goal.pose.position.x, self.goal.pose.position.y, self.goal.pose.position.z, self.goal.pose.orientation.x, self.goal.pose.orientation.y, self.goal.pose.orientation.z, self.goal.pose.orientation.w, self.tolerance]
+        let v: list[any] = [
+            self.start.header.stamp.sec,
+            self.start.header.stamp.nanosec,
+            self.start.header.frame_id,
+            self.start.pose.position.x,
+            self.start.pose.position.y,
+            self.start.pose.position.z,
+            self.start.pose.orientation.x,
+            self.start.pose.orientation.y,
+            self.start.pose.orientation.z,
+            self.start.pose.orientation.w,
+            self.goal.header.stamp.sec,
+            self.goal.header.stamp.nanosec,
+            self.goal.header.frame_id,
+            self.goal.pose.position.x,
+            self.goal.pose.position.y,
+            self.goal.pose.position.z,
+            self.goal.pose.orientation.x,
+            self.goal.pose.orientation.y,
+            self.goal.pose.orientation.z,
+            self.goal.pose.orientation.w,
+            self.tolerance,
+        ]
         return _pack(1, "iISdddddddiISdddddddf", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.start.header.stamp.sec, self.start.header.stamp.nanosec, self.start.header.frame_id, self.start.pose.position.x, self.start.pose.position.y, self.start.pose.position.z, self.start.pose.orientation.x, self.start.pose.orientation.y, self.start.pose.orientation.z, self.start.pose.orientation.w, self.goal.header.stamp.sec, self.goal.header.stamp.nanosec, self.goal.header.frame_id, self.goal.pose.position.x, self.goal.pose.position.y, self.goal.pose.position.z, self.goal.pose.orientation.x, self.goal.pose.orientation.y, self.goal.pose.orientation.z, self.goal.pose.orientation.w, self.tolerance]
+        let v: list[any] = [
+            self.start.header.stamp.sec,
+            self.start.header.stamp.nanosec,
+            self.start.header.frame_id,
+            self.start.pose.position.x,
+            self.start.pose.position.y,
+            self.start.pose.position.z,
+            self.start.pose.orientation.x,
+            self.start.pose.orientation.y,
+            self.start.pose.orientation.z,
+            self.start.pose.orientation.w,
+            self.goal.header.stamp.sec,
+            self.goal.header.stamp.nanosec,
+            self.goal.header.frame_id,
+            self.goal.pose.position.x,
+            self.goal.pose.position.y,
+            self.goal.pose.position.z,
+            self.goal.pose.orientation.x,
+            self.goal.pose.orientation.y,
+            self.goal.pose.orientation.z,
+            self.goal.pose.orientation.w,
+            self.tolerance,
+        ]
         return _pack(0, "iISdddddddiISdddddddf", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.start.header.stamp.sec, self.start.header.stamp.nanosec, self.start.header.frame_id, self.start.pose.position.x, self.start.pose.position.y, self.start.pose.position.z, self.start.pose.orientation.x, self.start.pose.orientation.y, self.start.pose.orientation.z, self.start.pose.orientation.w, self.goal.header.stamp.sec, self.goal.header.stamp.nanosec, self.goal.header.frame_id, self.goal.pose.position.x, self.goal.pose.position.y, self.goal.pose.position.z, self.goal.pose.orientation.x, self.goal.pose.orientation.y, self.goal.pose.orientation.z, self.goal.pose.orientation.w, self.tolerance]
+        let v1: list[any] = [
+            self.start.header.stamp.sec,
+            self.start.header.stamp.nanosec,
+            self.start.header.frame_id,
+            self.start.pose.position.x,
+            self.start.pose.position.y,
+            self.start.pose.position.z,
+            self.start.pose.orientation.x,
+            self.start.pose.orientation.y,
+            self.start.pose.orientation.z,
+            self.start.pose.orientation.w,
+            self.goal.header.stamp.sec,
+            self.goal.header.stamp.nanosec,
+            self.goal.header.frame_id,
+            self.goal.pose.position.x,
+            self.goal.pose.position.y,
+            self.goal.pose.position.z,
+            self.goal.pose.orientation.x,
+            self.goal.pose.orientation.y,
+            self.goal.pose.orientation.z,
+            self.goal.pose.orientation.w,
+            self.tolerance,
+        ]
         _wpack("iISdddddddiISdddddddf", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> GetPlan_Request {
         let r0 = _unpack("iISdddddddiISdddddddf", data, 4, 1)
-        return GetPlan_Request(PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))), PoseStamped(Header(Time(r0[10], r0[11]), r0[12]), Pose(Point(r0[13], r0[14], r0[15]), Quaternion(r0[16], r0[17], r0[18], r0[19]))), r0[20])
+        return GetPlan_Request(
+            PoseStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+            ),
+            PoseStamped(
+                Header(Time(r0[10], r0[11]), r0[12]),
+                Pose(
+                    Point(r0[13], r0[14], r0[15]),
+                    Quaternion(r0[16], r0[17], r0[18], r0[19])
+                )
+            ),
+            r0[20]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> GetPlan_Request {
         let r0 = _unpack("iISdddddddiISdddddddf", data, 0, 0)
-        return GetPlan_Request(PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))), PoseStamped(Header(Time(r0[10], r0[11]), r0[12]), Pose(Point(r0[13], r0[14], r0[15]), Quaternion(r0[16], r0[17], r0[18], r0[19]))), r0[20])
+        return GetPlan_Request(
+            PoseStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+            ),
+            PoseStamped(
+                Header(Time(r0[10], r0[11]), r0[12]),
+                Pose(
+                    Point(r0[13], r0[14], r0[15]),
+                    Quaternion(r0[16], r0[17], r0[18], r0[19])
+                )
+            ),
+            r0[20]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -880,7 +1442,23 @@ pub class GetPlan_Request {
         var pos = p
         let r0 = _unpack("iISdddddddiISdddddddf", b, pos, m)
         pos = r0[21]
-        return (GetPlan_Request(PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))), PoseStamped(Header(Time(r0[10], r0[11]), r0[12]), Pose(Point(r0[13], r0[14], r0[15]), Quaternion(r0[16], r0[17], r0[18], r0[19]))), r0[20]), pos)
+        return (
+            GetPlan_Request(
+                PoseStamped(
+                    Header(Time(r0[0], r0[1]), r0[2]),
+                    Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+                ),
+                PoseStamped(
+                    Header(Time(r0[10], r0[11]), r0[12]),
+                    Pose(
+                        Point(r0[13], r0[14], r0[15]),
+                        Quaternion(r0[16], r0[17], r0[18], r0[19])
+                    )
+                ),
+                r0[20]
+            ),
+            pos
+        )
     }
 }
 
@@ -890,15 +1468,13 @@ pub class GetPlan_Response {
     pub static let FIELDS: str = "plan:1:0:0:nav_msgs/msg/Path"
     pub static let PLAIN: bool = false
     pub var plan: Path
-    fn init(
-        self,
-        plan: Path? = null,
-    ) {
+
+    fn init(self, plan: Path? = null) {
         self.plan = plan ?? Path()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetPlan_Response) { return false }
+        if not other is GetPlan_Response { return false }
         return self.plan == other.plan
     }
 
@@ -952,11 +1528,12 @@ pub class GetPlan_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetPlan_Request]
     pub var response: list[GetPlan_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetPlan_Request]? = null,
-        response: list[GetPlan_Response]? = null,
+        response: list[GetPlan_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -964,8 +1541,10 @@ pub class GetPlan_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetPlan_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetPlan_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -988,7 +1567,13 @@ pub class GetPlan_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
             throw ValueError("nav_msgs/srv/GetPlan_Event.request exceeds its bound of 1 elements")
@@ -1037,7 +1622,10 @@ pub class GetPlan_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetPlan_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetPlan_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2),
+            pos
+        )
     }
 }
 
@@ -1047,15 +1635,13 @@ pub class LoadMap_Request {
     pub static let FIELDS: str = "map_url:17:0:0:"
     pub static let PLAIN: bool = false
     pub var map_url: str
-    fn init(
-        self,
-        map_url: str = "",
-    ) {
+
+    fn init(self, map_url: str = "") {
         self.map_url = map_url
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LoadMap_Request) { return false }
+        if not other is LoadMap_Request { return false }
         return self.map_url == other.map_url
     }
 
@@ -1114,17 +1700,14 @@ pub class LoadMap_Response {
     pub static let RESULT_UNDEFINED_FAILURE: int = 255
     pub var map: OccupancyGrid
     pub var result: int
-    fn init(
-        self,
-        map: OccupancyGrid? = null,
-        result: int = 0,
-    ) {
+
+    fn init(self, map: OccupancyGrid? = null, result: int = 0) {
         self.map = map ?? OccupancyGrid()
         self.result = result
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LoadMap_Response) { return false }
+        if not other is LoadMap_Response { return false }
         return self.map == other.map and self.result == other.result
     }
 
@@ -1134,32 +1717,118 @@ pub class LoadMap_Response {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.map.header.stamp.sec, self.map.header.stamp.nanosec, self.map.header.frame_id, self.map.info.map_load_time.sec, self.map.info.map_load_time.nanosec, self.map.info.resolution, self.map.info.width, self.map.info.height, self.map.info.origin.position.x, self.map.info.origin.position.y, self.map.info.origin.position.z, self.map.info.origin.orientation.x, self.map.info.origin.orientation.y, self.map.info.origin.orientation.z, self.map.info.origin.orientation.w, self.map.data, self.result]
+        let v: list[any] = [
+            self.map.header.stamp.sec,
+            self.map.header.stamp.nanosec,
+            self.map.header.frame_id,
+            self.map.info.map_load_time.sec,
+            self.map.info.map_load_time.nanosec,
+            self.map.info.resolution,
+            self.map.info.width,
+            self.map.info.height,
+            self.map.info.origin.position.x,
+            self.map.info.origin.position.y,
+            self.map.info.origin.position.z,
+            self.map.info.origin.orientation.x,
+            self.map.info.origin.orientation.y,
+            self.map.info.origin.orientation.z,
+            self.map.info.origin.orientation.w,
+            self.map.data,
+            self.result,
+        ]
         return _pack(1, "iISiIfIIddddddd*bB", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.map.header.stamp.sec, self.map.header.stamp.nanosec, self.map.header.frame_id, self.map.info.map_load_time.sec, self.map.info.map_load_time.nanosec, self.map.info.resolution, self.map.info.width, self.map.info.height, self.map.info.origin.position.x, self.map.info.origin.position.y, self.map.info.origin.position.z, self.map.info.origin.orientation.x, self.map.info.origin.orientation.y, self.map.info.origin.orientation.z, self.map.info.origin.orientation.w, self.map.data, self.result]
+        let v: list[any] = [
+            self.map.header.stamp.sec,
+            self.map.header.stamp.nanosec,
+            self.map.header.frame_id,
+            self.map.info.map_load_time.sec,
+            self.map.info.map_load_time.nanosec,
+            self.map.info.resolution,
+            self.map.info.width,
+            self.map.info.height,
+            self.map.info.origin.position.x,
+            self.map.info.origin.position.y,
+            self.map.info.origin.position.z,
+            self.map.info.origin.orientation.x,
+            self.map.info.origin.orientation.y,
+            self.map.info.origin.orientation.z,
+            self.map.info.origin.orientation.w,
+            self.map.data,
+            self.result,
+        ]
         return _pack(0, "iISiIfIIddddddd*bB", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.map.header.stamp.sec, self.map.header.stamp.nanosec, self.map.header.frame_id, self.map.info.map_load_time.sec, self.map.info.map_load_time.nanosec, self.map.info.resolution, self.map.info.width, self.map.info.height, self.map.info.origin.position.x, self.map.info.origin.position.y, self.map.info.origin.position.z, self.map.info.origin.orientation.x, self.map.info.origin.orientation.y, self.map.info.origin.orientation.z, self.map.info.origin.orientation.w, self.map.data, self.result]
+        let v1: list[any] = [
+            self.map.header.stamp.sec,
+            self.map.header.stamp.nanosec,
+            self.map.header.frame_id,
+            self.map.info.map_load_time.sec,
+            self.map.info.map_load_time.nanosec,
+            self.map.info.resolution,
+            self.map.info.width,
+            self.map.info.height,
+            self.map.info.origin.position.x,
+            self.map.info.origin.position.y,
+            self.map.info.origin.position.z,
+            self.map.info.origin.orientation.x,
+            self.map.info.origin.orientation.y,
+            self.map.info.origin.orientation.z,
+            self.map.info.origin.orientation.w,
+            self.map.data,
+            self.result,
+        ]
         _wpack("iISiIfIIddddddd*bB", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> LoadMap_Response {
         let r0 = _unpack("iISiIfIIddddddd*bB", data, 4, 1)
-        return LoadMap_Response(OccupancyGrid(Header(Time(r0[0], r0[1]), r0[2]), MapMetaData(Time(r0[3], r0[4]), r0[5], r0[6], r0[7], Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))), r0[15]), r0[16])
+        return LoadMap_Response(
+            OccupancyGrid(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                MapMetaData(
+                    Time(r0[3], r0[4]),
+                    r0[5],
+                    r0[6],
+                    r0[7],
+                    Pose(
+                        Point(r0[8], r0[9], r0[10]),
+                        Quaternion(r0[11], r0[12], r0[13], r0[14])
+                    )
+                ),
+                r0[15]
+            ),
+            r0[16]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> LoadMap_Response {
         let r0 = _unpack("iISiIfIIddddddd*bB", data, 0, 0)
-        return LoadMap_Response(OccupancyGrid(Header(Time(r0[0], r0[1]), r0[2]), MapMetaData(Time(r0[3], r0[4]), r0[5], r0[6], r0[7], Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))), r0[15]), r0[16])
+        return LoadMap_Response(
+            OccupancyGrid(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                MapMetaData(
+                    Time(r0[3], r0[4]),
+                    r0[5],
+                    r0[6],
+                    r0[7],
+                    Pose(
+                        Point(r0[8], r0[9], r0[10]),
+                        Quaternion(r0[11], r0[12], r0[13], r0[14])
+                    )
+                ),
+                r0[15]
+            ),
+            r0[16]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -1167,7 +1836,26 @@ pub class LoadMap_Response {
         var pos = p
         let r0 = _unpack("iISiIfIIddddddd*bB", b, pos, m)
         pos = r0[17]
-        return (LoadMap_Response(OccupancyGrid(Header(Time(r0[0], r0[1]), r0[2]), MapMetaData(Time(r0[3], r0[4]), r0[5], r0[6], r0[7], Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))), r0[15]), r0[16]), pos)
+        return (
+            LoadMap_Response(
+                OccupancyGrid(
+                    Header(Time(r0[0], r0[1]), r0[2]),
+                    MapMetaData(
+                        Time(r0[3], r0[4]),
+                        r0[5],
+                        r0[6],
+                        r0[7],
+                        Pose(
+                            Point(r0[8], r0[9], r0[10]),
+                            Quaternion(r0[11], r0[12], r0[13], r0[14])
+                        )
+                    ),
+                    r0[15]
+                ),
+                r0[16]
+            ),
+            pos
+        )
     }
 }
 
@@ -1179,11 +1867,12 @@ pub class LoadMap_Event {
     pub var info: ServiceEventInfo
     pub var request: list[LoadMap_Request]
     pub var response: list[LoadMap_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[LoadMap_Request]? = null,
-        response: list[LoadMap_Response]? = null,
+        response: list[LoadMap_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1191,8 +1880,10 @@ pub class LoadMap_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LoadMap_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is LoadMap_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1215,7 +1906,13 @@ pub class LoadMap_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
             throw ValueError("nav_msgs/srv/LoadMap_Event.request exceeds its bound of 1 elements")
@@ -1264,7 +1961,10 @@ pub class LoadMap_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (LoadMap_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            LoadMap_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2),
+            pos
+        )
     }
 }
 
@@ -1275,17 +1975,14 @@ pub class SetMap_Request {
     pub static let PLAIN: bool = false
     pub var map: OccupancyGrid
     pub var initial_pose: PoseWithCovarianceStamped
-    fn init(
-        self,
-        map: OccupancyGrid? = null,
-        initial_pose: PoseWithCovarianceStamped? = null,
-    ) {
+
+    fn init(self, map: OccupancyGrid? = null, initial_pose: PoseWithCovarianceStamped? = null) {
         self.map = map ?? OccupancyGrid()
         self.initial_pose = initial_pose ?? PoseWithCovarianceStamped()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetMap_Request) { return false }
+        if not other is SetMap_Request { return false }
         return self.map == other.map and self.initial_pose == other.initial_pose
     }
 
@@ -1295,32 +1992,166 @@ pub class SetMap_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.map.header.stamp.sec, self.map.header.stamp.nanosec, self.map.header.frame_id, self.map.info.map_load_time.sec, self.map.info.map_load_time.nanosec, self.map.info.resolution, self.map.info.width, self.map.info.height, self.map.info.origin.position.x, self.map.info.origin.position.y, self.map.info.origin.position.z, self.map.info.origin.orientation.x, self.map.info.origin.orientation.y, self.map.info.origin.orientation.z, self.map.info.origin.orientation.w, self.map.data, self.initial_pose.header.stamp.sec, self.initial_pose.header.stamp.nanosec, self.initial_pose.header.frame_id, self.initial_pose.pose.pose.position.x, self.initial_pose.pose.pose.position.y, self.initial_pose.pose.pose.position.z, self.initial_pose.pose.pose.orientation.x, self.initial_pose.pose.pose.orientation.y, self.initial_pose.pose.pose.orientation.z, self.initial_pose.pose.pose.orientation.w, self.initial_pose.pose.covariance]
+        let v: list[any] = [
+            self.map.header.stamp.sec,
+            self.map.header.stamp.nanosec,
+            self.map.header.frame_id,
+            self.map.info.map_load_time.sec,
+            self.map.info.map_load_time.nanosec,
+            self.map.info.resolution,
+            self.map.info.width,
+            self.map.info.height,
+            self.map.info.origin.position.x,
+            self.map.info.origin.position.y,
+            self.map.info.origin.position.z,
+            self.map.info.origin.orientation.x,
+            self.map.info.origin.orientation.y,
+            self.map.info.origin.orientation.z,
+            self.map.info.origin.orientation.w,
+            self.map.data,
+            self.initial_pose.header.stamp.sec,
+            self.initial_pose.header.stamp.nanosec,
+            self.initial_pose.header.frame_id,
+            self.initial_pose.pose.pose.position.x,
+            self.initial_pose.pose.pose.position.y,
+            self.initial_pose.pose.pose.position.z,
+            self.initial_pose.pose.pose.orientation.x,
+            self.initial_pose.pose.pose.orientation.y,
+            self.initial_pose.pose.pose.orientation.z,
+            self.initial_pose.pose.pose.orientation.w,
+            self.initial_pose.pose.covariance,
+        ]
         return _pack(1, "iISiIfIIddddddd*biISddddddd36d", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.map.header.stamp.sec, self.map.header.stamp.nanosec, self.map.header.frame_id, self.map.info.map_load_time.sec, self.map.info.map_load_time.nanosec, self.map.info.resolution, self.map.info.width, self.map.info.height, self.map.info.origin.position.x, self.map.info.origin.position.y, self.map.info.origin.position.z, self.map.info.origin.orientation.x, self.map.info.origin.orientation.y, self.map.info.origin.orientation.z, self.map.info.origin.orientation.w, self.map.data, self.initial_pose.header.stamp.sec, self.initial_pose.header.stamp.nanosec, self.initial_pose.header.frame_id, self.initial_pose.pose.pose.position.x, self.initial_pose.pose.pose.position.y, self.initial_pose.pose.pose.position.z, self.initial_pose.pose.pose.orientation.x, self.initial_pose.pose.pose.orientation.y, self.initial_pose.pose.pose.orientation.z, self.initial_pose.pose.pose.orientation.w, self.initial_pose.pose.covariance]
+        let v: list[any] = [
+            self.map.header.stamp.sec,
+            self.map.header.stamp.nanosec,
+            self.map.header.frame_id,
+            self.map.info.map_load_time.sec,
+            self.map.info.map_load_time.nanosec,
+            self.map.info.resolution,
+            self.map.info.width,
+            self.map.info.height,
+            self.map.info.origin.position.x,
+            self.map.info.origin.position.y,
+            self.map.info.origin.position.z,
+            self.map.info.origin.orientation.x,
+            self.map.info.origin.orientation.y,
+            self.map.info.origin.orientation.z,
+            self.map.info.origin.orientation.w,
+            self.map.data,
+            self.initial_pose.header.stamp.sec,
+            self.initial_pose.header.stamp.nanosec,
+            self.initial_pose.header.frame_id,
+            self.initial_pose.pose.pose.position.x,
+            self.initial_pose.pose.pose.position.y,
+            self.initial_pose.pose.pose.position.z,
+            self.initial_pose.pose.pose.orientation.x,
+            self.initial_pose.pose.pose.orientation.y,
+            self.initial_pose.pose.pose.orientation.z,
+            self.initial_pose.pose.pose.orientation.w,
+            self.initial_pose.pose.covariance,
+        ]
         return _pack(0, "iISiIfIIddddddd*biISddddddd36d", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.map.header.stamp.sec, self.map.header.stamp.nanosec, self.map.header.frame_id, self.map.info.map_load_time.sec, self.map.info.map_load_time.nanosec, self.map.info.resolution, self.map.info.width, self.map.info.height, self.map.info.origin.position.x, self.map.info.origin.position.y, self.map.info.origin.position.z, self.map.info.origin.orientation.x, self.map.info.origin.orientation.y, self.map.info.origin.orientation.z, self.map.info.origin.orientation.w, self.map.data, self.initial_pose.header.stamp.sec, self.initial_pose.header.stamp.nanosec, self.initial_pose.header.frame_id, self.initial_pose.pose.pose.position.x, self.initial_pose.pose.pose.position.y, self.initial_pose.pose.pose.position.z, self.initial_pose.pose.pose.orientation.x, self.initial_pose.pose.pose.orientation.y, self.initial_pose.pose.pose.orientation.z, self.initial_pose.pose.pose.orientation.w, self.initial_pose.pose.covariance]
+        let v1: list[any] = [
+            self.map.header.stamp.sec,
+            self.map.header.stamp.nanosec,
+            self.map.header.frame_id,
+            self.map.info.map_load_time.sec,
+            self.map.info.map_load_time.nanosec,
+            self.map.info.resolution,
+            self.map.info.width,
+            self.map.info.height,
+            self.map.info.origin.position.x,
+            self.map.info.origin.position.y,
+            self.map.info.origin.position.z,
+            self.map.info.origin.orientation.x,
+            self.map.info.origin.orientation.y,
+            self.map.info.origin.orientation.z,
+            self.map.info.origin.orientation.w,
+            self.map.data,
+            self.initial_pose.header.stamp.sec,
+            self.initial_pose.header.stamp.nanosec,
+            self.initial_pose.header.frame_id,
+            self.initial_pose.pose.pose.position.x,
+            self.initial_pose.pose.pose.position.y,
+            self.initial_pose.pose.pose.position.z,
+            self.initial_pose.pose.pose.orientation.x,
+            self.initial_pose.pose.pose.orientation.y,
+            self.initial_pose.pose.pose.orientation.z,
+            self.initial_pose.pose.pose.orientation.w,
+            self.initial_pose.pose.covariance,
+        ]
         _wpack("iISiIfIIddddddd*biISddddddd36d", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> SetMap_Request {
         let r0 = _unpack("iISiIfIIddddddd*biISddddddd36d", data, 4, 1)
-        return SetMap_Request(OccupancyGrid(Header(Time(r0[0], r0[1]), r0[2]), MapMetaData(Time(r0[3], r0[4]), r0[5], r0[6], r0[7], Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))), r0[15]), PoseWithCovarianceStamped(Header(Time(r0[16], r0[17]), r0[18]), PoseWithCovariance(Pose(Point(r0[19], r0[20], r0[21]), Quaternion(r0[22], r0[23], r0[24], r0[25])), r0[26])))
+        return SetMap_Request(
+            OccupancyGrid(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                MapMetaData(
+                    Time(r0[3], r0[4]),
+                    r0[5],
+                    r0[6],
+                    r0[7],
+                    Pose(
+                        Point(r0[8], r0[9], r0[10]),
+                        Quaternion(r0[11], r0[12], r0[13], r0[14])
+                    )
+                ),
+                r0[15]
+            ),
+            PoseWithCovarianceStamped(
+                Header(Time(r0[16], r0[17]), r0[18]),
+                PoseWithCovariance(
+                    Pose(
+                        Point(r0[19], r0[20], r0[21]),
+                        Quaternion(r0[22], r0[23], r0[24], r0[25])
+                    ),
+                    r0[26]
+                )
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> SetMap_Request {
         let r0 = _unpack("iISiIfIIddddddd*biISddddddd36d", data, 0, 0)
-        return SetMap_Request(OccupancyGrid(Header(Time(r0[0], r0[1]), r0[2]), MapMetaData(Time(r0[3], r0[4]), r0[5], r0[6], r0[7], Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))), r0[15]), PoseWithCovarianceStamped(Header(Time(r0[16], r0[17]), r0[18]), PoseWithCovariance(Pose(Point(r0[19], r0[20], r0[21]), Quaternion(r0[22], r0[23], r0[24], r0[25])), r0[26])))
+        return SetMap_Request(
+            OccupancyGrid(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                MapMetaData(
+                    Time(r0[3], r0[4]),
+                    r0[5],
+                    r0[6],
+                    r0[7],
+                    Pose(
+                        Point(r0[8], r0[9], r0[10]),
+                        Quaternion(r0[11], r0[12], r0[13], r0[14])
+                    )
+                ),
+                r0[15]
+            ),
+            PoseWithCovarianceStamped(
+                Header(Time(r0[16], r0[17]), r0[18]),
+                PoseWithCovariance(
+                    Pose(
+                        Point(r0[19], r0[20], r0[21]),
+                        Quaternion(r0[22], r0[23], r0[24], r0[25])
+                    ),
+                    r0[26]
+                )
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -1328,7 +2159,35 @@ pub class SetMap_Request {
         var pos = p
         let r0 = _unpack("iISiIfIIddddddd*biISddddddd36d", b, pos, m)
         pos = r0[27]
-        return (SetMap_Request(OccupancyGrid(Header(Time(r0[0], r0[1]), r0[2]), MapMetaData(Time(r0[3], r0[4]), r0[5], r0[6], r0[7], Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))), r0[15]), PoseWithCovarianceStamped(Header(Time(r0[16], r0[17]), r0[18]), PoseWithCovariance(Pose(Point(r0[19], r0[20], r0[21]), Quaternion(r0[22], r0[23], r0[24], r0[25])), r0[26]))), pos)
+        return (
+            SetMap_Request(
+                OccupancyGrid(
+                    Header(Time(r0[0], r0[1]), r0[2]),
+                    MapMetaData(
+                        Time(r0[3], r0[4]),
+                        r0[5],
+                        r0[6],
+                        r0[7],
+                        Pose(
+                            Point(r0[8], r0[9], r0[10]),
+                            Quaternion(r0[11], r0[12], r0[13], r0[14])
+                        )
+                    ),
+                    r0[15]
+                ),
+                PoseWithCovarianceStamped(
+                    Header(Time(r0[16], r0[17]), r0[18]),
+                    PoseWithCovariance(
+                        Pose(
+                            Point(r0[19], r0[20], r0[21]),
+                            Quaternion(r0[22], r0[23], r0[24], r0[25])
+                        ),
+                        r0[26]
+                    )
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -1339,15 +2198,13 @@ pub class SetMap_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var success: bool
-    fn init(
-        self,
-        success: bool = false,
-    ) {
+
+    fn init(self, success: bool = false) {
         self.success = success
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetMap_Response) { return false }
+        if not other is SetMap_Response { return false }
         return self.success == other.success
     }
 
@@ -1402,11 +2259,12 @@ pub class SetMap_Event {
     pub var info: ServiceEventInfo
     pub var request: list[SetMap_Request]
     pub var response: list[SetMap_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[SetMap_Request]? = null,
-        response: list[SetMap_Response]? = null,
+        response: list[SetMap_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1414,8 +2272,10 @@ pub class SetMap_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetMap_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is SetMap_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1438,7 +2298,13 @@ pub class SetMap_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
             throw ValueError("nav_msgs/srv/SetMap_Event.request exceeds its bound of 1 elements")
@@ -1487,7 +2353,10 @@ pub class SetMap_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (SetMap_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            SetMap_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2),
+            pos
+        )
     }
 }
 

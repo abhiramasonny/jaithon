@@ -21,20 +21,32 @@ fn main() -> int {
         let sec = ctx.security
         sec.identity.permissions.rules = Permissions.allow_all(sec.identity.enclave).rules
     }
-    let node = Node(f"peer_{role}", context: ctx, enable_rosout: false, start_parameter_services: false)
+    let node = Node(
+        f"peer_{role}",
+        context: ctx,
+        enable_rosout: false,
+        start_parameter_services: false
+    )
     let ex = SingleThreadedExecutor(ctx)
     ex.add_node(node)
     var quit = false
     node.subscribe(Empty, topic + "_quit", fn(_m: any) -> void { quit = true }, qos: QoS(depth: 10))
     let latched = role == "latched"
     let loans = role == "loan_talker"
-    let qos = if latched { QoS(depth: 10, durability: Durability.TRANSIENT_LOCAL) } else { QoS(depth: 100) }
+    let qos = if latched {
+        QoS(depth: 10, durability: Durability.TRANSIENT_LOCAL)
+    } else {
+        QoS(depth: 100)
+    }
     let p = node.publisher(if loans { Twist } else { String }, topic, qos: qos)
     let pad = if role == "big" { "x" * 20000 } else { "" }
     if latched {
         for k in 0..5 { p.publish(String(data: f"secret message {k}")) }
     }
-    write_file(report, f"ready {if ctx.security != null { ctx.security.identity.enclave } else { "none" }}\n")
+    write_file(
+        report,
+        f"ready {if ctx.security != null { ctx.security.identity.enclave } else { "none" }}\n"
+    )
     let deadline = monotonic_ns() + 60_000_000_000
     var i = 0
     while not quit and monotonic_ns() < deadline {

@@ -4,8 +4,19 @@ from .model import IdlError, FieldType, MessageDef, ServiceDef, ActionDef, Inter
 from .model import ARRAY_NONE, ARRAY_FIXED, ARRAY_BOUNDED, ARRAY_UNBOUNDED
 
 let _BASE_IDS = {
-    "int8": 2, "uint8": 3, "int16": 4, "uint16": 5, "int32": 6, "uint32": 7, "int64": 8, "uint64": 9,
-    "float32": 10, "float64": 11, "char": 3, "bool": 15, "byte": 16,
+    "int8": 2,
+    "uint8": 3,
+    "int16": 4,
+    "uint16": 5,
+    "int32": 6,
+    "uint32": 7,
+    "int64": 8,
+    "uint64": 9,
+    "float32": 10,
+    "float64": 11,
+    "char": 3,
+    "bool": 15,
+    "byte": 16,
 }
 
 #: The REP-2011 `FieldType.type_id` of `type`.
@@ -18,7 +29,13 @@ pub fn type_id(ft: FieldType) -> int {
     } elif ft.base != "" {
         id = _BASE_IDS[ft.base]
     }
-    if ft.array == ARRAY_FIXED { id += ARRAY_OFFSET } elif ft.array == ARRAY_BOUNDED { id += BOUNDED_OFFSET } elif ft.array == ARRAY_UNBOUNDED { id += UNBOUNDED_OFFSET }
+    if ft.array == ARRAY_FIXED {
+        id += ARRAY_OFFSET
+    } elif ft.array == ARRAY_BOUNDED {
+        id += BOUNDED_OFFSET
+    } elif ft.array == ARRAY_UNBOUNDED {
+        id += UNBOUNDED_OFFSET
+    }
     return id
 }
 
@@ -45,24 +62,30 @@ fn _nested_field(name: str, type_name: str) -> DescField {
 #: The description of a service type: its request, response and event structures as members.
 pub fn describe_service(service: ServiceDef) -> DescType {
     let base = f"{service.package}/{service.kind}/"
-    return DescType(service.full_name(), [
-        _nested_field("request_message", base + service.request.name),
-        _nested_field("response_message", base + service.response.name),
-        _nested_field("event_message", base + service.name + "_Event"),
-    ])
+    return DescType(
+        service.full_name(),
+        [
+            _nested_field("request_message", base + service.request.name),
+            _nested_field("response_message", base + service.response.name),
+            _nested_field("event_message", base + service.name + "_Event"),
+        ]
+    )
 }
 
 #: The description of an action type.
 pub fn describe_action(action: ActionDef) -> DescType {
     let base = f"{action.package}/action/"
-    return DescType(action.full_name(), [
-        _nested_field("goal", base + action.goal.name),
-        _nested_field("result", base + action.result.name),
-        _nested_field("feedback", base + action.feedback.name),
-        _nested_field("send_goal_service", base + action.name + "_SendGoal"),
-        _nested_field("get_result_service", base + action.name + "_GetResult"),
-        _nested_field("feedback_message", base + action.name + "_FeedbackMessage"),
-    ])
+    return DescType(
+        action.full_name(),
+        [
+            _nested_field("goal", base + action.goal.name),
+            _nested_field("result", base + action.result.name),
+            _nested_field("feedback", base + action.feedback.name),
+            _nested_field("send_goal_service", base + action.name + "_SendGoal"),
+            _nested_field("get_result_service", base + action.name + "_GetResult"),
+            _nested_field("feedback_message", base + action.name + "_FeedbackMessage"),
+        ]
+    )
 }
 
 #: Every individual description in `set`, by full name: messages, services and actions.
@@ -86,7 +109,9 @@ pub fn full_description(individual: dict[str, DescType], name: str) -> FullDescr
     while queue.len() > 0 {
         let next = queue.pop()
         if seen.has(next) { continue }
-        if not individual.has(next) { throw IdlError(f"{name} refers to unknown type {next}", "", 0) }
+        if not individual.has(next) {
+            throw IdlError(f"{name} refers to unknown type {next}", "", 0)
+        }
         seen[next] = true
         for f in individual[next].fields {
             if not f.nested.is_empty() { queue.push(f.nested) }

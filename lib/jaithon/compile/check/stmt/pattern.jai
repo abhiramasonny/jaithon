@@ -15,7 +15,8 @@
 #: What is NOT here: whether the arms of a `match` cover the subject. A pattern
 #: knows only itself; `matching.jai` accumulates coverage across arms and owns
 #: `E0500` and `E0501`.
-from jaithon.ast import Node, NodeKind, Span, is_expression
+from jaithon.ast import Node, NodeKind, Span, TypeExpr, is_expression
+from jaithon.ast import TypeKind as SynKind
 from jaithon.compile.check.assign import assignable
 from jaithon.compile.check.ctx import Ctx, is_any, or_any, type_decl_of
 from jaithon.compile.check.expr import E0400_TYPE_MISMATCH, E0410_UNKNOWN_MEMBER
@@ -28,7 +29,7 @@ from jaithon.compile.check.stmt.codes import E0402_UNKNOWN_TYPE, E0502_PATTERN_A
 from jaithon.compile.check.stmt.codes import E0503_DUPLICATE_BINDING_IN_PATTERN, MAX_BINDS
 from jaithon.compile.check.stmt.fields import _field_index, _layout_fields
 from jaithon.compile.check.suggest import suggest_member
-from jaithon.compile.check.ty import Type
+from jaithon.compile.check.ty import Type, TypeDecl
 from jaithon.compile.check.universe import list_of
 
 fn _sub_pattern(pat: Node, at: int) -> Node? {
@@ -121,19 +122,34 @@ fn _pattern_sequence(c: Ctx, pat: Node, subject: Type?, binds: _BindSet?) -> voi
     }
 }
 
+#: The declaration a pattern's type name reaches. `m.Name` goes through the
+#: `import` that binds `m`; the checker reports a name it cannot find itself.
+fn _pattern_decl(c: Ctx, pat: Node, type_name: str?) -> TypeDecl? {
+    if type_name is null { return null }
+    if not type_name.contains(".") { return c.decl_named(type_name) }
+    let written = TypeExpr(SynKind.Name, type_name, [], null, pat.span)
+    let decl = type_decl_of(c.resolve_ast_type(c, written))
+    if decl is not null and decl.is_enum {
+        let node = decl.node
+        if node is not null { c.qualified_enums[type_name] = node }
+    }
+    return decl
+}
+
 fn _pattern_enum(c: Ctx, pat: Node, subject: Type?, binds: _BindSet?) -> void {
     let u = c.universe
     let type_name = pat.opt_text("typeName")
     let variant_name = pat.opt_text("variantName")
     let count = pat.child_list("subPatterns").len()
 
-    var decl = c.decl_named(type_name)
+    var decl = _pattern_decl(c, pat, type_name)
     if decl is null {
         let from_subject = type_decl_of(subject)
         if from_subject is not null and from_subject.name == type_name { decl = from_subject }
     }
+    let written_qualified = type_name is not null and type_name.contains(".")
     if decl is null {
-        if not is_any(subject) {
+        if not is_any(subject) and not written_qualified {
             let shown = type_name ?? "?"
             c.error(E0402_UNKNOWN_TYPE, pat.span, f"unknown type `{shown}` in pattern")
         }
@@ -190,9 +206,10 @@ fn _pattern_class(c: Ctx, pat: Node, subject: Type?, binds: _BindSet?) -> void {
     let u = c.universe
     let type_name = pat.opt_text("typeName")
     let count = pat.child_list("subPatterns").len()
-    let decl = c.decl_named(type_name)
+    let decl = _pattern_decl(c, pat, type_name)
+    let written_qualified = type_name is not null and type_name.contains(".")
     if decl is null {
-        if not is_any(subject) {
+        if not is_any(subject) and not written_qualified {
             let shown = type_name ?? "?"
             c.error(E0402_UNKNOWN_TYPE, pat.span, f"unknown type `{shown}` in pattern")
         }
@@ -238,6 +255,10 @@ fn _pattern_class(c: Ctx, pat: Node, subject: Type?, binds: _BindSet?) -> void {
             suggest_member(d, decl, field_name)
         } elif fi >= 0 {
             let field = fields[fi]
+            if field_name is null {
+                let names: list[str?] = pat.get("fieldNames")
+                if at < names.len() { names[at] = field.name }
+            }
             field_type = or_any(c, field.ty)
             let owner = owner_of_field(decl, field.name)
             if not visible_from(c, owner, field.visibility) {

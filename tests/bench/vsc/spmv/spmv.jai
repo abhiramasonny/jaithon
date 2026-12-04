@@ -11,7 +11,7 @@ fn build(rowptr: list[int], cols: list[int], vals: list[float], n: int) -> void 
         rowptr[r] = r * PER
         for k in 0..PER {
             s = s *% 6364136223846793005 +% 1442695040888963407
-            let c: int = ((s >> 33) & 0x7FFFFFFF) % n
+            let c: int = (s >> 33 & 0x7FFFFFFF) % n
             cols[r * PER + k] = c
             vals[r * PER + k] = float((c + k) % 7 + 1) * 0.125
         }
@@ -20,7 +20,14 @@ fn build(rowptr: list[int], cols: list[int], vals: list[float], n: int) -> void 
 }
 
 @compile
-fn spmv(rowptr: list[int], cols: list[int], vals: list[float], x: list[float], y: list[float], n: int) -> void {
+fn spmv(
+    rowptr: list[int],
+    cols: list[int],
+    vals: list[float],
+    x: list[float],
+    y: list[float],
+    n: int
+) -> void {
     for r in 0..n {
         var acc: float = 0.0
         for k in rowptr[r]..rowptr[r + 1] { acc += vals[k] * x[cols[k]] }

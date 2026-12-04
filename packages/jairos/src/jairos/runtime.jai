@@ -116,21 +116,42 @@ pub class Context {
         data.set_nonblocking(true)
         try { data.set_recv_buffer(8 * 1024 * 1024) } catch _e: Error { }
         try { data.set_send_buffer(4 * 1024 * 1024) } catch _e2: Error { }
-        let key = (__prim__.random_u64() & 0x7FFFFFFF) | 1
+        let key = __prim__.random_u64() & 0x7FFFFFFF | 1
         let poller = Poller()
-        let shared = NetShared(self.domain.domain_id, key, cfg.address, data.local_addr()[1], cfg.mtu, data.fd, poller.fileno(), cfg.fault)
+        let shared = NetShared(
+            self.domain.domain_id,
+            key,
+            cfg.address,
+            data.local_addr()[1],
+            cfg.mtu,
+            data.fd,
+            poller.fileno(),
+            cfg.fault
+        )
         var net_rec: dict[str, any] = {"k": "net", "ip": shared.ip, "port": shared.port, "key": key}
         if self.security != null {
             let ciphers = net_ciphers()
             net_rec["ciph"] = ciphers
-            net_rec["nsig"] = self.security.sign_net(self.domain.domain_id, pid(), reg.host_id(), shared.ip, shared.port, key, ciphers)
+            net_rec["nsig"] = self.security.sign_net(
+                self.domain.domain_id,
+                pid(),
+                reg.host_id(),
+                shared.ip,
+                shared.port,
+                key,
+                ciphers
+            )
         }
         shared.slot = reg.put(net_rec)
         reg.wake_fd = data.fd
         reg.wake_ip = cfg.address
         self.domain.net = shared
         reg.bump()
-        self.net_isolate = spawn_with(net_main, [self, shared, cfg, data, poller], name: "jairos-net")
+        self.net_isolate = spawn_with(
+            net_main,
+            [self, shared, cfg, data, poller],
+            name: "jairos-net"
+        )
     }
 
     fn stop_net(self) -> void {
@@ -183,7 +204,9 @@ pub class Context {
     }
 
     #: Run `callback(reason)` in this isolate when the context shuts down.
-    pub fn on_shutdown(self, callback: any) -> void { self.runtime().shutdown_callbacks.push(callback) }
+    pub fn on_shutdown(self, callback: any) -> void {
+        self.runtime().shutdown_callbacks.push(callback)
+    }
 
     #: This isolate's runtime for this context.
     pub fn runtime(self) -> Runtime {
@@ -422,11 +445,17 @@ pub fn init(
     debug: bool? = null
 ) -> Context {
     if _default != null and _default.ok() and context == null {
-        throw ContextError("ros.init() was already called in this isolate; call ros.shutdown() first")
+        throw ContextError(
+            "ros.init() was already called in this isolate; call ros.shutdown() first"
+        )
     }
     let ctx = context ?? Context(args, domain_id, time, debug)
     for (name, level) in ctx.args.log_levels {
-        if name == "" { set_default_level(parse_severity(level)) } else { set_logger_level(name, parse_severity(level)) }
+        if name == "" {
+            set_default_level(parse_severity(level))
+        } else {
+            set_logger_level(name, parse_severity(level))
+        }
     }
     set_console_enabled(ctx.args.stdout_logs)
     ctx.runtime()
@@ -440,7 +469,9 @@ pub fn default_context() -> Context {
     let d = _default
     if d != null { return d }
     if not is_main() {
-        throw ContextError("this isolate has no ROS context: pass the context to the spawned function and call ros.init(context: ctx) there")
+        throw ContextError(
+            "this isolate has no ROS context: pass the context to the spawned function and call ros.init(context: ctx) there"
+        )
     }
     return init()
 }

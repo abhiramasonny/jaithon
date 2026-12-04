@@ -36,6 +36,7 @@ typedef struct {
 @interface JaiRMesh : NSObject {
   @public
     id<MTLBuffer> vb, ib, tb;
+    simd_float3 center;
     uint32_t vcount, icount;
     int prim;
     id<MTLAccelerationStructure> blas;
@@ -51,6 +52,8 @@ typedef struct {
     uint32_t inst, cls;
     bool perInstance, visible, alive, moved;
     id<MTLBuffer> instances, colors, points;
+    JaiRMesh *windMesh;
+    float windTime;
     uint32_t instanceCount, instanceFormat, pointCount, pointStride, colorStride;
 }
 @end

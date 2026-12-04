@@ -20,13 +20,14 @@ pub class AckermannDrive {
     pub var speed: float
     pub var acceleration: float
     pub var jerk: float
+
     fn init(
         self,
         steering_angle: float = 0.0,
         steering_angle_velocity: float = 0.0,
         speed: float = 0.0,
         acceleration: float = 0.0,
-        jerk: float = 0.0,
+        jerk: float = 0.0
     ) {
         self.steering_angle = steering_angle
         self.steering_angle_velocity = steering_angle_velocity
@@ -36,8 +37,12 @@ pub class AckermannDrive {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AckermannDrive) { return false }
-        return self.steering_angle == other.steering_angle and self.steering_angle_velocity == other.steering_angle_velocity and self.speed == other.speed and self.acceleration == other.acceleration and self.jerk == other.jerk
+        if not other is AckermannDrive { return false }
+        return self.steering_angle == other.steering_angle and
+            self.steering_angle_velocity == other.steering_angle_velocity and
+            self.speed == other.speed and
+            self.acceleration == other.acceleration and
+            self.jerk == other.jerk
     }
 
     fn __repr__(self) -> str {
@@ -46,19 +51,37 @@ pub class AckermannDrive {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.steering_angle, self.steering_angle_velocity, self.speed, self.acceleration, self.jerk]
+        let v: list[any] = [
+            self.steering_angle,
+            self.steering_angle_velocity,
+            self.speed,
+            self.acceleration,
+            self.jerk,
+        ]
         return _pack(2, "fffff", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.steering_angle, self.steering_angle_velocity, self.speed, self.acceleration, self.jerk]
+        let v: list[any] = [
+            self.steering_angle,
+            self.steering_angle_velocity,
+            self.speed,
+            self.acceleration,
+            self.jerk,
+        ]
         return _pack(0, "fffff", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.steering_angle, self.steering_angle_velocity, self.speed, self.acceleration, self.jerk]
+        let v1: list[any] = [
+            self.steering_angle,
+            self.steering_angle_velocity,
+            self.speed,
+            self.acceleration,
+            self.jerk,
+        ]
         _wpack("fffff", v1)
     }
 
@@ -90,17 +113,14 @@ pub class AckermannDriveStamped {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var drive: AckermannDrive
-    fn init(
-        self,
-        header: Header? = null,
-        drive: AckermannDrive? = null,
-    ) {
+
+    fn init(self, header: Header? = null, drive: AckermannDrive? = null) {
         self.header = header ?? Header()
         self.drive = drive ?? AckermannDrive()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AckermannDriveStamped) { return false }
+        if not other is AckermannDriveStamped { return false }
         return self.header == other.header and self.drive == other.drive
     }
 
@@ -110,32 +130,65 @@ pub class AckermannDriveStamped {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.drive.steering_angle, self.drive.steering_angle_velocity, self.drive.speed, self.drive.acceleration, self.drive.jerk]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.drive.steering_angle,
+            self.drive.steering_angle_velocity,
+            self.drive.speed,
+            self.drive.acceleration,
+            self.drive.jerk,
+        ]
         return _pack(1, "iISfffff", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.drive.steering_angle, self.drive.steering_angle_velocity, self.drive.speed, self.drive.acceleration, self.drive.jerk]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.drive.steering_angle,
+            self.drive.steering_angle_velocity,
+            self.drive.speed,
+            self.drive.acceleration,
+            self.drive.jerk,
+        ]
         return _pack(0, "iISfffff", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.drive.steering_angle, self.drive.steering_angle_velocity, self.drive.speed, self.drive.acceleration, self.drive.jerk]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.drive.steering_angle,
+            self.drive.steering_angle_velocity,
+            self.drive.speed,
+            self.drive.acceleration,
+            self.drive.jerk,
+        ]
         _wpack("iISfffff", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> AckermannDriveStamped {
         let r0 = _unpack("iISfffff", data, 4, 1)
-        return AckermannDriveStamped(Header(Time(r0[0], r0[1]), r0[2]), AckermannDrive(r0[3], r0[4], r0[5], r0[6], r0[7]))
+        return AckermannDriveStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            AckermannDrive(r0[3], r0[4], r0[5], r0[6], r0[7])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> AckermannDriveStamped {
         let r0 = _unpack("iISfffff", data, 0, 0)
-        return AckermannDriveStamped(Header(Time(r0[0], r0[1]), r0[2]), AckermannDrive(r0[3], r0[4], r0[5], r0[6], r0[7]))
+        return AckermannDriveStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            AckermannDrive(r0[3], r0[4], r0[5], r0[6], r0[7])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -143,7 +196,13 @@ pub class AckermannDriveStamped {
         var pos = p
         let r0 = _unpack("iISfffff", b, pos, m)
         pos = r0[8]
-        return (AckermannDriveStamped(Header(Time(r0[0], r0[1]), r0[2]), AckermannDrive(r0[3], r0[4], r0[5], r0[6], r0[7])), pos)
+        return (
+            AckermannDriveStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                AckermannDrive(r0[3], r0[4], r0[5], r0[6], r0[7])
+            ),
+            pos
+        )
     }
 }
 

@@ -9,7 +9,22 @@ from std.test import assert_eq
 from std.linalg import f32
 
 @compile
-fn _flags(n: list[int], t: int, x0: f32, x1: f32, x2: f32, x3: f32, x4: f32, x5: f32, x6: f32, x7: f32, sacc: f32, fix: int, pdop: f32, lim: list[float]) -> int {
+fn _flags(
+    n: list[int],
+    t: int,
+    x0: f32,
+    x1: f32,
+    x2: f32,
+    x3: f32,
+    x4: f32,
+    x5: f32,
+    x6: f32,
+    x7: f32,
+    sacc: f32,
+    fix: int,
+    pdop: f32,
+    lim: list[float]
+) -> int {
     let lp: f32 = lim[0]
     let ls: f32 = lim[1]
     var out = 0
@@ -20,13 +35,39 @@ fn _flags(n: list[int], t: int, x0: f32, x1: f32, x2: f32, x3: f32, x4: f32, x5:
 }
 
 @compile
-fn _last(n: list[int], a: float, b: float, c: float, d: float, e: float, f: float, g: float, h: float, unused: float, want: float, k: int, skipped: float) -> float {
+fn _last(
+    n: list[int],
+    a: float,
+    b: float,
+    c: float,
+    d: float,
+    e: float,
+    f: float,
+    g: float,
+    h: float,
+    unused: float,
+    want: float,
+    k: int,
+    skipped: float
+) -> float {
     n[0] = k
     return want
 }
 
 @compile
-fn _pressure(lim: list[float], x0: f32, x1: f32, x2: f32, x3: f32, x4: f32, x5: f32, x6: f32, x7: f32, sacc: f32, pdop: f32) -> float {
+fn _pressure(
+    lim: list[float],
+    x0: f32,
+    x1: f32,
+    x2: f32,
+    x3: f32,
+    x4: f32,
+    x5: f32,
+    x6: f32,
+    x7: f32,
+    sacc: f32,
+    pdop: f32
+) -> float {
     let v0: float = lim[0] * lim[1]
     let v1: float = lim[1] * lim[2]
     let v2: float = lim[2] * lim[3]
@@ -59,7 +100,38 @@ fn _pressure(lim: list[float], x0: f32, x1: f32, x2: f32, x3: f32, x4: f32, x5: 
     let v29: float = lim[29] * lim[30]
     let v30: float = lim[30] * lim[31]
     let v31: float = lim[31] * lim[0]
-    let w: float = v0 + v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 + v9 + v10 + v11 + v12 + v13 + v14 + v15 + v16 + v17 + v18 + v19 + v20 + v21 + v22 + v23 + v24 + v25 + v26 + v27 + v28 + v29 + v30 + v31
+    let w: float = v0 +
+        v1 +
+        v2 +
+        v3 +
+        v4 +
+        v5 +
+        v6 +
+        v7 +
+        v8 +
+        v9 +
+        v10 +
+        v11 +
+        v12 +
+        v13 +
+        v14 +
+        v15 +
+        v16 +
+        v17 +
+        v18 +
+        v19 +
+        v20 +
+        v21 +
+        v22 +
+        v23 +
+        v24 +
+        v25 +
+        v26 +
+        v27 +
+        v28 +
+        v29 +
+        v30 +
+        v31
     return w * 0.0 + float(sacc) * 10.0 + float(pdop) + float(x0) + float(x7)
 }
 

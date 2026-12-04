@@ -15,15 +15,13 @@ pub class UUID {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var uuid: bytes
-    fn init(
-        self,
-        uuid: bytes? = null,
-    ) {
+
+    fn init(self, uuid: bytes? = null) {
         self.uuid = uuid ?? __prim__.bytes_new([0] * 16)
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UUID) { return false }
+        if not other is UUID { return false }
         return self.uuid == other.uuid
     }
 

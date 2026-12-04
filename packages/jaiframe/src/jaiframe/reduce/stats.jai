@@ -97,7 +97,7 @@ pub class ColumnStats {
 
 #: Whether a lane can be read four floats at a time.
 #:
-#: Needs no validity lane (the quad path has no place to put a mask test) 
+#: Needs no validity lane (the quad path has no place to put a mask test)
 #: and a row count that divides by four. A frame straight out of a reader with
 #: no missing data is the case this is for.
 fn packed_run(length: int, valid: Buffer?) -> bool {
