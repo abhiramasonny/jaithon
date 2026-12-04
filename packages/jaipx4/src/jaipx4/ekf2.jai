@@ -242,6 +242,7 @@ pub class Ekf2 {
             l.z_global = false
         }
         l.heading = r[ekf.R_HEADING]
+        l.unaided_heading = self.est.f[ekf.F_UNAIDED_YAW]
         l.heading_var = r[ekf.R_HDG_VAR]
         l.delta_heading = r[ekf.R_DHEADING]
         l.heading_reset_counter = int(r[ekf.R_RC + 4])
@@ -296,6 +297,9 @@ pub class Ekf2 {
         a.timestamp = t
         a.q = [r[ekf.R_Q], r[ekf.R_Q + 1], r[ekf.R_Q + 2], r[ekf.R_Q + 3]]
         a.quat_reset_counter = int(r[ekf.R_RC + 4])
+        let f = self.est.f
+        let o = ekf.F_RESET_QUAT
+        a.delta_q_reset = [f[o], f[o + 1], f[o + 2], f[o + 3]]
     }
 
     fn _bias(self) -> void {
