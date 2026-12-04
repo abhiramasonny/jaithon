@@ -155,6 +155,30 @@ pub class Scenario {
         return true
     }
 
+    #: Set each `(name, value, integer)` and wait until the autopilot reports it back.
+    pub fn prime(self, params: list[tuple[str, float, bool]]) -> bool {
+        let g = self.gcs
+        if not self._until(|| g.heard and g.logging, 300.0, "the autopilot") { return false }
+        for (name, value, integer) in params {
+            var done = false
+            for _k in 0..10 {
+                g.set_param(name, value, integer)
+                let start = g.time_ms
+                let _got = self._until(|| g.params.contains(name) or g.time_ms - start > 1000, 5.0, name)
+                if g.params.get(name) == value {
+                    done = true
+                    break
+                }
+            }
+            if not done {
+                print(f"the autopilot did not take {name} = {value}")
+                return false
+            }
+        }
+        self._wait(2.0)
+        return true
+    }
+
     #: The recorded trajectory as CSV: time (s), NED position and velocity, roll, pitch, yaw.
     pub fn track_csv(self) -> str {
         var lines: list[str] = ["t,x,y,z,vx,vy,vz,roll,pitch,yaw"]

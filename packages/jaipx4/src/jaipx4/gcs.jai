@@ -49,7 +49,10 @@ pub class Gcs {
     var mission: list[list[any]]
     var mission_type: int
 
-    pub fn init(self, port: int = 14550) {
+    pub var sysid: int
+
+    pub fn init(self, port: int = 14550, sysid: int = 1) {
+        self.sysid = sysid
         self.sock = UdpSocket()
         self.sock.bind("127.0.0.1", port)
         self.parser = mav.Parser()
@@ -110,7 +113,7 @@ pub class Gcs {
                 "param6": p[5],
                 "param7": p[6],
                 "command": cmd,
-                "target_system": 1,
+                "target_system": self.sysid,
                 "target_component": 1,
                 "confirmation": 0,
             }
@@ -139,7 +142,7 @@ pub class Gcs {
                 "z": it[3],
                 "seq": seq,
                 "command": it[0],
-                "target_system": 1,
+                "target_system": self.sysid,
                 "target_component": 1,
                 "frame": 6,
                 "current": 0,
@@ -150,7 +153,7 @@ pub class Gcs {
     }
 
     fn _handle(self, m: Message) -> void {
-        if m.sysid != 1 { return }
+        if m.sysid != self.sysid { return }
         self.received[m.name] = (self.received.get(m.name) ?? 0) + 1
         let n = m.name
         if n == "HEARTBEAT" and m.compid == 1 {
@@ -250,7 +253,7 @@ pub class Gcs {
             "PARAM_SET",
             {
                 "param_value": v,
-                "target_system": 1,
+                "target_system": self.sysid,
                 "target_component": 1,
                 "param_id": name,
                 "param_type": if integer { 6 } else { 9 },
@@ -266,7 +269,7 @@ pub class Gcs {
         self.mission_acked = -1
         self.send(
             "MISSION_COUNT",
-            {"count": items.len(), "target_system": 1, "target_component": 1, "mission_type": mission_type}
+            {"count": items.len(), "target_system": self.sysid, "target_component": 1, "mission_type": mission_type}
         )
     }
 
@@ -276,7 +279,7 @@ pub class Gcs {
             "SET_POSITION_TARGET_LOCAL_NED",
             {
                 "time_boot_ms": self.time_ms,
-                "target_system": 1,
+                "target_system": self.sysid,
                 "target_component": 1,
                 "coordinate_frame": 1,
                 "type_mask": 0x9F8,
@@ -294,7 +297,7 @@ pub class Gcs {
             "SET_POSITION_TARGET_LOCAL_NED",
             {
                 "time_boot_ms": self.time_ms,
-                "target_system": 1,
+                "target_system": self.sysid,
                 "target_component": 1,
                 "coordinate_frame": 1,
                 "type_mask": 0x9C7,
