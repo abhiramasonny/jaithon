@@ -7,6 +7,7 @@ import .ieee as ie
 import .inner as inner
 import .loops as loops
 import .sensor_kernels as k
+import .sensor_fast as fk
 from .sensor_bus import Bus, Work, Topic, Sub, CallbackSub, WQ_RATE_CTRL, WQ_NAV, WQ_INS0
 from .sensor_msgs import SensorImu, SensorFifo, SensorMag, SensorBaro, SensorGnss, VehicleImuMsg, VehicleImuStatus, SensorSelection, EstimatorSensorBias, EstimatorStatusFlags, ArmedMsg, LandMsg, AngularVelocityMsg, AccelerationMsg, SensorCombined, SensorsStatusImu, SensorsStatus, AirDataMsg, MagnetometerMsg, PreflightMag, VehicleGnssMsg
 from .gnss_checks import gnss_checks_state, gnss_checks_run, set_sample, strict_fail_flags, GN_CHECK_MASK, GN_REQ_NSATS, GN_REQ_FIX, GN_MIN_HEALTH_US, GN_RELAXED_FAIL, GB_PASSED, GB_STRICT, GF_REQ_PDOP, GF_REQ_EPH, GF_REQ_EPV, GF_REQ_SACC, GF_REQ_HDRIFT, GF_REQ_VDRIFT, GF_REQ_HKIN
@@ -502,6 +503,9 @@ class ImuDriver {
     pub var clip_limit: float
     pub var temperature: float
     pub var last: list[int]
+    var clip_range: float
+    var clip_scale: float
+    var out: list[f32]
     var bus: Bus
     var pub_topic: Topic
     var fifo_topic: Topic?
@@ -518,6 +522,9 @@ class ImuDriver {
         self.scale = 1.0
         self.range = if gyro { GYRO_RANGE } else { ACCEL_RANGE }
         self.clip_limit = self.range
+        self.clip_range = NAN
+        self.clip_scale = NAN
+        self.out = zeros32(3)
         self.temperature = NAN
         self.last = [0, 0, 0]
         self.pub_topic = bus.advertise_multi(if gyro { "sensor_gyro" } else { "sensor_accel" }, 8)
@@ -534,9 +541,14 @@ class ImuDriver {
         }
     }
 
-    fn _clip(self) -> void { self.clip_limit = _abs(_r(_r(self.range / self.scale) * _r(0.999))) }
+    fn _clip(self) -> void {
+        self.clip_limit = _abs(_r(_r(self.range / self.scale) * _r(0.999)))
+        self.clip_range = self.range
+        self.clip_scale = self.scale
+    }
 
     pub fn set_scale(self, s: float) -> void {
+        if s == self.scale { return }
         if ie.gt(_abs(_r(s - self.scale)), FLT_EPS) {
             let rescale = _r(self.scale / s)
             for i in 0..3 { self.last[i] = to_i16(_roundf(_r(_f(self.last[i]) * rescale))) }
@@ -547,7 +559,7 @@ class ImuDriver {
 
     pub fn set_range(self, r: float) -> void {
         self.range = r
-        self._clip()
+        if r != self.clip_range or self.scale != self.clip_scale { self._clip() }
     }
 
     pub fn update_fifo(self, t: int, dt: float, raw: list[int]) -> void {
@@ -567,34 +579,35 @@ class ImuDriver {
             })
         }
         let _u = self.fi.update()
-        let processed = finj.process_imu_fifo(
-            self.fi,
-            self.fi_unit,
-            self.fi_instance,
-            m,
-            self.fi_state,
-            self.fi_params
-        )
-        if processed is null { return }
-        let sample: SensorFifo = processed
+        var sample: SensorFifo = m
+        if self.fi.mode(self.fi_unit, self.fi_instance + 1) == finj.FAILURE_TYPE_OK {
+            let st = self.fi_state
+            st.drift_start = 0
+            st.stuck.value = m
+            st.stuck.valid = true
+        } else {
+            let processed = finj.process_imu_fifo(
+                self.fi,
+                self.fi_unit,
+                self.fi_instance,
+                m,
+                self.fi_state,
+                self.fi_params
+            )
+            if processed is null { return }
+            sample = processed
+        }
         let ft: Topic = self.fifo_topic ?? self.pub_topic
         self.bus.publish(ft, sample)
-        let rs = sample.raw
         let r = SensorImu()
         r.timestamp_sample = t
         r.device_id = self.device_id
         r.temperature = self.temperature
-        let sc = _r(self.scale / 1.0)
-        let lim = to_i16(if ie.lt(self.clip_limit, 32766.0) { self.clip_limit } else { 32766.0 })
-        var v: list[float] = [0.0, 0.0, 0.0]
-        for i in 0..3 {
-            v[i] = _r(_r(_r(0.5 * _f(self.last[i] + rs[i])) + 0.0) * sc)
-            self.last[i] = rs[i]
-            r.clip[i] = if rs[i] <= -lim or rs[i] >= lim { 1 } else { 0 }
-        }
-        r.x = v[0]
-        r.y = v[1]
-        r.z = v[2]
+        let o = self.out
+        fk.fifo_sample(sample.raw, self.last, self.scale, self.clip_limit, o, r.clip)
+        r.x = o[0]
+        r.y = o[1]
+        r.z = o[2]
         r.samples = 1
         r.timestamp = self.bus.now
         self.bus.publish(self.pub_topic, r)
@@ -739,11 +752,8 @@ class Sim {
             d.set_scale(ACCEL_SCALE)
             d.set_range(ACCEL_RANGE)
             d.temperature = self.temperature
-            let raw = [
-                to_i16(_r(a[0] / ACCEL_SCALE)),
-                to_i16(_r(a[1] / ACCEL_SCALE)),
-                to_i16(_r(a[2] / ACCEL_SCALE)),
-            ]
+            let raw = [0, 0, 0]
+            fk.fifo_raw(a, ACCEL_SCALE, raw)
             let dt = _uf(time - self.last_accel_fifo)
             self.last_accel_fifo = time
             d.update_fifo(time, dt, raw)
@@ -753,11 +763,8 @@ class Sim {
             d.set_scale(GYRO_SCALE)
             d.set_range(GYRO_RANGE)
             d.temperature = self.temperature
-            let raw = [
-                to_i16(_r(g[0] / GYRO_SCALE)),
-                to_i16(_r(g[1] / GYRO_SCALE)),
-                to_i16(_r(g[2] / GYRO_SCALE)),
-            ]
+            let raw = [0, 0, 0]
+            fk.fifo_raw(g, GYRO_SCALE, raw)
             let dt = _uf(time - self.last_gyro_fifo)
             self.last_gyro_fifo = time
             d.update_fifo(time, dt, raw)
@@ -871,8 +878,8 @@ class VehicleImu extends Work {
     var gyro_timestamp_last: int
     var raw_accel_count: int
     var raw_gyro_count: int
-    var w: list[list[f32]]
-    var wc: list[list[int]]
+    var wf: list[f32]
+    var wn: list[int]
     var accel_interval_us: float
     var gyro_interval_us: float
     var accel_last_gen: int
@@ -889,10 +896,11 @@ class VehicleImu extends Work {
     var accel_vib: list[f32]
     var gyro_vib: list[f32]
     var coning: list[f32]
-    var accel_temp_sum: float
-    var accel_temp_count: int
-    var gyro_temp_sum: float
-    var gyro_temp_count: int
+    var temp_sum: list[f32]
+    var temp_count: list[int]
+    var tmp: list[f32]
+    var deltas: list[f32]
+    var dts: list[int]
 
     pub fn init(self, bus: Bus, p: Params, instance: int) {
         self.bus = bus
@@ -922,13 +930,8 @@ class VehicleImu extends Work {
         self.gyro_timestamp_last = 0
         self.raw_accel_count = 0
         self.raw_gyro_count = 0
-        self.w = []
-        self.wc = []
-        for _ in 0..6 {
-            var wf: list[f32] = zeros32(k.WM_SIZE)
-            self.w.push(wf)
-            self.wc.push([0])
-        }
+        self.wf = zeros32(fk.WF_SIZE)
+        self.wn = [0] * fk.WN_SIZE
         self.accel_interval_us = NAN
         self.gyro_interval_us = NAN
         self.accel_last_gen = 0
@@ -945,10 +948,13 @@ class VehicleImu extends Work {
         self.accel_vib = zeros32(4)
         self.gyro_vib = zeros32(4)
         self.coning = zeros32(2)
-        self.accel_temp_sum = NAN
-        self.accel_temp_count = 0
-        self.gyro_temp_sum = NAN
-        self.gyro_temp_count = 0
+        self.temp_sum = zeros32(2)
+        self.temp_sum[0] = NAN
+        self.temp_sum[1] = NAN
+        self.temp_count = [0, 0]
+        self.tmp = zeros32(12)
+        self.deltas = zeros32(6)
+        self.dts = [0, 0]
     }
 
     fn _set_reset_interval(self, f: list[f32], us: int) -> void {
@@ -960,9 +966,9 @@ class VehicleImu extends Work {
         self.schedule_now()
     }
 
-    fn _mean(self, i: int) -> float { return self.w[i][k.WM_MEAN] }
+    fn _mean(self, i: int) -> float { return self.wf[i * k.WM_SIZE + k.WM_MEAN] }
 
-    fn _valid(self, i: int) -> bool { return self.wc[i][0] > 2 }
+    fn _valid(self, i: int) -> bool { return self.wn[i] > 2 }
 
     pub fn run(self) -> void {
         let now = self.bus.now
@@ -988,9 +994,7 @@ class VehicleImu extends Work {
             if self.configured and
                 not consume_all and
                 self.gyro_sub.updated() and
-                self._valid(5) and
-                self._valid(2) and
-                ie.gt(self._mean(5), self._mean(2)) {
+                fk.gyro_lagging(self.wf, self.wn) {
                 consume_all = true
             }
             if not k.integ_ready(self.gf, self.gn) or consume_all {
@@ -999,7 +1003,7 @@ class VehicleImu extends Work {
             var m = 0
             while self.accel_sub.updated() and
                 m < 8 and
-                (not k.integ_ready(self.af, self.an) or not self.configured or self.data_gap or ie.lt(_uf(self.accel_ts_last), _r(_uf(self.gyro_ts_last) - _r(0.5 * self.accel_interval_us)))) {
+                (not k.integ_ready(self.af, self.an) or not self.configured or self.data_gap or fk.accel_behind(self.accel_ts_last, self.gyro_ts_last, self.accel_interval_us)) {
                 m += 1
                 if self._update_accel() { updated = true }
             }
@@ -1014,57 +1018,52 @@ class VehicleImu extends Work {
         }
     }
 
-    fn _interval(self, ts: int, last: int, samples: int, mi: int, fi: int, member: float) -> void {
-        let interval = _uf(ts - last)
-        let _a = k.welford_update(self.w[mi], self.wc[mi], interval)
-        let _b = k.welford_update(self.w[fi], self.wc[fi], _r(interval / _f(max(samples, 1))))
-        if self._valid(mi) and self.wc[mi][0] % 10 == 0 {
-            let mean = self._mean(mi)
-            let d = _r(mean - member)
-            let exceeds = ie.gt(_r(d * d), k.welford_variance(self.w[mi], self.wc[mi]))
-            if not ie.finite(member) or exceeds { self.update_config = true }
-        }
-    }
-
     fn _update_accel(self) -> bool {
         let msg = self.accel_sub.update()
         if msg is null { return false }
         let a: SensorImu = msg
-        if self.accel_sub.last_generation() != self.accel_last_gen + 1 {
+        var interval = false
+        let gen = self.accel_sub.last_generation()
+        if gen != self.accel_last_gen + 1 {
             self.data_gap = true
         } elif a.timestamp_sample > self.accel_ts_last and self.accel_ts_last != 0 {
-            self._interval(
-                a.timestamp_sample,
-                self.accel_ts_last,
-                a.samples,
-                0,
-                1,
-                self.accel_interval_us
-            )
+            interval = true
         }
-        self.accel_last_gen = self.accel_sub.last_generation()
+        self.accel_last_gen = gen
         self.accel_cal.set_device_id(a.device_id, a.is_external)
         if a.error_count != self.status.accel_error_count {
             self.publish_status = true
             self.status.accel_error_count = a.error_count
         }
-        if ie.finite(a.temperature) {
-            if self.accel_temp_count == 0 or not ie.finite(self.accel_temp_sum) {
-                self.accel_temp_sum = a.temperature
-                self.accel_temp_count = 1
-            } else {
-                self.accel_temp_sum = _r(self.accel_temp_sum + a.temperature)
-                self.accel_temp_count += 1
-            }
+        if fk.imu_accumulate(
+            self.af,
+            self.an,
+            self.wf,
+            self.wn,
+            0,
+            interval,
+            a.timestamp_sample,
+            self.accel_ts_last,
+            a.samples,
+            self.accel_interval_us,
+            self.temp_sum,
+            self.temp_count,
+            0,
+            a.temperature,
+            a.x,
+            a.y,
+            a.z,
+            false
+        ) {
+            self.update_config = true
         }
-        let dt = _r(_uf(a.timestamp_sample - self.accel_ts_last) * _r(0.000001))
         self.accel_ts_last = a.timestamp_sample
         self.raw_accel_count += 1
-        k.integ_put(self.af, self.an, a.x, a.y, a.z, dt, false)
-        if a.clip[0] > 0 or a.clip[1] > 0 or a.clip[2] > 0 {
+        let c = a.clip
+        if c[0] > 0 or c[1] > 0 or c[2] > 0 {
             for i in 0..3 {
-                if a.clip[i] > 0 {
-                    self.status.accel_clipping[i] += a.clip[i]
+                if c[i] > 0 {
+                    self.status.accel_clipping[i] += c[i]
                     self.dv_clip = self.dv_clip | 1 << i
                 }
             }
@@ -1077,20 +1076,36 @@ class VehicleImu extends Work {
         let msg = self.gyro_sub.update()
         if msg is null { return false }
         let g: SensorImu = msg
-        if self.gyro_sub.last_generation() != self.gyro_last_gen + 1 {
+        var interval = false
+        let gen = self.gyro_sub.last_generation()
+        if gen != self.gyro_last_gen + 1 {
             self.data_gap = true
         } elif g.timestamp_sample > self.gyro_ts_last and self.gyro_ts_last != 0 {
-            self._interval(
-                g.timestamp_sample,
-                self.gyro_ts_last,
-                g.samples,
-                2,
-                3,
-                self.gyro_interval_us
-            )
+            interval = true
         }
-        self.gyro_last_gen = self.gyro_sub.last_generation()
-        let dt = _r(_uf(g.timestamp_sample - self.gyro_ts_last) * _r(0.000001))
+        self.gyro_last_gen = gen
+        if fk.imu_accumulate(
+            self.gf,
+            self.gn,
+            self.wf,
+            self.wn,
+            2,
+            interval,
+            g.timestamp_sample,
+            self.gyro_ts_last,
+            g.samples,
+            self.gyro_interval_us,
+            self.temp_sum,
+            self.temp_count,
+            1,
+            g.temperature,
+            g.x,
+            g.y,
+            g.z,
+            true
+        ) {
+            self.update_config = true
+        }
         self.gyro_ts_last = g.timestamp_sample
         self.gyro_timestamp_last = g.timestamp
         self.gyro_cal.set_device_id(g.device_id, g.is_external)
@@ -1098,21 +1113,12 @@ class VehicleImu extends Work {
             self.publish_status = true
             self.status.gyro_error_count = g.error_count
         }
-        if ie.finite(g.temperature) {
-            if self.gyro_temp_count == 0 or not ie.finite(self.gyro_temp_sum) {
-                self.gyro_temp_sum = g.temperature
-                self.gyro_temp_count = 1
-            } else {
-                self.gyro_temp_sum = _r(self.gyro_temp_sum + g.temperature)
-                self.gyro_temp_count += 1
-            }
-        }
         self.raw_gyro_count += 1
-        k.integ_put(self.gf, self.gn, g.x, g.y, g.z, dt, true)
-        if g.clip[0] > 0 or g.clip[1] > 0 or g.clip[2] > 0 {
+        let c = g.clip
+        if c[0] > 0 or c[1] > 0 or c[2] > 0 {
             for i in 0..3 {
-                if g.clip[i] > 0 {
-                    self.status.gyro_clipping[i] += g.clip[i]
+                if c[i] > 0 {
+                    self.status.gyro_clipping[i] += c[i]
                     self.da_clip = self.da_clip | 1 << i
                 }
             }
@@ -1121,21 +1127,21 @@ class VehicleImu extends Work {
         return true
     }
 
+    fn _temperature(self, i: int) -> float {
+        let s = self.temp_sum[i]
+        return if self.temp_count[i] > 0 and ie.finite(s) {
+            _r(s / _f(self.temp_count[i]))
+        } else {
+            NAN
+        }
+    }
+
     fn _publish(self) -> bool {
-        var beta: list[f32] = zeros32(3)
-        for i in 0..3 { beta[i] = self.gf[k.IF_BETA + i] }
-        var dv: list[f32] = zeros32(3)
-        var da: list[f32] = zeros32(3)
-        let dv_dt = k.integ_reset(self.af, self.an, dv, false)
-        if dv_dt < 0 { return false }
-        let da_dt = k.integ_reset(self.gf, self.gn, da, true)
-        if da_dt < 0 { return false }
-        if not (self.accel_cal.enabled() and self.gyro_cal.enabled()) { return false }
-        var dac: list[f32] = zeros32(3)
-        let gyro_dt_s = k.imu_publish(self.gyro_cal.cal, da, da_dt, self.gyro_vib, dac)
-        k.coning_accumulate(self.coning, beta, gyro_dt_s)
-        var dvc: list[f32] = zeros32(3)
-        let _adt = k.imu_publish(self.accel_cal.cal, dv, dv_dt, self.accel_vib, dvc)
+        let enabled = self.accel_cal.enabled() and self.gyro_cal.enabled()
+        let d = self.deltas
+        if not fk.imu_publish(self.af, self.an, self.gf, self.gn, self.accel_cal.cal, self.gyro_cal.cal, self.accel_vib, self.gyro_vib, self.coning, enabled, self.tmp, d, self.dts) {
+            return false
+        }
         let now = self.bus.now
         let exceeded = now - self.status.timestamp >= 100000
         if self.raw_accel_count > 2 and
@@ -1147,22 +1153,14 @@ class VehicleImu extends Work {
             s.accel_device_id = self.accel_cal.device_id
             s.accel_rate_hz = _r(1000000.0 / self._mean(0))
             s.accel_raw_rate_hz = _r(1000000.0 / self._mean(1))
-            s.temperature_accel = if self.accel_temp_count > 0 and ie.finite(self.accel_temp_sum) {
-                _r(self.accel_temp_sum / _f(self.accel_temp_count))
-            } else {
-                NAN
-            }
+            s.temperature_accel = self._temperature(0)
             s.gyro_device_id = self.gyro_cal.device_id
             s.gyro_rate_hz = _r(1000000.0 / self._mean(2))
             s.gyro_raw_rate_hz = _r(1000000.0 / self._mean(3))
             s.delta_angle_coning_metric = _r(self.coning[0] / self.coning[1])
             self.coning[0] = 0.0
             self.coning[1] = 0.0
-            s.temperature_gyro = if self.gyro_temp_count > 0 and ie.finite(self.gyro_temp_sum) {
-                _r(self.gyro_temp_sum / _f(self.gyro_temp_count))
-            } else {
-                NAN
-            }
+            s.temperature_gyro = self._temperature(1)
             s.accel_vibration_metric = self.accel_vib[0]
             s.gyro_vibration_metric = self.gyro_vib[0]
             s.timestamp = now
@@ -1170,21 +1168,21 @@ class VehicleImu extends Work {
             self.publish_status = false
             if exceeded {
                 self.raw_accel_count = 0
-                self.accel_temp_sum = NAN
-                self.accel_temp_count = 0
                 self.raw_gyro_count = 0
-                self.gyro_temp_sum = NAN
-                self.gyro_temp_count = 0
+                self.temp_sum[0] = NAN
+                self.temp_sum[1] = NAN
+                self.temp_count[0] = 0
+                self.temp_count[1] = 0
             }
         }
         let m = VehicleImuMsg()
         m.timestamp_sample = self.gyro_ts_last
         m.accel_device_id = self.accel_cal.device_id
         m.gyro_device_id = self.gyro_cal.device_id
-        m.delta_angle = _vec64(dac)
-        m.delta_velocity = _vec64(dvc)
-        m.delta_angle_dt = da_dt
-        m.delta_velocity_dt = dv_dt
+        m.delta_angle = [d[0], d[1], d[2]]
+        m.delta_velocity = [d[3], d[4], d[5]]
+        m.delta_angle_dt = self.dts[0]
+        m.delta_velocity_dt = self.dts[1]
         m.delta_angle_clipping = self.da_clip
         m.delta_velocity_clipping = self.dv_clip
         m.accel_calibration_count = self.accel_cal.count
@@ -1193,12 +1191,7 @@ class VehicleImu extends Work {
         self.bus.publish(self.imu_topic, m)
         self.da_clip = 0
         self.dv_clip = 0
-        let _l1 = k.welford_update(
-            self.w[5],
-            self.wc[5],
-            _uf(m.timestamp - self.gyro_timestamp_last)
-        )
-        let _l2 = k.welford_update(self.w[4], self.wc[4], _uf(m.timestamp - self.gyro_ts_last))
+        fk.imu_latency(self.wf, self.wn, now, self.gyro_timestamp_last, self.gyro_ts_last)
         return true
     }
 
