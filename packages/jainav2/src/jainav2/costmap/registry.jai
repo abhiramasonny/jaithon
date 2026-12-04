@@ -2,11 +2,13 @@
 from .static_layer import StaticLayer
 from .inflation_layer import InflationLayer
 from .obstacle_layer import ObstacleLayer
+from .voxel_layer import VoxelLayer
 
 let _FACTORIES: dict[str, any] = {
     "nav2_costmap_2d::StaticLayer": || StaticLayer(),
     "nav2_costmap_2d::InflationLayer": || InflationLayer(),
     "nav2_costmap_2d::ObstacleLayer": || ObstacleLayer(),
+    "nav2_costmap_2d::VoxelLayer": || VoxelLayer(),
 }
 
 #: Register `factory` (no arguments, returns a Layer) under the plugin type `name`.

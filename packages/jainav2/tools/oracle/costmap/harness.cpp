@@ -28,6 +28,7 @@
 #include "yaml-cpp/yaml.h"
 #include "nav2_map_server/map_io.hpp"
 #include "tf2/LinearMath/Quaternion.h"
+#include "sensor_msgs/point_cloud2_iterator.hpp"
 
 static std::string rle(const unsigned char * d, size_t n)
 {
@@ -136,6 +137,26 @@ int main(int argc, char ** argv)
         } else {
           ob->laserScanCallback(msg, ob->observation_buffers_[src]);
         }
+      }
+    } else if (op == "cloud") {
+      auto msg = std::make_shared<sensor_msgs::msg::PointCloud2>();
+      msg->header.frame_id = s["frame"].as<std::string>();
+      msg->header.stamp = rclcpp::Time(0, 0, RCL_ROS_TIME);
+      std::vector<float> pts;
+      for (auto v : s["points"]) {pts.push_back(v.as<float>());}
+      sensor_msgs::PointCloud2Modifier mod(*msg);
+      mod.setPointCloud2FieldsByString(1, "xyz");
+      mod.resize(pts.size() / 3);
+      sensor_msgs::PointCloud2Iterator<float> ix(*msg, "x"), iy(*msg, "y"), iz(*msg, "z");
+      for (size_t k = 0; k + 2 < pts.size(); k += 3, ++ix, ++iy, ++iz) {
+        *ix = pts[k]; *iy = pts[k + 1]; *iz = pts[k + 2];
+      }
+      std::string lname = s["layer"].as<std::string>();
+      int src = s["source"].as<int>(0);
+      for (auto & layer : *lc->getPlugins()) {
+        if (layer->getName() != lname) {continue;}
+        auto ob = std::dynamic_pointer_cast<nav2_costmap_2d::ObstacleLayer>(layer);
+        ob->pointCloud2Callback(msg, ob->observation_buffers_[src]);
       }
     } else if (op == "update") {
       lc->updateMap(s["x"].as<double>(), s["y"].as<double>(), s["yaw"].as<double>());

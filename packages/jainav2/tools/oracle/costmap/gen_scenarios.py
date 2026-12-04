@@ -169,7 +169,8 @@ local = {
     "obstacle_layer.scan.marking": True,
     "obstacle_layer.scan.raytrace_max_range": 3.0,
     "obstacle_layer.scan.obstacle_max_range": 2.5,
-    "obstacle_layer.combination_method": 1, "obstacle_layer.scan.max_obstacle_height": 2.0,
+    "obstacle_layer.combination_method": 1,
+    "obstacle_layer.scan.max_obstacle_height": 2.0,
     "inflation_layer.plugin": "nav2_costmap_2d::InflationLayer",
     "inflation_layer.cost_scaling_factor": 3.0,
     "inflation_layer.inflation_radius": 0.55,
@@ -253,4 +254,75 @@ steps = [
     {"op": "dump"},
 ]
 emit("depot_inf_valid", dep, steps)
+
+vox = {
+    "global_frame": "odom",
+    "robot_base_frame": "base_link",
+    "rolling_window": True,
+    "width": 3,
+    "height": 3,
+    "resolution": 0.05,
+    "robot_radius": 0.22,
+    "plugins": ["voxel_layer", "inflation_layer"],
+    "voxel_layer.plugin": "nav2_costmap_2d::VoxelLayer",
+    "voxel_layer.publish_voxel_map": True,
+    "voxel_layer.origin_z": 0.0,
+    "voxel_layer.z_resolution": 0.05,
+    "voxel_layer.z_voxels": 16,
+    "voxel_layer.max_obstacle_height": 2.0,
+    "voxel_layer.mark_threshold": 0,
+    "voxel_layer.observation_sources": "scan cloud",
+    "voxel_layer.scan.topic": "/scan",
+    "voxel_layer.scan.max_obstacle_height": 2.0,
+    "voxel_layer.scan.clearing": True,
+    "voxel_layer.scan.marking": True,
+    "voxel_layer.scan.raytrace_max_range": 3.0,
+    "voxel_layer.scan.obstacle_max_range": 2.5,
+    "voxel_layer.cloud.topic": "/points",
+    "voxel_layer.cloud.data_type": "PointCloud2",
+    "voxel_layer.cloud.max_obstacle_height": 2.0,
+    "voxel_layer.cloud.min_obstacle_height": 0.05,
+    "voxel_layer.cloud.clearing": True,
+    "voxel_layer.cloud.marking": True,
+    "voxel_layer.cloud.raytrace_max_range": 3.0,
+    "voxel_layer.cloud.obstacle_max_range": 2.5,
+    "inflation_layer.plugin": "nav2_costmap_2d::InflationLayer",
+    "inflation_layer.cost_scaling_factor": 3.0,
+    "inflation_layer.inflation_radius": 0.55,
+}
+steps = []
+for k in range(4):
+    x = 0.1 * k
+    y = -0.05 * k
+    yaw = -0.15 * k
+    pts = []
+    for i in range(60):
+        a = i * 0.1
+        r = 0.8 + 0.3 * math.sin(i * 0.7 + k)
+        pts += [
+            round(r * math.cos(a), 3),
+            round(r * math.sin(a), 3),
+            round(0.02 + 0.03 * (i % 20), 3),
+        ]
+    steps += [
+        tf("odom", "base_link", x, y, yaw),
+        scan(
+            0.0,
+            "voxel_layer",
+            180,
+            lambda i, k=k: (
+                1.0 + 0.5 * abs(math.cos(i * 0.03 + k)) if (i + k) % 13 else "inf"
+            ),
+        ),
+        {
+            "op": "cloud",
+            "layer": "voxel_layer",
+            "source": 1,
+            "frame": "base_link",
+            "points": pts,
+        },
+        {"op": "update", "x": x, "y": y, "yaw": yaw},
+        {"op": "dump"},
+    ]
+emit("local_voxel", vox, steps)
 print("ok")

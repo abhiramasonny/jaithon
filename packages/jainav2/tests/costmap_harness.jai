@@ -11,6 +11,7 @@ from jainav2.costmap.costmap_2d_ros import Costmap2DROS
 from jainav2.costmap.static_layer import StaticLayer
 from jainav2.costmap.obstacle_layer import ObstacleLayer
 from jainav2.costmap.layers import CostmapLayer
+from jainav2.costmap.observation import Cloud
 from jainav2.map_server.map_io import load_map_from_yaml
 
 pub let GOLDEN: str = "packages/jainav2/tests/golden/costmap"
@@ -126,6 +127,20 @@ pub fn run_scenario(name: str) -> list[str] {
                     } else {
                         layer.laser_scan_callback(m, buf)
                     }
+                }
+            }
+        } elif op == "cloud" {
+            let pts: list[any] = s["points"]
+            let c = Cloud(s["frame"], 0)
+            var k = 0
+            while k + 2 < pts.len() {
+                c.push(_f32(pts[k]), _f32(pts[k + 1]), _f32(pts[k + 2]))
+                k += 3
+            }
+            let src: int = s.get("source", 0)
+            for layer in lc.plugins {
+                if layer.get_name() == s["layer"] {
+                    layer.point_cloud2_callback(c.to_msg(), layer.observation_buffers[src])
                 }
             }
         } elif op == "update" {

@@ -17,3 +17,5 @@ fn test_local_rolling_obstacle() -> void { _check("local_rolling_obstacle") }
 fn test_warehouse_static_max() -> void { _check("warehouse_static_max") }
 
 fn test_depot_inf_valid() -> void { _check("depot_inf_valid") }
+
+fn test_local_voxel() -> void { _check("local_voxel") }
