@@ -259,13 +259,14 @@ fn _unroll(f: Func, lp: Loop, c: Counted, trips: int) -> void {
     }
 }
 
-#: Fully unroll counted loops with a small constant trip count, innermost first.
-#: Returns true if any loop was unrolled.
+#: Fully unroll counted loops with a small constant trip count, innermost first. Cleanup,
+#: which folds the copies' induction values into the bounds of enclosing loops, runs only
+#: when no loop qualifies without it. Returns true if any loop was unrolled.
 pub fn unroll(f: Func) -> bool {
     var any = false
-    var rounds = 0
-    while rounds < 64 {
-        rounds += 1
+    var left = 64
+    var clean = true
+    while left > 0 {
         f.analyze()
         var done = false
         var order: list[int] = []
@@ -285,10 +286,17 @@ pub fn unroll(f: Func) -> bool {
             _unroll(f, lp, cc, trips)
             done = true
             any = true
+            left -= 1
             break
         }
-        if not done { break }
+        if done {
+            clean = false
+            continue
+        }
+        if clean { break }
         cleanup(f)
+        clean = true
     }
+    if not clean { cleanup(f) }
     return any
 }
