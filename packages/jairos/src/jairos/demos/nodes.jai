@@ -58,48 +58,51 @@ pub class ListenerBestEffort extends Node {
     }
 }
 
-#: demo_nodes_cpp `add_two_ints_server`.
+#: demo_nodes_cpp `add_two_ints_server`; with `one_shot:=true` it shuts down after one request.
 pub class AddTwoIntsServer extends Node {
+    pub var saw_request: bool
+
     pub fn init(self) {
         super.init("add_two_ints_server")
+        self.saw_request = false
         self.service(AddTwoInts, "add_two_ints", self.on_request)
+        let one_shot: bool = self.declare_parameter("one_shot", false).value
+        if one_shot { self.every(ros.ms(100), self.on_check) }
     }
 
     #: Answer one request.
     pub fn on_request(self, req: any, resp: any) -> any {
         self.get_logger().info(f"Incoming request\na: {req.a} b: {req.b}")
         resp.sum = req.a + req.b
+        self.saw_request = true
         return resp
+    }
+
+    #: One-shot mode: stop once a request was answered.
+    pub fn on_check(self) -> void {
+        if self.saw_request { self.context.shutdown("add_two_ints_server served its request") }
     }
 }
 
-#: demo_nodes_cpp `add_two_ints_client`: asks for 2 + 3 once the server is up, logs the sum and
-#: shuts its context down, as the demo exits after one call.
+#: demo_nodes_cpp `add_two_ints_client`: waits for the service (one notice per second), asks for
+#: 2 + 3, logs the sum and shuts its context down, as the demo's `main()` does.
 pub class AddTwoIntsClient extends Node {
-    pub var add_client: any
-    pub var sent: bool
-
     pub fn init(self) {
         super.init("add_two_ints_client")
-        self.add_client = self.client(AddTwoInts, "add_two_ints")
-        self.sent = false
-        self.every(ros.ms(100), self.poll)
-    }
-
-    #: Send the request once the service is ready.
-    pub fn poll(self) -> void {
-        if self.sent { return }
-        if not self.add_client.service_is_ready() {
+        let client = self.client(AddTwoInts, "add_two_ints")
+        while not client.wait_for_service(1.0) {
+            if not self.context.ok() {
+                self.get_logger().error("Interrupted while waiting for the service. Exiting.")
+                return
+            }
             self.get_logger().info("service not available, waiting again...")
-            return
         }
-        self.sent = true
-        self.add_client.call_async(AddTwoInts.Request(a: 2, b: 3)).then(self.on_result)
-    }
-
-    #: The sum arrived.
-    pub fn on_result(self, result: any) -> void {
-        self.get_logger().info(f"Result of add_two_ints: {result.sum}")
+        let f = client.call_async(AddTwoInts.Request(a: 2, b: 3))
+        if ros.spin_until_future_complete(self, f) {
+            self.get_logger().info(f"Result of add_two_ints: {f.result().sum}")
+        } else {
+            self.get_logger().error("Interrupted while waiting for response. Exiting.")
+        }
         self.context.shutdown("add_two_ints_client is done")
     }
 }

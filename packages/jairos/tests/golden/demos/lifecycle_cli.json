@@ -1,0 +1,95 @@
+{
+ "scenario": "lifecycle_cli",
+ "procs": {
+  "talker": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [lc_talker]: on_configure() is called."
+   ],
+   "exit": null
+  },
+  "listener": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [lc_listener]: notify callback: Transition from state unconfigured to configuring",
+    "[INFO] [T] [lc_listener]: notify callback: Transition from state configuring to inactive",
+    "[INFO] [T] [lc_listener]: notify callback: Transition from state inactive to cleaningup",
+    "[INFO] [T] [lc_listener]: notify callback: Transition from state cleaningup to unconfigured",
+    "[INFO] [T] [lc_listener]: notify callback: Transition from state unconfigured to shuttingdown",
+    "[INFO] [T] [lc_listener]: notify callback: Transition from state shuttingdown to finalized",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  },
+  "nodes": {
+   "stdout": [
+    "/lc_talker"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "get0": {
+   "stdout": [
+    "unconfigured [1]"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "list0": {
+   "stdout": [
+    "- configure [1]",
+    "\tStart: unconfigured",
+    "\tGoal: configuring",
+    "- shutdown [5]",
+    "\tStart: unconfigured",
+    "\tGoal: shuttingdown"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "configure": {
+   "stdout": [
+    "Transitioning successful"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "get1": {
+   "stdout": [
+    "inactive [2]"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "cleanup": {
+   "stdout": [
+    "Transitioning successful"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "bad": {
+   "stdout": [],
+   "stderr": [
+    "Unknown transition requested, available ones are:",
+    "- configure [1]",
+    "- shutdown [5]"
+   ],
+   "exit": 1
+  },
+  "shutdown": {
+   "stdout": [
+    "Transitioning successful"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "get2": {
+   "stdout": [
+    "finalized [4]"
+   ],
+   "stderr": [],
+   "exit": 0
+  }
+ }
+}

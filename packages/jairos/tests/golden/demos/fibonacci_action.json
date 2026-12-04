@@ -1,0 +1,42 @@
+{
+ "scenario": "fibonacci_action",
+ "procs": {
+  "server": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [fibonacci_action_server]: Received goal request with order 10",
+    "[INFO] [T] [fibonacci_action_server]: Executing goal",
+    "[INFO] [T] [fibonacci_action_server]: Publish feedback",
+    "[INFO] [T] [fibonacci_action_server]: Publish feedback",
+    "[INFO] [T] [fibonacci_action_server]: Publish feedback",
+    "[INFO] [T] [fibonacci_action_server]: Publish feedback",
+    "[INFO] [T] [fibonacci_action_server]: Publish feedback",
+    "[INFO] [T] [fibonacci_action_server]: Publish feedback",
+    "[INFO] [T] [fibonacci_action_server]: Publish feedback",
+    "[INFO] [T] [fibonacci_action_server]: Publish feedback",
+    "[INFO] [T] [fibonacci_action_server]: Publish feedback",
+    "[INFO] [T] [fibonacci_action_server]: Goal succeeded",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  },
+  "client": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [fibonacci_action_client]: Sending goal",
+    "[INFO] [T] [fibonacci_action_client]: Goal accepted by server, waiting for result",
+    "[INFO] [T] [fibonacci_action_client]: Next number in sequence received: 0 1 1 ",
+    "[INFO] [T] [fibonacci_action_client]: Next number in sequence received: 0 1 1 2 ",
+    "[INFO] [T] [fibonacci_action_client]: Next number in sequence received: 0 1 1 2 3 ",
+    "[INFO] [T] [fibonacci_action_client]: Next number in sequence received: 0 1 1 2 3 5 ",
+    "[INFO] [T] [fibonacci_action_client]: Next number in sequence received: 0 1 1 2 3 5 8 ",
+    "[INFO] [T] [fibonacci_action_client]: Next number in sequence received: 0 1 1 2 3 5 8 13 ",
+    "[INFO] [T] [fibonacci_action_client]: Next number in sequence received: 0 1 1 2 3 5 8 13 21 ",
+    "[INFO] [T] [fibonacci_action_client]: Next number in sequence received: 0 1 1 2 3 5 8 13 21 34 ",
+    "[INFO] [T] [fibonacci_action_client]: Next number in sequence received: 0 1 1 2 3 5 8 13 21 34 55 ",
+    "[INFO] [T] [fibonacci_action_client]: Result received: 0 1 1 2 3 5 8 13 21 34 55 "
+   ],
+   "exit": 0
+  }
+ }
+}
