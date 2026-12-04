@@ -358,7 +358,7 @@ pub class HomePosition {
 pub class PositionSetpoint {
     pub var timestamp: int
     pub var valid: bool
-    pub var sp_type: int
+    pub var type_: int
     pub var vx: float
     pub var vy: float
     pub var vz: float
@@ -380,7 +380,7 @@ pub class PositionSetpoint {
     pub fn init(self) {
         self.timestamp = 0
         self.valid = false
-        self.sp_type = SETPOINT_TYPE_POSITION
+        self.type_ = SETPOINT_TYPE_POSITION
         self.vx = NAN
         self.vy = NAN
         self.vz = NAN
@@ -404,7 +404,7 @@ pub class PositionSetpoint {
         let p = PositionSetpoint()
         p.timestamp = self.timestamp
         p.valid = self.valid
-        p.sp_type = self.sp_type
+        p.type_ = self.type_
         p.vx = self.vx
         p.vy = self.vy
         p.vz = self.vz

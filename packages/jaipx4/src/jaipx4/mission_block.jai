@@ -61,7 +61,7 @@ pub fn zero_setpoint() -> PositionSetpoint {
 pub fn assign_setpoint(dst: PositionSetpoint, src: PositionSetpoint) -> void {
     dst.timestamp = src.timestamp
     dst.valid = src.valid
-    dst.sp_type = src.sp_type
+    dst.type_ = src.type_
     dst.vx = src.vx
     dst.vy = src.vy
     dst.vz = src.vz
@@ -225,7 +225,7 @@ pub class MissionBlock extends NavigatorMode {
                     let (d1, dxy1, dz1) = geo.get_distance_to_point_global_wgs84(item.lat, item.lon, curr.alt, gpos.lat, gpos.lon, gpos.alt)
                     if ie.ge(d1, 0.0) and ie.le(dxy1, nav.get_acceptance_radius() + loiter_rad) and ie.le(dz1, nav.get_altitude_acceptance_radius()) {
                         curr.alt = alt_amsl
-                        curr.sp_type = SETPOINT_TYPE_LOITER
+                        curr.type_ = SETPOINT_TYPE_LOITER
                         nav.set_position_setpoint_triplet_updated()
                     }
                 } else if ie.ge(dist, 0.0) and ie.le(dist_xy, nav.get_acceptance_radius() + loiter_rad) and ie.le(dist_z, nav.get_altitude_acceptance_radius()) {
@@ -289,7 +289,7 @@ pub class MissionBlock extends NavigatorMode {
                     var bearing = geo.get_bearing_to_next_waypoint(curr.lat, curr.lon, next.lat, next.lon)
                     let inner_angle = math.acos(ie.fmin(math.fabs(curr.loiter_radius / range), 1.0))
                     bearing = if curr.loiter_direction_counter_clockwise { bearing + inner_angle } else { bearing - inner_angle }
-                    curr.sp_type = SETPOINT_TYPE_POSITION
+                    curr.type_ = SETPOINT_TYPE_POSITION
                     let (lat, lon) = geo.waypoint_from_heading_and_distance(curr.lat, curr.lon, bearing, math.fabs(curr.loiter_radius))
                     curr.lat = lat
                     curr.lon = lon
@@ -365,25 +365,25 @@ pub class MissionBlock extends NavigatorMode {
         sp.gliding_enabled = ie.lt(nav.get_cruising_throttle(), FLT_EPSILON)
         let c = item.nav_cmd
         if c == NAV_CMD_IDLE {
-            sp.sp_type = SETPOINT_TYPE_IDLE
+            sp.type_ = SETPOINT_TYPE_IDLE
         } else if c == NAV_CMD_TAKEOFF or c == NAV_CMD_VTOL_TAKEOFF {
             var already_flying = nav.status.arming_state == ARMING_STATE_ARMED and not nav.land_detected.landed and not nav.land_detected.maybe_landed
             if nav.status.vehicle_type == VEHICLE_TYPE_ROTARY_WING { already_flying = already_flying and nav.takeoff_state == TAKEOFF_STATE_FLIGHT }
             if already_flying {
-                sp.sp_type = SETPOINT_TYPE_POSITION
+                sp.type_ = SETPOINT_TYPE_POSITION
             } else {
-                sp.sp_type = SETPOINT_TYPE_TAKEOFF
+                sp.type_ = SETPOINT_TYPE_TAKEOFF
                 sp.yaw = math.NAN
             }
         } else if c == NAV_CMD_LAND or c == NAV_CMD_VTOL_LAND {
-            sp.sp_type = SETPOINT_TYPE_LAND
+            sp.type_ = SETPOINT_TYPE_LAND
         } else if c == NAV_CMD_LOITER_TO_ALT {
             sp.alt = nav.gpos.alt
-            sp.sp_type = SETPOINT_TYPE_LOITER
+            sp.type_ = SETPOINT_TYPE_LOITER
         } else if c == NAV_CMD_LOITER_TIME_LIMIT or c == NAV_CMD_LOITER_UNLIMITED {
-            sp.sp_type = SETPOINT_TYPE_LOITER
+            sp.type_ = SETPOINT_TYPE_LOITER
         } else {
-            sp.sp_type = SETPOINT_TYPE_POSITION
+            sp.type_ = SETPOINT_TYPE_POSITION
         }
         sp.valid = true
         sp.timestamp = nav.now

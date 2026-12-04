@@ -150,7 +150,7 @@ pub class Loiter extends MissionBlock {
             return
         }
         let current = nav.triplet.current
-        if not current.valid or current.sp_type == SETPOINT_TYPE_IDLE { return }
+        if not current.valid or current.type_ == SETPOINT_TYPE_IDLE { return }
         if self.reposition_yaw_timestamp > roi.timestamp { return }
         let lat: float = nav.gpos.lat
         let lon: float = nav.gpos.lon
@@ -162,7 +162,7 @@ pub class Loiter extends MissionBlock {
     fn set_loiter_position(self, ref: any) -> void {
         let nav = self.nav
         if nav.status.arming_state != ARMING_STATE_ARMED and nav.land_detected.landed {
-            nav.triplet.current.sp_type = SETPOINT_TYPE_IDLE
+            nav.triplet.current.type_ = SETPOINT_TYPE_IDLE
             nav.set_position_setpoint_triplet_updated()
             return
         }
@@ -170,7 +170,7 @@ pub class Loiter extends MissionBlock {
             self.mission_item.nav_cmd = NAV_CMD_IDLE
         } else {
             var on_loiter = false
-            if ref.valid and ref.sp_type == SETPOINT_TYPE_LOITER and ref.loiter_pattern == LOITER_TYPE_ORBIT {
+            if ref.valid and ref.type_ == SETPOINT_TYPE_LOITER and ref.loiter_pattern == LOITER_TYPE_ORBIT {
                 let d = geo.get_distance_to_next_waypoint(ref.lat, ref.lon, nav.gpos.lat, nav.gpos.lon)
                 on_loiter = ie.le(d, nav.get_acceptance_radius() + ref.loiter_radius)
             }
