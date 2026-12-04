@@ -295,8 +295,10 @@ pub class JointSaturationLimiter {
     pub var prev: list[float]
     pub var bounds: list[float]
     pub var limited: int
+    pub var index: dict[str, int]
 
     pub fn init(self) {
+        self.index = {}
         self.names = []
         self.lim = []
         self.soft = []
@@ -319,6 +321,7 @@ pub class JointSaturationLimiter {
         slots: list[int]
     ) -> void {
         fn b(v: bool) -> float { return if v { 1.0 } else { 0.0 } }
+        self.index[name] = self.names.len()
         self.names.push(name)
         self.lim = self.lim +
             [b(limits.has_position_limits), limits.min_position, limits.max_position, b(limits.has_velocity_limits), limits.max_velocity, b(limits.has_acceleration_limits), limits.max_acceleration, b(limits.has_deceleration_limits), limits.max_deceleration, b(limits.has_jerk_limits), limits.max_jerk, b(limits.has_effort_limits), limits.max_effort, b(soft != null)]
@@ -330,6 +333,41 @@ pub class JointSaturationLimiter {
             self.commands.push(name + "/" + k)
         }
         self.prev = self.prev + [0.0, 0.0, 0.0, 0.0, 0.0]
+    }
+
+    #: One command of joint `joint` (`kind` 0 position, 1 velocity, 2 effort, 3 acceleration) limited as
+    #: Jazzy's per-`set_value` hook does: the joint's actual state, only this command, the shared previous
+    #: command, `dt` the controller manager period. Returns the limited value.
+    pub fn enforce_one(
+        self,
+        joint: int,
+        kind: int,
+        value: float,
+        values: list[float],
+        dt: float
+    ) -> float {
+        var scratch: list[float] = [0.0, 0.0, 0.0, 0.0, 0.0, value]
+        var slots: list[int] = [-1] * 10
+        for k in 0..5 {
+            let s = self.slots[joint * 10 + k]
+            if s >= 0 {
+                scratch[k] = values[s]
+                slots[k] = k
+            }
+        }
+        slots[5 + kind] = 5
+        var prev = self.prev.slice(joint * 5, joint * 5 + 5)
+        let lim = self.lim.slice(joint * 14, joint * 14 + 14)
+        let soft = self.soft.slice(joint * 4, joint * 4 + 4)
+        let n = limit_joints(scratch, lim, soft, slots, prev, dt, self.bounds)
+        if n < 0 {
+            throw JointLimitsError(
+                f"Joint position is out of bounds for the joint : '{self.names[joint]}' actual position: {scratch[0]} limits: [{lim[1]}, {lim[2]}]. This could be due to a hardware failure (or) the physical limits of the joint being larger than the ones defined in the URDF. Please recheck the URDF and the hardware to verify the joint limits."
+            )
+        }
+        for k in 0..5 { self.prev[joint * 5 + k] = prev[k] }
+        self.limited += n
+        return scratch[5]
     }
 
     #: Forget the previous commands.

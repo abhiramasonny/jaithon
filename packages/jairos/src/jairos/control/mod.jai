@@ -57,3 +57,6 @@ from .controllers.tricycle import TricycleController, TractionLimiter, SteeringL
 from .rate_limiter import RateLimiter, RateLimiterError
 
 export { TricycleController, TractionLimiter, SteeringLimiter, TricycleOdometry, RateLimiter, RateLimiterError }
+from .kinematics import KinematicsInterface, KinematicsInterfaceKDL, register_kinematics, load_kinematics, rotation_vector
+
+export { KinematicsInterface, KinematicsInterfaceKDL, register_kinematics, load_kinematics, rotation_vector }

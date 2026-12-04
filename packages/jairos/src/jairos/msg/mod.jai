@@ -11,7 +11,10 @@ import jairos.msg.diagnostic_msgs as _diagnostic_msgs
 import jairos.msg.example_interfaces as _example_interfaces
 import jairos.msg.geometry_msgs as _geometry_msgs
 import jairos.msg.lifecycle_msgs as _lifecycle_msgs
+import jairos.msg.moveit_msgs as _moveit_msgs
 import jairos.msg.nav_msgs as _nav_msgs
+import jairos.msg.object_recognition_msgs as _object_recognition_msgs
+import jairos.msg.octomap_msgs as _octomap_msgs
 import jairos.msg.rcl_interfaces as _rcl_interfaces
 import jairos.msg.rosgraph_msgs as _rosgraph_msgs
 import jairos.msg.sensor_msgs as _sensor_msgs
@@ -42,7 +45,10 @@ pub let PACKAGES: list[str] = [
     "example_interfaces",
     "geometry_msgs",
     "lifecycle_msgs",
+    "moveit_msgs",
     "nav_msgs",
+    "object_recognition_msgs",
+    "octomap_msgs",
     "rcl_interfaces",
     "rosgraph_msgs",
     "sensor_msgs",

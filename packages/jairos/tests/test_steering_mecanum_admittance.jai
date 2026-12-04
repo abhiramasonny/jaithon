@@ -3,6 +3,9 @@
 from std.math import atan, tan, atan2, sin, cos
 from jairos.control import SteeringKinematics, BICYCLE_CONFIG, TRICYCLE_CONFIG, ACKERMANN_CONFIG, MecanumOdometry
 from jairos.control import jacobian, damped_pseudo_inverse, STRICT, RateLimiter, RateLimiterError, TractionLimiter, SteeringLimiter
+from jairos.control import load_kinematics
+from jairos import Node, Context, TimeSource
+from jairos.tf2.math import Transform, Vector3
 from jairos.control.testing import ControlRig, wheeled_urdf, ft_arm_urdf
 from jairos.urdf import parse as parse_urdf, KinematicModel
 from jairos.msg.geometry_msgs import TwistStamped
@@ -169,6 +172,7 @@ fn test_jacobian_and_admittance_yield_to_force() -> void {
             "joints": ["joint1", "joint2"],
             "command_interfaces": ["position"],
             "state_interfaces": ["position", "velocity"],
+            "kinematics.plugin_name": "kinematics_interface_kdl/KinematicsInterfaceKDL",
             "kinematics.base": "base_link",
             "kinematics.tip": "tool",
             "ft_sensor.name": "ft",
@@ -312,6 +316,7 @@ fn _adm_rig(extra: dict[str, any]) -> ControlRig {
         "joints": ["joint1", "joint2"],
         "command_interfaces": ["position"],
         "state_interfaces": ["position", "velocity"],
+        "kinematics.plugin_name": "kinematics_interface_kdl/KinematicsInterfaceKDL",
         "kinematics.base": "base_link",
         "kinematics.tip": "tool",
         "ft_sensor.name": "ft",
@@ -350,4 +355,60 @@ fn test_admittance_gravity_compensation_and_control_frame() -> void {
     stiff.run(100)
     assert_near(stiff.state("joint1/position"), 0.0, 1e-9)
     stiff.close()
+}
+
+fn _kdl(params: dict[str, any]) -> (any, Node) {
+    let node = Node(
+        "kin",
+        context: Context(args: [], time: TimeSource.manual_at()),
+        enable_rosout: false
+    )
+    for (k, v) in params.items() { node.declare_parameter(k, v) }
+    return (load_kinematics("kinematics_interface_kdl/KinematicsInterfaceKDL"), node)
+}
+
+fn test_kinematics_plugin_fk_jacobian_and_ik() -> void {
+    let urdf = ft_arm_urdf()
+    let (kin, node) = _kdl(
+        {
+            "kinematics.base": "base_link",
+            "kinematics.tip": "tool",
+            "kinematics.alpha": 1e-9,
+        }
+    )
+    assert_true(kin.initialize(urdf, node, "kinematics"))
+    assert_eq(kin.movable.map(|j| j.name), ["joint1", "joint2"])
+    let q = [0.4, -0.7]
+    let pose: Transform = kin.calculate_link_transform(q, "tool") ?? (throw ValueError("fk"))
+    let model = KinematicModel(parse_urdf(urdf))
+    let want = model.link_poses({"joint1": 0.4, "joint2": -0.7})["tool"]
+    assert_near(pose.origin.x, want.origin.x, 1e-12)
+    assert_near(pose.origin.y, want.origin.y, 1e-12)
+    let j: list[list[float]] = kin.calculate_jacobian(q, "tool") ?? []
+    let numeric = jacobian(model, "base_link", "tool", ["joint1", "joint2"], q)
+    for r in 0..6 {
+        for c in 0..2 { assert_near(j[r][c], numeric[r][c], 1e-5) }
+    }
+    let l1: list[list[float]] = kin.calculate_jacobian(q, "l1") ?? []
+    assert_eq((l1[0][1], l1[5][1]), (0.0, 0.0))
+    let inv: list[list[float]] = kin.calculate_jacobian_inverse(q, "tool") ?? []
+    assert_eq((inv.len(), inv[0].len()), (2, 6))
+    let dx: list[float] = kin.convert_joint_deltas_to_cartesian_deltas(q, [0.01, -0.02], "tool") ?? []
+    assert_near(dx[5], -0.01, 1e-12)
+    let dq: list[float] = kin.convert_cartesian_deltas_to_joint_deltas(q, dx, "tool") ?? []
+    assert_near(dq[0], 0.01, 1e-6)
+    assert_near(dq[1], -0.02, 1e-6)
+    let ik: list[float] = kin.solve_ik(pose, "tool", [0.0, 0.1]) ?? (throw ValueError("ik"))
+    let back: Transform = kin.calculate_link_transform(ik, "tool") ?? Transform()
+    assert_near(back.origin.x, pose.origin.x, 1e-6)
+    assert_near(back.origin.y, pose.origin.y, 1e-6)
+    assert_eq(kin.solve_ik(Transform(Vector3(5.0, 0.0, 0.0)), "tool", [0.0, 0.0]), null)
+    assert_eq(kin.calculate_link_transform([0.0], "tool"), null)
+    assert_eq(kin.calculate_jacobian(q, "nowhere"), null)
+    assert_true(kin.calculate_link_transform(q, "base_link") != null)
+    let (swapped, n2) = _kdl({"kinematics.base": "tool", "kinematics.tip": "base_link"})
+    assert_true(swapped.initialize(urdf, n2, "kinematics"))
+    assert_eq((swapped.root_name, swapped.tip_name), ("base_link", "tool"))
+    let (bad, n3) = _kdl({"kinematics.base": "base_link"})
+    assert_true(not bad.initialize(urdf, n3, "kinematics"))
 }

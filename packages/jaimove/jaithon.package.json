@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "name": "jaimove",
+  "version": "0.1.0",
+  "description": "jaimove: the MoveIt 2 equivalent for jaiROS: robot model from URDF and SRDF, kinematics, collision checking and planning scenes, motion planners, time parameterization, Cartesian paths and the move_group node",
+  "source": "src",
+  "dependencies": {
+    "jairos": "^0.1.0"
+  }
+}
