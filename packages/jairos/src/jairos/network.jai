@@ -4,7 +4,7 @@ from std.isolate import Atomic, Channel, Policy
 from std.net import UdpSocket, resolve
 from std.os import env
 from std.time import monotonic_ns, sleep_until_ns
-from .jaiwire import Batch, data_frame, fits_one, mtu_for, send_fragments, ACK_REQ, MAGIC, VERSION
+from .jaiwire import Batch, data_frame, fits_one, mtu_for, send_fragments, is_loopback, is_ipv6, ACK_REQ, MAGIC, VERSION
 
 #: Network isolate command: open a stream to a subscription in another host.
 pub const CMD_OPEN: int = 1
@@ -79,9 +79,11 @@ pub class NetConfig {
         if self.port == 0 { self.port = BASE_PORT + 2 * domain_id }
         if self.scout_port == 0 { self.scout_port = self.port + 1 }
         var fixed: list[(str, int)] = []
-        for (h, p) in self.peers { fixed.push((_ip_of(h), if p == 0 { self.port } else { p })) }
+        let six = is_ipv6(self.address)
+        for (h, p) in self.peers { fixed.push((_ip_of(h, six), if p == 0 { self.port } else { p })) }
         self.peers = fixed
         if self.address == "" or self.address == "auto" {
+            if self.peers.len() > 0 and is_ipv6(self.peers[0][0]) { self.multicast = false }
             if self.peers.len() == 0 {
                 throw ValueError("jaiROS networking needs an interface address (JAIROS_NET=<ipv4>) or static peers")
             }
@@ -95,9 +97,18 @@ pub class NetConfig {
     }
 }
 
-#: `host` or `host:port` as `(host, port)`, with `default_port` when none is given.
+#: `host`, `host:port`, an IPv6 address, or `[ipv6]:port` as `(host, port)`, with `default_port`
+#: when none is given.
 pub fn parse_peer(text: str, default_port: int) -> (str, int) {
     let t = text.strip()
+    if t.starts_with("[") {
+        let close = t.find("]")
+        if close > 0 {
+            let rest = t.slice(close + 1, t.len())
+            let port = if rest.starts_with(":") { rest.slice(1, rest.len()).to_int() ?? default_port } else { default_port }
+            return (t.slice(1, close), port)
+        }
+    }
     let colon = t.rfind(":")
     if colon > 0 and t.find(":") == colon {
         return (t.slice(0, colon), t.slice(colon + 1, t.len()).to_int() ?? default_port)
@@ -105,16 +116,17 @@ pub fn parse_peer(text: str, default_port: int) -> (str, int) {
     return (t, default_port)
 }
 
-fn _ip_of(host: str) -> str {
-    for (family, ip, _port) in resolve(host, 0, 4) {
-        if family == 4 { return ip }
+fn _ip_of(host: str, six: bool) -> str {
+    let family = if six { 6 } else { 4 }
+    for (f, ip, _port) in resolve(host, 0, family) {
+        if f == family { return ip }
     }
     return host
 }
 
 #: The local IPv4 address the kernel picks to reach `ip` (a connected UDP socket; nothing is sent).
 pub fn route_to(ip: str) -> str {
-    let s = UdpSocket()
+    let s = UdpSocket(is_ipv6(ip))
     try {
         s.connect(ip, 9)
         return s.local_addr()[0]
@@ -307,11 +319,11 @@ pub class NetSender {
     fn conn(self, k: str, ip: str, port: int) -> int {
         let found = self.conns.get(k)
         if found != null { return found }
-        if not ip.starts_with("127.") or self.shared.like_remote {
+        if not is_loopback(ip) or self.shared.like_remote {
             self.conns[k] = -1
             return -1
         }
-        let s = UdpSocket()
+        let s = UdpSocket(is_ipv6(ip))
         s.bind(self.shared.ip, 0)
         s.connect(ip, port)
         s.set_nonblocking(true)
@@ -325,7 +337,7 @@ pub class NetSender {
         let addr = rec["net"]
         let link = NetLink(sid, addr[0], addr[1], addr[2], rec["src_id"], reliable, keep_all, cap)
         link.mtu = mtu_for(link.ip, self.shared.mtu, self.shared.like_remote)
-        link.unpaced = link.ip.starts_with("127.") and not self.shared.like_remote
+        link.unpaced = is_loopback(link.ip) and not self.shared.like_remote
         let _b = self.batch(link.ip, link.port)
         self.shared.commands.send([CMD_OPEN, sid, addr[0], addr[1], addr[2], rec["src_id"], pub_id, reliable, keep_all, cap, link.acked])
         return link

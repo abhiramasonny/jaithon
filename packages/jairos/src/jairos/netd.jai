@@ -4,7 +4,7 @@ from std.json import parse, stringify
 from std.net import UdpSocket, Poller, READABLE
 from std.time import monotonic_ns
 from .jaiwire import Batch, Sample, TxStream, RxStream, RateControl, parse_header, parse_frames, sample_frames
-from .jaiwire import frag_datagrams, fits_one, mtu_for, ping_frame, MAGIC, VERSION, ACK_REQ
+from .jaiwire import frag_datagrams, fits_one, mtu_for, ping_frame, is_loopback, is_ipv6, MAGIC, VERSION, ACK_REQ
 from .jaiwire import acknack_frame, K_DATA, K_FRAG, K_HB, K_ACKNACK
 from .log import Logger
 from .network import NetConfig, NetShared, CMD_OPEN, CMD_CLOSE, CMD_SAMPLE, CMD_RAW, CMD_RX
@@ -235,7 +235,7 @@ pub class NetDaemon {
         for k in self.backlog.keys() {
             let q: list[bytes] = self.backlog[k]
             let (ip, port) = self.where_[k]
-            let paced = not ip.starts_with("127.") or self.shared.like_remote
+            let paced = not is_loopback(ip) or self.shared.like_remote
             var budget = 0.0
             if paced {
                 let r = self.rate.get(k) ?? self.rate_max
@@ -437,7 +437,7 @@ pub class Gossip {
 
     #: Take the discovery port if it is free; null when another process on this host has it.
     pub static fn try_start(reg: any, cfg: NetConfig, domain_id: int, poller: Poller) -> Gossip? {
-        let s = UdpSocket()
+        let s = UdpSocket(is_ipv6(cfg.address))
         try {
             s.bind(cfg.address, cfg.port)
         } catch _e: Error {
@@ -446,7 +446,7 @@ pub class Gossip {
         }
         s.set_nonblocking(true)
         var m: UdpSocket? = null
-        if cfg.multicast {
+        if cfg.multicast and not is_ipv6(cfg.address) {
             let ms = UdpSocket()
             try {
                 ms.set_reuse_addr()

@@ -9,7 +9,7 @@ from jairos.msg.sensor_msgs import Image
 from jairos.msg.tf2_msgs import TFMessage
 from jairos.tf2.buffer import BufferCore
 from jairos.host import registry_name, HostRegistry
-from jairos.network import net_config_from_env
+from jairos.network import net_config_from_env, parse_peer
 from std.io import Path, read_file
 from std.net import UdpSocket
 from std.os import exe_path, pid, spawn, temp_dir, environ, set_env, env, Process
@@ -519,6 +519,26 @@ fn test_hosts_that_share_a_peer_find_each_other() -> void {
     h.close(ctx)
 }
 
+fn test_talker_to_listener_over_ipv6() -> void {
+    if REMOTE != "" { return }
+    let h = Hosts()
+    let cfg = NetConfig(address: "::1", port: h.port_a, peers: [f"[::1]:{h.port_b}"], tag: h.tag_a)
+    let ctx = Context(args: [], domain_id: h.domain, net: cfg)
+    let node = Node("net_test", context: ctx, enable_rosout: false)
+    let ex = SingleThreadedExecutor(ctx)
+    ex.add_node(node)
+    let child = h.start("talker", "/n", 0, {"JAIROS_NET": "::1", "JAIROS_PEERS": f"[::1]:{h.port_a}"})
+    let topic = child.expect("ready")
+    var got = 0
+    node.subscribe(String, topic, fn(m: any) -> void { got += 1 }, qos: QoS(depth: 10))
+    assert_true(spin_until(ex, || got >= 3, 20000), f"got {got} over ::1")
+    let pubs = node.get_publishers_info_by_topic(topic)
+    assert_eq(pubs.len(), 1)
+    quit(node, ex, "/n")
+    assert_eq(child.finish(), 0)
+    h.close(ctx)
+}
+
 fn test_other_domains_stay_apart() -> void {
     let h = Hosts()
     let (ctx, node, ex) = setup(h)
@@ -594,6 +614,9 @@ fn test_environment_decides_whether_to_network() -> void {
     let local = net_config_from_env()
     assert_true(local != null and not local.multicast, "LOCALHOST uses static peers only")
     assert_eq(local.peers, [("10.0.0.7", 0), ("robot", 7000)])
+    assert_eq(parse_peer("[fd7a::1]:7000", 0), ("fd7a::1", 7000))
+    assert_eq(parse_peer("fd7a::1", 9), ("fd7a::1", 9))
+    assert_eq(parse_peer("robot:7000", 0), ("robot", 7000))
     set_env("ROS_AUTOMATIC_DISCOVERY_RANGE", "OFF")
     assert_eq(net_config_from_env(), null)
     for k in keys { set_env(k, saved[k] ?? "") }

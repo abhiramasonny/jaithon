@@ -116,7 +116,7 @@ pub class Context {
                 if owner == 0 and rec.get("host") != null { reg.drop_any(slot) }
             }
         }
-        let data = UdpSocket()
+        let data = UdpSocket(cfg.address.contains(":"))
         data.bind(cfg.address, 0)
         data.set_nonblocking(true)
         try { data.set_recv_buffer(8 * 1024 * 1024) } catch _e: Error { }
@@ -136,7 +136,7 @@ pub class Context {
         let shared = self.domain.net
         if shared == null { return }
         shared.stop.store(1)
-        let poke = UdpSocket()
+        let poke = UdpSocket(shared.ip.contains(":"))
         try {
             poke.bind(shared.ip, 0)
             poke.send_to(bytes("w"), shared.ip, shared.port)

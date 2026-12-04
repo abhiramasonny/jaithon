@@ -140,7 +140,7 @@ pub class NetReceiver {
     pub fn init(self, rt: any, shared: NetShared, fault: str) {
         self.rt = rt
         self.shared = shared
-        let s = UdpSocket()
+        let s = UdpSocket(shared.ip.contains(":"))
         s.bind(shared.ip, 0)
         s.set_nonblocking(true)
         try { s.set_recv_buffer(8 * 1024 * 1024) } catch _e: Error { }

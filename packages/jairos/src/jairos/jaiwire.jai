@@ -61,10 +61,16 @@ const QUEUE_TARGET_NS: int = 2_000_000
 const LOSS_CONGESTION: float = 0.3
 const BASE_RTT_NS: int = 10_000_000_000
 
-#: The datagram size limit towards `ip`: `LOOPBACK_MTU` for 127.0.0.0/8 (unless `like_remote`, as
+#: Whether `ip` is a loopback address (127.0.0.0/8 or ::1).
+pub fn is_loopback(ip: str) -> bool { return ip.starts_with("127.") or ip == "::1" }
+
+#: Whether `ip` is an IPv6 address.
+pub fn is_ipv6(ip: str) -> bool { return ip.contains(":") }
+
+#: The datagram size limit towards `ip`: `LOOPBACK_MTU` for loopback (unless `like_remote`, as
 #: under fault injection), else `mtu`.
 pub fn mtu_for(ip: str, mtu: int, like_remote: bool = false) -> int {
-    if ip.starts_with("127.") and not like_remote { return max(mtu, LOOPBACK_MTU) }
+    if is_loopback(ip) and not like_remote { return max(mtu, LOOPBACK_MTU) }
     return mtu
 }
 
