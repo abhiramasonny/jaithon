@@ -106,6 +106,48 @@ fn test_no_manager_without_sys_failure_en() -> void {
     assert_eq(s.failure_topic.generation, 0)
 }
 
+#: The driver-side failures on the ground: baro and GPS Off stop their samples, mag Stuck keeps publishing one
+#: sample (vehicle_magnetometer still moves with its in-run calibration), gyro
+#: Wrong adds SYS_FAIL_G_BIAS to the integrated rates.
+fn test_sensor_failures_on_the_ground() -> void {
+    let sitl = Sitl(make_sim("mission", 2), ParamStore(), 0, 9, -1, 0, "")
+    sitl.links = []
+    let s = sitl.stack
+    let n = s.sensors
+    while s.now < 6000000 { sitl.step() }
+    var gyro0: list[float] = [0.0, 0.0, 0.0]
+    var k = 0
+    while s.now < 7000000 {
+        sitl.step()
+        for i in 0..3 { gyro0[i] += n.sensor_gyro[i] }
+        k += 1
+    }
+    s.command(_cmd(420, [3.0, 1.0, 1.0]))
+    s.command(_cmd(420, [4.0, 1.0, 0.0]))
+    s.command(_cmd(420, [2.0, 2.0, 1.0]))
+    s.command(_cmd(420, [0.0, 4.0, 1.0]))
+    sitl.step()
+    let baro_ts = n.baro_ts
+    let gps_ts = n.gps_ts
+    let mag = n.mag.copy()
+    let mag_ts = n.mag_timestamp
+    var gyro1: list[float] = [0.0, 0.0, 0.0]
+    var j = 0
+    while s.now < 8000000 {
+        sitl.step()
+        for i in 0..3 { gyro1[i] += n.sensor_gyro[i] }
+        j += 1
+    }
+    assert_eq(n.baro_ts, baro_ts)
+    assert_eq(n.gps_ts, gps_ts)
+    assert_true(n.mag_timestamp > mag_ts)
+    for i in 0..3 { assert_true(math.fabs(n.mag[i] - mag[i]) < 0.005, f"mag axis {i} moved") }
+    for i in 0..3 {
+        let shift = gyro1[i] / float(j) - gyro0[i] / float(k)
+        assert_true(shift > 0.009 and shift < 0.011, f"gyro axis {i} shifted {shift}")
+    }
+}
+
 #: The battery simulator's process_battery: Wrong reports SYS_FAIL_BAT_LVL (3, emergency) just below BAT_EMERGEN_THR,
 #: Off stops the battery_status updates.
 fn test_battery_wrong_and_off_on_the_ground() -> void {
