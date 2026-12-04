@@ -33,7 +33,13 @@ pub class Mesh {
         } else {
             let d = data ?? MeshData([], [])
             d.ensure_normals()
-            self.handle = __prim__.render_mesh_new(d.positions, d.normals, d.uvs, d.indices, d.primitive)
+            self.handle = __prim__.render_mesh_new(
+                d.positions,
+                d.normals,
+                d.uvs,
+                d.indices,
+                d.primitive
+            )
             self.triangle_count = d.triangle_count()
             self.primitive = d.primitive
         }
@@ -79,7 +85,11 @@ pub class Texture {
         self.handle = if handle >= 0 {
             handle
         } else {
-            __prim__.render_texture_new(data ?? bytes([]), if srgb { 0 } else { 1 })
+            __prim__.render_texture_new(data ?? bytes([]), if srgb {
+                0
+            } else {
+                1
+            })
         }
     }
 
@@ -503,7 +513,11 @@ pub class Sky {
     #: Place the sun `elevation` radians above the horizon at `azimuth` radians from +X toward +Y.
     pub fn set_sun(self, elevation: float, azimuth: float) -> void {
         let c = math.cos(elevation)
-        self.sun_direction = vec3(-c * math.cos(azimuth), -c * math.sin(azimuth), -math.sin(elevation))
+        self.sun_direction = vec3(
+            -c * math.cos(azimuth),
+            -c * math.sin(azimuth),
+            -math.sin(elevation)
+        )
     }
 
     #: Light the scene with `env`, using its clipped sun (scaled by `sun_scale`) as the shadow-casting sun.
@@ -532,7 +546,9 @@ pub class Sky {
         out.extend(self.horizon)
         out.extend(self.ground)
         out.extend([self.ambient, self.shadow_distance, self.shadow_bias, float(self.cascades)])
-        out.extend([float(self.model), self.intensity, self.rotation, self.turbidity, self.sun_radius])
+        out.extend(
+            [float(self.model), self.intensity, self.rotation, self.turbidity, self.sun_radius]
+        )
         out.extend([self.blur, self.background])
         out.extend(self.ground_albedo)
         out.push(self.fog)
@@ -619,7 +635,9 @@ pub class Scene {
     }
 
     #: Set the scene clock in seconds (animates wind); cheaper than `update_sky`.
-    pub fn set_time(self, seconds: float) -> void { __prim__.render_scene_time(self.handle, seconds) }
+    pub fn set_time(self, seconds: float) -> void {
+        __prim__.render_scene_time(self.handle, seconds)
+    }
 
     #: Send `sky` to the GPU after changing its fields.
     pub fn update_sky(self) -> void {

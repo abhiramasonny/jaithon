@@ -19,7 +19,9 @@ class Ticker extends Node {
 
     fn on_fast(self) -> void { self.fast_ticks += 1 }
 
-    fn on_wall(self) -> void { self.get_logger().info(f"wall timer: {self.fast_ticks} fast ticks so far") }
+    fn on_wall(self) -> void {
+        self.get_logger().info(f"wall timer: {self.fast_ticks} fast ticks so far")
+    }
 
     fn on_once(self) -> void {
         self.get_logger().info("one-shot fired; cancelling it")

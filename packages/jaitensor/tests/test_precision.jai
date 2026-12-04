@@ -209,7 +209,16 @@ fn assert_attention_close(
     backward: str? = null,
     weight: float = 1.0
 ) -> void {
-    let wide = attention_run(seq, heads, causal, "fp32", "fp32", hd: hd, kv_seq: kv_seq, weight: weight)
+    let wide = attention_run(
+        seq,
+        heads,
+        causal,
+        "fp32",
+        "fp32",
+        hd: hd,
+        kv_seq: kv_seq,
+        weight: weight
+    )
     let gemm_shape = not causal and kv_seq == 0 and hd == 64 and seq % 64 == 0
     for route in if gemm_shape { ["gemm", "flash"] } else { ["flash"] } {
         let label = f"seq {seq} kv {kv_seq} heads {heads} hd {hd} causal {causal} {precision} {route}"
@@ -245,7 +254,10 @@ fn assert_narrow_close(
     assert_true(worst_gap(narrow[0], wide[0]) < forward_bound, f"forward: {label}")
     for index in 1..4 {
         assert_true(narrow[index] != wide[index], f"gradient {index} stayed float32: {label}")
-        assert_true(worst_gap(narrow[index], wide[index]) < grad_bound, f"gradient {index}: {label}")
+        assert_true(
+            worst_gap(narrow[index], wide[index]) < grad_bound,
+            f"gradient {index}: {label}"
+        )
     }
 }
 
@@ -410,13 +422,23 @@ fn test_attention_routes_are_timed_cached_and_read_back() -> void {
         let chosen = planned_attention_route(256, 256, 4, 64)
         assert_true(["fp32", "gemm", "flash"].contains(chosen), f"chose {chosen}")
         var rows: list[str] = []
-        for line in path.read_text().split("\n") { if line.len() > 0 { rows.push(line) } }
+        for line in path.read_text().split("\n") {
+            if line.len() > 0 {
+                rows.push(line)
+            }
+        }
         assert_eq(rows.len(), 1)
         assert_true(rows[0].ends_with(f"\t256\t256\t4\t64\t0\t{chosen}"), rows[0])
         var forced: list[list[list[float]]] = []
-        with_route(chosen, fn() -> void { forced.push(attention_grads(256, 4, false)) })
+        with_route(chosen, fn() -> void {
+            forced.push(attention_grads(256, 4, false))
+        })
         assert_eq(tuned, forced[0])
-        let flipped = if chosen == "fp32" { "flash" } else { "fp32" }
+        let flipped = if chosen == "fp32" {
+            "flash"
+        } else {
+            "fp32"
+        }
         path.write_text(rows[0].rsplit("\t", 1)[0] + "\t" + flipped + "\n")
         reload_attention_routes()
         attention_grads(256, 4, false)

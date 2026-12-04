@@ -19,43 +19,45 @@ from std.test import assert_eq, assert_true, assert_false, assert_throws
 let DOMAIN: int = claim_test_domain()
 var _serial = 0
 
-let POLICY: str = "\n".join([
-    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
-    "<policy version=\"0.2.0\">",
-    "  <enclaves>",
-    "    <enclave path=\"/demo/talker\">",
-    "      <profiles>",
-    "        <profile ns=\"/\" node=\"talker\">",
-    "          <topics publish=\"ALLOW\"><topic>chatter*</topic><topic>rosout</topic><topic>parameter_events</topic></topics>",
-    "          <topics subscribe=\"ALLOW\"><topic>chatter*_quit</topic></topics>",
-    "          <services reply=\"ALLOW\"><service>~/get_*</service><service>/peer_*/*</service></services>",
-    "        </profile>",
-    "      </profiles>",
-    "    </enclave>",
-    "    <enclave path=\"/demo/listener\">",
-    "      <profiles>",
-    "        <profile ns=\"/\" node=\"listener\">",
-    "          <topics subscribe=\"ALLOW\"><topic>chatter*</topic></topics>",
-    "          <topics publish=\"ALLOW\"><topic>chatter*_quit</topic><topic>parameter_events</topic></topics>",
-    "          <actions call=\"ALLOW\"><action>fibonacci</action></actions>",
-    "          <services reply=\"ALLOW\"><service>/listener/*</service></services>",
-    "        </profile>",
-    "      </profiles>",
-    "    </enclave>",
-    "    <enclave path=\"/demo/rogue\">",
-    "      <profiles>",
-    "        <profile ns=\"/\" node=\"rogue\">",
-    "          <topics subscribe=\"ALLOW\"><topic>chatter*_quit</topic></topics>",
-    "          <topics publish=\"DENY\"><topic>chatter*</topic></topics>",
-    "          <topics publish=\"ALLOW\"><topic>parameter_events</topic></topics>",
-    "          <services reply=\"ALLOW\"><service>/peer_rogue/*</service><service>/rogue/*</service></services>",
-    "        </profile>",
-    "      </profiles>",
-    "    </enclave>",
-    "  </enclaves>",
-    "</policy>",
-    "",
-])
+let POLICY: str = "\n".join(
+    [
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<policy version=\"0.2.0\">",
+        "  <enclaves>",
+        "    <enclave path=\"/demo/talker\">",
+        "      <profiles>",
+        "        <profile ns=\"/\" node=\"talker\">",
+        "          <topics publish=\"ALLOW\"><topic>chatter*</topic><topic>rosout</topic><topic>parameter_events</topic></topics>",
+        "          <topics subscribe=\"ALLOW\"><topic>chatter*_quit</topic></topics>",
+        "          <services reply=\"ALLOW\"><service>~/get_*</service><service>/peer_*/*</service></services>",
+        "        </profile>",
+        "      </profiles>",
+        "    </enclave>",
+        "    <enclave path=\"/demo/listener\">",
+        "      <profiles>",
+        "        <profile ns=\"/\" node=\"listener\">",
+        "          <topics subscribe=\"ALLOW\"><topic>chatter*</topic></topics>",
+        "          <topics publish=\"ALLOW\"><topic>chatter*_quit</topic><topic>parameter_events</topic></topics>",
+        "          <actions call=\"ALLOW\"><action>fibonacci</action></actions>",
+        "          <services reply=\"ALLOW\"><service>/listener/*</service></services>",
+        "        </profile>",
+        "      </profiles>",
+        "    </enclave>",
+        "    <enclave path=\"/demo/rogue\">",
+        "      <profiles>",
+        "        <profile ns=\"/\" node=\"rogue\">",
+        "          <topics subscribe=\"ALLOW\"><topic>chatter*_quit</topic></topics>",
+        "          <topics publish=\"DENY\"><topic>chatter*</topic></topics>",
+        "          <topics publish=\"ALLOW\"><topic>parameter_events</topic></topics>",
+        "          <services reply=\"ALLOW\"><service>/peer_rogue/*</service><service>/rogue/*</service></services>",
+        "        </profile>",
+        "      </profiles>",
+        "    </enclave>",
+        "  </enclaves>",
+        "</policy>",
+        "",
+    ]
+)
 
 var _keystore = ""
 
@@ -85,12 +87,11 @@ fn sign_keystore() -> str {
 }
 
 fn env(enclave: str, strategy: str = "Enforce", signed: bool = false) -> dict[str, str] {
-    return {
-        "ROS_SECURITY_ENABLE": "true",
-        "ROS_SECURITY_KEYSTORE": if signed { sign_keystore() } else { keystore() },
-        "ROS_SECURITY_ENCLAVE_OVERRIDE": enclave,
-        "ROS_SECURITY_STRATEGY": strategy,
-    }
+    return {"ROS_SECURITY_ENABLE": "true", "ROS_SECURITY_KEYSTORE": if signed {
+        sign_keystore()
+    } else {
+        keystore()
+    }, "ROS_SECURITY_ENCLAVE_OVERRIDE": enclave, "ROS_SECURITY_STRATEGY": strategy}
 }
 
 fn here() -> str {
@@ -122,7 +123,9 @@ class Peer {
                 let t = read_file(self.report)
                 if t.starts_with("ready ") { return t.strip().slice(6, t.strip().len()) }
             }
-            if self.process.poll() != null { throw RuntimeError(f"peer exited: {self.process.read_stderr()}") }
+            if self.process.poll() != null {
+                throw RuntimeError(f"peer exited: {self.process.read_stderr()}")
+            }
             __prim__.sleep(0.005)
         }
         throw RuntimeError("peer never got ready")
@@ -141,9 +144,27 @@ fn start(role: str, topic: str, extra: dict[str, str]) -> Peer {
     _serial += 1
     let report = f"{temp_dir()}/jairos_sec_{pid()}_{_serial}.txt"
     var e = environ()
-    for k in ["ROS_SECURITY_ENABLE", "ROS_SECURITY_KEYSTORE", "ROS_SECURITY_ENCLAVE_OVERRIDE", "ROS_SECURITY_STRATEGY"] { e.remove(k) }
+    for k in [
+        "ROS_SECURITY_ENABLE",
+        "ROS_SECURITY_KEYSTORE",
+        "ROS_SECURITY_ENCLAVE_OVERRIDE",
+        "ROS_SECURITY_STRATEGY",
+    ] {
+        e.remove(k)
+    }
     for (k, v) in extra.items() { e[k] = v }
-    let child = spawn([exe_path(), "run", here() + "security_peer.jai", role, f"{DOMAIN}", topic, report], environment: e)
+    let child = spawn(
+        [
+            exe_path(),
+            "run",
+            here() + "security_peer.jai",
+            role,
+            f"{DOMAIN}",
+            topic,
+            report,
+        ],
+        environment: e
+    )
     child.close_stdin()
     return Peer(child, report)
 }
@@ -153,8 +174,16 @@ fn topic() -> str {
     return f"/chatter_{pid()}_{_serial}"
 }
 
-fn listener(strategy: str = "Enforce", signed: bool = false) -> (Context, Node, SingleThreadedExecutor) {
-    let ctx = Context(args: [], domain_id: DOMAIN, host: true, security_env: env("/demo/listener", strategy, signed))
+fn listener(
+    strategy: str = "Enforce",
+    signed: bool = false
+) -> (Context, Node, SingleThreadedExecutor) {
+    let ctx = Context(
+        args: [],
+        domain_id: DOMAIN,
+        host: true,
+        security_env: env("/demo/listener", strategy, signed)
+    )
     let node = Node("listener", context: ctx, enable_rosout: false, start_parameter_services: false)
     let ex = SingleThreadedExecutor(ctx)
     ex.add_node(node)
@@ -236,7 +265,10 @@ fn test_local_endpoints_are_checked_enforce_raises_permissive_warns() -> void {
 }
 
 fn test_missing_enclave_enforce_refuses_permissive_runs_unsecured() -> void {
-    assert_throws(SecurityError, || Context(args: [], host: false, security_env: env("/demo/nobody")))
+    assert_throws(
+        SecurityError,
+        || Context(args: [], host: false, security_env: env("/demo/nobody"))
+    )
     let ctx = Context(args: [], host: false, security_env: env("/demo/nobody", "Permissive"))
     assert_eq(ctx.security, null)
     ctx.shutdown()
@@ -251,7 +283,12 @@ fn test_missing_enclave_enforce_refuses_permissive_runs_unsecured() -> void {
 fn test_payload_protection_detects_any_change() -> void {
     let key = random_bytes(32)
     let data = bytes("hello world")
-    for (mode, alg) in [(PROTECT_SIGN, ALG_CHACHA), (PROTECT_ENCRYPT, ALG_CHACHA), (PROTECT_SIGN, 1), (PROTECT_ENCRYPT, 1)] {
+    for (mode, alg) in [
+        (PROTECT_SIGN, ALG_CHACHA),
+        (PROTECT_ENCRYPT, ALG_CHACHA),
+        (PROTECT_SIGN, 1),
+        (PROTECT_ENCRYPT, 1),
+    ] {
         let sealed = seal_payload(mode, key, "/seg", 7, 99, data, alg)
         assert_eq(open_payload(mode, key, "/seg", 7, 99, sealed, alg), data)
         assert_eq(open_payload(mode, key, "/seg", 8, 99, sealed, alg), null)
@@ -284,8 +321,16 @@ fn encrypted_link(chacha: bool) -> void {
         if e["topic"] == t and e["kind"] == "pub" { seg = e["seg"] }
     }
     let h = __prim__.shm_open(seg, 0, 0)
-    assert_eq(__prim__.shm_load_u32(h, SG_PROTECT), PROTECT_ENCRYPT | (if chacha { ALG_CHACHA } else { link_cipher() }) << 8)
-    let pool = __prim__.shm_read_bytes(h, CHUNK_BASE, __prim__.shm_load_u32(h, SG_N) * __prim__.shm_load_u32(h, SG_STRIDE))
+    assert_eq(__prim__.shm_load_u32(h, SG_PROTECT), PROTECT_ENCRYPT | (if chacha {
+        ALG_CHACHA
+    } else {
+        link_cipher()
+    }) << 8)
+    let pool = __prim__.shm_read_bytes(
+        h,
+        CHUNK_BASE,
+        __prim__.shm_load_u32(h, SG_N) * __prim__.shm_load_u32(h, SG_STRIDE)
+    )
     assert_true(pool.find(bytes("secret message")) < 0, "plaintext found in the segment")
     __prim__.shm_close(h)
     quit(node, ex, t)
@@ -346,7 +391,9 @@ fn test_tampered_samples_are_dropped_and_counted() -> void {
     let stride = __prim__.shm_load_u32(h, SG_STRIDE)
     let deadline = monotonic_ns() + 5_000_000_000
     while monotonic_ns() < deadline and ros.topic_info(node, t)[0].rejected < 3 {
-        for i in 0..n { __prim__.shm_write_bytes(h, CHUNK_BASE + i * stride + CH_HEAD + 5, bytes([0x5A])) }
+        for i in 0..n {
+            __prim__.shm_write_bytes(h, CHUNK_BASE + i * stride + CH_HEAD + 5, bytes([0x5A]))
+        }
         ex.spin_once(0.001)
     }
     __prim__.shm_close(h)
@@ -370,7 +417,22 @@ fn test_forged_and_malformed_identity_records_are_refused_without_raising() -> v
     forged["enclave"] = "/demo/other"
     assert_eq(sec.peer_from(7, 4242, forged), null)
     assert_eq(sec.peer_from(7, 1, {"k": "id"}), null)
-    assert_eq(sec.peer_from(7, 2, {"k": "id", "sig": "zz", "x": "00", "cert": "{", "csig": "", "enclave": "/x", "token": 1}), null)
+    assert_eq(
+        sec.peer_from(
+            7,
+            2,
+            {
+                "k": "id",
+                "sig": "zz",
+                "x": "00",
+                "cert": "{",
+                "csig": "",
+                "enclave": "/x",
+                "token": 1,
+            }
+        ),
+        null
+    )
     let zero = "00" * 32
     let statement = f"7|4244|99|/demo/talker|{zero}"
     var low: dict[str, any] = {}
@@ -395,7 +457,11 @@ fn loans_on(signed: bool) -> void {
     var kinds: list[str] = []
     let s = node.subscribe(Twist, t, fn(m: any) -> void {
         kinds.push(type_of(m))
-        got.push(if m is Twist { m.linear.x } else { m.f64(0, 1)[0] })
+        got.push(if m is Twist {
+            m.linear.x
+        } else {
+            m.f64(0, 1)[0]
+        })
     }, qos: QoS(depth: 100))
     s.receive_loans()
     assert_true(spin_for(ex, 15000, || got.len() >= 10), f"got {got.len()}")
@@ -407,9 +473,17 @@ fn loans_on(signed: bool) -> void {
         if e["topic"] == t and e["kind"] == "pub" { seg = e["seg"] }
     }
     let h = __prim__.shm_open(seg, 0, 0)
-    assert_eq(__prim__.shm_load_u32(h, SG_PROTECT), (if signed { PROTECT_SIGN } else { PROTECT_ENCRYPT }) | link_cipher() << 8)
+    assert_eq(__prim__.shm_load_u32(h, SG_PROTECT), (if signed {
+        PROTECT_SIGN
+    } else {
+        PROTECT_ENCRYPT
+    }) | link_cipher() << 8)
     __prim__.shm_close(h)
-    assert_eq(kinds[0], "Loan", "a protected sample is verified on a private copy and handed over as a loan of it")
+    assert_eq(
+        kinds[0],
+        "Loan",
+        "a protected sample is verified on a private copy and handed over as a loan of it"
+    )
     quit(node, ex, t)
     talker.stop()
     ctx.shutdown()
@@ -422,7 +496,12 @@ fn test_loans_are_encrypted_in_place() -> void { loans_on(false) }
 #: The network transport is not secured yet: a secured context refuses it under Enforce and stays
 #: off it under Permissive, so protected topics never leave the host unprotected.
 fn test_secured_context_refuses_the_unsecured_network() -> void {
-    let cfg = NetConfig(address: "127.0.0.1", port: 0, peers: ["127.0.0.1:9"], tag: f"sn{pid() % 100000}")
+    let cfg = NetConfig(
+        address: "127.0.0.1",
+        port: 0,
+        peers: ["127.0.0.1:9"],
+        tag: f"sn{pid() % 100000}"
+    )
     var message = ""
     try {
         Context(args: [], domain_id: DOMAIN, net: cfg, security_env: env("/demo/listener"))
@@ -430,8 +509,18 @@ fn test_secured_context_refuses_the_unsecured_network() -> void {
         message = e.message
     }
     assert_true(message.contains("not secured"), message)
-    let lax_cfg = NetConfig(address: "127.0.0.1", port: 0, peers: ["127.0.0.1:9"], tag: f"sn{pid() % 100000}")
-    let lax = Context(args: [], domain_id: DOMAIN, net: lax_cfg, security_env: env("/demo/listener", "Permissive"))
+    let lax_cfg = NetConfig(
+        address: "127.0.0.1",
+        port: 0,
+        peers: ["127.0.0.1:9"],
+        tag: f"sn{pid() % 100000}"
+    )
+    let lax = Context(
+        args: [],
+        domain_id: DOMAIN,
+        net: lax_cfg,
+        security_env: env("/demo/listener", "Permissive")
+    )
     assert_eq(lax.domain.net, null)
     lax.shutdown()
 }

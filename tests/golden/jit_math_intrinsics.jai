@@ -52,7 +52,9 @@ print(mt)
 print(mm(-0.0, 0.0))
 print(mm(0.0, -0.0))
 try { print(mm(math.NAN, 1.0)) } catch err: TypeError { print(f"caught {err}") }
-for k in 0..300 { mt += fabs(-0.0) + floor(-0.5) + ceil(-0.5) + round(-2.5) + round(2.5) + trunc(-1.7) }
+for k in 0..300 {
+    mt += fabs(-0.0) + floor(-0.5) + ceil(-0.5) + round(-2.5) + round(2.5) + trunc(-1.7)
+}
 print(mt)
 for k in 0..300 { let s = sgn(float(k % 3) - 1.0) }
 print(sgn(-0.0))

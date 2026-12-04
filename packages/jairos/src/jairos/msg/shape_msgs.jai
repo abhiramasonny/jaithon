@@ -15,15 +15,13 @@ pub class MeshTriangle {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 12
     pub var vertex_indices: list[int]
-    fn init(
-        self,
-        vertex_indices: list[int]? = null,
-    ) {
+
+    fn init(self, vertex_indices: list[int]? = null) {
         self.vertex_indices = vertex_indices ?? [0] * 3
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MeshTriangle) { return false }
+        if not other is MeshTriangle { return false }
         return self.vertex_indices == other.vertex_indices
     }
 
@@ -77,17 +75,14 @@ pub class Mesh {
     pub static let PLAIN: bool = false
     pub var triangles: list[MeshTriangle]
     pub var vertices: list[Point]
-    fn init(
-        self,
-        triangles: list[MeshTriangle]? = null,
-        vertices: list[Point]? = null,
-    ) {
+
+    fn init(self, triangles: list[MeshTriangle]? = null, vertices: list[Point]? = null) {
         self.triangles = triangles ?? []
         self.vertices = vertices ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Mesh) { return false }
+        if not other is Mesh { return false }
         return self.triangles == other.triangles and self.vertices == other.vertices
     }
 
@@ -161,15 +156,13 @@ pub class Plane {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 32
     pub var coef: list[float]
-    fn init(
-        self,
-        coef: list[float]? = null,
-    ) {
+
+    fn init(self, coef: list[float]? = null) {
         self.coef = coef ?? [0.0] * 4
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Plane) { return false }
+        if not other is Plane { return false }
         return self.coef == other.coef
     }
 
@@ -238,20 +231,18 @@ pub class SolidPrimitive {
     pub var type_: int
     pub var dimensions: list[float]
     pub var polygon: Polygon
-    fn init(
-        self,
-        type_: int = 0,
-        dimensions: list[float]? = null,
-        polygon: Polygon? = null,
-    ) {
+
+    fn init(self, type_: int = 0, dimensions: list[float]? = null, polygon: Polygon? = null) {
         self.type_ = type_
         self.dimensions = dimensions ?? []
         self.polygon = polygon ?? Polygon()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SolidPrimitive) { return false }
-        return self.type_ == other.type_ and self.dimensions == other.dimensions and self.polygon == other.polygon
+        if not other is SolidPrimitive { return false }
+        return self.type_ == other.type_ and
+            self.dimensions == other.dimensions and
+            self.polygon == other.polygon
     }
 
     fn __repr__(self) -> str {
@@ -275,7 +266,9 @@ pub class SolidPrimitive {
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
         if self.dimensions.len() > 3 {
-            throw ValueError("shape_msgs/msg/SolidPrimitive.dimensions exceeds its bound of 3 elements")
+            throw ValueError(
+                "shape_msgs/msg/SolidPrimitive.dimensions exceeds its bound of 3 elements"
+            )
         }
         let v1: list[any] = [self.type_, self.dimensions]
         _wpack("B*d", v1)

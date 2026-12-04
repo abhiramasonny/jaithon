@@ -12,8 +12,8 @@ fn integrate(q: list[float], steps: int, dt: float) -> void {
     let h: float = 0.5 * dt
     for k in 0..steps {
         let ox: float = 1.0 + float(k & 7) * 0.125
-        let oy: float = 0.5 - float((k >> 3) & 7) * 0.0625
-        let oz: float = 0.25 + float((k >> 6) & 3) * 0.25
+        let oy: float = 0.5 - float(k >> 3 & 7) * 0.0625
+        let oz: float = 0.25 + float(k >> 6 & 3) * 0.25
         let nw: float = w + h * (-x * ox - y * oy - z * oz)
         let nx: float = x + h * (w * ox + y * oz - z * oy)
         let ny: float = y + h * (w * oy + z * ox - x * oz)

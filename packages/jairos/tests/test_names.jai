@@ -4,7 +4,9 @@ from jairos import Context, Node, TimeSource, InvalidNameError, RosArgsError
 from jairos.msg.std_msgs import String
 from std.test import assert_eq, assert_true, assert_false, assert_throws
 
-fn fresh(args: list[str] = []) -> Context { return Context(args: args, time: TimeSource.manual_at()) }
+fn fresh(args: list[str] = []) -> Context {
+    return Context(args: args, time: TimeSource.manual_at())
+}
 
 fn test_node_name_rules() -> void {
     ros.validate_node_name("talker_1")
@@ -23,7 +25,9 @@ fn test_namespace_rules() -> void {
 }
 
 fn test_topic_name_rules() -> void {
-    for good in ["chatter", "/chatter", "~/out", "~", "{node}/x", "/{ns}/y", "a/b_c"] { ros.validate_topic_name(good) }
+    for good in ["chatter", "/chatter", "~/out", "~", "{node}/x", "/{ns}/y", "a/b_c"] {
+        ros.validate_topic_name(good)
+    }
     for bad in ["", "a//b", "a/", "1a", "a/1b", "a~", "~a", "{node", "a}", "{}", "a b", "a-b"] {
         assert_throws(InvalidNameError, || ros.validate_topic_name(bad))
     }
@@ -45,7 +49,27 @@ fn test_expansion() -> void {
 }
 
 fn test_ros_args_parsing() -> void {
-    let a = ros.parse_ros_args(["prog", "--ros-args", "-r", "chatter:=talk", "-r", "talker:__node:=t2", "-p", "gain:=1.5", "-p", "talker:name:='x'", "--log-level", "talker:=debug", "--disable-rosout-logs", "-e", "/enc", "--", "--user"])
+    let a = ros.parse_ros_args(
+        [
+            "prog",
+            "--ros-args",
+            "-r",
+            "chatter:=talk",
+            "-r",
+            "talker:__node:=t2",
+            "-p",
+            "gain:=1.5",
+            "-p",
+            "talker:name:='x'",
+            "--log-level",
+            "talker:=debug",
+            "--disable-rosout-logs",
+            "-e",
+            "/enc",
+            "--",
+            "--user",
+        ]
+    )
     assert_eq(a.unparsed, ["prog", "--user"])
     assert_eq(a.remaps.len(), 2)
     assert_eq(a.remaps[1].node, "talker")
@@ -62,7 +86,17 @@ fn test_ros_args_parsing() -> void {
 }
 
 fn test_node_names_and_remaps() -> void {
-    let ctx = fresh(["--ros-args", "-r", "__ns:=/robot", "-r", "chatter:=talk", "-r", "listener:__node:=ear"])
+    let ctx = fresh(
+        [
+            "--ros-args",
+            "-r",
+            "__ns:=/robot",
+            "-r",
+            "chatter:=talk",
+            "-r",
+            "listener:__node:=ear",
+        ]
+    )
     let a = Node("talker", context: ctx)
     assert_eq(a.get_fully_qualified_name(), "/robot/talker")
     assert_eq(a.resolve_topic_name("chatter"), "/robot/talk")
@@ -71,7 +105,13 @@ fn test_node_names_and_remaps() -> void {
     let b = Node("listener", namespace: "inner", context: ctx)
     assert_eq(b.get_name(), "ear")
     assert_eq(b.get_namespace(), "/robot")
-    let c = Node("solo", namespace: "local", context: ctx, use_global_arguments: false, cli_args: ["-r", "~/out:=/remapped"])
+    let c = Node(
+        "solo",
+        namespace: "local",
+        context: ctx,
+        use_global_arguments: false,
+        cli_args: ["-r", "~/out:=/remapped"]
+    )
     assert_eq(c.get_fully_qualified_name(), "/local/solo")
     assert_eq(c.resolve_topic_name("~/out"), "/remapped")
     let p = a.publisher(String, "chatter")
@@ -89,7 +129,10 @@ fn test_parameter_overrides_from_args() -> void {
     assert_eq(n.get_parameter("use_sim_time").value, false)
     n.declare_parameter("speed", 0.5, ros.ParameterDescriptor(range: (0.0, 1.0)))
     assert_false(n.set_parameters([ros.Parameter("speed", 2.0)])[0].successful)
-    assert_throws(ros.InvalidParameterValueError, || n.declare_parameter("slow", 5.0, ros.ParameterDescriptor(range: (0.0, 1.0))))
+    assert_throws(
+        ros.InvalidParameterValueError,
+        || n.declare_parameter("slow", 5.0, ros.ParameterDescriptor(range: (0.0, 1.0)))
+    )
     let r = n.set_parameters([ros.Parameter("gain", "fast")])
     assert_false(r[0].successful)
     assert_true(n.set_parameters([ros.Parameter("gain", 3)])[0].successful)

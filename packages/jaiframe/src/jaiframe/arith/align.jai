@@ -59,7 +59,7 @@ class Alignment {
 
 #: Whether two indexes label the same rows without anything being compared.
 #:
-#: The same object is the common case (`frame["a"] + frame["b"]` share one) 
+#: The same object is the common case (`frame["a"] + frame["b"]` share one)
 #: and two default range indexes are the next. Anything else goes through the
 #: label pass, which will discover an equality it could not have assumed.
 fn indexes_agree(a: Index, b: Index) -> bool {

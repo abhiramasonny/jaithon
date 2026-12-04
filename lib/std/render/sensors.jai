@@ -123,7 +123,14 @@ pub class CameraSensor {
         let st = |a| if a is not null { a._storage() } else { null }
         var last: Launch? = null
         if self._depth is not null or self._instances is not null {
-            let slot = __prim__.render_camera(scene.handle, rec, null, st(self._depth), st(self._instances), st(self._classes))
+            let slot = __prim__.render_camera(
+                scene.handle,
+                rec,
+                null,
+                st(self._depth),
+                st(self._instances),
+                st(self._classes)
+            )
             var outs: list[array[any]] = []
             for a in [self._depth, self._instances, self._classes] {
                 if a is not null { outs.push(a) }

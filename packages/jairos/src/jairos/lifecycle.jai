@@ -60,9 +60,13 @@ let _LABELS: dict[int, str] = {
 }
 
 #: The state with id `id`.
-pub fn lifecycle_state(id: int) -> LifecycleState { return LifecycleState(id, _LABELS.get(id) ?? "unknown") }
+pub fn lifecycle_state(id: int) -> LifecycleState {
+    return LifecycleState(id, _LABELS.get(id) ?? "unknown")
+}
 
-fn _t(id: int, label: str, start: int, goal: int) -> TransitionInfo { return TransitionInfo(id, label, start, goal) }
+fn _t(id: int, label: str, start: int, goal: int) -> TransitionInfo {
+    return TransitionInfo(id, label, start, goal)
+}
 
 #: Every transition of the default state machine, as rcl_lifecycle defines it.
 pub let TRANSITIONS: list[TransitionInfo] = [
@@ -120,7 +124,9 @@ pub class LifecyclePublisher {
         if not self.activated {
             if not self.warned {
                 self.warned = true
-                self.logger.warn(f"trying to publish on {self.publisher.topic}, but the publisher is not activated; the message is dropped")
+                self.logger.warn(
+                    f"trying to publish on {self.publisher.topic}, but the publisher is not activated; the message is dropped"
+                )
             }
             return
         }
@@ -212,8 +218,16 @@ pub class LifecycleNode extends Node {
         self.service(lm.ChangeState, "~/change_state", self.srv_change_state)
         self.service(lm.GetState, "~/get_state", self.srv_get_state)
         self.service(lm.GetAvailableStates, "~/get_available_states", self.srv_available_states)
-        self.service(lm.GetAvailableTransitions, "~/get_available_transitions", self.srv_available_transitions)
-        self.service(lm.GetAvailableTransitions, "~/get_transition_graph", self.srv_transition_graph)
+        self.service(
+            lm.GetAvailableTransitions,
+            "~/get_available_transitions",
+            self.srv_available_transitions
+        )
+        self.service(
+            lm.GetAvailableTransitions,
+            "~/get_transition_graph",
+            self.srv_transition_graph
+        )
     }
 
     #: Shuts the node down first when it is not finalized (as Jazzy's rclcpp destructor does).
@@ -224,26 +238,43 @@ pub class LifecycleNode extends Node {
     }
 
     #: Configure: load settings, create resources. Default SUCCESS.
-    pub fn on_configure(self, state: LifecycleState) -> TransitionCallbackReturn { return TransitionCallbackReturn.SUCCESS }
+    pub fn on_configure(self, state: LifecycleState) -> TransitionCallbackReturn {
+        return TransitionCallbackReturn.SUCCESS
+    }
 
     #: Activate: start processing. Default SUCCESS.
-    pub fn on_activate(self, state: LifecycleState) -> TransitionCallbackReturn { return TransitionCallbackReturn.SUCCESS }
+    pub fn on_activate(self, state: LifecycleState) -> TransitionCallbackReturn {
+        return TransitionCallbackReturn.SUCCESS
+    }
 
     #: Deactivate: pause processing. Default SUCCESS.
-    pub fn on_deactivate(self, state: LifecycleState) -> TransitionCallbackReturn { return TransitionCallbackReturn.SUCCESS }
+    pub fn on_deactivate(self, state: LifecycleState) -> TransitionCallbackReturn {
+        return TransitionCallbackReturn.SUCCESS
+    }
 
     #: Clean up: release what `on_configure` made. Default SUCCESS.
-    pub fn on_cleanup(self, state: LifecycleState) -> TransitionCallbackReturn { return TransitionCallbackReturn.SUCCESS }
+    pub fn on_cleanup(self, state: LifecycleState) -> TransitionCallbackReturn {
+        return TransitionCallbackReturn.SUCCESS
+    }
 
     #: Shut down from any primary state. Default SUCCESS.
-    pub fn on_shutdown(self, state: LifecycleState) -> TransitionCallbackReturn { return TransitionCallbackReturn.SUCCESS }
+    pub fn on_shutdown(self, state: LifecycleState) -> TransitionCallbackReturn {
+        return TransitionCallbackReturn.SUCCESS
+    }
 
     #: Handle an ERROR from another callback: SUCCESS returns to unconfigured, anything else
     #: finalizes. Default SUCCESS.
-    pub fn on_error(self, state: LifecycleState) -> TransitionCallbackReturn { return TransitionCallbackReturn.SUCCESS }
+    pub fn on_error(self, state: LifecycleState) -> TransitionCallbackReturn {
+        return TransitionCallbackReturn.SUCCESS
+    }
 
     #: A publisher that publishes only while the node is active.
-    pub fn create_lifecycle_publisher(self, msg_type: any, topic: str, qos: any = null) -> LifecyclePublisher {
+    pub fn create_lifecycle_publisher(
+        self,
+        msg_type: any,
+        topic: str,
+        qos: any = null
+    ) -> LifecyclePublisher {
         let lp = LifecyclePublisher(self.publisher(msg_type, topic, qos: qos), self.get_logger())
         if self.current == 3 { lp.on_activate() }
         self.managed.push(lp)
@@ -260,10 +291,14 @@ pub class LifecycleNode extends Node {
     pub fn get_current_state(self) -> LifecycleState { return lifecycle_state(self.current) }
 
     #: Every state of the machine.
-    pub fn get_available_states(self) -> list[LifecycleState] { return [0, 1, 2, 3, 4, 10, 11, 12, 13, 14, 15].map(|i| lifecycle_state(i)) }
+    pub fn get_available_states(self) -> list[LifecycleState] {
+        return [0, 1, 2, 3, 4, 10, 11, 12, 13, 14, 15].map(|i| lifecycle_state(i))
+    }
 
     #: The transitions that start in the current state.
-    pub fn get_available_transitions(self) -> list[TransitionInfo] { return TRANSITIONS.filter(|t| t.start == self.current) }
+    pub fn get_available_transitions(self) -> list[TransitionInfo] {
+        return TRANSITIONS.filter(|t| t.start == self.current)
+    }
 
     #: Every transition of the machine.
     pub fn get_transition_graph(self) -> list[TransitionInfo] { return TRANSITIONS }
@@ -284,7 +319,12 @@ pub class LifecycleNode extends Node {
     }
 
     fn emit(self, t: TransitionInfo) -> void {
-        let ev = lm.TransitionEvent(self.clock.now().nanoseconds, lm.Transition(t.id, t.label), lifecycle_state(t.start).to_msg(), lifecycle_state(t.goal).to_msg())
+        let ev = lm.TransitionEvent(
+            self.clock.now().nanoseconds,
+            lm.Transition(t.id, t.label),
+            lifecycle_state(t.start).to_msg(),
+            lifecycle_state(t.goal).to_msg()
+        )
         if self.transition_pub != null { self.transition_pub.publish(ev) }
         self.current = t.goal
     }
@@ -306,7 +346,9 @@ pub class LifecycleNode extends Node {
                 r = self.on_error(previous)
             }
         } catch e: Error {
-            self.get_logger().error(f"lifecycle callback in state {_LABELS[intermediate]} raised {e}; treating it as ERROR")
+            self.get_logger().error(
+                f"lifecycle callback in state {_LABELS[intermediate]} raised {e}; treating it as ERROR"
+            )
             r = TransitionCallbackReturn.ERROR
         }
         return r
@@ -321,12 +363,18 @@ pub class LifecycleNode extends Node {
     #: when the transition does not start in the current state.
     pub fn trigger_transition(self, id: int = -1, label: str = "") -> TransitionCallbackReturn {
         let tid = if id < 0 { self.by_label(label) } else { id }
-        if self.busy { throw InvalidTransitionError(f"{self.get_fully_qualified_name()} is already in transition state {_LABELS[self.current]}") }
+        if self.busy {
+            throw InvalidTransitionError(
+                f"{self.get_fully_qualified_name()} is already in transition state {_LABELS[self.current]}"
+            )
+        }
         let t = self.find(tid, self.current)
         if t == null {
             let what = if id < 0 { f"'{label}'" } else { f"{id}" }
             let names = self.get_available_transitions().map(|x| x.label)
-            throw InvalidTransitionError(f"transition {what} is not available in state {_LABELS[self.current]} of {self.get_fully_qualified_name()}; available: {names}")
+            throw InvalidTransitionError(
+                f"transition {what} is not available in state {_LABELS[self.current]} of {self.get_fully_qualified_name()}; available: {names}"
+            )
         }
         let start: TransitionInfo = t
         let previous = lifecycle_state(self.current)
@@ -337,12 +385,24 @@ pub class LifecycleNode extends Node {
             if inter == 13 { self.set_entities(true) }
             if inter == 14 or inter == 12 and previous.id == 3 { self.set_entities(false) }
             let r = self.run_callback(inter, previous)
-            let code = if r == TransitionCallbackReturn.SUCCESS { 0 } elif r == TransitionCallbackReturn.FAILURE { 1 } else { 2 }
+            let code = if r == TransitionCallbackReturn.SUCCESS {
+                0
+            } elif r == TransitionCallbackReturn.FAILURE {
+                1
+            } else {
+                2
+            }
             let done = self.need(_DONE_BASE[inter] + code, inter)
             self.emit(done)
             if self.current == 15 {
                 let er = self.run_callback(15, lifecycle_state(inter))
-                let ecode = if er == TransitionCallbackReturn.SUCCESS { 0 } elif er == TransitionCallbackReturn.FAILURE { 1 } else { 2 }
+                let ecode = if er == TransitionCallbackReturn.SUCCESS {
+                    0
+                } elif er == TransitionCallbackReturn.FAILURE {
+                    1
+                } else {
+                    2
+                }
                 self.emit(self.need(60 + ecode, 15))
             }
             self.set_entities(self.current == 3)
@@ -382,7 +442,9 @@ pub class LifecycleNode extends Node {
     pub fn trigger_activate(self) -> TransitionCallbackReturn { return self.trigger_transition(3) }
 
     #: rclpy's `trigger_deactivate()`.
-    pub fn trigger_deactivate(self) -> TransitionCallbackReturn { return self.trigger_transition(4) }
+    pub fn trigger_deactivate(self) -> TransitionCallbackReturn {
+        return self.trigger_transition(4)
+    }
 
     #: rclpy's `trigger_cleanup()`.
     pub fn trigger_cleanup(self) -> TransitionCallbackReturn { return self.trigger_transition(2) }
@@ -398,7 +460,11 @@ pub class LifecycleNode extends Node {
         let t = req.transition
         var ok = false
         try {
-            let r = if t.id == 0 and t.label != "" { self.trigger_transition(label: t.label) } else { self.trigger_transition(t.id) }
+            let r = if t.id == 0 and t.label != "" {
+                self.trigger_transition(label: t.label)
+            } else {
+                self.trigger_transition(t.id)
+            }
             ok = r == TransitionCallbackReturn.SUCCESS
         } catch e: InvalidTransitionError {
             self.get_logger().warn(e.message)
@@ -433,7 +499,11 @@ pub class LifecycleNode extends Node {
 }
 
 fn _describe(t: TransitionInfo) -> any {
-    return lm.TransitionDescription(lm.Transition(t.id, t.label), lifecycle_state(t.start).to_msg(), lifecycle_state(t.goal).to_msg())
+    return lm.TransitionDescription(
+        lm.Transition(t.id, t.label),
+        lifecycle_state(t.start).to_msg(),
+        lifecycle_state(t.goal).to_msg()
+    )
 }
 
 #: Drives other lifecycle nodes through their services, in order: `startup` configures then
@@ -461,19 +531,26 @@ pub class LifecycleManager {
     #: Wait until every managed node's services are available.
     pub fn wait_for_services(self, timeout_sec: any = null) -> bool {
         for n in self.node_names {
-            if not self.change[n].wait_for_service(timeout_sec) or not self.state[n].wait_for_service(timeout_sec) { return false }
+            if not self.change[n].wait_for_service(timeout_sec) or
+                not self.state[n].wait_for_service(timeout_sec) {
+                return false
+            }
         }
         return true
     }
 
     #: Run transition `id` on node `name`; completes with whether it succeeded.
     pub fn change_state(self, name: str, id: int) -> Future {
-        return self.change[name].call_async(lm.ChangeState.Request(transition: lm.Transition(id, ""))).then(|r| r.success)
+        return self.change[name].call_async(lm.ChangeState.Request(transition: lm.Transition(id, ""))).then(
+            |r| r.success
+        )
     }
 
     #: The current `LifecycleState` of node `name`.
     pub fn get_state(self, name: str) -> Future {
-        return self.state[name].call_async(lm.GetState.Request()).then(|r| LifecycleState(r.current_state.id, r.current_state.label))
+        return self.state[name].call_async(lm.GetState.Request()).then(
+            |r| LifecycleState(r.current_state.id, r.current_state.label)
+        )
     }
 
     fn run(self, steps: list[(str, int)]) -> Future {

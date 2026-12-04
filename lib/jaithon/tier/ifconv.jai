@@ -4,7 +4,11 @@ from .ir import Func, Block, K_JMP, K_BR, T_V2, T_V4, O_SEL
 
 fn _arm(f: Func, h: Block, k: int) -> tuple[int, list[int]] {
     let s = f.blocks[h.succ[k]]
-    if s.preds.len() == 1 and s.kind == K_JMP and s.params.len() == 0 and s.insts.len() == 0 and s.succ[0] != s.id {
+    if s.preds.len() == 1 and
+        s.kind == K_JMP and
+        s.params.len() == 0 and
+        s.insts.len() == 0 and
+        s.succ[0] != s.id {
         return (s.succ[0], s.succ_args[0])
     }
     return (s.id, h.succ_args[k])
@@ -28,7 +32,9 @@ pub fn ifconv(f: Func) -> bool {
     for lp in f.loops { headers.add(lp.header) }
     var changed = false
     for h in f.blocks {
-        if h.dead or h.kind != K_BR or h.hint != 0 or f.is_ci(h.cond) or h.succ[0] == h.succ[1] { continue }
+        if h.dead or h.kind != K_BR or h.hint != 0 or f.is_ci(h.cond) or h.succ[0] == h.succ[1] {
+            continue
+        }
         let (j0, a0) = _arm(f, h, 0)
         let (j1, a1) = _arm(f, h, 1)
         if j0 != j1 or j0 == h.id or j0 in headers { continue }
@@ -38,7 +44,9 @@ pub fn ifconv(f: Func) -> bool {
         for (k, p) in j.params.enumerate() {
             if a0[k] == a1[k] { continue }
             let ty = f.vals[p].ty
-            if ty == T_V2 or ty == T_V4 or _carried(f, h.id, a0[k]) or _carried(f, h.id, a1[k]) { bad = true }
+            if ty == T_V2 or ty == T_V4 or _carried(f, h.id, a0[k]) or _carried(f, h.id, a1[k]) {
+                bad = true
+            }
         }
         if bad { continue }
         var args: list[int] = []

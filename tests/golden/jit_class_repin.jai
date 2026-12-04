@@ -10,7 +10,6 @@
 #: other iteration, or as the only class the first compile saw. A guard on a
 #: base class or a trait must accept a subclass, and three classes through one
 #: join must each reach their own method.
-
 trait Tagged {
     fn tag(self) -> int
 }

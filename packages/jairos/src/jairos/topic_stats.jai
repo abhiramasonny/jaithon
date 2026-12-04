@@ -25,7 +25,9 @@ pub class TopicStatisticsOptions {
         qos: QoS? = null
     ) {
         if to_ns(publish_period) <= 0 {
-            throw ValueError(f"topic statistics publish_period must be greater than 0, got {publish_period}")
+            throw ValueError(
+                f"topic statistics publish_period must be greater than 0, got {publish_period}"
+            )
         }
         self.state = state
         self.publish_topic = publish_topic
@@ -79,13 +81,19 @@ pub class Moving {
     pub fn points(self) -> list[StatisticDataPoint] {
         let none = self.count == 0
         let nan = float("nan")
-        return [
-            StatisticDataPoint(StatisticDataType.STATISTICS_DATA_TYPE_AVERAGE, if none { nan } else { self.mean }),
-            StatisticDataPoint(StatisticDataType.STATISTICS_DATA_TYPE_MAXIMUM, if none { nan } else { self.high }),
-            StatisticDataPoint(StatisticDataType.STATISTICS_DATA_TYPE_MINIMUM, if none { nan } else { self.low }),
-            StatisticDataPoint(StatisticDataType.STATISTICS_DATA_TYPE_SAMPLE_COUNT, float(self.count)),
-            StatisticDataPoint(StatisticDataType.STATISTICS_DATA_TYPE_STDDEV, self.stddev()),
-        ]
+        return [StatisticDataPoint(StatisticDataType.STATISTICS_DATA_TYPE_AVERAGE, if none {
+            nan
+        } else {
+            self.mean
+        }), StatisticDataPoint(StatisticDataType.STATISTICS_DATA_TYPE_MAXIMUM, if none {
+            nan
+        } else {
+            self.high
+        }), StatisticDataPoint(StatisticDataType.STATISTICS_DATA_TYPE_MINIMUM, if none {
+            nan
+        } else {
+            self.low
+        }), StatisticDataPoint(StatisticDataType.STATISTICS_DATA_TYPE_SAMPLE_COUNT, float(self.count)), StatisticDataPoint(StatisticDataType.STATISTICS_DATA_TYPE_STDDEV, self.stddev())]
     }
 }
 
@@ -126,7 +134,16 @@ pub class SubscriptionStatistics {
     pub fn messages(self, window_end: int) -> list[MetricsMessage] {
         var out: list[MetricsMessage] = []
         for (name, m) in [("message_age", self.age), ("message_period", self.period)] {
-            out.push(MetricsMessage(self.node_name, name, "ms", _stamp(self.window_start), _stamp(window_end), m.points()))
+            out.push(
+                MetricsMessage(
+                    self.node_name,
+                    name,
+                    "ms",
+                    _stamp(self.window_start),
+                    _stamp(window_end),
+                    m.points()
+                )
+            )
         }
         return out
     }

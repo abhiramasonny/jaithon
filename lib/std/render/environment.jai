@@ -12,7 +12,12 @@ import std.math as math
 #: A PBR material from a texture set on disk: `<dir>/<name>_diff*.jpg|png` (sRGB albedo), `_nor_gl*`
 #: (OpenGL normal map) and `_arm*` (occlusion, roughness, metallic), tiled every `tile` meters by a mesh
 #: whose uvs are in meters. Returns null when the albedo is missing.
-pub fn texture_set(dir: str, tile: float = 1.0, roughness: float = 1.0, normal_scale: float = 1.0) -> Material? {
+pub fn texture_set(
+    dir: str,
+    tile: float = 1.0,
+    roughness: float = 1.0,
+    normal_scale: float = 1.0
+) -> Material? {
     let d = Path(dir)
     if not d.is_dir() { return null }
     var diff: Texture? = null
@@ -44,7 +49,12 @@ pub fn texture_set(dir: str, tile: float = 1.0, roughness: float = 1.0, normal_s
 }
 
 #: A tiled material from GPU-generated textures of `kind` (`SURFACE_*`), repeating every `tile` meters.
-pub fn procedural_material(kind: int, tile: float = 2.0, size: int = 1024, seed: int = 1) -> Material {
+pub fn procedural_material(
+    kind: int,
+    tile: float = 2.0,
+    size: int = 1024,
+    seed: int = 1
+) -> Material {
     let t = procedural_textures(kind, size, seed)
     return Material(
         [1.0, 1.0, 1.0, 1.0],
@@ -138,7 +148,18 @@ pub fn grass(
     patchiness: float = 0.45,
     seed: int = 3
 ) -> Node {
-    let params = [radius, near_radius, near_density, far_density, blade_height, blade_width, float(seed), center.x, center.y, patchiness]
+    let params = [
+        radius,
+        near_radius,
+        near_density,
+        far_density,
+        blade_height,
+        blade_width,
+        float(seed),
+        center.x,
+        center.y,
+        patchiness,
+    ]
     let r = __prim__.render_grass_mesh(terrain.record(), params, exclude)
     let t = procedural_textures(SURFACE_BLADE, 64, seed)
     let m = Material(
@@ -205,7 +226,10 @@ pub fn outdoor(
 }
 
 fn _cyclorama(width: float, depth: float, height: float, radius: float, steps: int) -> MeshData {
-    var prof: list[tuple[float, float, float, float]] = [(-depth, 0.0, 0.0, 1.0), (0.0, 0.0, 0.0, 1.0)]
+    var prof: list[tuple[float, float, float, float]] = [
+        (-depth, 0.0, 0.0, 1.0),
+        (0.0, 0.0, 0.0, 1.0),
+    ]
     for i in 1..steps {
         let a = math.PI / 2.0 * i / steps
         prof.push((radius * math.sin(a), radius * (1.0 - math.cos(a)), -math.sin(a), math.cos(a)))
@@ -265,7 +289,9 @@ pub fn studio(
     let r = 3.2
     let at = vec3(r * math.cos(key_azimuth) * 0.8, r * math.sin(key_azimuth) * 0.8, 2.4)
     let aim = vec3(-at.x, -at.y, 0.4 - at.z)
-    let _k = scene.add_light(SpotLight(at, aim, [1.0, 0.97, 0.93], key * r * r, 0.0, 0.5, 0.95, 0.45))
+    let _k = scene.add_light(
+        SpotLight(at, aim, [1.0, 0.97, 0.93], key * r * r, 0.0, 0.5, 0.95, 0.45)
+    )
     let mesh = _cyclorama(14.0, 12.0, 7.0, 2.5, 24)
     let m = Material(color, 0.0, 0.62)
     let n = scene.add_mesh(mesh, m, transform(quat(), vec3(distance, 0.0, 0.0)))
@@ -275,7 +301,12 @@ pub fn studio(
 
 #: An indoor warehouse lit by rows of ceiling strips and windows (or the HDR image at `hdr`), over a
 #: concrete floor (`ground`, or procedural concrete). Returns the floor node.
-pub fn warehouse(scene: Scene, hdr: str? = null, ground: Material? = null, size: float = 60.0) -> Node {
+pub fn warehouse(
+    scene: Scene,
+    hdr: str? = null,
+    ground: Material? = null,
+    size: float = 60.0
+) -> Node {
     let sky = scene.sky
     if hdr is not null {
         let env = EnvironmentMap(read_bytes(hdr))
@@ -293,9 +324,18 @@ pub fn warehouse(scene: Scene, hdr: str? = null, ground: Material? = null, size:
 }
 
 #: A tiled asphalt (or `ground`) pad of `size` meters centered at `at`, a few millimeters above the ground.
-pub fn pad(scene: Scene, size: float = 3.0, at: vec3 = vec3(0.0, 0.0, 0.0), ground: Material? = null) -> Node {
+pub fn pad(
+    scene: Scene,
+    size: float = 3.0,
+    at: vec3 = vec3(0.0, 0.0, 0.0),
+    ground: Material? = null
+) -> Node {
     let m = ground ?? procedural_material(SURFACE_ASPHALT, 2.0)
-    let n = scene.add_mesh(plane(size, size, 1.0), m, transform(quat(), vec3(at.x, at.y, at.z + 0.004)))
+    let n = scene.add_mesh(
+        plane(size, size, 1.0),
+        m,
+        transform(quat(), vec3(at.x, at.y, at.z + 0.004))
+    )
     n.set_ids(0, 0)
     return n
 }

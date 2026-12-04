@@ -335,7 +335,11 @@ pub class Renderer {
         try {
             self.reset()
             let per = max(1, self.settings.samples_per_frame)
-            let frames = if self.mode == PATHTRACE { max(1, (samples + per - 1) // per) } else { max(1, samples) }
+            let frames = if self.mode == PATHTRACE {
+                max(1, (samples + per - 1) // per)
+            } else {
+                max(1, samples)
+            }
             for i in 0..frames { self.render(scene, camera, wait: i == frames - 1 or i % 8 == 7) }
         } finally {
             self.settings.accumulate = keep
@@ -411,7 +415,7 @@ pub fn record_scene(
     try {
         for i in 0..frames {
             let t = i / fps
-            if motion_samples > 1 or (mode == PATHTRACE) {
+            if motion_samples > 1 or mode == PATHTRACE {
                 renderer.render_motion(scene, camera_at, t, shutter / fps, max(1, motion_samples))
             } else {
                 renderer.render(scene, camera_at(t))

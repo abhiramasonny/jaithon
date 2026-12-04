@@ -83,7 +83,9 @@ fn _parse(text: str, base_dir: str?) -> ModelData {
             run = _Run(material)
         } elif head == "mtllib" and base_dir is not null {
             let file = Path(base_dir ?? "").join(" ".join(words[1:]))
-            if file.is_file() { _parse_mtl(file.read_text(), materials, Path(base_dir ?? "").to_str()) }
+            if file.is_file() {
+                _parse_mtl(file.read_text(), materials, Path(base_dir ?? "").to_str())
+            }
         }
     }
     if run.indices.len() > 0 { parts.push(run.part()) }
@@ -182,7 +184,8 @@ fn _parse_mtl(text: str, materials: dict[str, MaterialData], base_dir: str) -> v
         } elif head == "map_Kd" and words.len() >= 2 {
             m.base_color_texture = _map(words, base_dir)
             if m.base_color_texture is not null { m.base_color = [1.0, 1.0, 1.0, m.base_color[3]] }
-        } elif (head == "map_Bump" or head == "bump" or head == "norm" or head == "map_Kn") and words.len() >= 2 {
+        } elif (head == "map_Bump" or head == "bump" or head == "norm" or head == "map_Kn") and
+            words.len() >= 2 {
             m.normal_texture = _map(words, base_dir)
         } elif head == "map_Ke" and words.len() >= 2 {
             m.emissive_texture = _map(words, base_dir)

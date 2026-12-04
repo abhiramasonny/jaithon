@@ -50,7 +50,7 @@ pub class Fault {
     }
 
     fn roll(self) -> int {
-        self.state = (self.state *% 6364136223846793005 +% 1442695040888963407) & 0x7FFFFFFFFFFFFFFF
+        self.state = self.state *% 6364136223846793005 +% 1442695040888963407 & 0x7FFFFFFFFFFFFFFF
         return (self.state >> 33) % 100
     }
 
@@ -234,7 +234,9 @@ pub class NetReceiver {
                 }
                 let rx: _Rx = r
                 let req = v[4] & 0x80 != 0
-                if not self.stalled.has(rk) and rx.stream.take_next(v[7], req) and self.hand_over(gr1, rx, v[8], v[9], v[10]) {
+                if not self.stalled.has(rk) and
+                    rx.stream.take_next(v[7], req) and
+                    self.hand_over(gr1, rx, v[8], v[9], v[10]) {
                     if req or rx.stream.ack_now { touched[rk] = rx }
                     continue
                 }
@@ -263,13 +265,26 @@ pub class NetReceiver {
                 let rx: _Rx = r
                 let st = rx.stream
                 if f.kind == K_DATA {
-                    if not self.stalled.has(rk) and st.take_next(f.a, f.ack_req) and self.hand_over(gr, rx, f.b, f.ts, f.payload) {
+                    if not self.stalled.has(rk) and
+                        st.take_next(f.a, f.ack_req) and
+                        self.hand_over(gr, rx, f.b, f.ts, f.payload) {
                         touched[rk] = rx
                         continue
                     }
                     st.on_data(f.a, f.b, f.ts, f.payload, f.ack_req)
                 } elif f.kind == K_FRAG {
-                    st.on_frag(f.a, f.b, f.ts, f.total, f.index, f.count, f.payload, f.off, f.n, f.ack_req)
+                    st.on_frag(
+                        f.a,
+                        f.b,
+                        f.ts,
+                        f.total,
+                        f.index,
+                        f.count,
+                        f.payload,
+                        f.off,
+                        f.n,
+                        f.ack_req
+                    )
                 } elif st.on_heartbeat(f.a, f.b) {
                     acks[rk] = true
                 }
@@ -279,7 +294,9 @@ pub class NetReceiver {
         if n == 0 and self.stalled.len() == 0 { return 0 }
         let gr: dict[str, any] = g ?? self.graph()
         let now = monotonic_ns()
-        for rk in self.stalled.keys() { if not touched.has(rk) and self.rx.has(rk) { touched[rk] = self.rx[rk] } }
+        for rk in self.stalled.keys() {
+            if not touched.has(rk) and self.rx.has(rk) { touched[rk] = self.rx[rk] }
+        }
         for (rk, rx) in touched.items() {
             self.deliver(gr, rk, rx)
             let st = rx.stream
@@ -293,7 +310,9 @@ pub class NetReceiver {
 
     fn open_rx(self, g: dict[str, any], peer: _Proc, sub: int, pub_id: int) -> _Rx? {
         let s = g["endpoints"].get(sub)
-        if s == null or s.get("remote") == true or s["kind"] != "sub" or s["rid"] != self.rt.rid { return null }
+        if s == null or s.get("remote") == true or s["kind"] != "sub" or s["rid"] != self.rt.rid {
+            return null
+        }
         let gid_id = net_id(peer.host, peer.hpid, pub_id)
         let p = g["endpoints"].get(gid_id)
         if p == null { return null }
@@ -324,8 +343,15 @@ pub class NetReceiver {
             rx.stream.next -= 1
             return false
         }
-        let expires = if rx.lifespan > 0 { self.rt.domain.time.system_ns() + rx.lifespan } else { 0 }
-        s.enqueue([DATA, rx.sub, payload, ts, rx.gid_id, pseq, ENC_NATIVE, expires, null, 0], rx.gid)
+        let expires = if rx.lifespan > 0 {
+            self.rt.domain.time.system_ns() + rx.lifespan
+        } else {
+            0
+        }
+        s.enqueue(
+            [DATA, rx.sub, payload, ts, rx.gid_id, pseq, ENC_NATIVE, expires, null, 0],
+            rx.gid
+        )
         if rx.atom != null { rx.atom.store(monotonic_ns()) }
         if rx.stream.lost > rx.lost_told {
             s.note_lost(rx.stream.lost - rx.lost_told)
@@ -358,7 +384,18 @@ pub class NetReceiver {
                 continue
             }
             let expires = if lifespan > 0 { self.rt.domain.time.system_ns() + lifespan } else { 0 }
-            let entry: list[any] = [DATA, rx.sub, sample.payload, sample.ts, rx.gid_id, sample.pseq, ENC_NATIVE, expires, null, 0]
+            let entry: list[any] = [
+                DATA,
+                rx.sub,
+                sample.payload,
+                sample.ts,
+                rx.gid_id,
+                sample.pseq,
+                ENC_NATIVE,
+                expires,
+                null,
+                0,
+            ]
             s.enqueue(entry, p["gid"])
             st.delivered(seq)
             if assert_ != null {

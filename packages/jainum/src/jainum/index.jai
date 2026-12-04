@@ -754,7 +754,7 @@ pub fn index_exp(key: any) -> list[any] {
 #: that axis k of the selection comes from vector k, and the key they form
 #: picks out their cross product.
 #:
-#: Pure view work (each vector keeps its storage and gains length-one axes) 
+#: Pure view work (each vector keeps its storage and gains length-one axes)
 #: so nothing is copied until `fancy_index` broadcasts them in the kernel. A
 #: `BOOL` vector becomes its own non-zero positions first, as numpy's does.
 pub fn ix_(vectors: list[NDArray]) -> list[NDArray] {

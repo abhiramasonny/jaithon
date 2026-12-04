@@ -393,7 +393,7 @@ fn _gram(a: list[float], rows: int, cols: int, normal: list[float]) -> void {
 #: singular vectors are the eigenvectors of `aᵀa` and the singular values the
 #: square roots of its eigenvalues, and `u` follows by projection. That is the
 #: textbook route and it squares the condition number, which for the sizes this
-#: is asked about (a three by three essential matrix, a nine-column design) 
+#: is asked about (a three by three essential matrix, a nine-column design)
 #: costs half the digits of a double and leaves plenty.
 #:
 #: The columns come back in decreasing order of singular value. A column whose

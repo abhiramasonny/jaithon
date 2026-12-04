@@ -125,7 +125,8 @@ pub class DemoProc {
         e["OUT"] = self.out
         e["ERR"] = self.err
         let p = os.spawn(
-            ["/bin/sh", "-c", "exec /usr/bin/perl -e '$SIG{INT} = \"DEFAULT\"; exec @ARGV or die' \"$@\" >\"$OUT\" 2>\"$ERR\"", "sh"] + cmd,
+            ["/bin/sh", "-c", "exec /usr/bin/perl -e '$SIG{INT} = \"DEFAULT\"; exec @ARGV or die' \"$@\" >\"$OUT\" 2>\"$ERR\"", "sh"] +
+                cmd,
             cwd: Path(self.out).parent().text,
             environment: e
         )

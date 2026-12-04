@@ -10,15 +10,23 @@ import std.math as math
 
 #: A 32-bit float. Interpreted code holds it as a `float` rounded to 32 bits.
 pub type float32 = float
+
 #: Short name for `float32`.
 pub type f32 = float
+
 #: Sized integers. Compiled code wraps them at their width; interpreted code holds an `int`.
 pub type i8 = int
+
 pub type i16 = int
+
 pub type i32 = int
+
 pub type u8 = int
+
 pub type u16 = int
+
 pub type u32 = int
+
 pub type u64 = int
 
 #: `x` rounded to the nearest `float32`.
@@ -75,14 +83,23 @@ fn _sincos(x: float32, cosine: bool) -> float32 {
         j -= 4
     }
     if cosine and j > 1 { sign = -sign }
-    let z = _r(_r(_r(a - _r(y * 0.78515625)) - _r(y * 0.00024187564849853515625)) - _r(y * 3.774895063202166e-08))
+    let z = _r(
+        _r(_r(a - _r(y * 0.78515625)) - _r(y * 0.00024187564849853515625)) -
+            _r(y * 3.774895063202166e-08)
+    )
     let zz = _r(z * z)
     var r: float32 = 0.0
     if (j == 1 or j == 2) != cosine {
-        let p = _r(_r(_r(_r(2.44331567955669e-05 * zz) - 0.0013887316454201937) * zz) + 0.04166664555668831)
+        let p = _r(
+            _r(_r(_r(2.44331567955669e-05 * zz) - 0.0013887316454201937) * zz) +
+                0.04166664555668831
+        )
         r = _r(_r(_r(_r(p * zz) * zz) - _r(0.5 * zz)) + 1.0)
     } else {
-        let p = _r(_r(_r(_r(-0.00019515295571181923 * zz) + 0.008332161232829094) * zz) - 0.16666655242443085)
+        let p = _r(
+            _r(_r(_r(-0.00019515295571181923 * zz) + 0.008332161232829094) * zz) -
+                0.16666655242443085
+        )
         r = _r(_r(_r(p * zz) * z) + z)
     }
     return _r(sign * r)
@@ -118,7 +135,7 @@ pub fn exp32(x: float32) -> float32 {
 
 #: The natural logarithm of `x`; NaN below zero and minus infinity at zero.
 pub fn log32(x: float32) -> float32 {
-    if not (x > 0.0) {
+    if not x > 0.0 {
         let inf = _r(1.0000000150474662e+30 * 1.0000000150474662e+30)
         if x == 0.0 { return -inf }
         return _r(inf - inf)
@@ -221,21 +238,35 @@ pub class vec2 {
     }
 
     pub fn __add__(self, o: vec2) -> vec2 { return vec2(_r(self.x + o.x), _r(self.y + o.y)) }
+
     pub fn __sub__(self, o: vec2) -> vec2 { return vec2(_r(self.x - o.x), _r(self.y - o.y)) }
+
     pub fn __mul__(self, s: float32) -> vec2 { return vec2(_r(self.x * s), _r(self.y * s)) }
+
     pub fn __rmul__(self, s: float32) -> vec2 { return vec2(_r(s * self.x), _r(s * self.y)) }
+
     pub fn __div__(self, s: float32) -> vec2 { return vec2(_r(self.x / s), _r(self.y / s)) }
+
     pub fn __neg__(self) -> vec2 { return vec2(-self.x, -self.y) }
+
     pub fn __eq__(self, o: vec2) -> bool { return self.x == o.x and self.y == o.y }
+
     #: Component-wise product.
     pub fn cw_mul(self, o: vec2) -> vec2 { return vec2(_r(self.x * o.x), _r(self.y * o.y)) }
+
     pub fn dot(self, o: vec2) -> float32 { return _r(_r(self.x * o.x) + _r(self.y * o.y)) }
+
     pub fn length_sq(self) -> float32 { return self.dot(self) }
+
     pub fn length(self) -> float32 { return sqrt32(self.dot(self)) }
+
     #: This vector divided by its length.
     pub fn normalized(self) -> vec2 { return self / self.length() }
+
     pub fn to_list(self) -> list[float] { return [self.x, self.y] }
+
     pub static fn from_list(c: list[float]) -> vec2 { return vec2(c[0], c[1]) }
+
     pub fn __str__(self) -> str { return f"vec2({self.x}, {self.y})" }
 }
 
@@ -251,16 +282,41 @@ pub class vec3 {
         self.z = _r(z)
     }
 
-    pub fn __add__(self, o: vec3) -> vec3 { return vec3(_r(self.x + o.x), _r(self.y + o.y), _r(self.z + o.z)) }
-    pub fn __sub__(self, o: vec3) -> vec3 { return vec3(_r(self.x - o.x), _r(self.y - o.y), _r(self.z - o.z)) }
-    pub fn __mul__(self, s: float32) -> vec3 { return vec3(_r(self.x * s), _r(self.y * s), _r(self.z * s)) }
-    pub fn __rmul__(self, s: float32) -> vec3 { return vec3(_r(s * self.x), _r(s * self.y), _r(s * self.z)) }
-    pub fn __div__(self, s: float32) -> vec3 { return vec3(_r(self.x / s), _r(self.y / s), _r(self.z / s)) }
+    pub fn __add__(self, o: vec3) -> vec3 {
+        return vec3(_r(self.x + o.x), _r(self.y + o.y), _r(self.z + o.z))
+    }
+
+    pub fn __sub__(self, o: vec3) -> vec3 {
+        return vec3(_r(self.x - o.x), _r(self.y - o.y), _r(self.z - o.z))
+    }
+
+    pub fn __mul__(self, s: float32) -> vec3 {
+        return vec3(_r(self.x * s), _r(self.y * s), _r(self.z * s))
+    }
+
+    pub fn __rmul__(self, s: float32) -> vec3 {
+        return vec3(_r(s * self.x), _r(s * self.y), _r(s * self.z))
+    }
+
+    pub fn __div__(self, s: float32) -> vec3 {
+        return vec3(_r(self.x / s), _r(self.y / s), _r(self.z / s))
+    }
+
     pub fn __neg__(self) -> vec3 { return vec3(-self.x, -self.y, -self.z) }
-    pub fn __eq__(self, o: vec3) -> bool { return self.x == o.x and self.y == o.y and self.z == o.z }
+
+    pub fn __eq__(self, o: vec3) -> bool {
+        return self.x == o.x and self.y == o.y and self.z == o.z
+    }
+
     #: Component-wise product.
-    pub fn cw_mul(self, o: vec3) -> vec3 { return vec3(_r(self.x * o.x), _r(self.y * o.y), _r(self.z * o.z)) }
-    pub fn dot(self, o: vec3) -> float32 { return _r(_r(_r(self.x * o.x) + _r(self.y * o.y)) + _r(self.z * o.z)) }
+    pub fn cw_mul(self, o: vec3) -> vec3 {
+        return vec3(_r(self.x * o.x), _r(self.y * o.y), _r(self.z * o.z))
+    }
+
+    pub fn dot(self, o: vec3) -> float32 {
+        return _r(_r(_r(self.x * o.x) + _r(self.y * o.y)) + _r(self.z * o.z))
+    }
+
     pub fn cross(self, o: vec3) -> vec3 {
         return vec3(
             _r(_r(self.y * o.z) - _r(self.z * o.y)),
@@ -268,12 +324,18 @@ pub class vec3 {
             _r(_r(self.x * o.y) - _r(self.y * o.x))
         )
     }
+
     pub fn length_sq(self) -> float32 { return self.dot(self) }
+
     pub fn length(self) -> float32 { return sqrt32(self.dot(self)) }
+
     #: This vector divided by its length.
     pub fn normalized(self) -> vec3 { return self / self.length() }
+
     pub fn to_list(self) -> list[float] { return [self.x, self.y, self.z] }
+
     pub static fn from_list(c: list[float]) -> vec3 { return vec3(c[0], c[1], c[2]) }
+
     pub fn __str__(self) -> str { return f"vec3({self.x}, {self.y}, {self.z})" }
 }
 
@@ -294,27 +356,49 @@ pub class vec4 {
     pub fn __add__(self, o: vec4) -> vec4 {
         return vec4(_r(self.x + o.x), _r(self.y + o.y), _r(self.z + o.z), _r(self.w + o.w))
     }
+
     pub fn __sub__(self, o: vec4) -> vec4 {
         return vec4(_r(self.x - o.x), _r(self.y - o.y), _r(self.z - o.z), _r(self.w - o.w))
     }
-    pub fn __mul__(self, s: float32) -> vec4 { return vec4(_r(self.x * s), _r(self.y * s), _r(self.z * s), _r(self.w * s)) }
-    pub fn __rmul__(self, s: float32) -> vec4 { return vec4(_r(s * self.x), _r(s * self.y), _r(s * self.z), _r(s * self.w)) }
-    pub fn __div__(self, s: float32) -> vec4 { return vec4(_r(self.x / s), _r(self.y / s), _r(self.z / s), _r(self.w / s)) }
+
+    pub fn __mul__(self, s: float32) -> vec4 {
+        return vec4(_r(self.x * s), _r(self.y * s), _r(self.z * s), _r(self.w * s))
+    }
+
+    pub fn __rmul__(self, s: float32) -> vec4 {
+        return vec4(_r(s * self.x), _r(s * self.y), _r(s * self.z), _r(s * self.w))
+    }
+
+    pub fn __div__(self, s: float32) -> vec4 {
+        return vec4(_r(self.x / s), _r(self.y / s), _r(self.z / s), _r(self.w / s))
+    }
+
     pub fn __neg__(self) -> vec4 { return vec4(-self.x, -self.y, -self.z, -self.w) }
-    pub fn __eq__(self, o: vec4) -> bool { return self.x == o.x and self.y == o.y and self.z == o.z and self.w == o.w }
+
+    pub fn __eq__(self, o: vec4) -> bool {
+        return self.x == o.x and self.y == o.y and self.z == o.z and self.w == o.w
+    }
+
     #: Component-wise product.
     pub fn cw_mul(self, o: vec4) -> vec4 {
         return vec4(_r(self.x * o.x), _r(self.y * o.y), _r(self.z * o.z), _r(self.w * o.w))
     }
+
     pub fn dot(self, o: vec4) -> float32 {
         return _r(_r(_r(_r(self.x * o.x) + _r(self.y * o.y)) + _r(self.z * o.z)) + _r(self.w * o.w))
     }
+
     pub fn length_sq(self) -> float32 { return self.dot(self) }
+
     pub fn length(self) -> float32 { return sqrt32(self.dot(self)) }
+
     #: This vector divided by its length.
     pub fn normalized(self) -> vec4 { return self / self.length() }
+
     pub fn to_list(self) -> list[float] { return [self.x, self.y, self.z, self.w] }
+
     pub static fn from_list(c: list[float]) -> vec4 { return vec4(c[0], c[1], c[2], c[3]) }
+
     pub fn __str__(self) -> str { return f"vec4({self.x}, {self.y}, {self.z}, {self.w})" }
 }
 
@@ -342,22 +426,42 @@ pub class mat22 {
 
     #: Matrix times column vector.
     pub fn __mul__(self, v: vec2) -> vec2 { return vec2(self.r0.dot(v), self.r1.dot(v)) }
+
     pub fn __add__(self, o: mat22) -> mat22 { return mat22(self.r0 + o.r0, self.r1 + o.r1) }
+
     pub fn __sub__(self, o: mat22) -> mat22 { return mat22(self.r0 - o.r0, self.r1 - o.r1) }
-    pub fn transpose(self) -> mat22 { return mat22(vec2(self.r0.x, self.r1.x), vec2(self.r0.y, self.r1.y)) }
+
+    pub fn transpose(self) -> mat22 {
+        return mat22(vec2(self.r0.x, self.r1.x), vec2(self.r0.y, self.r1.y))
+    }
+
     #: Matrix product `self * o`.
     pub fn mul(self, o: mat22) -> mat22 {
         let t = o.transpose()
-        return mat22(vec2(self.r0.dot(t.r0), self.r0.dot(t.r1)), vec2(self.r1.dot(t.r0), self.r1.dot(t.r1)))
+        return mat22(
+            vec2(self.r0.dot(t.r0), self.r0.dot(t.r1)),
+            vec2(self.r1.dot(t.r0), self.r1.dot(t.r1))
+        )
     }
+
     pub fn det(self) -> float32 { return _r(_r(self.r0.x * self.r1.y) - _r(self.r0.y * self.r1.x)) }
+
     pub fn inverse(self) -> mat22 {
         let d = self.det()
-        return mat22(vec2(_r(self.r1.y / d), _r(-self.r0.y / d)), vec2(_r(-self.r1.x / d), _r(self.r0.x / d)))
+        return mat22(
+            vec2(_r(self.r1.y / d), _r(-self.r0.y / d)),
+            vec2(_r(-self.r1.x / d), _r(self.r0.x / d))
+        )
     }
+
     pub fn to_list(self) -> list[float] { return [self.r0.x, self.r0.y, self.r1.x, self.r1.y] }
-    pub static fn from_list(c: list[float]) -> mat22 { return mat22(vec2(c[0], c[1]), vec2(c[2], c[3])) }
+
+    pub static fn from_list(c: list[float]) -> mat22 {
+        return mat22(vec2(c[0], c[1]), vec2(c[2], c[3]))
+    }
+
     pub fn __eq__(self, o: mat22) -> bool { return self.r0 == o.r0 and self.r1 == o.r1 }
+
     pub fn __str__(self) -> str { return f"mat22({self.r0}, {self.r1})" }
 }
 
@@ -367,16 +471,30 @@ pub class mat33 {
     pub var r1: vec3
     pub var r2: vec3
 
-    pub fn init(self, r0: vec3 = vec3(1.0, 0.0, 0.0), r1: vec3 = vec3(0.0, 1.0, 0.0), r2: vec3 = vec3(0.0, 0.0, 1.0)) {
+    pub fn init(
+        self,
+        r0: vec3 = vec3(1.0, 0.0, 0.0),
+        r1: vec3 = vec3(0.0, 1.0, 0.0),
+        r2: vec3 = vec3(0.0, 0.0, 1.0)
+    ) {
         self.r0 = r0
         self.r1 = r1
         self.r2 = r2
     }
 
     #: Matrix times column vector.
-    pub fn __mul__(self, v: vec3) -> vec3 { return vec3(self.r0.dot(v), self.r1.dot(v), self.r2.dot(v)) }
-    pub fn __add__(self, o: mat33) -> mat33 { return mat33(self.r0 + o.r0, self.r1 + o.r1, self.r2 + o.r2) }
-    pub fn __sub__(self, o: mat33) -> mat33 { return mat33(self.r0 - o.r0, self.r1 - o.r1, self.r2 - o.r2) }
+    pub fn __mul__(self, v: vec3) -> vec3 {
+        return vec3(self.r0.dot(v), self.r1.dot(v), self.r2.dot(v))
+    }
+
+    pub fn __add__(self, o: mat33) -> mat33 {
+        return mat33(self.r0 + o.r0, self.r1 + o.r1, self.r2 + o.r2)
+    }
+
+    pub fn __sub__(self, o: mat33) -> mat33 {
+        return mat33(self.r0 - o.r0, self.r1 - o.r1, self.r2 - o.r2)
+    }
+
     pub fn transpose(self) -> mat33 {
         return mat33(
             vec3(self.r0.x, self.r1.x, self.r2.x),
@@ -384,12 +502,15 @@ pub class mat33 {
             vec3(self.r0.z, self.r1.z, self.r2.z)
         )
     }
+
     #: Matrix product `self * o`.
     pub fn mul(self, o: mat33) -> mat33 {
         let t = o.transpose()
         return mat33(t * self.r0, t * self.r1, t * self.r2)
     }
+
     pub fn det(self) -> float32 { return self.r0.dot(self.r1.cross(self.r2)) }
+
     pub fn inverse(self) -> mat33 {
         let c0 = self.r1.cross(self.r2)
         let c1 = self.r2.cross(self.r0)
@@ -397,13 +518,29 @@ pub class mat33 {
         let d = self.r0.dot(c0)
         return mat33(c0 / d, c1 / d, c2 / d).transpose()
     }
+
     pub fn to_list(self) -> list[float] {
-        return [self.r0.x, self.r0.y, self.r0.z, self.r1.x, self.r1.y, self.r1.z, self.r2.x, self.r2.y, self.r2.z]
+        return [
+            self.r0.x,
+            self.r0.y,
+            self.r0.z,
+            self.r1.x,
+            self.r1.y,
+            self.r1.z,
+            self.r2.x,
+            self.r2.y,
+            self.r2.z,
+        ]
     }
+
     pub static fn from_list(c: list[float]) -> mat33 {
         return mat33(vec3(c[0], c[1], c[2]), vec3(c[3], c[4], c[5]), vec3(c[6], c[7], c[8]))
     }
-    pub fn __eq__(self, o: mat33) -> bool { return self.r0 == o.r0 and self.r1 == o.r1 and self.r2 == o.r2 }
+
+    pub fn __eq__(self, o: mat33) -> bool {
+        return self.r0 == o.r0 and self.r1 == o.r1 and self.r2 == o.r2
+    }
+
     pub fn __str__(self) -> str { return f"mat33({self.r0}, {self.r1}, {self.r2})" }
 }
 
@@ -428,9 +565,18 @@ pub class mat44 {
     }
 
     #: Matrix times column vector.
-    pub fn __mul__(self, v: vec4) -> vec4 { return vec4(self.r0.dot(v), self.r1.dot(v), self.r2.dot(v), self.r3.dot(v)) }
-    pub fn __add__(self, o: mat44) -> mat44 { return mat44(self.r0 + o.r0, self.r1 + o.r1, self.r2 + o.r2, self.r3 + o.r3) }
-    pub fn __sub__(self, o: mat44) -> mat44 { return mat44(self.r0 - o.r0, self.r1 - o.r1, self.r2 - o.r2, self.r3 - o.r3) }
+    pub fn __mul__(self, v: vec4) -> vec4 {
+        return vec4(self.r0.dot(v), self.r1.dot(v), self.r2.dot(v), self.r3.dot(v))
+    }
+
+    pub fn __add__(self, o: mat44) -> mat44 {
+        return mat44(self.r0 + o.r0, self.r1 + o.r1, self.r2 + o.r2, self.r3 + o.r3)
+    }
+
+    pub fn __sub__(self, o: mat44) -> mat44 {
+        return mat44(self.r0 - o.r0, self.r1 - o.r1, self.r2 - o.r2, self.r3 - o.r3)
+    }
+
     pub fn transpose(self) -> mat44 {
         return mat44(
             vec4(self.r0.x, self.r1.x, self.r2.x, self.r3.x),
@@ -439,11 +585,13 @@ pub class mat44 {
             vec4(self.r0.w, self.r1.w, self.r2.w, self.r3.w)
         )
     }
+
     #: Matrix product `self * o`.
     pub fn mul(self, o: mat44) -> mat44 {
         let t = o.transpose()
         return mat44(t * self.r0, t * self.r1, t * self.r2, t * self.r3)
     }
+
     #: The inverse by cofactors; infinite or NaN entries when singular.
     pub fn inverse(self) -> mat44 {
         let a0 = self.r0.x
@@ -474,7 +622,10 @@ pub class mat44 {
         let c2 = _r(_r(a8 * a15) - _r(a12 * a11))
         let c1 = _r(_r(a8 * a14) - _r(a12 * a10))
         let c0 = _r(_r(a8 * a13) - _r(a12 * a9))
-        let det = _r(_r(_r(_r(_r(_r(s0 * c5) - _r(s1 * c4)) + _r(s2 * c3)) + _r(s3 * c2)) - _r(s4 * c1)) + _r(s5 * c0))
+        let det = _r(
+            _r(_r(_r(_r(_r(s0 * c5) - _r(s1 * c4)) + _r(s2 * c3)) + _r(s3 * c2)) - _r(s4 * c1)) +
+                _r(s5 * c0)
+        )
         let m = mat44(
             vec4(
                 _r(_r(_r(a5 * c5) - _r(a6 * c4)) + _r(a7 * c3)),
@@ -503,11 +654,13 @@ pub class mat44 {
         )
         return mat44(m.r0 / det, m.r1 / det, m.r2 / det, m.r3 / det)
     }
+
     pub fn to_list(self) -> list[float] {
         var out: list[float] = []
         for r in [self.r0, self.r1, self.r2, self.r3] { out.extend(r.to_list()) }
         return out
     }
+
     pub static fn from_list(c: list[float]) -> mat44 {
         return mat44(
             vec4(c[0], c[1], c[2], c[3]),
@@ -516,7 +669,11 @@ pub class mat44 {
             vec4(c[12], c[13], c[14], c[15])
         )
     }
-    pub fn __eq__(self, o: mat44) -> bool { return self.r0 == o.r0 and self.r1 == o.r1 and self.r2 == o.r2 and self.r3 == o.r3 }
+
+    pub fn __eq__(self, o: mat44) -> bool {
+        return self.r0 == o.r0 and self.r1 == o.r1 and self.r2 == o.r2 and self.r3 == o.r3
+    }
+
     pub fn __str__(self) -> str { return f"mat44({self.r0}, {self.r1}, {self.r2}, {self.r3})" }
 }
 
@@ -544,33 +701,58 @@ pub class quat {
     #: The Hamilton product `self * o`: rotate by `o`, then by `self`.
     pub fn __mul__(self, o: quat) -> quat {
         return quat(
-            _r(_r(_r(_r(self.w * o.x) + _r(self.x * o.w)) + _r(self.y * o.z)) - _r(self.z * o.y)),
-            _r(_r(_r(_r(self.w * o.y) - _r(self.x * o.z)) + _r(self.y * o.w)) + _r(self.z * o.x)),
-            _r(_r(_r(_r(self.w * o.z) + _r(self.x * o.y)) - _r(self.y * o.x)) + _r(self.z * o.w)),
-            _r(_r(_r(_r(self.w * o.w) - _r(self.x * o.x)) - _r(self.y * o.y)) - _r(self.z * o.z))
+            _r(
+                _r(_r(_r(self.w * o.x) + _r(self.x * o.w)) + _r(self.y * o.z)) -
+                    _r(self.z * o.y)
+            ),
+            _r(
+                _r(_r(_r(self.w * o.y) - _r(self.x * o.z)) + _r(self.y * o.w)) +
+                    _r(self.z * o.x)
+            ),
+            _r(
+                _r(_r(_r(self.w * o.z) + _r(self.x * o.y)) - _r(self.y * o.x)) +
+                    _r(self.z * o.w)
+            ),
+            _r(
+                _r(_r(_r(self.w * o.w) - _r(self.x * o.x)) - _r(self.y * o.y)) -
+                    _r(self.z * o.z)
+            )
         )
     }
+
     pub fn __add__(self, o: quat) -> quat {
         return quat(_r(self.x + o.x), _r(self.y + o.y), _r(self.z + o.z), _r(self.w + o.w))
     }
-    pub fn __eq__(self, o: quat) -> bool { return self.x == o.x and self.y == o.y and self.z == o.z and self.w == o.w }
+
+    pub fn __eq__(self, o: quat) -> bool {
+        return self.x == o.x and self.y == o.y and self.z == o.z and self.w == o.w
+    }
+
     #: Every component times `s`.
-    pub fn scale(self, s: float32) -> quat { return quat(_r(self.x * s), _r(self.y * s), _r(self.z * s), _r(self.w * s)) }
+    pub fn scale(self, s: float32) -> quat {
+        return quat(_r(self.x * s), _r(self.y * s), _r(self.z * s), _r(self.w * s))
+    }
+
     pub fn conjugate(self) -> quat { return quat(-self.x, -self.y, -self.z, self.w) }
+
     pub fn dot(self, o: quat) -> float32 {
         return _r(_r(_r(_r(self.x * o.x) + _r(self.y * o.y)) + _r(self.z * o.z)) + _r(self.w * o.w))
     }
+
     pub fn length(self) -> float32 { return sqrt32(self.dot(self)) }
+
     pub fn normalized(self) -> quat {
         let n = self.length()
         return quat(_r(self.x / n), _r(self.y / n), _r(self.z / n), _r(self.w / n))
     }
+
     #: `v` rotated by this unit quaternion.
     pub fn rotate(self, v: vec3) -> vec3 {
         let u = vec3(self.x, self.y, self.z)
         let t = u.cross(v) * 2.0
         return v + t * self.w + u.cross(t)
     }
+
     #: The rotation matrix of this unit quaternion.
     pub fn to_mat33(self) -> mat33 {
         let xx = _r(self.x * self.x)
@@ -583,13 +765,28 @@ pub class quat {
         let wy = _r(self.w * self.y)
         let wz = _r(self.w * self.z)
         return mat33(
-            vec3(_r(1.0 - _r(2.0 * _r(yy + zz))), _r(2.0 * _r(xy - wz)), _r(2.0 * _r(xz + wy))),
-            vec3(_r(2.0 * _r(xy + wz)), _r(1.0 - _r(2.0 * _r(xx + zz))), _r(2.0 * _r(yz - wx))),
-            vec3(_r(2.0 * _r(xz - wy)), _r(2.0 * _r(yz + wx)), _r(1.0 - _r(2.0 * _r(xx + yy))))
+            vec3(
+                _r(1.0 - _r(2.0 * _r(yy + zz))),
+                _r(2.0 * _r(xy - wz)),
+                _r(2.0 * _r(xz + wy))
+            ),
+            vec3(
+                _r(2.0 * _r(xy + wz)),
+                _r(1.0 - _r(2.0 * _r(xx + zz))),
+                _r(2.0 * _r(yz - wx))
+            ),
+            vec3(
+                _r(2.0 * _r(xz - wy)),
+                _r(2.0 * _r(yz + wx)),
+                _r(1.0 - _r(2.0 * _r(xx + yy)))
+            )
         )
     }
+
     pub fn to_list(self) -> list[float] { return [self.x, self.y, self.z, self.w] }
+
     pub static fn from_list(c: list[float]) -> quat { return quat(c[0], c[1], c[2], c[3]) }
+
     pub fn __str__(self) -> str { return f"quat({self.x}, {self.y}, {self.z}, {self.w})" }
 }
 
@@ -605,16 +802,26 @@ pub class transform {
 
     #: The point `v` moved by this transform.
     pub fn apply(self, v: vec3) -> vec3 { return self.q.rotate(v) + self.p }
+
     #: The composition: `o` first, then this transform.
-    pub fn mul(self, o: transform) -> transform { return transform(self.q * o.q, self.q.rotate(o.p) + self.p) }
+    pub fn mul(self, o: transform) -> transform {
+        return transform(self.q * o.q, self.q.rotate(o.p) + self.p)
+    }
+
     pub fn inverse(self) -> transform {
         let c = self.q.conjugate()
         return transform(c, -c.rotate(self.p))
     }
-    pub fn to_list(self) -> list[float] { return [self.q.x, self.q.y, self.q.z, self.q.w, self.p.x, self.p.y, self.p.z] }
+
+    pub fn to_list(self) -> list[float] {
+        return [self.q.x, self.q.y, self.q.z, self.q.w, self.p.x, self.p.y, self.p.z]
+    }
+
     pub static fn from_list(c: list[float]) -> transform {
         return transform(quat(c[0], c[1], c[2], c[3]), vec3(c[4], c[5], c[6]))
     }
+
     pub fn __eq__(self, o: transform) -> bool { return self.q == o.q and self.p == o.p }
+
     pub fn __str__(self) -> str { return f"transform({self.q}, {self.p})" }
 }

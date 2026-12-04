@@ -21,20 +21,18 @@ pub class FloatingPointRange {
     pub var from_value: float
     pub var to_value: float
     pub var step: float
-    fn init(
-        self,
-        from_value: float = 0.0,
-        to_value: float = 0.0,
-        step: float = 0.0,
-    ) {
+
+    fn init(self, from_value: float = 0.0, to_value: float = 0.0, step: float = 0.0) {
         self.from_value = from_value
         self.to_value = to_value
         self.step = step
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FloatingPointRange) { return false }
-        return self.from_value == other.from_value and self.to_value == other.to_value and self.step == other.step
+        if not other is FloatingPointRange { return false }
+        return self.from_value == other.from_value and
+            self.to_value == other.to_value and
+            self.step == other.step
     }
 
     fn __repr__(self) -> str {
@@ -89,20 +87,18 @@ pub class IntegerRange {
     pub var from_value: int
     pub var to_value: int
     pub var step: int
-    fn init(
-        self,
-        from_value: int = 0,
-        to_value: int = 0,
-        step: int = 0,
-    ) {
+
+    fn init(self, from_value: int = 0, to_value: int = 0, step: int = 0) {
         self.from_value = from_value
         self.to_value = to_value
         self.step = step
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is IntegerRange) { return false }
-        return self.from_value == other.from_value and self.to_value == other.to_value and self.step == other.step
+        if not other is IntegerRange { return false }
+        return self.from_value == other.from_value and
+            self.to_value == other.to_value and
+            self.step == other.step
     }
 
     fn __repr__(self) -> str {
@@ -155,17 +151,14 @@ pub class ListParametersResult {
     pub static let PLAIN: bool = false
     pub var names: list[str]
     pub var prefixes: list[str]
-    fn init(
-        self,
-        names: list[str]? = null,
-        prefixes: list[str]? = null,
-    ) {
+
+    fn init(self, names: list[str]? = null, prefixes: list[str]? = null) {
         self.names = names ?? []
         self.prefixes = prefixes ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListParametersResult) { return false }
+        if not other is ListParametersResult { return false }
         return self.names == other.names and self.prefixes == other.prefixes
     }
 
@@ -229,6 +222,7 @@ pub class Log {
     pub var file: str
     pub var function: str
     pub var line: int
+
     fn init(
         self,
         stamp: Time? = null,
@@ -237,7 +231,7 @@ pub class Log {
         msg: str = "",
         file: str = "",
         function: str = "",
-        line: int = 0,
+        line: int = 0
     ) {
         self.stamp = stamp ?? Time()
         self.level = level
@@ -249,8 +243,14 @@ pub class Log {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Log) { return false }
-        return self.stamp == other.stamp and self.level == other.level and self.name == other.name and self.msg == other.msg and self.file == other.file and self.function == other.function and self.line == other.line
+        if not other is Log { return false }
+        return self.stamp == other.stamp and
+            self.level == other.level and
+            self.name == other.name and
+            self.msg == other.msg and
+            self.file == other.file and
+            self.function == other.function and
+            self.line == other.line
     }
 
     fn __repr__(self) -> str {
@@ -259,19 +259,46 @@ pub class Log {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.stamp.sec, self.stamp.nanosec, self.level, self.name, self.msg, self.file, self.function, self.line]
+        let v: list[any] = [
+            self.stamp.sec,
+            self.stamp.nanosec,
+            self.level,
+            self.name,
+            self.msg,
+            self.file,
+            self.function,
+            self.line,
+        ]
         return _pack(1, "iIBSSSSI", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.stamp.sec, self.stamp.nanosec, self.level, self.name, self.msg, self.file, self.function, self.line]
+        let v: list[any] = [
+            self.stamp.sec,
+            self.stamp.nanosec,
+            self.level,
+            self.name,
+            self.msg,
+            self.file,
+            self.function,
+            self.line,
+        ]
         return _pack(0, "iIBSSSSI", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.stamp.sec, self.stamp.nanosec, self.level, self.name, self.msg, self.file, self.function, self.line]
+        let v1: list[any] = [
+            self.stamp.sec,
+            self.stamp.nanosec,
+            self.level,
+            self.name,
+            self.msg,
+            self.file,
+            self.function,
+            self.line,
+        ]
         _wpack("iIBSSSSI", v1)
     }
 
@@ -309,17 +336,14 @@ pub class LoggerLevel {
     pub static let LOG_LEVEL_FATAL: int = 50
     pub var name: str
     pub var level: int
-    fn init(
-        self,
-        name: str = "",
-        level: int = 0,
-    ) {
+
+    fn init(self, name: str = "", level: int = 0) {
         self.name = name
         self.level = level
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LoggerLevel) { return false }
+        if not other is LoggerLevel { return false }
         return self.name == other.name and self.level == other.level
     }
 
@@ -381,6 +405,7 @@ pub class ParameterValue {
     pub var integer_array_value: list[int]
     pub var double_array_value: list[float]
     pub var string_array_value: list[str]
+
     fn init(
         self,
         type_: int = 0,
@@ -392,7 +417,7 @@ pub class ParameterValue {
         bool_array_value: list[bool]? = null,
         integer_array_value: list[int]? = null,
         double_array_value: list[float]? = null,
-        string_array_value: list[str]? = null,
+        string_array_value: list[str]? = null
     ) {
         self.type_ = type_
         self.bool_value = bool_value
@@ -407,8 +432,17 @@ pub class ParameterValue {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ParameterValue) { return false }
-        return self.type_ == other.type_ and self.bool_value == other.bool_value and self.integer_value == other.integer_value and self.double_value == other.double_value and self.string_value == other.string_value and self.byte_array_value == other.byte_array_value and self.bool_array_value == other.bool_array_value and self.integer_array_value == other.integer_array_value and self.double_array_value == other.double_array_value and self.string_array_value == other.string_array_value
+        if not other is ParameterValue { return false }
+        return self.type_ == other.type_ and
+            self.bool_value == other.bool_value and
+            self.integer_value == other.integer_value and
+            self.double_value == other.double_value and
+            self.string_value == other.string_value and
+            self.byte_array_value == other.byte_array_value and
+            self.bool_array_value == other.bool_array_value and
+            self.integer_array_value == other.integer_array_value and
+            self.double_array_value == other.double_array_value and
+            self.string_array_value == other.string_array_value
     }
 
     fn __repr__(self) -> str {
@@ -417,19 +451,52 @@ pub class ParameterValue {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.type_, self.bool_value, self.integer_value, self.double_value, self.string_value, self.byte_array_value, self.bool_array_value, self.integer_array_value, self.double_array_value, self.string_array_value]
+        let v: list[any] = [
+            self.type_,
+            self.bool_value,
+            self.integer_value,
+            self.double_value,
+            self.string_value,
+            self.byte_array_value,
+            self.bool_array_value,
+            self.integer_array_value,
+            self.double_array_value,
+            self.string_array_value,
+        ]
         return _pack(1, "B?qdS*B*?*q*d*S", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.type_, self.bool_value, self.integer_value, self.double_value, self.string_value, self.byte_array_value, self.bool_array_value, self.integer_array_value, self.double_array_value, self.string_array_value]
+        let v: list[any] = [
+            self.type_,
+            self.bool_value,
+            self.integer_value,
+            self.double_value,
+            self.string_value,
+            self.byte_array_value,
+            self.bool_array_value,
+            self.integer_array_value,
+            self.double_array_value,
+            self.string_array_value,
+        ]
         return _pack(0, "B?qdS*B*?*q*d*S", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.type_, self.bool_value, self.integer_value, self.double_value, self.string_value, self.byte_array_value, self.bool_array_value, self.integer_array_value, self.double_array_value, self.string_array_value]
+        let v1: list[any] = [
+            self.type_,
+            self.bool_value,
+            self.integer_value,
+            self.double_value,
+            self.string_value,
+            self.byte_array_value,
+            self.bool_array_value,
+            self.integer_array_value,
+            self.double_array_value,
+            self.string_array_value,
+        ]
         _wpack("B?qdS*B*?*q*d*S", v1)
     }
 
@@ -450,7 +517,21 @@ pub class ParameterValue {
         var pos = p
         let r0 = _unpack("B?qdS*B*?*q*d*S", b, pos, m)
         pos = r0[10]
-        return (ParameterValue(r0[0], r0[1], r0[2], r0[3], r0[4], r0[5], r0[6], r0[7], r0[8], r0[9]), pos)
+        return (
+            ParameterValue(
+                r0[0],
+                r0[1],
+                r0[2],
+                r0[3],
+                r0[4],
+                r0[5],
+                r0[6],
+                r0[7],
+                r0[8],
+                r0[9]
+            ),
+            pos
+        )
     }
 }
 
@@ -461,17 +542,14 @@ pub class Parameter {
     pub static let PLAIN: bool = false
     pub var name: str
     pub var value: ParameterValue
-    fn init(
-        self,
-        name: str = "",
-        value: ParameterValue? = null,
-    ) {
+
+    fn init(self, name: str = "", value: ParameterValue? = null) {
         self.name = name
         self.value = value ?? ParameterValue()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Parameter) { return false }
+        if not other is Parameter { return false }
         return self.name == other.name and self.value == other.value
     }
 
@@ -481,32 +559,96 @@ pub class Parameter {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.name, self.value.type_, self.value.bool_value, self.value.integer_value, self.value.double_value, self.value.string_value, self.value.byte_array_value, self.value.bool_array_value, self.value.integer_array_value, self.value.double_array_value, self.value.string_array_value]
+        let v: list[any] = [
+            self.name,
+            self.value.type_,
+            self.value.bool_value,
+            self.value.integer_value,
+            self.value.double_value,
+            self.value.string_value,
+            self.value.byte_array_value,
+            self.value.bool_array_value,
+            self.value.integer_array_value,
+            self.value.double_array_value,
+            self.value.string_array_value,
+        ]
         return _pack(1, "SB?qdS*B*?*q*d*S", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.name, self.value.type_, self.value.bool_value, self.value.integer_value, self.value.double_value, self.value.string_value, self.value.byte_array_value, self.value.bool_array_value, self.value.integer_array_value, self.value.double_array_value, self.value.string_array_value]
+        let v: list[any] = [
+            self.name,
+            self.value.type_,
+            self.value.bool_value,
+            self.value.integer_value,
+            self.value.double_value,
+            self.value.string_value,
+            self.value.byte_array_value,
+            self.value.bool_array_value,
+            self.value.integer_array_value,
+            self.value.double_array_value,
+            self.value.string_array_value,
+        ]
         return _pack(0, "SB?qdS*B*?*q*d*S", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.name, self.value.type_, self.value.bool_value, self.value.integer_value, self.value.double_value, self.value.string_value, self.value.byte_array_value, self.value.bool_array_value, self.value.integer_array_value, self.value.double_array_value, self.value.string_array_value]
+        let v1: list[any] = [
+            self.name,
+            self.value.type_,
+            self.value.bool_value,
+            self.value.integer_value,
+            self.value.double_value,
+            self.value.string_value,
+            self.value.byte_array_value,
+            self.value.bool_array_value,
+            self.value.integer_array_value,
+            self.value.double_array_value,
+            self.value.string_array_value,
+        ]
         _wpack("SB?qdS*B*?*q*d*S", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> Parameter {
         let r0 = _unpack("SB?qdS*B*?*q*d*S", data, 4, 1)
-        return Parameter(r0[0], ParameterValue(r0[1], r0[2], r0[3], r0[4], r0[5], r0[6], r0[7], r0[8], r0[9], r0[10]))
+        return Parameter(
+            r0[0],
+            ParameterValue(
+                r0[1],
+                r0[2],
+                r0[3],
+                r0[4],
+                r0[5],
+                r0[6],
+                r0[7],
+                r0[8],
+                r0[9],
+                r0[10]
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> Parameter {
         let r0 = _unpack("SB?qdS*B*?*q*d*S", data, 0, 0)
-        return Parameter(r0[0], ParameterValue(r0[1], r0[2], r0[3], r0[4], r0[5], r0[6], r0[7], r0[8], r0[9], r0[10]))
+        return Parameter(
+            r0[0],
+            ParameterValue(
+                r0[1],
+                r0[2],
+                r0[3],
+                r0[4],
+                r0[5],
+                r0[6],
+                r0[7],
+                r0[8],
+                r0[9],
+                r0[10]
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -514,7 +656,24 @@ pub class Parameter {
         var pos = p
         let r0 = _unpack("SB?qdS*B*?*q*d*S", b, pos, m)
         pos = r0[11]
-        return (Parameter(r0[0], ParameterValue(r0[1], r0[2], r0[3], r0[4], r0[5], r0[6], r0[7], r0[8], r0[9], r0[10])), pos)
+        return (
+            Parameter(
+                r0[0],
+                ParameterValue(
+                    r0[1],
+                    r0[2],
+                    r0[3],
+                    r0[4],
+                    r0[5],
+                    r0[6],
+                    r0[7],
+                    r0[8],
+                    r0[9],
+                    r0[10]
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -531,6 +690,7 @@ pub class ParameterDescriptor {
     pub var dynamic_typing: bool
     pub var floating_point_range: list[FloatingPointRange]
     pub var integer_range: list[IntegerRange]
+
     fn init(
         self,
         name: str = "",
@@ -540,7 +700,7 @@ pub class ParameterDescriptor {
         read_only: bool = false,
         dynamic_typing: bool = false,
         floating_point_range: list[FloatingPointRange]? = null,
-        integer_range: list[IntegerRange]? = null,
+        integer_range: list[IntegerRange]? = null
     ) {
         self.name = name
         self.type_ = type_
@@ -553,8 +713,15 @@ pub class ParameterDescriptor {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ParameterDescriptor) { return false }
-        return self.name == other.name and self.type_ == other.type_ and self.description == other.description and self.additional_constraints == other.additional_constraints and self.read_only == other.read_only and self.dynamic_typing == other.dynamic_typing and self.floating_point_range == other.floating_point_range and self.integer_range == other.integer_range
+        if not other is ParameterDescriptor { return false }
+        return self.name == other.name and
+            self.type_ == other.type_ and
+            self.description == other.description and
+            self.additional_constraints == other.additional_constraints and
+            self.read_only == other.read_only and
+            self.dynamic_typing == other.dynamic_typing and
+            self.floating_point_range == other.floating_point_range and
+            self.integer_range == other.integer_range
     }
 
     fn __repr__(self) -> str {
@@ -577,17 +744,28 @@ pub class ParameterDescriptor {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.name, self.type_, self.description, self.additional_constraints, self.read_only, self.dynamic_typing]
+        let v1: list[any] = [
+            self.name,
+            self.type_,
+            self.description,
+            self.additional_constraints,
+            self.read_only,
+            self.dynamic_typing,
+        ]
         _wpack("SBSS??", v1)
         if self.floating_point_range.len() > 1 {
-            throw ValueError("rcl_interfaces/msg/ParameterDescriptor.floating_point_range exceeds its bound of 1 elements")
+            throw ValueError(
+                "rcl_interfaces/msg/ParameterDescriptor.floating_point_range exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.floating_point_range.len()])
         for item in self.floating_point_range {
             item.wire_put()
         }
         if self.integer_range.len() > 1 {
-            throw ValueError("rcl_interfaces/msg/ParameterDescriptor.integer_range exceeds its bound of 1 elements")
+            throw ValueError(
+                "rcl_interfaces/msg/ParameterDescriptor.integer_range exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.integer_range.len()])
         for item in self.integer_range {
@@ -640,13 +818,14 @@ pub class ParameterEvent {
     pub var new_parameters: list[Parameter]
     pub var changed_parameters: list[Parameter]
     pub var deleted_parameters: list[Parameter]
+
     fn init(
         self,
         stamp: Time? = null,
         node: str = "",
         new_parameters: list[Parameter]? = null,
         changed_parameters: list[Parameter]? = null,
-        deleted_parameters: list[Parameter]? = null,
+        deleted_parameters: list[Parameter]? = null
     ) {
         self.stamp = stamp ?? Time()
         self.node = node
@@ -656,8 +835,12 @@ pub class ParameterEvent {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ParameterEvent) { return false }
-        return self.stamp == other.stamp and self.node == other.node and self.new_parameters == other.new_parameters and self.changed_parameters == other.changed_parameters and self.deleted_parameters == other.deleted_parameters
+        if not other is ParameterEvent { return false }
+        return self.stamp == other.stamp and
+            self.node == other.node and
+            self.new_parameters == other.new_parameters and
+            self.changed_parameters == other.changed_parameters and
+            self.deleted_parameters == other.deleted_parameters
     }
 
     fn __repr__(self) -> str {
@@ -747,11 +930,12 @@ pub class ParameterEventDescriptors {
     pub var new_parameters: list[ParameterDescriptor]
     pub var changed_parameters: list[ParameterDescriptor]
     pub var deleted_parameters: list[ParameterDescriptor]
+
     fn init(
         self,
         new_parameters: list[ParameterDescriptor]? = null,
         changed_parameters: list[ParameterDescriptor]? = null,
-        deleted_parameters: list[ParameterDescriptor]? = null,
+        deleted_parameters: list[ParameterDescriptor]? = null
     ) {
         self.new_parameters = new_parameters ?? []
         self.changed_parameters = changed_parameters ?? []
@@ -759,8 +943,10 @@ pub class ParameterEventDescriptors {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ParameterEventDescriptors) { return false }
-        return self.new_parameters == other.new_parameters and self.changed_parameters == other.changed_parameters and self.deleted_parameters == other.deleted_parameters
+        if not other is ParameterEventDescriptors { return false }
+        return self.new_parameters == other.new_parameters and
+            self.changed_parameters == other.changed_parameters and
+            self.deleted_parameters == other.deleted_parameters
     }
 
     fn __repr__(self) -> str {
@@ -854,10 +1040,11 @@ pub class ParameterType {
     pub static let PARAMETER_INTEGER_ARRAY: int = 7
     pub static let PARAMETER_DOUBLE_ARRAY: int = 8
     pub static let PARAMETER_STRING_ARRAY: int = 9
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ParameterType) { return false }
+        if not other is ParameterType { return false }
         return true
     }
 
@@ -908,17 +1095,14 @@ pub class SetLoggerLevelsResult {
     pub static let PLAIN: bool = false
     pub var successful: bool
     pub var reason: str
-    fn init(
-        self,
-        successful: bool = false,
-        reason: str = "",
-    ) {
+
+    fn init(self, successful: bool = false, reason: str = "") {
         self.successful = successful
         self.reason = reason
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetLoggerLevelsResult) { return false }
+        if not other is SetLoggerLevelsResult { return false }
         return self.successful == other.successful and self.reason == other.reason
     }
 
@@ -972,17 +1156,14 @@ pub class SetParametersResult {
     pub static let PLAIN: bool = false
     pub var successful: bool
     pub var reason: str
-    fn init(
-        self,
-        successful: bool = false,
-        reason: str = "",
-    ) {
+
+    fn init(self, successful: bool = false, reason: str = "") {
         self.successful = successful
         self.reason = reason
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetParametersResult) { return false }
+        if not other is SetParametersResult { return false }
         return self.successful == other.successful and self.reason == other.reason
     }
 
@@ -1035,15 +1216,13 @@ pub class DescribeParameters_Request {
     pub static let FIELDS: str = "names:161:0:0:"
     pub static let PLAIN: bool = false
     pub var names: list[str]
-    fn init(
-        self,
-        names: list[str]? = null,
-    ) {
+
+    fn init(self, names: list[str]? = null) {
         self.names = names ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DescribeParameters_Request) { return false }
+        if not other is DescribeParameters_Request { return false }
         return self.names == other.names
     }
 
@@ -1096,15 +1275,13 @@ pub class DescribeParameters_Response {
     pub static let FIELDS: str = "descriptors:145:0:0:rcl_interfaces/msg/ParameterDescriptor"
     pub static let PLAIN: bool = false
     pub var descriptors: list[ParameterDescriptor]
-    fn init(
-        self,
-        descriptors: list[ParameterDescriptor]? = null,
-    ) {
+
+    fn init(self, descriptors: list[ParameterDescriptor]? = null) {
         self.descriptors = descriptors ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DescribeParameters_Response) { return false }
+        if not other is DescribeParameters_Response { return false }
         return self.descriptors == other.descriptors
     }
 
@@ -1167,11 +1344,12 @@ pub class DescribeParameters_Event {
     pub var info: ServiceEventInfo
     pub var request: list[DescribeParameters_Request]
     pub var response: list[DescribeParameters_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[DescribeParameters_Request]? = null,
-        response: list[DescribeParameters_Response]? = null,
+        response: list[DescribeParameters_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1179,8 +1357,10 @@ pub class DescribeParameters_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DescribeParameters_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is DescribeParameters_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1203,17 +1383,27 @@ pub class DescribeParameters_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("rcl_interfaces/srv/DescribeParameters_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "rcl_interfaces/srv/DescribeParameters_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("rcl_interfaces/srv/DescribeParameters_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "rcl_interfaces/srv/DescribeParameters_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1252,7 +1442,14 @@ pub class DescribeParameters_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (DescribeParameters_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            DescribeParameters_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -1262,15 +1459,13 @@ pub class GetLoggerLevels_Request {
     pub static let FIELDS: str = "names:161:0:0:"
     pub static let PLAIN: bool = false
     pub var names: list[str]
-    fn init(
-        self,
-        names: list[str]? = null,
-    ) {
+
+    fn init(self, names: list[str]? = null) {
         self.names = names ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetLoggerLevels_Request) { return false }
+        if not other is GetLoggerLevels_Request { return false }
         return self.names == other.names
     }
 
@@ -1323,15 +1518,13 @@ pub class GetLoggerLevels_Response {
     pub static let FIELDS: str = "levels:145:0:0:rcl_interfaces/msg/LoggerLevel"
     pub static let PLAIN: bool = false
     pub var levels: list[LoggerLevel]
-    fn init(
-        self,
-        levels: list[LoggerLevel]? = null,
-    ) {
+
+    fn init(self, levels: list[LoggerLevel]? = null) {
         self.levels = levels ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetLoggerLevels_Response) { return false }
+        if not other is GetLoggerLevels_Response { return false }
         return self.levels == other.levels
     }
 
@@ -1394,11 +1587,12 @@ pub class GetLoggerLevels_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetLoggerLevels_Request]
     pub var response: list[GetLoggerLevels_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetLoggerLevels_Request]? = null,
-        response: list[GetLoggerLevels_Response]? = null,
+        response: list[GetLoggerLevels_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1406,8 +1600,10 @@ pub class GetLoggerLevels_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetLoggerLevels_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetLoggerLevels_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1430,17 +1626,27 @@ pub class GetLoggerLevels_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("rcl_interfaces/srv/GetLoggerLevels_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "rcl_interfaces/srv/GetLoggerLevels_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("rcl_interfaces/srv/GetLoggerLevels_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "rcl_interfaces/srv/GetLoggerLevels_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1479,7 +1685,14 @@ pub class GetLoggerLevels_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetLoggerLevels_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetLoggerLevels_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -1489,15 +1702,13 @@ pub class GetParameterTypes_Request {
     pub static let FIELDS: str = "names:161:0:0:"
     pub static let PLAIN: bool = false
     pub var names: list[str]
-    fn init(
-        self,
-        names: list[str]? = null,
-    ) {
+
+    fn init(self, names: list[str]? = null) {
         self.names = names ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetParameterTypes_Request) { return false }
+        if not other is GetParameterTypes_Request { return false }
         return self.names == other.names
     }
 
@@ -1550,15 +1761,13 @@ pub class GetParameterTypes_Response {
     pub static let FIELDS: str = "types:147:0:0:"
     pub static let PLAIN: bool = false
     pub var types: bytes
-    fn init(
-        self,
-        types: bytes? = null,
-    ) {
+
+    fn init(self, types: bytes? = null) {
         self.types = types ?? _EMPTY
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetParameterTypes_Response) { return false }
+        if not other is GetParameterTypes_Response { return false }
         return self.types == other.types
     }
 
@@ -1613,11 +1822,12 @@ pub class GetParameterTypes_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetParameterTypes_Request]
     pub var response: list[GetParameterTypes_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetParameterTypes_Request]? = null,
-        response: list[GetParameterTypes_Response]? = null,
+        response: list[GetParameterTypes_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1625,8 +1835,10 @@ pub class GetParameterTypes_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetParameterTypes_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetParameterTypes_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1649,17 +1861,27 @@ pub class GetParameterTypes_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("rcl_interfaces/srv/GetParameterTypes_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "rcl_interfaces/srv/GetParameterTypes_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("rcl_interfaces/srv/GetParameterTypes_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "rcl_interfaces/srv/GetParameterTypes_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1698,7 +1920,14 @@ pub class GetParameterTypes_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetParameterTypes_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetParameterTypes_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -1708,15 +1937,13 @@ pub class GetParameters_Request {
     pub static let FIELDS: str = "names:161:0:0:"
     pub static let PLAIN: bool = false
     pub var names: list[str]
-    fn init(
-        self,
-        names: list[str]? = null,
-    ) {
+
+    fn init(self, names: list[str]? = null) {
         self.names = names ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetParameters_Request) { return false }
+        if not other is GetParameters_Request { return false }
         return self.names == other.names
     }
 
@@ -1769,15 +1996,13 @@ pub class GetParameters_Response {
     pub static let FIELDS: str = "values:145:0:0:rcl_interfaces/msg/ParameterValue"
     pub static let PLAIN: bool = false
     pub var values: list[ParameterValue]
-    fn init(
-        self,
-        values: list[ParameterValue]? = null,
-    ) {
+
+    fn init(self, values: list[ParameterValue]? = null) {
         self.values = values ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetParameters_Response) { return false }
+        if not other is GetParameters_Response { return false }
         return self.values == other.values
     }
 
@@ -1840,11 +2065,12 @@ pub class GetParameters_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetParameters_Request]
     pub var response: list[GetParameters_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetParameters_Request]? = null,
-        response: list[GetParameters_Response]? = null,
+        response: list[GetParameters_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1852,8 +2078,10 @@ pub class GetParameters_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetParameters_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetParameters_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1876,17 +2104,27 @@ pub class GetParameters_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("rcl_interfaces/srv/GetParameters_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "rcl_interfaces/srv/GetParameters_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("rcl_interfaces/srv/GetParameters_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "rcl_interfaces/srv/GetParameters_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1925,7 +2163,14 @@ pub class GetParameters_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetParameters_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetParameters_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -1937,17 +2182,14 @@ pub class ListParameters_Request {
     pub static let DEPTH_RECURSIVE: int = 0
     pub var prefixes: list[str]
     pub var depth: int
-    fn init(
-        self,
-        prefixes: list[str]? = null,
-        depth: int = 0,
-    ) {
+
+    fn init(self, prefixes: list[str]? = null, depth: int = 0) {
         self.prefixes = prefixes ?? []
         self.depth = depth
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListParameters_Request) { return false }
+        if not other is ListParameters_Request { return false }
         return self.prefixes == other.prefixes and self.depth == other.depth
     }
 
@@ -2000,15 +2242,13 @@ pub class ListParameters_Response {
     pub static let FIELDS: str = "result:1:0:0:rcl_interfaces/msg/ListParametersResult"
     pub static let PLAIN: bool = false
     pub var result: ListParametersResult
-    fn init(
-        self,
-        result: ListParametersResult? = null,
-    ) {
+
+    fn init(self, result: ListParametersResult? = null) {
         self.result = result ?? ListParametersResult()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListParameters_Response) { return false }
+        if not other is ListParameters_Response { return false }
         return self.result == other.result
     }
 
@@ -2063,11 +2303,12 @@ pub class ListParameters_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ListParameters_Request]
     pub var response: list[ListParameters_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ListParameters_Request]? = null,
-        response: list[ListParameters_Response]? = null,
+        response: list[ListParameters_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -2075,8 +2316,10 @@ pub class ListParameters_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListParameters_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ListParameters_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -2099,17 +2342,27 @@ pub class ListParameters_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("rcl_interfaces/srv/ListParameters_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "rcl_interfaces/srv/ListParameters_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("rcl_interfaces/srv/ListParameters_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "rcl_interfaces/srv/ListParameters_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -2148,7 +2401,14 @@ pub class ListParameters_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ListParameters_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ListParameters_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -2158,15 +2418,13 @@ pub class SetLoggerLevels_Request {
     pub static let FIELDS: str = "levels:145:0:0:rcl_interfaces/msg/LoggerLevel"
     pub static let PLAIN: bool = false
     pub var levels: list[LoggerLevel]
-    fn init(
-        self,
-        levels: list[LoggerLevel]? = null,
-    ) {
+
+    fn init(self, levels: list[LoggerLevel]? = null) {
         self.levels = levels ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetLoggerLevels_Request) { return false }
+        if not other is SetLoggerLevels_Request { return false }
         return self.levels == other.levels
     }
 
@@ -2227,15 +2485,13 @@ pub class SetLoggerLevels_Response {
     pub static let FIELDS: str = "results:145:0:0:rcl_interfaces/msg/SetLoggerLevelsResult"
     pub static let PLAIN: bool = false
     pub var results: list[SetLoggerLevelsResult]
-    fn init(
-        self,
-        results: list[SetLoggerLevelsResult]? = null,
-    ) {
+
+    fn init(self, results: list[SetLoggerLevelsResult]? = null) {
         self.results = results ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetLoggerLevels_Response) { return false }
+        if not other is SetLoggerLevels_Response { return false }
         return self.results == other.results
     }
 
@@ -2298,11 +2554,12 @@ pub class SetLoggerLevels_Event {
     pub var info: ServiceEventInfo
     pub var request: list[SetLoggerLevels_Request]
     pub var response: list[SetLoggerLevels_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[SetLoggerLevels_Request]? = null,
-        response: list[SetLoggerLevels_Response]? = null,
+        response: list[SetLoggerLevels_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -2310,8 +2567,10 @@ pub class SetLoggerLevels_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetLoggerLevels_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is SetLoggerLevels_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -2334,17 +2593,27 @@ pub class SetLoggerLevels_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("rcl_interfaces/srv/SetLoggerLevels_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "rcl_interfaces/srv/SetLoggerLevels_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("rcl_interfaces/srv/SetLoggerLevels_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "rcl_interfaces/srv/SetLoggerLevels_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -2383,7 +2652,14 @@ pub class SetLoggerLevels_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (SetLoggerLevels_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            SetLoggerLevels_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -2393,15 +2669,13 @@ pub class SetParametersAtomically_Request {
     pub static let FIELDS: str = "parameters:145:0:0:rcl_interfaces/msg/Parameter"
     pub static let PLAIN: bool = false
     pub var parameters: list[Parameter]
-    fn init(
-        self,
-        parameters: list[Parameter]? = null,
-    ) {
+
+    fn init(self, parameters: list[Parameter]? = null) {
         self.parameters = parameters ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetParametersAtomically_Request) { return false }
+        if not other is SetParametersAtomically_Request { return false }
         return self.parameters == other.parameters
     }
 
@@ -2462,15 +2736,13 @@ pub class SetParametersAtomically_Response {
     pub static let FIELDS: str = "result:1:0:0:rcl_interfaces/msg/SetParametersResult"
     pub static let PLAIN: bool = false
     pub var result: SetParametersResult
-    fn init(
-        self,
-        result: SetParametersResult? = null,
-    ) {
+
+    fn init(self, result: SetParametersResult? = null) {
         self.result = result ?? SetParametersResult()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetParametersAtomically_Response) { return false }
+        if not other is SetParametersAtomically_Response { return false }
         return self.result == other.result
     }
 
@@ -2525,11 +2797,12 @@ pub class SetParametersAtomically_Event {
     pub var info: ServiceEventInfo
     pub var request: list[SetParametersAtomically_Request]
     pub var response: list[SetParametersAtomically_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[SetParametersAtomically_Request]? = null,
-        response: list[SetParametersAtomically_Response]? = null,
+        response: list[SetParametersAtomically_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -2537,8 +2810,10 @@ pub class SetParametersAtomically_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetParametersAtomically_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is SetParametersAtomically_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -2561,17 +2836,27 @@ pub class SetParametersAtomically_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("rcl_interfaces/srv/SetParametersAtomically_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "rcl_interfaces/srv/SetParametersAtomically_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("rcl_interfaces/srv/SetParametersAtomically_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "rcl_interfaces/srv/SetParametersAtomically_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -2610,7 +2895,14 @@ pub class SetParametersAtomically_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (SetParametersAtomically_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            SetParametersAtomically_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -2620,15 +2912,13 @@ pub class SetParameters_Request {
     pub static let FIELDS: str = "parameters:145:0:0:rcl_interfaces/msg/Parameter"
     pub static let PLAIN: bool = false
     pub var parameters: list[Parameter]
-    fn init(
-        self,
-        parameters: list[Parameter]? = null,
-    ) {
+
+    fn init(self, parameters: list[Parameter]? = null) {
         self.parameters = parameters ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetParameters_Request) { return false }
+        if not other is SetParameters_Request { return false }
         return self.parameters == other.parameters
     }
 
@@ -2689,15 +2979,13 @@ pub class SetParameters_Response {
     pub static let FIELDS: str = "results:145:0:0:rcl_interfaces/msg/SetParametersResult"
     pub static let PLAIN: bool = false
     pub var results: list[SetParametersResult]
-    fn init(
-        self,
-        results: list[SetParametersResult]? = null,
-    ) {
+
+    fn init(self, results: list[SetParametersResult]? = null) {
         self.results = results ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetParameters_Response) { return false }
+        if not other is SetParameters_Response { return false }
         return self.results == other.results
     }
 
@@ -2760,11 +3048,12 @@ pub class SetParameters_Event {
     pub var info: ServiceEventInfo
     pub var request: list[SetParameters_Request]
     pub var response: list[SetParameters_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[SetParameters_Request]? = null,
-        response: list[SetParameters_Response]? = null,
+        response: list[SetParameters_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -2772,8 +3061,10 @@ pub class SetParameters_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetParameters_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is SetParameters_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -2796,17 +3087,27 @@ pub class SetParameters_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("rcl_interfaces/srv/SetParameters_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "rcl_interfaces/srv/SetParameters_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("rcl_interfaces/srv/SetParameters_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "rcl_interfaces/srv/SetParameters_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -2845,7 +3146,14 @@ pub class SetParameters_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (SetParameters_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            SetParameters_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 

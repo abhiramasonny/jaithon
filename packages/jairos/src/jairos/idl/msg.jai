@@ -5,7 +5,16 @@ from std.io import read_file, Path
 from .model import IdlError, FieldType, Field, Constant, MessageDef, ServiceDef, ActionDef, InterfaceSet
 from .model import PRIMITIVES, ARRAY_NONE, ARRAY_FIXED, ARRAY_BOUNDED, ARRAY_UNBOUNDED
 
-let _INT_BITS = {"int8": 8, "uint8": 8, "int16": 16, "uint16": 16, "int32": 32, "uint32": 32, "int64": 64, "uint64": 64}
+let _INT_BITS = {
+    "int8": 8,
+    "uint8": 8,
+    "int16": 16,
+    "uint16": 16,
+    "int32": 32,
+    "uint32": 32,
+    "int64": 64,
+    "uint64": 64,
+}
 
 fn _all_in(text: str, allowed: str) -> bool {
     for c in text.chars() {
@@ -83,7 +92,15 @@ fn _strip_quotes(text: str, file: str, line: int) -> str {
                     i += 2
                     continue
                 }
-                if c == quote { throw _bad_value("string", inner, "inner quotes not properly escaped", file, line) }
+                if c == quote {
+                    throw _bad_value(
+                        "string",
+                        inner,
+                        "inner quotes not properly escaped",
+                        file,
+                        line
+                    )
+                }
                 i += 1
             }
             return inner.replace("\\" + quote, quote)
@@ -103,14 +120,26 @@ pub fn parse_primitive(base: str, string_bound: int, text: str, file: str, line:
     if base == "byte" or base == "char" {
         let value = parse_int_text(text)
         if value == null or (value ?? 0) < 0 or (value ?? 0) > 255 {
-            throw _bad_value(base, text, "must be a valid integer value >= 0 and <= 255", file, line)
+            throw _bad_value(
+                base,
+                text,
+                "must be a valid integer value >= 0 and <= 255",
+                file,
+                line
+            )
         }
         return value
     }
     if base == "float32" or base == "float64" {
         let value = text.strip().to_float()
         if value == null {
-            throw _bad_value(base, text, "must be a floating point number using '.' as the separator", file, line)
+            throw _bad_value(
+                base,
+                text,
+                "must be a floating point number using '.' as the separator",
+                file,
+                line
+            )
         }
         return value
     }
@@ -120,18 +149,32 @@ pub fn parse_primitive(base: str, string_bound: int, text: str, file: str, line:
         let value = parse_int_text(text)
         var low = 0
         var high = 9223372036854775807
-        if not unsigned { low = if bits == 64 { -9223372036854775807 - 1 } else { -(1 << (bits - 1)) } }
+        if not unsigned {
+            low = if bits == 64 { -9223372036854775807 - 1 } else { -(1 << bits - 1) }
+        }
         if bits < 64 {
-            if unsigned { high = (1 << bits) - 1 } else { high = (1 << (bits - 1)) - 1 }
+            if unsigned { high = (1 << bits) - 1 } else { high = (1 << bits - 1) - 1 }
         }
         if value == null or (value ?? 0) < low or (value ?? 0) > high {
-            throw _bad_value(base, text, f"must be a valid integer value >= {low} and <= {high}", file, line)
+            throw _bad_value(
+                base,
+                text,
+                f"must be a valid integer value >= {low} and <= {high}",
+                file,
+                line
+            )
         }
         return value
     }
     let value = _strip_quotes(text, file, line)
     if string_bound > 0 and value.len() > string_bound {
-        throw _bad_value(base, value, f"string must not exceed the maximum length of {string_bound} characters", file, line)
+        throw _bad_value(
+            base,
+            value,
+            f"string must not exceed the maximum length of {string_bound} characters",
+            file,
+            line
+        )
     }
     return value
 }
@@ -143,7 +186,9 @@ pub fn split_string_array(text: str, file: str, line: int) -> list[str] {
     while rest.len() > 0 {
         rest = rest.lstrip(" ")
         if rest.is_empty() { break }
-        if rest.starts_with(",") { throw IdlError(f"unexpected ',' at beginning of [{rest}]", file, line) }
+        if rest.starts_with(",") {
+            throw IdlError(f"unexpected ',' at beginning of [{rest}]", file, line)
+        }
         var quoted = false
         for quote in ["\"", "'"] {
             if rest.starts_with(quote) {
@@ -153,9 +198,9 @@ pub fn split_string_array(text: str, file: str, line: int) -> list[str] {
                 while i < rest.len() {
                     let c = rest.slice(i, i + 1)
                     if c == "\\" {
-                    i += 2
-                    continue
-                }
+                        i += 2
+                        continue
+                    }
                     if c == quote {
                         close = i
                         break
@@ -192,7 +237,13 @@ fn _parse_value(ft: FieldType, text: str, file: str, line: int) -> any {
         return parse_primitive(ft.base, ft.string_bound, text, file, line)
     }
     if not text.starts_with("[") or not text.ends_with("]") {
-        throw _bad_value(str(ft), text, "array value must start with '[' and end with ']'", file, line)
+        throw _bad_value(
+            str(ft),
+            text,
+            "array value must start with '[' and end with ']'",
+            file,
+            line
+        )
     }
     let inner = text.slice(1, text.len() - 1)
     var pieces: list[str] = []
@@ -202,10 +253,22 @@ fn _parse_value(ft: FieldType, text: str, file: str, line: int) -> any {
         pieces = inner.split(",")
     }
     if ft.array == ARRAY_FIXED and pieces.len() != ft.size {
-        throw _bad_value(str(ft), text, f"array must have exactly {ft.size} elements, not {pieces.len()}", file, line)
+        throw _bad_value(
+            str(ft),
+            text,
+            f"array must have exactly {ft.size} elements, not {pieces.len()}",
+            file,
+            line
+        )
     }
     if ft.array == ARRAY_BOUNDED and pieces.len() > ft.size {
-        throw _bad_value(str(ft), text, f"array must have not more than {ft.size} elements, not {pieces.len()}", file, line)
+        throw _bad_value(
+            str(ft),
+            text,
+            f"array must have not more than {ft.size} elements, not {pieces.len()}",
+            file,
+            line
+        )
     }
     var values: list[any] = []
     for piece in pieces {
@@ -220,7 +283,9 @@ fn _parse_type(text: str, package: str, file: str, line: int) -> FieldType {
     var size = 0
     if text.ends_with("]") {
         let open = text.rfind("[")
-        if open < 0 { throw IdlError(f"the type {text} ends with ']' but does not contain a '['", file, line) }
+        if open < 0 {
+            throw IdlError(f"the type {text} ends with ']' but does not contain a '['", file, line)
+        }
         var size_text = text.slice(open + 1, text.len() - 1)
         element = text.slice(0, open)
         if size_text.is_empty() {
@@ -233,7 +298,11 @@ fn _parse_type(text: str, package: str, file: str, line: int) -> FieldType {
             }
             let parsed = parse_int_text(size_text)
             if parsed == null or (parsed ?? 0) <= 0 {
-                throw IdlError(f"the size of array type '{text}' must be a valid integer value > 0, optionally prefixed with '<=' if it is only an upper bound", file, line)
+                throw IdlError(
+                    f"the size of array type '{text}' must be a valid integer value > 0, optionally prefixed with '<=' if it is only an upper bound",
+                    file,
+                    line
+                )
             }
             size = parsed ?? 0
         }
@@ -242,15 +311,28 @@ fn _parse_type(text: str, package: str, file: str, line: int) -> FieldType {
         let cut = element.find("<=")
         let bound = parse_int_text(element.slice(cut + 2))
         if bound == null or (bound ?? 0) <= 0 {
-            throw IdlError(f"the upper bound of the string type '{element}' must be a valid integer value > 0", file, line)
+            throw IdlError(
+                f"the upper bound of the string type '{element}' must be a valid integer value > 0",
+                file,
+                line
+            )
         }
-        return FieldType(base: element.slice(0, cut), string_bound: bound ?? 0, array: array, size: size)
+        return FieldType(
+            base: element.slice(0, cut),
+            string_bound: bound ?? 0,
+            array: array,
+            size: size
+        )
     }
     if PRIMITIVES.contains(element) {
         return FieldType(base: element, array: array, size: size)
     }
-    if element == "time" { return FieldType(package: "builtin_interfaces", name: "Time", array: array, size: size) }
-    if element == "duration" { return FieldType(package: "builtin_interfaces", name: "Duration", array: array, size: size) }
+    if element == "time" {
+        return FieldType(package: "builtin_interfaces", name: "Time", array: array, size: size)
+    }
+    if element == "duration" {
+        return FieldType(package: "builtin_interfaces", name: "Duration", array: array, size: size)
+    }
     let parts = element.split("/")
     var pkg = package
     var name = element
@@ -265,17 +347,32 @@ fn _parse_type(text: str, package: str, file: str, line: int) -> FieldType {
     }
     if parts.len() == 1 and name == "Header" { pkg = "std_msgs" }
     if not valid_name(pkg) {
-        throw IdlError(f"'{pkg}' is an invalid package name. It should have the pattern '^(?!.*__)(?!.*_$)[a-z][a-z0-9_]*$'", file, line)
+        throw IdlError(
+            f"'{pkg}' is an invalid package name. It should have the pattern '^(?!.*__)(?!.*_$)[a-z][a-z0-9_]*$'",
+            file,
+            line
+        )
     }
     if not valid_message_name(name) {
-        throw IdlError(f"'{name}' is an invalid message name. It should have the pattern '^[A-Z][A-Za-z0-9]*$'", file, line)
+        throw IdlError(
+            f"'{name}' is an invalid message name. It should have the pattern '^[A-Z][A-Za-z0-9]*$'",
+            file,
+            line
+        )
     }
     return FieldType(package: pkg, name: name, array: array, size: size)
 }
 
 #: Parse the text of a `.msg` file for `package/msg/name`. `file` names it in errors and
 #: `first_line` is the line number of its first line.
-pub fn parse_msg(text: str, package: str, name: str, file: str = "<string>", kind: str = "msg", first_line: int = 1) -> MessageDef {
+pub fn parse_msg(
+    text: str,
+    package: str,
+    name: str,
+    file: str = "<string>",
+    kind: str = "msg",
+    first_line: int = 1
+) -> MessageDef {
     var fields: list[Field] = []
     var constants: list[Constant] = []
     var seen: dict[str, bool] = {}
@@ -304,24 +401,42 @@ pub fn parse_msg(text: str, package: str, name: str, file: str = "<string>", kin
                 default_text = rest.slice(split).lstrip()
             }
             if not valid_name(field_name) {
-                throw IdlError(f"'{field_name}' is an invalid field name. It should have the pattern '^(?!.*__)(?!.*_$)[a-z][a-z0-9_]*$'", file, number)
+                throw IdlError(
+                    f"'{field_name}' is an invalid field name. It should have the pattern '^(?!.*__)(?!.*_$)[a-z][a-z0-9_]*$'",
+                    file,
+                    number
+                )
             }
-            if seen.has(field_name) { throw IdlError(f"duplicate field name '{field_name}'", file, number) }
+            if seen.has(field_name) {
+                throw IdlError(f"duplicate field name '{field_name}'", file, number)
+            }
             seen[field_name] = true
             let ft = _parse_type(type_text, package, file, number)
             var default: any = null
-            if not default_text.is_empty() { default = _parse_value(ft, default_text, file, number) }
+            if not default_text.is_empty() {
+                default = _parse_value(ft, default_text, file, number)
+            }
             fields.push(Field(field_name, ft, default, number))
         } else {
             let constant_name = rest.slice(0, equals).rstrip()
             let value_text = rest.slice(equals + 1).lstrip()
             if not PRIMITIVES.contains(type_text) {
-                throw IdlError(f"the constant type '{type_text}' must be a primitive type", file, number)
+                throw IdlError(
+                    f"the constant type '{type_text}' must be a primitive type",
+                    file,
+                    number
+                )
             }
             if not valid_constant_name(constant_name) {
-                throw IdlError(f"'{constant_name}' is an invalid constant name. It should be upper case with single underscores", file, number)
+                throw IdlError(
+                    f"'{constant_name}' is an invalid constant name. It should be upper case with single underscores",
+                    file,
+                    number
+                )
             }
-            if seen.has(constant_name) { throw IdlError(f"duplicate constant name '{constant_name}'", file, number) }
+            if seen.has(constant_name) {
+                throw IdlError(f"duplicate constant name '{constant_name}'", file, number)
+            }
             seen[constant_name] = true
             let value = parse_primitive(type_text, 0, value_text, file, number)
             constants.push(Constant(type_text, constant_name, value, number))
@@ -338,7 +453,11 @@ fn _split_sections(text: str, count: int, what: str, file: str) -> list[any] {
         if lines[i].rstrip() == "---" { cuts.push(i) }
     }
     if cuts.len() != count - 1 {
-        throw IdlError(f"expected {count - 1} '---' separator(s) in a {what}, found {cuts.len()}", file, 1)
+        throw IdlError(
+            f"expected {count - 1} '---' separator(s) in a {what}, found {cuts.len()}",
+            file,
+            1
+        )
     }
     var start = 0
     var firsts: list[int] = []
@@ -401,7 +520,11 @@ pub fn check_references(set: InterfaceSet) -> void {
         let message = set.messages[name]
         for field in message.fields {
             if field.ftype.is_nested() and not set.messages.has(field.ftype.nested_name()) {
-                throw IdlError(f"{message.full_name()} refers to unknown message type {field.ftype.nested_name()}", message.file, field.line)
+                throw IdlError(
+                    f"{message.full_name()} refers to unknown message type {field.ftype.nested_name()}",
+                    message.file,
+                    field.line
+                )
             }
         }
     }

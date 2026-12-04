@@ -90,7 +90,28 @@ pub fn frag_datagrams(
         let start = i * size
         let kind = if i == count - 1 { K_FRAG | flags } else { K_FRAG }
         let chunk = payload.slice(start, min(total, start + size))
-        out.push(__prim__.bytes_pack(0, fmt, [head[0], head[1], head[2], head[3], kind, sub, pub_id, seq, pseq & 0xFFFFFFFF, ts, total, i, count, chunk]))
+        out.push(
+            __prim__.bytes_pack(
+                0,
+                fmt,
+                [
+                    head[0],
+                    head[1],
+                    head[2],
+                    head[3],
+                    kind,
+                    sub,
+                    pub_id,
+                    seq,
+                    pseq & 0xFFFFFFFF,
+                    ts,
+                    total,
+                    i,
+                    count,
+                    chunk,
+                ]
+            )
+        )
     }
     return out
 }
@@ -115,8 +136,20 @@ pub class Frame {
 }
 
 #: A whole-sample frame.
-pub fn data_frame(sub: int, pub_id: int, seq: int, pseq: int, ts: int, payload: bytes, flags: int = 0) -> Frame {
-    return Frame(DATA_FMT, [K_DATA | flags, sub, pub_id, seq, pseq & 0xFFFFFFFF, ts, payload], DATA_BYTES + payload.len())
+pub fn data_frame(
+    sub: int,
+    pub_id: int,
+    seq: int,
+    pseq: int,
+    ts: int,
+    payload: bytes,
+    flags: int = 0
+) -> Frame {
+    return Frame(
+        DATA_FMT,
+        [K_DATA | flags, sub, pub_id, seq, pseq & 0xFFFFFFFF, ts, payload],
+        DATA_BYTES + payload.len()
+    )
 }
 
 #: The fragment frames of a sample, all of them or only the indices in `only`.
@@ -141,14 +174,31 @@ pub fn frag_frames(
         let start = i * size
         let chunk = payload.slice(start, min(total, start + size))
         let kind = if i == count - 1 { K_FRAG | flags } else { K_FRAG }
-        out.push(Frame(FRAG_FMT, [kind, sub, pub_id, seq, pseq & 0xFFFFFFFF, ts, total, i, count, chunk], FRAG_BYTES + chunk.len()))
+        out.push(
+            Frame(
+                FRAG_FMT,
+                [kind, sub, pub_id, seq, pseq & 0xFFFFFFFF, ts, total, i, count, chunk],
+                FRAG_BYTES + chunk.len()
+            )
+        )
     }
     return out
 }
 
 #: Send every fragment of a sample through the connected socket `fd`, each a header packed here
 #: plus the chunk read in place from `payload` (no copy of the payload in this process).
-pub fn send_fragments(fd: int, head: list[any], sub: int, pub_id: int, seq: int, pseq: int, ts: int, payload: bytes, mtu: int, flags: int = 0) -> void {
+pub fn send_fragments(
+    fd: int,
+    head: list[any],
+    sub: int,
+    pub_id: int,
+    seq: int,
+    pseq: int,
+    ts: int,
+    payload: bytes,
+    mtu: int,
+    flags: int = 0
+) -> void {
     let size = frag_size(mtu)
     let total = payload.len()
     let count = (total + size - 1) // size
@@ -157,14 +207,44 @@ pub fn send_fragments(fd: int, head: list[any], sub: int, pub_id: int, seq: int,
         let start = i * size
         let n = min(total, start + size) - start
         let kind = if i == count - 1 { K_FRAG | flags } else { K_FRAG }
-        let h = __prim__.bytes_pack(0, fmt, [head[0], head[1], head[2], head[3], kind, sub, pub_id, seq, pseq & 0xFFFFFFFF, ts, total, i, count, n])
+        let h = __prim__.bytes_pack(
+            0,
+            fmt,
+            [
+                head[0],
+                head[1],
+                head[2],
+                head[3],
+                kind,
+                sub,
+                pub_id,
+                seq,
+                pseq & 0xFFFFFFFF,
+                ts,
+                total,
+                i,
+                count,
+                n,
+            ]
+        )
         let _sent = __prim__.net_send_parts(fd, h, payload, start, n)
     }
 }
 
 #: The frames that carry a sample: one DATA frame, or its fragments.
-pub fn sample_frames(sub: int, pub_id: int, seq: int, pseq: int, ts: int, payload: bytes, mtu: int, flags: int = 0) -> list[Frame] {
-    if fits_one(payload.len(), mtu) { return [data_frame(sub, pub_id, seq, pseq, ts, payload, flags)] }
+pub fn sample_frames(
+    sub: int,
+    pub_id: int,
+    seq: int,
+    pseq: int,
+    ts: int,
+    payload: bytes,
+    mtu: int,
+    flags: int = 0
+) -> list[Frame] {
+    if fits_one(payload.len(), mtu) {
+        return [data_frame(sub, pub_id, seq, pseq, ts, payload, flags)]
+    }
     return frag_frames(sub, pub_id, seq, pseq, ts, payload, mtu, null, flags)
 }
 
@@ -224,7 +304,16 @@ pub class Batch {
     }
 
     #: Add a whole-sample frame (what `data_frame` builds) without building it first.
-    pub fn add_data(self, sub: int, pub_id: int, seq: int, pseq: int, ts: int, payload: bytes, flags: int) -> void {
+    pub fn add_data(
+        self,
+        sub: int,
+        pub_id: int,
+        seq: int,
+        pseq: int,
+        ts: int,
+        payload: bytes,
+        flags: int
+    ) -> void {
         let n = DATA_BYTES + payload.len()
         if self.size > 0 and self.size + n > self.mtu - HEADER_BYTES { self.close() }
         self.fmts.push(DATA_FMT)
@@ -245,7 +334,11 @@ pub class Batch {
     #: Close the current datagram.
     pub fn close(self) -> void {
         if self.size == 0 { return }
-        let fmt = if self.fmts.len() == 2 and self.fmts[1] == DATA_FMT { HEADER_DATA_FMT } else { "".join(self.fmts) }
+        let fmt = if self.fmts.len() == 2 and self.fmts[1] == DATA_FMT {
+            HEADER_DATA_FMT
+        } else {
+            "".join(self.fmts)
+        }
         self.ready.push(__prim__.bytes_pack(0, fmt, self.values))
         self.fmts = [HEADER_FMT]
         self.values = [self.head[0], self.head[1], self.head[2], self.head[3]]
@@ -279,7 +372,21 @@ pub class Parsed {
     pub var off: int
     pub var n: int
 
-    pub fn init(self, kind: int, ack_req: bool, sub: int, pub_id: int, a: int, b: int, ts: int, payload: any, total: int, index: int, count: int, missing: list[(int, list[int])]) {
+    pub fn init(
+        self,
+        kind: int,
+        ack_req: bool,
+        sub: int,
+        pub_id: int,
+        a: int,
+        b: int,
+        ts: int,
+        payload: any,
+        total: int,
+        index: int,
+        count: int,
+        missing: list[(int, list[int])]
+    ) {
         self.kind = kind
         self.ack_req = ack_req
         self.sub = sub
@@ -308,7 +415,9 @@ pub fn parse_header(data: bytes) -> (int, int)? {
 #: The fields of a datagram holding exactly one DATA frame, as `bytes_unpack` returns them
 #: (magic, version, domain, key, kind, sub, pub, seq, pseq, ts, payload, end), or null.
 pub fn parse_single_data(data: bytes) -> list[any]? {
-    if data.len() < HEADER_BYTES + DATA_BYTES or data.at(HEADER_BYTES) & 0x7F != K_DATA { return null }
+    if data.len() < HEADER_BYTES + DATA_BYTES or data.at(HEADER_BYTES) & 0x7F != K_DATA {
+        return null
+    }
     try {
         let v = __prim__.bytes_unpack(HEADER_DATA_FMT, data, 0, 0)
         if v[11] != data.len() or v[0] != MAGIC or v[1] != VERSION { return null }
@@ -331,11 +440,26 @@ pub fn parse_frames(data: bytes) -> list[Parsed] {
             let req = raw & ACK_REQ != 0
             if kind == K_DATA {
                 let v = __prim__.bytes_unpack(DATA_FMT, data, pos, 0)
-                out.push(Parsed(kind, req, v[1], v[2], v[3], v[4], v[5], v[6], v[6].len(), 0, 1, none))
+                out.push(
+                    Parsed(kind, req, v[1], v[2], v[3], v[4], v[5], v[6], v[6].len(), 0, 1, none)
+                )
                 pos = v[7]
             } elif kind == K_FRAG {
                 let v = __prim__.bytes_unpack(FRAG_HEAD_FMT, data, pos, 0)
-                let f = Parsed(kind, req, v[1], v[2], v[3], v[4], v[5], data, v[6], v[7], v[8], none)
+                let f = Parsed(
+                    kind,
+                    req,
+                    v[1],
+                    v[2],
+                    v[3],
+                    v[4],
+                    v[5],
+                    data,
+                    v[6],
+                    v[7],
+                    v[8],
+                    none
+                )
                 f.off = v[10]
                 f.n = v[9]
                 if f.off + f.n > n { break }
@@ -418,7 +542,18 @@ pub class TxStream {
     var hb_sent_at: int
     var resent_at: dict[int, int]
 
-    pub fn init(self, sid: int, ip: str, port: int, sub: int, pub_id: int, reliable: bool, keep_all: bool, cap: int, acked: Atomic) {
+    pub fn init(
+        self,
+        sid: int,
+        ip: str,
+        port: int,
+        sub: int,
+        pub_id: int,
+        reliable: bool,
+        keep_all: bool,
+        cap: int,
+        acked: Atomic
+    ) {
         self.sid = sid
         self.ip = ip
         self.port = port
@@ -495,7 +630,15 @@ pub class TxStream {
     #: Apply an acknack: release acknowledged samples and return the frames to resend (fragments
     #: only where the receiver listed them), at most `budget` frames. A sample resent less than one
     #: and a half round trips ago is not resent again (its repair may still be on the way).
-    pub fn on_acknack(self, next: int, missing: list[(int, list[int])], mtu: int, now: int, budget: int = 256, queued_ns: int = 0) -> list[Frame] {
+    pub fn on_acknack(
+        self,
+        next: int,
+        missing: list[(int, list[int])],
+        mtu: int,
+        now: int,
+        budget: int = 256,
+        queued_ns: int = 0
+    ) -> list[Frame] {
         self.rtt_sample = 0
         if self.hb_sent_at > 0 {
             let sample = max(1, now - self.hb_sent_at)
@@ -506,7 +649,7 @@ pub class TxStream {
         let gap = max(HB_FIRST_NS, self.rtt + self.rtt // 2) + queued_ns
         let upto = min(next - 1, self.last)
         if upto > self.acked_seq {
-            for s in (self.acked_seq + 1)..(upto + 1) {
+            for s in self.acked_seq + 1..upto + 1 {
                 self.held.remove(s)
                 self.resent_at.remove(s)
             }
@@ -516,12 +659,18 @@ pub class TxStream {
         }
         var outstanding = 0
         let size = frag_size(mtu)
-        for seq in self.held.keys() { outstanding += max(1, (self.held[seq].payload.len() + size - 1) // size) }
+        for seq in self.held.keys() {
+            outstanding += max(1, (self.held[seq].payload.len() + size - 1) // size)
+        }
         var lost = 0
         for (seq, frags) in missing {
             let h = self.held.get(seq)
             if h == null { continue }
-            lost += if frags.len() > 0 { frags.len() } else { max(1, (h.payload.len() + size - 1) // size) }
+            lost += if frags.len() > 0 {
+                frags.len()
+            } else {
+                max(1, (h.payload.len() + size - 1) // size)
+            }
         }
         self.loss = if outstanding > 0 { min(1.0, float(lost) / float(outstanding)) } else { 0.0 }
         var out: list[Frame] = []
@@ -539,9 +688,22 @@ pub class TxStream {
             let sample: Sample = s
             let only = if frags.len() == 0 { null } else { frags }
             if only == null and fits_one(sample.payload.len(), mtu) {
-                out.push(data_frame(self.sub, self.pub_id, seq, sample.pseq, sample.ts, sample.payload))
+                out.push(
+                    data_frame(self.sub, self.pub_id, seq, sample.pseq, sample.ts, sample.payload)
+                )
             } else {
-                for f in frag_frames(self.sub, self.pub_id, seq, sample.pseq, sample.ts, sample.payload, mtu, only) { out.push(f) }
+                for f in frag_frames(
+                    self.sub,
+                    self.pub_id,
+                    seq,
+                    sample.pseq,
+                    sample.ts,
+                    sample.payload,
+                    mtu,
+                    only
+                ) {
+                    out.push(f)
+                }
             }
             self.resent += 1
         }
@@ -629,7 +791,9 @@ class _Partial {
     }
 
     #: The reassembled payload.
-    pub fn join(self) -> bytes { return __prim__.bytes_join_ranges(self.chunks, self.offs, self.lens) }
+    pub fn join(self) -> bytes {
+        return __prim__.bytes_join_ranges(self.chunks, self.offs, self.lens)
+    }
 }
 
 #: The receiving end of one stream: reassembly, in-order delivery for RELIABLE (gaps held until
@@ -692,7 +856,19 @@ pub class RxStream {
     }
 
     #: Take in one fragment: `n` bytes at `off` in `buf`.
-    pub fn on_frag(self, seq: int, pseq: int, ts: int, total: int, index: int, count: int, buf: bytes, off: int, n: int, ack_req: bool) -> void {
+    pub fn on_frag(
+        self,
+        seq: int,
+        pseq: int,
+        ts: int,
+        total: int,
+        index: int,
+        count: int,
+        buf: bytes,
+        off: int,
+        n: int,
+        ack_req: bool
+    ) -> void {
         if seq > self.top { self.top = seq }
         if ack_req { self.ack_now = true }
         if seq < self.next or self.done.has(seq) or index >= count { return }
@@ -770,7 +946,9 @@ pub class RxStream {
     }
 
     #: Whether samples after a gap are waiting (a NACK is worth sending before the heartbeat).
-    pub fn has_gap(self) -> bool { return self.reliable and self.top > self.next and not self.done.has(self.next) }
+    pub fn has_gap(self) -> bool {
+        return self.reliable and self.top > self.next and not self.done.has(self.next)
+    }
 
     #: The acknack for this stream: `(next, missing)`.
     pub fn acknack(self, now: int) -> (int, list[(int, list[int])]) {

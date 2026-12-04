@@ -16,7 +16,6 @@ fn ready() -> bool {
     return gpu.is_available() and fusion_enabled()
 }
 
-
 fn holding(shape: list[int], values: list[float], dtype: int = FLOAT32) -> NDArray {
     let a = NDArray(shape, dtype)
     a.upload(values)
@@ -255,7 +254,10 @@ fn test_a_reduction_reads_the_fused_chain() -> void {
     let product = left * b
     flush_pending()
     for value in product.to_list() { expected += value }
-    assert_true(math.fabs(total - expected) <= 1.0e-3 * (1.0 + math.fabs(expected)), "sum of a chain")
+    assert_true(
+        math.fabs(total - expected) <= 1.0e-3 * (1.0 + math.fabs(expected)),
+        "sum of a chain"
+    )
 }
 
 fn dividing(stepwise: bool, a: NDArray, b: NDArray) -> NDArray {
