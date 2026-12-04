@@ -87,9 +87,7 @@ class Parser:
             return e
         if tok == "Scalar":
             (a,) = self.args()
-            if a[0] != "num":
-                raise SyntaxError("Scalar() of a non-literal")
-            return ("num", np.float32(a[1]), "f")
+            return ("scalar", a)
         if tok.startswith("std::"):
             return ("call", tok[5:], self.args())
         if re.match(r"\d", tok):
@@ -134,6 +132,9 @@ class Emitter:
             return ("call", node[1], [self.fold(x) for x in node[2]])
         if kind == "cmp":
             return ("cmp", node[1], self.fold(node[2]), self.fold(node[3]))
+        if kind == "scalar":
+            a = self.fold(node[1])
+            return ("num", np.float32(a[1]), "f") if a[0] == "num" else a
         return node
 
     def sign(self, node):
@@ -184,8 +185,10 @@ class Emitter:
             fn = node[1]
             args = node[2]
             if fn == "pow":
+                if args[1][0] == "num" and float(args[1][1]) == -0.5:
+                    return f"_rsqrtf({self.emit(args[0])})"
                 if args[1][0] != "num" or float(args[1][1]) != 2.0:
-                    raise SyntaxError("pow with exponent other than 2")
+                    raise SyntaxError("pow with exponent other than 2 or -1/2")
                 return f"_sq({self.emit(args[0])})"
             names = {
                 "sqrt": "_sqrt",

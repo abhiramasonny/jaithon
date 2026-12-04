@@ -67,6 +67,15 @@ void tape_gps(const gnssSample &s, bool armed, bool in_air, bool at_rest)
 	fprintf(g_tape, " %d %d %d %d %d %d\n", s.usable, s.sacc_passes_strict, s.selection_count, armed, in_air, at_rest);
 }
 
+void tape_airspeed(const airspeedSample &s)
+{
+	if (!g_tape) { return; }
+	fprintf(g_tape, "A %llu", (unsigned long long)s.time_us);
+	f32(g_tape, s.true_airspeed);
+	f32(g_tape, s.eas2tas);
+	fprintf(g_tape, "\n");
+}
+
 void tape_flag(const char *name, bool value)
 {
 	if (g_tape) { fprintf(g_tape, "F %s %d\n", name, value); }
@@ -88,8 +97,18 @@ static void write_outputs(Ekf &e, bool ok)
 	f32(g_out, e._gpos.altitude());
 	for (int i = 0; i < State::size; i++) { f32(g_out, e.P(i, i)); }
 	const auto &r = e._state_reset_status.reset_count;
-	fprintf(g_out, " %llu %u %u %u %u %u %u %u %u\n", (unsigned long long)e._control_status.value, e._fault_status.value,
+	fprintf(g_out, " %llu %u %u %u %u %u %u %u %u", (unsigned long long)e._control_status.value, e._fault_status.value,
 		e._information_events.value, r.velNE, r.velD, r.posNE, r.posD, r.quat, r.hagl);
+	for (const auto *a : {&e._aid_src_airspeed, &e._aid_src_sideslip}) {
+		f32(g_out, a->innovation);
+		f32(g_out, a->innovation_variance);
+		f32(g_out, a->test_ratio);
+		fprintf(g_out, " %d %d", a->innovation_rejected, a->fused);
+	}
+	f32(g_out, e._yawEstimator._true_airspeed);
+	f32(g_out, e._yawEstimator.getYaw());
+	f32(g_out, e._yawEstimator.getYawVar());
+	fprintf(g_out, "\n");
 }
 
 void tape_update(Ekf &e, bool ok)
@@ -137,7 +156,8 @@ static const Param kParams[] = {
 	{"EKF2_GYR_B_LIM", 0.15}, {"EKF2_MIN_RNG", 0.01}, {"EKF2_TERR_NOISE", 5.0}, {"EKF2_TERR_GRAD", 0.5},
 	{"EKF2_RNG_CTRL", 1}, {"EKF2_RNG_FOG", 1.0}, {"EKF2_RNG_SFE", 0.05}, {"EKF2_ARSP_THR", 0.0},
 	{"EKF2_DRAG_CTRL", 0}, {"EKF2_MCOEF", 0.12}, {"EKF2_BCOEF_X", 0.0}, {"EKF2_BCOEF_Y", 0.0},
-	{"EKF2_GPS_YAW_RST", 0.5},
+	{"EKF2_GPS_YAW_RST", 0.5}, {"EKF2_ASP_DELAY", 100}, {"EKF2_TAS_GATE", 5.0}, {"EKF2_EAS_NOISE", 1.4},
+	{"EKF2_FUSE_BETA", 0}, {"EKF2_BETA_GATE", 5.0}, {"EKF2_BETA_NOISE", 0.3}, {"EKF2_ASPD_MAX", 20.0},
 };
 
 static void apply_param(Ekf &e, const char *name, double v)
@@ -166,6 +186,9 @@ static void apply_param(Ekf &e, const char *name, double v)
 	I("EKF2_RNG_CTRL", ekf2_rng_ctrl) F("EKF2_RNG_FOG", ekf2_rng_fog) F("EKF2_RNG_SFE", ekf2_rng_sfe)
 	F("EKF2_ARSP_THR", ekf2_arsp_thr) I("EKF2_DRAG_CTRL", ekf2_drag_ctrl) F("EKF2_MCOEF", ekf2_mcoef)
 	F("EKF2_BCOEF_X", ekf2_bcoef_x) F("EKF2_BCOEF_Y", ekf2_bcoef_y)
+	F("EKF2_ASP_DELAY", ekf2_asp_delay) F("EKF2_TAS_GATE", ekf2_tas_gate) F("EKF2_EAS_NOISE", ekf2_eas_noise)
+	I("EKF2_FUSE_BETA", ekf2_fuse_beta) F("EKF2_BETA_GATE", ekf2_beta_gate) F("EKF2_BETA_NOISE", ekf2_beta_noise)
+	F("EKF2_ASPD_MAX", ekf2_aspd_max)
 #undef F
 #undef I
 	if (!strcmp(name, "EKF2_SENS_EN")) {
@@ -186,13 +209,117 @@ static void apply_param(Ekf &e, const char *name, double v)
 	exit(2);
 }
 
-static void configure(Ekf &e)
+static void set_param(Ekf &e, const char *name, double value)
 {
-	for (const auto &p : kParams) {
-		if (g_tape) { fprintf(g_tape, "P %s %.17g\n", p.name, p.value); }
-		apply_param(e, p.name, p.value);
+	if (g_tape) { fprintf(g_tape, "P %s %.17g\n", name, value); }
+	apply_param(e, name, value);
+}
+
+// Fixed-wing scenarios enable airspeed fusion above 2 m/s and synthetic sideslip fusion.
+static void configure(Ekf &e, const std::string &scenario)
+{
+	for (const auto &p : kParams) { set_param(e, p.name, p.value); }
+	if (scenario.rfind("sim_fw", 0) == 0) {
+		set_param(e, "EKF2_ARSP_THR", 2.0);
+		set_param(e, "EKF2_FUSE_BETA", 1);
 	}
 	e.updateParameters();
+}
+
+// Fixed-wing-like flight heading 45 degrees at 6 m/s ground speed, airspeed 100 Hz (5 m/s true, so the wind is a
+// 1 m/s tailwind): wind start from airspeed, gate rejections, airspeed loss and 10 s fusion failure, sideslip with
+// and without airspeed, dead reckoning on air data after GNSS loss, fixed-wing and transition flag changes.
+static void scenario_fw(SensorSimulator &sim, EkfTap &ekf, const std::string &name)
+{
+	const Vector3f cruise(4.2426407f, 4.2426407f, 0.f);
+	sim.simulateOrientation(Quatf(Eulerf(0.f, 0.f, math::radians(45.f))));
+	ekf.set_is_fixed_wing(true);
+
+	if (name == "sim_fw_short") {
+		sim._gps.setMinRequiredGnssHealthTime(1000000);
+		sim.startGps();
+		sim.startAirspeedSensor();
+		sim.runSeconds(2.5f);
+		ekf.set_vehicle_at_rest(false);
+		sim.setTrajectoryTargetVelocity(cruise);
+		sim.runTrajectorySeconds(1.f);
+		ekf.set_in_air_status(true);
+		sim._airspeed.setData(5.f, 4.8f);
+		sim.runTrajectorySeconds(2.f);
+		sim._airspeed.setData(25.f, 24.f);
+		sim.runTrajectorySeconds(0.5f);
+		sim._airspeed.setData(5.f, 4.8f);
+		sim.runTrajectorySeconds(0.5f);
+		sim.stopGps();
+		sim.runTrajectorySeconds(2.f);
+
+	} else if (name == "sim_fw") {
+		sim.startAirspeedSensor();
+		sim.runSeconds(2);
+		sim.startGps();
+		sim.runSeconds(10);
+		ekf.set_in_air_status(true);
+		ekf.set_vehicle_at_rest(false);
+		sim.setTrajectoryTargetVelocity(cruise);
+		sim.runTrajectorySeconds(1.5f);
+		sim._airspeed.setData(5.f, 4.8f);
+		sim.runTrajectorySeconds(12);
+		sim._airspeed.setData(25.f, 24.f);
+		sim.runTrajectorySeconds(2);
+		sim._airspeed.setData(5.f, 4.8f);
+		sim.runTrajectorySeconds(4);
+		sim.stopAirspeedSensor();
+		sim.runTrajectorySeconds(3);
+		sim.startAirspeedSensor();
+		sim.runTrajectorySeconds(5);
+		sim.stopGps();
+		sim.runTrajectorySeconds(20);
+		sim.startGps();
+		sim.runTrajectorySeconds(10);
+		ekf.set_is_fixed_wing(false);
+		sim.runTrajectorySeconds(3);
+		ekf.set_is_fixed_wing(true);
+		sim.runTrajectorySeconds(5);
+		sim._airspeed.setData(25.f, 24.f);
+		sim.runTrajectorySeconds(12);
+		sim._airspeed.setData(5.f, 4.8f);
+		sim.runTrajectorySeconds(6);
+		sim.setTrajectoryTargetVelocity(Vector3f(0.f, 0.f, 0.f));
+		sim._airspeed.setData(0.f, 0.f);
+		sim.runTrajectorySeconds(4);
+		ekf.set_in_air_status(false);
+		ekf.set_vehicle_at_rest(true);
+		sim.runTrajectorySeconds(4);
+
+	} else if (name == "sim_fw_beta") {
+		sim.runSeconds(2);
+		sim.startGps();
+		sim.runSeconds(10);
+		ekf.set_in_air_status(true);
+		ekf.set_vehicle_at_rest(false);
+		sim.setTrajectoryTargetVelocity(cruise);
+		sim.runTrajectorySeconds(10);
+		sim.stopGps();
+		sim.runTrajectorySeconds(9);
+		sim._airspeed.setData(5.f, 4.8f);
+		sim.startAirspeedSensor();
+		sim.runTrajectorySeconds(10);
+		sim.startGps();
+		sim.runTrajectorySeconds(8);
+		ekf.set_is_fixed_wing(false);
+		sim.runTrajectorySeconds(3);
+		ekf.set_in_transition(true);
+		sim.runTrajectorySeconds(4);
+		ekf.set_in_transition(false);
+		ekf.set_is_fixed_wing(true);
+		sim.runTrajectorySeconds(3);
+		sim.stopAirspeedSensor();
+		sim.runTrajectorySeconds(12);
+
+	} else {
+		fprintf(stderr, "unknown scenario %s\n", name.c_str());
+		exit(2);
+	}
 }
 
 // Scenarios on PX4's sensor simulator: IMU 200 Hz, mag and baro 80 Hz, GNSS 5 Hz.
@@ -258,6 +385,9 @@ static void scenario_sim(SensorSimulator &sim, EkfTap &ekf, const std::string &n
 		sim._imu.setData(Vector3f(0.f, 0.f, -CONSTANTS_ONE_G), Vector3f(0.f, 0.f, 0.f));
 		sim.runSeconds(10);
 
+	} else if (name.rfind("sim_fw", 0) == 0) {
+		scenario_fw(sim, ekf, name);
+
 	} else {
 		fprintf(stderr, "unknown scenario %s\n", name.c_str());
 		exit(2);
@@ -270,7 +400,7 @@ static void gen(const std::string &scenario, const std::string &dir, double seco
 	g_out = fopen((dir + "/" + scenario + ".out").c_str(), "w");
 
 	auto ekf = std::make_shared<EkfTap>();
-	configure(ekf->e);
+	configure(ekf->e, scenario);
 	SensorSimulator sim(ekf);
 
 	if (scenario.rfind("sim_", 0) == 0) {
@@ -294,6 +424,7 @@ struct Call {
 	magSample mag;
 	baroSample baro;
 	gnssSample gps;
+	airspeedSample asp;
 	char name[16];
 	bool value;
 	std::string pname;
@@ -350,6 +481,10 @@ static std::vector<Call> load_tape(const char *path)
 			c.gps.sacc_passes_strict = z;
 			c.gps.selection_count = w;
 			break;
+		case 'A':
+			sscanf(line + 2, "%llu %f %f", &t, &c.asp.true_airspeed, &c.asp.eas2tas);
+			c.asp.time_us = t;
+			break;
 		case 'F':
 			sscanf(line + 2, "%15s %d", c.name, &a);
 			c.value = a;
@@ -371,10 +506,13 @@ static void replay(Ekf &e, const std::vector<Call> &calls)
 		case 'I': e.setIMUData(c.imu); tape_after_imu(e); break;
 		case 'M': e.setMagData(c.mag); break;
 		case 'B': e.setBaroData(c.baro); break;
+		case 'A': e.setAirspeedData(c.asp); break;
 		case 'G': e.setGpsData(c.gps); break;
 		case 'F':
 			if (!strcmp(c.name, "in_air")) { e.set_in_air_status(c.value); }
 			else if (!strcmp(c.name, "at_rest")) { e.set_vehicle_at_rest(c.value); }
+			else if (!strcmp(c.name, "fixed_wing")) { e.set_is_fixed_wing(c.value); }
+			else if (!strcmp(c.name, "in_transition")) { e.set_in_transition(c.value); }
 			break;
 		case 'U': {
 				bool ok = e.update();
@@ -401,10 +539,13 @@ static void replay_timed(Ekf &e, const std::vector<Call> &calls)
 			break;
 		case 'M': e.setMagData(c.mag); break;
 		case 'B': e.setBaroData(c.baro); break;
+		case 'A': e.setAirspeedData(c.asp); break;
 		case 'G': e.setGpsData(c.gps); break;
 		case 'F':
 			if (!strcmp(c.name, "in_air")) { e.set_in_air_status(c.value); }
 			else if (!strcmp(c.name, "at_rest")) { e.set_vehicle_at_rest(c.value); }
+			else if (!strcmp(c.name, "fixed_wing")) { e.set_is_fixed_wing(c.value); }
+			else if (!strcmp(c.name, "in_transition")) { e.set_in_transition(c.value); }
 			break;
 		case 'U': e.update(); break;
 		default: break;
@@ -453,7 +594,7 @@ int main(int argc, char **argv)
 		return 0;
 	}
 
-	fprintf(stderr, "usage: ekfref gen <sim_ground|sim_flight|sim_nogps|sim_short|replay.csv> <dir> [seconds]\n"
+	fprintf(stderr, "usage: ekfref gen <sim_ground|sim_flight|sim_nogps|sim_short|sim_fw|sim_fw_beta|sim_fw_short|replay.csv> <dir> [seconds]\n"
 		"       ekfref replay <tape> <out>\n       ekfref bench <tape> <reps>\n");
 	return 2;
 }

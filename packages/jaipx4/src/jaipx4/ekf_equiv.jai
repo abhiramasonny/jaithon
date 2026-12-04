@@ -51,6 +51,7 @@ pub class TapeReport {
             Group("covariance"),
             Group("flags"),
             Group("output"),
+            Group("aid"),
         ]
         self.updates = 0
         self.imu = 0
@@ -104,6 +105,29 @@ fn _cmp_out(e: Estimator, w: list[float], ok: bool, r: TapeReport, at: int) -> v
     gs[3].add(float(e.bits(ekf.B_FS, 12)), w[55], f"update {at} fault status")
     gs[3].add(float(e.bits(ekf.B_IE, 19)), w[56], f"update {at} information events")
     for i in 0..6 { gs[3].add(float(e.n[ekf.N_RC + i]), w[57 + i], f"update {at} reset count {i}") }
+    if w.len() > 63 { _cmp_aid(e, w, gs[5], at) }
+}
+
+fn _cmp_aid(e: Estimator, w: list[float], g: Group, at: int) -> void {
+    let names = ["airspeed", "sideslip"]
+    let rep = [0.0] * ekf.AR_SIZE
+    for k in 0..2 {
+        ekf.ekf_aid_report(e.f, e.d, e.n, e.b, ekf.A_ASPD + k, rep)
+        let o = 63 + 5 * k
+        let s = names[k]
+        g.add(round32(rep[ekf.AR_INNOV]), round32(w[o]), f"update {at} {s} innovation")
+        g.add(round32(rep[ekf.AR_IVAR]), round32(w[o + 1]), f"update {at} {s} innovation variance")
+        g.add(round32(rep[ekf.AR_TR]), round32(w[o + 2]), f"update {at} {s} test ratio")
+        g.add(rep[ekf.AR_REJECTED], w[o + 3], f"update {at} {s} rejected")
+        g.add(rep[ekf.AR_FUSED], w[o + 4], f"update {at} {s} fused")
+    }
+    g.add(round32(e.f[ekf.F_GSF + ekf.GSF_TAS]), round32(w[73]), f"update {at} gsf airspeed")
+    g.add(round32(e.f[ekf.F_GSF + ekf.GSF_YAW]), round32(w[74]), f"update {at} gsf yaw")
+    g.add(
+        round32(e.f[ekf.F_GSF + ekf.GSF_YAW_VAR]),
+        round32(w[75]),
+        f"update {at} gsf yaw variance"
+    )
 }
 
 fn _cmp_output(e: Estimator, w: list[float], r: TapeReport, at: int) -> void {
@@ -180,6 +204,9 @@ pub fn compare_tape(tape: str, out: str, max_updates: int) -> TapeReport {
                 [int(v[10]), int(v[11]), int(v[20])],
                 [_bit(v[13]), _bit(v[14]), _bit(v[18]), _bit(v[19])]
             )
+        } elif kind == "A" {
+            let v = _nums(line)
+            e.set_airspeed(int(v[0]), v[1], v[2])
         } elif kind == "F" {
             let parts = line.split(" ")
             let on = parts[2] == "1"
@@ -187,6 +214,10 @@ pub fn compare_tape(tape: str, out: str, max_updates: int) -> TapeReport {
                 e.set_in_air(on)
             } elif parts[1] == "at_rest" {
                 e.set_at_rest(on)
+            } elif parts[1] == "fixed_wing" {
+                e.set_fixed_wing(on)
+            } elif parts[1] == "in_transition" {
+                e.set_in_transition(on)
             }
         } elif kind == "U" {
             let ok = e.update()
@@ -212,9 +243,7 @@ pub fn load_tape(e: Estimator, tape: str) -> tuple[int, int] {
         if line != "" and line[0] != "P" and line[0] != "X" { count += 1 }
     }
     let d = [0.0] * (ekf.D_SIZE + ekf.TAPE_D * count)
-    for i in 0..ekf.D_SIZE { d[i] = e.d[i] }
     let n = [0] * (ekf.N_SIZE + ekf.TAPE_N * count)
-    for i in 0..ekf.N_SIZE { n[i] = e.n[i] }
     var k = 0
     var imu = 0
     for line in lines {
@@ -235,7 +264,13 @@ pub fn load_tape(e: Estimator, tape: str) -> tuple[int, int] {
         }
         if kind == "F" {
             let parts = line.split(" ")
-            n[ni] = if parts[1] == "in_air" { 5 } else { 6 }
+            let kinds: dict[str, int] = {
+                "in_air": 5,
+                "at_rest": 6,
+                "fixed_wing": 9,
+                "in_transition": 10,
+            }
+            n[ni] = kinds[parts[1]]
             n[ni + 5] = int(parts[2])
             continue
         }
@@ -246,6 +281,10 @@ pub fn load_tape(e: Estimator, tape: str) -> tuple[int, int] {
             imu += 1
             for j in 0..8 { d[di + j] = round32(v[1 + j]) }
             for j in 0..3 { n[ni + 5 + j] = int(v[9 + j]) }
+        } elif kind == "A" {
+            n[ni] = 8
+            d[di] = round32(v[1])
+            d[di + 1] = round32(v[2])
         } elif kind == "M" {
             n[ni] = 2
             for j in 0..3 { d[di + j] = round32(v[1 + j]) }
@@ -270,6 +309,8 @@ pub fn load_tape(e: Estimator, tape: str) -> tuple[int, int] {
             n[ni + 8] = int(v[19])
         }
     }
+    for i in 0..ekf.D_SIZE { d[i] = e.d[i] }
+    for i in 0..ekf.N_SIZE { n[i] = e.n[i] }
     e.d = d
     e.n = n
     return (count, imu)

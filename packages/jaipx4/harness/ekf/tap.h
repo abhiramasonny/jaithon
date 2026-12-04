@@ -9,6 +9,7 @@ void tape_imu(const imuSample &s);
 void tape_mag(const magSample &s);
 void tape_baro(const baroSample &s);
 void tape_gps(const gnssSample &s, bool armed, bool in_air, bool at_rest);
+void tape_airspeed(const airspeedSample &s);
 void tape_flag(const char *name, bool value);
 void tape_unsupported(const char *what);
 void tape_update(Ekf &e, bool ok);
@@ -28,7 +29,7 @@ public:
 		tape_gps(s, f.armed, f.in_air, f.vehicle_at_rest);
 		e.setGpsData(s);
 	}
-	void setAirspeedData(const airspeedSample &s) { tape_unsupported("airspeed"); e.setAirspeedData(s); }
+	void setAirspeedData(const airspeedSample &s) { tape_airspeed(s); e.setAirspeedData(s); }
 	void setRangeData(const estimator::sensor::rangeSample &s) { tape_unsupported("range"); e.setRangeData(s); }
 	void set_rangefinder_limits(float a, float b) { e.set_rangefinder_limits(a, b); }
 	void setOpticalFlowData(const flowSample &s, uint8_t i = 0) { tape_unsupported("flow"); e.setOpticalFlowData(s, i); }
@@ -36,6 +37,8 @@ public:
 	void setGnssYawData(const gnssYawSample &s) { tape_unsupported("gnss_yaw"); e.setGnssYawData(s); }
 	void set_in_air_status(bool v) { tape_flag("in_air", v); e.set_in_air_status(v); }
 	void set_vehicle_at_rest(bool v) { tape_flag("at_rest", v); e.set_vehicle_at_rest(v); }
+	void set_is_fixed_wing(bool v) { tape_flag("fixed_wing", v); e.set_is_fixed_wing(v); }
+	void set_in_transition(bool v) { tape_flag("in_transition", v); e.set_in_transition(v); }
 	void set_gnss_yaw_reset_wait(uint32_t us) { e.set_gnss_yaw_reset_wait(us); }
 	bool update() { bool ok = e.update(); tape_update(e, ok); return ok; }
 

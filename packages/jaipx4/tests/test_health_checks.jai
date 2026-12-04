@@ -436,7 +436,7 @@ fn test_failure_detector_flags_and_refusal() -> void {
     assert_true(x.has_text("Preflight Fail: Imbalanced propeller detected"))
 }
 
-const F_AID_TRF: int = 1355
+const F_AID_TRF: int = 2535
 const AID_STRIDE: int = 18
 
 fn test_ekf_status_report_follows_ekf_helper_test_ratios() -> void {

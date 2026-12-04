@@ -1,6 +1,6 @@
 #: PX4's EKF2 module (src/modules/ekf2/EKF2.cpp) around `jaipx4.ekf`: per IMU sample it hands the filter the new
-#: baro, GNSS and magnetometer data and the delayed system flags, runs an update and publishes local and global
-#: position and attitude from the output predictor.
+#: airspeed, baro, GNSS and magnetometer data and the delayed system flags, runs an update and publishes local and
+#: global position and attitude from the output predictor.
 from std.linalg import round32
 import std.math as math
 import .ekf as ekf
@@ -24,11 +24,17 @@ pub class Ekf2 {
     #: `estimator_status` test ratios and bias variances (`ekf.ST_*` slots), refreshed on each filter update.
     pub var status: list[float]
     pub var status_time: int
+    #: `estimator_aid_src_airspeed` and `estimator_aid_src_sideslip` (`ekf.AR_*` slots), refreshed on each filter update.
+    pub var aid_airspeed: list[float]
+    pub var aid_sideslip: list[float]
     var flags: list[list[any]]
     var last_flags: list[bool]
     var bias_last: list[float]
     var bias_last_ts: int
     var status_flags_last: list[bool]?
+    var aspd_valid: list[float]?
+    var aspd_raw: list[float]?
+    var aspd_valid_last: int
 
     pub fn init(self, p: ParamStore) {
         self.est = Estimator()
@@ -48,30 +54,38 @@ pub class Ekf2 {
         self.updates = 0
         self.status = [math.NAN] * ekf.ST_SIZE
         self.status_time = 0
+        self.aid_airspeed = [math.NAN] * ekf.AR_SIZE
+        self.aid_sideslip = [math.NAN] * ekf.AR_SIZE
+        self.aspd_valid = null
+        self.aspd_raw = null
+        self.aspd_valid_last = 0
         self.flags = []
-        self.last_flags = [false, false, false, false]
+        self.last_flags = [false, false, false, false, false, false]
         self.bias_last = [0.0] * 9
         self.bias_last_ts = 0
         self.status_flags_last = null
     }
 
-    #: Queue the system flags (`UpdateSystemFlagsSample`): armed, in air, at rest, in ground effect at time `t`.
+    #: Queue the system flags (`UpdateSystemFlagsSample`): armed, in air, at rest, in ground effect, flying as a fixed
+    #: wing (`vehicle_type`) and in VTOL transition at time `t`.
     pub fn system_flags(
         self,
         t: int,
         armed: bool,
         in_air: bool,
         at_rest: bool,
-        gnd_effect: bool
+        gnd_effect: bool,
+        fixed_wing: bool = false,
+        in_transition: bool = false
     ) -> void {
-        let cur = [armed, in_air, at_rest, gnd_effect]
+        let cur = [armed, in_air, at_rest, gnd_effect, fixed_wing, in_transition]
         var same = self.flags.len() > 0
-        for k in 0..4 {
+        for k in 0..6 {
             if cur[k] != self.last_flags[k] { same = false }
         }
         if same { return }
         self.last_flags = cur
-        let entry: list[any] = [t, armed, in_air, at_rest, gnd_effect]
+        let entry: list[any] = [t, armed, in_air, at_rest, gnd_effect, fixed_wing, in_transition]
         self.flags.push(entry)
     }
 
@@ -89,7 +103,58 @@ pub class Ekf2 {
         ekf.ekf_set_armed(e.f, e.d, e.n, e.b, fl[1])
         e.set_at_rest(fl[3])
         e.set_in_air(fl[2])
+        e.set_fixed_wing(fl[5])
+        e.set_in_transition(fl[6])
         if fl[4] { ekf.ekf_set_gnd_effect(e.f, e.d, e.n, e.b) }
+    }
+
+    #: An `airspeed_validated` sample: true and calibrated airspeed (m/s) and its `airspeed_source` (-1 disabled,
+    #: 0 ground minus wind, 1 to 3 sensors, 4 synthetic).
+    pub fn airspeed_validated(self, t: int, tas: float, cas: float, source: int) -> void {
+        self.aspd_valid = [float(t), tas, cas, float(source)]
+    }
+
+    #: A raw `airspeed` sample (true and indicated airspeed, m/s), used when no `airspeed_validated` came for 3 s.
+    pub fn airspeed(self, t_sample: int, tas: float, ias: float) -> void {
+        self.aspd_raw = [float(t_sample), tas, ias]
+    }
+
+    #: EKF2::UpdateAirspeedSample at IMU time `now` (ASPD_SCALE_1 taken as 1); `run` calls it.
+    pub fn update_airspeed(self, now: int) -> void {
+        let e = self.est
+        let v = self.aspd_valid
+        if v is not null {
+            self.aspd_valid = null
+            let t = int(v[0])
+            let tas = v[1]
+            let cas = v[2]
+            let source = int(v[3])
+            if not math.is_nan(tas) and not math.is_inf(tas) and source > 0 {
+                ekf.ekf_set_synthetic_airspeed(e.f, e.d, e.n, e.b, source == 4)
+                var cas2tas = 1.0
+                if not math.is_nan(cas) and
+                    not math.is_inf(cas) and
+                    round32(cas) > 1.1920928955078125e-07 {
+                    cas2tas = round32(round32(tas) / round32(cas))
+                }
+                e.set_airspeed(t, tas, cas2tas)
+            }
+            self.aspd_valid_last = t
+            return
+        }
+        let r = self.aspd_raw
+        if r is null or now - self.aspd_valid_last <= 3000000 { return }
+        self.aspd_raw = null
+        let tas = r[1]
+        let ias = r[2]
+        if math.is_nan(tas) or
+            math.is_inf(tas) or
+            math.is_nan(ias) or
+            math.is_inf(ias) or
+            not ias > 0.0 {
+            return
+        }
+        e.set_airspeed(int(r[0]), tas, round32(round32(tas) / round32(ias)))
     }
 
     #: One `Run()` on a new IMU sample from `s`; returns whether the filter updated (local position published).
@@ -105,6 +170,7 @@ pub class Ekf2 {
         ]
         let dv = [round32(s.accel[0] * adt), round32(s.accel[1] * adt), round32(s.accel[2] * adt)]
         e.set_imu(t, da, dv, gdt, adt, s.take_clipping())
+        self.update_airspeed(t)
         if s.baro_new { e.set_baro(s.baro_ts, s.baro_alt, false) }
         if s.gps_new {
             let pdop = 0.0
@@ -139,6 +205,8 @@ pub class Ekf2 {
             self._sensor_bias(s, t)
             self._status_flags(s, t)
             ekf.ekf_status_report(e.f, e.b, self.status)
+            ekf.ekf_aid_report(e.f, e.d, e.n, e.b, ekf.A_ASPD, self.aid_airspeed)
+            ekf.ekf_aid_report(e.f, e.d, e.n, e.b, ekf.A_BETA, self.aid_sideslip)
             self.status_time = t
         }
         self._publish_attitude(t)
