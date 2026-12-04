@@ -53,3 +53,7 @@ from .controllers.admittance import AdmittanceController, jacobian, damped_pseud
 export { SteeringKinematics, SteeringController, AckermannSteeringController, BicycleSteeringController }
 export { TricycleSteeringController, BICYCLE_CONFIG, TRICYCLE_CONFIG, ACKERMANN_CONFIG }
 export { MecanumDriveController, MecanumOdometry, AdmittanceController, jacobian, damped_pseudo_inverse }
+from .controllers.tricycle import TricycleController, TractionLimiter, SteeringLimiter, TricycleOdometry
+from .rate_limiter import RateLimiter, RateLimiterError
+
+export { TricycleController, TractionLimiter, SteeringLimiter, TricycleOdometry, RateLimiter, RateLimiterError }
