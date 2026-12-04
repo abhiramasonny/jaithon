@@ -1,0 +1,258 @@
+{
+ "runs": {
+  "gzw1": {
+   "climb_to_4.5m_s": 9.74,
+   "takeoff_to_loiter_s": 8.84,
+   "mission_s": 29.868,
+   "mission_to_touchdown_s": 27.748,
+   "hover_motor_mean": 0.7272105813154298,
+   "hover_thrust_estimate": 0.7265780568122864,
+   "hover_roll_deg": 1.3820709948176042,
+   "hover_pitch_deg": 3.471059348475135,
+   "acc_z_mean": -9.799950482982986,
+   "acc_xy_std": 0.004381269215322262,
+   "gyro_std": 0.0005988167189458603,
+   "rtf": 0.9009828416207644
+  },
+  "gzw2": {
+   "climb_to_4.5m_s": 9.784,
+   "takeoff_to_loiter_s": 8.852,
+   "mission_s": 30.072,
+   "mission_to_touchdown_s": 27.964,
+   "hover_motor_mean": 0.7271935069169271,
+   "hover_thrust_estimate": 0.7265462279319763,
+   "hover_roll_deg": 1.3845056460093144,
+   "hover_pitch_deg": 3.478306916484903,
+   "acc_z_mean": -9.799766550342174,
+   "acc_xy_std": 0.004593520757077403,
+   "gyro_std": 0.0006165981008684411,
+   "rtf": 0.8847870529981878
+  },
+  "gzw3": {
+   "climb_to_4.5m_s": 9.752,
+   "takeoff_to_loiter_s": 8.852,
+   "mission_s": 29.86,
+   "mission_to_touchdown_s": 27.756,
+   "hover_motor_mean": 0.7271918327927964,
+   "hover_thrust_estimate": 0.726565957069397,
+   "hover_roll_deg": 1.3905364668720364,
+   "hover_pitch_deg": 3.4891122815380298,
+   "acc_z_mean": -9.800177031615723,
+   "acc_xy_std": 0.00450738928340972,
+   "gyro_std": 0.0006151229236760766,
+   "rtf": 0.8879756835649665
+  },
+  "gzw4": {
+   "climb_to_4.5m_s": 9.708,
+   "takeoff_to_loiter_s": 8.84,
+   "mission_s": 29.82,
+   "mission_to_touchdown_s": 27.74,
+   "hover_motor_mean": 0.7271749904519254,
+   "hover_thrust_estimate": 0.7265321612358093,
+   "hover_roll_deg": 1.3989530118233586,
+   "hover_pitch_deg": 3.498687319450778,
+   "acc_z_mean": -9.799960539374553,
+   "acc_xy_std": 0.004406363089750787,
+   "gyro_std": 0.0006200819589643226,
+   "rtf": 0.872998099819255
+  },
+  "gzw5": {
+   "climb_to_4.5m_s": 9.748,
+   "takeoff_to_loiter_s": 8.84,
+   "mission_s": 29.764,
+   "mission_to_touchdown_s": 27.712,
+   "hover_motor_mean": 0.7272496296423372,
+   "hover_thrust_estimate": 0.7265528440475464,
+   "hover_roll_deg": 1.4033611792829883,
+   "hover_pitch_deg": 3.4912961644832525,
+   "acc_z_mean": -9.800259047061665,
+   "acc_xy_std": 0.0044605792392682295,
+   "gyro_std": 0.000613583110494719,
+   "rtf": 0.8841366961951003
+  },
+  "jzw1": {
+   "climb_to_4.5m_s": 9.796,
+   "takeoff_to_loiter_s": 8.888,
+   "mission_s": 29.82,
+   "mission_to_touchdown_s": 27.712,
+   "hover_motor_mean": 0.7272591143249613,
+   "hover_thrust_estimate": 0.7265393733978271,
+   "hover_roll_deg": 1.386063272456242,
+   "hover_pitch_deg": 3.4944502238636366,
+   "acc_z_mean": -9.80023359011895,
+   "acc_xy_std": 0.003925126352320439,
+   "gyro_std": 0.0005663587820804403,
+   "rtf": 9.262170199729882
+  },
+  "jzw2": {
+   "climb_to_4.5m_s": 9.796,
+   "takeoff_to_loiter_s": 8.84,
+   "mission_s": 29.768,
+   "mission_to_touchdown_s": 27.66,
+   "hover_motor_mean": 0.7271861659226023,
+   "hover_thrust_estimate": 0.7265374064445496,
+   "hover_roll_deg": 1.399031657897062,
+   "hover_pitch_deg": 3.500694379733594,
+   "acc_z_mean": -9.799946131741681,
+   "acc_xy_std": 0.003962613056137262,
+   "gyro_std": 0.0005452528575982731,
+   "rtf": 9.256721301200487
+  },
+  "jzw3": {
+   "climb_to_4.5m_s": 9.748,
+   "takeoff_to_loiter_s": 8.84,
+   "mission_s": 29.724,
+   "mission_to_touchdown_s": 27.632,
+   "hover_motor_mean": 0.7272440394305665,
+   "hover_thrust_estimate": 0.7266249060630798,
+   "hover_roll_deg": 1.4020766213223799,
+   "hover_pitch_deg": 3.4807478972534547,
+   "acc_z_mean": -9.79964701171055,
+   "acc_xy_std": 0.004041921497265809,
+   "gyro_std": 0.0005720063904134314,
+   "rtf": 9.123466367036498
+  }
+ },
+ "vs_ref": {
+  "gzw2": {
+   "takeoff_hover": {
+    "duration_s": 29.772,
+    "pos_rms_m": 0.04681218036516113,
+    "pos_max_m": 0.06516996181719263,
+    "z_rms_m": 0.04613526559094579,
+    "truth_pos_rms_m": 0.013605775034692973,
+    "roll_pitch_rms_deg": 0.03780630358443069,
+    "yaw_rms_deg": 0.09806604508730007
+   },
+   "mission": {
+    "duration_s": 29.868,
+    "pos_rms_m": 0.41587609235350936,
+    "pos_max_m": 1.278422239325757,
+    "z_rms_m": 0.08785530746163173,
+    "truth_pos_rms_m": 0.4425466300239875,
+    "roll_pitch_rms_deg": 2.686590982331085,
+    "yaw_rms_deg": 8.308120994543476
+   }
+  },
+  "gzw3": {
+   "takeoff_hover": {
+    "duration_s": 29.74,
+    "pos_rms_m": 0.07079216278330194,
+    "pos_max_m": 0.08984181402916633,
+    "z_rms_m": 0.0681982429880858,
+    "truth_pos_rms_m": 0.011203139218967128,
+    "roll_pitch_rms_deg": 0.0546253600044332,
+    "yaw_rms_deg": 0.13165579173350206
+   },
+   "mission": {
+    "duration_s": 29.86,
+    "pos_rms_m": 0.07343106277280491,
+    "pos_max_m": 0.10636127362371946,
+    "z_rms_m": 0.06676478396659921,
+    "truth_pos_rms_m": 0.026633782730650864,
+    "roll_pitch_rms_deg": 0.19248170895594835,
+    "yaw_rms_deg": 0.3978206232522396
+   }
+  },
+  "gzw4": {
+   "takeoff_hover": {
+    "duration_s": 29.672,
+    "pos_rms_m": 0.07572030873611126,
+    "pos_max_m": 0.09813028150305457,
+    "z_rms_m": 0.05165214486174547,
+    "truth_pos_rms_m": 0.014776368003044594,
+    "roll_pitch_rms_deg": 0.11933772582375653,
+    "yaw_rms_deg": 0.48970975495290586
+   },
+   "mission": {
+    "duration_s": 29.82,
+    "pos_rms_m": 0.09103750692954195,
+    "pos_max_m": 0.1520465913170146,
+    "z_rms_m": 0.06055104082934567,
+    "truth_pos_rms_m": 0.028250922925005133,
+    "roll_pitch_rms_deg": 0.3259572567562631,
+    "yaw_rms_deg": 1.5569738898716292
+   }
+  },
+  "gzw5": {
+   "takeoff_hover": {
+    "duration_s": 29.816,
+    "pos_rms_m": 0.03237246203403761,
+    "pos_max_m": 0.04813278308625646,
+    "z_rms_m": 0.02333524461136097,
+    "truth_pos_rms_m": 0.011514635205693406,
+    "roll_pitch_rms_deg": 0.07311542619215997,
+    "yaw_rms_deg": 0.452875574169065
+   },
+   "mission": {
+    "duration_s": 29.764,
+    "pos_rms_m": 0.038351881222569335,
+    "pos_max_m": 0.09764886527398951,
+    "z_rms_m": 0.021521387440796673,
+    "truth_pos_rms_m": 0.02155335375255894,
+    "roll_pitch_rms_deg": 0.1901684644368347,
+    "yaw_rms_deg": 0.5636473592101943
+   }
+  },
+  "jzw1": {
+   "takeoff_hover": {
+    "duration_s": 28.892,
+    "pos_rms_m": 0.14970586886786283,
+    "pos_max_m": 0.19280905863868283,
+    "z_rms_m": 0.13731004352374976,
+    "truth_pos_rms_m": 0.10852261955329169,
+    "roll_pitch_rms_deg": 0.19982616430058178,
+    "yaw_rms_deg": 0.6749302337719527
+   },
+   "mission": {
+    "duration_s": 29.82,
+    "pos_rms_m": 0.17993303698590873,
+    "pos_max_m": 0.27979021990995406,
+    "z_rms_m": 0.15205580700824592,
+    "truth_pos_rms_m": 0.12366392545926112,
+    "roll_pitch_rms_deg": 0.7820244540206428,
+    "yaw_rms_deg": 2.0643898428495433
+   }
+  },
+  "jzw2": {
+   "takeoff_hover": {
+    "duration_s": 28.896,
+    "pos_rms_m": 0.13601783632514494,
+    "pos_max_m": 0.21301180654095947,
+    "z_rms_m": 0.1202765509465118,
+    "truth_pos_rms_m": 0.07866643868521805,
+    "roll_pitch_rms_deg": 0.20445206103748007,
+    "yaw_rms_deg": 2.3856491492037524
+   },
+   "mission": {
+    "duration_s": 29.768,
+    "pos_rms_m": 0.13207612971136065,
+    "pos_max_m": 0.2501207976333925,
+    "z_rms_m": 0.10759416500717027,
+    "truth_pos_rms_m": 0.08592919028206195,
+    "roll_pitch_rms_deg": 0.7319077239486298,
+    "yaw_rms_deg": 2.468018507275073
+   }
+  },
+  "jzw3": {
+   "takeoff_hover": {
+    "duration_s": 28.868,
+    "pos_rms_m": 0.11226159046393887,
+    "pos_max_m": 0.16813438019283536,
+    "z_rms_m": 0.09681186292746247,
+    "truth_pos_rms_m": 0.06538266671863856,
+    "roll_pitch_rms_deg": 0.2164858038034503,
+    "yaw_rms_deg": 0.38817808167920564
+   },
+   "mission": {
+    "duration_s": 29.724,
+    "pos_rms_m": 0.1440694302464198,
+    "pos_max_m": 0.19060277214120666,
+    "z_rms_m": 0.11854682614858915,
+    "truth_pos_rms_m": 0.09498996839989006,
+    "roll_pitch_rms_deg": 0.6325006268043293,
+    "yaw_rms_deg": 1.7032416531739194
+   }
+  }
+ }
+}

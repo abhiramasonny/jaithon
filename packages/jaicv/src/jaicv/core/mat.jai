@@ -19,6 +19,7 @@ import std.gpu as gpu
 import std.math
 from std.gpu import Buffer, Kernel
 from std.core import Printable
+from .host import HostBuffer
 from .types import CV_32F, CV_MAKETYPE, CV_MAT_CN, CV_MAT_DEPTH
 from .types import Rect, Scalar, Size
 from .types import depth_is_integer, depth_max, depth_min, type_to_string
@@ -287,12 +288,6 @@ pub fn touch(storage: Buffer) -> void {
 
 fn generation_of(storage: Buffer) -> int { return _generations.get(storage.handle_of(), 0) }
 
-fn require_device(what: str) -> void {
-    if not gpu.is_available() {
-        throw RuntimeError(f"jaicv needs a GPU to {what}")
-    }
-}
-
 #: A dense two-dimensional array of pixels.
 pub class Mat: Printable {
     #: Number of rows.
@@ -343,9 +338,8 @@ pub class Mat: Printable {
             self.storage = storage
             return
         }
-        require_device("allocate a Mat")
         let count = max(1, rows * cols * channels)
-        self.storage = Buffer(count)
+        self.storage = if gpu.is_available() { Buffer(count) } else { HostBuffer(count) }
     }
 
     #: A matrix of zeros.

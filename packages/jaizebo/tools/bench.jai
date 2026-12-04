@@ -1,5 +1,5 @@
 #: jaiZebo's single-thread step time on the models `bench_mujoco.py` runs (same options, same PD stand for Go2).
-#: Run: `jaithon run packages/jaizebo/tools/bench.jai [steps] [reps]` from the repository root.
+#: Run: `jaithon run packages/jaizebo/tools/bench.jai [steps] [reps] [model]` from the repository root.
 import std.os as os
 from std.io import read_file
 from std.json import parse as parse_json
@@ -19,7 +19,10 @@ fn _pd(b: Builder) -> Builder {
     return b
 }
 
+var _only = ""
+
 fn _bench(name: str, b: Builder, key: int, hold: bool, steps: int, reps: int) -> void {
+    if _only != "" and name != _only { return }
     let w = World(b.build())
     var best = 1e9
     for _r in 0..reps {
@@ -45,6 +48,7 @@ fn main() -> void {
         if a.ends_with("bench.jai") and args.len() > k + 1 {
             steps = int(args[k + 1])
             if args.len() > k + 2 { reps = int(args[k + 2]) }
+            if args.len() > k + 3 { _only = args[k + 3] }
         }
     }
     _bench("go2_stand", _pd(load_mjcf(_MENAGERIE + "unitree_go2/scene.xml")), 0, true, steps, reps)

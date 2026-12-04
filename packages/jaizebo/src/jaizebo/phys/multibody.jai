@@ -1,6 +1,7 @@
 #: The compiled robot model: bodies, joints, geoms, meshes and actuators in flat arrays the typed tier reads,
 #: and `Builder`, which loaders fill in body order and which derives dof tables, inertia from geoms and defaults.
 import std.math as math
+from std.linalg import round32
 from .appearance import MaterialSpec, TextureSpec
 
 pub const JNT_FREE: int = 0
@@ -22,7 +23,15 @@ pub const CONE_PYRAMIDAL: int = 0
 pub const CONE_ELLIPTIC: int = 1
 
 pub const INT_EULER: int = 0
+pub const INT_RK4: int = 1
 pub const INT_IMPLICITFAST: int = 3
+
+pub const EQ_CONNECT: int = 0
+pub const EQ_WELD: int = 1
+pub const EQ_JOINT: int = 2
+pub const EQ_TENDON: int = 3
+#: Floats per equality in `Model.eq_float`: MuJoCo's 11 `eq_data` values, then solref (2) and solimp (5).
+pub const EQ_FLOATS: int = 18
 
 pub const BIAS_NONE: int = 0
 pub const BIAS_AFFINE: int = 1
@@ -449,6 +458,49 @@ pub class ActuatorSpec {
     }
 }
 
+#: An equality constraint as MuJoCo's `eq_*` fields: `kind` is `EQ_*`; `obj1`/`obj2` are bodies (connect, weld; obj2 0
+#: is the world), joints or tendons (-1 for none); `data` is MuJoCo's 11 `eq_data` values. For connect and weld between
+#: bodies `World` fills the second anchor (and the weld's relative pose when `relpose_auto`) from `qpos0`, as MuJoCo's
+#: compiler does.
+pub class EqSpec {
+    pub var name: str
+    pub var kind: int
+    pub var obj1: int
+    pub var obj2: int
+    pub var data: list[float]
+    pub var solref: list[float]
+    pub var solimp: list[float]
+    pub var active: bool
+    pub var relpose_auto: bool
+
+    pub fn init(self, name: str, kind: int, obj1: int, obj2: int) {
+        self.name = name
+        self.kind = kind
+        self.obj1 = obj1
+        self.obj2 = obj2
+        self.data = [0.0] * 11
+        if kind == EQ_JOINT or kind == EQ_TENDON { self.data[1] = 1.0 }
+        self.data[10] = 1.0
+        self.solref = [0.02, 1.0]
+        self.solimp = [0.9, 0.95, 0.001, 0.5, 2.0]
+        self.active = true
+        self.relpose_auto = true
+    }
+}
+
+#: A fixed tendon: length `sum coef[i] * q[joints[i]]` over hinge and slide joints.
+pub class TendonSpec {
+    pub var name: str
+    pub var joints: list[int]
+    pub var coefs: list[float]
+
+    pub fn init(self, name: str) {
+        self.name = name
+        self.joints = []
+        self.coefs = []
+    }
+}
+
 #: A named state: qpos, qvel and ctrl (empty lists keep the defaults).
 pub class KeySpec {
     pub var name: str
@@ -484,6 +536,8 @@ pub class Builder {
     pub var eulerdamp: bool
     pub var filterparent: bool
     pub var plugins: list[dict[str, any]]
+    pub var equalities: list[EqSpec]
+    pub var tendons: list[TendonSpec]
     pub var materials: dict[str, MaterialSpec]
     pub var textures: dict[str, TextureSpec]
     pub var mesh_materials: bool
@@ -508,6 +562,8 @@ pub class Builder {
         self.eulerdamp = true
         self.filterparent = true
         self.plugins = []
+        self.equalities = []
+        self.tendons = []
         self.materials = {}
         self.textures = {}
         self.mesh_materials = false
@@ -549,6 +605,42 @@ pub class Builder {
     ) -> int {
         self.meshes.push(MeshSpec(name, vert, face, file, scale))
         return self.meshes.len() - 1
+    }
+
+    #: Add a height field (`size` = x, y half extents, top, bottom; `elevation` row-major from -y), normalized to [0, 1]
+    #: in float32 as MuJoCo does, as a faceless mesh of (nrow, ncol, size, elevation, pad); returns its mesh index.
+    pub fn add_hfield(
+        self,
+        name: str,
+        nrow: int,
+        ncol: int,
+        size: list[float],
+        elevation: list[float]
+    ) -> int {
+        if nrow < 2 or ncol < 2 {
+            throw ValueError(f"hfield {name}: dimensions must be at least 2")
+        }
+        if elevation.len() != nrow * ncol {
+            throw ValueError(f"hfield {name}: elevation data length must match nrow*ncol")
+        }
+        if size.len() != 4 or size.any(|s| s <= 0.0) {
+            throw ValueError(f"hfield {name}: size needs 4 positive values")
+        }
+        var lo = round32(1e10)
+        var hi = round32(-1e10)
+        let data = elevation.map(|x| round32(x))
+        for x in data {
+            lo = min(lo, x)
+            hi = max(hi, x)
+        }
+        let span = round32(hi - lo)
+        let vert: list[float] = [float(nrow), float(ncol), size[0], size[1], size[2], size[3]]
+        for x in data {
+            let e = round32(x - lo)
+            vert.push(if span > 1e-14 { round32(e / span) } else { e })
+        }
+        while vert.len() % 3 != 0 { vert.push(0.0) }
+        return self.add_mesh(name, vert, [])
     }
 
     #: Add an actuator on joint index `joint`.
@@ -670,6 +762,28 @@ pub class Builder {
     pub fn joint_id(self, name: str) -> int {
         for (i, j) in self.joints.enumerate() {
             if j.name == name { return i }
+        }
+        return -1
+    }
+
+    #: Add an equality constraint of kind `EQ_*` between `obj1` and `obj2`.
+    pub fn add_equality(self, name: str, kind: int, obj1: int, obj2: int) -> EqSpec {
+        let e = EqSpec(name, kind, obj1, obj2)
+        self.equalities.push(e)
+        return e
+    }
+
+    #: Add a fixed tendon; append joints and coefficients to it.
+    pub fn add_tendon(self, name: str) -> TendonSpec {
+        let t = TendonSpec(name)
+        self.tendons.push(t)
+        return t
+    }
+
+    #: Index of the tendon called `name`, or -1.
+    pub fn tendon_id(self, name: str) -> int {
+        for (i, t) in self.tendons.enumerate() {
+            if t.name == name { return i }
         }
         return -1
     }
@@ -843,6 +957,19 @@ pub class Model {
     pub var actuator_bias: list[float]
     pub var pair_exclude: list[int]
     pub var key_names: list[str]
+    pub var neq: int
+    pub var eq_names: list[str]
+    #: Per equality: kind, obj1, obj2, active (4 ints).
+    pub var eq_int: list[int]
+    #: Per equality: `EQ_FLOATS` floats (eq_data, solref, solimp).
+    pub var eq_float: list[float]
+    pub var eq_relpose_auto: list[bool]
+    pub var ntendon: int
+    pub var tendon_names: list[str]
+    #: Per tendon its first wrap and wrap count (2 ints), then one joint id per wrap.
+    pub var ten_int: list[int]
+    #: Per tendon its length at `qpos0` and `invweight0` (2 floats), then one coefficient per wrap.
+    pub var ten_float: list[float]
     pub var key_qpos: list[list[float]]
     pub var key_qvel: list[list[float]]
     pub var key_ctrl: list[list[float]]
@@ -877,6 +1004,7 @@ pub class Model {
         self._joints(b)
         self._geoms(b)
         self._actuators(b)
+        self._equalities(b)
         self.key_names = b.keys.map(|k| k.name)
         self.key_qpos = b.keys.map(|k| if k.qpos.len() == self.nq { k.qpos } else { self.qpos0[:] })
         self.key_qvel = b.keys.map(|k| if k.qvel.len() == self.nv {
@@ -1127,6 +1255,21 @@ pub class Model {
             for k in 0..2 { self.geom_solref[2 * i + k] = g.solref[k] }
             for k in 0..5 { self.geom_solimp[5 * i + k] = g.solimp[k] }
             self.geom_rbound[i] = self._rbound(g, b)
+            if g.kind == GEOM_HFIELD {
+                let h = b.meshes[g.mesh].vert
+                self.geom_size[3 * i] = h[2]
+                self.geom_size[3 * i + 1] = h[3]
+                self.geom_size[3 * i + 2] = 0.25 * h[4] + 0.5 * h[5]
+                let box: list[float] = [
+                    0.0,
+                    0.0,
+                    0.5 * (h[4] - h[5]),
+                    h[2],
+                    h[3],
+                    0.5 * (h[4] + h[5]),
+                ]
+                for a in 0..6 { self.geom_lbox[6 * i + a] = box[a] }
+            }
             if g.kind == GEOM_MESH {
                 let mv = b.meshes[g.mesh].vert
                 var lo: list[float] = [1e300, 1e300, 1e300]
@@ -1168,6 +1311,11 @@ pub class Model {
         if g.kind == GEOM_CYLINDER { return math.sqrt(s[0] * s[0] + s[1] * s[1]) }
         if g.kind == GEOM_ELLIPSOID { return max(s[0], max(s[1], s[2])) }
         if g.kind == GEOM_BOX { return math.sqrt(s[0] * s[0] + s[1] * s[1] + s[2] * s[2]) }
+        if g.kind == GEOM_HFIELD {
+            let h = b.meshes[g.mesh].vert
+            let z = max(h[4], h[5])
+            return math.sqrt(h[2] * h[2] + h[3] * h[3] + z * z)
+        }
         if g.kind == GEOM_MESH or g.kind == GEOM_TRIMESH {
             let m = b.meshes[g.mesh]
             var r = 0.0
@@ -1180,6 +1328,44 @@ pub class Model {
             return math.sqrt(r)
         }
         return 0.0
+    }
+
+    fn _equalities(self, b: Builder) -> void {
+        self.neq = b.equalities.len()
+        self.eq_names = b.equalities.map(|e| e.name)
+        self.eq_int = [0] * (4 * self.neq)
+        self.eq_float = [0.0] * (EQ_FLOATS * self.neq)
+        self.eq_relpose_auto = b.equalities.map(|e| e.relpose_auto)
+        for (i, e) in b.equalities.enumerate() {
+            self.eq_int[4 * i] = e.kind
+            self.eq_int[4 * i + 1] = e.obj1
+            self.eq_int[4 * i + 2] = e.obj2
+            self.eq_int[4 * i + 3] = if e.active { 1 } else { 0 }
+            let o = EQ_FLOATS * i
+            for k in 0..11 { self.eq_float[o + k] = e.data[k] }
+            for k in 0..2 { self.eq_float[o + 11 + k] = e.solref[k] }
+            for k in 0..5 { self.eq_float[o + 13 + k] = e.solimp[k] }
+        }
+        self.ntendon = b.tendons.len()
+        self.tendon_names = b.tendons.map(|t| t.name)
+        var nwrap = 0
+        for t in b.tendons { nwrap += t.joints.len() }
+        let nt = self.ntendon
+        self.ten_int = [0] * (2 * nt + nwrap)
+        self.ten_float = [0.0] * (2 * nt + nwrap)
+        var w = 2 * nt
+        for (i, t) in b.tendons.enumerate() {
+            self.ten_int[2 * i] = w
+            self.ten_int[2 * i + 1] = t.joints.len()
+            var length = 0.0
+            for (k, j) in t.joints.enumerate() {
+                self.ten_int[w] = j
+                self.ten_float[w] = t.coefs[k]
+                length += t.coefs[k] * self.qpos0[self.jnt_qposadr[j]]
+                w += 1
+            }
+            self.ten_float[2 * i] = length
+        }
     }
 
     fn _actuators(self, b: Builder) -> void {

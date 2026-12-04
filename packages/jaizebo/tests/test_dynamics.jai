@@ -6,7 +6,7 @@ from std.io import read_file, Path
 from std.json import parse as parse_json
 from std.test import assert_true, assert_near
 from jaizebo.phys.multibody import Builder, JNT_FREE, JNT_BALL, JNT_SLIDE, JNT_HINGE, INT_EULER
-from jaizebo.phys.mjcf import load_mjcf
+from jaizebo.phys.mjcf import load_mjcf, load_mjcf_string
 from jaizebo.phys.world import World
 import jaizebo.phys.kernels as sm
 
@@ -274,3 +274,18 @@ fn test_double_pendulum_trajectory_matches_mujoco() -> void {
     _check_states(w, g)
     _check_traj(w, g, 1e-6)
 }
+
+fn _rk4_matches(name: str, tol: float) -> void {
+    let g = _g(f"{name}_rk4")
+    let w = World(load_mjcf_string(g["xml"]).build())
+    assert_true(w.model.integrator == 1, f"{name}: integrator {w.model.integrator}")
+    _check_traj(w, g, tol)
+}
+
+fn test_rk4_chain_with_ball_and_free_joints_matches_mujoco() -> void { _rk4_matches("chain", 1e-9) }
+
+fn test_rk4_double_pendulum_matches_mujoco() -> void { _rk4_matches("double_pendulum", 1e-7) }
+
+fn test_rk4_tumbling_free_body_matches_mujoco() -> void { _rk4_matches("tumble", 1e-10) }
+
+fn test_rk4_sliding_box_with_contact_matches_mujoco() -> void { _rk4_matches("box_slide", 1e-9) }
