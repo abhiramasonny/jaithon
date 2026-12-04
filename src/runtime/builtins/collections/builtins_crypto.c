@@ -971,6 +971,8 @@ static bool primOpen(int argc, Value *args, Value *out) {
 #endif
 
 #if GCM_BUILT
+#define GCM_MAX_BYTES ((((int64_t)1 << 32) - 2) * 16)
+
 typedef struct {
     uint8x16_t rk[15];
     uint64x2_t h[4];
@@ -1267,7 +1269,9 @@ static bool shmArgs(Value *args, const char *name, u8 **region, int64_t *length,
     int64_t offset;
     if (!jaiArgInt(args[1], 1, name, &offset)) return false;
     if (!jaiArgInt(args[2], 2, name, length)) return false;
-    if (*length < 0) return jaiThrow(vm.cValueError, "%s(): length must be >= 0", name);
+    if (*length < 0 || *length > GCM_MAX_BYTES)
+        return jaiThrow(vm.cValueError, "%s(): length %lld is outside 0..%lld (the AES-GCM limit)", name,
+                        (long long)*length, (long long)GCM_MAX_BYTES);
     if (!jaiShmRange(args[0], offset, *length + 16, name, region)) return false;
     return gcmArgs(args + 3, name, g, nonce, aad, aadLength);
 }

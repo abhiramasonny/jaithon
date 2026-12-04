@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import gzip
+import os
 import shutil
+import subprocess
 import sys
 import tarfile
 import urllib.request
@@ -50,11 +52,38 @@ CIFAR100_DIR = REPO / "data" / "cifar-100"
 CIFAR100_RECORD = 2 + 3072
 
 
+def shared_data() -> Path | None:
+    env = os.environ.get("JAITHON_DATA")
+    if env:
+        return Path(env)
+    try:
+        common = subprocess.run(
+            ["git", "-C", str(REPO), "rev-parse", "--git-common-dir"],
+            capture_output=True, text=True, timeout=10,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if not common:
+        return None
+    main = (REPO / common).resolve().parent
+    return None if main == REPO.resolve() else main / "data"
+
+
+def adopt(dataset: Path) -> None:
+    if dataset.exists():
+        return
+    shared = shared_data()
+    if shared is not None and (shared / dataset.name).is_dir():
+        dataset.parent.mkdir(parents=True, exist_ok=True)
+        dataset.symlink_to(shared / dataset.name)
+        print(f"using {shared / dataset.name}", flush=True)
+
+
 def download(url: str, dest: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     print(f"downloading {url}", flush=True)
     partial = dest.with_name(dest.name + ".part")
-    with urllib.request.urlopen(url) as src, partial.open("wb") as out:
+    with urllib.request.urlopen(url, timeout=60) as src, partial.open("wb") as out:
         shutil.copyfileobj(src, out)
     partial.replace(dest)
 
@@ -62,6 +91,7 @@ def download(url: str, dest: Path) -> None:
 def ensure_idx(name: str) -> None:
     spec = IDX[name]
     root = spec["dir"]
+    adopt(root)
     for filename, url in spec["files"].items():
         dest = root / filename
         if dest.exists():
@@ -93,6 +123,7 @@ def ensure_cifar() -> None:
     train_y = CIFAR_DIR / "train-labels.bin"
     test_x = CIFAR_DIR / "test-images.bin"
     test_y = CIFAR_DIR / "test-labels.bin"
+    adopt(CIFAR_DIR)
     if train_x.exists() and train_y.exists() and test_x.exists() and test_y.exists():
         return
     CIFAR_DIR.mkdir(parents=True, exist_ok=True)
@@ -132,6 +163,7 @@ def ensure_cifar100() -> None:
     train_y = CIFAR100_DIR / "train-labels.bin"
     test_x = CIFAR100_DIR / "test-images.bin"
     test_y = CIFAR100_DIR / "test-labels.bin"
+    adopt(CIFAR100_DIR)
     if train_x.exists() and train_y.exists() and test_x.exists() and test_y.exists():
         return
     CIFAR100_DIR.mkdir(parents=True, exist_ok=True)

@@ -37,7 +37,7 @@ pub class Collider {
         for i in 0..n { self.order[i] = i }
         self.pair_cap = max(64, 4 * n)
         self.pairs = [0] * (2 * self.pair_cap)
-        self.nout = [0.0] * (7 * 8)
+        self.nout = [0.0] * (7 * 50)
         self.npair = 0
     }
 

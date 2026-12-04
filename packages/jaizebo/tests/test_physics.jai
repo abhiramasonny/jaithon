@@ -3,6 +3,7 @@
 import std.math as math
 import jaizebo.physics as ph
 import jaizebo.x500 as x500
+from jaizebo.sim import Sim
 from std.test import assert_eq, assert_near, assert_true
 
 fn _hover_speed(p: list[float]) -> float {
@@ -119,4 +120,40 @@ fn test_many_module_calls_into_compiled_code_survive_the_jit() -> void {
     let cmd: list[float] = [0.0, 0.0, 0.0, 0.0]
     for _k in 0..2000 { ph.step(s, p, cmd) }
     assert_near(s[ph.S_VEL + 2], -x500.GRAVITY * x500.DT * 2000.0, 1e-6)
+}
+
+fn test_wind_pushes_through_rotor_drag_only() -> void {
+    let p = x500.params()
+    let w = _hover_speed(p)
+    p[x500.P_WIND] = 5.0
+    p[x500.P_WIND + 1] = 2.0
+    let s = ph.initial_state(0.0, 0.0, 50.0)
+    let cmd: list[float] = [w, w, w, w]
+    for i in 0..4 { s[ph.S_ROTOR + i] = w }
+    ph.step(s, p, cmd)
+    let k = 4.0 * w * x500.ROTOR_DRAG / p[x500.P_MASS] * x500.DT
+    assert_near(s[ph.S_VEL], 5.0 * k, 1e-6 * k)
+    assert_near(s[ph.S_VEL + 1], 2.0 * k, 1e-6 * k)
+    assert_near(s[ph.S_VEL + 2], 0.0, 1e-9)
+    let still = ph.initial_state(0.0, 0.0, 50.0)
+    for i in 0..4 { still[ph.S_ROTOR + i] = w }
+    p[x500.P_WIND] = 0.0
+    p[x500.P_WIND + 1] = 0.0
+    ph.step(still, p, cmd)
+    assert_eq(still[ph.S_VEL], 0.0)
+}
+
+fn test_windy_world_ramps_wind_like_gz_wind_effects() -> void {
+    let sim = Sim(1, "windy")
+    assert_eq(sim.elevation, 0.0)
+    for _k in 0..250 { sim.step() }
+    let expect = math.sqrt(29.0) * (1.0 - (1.0 - x500.DT) ** 250.0)
+    let p = sim.params
+    let got = math.sqrt(p[x500.P_WIND] * p[x500.P_WIND] + p[x500.P_WIND + 1] * p[x500.P_WIND + 1])
+    assert_near(got, expect, 1e-9)
+    assert_near(p[x500.P_WIND] / p[x500.P_WIND + 1], 2.5, 1e-12)
+    let calm = Sim(1)
+    for _k in 0..10 { calm.step() }
+    assert_eq(calm.params[x500.P_WIND], 0.0)
+    assert_eq(calm.elevation, 488.0)
 }
