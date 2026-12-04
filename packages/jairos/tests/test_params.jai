@@ -7,7 +7,7 @@ from jairos import Parameter, ParameterType, ParameterDescriptor, SetParametersR
 from jairos import ParameterNotDeclaredError, ParameterAlreadyDeclaredError, InvalidParameterValueError, InvalidParameterTypeError
 from jairos import ParameterImmutableError, ParameterUninitializedError, ParameterFileError, YamlError
 from jairos import AsyncParametersClient, SyncParametersClient, ParameterEventHandler, SyncCallError
-from jairos.msg.rcl_interfaces import ParameterEvent, FloatingPointRange, GetParameters, SetLoggerLevels, LoggerLevel
+from jairos.msg.rcl_interfaces import ParameterEvent, FloatingPointRange, IntegerRange, GetParameters, SetLoggerLevels, LoggerLevel
 from jairos.msg.type_description_interfaces import GetTypeDescription
 from jairos.msg.std_msgs import String
 from std.io import write_file
@@ -381,4 +381,25 @@ fn test_parameters_of_a_node_in_another_isolate() -> void {
     assert_eq(c.get_parameter("threshold"), 0.5)
     ctx.shutdown()
     assert_eq(ex.join(), [1])
+}
+
+fn test_descriptor_edge_cases_match_rclpy() -> void {
+    let ctx = Context(args: [], time: TimeSource.manual_at())
+    let n = Node("edges", context: ctx, enable_rosout: false, start_parameter_services: false)
+    let ok = fn(name: str, v: any) -> bool { return n.set_parameters([Parameter(name, v)])[0].successful }
+    n.declare_parameter("i", 0, ParameterDescriptor(integer_range: [IntegerRange(0, 10, 3)]))
+    assert_eq([9, 10, 4, -3, 11].map(|v| ok("i", v)), [true, true, false, false, false])
+    n.declare_parameter("f", 0.0, ParameterDescriptor(floating_point_range: [FloatingPointRange(0.0, 1.0, 0.3)]))
+    assert_eq([0.9, 1.0, 0.5, 0.6000000001, 1.1].map(|v| ok("f", v)), [true, true, false, true, false])
+    n.declare_parameter("s0", 5, ParameterDescriptor(integer_range: [IntegerRange(0, 10, 0)]))
+    assert_true(ok("s0", 7))
+    assert_throws(InvalidParameterValueError, || n.declare_parameter("oob", 50, ParameterDescriptor(integer_range: [IntegerRange(0, 10, 1)])))
+    assert_eq(n.declare_parameter("fri", 1, ParameterDescriptor(floating_point_range: [FloatingPointRange(0.0, 10.0, 0.0)])).value, 1)
+    assert_eq(n.declare_parameter("irf", 1.5, ParameterDescriptor(integer_range: [IntegerRange(0, 10, 1)])).value, 1.5)
+    assert_false(ok("i", null))
+    n.declare_parameter("dyn", 1, ParameterDescriptor(dynamic_typing: true))
+    assert_true(ok("dyn", "s"))
+    assert_true(ok("dyn", null))
+    assert_false(n.has_parameter("dyn"))
+    ctx.shutdown()
 }
