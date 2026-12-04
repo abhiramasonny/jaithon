@@ -189,7 +189,7 @@ bool jaiPosixJpegDecode(const uint8_t *data, size_t length, int channels, int bg
     return true;
 }
 
-#else
+#elif !defined(__APPLE__)
 
 bool jaiPosixJpegEncode(const uint8_t *pixels, int width, int height, int channels, int bgr, double quality,
                         uint8_t *out, size_t capacity, size_t *written) {
@@ -207,5 +207,9 @@ bool jaiPosixJpegDecode(const uint8_t *data, size_t length, int channels, int bg
     (void)data; (void)length; (void)channels; (void)bgr; (void)out; (void)capacity;
     return false;
 }
+
+#else
+
+typedef int JaiPosixJpegUnit;
 
 #endif
