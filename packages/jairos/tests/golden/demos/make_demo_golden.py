@@ -60,10 +60,21 @@ def normalize(text):
     return text
 
 
+def number_addresses(found):
+    seen = {}
+
+    def name(m):
+        seen.setdefault(m.group(0), f"<ADDR{len(seen) + 1}>")
+        return seen[m.group(0)]
+
+    return [re.sub(spec["addresses"], name, l) for l in found]
+
+
 def lines(path):
     if not path.exists():
         return []
-    return [normalize(l) for l in path.read_text(errors="replace").splitlines()]
+    found = [normalize(l) for l in path.read_text(errors="replace").splitlines()]
+    return number_addresses(found)
 
 
 class Proc:

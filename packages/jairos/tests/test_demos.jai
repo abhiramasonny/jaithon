@@ -45,10 +45,31 @@ pub fn golden(name: str) -> any { return parse(_golden_dir().join(name + ".json"
 #: Normalizes identity and time (timestamps, ids, escapes) in output lines, nothing else.
 pub class Normalizer {
     var rules: list[tuple[Regex, str]]
+    var addresses: Regex
 
     pub fn init(self, spec: any) {
+        self.addresses = Regex(spec["addresses"])
         self.rules = []
         for r in spec["normalize"] { self.rules.push((Regex(r[0]), str(r[1]))) }
+    }
+
+    #: Each distinct memory address in `found` becomes `<ADDR1>`, `<ADDR2>`, ... in order of first
+    #: appearance, so equal addresses (zero-copy handoff) stay visibly equal.
+    pub fn number_addresses(self, found: list[str]) -> list[str] {
+        var seen: dict[str, str] = {}
+        var out: list[str] = []
+        for line in found {
+            var text = ""
+            var at = 0
+            for m in self.addresses.find_all(line) {
+                let a = m.text()
+                if not seen.has(a) { seen[a] = f"<ADDR{seen.len() + 1}>" }
+                text += line.slice(at, m.start) + seen[a]
+                at = m.end
+            }
+            out.push(text + line.slice(at, line.len()))
+        }
+        return out
     }
 
     #: `text` with every rule applied in order.
@@ -72,7 +93,7 @@ fn _read_lines(path: str, norm: Normalizer) -> list[str] {
     var out: list[str] = []
     for line in text.split("\n") { out.push(norm.apply(line)) }
     if out.len() > 0 and out[out.len() - 1] == "" { out.pop() }
-    return out
+    return norm.number_addresses(out)
 }
 
 #: One demo process: its output goes to two files so neither pipe can fill.
@@ -364,3 +385,30 @@ fn test_tf2_static_legacy_args() -> void { _demo("tf2_static_legacy_args") }
 fn test_tf2_learning_broadcasters() -> void { _demo("tf2_learning_broadcasters") }
 
 fn test_tf2_view_frames() -> void { _demo("tf2_view_frames") }
+
+#: ROS's allocator hands each new message the block the previous one freed, so every line shows one
+#: address; jaiROS allocates a fresh object per message. Compared with the address numbers erased,
+#: plus the zero-copy invariant: each message is received at the address it was published from.
+fn test_intra_process_two_node_pipeline() -> void {
+    let name = "intra_process_two_node_pipeline"
+    _serial += 1
+    let spec = load_spec()
+    let got = run_scenario(spec, scenario(spec, name), 140 + (os.pid() * 7 + _serial) % 90)
+    let erase = Regex("<ADDR[0-9]+>")
+    let lines: list[any] = got["node"]["stdout"]
+    let want: list[any] = golden(name)["procs"]["node"]["stdout"]
+    let mine = lines.map(|l| erase.replace_all(str(l), "<ADDR>"))
+    let theirs = want.map(|l| erase.replace_all(str(l), "<ADDR>"))
+    assert_true(mine == theirs, f"{lines}")
+    for i in range(lines.len() // 2) {
+        let sent = str(lines[2 * i])
+        let heard = str(lines[2 * i + 1])
+        assert_true(
+            sent.slice(sent.find("address"), sent.len()) ==
+                heard.slice(heard.find("address"), heard.len()),
+            f"{sent} / {heard}"
+        )
+    }
+}
+
+fn test_intra_process_cyclic_pipeline() -> void { _demo("intra_process_cyclic_pipeline") }
