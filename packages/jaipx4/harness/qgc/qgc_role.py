@@ -362,9 +362,12 @@ def main():
     back2 = q.download(0)
     out["mission_kept_after_cancel"] = back2 is not None and len(back2) == len(items)
     if a.fly:
-        out["arm"] = q.command(
-            mavlink.MAV_CMD_COMPONENT_ARM_DISARM, [1, 0, 0, 0, 0, 0, 0]
-        )
+        end_arm = time.monotonic() + 90.0
+        out["arm"] = None
+        while time.monotonic() < end_arm and out["arm"] != 0:
+            out["arm"] = q.command(mavlink.MAV_CMD_COMPONENT_ARM_DISARM, [1, 0, 0, 0, 0, 0, 0])
+            if out["arm"] != 0:
+                q.recv(None, 2.0)
         out["mission_start"] = q.command(
             mavlink.MAV_CMD_MISSION_START, [0, len(items) - 1, 0, 0, 0, 0, 0]
         )
