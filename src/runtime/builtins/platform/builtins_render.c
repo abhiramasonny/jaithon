@@ -15,7 +15,7 @@
 #define ENV_FLOATS 19
 #define ENV_FLOATS_FULL 34
 #define MATERIAL_FLOATS 13
-#define MATERIAL_FLOATS_FULL 30
+#define MATERIAL_FLOATS_FULL 31
 #define SETTINGS_FLOATS 27
 #define LIGHT_FLOATS 16
 
@@ -265,7 +265,7 @@ static bool nRenderTextureProcedural(int argc, Value *args, Value *out) {
         !jaiArgInt(args[2], 3, "render_texture_procedural", &seed) ||
         !floatsArg(args[3], 4, "render_texture_procedural", 4, params))
         return false;
-    if (size < 16 || size > 8192 || kind < 0 || kind > 5)
+    if (size < 16 || size > 8192 || kind < 0 || kind > 6)
         return jaiThrow(vm.cValueError, "render_texture_procedural(): bad kind or size");
     void *tex[3] = {NULL, NULL, NULL};
     if (!jaiRenderTextureProcedural((int)kind, (int)size, (uint32_t)seed, params, tex))
@@ -385,6 +385,7 @@ static bool nRenderNodeMaterial(int argc, Value *args, Value *out) {
         m.detail = f[27];
         m.translucency = f[28];
         m.wind = f[29];
+        m.fade = f[30];
     }
     if (!jaiRenderNodeMaterial(scene, node, &m, tex)) return renderFail("render_node_material");
     *out = NULL_VAL;

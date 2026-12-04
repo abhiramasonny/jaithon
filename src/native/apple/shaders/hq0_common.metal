@@ -411,7 +411,8 @@ static bool alphaPass(device const RtInst *insts, device const RtMat *mats, devi
                       uint prim, float2 bc) {
     RtInst ri = insts[inst];
     RtMat m = mats[ri.mat];
-    if (m.p1.y < 1.5 || m.p1.y > 2.5) return true;
+    bool blend = m.p1.y > 2.5 && m.p1.y < 3.5;
+    if (m.p1.y < 1.5 || (m.p1.y > 2.5 && !blend)) return true;
     float a = m.base.a * ri.tint.a;
     if (m.tex.x >= 0) {
         uint i0 = ri.idx[prim * 3], i1 = ri.idx[prim * 3 + 1], i2 = ri.idx[prim * 3 + 2];
@@ -419,6 +420,7 @@ static bool alphaPass(device const RtInst *insts, device const RtMat *mats, devi
         constexpr sampler s(filter::linear, mip_filter::linear, address::repeat);
         a *= texs[m.tex.x].t.sample(s, uv * m.uv.xy + m.uv.zw, level(0.0)).a;
     }
+    if (blend) return a > float(pcgHash(prim * 9781u + uint(bc.x * 65535.0) * 31u + uint(bc.y * 65535.0)) & 0xFFFFu) / 65535.0;
     return a >= m.p1.x;
 }
 

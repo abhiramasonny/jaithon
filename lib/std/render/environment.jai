@@ -4,7 +4,8 @@ from std.io import Path, read_bytes
 from std.linalg import quat, transform, vec3
 from std.render.data import MeshData
 from std.render.scene import EnvironmentMap, Material, Mesh, Node, SKY_PHYSICAL, SKY_STUDIO, SKY_WAREHOUSE
-from std.render.scene import SURFACE_ASPHALT, SURFACE_BLADE, SURFACE_CONCRETE, SURFACE_GRASS, Scene, SpotLight
+from std.render.scene import SURFACE_ASPHALT, SURFACE_BLADE, SURFACE_CONCRETE, SURFACE_DIRT, SURFACE_GRASS, SURFACE_RIM
+from std.render.scene import Scene, SpotLight
 from std.render.scene import Texture, procedural_textures
 from std.render.shapes import plane
 import std.math as math
@@ -120,41 +121,292 @@ pub class Terrain {
     }
 }
 
-#: A field of individual grass blades on `terrain` around `center`: `near_density` blades per square meter
-#: within `near_radius`, `far_density` (wider blades) out to `radius`, thinning in patches and fading out at
-#: the edge into the ground texture. `exclude` holds x, y, radius triples kept bare (pads, robot feet).
-#: Blades sway with `Sky.wind` and let light through. Returns the node.
-pub fn grass(
-    scene: Scene,
-    terrain: Terrain,
-    radius: float = 30.0,
-    near_radius: float = 6.0,
-    near_density: float = 700.0,
-    far_density: float = 80.0,
-    blade_height: float = 0.1,
-    blade_width: float = 0.012,
-    exclude: list[float] = [],
-    center: vec3 = vec3(0.0, 0.0, 0.0),
-    patchiness: float = 0.45,
-    seed: int = 3
-) -> Node {
-    let params = [radius, near_radius, near_density, far_density, blade_height, blade_width, float(seed), center.x, center.y, patchiness]
-    let r = __prim__.render_grass_mesh(terrain.record(), params, exclude)
-    let t = procedural_textures(SURFACE_BLADE, 64, seed)
+#: Real-world grass dimensions for `GrassField`: blade `height` (meters, varied by `height_var`), blade
+#: `width`, `density` in blades per square meter, curve `segments`, `clumping` (0 even, 1 tight tufts of
+#: `clump_size` meters), the fractions of tufts that are broadleaf `weeds` and `clover`, `dryness` (0 green
+#: to 1 straw), the `edge` meters over which grass thins, shortens and browns toward exclusions, and the
+#: level of detail: full density within `near` meters of the camera, `far_density` out to `radius`.
+pub class GrassPreset {
+    pub var height: float
+    pub var height_var: float
+    pub var width: float
+    pub var density: float
+    pub var segments: int
+    pub var clumping: float
+    pub var clump_size: float
+    pub var weeds: float
+    pub var clover: float
+    pub var dryness: float
+    pub var edge: float
+    pub var near: float
+    pub var far_density: float
+    pub var radius: float
+
+    #: A preset; see the named constructors for real ones.
+    pub fn init(
+        self,
+        height: float,
+        width: float,
+        density: float,
+        height_var: float = 0.35,
+        segments: int = 2,
+        clumping: float = 0.4,
+        clump_size: float = 0.2,
+        weeds: float = 0.02,
+        clover: float = 0.04,
+        dryness: float = 0.15,
+        edge: float = 0.7,
+        near: float = 10.0,
+        far_density: float = 0.2,
+        radius: float = 35.0
+    ) {
+        self.height = height
+        self.height_var = height_var
+        self.width = width
+        self.density = density
+        self.segments = segments
+        self.clumping = clumping
+        self.clump_size = clump_size
+        self.weeds = weeds
+        self.clover = clover
+        self.dryness = dryness
+        self.edge = edge
+        self.near = near
+        self.far_density = far_density
+        self.radius = radius
+    }
+
+    #: A mowed lawn: 4 to 8 cm fine blades with clover.
+    pub static fn lawn() -> GrassPreset {
+        return GrassPreset(0.06, 0.0035, 2200.0, height_var: 0.3, segments: 1, clumping: 0.2, clump_size: 0.12, weeds: 0.02, clover: 0.12, dryness: 0.05, edge: 0.4, near: 8.0, far_density: 0.15, radius: 25.0)
+    }
+
+    #: Rough, unmowed grass: 15 to 30 cm tufts with weeds.
+    pub static fn rough() -> GrassPreset {
+        return GrassPreset(0.22, 0.005, 700.0, height_var: 0.4, segments: 2, clumping: 0.55, clump_size: 0.22, weeds: 0.05, clover: 0.04, dryness: 0.2, edge: 0.8, near: 10.0, far_density: 0.18, radius: 35.0)
+    }
+
+    #: A meadow: 40 to 60 cm grass gone partly to straw.
+    pub static fn meadow() -> GrassPreset {
+        return GrassPreset(0.5, 0.007, 300.0, height_var: 0.25, segments: 3, clumping: 0.6, clump_size: 0.3, weeds: 0.06, clover: 0.0, dryness: 0.4, edge: 1.0, near: 12.0, far_density: 0.25, radius: 40.0)
+    }
+
+    #: An airfield: mowed grass with rougher patches, the default outdoors.
+    pub static fn airfield() -> GrassPreset {
+        return GrassPreset(0.09, 0.005, 2600.0, height_var: 0.55, segments: 1, clumping: 0.3, clump_size: 0.18, weeds: 0.04, clover: 0.08, dryness: 0.0, edge: 0.6, near: 9.0, far_density: 0.15, radius: 30.0)
+    }
+}
+
+#: Grass that follows the camera: square tiles of `tile` meters generated on demand around the last
+#: `update` position, dense within `preset.near` and sparse out to `preset.radius`, where it dissolves into
+#: the ground texture. Blades sit on `terrain`, sway with `Sky.wind`, let light through and are seen by every
+#: ray. `exclude` holds x, y, half x, half y rectangles (half y 0 makes a circle of radius half x) kept bare
+#: with a soft worn edge. Tiles are deterministic in world position, so they never seam or change.
+#:
+#: ```
+#: let field = GrassField(scene, terrain, GrassPreset.airfield(), exclude: [0.0, 0.0, 1.6, 1.6])
+#: field.update(camera.pose.p)
+#: ```
+pub class GrassField {
+    pub let scene: Scene
+    pub let terrain: Terrain
+    pub let preset: GrassPreset
+    pub let tile: float
+    pub var exclude: list[float]
+    pub var seed: int
+    pub let material: Material
+    var _tiles: dict[str, tuple[Node?, Mesh?, int]]
+
+    #: A field on `terrain` in `scene`; nothing is generated until `update`.
+    pub fn init(
+        self,
+        scene: Scene,
+        terrain: Terrain,
+        preset: GrassPreset = GrassPreset.airfield(),
+        exclude: list[float] = [],
+        tile: float = 6.0,
+        seed: int = 3
+    ) {
+        self.scene = scene
+        self.terrain = terrain
+        self.preset = preset
+        self.tile = tile
+        self.exclude = exclude
+        self.seed = seed
+        let t = procedural_textures(SURFACE_BLADE, 64, seed)
+        self.material = Material(
+            [1.0, 1.0, 1.0, 1.0],
+            0.0,
+            1.0,
+            texture: t[0],
+            metallic_roughness_texture: t[2],
+            occlusion_texture: t[2],
+            translucency: 0.5,
+            wind: 1.0,
+            specular: 0.5,
+            fade: preset.radius
+        )
+        self._tiles = {}
+    }
+
+    fn _params(self, x0: float, y0: float, far: bool) -> list[float] {
+        let p = self.preset
+        let d = if far { p.density * p.far_density } else { p.density }
+        let ws = if far { (1.0 / p.far_density) ** 0.5 * 0.6 } else { 1.0 }
+        return [
+            x0,
+            y0,
+            x0 + self.tile,
+            y0 + self.tile,
+            d,
+            p.height,
+            p.height_var,
+            p.width,
+            float(if far { 1 } else { p.segments }),
+            float(self.seed),
+            p.clumping,
+            p.clump_size,
+            if far { 0.0 } else { p.weeds },
+            if far { 0.0 } else { p.clover },
+            p.dryness,
+            p.edge,
+            ws,
+        ]
+    }
+
+    #: Generate and drop tiles so the field covers `radius` around `at`. Returns the tiles built.
+    pub fn update(self, at: vec3) -> int {
+        let p = self.preset
+        let r = p.radius
+        let i0 = int(math.floor((at.x - r) / self.tile))
+        let i1 = int(math.floor((at.x + r) / self.tile))
+        let j0 = int(math.floor((at.y - r) / self.tile))
+        let j1 = int(math.floor((at.y + r) / self.tile))
+        var want: dict[str, bool] = {}
+        var built = 0
+        for j in j0..=j1 {
+            for i in i0..=i1 {
+                let x0 = i * self.tile
+                let y0 = j * self.tile
+                let dx = max(0.0, max(x0 - at.x, at.x - (x0 + self.tile)))
+                let dy = max(0.0, max(y0 - at.y, at.y - (y0 + self.tile)))
+                let d = (dx * dx + dy * dy) ** 0.5
+                if d > r { continue }
+                let lod = if d <= p.near { 0 } else { 1 }
+                let key = f"{i},{j}"
+                want[key] = true
+                let have = self._tiles.get(key)
+                if have is not null and have[2] == lod { continue }
+                if have is not null { self._drop(have) }
+                let res = __prim__.render_grass_tile(self.terrain.record(), self._params(x0, y0, lod == 1), self.exclude)
+                if res is null {
+                    self._tiles[key] = (null, null, lod)
+                } else {
+                    let mesh = Mesh(null, handle: res[0], triangles: res[1])
+                    let n = self.scene.add(mesh, self.material)
+                    n.set_ids(0, 0)
+                    self._tiles[key] = (n, mesh, lod)
+                }
+                built += 1
+            }
+        }
+        for key in [k for k in self._tiles.keys()] {
+            if key not in want {
+                self._drop(self._tiles[key])
+                self._tiles.remove(key)
+            }
+        }
+        return built
+    }
+
+    fn _drop(self, entry: tuple[Node?, Mesh?, int]) -> void {
+        let n = entry[0]
+        if n is not null { n.remove() }
+        let m = entry[1]
+        if m is not null { m.free() }
+    }
+
+    #: Number of grass triangles currently in the scene.
+    pub fn triangle_count(self) -> int {
+        var total = 0
+        for (_, e) in self._tiles.items() {
+            let m = e[1]
+            if m is not null { total += m.triangle_count }
+        }
+        return total
+    }
+
+    #: Remove every tile.
+    pub fn clear(self) -> void {
+        for (_, e) in self._tiles.items() { self._drop(e) }
+        self._tiles = {}
+    }
+}
+
+#: A worn dirt band `width` meters wide around the rectangle of half sizes `hx`, `hy` centered at `at`,
+#: fading from bare earth at the edge into the ground: the soft transition between a pad and grass.
+pub fn rim(scene: Scene, terrain: Terrain, at: vec3, hx: float, hy: float, width: float = 0.5) -> Node {
+    let t = procedural_textures(SURFACE_RIM, 512, 5)
+    let dirt = procedural_textures(SURFACE_DIRT, 512, 5)
     let m = Material(
         [1.0, 1.0, 1.0, 1.0],
         0.0,
         1.0,
         texture: t[0],
+        normal_texture: dirt[1],
         metallic_roughness_texture: t[2],
-        occlusion_texture: t[2],
-        translucency: 0.6,
-        wind: 1.0,
-        specular: 0.5
+        alpha_mode: "blend",
+        cast_shadows: false
     )
-    let n = scene.add(Mesh(null, handle: r[0], triangles: r[1]), m)
+    var pos: list[float] = []
+    var uv: list[float] = []
+    var idx: list[int] = []
+    let corners = [(-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy)]
+    let outs = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+    var along = 0.0
+    for k in 0..4 {
+        let a = corners[k]
+        let b = corners[(k + 1) % 4]
+        let oa = outs[k]
+        let ob = outs[(k + 1) % 4]
+        let len = ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5
+        let base = pos.len() // 3
+        for (c, o, u) in [(a, oa, along), (b, ob, along + len)] {
+            for (s, v) in [(0.0, 0.0), (1.0, 1.0)] {
+                let x = at.x + c[0] + o[0] * width * s
+                let y = at.y + c[1] + o[1] * width * s
+                pos.extend([x, y, terrain.height_at(x, y) + 0.006])
+                uv.extend([u / 1.5, v])
+            }
+        }
+        idx.extend([base, base + 2, base + 3, base, base + 3, base + 1])
+        along += len
+    }
+    let nrm = [0.0, 0.0, 1.0] * (pos.len() // 3)
+    let n = scene.add_mesh(MeshData(pos, idx, nrm, uv), m)
     n.set_ids(0, 0)
     return n
+}
+
+#: A field of grass around `center` on `terrain` from `preset`, built once (use `GrassField.update` to
+#: follow a moving camera). `exclude` holds x, y, radius circles. Returns the field.
+pub fn grass(
+    scene: Scene,
+    terrain: Terrain,
+    preset: GrassPreset = GrassPreset.airfield(),
+    exclude: list[float] = [],
+    center: vec3 = vec3(0.0, 0.0, 0.0),
+    seed: int = 3
+) -> GrassField {
+    var quads: list[float] = []
+    var i = 0
+    while i + 2 < exclude.len() {
+        quads.extend([exclude[i], exclude[i + 1], exclude[i + 2], 0.0])
+        i += 3
+    }
+    let field = GrassField(scene, terrain, preset, quads, seed: seed)
+    let _built = field.update(center)
+    return field
 }
 
 fn _ground(scene: Scene, material: Material, size: float) -> Node {

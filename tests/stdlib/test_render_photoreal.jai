@@ -7,7 +7,7 @@ from std.linalg import quat, transform, vec3
 from std.os import temp_dir
 from std.render import BASIC, Camera, CameraSensor, EnvironmentMap, Intrinsics, Material, PATHTRACE, RASTER, RenderSettings, Renderer
 from std.render import SURFACE_CONCRETE, Scene, Sky, Target, Texture, encode_rgba, has_raytracing, is_available
-from std.render import Terrain, grass, look_at, plane, procedural_textures, sphere
+from std.render import GrassField, GrassPreset, Terrain, look_at, plane, procedural_textures, sphere
 from std.render.dae import parse_dae
 from std.render.gltf import parse_gltf
 from std.render.obj import load_obj
@@ -50,7 +50,7 @@ fn _center(mode: int, scene: Scene) -> int {
 
 fn test_settings_and_records_have_the_native_lengths() -> void {
     assert_eq(RenderSettings().record(RASTER).len(), 27)
-    assert_eq(Material().record().len(), 30)
+    assert_eq(Material().record().len(), 31)
     assert_eq(Sky().record().len(), 34)
 }
 
@@ -195,21 +195,29 @@ fn test_terrain_is_flat_in_the_work_area_and_hilly_beyond() -> void {
     assert_near(t.height_at(220.0, 40.0), Terrain(height: 6.0, flat_radius: 20.0, flat_blend: 30.0).height_at(220.0, 40.0), 0.0)
 }
 
-fn test_terrain_and_grass_meshes_upload_and_keep_exclusions_bare() -> void {
+fn test_grass_tiles_follow_the_camera_and_keep_pads_bare() -> void {
     if not _rt() { return }
     let scene = Scene()
-    let t = Terrain(size: 100.0, resolution: 64)
+    let t = Terrain(size: 200.0, resolution: 64)
     let m = t.mesh()
     assert_eq(m.triangle_count, 63 * 63 * 2)
-    let g = grass(scene, t, radius: 6.0, near_radius: 3.0, near_density: 200.0, far_density: 50.0, exclude: [0.0, 0.0, 2.0])
-    assert_true(g.index >= 0)
-    let target = Target.offscreen_target(32, 32, 1)
-    let r = Renderer(target, RASTER)
-    scene.add(m, Material([0.3, 0.3, 0.3, 1.0]))
-    r.render(scene, Camera(look_at(vec3(0.0, 0.0, 1.5), vec3(0.0, 0.0, 0.0)), fov_y: 0.6), wait: true)
-    let p = target.capture()[16 * 32 + 16]
-    assert_true(p & 255 > 5)
-    target.free()
+    let preset = GrassPreset(0.08, 0.004, 400.0, near: 4.0, radius: 9.0)
+    let field = GrassField(scene, t, preset, exclude: [0.0, 0.0, 1.5, 1.5], tile: 3.0)
+    let built = field.update(vec3(0.0, 0.0, 1.0))
+    assert_true(built > 20 and field.triangle_count() > 1000)
+    assert_eq(field.update(vec3(0.2, 0.1, 1.0)), 0, "a small move keeps every tile")
+    let moved = field.update(vec3(60.0, 0.0, 1.0))
+    assert_true(moved > 20, "a far move builds the tiles around the new position")
+    let _back = field.update(vec3(0.0, 0.0, 1.0))
+    scene.add(m, Material([0.9, 0.1, 0.9, 1.0], unlit: true))
+    let k = Intrinsics(64, 64, 40.0, 40.0, 31.5, 31.5)
+    let cam = CameraSensor(k, rgb: false, segmentation: true)
+    cam.render(scene, look_at(vec3(0.0, 0.0, 2.5), vec3(0.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0)))
+    let ids = cam.instances()
+    let terrain_id = scene.nodes[scene.nodes.len() - 1].index + 1
+    assert_eq(ids[32 * 64 + 32], terrain_id, "the pad area shows bare ground")
+    field.clear()
+    assert_eq(field.triangle_count(), 0)
     scene.free()
 }
 

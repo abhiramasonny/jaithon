@@ -361,7 +361,7 @@ static bool buildRt(JaiRFrame *f, JaiRScene *s) {
             memset(d, 0, sizeof *d);
             for (int c = 0; c < 4; c++)
                 for (int r = 0; r < 3; r++) d->transformationMatrix.columns[c].elements[r] = m.columns[c][r];
-            bool masked = n->mat.alphaMode == 2 || (n->mat.alphaMode == 0 && n->mat.base[3] < 0.999f && n->tex[0] != nil);
+            bool masked = n->mat.alphaMode == 2 || jrTranslucent(n) || (n->mat.alphaMode == 0 && n->tex[0] != nil && n->mat.base[3] < 0.999f);
             d->options = MTLAccelerationStructureInstanceOptionDisableTriangleCulling |
                          (masked ? MTLAccelerationStructureInstanceOptionNonOpaque
                                  : MTLAccelerationStructureInstanceOptionOpaque);
@@ -593,7 +593,7 @@ static void writeNodesH(JaiRFrame *f, JaiRScene *s, Slice *out) {
         x->p1 = simd_make_float4(m->alphaCutoff, (float)m->alphaMode, (float)m->doubleSided, m->clearcoat);
         x->p2 = simd_make_float4(m->clearcoatRoughness, m->transmission, m->ior, m->specular);
         x->uv = simd_make_float4(m->uv[0], m->uv[1], m->uv[2], m->uv[3]);
-        x->p3 = simd_make_float4(m->detail, m->translucency, m->wind, 0);
+        x->p3 = simd_make_float4(m->detail, m->translucency, m->wind, m->fade);
         x->ids = simd_make_uint4(n->inst, n->cls, n->perInstance ? 1u : 0u, m->unlit ? 1u : 0u);
         x->counts = simd_make_uint4(n->pointStride, n->colorStride, n->colors != nil ? 1u : 0u,
                                     n->instances != nil ? n->instanceFormat : 0u);

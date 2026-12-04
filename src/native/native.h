@@ -489,7 +489,7 @@ typedef struct {
     int   alphaMode, doubleSided;
     float clearcoat, clearcoatRoughness, transmission, ior, specular;
     float uv[4];
-    float detail, translucency, wind;
+    float detail, translucency, wind, fade;
 } JaiRenderMaterial;
 
 typedef struct {
