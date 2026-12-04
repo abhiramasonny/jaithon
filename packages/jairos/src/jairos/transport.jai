@@ -151,6 +151,7 @@ pub class Loan {
     let base: int
     let owner: any
     var released: bool
+    var copy: any
 
     pub fn init(
         self,
@@ -174,6 +175,15 @@ pub class Loan {
         self.owner = owner
         self.length = length
         self.released = false
+        self.copy = null
+    }
+
+    #: A read-only loan over a private copy of `data` (a verified sample of a protected topic), with
+    #: the same typed views as a slot in shared memory.
+    pub static fn private(data: bytes, segment: str) -> Loan {
+        let l = Loan(data.len(), -1, segment, 0, -1, __prim__.shared_buffer_from_bytes(data), 0, null, data.len())
+        l.copy = data
+        return l
     }
 
     #: A view of `count` float64 values from byte `offset` of the payload (8-byte aligned).
@@ -212,6 +222,7 @@ pub class Loan {
 
     #: A copy of the payload's used bytes.
     pub fn bytes(self) -> bytes {
+        if self.copy != null { return self.copy.slice(0, self.length) }
         return __prim__.shm_read_bytes(self.handle, self.offset, self.length)
     }
 

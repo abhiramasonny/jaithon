@@ -408,7 +408,7 @@ fn loans_on(signed: bool) -> void {
     let h = __prim__.shm_open(seg, 0, 0)
     assert_eq(__prim__.shm_load_u32(h, SG_PROTECT), (if signed { PROTECT_SIGN } else { PROTECT_ENCRYPT }) | link_cipher() << 8)
     __prim__.shm_close(h)
-    assert_eq(kinds[0], "Twist", "a protected sample is verified on a private copy, so it arrives as a message")
+    assert_eq(kinds[0], "Loan", "a protected sample is verified on a private copy and handed over as a loan of it")
     quit(node, ex, t)
     talker.stop()
     ctx.shutdown()

@@ -535,6 +535,10 @@ pub class HostPort {
                             continue
                         }
                         payload = got
+                        if loaned {
+                            payload = Loan.private(got, r.name)
+                            enc = ENC_LOAN
+                        }
                     } elif loaned {
                         payload = r.take_loan(ref, hd[0])
                         enc = ENC_LOAN
