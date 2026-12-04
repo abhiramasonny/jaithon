@@ -218,12 +218,65 @@ def main():
         m = mujoco.MjModel.from_xml_string(xml)
         write(name, {"xml": xml, "traj": trajectory(m, steps, every=every, key=0 if m.nkey else None)})
     rk4()
+    if os.path.isdir(MENAGERIE):
+        walk()
 
 
 TUMBLE = """<mujoco model="tumble"><option timestep="0.01" gravity="0 0 0"/>
 <worldbody><body name="t" pos="0 0 1"><freejoint/>
 <inertial pos="0 0 0" mass="1" diaginertia="0.2 0.3 0.4"/></body></worldbody>
 <keyframe><key name="spin" qpos="0 0 1 1 0 0 0" qvel="0.1 0 0 3 0.2 1"/></keyframe></mujoco>"""
+
+
+#: Open-loop trot for Go2: diagonal pairs (FL+RR, FR+RL) half a period apart; thigh `home + amp sin(phase)`, calf
+#: flexed by `lift max(0, cos(phase))` while swinging; amplitude ramps in over 1 s after 0.5 s of standing.
+WALK = {"period": 0.3, "thigh": -0.25, "calf": 0.7, "hz": 50, "seconds": 6.0}
+
+
+def walk_table(w):
+    home = np.array([0.0, 0.9, -1.8] * 4)
+    rows = []
+    for k in range(int(w["seconds"] * w["hz"])):
+        t = k / w["hz"]
+        ramp = min(1.0, max(0.0, (t - 0.5) / 1.0))
+        q = home.copy()
+        for leg, ph in enumerate([0.0, np.pi, np.pi, 0.0]):
+            phi = 2 * np.pi * t / w["period"] + ph
+            q[3 * leg + 1] += ramp * w["thigh"] * np.sin(phi)
+            q[3 * leg + 2] += -ramp * w["calf"] * max(0.0, np.cos(phi))
+        rows.append(q)
+    return np.array(rows)
+
+
+def walk():
+    """Go2 trotting from the shared target table (zero-order hold at `hz`): every 10th state, the solver
+    iteration histogram and gait statistics, for elliptic (the model's) and pyramidal cones."""
+    for cone in ["elliptic", "pyramidal"]:
+        m = mujoco.MjModel.from_xml_path(os.path.join(MENAGERIE, "unitree_go2", "scene.xml"))
+        if cone == "pyramidal":
+            m.opt.cone = mujoco.mjtCone.mjCONE_PYRAMIDAL
+        go2_pd(m)
+        d = mujoco.MjData(m)
+        mujoco.mj_resetDataKeyframe(m, d, 0)
+        tab = walk_table(WALK)
+        hold = int(round(1.0 / WALK["hz"] / m.opt.timestep))
+        mujoco.mj_forward(m, d)
+        frames = [{"t": float(d.time), "qpos": arr(d.qpos), "qvel": arr(d.qvel)}]
+        hist = [0] * 12
+        zs = []
+        step = 0
+        for row in tab:
+            d.ctrl[:] = row
+            for _ in range(hold):
+                mujoco.mj_step(m, d)
+                hist[min(11, int(d.solver_niter[0]))] += 1
+                step += 1
+                zs.append(float(d.qpos[2]))
+                if step % 10 == 0:
+                    frames.append({"t": float(d.time), "qpos": arr(d.qpos), "qvel": arr(d.qvel), "ncon": int(d.ncon)})
+        up = 1 - 2 * (d.qpos[4] ** 2 + d.qpos[5] ** 2)
+        stats = {"x": float(d.qpos[0]), "y": float(d.qpos[1]), "z_mean": float(np.mean(zs)), "z_min": float(np.min(zs)), "up": float(up)}
+        write(f"go2_walk_{cone}", {"walk": WALK, "table": arr(tab), "hold": hold, "every": 10, "iters": hist, "stats": stats, "frames": frames})
 
 
 def rk4():
