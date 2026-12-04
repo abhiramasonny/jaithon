@@ -1,0 +1,307 @@
+Archive member included to satisfy reference by file (symbol)
+
+/opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+dp/hard/libc.a(libc_a-memset.o)
+                              /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccWCLBAN.o (memset)
+/opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+dp/hard/libc.a(libc_a-memcpy.o)
+                              /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccWCLBAN.o (memcpy)
+/opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_aeabi_ldivmod.o)
+                              /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o (__aeabi_ldivmod)
+/opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_aeabi_uldivmod.o)
+                              /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccLpjP3u.o (__aeabi_uldivmod)
+/opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_udivmoddi4.o)
+                              /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_aeabi_ldivmod.o) (__udivmoddi4)
+/opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_dvmd_tls.o)
+                              /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_aeabi_ldivmod.o) (__aeabi_ldiv0)
+
+Discarded input sections
+
+ .text          0x00000000        0x0 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccWCLBAN.o
+ .data          0x00000000        0x0 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccWCLBAN.o
+ .bss           0x00000000        0x0 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccWCLBAN.o
+ .comment       0x00000000       0x45 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccWCLBAN.o
+ .text          0x00000000        0x0 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+ .data          0x00000000        0x0 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+ .bss           0x00000000        0x0 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+ .text.bm_cycles_are_dwt
+                0x00000000        0xc /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+ .comment       0x00000000       0x45 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+ .text          0x00000000        0x0 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccLpjP3u.o
+ .data          0x00000000        0x0 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccLpjP3u.o
+ .bss           0x00000000        0x0 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccLpjP3u.o
+ .comment       0x00000000       0x45 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccLpjP3u.o
+ .text          0x00000000        0x0 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccOXcwRn.o
+ .data          0x00000000        0x0 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccOXcwRn.o
+ .bss           0x00000000        0x0 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccOXcwRn.o
+ .comment       0x00000000       0x45 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccOXcwRn.o
+ .text          0x00000000        0x0 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+ .data          0x00000000        0x0 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+ .bss           0x00000000        0x0 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+ .text.tier_fn_1
+                0x00000000       0x18 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+ .text.tier_fn_2
+                0x00000000       0x14 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+ .text.tier_fn_3
+                0x00000000        0xc /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+ .text.tier_fn_4
+                0x00000000       0x10 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+ .text.tier_fn_5
+                0x00000000       0x18 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+ .text.tier_fn_6
+                0x00000000       0x18 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+ .text.tier_fn_7
+                0x00000000        0xc /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+ .text.tier_fn_8
+                0x00000000       0x18 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+ .rodata.bm_strings
+                0x00000000       0x30 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+ .comment       0x00000000       0x45 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+ .text          0x00000000        0x0 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+dp/hard/libc.a(libc_a-memset.o)
+ .data          0x00000000        0x0 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+dp/hard/libc.a(libc_a-memset.o)
+ .bss           0x00000000        0x0 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+dp/hard/libc.a(libc_a-memset.o)
+ .data          0x00000000        0x0 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+dp/hard/libc.a(libc_a-memcpy.o)
+ .bss           0x00000000        0x0 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+dp/hard/libc.a(libc_a-memcpy.o)
+ .ARM.extab     0x00000000        0x0 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+dp/hard/libc.a(libc_a-memcpy.o)
+ .ARM.exidx     0x00000000        0x8 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+dp/hard/libc.a(libc_a-memcpy.o)
+ .eh_frame      0x00000000       0x2c /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+dp/hard/libc.a(libc_a-memcpy.o)
+ .data          0x00000000        0x0 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_aeabi_ldivmod.o)
+ .bss           0x00000000        0x0 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_aeabi_ldivmod.o)
+ .data          0x00000000        0x0 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_aeabi_uldivmod.o)
+ .bss           0x00000000        0x0 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_aeabi_uldivmod.o)
+ .text          0x00000000        0x0 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_udivmoddi4.o)
+ .data          0x00000000        0x0 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_udivmoddi4.o)
+ .bss           0x00000000        0x0 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_udivmoddi4.o)
+ .ARM.extab.text.__udivmoddi4
+                0x00000000        0x0 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_udivmoddi4.o)
+ .ARM.exidx.text.__udivmoddi4
+                0x00000000        0x8 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_udivmoddi4.o)
+ .data          0x00000000        0x0 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_dvmd_tls.o)
+ .bss           0x00000000        0x0 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_dvmd_tls.o)
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+FLASH            0x00000000         0x00400000         xr
+RAM              0x20000000         0x00400000         xrw
+*default*        0x00000000         0xffffffff
+
+Linker script and memory map
+
+LOAD /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccWCLBAN.o
+LOAD /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+LOAD /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccLpjP3u.o
+LOAD /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccOXcwRn.o
+LOAD /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+LOAD /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+dp/hard/libm.a
+LOAD /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+dp/hard/libc.a
+LOAD /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a
+START GROUP
+LOAD /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a
+LOAD /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+dp/hard/libc.a
+END GROUP
+                0x20400000                        _estack = (ORIGIN (RAM) + LENGTH (RAM))
+
+.text           0x00000000     0x1f00
+ *(.isr_vector)
+ .isr_vector    0x00000000       0x40 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccWCLBAN.o
+                0x00000000                vectors
+ *(.text*)
+ .text.fault    0x00000040       0x30 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccWCLBAN.o
+ .text.Reset_Handler
+                0x00000070       0xf0 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccWCLBAN.o
+                0x00000070                Reset_Handler
+ .text.bm_puts  0x00000160       0x18 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+                0x00000160                bm_puts
+ .text.bm_putnl
+                0x00000178        0x8 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+                0x00000178                bm_putnl
+ .text.bm_putint
+                0x00000180       0x28 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+                0x00000180                bm_putint
+ .text.bm_putf  0x000001a8       0x24 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+                0x000001a8                bm_putf
+ .text.SysTick_Handler
+                0x000001cc       0x10 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+                0x000001cc                SysTick_Handler
+ .text.bm_systick_init
+                0x000001dc       0x24 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+                0x000001dc                bm_systick_init
+ .text.bm_wait_tick
+                0x00000200       0x5c /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+                0x00000200                bm_wait_tick
+ .text.bm_ticks
+                0x0000025c        0xc /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+                0x0000025c                bm_ticks
+ .text.bm_overruns
+                0x00000268        0xc /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+                0x00000268                bm_overruns
+ .text.bm_cycles_init
+                0x00000274       0x44 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+                0x00000274                bm_cycles_init
+ .text.bm_cycles
+                0x000002b8       0x44 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+                0x000002b8                bm_cycles
+ .text.bm_panic
+                0x000002fc       0x20 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+                0x000002fc                bm_panic
+ .text.bm_panic_status
+                0x0000031c      0x170 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+                0x0000031c                bm_panic_status
+ .text.bm_fmt_int
+                0x0000048c       0xb8 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccLpjP3u.o
+                0x0000048c                bm_fmt_int
+ *fill*         0x00000544        0x4 
+ .text.bm_fmt_fixed
+                0x00000548      0x544 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccLpjP3u.o
+                0x00000548                bm_fmt_fixed
+ .text.bm_board_init
+                0x00000a8c       0x10 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccOXcwRn.o
+                0x00000a8c                bm_board_init
+ .text.bm_uart_putc
+                0x00000a9c       0x10 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccOXcwRn.o
+                0x00000a9c                bm_uart_putc
+ .text.bm_core_hz
+                0x00000aac        0x8 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccOXcwRn.o
+                0x00000aac                bm_core_hz
+ .text.bm_exit  0x00000ab4       0x1c /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccOXcwRn.o
+                0x00000ab4                bm_exit
+ .text.tier_fn_0
+                0x00000ad0      0xb14 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+                0x00000ad0                tier_fn_0
+ *fill*         0x000015e4        0x4 
+ .text.bm_main  0x000015e8       0x80 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+                0x000015e8                bm_main
+ .text.memset   0x00001668       0xa4 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+dp/hard/libc.a(libc_a-memset.o)
+                0x00001668                memset
+ .text          0x0000170c      0x134 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+dp/hard/libc.a(libc_a-memcpy.o)
+                0x0000170c                memcpy
+ .text          0x00001840       0xa0 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_aeabi_ldivmod.o)
+                0x00001840                __aeabi_ldivmod
+ .text          0x000018e0       0x30 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_aeabi_uldivmod.o)
+                0x000018e0                __aeabi_uldivmod
+ .text.__udivmoddi4
+                0x00001910      0x2bc /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_udivmoddi4.o)
+                0x00001910                __udivmoddi4
+ .text          0x00001bcc        0x4 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_dvmd_tls.o)
+                0x00001bcc                __aeabi_ldiv0
+                0x00001bcc                __aeabi_idiv0
+ *(.rodata*)
+ .rodata.fault.str1.4
+                0x00001bd0      0x316 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccWCLBAN.o
+                                  0xd (size before relaxing)
+ .rodata.bm_panic.str1.4
+                0x00001ee6        0x8 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+ .rodata.bm_panic_status.str1.4
+                0x00001ee6      0x26a /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+ .rodata.str1.4
+                0x00001ee6       0x13 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+ *fill*         0x00001ee6        0x2 
+ .rodata.ops.0  0x00001ee8       0x18 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+ .rodata.bm_fmt_fixed.str1.4
+                0x00001f00       0x10 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccLpjP3u.o
+ .rodata.tier_fn_0.str1.4
+                0x00001f00       0x72 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+                0x00001f74                        . = ALIGN (0x4)
+                0x00001f00                        _sidata = LOADADDR (.data)
+
+.glue_7         0x00001f00        0x0
+ .glue_7        0x00001f00        0x0 linker stubs
+
+.glue_7t        0x00001f00        0x0
+ .glue_7t       0x00001f00        0x0 linker stubs
+
+.vfp11_veneer   0x00001f00        0x0
+ .vfp11_veneer  0x00001f00        0x0 linker stubs
+
+.v4_bx          0x00001f00        0x0
+ .v4_bx         0x00001f00        0x0 linker stubs
+
+.iplt           0x00001f00        0x0
+ .iplt          0x00001f00        0x0 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccWCLBAN.o
+
+.rel.dyn        0x00001f00        0x0
+ .rel.iplt      0x00001f00        0x0 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccWCLBAN.o
+
+.data           0x20000000        0x0 load address 0x00001f00
+                0x20000000                        _sdata = .
+ *(.data*)
+                0x20000000                        . = ALIGN (0x8)
+                0x20000000                        _edata = .
+
+.igot.plt       0x20000000        0x0 load address 0x00001f00
+ .igot.plt      0x20000000        0x0 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccWCLBAN.o
+
+.bss            0x20000000       0xe0
+                0x20000000                        _sbss = .
+ *(.bss*)
+ .bss.dwt_alive
+                0x20000000        0x4 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+ .bss.overrun_count
+                0x20000004        0x4 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+ .bss.ticks_synced
+                0x20000008        0x4 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+ .bss.seen_ticks
+                0x2000000c        0x4 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+ .bss.tick_count
+                0x20000010        0x4 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+ .bss.block.0   0x20000014        0x8 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccOXcwRn.o
+ *fill*         0x2000001c        0x4 
+ .bss.bm_list_3
+                0x20000020       0x20 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+ .bss.bm_list_2
+                0x20000040       0x48 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+ .bss.bm_list_1
+                0x20000088       0x20 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+ .bss.bm_list_0
+                0x200000a8       0x38 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+ *(COMMON)
+                0x200000e0                        . = ALIGN (0x8)
+                0x200000e0                        _ebss = .
+
+/DISCARD/
+ *(.ARM.exidx*)
+ *(.comment)
+OUTPUT(/private/tmp/claude-501/-Users-abhiramasonny-Developer-projects-misc-jaithon/bf5d946b-7afc-4a3b-be44-77e6fb93e64d/scratchpad/ex/flight_controller/q.elf elf32-littlearm)
+LOAD linker stubs
+
+.ARM.attributes
+                0x00000000       0x30
+ .ARM.attributes
+                0x00000000       0x32 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccWCLBAN.o
+ .ARM.attributes
+                0x00000032       0x32 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccNwL66T.o
+ .ARM.attributes
+                0x00000064       0x32 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccLpjP3u.o
+ .ARM.attributes
+                0x00000096       0x32 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccOXcwRn.o
+ .ARM.attributes
+                0x000000c8       0x32 /var/folders/w8/dlk50zjx0wd_8qvr5ww12pb00000gn/T//ccXdHr0H.o
+ .ARM.attributes
+                0x000000fa       0x32 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+dp/hard/libc.a(libc_a-memset.o)
+ .ARM.attributes
+                0x0000012c       0x1e /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+dp/hard/libc.a(libc_a-memcpy.o)
+ .ARM.attributes
+                0x0000014a       0x20 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_aeabi_ldivmod.o)
+ .ARM.attributes
+                0x0000016a       0x20 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_aeabi_uldivmod.o)
+ .ARM.attributes
+                0x0000018a       0x32 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_udivmoddi4.o)
+ .ARM.attributes
+                0x000001bc       0x20 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_dvmd_tls.o)
+
+.debug_frame    0x00000000       0xd0
+ .debug_frame   0x00000000       0x2c /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+dp/hard/libc.a(libc_a-memset.o)
+ .debug_frame   0x0000002c       0x44 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_aeabi_ldivmod.o)
+ .debug_frame   0x00000070       0x2c /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_aeabi_uldivmod.o)
+ .debug_frame   0x0000009c       0x34 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_udivmoddi4.o)
+
+.debug_line_str
+                0x00000000      0x1ca
+ .debug_line_str
+                0x00000000      0x1ca /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+dp/hard/libc.a(libc_a-memcpy.o)
+                                 0xec (size before relaxing)
+ .debug_line_str
+                0x000001ca       0xd2 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_aeabi_ldivmod.o)
+ .debug_line_str
+                0x000001ca       0xd2 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_aeabi_uldivmod.o)
+ .debug_line_str
+                0x000001ca       0xd6 /opt/homebrew/Cellar/arm-gcc-bin@13/13.2.rel1/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+dp/hard/libgcc.a(_dvmd_tls.o)
