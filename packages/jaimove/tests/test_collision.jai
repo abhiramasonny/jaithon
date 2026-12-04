@@ -5,7 +5,7 @@ from std.json import parse
 from std.time import monotonic_ns
 from jaimove import RobotState, panda_model
 from jaimove.collision import CollisionEnv, AllowedCollisionMatrix, Body, Shape, shape_from_primitive
-from jaimove.collision.kernels import SPHERE, BOX, CYLINDER, CAPSULE, gjk_distance
+from jaimove.collision.kernels import SPHERE, BOX, CYLINDER, CAPSULE, MESH, gjk_distance
 from std.test import assert_eq, assert_true, assert_near
 
 fn _golden() -> dict[str, any] {
@@ -117,4 +117,73 @@ fn test_world_collision_matches_moveit() -> void {
     }
     let (agree, total, ms) = _check_states(env, "world_collision")
     assert_true(agree == total, f"{agree}/{total} agree with MoveIt, {ms:.3f} ms per check")
+}
+
+fn _as_meshes(env: CollisionEnv) -> void {
+    for b in env.link_bodies {
+        if b == null { continue }
+        let body = b
+        body.shapes = body.shapes.map(|s| Shape.mesh(s.verts, s.tris, convex_tolerance: -1.0))
+        assert_true(body.shapes.all(|s| s.kind == MESH))
+    }
+}
+
+fn test_mesh_bvh_self_matches_moveit() -> void {
+    let env = CollisionEnv(panda_model())
+    _as_meshes(env)
+    let (agree, total, ms) = _check_states(env, "self_collision")
+    assert_true(
+        agree == total,
+        f"{agree}/{total} agree with MoveIt on triangle meshes, {ms:.3f} ms per check"
+    )
+}
+
+fn test_mesh_bvh_world_matches_moveit() -> void {
+    let env = CollisionEnv(panda_model())
+    _as_meshes(env)
+    for o in _golden()["world_objects"] {
+        let b = Body(o["id"])
+        let xyz: list[any] = o["xyz"]
+        b.add(
+            shape_from_primitive(int(o["type"]), o["dimensions"].map(|v| float(v))) ?? (throw ValueError("shape")),
+            _pose(float(xyz[0]), float(xyz[1]), float(xyz[2]))
+        )
+        env.add_world(b)
+    }
+    let (agree, total, ms) = _check_states(env, "world_collision")
+    assert_true(
+        agree == total,
+        f"{agree}/{total} agree with MoveIt on triangle meshes, {ms:.3f} ms per check"
+    )
+}
+
+fn test_open_concave_mesh() -> void {
+    let verts = [-1.0, -1.0, 0.0, 1.0, -1.0, 0.0, 1.0, 1.0, 0.0, -1.0, 1.0, 0.0, 0.0, 0.0, -1.0]
+    let tris = [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4]
+    let bowl = Shape.mesh(verts, tris)
+    assert_eq(bowl.kind, MESH)
+    let env = CollisionEnv(panda_model())
+    let ball = Shape(SPHERE, [0.2])
+    assert_true(
+        env.shape_distance(bowl, _pose(0.0, 0.0, 0.0), 0, ball, _pose(0.0, 0.0, -0.5), 0, 0.0) >=
+            0.0
+    )
+    assert_true(
+        env.shape_distance(bowl, _pose(0.0, 0.0, 0.0), 0, ball, _pose(0.0, 0.0, -0.75), 0, 0.0) <
+            0.0
+    )
+    assert_near(
+        env.shape_distance(bowl, _pose(0.0, 0.0, 0.0), 0, ball, _pose(0.0, 0.0, -0.5), 0, 1.0),
+        0.5 * 2.0 ** -0.5 - 0.2,
+        1e-9
+    )
+    assert_true(
+        env.shape_distance(bowl, _pose(0.0, 0.0, 0.0), 0, bowl, _pose(0.5, 0.0, 0.0), 0, 0.0) < 0.0
+    )
+    assert_true(
+        env.shape_distance(bowl, _pose(0.0, 0.0, 0.0), 0, bowl, _pose(0.0, 0.0, 0.5), 0, 0.0) >= 0.0
+    )
+    assert_true(
+        env.shape_distance(bowl, _pose(0.0, 0.0, 0.0), 0, bowl, _pose(3.0, 0.0, 0.0), 0, 0.0) >= 0.0
+    )
 }

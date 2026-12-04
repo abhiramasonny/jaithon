@@ -15,3 +15,6 @@ from .state import RobotState, pose_error, rotation_vector_of
 from .ik import IKSolver, SPEED, DISTANCE, MANIP1
 
 export { RobotState, pose_error, rotation_vector_of, IKSolver, SPEED, DISTANCE, MANIP1 }
+from .planning_scene import PlanningScene, pose_to_12, pose_from_12, inverse_12, mul_12
+
+export { PlanningScene, pose_to_12, pose_from_12, inverse_12, mul_12 }

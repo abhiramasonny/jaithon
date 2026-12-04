@@ -20,7 +20,8 @@ pub class AllowedCollisionMatrix {
         self.defaults = {}
     }
 
-    fn key(self, a: str, b: str) -> str { return if a < b { a + "|" + b } else { b + "|" + a } }
+    #: The entry key of the pair `a`, `b` (names joined by `|`, sorted).
+    pub fn key(self, a: str, b: str) -> str { return if a < b { a + "|" + b } else { b + "|" + a } }
 
     #: Allow (or forbid) collisions between `a` and `b`.
     pub fn set_entry(self, a: str, b: str, allowed: bool) -> void {
@@ -154,7 +155,8 @@ pub class CollisionEnv {
 
     fn pad(self, name: str) -> float { return self.link_padding.get(name) ?? self.padding }
 
-    #: Narrowphase distance between shape `a` at pose pa[pao] and `b` at pb[pbo] when below `margin`.
+    #: Narrowphase distance between shape `a` at pose pa[pao] and `b` at pb[pbo] when below `margin`, else a
+    #: value of at least `margin` (negative when they overlap).
     pub fn shape_distance(
         self,
         a: Shape,

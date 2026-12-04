@@ -141,7 +141,8 @@ pub class Shape {
                 r2 = max(r2, d2)
             }
         }
-        self.node_sphere = self.node_sphere + center + [sqrt(r2)]
+        for k in 0..3 { self.node_sphere.push(center[k]) }
+        self.node_sphere.push(sqrt(r2))
         if ids.len() == 1 {
             self.node_tri[me] = ids[0]
             return me
@@ -160,7 +161,8 @@ pub class Shape {
     }
 }
 
-#: The distinct vertices of a mesh when it is convex: every vertex at most `tolerance` times the mesh size
+#: The distinct vertices of a mesh when it is a closed convex surface: every edge shared by two triangles and
+#: every vertex at most `tolerance` times the mesh size
 #: above every face plane (outward normals by winding); null otherwise.
 pub fn convex_vertices(v: list[float], tris: list[int], tolerance: float) -> list[float]? {
     if tris.len() < 12 { return null }
@@ -173,13 +175,32 @@ pub fn convex_vertices(v: list[float], tris: list[int], tolerance: float) -> lis
         }
     }
     let size = sqrt((hi[0] - lo[0]) ** 2 + (hi[1] - lo[1]) ** 2 + (hi[2] - lo[2]) ** 2)
-    var seen: dict[str, bool] = {}
+    var seen: dict[str, int] = {}
     var unique: list[float] = []
+    var weld: list[int] = []
     for i in 0..v.len() // 3 {
         let key = f"{v[3 * i]},{v[3 * i + 1]},{v[3 * i + 2]}"
-        if seen.has(key) { continue }
-        seen[key] = true
-        unique = unique + [v[3 * i], v[3 * i + 1], v[3 * i + 2]]
+        let at = seen.get(key)
+        if at != null {
+            weld.push(at ?? 0)
+            continue
+        }
+        seen[key] = unique.len() // 3
+        weld.push(unique.len() // 3)
+        for k in 0..3 { unique.push(v[3 * i + k]) }
+    }
+    var edges: dict[int, int] = {}
+    let nu = unique.len() // 3
+    for t in 0..tris.len() // 3 {
+        for e in 0..3 {
+            let a = weld[tris[3 * t + e]]
+            let b = weld[tris[3 * t + (e + 1) % 3]]
+            let key = min(a, b) * nu + max(a, b)
+            edges[key] = (edges.get(key) ?? 0) + 1
+        }
+    }
+    for (key, count) in edges.items() {
+        if count != 2 { return null }
     }
     for t in 0..tris.len() // 3 {
         let (a, b, c) = (tris[3 * t], tris[3 * t + 1], tris[3 * t + 2])
