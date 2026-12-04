@@ -18,7 +18,7 @@ from .scenario import Gcs, Scenario
 from .sim import Sim
 import .physics as physics
 import .x500 as x500
-from .x500_rig import X500Rig
+from .x500_rig import X500Rig, RGB_WIDTH, RGB_HEIGHT, DEPTH_WIDTH, DEPTH_HEIGHT, LIDAR_SAMPLES
 from .viewer import SimViewer, record
 
 const SETTLE_STEPS: int = 500
@@ -224,9 +224,9 @@ pub fn bench(seconds: float = 60.0, full: bool = false) -> float {
     )
     let r = rig
     if r is not null {
-        let c = r.sensors.sensors
+        r.finish()
         print(
-            f"rendered: rgb {c[0].count} frames, depth {c[1].count}, lidar {c[2].count} scans in {r.render_ns / 1e9:.3f} s; airspeed {r.airspeed_samples} samples"
+            f"rendered: {r.frames} frames of rgb {RGB_WIDTH}x{RGB_HEIGHT}, depth {DEPTH_WIDTH}x{DEPTH_HEIGHT} and a {LIDAR_SAMPLES}-ray lidar, render thread time {r.render_ns / 1e9:.3f} s; airspeed {r.airspeed_samples} samples"
         )
     }
     return rtf

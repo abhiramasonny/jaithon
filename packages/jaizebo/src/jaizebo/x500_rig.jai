@@ -1,7 +1,9 @@
 #: The x500 with rendered sensors: PX4's x500 SDF as a World posed from a `Sim` each time a camera or lidar is due,
 #: in a scene of ground and obstacles, carrying the sensors of gz's `x500_depth` and `x500_lidar_2d` plus an airspeed
-#: tube, mounted where those models mount them. Renders are submitted without waiting and completed before the scene
-#: is next posed (or by `finish`), so the GPU works while physics and PX4 run, as gz renders on its own thread. The flight itself (physics, IMU, baro, mag, GPS, what PX4 receives) stays in `Sim`, untouched by rendering.
+#: tube, mounted where those models mount them. Two copies of the scene and sensors take frames in turn and renders are
+#: submitted without waiting, so the GPU works while physics and PX4 run (gz renders on its own thread) and a frame is
+#: only waited for when its copy is posed again two frames later (or by `finish`). The flight itself (physics, IMU,
+#: baro, mag, GPS, what PX4 receives) stays in `Sim`, untouched by rendering.
 import std.math as math
 from std.time import monotonic_ns
 import .px4 as px4
@@ -27,25 +29,16 @@ pub const LIDAR_SAMPLES: int = 1080
 pub const LIDAR_RATE: float = 30.0
 pub const AIRSPEED_PERIOD_US: int = 20000
 
-#: A World mirroring one `Sim` for rendering, and the rendered and extra sensors on it.
-pub class X500Rig {
+#: One scene copy: the World posed for a frame, its sensors and the renders it has in flight.
+class _Slot {
     pub let world: World
     pub let sensors: RobotSensors
     pub let rgb: Camera
     pub let depth: Camera
     pub let lidar: GpuLidar
-    pub var diff_pressure: float
-    pub var airspeed_samples: int
-    pub var render_ns: int
-    var noise: list[int]
-    var next_airspeed_us: int
-    var rotor_angle: list[float]
-    var posed_us: int
-    var pending: list[Launch]
+    pub var pending: list[Launch]
 
-    #: Load the model and set up the sensors; `seed` drives the airspeed noise (its own stream, so the flight's
-    #: sensor noise does not change).
-    pub fn init(self, seed: int = 1) {
+    pub fn init(self) {
         let b = load_sdf(f"{px4.root()}/Tools/simulation/gz/models/x500/model.sdf")
         b.gravity = [0.0, 0.0, 0.0]
         let floor = b.add_geom("ground", 0, GEOM_PLANE, [0.0, 0.0, 1.0])
@@ -107,21 +100,57 @@ pub class X500Rig {
             range_max: 30.0,
             rate: LIDAR_RATE
         )
+        self.pending = []
+    }
+
+    pub fn wait(self) -> void {
+        for l in self.pending { l.wait() }
+        self.pending = []
+    }
+}
+
+#: The rendered sensors and airspeed tube of one `Sim`; `rgb`, `depth` and `lidar` are those of the latest frame
+#: (reading their outputs waits for it).
+pub class X500Rig {
+    pub var world: World
+    pub var rgb: Camera
+    pub var depth: Camera
+    pub var lidar: GpuLidar
+    pub var frames: int
+    pub var diff_pressure: float
+    pub var airspeed_samples: int
+    pub var render_ns: int
+    var slots: list[_Slot]
+    var noise: list[int]
+    var next_airspeed_us: int
+    var next_frame_us: float
+    var rotor_angle: list[float]
+    var posed_us: int
+
+    #: Load the model twice and set up the sensors; `seed` drives the airspeed noise (its own stream, so the flight's
+    #: sensor noise does not change).
+    pub fn init(self, seed: int = 1) {
+        self.slots = [_Slot(), _Slot()]
+        let s0 = self.slots[0]
+        self.world = s0.world
+        self.rgb = s0.rgb
+        self.depth = s0.depth
+        self.lidar = s0.lidar
+        self.frames = 0
         self.noise = sensors.rng(seed ^ 0x5A17)
         self.diff_pressure = 0.0
         self.airspeed_samples = 0
         self.next_airspeed_us = 0
+        self.next_frame_us = 0.0
         self.render_ns = 0
         self.rotor_angle = [0.0, 0.0, 0.0, 0.0]
         self.posed_us = 0
-        self.pending = []
     }
 
-    #: Wait for every render still in flight; afterwards the images and ranges of the last samples are complete.
+    #: Wait for every render still in flight; afterwards the images and ranges of the last frames are complete.
     pub fn finish(self) -> void {
         let t0 = monotonic_ns()
-        for l in self.pending { l.wait() }
-        self.pending = []
+        for s in self.slots { s.wait() }
         self.render_ns += monotonic_ns() - t0
     }
 
@@ -130,48 +159,44 @@ pub class X500Rig {
         return self.rgb.sensor is not null and self.lidar.lidar is not null
     }
 
-    #: Sample whatever is due at `sim`'s time: the airspeed tube every 20 ms, and the cameras and lidar on their
-    #: rates after posing the World from `sim.state`. Returns the number of rendered sensors sampled.
+    #: Sample whatever is due at `sim`'s time: the airspeed tube every 20 ms, and a frame of both cameras and the lidar
+    #: at 30 Hz after posing the next scene copy from `sim.state`. Returns the number of rendered sensors sampled.
     pub fn update(self, sim: Sim) -> int {
         if sim.time_us >= self.next_airspeed_us {
             self.diff_pressure = sensors.airspeed_pressure(sim.state, sim.wind, self.noise)
             self.airspeed_samples += 1
             self.next_airspeed_us += AIRSPEED_PERIOD_US
         }
-        let w = self.world
-        w.time = sim.time_us / 1e6
-        var due = false
-        for s in self.sensors.sensors {
-            if s.due(w.time) { due = true }
-        }
-        if not due { return 0 }
-        self.finish()
+        if sim.time_us < self.next_frame_us { return 0 }
+        self.next_frame_us += 1e6 / CAMERA_RATE
+        let slot = self.slots[self.frames % 2]
         let t0 = monotonic_ns()
-        self._pose(sim)
+        slot.wait()
+        let w = slot.world
+        w.time = sim.time_us / 1e6
+        self._pose(sim, w)
         w.sync()
-        let sc = self.sensors.scene ?? (throw RuntimeError("no GPU scene"))
+        let sc = slot.sensors.scene ?? (throw RuntimeError("no GPU scene"))
         sc.update()
-        var done = 0
-        for cam in [self.rgb, self.depth] {
-            if not cam.due(w.time) { continue }
+        for cam in [slot.rgb, slot.depth] {
             let c = cam.sensor ?? (throw RuntimeError("no GPU"))
-            self.pending.push(c.render(sc.scene, cam.render_pose(w), wait: false))
+            slot.pending.push(c.render(sc.scene, cam.render_pose(w), wait: false))
             cam.mark(w.time)
-            done += 1
         }
-        if self.lidar.due(w.time) {
-            let l = self.lidar.lidar ?? (throw RuntimeError("no ray tracing"))
-            self.pending.push(l.scan(sc.scene, self.lidar.render_pose(w), wait: false))
-            self.lidar.mark(w.time)
-            done += 1
-        }
+        let l = slot.lidar.lidar ?? (throw RuntimeError("no ray tracing"))
+        slot.pending.push(l.scan(sc.scene, slot.lidar.render_pose(w), wait: false))
+        slot.lidar.mark(w.time)
+        self.world = w
+        self.rgb = slot.rgb
+        self.depth = slot.depth
+        self.lidar = slot.lidar
+        self.frames += 1
         self.render_ns += monotonic_ns() - t0
-        return done
+        return 3
     }
 
-    fn _pose(self, sim: Sim) -> void {
+    fn _pose(self, sim: Sim, w: World) -> void {
         let s = sim.state
-        let w = self.world
         let r = sensors.rotation(s)
         let c = x500.com_height()
         w.qpos[0] = s[0] - r[2] * c
