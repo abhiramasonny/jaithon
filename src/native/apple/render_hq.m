@@ -1118,10 +1118,21 @@ bool jrHqPost(JaiRTarget *t, float exposure) {
                 FrameH *fh = q->lastFrame.ptr;
                 simd_float4 p = simd_make_float4(st->aperture, st->focusDistance > 0 ? st->focusDistance : 5.0f,
                                                  fh->intr.x, (float)q->frame);
+                [c setComputePipelineState:hqKernel(@"dofTile")];
+                [c setTexture:q->depth atIndex:0];
+                [c setTexture:q->tile atIndex:1];
+                [c setBuffer:q->lastFrame.buf offset:q->lastFrame.off atIndex:0];
+                [c setBytes:&p length:sizeof p atIndex:1];
+                dispatch2(c, q->tile.width, q->tile.height, 1);
+                [c setComputePipelineState:hqKernel(@"dofDilate")];
+                [c setTexture:q->tile atIndex:0];
+                [c setTexture:q->nb atIndex:1];
+                dispatch2(c, q->nb.width, q->nb.height, 1);
                 [c setComputePipelineState:hqKernel(@"dofGather")];
                 [c setTexture:src atIndex:0];
                 [c setTexture:q->depth atIndex:1];
                 [c setTexture:q->dof atIndex:2];
+                [c setTexture:q->nb atIndex:3];
                 [c setBuffer:q->lastFrame.buf offset:q->lastFrame.off atIndex:0];
                 [c setBytes:&p length:sizeof p atIndex:1];
                 dispatch2(c, W, H, 1);
