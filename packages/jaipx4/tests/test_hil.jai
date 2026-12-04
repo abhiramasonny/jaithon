@@ -127,7 +127,7 @@ fn test_bad_checksum_is_counted_not_returned() -> void {
 
 fn test_actuator_frame_parses_in_jaizebo() -> void {
     var tx = [0] * hil.TX_SIZE
-    let n = hil.actuators(tx, 4000, 0.25, 0.5, 0.75, 1.0, true, 9)
+    let n = hil.actuators(tx, 4000, 0.25, 0.5, 0.75, 1.0, true, 9, 3)
     let msgs = mav.Parser().feed(bytes([tx[k] for k in 0..n]))
     assert_eq(msgs.len(), 1)
     let m = msgs[0]
@@ -138,6 +138,8 @@ fn test_actuator_frame_parses_in_jaizebo() -> void {
     assert_eq([c[0], c[1], c[2], c[3]], [0.25, 0.5, 0.75, 1.0])
     let mode: int = m.get("mode")
     assert_true(mode & 128 != 0)
+    let flags: int = m.get("flags")
+    assert_eq(flags, 3)
 }
 
 fn test_flight_slots_match_their_modules() -> void {

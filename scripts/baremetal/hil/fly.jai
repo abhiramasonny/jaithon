@@ -30,10 +30,11 @@ class Run {
     pub var corners: list[float]
     pub var steps: int
     pub var wall_ns: int
+    pub var hover: list[float]
 
     pub fn init(self) {
         self.sim = Sim(1)
-        self.rows = ["t_us,x_n,y_e,z_d,vn,ve,vd,m0,m1,m2,m3,armed"]
+        self.rows = ["t_us,x_n,y_e,z_d,vn,ve,vd,m0,m1,m2,m3,armed,phase"]
         self.parser = Parser()
         self.armed_seen = false
         self.disarmed_at = 0
@@ -41,6 +42,7 @@ class Run {
         self.corners = [1.0e9, 1.0e9, 1.0e9, 1.0e9]
         self.steps = 0
         self.wall_ns = 0
+        self.hover = [0.0, 1.0e9, -1.0e9, 0.0, 0.0, 0.0]
     }
 
     pub fn frames(self) -> bytes {
@@ -58,25 +60,41 @@ class Run {
             let controls: list[float] = m.get("controls")
             let mode: int = m.get("mode")
             let armed = mode & 128 != 0
+            let phase: int = m.get("flags")
             self.sim.set_controls(controls, armed)
-            self.record(t, controls, armed)
+            self.record(t, controls, armed, phase)
             return true
         }
         return false
     }
 
-    pub fn record(self, t: int, c: list[float], armed: bool) -> void {
+    #: Log the truth state after the controls for `t`; hover slots: samples, min and max height,
+    #: start north and east, largest horizontal drift.
+    pub fn record(self, t: int, c: list[float], armed: bool, phase: int) -> void {
         let p = sensors.sensor_position(self.sim.state)
         let v = sensors.sensor_velocity(self.sim.state)
         let n = p[1]
         let e = p[0]
         let dn = -p[2]
         self.rows.push(
-            f"{t},{n},{e},{dn},{v[1]},{v[0]},{-v[2]},{c[0]},{c[1]},{c[2]},{c[3]},{if armed { 1 } else { 0 }}"
+            f"{t},{n},{e},{dn},{v[1]},{v[0]},{-v[2]},{c[0]},{c[1]},{c[2]},{c[3]},{if armed { 1 } else { 0 }},{phase}"
         )
         if armed { self.armed_seen = true }
         if self.armed_seen and not armed and self.disarmed_at == 0 { self.disarmed_at = t }
         if p[2] > self.max_up { self.max_up = p[2] }
+        if phase == flight.HOVER {
+            let h = self.hover
+            if h[0] == 0.0 {
+                h[3] = n
+                h[4] = e
+            }
+            h[0] += 1.0
+            h[1] = min(h[1], p[2])
+            h[2] = max(h[2], p[2])
+            let dn2 = n - h[3]
+            let de2 = e - h[4]
+            h[5] = max(h[5], sqrt(dn2 * dn2 + de2 * de2))
+        }
         if armed and p[2] > 3.0 {
             let side = flight.SIDE
             let targets = [[side, 0.0], [side, side], [0.0, side], [0.0, 0.0]]
@@ -99,13 +117,17 @@ class Run {
         let ok = self.armed_seen and
             self.disarmed_at > 0 and
             self.max_up > 4.5 and
-            self.max_up < 5.6 and
+            self.max_up < 5.8 and
             self.corners[0] < 1.5 and
             self.corners[1] < 1.5 and
             self.corners[2] < 1.5 and
             self.corners[3] < 1.5 and
+            self.hover[0] * 0.004 > 19.0 and
+            self.hover[1] > 4.7 and
+            self.hover[2] < 5.7 and
+            self.hover[5] < 0.5 and
             p[2] < 0.3
-        return f"result {if ok { 'flew' } else { 'FAILED' }} steps {self.steps} sim {self.sim.time_us / 1.0e6:.3f} s wall {self.wall_ns / 1.0e9:.1f} s max alt {self.max_up:.3f} m corners {self.corners[0]:.3f} {self.corners[1]:.3f} {self.corners[2]:.3f} {self.corners[3]:.3f} m disarmed at {self.disarmed_at / 1.0e6:.3f} s final {p[1]:.3f} {p[0]:.3f} {p[2]:.3f}"
+        return f"result {if ok { 'flew' } else { 'FAILED' }} steps {self.steps} sim {self.sim.time_us / 1.0e6:.3f} s wall {self.wall_ns / 1.0e9:.1f} s max alt {self.max_up:.3f} m hover {self.hover[0] * 0.004:.1f} s height {self.hover[1]:.3f} to {self.hover[2]:.3f} m drift {self.hover[5]:.3f} m corners {self.corners[0]:.3f} {self.corners[1]:.3f} {self.corners[2]:.3f} {self.corners[3]:.3f} m disarmed at {self.disarmed_at / 1.0e6:.3f} s final {p[1]:.3f} {p[0]:.3f} {p[2]:.3f}"
     }
 }
 

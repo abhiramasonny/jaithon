@@ -218,7 +218,7 @@ fn _put(tx: list[int], at: int, v: int, n: int) -> void {
     for j in 0..n { tx[at + j] = v >> 8 * j & 0xFF }
 }
 
-#: Encode HIL_ACTUATOR_CONTROLS (time, four motor controls, armed) into `tx`; returns its length.
+#: Encode HIL_ACTUATOR_CONTROLS (time, four motor controls, armed, `flags`) into `tx`; returns its length.
 @compile
 pub fn actuators(
     tx: list[int],
@@ -228,10 +228,12 @@ pub fn actuators(
     c2: float,
     c3: float,
     armed: bool,
-    seq: int
+    seq: int,
+    flags: int
 ) -> int {
     for j in 0..TX_SIZE { tx[j] = 0 }
     _put(tx, 10, time_us, 8)
+    _put(tx, 18, flags, 8)
     _put(tx, 26, f32_bits(c0), 4)
     _put(tx, 30, f32_bits(c1), 4)
     _put(tx, 34, f32_bits(c2), 4)

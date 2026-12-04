@@ -440,7 +440,7 @@ pub fn control(
     for k in 0..4 { fs[FS_MOTORS + k] = if flying { io[OUT_MOTORS + k] } else { 0.0 } }
 }
 
-#: Encode this step's HIL_ACTUATOR_CONTROLS reply into `tx`; returns its length.
+#: Encode this step's HIL_ACTUATOR_CONTROLS reply into `tx` (the sequencer phase in `flags`); returns its length.
 @compile
 pub fn reply(fs: list[float], fi: list[int], si: list[int], tx: list[int]) -> int {
     let seq = fi[FI_SEQ]
@@ -453,7 +453,8 @@ pub fn reply(fs: list[float], fi: list[int], si: list[int], tx: list[int]) -> in
         fs[FS_MOTORS + 2],
         fs[FS_MOTORS + 3],
         armed(fi),
-        seq
+        seq,
+        fi[FI_PHASE]
     )
 }
 

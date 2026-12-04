@@ -7,6 +7,7 @@ root="$(cd "$(dirname "$0")/../../.." && pwd)"
 jaithon="${JAITHON:-$root/jaithon}"
 work="${1:-$root/build/hil}"
 mkdir -p "$work"
+work="$(cd "$work" && pwd)"
 export JAITHON_PATH="$root/lib"
 
 "$jaithon" run "$root/scripts/baremetal/hil/gen.jai" "$work/fw.jai"
