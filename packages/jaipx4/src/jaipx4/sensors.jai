@@ -3059,7 +3059,8 @@ pub class SensorFrontEnd {
         }
     }
 
-    fn _record(self, line: str) -> void {
+    #: Append an input event to the tape when recording.
+    pub fn record(self, line: str) -> void {
         let t = self.tape
         if t is not null { t.push(line) }
     }
@@ -3080,7 +3081,7 @@ pub class SensorFrontEnd {
 
     #: Publish `vehicle_control_mode` and `vehicle_status` with the arming state at `t`.
     pub fn armed_state(self, t: int, armed: bool) -> void {
-        self._record(f"A {t} {if armed { 1 } else { 0 }}")
+        self.record(f"A {t} {if armed { 1 } else { 0 }}")
         self.bus.set_clock(t)
         let now = self.bus.now
         self.bus.publish(self.control_topic, ArmedMsg(now, armed))
@@ -3090,7 +3091,7 @@ pub class SensorFrontEnd {
 
     #: Publish `vehicle_land_detected` at `t`.
     pub fn land_state(self, t: int, landed: bool, at_rest: bool) -> void {
-        self._record(f"L {t} {if landed { 1 } else { 0 }} {if at_rest { 1 } else { 0 }}")
+        self.record(f"L {t} {if landed { 1 } else { 0 }} {if at_rest { 1 } else { 0 }}")
         self.bus.set_clock(t)
         self.bus.publish(self.land_topic, LandMsg(self.bus.now, landed, at_rest))
         self._drain()
@@ -3110,7 +3111,7 @@ pub class SensorFrontEnd {
     ) -> void {
         let gv = if gyro_valid { 1 } else { 0 }
         let av = if accel_valid { 1 } else { 0 }
-        self._record(
+        self.record(
             f"B {t} {timestamp_sample} {gyro_device_id} {accel_device_id} {_fmt(gyro_bias[0])} {_fmt(gyro_bias[1])} {_fmt(gyro_bias[2])} {_fmt(accel_bias[0])} {_fmt(accel_bias[1])} {_fmt(accel_bias[2])} {gv} {av}"
         )
         self.bus.set_clock(t)
@@ -3131,7 +3132,7 @@ pub class SensorFrontEnd {
     pub fn estimator_flags(self, t: int, in_air: bool, gps_hgt: bool, baro_fault: bool) -> void {
         self.flags_sent = true
         self.flags_last = [in_air, gps_hgt, baro_fault]
-        self._record(
+        self.record(
             f"F {t} {if in_air { 1 } else { 0 }} {if gps_hgt { 1 } else { 0 }} {if baro_fault { 1 } else { 0 }}"
         )
         self.bus.set_clock(t)
@@ -3161,7 +3162,7 @@ pub class SensorFrontEnd {
         let m = [_r(mag[0]), _r(mag[1]), _r(mag[2])]
         let p = _r(abs_pressure)
         let tc = _r(temperature)
-        self._record(
+        self.record(
             f"S {t} {fields} {_fmt(a[0])} {_fmt(a[1])} {_fmt(a[2])} {_fmt(g[0])} {_fmt(g[1])} {_fmt(g[2])} {_fmt(m[0])} {_fmt(m[1])} {_fmt(m[2])} {_fmt(p)} {_fmt(tc)}"
         )
         self.bus.set_clock(t)
@@ -3184,7 +3185,7 @@ pub class SensorFrontEnd {
         fix: int,
         sats: int
     ) -> void {
-        self._record(
+        self.record(
             f"G {t} {lat_e7} {lon_e7} {alt_mm} {eph_cm} {epv_cm} {vn_cm} {ve_cm} {vd_cm} {fix} {sats}"
         )
         self.bus.set_clock(t)
