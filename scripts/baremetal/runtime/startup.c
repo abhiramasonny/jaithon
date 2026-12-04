@@ -92,7 +92,6 @@ void Reset_Handler(void)
     for (uint32_t *dst = &_sbss; dst < &_ebss;) *dst++ = 0;
     for (uint32_t *src = &_sibig, *dst = &_sbigdata; dst < &_ebigdata;) *dst++ = *src++;
     for (uint32_t *dst = &_sbigbss; dst < &_ebigbss;) *dst++ = 0;
-    bm_board_init();
     enable_caches();
     bm_cycles_init();
     bm_systick_init();

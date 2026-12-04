@@ -132,3 +132,17 @@ pub fn wait_bits(addr: int, mask: int, want: int, limit: int) -> bool {
     }
     return false
 }
+
+#: Which board the firmware was built for (`console.BOARD_*`); 0 on the host.
+@compile
+@intrinsic
+pub fn board_id() -> int {
+    return 0
+}
+
+#: Character `k` of string `id` in the firmware's string table (0 past its end); 0 on the host.
+@compile
+@intrinsic
+pub fn str_char(id: int, k: int) -> int {
+    return 0
+}

@@ -5,7 +5,7 @@ from jaistm32.hw import reg_write, reg_write8, reg_read, shared_load, wfi, core_
 from jaistm32.core import irq_enable, cycle_count, cycles_since
 from jaistm32.rcc import clock_480, clock_source, enable, APB1LENR, APB2ENR, AHB2ENR, PCLK_HZ, TIMCLK_HZ
 from jaistm32.gpio import output, write, latched, alternate, PB, PD, PE
-from jaistm32.usart import init, putc, flush, on_rx_irq, ring_get, dma_tx_init, dma_send, dma_done, USART1, USART2
+from jaistm32.usart import init, putc, flush, on_rx_irq, ring_get, dma_tx_init, dma_send, dma_done, USART1, USART2, USART3
 from jaistm32.tim import periodic, ack_update, pwm_init, set_compare, compare, TIM6, TIM1
 from jaistm32.dma import copy_words, route, start, remaining, REQ_TIM1_UP, REQ_USART1_TX
 import jaistm32.dma as dma
@@ -41,6 +41,7 @@ fn main() -> void {
     var dsh: list[int] = [0] * 3
     var msg: list[int] = [74, 97, 105, 116, 104, 111, 110]
     let ok = clock_480()
+    init(USART3, PCLK_HZ, 115200, false)
     print(f"clock ok {b2i(ok)} source {clock_source()} hz {core_hz()}")
 
     output(PB, 0)

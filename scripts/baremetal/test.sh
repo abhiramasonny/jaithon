@@ -23,9 +23,9 @@ run_qemu() {
         -icount shift=5,sleep=off -kernel "$1"
 }
 
-cc -O1 -I"$root/scripts/baremetal/runtime" "$root/tests/baremetal/fmt_host_test.c" \
-    "$root/scripts/baremetal/runtime/fmt.c" -o "$out/fmt_host_test" -lm \
-    && "$out/fmt_host_test" >/dev/null && echo "ok   float formatter matches libc" || fail "float formatter"
+JAITHON_PATH="$root/lib" "$jaithon" run "$root/tests/baremetal/fmt_test.jai" >"$out/fmt_test.txt" 2>&1 \
+    && echo "ok   Jaithon float formatter matches the host's {x:.Nf} ($(sed 's/^fmt_test: //' "$out/fmt_test.txt"))" \
+    || { fail "float formatter"; cat "$out/fmt_test.txt" >&2; }
 
 for demo in quat_integrate kalman15 attitude_loop; do
     src="$root/examples/baremetal/$demo.jai"

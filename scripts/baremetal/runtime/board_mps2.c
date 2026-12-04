@@ -1,16 +1,9 @@
-/* QEMU mps2-an500 (Cortex-M7) board: CMSDK UART0 for output, semihosting for the exit code. */
+/* QEMU mps2-an500 (Cortex-M7) board glue: raw CMSDK UART0 output for the fault path, semihosting exit.
+   The console is set up by jaistm32.console. */
 #include "rt.h"
 
 #define UART_DATA (*(volatile uint32_t *)0x40004000u)
 #define UART_STATE (*(volatile uint32_t *)0x40004004u)
-#define UART_CTRL (*(volatile uint32_t *)0x40004008u)
-#define UART_BAUDDIV (*(volatile uint32_t *)0x40004010u)
-
-void bm_board_init(void)
-{
-    UART_BAUDDIV = 16;
-    UART_CTRL = 1;
-}
 
 void bm_uart_putc(char c)
 {

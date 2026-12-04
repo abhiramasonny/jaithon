@@ -109,7 +109,41 @@ let _HW_C: dict[str, str] = {
     "shared_store": "if ((uint64_t)xs[2] >= (uint64_t)xs[1]) { out[0] = xs[2]; out[1] = xs[1]; return 2; } ((volatile int64_t *)(intptr_t)xs[0])[xs[2]] = xs[3]; __asm volatile(\"\" ::: \"memory\"); return 0;",
     "core_hz": "out[0] = bm_core_hz(); return 0;",
     "set_core_hz": "bm_set_core_hz((uint32_t)xs[0]); return 0;",
+    "board_id": "out[0] = BM_BOARD; return 0;",
+    "str_char": "out[0] = (unsigned char)bm_strings[xs[0]][xs[1]]; return 0;",
 }
+#: The strings `jaistm32.text` reaches by id (`S_PANIC` ...), first in every firmware's table.
+let _RESERVED_STRINGS: list[str] = [
+    "panic: ",
+    "tier entry guard failed",
+    "IndexError: list index ",
+    " out of range for length ",
+    "OverflowError: integer overflow in unary '-'",
+    "OverflowError: abs(INT_MIN) is 2**63, too large for an int",
+    "OverflowError: integer overflow in '",
+    "'; use '",
+    "%' to wrap",
+    "DivisionByZeroError: integer division by zero",
+    "DivisionByZeroError: float division by zero",
+    "DivisionByZeroError: division by zero",
+    "ValueError: negative shift count",
+    "TypeError: ordered comparison with NaN",
+    "ValueError: sqrt is undefined for a negative argument, got ",
+    "ValueError: int() of a float outside the int range: ",
+    "runtime error, status ",
+    "nan",
+    "inf",
+    "+",
+    "-",
+    "*",
+    "//",
+    "-",
+    "**",
+]
+#: Print and console functions the lowering calls, from `jaistm32.text` and `jaistm32.console`.
+let _TEXT_IMPORTS: str = "from jaistm32.text import put_str as __bm_puts, put_int as __bm_putint, put_fixed as __bm_putf, put_nl as __bm_putnl, panic_status as __bm_panic_status\nfrom jaistm32.console import init as __bm_console_init\nfn __bm_panic(status: int, a: int, b: int, f: float) -> void {\n    __bm_panic_status(status, a, b, f)\n}\n"
+let _PRINT_NAMES: list[str] = ["__bm_puts", "__bm_putint", "__bm_putf", "__bm_putnl"]
+
 let _LIST_TYPES: dict[str, str] = {
     "f": "list[float]",
     "i": "list[int]",
@@ -155,7 +189,7 @@ class _Lowering {
         self.unit = unit
         self.errors = []
         self.repls = []
-        self.strings = []
+        self.strings = _RESERVED_STRINGS.copy()
         self.used = set()
         self.statics = []
         self.handlers = []
@@ -788,8 +822,12 @@ class _Lowering {
         for s in self.statics { params.push(f"{s.name}: {_LIST_TYPES[s.code]}") }
         var tail = "\n"
         for c in self.consts_tail { tail += c + "\n" }
-        for name in self.used { tail += _INTRINSIC_DECL[name] + "\n" }
-        tail += f"fn __bm_main({', '.join(params)}) -> void {main_text}\n"
+        tail += _TEXT_IMPORTS
+        for name in self.used {
+            if name not in _PRINT_NAMES { tail += _INTRINSIC_DECL[name] + "\n" }
+        }
+        let body_text = "{\n    __bm_console_init()" + main_text[1:]
+        tail += f"fn __bm_main({', '.join(params)}) -> void {body_text}\n"
         return self.render(0, self.text.len(), outside) + tail
     }
 }
@@ -966,7 +1004,7 @@ fn _call(index: int, slow: int, indent: str) -> str {
     if slow >= 0 {
         t += f"{indent}if (status == {S_FALLBACK}) status = tier_fn_{slow}(xs, ds, out);\n"
     }
-    return t + f"{indent}if (status != 0) bm_panic_status(status, out);\n"
+    return t + f"{indent}if (status != 0) bm_fail(status, out);\n"
 }
 
 #: The C text of the firmware for the Jaithon file at `path`: the tier's C for `main` and
@@ -983,14 +1021,27 @@ pub fn firmware_c(path: str) -> str {
     if lw.errors.len() > 0 { throw ValueError("\n".join(lw.errors)) }
     let source = lw.source(program)
     let (unit2, _p) = front(path, source)
-    for name in lw.used { unit2.fns[name].recursive = true }
+    for name in lw.used {
+        if name in unit2.fns { unit2.fns[name].recursive = true }
+    }
+    for name in _PRINT_NAMES {
+        if name in unit2.imported {
+            let (tu, tn) = unit2.imported[name]
+            let text_unit: Unit = tu
+            text_unit.fns[tn].recursive = true
+        }
+    }
     let hw = _mark_intrinsics(unit2)
     var roots: list[str] = ["__bm_main"]
     for h in lw.handlers { roots.push(h) }
+    roots.push("__bm_panic")
+    let panic_k = roots.len() - 1
     let c = gather(unit2, roots, [], false)
     var bodies: dict[int, str] = {}
     for (k, name) in c.names.enumerate() {
-        if name in _INTRINSIC_C and name in lw.used { bodies[k] = _INTRINSIC_C[name] }
+        if name in _INTRINSIC_C and name in lw.used and name not in _PRINT_NAMES {
+            bodies[k] = _INTRINSIC_C[name]
+        }
         if name in hw { bodies[k] = _HW_C[name] }
     }
     var out: list[str] = ["#include \"rt.h\""]
@@ -1000,6 +1051,9 @@ pub fn firmware_c(path: str) -> str {
     out.push("static const char *const bm_strings[] = {" + ", ".join(quoted) + "};")
     out.push(f"extern void (*const bm_isr_table[{max(lw.handlers.len(), 1)}])(void);")
     out.push(C_PRELUDE + emit_unit_with(c.fns, "tier_fn_", bodies))
+    out.push(
+        f"static void bm_fail(int64_t status, const int64_t *out) {{\n    int64_t xs[3] = {{status, out[0], out[1]}}; double ds[1]; int64_t o[16];\n    memcpy(&ds[0], &out[8], 8);\n    tier_fn_{panic_k}(xs, ds, o);\n    bm_exit(1);\n}}"
+    )
     var names: list[str] = []
     for (k, s) in lw.statics.enumerate() {
         names.push(s.name)

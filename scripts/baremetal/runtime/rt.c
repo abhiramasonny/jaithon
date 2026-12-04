@@ -1,4 +1,5 @@
-/* Runtime services for compiled Jaithon: print, SysTick, cycle counter and the panic handler. */
+/* Runtime glue for compiled Jaithon: SysTick, the cycle counter, and raw text for the fault path
+   (program output, number formatting and panics are Jaithon, in jaistm32.text). */
 #include "rt.h"
 
 #define SYST_CSR (*(volatile uint32_t *)0xE000E010u)
@@ -23,20 +24,6 @@ void bm_puts(const char *s)
 void bm_putnl(void)
 {
     bm_uart_putc('\n');
-}
-
-void bm_putint(int64_t x)
-{
-    char buf[24];
-    bm_fmt_int(buf, x);
-    bm_puts(buf);
-}
-
-void bm_putf(double x, int64_t digits)
-{
-    char buf[400];
-    bm_fmt_fixed(buf, x, (int)digits);
-    bm_puts(buf);
 }
 
 void SysTick_Handler(void)
@@ -111,72 +98,4 @@ int64_t bm_cycles(void)
 int bm_cycles_are_dwt(void)
 {
     return dwt_alive;
-}
-
-static void say(const char *what, int64_t a, int64_t b, int nargs)
-{
-    bm_puts("panic: ");
-    bm_puts(what);
-    if (nargs > 0) bm_putint(a);
-    if (nargs > 1) {
-        bm_puts(" out of range for length ");
-        bm_putint(b);
-    }
-    bm_putnl();
-}
-
-void bm_panic(const char *what)
-{
-    bm_puts("panic: ");
-    bm_puts(what);
-    bm_putnl();
-    bm_exit(1);
-}
-
-void bm_panic_status(int64_t status, const int64_t *out)
-{
-    static const char *const ops[] = {"+", "-", "*", "//", "-", "**"};
-    union {
-        uint64_t u;
-        double d;
-    } d0 = {0};
-    d0.u = (uint64_t)out[8];
-    switch (status) {
-    case 1: bm_panic("tier entry guard failed");
-    case 2: say("IndexError: list index ", out[0], out[1], 2); break;
-    case 3:
-        if (out[0] == 4) {
-            bm_panic("OverflowError: integer overflow in unary '-'");
-        } else if (out[0] == 6 || out[0] == 7) {
-            bm_panic("OverflowError: abs(INT_MIN) is 2**63, too large for an int");
-        } else {
-            bm_puts("panic: OverflowError: integer overflow in '");
-            bm_puts(ops[out[0] < 6 ? out[0] : 0]);
-            bm_puts("'; use '");
-            bm_puts(ops[out[0] < 6 ? out[0] : 0]);
-            bm_puts("%' to wrap");
-            bm_putnl();
-        }
-        break;
-    case 4: bm_panic("DivisionByZeroError: integer division by zero");
-    case 5: bm_panic("DivisionByZeroError: float division by zero");
-    case 8: bm_panic("DivisionByZeroError: division by zero");
-    case 9: bm_panic("ValueError: negative shift count");
-    case 10: bm_panic("TypeError: ordered comparison with NaN");
-    case 6:
-        bm_puts("panic: ValueError: sqrt is undefined for a negative argument, got ");
-        bm_putf(d0.d, 6);
-        bm_putnl();
-        break;
-    case 7:
-        bm_puts("panic: ValueError: int() of a float outside the int range: ");
-        bm_putf(d0.d, 6);
-        bm_putnl();
-        break;
-    default:
-        bm_puts("panic: runtime error, status ");
-        bm_putint(status);
-        bm_putnl();
-    }
-    bm_exit(1);
 }
