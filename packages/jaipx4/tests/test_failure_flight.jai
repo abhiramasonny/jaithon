@@ -8,6 +8,7 @@ from jaipx4.paramstore import ParamStore
 from jaipx4.px4sitl import make_sim
 from jaipx4.sitl import Sitl
 from jaipx4.stack import FlightStack
+from jaipx4.commander import CommanderInputs
 from jaipx4.topics import VehicleCommand, NAV_AUTO_LOITER, NAV_DESCEND
 
 fn _cmd(c: int, params: list[float]) -> VehicleCommand {
@@ -106,9 +107,29 @@ fn test_no_manager_without_sys_failure_en() -> void {
     assert_eq(s.failure_topic.generation, 0)
 }
 
-#: The driver-side failures on the ground: baro and GPS Off stop their samples, mag Stuck keeps publishing one
-#: sample (vehicle_magnetometer still moves with its in-run calibration), gyro
-#: Wrong adds SYS_FAIL_G_BIAS to the integrated rates.
+#: The commander lists VEHICLE_CMD_INJECT_FAILURE as answered elsewhere and the navigator ignores it: one ack only.
+fn test_only_the_manager_answers_inject_failure() -> void {
+    let s = FlightStack(ParamStore())
+    let cmd = _cmd(420, [4.0, 1.0, 1.0])
+    s.command(cmd)
+    assert_eq(s.take_acks().len(), 1)
+    let _p = s.commander.run(1000000, CommanderInputs(), [cmd])
+    assert_eq(s.commander.take_acks().len(), 0)
+    let n = s.navigator
+    let _r = n.run(
+        1000000,
+        s.commander.status,
+        s.ekf2.gpos,
+        s.ekf2.lpos,
+        s.commander.home,
+        s.land,
+        [cmd]
+    )
+    assert_eq(n.acks.len(), 0)
+}
+
+#: The driver-side failures on the ground: baro and GPS Off stop their samples, mag Stuck publishes one frozen
+#: sample with live timestamps, gyro Wrong adds SYS_FAIL_G_BIAS (9.39 counts, 9 after rounding) to the rates.
 fn test_sensor_failures_on_the_ground() -> void {
     let sitl = Sitl(make_sim("mission", 2), ParamStore(), 0, 9, -1, 0, "")
     sitl.links = []
@@ -117,34 +138,44 @@ fn test_sensor_failures_on_the_ground() -> void {
     while s.now < 6000000 { sitl.step() }
     var gyro0: list[float] = [0.0, 0.0, 0.0]
     var k = 0
+    var mag_a: list[float] = []
     while s.now < 7000000 {
         sitl.step()
         for i in 0..3 { gyro0[i] += n.sensor_gyro[i] }
         k += 1
+        if s.now == 6500000 { mag_a = n.mag.copy() }
     }
+    var moved = false
+    for i in 0..3 {
+        if math.fabs(n.mag[i] - mag_a[i]) > 1e-6 { moved = true }
+    }
+    assert_true(moved, "healthy mag samples should differ")
     s.command(_cmd(420, [3.0, 1.0, 1.0]))
     s.command(_cmd(420, [4.0, 1.0, 0.0]))
     s.command(_cmd(420, [2.0, 2.0, 1.0]))
     s.command(_cmd(420, [0.0, 4.0, 1.0]))
-    sitl.step()
     let baro_ts = n.baro_ts
     let gps_ts = n.gps_ts
-    let mag = n.mag.copy()
-    let mag_ts = n.mag_timestamp
     var gyro1: list[float] = [0.0, 0.0, 0.0]
     var j = 0
+    var mag_c: list[float] = []
+    var mag_ts = 0
     while s.now < 8000000 {
         sitl.step()
         for i in 0..3 { gyro1[i] += n.sensor_gyro[i] }
         j += 1
+        if s.now == 7500000 {
+            mag_c = n.mag.copy()
+            mag_ts = n.mag_timestamp
+        }
     }
     assert_eq(n.baro_ts, baro_ts)
     assert_eq(n.gps_ts, gps_ts)
     assert_true(n.mag_timestamp > mag_ts)
-    for i in 0..3 { assert_true(math.fabs(n.mag[i] - mag[i]) < 0.005, f"mag axis {i} moved") }
+    for i in 0..3 { assert_true(math.fabs(n.mag[i] - mag_c[i]) < 1e-6, f"mag axis {i} moved") }
     for i in 0..3 {
         let shift = gyro1[i] / float(j) - gyro0[i] / float(k)
-        assert_true(shift > 0.009 and shift < 0.011, f"gyro axis {i} shifted {shift}")
+        assert_true(shift > 0.0093 and shift < 0.0099, f"gyro axis {i} shifted {shift}")
     }
 }
 
