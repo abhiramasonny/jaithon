@@ -75,6 +75,16 @@ fn _errno_of(message: str) -> int {
     return EIO
 }
 
+fn _text(raw: list[int]) -> str {
+    try {
+        return __prim__.str_decode(bytes(raw))
+    } catch e {
+        var out = ""
+        for c in raw { out += __prim__.str_from_codepoint(c) }
+        return out
+    }
+}
+
 fn _u32(v: int) -> list[int] { return [v & 0xFF, v >> 8 & 0xFF, v >> 16 & 0xFF, v >> 24 & 0xFF] }
 
 fn _validate(path: str) -> bool {
@@ -183,7 +193,7 @@ pub class MavlinkFtp {
         let n = if req[4] < MAX_DATA { req[4] } else { MAX_DATA - 1 }
         var end = HEADER
         while end < HEADER + n and req[end] != 0 { end += 1 }
-        return __prim__.str_decode(bytes(req.slice(HEADER, end)))
+        return _text(req.slice(HEADER, end))
     }
 
     fn _set_data(self, req: list[int], data: list[int]) -> void {
@@ -228,7 +238,12 @@ pub class MavlinkFtp {
                     return [self._fields(last[0], sysid, last[2], out)]
                 }
             }
-            code = self._dispatch(req, opcode, sysid, compid)
+            try {
+                code = self._dispatch(req, opcode, sysid, compid)
+            } catch e {
+                self.our_errno = _errno_of(e.message)
+                code = ERR_FAIL_ERRNO
+            }
             stream_send = opcode == CMD_BURST_READ_FILE
         }
         let next = seq + 1 & 0xFFFF
@@ -523,7 +538,7 @@ pub class MavlinkFtp {
         var end = HEADER + n + 1
         let limit = HEADER + (if req[4] < MAX_DATA { req[4] } else { MAX_DATA - 1 })
         while end < limit and req[end] != 0 { end += 1 }
-        let new = __prim__.str_decode(bytes(req.slice(HEADER + n + 1, end)))
+        let new = _text(req.slice(HEADER + n + 1, end))
         let src = _construct(old, MAX_DATA)
         let dst = _construct(new, 256)
         if not _validate(src) or not _validate(dst) or not _writable(dst) {

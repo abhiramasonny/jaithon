@@ -89,8 +89,12 @@ pub class LogHandler {
             }
         }
         let temp = f"{self.storage}/$log$.txt"
-        io.write_file(temp, text)
-        __prim__.io_rename(temp, self._list_path())
+        try {
+            io.write_file(temp, text)
+            __prim__.io_rename(temp, self._list_path())
+        } catch e {
+            return false
+        }
         return true
     }
 

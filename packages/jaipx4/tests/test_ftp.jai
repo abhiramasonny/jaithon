@@ -12,7 +12,7 @@ from jaipx4.paramstore import ParamStore, crc32part
 from jaipx4.ftp import MavlinkFtp
 from jaipx4.param_pck import RUNTIME_DEFAULTS
 from jaipx4.log_handler import LogHandler
-from jaipx4.metadata import Metadata
+from jaipx4.metadata import Metadata, install
 
 class Reply {
     pub var seq: int
@@ -459,5 +459,45 @@ fn test_link_serves_ftp_and_component_metadata() -> void {
     assert_eq(r.u32(), 3)
     link.close()
     gs.close()
+    let _rm = os.run(["rm", "-rf", root])
+}
+
+fn test_bad_requests_nak_instead_of_raising() -> void {
+    let root = _root("bad")
+    let c = Client(MavlinkFtp(root, ParamStore()))
+    assert_eq(c.raw(4, [0xFF, 0xFE]).opcode, 129)
+    assert_eq(c.raw(3, [0xFF, 0xFE]).opcode, 129)
+    assert_eq(c.raw(13, [0x66, 0x73, 0, 0xFF, 0xFE]).opcode, 129)
+    assert_eq(c.ask(12, "fs/log", 3).opcode, 129)
+    assert_eq(c.ask(10, "fs/log/2026-12-03").opcode, 128)
+    let h = LogHandler(f"{root}/missing")
+    h.handle(
+        "LOG_REQUEST_LIST",
+        {"start": 0, "end": 0xFFFF, "target_system": 1, "target_component": 1}
+    )
+    assert_eq(h.send().len(), 0)
+    let _rm = os.run(["rm", "-rf", root])
+}
+
+fn test_metadata_falls_back_to_what_the_build_has() -> void {
+    let root = _root("meta")
+    assert_true(install(root, f"{root}/no_build") is null)
+    let build = f"{root}/build"
+    __prim__.io_mkdir(build, true)
+    let general = "{\"version\": 1, \"metadataTypes\": [{\"type\": 1, \"uri\": \"mftp://etc/extras/parameters.json.xz\", \"fileCrc\": 1}, {\"type\": 5, \"uri\": \"mftp://etc/extras/actuators.json.xz\", \"fileCrc\": 2}]}"
+    io.write_file(f"{build}/component_general.json", general)
+    io.write_bytes(f"{build}/parameters.json.xz", bytes([1, 2, 3]))
+    let meta = install(root, build) ?? (throw ValueError("no metadata"))
+    let plain = io.read_file(f"{root}/etc/extras/component_general.json")
+    assert_eq(meta.crc, crc32part(plain.to_bytes().to_list(), 0))
+    assert_true("parameters.json.xz" in plain)
+    assert_false("actuators" in plain)
+    assert_eq(io.read_bytes(f"{root}/etc/extras/parameters.json.xz").to_list(), [1, 2, 3])
+    let served = if meta.uri.ends_with(".xz") {
+        f"{root}/etc/extras/component_general.json.xz"
+    } else {
+        f"{root}/etc/extras/component_general.json"
+    }
+    assert_true(__prim__.io_stat(served) is not null)
     let _rm = os.run(["rm", "-rf", root])
 }
