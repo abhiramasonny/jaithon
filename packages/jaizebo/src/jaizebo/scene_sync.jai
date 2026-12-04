@@ -9,6 +9,7 @@ from std.linalg import vec3
 from std.render.data import MeshData
 from .looks import TextureCache, linear_rgba, material_of
 from .phys.appearance import MaterialSpec
+from .hfield_mesh import hfield_mesh_data
 from .phys.multibody import GEOM_BOX, GEOM_CAPSULE, GEOM_CYLINDER, GEOM_ELLIPSOID, GEOM_HFIELD, GEOM_MESH
 from .phys.multibody import GEOM_PLANE, GEOM_SPHERE, GEOM_TRIMESH, Model
 from .phys.world import World
@@ -28,7 +29,7 @@ pub fn is_visual(m: Model, g: int) -> bool {
 }
 
 #: The geoms to draw: a body's visual geoms when it has any, otherwise its collision geoms; geoms in groups 3 and
-#: up only when their body has nothing else to show; planes always; fully transparent geoms and height fields never.
+#: up only when their body has nothing else to show; planes and height fields always; fully transparent geoms never.
 pub fn render_geoms(m: Model) -> list[int] {
     let has_visual: list[bool] = [false] * m.nbody
     let has_shown: list[bool] = [false] * m.nbody
@@ -40,7 +41,7 @@ pub fn render_geoms(m: Model) -> list[int] {
     for g in 0..m.ngeom {
         let t = m.geom_type[g]
         let b = m.geom_bodyid[g]
-        if t == GEOM_HFIELD or m.geom_rgba[4 * g + 3] <= 0.0 { continue }
+        if m.geom_rgba[4 * g + 3] <= 0.0 { continue }
         if t != GEOM_PLANE and m.geom_group[g] >= HIDDEN_GROUP and has_shown[b] { continue }
         if t == GEOM_PLANE or is_visual(m, g) or not has_visual[b] { out.push(g) }
     }
@@ -407,6 +408,9 @@ pub class SceneSync {
             return (self._mesh(f"plane|{sx}|{sy}|{tile}", || plane(sx, sy, tile)), [1.0, 1.0, 1.0])
         }
         let id = m.geom_dataid[g]
+        if t == GEOM_HFIELD {
+            return (self._mesh(f"hfield|{id}", || hfield_mesh_data(m, id)), [1.0, 1.0, 1.0])
+        }
         return (self._mesh(f"mesh|{id}", || _mesh_data(m, id)), [1.0, 1.0, 1.0])
     }
 

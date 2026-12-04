@@ -8,6 +8,8 @@ from std.test import assert_eq, assert_true
 from jaizebo.phys.mjcf import load_mjcf, load_mjcf_string, MjcfLoader
 from jaizebo.phys.multibody import Builder, Model, GEOM_HFIELD, JNT_FREE
 from jaizebo.phys.world import World
+from jaizebo.hfield_mesh import hfield_mesh_data
+from jaizebo.scene_sync import render_geoms
 
 let _DIR = "packages/jaizebo/tests/golden/"
 
@@ -242,4 +244,32 @@ fn test_bodies_dropped_on_a_png_hfield_match_mujoco() -> void {
     }
     assert_true(most > 4, "bodies rest on the hfield")
     assert_true(worst < 1e-8, f"png hfield drop: worst qpos error {worst}")
+}
+
+fn test_png_hfield_renders_as_a_closed_mesh_on_its_elevation() -> void {
+    let m = load_mjcf(f"{_DIR}hfield_png/grey8.xml").build()
+    assert_eq(render_geoms(m), [0])
+    let id = m.geom_dataid[0]
+    let h = 3 * m.mesh_vertadr[id]
+    let nrow = int(m.mesh_vert[h])
+    let ncol = int(m.mesh_vert[h + 1])
+    let d = hfield_mesh_data(m, id)
+    for r in 0..nrow {
+        for c in 0..ncol {
+            let k = r * ncol + c
+            assert_eq(d.positions[3 * k + 2], m.mesh_vert[h + 4] * m.mesh_vert[h + 6 + k])
+        }
+    }
+    let edges: dict[str, int] = {}
+    for t in 0..d.indices.len() // 3 {
+        for e in 0..3 {
+            let a = d.indices[3 * t + e]
+            let b = d.indices[3 * t + (e + 1) % 3]
+            let pa = d.positions[3 * a:3 * a + 3]
+            let pb = d.positions[3 * b:3 * b + 3]
+            let key = if f"{pa}" < f"{pb}" { f"{pa}{pb}" } else { f"{pb}{pa}" }
+            edges[key] = (edges.get(key) ?? 0) + 1
+        }
+    }
+    for (key, n) in edges.items() { assert_eq(n, 2, f"edge {key} is used {n} times") }
 }
