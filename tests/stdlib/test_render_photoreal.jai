@@ -1,13 +1,13 @@
 #: std.render's photoreal modes: raster and path tracer agree on a lit plane, accumulation counts frames,
 #: HDR maps decode with their sun split out, linear and procedural textures, and loader texture maps.
 from std.algo.codecs import base64_encode
-from std.gpu.launch import CPU, U32, array
+from std.gpu.launch import CPU, GPU, U32, array
 from std.io import Path, write_bytes, write_file
 from std.linalg import quat, transform, vec3
 from std.os import temp_dir
 from std.render import BASIC, Camera, CameraSensor, EnvironmentMap, Intrinsics, Material, PATHTRACE, RASTER, RenderSettings, Renderer
 from std.render import SURFACE_CONCRETE, Scene, Sky, Target, Texture, encode_rgba, has_raytracing, is_available
-from std.render import MeshData, GrassField, GrassPreset, Terrain, box, look_at, plane, procedural_textures, sphere
+from std.render import BatchCamera, MeshData, Mesh, GrassField, GrassPreset, Terrain, box, look_at, plane, procedural_textures, sphere
 from std.render.dae import parse_dae
 from std.render.gltf import parse_gltf
 from std.render.obj import load_obj
@@ -455,5 +455,32 @@ fn test_wind_moves_the_same_geometry_in_raster_and_the_path_tracer() -> void {
     assert_near(tips[2], tips[3], 1.0, "raster and path tracer agree at t 0.9")
     assert_true(abs(tips[2] - tips[0]) > 1.5, "the blade tip moved with the wind")
     target.free()
+    scene.free()
+}
+
+fn test_batch_cameras_render_each_world_from_its_own_pose() -> void {
+    if not is_available() { return }
+    let scene = Scene()
+    let floor = scene.add_mesh(plane(40.0, 40.0))
+    floor.set_ids(1, 1)
+    let n = 3
+    let boxes = array(transform, n, device: GPU)
+    let poses = array(transform, n, device: GPU)
+    for w in 0..n {
+        boxes[w] = transform(quat(), vec3(3.0 + w, 0.0, 0.5))
+        poses[w] = transform(quat(), vec3(0.0, if w == 2 { 5.0 } else { 0.0 }, 0.5))
+    }
+    scene.add_instances(Mesh(box(0.8, 0.8, 0.8)), boxes).set_ids(100, 2, per_instance: true)
+    let k = Intrinsics(32, 32, 30.0, 30.0, 15.5, 15.5)
+    let cams = BatchCamera(k, n, depth: true, segmentation: true)
+    cams.render(scene, poses)
+    let center = 16 * 32 + 16
+    for w in 0..2 {
+        assert_near(cams.depth()[w * 1024 + center], 2.6 + w, 0.02, f"world {w} sees its own box")
+        assert_eq(cams.instances()[w * 1024 + center], 100 + w)
+    }
+    assert_eq(cams.instances()[2 * 1024 + center], 0)
+    assert_eq(cams.instances()[2 * 1024 + 31 * 32 + 16], 1)
+    assert_true(cams.depth()[2 * 1024 + center] > 1000.0, "world 2 looks past its box")
     scene.free()
 }

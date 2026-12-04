@@ -1193,6 +1193,11 @@ void jaiRenderSourceIntrinsics(const JaiRenderView *view, float *out) {
     (void)view;
     for (int i = 0; i < 6; i++) out[i] = 0.0f;
 }
+int jaiRenderBatch(void *scene, const JaiRenderView *view, void *poses, int poseFormat, uint32_t worlds,
+                   void *rgb, void *depth, void *ids) {
+    (void)scene; (void)view; (void)poses; (void)poseFormat; (void)worlds; (void)rgb; (void)depth; (void)ids;
+    return -1;
+}
 int jaiRenderCopyBytes(void *src, void *dst, size_t offset, size_t bytes) {
     (void)src; (void)dst; (void)offset; (void)bytes;
     return -1;
