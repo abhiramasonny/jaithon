@@ -3,7 +3,7 @@
 from std.test import assert_eq, assert_true, assert_throws, assert_near
 from std.io import read_bytes, Path
 from std.os import temp_dir, pid
-from jaipx4.ulog import ULogWriter, field_names, INFO, WARNING
+from jaipx4.ulog import ULogWriter, Format, field_names, INFO, WARNING
 from jaipx4.ulog_formats import FORMATS, TOPICS
 
 let _unpack = __prim__.bytes_unpack
@@ -432,4 +432,111 @@ fn test_field_names_and_misuse() -> void {
     w.close()
     assert_throws(ValueError, || w.log(INFO, "late", 1))
     assert_eq(_load(path).of("D").len(), 0)
+}
+
+let _SIGNED = ["int8_t", "int16_t", "int32_t", "int64_t"]
+
+fn _scalar(t: str, k: int) -> any {
+    if t == "float" or t == "double" { return k + 0.5 }
+    if t == "bool" { return k % 2 == 0 }
+    if t == "char" { return 65 + k % 26 }
+    if _SIGNED.contains(t) { return -(k + 1) }
+    return k + 1
+}
+
+fn _sample_of(w: ULogWriter, fmt: Format, seed: int) -> dict[str, any] {
+    let out: dict[str, any] = {}
+    for (j, f) in fmt.named.enumerate() {
+        let k = seed + j
+        if f.name == "timestamp" {
+            out[f.name] = 1000 + seed
+        } elif not f.basic {
+            let sub = w.formats[f.type_name]
+            if f.count == 0 {
+                out[f.name] = _sample_of(w, sub, k)
+            } else {
+                let items: list[any] = []
+                for e in 0..f.count { items.push(_sample_of(w, sub, k + e)) }
+                out[f.name] = items
+            }
+        } elif f.type_name == "char" and f.count > 0 {
+            out[f.name] = f"c{k}"
+        } elif f.count == 0 {
+            out[f.name] = _scalar(f.type_name, k)
+        } else {
+            let items: list[any] = []
+            for e in 0..f.count { items.push(_scalar(f.type_name, k + e)) }
+            out[f.name] = items
+        }
+    }
+    return out
+}
+
+fn _same(
+    want: dict[str, any],
+    got: dict[str, any],
+    fmt: Format,
+    w: ULogWriter,
+    where: str
+) -> void {
+    for f in fmt.named {
+        let label = f"{where}.{f.name}"
+        if not f.basic {
+            let sub = w.formats[f.type_name]
+            if f.count == 0 {
+                _same(want[f.name], got[f.name], sub, w, label)
+            } else {
+                for e in 0..f.count {
+                    _same(want[f.name][e], got[f.name][e], sub, w, f"{label}[{e}]")
+                }
+            }
+        } elif f.type_name == "char" and f.count > 0 {
+            assert_eq(got[f.name].len(), f.count)
+            assert_true(got[f.name].starts_with(want[f.name]), label)
+        } elif f.type_name == "char" or f.type_name == "uint8_t" or f.type_name == "int8_t" {
+            let raw = got[f.name]
+            let have = if raw is bytes { raw.to_list() } else { raw }
+            if f.type_name == "int8_t" and raw is bytes {
+                assert_eq(have.map(|b| if b > 127 { b - 256 } else { b }), want[f.name], label)
+            } else {
+                assert_eq(have, want[f.name], label)
+            }
+        } else {
+            assert_eq(got[f.name], want[f.name], label)
+        }
+    }
+}
+
+fn test_every_field_of_every_topic_round_trips() -> void {
+    let path = _path()
+    let w = ULogWriter(path, 0)
+    w.define(
+        "odd_types",
+        [
+            "uint64_t timestamp",
+            "int64_t big",
+            "int16_t[2] shorts",
+            "int8_t[3] tiny",
+            "int8_t one",
+            "char letter",
+            "char[6] word",
+            "uint8_t[2] _padding0",
+            "double last",
+        ]
+    )
+    let names: list[str] = TOPICS.copy()
+    names.push("odd_types")
+    let want: dict[str, dict[str, any]] = {}
+    for (i, t) in names.enumerate() {
+        let id = w.subscribe(t)
+        want[t] = _sample_of(w, w.formats[t], i * 3)
+        w.write_fields(id, want[t])
+    }
+    w.close()
+    let log = _load(path)
+    for t in names {
+        let rows = log.data(t)
+        assert_eq(rows.len(), 1)
+        _same(want[t], rows[0], w.formats[t], w, t)
+    }
 }
