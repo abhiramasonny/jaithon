@@ -13,6 +13,7 @@ from .host import host_enabled
 from .link import HostGraph, HostPort
 from .transport import Inbox
 from .network import NetConfig, NetShared, net_config_from_env
+from .netrx import NET_CIPHERS
 from .security.keystore import SecurityError
 from .netd import net_main
 from std.isolate import spawn_with
@@ -119,7 +120,10 @@ pub class Context {
         let poller = Poller()
         let shared = NetShared(self.domain.domain_id, key, cfg.address, data.local_addr()[1], cfg.mtu, data.fd, poller.fileno(), cfg.fault)
         var net_rec: dict[str, any] = {"k": "net", "ip": shared.ip, "port": shared.port, "key": key}
-        if self.security != null { net_rec["nsig"] = self.security.sign_net(self.domain.domain_id, pid(), reg.host_id(), shared.ip, shared.port, key) }
+        if self.security != null {
+            net_rec["ciph"] = NET_CIPHERS
+            net_rec["nsig"] = self.security.sign_net(self.domain.domain_id, pid(), reg.host_id(), shared.ip, shared.port, key, NET_CIPHERS)
+        }
         shared.slot = reg.put(net_rec)
         reg.wake_fd = data.fd
         reg.wake_ip = cfg.address

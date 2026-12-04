@@ -12,7 +12,7 @@ from .transport import SG_HEADER, READERS, RD_BYTES, RD_STATE, RD_PID, RD_SUB, R
 from .transport import RD_TAKEN, RD_AGE_SUM, RD_AGE_MAX, RD_FIRST, RD_LAST, RD_REJECTED
 from .qos import QoS, History, Reliability, check_compatible, policy_name
 from .network import NetSender, NetLink, NetAssert, net_id, CMD_RX
-from .netrx import NetReceiver, net_key
+from .netrx import NetReceiver, net_key, net_cipher, NET_CIPHERS
 from .security.guard import PROTECT_NONE
 from .security.crypto import random_bytes
 from .security.guard import seal_payload, open_payload
@@ -196,7 +196,7 @@ pub class HostGraph {
         for (_slot, owner, rec) in entries {
             if rec["k"] != "net" { continue }
             if rec.get("host") != null {
-                addrs[f"{rec["host"]}/{rec["hpid"]}"] = [rec["ip"], rec["port"], rec["key"], rec.get("nsig")]
+                addrs[f"{rec["host"]}/{rec["hpid"]}"] = [rec["ip"], rec["port"], rec["key"], rec.get("nsig"), rec.get("ciph")]
             } elif owner != 0 {
                 net_on = true
             }
@@ -332,6 +332,7 @@ pub class HostGraph {
             "host": host,
             "net": if kind == "sub" and rec.get("np") != null { [addr[0], rec["np"], addr[2]] } else { addr },
             "src_id": rec["id"],
+            "ciph": addr[4],
             "pending": null,
             "adapter": 0,
             "filter": null,
@@ -454,9 +455,10 @@ pub class HostPort {
         let sender: NetSender = self.net
         let sec = self.rt.ctx.security
         let mode = if sec != null { sec.protection(p.topic) } else { PROTECT_NONE }
-        if mode != PROTECT_NONE and peer == null { return null }
+        let cipher = net_cipher(NET_CIPHERS, rec.get("ciph"))
+        if mode != PROTECT_NONE and (peer == null or cipher == "") { return null }
         let link = sender.open(self.rt.domain.next_id(), p.id, rec, reliable, keep_all, cap)
-        if mode != PROTECT_NONE { link.protect(mode, net_key(sec, peer.x_public, p.gid, rec["gid"])) }
+        if mode != PROTECT_NONE { link.protect(mode, net_key(sec, peer.x_public, p.gid, rec["gid"], cipher)) }
         return link
     }
 

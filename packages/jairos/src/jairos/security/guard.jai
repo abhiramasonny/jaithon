@@ -55,8 +55,8 @@ pub fn open_payload(mode: int, key: bytes, segment: str, seq: int, ts: int, payl
     return open(key, nonce(seq), aad, payload)
 }
 
-fn _net_statement(domain_id: int, pid: int, host: int, ip: str, port: int, key: int, x: str) -> str {
-    return f"jairos net|{domain_id}|{pid}|{host}|{ip}|{port}|{key}|{x}"
+fn _net_statement(domain_id: int, pid: int, host: int, ip: str, port: int, key: int, x: str, ciphers: str) -> str {
+    return f"jairos net|{domain_id}|{pid}|{host}|{ip}|{port}|{key}|{x}|{ciphers}"
 }
 
 fn _truthy(v: str?) -> bool { return v != null and v.lower() == "true" }
@@ -186,24 +186,24 @@ pub class Security {
         return self.record
     }
 
-    #: The signature that binds this process's network address (host id, ip, port, key) to its
-    #: identity, carried in its gossiped `net` record.
-    pub fn sign_net(self, domain_id: int, pid: int, host: int, ip: str, port: int, key: int) -> str {
-        return ed25519_sign(self.identity.seed, _net_statement(domain_id, pid, host, ip, port, key, self.x_public.hex())).hex()
+    #: The signature that binds this process's network address (host id, ip, port, key) and the
+    #: ciphers it offers to its identity, carried in its gossiped `net` record.
+    pub fn sign_net(self, domain_id: int, pid: int, host: int, ip: str, port: int, key: int, ciphers: str) -> str {
+        return ed25519_sign(self.identity.seed, _net_statement(domain_id, pid, host, ip, port, key, self.x_public.hex(), ciphers)).hex()
     }
 
     #: Whether the identity in record `rec` of process `pid` on `host` signed that process's network
-    #: address `addr` (`[ip, port, key, signature]`), so a copied identity record cannot be
-    #: presented from another address.
+    #: address and ciphers `addr` (`[ip, port, key, signature, ciphers]`), so a copied identity
+    #: record cannot be presented from another address and the cipher list cannot be downgraded.
     pub fn net_verified(self, domain_id: int, pid: int, host: int, addr: list[any], rec: dict[str, any]) -> bool {
-        if addr.len() < 4 or addr[3] == null { return false }
+        if addr.len() < 5 or addr[3] == null or addr[4] == null { return false }
         let key = f"{host}|{pid}|{addr}|{rec.get("sig")}"
         let known = self.nets.get(key)
         if known != null { return known }
         var ok = false
         try {
             let doc = verify_cert(self.identity.ca, rec["cert"], unhex(rec["csig"]), __prim__.time_wall() // 1_000_000_000)
-            let statement = _net_statement(domain_id, pid, host, addr[0], addr[1], addr[2], rec["x"])
+            let statement = _net_statement(domain_id, pid, host, addr[0], addr[1], addr[2], rec["x"], addr[4])
             ok = doc["enclave"] == rec["enclave"] and ed25519_verify(unhex(doc["public"]), statement, unhex(addr[3]))
         } catch e: Error {
             ok = false

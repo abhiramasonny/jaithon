@@ -16,6 +16,7 @@ from std.time import monotonic_ns
 from std.net import UdpSocket
 from std.shm import SharedMemory
 from jairos.host import registry_name
+from jairos.netrx import net_cipher
 from std.test import assert_eq, assert_true, assert_false, assert_throws
 
 let DOMAIN: int = claim_test_domain()
@@ -477,12 +478,18 @@ fn test_identity_records_are_bound_to_their_network_address() -> void {
     let ctx = Context(args: [], domain_id: DOMAIN, host: false, security_env: env("/demo/listener"))
     let sec = ctx.security
     let rec = sec.id_record(DOMAIN, 4242, 77)
-    let sig = sec.sign_net(DOMAIN, 4242, 9, "10.0.0.5", 7700, 123)
-    assert_true(sec.net_verified(DOMAIN, 4242, 9, ["10.0.0.5", 7700, 123, sig], rec))
-    assert_false(sec.net_verified(DOMAIN, 4242, 9, ["10.0.0.6", 7700, 123, sig], rec), "another address")
-    assert_false(sec.net_verified(DOMAIN, 4242, 10, ["10.0.0.5", 7700, 123, sig], rec), "another host")
-    assert_false(sec.net_verified(DOMAIN, 4243, 9, ["10.0.0.5", 7700, 123, sig], rec), "another process")
-    assert_false(sec.net_verified(DOMAIN, 4242, 9, ["10.0.0.5", 7700, 123, null], rec), "unsigned")
+    let offer = "aes-256-gcm,chacha20-poly1305"
+    let sig = sec.sign_net(DOMAIN, 4242, 9, "10.0.0.5", 7700, 123, offer)
+    assert_true(sec.net_verified(DOMAIN, 4242, 9, ["10.0.0.5", 7700, 123, sig, offer], rec))
+    assert_false(sec.net_verified(DOMAIN, 4242, 9, ["10.0.0.6", 7700, 123, sig, offer], rec), "another address")
+    assert_false(sec.net_verified(DOMAIN, 4242, 10, ["10.0.0.5", 7700, 123, sig, offer], rec), "another host")
+    assert_false(sec.net_verified(DOMAIN, 4243, 9, ["10.0.0.5", 7700, 123, sig, offer], rec), "another process")
+    assert_false(sec.net_verified(DOMAIN, 4242, 9, ["10.0.0.5", 7700, 123, sig, "chacha20-poly1305"], rec), "downgraded ciphers")
+    assert_false(sec.net_verified(DOMAIN, 4242, 9, ["10.0.0.5", 7700, 123, null, offer], rec), "unsigned")
+    assert_eq(net_cipher("aes-256-gcm,chacha20-poly1305", "chacha20-poly1305"), "chacha20-poly1305")
+    assert_eq(net_cipher("aes-256-gcm,chacha20-poly1305", offer), "aes-256-gcm")
+    assert_eq(net_cipher("chacha20-poly1305", "aes-256-gcm"), "")
+    assert_eq(net_cipher("chacha20-poly1305", null), "")
     ctx.shutdown()
 }
 

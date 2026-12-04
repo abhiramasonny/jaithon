@@ -16,8 +16,24 @@ const KEEP_ALL_DEFAULT_CAP: int = 1000
 
 #: The data key of the network stream from publisher `pub_gid` to subscription `sub_gid`: X25519
 #: between this process's identity key and the peer's, so only those two processes know it.
-pub fn net_key(sec: any, peer_x: bytes, pub_gid: list[int], sub_gid: list[int]) -> bytes {
-    return derive("jairos net key", [x25519(sec.x_secret, peer_x), bytes(pub_gid).hex(), bytes(sub_gid).hex()])
+pub fn net_key(sec: any, peer_x: bytes, pub_gid: list[int], sub_gid: list[int], cipher: str) -> bytes {
+    return derive("jairos net key", [x25519(sec.x_secret, peer_x), bytes(pub_gid).hex(), bytes(sub_gid).hex(), cipher])
+}
+
+#: The AEAD ciphers this process offers on the network, preferred first (comma separated). Each
+#: process advertises them in its signed `net` record and both ends of a stream pick the same one,
+#: so frames carry no cipher field.
+pub const NET_CIPHERS: str = "chacha20-poly1305"
+
+#: The cipher a stream between a process offering `mine` and one offering `theirs` uses: the first
+#: of `mine` the peer also offers, or "" when they share none.
+pub fn net_cipher(mine: str, theirs: str?) -> str {
+    if theirs == null { return "" }
+    let offered = theirs.split(",")
+    for c in mine.split(",") {
+        if offered.contains(c) { return c }
+    }
+    return ""
 }
 
 #: Fault injection for tests: drops, reorders and size limits applied to received datagrams.
@@ -347,8 +363,10 @@ pub class NetReceiver {
         rx.mode = PROTECT_NONE
         if mode == PROTECT_NONE { return true }
         if who == null { return id_rec == null }
+        let cipher = net_cipher(NET_CIPHERS, p.get("ciph"))
+        if cipher == "" { return false }
         rx.mode = mode
-        rx.secret = net_key(sec, who.x_public, p["gid"], s["gid"])
+        rx.secret = net_key(sec, who.x_public, p["gid"], s["gid"], cipher)
         return true
     }
 
