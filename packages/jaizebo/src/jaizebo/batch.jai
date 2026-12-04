@@ -109,7 +109,9 @@ pub class CameraMount {
     }
 }
 
-fn _x500_class(name: str) -> int { return if name.starts_with("rotor") { CLASS_ROTOR } else { CLASS_DRONE } }
+fn _x500_class(name: str) -> int {
+    return if name.starts_with("rotor") { CLASS_ROTOR } else { CLASS_DRONE }
+}
 
 #: `nworld` x500s (PX4's SDF, base and four spinning rotors) on flat ground, stepped with `physics.step` in float32.
 #: Write rotor speed commands (rad/s) into `cmd[4 * w + i]`; `step` queues a launch and returns it as the fence the
@@ -154,8 +156,17 @@ pub class X500Batch {
         self.cameras = [
             CameraMount("rgb", base, mount, 1920, 1080, 1.204, 0.1, 100.0, "rgb"),
             CameraMount("depth", base, mount, 640, 480, 1.274, 0.1, 19.1, "depth"),
-            CameraMount("lidar", base, transform(quat(0.0, 0.0, 0.0, 1.0), vec3(0.12, 0.0, 0.26)), 1080, 1, 4.712, 0.1,
-                30.0, "lidar"),
+            CameraMount(
+                "lidar",
+                base,
+                transform(quat(0.0, 0.0, 0.0, 1.0), vec3(0.12, 0.0, 0.26)),
+                1080,
+                1,
+                4.712,
+                0.1,
+                30.0,
+                "lidar"
+            ),
         ]
         self.poses = array(transform, nworld * self.nbody, device: device)
         self.origins = array(vec3, nworld, device: device)
@@ -234,6 +245,7 @@ pub class X500Batch {
                 self.poses,
                 physics.S_SIZE,
                 n,
+                x500.com_height(),
             ],
             device: self.device
         )

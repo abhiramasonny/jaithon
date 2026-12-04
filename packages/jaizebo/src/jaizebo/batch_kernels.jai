@@ -13,9 +13,9 @@ const TWO_PI: float = 6.283185307179586
 
 fn _hash(x: int) -> int {
     var h = x & 4294967295
-    h = (h ^ (h >> 16)) * 73244475 & 4294967295
-    h = (h ^ (h >> 16)) * 73244475 & 4294967295
-    return h ^ (h >> 16)
+    h = (h ^ h >> 16) * 73244475 & 4294967295
+    h = (h ^ h >> 16) * 73244475 & 4294967295
+    return h ^ h >> 16
 }
 
 fn _uniform(seed: int, k: int) -> float {
@@ -35,7 +35,8 @@ pub fn x500_step(
     local: array[float32],
     poses: array[transform],
     ns: int,
-    nsteps: int
+    nsteps: int,
+    com: float
 ) {
     let w = tid()
     let o = ns * w
@@ -280,7 +281,7 @@ pub fn x500_step(
     let qx = state[o + 7]
     let qy = state[o + 8]
     let qz = state[o + 9]
-    let c = p[15]
+    let c = com
     let bx = state[o] - 2.0 * (qx * qz + qw * qy) * c
     let by = state[o + 1] - 2.0 * (qy * qz - qw * qx) * c
     let bz = state[o + 2] - (1.0 - 2.0 * (qx * qx + qy * qy)) * c
@@ -308,9 +309,15 @@ pub fn x500_step(
         let tx = local[l]
         let ty = local[l + 1]
         let tz = local[l + 2]
-        let ox = (1.0 - 2.0 * (qy * qy + qz * qz)) * tx + 2.0 * (qx * qy - qw * qz) * ty + 2.0 * (qx * qz + qw * qy) * tz
-        let oy = 2.0 * (qx * qy + qw * qz) * tx + (1.0 - 2.0 * (qx * qx + qz * qz)) * ty + 2.0 * (qy * qz - qw * qx) * tz
-        let oz = 2.0 * (qx * qz - qw * qy) * tx + 2.0 * (qy * qz + qw * qx) * ty + (1.0 - 2.0 * (qx * qx + qy * qy)) * tz
+        let ox = (1.0 - 2.0 * (qy * qy + qz * qz)) * tx +
+            2.0 * (qx * qy - qw * qz) * ty +
+            2.0 * (qx * qz + qw * qy) * tz
+        let oy = 2.0 * (qx * qy + qw * qz) * tx +
+            (1.0 - 2.0 * (qx * qx + qz * qz)) * ty +
+            2.0 * (qy * qz - qw * qx) * tz
+        let oz = 2.0 * (qx * qz - qw * qy) * tx +
+            2.0 * (qy * qz + qw * qx) * ty +
+            (1.0 - 2.0 * (qx * qx + qy * qy)) * tz
         poses[5 * w + 1 + i] = transform(quat(fx, fy, fz, fw), vec3(bx + ox, by + oy, bz + oz))
     }
 }

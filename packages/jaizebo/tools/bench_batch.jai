@@ -22,6 +22,8 @@ for n in [1024, 4096, 16384, 65536] {
             best = min(best, float(monotonic_ns() - t) / 1e9)
         }
         let steps = float(n * per * launches)
-        print(f"{n:6d} worlds, {per:2d} steps per launch: {steps / best / 1e6:8.2f} M world-steps/s, {best / float(launches) * 1e6:8.1f} us per launch")
+        print(
+            f"{n:6d} worlds, {per:2d} steps per launch: {steps / best / 1e6:8.2f} M world-steps/s, {best / float(launches) * 1e6:8.1f} us per launch"
+        )
     }
 }
