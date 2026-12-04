@@ -8,6 +8,8 @@
 #: let gray = cvt_color(frame, COLOR_BGR2GRAY)
 #: let hsv = cvt_color(frame, COLOR_BGR2HSV)
 #: ```
+import std.gpu as gpu
+import std.math as math
 from std.gpu import Kernel
 from ..core.mat import Mat, f32_bits
 from ..core.types import CV_8U, CV_32F, CV_MAKETYPE, depth_is_integer, depth_max, depth_min
@@ -572,6 +574,67 @@ fn recipe_for(code: int, src_channels: int) -> Recipe {
     throw ValueError(f"colour conversion code {code} is not supported")
 }
 
+fn rint_even(v: float) -> float {
+    let f = math.floor(v)
+    let d = v - f
+    if d > 0.5 { return f + 1.0 }
+    if d < 0.5 { return f }
+    return if f - 2.0 * math.floor(f / 2.0) == 0.0 { f } else { f + 1.0 }
+}
+
+fn store(
+    dst: list[float],
+    index: int,
+    value: float,
+    low: float,
+    high: float,
+    integral: bool
+) -> void {
+    dst[index] = if integral { min(max(rint_even(value), low), high) } else { value }
+}
+
+fn host_cvt_color(
+    src: list[float],
+    dst: list[float],
+    count: int,
+    scn: int,
+    dcn: int,
+    family: int,
+    swap_rb: int,
+    alpha: float,
+    low: float,
+    high: float,
+    integral: bool
+) -> void {
+    for i in 0..count {
+        let s = i * scn
+        let d = i * dcn
+        if family == 2 {
+            let g = src[s]
+            for c in 0..min(dcn, 3) { store(dst, d + c, g, low, high, integral) }
+            if dcn >= 4 { store(dst, d + 3, alpha, low, high, integral) }
+            continue
+        }
+        var b = src[s]
+        let g = src[s + 1]
+        var r = if scn >= 3 { src[s + 2] } else { src[s] }
+        if swap_rb != 0 {
+            let t = b
+            b = r
+            r = t
+        }
+        if family == 1 {
+            store(dst, d, 0.114 * b + 0.587 * g + 0.299 * r, low, high, integral)
+            continue
+        }
+        let a = if scn >= 4 { src[s + 3] } else { alpha }
+        store(dst, d, b, low, high, integral)
+        if dcn >= 2 { store(dst, d + 1, g, low, high, integral) }
+        if dcn >= 3 { store(dst, d + 2, r, low, high, integral) }
+        if dcn >= 4 { store(dst, d + 3, a, low, high, integral) }
+    }
+}
+
 #: Convert `src` between colour spaces.
 #:
 #: `dst_channels` overrides the channel count the code implies, which is how
@@ -589,6 +652,26 @@ pub fn cvt_color(src: Mat, code: int, dst_channels: int = 0) -> Mat {
     let scale = if depth == CV_32F { 1.0 } else { 1.0 / 255.0 }
     let hue_scale = if depth == CV_32F { 1.0 } else { 0.5 }
     let alpha = if depth == CV_32F { 1.0 } else { 255.0 }
+    if not gpu.is_available() {
+        if recipe.family > 2 {
+            throw RuntimeError(f"jaicv needs a GPU for colour conversion code {code}")
+        }
+        host_cvt_color(
+            src.values(),
+            out.edit(),
+            count,
+            src.channels(),
+            out_cn,
+            recipe.family,
+            recipe.swap_rb,
+            alpha,
+            depth_min(depth),
+            depth_max(depth),
+            depth_is_integer(depth)
+        )
+        out.flush()
+        return out
+    }
     kernel_for("cvt_color").dispatch_async([src.storage, out.storage], count, [count, src.cols, src.channels(), out_cn, src.offset, src.step_, out.offset, out.step_, recipe.family, recipe.swap_rb, f32_bits(scale), f32_bits(hue_scale), f32_bits(alpha), f32_bits(depth_min(depth)), f32_bits(depth_max(depth)), if depth_is_integer(depth) {
         1
     } else {

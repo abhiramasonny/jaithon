@@ -1,5 +1,6 @@
-#: The scenario driver: talks to PX4 as a ground station on UDP 127.0.0.1:14550 and flies arm,
-#: takeoff to 5 m, a 20 s hover, a square waypoint mission and a landing, timed in PX4 (sim) time.
+#: The scenario driver: talks to PX4 as a ground station on UDP 127.0.0.1:14550 and flies either arm,
+#: takeoff to 5 m, a 20 s hover, a square waypoint mission and a landing, or a sequence of offboard
+#: attitude, yaw, velocity and full-thrust steps, timed in PX4 (sim) time.
 import std.math as math
 from std.net import UdpSocket
 from std.time import monotonic_ns
@@ -11,6 +12,16 @@ pub const MAV_CMD_TAKEOFF: int = 22
 pub const MAV_CMD_SET_MODE: int = 176
 pub const MAV_CMD_WAYPOINT: int = 16
 pub const MAV_CMD_LAND: int = 21
+#: `MAV_CMD_USER_1`: PX4 logs it in `vehicle_command` and otherwise ignores it, so its param1 marks
+#: each phase start in the ULog at the PX4 time the setpoint that follows it arrived.
+pub const MAV_CMD_MARKER: int = 31010
+pub const OFFBOARD_MODE: float = 6.0
+pub const SETPOINT_NONE: int = 0
+pub const SETPOINT_ATTITUDE: int = 1
+pub const SETPOINT_POSITION: int = 2
+pub const SETPOINT_VELOCITY: int = 3
+#: Offboard setpoints are resent at this period of PX4 time (PX4 needs more than 2 Hz).
+pub const SETPOINT_PERIOD_MS: int = 50
 pub const AUTO_LOITER: int = 4 << 16 | 3 << 24
 pub const AUTO_MISSION: int = 4 << 16 | 4 << 24
 #: Waypoint acceptance radius (m); PX4's `NAV_ACC_RAD` default of 10 m would cut every corner.
@@ -44,6 +55,9 @@ pub class Gcs {
     var last_heartbeat_ms: int
     var last_track_ms: int
     var mission: list[list[any]]
+    var setpoint_kind: int
+    var setpoint: list[float]
+    var last_setpoint_ms: int
 
     pub fn init(self, port: int = 14550) {
         self.sock = UdpSocket()
@@ -73,6 +87,9 @@ pub class Gcs {
         self.params = {}
         self.last_heartbeat_ms = -1000
         self.last_track_ms = -1
+        self.setpoint_kind = SETPOINT_NONE
+        self.setpoint = [0.0] * 4
+        self.last_setpoint_ms = 0
     }
 
     #: Send one message to PX4 (after PX4 has been heard from).
@@ -193,17 +210,108 @@ pub class Gcs {
             let got = self.sock.try_recv_from(65535, wait)
             if got is null { break }
             let (data, host, port) = got ?? (throw ValueError("unreachable"))
-            if self.peer_port == 0 {
-                self.peer_host = host
-                self.peer_port = port
-                self.heard = true
+            for m in self.parser.feed(data) {
+                if self.peer_port == 0 and m.sysid == 1 {
+                    self.peer_host = host
+                    self.peer_port = port
+                    self.heard = true
+                }
+                if self.peer_port == port { self._handle(m) }
             }
-            for m in self.parser.feed(data) { self._handle(m) }
             wait = 0.0
         }
         if self.peer_port != 0 and self.time_ms - self.last_heartbeat_ms >= 1000 {
             self.last_heartbeat_ms = self.time_ms
             self.send(mav.HEARTBEAT, [0, 6, 8, 0, 4, 3])
+        }
+        if self.setpoint_kind != SETPOINT_NONE and
+            self.time_ms - self.last_setpoint_ms >= SETPOINT_PERIOD_MS {
+            self._send_setpoint()
+        }
+    }
+
+    #: Stream an offboard attitude target from now on: roll, pitch, yaw (rad, NED) and collective thrust in [0, 1].
+    pub fn hold_attitude(self, roll: float, pitch: float, yaw: float, thrust: float) -> void {
+        self._hold(SETPOINT_ATTITUDE, [roll, pitch, yaw, thrust])
+    }
+
+    #: Stream an offboard local NED position target (m) with yaw (rad).
+    pub fn hold_position(self, x: float, y: float, z: float, yaw: float) -> void {
+        self._hold(SETPOINT_POSITION, [x, y, z, yaw])
+    }
+
+    #: Stream an offboard local NED velocity target (m/s) with yaw (rad).
+    pub fn hold_velocity(self, vx: float, vy: float, vz: float, yaw: float) -> void {
+        self._hold(SETPOINT_VELOCITY, [vx, vy, vz, yaw])
+    }
+
+    #: Stop streaming offboard setpoints.
+    pub fn release(self) -> void { self.setpoint_kind = SETPOINT_NONE }
+
+    #: Log phase `k` in PX4's `vehicle_command` (see `MAV_CMD_MARKER`).
+    pub fn marker(self, k: int) -> void {
+        self.send(
+            mav.COMMAND_LONG,
+            [float(k), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, MAV_CMD_MARKER, 1, 1, 0]
+        )
+    }
+
+    fn _hold(self, kind: int, values: list[float]) -> void {
+        self.setpoint_kind = kind
+        self.setpoint = values
+        self._send_setpoint()
+    }
+
+    fn _send_setpoint(self) -> void {
+        self.last_setpoint_ms = self.time_ms
+        let v = self.setpoint
+        if self.setpoint_kind == SETPOINT_ATTITUDE {
+            let q = quat_of_euler(v[0], v[1], v[2])
+            self.send(mav.SET_ATTITUDE_TARGET, [self.time_ms, q, 0.0, 0.0, 0.0, v[3], 1, 1, 7])
+        } elif self.setpoint_kind == SETPOINT_POSITION {
+            self.send(
+                mav.SET_POSITION_TARGET_LOCAL_NED,
+                [
+                    self.time_ms,
+                    v[0],
+                    v[1],
+                    v[2],
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    v[3],
+                    0.0,
+                    0x9F8,
+                    1,
+                    1,
+                    1,
+                ]
+            )
+        } elif self.setpoint_kind == SETPOINT_VELOCITY {
+            self.send(
+                mav.SET_POSITION_TARGET_LOCAL_NED,
+                [
+                    self.time_ms,
+                    0.0,
+                    0.0,
+                    0.0,
+                    v[0],
+                    v[1],
+                    v[2],
+                    0.0,
+                    0.0,
+                    0.0,
+                    v[3],
+                    0.0,
+                    0x9C7,
+                    1,
+                    1,
+                    1,
+                ]
+            )
         }
     }
 
@@ -244,6 +352,55 @@ pub class Gcs {
 
     #: Close the UDP socket.
     pub fn close(self) -> void { self.sock.close() }
+}
+
+#: The NED attitude quaternion `[w, x, y, z]` of roll, pitch, yaw (rad, z-y-x order).
+pub fn quat_of_euler(roll: float, pitch: float, yaw: float) -> list[float] {
+    let cr = math.cos(roll / 2.0)
+    let sr = math.sin(roll / 2.0)
+    let cp = math.cos(pitch / 2.0)
+    let sp = math.sin(pitch / 2.0)
+    let cy = math.cos(yaw / 2.0)
+    let sy = math.sin(yaw / 2.0)
+    return [
+        cr * cp * cy + sr * sp * sy,
+        sr * cp * cy - cr * sp * sy,
+        cr * sp * cy + sr * cp * sy,
+        cr * cp * sy - sr * sp * cy,
+    ]
+}
+
+#: Collective thrust that hovers the x500 in PX4's linear thrust model (it learns about 0.729).
+pub const HOVER_THRUST: float = 0.73
+
+fn _tilted(deg: float) -> float { return HOVER_THRUST / math.cos(math.radians(deg)) }
+
+#: The offboard step phases, in order: `(name, kind, values, seconds)`. Attitude values are roll,
+#: pitch and yaw offsets (deg) from the yaw at offboard entry and a thrust; position and velocity
+#: values are offsets or velocities (m, m/s) and a yaw offset (deg). Kind `recover` brakes to a stop
+#: (zero velocity) and then holds the position reached.
+pub fn step_phases() -> list[tuple[str, str, list[float], float]] {
+    let hover = HOVER_THRUST
+    return [
+        ("roll10", "attitude", [10.0, 0.0, 0.0, _tilted(10.0)], 2.0),
+        ("level_roll10", "attitude", [0.0, 0.0, 0.0, hover], 1.0),
+        ("recover_roll10", "recover", [0.0, 0.0, 0.0, 0.0], 6.0),
+        ("roll30", "attitude", [30.0, 0.0, 0.0, _tilted(30.0)], 0.8),
+        ("level_roll30", "attitude", [0.0, 0.0, 0.0, hover], 1.0),
+        ("recover_roll30", "recover", [0.0, 0.0, 0.0, 0.0], 6.0),
+        ("pitch20", "attitude", [0.0, -20.0, 0.0, _tilted(20.0)], 1.0),
+        ("level_pitch20", "attitude", [0.0, 0.0, 0.0, hover], 1.0),
+        ("recover_pitch20", "recover", [0.0, 0.0, 0.0, 0.0], 6.0),
+        ("yaw30", "position", [0.0, 0.0, 0.0, 30.0], 4.0),
+        ("yaw120", "position", [0.0, 0.0, 0.0, 120.0], 5.0),
+        ("yaw0", "position", [0.0, 0.0, 0.0, 0.0], 5.0),
+        ("vel5", "velocity", [5.0, 0.0, 0.0, 0.0], 5.0),
+        ("vel0", "velocity", [0.0, 0.0, 0.0, 0.0], 5.0),
+        ("hold_vel", "position", [0.0, 0.0, 0.0, 0.0], 2.0),
+        ("climb", "attitude", [0.0, 0.0, 0.0, 1.0], 3.0),
+        ("idle", "attitude", [0.0, 0.0, 0.0, 0.0], 0.5),
+        ("recover_climb", "recover", [0.0, 0.0, 0.0, 0.0], 8.0),
+    ]
 }
 
 #: `[command, lat_e7, lon_e7, rel_alt]` items for a square of `side` metres at `alt`, then a landing at home.
@@ -366,6 +523,24 @@ pub class Scenario {
         if not self._until(|| g.mission_acked >= 0, 30.0, "mission upload") { return false }
         if g.mission_acked != 0 { return false }
         self._mark("ready")
+        if not self._arm_and_take_off() { return false }
+        self._wait(hover_seconds)
+        if not self._command(MAV_CMD_SET_MODE, [1.0, 4.0, 4.0], "mission start", 3) { return false }
+        self._mark("mission")
+        if not self._until(|| not g.armed, 300.0, "landing") { return false }
+        self._mark("landed")
+        self._wait(2.0)
+        self.ok = true
+        return true
+    }
+
+    fn _phase(self, k: int, name: str) -> void {
+        self.gcs.marker(k)
+        self._mark(name)
+    }
+
+    fn _arm_and_take_off(self) -> bool {
+        let g = self.gcs
         if not self._command(MAV_CMD_ARM, [1.0], "arming") { return false }
         self._mark("armed")
         if not self._command(MAV_CMD_TAKEOFF, [0.0, 0.0, 0.0, math.NAN, math.NAN, math.NAN, math.NAN], "takeoff", 3) {
@@ -376,12 +551,80 @@ pub class Scenario {
             return false
         }
         self._mark("hover")
-        self._wait(hover_seconds)
-        if not self._command(MAV_CMD_SET_MODE, [1.0, 4.0, 4.0], "mission start", 3) { return false }
-        self._mark("mission")
+        return true
+    }
+
+    fn _land(self) -> bool {
+        let g = self.gcs
+        if not self._command(MAV_CMD_LAND, [0.0, 0.0, 0.0, math.NAN, math.NAN, math.NAN, math.NAN], "landing", 3) {
+            return false
+        }
+        g.release()
+        self._mark("land")
         if not self._until(|| not g.armed, 300.0, "landing") { return false }
         self._mark("landed")
         self._wait(2.0)
+        return true
+    }
+
+    #: Fly the offboard steps of `step_phases` after a takeoff to 5 m, then descend and land; true
+    #: when the vehicle landed and disarmed. Each phase start is marked in the ULog (`MAV_CMD_MARKER`).
+    pub fn run_steps(self) -> bool {
+        let g = self.gcs
+        if not self._until(|| g.heard and g.lat != 0 and g.logging, 300.0, "PX4") { return false }
+        self._mark("logging")
+        self._wait(15.0)
+        self._mark("ready")
+        if not self._arm_and_take_off() { return false }
+        self._wait(5.0)
+        let yaw0 = g.attitude[2]
+        let home: list[float] = [g.position[0], g.position[1], g.position[2]]
+        g.hold_position(home[0], home[1], home[2], yaw0)
+        self._wait(1.5)
+        if not self._command(MAV_CMD_SET_MODE, [1.0, OFFBOARD_MODE], "offboard", 5) { return false }
+        self._phase(0, "offboard")
+        self._wait(3.0)
+        var anchor: list[float] = [home[0], home[1], home[2]]
+        for (k, phase) in step_phases().enumerate() {
+            let (name, kind, v, seconds) = phase
+            if kind == "recover" {
+                self._phase(k + 1, name)
+                g.hold_velocity(0.0, 0.0, 0.0, yaw0)
+                self._wait(seconds / 2.0)
+                anchor = [g.position[0], g.position[1], g.position[2]]
+                g.hold_position(anchor[0], anchor[1], anchor[2], yaw0)
+                self._wait(seconds / 2.0)
+                anchor = [g.position[0], g.position[1], g.position[2]]
+                continue
+            }
+            g.marker(k + 1)
+            if kind == "attitude" {
+                g.hold_attitude(
+                    math.radians(v[0]),
+                    math.radians(v[1]),
+                    yaw0 + math.radians(v[2]),
+                    v[3]
+                )
+            } elif kind == "position" {
+                if name == "hold_vel" { anchor = [g.position[0], g.position[1], g.position[2]] }
+                g.hold_position(
+                    anchor[0] + v[0],
+                    anchor[1] + v[1],
+                    anchor[2] + v[2],
+                    yaw0 + math.radians(v[3])
+                )
+            } else {
+                g.hold_velocity(v[0], v[1], v[2], yaw0 + math.radians(v[3]))
+            }
+            self._mark(name)
+            self._wait(seconds)
+        }
+        self._phase(step_phases().len() + 1, "descend")
+        g.hold_velocity(0.0, 0.0, 3.0, yaw0)
+        let _down = self._until(|| g.position[2] > home[2], 120.0, "descent")
+        g.hold_position(g.position[0], g.position[1], home[2], yaw0)
+        self._wait(3.0)
+        if not self._land() { return false }
         self.ok = true
         return true
     }
