@@ -285,3 +285,15 @@ fn test_from_mavlink() -> void {
     assert_eq(m.buttons, 3)
     assert_true(m.valid)
 }
+
+#: Two runs at the same time (two samples in one MAVLink batch): MovingDiff returns NaN for dt 0, which never counts
+#: as stick movement (PX4: `fabsf(NAN) > threshold` is false).
+fn test_same_time_runs_do_not_raise() -> void {
+    let m = _module()
+    _rc(m, T0, 0.5, 0.5, 0.0, 0.0)
+    m.process(T0)
+    _rc(m, T0, 0.6, 0.5, 0.0, 0.0)
+    m.process(T0)
+    assert_true(m.setpoint.valid)
+    assert_false(m.setpoint.sticks_moving)
+}

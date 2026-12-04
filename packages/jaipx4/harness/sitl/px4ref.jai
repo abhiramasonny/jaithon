@@ -1,4 +1,4 @@
-#: Fly a scenario with PX4 SITL on jaiZebo: `px4ref.jai -- <mission|steps|wind> <out-dir> [seed]`.
+#: Fly a scenario with PX4 SITL on jaiZebo: `px4ref.jai -- <mission|steps|wind|manual> <out-dir> [seed]`.
 import std.os as os
 from jaipx4.px4sitl import fly_px4
 
@@ -10,7 +10,7 @@ fn main() {
     }
     let rest = args.slice(k, args.len())
     if rest.len() < 2 {
-        print("usage: px4ref.jai -- <mission|steps|wind> <out-dir> [seed]")
+        print("usage: px4ref.jai -- <mission|steps|wind|manual> <out-dir> [seed]")
         os.exit(2)
     }
     let seed = if rest.len() > 2 { rest[2].to_int() ?? 1 } else { 1 }
