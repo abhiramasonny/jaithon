@@ -239,12 +239,7 @@ pub fn svd(
 #: `A = QR` of a row-major `m x n` matrix by LAPACK's `geqrf` and `orgqr`:
 #: `Q` as `m x k` and `R` as `k x n` for `k = min(m, n)`, or `m x m` and
 #: `m x n` when `complete`; null when LAPACK could not answer.
-pub fn qr(
-    values: list[float],
-    m: int,
-    n: int,
-    complete: bool
-) -> tuple[list[float], list[float]]? {
+pub fn qr(values: list[float], m: int, n: int, complete: bool) -> tuple[list[float], list[float]]? {
     let found = __prim__.gpu_host_qr(values, m, n, complete)
     if found is null { return null }
     return (found[0], found[1])

@@ -16,17 +16,14 @@ pub class GoalID {
     pub static let PLAIN: bool = false
     pub var stamp: Time
     pub var id: str
-    fn init(
-        self,
-        stamp: Time? = null,
-        id: str = "",
-    ) {
+
+    fn init(self, stamp: Time? = null, id: str = "") {
         self.stamp = stamp ?? Time()
         self.id = id
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GoalID) { return false }
+        if not other is GoalID { return false }
         return self.stamp == other.stamp and self.id == other.id
     }
 
@@ -91,20 +88,18 @@ pub class GoalStatus {
     pub var goal_id: GoalID
     pub var status: int
     pub var text: str
-    fn init(
-        self,
-        goal_id: GoalID? = null,
-        status: int = 0,
-        text: str = "",
-    ) {
+
+    fn init(self, goal_id: GoalID? = null, status: int = 0, text: str = "") {
         self.goal_id = goal_id ?? GoalID()
         self.status = status
         self.text = text
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GoalStatus) { return false }
-        return self.goal_id == other.goal_id and self.status == other.status and self.text == other.text
+        if not other is GoalStatus { return false }
+        return self.goal_id == other.goal_id and
+            self.status == other.status and
+            self.text == other.text
     }
 
     fn __repr__(self) -> str {
@@ -113,19 +108,37 @@ pub class GoalStatus {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.goal_id.stamp.sec, self.goal_id.stamp.nanosec, self.goal_id.id, self.status, self.text]
+        let v: list[any] = [
+            self.goal_id.stamp.sec,
+            self.goal_id.stamp.nanosec,
+            self.goal_id.id,
+            self.status,
+            self.text,
+        ]
         return _pack(1, "iISBS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.goal_id.stamp.sec, self.goal_id.stamp.nanosec, self.goal_id.id, self.status, self.text]
+        let v: list[any] = [
+            self.goal_id.stamp.sec,
+            self.goal_id.stamp.nanosec,
+            self.goal_id.id,
+            self.status,
+            self.text,
+        ]
         return _pack(0, "iISBS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.goal_id.stamp.sec, self.goal_id.stamp.nanosec, self.goal_id.id, self.status, self.text]
+        let v1: list[any] = [
+            self.goal_id.stamp.sec,
+            self.goal_id.stamp.nanosec,
+            self.goal_id.id,
+            self.status,
+            self.text,
+        ]
         _wpack("iISBS", v1)
     }
 
@@ -157,17 +170,14 @@ pub class GoalStatusArray {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var status_list: list[GoalStatus]
-    fn init(
-        self,
-        header: Header? = null,
-        status_list: list[GoalStatus]? = null,
-    ) {
+
+    fn init(self, header: Header? = null, status_list: list[GoalStatus]? = null) {
         self.header = header ?? Header()
         self.status_list = status_list ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GoalStatusArray) { return false }
+        if not other is GoalStatusArray { return false }
         return self.header == other.header and self.status_list == other.status_list
     }
 

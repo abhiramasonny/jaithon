@@ -13,15 +13,15 @@ from std.io import stdout
 #: demo_nodes_cpp `add_two_ints_client_async`: waits for the service, sends 2 + 3 and shuts down
 #: from the response callback.
 pub class AddTwoIntsClientAsync extends Node {
-    pub var client: any
+    pub var add_client: any
 
     pub fn init(self) {
         super.init("add_two_ints_client")
-        self.client = self.client(AddTwoInts, "add_two_ints")
-        while not self.client.wait_for_service(1.0) {
+        self.add_client = self.client(AddTwoInts, "add_two_ints")
+        while not self.add_client.wait_for_service(1.0) {
             self.get_logger().info("service not available, waiting again...")
         }
-        self.client.call_async(AddTwoInts.Request(a: 2, b: 3)).then(self.on_result)
+        self.add_client.call_async(AddTwoInts.Request(a: 2, b: 3)).then(self.on_result)
     }
 
     #: The sum arrived.

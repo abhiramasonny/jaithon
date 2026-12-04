@@ -1,5 +1,4 @@
 #: The table of generated types by full name, filled as each generated module is imported.
-
 var _entries: dict[str, any] = {}
 
 #: Record `entry` (a message class or a service or action descriptor) under `name`.

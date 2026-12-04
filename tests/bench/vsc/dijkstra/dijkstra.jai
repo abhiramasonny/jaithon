@@ -9,7 +9,7 @@ fn push(heap: list[int], size: int, key: int) -> int {
     var i: int = size
     heap[i] = key
     while i > 0 {
-        let parent: int = (i - 1) >> 1
+        let parent: int = i - 1 >> 1
         if heap[parent] <= heap[i] { break }
         let t: int = heap[parent]
         heap[parent] = heap[i]
@@ -56,28 +56,28 @@ fn dijkstra(cost: list[int], dist: list[int], heap: list[int], n: int, w: int, s
             let nd: int = d + cost[u - 1]
             if nd < dist[u - 1] {
                 dist[u - 1] = nd
-                size = push(heap, size, (nd << 20) | (u - 1))
+                size = push(heap, size, nd << 20 | u - 1)
             }
         }
         if x < w - 1 {
             let nd: int = d + cost[u + 1]
             if nd < dist[u + 1] {
                 dist[u + 1] = nd
-                size = push(heap, size, (nd << 20) | (u + 1))
+                size = push(heap, size, nd << 20 | u + 1)
             }
         }
         if u >= w {
             let nd: int = d + cost[u - w]
             if nd < dist[u - w] {
                 dist[u - w] = nd
-                size = push(heap, size, (nd << 20) | (u - w))
+                size = push(heap, size, nd << 20 | u - w)
             }
         }
         if u + w < n {
             let nd: int = d + cost[u + w]
             if nd < dist[u + w] {
                 dist[u + w] = nd
-                size = push(heap, size, (nd << 20) | (u + w))
+                size = push(heap, size, nd << 20 | u + w)
             }
         }
     }
@@ -90,12 +90,12 @@ fn main() -> int {
     var cost: list[int] = [0] * n
     var dist: list[int] = [0] * n
     var heap: list[int] = [0] * (4 * n + 8)
-    for i in 0..n { cost[i] = 1 + (((i * 2654435761) >> 7) % 9) }
+    for i in 0..n { cost[i] = 1 + (i * 2654435761 >> 7) % 9 }
     var total: int = 0
     var far: int = 0
     var settled: int = 0
     for s in 0..SOURCES {
-        settled += dijkstra(cost, dist, heap, n, W, (s * 104729) % n)
+        settled += dijkstra(cost, dist, heap, n, W, s * 104729 % n)
         for i in 0..n {
             total += dist[i]
             if dist[i] > far { far = dist[i] }

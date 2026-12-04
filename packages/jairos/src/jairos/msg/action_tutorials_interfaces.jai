@@ -17,15 +17,13 @@ pub class Fibonacci_Feedback {
     pub static let FIELDS: str = "partial_sequence:150:0:0:"
     pub static let PLAIN: bool = false
     pub var partial_sequence: list[int]
-    fn init(
-        self,
-        partial_sequence: list[int]? = null,
-    ) {
+
+    fn init(self, partial_sequence: list[int]? = null) {
         self.partial_sequence = partial_sequence ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Fibonacci_Feedback) { return false }
+        if not other is Fibonacci_Feedback { return false }
         return self.partial_sequence == other.partial_sequence
     }
 
@@ -79,17 +77,14 @@ pub class Fibonacci_FeedbackMessage {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var feedback: Fibonacci_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: Fibonacci_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: Fibonacci_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? Fibonacci_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Fibonacci_FeedbackMessage) { return false }
+        if not other is Fibonacci_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -143,15 +138,13 @@ pub class Fibonacci_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Fibonacci_GetResult_Request) { return false }
+        if not other is Fibonacci_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -204,15 +197,13 @@ pub class Fibonacci_Result {
     pub static let FIELDS: str = "sequence:150:0:0:"
     pub static let PLAIN: bool = false
     pub var sequence: list[int]
-    fn init(
-        self,
-        sequence: list[int]? = null,
-    ) {
+
+    fn init(self, sequence: list[int]? = null) {
         self.sequence = sequence ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Fibonacci_Result) { return false }
+        if not other is Fibonacci_Result { return false }
         return self.sequence == other.sequence
     }
 
@@ -266,17 +257,14 @@ pub class Fibonacci_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: Fibonacci_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: Fibonacci_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: Fibonacci_Result? = null) {
         self.status = status
         self.result = result ?? Fibonacci_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Fibonacci_GetResult_Response) { return false }
+        if not other is Fibonacci_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -331,11 +319,12 @@ pub class Fibonacci_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[Fibonacci_GetResult_Request]
     pub var response: list[Fibonacci_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[Fibonacci_GetResult_Request]? = null,
-        response: list[Fibonacci_GetResult_Response]? = null,
+        response: list[Fibonacci_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -343,8 +332,10 @@ pub class Fibonacci_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Fibonacci_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is Fibonacci_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -367,17 +358,27 @@ pub class Fibonacci_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("action_tutorials_interfaces/action/Fibonacci_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "action_tutorials_interfaces/action/Fibonacci_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("action_tutorials_interfaces/action/Fibonacci_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "action_tutorials_interfaces/action/Fibonacci_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -416,7 +417,14 @@ pub class Fibonacci_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (Fibonacci_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            Fibonacci_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -427,15 +435,13 @@ pub class Fibonacci_Goal {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 4
     pub var order: int
-    fn init(
-        self,
-        order: int = 0,
-    ) {
+
+    fn init(self, order: int = 0) {
         self.order = order
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Fibonacci_Goal) { return false }
+        if not other is Fibonacci_Goal { return false }
         return self.order == other.order
     }
 
@@ -490,17 +496,14 @@ pub class Fibonacci_SendGoal_Request {
     pub static let NATIVE_SIZE: int = 20
     pub var goal_id: UUID
     pub var goal: Fibonacci_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: Fibonacci_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: Fibonacci_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? Fibonacci_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Fibonacci_SendGoal_Request) { return false }
+        if not other is Fibonacci_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -555,17 +558,14 @@ pub class Fibonacci_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Fibonacci_SendGoal_Response) { return false }
+        if not other is Fibonacci_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -620,11 +620,12 @@ pub class Fibonacci_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[Fibonacci_SendGoal_Request]
     pub var response: list[Fibonacci_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[Fibonacci_SendGoal_Request]? = null,
-        response: list[Fibonacci_SendGoal_Response]? = null,
+        response: list[Fibonacci_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -632,8 +633,10 @@ pub class Fibonacci_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Fibonacci_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is Fibonacci_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -656,17 +659,27 @@ pub class Fibonacci_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("action_tutorials_interfaces/action/Fibonacci_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "action_tutorials_interfaces/action/Fibonacci_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("action_tutorials_interfaces/action/Fibonacci_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "action_tutorials_interfaces/action/Fibonacci_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -705,7 +718,14 @@ pub class Fibonacci_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (Fibonacci_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            Fibonacci_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -741,13 +761,25 @@ pub let Fibonacci: ActionType = ActionType(
 
 register("action_tutorials_interfaces/action/Fibonacci_Feedback", Fibonacci_Feedback)
 register("action_tutorials_interfaces/action/Fibonacci_FeedbackMessage", Fibonacci_FeedbackMessage)
-register("action_tutorials_interfaces/action/Fibonacci_GetResult_Request", Fibonacci_GetResult_Request)
+register(
+    "action_tutorials_interfaces/action/Fibonacci_GetResult_Request",
+    Fibonacci_GetResult_Request
+)
 register("action_tutorials_interfaces/action/Fibonacci_Result", Fibonacci_Result)
-register("action_tutorials_interfaces/action/Fibonacci_GetResult_Response", Fibonacci_GetResult_Response)
+register(
+    "action_tutorials_interfaces/action/Fibonacci_GetResult_Response",
+    Fibonacci_GetResult_Response
+)
 register("action_tutorials_interfaces/action/Fibonacci_GetResult_Event", Fibonacci_GetResult_Event)
 register("action_tutorials_interfaces/action/Fibonacci_Goal", Fibonacci_Goal)
-register("action_tutorials_interfaces/action/Fibonacci_SendGoal_Request", Fibonacci_SendGoal_Request)
-register("action_tutorials_interfaces/action/Fibonacci_SendGoal_Response", Fibonacci_SendGoal_Response)
+register(
+    "action_tutorials_interfaces/action/Fibonacci_SendGoal_Request",
+    Fibonacci_SendGoal_Request
+)
+register(
+    "action_tutorials_interfaces/action/Fibonacci_SendGoal_Response",
+    Fibonacci_SendGoal_Response
+)
 register("action_tutorials_interfaces/action/Fibonacci_SendGoal_Event", Fibonacci_SendGoal_Event)
 register("action_tutorials_interfaces/action/Fibonacci_GetResult", Fibonacci_GetResult)
 register("action_tutorials_interfaces/action/Fibonacci_SendGoal", Fibonacci_SendGoal)

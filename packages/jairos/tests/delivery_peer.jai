@@ -52,9 +52,15 @@ fn listen(node: Node, topic: str, qos: QoS, box: Inbound) -> void {
 }
 
 fn churn(node: Node, pre: str, round: int) -> void {
-    let extra = Node(f"churn_{node.get_name()}_{round}", context: node.context, enable_rosout: false)
+    let extra = Node(
+        f"churn_{node.get_name()}_{round}",
+        context: node.context,
+        enable_rosout: false
+    )
     extra.client(Trigger, pre + "/churn_srv")
-    extra.service(Trigger, pre + f"/churn_srv_{node.get_name()}_{round}", fn(rq: any, rs: any) -> any { return rs })
+    extra.service(Trigger, pre + f"/churn_srv_{node.get_name()}_{round}", fn(rq: any, rs: any) -> any {
+        return rs
+    })
     extra.publisher(String, pre + "/churn_topic")
     extra.destroy_node()
 }
@@ -79,7 +85,11 @@ pub fn run_cell(ctx: Context, spec_text: str, proc: int, iso: int, report: str) 
     var going: dict[str, bool] = {}
     node.subscribe(String, pre + "/go", fn(m: any) -> void { going[m.data] = true }, qos: latched)
     let go = node.publisher(String, pre + "/go", qos: latched)
-    let qos = if transient { QoS(depth: 1000, durability: Durability.TRANSIENT_LOCAL) } else { QoS(depth: 1000) }
+    let qos = if transient {
+        QoS(depth: 1000, durability: Durability.TRANSIENT_LOCAL)
+    } else {
+        QoS(depth: 1000)
+    }
     var lines: list[str] = []
     var pubs: list[any] = []
     var labels: list[str] = []
@@ -148,7 +158,10 @@ pub fn run_cell(ctx: Context, spec_text: str, proc: int, iso: int, report: str) 
         for box in boxes {
             let have = box.per_pub()
             let expected = box.full and box.sub != null
-            if expected and not completed.has(box.label) and have.len() == total_pubs and have.values().all(|c| c >= n) {
+            if expected and
+                not completed.has(box.label) and
+                have.len() == total_pubs and
+                have.values().all(|c| c >= n) {
                 completed[box.label] = true
                 lines.push(f"complete {box.label}")
                 put(report, lines)
@@ -157,7 +170,9 @@ pub fn run_cell(ctx: Context, spec_text: str, proc: int, iso: int, report: str) 
     }
     for box in boxes {
         let full = box.full and not flapping.any(|f| f.label == box.label)
-        lines.push(f"sub {box.label} {if full { 1 } else { 0 }} {box.dups} {stringify(box.per_pub())}")
+        lines.push(
+            f"sub {box.label} {if full { 1 } else { 0 }} {box.dups} {stringify(box.per_pub())}"
+        )
     }
     lines.push("done")
     put(report, lines)
@@ -190,10 +205,12 @@ fn main() -> int {
     for c in spec["cells"] {
         if c["proc"] != proc or c["iso"] == 0 { continue }
         let path = f"{report}.{c["iso"]}"
-        while monotonic_ns() < waited and not (Path(path).exists() and read_file(path).split("\n").contains("done")) { __prim__.sleep(0.005) }
+        while monotonic_ns() < waited and
+            not (Path(path).exists() and read_file(path).split("\n").contains("done")) {
+            __prim__.sleep(0.005)
+        }
     }
     ctx.shutdown()
     if isolates > 0 { ex.join(20.0) }
     return 0
 }
-

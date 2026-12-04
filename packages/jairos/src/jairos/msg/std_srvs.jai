@@ -16,10 +16,11 @@ pub class Empty_Request {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Empty_Request) { return false }
+        if not other is Empty_Request { return false }
         return true
     }
 
@@ -69,10 +70,11 @@ pub class Empty_Response {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Empty_Response) { return false }
+        if not other is Empty_Response { return false }
         return true
     }
 
@@ -124,11 +126,12 @@ pub class Empty_Event {
     pub var info: ServiceEventInfo
     pub var request: list[Empty_Request]
     pub var response: list[Empty_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[Empty_Request]? = null,
-        response: list[Empty_Response]? = null,
+        response: list[Empty_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -136,8 +139,10 @@ pub class Empty_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Empty_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is Empty_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -160,7 +165,13 @@ pub class Empty_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
             throw ValueError("std_srvs/srv/Empty_Event.request exceeds its bound of 1 elements")
@@ -220,15 +231,13 @@ pub class SetBool_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var data: bool
-    fn init(
-        self,
-        data: bool = false,
-    ) {
+
+    fn init(self, data: bool = false) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetBool_Request) { return false }
+        if not other is SetBool_Request { return false }
         return self.data == other.data
     }
 
@@ -282,17 +291,14 @@ pub class SetBool_Response {
     pub static let PLAIN: bool = false
     pub var success: bool
     pub var message: str
-    fn init(
-        self,
-        success: bool = false,
-        message: str = "",
-    ) {
+
+    fn init(self, success: bool = false, message: str = "") {
         self.success = success
         self.message = message
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetBool_Response) { return false }
+        if not other is SetBool_Response { return false }
         return self.success == other.success and self.message == other.message
     }
 
@@ -347,11 +353,12 @@ pub class SetBool_Event {
     pub var info: ServiceEventInfo
     pub var request: list[SetBool_Request]
     pub var response: list[SetBool_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[SetBool_Request]? = null,
-        response: list[SetBool_Response]? = null,
+        response: list[SetBool_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -359,8 +366,10 @@ pub class SetBool_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetBool_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is SetBool_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -383,7 +392,13 @@ pub class SetBool_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
             throw ValueError("std_srvs/srv/SetBool_Event.request exceeds its bound of 1 elements")
@@ -432,7 +447,10 @@ pub class SetBool_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (SetBool_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            SetBool_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2),
+            pos
+        )
     }
 }
 
@@ -442,10 +460,11 @@ pub class Trigger_Request {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Trigger_Request) { return false }
+        if not other is Trigger_Request { return false }
         return true
     }
 
@@ -496,17 +515,14 @@ pub class Trigger_Response {
     pub static let PLAIN: bool = false
     pub var success: bool
     pub var message: str
-    fn init(
-        self,
-        success: bool = false,
-        message: str = "",
-    ) {
+
+    fn init(self, success: bool = false, message: str = "") {
         self.success = success
         self.message = message
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Trigger_Response) { return false }
+        if not other is Trigger_Response { return false }
         return self.success == other.success and self.message == other.message
     }
 
@@ -561,11 +577,12 @@ pub class Trigger_Event {
     pub var info: ServiceEventInfo
     pub var request: list[Trigger_Request]
     pub var response: list[Trigger_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[Trigger_Request]? = null,
-        response: list[Trigger_Response]? = null,
+        response: list[Trigger_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -573,8 +590,10 @@ pub class Trigger_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Trigger_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is Trigger_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -597,7 +616,13 @@ pub class Trigger_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
             throw ValueError("std_srvs/srv/Trigger_Event.request exceeds its bound of 1 elements")
@@ -646,7 +671,10 @@ pub class Trigger_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (Trigger_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            Trigger_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2),
+            pos
+        )
     }
 }
 

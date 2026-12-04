@@ -25,12 +25,27 @@ fn _cases() -> list[tuple[int, str]] {
         (sve_st1(1, 0, 3, 4, true), "st1w {z1.s}, p0, [x3, x4, lsl #2]"),
         (sve_st1_vl(7, 6, 8, 7, false), "st1d {z7.d}, p6, [x8, #7, mul vl]"),
         (sve_st1_vl(3, 4, 2, -8, true), "st1w {z3.s}, p4, [x2, #-8, mul vl]"),
-        (za_ld1(7, false, 12, 1, 3, 4, 5, false), "ld1d {za7h.d[w12, 1]}, p3/z, [x4, x5, lsl #3]"),
+        (
+            za_ld1(7, false, 12, 1, 3, 4, 5, false),
+            "ld1d {za7h.d[w12, 1]}, p3/z, [x4, x5, lsl #3]"
+        ),
         (za_ld1(0, true, 15, 0, 6, 22, 31, false), "ld1d {za0v.d[w15, 0]}, p6/z, [x22]"),
-        (za_ld1(3, true, 13, 3, 1, 9, 10, true), "ld1w {za3v.s[w13, 3]}, p1/z, [x9, x10, lsl #2]"),
-        (za_st1(6, false, 14, 0, 7, 0, 11, false), "st1d {za6h.d[w14, 0]}, p7, [x0, x11, lsl #3]"),
-        (za_st1(0, true, 12, 1, 0, 23, 2, false), "st1d {za0v.d[w12, 1]}, p0, [x23, x2, lsl #3]"),
-        (za_st1(1, false, 12, 2, 2, 3, 4, true), "st1w {za1h.s[w12, 2]}, p2, [x3, x4, lsl #2]"),
+        (
+            za_ld1(3, true, 13, 3, 1, 9, 10, true),
+            "ld1w {za3v.s[w13, 3]}, p1/z, [x9, x10, lsl #2]"
+        ),
+        (
+            za_st1(6, false, 14, 0, 7, 0, 11, false),
+            "st1d {za6h.d[w14, 0]}, p7, [x0, x11, lsl #3]"
+        ),
+        (
+            za_st1(0, true, 12, 1, 0, 23, 2, false),
+            "st1d {za0v.d[w12, 1]}, p0, [x23, x2, lsl #3]"
+        ),
+        (
+            za_st1(1, false, 12, 2, 2, 3, 4, true),
+            "st1w {za1h.s[w12, 2]}, p2, [x3, x4, lsl #2]"
+        ),
         (mova_zt(5, 7, 6, false, 13, 1, false), "mova z5.d, p7/m, za6h.d[w13, 1]"),
         (mova_zt(0, 0, 2, true, 15, 3, true), "mova z0.s, p0/m, za2v.s[w15, 3]"),
         (mova_tz(4, true, 12, 0, 1, 29, false), "mova za4v.d[w12, 0], p1/m, z29.d"),
@@ -65,7 +80,18 @@ fn _assemble(lines: list[str]) -> list[int]? {
     var text = ".text\n"
     for l in lines { text += f"    {l}\n" }
     let asm = run(
-        ["clang", "-c", "-x", "assembler", "-target", "arm64-apple-macos", "-march=armv9-a+sme2+sme-f64f64", "-", "-o", obj],
+        [
+            "clang",
+            "-c",
+            "-x",
+            "assembler",
+            "-target",
+            "arm64-apple-macos",
+            "-march=armv9-a+sme2+sme-f64f64",
+            "-",
+            "-o",
+            obj,
+        ],
         stdin_text: text
     )
     if asm.exit_code != 0 { throw ValueError(f"clang rejected the assembly: {asm.stderr}") }

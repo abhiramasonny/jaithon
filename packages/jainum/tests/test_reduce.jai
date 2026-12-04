@@ -23,7 +23,7 @@ fn test_the_cpu_folds_agree_with_the_gpu_fold() -> void {
     let was = set_host_folds(true)
     defer { set_host_folds(was) }
     var values: list[float] = []
-    for index in 0..3000 { values.push(float((index * 37) % 101) * 0.25 - 12.0) }
+    for index in 0..3000 { values.push(float(index * 37 % 101) * 0.25 - 12.0) }
     let a = holding([30, 100], values)
     defer { a.free() }
     let window = a[sl(10, 20)]
@@ -41,7 +41,10 @@ fn test_the_cpu_folds_agree_with_the_gpu_fold() -> void {
             row.push(fold_max(source).item())
         }
         answers.push(row)
-        assert_true(is_nan(fold_min(b).item()) and is_nan(fold_max(b).item()), f"NaN wins, cpu {on}")
+        assert_true(
+            is_nan(fold_min(b).item()) and is_nan(fold_max(b).item()),
+            f"NaN wins, cpu {on}"
+        )
         assert_true(is_nan(sum(b).item()), f"a NaN sum, cpu {on}")
     }
     for (index, value) in answers[0].enumerate() {

@@ -181,7 +181,17 @@ pub class Loan {
     #: A read-only loan over a private copy of `data` (a verified sample of a protected topic), with
     #: the same typed views as a slot in shared memory.
     pub static fn private(data: bytes, segment: str) -> Loan {
-        let l = Loan(data.len(), -1, segment, 0, -1, __prim__.shared_buffer_from_bytes(data), 0, null, data.len())
+        let l = Loan(
+            data.len(),
+            -1,
+            segment,
+            0,
+            -1,
+            __prim__.shared_buffer_from_bytes(data),
+            0,
+            null,
+            data.len()
+        )
         l.copy = data
         return l
     }
@@ -458,9 +468,22 @@ pub class TopicWriter {
         let at = p.base + (ref & 0xFFFFFF) * p.stride
         if self.mode > 0 and self.alg == ALG_GCM {
             let aad = bytes(f"{self.name}|{seq}|{ts}")
-            gcm_seal_shm(p.handle, at + CH_HEAD, data.len(), self.key, seq_nonce(seq), aad, self.mode == 2, data)
+            gcm_seal_shm(
+                p.handle,
+                at + CH_HEAD,
+                data.len(),
+                self.key,
+                seq_nonce(seq),
+                aad,
+                self.mode == 2,
+                data
+            )
         } elif self.mode > 0 {
-            __prim__.shm_write_bytes(p.handle, at + CH_HEAD, seal_payload(self.mode, self.key, self.name, seq, ts, data, self.alg))
+            __prim__.shm_write_bytes(
+                p.handle,
+                at + CH_HEAD,
+                seal_payload(self.mode, self.key, self.name, seq, ts, data, self.alg)
+            )
         } else {
             __prim__.shm_write_bytes(p.handle, at + CH_HEAD, data)
         }
@@ -857,7 +880,9 @@ pub class TopicReader {
         if n == 0 { __prim__.shm_store_u64(h, at + RD_FIRST, now) }
         __prim__.shm_store_u64(h, at + RD_TAKEN, n + 1)
         __prim__.shm_store_u64(h, at + RD_AGE_SUM, __prim__.shm_load_u64(h, at + RD_AGE_SUM) + age)
-        if age > __prim__.shm_load_u64(h, at + RD_AGE_MAX) { __prim__.shm_store_u64(h, at + RD_AGE_MAX, age) }
+        if age > __prim__.shm_load_u64(h, at + RD_AGE_MAX) {
+            __prim__.shm_store_u64(h, at + RD_AGE_MAX, age)
+        }
         __prim__.shm_store_u64(h, at + RD_LAST, now)
     }
 

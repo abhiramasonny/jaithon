@@ -19,10 +19,11 @@ pub class LookupTransform_Feedback {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LookupTransform_Feedback) { return false }
+        if not other is LookupTransform_Feedback { return false }
         return true
     }
 
@@ -74,17 +75,14 @@ pub class LookupTransform_FeedbackMessage {
     pub static let NATIVE_SIZE: int = 17
     pub var goal_id: UUID
     pub var feedback: LookupTransform_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: LookupTransform_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: LookupTransform_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? LookupTransform_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LookupTransform_FeedbackMessage) { return false }
+        if not other is LookupTransform_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -138,15 +136,13 @@ pub class LookupTransform_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LookupTransform_GetResult_Request) { return false }
+        if not other is LookupTransform_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -207,17 +203,14 @@ pub class TF2Error {
     pub static let TRANSFORM_ERROR: int = 6
     pub var error: int
     pub var error_string: str
-    fn init(
-        self,
-        error: int = 0,
-        error_string: str = "",
-    ) {
+
+    fn init(self, error: int = 0, error_string: str = "") {
         self.error = error
         self.error_string = error_string
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is TF2Error) { return false }
+        if not other is TF2Error { return false }
         return self.error == other.error and self.error_string == other.error_string
     }
 
@@ -271,17 +264,14 @@ pub class LookupTransform_Result {
     pub static let PLAIN: bool = false
     pub var transform: TransformStamped
     pub var error: TF2Error
-    fn init(
-        self,
-        transform: TransformStamped? = null,
-        error: TF2Error? = null,
-    ) {
+
+    fn init(self, transform: TransformStamped? = null, error: TF2Error? = null) {
         self.transform = transform ?? TransformStamped()
         self.error = error ?? TF2Error()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LookupTransform_Result) { return false }
+        if not other is LookupTransform_Result { return false }
         return self.transform == other.transform and self.error == other.error
     }
 
@@ -291,32 +281,94 @@ pub class LookupTransform_Result {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.transform.header.stamp.sec, self.transform.header.stamp.nanosec, self.transform.header.frame_id, self.transform.child_frame_id, self.transform.transform.translation.x, self.transform.transform.translation.y, self.transform.transform.translation.z, self.transform.transform.rotation.x, self.transform.transform.rotation.y, self.transform.transform.rotation.z, self.transform.transform.rotation.w, self.error.error, self.error.error_string]
+        let v: list[any] = [
+            self.transform.header.stamp.sec,
+            self.transform.header.stamp.nanosec,
+            self.transform.header.frame_id,
+            self.transform.child_frame_id,
+            self.transform.transform.translation.x,
+            self.transform.transform.translation.y,
+            self.transform.transform.translation.z,
+            self.transform.transform.rotation.x,
+            self.transform.transform.rotation.y,
+            self.transform.transform.rotation.z,
+            self.transform.transform.rotation.w,
+            self.error.error,
+            self.error.error_string,
+        ]
         return _pack(1, "iISSdddddddBS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.transform.header.stamp.sec, self.transform.header.stamp.nanosec, self.transform.header.frame_id, self.transform.child_frame_id, self.transform.transform.translation.x, self.transform.transform.translation.y, self.transform.transform.translation.z, self.transform.transform.rotation.x, self.transform.transform.rotation.y, self.transform.transform.rotation.z, self.transform.transform.rotation.w, self.error.error, self.error.error_string]
+        let v: list[any] = [
+            self.transform.header.stamp.sec,
+            self.transform.header.stamp.nanosec,
+            self.transform.header.frame_id,
+            self.transform.child_frame_id,
+            self.transform.transform.translation.x,
+            self.transform.transform.translation.y,
+            self.transform.transform.translation.z,
+            self.transform.transform.rotation.x,
+            self.transform.transform.rotation.y,
+            self.transform.transform.rotation.z,
+            self.transform.transform.rotation.w,
+            self.error.error,
+            self.error.error_string,
+        ]
         return _pack(0, "iISSdddddddBS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.transform.header.stamp.sec, self.transform.header.stamp.nanosec, self.transform.header.frame_id, self.transform.child_frame_id, self.transform.transform.translation.x, self.transform.transform.translation.y, self.transform.transform.translation.z, self.transform.transform.rotation.x, self.transform.transform.rotation.y, self.transform.transform.rotation.z, self.transform.transform.rotation.w, self.error.error, self.error.error_string]
+        let v1: list[any] = [
+            self.transform.header.stamp.sec,
+            self.transform.header.stamp.nanosec,
+            self.transform.header.frame_id,
+            self.transform.child_frame_id,
+            self.transform.transform.translation.x,
+            self.transform.transform.translation.y,
+            self.transform.transform.translation.z,
+            self.transform.transform.rotation.x,
+            self.transform.transform.rotation.y,
+            self.transform.transform.rotation.z,
+            self.transform.transform.rotation.w,
+            self.error.error,
+            self.error.error_string,
+        ]
         _wpack("iISSdddddddBS", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> LookupTransform_Result {
         let r0 = _unpack("iISSdddddddBS", data, 4, 1)
-        return LookupTransform_Result(TransformStamped(Header(Time(r0[0], r0[1]), r0[2]), r0[3], Transform(Vector3(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), TF2Error(r0[11], r0[12]))
+        return LookupTransform_Result(
+            TransformStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                r0[3],
+                Transform(
+                    Vector3(r0[4], r0[5], r0[6]),
+                    Quaternion(r0[7], r0[8], r0[9], r0[10])
+                )
+            ),
+            TF2Error(r0[11], r0[12])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> LookupTransform_Result {
         let r0 = _unpack("iISSdddddddBS", data, 0, 0)
-        return LookupTransform_Result(TransformStamped(Header(Time(r0[0], r0[1]), r0[2]), r0[3], Transform(Vector3(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), TF2Error(r0[11], r0[12]))
+        return LookupTransform_Result(
+            TransformStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                r0[3],
+                Transform(
+                    Vector3(r0[4], r0[5], r0[6]),
+                    Quaternion(r0[7], r0[8], r0[9], r0[10])
+                )
+            ),
+            TF2Error(r0[11], r0[12])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -324,7 +376,20 @@ pub class LookupTransform_Result {
         var pos = p
         let r0 = _unpack("iISSdddddddBS", b, pos, m)
         pos = r0[13]
-        return (LookupTransform_Result(TransformStamped(Header(Time(r0[0], r0[1]), r0[2]), r0[3], Transform(Vector3(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), TF2Error(r0[11], r0[12])), pos)
+        return (
+            LookupTransform_Result(
+                TransformStamped(
+                    Header(Time(r0[0], r0[1]), r0[2]),
+                    r0[3],
+                    Transform(
+                        Vector3(r0[4], r0[5], r0[6]),
+                        Quaternion(r0[7], r0[8], r0[9], r0[10])
+                    )
+                ),
+                TF2Error(r0[11], r0[12])
+            ),
+            pos
+        )
     }
 }
 
@@ -335,17 +400,14 @@ pub class LookupTransform_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: LookupTransform_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: LookupTransform_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: LookupTransform_Result? = null) {
         self.status = status
         self.result = result ?? LookupTransform_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LookupTransform_GetResult_Response) { return false }
+        if not other is LookupTransform_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -355,32 +417,103 @@ pub class LookupTransform_GetResult_Response {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.status, self.result.transform.header.stamp.sec, self.result.transform.header.stamp.nanosec, self.result.transform.header.frame_id, self.result.transform.child_frame_id, self.result.transform.transform.translation.x, self.result.transform.transform.translation.y, self.result.transform.transform.translation.z, self.result.transform.transform.rotation.x, self.result.transform.transform.rotation.y, self.result.transform.transform.rotation.z, self.result.transform.transform.rotation.w, self.result.error.error, self.result.error.error_string]
+        let v: list[any] = [
+            self.status,
+            self.result.transform.header.stamp.sec,
+            self.result.transform.header.stamp.nanosec,
+            self.result.transform.header.frame_id,
+            self.result.transform.child_frame_id,
+            self.result.transform.transform.translation.x,
+            self.result.transform.transform.translation.y,
+            self.result.transform.transform.translation.z,
+            self.result.transform.transform.rotation.x,
+            self.result.transform.transform.rotation.y,
+            self.result.transform.transform.rotation.z,
+            self.result.transform.transform.rotation.w,
+            self.result.error.error,
+            self.result.error.error_string,
+        ]
         return _pack(1, "biISSdddddddBS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.status, self.result.transform.header.stamp.sec, self.result.transform.header.stamp.nanosec, self.result.transform.header.frame_id, self.result.transform.child_frame_id, self.result.transform.transform.translation.x, self.result.transform.transform.translation.y, self.result.transform.transform.translation.z, self.result.transform.transform.rotation.x, self.result.transform.transform.rotation.y, self.result.transform.transform.rotation.z, self.result.transform.transform.rotation.w, self.result.error.error, self.result.error.error_string]
+        let v: list[any] = [
+            self.status,
+            self.result.transform.header.stamp.sec,
+            self.result.transform.header.stamp.nanosec,
+            self.result.transform.header.frame_id,
+            self.result.transform.child_frame_id,
+            self.result.transform.transform.translation.x,
+            self.result.transform.transform.translation.y,
+            self.result.transform.transform.translation.z,
+            self.result.transform.transform.rotation.x,
+            self.result.transform.transform.rotation.y,
+            self.result.transform.transform.rotation.z,
+            self.result.transform.transform.rotation.w,
+            self.result.error.error,
+            self.result.error.error_string,
+        ]
         return _pack(0, "biISSdddddddBS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.status, self.result.transform.header.stamp.sec, self.result.transform.header.stamp.nanosec, self.result.transform.header.frame_id, self.result.transform.child_frame_id, self.result.transform.transform.translation.x, self.result.transform.transform.translation.y, self.result.transform.transform.translation.z, self.result.transform.transform.rotation.x, self.result.transform.transform.rotation.y, self.result.transform.transform.rotation.z, self.result.transform.transform.rotation.w, self.result.error.error, self.result.error.error_string]
+        let v1: list[any] = [
+            self.status,
+            self.result.transform.header.stamp.sec,
+            self.result.transform.header.stamp.nanosec,
+            self.result.transform.header.frame_id,
+            self.result.transform.child_frame_id,
+            self.result.transform.transform.translation.x,
+            self.result.transform.transform.translation.y,
+            self.result.transform.transform.translation.z,
+            self.result.transform.transform.rotation.x,
+            self.result.transform.transform.rotation.y,
+            self.result.transform.transform.rotation.z,
+            self.result.transform.transform.rotation.w,
+            self.result.error.error,
+            self.result.error.error_string,
+        ]
         _wpack("biISSdddddddBS", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> LookupTransform_GetResult_Response {
         let r0 = _unpack("biISSdddddddBS", data, 4, 1)
-        return LookupTransform_GetResult_Response(r0[0], LookupTransform_Result(TransformStamped(Header(Time(r0[1], r0[2]), r0[3]), r0[4], Transform(Vector3(r0[5], r0[6], r0[7]), Quaternion(r0[8], r0[9], r0[10], r0[11]))), TF2Error(r0[12], r0[13])))
+        return LookupTransform_GetResult_Response(
+            r0[0],
+            LookupTransform_Result(
+                TransformStamped(
+                    Header(Time(r0[1], r0[2]), r0[3]),
+                    r0[4],
+                    Transform(
+                        Vector3(r0[5], r0[6], r0[7]),
+                        Quaternion(r0[8], r0[9], r0[10], r0[11])
+                    )
+                ),
+                TF2Error(r0[12], r0[13])
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> LookupTransform_GetResult_Response {
         let r0 = _unpack("biISSdddddddBS", data, 0, 0)
-        return LookupTransform_GetResult_Response(r0[0], LookupTransform_Result(TransformStamped(Header(Time(r0[1], r0[2]), r0[3]), r0[4], Transform(Vector3(r0[5], r0[6], r0[7]), Quaternion(r0[8], r0[9], r0[10], r0[11]))), TF2Error(r0[12], r0[13])))
+        return LookupTransform_GetResult_Response(
+            r0[0],
+            LookupTransform_Result(
+                TransformStamped(
+                    Header(Time(r0[1], r0[2]), r0[3]),
+                    r0[4],
+                    Transform(
+                        Vector3(r0[5], r0[6], r0[7]),
+                        Quaternion(r0[8], r0[9], r0[10], r0[11])
+                    )
+                ),
+                TF2Error(r0[12], r0[13])
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -388,7 +521,23 @@ pub class LookupTransform_GetResult_Response {
         var pos = p
         let r0 = _unpack("biISSdddddddBS", b, pos, m)
         pos = r0[14]
-        return (LookupTransform_GetResult_Response(r0[0], LookupTransform_Result(TransformStamped(Header(Time(r0[1], r0[2]), r0[3]), r0[4], Transform(Vector3(r0[5], r0[6], r0[7]), Quaternion(r0[8], r0[9], r0[10], r0[11]))), TF2Error(r0[12], r0[13]))), pos)
+        return (
+            LookupTransform_GetResult_Response(
+                r0[0],
+                LookupTransform_Result(
+                    TransformStamped(
+                        Header(Time(r0[1], r0[2]), r0[3]),
+                        r0[4],
+                        Transform(
+                            Vector3(r0[5], r0[6], r0[7]),
+                            Quaternion(r0[8], r0[9], r0[10], r0[11])
+                        )
+                    ),
+                    TF2Error(r0[12], r0[13])
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -400,11 +549,12 @@ pub class LookupTransform_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[LookupTransform_GetResult_Request]
     pub var response: list[LookupTransform_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[LookupTransform_GetResult_Request]? = null,
-        response: list[LookupTransform_GetResult_Response]? = null,
+        response: list[LookupTransform_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -412,8 +562,10 @@ pub class LookupTransform_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LookupTransform_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is LookupTransform_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -436,17 +588,27 @@ pub class LookupTransform_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("tf2_msgs/action/LookupTransform_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "tf2_msgs/action/LookupTransform_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("tf2_msgs/action/LookupTransform_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "tf2_msgs/action/LookupTransform_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -485,7 +647,14 @@ pub class LookupTransform_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (LookupTransform_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            LookupTransform_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -501,6 +670,7 @@ pub class LookupTransform_Goal {
     pub var target_time: Time
     pub var fixed_frame: str
     pub var advanced: bool
+
     fn init(
         self,
         target_frame: str = "",
@@ -509,7 +679,7 @@ pub class LookupTransform_Goal {
         timeout: Duration? = null,
         target_time: Time? = null,
         fixed_frame: str = "",
-        advanced: bool = false,
+        advanced: bool = false
     ) {
         self.target_frame = target_frame
         self.source_frame = source_frame
@@ -521,8 +691,14 @@ pub class LookupTransform_Goal {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LookupTransform_Goal) { return false }
-        return self.target_frame == other.target_frame and self.source_frame == other.source_frame and self.source_time == other.source_time and self.timeout == other.timeout and self.target_time == other.target_time and self.fixed_frame == other.fixed_frame and self.advanced == other.advanced
+        if not other is LookupTransform_Goal { return false }
+        return self.target_frame == other.target_frame and
+            self.source_frame == other.source_frame and
+            self.source_time == other.source_time and
+            self.timeout == other.timeout and
+            self.target_time == other.target_time and
+            self.fixed_frame == other.fixed_frame and
+            self.advanced == other.advanced
     }
 
     fn __repr__(self) -> str {
@@ -531,32 +707,81 @@ pub class LookupTransform_Goal {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.target_frame, self.source_frame, self.source_time.sec, self.source_time.nanosec, self.timeout.sec, self.timeout.nanosec, self.target_time.sec, self.target_time.nanosec, self.fixed_frame, self.advanced]
+        let v: list[any] = [
+            self.target_frame,
+            self.source_frame,
+            self.source_time.sec,
+            self.source_time.nanosec,
+            self.timeout.sec,
+            self.timeout.nanosec,
+            self.target_time.sec,
+            self.target_time.nanosec,
+            self.fixed_frame,
+            self.advanced,
+        ]
         return _pack(1, "SSiIiIiIS?", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.target_frame, self.source_frame, self.source_time.sec, self.source_time.nanosec, self.timeout.sec, self.timeout.nanosec, self.target_time.sec, self.target_time.nanosec, self.fixed_frame, self.advanced]
+        let v: list[any] = [
+            self.target_frame,
+            self.source_frame,
+            self.source_time.sec,
+            self.source_time.nanosec,
+            self.timeout.sec,
+            self.timeout.nanosec,
+            self.target_time.sec,
+            self.target_time.nanosec,
+            self.fixed_frame,
+            self.advanced,
+        ]
         return _pack(0, "SSiIiIiIS?", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.target_frame, self.source_frame, self.source_time.sec, self.source_time.nanosec, self.timeout.sec, self.timeout.nanosec, self.target_time.sec, self.target_time.nanosec, self.fixed_frame, self.advanced]
+        let v1: list[any] = [
+            self.target_frame,
+            self.source_frame,
+            self.source_time.sec,
+            self.source_time.nanosec,
+            self.timeout.sec,
+            self.timeout.nanosec,
+            self.target_time.sec,
+            self.target_time.nanosec,
+            self.fixed_frame,
+            self.advanced,
+        ]
         _wpack("SSiIiIiIS?", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> LookupTransform_Goal {
         let r0 = _unpack("SSiIiIiIS?", data, 4, 1)
-        return LookupTransform_Goal(r0[0], r0[1], Time(r0[2], r0[3]), Duration(r0[4], r0[5]), Time(r0[6], r0[7]), r0[8], r0[9])
+        return LookupTransform_Goal(
+            r0[0],
+            r0[1],
+            Time(r0[2], r0[3]),
+            Duration(r0[4], r0[5]),
+            Time(r0[6], r0[7]),
+            r0[8],
+            r0[9]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> LookupTransform_Goal {
         let r0 = _unpack("SSiIiIiIS?", data, 0, 0)
-        return LookupTransform_Goal(r0[0], r0[1], Time(r0[2], r0[3]), Duration(r0[4], r0[5]), Time(r0[6], r0[7]), r0[8], r0[9])
+        return LookupTransform_Goal(
+            r0[0],
+            r0[1],
+            Time(r0[2], r0[3]),
+            Duration(r0[4], r0[5]),
+            Time(r0[6], r0[7]),
+            r0[8],
+            r0[9]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -564,7 +789,18 @@ pub class LookupTransform_Goal {
         var pos = p
         let r0 = _unpack("SSiIiIiIS?", b, pos, m)
         pos = r0[10]
-        return (LookupTransform_Goal(r0[0], r0[1], Time(r0[2], r0[3]), Duration(r0[4], r0[5]), Time(r0[6], r0[7]), r0[8], r0[9]), pos)
+        return (
+            LookupTransform_Goal(
+                r0[0],
+                r0[1],
+                Time(r0[2], r0[3]),
+                Duration(r0[4], r0[5]),
+                Time(r0[6], r0[7]),
+                r0[8],
+                r0[9]
+            ),
+            pos
+        )
     }
 }
 
@@ -575,17 +811,14 @@ pub class LookupTransform_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: LookupTransform_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: LookupTransform_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: LookupTransform_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? LookupTransform_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LookupTransform_SendGoal_Request) { return false }
+        if not other is LookupTransform_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -595,32 +828,90 @@ pub class LookupTransform_SendGoal_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.target_frame, self.goal.source_frame, self.goal.source_time.sec, self.goal.source_time.nanosec, self.goal.timeout.sec, self.goal.timeout.nanosec, self.goal.target_time.sec, self.goal.target_time.nanosec, self.goal.fixed_frame, self.goal.advanced]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.target_frame,
+            self.goal.source_frame,
+            self.goal.source_time.sec,
+            self.goal.source_time.nanosec,
+            self.goal.timeout.sec,
+            self.goal.timeout.nanosec,
+            self.goal.target_time.sec,
+            self.goal.target_time.nanosec,
+            self.goal.fixed_frame,
+            self.goal.advanced,
+        ]
         return _pack(1, "16BSSiIiIiIS?", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.target_frame, self.goal.source_frame, self.goal.source_time.sec, self.goal.source_time.nanosec, self.goal.timeout.sec, self.goal.timeout.nanosec, self.goal.target_time.sec, self.goal.target_time.nanosec, self.goal.fixed_frame, self.goal.advanced]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.target_frame,
+            self.goal.source_frame,
+            self.goal.source_time.sec,
+            self.goal.source_time.nanosec,
+            self.goal.timeout.sec,
+            self.goal.timeout.nanosec,
+            self.goal.target_time.sec,
+            self.goal.target_time.nanosec,
+            self.goal.fixed_frame,
+            self.goal.advanced,
+        ]
         return _pack(0, "16BSSiIiIiIS?", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.goal_id.uuid, self.goal.target_frame, self.goal.source_frame, self.goal.source_time.sec, self.goal.source_time.nanosec, self.goal.timeout.sec, self.goal.timeout.nanosec, self.goal.target_time.sec, self.goal.target_time.nanosec, self.goal.fixed_frame, self.goal.advanced]
+        let v1: list[any] = [
+            self.goal_id.uuid,
+            self.goal.target_frame,
+            self.goal.source_frame,
+            self.goal.source_time.sec,
+            self.goal.source_time.nanosec,
+            self.goal.timeout.sec,
+            self.goal.timeout.nanosec,
+            self.goal.target_time.sec,
+            self.goal.target_time.nanosec,
+            self.goal.fixed_frame,
+            self.goal.advanced,
+        ]
         _wpack("16BSSiIiIiIS?", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> LookupTransform_SendGoal_Request {
         let r0 = _unpack("16BSSiIiIiIS?", data, 4, 1)
-        return LookupTransform_SendGoal_Request(UUID(r0[0]), LookupTransform_Goal(r0[1], r0[2], Time(r0[3], r0[4]), Duration(r0[5], r0[6]), Time(r0[7], r0[8]), r0[9], r0[10]))
+        return LookupTransform_SendGoal_Request(
+            UUID(r0[0]),
+            LookupTransform_Goal(
+                r0[1],
+                r0[2],
+                Time(r0[3], r0[4]),
+                Duration(r0[5], r0[6]),
+                Time(r0[7], r0[8]),
+                r0[9],
+                r0[10]
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> LookupTransform_SendGoal_Request {
         let r0 = _unpack("16BSSiIiIiIS?", data, 0, 0)
-        return LookupTransform_SendGoal_Request(UUID(r0[0]), LookupTransform_Goal(r0[1], r0[2], Time(r0[3], r0[4]), Duration(r0[5], r0[6]), Time(r0[7], r0[8]), r0[9], r0[10]))
+        return LookupTransform_SendGoal_Request(
+            UUID(r0[0]),
+            LookupTransform_Goal(
+                r0[1],
+                r0[2],
+                Time(r0[3], r0[4]),
+                Duration(r0[5], r0[6]),
+                Time(r0[7], r0[8]),
+                r0[9],
+                r0[10]
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -628,7 +919,21 @@ pub class LookupTransform_SendGoal_Request {
         var pos = p
         let r0 = _unpack("16BSSiIiIiIS?", b, pos, m)
         pos = r0[11]
-        return (LookupTransform_SendGoal_Request(UUID(r0[0]), LookupTransform_Goal(r0[1], r0[2], Time(r0[3], r0[4]), Duration(r0[5], r0[6]), Time(r0[7], r0[8]), r0[9], r0[10])), pos)
+        return (
+            LookupTransform_SendGoal_Request(
+                UUID(r0[0]),
+                LookupTransform_Goal(
+                    r0[1],
+                    r0[2],
+                    Time(r0[3], r0[4]),
+                    Duration(r0[5], r0[6]),
+                    Time(r0[7], r0[8]),
+                    r0[9],
+                    r0[10]
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -640,17 +945,14 @@ pub class LookupTransform_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LookupTransform_SendGoal_Response) { return false }
+        if not other is LookupTransform_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -705,11 +1007,12 @@ pub class LookupTransform_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[LookupTransform_SendGoal_Request]
     pub var response: list[LookupTransform_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[LookupTransform_SendGoal_Request]? = null,
-        response: list[LookupTransform_SendGoal_Response]? = null,
+        response: list[LookupTransform_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -717,8 +1020,10 @@ pub class LookupTransform_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LookupTransform_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is LookupTransform_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -741,17 +1046,27 @@ pub class LookupTransform_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("tf2_msgs/action/LookupTransform_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "tf2_msgs/action/LookupTransform_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("tf2_msgs/action/LookupTransform_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "tf2_msgs/action/LookupTransform_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -790,7 +1105,14 @@ pub class LookupTransform_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (LookupTransform_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            LookupTransform_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -800,15 +1122,13 @@ pub class TFMessage {
     pub static let FIELDS: str = "transforms:145:0:0:geometry_msgs/msg/TransformStamped"
     pub static let PLAIN: bool = false
     pub var transforms: list[TransformStamped]
-    fn init(
-        self,
-        transforms: list[TransformStamped]? = null,
-    ) {
+
+    fn init(self, transforms: list[TransformStamped]? = null) {
         self.transforms = transforms ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is TFMessage) { return false }
+        if not other is TFMessage { return false }
         return self.transforms == other.transforms
     }
 
@@ -869,10 +1189,11 @@ pub class FrameGraph_Request {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FrameGraph_Request) { return false }
+        if not other is FrameGraph_Request { return false }
         return true
     }
 
@@ -922,15 +1243,13 @@ pub class FrameGraph_Response {
     pub static let FIELDS: str = "frame_yaml:17:0:0:"
     pub static let PLAIN: bool = false
     pub var frame_yaml: str
-    fn init(
-        self,
-        frame_yaml: str = "",
-    ) {
+
+    fn init(self, frame_yaml: str = "") {
         self.frame_yaml = frame_yaml
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FrameGraph_Response) { return false }
+        if not other is FrameGraph_Response { return false }
         return self.frame_yaml == other.frame_yaml
     }
 
@@ -985,11 +1304,12 @@ pub class FrameGraph_Event {
     pub var info: ServiceEventInfo
     pub var request: list[FrameGraph_Request]
     pub var response: list[FrameGraph_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[FrameGraph_Request]? = null,
-        response: list[FrameGraph_Response]? = null,
+        response: list[FrameGraph_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -997,8 +1317,10 @@ pub class FrameGraph_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FrameGraph_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is FrameGraph_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1021,17 +1343,27 @@ pub class FrameGraph_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("tf2_msgs/srv/FrameGraph_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "tf2_msgs/srv/FrameGraph_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("tf2_msgs/srv/FrameGraph_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "tf2_msgs/srv/FrameGraph_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1070,7 +1402,14 @@ pub class FrameGraph_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (FrameGraph_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            FrameGraph_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 

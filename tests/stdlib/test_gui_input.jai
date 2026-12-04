@@ -58,7 +58,6 @@ let _PLATFORM_KEYS: list[tuple[int, Key]] = [
     (7, Key.X),
     (16, Key.Y),
     (6, Key.Z),
-
     (18, Key.Digit1),
     (19, Key.Digit2),
     (20, Key.Digit3),
@@ -69,7 +68,6 @@ let _PLATFORM_KEYS: list[tuple[int, Key]] = [
     (28, Key.Digit8),
     (25, Key.Digit9),
     (29, Key.Digit0),
-
     (36, Key.Return),
     (53, Key.Escape),
     (51, Key.Backspace),
@@ -87,7 +85,6 @@ let _PLATFORM_KEYS: list[tuple[int, Key]] = [
     (47, Key.Period),
     (44, Key.Slash),
     (57, Key.CapsLock),
-
     (122, Key.F1),
     (120, Key.F2),
     (99, Key.F3),
@@ -103,7 +100,6 @@ let _PLATFORM_KEYS: list[tuple[int, Key]] = [
     (105, Key.PrintScreen),
     (107, Key.ScrollLock),
     (113, Key.Pause),
-
     (114, Key.Insert),
     (115, Key.Home),
     (116, Key.PageUp),
@@ -114,7 +110,6 @@ let _PLATFORM_KEYS: list[tuple[int, Key]] = [
     (123, Key.Left),
     (125, Key.Down),
     (126, Key.Up),
-
     (71, Key.NumLock),
     (75, Key.KeypadDivide),
     (67, Key.KeypadMultiply),
@@ -133,7 +128,6 @@ let _PLATFORM_KEYS: list[tuple[int, Key]] = [
     (82, Key.Keypad0),
     (65, Key.KeypadPeriod),
     (110, Key.Menu),
-
     (59, Key.LeftControl),
     (56, Key.LeftShift),
     (58, Key.LeftAlt),

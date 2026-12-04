@@ -40,6 +40,7 @@ pub class ImageMarker {
     pub var lifetime: Duration
     pub var points: list[Point]
     pub var outline_colors: list[ColorRGBA]
+
     fn init(
         self,
         header: Header? = null,
@@ -54,7 +55,7 @@ pub class ImageMarker {
         fill_color: ColorRGBA? = null,
         lifetime: Duration? = null,
         points: list[Point]? = null,
-        outline_colors: list[ColorRGBA]? = null,
+        outline_colors: list[ColorRGBA]? = null
     ) {
         self.header = header ?? Header()
         self.ns = ns
@@ -72,8 +73,20 @@ pub class ImageMarker {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ImageMarker) { return false }
-        return self.header == other.header and self.ns == other.ns and self.id == other.id and self.type_ == other.type_ and self.action == other.action and self.position == other.position and self.scale == other.scale and self.outline_color == other.outline_color and self.filled == other.filled and self.fill_color == other.fill_color and self.lifetime == other.lifetime and self.points == other.points and self.outline_colors == other.outline_colors
+        if not other is ImageMarker { return false }
+        return self.header == other.header and
+            self.ns == other.ns and
+            self.id == other.id and
+            self.type_ == other.type_ and
+            self.action == other.action and
+            self.position == other.position and
+            self.scale == other.scale and
+            self.outline_color == other.outline_color and
+            self.filled == other.filled and
+            self.fill_color == other.fill_color and
+            self.lifetime == other.lifetime and
+            self.points == other.points and
+            self.outline_colors == other.outline_colors
     }
 
     fn __repr__(self) -> str {
@@ -96,7 +109,30 @@ pub class ImageMarker {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.ns, self.id, self.type_, self.action, self.position.x, self.position.y, self.position.z, self.scale, self.outline_color.r, self.outline_color.g, self.outline_color.b, self.outline_color.a, self.filled, self.fill_color.r, self.fill_color.g, self.fill_color.b, self.fill_color.a, self.lifetime.sec, self.lifetime.nanosec]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.ns,
+            self.id,
+            self.type_,
+            self.action,
+            self.position.x,
+            self.position.y,
+            self.position.z,
+            self.scale,
+            self.outline_color.r,
+            self.outline_color.g,
+            self.outline_color.b,
+            self.outline_color.a,
+            self.filled,
+            self.fill_color.r,
+            self.fill_color.g,
+            self.fill_color.b,
+            self.fill_color.a,
+            self.lifetime.sec,
+            self.lifetime.nanosec,
+        ]
         _wpack("iISSiiidddfffffBffffiI", v1)
         _wpack("I", [self.points.len()])
         for item in self.points {
@@ -139,7 +175,24 @@ pub class ImageMarker {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ImageMarker(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], r0[5], r0[6], Point(r0[7], r0[8], r0[9]), r0[10], ColorRGBA(r0[11], r0[12], r0[13], r0[14]), r0[15], ColorRGBA(r0[16], r0[17], r0[18], r0[19]), Duration(r0[20], r0[21]), a1, a2), pos)
+        return (
+            ImageMarker(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                r0[3],
+                r0[4],
+                r0[5],
+                r0[6],
+                Point(r0[7], r0[8], r0[9]),
+                r0[10],
+                ColorRGBA(r0[11], r0[12], r0[13], r0[14]),
+                r0[15],
+                ColorRGBA(r0[16], r0[17], r0[18], r0[19]),
+                Duration(r0[20], r0[21]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -156,13 +209,14 @@ pub class MenuEntry {
     pub var title: str
     pub var command: str
     pub var command_type: int
+
     fn init(
         self,
         id: int = 0,
         parent_id: int = 0,
         title: str = "",
         command: str = "",
-        command_type: int = 0,
+        command_type: int = 0
     ) {
         self.id = id
         self.parent_id = parent_id
@@ -172,8 +226,12 @@ pub class MenuEntry {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MenuEntry) { return false }
-        return self.id == other.id and self.parent_id == other.parent_id and self.title == other.title and self.command == other.command and self.command_type == other.command_type
+        if not other is MenuEntry { return false }
+        return self.id == other.id and
+            self.parent_id == other.parent_id and
+            self.title == other.title and
+            self.command == other.command and
+            self.command_type == other.command_type
     }
 
     fn __repr__(self) -> str {
@@ -227,17 +285,14 @@ pub class UVCoordinate {
     pub static let NATIVE_SIZE: int = 8
     pub var u: float
     pub var v: float
-    fn init(
-        self,
-        u: float = 0.0,
-        v: float = 0.0,
-    ) {
+
+    fn init(self, u: float = 0.0, v: float = 0.0) {
         self.u = u
         self.v = v
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UVCoordinate) { return false }
+        if not other is UVCoordinate { return false }
         return self.u == other.u and self.v == other.v
     }
 
@@ -291,17 +346,14 @@ pub class MeshFile {
     pub static let PLAIN: bool = false
     pub var filename: str
     pub var data: bytes
-    fn init(
-        self,
-        filename: str = "",
-        data: bytes? = null,
-    ) {
+
+    fn init(self, filename: str = "", data: bytes? = null) {
         self.filename = filename
         self.data = data ?? _EMPTY
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MeshFile) { return false }
+        if not other is MeshFile { return false }
         return self.filename == other.filename and self.data == other.data
     }
 
@@ -389,6 +441,7 @@ pub class Marker {
     pub var mesh_resource: str
     pub var mesh_file: MeshFile
     pub var mesh_use_embedded_materials: bool
+
     fn init(
         self,
         header: Header? = null,
@@ -409,7 +462,7 @@ pub class Marker {
         text: str = "",
         mesh_resource: str = "",
         mesh_file: MeshFile? = null,
-        mesh_use_embedded_materials: bool = false,
+        mesh_use_embedded_materials: bool = false
     ) {
         self.header = header ?? Header()
         self.ns = ns
@@ -433,8 +486,26 @@ pub class Marker {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Marker) { return false }
-        return self.header == other.header and self.ns == other.ns and self.id == other.id and self.type_ == other.type_ and self.action == other.action and self.pose == other.pose and self.scale == other.scale and self.color == other.color and self.lifetime == other.lifetime and self.frame_locked == other.frame_locked and self.points == other.points and self.colors == other.colors and self.texture_resource == other.texture_resource and self.texture == other.texture and self.uv_coordinates == other.uv_coordinates and self.text == other.text and self.mesh_resource == other.mesh_resource and self.mesh_file == other.mesh_file and self.mesh_use_embedded_materials == other.mesh_use_embedded_materials
+        if not other is Marker { return false }
+        return self.header == other.header and
+            self.ns == other.ns and
+            self.id == other.id and
+            self.type_ == other.type_ and
+            self.action == other.action and
+            self.pose == other.pose and
+            self.scale == other.scale and
+            self.color == other.color and
+            self.lifetime == other.lifetime and
+            self.frame_locked == other.frame_locked and
+            self.points == other.points and
+            self.colors == other.colors and
+            self.texture_resource == other.texture_resource and
+            self.texture == other.texture and
+            self.uv_coordinates == other.uv_coordinates and
+            self.text == other.text and
+            self.mesh_resource == other.mesh_resource and
+            self.mesh_file == other.mesh_file and
+            self.mesh_use_embedded_materials == other.mesh_use_embedded_materials
     }
 
     fn __repr__(self) -> str {
@@ -457,7 +528,32 @@ pub class Marker {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.ns, self.id, self.type_, self.action, self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.scale.x, self.scale.y, self.scale.z, self.color.r, self.color.g, self.color.b, self.color.a, self.lifetime.sec, self.lifetime.nanosec, self.frame_locked]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.ns,
+            self.id,
+            self.type_,
+            self.action,
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.scale.x,
+            self.scale.y,
+            self.scale.z,
+            self.color.r,
+            self.color.g,
+            self.color.b,
+            self.color.a,
+            self.lifetime.sec,
+            self.lifetime.nanosec,
+            self.frame_locked,
+        ]
         _wpack("iISSiiiddddddddddffffiI?", v1)
         _wpack("I", [self.points.len()])
         for item in self.points {
@@ -467,13 +563,26 @@ pub class Marker {
         for item in self.colors {
             item.wire_put()
         }
-        let v2: list[any] = [self.texture_resource, self.texture.header.stamp.sec, self.texture.header.stamp.nanosec, self.texture.header.frame_id, self.texture.format, self.texture.data]
+        let v2: list[any] = [
+            self.texture_resource,
+            self.texture.header.stamp.sec,
+            self.texture.header.stamp.nanosec,
+            self.texture.header.frame_id,
+            self.texture.format,
+            self.texture.data,
+        ]
         _wpack("SiISS*B", v2)
         _wpack("I", [self.uv_coordinates.len()])
         for item in self.uv_coordinates {
             item.wire_put()
         }
-        let v3: list[any] = [self.text, self.mesh_resource, self.mesh_file.filename, self.mesh_file.data, self.mesh_use_embedded_materials]
+        let v3: list[any] = [
+            self.text,
+            self.mesh_resource,
+            self.mesh_file.filename,
+            self.mesh_file.data,
+            self.mesh_use_embedded_materials,
+        ]
         _wpack("SSS*B?", v3)
     }
 
@@ -520,7 +629,30 @@ pub class Marker {
         }
         let r2 = _unpack("SSS*B?", b, pos, m)
         pos = r2[5]
-        return (Marker(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], r0[5], r0[6], Pose(Point(r0[7], r0[8], r0[9]), Quaternion(r0[10], r0[11], r0[12], r0[13])), Vector3(r0[14], r0[15], r0[16]), ColorRGBA(r0[17], r0[18], r0[19], r0[20]), Duration(r0[21], r0[22]), r0[23], a1, a2, r1[0], CompressedImage(Header(Time(r1[1], r1[2]), r1[3]), r1[4], r1[5]), a3, r2[0], r2[1], MeshFile(r2[2], r2[3]), r2[4]), pos)
+        return (
+            Marker(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                r0[3],
+                r0[4],
+                r0[5],
+                r0[6],
+                Pose(Point(r0[7], r0[8], r0[9]), Quaternion(r0[10], r0[11], r0[12], r0[13])),
+                Vector3(r0[14], r0[15], r0[16]),
+                ColorRGBA(r0[17], r0[18], r0[19], r0[20]),
+                Duration(r0[21], r0[22]),
+                r0[23],
+                a1,
+                a2,
+                r1[0],
+                CompressedImage(Header(Time(r1[1], r1[2]), r1[3]), r1[4], r1[5]),
+                a3,
+                r2[0],
+                r2[1],
+                MeshFile(r2[2], r2[3]),
+                r2[4]
+            ),
+            pos
+        )
     }
 }
 
@@ -550,6 +682,7 @@ pub class InteractiveMarkerControl {
     pub var markers: list[Marker]
     pub var independent_marker_orientation: bool
     pub var description: str
+
     fn init(
         self,
         name: str = "",
@@ -559,7 +692,7 @@ pub class InteractiveMarkerControl {
         always_visible: bool = false,
         markers: list[Marker]? = null,
         independent_marker_orientation: bool = false,
-        description: str = "",
+        description: str = ""
     ) {
         self.name = name
         self.orientation = orientation ?? Quaternion()
@@ -572,8 +705,15 @@ pub class InteractiveMarkerControl {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is InteractiveMarkerControl) { return false }
-        return self.name == other.name and self.orientation == other.orientation and self.orientation_mode == other.orientation_mode and self.interaction_mode == other.interaction_mode and self.always_visible == other.always_visible and self.markers == other.markers and self.independent_marker_orientation == other.independent_marker_orientation and self.description == other.description
+        if not other is InteractiveMarkerControl { return false }
+        return self.name == other.name and
+            self.orientation == other.orientation and
+            self.orientation_mode == other.orientation_mode and
+            self.interaction_mode == other.interaction_mode and
+            self.always_visible == other.always_visible and
+            self.markers == other.markers and
+            self.independent_marker_orientation == other.independent_marker_orientation and
+            self.description == other.description
     }
 
     fn __repr__(self) -> str {
@@ -596,7 +736,16 @@ pub class InteractiveMarkerControl {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.name, self.orientation.x, self.orientation.y, self.orientation.z, self.orientation.w, self.orientation_mode, self.interaction_mode, self.always_visible]
+        let v1: list[any] = [
+            self.name,
+            self.orientation.x,
+            self.orientation.y,
+            self.orientation.z,
+            self.orientation.w,
+            self.orientation_mode,
+            self.interaction_mode,
+            self.always_visible,
+        ]
         _wpack("SddddBB?", v1)
         _wpack("I", [self.markers.len()])
         for item in self.markers {
@@ -631,7 +780,19 @@ pub class InteractiveMarkerControl {
         }
         let r1 = _unpack("?S", b, pos, m)
         pos = r1[2]
-        return (InteractiveMarkerControl(r0[0], Quaternion(r0[1], r0[2], r0[3], r0[4]), r0[5], r0[6], r0[7], a1, r1[0], r1[1]), pos)
+        return (
+            InteractiveMarkerControl(
+                r0[0],
+                Quaternion(r0[1], r0[2], r0[3], r0[4]),
+                r0[5],
+                r0[6],
+                r0[7],
+                a1,
+                r1[0],
+                r1[1]
+            ),
+            pos
+        )
     }
 }
 
@@ -647,6 +808,7 @@ pub class InteractiveMarker {
     pub var scale: float
     pub var menu_entries: list[MenuEntry]
     pub var controls: list[InteractiveMarkerControl]
+
     fn init(
         self,
         header: Header? = null,
@@ -655,7 +817,7 @@ pub class InteractiveMarker {
         description: str = "",
         scale: float = 0.0,
         menu_entries: list[MenuEntry]? = null,
-        controls: list[InteractiveMarkerControl]? = null,
+        controls: list[InteractiveMarkerControl]? = null
     ) {
         self.header = header ?? Header()
         self.pose = pose ?? Pose()
@@ -667,8 +829,14 @@ pub class InteractiveMarker {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is InteractiveMarker) { return false }
-        return self.header == other.header and self.pose == other.pose and self.name == other.name and self.description == other.description and self.scale == other.scale and self.menu_entries == other.menu_entries and self.controls == other.controls
+        if not other is InteractiveMarker { return false }
+        return self.header == other.header and
+            self.pose == other.pose and
+            self.name == other.name and
+            self.description == other.description and
+            self.scale == other.scale and
+            self.menu_entries == other.menu_entries and
+            self.controls == other.controls
     }
 
     fn __repr__(self) -> str {
@@ -691,7 +859,21 @@ pub class InteractiveMarker {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.name, self.description, self.scale]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.name,
+            self.description,
+            self.scale,
+        ]
         _wpack("iISdddddddSSf", v1)
         _wpack("I", [self.menu_entries.len()])
         for item in self.menu_entries {
@@ -734,7 +916,18 @@ pub class InteractiveMarker {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (InteractiveMarker(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), r0[10], r0[11], r0[12], a1, a2), pos)
+        return (
+            InteractiveMarker(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])),
+                r0[10],
+                r0[11],
+                r0[12],
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -758,6 +951,7 @@ pub class InteractiveMarkerFeedback {
     pub var menu_entry_id: int
     pub var mouse_point: Point
     pub var mouse_point_valid: bool
+
     fn init(
         self,
         header: Header? = null,
@@ -768,7 +962,7 @@ pub class InteractiveMarkerFeedback {
         pose: Pose? = null,
         menu_entry_id: int = 0,
         mouse_point: Point? = null,
-        mouse_point_valid: bool = false,
+        mouse_point_valid: bool = false
     ) {
         self.header = header ?? Header()
         self.client_id = client_id
@@ -782,8 +976,16 @@ pub class InteractiveMarkerFeedback {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is InteractiveMarkerFeedback) { return false }
-        return self.header == other.header and self.client_id == other.client_id and self.marker_name == other.marker_name and self.control_name == other.control_name and self.event_type == other.event_type and self.pose == other.pose and self.menu_entry_id == other.menu_entry_id and self.mouse_point == other.mouse_point and self.mouse_point_valid == other.mouse_point_valid
+        if not other is InteractiveMarkerFeedback { return false }
+        return self.header == other.header and
+            self.client_id == other.client_id and
+            self.marker_name == other.marker_name and
+            self.control_name == other.control_name and
+            self.event_type == other.event_type and
+            self.pose == other.pose and
+            self.menu_entry_id == other.menu_entry_id and
+            self.mouse_point == other.mouse_point and
+            self.mouse_point_valid == other.mouse_point_valid
     }
 
     fn __repr__(self) -> str {
@@ -792,32 +994,112 @@ pub class InteractiveMarkerFeedback {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.client_id, self.marker_name, self.control_name, self.event_type, self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.menu_entry_id, self.mouse_point.x, self.mouse_point.y, self.mouse_point.z, self.mouse_point_valid]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.client_id,
+            self.marker_name,
+            self.control_name,
+            self.event_type,
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.menu_entry_id,
+            self.mouse_point.x,
+            self.mouse_point.y,
+            self.mouse_point.z,
+            self.mouse_point_valid,
+        ]
         return _pack(1, "iISSSSBdddddddIddd?", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.client_id, self.marker_name, self.control_name, self.event_type, self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.menu_entry_id, self.mouse_point.x, self.mouse_point.y, self.mouse_point.z, self.mouse_point_valid]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.client_id,
+            self.marker_name,
+            self.control_name,
+            self.event_type,
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.menu_entry_id,
+            self.mouse_point.x,
+            self.mouse_point.y,
+            self.mouse_point.z,
+            self.mouse_point_valid,
+        ]
         return _pack(0, "iISSSSBdddddddIddd?", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.client_id, self.marker_name, self.control_name, self.event_type, self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.menu_entry_id, self.mouse_point.x, self.mouse_point.y, self.mouse_point.z, self.mouse_point_valid]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.client_id,
+            self.marker_name,
+            self.control_name,
+            self.event_type,
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.menu_entry_id,
+            self.mouse_point.x,
+            self.mouse_point.y,
+            self.mouse_point.z,
+            self.mouse_point_valid,
+        ]
         _wpack("iISSSSBdddddddIddd?", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> InteractiveMarkerFeedback {
         let r0 = _unpack("iISSSSBdddddddIddd?", data, 4, 1)
-        return InteractiveMarkerFeedback(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], r0[5], r0[6], Pose(Point(r0[7], r0[8], r0[9]), Quaternion(r0[10], r0[11], r0[12], r0[13])), r0[14], Point(r0[15], r0[16], r0[17]), r0[18])
+        return InteractiveMarkerFeedback(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            r0[3],
+            r0[4],
+            r0[5],
+            r0[6],
+            Pose(Point(r0[7], r0[8], r0[9]), Quaternion(r0[10], r0[11], r0[12], r0[13])),
+            r0[14],
+            Point(r0[15], r0[16], r0[17]),
+            r0[18]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> InteractiveMarkerFeedback {
         let r0 = _unpack("iISSSSBdddddddIddd?", data, 0, 0)
-        return InteractiveMarkerFeedback(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], r0[5], r0[6], Pose(Point(r0[7], r0[8], r0[9]), Quaternion(r0[10], r0[11], r0[12], r0[13])), r0[14], Point(r0[15], r0[16], r0[17]), r0[18])
+        return InteractiveMarkerFeedback(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            r0[3],
+            r0[4],
+            r0[5],
+            r0[6],
+            Pose(Point(r0[7], r0[8], r0[9]), Quaternion(r0[10], r0[11], r0[12], r0[13])),
+            r0[14],
+            Point(r0[15], r0[16], r0[17]),
+            r0[18]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -825,7 +1107,20 @@ pub class InteractiveMarkerFeedback {
         var pos = p
         let r0 = _unpack("iISSSSBdddddddIddd?", b, pos, m)
         pos = r0[19]
-        return (InteractiveMarkerFeedback(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], r0[5], r0[6], Pose(Point(r0[7], r0[8], r0[9]), Quaternion(r0[10], r0[11], r0[12], r0[13])), r0[14], Point(r0[15], r0[16], r0[17]), r0[18]), pos)
+        return (
+            InteractiveMarkerFeedback(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                r0[3],
+                r0[4],
+                r0[5],
+                r0[6],
+                Pose(Point(r0[7], r0[8], r0[9]), Quaternion(r0[10], r0[11], r0[12], r0[13])),
+                r0[14],
+                Point(r0[15], r0[16], r0[17]),
+                r0[18]
+            ),
+            pos
+        )
     }
 }
 
@@ -837,20 +1132,18 @@ pub class InteractiveMarkerInit {
     pub var server_id: str
     pub var seq_num: int
     pub var markers: list[InteractiveMarker]
-    fn init(
-        self,
-        server_id: str = "",
-        seq_num: int = 0,
-        markers: list[InteractiveMarker]? = null,
-    ) {
+
+    fn init(self, server_id: str = "", seq_num: int = 0, markers: list[InteractiveMarker]? = null) {
         self.server_id = server_id
         self.seq_num = seq_num
         self.markers = markers ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is InteractiveMarkerInit) { return false }
-        return self.server_id == other.server_id and self.seq_num == other.seq_num and self.markers == other.markers
+        if not other is InteractiveMarkerInit { return false }
+        return self.server_id == other.server_id and
+            self.seq_num == other.seq_num and
+            self.markers == other.markers
     }
 
     fn __repr__(self) -> str {
@@ -916,19 +1209,15 @@ pub class InteractiveMarkerPose {
     pub var header: Header
     pub var pose: Pose
     pub var name: str
-    fn init(
-        self,
-        header: Header? = null,
-        pose: Pose? = null,
-        name: str = "",
-    ) {
+
+    fn init(self, header: Header? = null, pose: Pose? = null, name: str = "") {
         self.header = header ?? Header()
         self.pose = pose ?? Pose()
         self.name = name
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is InteractiveMarkerPose) { return false }
+        if not other is InteractiveMarkerPose { return false }
         return self.header == other.header and self.pose == other.pose and self.name == other.name
     }
 
@@ -938,32 +1227,76 @@ pub class InteractiveMarkerPose {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.name]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.name,
+        ]
         return _pack(1, "iISdddddddS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.name]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.name,
+        ]
         return _pack(0, "iISdddddddS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.name]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.name,
+        ]
         _wpack("iISdddddddS", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> InteractiveMarkerPose {
         let r0 = _unpack("iISdddddddS", data, 4, 1)
-        return InteractiveMarkerPose(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), r0[10])
+        return InteractiveMarkerPose(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])),
+            r0[10]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> InteractiveMarkerPose {
         let r0 = _unpack("iISdddddddS", data, 0, 0)
-        return InteractiveMarkerPose(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), r0[10])
+        return InteractiveMarkerPose(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])),
+            r0[10]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -971,7 +1304,14 @@ pub class InteractiveMarkerPose {
         var pos = p
         let r0 = _unpack("iISdddddddS", b, pos, m)
         pos = r0[11]
-        return (InteractiveMarkerPose(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), r0[10]), pos)
+        return (
+            InteractiveMarkerPose(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])),
+                r0[10]
+            ),
+            pos
+        )
     }
 }
 
@@ -988,6 +1328,7 @@ pub class InteractiveMarkerUpdate {
     pub var markers: list[InteractiveMarker]
     pub var poses: list[InteractiveMarkerPose]
     pub var erases: list[str]
+
     fn init(
         self,
         server_id: str = "",
@@ -995,7 +1336,7 @@ pub class InteractiveMarkerUpdate {
         type_: int = 0,
         markers: list[InteractiveMarker]? = null,
         poses: list[InteractiveMarkerPose]? = null,
-        erases: list[str]? = null,
+        erases: list[str]? = null
     ) {
         self.server_id = server_id
         self.seq_num = seq_num
@@ -1006,8 +1347,13 @@ pub class InteractiveMarkerUpdate {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is InteractiveMarkerUpdate) { return false }
-        return self.server_id == other.server_id and self.seq_num == other.seq_num and self.type_ == other.type_ and self.markers == other.markers and self.poses == other.poses and self.erases == other.erases
+        if not other is InteractiveMarkerUpdate { return false }
+        return self.server_id == other.server_id and
+            self.seq_num == other.seq_num and
+            self.type_ == other.type_ and
+            self.markers == other.markers and
+            self.poses == other.poses and
+            self.erases == other.erases
     }
 
     fn __repr__(self) -> str {
@@ -1087,15 +1433,13 @@ pub class MarkerArray {
     pub static let FIELDS: str = "markers:145:0:0:visualization_msgs/msg/Marker"
     pub static let PLAIN: bool = false
     pub var markers: list[Marker]
-    fn init(
-        self,
-        markers: list[Marker]? = null,
-    ) {
+
+    fn init(self, markers: list[Marker]? = null) {
         self.markers = markers ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MarkerArray) { return false }
+        if not other is MarkerArray { return false }
         return self.markers == other.markers
     }
 
@@ -1156,10 +1500,11 @@ pub class GetInteractiveMarkers_Request {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetInteractiveMarkers_Request) { return false }
+        if not other is GetInteractiveMarkers_Request { return false }
         return true
     }
 
@@ -1210,17 +1555,14 @@ pub class GetInteractiveMarkers_Response {
     pub static let PLAIN: bool = false
     pub var sequence_number: int
     pub var markers: list[InteractiveMarker]
-    fn init(
-        self,
-        sequence_number: int = 0,
-        markers: list[InteractiveMarker]? = null,
-    ) {
+
+    fn init(self, sequence_number: int = 0, markers: list[InteractiveMarker]? = null) {
         self.sequence_number = sequence_number
         self.markers = markers ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetInteractiveMarkers_Response) { return false }
+        if not other is GetInteractiveMarkers_Response { return false }
         return self.sequence_number == other.sequence_number and self.markers == other.markers
     }
 
@@ -1287,11 +1629,12 @@ pub class GetInteractiveMarkers_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetInteractiveMarkers_Request]
     pub var response: list[GetInteractiveMarkers_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetInteractiveMarkers_Request]? = null,
-        response: list[GetInteractiveMarkers_Response]? = null,
+        response: list[GetInteractiveMarkers_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1299,8 +1642,10 @@ pub class GetInteractiveMarkers_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetInteractiveMarkers_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetInteractiveMarkers_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1323,17 +1668,27 @@ pub class GetInteractiveMarkers_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("visualization_msgs/srv/GetInteractiveMarkers_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "visualization_msgs/srv/GetInteractiveMarkers_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("visualization_msgs/srv/GetInteractiveMarkers_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "visualization_msgs/srv/GetInteractiveMarkers_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1372,7 +1727,14 @@ pub class GetInteractiveMarkers_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetInteractiveMarkers_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetInteractiveMarkers_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 

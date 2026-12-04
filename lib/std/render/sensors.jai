@@ -125,7 +125,14 @@ pub class CameraSensor {
         let st = |a| if a is not null { a._storage() } else { null }
         var last: Launch? = null
         if self._depth is not null or self._instances is not null {
-            let slot = __prim__.render_camera(scene.handle, rec, null, st(self._depth), st(self._instances), st(self._classes))
+            let slot = __prim__.render_camera(
+                scene.handle,
+                rec,
+                null,
+                st(self._depth),
+                st(self._instances),
+                st(self._classes)
+            )
             var outs: list[array[any]] = []
             for a in [self._depth, self._instances, self._classes] {
                 if a is not null { outs.push(a) }
@@ -401,8 +408,18 @@ pub class BatchCamera {
         let name = poses.elem.name
         let fmt = if name == "mat44" { 1 } elif name == "transform" { 2 } else { 0 }
         if fmt == 0 { throw TypeError("poses must be an array of transform or mat44") }
-        if poses.len() < self.worlds { throw ValueError(f"poses holds {poses.len()} of {self.worlds} worlds") }
-        let rec = view_record(transform(), self.intrinsics, self.near, self.far, self.exposure, 0.0, 1)
+        if poses.len() < self.worlds {
+            throw ValueError(f"poses holds {poses.len()} of {self.worlds} worlds")
+        }
+        let rec = view_record(
+            transform(),
+            self.intrinsics,
+            self.near,
+            self.far,
+            self.exposure,
+            0.0,
+            1
+        )
         let st = |a| if a is not null { a._storage() } else { null }
         let slot = __prim__.render_batch(
             scene.handle,

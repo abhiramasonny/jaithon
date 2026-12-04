@@ -15,17 +15,14 @@ pub class Duration {
     pub static let NATIVE_SIZE: int = 8
     pub var sec: int
     pub var nanosec: int
-    fn init(
-        self,
-        sec: int = 0,
-        nanosec: int = 0,
-    ) {
+
+    fn init(self, sec: int = 0, nanosec: int = 0) {
         self.sec = sec
         self.nanosec = nanosec
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Duration) { return false }
+        if not other is Duration { return false }
         return self.sec == other.sec and self.nanosec == other.nanosec
     }
 
@@ -80,17 +77,14 @@ pub class Time {
     pub static let NATIVE_SIZE: int = 8
     pub var sec: int
     pub var nanosec: int
-    fn init(
-        self,
-        sec: int = 0,
-        nanosec: int = 0,
-    ) {
+
+    fn init(self, sec: int = 0, nanosec: int = 0) {
         self.sec = sec
         self.nanosec = nanosec
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Time) { return false }
+        if not other is Time { return false }
         return self.sec == other.sec and self.nanosec == other.nanosec
     }
 

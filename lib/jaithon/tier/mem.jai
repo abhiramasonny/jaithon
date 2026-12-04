@@ -131,7 +131,9 @@ fn _promote_loop(f: Func, lp: Loop) -> bool {
         var idxs: list[int] = []
         for i in h.insts {
             let v = f.vals[i]
-            if (v.op == O_LOAD or v.op == O_STORE) and v.args[0] == p and v.args[1] not in idxs { idxs.push(v.args[1]) }
+            if (v.op == O_LOAD or v.op == O_STORE) and v.args[0] == p and v.args[1] not in idxs {
+                idxs.push(v.args[1])
+            }
         }
         var clash = false
         for (a, x) in idxs.enumerate() {
@@ -151,7 +153,7 @@ fn _promote_loop(f: Func, lp: Loop) -> bool {
     var at: dict[str, int] = {}
     for i in h.insts {
         let v = f.vals[i]
-        if (v.op != O_LOAD and v.op != O_STORE) or v.args[0] not in cands { continue }
+        if v.op != O_LOAD and v.op != O_STORE or v.args[0] not in cands { continue }
         let key = f"{v.args[0]}:{v.args[1]}"
         if key not in at {
             let ty = if v.op == O_LOAD { v.ty } else { f.vals[v.args[2]].ty }
