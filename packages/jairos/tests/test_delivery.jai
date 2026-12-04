@@ -1,6 +1,7 @@
 #: No sample is ever delivered twice to one subscription, and reliable links lose none, over every link
 #: kind (same isolate, cross isolate, cross process) and random mixes with late joiners and churn.
 import jairos as ros
+from jairos.testing import claim_test_domain
 from jairos import Context, Node, QoS, SingleThreadedExecutor
 from jairos.msg.std_msgs import Empty
 from std.io import Path, read_file, write_file
@@ -10,7 +11,7 @@ from std.random import Random
 from std.time import monotonic_ns
 from std.test import assert_eq, assert_true
 
-let DOMAIN: int = 100 + pid() % 61 * 2
+let DOMAIN: int = claim_test_domain()
 var _serial = 0
 
 fn here() -> str {

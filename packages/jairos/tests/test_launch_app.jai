@@ -5,10 +5,11 @@ from std.io.path import Path
 from std.isolate import Priority
 from std.test import assert_eq, assert_true, assert_false, fail
 import jairos as ros
+from jairos.testing import claim_test_domain
 from jairos import Node, App, LaunchError, SealedError, Launcher, RunOptions
 from jairos.msg.std_msgs import String
 
-const DOMAIN: int = 213
+let DOMAIN: int = claim_test_domain()
 
 class Counter extends Node {
     pub var seen: int
