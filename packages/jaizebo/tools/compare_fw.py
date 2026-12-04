@@ -30,6 +30,7 @@ TOPICS = [
     "airspeed_validated",
     "vehicle_command",
     "tecs_status",
+    "vehicle_global_position_groundtruth",
 ]
 
 
@@ -115,6 +116,21 @@ def features(d):
         gs = np.hypot(gp["vx"], gp["vy"])
         sel = (gt > lo) & (gt < hi)
         f["cruise_groundspeed"] = float(np.mean(gs[sel]))
+    # Post hoc (added after the gate was set): the turn at waypoint 1, 2 s before to 6 s after reaching it.
+    if a is not None:
+        lo = t0 + a - 2.0
+        hi = t0 + a + 6.0
+        sv = d["actuator_servos"]
+        sel = (sv["timestamp"] / 1e6 > lo) & (sv["timestamp"] / 1e6 < hi)
+        f["posthoc_turn_peak_aileron"] = float(np.max(np.abs(sv["control[0]"][sel])))
+        f["posthoc_turn_peak_rudder"] = float(np.max(np.abs(sv["control[3]"][sel])))
+        at_ = d["vehicle_attitude_groundtruth"]
+        sel = (at_["timestamp"] / 1e6 > lo) & (at_["timestamp"] / 1e6 < hi)
+        roll, _pitch = euler(at_)
+        f["posthoc_turn_peak_roll_deg"] = float(np.max(np.abs(roll[sel])))
+        rt = at_["timestamp"][sel] / 1e6
+        rr = np.gradient(roll[sel], rt)
+        f["posthoc_turn_peak_roll_rate_dps"] = float(np.max(np.abs(rr)))
     return f, t0, touchdown
 
 
@@ -137,12 +153,38 @@ def path(d, t0, t1):
     )
 
 
+def geo_path(d, t0, t1):
+    """The ground-truth path from `vehicle_global_position_groundtruth` (WGS84) in one local tangent frame.
+
+    gz_bridge derives the local ground truth from the metric world pose while simulator_mavlink projects
+    HIL_STATE_QUATERNION's latitude and longitude through PX4's spherical-earth map projection, which stretches
+    east by about 0.3 percent at 47 degrees; the global ground truth is the same quantity in both.
+    """
+    g = d["vehicle_global_position_groundtruth"]
+    gt = g["timestamp"] / 1e6
+    i0 = np.argmin(np.abs(gt - t0))
+    sel = (gt >= t0) & (gt <= t1)
+    a = 6378137.0
+    e2 = 6.69437999014e-3
+    lat0 = np.radians(g["lat"][i0])
+    s2 = np.sin(lat0) ** 2
+    m = a * (1 - e2) / (1 - e2 * s2) ** 1.5
+    n = a / np.sqrt(1 - e2 * s2)
+    north = np.radians(g["lat"][sel] - g["lat"][i0]) * m
+    east = np.radians(g["lon"][sel] - g["lon"][i0]) * n * np.cos(lat0)
+    mr = d["mission_result"]
+    k = np.searchsorted(mr["timestamp"] / 1e6, gt[sel], side="right") - 1
+    seq = np.where(k >= 0, mr["seq_current"][np.maximum(k, 0)], 0).astype(float)
+    return np.stack([north, east, g["alt"][sel] - g["alt"][i0], seq], 1)
+
+
 def path_errors(ref, run):
     out = {}
     stride = max(1, len(ref) // 4000)
     r = ref[::stride]
     xt = []
     dz = []
+    seqs = []
     for p in run[:: max(1, len(run) // 4000)]:
         dd = np.hypot(r[:, 0] - p[0], r[:, 1] - p[1])
         dd = np.where(r[:, 3] == p[3], dd, np.inf)
@@ -151,8 +193,13 @@ def path_errors(ref, run):
         k = int(np.argmin(dd))
         xt.append(dd[k])
         dz.append(p[2] - r[k, 2])
+        seqs.append(p[3])
     xt = np.array(xt)
     dz = np.array(dz)
+    seqs = np.array(seqs)
+    for q in np.unique(seqs):
+        m = seqs == q
+        out[f"posthoc_xtrack_rms_item{int(q)}_m"] = float(np.sqrt(np.mean(xt[m] ** 2)))
     out["xtrack_rms_m"] = float(np.sqrt(np.mean(xt**2)))
     out["xtrack_max_m"] = float(np.max(xt))
     out["alt_rms_m"] = float(np.sqrt(np.mean(dz**2)))
@@ -226,11 +273,15 @@ def main():
     ref = load(args[0])
     fr, r0, r1 = features(ref)
     ref_path = path(ref, r0, r1)
+    ref_geo = geo_path(ref, r0, r1)
     rows = {args[0]: fr}
     for run in args[1:]:
         d = load(run)
         f, t0, t1 = features(d)
         f.update(path_errors(ref_path, path(d, t0, t1)))
+        geo = path_errors(ref_geo, geo_path(d, t0, t1))
+        for k, v in geo.items():
+            f["posthoc_geo_" + k.replace("posthoc_", "")] = v
         rows[run] = f
     keys = sorted({k for f in rows.values() for k in f})
     names = [a.rstrip("/").split("/")[-1] for a in rows]

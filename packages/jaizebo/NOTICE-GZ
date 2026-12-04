@@ -1,6 +1,7 @@
 jaiZebo ports parts of gz-sim (https://github.com/gazebosim/gz-sim, tag gz-sim8_8.10.0):
 src/systems/lift_drag/LiftDrag.cc, src/systems/joint_position_controller/JointPositionController.cc and
-src/systems/multicopter_motor_model/MulticopterMotorModel.cc, and gz-math src/PID.cc (gz-math7).
+src/systems/multicopter_motor_model/MulticopterMotorModel.cc, gz-math src/PID.cc (gz-math7), and gz-sensors
+src/GaussianNoiseModel.cc (gz-sensors8, the dynamic bias process).
 Copyright (C) Open Source Robotics Foundation. Licensed under the Apache License, Version 2.0, reproduced below.
 
                                  Apache License

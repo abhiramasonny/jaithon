@@ -1,6 +1,8 @@
 #: A PX4 gz aircraft in jaiZebo: the `airframe_step` physics, the model's own sensor noise (with gz-sensors' dynamic
 #: bias), the differential pressure PX4's `sensor_airspeed_sim` would publish under gz, the gz actuator mapping of
 #: `SIM_GZ_EC_*` and `SIM_GZ_SV_*`, and the simulator_mavlink lockstep link.
+#: The airspeed formula follows PX4's SensorAirspeedSim.cpp, BSD-3-Clause, Copyright (c) 2023 PX4 Development Team
+#: (see packages/jaizebo/NOTICE-PX4); the noise model follows gz-sensors, Apache-2.0 (see packages/jaizebo/NOTICE-GZ).
 import std.math as math
 from std.net import TcpListener, TcpStream
 from std.time import monotonic_ns

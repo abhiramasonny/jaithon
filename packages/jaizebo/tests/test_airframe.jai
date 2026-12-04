@@ -104,6 +104,27 @@ fn test_hil_controls_map_through_the_gz_ranges() -> void {
     assert_eq(sim.cmd[0], 0.0)
 }
 
+fn test_step_runs_compiled_with_the_block_offsets_it_hardcodes() -> void {
+    assert_eq(af.P_IINV, 24)
+    assert_eq(af.P_ROTORS, 64)
+    assert_eq(af.P_SERVOS, 256)
+    assert_eq(af.P_SURFACES, 384)
+    assert_eq(af.P_WHEELS, 576)
+    assert_eq(af.P_POINTS, 640)
+    assert_eq(af.ROTOR_STRIDE, 24)
+    assert_eq(af.SERVO_STRIDE, 16)
+    assert_eq(af.SURFACE_STRIDE, 24)
+    assert_eq(af.WHEEL_STRIDE, 16)
+    assert_eq(af.POINT_STRIDE, 4)
+    let a = _cessna()
+    let s = st.initial_state(a.params, 0.0, 0.0, a.spawn_z)
+    let cmd: list[float] = [0.0] * st.C_SIZE
+    let w: list[float] = [0.0] * 64
+    let before = __prim__.tier_stats()[0]
+    st.step(s, a.params, cmd, w)
+    assert_true(__prim__.tier_stats()[0] > before)
+}
+
 fn test_full_throttle_rolls_and_lifts_off() -> void {
     let a = _cessna()
     let p = a.params

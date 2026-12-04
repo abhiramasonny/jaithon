@@ -70,6 +70,11 @@ pub fn prime(out: str, v: Vehicle, seed: int = 1) -> bool {
 pub fn fly(simulator: str, out: str, vehicle: str, seed: int = 1, world: str = "") -> bool {
     let v = vehicles.get(vehicle)
     let w = if world == "" { v.world } else { world }
+    if simulator == "jaizebo" and w != "default" {
+        throw ValueError(
+            f"jaiZebo models only the default world for {vehicle} (no wind, elevation 488 m)"
+        )
+    }
     let _rm = os.run(["rm", "-rf", out])
     let _mk = os.run_checked(["mkdir", "-p", out])
     if simulator == "jaizebo" and not prime(out, v, seed) {
