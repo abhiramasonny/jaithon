@@ -83,6 +83,35 @@ pub fn zmtp_greeting() -> bytes {
     return bytes(g)
 }
 
+#: The properties of a READY command body (after the name), keys lowercased.
+pub fn ready_props(rest: bytes) -> dict[str, str] {
+    let out: dict[str, str] = {}
+    var p = 0
+    while p + 1 <= rest.len() {
+        let kl = rest[p]
+        let key = rest.slice(p + 1, p + 1 + kl).decode()
+        p += 1 + kl
+        if p + 4 > rest.len() { break }
+        let vl = rest[p] << 24 | rest[p + 1] << 16 | rest[p + 2] << 8 | rest[p + 3]
+        out[key.lower()] = rest.slice(p + 4, p + 4 + vl).decode()
+        p += 4 + vl
+    }
+    return out
+}
+
+#: The peer's ZMTP minor version and READY properties from the first bytes it sent (greeting then READY), or null.
+pub fn zmtp_handshake(raw: bytes) -> (int, dict[str, str])? {
+    if raw.len() < 66 or raw[0] != 255 or raw[9] != 127 { return null }
+    let flags = raw[64]
+    if flags & 4 == 0 { return null }
+    let size = raw[65]
+    if raw.len() < 66 + size { return null }
+    let body = raw.slice(66, 66 + size)
+    let nlen = body[0]
+    if body.slice(1, 1 + nlen).decode() != "READY" { return null }
+    return (raw[11], ready_props(body.slice(1 + nlen, body.len())))
+}
+
 #: One ZMTP connection: greeting and READY exchange, then multipart messages in and out (non-blocking).
 pub class ZmtpConn {
     pub var stream: TcpStream
@@ -96,6 +125,7 @@ pub class ZmtpConn {
     pub var subscriptions: list[bytes]
     pub var inbox: list[list[bytes]]
     pub var address: str
+    pub var received: bytes
     var _in: bytes
     var _out: list[bytes]
     var _greeted: bool
@@ -114,6 +144,7 @@ pub class ZmtpConn {
         self.subscriptions = []
         self.inbox = []
         self.address = address
+        self.received = bytes([])
         self._in = bytes([])
         self._out = []
         self._greeted = false
@@ -192,6 +223,9 @@ pub class ZmtpConn {
                 self.closed = true
                 return
             }
+            if self.received.len() < 256 {
+                self.received = __prim__.bytes_join([self.received, data])
+            }
             self._in = if self._in.len() == 0 {
                 data
             } else {
@@ -267,17 +301,9 @@ pub class ZmtpConn {
         let name = body.slice(1, 1 + nlen).decode()
         let rest = body.slice(1 + nlen, body.len())
         if name == "READY" {
-            var p = 0
-            while p < rest.len() {
-                let kl = rest[p]
-                let key = rest.slice(p + 1, p + 1 + kl).decode()
-                p += 1 + kl
-                let vl = rest[p] << 24 | rest[p + 1] << 16 | rest[p + 2] << 8 | rest[p + 3]
-                let val = rest.slice(p + 4, p + 4 + vl)
-                p += 4 + vl
-                if key.lower() == "socket-type" { self.peer_type = val.decode() }
-                if key.lower() == "identity" { self.peer_identity = val.decode() }
-            }
+            let props = ready_props(rest)
+            self.peer_type = props.get("socket-type") ?? ""
+            self.peer_identity = props.get("identity") ?? ""
             self.ready = true
             let pend = self._pending
             self._pending = []
@@ -377,7 +403,11 @@ pub class GzWire {
     pub var remote_pubs: dict[str, list[RemotePub]]
     pub var remote_srvs: dict[str, list[RemotePub]]
     pub var remote_subs: dict[str, list[str]]
+    pub var remote_subscribed: dict[str, list[str]]
     pub var heartbeat: float
+    pub var captured: list[bytes]
+    pub var connections: list[(str, ZmtpConn)]
+    pub var capture: bool
     var _pub_listen: TcpListener
     var _rep_listen: TcpListener
     var _resp_listen: TcpListener
@@ -409,7 +439,11 @@ pub class GzWire {
         self.remote_pubs = {}
         self.remote_srvs = {}
         self.remote_subs = {}
+        self.remote_subscribed = {}
         self.heartbeat = 1.0
+        self.captured = []
+        self.connections = []
+        self.capture = false
         self._pub_listen = TcpListener.bind(self.host, 0)
         self._rep_listen = TcpListener.bind(self.host, 0)
         self._resp_listen = TcpListener.bind(self.host, 0)
@@ -558,11 +592,14 @@ pub class GzWire {
 
     pub fn remote_topics(self) -> list[str] {
         let out: list[str] = []
-        for k in self.remote_pubs.keys() {
+        for k in self.remote_pubs.keys() + self.remote_subscribed.keys() {
             let u = unqualify(k)
             if u is not null {
                 let (p, t) = u ?? ("", "")
-                if p == self.bus.partition.strip("/") or p == self.bus.partition { out.push(t) }
+                if (p == self.bus.partition.strip("/") or p == self.bus.partition) and
+                    not out.contains(t) {
+                    out.push(t)
+                }
             }
         }
         return out
@@ -688,11 +725,44 @@ pub class GzWire {
                 if not l.contains(who) { l.push(who) }
                 self.remote_subs[t] = l
             }
+        } elif kind == 8 {
+            if not services { self._subscribers_rep() }
+        } elif kind == 9 {
+            let p = m.get("pub")
+            let t: str = p.get("topic")
+            let l = self.remote_subscribed.get(t) ?? []
+            if not l.contains(proc) { l.push(proc) }
+            self.remote_subscribed[t] = l
         } elif kind == 7 {
             let p = m.get("pub")
             let t: str = p.get("topic")
             let who: str = p.get("process_uuid") + "/" + p.get("node_uuid")
             self.remote_subs[t] = (self.remote_subs.get(t) ?? []).filter(|x| x != who)
+        }
+    }
+
+    fn _subscribers_rep(self) -> void {
+        for t in self.bus.subs.keys() {
+            let subs = self.bus.subs[t]
+            if subs.len() == 0 { continue }
+            let ty = if subs[0].type_name == "" {
+                "google.protobuf.Message"
+            } else {
+                subs[0].type_name
+            }
+            let d = self._disc_msg("SUBSCRIBERS_REP")
+            let p = d.msg("pub")
+            let _a = p.set("topic", qualify(self.bus.partition, t))
+            let _b = p.set("address", self.pub_address)
+            let _c = p.set("process_uuid", self.process_uuid)
+            let _d = p.set("node_uuid", self.node_uuid)
+            let _e = p.set("scope", "ALL")
+            let mp = p.msg("msg_pub")
+            let _f = mp.set("ctrl", "")
+            let _g = mp.set("msg_type", ty)
+            let _h = mp.set("throttled", false)
+            let _i = mp.set("msgs_per_sec", UNTHROTTLED)
+            self._send_disc(self._disc, d)
         }
     }
 
@@ -731,6 +801,11 @@ pub class GzWire {
             }
             if got is null { return }
             let (raw, ip, _port) = got ?? (bytes([]), "", 0)
+            if self.capture and
+                self.captured.len() < 200 and
+                raw.find(bytes("@/" + self.bus.partition + "@")) >= 0 {
+                self.captured.push(raw)
+            }
             self._on_discovery(disc, raw, ip, services)
         }
     }
@@ -744,7 +819,9 @@ pub class GzWire {
                 return
             }
             if s is null { return }
-            into.push(ZmtpConn(s ?? (throw RuntimeError("unreachable")), kind, identity))
+            let c = ZmtpConn(s ?? (throw RuntimeError("unreachable")), kind, identity)
+            into.push(c)
+            if self.capture and self.connections.len() < 64 { self.connections.push((kind, c)) }
         }
     }
 
@@ -921,6 +998,13 @@ pub class GzWire {
             )
         }
         out.push(f"responses {self._responses.keys()}")
+        return out
+    }
+
+    #: The first bytes each peer sent on accepted connections (kept while `capture` is on), with this side's socket type.
+    pub fn peer_handshakes(self) -> list[(str, bytes)] {
+        let out: list[(str, bytes)] = []
+        for (kind, c) in self.connections { out.push((kind, c.received)) }
         return out
     }
 
