@@ -70,3 +70,22 @@ pub fn hypot(x0: float, y0: float) -> float {
     let corr: float = (s - rr - err + lo) / (2.0 * r)
     return (r + corr) * scale
 }
+
+#: glibc 2.39's double hypot on arm64 (fma kernel): sqrt of a fused sum, so results can differ from a correctly
+#: rounded hypot in the last bit. Finite arguments of ordinary magnitude only.
+@compile
+pub fn libm_hypot(x0: float, y0: float) -> float {
+    var ax: float = x0
+    if ax < 0.0 { ax = -ax }
+    var ay: float = y0
+    if ay < 0.0 { ay = -ay }
+    if ay > ax {
+        let t: float = ax
+        ax = ay
+        ay = t
+    }
+    let t1: float = ay + ay
+    let t2: float = ax - ay
+    if t1 >= ax { return sqrt(fma(t1, ax, t2 * t2)) }
+    return sqrt(fma(ax, ax, ay * ay))
+}

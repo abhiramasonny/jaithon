@@ -17,7 +17,7 @@ fn main() -> void {
                 if decl.starts_with("pub ") { decl = decl[4:] }
                 let name = decl[3:].split("(")[0]
                 try {
-                    compile_fn(path, name, null)
+                    compile_fn(path, name, || 0)
                     good += 1
                 } catch e: Error {
                     bad += 1

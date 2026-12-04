@@ -164,4 +164,29 @@ emit(
     },
     queries_for("tb3_sandbox", 8, 99),
 )
+theta = "nav2_theta_star_planner::ThetaStarPlanner"
+for mapname, robot, n in [
+    ("tb3_sandbox", (-2.0, -0.5, 0.0), 14),
+    ("depot", (0.0, 0.0, 0.0), 10),
+]:
+    q = queries_for(mapname, n, 7 + n)
+    emit(f"theta_{mapname}", mapname, robot, theta, "GridBased", {}, q)
+emit(
+    "theta_tb3_four_corners",
+    "tb3_sandbox",
+    (-2.0, -0.5, 0.0),
+    theta,
+    "GridBased",
+    {"how_many_corners": 4, "allow_unknown": False, "w_euc_cost": 2.0, "w_traversal_cost": 1.0},
+    queries_for("tb3_sandbox", 8, 31),
+)
+emit(
+    "theta_tb3_final_orientation",
+    "tb3_sandbox",
+    (-2.0, -0.5, 0.0),
+    theta,
+    "GridBased",
+    {"use_final_approach_orientation": True, "w_euc_cost": 0.5},
+    queries_for("tb3_sandbox", 8, 77),
+)
 print("ok")

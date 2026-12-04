@@ -17,3 +17,11 @@ fn test_navfn_astar_tb3_sandbox() -> void { _check("navfn_astar_tb3_sandbox") }
 fn test_navfn_astar_depot() -> void { _check("navfn_astar_depot") }
 
 fn test_navfn_tb3_final_orientation() -> void { _check("navfn_tb3_final_orientation") }
+
+fn test_theta_tb3_sandbox() -> void { _check("theta_tb3_sandbox") }
+
+fn test_theta_depot() -> void { _check("theta_depot") }
+
+fn test_theta_tb3_four_corners() -> void { _check("theta_tb3_four_corners") }
+
+fn test_theta_tb3_final_orientation() -> void { _check("theta_tb3_final_orientation") }

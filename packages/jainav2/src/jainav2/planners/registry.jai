@@ -1,9 +1,12 @@
 #: The pluginlib equivalent for global planners: Nav2 plugin type names mapped to factories.
 from .navfn_planner import NavfnPlanner
+from .theta_star_planner import ThetaStarPlanner
 
 let _FACTORIES: dict[str, any] = {
     "nav2_navfn_planner::NavfnPlanner": || NavfnPlanner(),
     "nav2_navfn_planner/NavfnPlanner": || NavfnPlanner(),
+    "nav2_theta_star_planner::ThetaStarPlanner": || ThetaStarPlanner(),
+    "nav2_theta_star_planner/ThetaStarPlanner": || ThetaStarPlanner(),
 }
 
 pub fn register_planner(name: str, factory: any) -> void { _FACTORIES[name] = factory }
