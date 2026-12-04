@@ -83,7 +83,8 @@ pub fn resolve(name: str, kinds: list[str] = ["msg", "srv", "action"]) -> any {
     let full = full_name(name, kinds)
     let parts = full.split("/")
     _load(parts[0])
-    if not kinds.contains(parts[1]) { throw MessageError(f"The passed type '{name}' is invalid") }
+    let derived = kinds.contains("msg") and (parts[1] == "srv" or parts[1] == "action") and parts[2].contains("_")
+    if not kinds.contains(parts[1]) and not derived { throw MessageError(f"The passed type '{name}' is invalid") }
     try {
         return lookup(full)
     } catch _e: KeyError {
@@ -443,6 +444,7 @@ fn _py_scalar(v: any, f: DescField) -> str {
 pub fn py_repr(msg: any, type_name: str) -> str {
     var parts: list[str] = []
     for f in fields_of(type_name) {
+        if f.name == "structure_needs_at_least_one_member" { continue }
         let v = __prim__.obj_get_field(msg, py_name(f.name))
         var text = ""
         if _shape(f) == 0 {
