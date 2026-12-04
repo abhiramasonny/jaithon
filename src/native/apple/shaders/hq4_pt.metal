@@ -1,6 +1,18 @@
 // Progressive path tracer on Metal hardware ray tracing (GGX + Lambert + clearcoat + glass, MIS with the sun,
 // the environment and local lights, Russian roulette) and its variance-guided a-trous denoiser.
 
+kernel void windDisplace(device const Vtx *vin [[buffer(0)]], device Vtx *vout [[buffer(1)]],
+                         constant float4x4 &model [[buffer(2)]], constant float4x4 &inv [[buffer(3)]],
+                         constant float4 &wind [[buffer(4)]], constant float4 &p [[buffer(5)]],
+                         uint i [[thread_position_in_grid]]) {
+    if (i >= uint(p.y)) return;
+    Vtx v = vin[i];
+    float3 w = (model * float4(float3(v.p), 1.0)).xyz;
+    float3 off = windOffsetH(w, v.uv[1], wind, p.x);
+    v.p = packed_float3(float3(v.p) + (inv * float4(off, 0.0)).xyz);
+    vout[i] = v;
+}
+
 struct PtHit {
     bool hit;
     float t;

@@ -7,7 +7,7 @@ from std.linalg import quat, transform, vec3
 from std.os import temp_dir
 from std.render import BASIC, Camera, CameraSensor, EnvironmentMap, Intrinsics, Material, PATHTRACE, RASTER, RenderSettings, Renderer
 from std.render import SURFACE_CONCRETE, Scene, Sky, Target, Texture, encode_rgba, has_raytracing, is_available
-from std.render import GrassField, GrassPreset, Terrain, box, look_at, plane, procedural_textures, sphere
+from std.render import MeshData, GrassField, GrassPreset, Terrain, box, look_at, plane, procedural_textures, sphere
 from std.render.dae import parse_dae
 from std.render.gltf import parse_gltf
 from std.render.obj import load_obj
@@ -402,5 +402,58 @@ fn test_rolling_shutter_slants_a_pole_by_the_pan_during_readout() -> void {
     let bottom = _row_x(ids, 93)
     let expect = 100.0 * 2.0 * 0.02 * (93.0 - 2.0) / 96.0
     assert_near(abs(top - bottom), expect, 1.2, "the pole leans by focal length times pan rate times readout")
+    scene.free()
+}
+
+fn _blade_scene() -> Scene {
+    let scene = Scene()
+    scene.sky.zenith = [0.02, 0.02, 0.02]
+    scene.sky.horizon = [0.02, 0.02, 0.02]
+    scene.sky.ground = [0.02, 0.02, 0.02]
+    scene.sky.sun_intensity = 0.0
+    scene.sky.wind = [8.0, 0.0]
+    scene.sky.gust = 0.0
+    scene.update_sky()
+    let pos = [-0.05, 0.0, 0.0, 0.05, 0.0, 0.0, 0.05, 0.0, 1.0, -0.05, 0.0, 1.0]
+    let uv = [0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0]
+    let nrm = [0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0]
+    scene.add_mesh(MeshData(pos, [0, 1, 2, 0, 2, 3], nrm, uv), Material([1.0, 1.0, 1.0, 1.0], unlit: true, wind: 3.0))
+    return scene
+}
+
+fn _tip_x(px: array[any], w: int, h: int) -> float {
+    var s = 0.0
+    var n = 0.0
+    for v in 0..h // 6 {
+        for u in 0..w {
+            if px[v * w + u] & 255 > 100 {
+                s += u
+                n += 1.0
+            }
+        }
+    }
+    return s / max(n, 1.0)
+}
+
+fn test_wind_moves_the_same_geometry_in_raster_and_the_path_tracer() -> void {
+    if not _rt() { return }
+    let scene = _blade_scene()
+    let target = Target.offscreen_target(96, 96, 1)
+    let view = Camera(look_at(vec3(0.0, -2.0, 0.5), vec3(0.0, 0.0, 0.5)), fov_y: 0.7)
+    var tips: list[float] = []
+    for t in [0.0, 0.9] {
+        scene.set_time(t)
+        for mode in [RASTER, PATHTRACE] {
+            let r = Renderer(target, mode)
+            r.settings.ao = false
+            r.settings.bloom = false
+            r.render_still(scene, view, 8)
+            tips.push(_tip_x(target.capture(), 96, 96))
+        }
+    }
+    assert_near(tips[0], tips[1], 1.0, "raster and path tracer agree at t 0")
+    assert_near(tips[2], tips[3], 1.0, "raster and path tracer agree at t 0.9")
+    assert_true(abs(tips[2] - tips[0]) > 1.5, "the blade tip moved with the wind")
+    target.free()
     scene.free()
 }
