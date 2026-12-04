@@ -2,6 +2,7 @@
 // and uploaded as std.render meshes; the height query is portable so scene code can place things on the ground anywhere.
 
 #include <math.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -359,17 +360,25 @@ static bool tile(Builder *b, const Terrain *t, const Grass *g, const double *ex,
     return true;
 }
 
-static bool nRenderGrassTile(int argc, Value *args, Value *out) {
-    (void)argc;
-    if (!jaiRenderAvailable())
-        return jaiThrow(vm.cRuntimeError, "render_grass_tile(): rendering needs a Metal GPU, which this machine does not have");
+typedef struct {
     Terrain t;
-    if (!terrainArg(args[0], 1, "render_grass_tile", &t)) return false;
+    Grass g;
+    double *ex;
+    int exCount;
+    int state;
+    bool cancelled, running;
+    void *mesh;
+    uint32_t tris;
+    int64_t id;
+} TileJob;
+
+static bool tileJobArgs(Value *args, const char *fnName, TileJob *job) {
+    memset(job, 0, sizeof *job);
+    if (!terrainArg(args[0], 1, fnName, &job->t)) return false;
     ObjList *gl, *el;
-    if (!jaiArgList(args[1], 2, "render_grass_tile", &gl) || !jaiArgList(args[2], 3, "render_grass_tile", &el))
-        return false;
+    if (!jaiArgList(args[1], 2, fnName, &gl) || !jaiArgList(args[2], 3, fnName, &el)) return false;
     if (gl->count != GRASS_FLOATS || el->count % 4 != 0)
-        return jaiThrow(vm.cValueError, "render_grass_tile(): expected %d grass numbers and x, y, hx, hy exclusions",
+        return jaiThrow(vm.cValueError, "%s(): expected %d grass numbers and x, y, hx, hy exclusions", fnName,
                         GRASS_FLOATS);
     double f[GRASS_FLOATS];
     for (int i = 0; i < GRASS_FLOATS; i++) {
@@ -382,32 +391,213 @@ static bool nRenderGrassTile(int argc, Value *args, Value *out) {
     if (g.segs > 3) g.segs = 3;
     double area = (g.x1 - g.x0) * (g.y1 - g.y0);
     if (!(area > 0) || !(g.density > 0) || g.density * area > 4e6 || !(g.height > 0))
-        return jaiThrow(vm.cValueError, "render_grass_tile(): the tile, density and height must be positive and under 4M blades");
-    double *ex = malloc(sizeof(double) * (size_t)(el->count ? el->count : 1));
-    if (ex == NULL) return jaiThrow(vm.cRuntimeError, "render_grass_tile(): out of memory");
+        return jaiThrow(vm.cValueError, "%s(): the tile, density and height must be positive and under 4M blades", fnName);
+    job->g = g;
+    job->ex = malloc(sizeof(double) * (size_t)(el->count ? el->count : 1));
+    if (job->ex == NULL) return jaiThrow(vm.cRuntimeError, "%s(): out of memory", fnName);
     for (int i = 0; i < el->count; i++) {
         Value x = jaiListGet(el, i);
-        ex[i] = IS_INT(x) ? (double)AS_INT(x) : IS_FLOAT(x) ? AS_FLOAT(x) : 0.0;
+        job->ex[i] = IS_INT(x) ? (double)AS_INT(x) : IS_FLOAT(x) ? AS_FLOAT(x) : 0.0;
     }
+    job->exCount = el->count / 4;
+    return true;
+}
+
+enum { JOB_QUEUED, JOB_DONE, JOB_EMPTY, JOB_FAILED };
+
+static void runJob(TileJob *job) {
     Builder b = {0};
-    bool ok = tile(&b, &t, &g, ex, el->count / 4);
-    free(ex);
+    bool ok = tile(&b, &job->t, &job->g, job->ex, job->exCount);
+    free(job->ex);
+    job->ex = NULL;
     if (!ok) {
         free(b.v);
         free(b.idx);
-        return jaiThrow(vm.cRuntimeError, "render_grass_tile(): out of memory");
+        job->state = JOB_FAILED;
+        return;
     }
     if (b.vcount == 0) {
         free(b.v);
         free(b.idx);
+        job->state = JOB_EMPTY;
+        return;
+    }
+    job->mesh = jaiRenderMeshNew(b.v, (uint32_t)b.vcount, b.idx, (uint32_t)b.icount, 0);
+    job->tris = (uint32_t)(b.icount / 3);
+    free(b.v);
+    free(b.idx);
+    job->state = job->mesh != NULL ? JOB_DONE : JOB_FAILED;
+}
+
+static bool nRenderGrassTile(int argc, Value *args, Value *out) {
+    (void)argc;
+    if (!jaiRenderAvailable())
+        return jaiThrow(vm.cRuntimeError, "render_grass_tile(): rendering needs a Metal GPU, which this machine does not have");
+    TileJob job;
+    if (!tileJobArgs(args, "render_grass_tile", &job)) return false;
+    runJob(&job);
+    if (job.state == JOB_EMPTY) {
         *out = NULL_VAL;
         return true;
     }
-    return meshResult(b.v, (uint32_t)b.vcount, b.idx, (uint32_t)b.icount, "render_grass_tile", out);
+    if (job.state != JOB_DONE) return jaiThrow(vm.cRuntimeError, "render_grass_tile(): %s", jaiRenderError());
+    Value pair[2] = {INT_VAL(jaiHandleAdd(HANDLE_RENDER_MESH, job.mesh)), INT_VAL((int64_t)job.tris)};
+    *out = OBJ_VAL(jaiTupleNew(pair, 2));
+    return true;
+}
+
+#define POOL_THREADS 4
+
+static pthread_mutex_t gJobLock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t gJobWake = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t gJobDone = PTHREAD_COND_INITIALIZER;
+static TileJob **gJobs;
+static int gJobCount, gJobCap;
+static int64_t gNextJob = 1;
+static bool gPoolStarted;
+
+static int findJob(int64_t id) {
+    for (int i = 0; i < gJobCount; i++)
+        if (gJobs[i]->id == id) return i;
+    return -1;
+}
+
+static void dropJob(int at) {
+    free(gJobs[at]->ex);
+    free(gJobs[at]);
+    gJobs[at] = gJobs[--gJobCount];
+}
+
+static void *poolMain(void *arg) {
+    (void)arg;
+    for (;;) {
+        pthread_mutex_lock(&gJobLock);
+        TileJob *next = NULL;
+        for (;;) {
+            for (int i = 0; i < gJobCount && next == NULL; i++)
+                if (gJobs[i]->state == JOB_QUEUED && !gJobs[i]->running) next = gJobs[i];
+            if (next != NULL) break;
+            pthread_cond_wait(&gJobWake, &gJobLock);
+        }
+        next->running = true;
+        pthread_mutex_unlock(&gJobLock);
+        runJob(next);
+        pthread_mutex_lock(&gJobLock);
+        next->running = false;
+        if (next->cancelled) {
+            if (next->mesh != NULL) jaiRenderMeshFree(next->mesh);
+            int at = findJob(next->id);
+            if (at >= 0) dropJob(at);
+        }
+        pthread_cond_broadcast(&gJobDone);
+        pthread_mutex_unlock(&gJobLock);
+    }
+    return NULL;
+}
+
+static bool nRenderGrassTileAsync(int argc, Value *args, Value *out) {
+    (void)argc;
+    if (!jaiRenderAvailable())
+        return jaiThrow(vm.cRuntimeError, "render_grass_tile_async(): rendering needs a Metal GPU, which this machine does not have");
+    TileJob *job = malloc(sizeof *job);
+    if (job == NULL) return jaiThrow(vm.cRuntimeError, "render_grass_tile_async(): out of memory");
+    if (!tileJobArgs(args, "render_grass_tile_async", job)) {
+        free(job);
+        return false;
+    }
+    pthread_mutex_lock(&gJobLock);
+    if (!gPoolStarted) {
+        gPoolStarted = true;
+        for (int i = 0; i < POOL_THREADS; i++) {
+            pthread_t th;
+            if (pthread_create(&th, NULL, poolMain, NULL) == 0) pthread_detach(th);
+        }
+    }
+    if (gJobCount == gJobCap) {
+        int cap = gJobCap ? gJobCap * 2 : 64;
+        TileJob **grown = realloc(gJobs, sizeof *grown * (size_t)cap);
+        if (grown == NULL) {
+            pthread_mutex_unlock(&gJobLock);
+            free(job->ex);
+            free(job);
+            return jaiThrow(vm.cRuntimeError, "render_grass_tile_async(): out of memory");
+        }
+        gJobs = grown;
+        gJobCap = cap;
+    }
+    job->id = gNextJob++;
+    job->state = JOB_QUEUED;
+    gJobs[gJobCount++] = job;
+    pthread_cond_signal(&gJobWake);
+    pthread_mutex_unlock(&gJobLock);
+    *out = INT_VAL(job->id);
+    return true;
+}
+
+static bool nRenderGrassPoll(int argc, Value *args, Value *out) {
+    (void)argc;
+    int64_t id;
+    bool wait;
+    if (!jaiArgInt(args[0], 1, "render_grass_poll", &id) || !jaiArgBool(args[1], 2, "render_grass_poll", &wait))
+        return false;
+    pthread_mutex_lock(&gJobLock);
+    int at = findJob(id);
+    while (wait && at >= 0 && gJobs[at]->state == JOB_QUEUED) {
+        pthread_cond_wait(&gJobDone, &gJobLock);
+        at = findJob(id);
+    }
+    if (at < 0) {
+        pthread_mutex_unlock(&gJobLock);
+        return jaiThrow(vm.cValueError, "render_grass_poll(): no tile job %lld", (long long)id);
+    }
+    TileJob *job = gJobs[at];
+    if (job->state == JOB_QUEUED) {
+        pthread_mutex_unlock(&gJobLock);
+        *out = NULL_VAL;
+        return true;
+    }
+    int state = job->state;
+    void *mesh = job->mesh;
+    uint32_t tris = job->tris;
+    dropJob(at);
+    pthread_mutex_unlock(&gJobLock);
+    if (state == JOB_FAILED) return jaiThrow(vm.cRuntimeError, "render_grass_poll(): the tile did not build");
+    if (state == JOB_EMPTY) {
+        *out = BOOL_VAL(false);
+        return true;
+    }
+    Value pair[2] = {INT_VAL(jaiHandleAdd(HANDLE_RENDER_MESH, mesh)), INT_VAL((int64_t)tris)};
+    *out = OBJ_VAL(jaiTupleNew(pair, 2));
+    return true;
+}
+
+static bool nRenderGrassCancel(int argc, Value *args, Value *out) {
+    (void)argc;
+    int64_t id;
+    if (!jaiArgInt(args[0], 1, "render_grass_cancel", &id)) return false;
+    pthread_mutex_lock(&gJobLock);
+    int at = findJob(id);
+    if (at >= 0) {
+        TileJob *job = gJobs[at];
+        if (job->running) {
+            job->cancelled = true;
+        } else if (job->state == JOB_QUEUED) {
+            dropJob(at);
+        } else {
+            if (job->mesh != NULL) jaiRenderMeshFree(job->mesh);
+            dropJob(at);
+        }
+    }
+    pthread_mutex_unlock(&gJobLock);
+    *out = NULL_VAL;
+    return true;
 }
 
 void jaiRegisterRenderGroundPrimitives(void) {
     jaiDefineNative("__prim__.render_terrain_height", nRenderTerrainHeight, 3, 3);
     jaiDefineNative("__prim__.render_terrain_mesh", nRenderTerrainMesh, 1, 1);
     jaiDefineNative("__prim__.render_grass_tile", nRenderGrassTile, 3, 3);
+    jaiDefineNative("__prim__.render_grass_tile_async", nRenderGrassTileAsync, 3, 3);
+    jaiDefineNative("__prim__.render_grass_poll", nRenderGrassPoll, 2, 2);
+    jaiDefineNative("__prim__.render_grass_cancel", nRenderGrassCancel, 1, 1);
 }

@@ -12,6 +12,7 @@ from std.render.dae import parse_dae
 from std.render.gltf import parse_gltf
 from std.render.obj import load_obj
 import std.math as math
+from std.time import monotonic_ns
 from std.test import assert_eq, assert_near, assert_true
 
 fn _rt() -> bool { return is_available() and has_raytracing() }
@@ -204,12 +205,16 @@ fn test_grass_tiles_follow_the_camera_and_keep_pads_bare() -> void {
     assert_eq(m.triangle_count, 63 * 63 * 2)
     let preset = GrassPreset(0.08, 0.004, 400.0, near: 4.0, radius: 9.0)
     let field = GrassField(scene, t, preset, exclude: [0.0, 0.0, 1.5, 1.5], tile: 3.0)
-    let built = field.update(vec3(0.0, 0.0, 1.0))
+    let built = field.update(vec3(0.0, 0.0, 1.0), wait: true)
     assert_true(built > 20 and field.triangle_count() > 1000)
-    assert_eq(field.update(vec3(0.2, 0.1, 1.0)), 0, "a small move keeps every tile")
-    let moved = field.update(vec3(60.0, 0.0, 1.0))
-    assert_true(moved > 20, "a far move builds the tiles around the new position")
-    let _back = field.update(vec3(0.0, 0.0, 1.0))
+    assert_eq(field.update(vec3(0.2, 0.1, 1.0), wait: true), 0, "a small move keeps every tile")
+    let t0 = monotonic_ns()
+    let _quick = field.update(vec3(60.0, 0.0, 1.0))
+    assert_true((monotonic_ns() - t0) / 1e6 < 50.0, "an update never waits for tile builds")
+    assert_true(field.pending() > 0, "the far tiles build in the background")
+    let moved = field.update(vec3(60.0, 0.0, 1.0), wait: true)
+    assert_true(moved > 0 and field.pending() == 0, "waiting swaps every finished tile in")
+    let _back = field.update(vec3(0.0, 0.0, 1.0), wait: true)
     scene.add(m, Material([0.9, 0.1, 0.9, 1.0], unlit: true))
     let k = Intrinsics(64, 64, 40.0, 40.0, 31.5, 31.5)
     let cam = CameraSensor(k, rgb: false, segmentation: true)

@@ -212,7 +212,7 @@ pub class GrassPreset {
 #:
 #: ```
 #: let field = GrassField(scene, terrain, GrassPreset.airfield(), exclude: [0.0, 0.0, 1.6, 1.6])
-#: field.update(camera.pose.p)
+#: field.update(camera.pose.p, wait: true)
 #: ```
 pub class GrassField {
     pub let scene: Scene
@@ -224,6 +224,7 @@ pub class GrassField {
     pub let material: Material
     pub let far_material: Material
     var _tiles: dict[str, tuple[Node?, Mesh?, int]]
+    var _jobs: dict[str, tuple[int, int]]
 
     #: A field on `terrain` in `scene`; nothing is generated until `update`.
     pub fn init(
@@ -266,6 +267,7 @@ pub class GrassField {
             cast_shadows: false
         )
         self._tiles = {}
+        self._jobs = {}
     }
 
     fn _params(self, x0: float, y0: float, lod: int) -> list[float] {
@@ -295,16 +297,19 @@ pub class GrassField {
         ]
     }
 
-    #: Generate and drop tiles so the field covers `radius` around `at`. Returns the tiles built.
-    pub fn update(self, at: vec3) -> int {
+    #: Bring the field to `radius` around `at`: tiles that are missing or need another level of detail are
+    #: built on background threads, nearest first, and swapped in by later calls as they finish, so a moving
+    #: camera never waits; the old tile stays drawn until its replacement arrives. With `wait` every tile is
+    #: finished before returning (stills). Returns the tiles swapped in by this call.
+    pub fn update(self, at: vec3, wait: bool = false) -> int {
         let p = self.preset
         let r = p.radius
         let i0 = int(math.floor((at.x - r) / self.tile))
         let i1 = int(math.floor((at.x + r) / self.tile))
         let j0 = int(math.floor((at.y - r) / self.tile))
         let j1 = int(math.floor((at.y + r) / self.tile))
-        var want: dict[str, bool] = {}
-        var built = 0
+        var want: dict[str, int] = {}
+        var order: list[tuple[float, str, float, float]] = []
         for j in j0..=j1 {
             for i in i0..=i1 {
                 let x0 = i * self.tile
@@ -313,23 +318,47 @@ pub class GrassField {
                 let dy = max(0.0, max(y0 - at.y, at.y - (y0 + self.tile)))
                 let d = (dx * dx + dy * dy) ** 0.5
                 if d > r { continue }
-                let lod = if d <= p.near { 0 } elif d <= p.mid { 1 } else { 2 }
                 let key = f"{i},{j}"
-                want[key] = true
-                let have = self._tiles.get(key)
-                if have is not null and have[2] == lod { continue }
-                if have is not null { self._drop(have) }
-                let res = __prim__.render_grass_tile(self.terrain.record(), self._params(x0, y0, lod), self.exclude)
-                if res is null {
-                    self._tiles[key] = (null, null, lod)
-                } else {
-                    let mesh = Mesh(null, handle: res[0], triangles: res[1])
-                    let n = self.scene.add(mesh, if lod == 0 { self.material } else { self.far_material })
-                    n.set_ids(0, 0)
-                    self._tiles[key] = (n, mesh, lod)
-                }
-                built += 1
+                want[key] = if d <= p.near { 0 } elif d <= p.mid { 1 } else { 2 }
+                order.push((d, key, x0, y0))
             }
+        }
+        order.sort(|entry| entry[0])
+        for (_, key, x0, y0) in order {
+            let lod = want[key]
+            let have = self._tiles.get(key)
+            if have is not null and have[2] == lod { continue }
+            let job = self._jobs.get(key)
+            if job is not null {
+                if job[1] == lod { continue }
+                __prim__.render_grass_cancel(job[0])
+            }
+            let id = __prim__.render_grass_tile_async(self.terrain.record(), self._params(x0, y0, lod), self.exclude)
+            self._jobs[key] = (id, lod)
+        }
+        for key in [k for k in self._jobs.keys()] {
+            if key not in want {
+                __prim__.render_grass_cancel(self._jobs[key][0])
+                self._jobs.remove(key)
+            }
+        }
+        var swapped = 0
+        for key in [k for k in self._jobs.keys()] {
+            let job = self._jobs[key]
+            let res = __prim__.render_grass_poll(job[0], wait)
+            if res is null { continue }
+            self._jobs.remove(key)
+            let have = self._tiles.get(key)
+            if have is not null { self._drop(have) }
+            if res == false {
+                self._tiles[key] = (null, null, job[1])
+            } else {
+                let mesh = Mesh(null, handle: res[0], triangles: res[1])
+                let n = self.scene.add(mesh, if job[1] == 0 { self.material } else { self.far_material })
+                n.set_ids(0, 0)
+                self._tiles[key] = (n, mesh, job[1])
+            }
+            swapped += 1
         }
         for key in [k for k in self._tiles.keys()] {
             if key not in want {
@@ -337,8 +366,11 @@ pub class GrassField {
                 self._tiles.remove(key)
             }
         }
-        return built
+        return swapped
     }
+
+    #: Tiles still being built in the background.
+    pub fn pending(self) -> int { return self._jobs.len() }
 
     fn _drop(self, entry: tuple[Node?, Mesh?, int]) -> void {
         let n = entry[0]
@@ -357,10 +389,12 @@ pub class GrassField {
         return total
     }
 
-    #: Remove every tile.
+    #: Remove every tile and cancel the builds in flight.
     pub fn clear(self) -> void {
         for (_, e) in self._tiles.items() { self._drop(e) }
+        for (_, j) in self._jobs.items() { __prim__.render_grass_cancel(j[0]) }
         self._tiles = {}
+        self._jobs = {}
     }
 }
 
@@ -426,7 +460,7 @@ pub fn grass(
         i += 3
     }
     let field = GrassField(scene, terrain, preset, quads, seed: seed)
-    let _built = field.update(center)
+    let _built = field.update(center, wait: true)
     return field
 }
 
