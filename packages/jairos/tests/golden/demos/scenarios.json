@@ -1,0 +1,16 @@
+{
+ "normalize": [
+  ["\u001b\\[[0-9;?]*[A-Za-z]", ""],
+  ["\\[[0-9]+\\.[0-9]+\\]", "[T]"]
+ ],
+ "scenarios": [
+  {
+   "name": "talker_listener",
+   "procs": [
+    {"id": "listener", "run": ["demo_nodes_cpp", "listener"], "take": {"stderr": 3}},
+    {"id": "talker", "run": ["demo_nodes_cpp", "talker"], "delay": 1.0, "take": {"stderr": 3}}
+   ],
+   "until": [{"proc": "listener", "pattern": "I heard", "count": 3}]
+  }
+ ]
+}
