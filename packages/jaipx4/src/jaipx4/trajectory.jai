@@ -337,9 +337,11 @@ pub fn takeoff_from_params(params: dict[str, float]) -> Takeoff {
 }
 
 #: PX4's multicopter setpoint generation for the auto nav states: FlightModeManager runs
-#: FlightTaskAuto in AUTO_MISSION, AUTO_LOITER, AUTO_RTL, AUTO_TAKEOFF, AUTO_LAND and
-#: AUTO_PRECLAND and FlightTaskDescend in DESCEND; other nav states run no task (NaN setpoint).
-#: Call `update` on every `vehicle_local_position` with the last `takeoff_status.takeoff_state`.
+#: FlightTaskAuto in AUTO_MISSION, AUTO_LOITER, AUTO_RTL, AUTO_TAKEOFF, AUTO_LAND, AUTO_PRECLAND,
+#: GUIDED_COURSE and AUTO_VTOL_TAKEOFF, and FlightTaskDescend in DESCEND or when the auto task cannot
+#: start (PX4 tries the manual position and altitude tasks first; those are not ported). Other nav
+#: states run no task (NaN setpoint). Call `update` on every `vehicle_local_position` with the last
+#: `takeoff_status.takeoff_state`; `local_pos.timestamp` older than 500 ms invalidates the state.
 #:
 #: ```
 #: let traj = AutoTrajectory({"MPC_XY_CRUISE": 5.0})

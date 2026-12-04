@@ -461,6 +461,7 @@ struct Manager {
 		return nav == vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION || nav == vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER
 		       || nav == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL || nav == vehicle_status_s::NAVIGATION_STATE_AUTO_TAKEOFF
 		       || nav == vehicle_status_s::NAVIGATION_STATE_AUTO_LAND || nav == vehicle_status_s::NAVIGATION_STATE_AUTO_PRECLAND
+		       || nav == vehicle_status_s::NAVIGATION_STATE_GUIDED_COURSE || nav == vehicle_status_s::NAVIGATION_STATE_AUTO_VTOL_TAKEOFF
 		       || nav == vehicle_status_s::NAVIGATION_STATE_DESCEND;
 	}
 
@@ -833,7 +834,9 @@ static void scenario_changes(FILE *fp, int yaw_mode, unsigned seed, int cycles =
 	fputc('\n', fp);
 	AutoSim sim(fp);
 	const float home_alt = 488.f;
-	sim.trip.current = make_sp(sim.proj, true, position_setpoint_s::SETPOINT_TYPE_TAKEOFF, 0.f, 0.f, home_alt + 6.f, NAN, 2.f, NAN, 1);
+	const float takeoff_alt = 6.f + (seed % 3) * 5.f;
+	sim.trip.current = make_sp(sim.proj, true, position_setpoint_s::SETPOINT_TYPE_TAKEOFF, 0.f, 0.f, home_alt + takeoff_alt, NAN, 2.f,
+				   NAN, 1);
 	sim.armed = true;
 	bool flying = false;
 	int descend_left = 0;
@@ -841,10 +844,10 @@ static void scenario_changes(FILE *fp, int yaw_mode, unsigned seed, int cycles =
 	for (int k = 0; k < cycles / g_div; k++) {
 		uint64_t step = jitter();
 
-		if (!flying && -sim.veh.p(2) > 5.2f) { flying = true; }
+		if (!flying && -sim.veh.p(2) > takeoff_alt - 0.8f) { flying = true; }
 
 		if (flying && k % (100 / g_div) == 0) {
-			const int what = pick(14);
+			const int what = pick(17);
 			position_setpoint_s cur = make_sp(sim.proj, true, coin(0.7f) ? 0 : 2, uni(-30.f, 30.f), uni(-30.f, 30.f),
 							  home_alt + uni(3.f, 15.f), coin(0.5f) ? NAN : uni(-3.f, 3.f), uni(0.5f, 5.f),
 							  coin(0.3f) ? NAN : (coin(0.2f) ? 0.f : uni(1.f, 15.f)), sim.now - pick(30000));
@@ -877,6 +880,12 @@ static void scenario_changes(FILE *fp, int yaw_mode, unsigned seed, int cycles =
 			if (what == 12) { sim.lpos.xy_valid = true; sim.reset_heading(uni(-1.f, 1.f)); sim.reset_z(uni(-0.5f, 0.5f)); }
 
 			if (what == 13) { sim.lpos.ref_timestamp += 1000; sim.lpos.ref_alt += 1.f; sim.lpos.ref_lat += 1e-5; }
+
+			if (what == 14) { sim.lpos.xy_global = coin(0.5f); sim.lpos.z_global = coin(0.5f); sim.lpos.ref_timestamp = coin(0.5f) ? 0 : 500000; }
+
+			if (what == 15) { sim.home.valid_alt = !sim.home.valid_alt; sim.home.z = uni(-3.f, 3.f); }
+
+			if (what == 16) { sim.lpos.xy_global = sim.lpos.z_global = true; sim.lpos.ref_timestamp = 600000; }
 
 			sim.trip.previous = coin(0.7f) ? sim.trip.current : make_sp(sim.proj, coin(0.5f), 0, uni(-30.f, 30.f), uni(-30.f, 30.f),
 					    home_alt + 5.f, NAN, 1.f, NAN, sim.now);
@@ -950,6 +959,7 @@ int main(int argc, char *argv[])
 		f = open_out(dir, "auto");
 		scenario_mission(f, 0, true);
 		scenario_changes(f, 3, 103, 2000);
+		scenario_changes(f, 5, 114, 1500);
 		scenario_braking(f, 200);
 		fclose(f);
 		return 0;
@@ -981,7 +991,7 @@ int main(int argc, char *argv[])
 	scenario_mission(f, 0, true);
 
 	for (int i = 0; i < scale; i++) {
-		scenario_changes(f, i % 5, 100 + i);
+		scenario_changes(f, i % 6, 100 + i);
 		scenario_braking(f, 200 + i);
 	}
 

@@ -48,10 +48,12 @@ pub const SETPOINT_TYPE_IDLE: int = 5
 pub const NAVIGATION_STATE_AUTO_MISSION: int = 3
 pub const NAVIGATION_STATE_AUTO_LOITER: int = 4
 pub const NAVIGATION_STATE_AUTO_RTL: int = 5
+pub const NAVIGATION_STATE_GUIDED_COURSE: int = 7
 pub const NAVIGATION_STATE_DESCEND: int = 12
 pub const NAVIGATION_STATE_AUTO_TAKEOFF: int = 17
 pub const NAVIGATION_STATE_AUTO_LAND: int = 18
 pub const NAVIGATION_STATE_AUTO_PRECLAND: int = 20
+pub const NAVIGATION_STATE_AUTO_VTOL_TAKEOFF: int = 22
 
 #: Running task: none, FlightTaskAuto, FlightTaskDescend (FlightModeManager's `FlightTaskIndex`).
 pub const TASK_NONE: int = -1
@@ -1038,6 +1040,8 @@ pub fn manager_step(f: list[f32], d: list[float], iv: list[int], b: list[bool]) 
         nav == NAVIGATION_STATE_AUTO_TAKEOFF or
         nav == NAVIGATION_STATE_AUTO_LAND or
         nav == NAVIGATION_STATE_AUTO_PRECLAND or
+        nav == NAVIGATION_STATE_GUIDED_COURSE or
+        nav == NAVIGATION_STATE_AUTO_VTOL_TAKEOFF or
         descend
     var found = false
     var failure = false

@@ -1,6 +1,5 @@
-#: Motion planning, takeoff, geo and the auto flight task against PX4's own C++ on recorded fixtures
-#: (`harness/auto/build.sh <out> crlibm` then `<out>/autoref_crlibm fixture packages/jaipx4/tests/fixtures/auto`),
-#: plus behaviour checks of the public classes.
+#: Motion planning, takeoff, geo and the auto task against PX4's C++ bit for bit, plus class behaviour.
+#: Fixtures: `harness/auto/build.sh <out> crlibm`, then `<out>/autoref_crlibm fixture packages/jaipx4/tests/fixtures/auto`.
 import std.math as math
 from std.linalg import zeros32
 from std.test import assert_eq, assert_gt, assert_lt, assert_near, assert_true, assert_false

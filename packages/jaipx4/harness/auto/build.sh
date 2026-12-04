@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds autoref (PX4's VelocitySmoothing, PositionSmoothing, HeadingSmoothing, Takeoff, geo, FlightTaskAuto and
 # FlightTaskDescend on stubbed uORB and parameters) from a read-only PX4 checkout (PX4_ROOT) into OUT:
-# strict (IEEE, no FMA), crlibm (strict with correctly rounded float libm: what JaiPX4 matches), px4 (SITL flags).
+# strict (IEEE, no FMA), crlibm (strict with correctly rounded float libm: what JaiPX4 matches), px4 (SITL flags),
+# cov (crlibm with line coverage).
 set -euo pipefail
 
 PX4_ROOT="${PX4_ROOT:-$HOME/Developer/forks/PX4-Autopilot}"
@@ -47,7 +48,7 @@ build() {
   done
   wait
   local extra=()
-  if [ "$name" = crlibm ]; then
+  if [ "$name" = crlibm ] || [ "$name" = cov ]; then
     clang++ -std=gnu++17 -O2 -c "$HERE/../ekf/crlibm.cpp" -o "$obj/crlibm.o"
     extra+=("$obj/crlibm.o")
   fi
@@ -59,6 +60,7 @@ for f in "${FLAVORS[@]}"; do
     strict) build strict -O3 -ffp-contract=off ;;
     crlibm) build crlibm -O3 -ffp-contract=off -fno-builtin ;;
     px4) build px4 -O2 -fno-signed-zeros -fno-trapping-math -freciprocal-math -fno-math-errno ;;
+    cov) build cov -O1 -ffp-contract=off -fno-builtin -fprofile-instr-generate -fcoverage-mapping ;;
     *) echo "unknown flavor $f" >&2; exit 2 ;;
   esac
 done
