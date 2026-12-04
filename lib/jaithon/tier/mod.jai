@@ -24,7 +24,7 @@ from .version import clone_func, has_fallback
 from .thread import thread
 from .f32 import native_f32
 from .ifconv import ifconv
-from .deopt import deopt_ok
+from .deopt import deopt_ok, forward_objects
 from .build import REF_CLASSES
 from std.os import run_checked, temp_dir, pid
 
@@ -292,6 +292,7 @@ pub fn optimize(f: Func, strict: bool = true) -> Func {
     }
     gvn(f)
     forward(f)
+    if forward_objects(f) { cleanup(f) }
     licm(f)
     if promote(f) {
         cleanup(f)
