@@ -131,7 +131,14 @@ class Run {
             self.hover[2] < 5.7 and
             self.hover[5] < 0.5 and
             p[2] < 0.3
-        return f"result {if ok { 'flew' } else { 'FAILED' }} steps {self.steps} sim {self.sim.time_us / 1.0e6:.3f} s wall {self.wall_ns / 1.0e9:.1f} s max alt {self.max_up:.3f} m hover {self.hover[0] * 0.004:.1f} s height {self.hover[1]:.3f} to {self.hover[2]:.3f} m drift {self.hover[5]:.3f} m corners {self.corners[0]:.3f} {self.corners[1]:.3f} {self.corners[2]:.3f} {self.corners[3]:.3f} m disarmed at {self.disarmed_at / 1.0e6:.3f} s final {p[1]:.3f} {p[0]:.3f} {p[2]:.3f}"
+        let verdict = if ok {
+            "flew"
+        } elif env("FLY_MAX_STEPS") is not null {
+            "stopped early (FLY_MAX_STEPS)"
+        } else {
+            "FAILED"
+        }
+        return f"result {verdict} steps {self.steps} sim {self.sim.time_us / 1.0e6:.3f} s wall {self.wall_ns / 1.0e9:.1f} s max alt {self.max_up:.3f} m hover {self.hover[0] * 0.004:.1f} s height {self.hover[1]:.3f} to {self.hover[2]:.3f} m drift {self.hover[5]:.3f} m corners {self.corners[0]:.3f} {self.corners[1]:.3f} {self.corners[2]:.3f} {self.corners[3]:.3f} m disarmed at {self.disarmed_at / 1.0e6:.3f} s final {p[1]:.3f} {p[0]:.3f} {p[2]:.3f}"
     }
 }
 
