@@ -301,9 +301,9 @@ pub class MavlinkFtp {
         for k in HEADER + req[4]..PAYLOAD { req[k] = 0 }
         if req[4] <= 4 and not (req[3] == RSP_NAK and req[HEADER] == ERR_NO_SESSIONS_AVAILABLE) {
             self.last_reply_valid = true
-            self.last_reply = [0, target_system & 0xFF, target_component].concat(
-                req.slice(0, HEADER + 4)
-            )
+            let cached: list[int] = [0, target_system & 0xFF, target_component]
+            cached.extend(req.slice(0, HEADER + 4))
+            self.last_reply = cached
             self.last_reply_target = target_system
         }
         return self._fields(0, target_system, target_component, req)
@@ -319,7 +319,8 @@ pub class MavlinkFtp {
             self.our_errno = _errno_of(e.message)
             return ERR_FILE_NOT_FOUND
         }
-        let entries: list[str] = [".", ".."].concat(names)
+        let entries: list[str] = [".", ".."]
+        entries.extend(names)
         let sep = if dir.len() > 0 and dir[dir.len() - 1] == "/" { "" } else { "/" }
         let out: list[int] = []
         var code = ERR_NONE
