@@ -379,7 +379,7 @@ pub class NetSender {
         let ask = link.keep_all and link.reliable and link.seq - link.acked.load() >= max(1, link.cap // 2)
         let flags = if ask { ACK_REQ } else { 0 }
         if direct {
-            self.batches[link.key].add(data_frame(link.sub, pub_id, link.seq, pseq, ts, s.payload, flags))
+            self.batches[link.key].add_data(link.sub, pub_id, link.seq, pseq, ts, s.payload, flags)
             self.dirty[link.key] = true
         } elif link.unpaced {
             let fd = self.conn(link.key, link.ip, link.port)

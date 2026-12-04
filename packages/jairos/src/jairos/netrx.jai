@@ -2,7 +2,7 @@
 #: reassembly and RELIABLE acknowledgements, and delivery straight into its subscriptions.
 from std.net import UdpSocket
 from std.time import monotonic_ns
-from .jaiwire import Batch, RxStream, parse_header, parse_frames, acknack_frame, ping_frame
+from .jaiwire import Batch, RxStream, parse_header, parse_frames, parse_single_data, acknack_frame, ping_frame
 from .jaiwire import K_DATA, K_FRAG, K_HB
 from .network import NetShared, net_id
 
@@ -216,6 +216,31 @@ pub class NetReceiver {
                 let passed = self.fault.filter(d)
                 if passed == null { continue }
                 d = passed
+            }
+            let one = parse_single_data(d)
+            if one != null {
+                let v: list[any] = one
+                if v[2] != self.shared.domain_id { continue }
+                if g == null { g = self.graph() }
+                let gr1: dict[str, any] = g ?? {}
+                let rk = f"{v[3]}:{v[5]}:{v[6]}"
+                var r = self.rx.get(rk)
+                if r == null {
+                    let proc = self.procs.get(v[3])
+                    if proc == null { continue }
+                    r = self.open_rx(gr1, proc, v[5], v[6])
+                    if r == null { continue }
+                    self.rx[rk] = r
+                }
+                let rx: _Rx = r
+                let req = v[4] & 0x80 != 0
+                if not self.stalled.has(rk) and rx.stream.take_next(v[7], req) and self.hand_over(gr1, rx, v[8], v[9], v[10]) {
+                    if req or rx.stream.ack_now { touched[rk] = rx }
+                    continue
+                }
+                rx.stream.on_data(v[7], v[8], v[9], v[10], req)
+                touched[rk] = rx
+                continue
             }
             let head = parse_header(d)
             if head == null { continue }
