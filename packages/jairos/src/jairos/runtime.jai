@@ -1,14 +1,15 @@
 #: Contexts and the per-isolate runtime: init and shutdown, the inbox every link and wake-up arrives
 #: on, and the refresh that keeps each isolate's endpoints in step with the shared graph.
 from std.isolate import Channel, is_main, current_id
-from std.os import pid, argv
-from std.time import monotonic_ns
+from std.os import pid, argv, home_dir
+from std.time import monotonic_ns, realtime_ns
+from std.io import Path
 from .graph import Domain
 from .names import RosArgs, parse_ros_args
 
 export { RosArgs }
 from .time import TimeSource
-from .log import Logger, set_logger_level, set_default_level, parse_severity, set_console_enabled
+from .log import Logger, set_logger_level, set_default_level, parse_severity, set_console_enabled, set_log_file
 from .host import host_enabled
 from .link import HostGraph, HostPort
 from .transport import Inbox
@@ -52,6 +53,8 @@ pub class Context {
     pub var net_isolate: any
     #: The enclave this context runs as (`security.guard.Security`), or null with security off.
     pub let security: any
+    #: The process log file every isolate of this context appends to, or null.
+    pub var log_file: str?
 
     #: `args` are command-line arguments (ROS arguments go after `--ros-args`). `domain_id`
     #: defaults to `ROS_DOMAIN_ID` or 0; `time` defaults to the real clocks; `debug` defaults to
@@ -96,6 +99,7 @@ pub class Context {
         self.debug = debug ?? __prim__.os_env().get("JAIROS_DEBUG") == "1"
         self.inbox_capacity = inbox_capacity
         self.net_isolate = null
+        self.log_file = null
         if cfg != null and graph != null { self.start_net(cfg, graph) }
     }
 
@@ -458,9 +462,42 @@ pub fn init(
         }
     }
     set_console_enabled(ctx.args.stdout_logs)
+    if context == null and ctx.args.external_lib_logs {
+        try {
+            ctx.log_file = _open_log_file(ctx.args)
+        } catch e: ContextError {
+            ctx.shutdown("logging setup failed")
+            throw e
+        }
+    }
+    set_log_file(ctx.log_file)
     ctx.runtime()
     _default = ctx
     return ctx
+}
+
+#: rcl_logging_spdlog's file: `<ROS_LOG_DIR, else $ROS_HOME/log, else ~/.ros/log>/<name>_<pid>_<ms>.log`,
+#: where name is `--log-file-name` or the program's file stem.
+fn _open_log_file(args: RosArgs) -> str {
+    if args.log_config_file != null {
+        throw ContextError(
+            "failed to configure logging: spdlog logging backend doesn't currently support external configuration"
+        )
+    }
+    let env = __prim__.os_env()
+    let explicit = env.get("ROS_LOG_DIR") ?? ""
+    let home = env.get("ROS_HOME") ?? ""
+    let dir = if explicit != "" {
+        explicit
+    } elif home != "" {
+        f"{home}/log"
+    } else {
+        f"{home_dir()}/.ros/log"
+    }
+    Path(dir).mkdir(parents: true, exist_ok: true)
+    let prog = argv()
+    let name = args.log_file_name ?? (if prog.len() > 0 { Path(prog[0]).stem() } else { "jaithon" })
+    return f"{dir}/{name}_{pid()}_{realtime_ns() // 1_000_000}.log"
 }
 
 #: The default context of this isolate, created on first use in the main isolate. Other isolates

@@ -85,6 +85,8 @@ pub class Domain {
     let changed: Condition
     var cache: dict[str, any]
     var cache_version: int
+    var held: dict[str, any]
+    var holds: int
 
     pub fn init(self, domain_id: int, time: TimeSource, pid: int, host: any = null) {
         self.domain_id = domain_id
@@ -103,6 +105,8 @@ pub class Domain {
         self.changed = Condition()
         self.cache = {"nodes": {}, "endpoints": {}, "inboxes": {}, "isolates": {}, "incompat": {}}
         self.cache_version = -1
+        self.held = {}
+        self.holds = 0
         self.box.send(self.cache)
     }
 
@@ -114,6 +118,7 @@ pub class Domain {
 
     #: The graph as of now: a snapshot shared by readers in this isolate until the next change.
     pub fn snapshot(self) -> dict[str, any] {
+        if self.holds > 0 { return self.held }
         if self.host_moved() { self.update(fn(g: dict[str, any]) -> any { return null }) }
         let v = self.version.load()
         if v == self.cache_version { return self.cache }
@@ -150,11 +155,37 @@ pub class Domain {
     #: Run `change(graph)` with the graph locked, then publish the result, bump the version and wake
     #: every isolate's inbox and every `wait_for_change` caller.
     pub fn update(self, change: any) -> any {
+        if self.holds > 0 { return change(self.held) }
         let g = self.box.recv()
         var result: any = null
-        var inboxes: list[any] = []
         try {
             result = change(g)
+        } finally {
+            self.publish(g)
+        }
+        return result
+    }
+
+    #: Batch graph changes: until the matching `release`, this isolate keeps the graph locked,
+    #: `update` changes it in place and `snapshot` returns it; `release` publishes everything as one
+    #: change. Holds nest. Nothing that waits on another isolate may run while held.
+    pub fn hold(self) -> void {
+        if self.holds == 0 { self.held = self.box.recv() }
+        self.holds += 1
+    }
+
+    #: End a `hold`; the outermost one publishes the batched changes.
+    pub fn release(self) -> void {
+        self.holds -= 1
+        if self.holds > 0 { return }
+        let g = self.held
+        self.held = {}
+        self.publish(g)
+    }
+
+    fn publish(self, g: dict[str, any]) -> void {
+        var inboxes: list[any] = []
+        try {
             inboxes = g["inboxes"].values()
             if self.host != null {
                 self.host.sync(g)
@@ -168,7 +199,6 @@ pub class Domain {
         self.lock.lock()
         self.changed.notify_all()
         self.lock.unlock()
-        return result
     }
 
     #: Wait until the version moves past `seen` or `timeout_ns` passes (negative waits forever).

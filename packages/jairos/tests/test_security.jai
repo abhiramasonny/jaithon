@@ -33,7 +33,7 @@ let POLICY: str = "\n".join(
         "    <enclave path=\"/demo/talker\">",
         "      <profiles>",
         "        <profile ns=\"/\" node=\"talker\">",
-        "          <topics publish=\"ALLOW\"><topic>chatter*</topic><topic>rosout</topic><topic>parameter_events</topic></topics>",
+        "          <topics publish=\"ALLOW\"><topic>chatter*</topic><topic>rosout</topic><topic>parameter_events</topic><topic>jairos/discovery</topic></topics>",
         "          <topics subscribe=\"ALLOW\"><topic>chatter*_quit</topic></topics>",
         "          <services reply=\"ALLOW\"><service>~/get_*</service><service>/peer_*/*</service></services>",
         "        </profile>",
@@ -43,7 +43,7 @@ let POLICY: str = "\n".join(
         "      <profiles>",
         "        <profile ns=\"/\" node=\"listener\">",
         "          <topics subscribe=\"ALLOW\"><topic>chatter*</topic></topics>",
-        "          <topics publish=\"ALLOW\"><topic>chatter*_quit</topic><topic>parameter_events</topic></topics>",
+        "          <topics publish=\"ALLOW\"><topic>chatter*_quit</topic><topic>parameter_events</topic><topic>jairos/discovery</topic></topics>",
         "          <actions call=\"ALLOW\"><action>fibonacci</action></actions>",
         "          <services reply=\"ALLOW\"><service>/listener/*</service></services>",
         "        </profile>",
@@ -54,8 +54,15 @@ let POLICY: str = "\n".join(
         "        <profile ns=\"/\" node=\"rogue\">",
         "          <topics subscribe=\"ALLOW\"><topic>chatter*_quit</topic></topics>",
         "          <topics publish=\"DENY\"><topic>chatter*</topic></topics>",
-        "          <topics publish=\"ALLOW\"><topic>parameter_events</topic></topics>",
+        "          <topics publish=\"ALLOW\"><topic>parameter_events</topic><topic>jairos/discovery</topic></topics>",
         "          <services reply=\"ALLOW\"><service>/peer_rogue/*</service><service>/rogue/*</service></services>",
+        "        </profile>",
+        "      </profiles>",
+        "    </enclave>",
+        "    <enclave path=\"/demo/quiet\">",
+        "      <profiles>",
+        "        <profile ns=\"/\" node=\"quiet\">",
+        "          <topics publish=\"ALLOW\"><topic>parameter_events</topic></topics>",
         "        </profile>",
         "      </profiles>",
         "    </enclave>",
@@ -260,7 +267,10 @@ fn test_policies_wildcards_and_classification() -> void {
 
 fn test_keystore_enclaves_and_signed_documents() -> void {
     let ks = keystore()
-    assert_eq(list_enclaves(ks), ["/demo/listener", "/demo/other", "/demo/rogue", "/demo/talker"])
+    assert_eq(
+        list_enclaves(ks),
+        ["/demo/listener", "/demo/other", "/demo/quiet", "/demo/rogue", "/demo/talker"]
+    )
     let id = load_enclave(ks, "/demo/talker")
     assert_eq(id.enclave, "/demo/talker")
     assert_true(id.permissions.allows("publish", "/chatter_x"))
@@ -619,14 +629,67 @@ fn test_forged_gossip_from_a_secured_host_is_ignored() -> void {
     let bye = f"{{\"t\":\"bye\",\"pid\":{their_pid},\"d\":{DOMAIN},\"h\":{host}}}"
     s.send_to(bytes(bye), "127.0.0.1", port)
     s.send_to(bytes(bye + "\n" + "00" * 64), "127.0.0.1", port)
-    s.close()
+    let insider = Context(
+        args: [],
+        domain_id: DOMAIN,
+        host: false,
+        security_env: env("/demo/talker")
+    )
+    let signed_bye = fn(n: int) -> bytes {
+        let text = f"{{\"t\":\"bye\",\"pid\":{their_pid},\"d\":{DOMAIN},\"h\":{host},\"n\":{n}}}"
+        return bytes(text + "\n" + insider.security.sign_text(text))
+    }
+    s.send_to(signed_bye(__prim__.time_wall() - 10_000_000_000), "127.0.0.1", port)
     let before = got
     spin_for(ex, 1500, || false)
-    assert_eq(node.count_publishers(t), 1, "a forged bye removed the publisher")
+    assert_eq(node.count_publishers(t), 1, "a forged or replayed bye removed the publisher")
     assert_true(got > before + 5, f"delivery stopped after a forged bye: {before} then {got}")
-    quit(node, ex, t)
+    s.send_to(signed_bye(__prim__.time_wall()), "127.0.0.1", port)
+    assert_true(
+        spin_for(ex, 3000, || node.count_publishers(t) == 0),
+        "the same bye, fresh, was not believed"
+    )
+    s.close()
+    insider.shutdown()
     talker.stop()
     net_done(ctx, peer_env)
+}
+
+fn test_only_enclaves_with_the_discovery_permission_speak_for_a_host() -> void {
+    let listener_ctx = Context(
+        args: [],
+        domain_id: DOMAIN,
+        host: false,
+        security_env: env("/demo/listener")
+    )
+    let talker_ctx = Context(
+        args: [],
+        domain_id: DOMAIN,
+        host: false,
+        security_env: env("/demo/talker")
+    )
+    let other_ctx = Context(
+        args: [],
+        domain_id: DOMAIN,
+        host: false,
+        security_env: env("/demo/quiet")
+    )
+    let lax_ctx = Context(
+        args: [],
+        domain_id: DOMAIN,
+        host: false,
+        security_env: env("/demo/quiet", "Permissive")
+    )
+    let sec = listener_ctx.security
+    assert_true(sec.speaks())
+    assert_true(sec.may_speak(talker_ctx.security.signer()))
+    assert_false(other_ctx.security.speaks(), "an enclave without the permission spoke")
+    assert_false(
+        sec.may_speak(other_ctx.security.signer()),
+        "a speaker without the permission was believed"
+    )
+    assert_true(lax_ctx.security.speaks(), "Permissive refuses with a warning only")
+    for c in [listener_ctx, talker_ctx, other_ctx, lax_ctx] { c.shutdown() }
 }
 
 fn test_network_streams_fall_back_to_chacha20_poly1305_when_one_end_has_no_aes() -> void {

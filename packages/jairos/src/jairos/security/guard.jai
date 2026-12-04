@@ -111,6 +111,10 @@ fn _net_statement(
     return f"jairos net|{domain_id}|{pid}|{host}|{ip}|{port}|{key}|{x}|{ciphers}"
 }
 
+#: The reserved topic whose publish permission lets an enclave speak for a host in jaiROS
+#: network discovery when the governance enables join access control.
+pub const DISCOVERY_TOPIC: str = "/jairos/discovery"
+
 fn _truthy(v: str?) -> bool { return v != null and v.lower() == "true" }
 
 #: The security state of one context.
@@ -128,6 +132,7 @@ pub class Security {
     var record: dict[str, any]
     var nets: dict[str, bool]
     var certs: dict[str, any]
+    var speakers: dict[str, bool]
 
     pub fn init(self, identity: Identity, keystore: str, strategy: Strategy) {
         self.identity = identity
@@ -142,6 +147,46 @@ pub class Security {
         self.record = {}
         self.nets = {}
         self.certs = {}
+        self.speakers = {}
+    }
+
+    #: Whether this process may speak for its host in network discovery: with join access control
+    #: on, its permissions must allow publishing `DISCOVERY_TOPIC`. A refusal warns once and is
+    #: allowed anyway under Permissive.
+    pub fn speaks(self) -> bool {
+        if not self.identity.governance.enable_join_access_control { return true }
+        if self.identity.permissions.allows("publish", DISCOVERY_TOPIC) { return true }
+        return self.deny(
+            "speak self",
+            f"enclave {self.identity.enclave} may not speak for this host in network discovery; its permissions in {self.keystore} do not allow publishing {DISCOVERY_TOPIC}"
+        )
+    }
+
+    #: Whether the enclave behind signer fields `who` (see `signer`) may speak for a host: its
+    #: permissions, from this keystore, must allow publishing `DISCOVERY_TOPIC` when join access
+    #: control is on (cached per enclave; Permissive allows with a warning).
+    pub fn may_speak(self, who: dict[str, any]) -> bool {
+        if not self.identity.governance.enable_join_access_control { return true }
+        let enclave = f"{who.get("enclave")}"
+        let known = self.speakers.get(enclave)
+        if known != null { return known }
+        var ok = false
+        try {
+            ok = load_permissions(self.keystore, enclave, self.identity.ca).allows(
+                "publish",
+                DISCOVERY_TOPIC
+            )
+        } catch e: Error {
+            ok = false
+        }
+        if not ok {
+            ok = self.deny(
+                f"speak {enclave}",
+                f"refusing discovery from a host whose speaker runs as enclave {enclave}: its permissions do not allow publishing {DISCOVERY_TOPIC}"
+            )
+        }
+        self.speakers[enclave] = ok
+        return ok
     }
 
     #: The security of a context from the environment, like rcl: `ROS_SECURITY_ENABLE=true` turns

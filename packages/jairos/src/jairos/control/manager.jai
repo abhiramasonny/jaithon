@@ -118,6 +118,8 @@ pub class ControllerManager extends Node {
         self.declare_parameter("robot_description", "")
         self.declare_parameter("gc_pause_budget_us", 200)
         self.enforce_limits = self.declare_parameter("enforce_command_limits", false).value
+        self.resource_manager.limit_on_set = self.enforce_limits
+        self.resource_manager.set_period = 1.0 / float(self.rate_hz)
         for m in string_list_param(self, "plugin_modules") { __prim__.import_module(m) }
         let latched = QoS(1, durability: Durability.TRANSIENT_LOCAL)
         self.activity_pub = self.publisher(
@@ -747,6 +749,8 @@ pub class ControllerManager extends Node {
     #: Update every active controller in chain order, honouring each controller's `update_rate`.
     pub fn update(self, time: Time, period: Duration) -> void {
         var dropped: list[str] = []
+        let rm = self.resource_manager
+        rm.set_this_cycle = {}
         for spec in self.active_order {
             let c = spec.controller
             var p = period
@@ -763,8 +767,14 @@ pub class ControllerManager extends Node {
             spec.last_update_ns = time.nanoseconds
             c.update_count += 1
             var r = ReturnType.ERROR
+            let before = if rm.limit_on_set {
+                c.command_interfaces.map(|ci| rm.values[ci.slot])
+            } else {
+                []
+            }
             try {
                 r = c.update(time, p)
+                if rm.limit_on_set { self.limit_direct_writes(c, before) }
             } catch e: Error {
                 self.get_logger().error(
                     f"Caught exception while updating controller '{spec.name}': {e.message}"
@@ -780,6 +790,17 @@ pub class ControllerManager extends Node {
             self.refresh_chains()
             self.rebuild_order()
             self.publish_activity()
+        }
+    }
+
+    fn limit_direct_writes(self, c: any, before: list[float]) -> void {
+        let rm = self.resource_manager
+        for (i, ci) in c.command_interfaces.enumerate() {
+            if rm.set_this_cycle.has(ci.name) { continue }
+            let v = rm.values[ci.slot]
+            let was = before[i]
+            if v == was or v != v and was != was { continue }
+            rm.values[ci.slot] = rm.limited_value(ci.name, v)
         }
     }
 

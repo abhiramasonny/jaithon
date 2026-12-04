@@ -323,3 +323,87 @@ fn test_malformed_depth_and_png_are_refused() -> void {
         }
     }
 }
+
+fn test_png_parallel_strips_round_trip_at_every_level() -> void {
+    var px: list[int] = []
+    var seed = 12345
+    for y in 0..300 {
+        for x in 0..256 {
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            let noise = if y < 100 {
+                seed % 256
+            } elif y < 200 {
+                (x + y) % 256
+            } else {
+                (x // 16 * 40 + seed % 5) % 256
+            }
+            px.push(noise)
+            px.push((x * 3 + y) % 256)
+            px.push(if y % 37 == 0 { 255 } else { x % 7 })
+        }
+    }
+    for enc in ["rgb8", "bgr8"] {
+        let img = Image(height: 300, width: 256, encoding: enc, step: 768, data: bytes(px))
+        for level in 0..10 {
+            let png = encode_png(img, level)
+            assert_eq(decode_png(png, enc).data, img.data, f"{enc} level {level}")
+        }
+    }
+}
+
+fn _golden_message(src: str, values: list[any], width: int, height: int) -> Image {
+    let wide = src.ends_with("16") or src == "16UC1"
+    let fmt = if src == "32FC1" { "f" } elif wide { "H" } else { "B" }
+    let size = if src == "32FC1" { 4 } elif wide { 2 } else { 1 }
+    let ch = values.len() // (width * height)
+    let msg = Image(height: height, width: width, encoding: src, step: width * ch * size)
+    let data: list[any] = if fmt == "f" { values.map(|v| float(v)) } else { values.map(|v| int(v)) }
+    msg.data = __prim__.bytes_pack(0, f"{values.len()}{fmt}", [data])
+    return msg
+}
+
+fn test_cv_bridge_matches_jazzy_on_every_encoding_pair() -> void {
+    let table = parse(read_file(golden("../cv_bridge.json")))
+    let w: int = table["width"]
+    let h: int = table["height"]
+    let bridge = CvBridge()
+    var failures: list[str] = []
+    var checked = 0
+    for entry in table["cases"] {
+        let src: str = entry["src"]
+        let dst: str = entry["dst"]
+        let msg = _golden_message(src, entry["input"], w, h)
+        if entry.has("error") {
+            try {
+                bridge.imgmsg_to_cv2(msg, dst)
+                failures.push(f"{src}->{dst}: expected error {entry["error"]}")
+            } catch err: CvBridgeError {
+                if err.message != entry["error"] {
+                    failures.push(f"{src}->{dst}: error '{err.message}'")
+                }
+            }
+            continue
+        }
+        let mat = bridge.imgmsg_to_cv2(msg, dst)
+        let shape: list[any] = entry["shape"]
+        if [mat.rows, mat.cols, mat.channels()] != shape.map(|v| int(v)) {
+            failures.push(f"{src}->{dst}: shape {[mat.rows, mat.cols, mat.channels()]} vs {shape}")
+            continue
+        }
+        let got = mat.to_list()
+        let want: list[any] = entry["output"]
+        var bad = -1
+        for i in 0..want.len() {
+            let d = got[i] - float(want[i])
+            let tolerance = if want[i] is float { 1e-6 * max(1.0, float(want[i])) } else { 0.0 }
+            if d > tolerance or d < -tolerance {
+                bad = i
+                break
+            }
+        }
+        if bad >= 0 { failures.push(f"{src}->{dst}: [{bad}] {got[bad]} vs {want[bad]}") }
+        checked += 1
+    }
+    assert_eq(failures.slice(0, min(12, failures.len())), [])
+    assert_true(checked > 200)
+}

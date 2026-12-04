@@ -205,18 +205,33 @@ pub class PublisherEventCallbacks {
     pub let liveliness: any
     pub let incompatible_qos: any
     pub let matched: any
+    pub let incompatible_type: any
 
     pub fn init(
         self,
         deadline: any = null,
         liveliness: any = null,
         incompatible_qos: any = null,
-        matched: any = null
+        matched: any = null,
+        incompatible_type: any = null
     ) {
         self.deadline = deadline
         self.liveliness = liveliness
         self.incompatible_qos = incompatible_qos
         self.matched = matched
+        self.incompatible_type = incompatible_type
+    }
+}
+
+#: `incompatible_type` event: how many endpoints on the topic use another type (Iron+). Registering
+#: the callback turns the type mismatch error into this event, as rcl does.
+pub class IncompatibleTypeStatus {
+    pub let total_count: int
+    pub let total_count_change: int
+
+    pub fn init(self, total_count: int, total_count_change: int) {
+        self.total_count = total_count
+        self.total_count_change = total_count_change
     }
 }
 
@@ -227,6 +242,7 @@ pub class SubscriptionEventCallbacks {
     pub let incompatible_qos: any
     pub let message_lost: any
     pub let matched: any
+    pub let incompatible_type: any
 
     pub fn init(
         self,
@@ -234,13 +250,15 @@ pub class SubscriptionEventCallbacks {
         liveliness: any = null,
         incompatible_qos: any = null,
         message_lost: any = null,
-        matched: any = null
+        matched: any = null,
+        incompatible_type: any = null
     ) {
         self.deadline = deadline
         self.liveliness = liveliness
         self.incompatible_qos = incompatible_qos
         self.message_lost = message_lost
         self.matched = matched
+        self.incompatible_type = incompatible_type
     }
 }
 
@@ -335,6 +353,22 @@ fn _check_type(topic: str, mine: str, my_hash: str, other: dict[str, any]) -> vo
             f"topic {topic} already carries {other["type"]} ({other["node_ns"]} {other["node_name"]}); cannot also use {mine}. Use another topic name or the same type"
         )
     }
+}
+
+fn _type_peers(
+    g: dict[str, any],
+    topic: str,
+    mine: str,
+    my_hash: str,
+    own_id: int
+) -> dict[int, bool] {
+    var out: dict[int, bool] = {}
+    for e in g["endpoints"].values() {
+        if e["topic"] == topic and e["id"] != own_id and (e["type"] != mine or e["hash"] != my_hash) {
+            out[e["id"]] = true
+        }
+    }
+    return out
 }
 
 fn _who(rec: dict[str, any]) -> str {
@@ -438,6 +472,8 @@ pub class Publisher[T] {
     var cb_liveliness: any
     var cb_incompatible: any
     var cb_matched: any
+    var cb_type: any
+    var type_seen: dict[int, bool]
     var deadline_due: int
     var deadline_total: int
     var alive: bool
@@ -479,6 +515,8 @@ pub class Publisher[T] {
         self.cb_liveliness = callbacks.liveliness
         self.cb_incompatible = callbacks.incompatible_qos
         self.cb_matched = callbacks.matched
+        self.cb_type = callbacks.incompatible_type
+        self.type_seen = {}
         self.deadline_total = 0
         self.alive = true
         self.lost_total = 0
@@ -504,7 +542,8 @@ pub class Publisher[T] {
         }
         let me = self.describe_self()
         for p in peers {
-            _check_type(topic, self.type_name, self.type_hash, p)
+            if self.cb_type == null { _check_type(topic, self.type_name, self.type_hash, p) }
+            if p["type"] != self.type_name or p["hash"] != self.type_hash { continue }
             let requested = QoS.from_dict(p["qos"])
             let reasons = check_compatible(resolved, requested)
             if reasons.len() > 0 {
@@ -520,8 +559,10 @@ pub class Publisher[T] {
                 )
             }
         }
-        for p in endpoints_on(g, topic, "pub") {
-            _check_type(topic, self.type_name, self.type_hash, p)
+        if self.cb_type == null {
+            for p in endpoints_on(g, topic, "pub") {
+                _check_type(topic, self.type_name, self.type_hash, p)
+            }
         }
         let rec: dict[str, any] = {
             "id": self.id,
@@ -681,6 +722,17 @@ pub class Publisher[T] {
                     [self.cb_incompatible, IncompatibleQoSStatus(inc[0], change, _POLICIES[inc[1]])]
                 )
             }
+        }
+        if self.cb_type != null { self.note_types(g) }
+    }
+
+    fn note_types(self, g: dict[str, any]) -> void {
+        let now = _type_peers(g, self.topic, self.type_name, self.type_hash, self.id)
+        var fresh = 0
+        for k in now.keys() { if not self.type_seen.has(k) { fresh += 1 } }
+        for k in now.keys() { self.type_seen[k] = true }
+        if fresh > 0 {
+            self.push_event([self.cb_type, IncompatibleTypeStatus(self.type_seen.len(), fresh)])
         }
     }
 
@@ -1147,6 +1199,8 @@ pub class Subscription[T] {
     var cb_incompatible: any
     var cb_lost: any
     var cb_matched: any
+    var cb_type: any
+    var type_seen: dict[int, bool]
     var peers: dict[int, _PeerState]
     var alive_count: int
     var not_alive_count: int
@@ -1202,6 +1256,8 @@ pub class Subscription[T] {
         self.cb_incompatible = callbacks.incompatible_qos
         self.cb_lost = callbacks.message_lost
         self.cb_matched = callbacks.matched
+        self.cb_type = callbacks.incompatible_type
+        self.type_seen = {}
         self.peers = {}
         self.alive_count = 0
         self.not_alive_count = 0
@@ -1227,7 +1283,8 @@ pub class Subscription[T] {
         let g = node.rt.domain.snapshot()
         let me = f"{node.get_fully_qualified_name()} ({self.type_name})"
         for p in endpoints_on(g, topic, "pub") {
-            _check_type(topic, self.type_name, ros_type.TYPE_HASH, p)
+            if self.cb_type == null { _check_type(topic, self.type_name, ros_type.TYPE_HASH, p) }
+            if p["type"] != self.type_name or p["hash"] != ros_type.TYPE_HASH { continue }
             let offered = QoS.from_dict(p["qos"])
             let reasons = check_compatible(offered, resolved)
             if reasons.len() > 0 {
@@ -1243,8 +1300,10 @@ pub class Subscription[T] {
                 )
             }
         }
-        for p in endpoints_on(g, topic, "sub") {
-            _check_type(topic, self.type_name, ros_type.TYPE_HASH, p)
+        if self.cb_type == null {
+            for p in endpoints_on(g, topic, "sub") {
+                _check_type(topic, self.type_name, ros_type.TYPE_HASH, p)
+            }
         }
         let filt = if content_filter != null {
             [content_filter.expression, content_filter.parameters]
@@ -1581,6 +1640,15 @@ pub class Subscription[T] {
                 self.push_event(
                     [self.cb_incompatible, IncompatibleQoSStatus(inc[0], change, _POLICIES[inc[1]])]
                 )
+            }
+        }
+        if self.cb_type != null {
+            let now = _type_peers(g, self.topic, self.type_name, self.msg_type.TYPE_HASH, self.id)
+            var fresh = 0
+            for k in now.keys() { if not self.type_seen.has(k) { fresh += 1 } }
+            for k in now.keys() { self.type_seen[k] = true }
+            if fresh > 0 {
+                self.push_event([self.cb_type, IncompatibleTypeStatus(self.type_seen.len(), fresh)])
             }
         }
     }

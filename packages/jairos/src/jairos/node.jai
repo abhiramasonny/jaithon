@@ -32,6 +32,10 @@ pub class NodeOptions {
     pub var enable_rosout: bool
     #: Collect topic statistics on subscriptions that leave it to the node (rclcpp's default: off).
     pub var enable_topic_statistics: bool
+    #: QoS of the `/clock` subscription under `use_sim_time` (default `QoS.clock()`).
+    pub var clock_qos: QoS?
+    #: Apply `/clock` while the node's own callbacks are not running (see `Node.init`).
+    pub var use_clock_thread: bool
 
     pub fn init(
         self,
@@ -42,8 +46,12 @@ pub class NodeOptions {
         use_intra_process_comms: bool = true,
         start_parameter_services: bool = true,
         enable_rosout: bool = true,
-        enable_topic_statistics: bool = false
+        enable_topic_statistics: bool = false,
+        clock_qos: QoS? = null,
+        use_clock_thread: bool = true
     ) {
+        self.clock_qos = clock_qos
+        self.use_clock_thread = use_clock_thread
         self.cli_args = cli_args
         self.parameter_overrides = parameter_overrides
         self.context = context
@@ -56,6 +64,15 @@ pub class NodeOptions {
 }
 
 var _scoped_options: NodeOptions? = null
+
+fn _feed_clock(rt: any, sub: any, clock: Clock) -> void {
+    rt.pump()
+    loop {
+        let m = sub.take()
+        if m == null { return }
+        clock.set_ros_time_override(m.clock.sec * 1_000_000_000 + m.clock.nanosec)
+    }
+}
 
 #: Run `build()` so that the first node it constructs takes `options`, even when its class does not
 #: pass options on. Component containers build components this way.
@@ -131,6 +148,12 @@ pub class Node {
     var guards: list[GuardCondition]
     pub var rosout: any
     var clock_sub: any
+    #: QoS of the `/clock` subscription under `use_sim_time`.
+    pub var clock_qos: QoS
+    #: With sim time, `/clock` samples are applied whenever this node's clock is read or slept on,
+    #: so a callback blocked in `clock.sleep_for` still sees time move (rclcpp's clock thread; the
+    #: executor applies them too). Off: only the executor applies them.
+    pub var use_clock_thread: bool
     pub var destroyed: bool
     #: Services, clients and other composite entities, destroyed with the node.
     pub var owned: list[any]
@@ -157,7 +180,9 @@ pub class Node {
         start_parameter_event_publisher: bool = true,
         start_type_description_service: bool = true,
         options: NodeOptions? = null,
-        enable_topic_statistics: bool = false
+        enable_topic_statistics: bool = false,
+        clock_qos: QoS? = null,
+        use_clock_thread: bool = true
     ) {
         var extra_args = cli_args
         var extra_overrides = parameter_overrides
@@ -165,6 +190,8 @@ pub class Node {
         var with_rosout = enable_rosout
         var with_services = start_parameter_services
         var with_stats = enable_topic_statistics
+        var clock_q = clock_qos
+        var clock_thread = use_clock_thread
         var given_ctx = context
         let scoped = _take_scoped_options()
         let opts = options ?? scoped
@@ -178,6 +205,8 @@ pub class Node {
             with_rosout = enable_rosout and opts.enable_rosout
             with_services = start_parameter_services and opts.start_parameter_services
             with_stats = enable_topic_statistics or opts.enable_topic_statistics
+            clock_q = clock_qos ?? opts.clock_qos
+            clock_thread = use_clock_thread and opts.use_clock_thread
             given_ctx = context ?? opts.context
         }
         let ctx = given_ctx ?? default_context()
@@ -214,6 +243,8 @@ pub class Node {
         self.guards = []
         self.rosout = null
         self.clock_sub = null
+        self.clock_qos = clock_q ?? QoS.clock()
+        self.use_clock_thread = clock_thread
         self.destroyed = false
         self.owned = []
         self.enable_topic_statistics = with_stats
@@ -242,6 +273,56 @@ pub class Node {
         let me = self.id
         let isolate_rid = rt.rid
         let enclave = ctx.args.enclave ?? "/"
+        ctx.domain.hold()
+        try {
+            self.build(
+                ctx,
+                rt,
+                me,
+                new_name,
+                new_ns,
+                isolate_rid,
+                enclave,
+                logger_name,
+                with_rosout,
+                start_parameter_event_publisher,
+                with_services,
+                start_type_description_service,
+                enable_logger_service
+            )
+        } finally {
+            ctx.domain.release()
+        }
+        self.parameters.listener = self.on_parameters_changed
+        if automatically_declare_parameters_from_overrides {
+            for (k, v) in overrides.items() { self.declare_parameter(k, v) }
+        }
+        if not self.parameters.has("use_sim_time") { self.declare_parameter("use_sim_time", false) }
+        if not self.parameters.has("start_type_description_service") {
+            self.declare_parameter(
+                "start_type_description_service",
+                start_type_description_service,
+                ParameterDescriptor(read_only: true)
+            )
+        }
+    }
+
+    fn build(
+        self,
+        ctx: Context,
+        rt: any,
+        me: int,
+        new_name: str,
+        new_ns: str,
+        isolate_rid: int,
+        enclave: str,
+        logger_name: str,
+        with_rosout: bool,
+        start_parameter_event_publisher: bool,
+        with_services: bool,
+        start_type_description_service: bool,
+        enable_logger_service: bool
+    ) -> void {
         ctx.domain.update(fn(gr: dict[str, any]) -> any {
             gr["nodes"][me] = {"name": new_name, "ns": new_ns, "rid": isolate_rid, "enclave": enclave}
             return null
@@ -279,22 +360,10 @@ pub class Node {
                 PublisherEventCallbacks()
             )
         }
-        self.parameters.listener = self.on_parameters_changed
-        if automatically_declare_parameters_from_overrides {
-            for (k, v) in overrides.items() { self.declare_parameter(k, v) }
-        }
-        if not self.parameters.has("use_sim_time") { self.declare_parameter("use_sim_time", false) }
         if with_services { self.own(ParameterService(self)) }
-        if not self.parameters.has("start_type_description_service") {
-            self.declare_parameter(
-                "start_type_description_service",
-                start_type_description_service,
-                ParameterDescriptor(read_only: true)
-            )
-        }
-        if self.parameters.get("start_type_description_service").value == true {
-            self.own(TypeDescriptionService(self))
-        }
+        let override = self.parameters.overrides.get("start_type_description_service")
+        let describe = if override is bool { override } else { start_type_description_service }
+        if describe { self.own(TypeDescriptionService(self)) }
         if enable_logger_service { self.own(LoggerService(self)) }
     }
 
@@ -356,7 +425,8 @@ pub class Node {
         on_matched: any = null,
         event_callbacks: PublisherEventCallbacks? = null,
         adapter: TypeAdapter? = null,
-        qos_overriding_options: QosOverridingOptions? = null
+        qos_overriding_options: QosOverridingOptions? = null,
+        on_incompatible_type: any = null
     ) -> Publisher[any] {
         self.check_alive()
         let q = self.overridden(
@@ -365,7 +435,7 @@ pub class Node {
             _depth_or_qos(qos, QoS(10)),
             qos_overriding_options
         )
-        let cbs = event_callbacks ?? PublisherEventCallbacks(on_deadline_missed, on_liveliness_lost, on_incompatible_qos, on_matched)
+        let cbs = event_callbacks ?? PublisherEventCallbacks(on_deadline_missed, on_liveliness_lost, on_incompatible_qos, on_matched, on_incompatible_type)
         let p = Publisher[any](self, msg_type, self.resolve_qos_name(topic, q), q, cbs, adapter)
         self.publishers.push(p)
         self.rt.structure += 1
@@ -416,7 +486,8 @@ pub class Node {
         on_matched: any = null,
         event_callbacks: SubscriptionEventCallbacks? = null,
         topic_statistics: TopicStatisticsOptions? = null,
-        qos_overriding_options: QosOverridingOptions? = null
+        qos_overriding_options: QosOverridingOptions? = null,
+        on_incompatible_type: any = null
     ) -> Subscription[any] {
         self.check_alive()
         let q = self.overridden(
@@ -425,7 +496,7 @@ pub class Node {
             _depth_or_qos(qos, QoS(10)),
             qos_overriding_options
         )
-        let cbs = event_callbacks ?? SubscriptionEventCallbacks(on_deadline_missed, on_liveliness_changed, on_incompatible_qos, on_message_lost, on_matched)
+        let cbs = event_callbacks ?? SubscriptionEventCallbacks(on_deadline_missed, on_liveliness_changed, on_incompatible_qos, on_message_lost, on_matched, on_incompatible_type)
         let g = group ?? self.default_group
         let s = Subscription[any](
             self,
@@ -679,6 +750,21 @@ pub class Node {
     #: Keep `entity` (anything with `destroy()`) alive with the node and destroy it with the node.
     pub fn own(self, entity: any) -> void { self.owned.push(entity) }
 
+    #: Add a custom `Waitable` to `group` (default: the node's default group); executors run it
+    #: after timers, subscriptions, guard conditions and QoS events.
+    pub fn add_waitable(self, w: any, group: CallbackGroup? = null) -> void {
+        w.attach(self.rt)
+        let g = group ?? self.default_group
+        g.add(w)
+        self.rt.structure += 1
+    }
+
+    #: Remove a waitable added with `add_waitable`.
+    pub fn remove_waitable(self, w: any) -> void {
+        for g in self.groups { g.remove(w) }
+        self.rt.structure += 1
+    }
+
     #: Remove a publisher.
     pub fn destroy_publisher(self, p: any) -> void {
         p.destroy()
@@ -920,13 +1006,18 @@ pub class Node {
         if on and self.clock_sub == null {
             self.clock.set_ros_time_override(0)
             self.clock.set_ros_time_override_enabled(true)
-            self.clock_sub = self.subscribe(
+            let sub = self.subscribe(
                 ClockMsg,
                 "/clock",
                 |m| self.clock.set_ros_time_override(m.clock.sec * 1_000_000_000 + m.clock.nanosec),
-                qos: QoS.clock()
+                qos: self.clock_qos
             )
+            self.clock_sub = sub
+            if self.use_clock_thread {
+                self.clock.feeder = fn() -> void { _feed_clock(self.rt, sub, self.clock) }
+            }
         } elif not on and self.clock_sub != null {
+            self.clock.feeder = null
             self.destroy_subscription(self.clock_sub)
             self.clock_sub = null
             self.clock.set_ros_time_override_enabled(false)

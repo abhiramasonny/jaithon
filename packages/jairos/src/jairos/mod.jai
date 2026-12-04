@@ -38,6 +38,7 @@ from .time import Duration, Time, Clock, ClockType, ClockChange, ClockMismatchEr
 from .time import TimeJump, JumpHandle, Rate, hz, ms, sec
 from .qos import QoS, History, Reliability, Durability, Liveliness, PolicyKind, QoSIncompatibleError
 from .qos import Incompatibility, check_compatible, policy_name
+from .qos import QoSPresetProfiles, preset_profile, preset_short_keys, qos_profile_from_short_key
 from .names import InvalidNameError, RosArgsError, RemapRule, RosArgs, validate_node_name, validate_namespace
 from .names import validate_topic_name, validate_full_topic_name, expand_topic_name, parse_ros_args, is_hidden
 from .filter import ContentFilter, FilterError
@@ -46,9 +47,9 @@ from .log import Logger, Severity, get_logger, set_logger_level, set_default_lev
 from .runtime import Context, ContextError, init, ok, shutdown, default_context
 from .endpoint import Publisher, Subscription, SerializedMessage, TypeAdapter, MessageInfo, LinkStats
 from .endpoint import DeadlineMissedStatus, LivelinessLostStatus, LivelinessChangedStatus, MessageLostStatus
-from .endpoint import IncompatibleQoSStatus, MatchedStatus, PublisherEventCallbacks, SubscriptionEventCallbacks
+from .endpoint import IncompatibleQoSStatus, IncompatibleTypeStatus, MatchedStatus, PublisherEventCallbacks, SubscriptionEventCallbacks
 from .endpoint import TypeMismatchError, BackPressureError, MessageMutatedError, LoanError
-from .entities import Timer, TimerInfo, GuardCondition, GuardHandle, CallbackGroup, CallbackGroupType, Future
+from .entities import Timer, TimerInfo, GuardCondition, GuardHandle, CallbackGroup, CallbackGroupType, Future, Waitable
 from .node import Node, NodeOptions
 from .qos_overrides import QosOverridingOptions, QosCallbackResult, InvalidQosOverridesError
 from .params import Parameter, ParameterType, ParameterDescriptor, SetParametersResult, ParameterCallbackHandle, ParameterStore
@@ -59,7 +60,7 @@ from .yaml import parse_yaml, dump_yaml, YamlError
 from .param_services import ParameterService, TypeDescriptionService, LoggerService, ParameterEventHandler, ParameterEventCallbackHandle
 from .param_services import AsyncParametersClient, SyncParametersClient, get_parameter_from_event, get_parameters_from_event
 from .executor import SingleThreadedExecutor, StaticSingleThreadedExecutor, EventsExecutor, MultiThreadedExecutor
-from .executor import WaitSet, WaitResult, spin, spin_once, spin_until_future_complete, run
+from .executor import WaitSet, WaitResult, static_wait_set, spin, spin_once, spin_until_future_complete, run
 from .info import topic_info, describe_topic
 from .topic_stats import TopicStatisticsOptions, TopicStatisticsState, SubscriptionStatistics
 from .link import TopicLink, Loan, HostGraph
@@ -86,6 +87,7 @@ from .launch.packages import package_index, PackageIndex
 export { Duration, Time, Clock, ClockType, ClockChange, ClockMismatchError, TimeSource, JumpThreshold }
 export { TimeJump, JumpHandle, Rate, hz, ms, sec }
 export { QoS, History, Reliability, Durability, Liveliness, PolicyKind, QoSIncompatibleError }
+export { QoSPresetProfiles, preset_profile, preset_short_keys, qos_profile_from_short_key }
 export { Incompatibility, check_compatible, policy_name }
 export { InvalidNameError, RosArgsError, RemapRule, RosArgs, validate_node_name, validate_namespace }
 export { validate_topic_name, validate_full_topic_name, expand_topic_name, parse_ros_args, is_hidden }
@@ -98,9 +100,9 @@ export { Context, ContextError, init, ok, shutdown, default_context }
 pub fn vec3(x: float = 0.0, y: float = 0.0, z: float = 0.0) -> Vector3 { return Vector3(x, y, z) }
 export { Publisher, Subscription, SerializedMessage, TypeAdapter, MessageInfo, LinkStats }
 export { DeadlineMissedStatus, LivelinessLostStatus, LivelinessChangedStatus, MessageLostStatus }
-export { IncompatibleQoSStatus, MatchedStatus, PublisherEventCallbacks, SubscriptionEventCallbacks }
+export { IncompatibleQoSStatus, IncompatibleTypeStatus, MatchedStatus, PublisherEventCallbacks, SubscriptionEventCallbacks }
 export { TypeMismatchError, BackPressureError, MessageMutatedError, LoanError }
-export { Timer, TimerInfo, GuardCondition, GuardHandle, CallbackGroup, CallbackGroupType, Future }
+export { Timer, TimerInfo, GuardCondition, GuardHandle, CallbackGroup, CallbackGroupType, Future, Waitable }
 export { Node, NodeOptions }
 export { QosOverridingOptions, QosCallbackResult, InvalidQosOverridesError }
 export { Parameter, ParameterType, ParameterDescriptor, SetParametersResult, ParameterCallbackHandle, ParameterStore }
@@ -111,7 +113,7 @@ export { parse_yaml, dump_yaml, YamlError }
 export { ParameterService, TypeDescriptionService, LoggerService, ParameterEventHandler, ParameterEventCallbackHandle }
 export { AsyncParametersClient, SyncParametersClient, get_parameter_from_event, get_parameters_from_event }
 export { SingleThreadedExecutor, StaticSingleThreadedExecutor, EventsExecutor, MultiThreadedExecutor }
-export { WaitSet, WaitResult, spin, spin_once, spin_until_future_complete, run }
+export { WaitSet, WaitResult, static_wait_set, spin, spin_once, spin_until_future_complete, run }
 export { topic_info, describe_topic, TopicLink, Loan, HostGraph, RegistryError }
 export { NetConfig, net_config_from_env }
 export { TopicStatisticsOptions, TopicStatisticsState, SubscriptionStatistics }

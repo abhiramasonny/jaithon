@@ -261,6 +261,27 @@ fn test_x500_details() -> void {
     assert_true((loader.resolve_uri(mesh.uri) ?? "").ends_with("x500_base/meshes/NXP-HGD-CF.dae"))
 }
 
+fn test_uri_resolver_hook() -> void {
+    let world = "<sdf version='1.11'><world name='w'><include><uri>https://fuel.gazebosim.org/1.0/me/models/fuel_box</uri>" +
+        "<name>box1</name></include></world></sdf>"
+    assert_throws(SdfError, || SdfLoader([]).parse(world))
+    let seen: list[str] = []
+    let resolver = fn(uri: str, base: str) -> str? {
+        seen.push(uri)
+        if uri.ends_with("/models/fuel_box") {
+            return "packages/jairos/tests/golden/sdf_resolver/fuel_box"
+        }
+        return null
+    }
+    let sdf = SdfLoader([], resolver).parse(world)
+    let w = sdf.world() ?? (throw ValueError("no world"))
+    assert_eq(w.models.len(), 1)
+    assert_eq(w.models[0].name, "box1")
+    assert_eq(w.models[0].links[0].name, "body")
+    assert_eq(seen, ["https://fuel.gazebosim.org/1.0/me/models/fuel_box"])
+    assert_true(SdfLoader([], resolver).resolve_uri("https://example.com/other") is null)
+}
+
 fn test_merge_and_relative_to_by_hand() -> void {
     let dir = home_dir() + "/Developer/projects/misc/jaithon"
     let text = "<sdf version='1.9'><model name='outer'><pose>1 0 0 0 0 0</pose><link name='a'><pose>0 0 1 0 0 0</pose></link>" +

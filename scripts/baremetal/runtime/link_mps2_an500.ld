@@ -38,5 +38,23 @@ SECTIONS
         _ebss = .;
     } > RAM AT > RAM
 
+    _sibig = LOADADDR(.bm_bigdata);
+
+    .bm_bigdata : ALIGN(8)
+    {
+        _sbigdata = .;
+        *(.bm_bigdata*)
+        . = ALIGN(8);
+        _ebigdata = .;
+    } > RAM AT > FLASH
+
+    .bm_big (NOLOAD) : ALIGN(8)
+    {
+        _sbigbss = .;
+        *(.bm_big*)
+        . = ALIGN(8);
+        _ebigbss = .;
+    } > RAM
+
     /DISCARD/ : { *(.ARM.exidx*) *(.comment) }
 }

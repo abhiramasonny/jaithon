@@ -23,9 +23,9 @@ run_qemu() {
         -icount shift=5,sleep=off -kernel "$1"
 }
 
-cc -O1 -I"$root/scripts/baremetal/runtime" "$root/tests/baremetal/fmt_host_test.c" \
-    "$root/scripts/baremetal/runtime/fmt.c" -o "$out/fmt_host_test" -lm \
-    && "$out/fmt_host_test" >/dev/null && echo "ok   float formatter matches libc" || fail "float formatter"
+JAITHON_PATH="$root/lib" "$jaithon" run "$root/tests/baremetal/fmt_test.jai" >"$out/fmt_test.txt" 2>&1 \
+    && echo "ok   Jaithon float formatter matches the host's {x:.Nf} ($(sed 's/^fmt_test: //' "$out/fmt_test.txt"))" \
+    || { fail "float formatter"; cat "$out/fmt_test.txt" >&2; }
 
 for demo in quat_integrate kalman15 attitude_loop; do
     src="$root/tests/baremetal/$demo.jai"
@@ -87,6 +87,53 @@ if [[ -x "$renode" ]]; then
     done
     grep -q -E '^ticks [0-9]+ overruns 0$' "$out/attitude_loop.h7.txt" || fail "attitude_loop: Renode timing lines"
     grep -E '^cycles per iteration' "$out/attitude_loop.h7.txt" | sed 's/^/renode stm32h743 (64 MHz HSI model): /'
+
+    if "$root/scripts/baremetal/build.sh" "$root/tests/baremetal/stm32_drivers.jai" -b stm32h743 >"$out/drivers.build.log" 2>&1; then
+        printf '%s\n' 'using sysbus' 'mach create "h7"' 'machine LoadPlatformDescription @platforms/cpus/stm32h743.repl' \
+            "machine LoadPlatformDescription @$root/scripts/baremetal/renode/sensors.repl" \
+            'emulation CreateUARTHub "hub"' 'connector Connect usart1 hub' 'connector Connect usart2 hub' \
+            "usart3 CreateFileBackend @$out/drivers.h7.txt true" "sysbus LoadELF @$out/stm32_drivers-stm32h743.elf" \
+            'emulation RunFor "2"' 'quit' >"$out/drivers.resc"
+        rm -f "$out/drivers.h7.txt"
+        (cd "$renode_dir" && perl -e 'alarm 120; exec @ARGV' ./renode --disable-xwt --console --plain "$out/drivers.resc") >"$out/drivers.renode.log" 2>&1
+        if diff "$root/tests/baremetal/stm32_drivers.expected" "$out/drivers.h7.txt" >"$out/drivers.diff"; then
+            echo "ok   stm32_drivers: PLL 480 MHz, NVIC/TIM6 interrupts, GPIO, DMA, USART interrupt receive, PWM, DShot, SPI, I2C on Renode"
+        else
+            fail "stm32_drivers: Renode output differs"; cat "$out/drivers.diff" >&2
+        fi
+    else
+        fail "stm32_drivers: build"; cat "$out/drivers.build.log" >&2
+    fi
+
+    if "$root/scripts/baremetal/build.sh" "$root/tests/baremetal/stm32f7_drivers.jai" -b stm32f767 >"$out/f7drivers.build.log" 2>&1; then
+        printf '%s\n' 'using sysbus' 'mach create "f7"' 'machine LoadPlatformDescription @platforms/boards/nucleo_f767zi.repl' \
+            "machine LoadPlatformDescription @$root/scripts/baremetal/renode/f767_sensors.repl" \
+            'emulation CreateUARTHub "hub"' 'connector Connect usart1 hub' 'connector Connect usart2 hub' \
+            "usart3 CreateFileBackend @$out/f7drivers.txt true" "sysbus LoadELF @$out/stm32f7_drivers-stm32f767.elf" \
+            'emulation RunFor "2"' 'quit' >"$out/f7drivers.resc"
+        rm -f "$out/f7drivers.txt"
+        (cd "$renode_dir" && perl -e 'alarm 120; exec @ARGV' ./renode --disable-xwt --console --plain "$out/f7drivers.resc") >"$out/f7drivers.renode.log" 2>&1
+        if diff "$root/tests/baremetal/stm32f7_drivers.expected" "$out/f7drivers.txt" >"$out/f7drivers.diff"; then
+            echo "ok   stm32f7_drivers: second target, Nucleo-F767ZI: PLL 216 MHz, TIM6 interrupts, GPIO, DMA2, USART interrupt receive, SPI ICM-20948, I2C BMP180 on Renode"
+        else
+            fail "stm32f7_drivers: Renode output differs"; cat "$out/f7drivers.diff" >&2
+        fi
+    else
+        fail "stm32f7_drivers: build"; cat "$out/f7drivers.build.log" >&2
+    fi
+
+    hil_mode="${BAREMETAL_HIL:-short}"
+    case "$hil_mode" in 0|short|full) ;; *) fail "BAREMETAL_HIL must be 0, short or full, not $hil_mode"; hil_mode=0 ;; esac
+    if [[ "$hil_mode" != 0 ]] && command -v socat >/dev/null; then
+        if "$root/scripts/baremetal/hil/run.sh" "$out/hil" "$hil_mode" >"$out/hil.log" 2>&1; then
+            grep -E '^(ok|result|cycles|compare)' "$out/hil.log" | sed 's/^/hil: /'
+            echo "ok   jaipx4 hil ($hil_mode): flight core on Renode stm32h743 matched the host run step for step"
+        else
+            fail "jaipx4 hil"; tail -20 "$out/hil.log" >&2
+        fi
+    else
+        echo "skip jaipx4 hil (BAREMETAL_HIL=0 or socat missing; BAREMETAL_HIL=full flies the whole scenario)"
+    fi
 else
     echo "skip Renode stm32h743 runs (renode not found; set RENODE=/path/to/renode)"
 fi

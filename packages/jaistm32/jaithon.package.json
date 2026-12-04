@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "name": "jaistm32",
+  "version": "0.1.0",
+  "description": "STM32H7 (Cortex-M7) drivers in typed Jaithon over a register runtime: clocks, NVIC, SysTick, GPIO, USART, DMA, timers, PWM, DShot, SPI, I2C",
+  "source": "src",
+  "dependencies": {}
+}
