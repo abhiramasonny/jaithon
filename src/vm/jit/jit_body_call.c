@@ -534,10 +534,12 @@ bool emitCall(Emit *e, ObjFunction *fn, const uint8_t *code, int *offp) {
         e->selfSlow[si].resultReg = resultReg;
         e->selfSlow[si].stub      = -1;
         e->selfSlow[si].callee    = NULL;
-        e->selfSlow[si].retType   = e->returnKind == SLOT_INST ? (int)OBJ_INSTANCE
+        bool instRet = e->returnKind == SLOT_INST ||
+                       e->returnKind == SLOT_MAYBE_INST;
+        e->selfSlow[si].retType   = instRet ? (int)OBJ_INSTANCE
                                    : e->returnKind == SLOT_LIST ? (int)OBJ_LIST
                                                                  : -1;
-        e->selfSlow[si].retShape  = e->returnKind == SLOT_INST ? e->returnShape : 0;
+        e->selfSlow[si].retShape  = instRet ? e->returnShape : 0;
         if (!deoptRecordAt(e, (uint32_t)off, false,
                            &e->selfSlow[si].deoptBail)) {
             return false;
