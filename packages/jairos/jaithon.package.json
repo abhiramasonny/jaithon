@@ -6,6 +6,7 @@
   "source": "src",
   "dependencies": {
     "jaicv": "^0.1.0",
-    "jaiyaml": "^0.1.0"
+    "jaiyaml": "^0.1.0",
+    "jaiplot": "^0.1.0"
   }
 }
