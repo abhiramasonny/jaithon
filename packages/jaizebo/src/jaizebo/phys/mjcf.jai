@@ -608,6 +608,7 @@ pub class MjcfLoader {
         let name = a.get("name") ?? ""
         if a.has("file") {
             self._issue(f"hfield {name}: file= is not supported; hfield skipped")
+            self.hfield_ids[name] = -1
             return
         }
         let nrow = _int(a, "nrow", 0)
@@ -806,7 +807,20 @@ pub class MjcfLoader {
             pos = p
             quat = q
         }
+        var hid = -1
+        if k == GEOM_HFIELD {
+            let hname = a.get("hfield") ?? ""
+            hid = self.hfield_ids.get(hname) ?? -2
+            if hid == -2 {
+                throw ValueError(f"MJCF: geom {a.get("name") ?? ""} uses unknown hfield {hname}")
+            }
+            if hid < 0 {
+                self._issue(f"geom {a.get("name") ?? ""} uses skipped hfield {hname}; geom skipped")
+                return
+            }
+        }
         let g = self.b.add_geom(a.get("name") ?? "", body, k, size)
+        if k == GEOM_HFIELD { g.mesh = hid }
         g.pos = pos
         g.quat = quat
         if k == GEOM_MESH {
@@ -814,12 +828,6 @@ pub class MjcfLoader {
             let mid = self.mesh_ids.get(mname)
             if mid is null { throw ValueError(f"MJCF: geom {g.name} uses unknown mesh {mname}") }
             g.mesh = mid ?? -1
-        }
-        if k == GEOM_HFIELD {
-            let hname = a.get("hfield") ?? ""
-            let hid = self.hfield_ids.get(hname)
-            if hid is null { throw ValueError(f"MJCF: geom {g.name} uses unknown hfield {hname}") }
-            g.mesh = hid ?? -1
         }
         g.contype = _int(a, "contype", 1)
         g.conaffinity = _int(a, "conaffinity", 1)
