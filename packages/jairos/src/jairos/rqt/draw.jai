@@ -80,5 +80,13 @@ pub fn arrow(
     let bx = x1 - ux * head
     let by = y1 - uy * head
     let half = head * 0.45
-    c.fill_triangle(int(x1), int(y1), int(bx - uy * half), int(by + ux * half), int(bx + uy * half), int(by - ux * half), color)
+    c.fill_triangle(
+        int(x1),
+        int(y1),
+        int(bx - uy * half),
+        int(by + ux * half),
+        int(bx + uy * half),
+        int(by - ux * half),
+        color
+    )
 }
