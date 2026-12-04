@@ -2,7 +2,16 @@
 #: that pans and zooms to keep its subject framed. Each returns a std.render `Camera` per frame.
 import std.math as math
 from std.linalg import quat, transform, vec3
-from std.render import Camera, look_at
+from std.render import Camera, RenderSettings, TONEMAP_ACES, look_at
+
+#: The look the demos record with: the renderer's photoreal settings with ACES tone mapping (more contrast and
+#: saturation than AgX for a sunlit outdoor scene) and a third of a stop under.
+pub fn demo_settings() -> RenderSettings {
+    let s = RenderSettings()
+    s.tonemap = TONEMAP_ACES
+    s.exposure_compensation = -0.3
+    return s
+}
 
 #: The point to aim at from `eye` so that `subject` lands `thirds` of the half-width right of center (negative
 #: is left; -1/3 puts it on the left third line) for a 16:9 frame with vertical field of view `fov_y`.

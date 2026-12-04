@@ -4,9 +4,9 @@
 import std.math as math
 import std.os as os
 from std.linalg import vec3
-from std.render import Camera, RASTER, RenderSettings, record_scene
+from std.render import Camera, RASTER, record_scene
 from std.time import monotonic_ns
-from jaizebo.cinema import OrbitRig, Tripod, blend
+from jaizebo.cinema import OrbitRig, Tripod, blend, demo_settings
 from jaizebo.environment import Environment
 from jaizebo.phys.appearance import MaterialSpec
 from jaizebo.phys.mjcf import load_mjcf
@@ -288,6 +288,6 @@ record_scene(
     codec: "h264",
     quality: 24000000.0,
     mode: RASTER,
-    settings: RenderSettings()
+    settings: demo_settings()
 )
 print(f"panda: {frames} frames rendered in {(monotonic_ns() - start) / 1e9:.1f} s -> {out}")

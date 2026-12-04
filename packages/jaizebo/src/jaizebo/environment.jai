@@ -54,8 +54,8 @@ pub class Environment {
         let sky = self.scene.sky
         let hdr = f"{self.assets}/hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr"
         if kind != "lab" and Path(hdr).is_file() {
-            sky.use_map(EnvironmentMap(read_bytes(hdr)), 1.0)
-            sky.intensity = 1.0
+            sky.use_map(EnvironmentMap(read_bytes(hdr)), 1.8)
+            sky.intensity = 0.75
         } else {
             sky.model = SKY_PHYSICAL
             sky.set_sun(0.75, -2.2)
@@ -65,16 +65,27 @@ pub class Environment {
         }
         sky.sun_radius = 0.0047
         sky.ground_albedo = [0.1, 0.1, 0.06]
-        sky.fog = if kind == "lab" { 0.0 } else { 0.0011 }
+        sky.fog = if kind == "lab" { 0.0 } else { VISIBILITY_FOG }
         sky.shadow_distance = 40.0
         sky.cascades = 4
         self.scene.update_sky()
     }
 
-    fn _surface(self, name: str, tile: float, fallback: int) -> Material {
+    fn _surface(
+        self,
+        name: str,
+        tile: float,
+        fallback: int,
+        tint: list[float] = [1.0, 1.0, 1.0, 1.0]
+    ) -> Material {
         let set = texture_set(f"{self.assets}/textures/{name}", tile)
-        if set is not null { return set ?? procedural_material(fallback, tile) }
-        return procedural_material(fallback, tile)
+        let mat = if set is not null {
+            set ?? procedural_material(fallback, tile)
+        } else {
+            procedural_material(fallback, tile)
+        }
+        mat.base_color = tint
+        return mat
     }
 
     fn _add(self, mesh: Mesh, mat: Material, m: list[float]) -> Node {
@@ -116,7 +127,7 @@ pub class Environment {
 
     fn _ground(self, kind: str, tile: float, z: float, hills: float) -> void {
         let mat = if kind == "grass" {
-            self._surface("aerial_grass_rock", tile, SURFACE_GRASS)
+            self._surface("aerial_grass_rock", tile, SURFACE_GRASS, [0.7, 0.92, 0.6, 1.0])
         } else {
             self._surface("concrete_floor_worn_001", tile, SURFACE_CONCRETE)
         }
@@ -124,7 +135,7 @@ pub class Environment {
     }
 
     fn _apron(self) -> void {
-        let mat = self._surface("asphalt_02", 4.0, SURFACE_ASPHALT)
+        let mat = self._surface("asphalt_02", 4.0, SURFACE_ASPHALT, [0.62, 0.62, 0.64, 1.0])
         let _a = self._add(Mesh(plane(36.0, 36.0, 1.0)), mat, translation16(5.0, 5.0, 0.0))
         let paint = Material([0.82, 0.82, 0.78, 1.0], 0.0, 0.6)
         let yellow = Material([0.85, 0.62, 0.05, 1.0], 0.0, 0.6)
@@ -443,6 +454,10 @@ pub class Environment {
         self.add_cone(-6.0, -7.0)
     }
 }
+
+#: Fog extinction per meter for about 30 km of visibility (Koschmieder: 3.912 / 30000): a clear day, where only
+#: the far hills pick up aerial perspective.
+pub const VISIBILITY_FOG: float = 0.00013
 
 fn _yaw16(x: float, y: float, z: float, yaw: float) -> list[float] {
     let c = math.cos(yaw)
