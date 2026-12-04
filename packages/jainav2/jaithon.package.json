@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "name": "jainav2",
+  "version": "0.1.0",
+  "description": "jainav2: Nav2 Jazzy on jaiROS (map server, costmaps, planners, controllers, behavior trees, BT navigator, behaviors, smoothers, collision monitor, waypoint follower, lifecycle manager, docking)",
+  "source": "src",
+  "dependencies": {
+    "jairos": "^0.1.0"
+  }
+}

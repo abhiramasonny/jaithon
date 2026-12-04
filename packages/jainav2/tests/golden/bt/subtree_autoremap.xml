@@ -1,0 +1,18 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="2">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <Script code="shared := 3"/>
+      <SubTree ID="Sub" _autoremap="true"/>
+      <SubTree ID="Sub2" name="named" _autoremap="false" shared="{=}"/>
+      <CheckInt value="{shared}" expected="8"/>
+    </Sequence>
+  </BehaviorTree>
+  <BehaviorTree ID="Sub">
+    <Sequence>
+      <Script code="shared += 1; _private := 7; local := 2"/>
+    </Sequence>
+  </BehaviorTree>
+  <BehaviorTree ID="Sub2">
+    <Script code="shared += 4"/>
+  </BehaviorTree>
+</root>

@@ -1,0 +1,9 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="5">
+  <BehaviorTree ID="Main">
+    <Fallback name="fb">
+      <Step name="a" plan="F"/>
+      <Plan name="p" plan="R,F,S"/>
+      <Step name="c" plan="S"/>
+    </Fallback>
+  </BehaviorTree>
+</root>

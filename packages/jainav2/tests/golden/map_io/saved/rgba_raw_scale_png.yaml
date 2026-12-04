@@ -1,0 +1,7 @@
+image: rgba_raw_scale_png.png
+mode: scale
+resolution: 0.050
+origin: [-1.500, 2.250, 0.3]
+negate: 0
+occupied_thresh: 0.650
+free_thresh: 0.250

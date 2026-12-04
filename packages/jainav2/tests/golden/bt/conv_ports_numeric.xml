@@ -1,0 +1,13 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="2">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <Script code="r := 2.5; i := 3; whole := 4.0; flag := true"/>
+      <ForceSuccess><AddInts name="frac" a="{r}" sum="{s1}"/></ForceSuccess>
+      <AddInts name="whole" a="{whole}" sum="{s2}"/>
+      <Scale x="{i}" y="{y}"/>
+      <Toggle flag="{f}"/>
+      <Script code="g := f &amp;&amp; true; h := !f; k := f + 1; m := flag + 1"/>
+      <SetBlackboard output_key="as_text" value="{i}"/>
+    </Sequence>
+  </BehaviorTree>
+</root>

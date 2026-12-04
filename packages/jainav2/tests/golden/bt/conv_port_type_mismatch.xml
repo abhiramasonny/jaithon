@@ -1,0 +1,8 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="1">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <Toggle flag="{f}"/>
+      <CheckInt value="{f}" expected="1"/>
+    </Sequence>
+  </BehaviorTree>
+</root>

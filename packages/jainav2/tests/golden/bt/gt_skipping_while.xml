@@ -1,0 +1,15 @@
+<root BTCPP_format="4" ticks="2">
+  <!-- gtest_skipping.cpp SkippingLogic.WhileSkip (both variants in one tree) -->
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <Script code=" doit:=true "/>
+      <Sequence>
+        <Step name="TestA" _while="doit"/>
+      </Sequence>
+      <Script code=" doit:=false "/>
+      <Sequence>
+        <Step name="TestB" _while="doit"/>
+      </Sequence>
+    </Sequence>
+  </BehaviorTree>
+</root>

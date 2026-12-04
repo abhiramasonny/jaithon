@@ -1,0 +1,8 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="4">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <RunOnce name="skip_after"><Step name="a" plan="S"/></RunOnce>
+      <RunOnce name="same_after" then_skip="false"><Step name="b" plan="S"/></RunOnce>
+    </Sequence>
+  </BehaviorTree>
+</root>

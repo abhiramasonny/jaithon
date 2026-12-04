@@ -1,0 +1,14 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="2">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <Script code="rootval := 1"/>
+      <SubTree ID="Sub" mapped="{rootval}"/>
+      <CheckInt value="{@fromsub}" expected="2"/>
+    </Sequence>
+  </BehaviorTree>
+  <BehaviorTree ID="Sub">
+    <Sequence>
+      <Script code="@fromsub := mapped + 1; local := 5"/>
+    </Sequence>
+  </BehaviorTree>
+</root>

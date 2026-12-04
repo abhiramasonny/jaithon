@@ -1,0 +1,13 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="5" halt_after="4">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <Script code="hits := 0"/>
+      <Step name="ok" plan="S" _onSuccess="hits += 1" _onFailure="hits += 100" _post="always := 1"/>
+      <Fallback>
+        <Step name="bad" plan="F" _onSuccess="hits += 1000" _onFailure="hits += 10" _post="hits += 5"/>
+        <Step name="rescue" plan="S"/>
+      </Fallback>
+      <Plan name="slow" plan="R,R,R,R" _onHalted="halted := 1" _post="slowpost := 1"/>
+    </Sequence>
+  </BehaviorTree>
+</root>

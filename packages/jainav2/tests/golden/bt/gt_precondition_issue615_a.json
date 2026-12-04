@@ -1,0 +1,1 @@
+{"ticks":[{"root":"RUNNING","events":[[1,"KeepRunningUntilFailure","IDLE","RUNNING"],[2,"AlwaysSuccess","IDLE","SUCCESS"],[2,"AlwaysSuccess","SUCCESS","IDLE"]]},{"root":"RUNNING","events":[[2,"AlwaysSuccess","IDLE","SUCCESS"],[2,"AlwaysSuccess","SUCCESS","IDLE"]]}],"blackboards":{"<root>":{"check":{"t":"real","v":1}}},"error":null}

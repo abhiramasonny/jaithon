@@ -1,0 +1,13 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="3">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <Script code="x := 1; y := 0"/>
+      <Step name="succeeds_without_tick" plan="F" _successIf="x == 1"/>
+      <Step name="not_failed" plan="S" _failureIf="y == 1"/>
+      <Step name="skipped" plan="F" _skipIf="x == 1"/>
+      <Step name="only_if_false" plan="F" _onlyIf="y == 1"/>
+      <Step name="on_start" plan="S" _onStart="z := 7"/>
+      <Step name="fails_by_condition" plan="S" _failureIf="x == 1"/>
+    </Sequence>
+  </BehaviorTree>
+</root>
