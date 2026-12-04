@@ -146,6 +146,7 @@ pub fn main(args: list[str]) -> int {
         return f(args[1:])
     } catch e: Error {
         if (os.env("JROS_TRACEBACK") ?? "") != "" { throw e }
+        if e is RuntimeError and e.message == "interrupted" { return 2 }
         stderr.write(f"jros {args[0]}: {type_of(e)}: {e.message}\n")
         return 1
     }

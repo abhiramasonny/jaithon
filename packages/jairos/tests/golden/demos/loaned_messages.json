@@ -25,12 +25,12 @@
   "talker": {
    "stdout": [],
    "stderr": [
-    "[INFO] [T] [rclcpp]: Currently used middleware can't loan messages. Local allocator will be used.",
     "[INFO] [T] [loaned_message_talker]: Publishing: '1.000000'",
     "[INFO] [T] [rclcpp]: Currently used middleware can't loan messages. Local allocator will be used.",
     "[INFO] [T] [loaned_message_talker]: Publishing: 'Hello World: 1'",
     "[INFO] [T] [loaned_message_talker]: Publishing: '2.000000'",
-    "[INFO] [T] [loaned_message_talker]: Publishing: 'Hello World: 2'"
+    "[INFO] [T] [loaned_message_talker]: Publishing: 'Hello World: 2'",
+    "[INFO] [T] [loaned_message_talker]: Publishing: '3.000000'"
    ],
    "exit": null
   }

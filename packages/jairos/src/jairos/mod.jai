@@ -50,6 +50,7 @@ from .endpoint import IncompatibleQoSStatus, MatchedStatus, PublisherEventCallba
 from .endpoint import TypeMismatchError, BackPressureError, MessageMutatedError, LoanError
 from .entities import Timer, TimerInfo, GuardCondition, GuardHandle, CallbackGroup, CallbackGroupType, Future
 from .node import Node, NodeOptions
+from .qos_overrides import QosOverridingOptions, QosCallbackResult, InvalidQosOverridesError
 from .params import Parameter, ParameterType, ParameterDescriptor, SetParametersResult, ParameterCallbackHandle, ParameterStore
 from .params import ParameterNotDeclaredError, ParameterAlreadyDeclaredError, InvalidParameterValueError, InvalidParameterTypeError
 from .params import ParameterImmutableError, ParameterUninitializedError, ParameterFileError, parameter_type_of, parameter_type_from_int
@@ -100,6 +101,7 @@ export { IncompatibleQoSStatus, MatchedStatus, PublisherEventCallbacks, Subscrip
 export { TypeMismatchError, BackPressureError, MessageMutatedError, LoanError }
 export { Timer, TimerInfo, GuardCondition, GuardHandle, CallbackGroup, CallbackGroupType, Future }
 export { Node, NodeOptions }
+export { QosOverridingOptions, QosCallbackResult, InvalidQosOverridesError }
 export { Parameter, ParameterType, ParameterDescriptor, SetParametersResult, ParameterCallbackHandle, ParameterStore }
 export { ParameterNotDeclaredError, ParameterAlreadyDeclaredError, InvalidParameterValueError, InvalidParameterTypeError }
 export { ParameterImmutableError, ParameterUninitializedError, ParameterFileError, parameter_type_of, parameter_type_from_int }

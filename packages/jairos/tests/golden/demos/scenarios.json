@@ -1,7 +1,8 @@
 {
  "normalize": [
   ["\u001b\\[[0-9;?]*[A-Za-z]", ""],
-  ["\\[[0-9]{9,}\\.[0-9]+\\]", "[T]"]
+  ["\\[[0-9]{9,}\\.[0-9]+\\]", "[T]"],
+  ["sent at \\[[0-9]+\\.[0-9]+\\]", "sent at [T]"]
  ],
  "scenarios": [
   {
@@ -155,6 +156,7 @@
   },
   {
    "name": "serialized_messages",
+   "env": {"RMW_IMPLEMENTATION": "rmw_fastrtps_cpp"},
    "procs": [
     {"id": "listener", "run": ["demo_nodes_cpp", "listener_serialized_message"], "take": {"stdout": 9}},
     {"id": "talker", "run": ["demo_nodes_cpp", "talker_serialized_message"], "delay": 1.0, "take": {"stdout": 12}}
@@ -163,10 +165,11 @@
   },
   {
    "name": "loaned_messages",
+   "env": {"RMW_IMPLEMENTATION": "rmw_fastrtps_cpp"},
    "procs": [
     {"id": "listener", "run": ["demo_nodes_cpp", "listener"], "take": {"stderr": 3}},
     {"id": "echo_pod", "cli": ["topic", "echo", "--no-daemon", "--spin-time", "2", "/chatter_pod", "std_msgs/msg/Float64"], "take": {"stdout": 6}},
-    {"id": "talker", "run": ["demo_nodes_cpp", "talker_loaned_message"], "delay": 1.5, "take": {"stderr": 6}}
+    {"id": "talker", "run": ["demo_nodes_cpp", "talker_loaned_message"], "delay": 4.0, "take": {"stderr": 6}}
    ],
    "until": [{"proc": "listener", "pattern": "I heard", "count": 3}, {"proc": "echo_pod", "stream": "stdout", "pattern": "---", "count": 3}]
   },
@@ -174,6 +177,61 @@
    "name": "matched_event_detect",
    "procs": [{"id": "node", "run": ["demo_nodes_cpp", "matched_event_detect"]}],
    "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "qos_deadline",
+   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "deadline", "600", "--publish-for", "2200", "--pause-for", "1000"]}],
+   "until": [{"proc": "node", "pattern": "Listener heard: \\[Talker says 6\\]"}]
+  },
+  {
+   "name": "qos_lifespan",
+   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "lifespan", "1100", "--publish-count", "10", "--subscribe-after", "3250"]}],
+   "until": [{"proc": "node", "pattern": "Listener heard: \\[Talker says 9\\]"}]
+  },
+  {
+   "name": "qos_liveliness_automatic",
+   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "liveliness", "1000", "--kill-publisher-after", "2250"]}],
+   "until": [{"proc": "node", "pattern": "not_alive_count_change: 1"}]
+  },
+  {
+   "name": "qos_liveliness_manual",
+   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "liveliness", "1000", "--policy", "MANUAL_BY_TOPIC", "--kill-publisher-after", "2250"]}],
+   "until": [{"proc": "node", "pattern": "not_alive_count_change: 1"}]
+  },
+  {
+   "name": "qos_incompatible_durability",
+   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "incompatible_qos", "durability"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "qos_incompatible_reliability",
+   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "incompatible_qos", "reliability"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "qos_incompatible_deadline",
+   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "incompatible_qos", "deadline"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "qos_incompatible_liveliness",
+   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "incompatible_qos", "liveliness_policy"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "qos_incompatible_lease",
+   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "incompatible_qos", "liveliness_lease_duration"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "qos_overrides",
+   "procs": [
+    {"id": "talker", "run": ["quality_of_service_demo_cpp", "qos_overrides_talker", "--ros-args", "-p", "qos_overrides./qos_overrides_chatter.publisher.depth:=9", "-p", "qos_overrides./qos_overrides_chatter.publisher.reliability:=best_effort"], "take": {"stderr": 1}},
+    {"id": "depth", "cli": ["param", "get", "--no-daemon", "--spin-time", "2", "/qos_overrides_talker", "qos_overrides./qos_overrides_chatter.publisher.depth"], "delay": 1.0},
+    {"id": "list", "cli": ["param", "list", "--no-daemon", "--spin-time", "2", "/qos_overrides_talker"], "after": [{"proc": "depth", "exit": true}]},
+    {"id": "bad", "run": ["quality_of_service_demo_cpp", "qos_overrides_talker", "--ros-args", "-r", "__node:=bad_talker", "-p", "qos_overrides./qos_overrides_chatter.publisher.depth:=11"], "after": [{"proc": "list", "exit": true}]}
+   ],
+   "until": [{"proc": "bad", "exit": true}, {"proc": "talker", "pattern": "Publishing an image"}]
   },
   {
    "name": "use_logger_service",

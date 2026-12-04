@@ -449,7 +449,7 @@ fn test_live_verbs_lifecycle_components_and_params() -> void {
         d.same(
             "param list --param-type",
             j(["param", "list", "/param_node", "--param-type"]).stdout,
-            "  enabled (type: boolean)\n  gain (type: double)\n  label (type: string)\n  names (type: string array)\n  ns.inner (type: integer)\n  rate (type: integer)\n  temp (type: integer)\n  use_sim_time (type: boolean)\n"
+            "  enabled (type: boolean)\n  gain (type: double)\n  label (type: string)\n  names (type: string array)\n  ns.inner (type: integer)\n  qos_overrides./parameter_events.publisher.depth (type: integer)\n  qos_overrides./parameter_events.publisher.durability (type: string)\n  qos_overrides./parameter_events.publisher.history (type: string)\n  qos_overrides./parameter_events.publisher.reliability (type: string)\n  rate (type: integer)\n  start_type_description_service (type: boolean)\n  temp (type: integer)\n  use_sim_time (type: boolean)\n"
         )
         d.same(
             "param get string array",
