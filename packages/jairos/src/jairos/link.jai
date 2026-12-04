@@ -13,6 +13,8 @@ from .transport import RD_TAKEN, RD_AGE_SUM, RD_AGE_MAX, RD_FIRST, RD_LAST, RD_R
 from .qos import QoS, History, Reliability, check_compatible, policy_name
 from .network import NetSender, NetLink, NetAssert, net_id, CMD_RX
 from .netrx import NetReceiver
+from .netsec import net_key, net_cipher, net_ciphers, alg_of, record_statement
+from .security.guard import PROTECT_NONE
 from .security.crypto import random_bytes, gcm_hardware
 from .security.guard import ALG_GCM, open_payload
 
@@ -164,6 +166,14 @@ pub class HostGraph {
         for (key, rec) in want.items() {
             let text = stringify(rec)
             if txt.get(key) == text and self.reg.owns(out[key]) { continue }
+            let k = rec["k"]
+            if self.security != null and (k == "node" or k == "pub" or k == "sub") {
+                let statement = record_statement(self.domain_id, self.pid, self.reg.host_id(), rec)
+                if not g.has("host_sigs") { g["host_sigs"] = {} }
+                let sigs = g["host_sigs"]
+                if not sigs.has(statement) { sigs[statement] = self.security.sign_text(statement) }
+                rec["rsig"] = sigs[statement]
+            }
             let old = out.get(key)
             out[key] = self.reg.put(rec)
             if old != null { self.reg.drop(old) }
@@ -189,12 +199,13 @@ pub class HostGraph {
         var ids: dict[int, any] = {}
         g["ids"] = ids
         let entries = self.reg.entries()
+        g["net_ids"] = {}
         var addrs: dict[str, list[any]] = {}
         var net_on = false
         for (_slot, owner, rec) in entries {
             if rec["k"] != "net" { continue }
             if rec.get("host") != null {
-                addrs[f"{rec["host"]}/{rec["hpid"]}"] = [rec["ip"], rec["port"], rec["key"]]
+                addrs[f"{rec["host"]}/{rec["hpid"]}"] = [rec["ip"], rec["port"], rec["key"], rec.get("nsig"), rec.get("ciph")]
             } elif owner != 0 {
                 net_on = true
             }
@@ -203,9 +214,14 @@ pub class HostGraph {
         let asserts: dict[int, any] = g.get("net_assert") ?? {}
         var live_asserts: dict[int, bool] = {}
         let my_host = if net_on { self.reg.host_id() } else { 0 }
+        if net_on and self.security != null {
+            for (_s, _o, rec) in entries {
+                if rec.get("host") != null and rec["k"] == "id" { self.take_net(g, rec, addrs, asserts, live_asserts, my_host, inc_seen) }
+            }
+        }
         for (slot, owner, rec) in entries {
             if rec.get("host") != null {
-                if net_on { self.take_net(g, rec, addrs, asserts, live_asserts, my_host, inc_seen) }
+                if net_on and rec["k"] != "id" { self.take_net(g, rec, addrs, asserts, live_asserts, my_host, inc_seen) }
                 continue
             }
             if owner == self.pid { continue }
@@ -270,6 +286,13 @@ pub class HostGraph {
         }
     }
 
+    fn signed(self, rec: dict[str, any], host: int, hpid: int, g: dict[str, any]) -> bool {
+        if self.security == null { return false }
+        let id_rec = g["net_ids"].get(f"{host}/{hpid}")
+        if id_rec == null { return false }
+        return self.security.signed_by(id_rec, record_statement(self.domain_id, hpid, host, rec), rec.get("rsig"))
+    }
+
     fn take_net(
         self,
         g: dict[str, any],
@@ -284,6 +307,12 @@ pub class HostGraph {
         let hpid = rec["hpid"]
         if host == my_host { return }
         let kind = rec["k"]
+        if kind == "id" {
+            let addr = addrs.get(f"{host}/{hpid}")
+            if self.security == null or addr == null or not self.security.net_verified(self.domain_id, hpid, host, addr, rec) { return }
+            g["net_ids"][f"{host}/{hpid}"] = rec
+            return
+        }
         if kind == "node" {
             let n: dict[str, any] = {
                 "name": rec["name"],
@@ -293,6 +322,7 @@ pub class HostGraph {
                 "remote": true,
                 "pid": hpid,
                 "host": host,
+                "signed": self.signed(rec, host, hpid, g),
             }
             g["nodes"][net_id(host, hpid, rec["id"])] = n
             return
@@ -324,6 +354,8 @@ pub class HostGraph {
             "host": host,
             "net": if kind == "sub" and rec.get("np") != null { [addr[0], rec["np"], addr[2]] } else { addr },
             "src_id": rec["id"],
+            "ciph": addr[4],
+            "signed": self.signed(rec, host, hpid, g),
             "pending": null,
             "adapter": 0,
             "filter": null,
@@ -443,10 +475,21 @@ pub class HostPort {
 
     #: Open a network stream from publisher `p` to the subscription `rec` on another host, or null
     #: when this process is off the network.
-    pub fn net_link(self, p: any, rec: dict[str, any], reliable: bool, keep_all: bool, cap: int) -> NetLink? {
+    pub fn net_link(self, p: any, rec: dict[str, any], reliable: bool, keep_all: bool, cap: int, peer: any = null) -> NetLink? {
         if self.net == null or rec.get("net") == null { return null }
         let sender: NetSender = self.net
-        return sender.open(self.rt.domain.next_id(), p.id, rec, reliable, keep_all, cap)
+        let sec = self.rt.ctx.security
+        let sid = self.rt.domain.next_id()
+        if sec == null { return sender.open(sid, p.id, rec, reliable, keep_all, cap) }
+        let mode = sec.net_protection(p.topic)
+        if mode == PROTECT_NONE { return sender.open(sid, p.id, rec, reliable, keep_all, cap) }
+        if peer == null {
+            if sec.protection(p.topic) != PROTECT_NONE { return null }
+            return sender.open(sid, p.id, rec, reliable, keep_all, cap)
+        }
+        let cipher = net_cipher(net_ciphers(), rec.get("ciph"))
+        if cipher == "" { return null }
+        return sender.open(sid, p.id, rec, reliable, keep_all, cap, mode, net_key(sec, peer.x_public, p.gid, rec["gid"], cipher), alg_of(cipher))
     }
 
     #: Queue the sample `p` is publishing on network stream `link`; returns a `PUSH_*` code.

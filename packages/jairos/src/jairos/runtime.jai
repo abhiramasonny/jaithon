@@ -13,6 +13,7 @@ from .host import host_enabled
 from .link import HostGraph, HostPort
 from .transport import Inbox
 from .network import NetConfig, NetShared, net_config_from_env
+from .netsec import net_ciphers
 from .security.keystore import SecurityError
 from .netd import net_main
 from std.isolate import spawn_with
@@ -60,8 +61,8 @@ pub class Context {
     #: `ROS_SECURITY_*` from `security_env` (default: the process environment). `net` puts the
     #: context on the network (see `NetConfig`); it defaults to `network.net_config_from_env()`,
     #: which is off unless `JAIROS_NET` or static peers are set, and is never on for a manual time
-    #: source. The network is not secured yet, so a secured context refuses it (Enforce) or stays
-    #: off it with a warning (Permissive).
+    #: source. With security on, network links are admitted, signed and encrypted like shared memory
+    #: ones (see `netsec`).
     pub fn init(
         self,
         args: list[str]? = null,
@@ -85,10 +86,6 @@ pub class Context {
         if cfg != null {
             cfg.resolve_for(id)
             if cfg.tag != "" { tag = cfg.tag }
-            if cfg.private {
-                tag = f"p{me}"
-                want_host = host != false
-            }
             if not want_host { cfg = null }
         }
         let graph = if want_host { HostGraph(id, me, tag) } else { null }
@@ -96,12 +93,6 @@ pub class Context {
         self.args = parse_ros_args(args ?? argv())
         self.security = Security.from_env(self.args.enclave, security_env ?? __prim__.os_env())
         if graph != null { graph.security = self.security }
-        if cfg != null and self.security != null {
-            let why = "jaiROS networking is not secured yet, so a context with ROS_SECURITY_ENABLE=true stays off the network; unset JAIROS_NET, JAIROS_PEERS and ROS_STATIC_PEERS, or run the networked part without security"
-            if self.security.enforcing() { throw SecurityError(why) }
-            Logger("jairos.net").warn(why)
-            cfg = null
-        }
         self.debug = debug ?? __prim__.os_env().get("JAIROS_DEBUG") == "1"
         self.inbox_capacity = inbox_capacity
         self.net_isolate = null
@@ -120,7 +111,7 @@ pub class Context {
                 if owner == 0 and rec.get("host") != null { reg.drop_any(slot) }
             }
         }
-        let data = UdpSocket()
+        let data = UdpSocket(cfg.address.contains(":"))
         data.bind(cfg.address, 0)
         data.set_nonblocking(true)
         try { data.set_recv_buffer(8 * 1024 * 1024) } catch _e: Error { }
@@ -128,7 +119,13 @@ pub class Context {
         let key = (__prim__.random_u64() & 0x7FFFFFFF) | 1
         let poller = Poller()
         let shared = NetShared(self.domain.domain_id, key, cfg.address, data.local_addr()[1], cfg.mtu, data.fd, poller.fileno(), cfg.fault)
-        shared.slot = reg.put({"k": "net", "ip": shared.ip, "port": shared.port, "key": key})
+        var net_rec: dict[str, any] = {"k": "net", "ip": shared.ip, "port": shared.port, "key": key}
+        if self.security != null {
+            let ciphers = net_ciphers()
+            net_rec["ciph"] = ciphers
+            net_rec["nsig"] = self.security.sign_net(self.domain.domain_id, pid(), reg.host_id(), shared.ip, shared.port, key, ciphers)
+        }
+        shared.slot = reg.put(net_rec)
         reg.wake_fd = data.fd
         reg.wake_ip = cfg.address
         self.domain.net = shared
@@ -140,7 +137,7 @@ pub class Context {
         let shared = self.domain.net
         if shared == null { return }
         shared.stop.store(1)
-        let poke = UdpSocket()
+        let poke = UdpSocket(shared.ip.contains(":"))
         try {
             poke.bind(shared.ip, 0)
             poke.send_to(bytes("w"), shared.ip, shared.port)

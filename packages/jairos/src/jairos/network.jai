@@ -4,7 +4,9 @@ from std.isolate import Atomic, Channel, Policy
 from std.net import UdpSocket, resolve
 from std.os import env
 from std.time import monotonic_ns, sleep_until_ns
-from .jaiwire import Batch, data_frame, fits_one, mtu_for, send_fragments, ACK_REQ, MAGIC, VERSION
+from .security.guard import seal_payload
+from .netsec import control_keys, net_label
+from .jaiwire import Batch, data_frame, fits_one, mtu_for, send_fragments, is_loopback, is_ipv6, ACK_REQ, MAGIC, VERSION
 
 #: Network isolate command: open a stream to a subscription in another host.
 pub const CMD_OPEN: int = 1
@@ -43,9 +45,6 @@ pub class NetConfig {
     pub var lease_ms: int
     #: The host registry tag (several simulated hosts on one machine), or "".
     pub var tag: str
-    #: Set by ROS_AUTOMATIC_DISCOVERY_RANGE=OFF with static peers: this process keeps a registry of
-    #: its own, so it reaches only its static peers.
-    pub var private: bool
     #: Test fault injection on received datagrams (`JAIROS_NET_FAULT=drop=10,reorder=10,max=1300`:
     #: percent dropped, percent held back behind the next one, larger datagrams dropped). While
     #: set, loopback peers are treated like remote ones (paced, normal datagram size).
@@ -74,7 +73,6 @@ pub class NetConfig {
         self.rate_mbps = 200
         self.lease_ms = lease_ms
         self.tag = tag
-        self.private = false
         self.fault = ""
     }
 
@@ -83,9 +81,11 @@ pub class NetConfig {
         if self.port == 0 { self.port = BASE_PORT + 2 * domain_id }
         if self.scout_port == 0 { self.scout_port = self.port + 1 }
         var fixed: list[(str, int)] = []
-        for (h, p) in self.peers { fixed.push((_ip_of(h), if p == 0 { self.port } else { p })) }
+        let six = is_ipv6(self.address)
+        for (h, p) in self.peers { fixed.push((_ip_of(h, six), if p == 0 { self.port } else { p })) }
         self.peers = fixed
         if self.address == "" or self.address == "auto" {
+            if self.peers.len() > 0 and is_ipv6(self.peers[0][0]) { self.multicast = false }
             if self.peers.len() == 0 {
                 throw ValueError("jaiROS networking needs an interface address (JAIROS_NET=<ipv4>) or static peers")
             }
@@ -99,9 +99,18 @@ pub class NetConfig {
     }
 }
 
-#: `host` or `host:port` as `(host, port)`, with `default_port` when none is given.
+#: `host`, `host:port`, an IPv6 address, or `[ipv6]:port` as `(host, port)`, with `default_port`
+#: when none is given.
 pub fn parse_peer(text: str, default_port: int) -> (str, int) {
     let t = text.strip()
+    if t.starts_with("[") {
+        let close = t.find("]")
+        if close > 0 {
+            let rest = t.slice(close + 1, t.len())
+            let port = if rest.starts_with(":") { rest.slice(1, rest.len()).to_int() ?? default_port } else { default_port }
+            return (t.slice(1, close), port)
+        }
+    }
     let colon = t.rfind(":")
     if colon > 0 and t.find(":") == colon {
         return (t.slice(0, colon), t.slice(colon + 1, t.len()).to_int() ?? default_port)
@@ -109,16 +118,17 @@ pub fn parse_peer(text: str, default_port: int) -> (str, int) {
     return (t, default_port)
 }
 
-fn _ip_of(host: str) -> str {
-    for (family, ip, _port) in resolve(host, 0, 4) {
-        if family == 4 { return ip }
+fn _ip_of(host: str, six: bool) -> str {
+    let family = if six { 6 } else { 4 }
+    for (f, ip, _port) in resolve(host, 0, family) {
+        if f == family { return ip }
     }
     return host
 }
 
 #: The local IPv4 address the kernel picks to reach `ip` (a connected UDP socket; nothing is sent).
 pub fn route_to(ip: str) -> str {
-    let s = UdpSocket()
+    let s = UdpSocket(is_ipv6(ip))
     try {
         s.connect(ip, 9)
         return s.local_addr()[0]
@@ -138,17 +148,18 @@ fn _split_peers(text: str) -> list[str] {
 #: The network configuration from the environment, or null when this process stays off the
 #: network. Networking starts only when asked: `JAIROS_NET=<ipv4|auto>`, or static peers in
 #: `JAIROS_PEERS` / `ROS_STATIC_PEERS` (comma or semicolon separated, `host[:port]`).
-#: `ROS_AUTOMATIC_DISCOVERY_RANGE`: OFF talks to static peers only, from a registry of its own;
-#: LOCALHOST talks to static peers only; SUBNET and SYSTEM_DEFAULT (the default) also scout by
-#: multicast on the interface (`JAIROS_NET_MULTICAST=0` turns that off). Also read:
+#: `ROS_AUTOMATIC_DISCOVERY_RANGE`, as Jazzy's RMWs behave (checked against Cyclone DDS and Fast DDS
+#: on this machine): OFF discovers nothing, static peers included; LOCALHOST reaches this host
+#: and the static peers; SUBNET and SYSTEM_DEFAULT (the default) also scout by multicast on the
+#: interface (`JAIROS_NET_MULTICAST=0` turns that off). Also read:
 #: `JAIROS_DISCOVERY_PORT`, `JAIROS_SCOUT_PORT`, `JAIROS_NET_MTU`, `JAIROS_NET_RATE_MBPS`, `JAIROS_NET_LEASE_MS`, `JAIROS_HOST_TAG`.
 pub fn net_config_from_env() -> NetConfig? {
     let range = (env("ROS_AUTOMATIC_DISCOVERY_RANGE") ?? "SYSTEM_DEFAULT").upper()
     let own = env("JAIROS_PEERS") ?? ""
     let peers = _split_peers(if own != "" { own } else { env("ROS_STATIC_PEERS") ?? "" })
     let address = env("JAIROS_NET") ?? ""
-    if address == "" and peers.len() == 0 { return null }
-    if (range == "OFF" or range == "LOCALHOST") and peers.len() == 0 { return null }
+    if range == "OFF" or address == "" and peers.len() == 0 { return null }
+    if range == "LOCALHOST" and peers.len() == 0 { return null }
     let cfg = NetConfig(
         address: address,
         port: (env("JAIROS_DISCOVERY_PORT") ?? "0").to_int() ?? 0,
@@ -158,7 +169,6 @@ pub fn net_config_from_env() -> NetConfig? {
         lease_ms: (env("JAIROS_NET_LEASE_MS") ?? "5000").to_int() ?? 5000,
         tag: env("JAIROS_HOST_TAG") ?? ""
     )
-    cfg.private = range == "OFF"
     cfg.scout_port = (env("JAIROS_SCOUT_PORT") ?? "0").to_int() ?? 0
     cfg.rate_mbps = (env("JAIROS_NET_RATE_MBPS") ?? "200").to_int() ?? 200
     cfg.fault = env("JAIROS_NET_FAULT") ?? ""
@@ -252,6 +262,10 @@ pub class NetLink {
     pub var key: str
     pub var mtu: int
     pub var unpaced: bool
+    #: Payload protection (`PROTECT_*`), the stream's data key and cipher (see `netsec`).
+    pub var mode: int
+    pub var secret: bytes
+    pub var alg: int
 
     pub fn init(self, sid: int, ip: str, port: int, rkey: int, sub: int, reliable: bool, keep_all: bool, cap: int) {
         self.sid = sid
@@ -269,6 +283,9 @@ pub class NetLink {
         self.key = f"{ip}:{port}"
         self.mtu = 1200
         self.unpaced = false
+        self.mode = 0
+        self.secret = bytes("")
+        self.alg = 0
     }
 }
 
@@ -311,11 +328,11 @@ pub class NetSender {
     fn conn(self, k: str, ip: str, port: int) -> int {
         let found = self.conns.get(k)
         if found != null { return found }
-        if not ip.starts_with("127.") or self.shared.like_remote {
+        if not is_loopback(ip) or self.shared.like_remote {
             self.conns[k] = -1
             return -1
         }
-        let s = UdpSocket()
+        let s = UdpSocket(is_ipv6(ip))
         s.bind(self.shared.ip, 0)
         s.connect(ip, port)
         s.set_nonblocking(true)
@@ -325,13 +342,19 @@ pub class NetSender {
     }
 
     #: Open a stream from publisher `pub_id` to the remote subscription record `rec`.
-    pub fn open(self, sid: int, pub_id: int, rec: dict[str, any], reliable: bool, keep_all: bool, cap: int) -> NetLink {
+    #: Open a stream to remote subscription `rec`, protected with `mode` under `secret` and cipher
+    #: `alg` when `mode` is not PROTECT_NONE (control frames then carry MACs too).
+    pub fn open(self, sid: int, pub_id: int, rec: dict[str, any], reliable: bool, keep_all: bool, cap: int, mode: int = 0, secret: bytes = bytes(""), alg: int = 0) -> NetLink {
         let addr = rec["net"]
         let link = NetLink(sid, addr[0], addr[1], addr[2], rec["src_id"], reliable, keep_all, cap)
+        link.mode = mode
+        link.secret = secret
+        link.alg = alg
         link.mtu = mtu_for(link.ip, self.shared.mtu, self.shared.like_remote)
-        link.unpaced = link.ip.starts_with("127.") and not self.shared.like_remote
+        link.unpaced = is_loopback(link.ip) and not self.shared.like_remote
         let _b = self.batch(link.ip, link.port)
-        self.shared.commands.send([CMD_OPEN, sid, addr[0], addr[1], addr[2], rec["src_id"], pub_id, reliable, keep_all, cap, link.acked])
+        let macs = if mode != 0 { control_keys(secret) } else { null }
+        self.shared.commands.send([CMD_OPEN, sid, addr[0], addr[1], addr[2], rec["src_id"], pub_id, reliable, keep_all, cap, link.acked, macs])
         return link
     }
 
@@ -351,6 +374,15 @@ pub class NetSender {
     #: Queue sample `pseq` of publisher `pub_id` (native encoding `payload`) on `link`. Returns
     #: PUSH_FULL when a KEEP_ALL subscriber stayed `timeout_ns` behind.
     pub fn push(self, pub_id: int, link: NetLink, payload: any, pseq: int, ts: int, timeout_ns: int) -> int {
+        if link.mode != 0 {
+            self.post(pub_id)
+            let plain: bytes = if payload is bytes { payload } else { payload.to_native() }
+            let sealed = _Staged(pseq, seal_payload(link.mode, link.secret, net_label(link.seq + 1), pseq, ts, plain, link.alg), ts)
+            self.staged[pub_id] = sealed
+            let code = self.send_staged(pub_id, link, sealed, timeout_ns)
+            self.post(pub_id)
+            return code
+        }
         var st = self.staged.get(pub_id)
         if st != null and st.pseq != pseq {
             self.post(pub_id)
@@ -361,6 +393,10 @@ pub class NetSender {
             st = _Staged(pseq, data, ts)
             self.staged[pub_id] = st
         }
+        return self.send_staged(pub_id, link, st, timeout_ns)
+    }
+
+    fn send_staged(self, pub_id: int, link: NetLink, st: any, timeout_ns: int) -> int {
         let s: _Staged = st
         if link.reliable and link.keep_all and link.seq - link.acked.load() >= link.cap {
             self.post(pub_id)
@@ -379,12 +415,12 @@ pub class NetSender {
         let ask = link.keep_all and link.reliable and link.seq - link.acked.load() >= max(1, link.cap // 2)
         let flags = if ask { ACK_REQ } else { 0 }
         if direct {
-            self.batches[link.key].add_data(link.sub, pub_id, link.seq, pseq, ts, s.payload, flags)
+            self.batches[link.key].add_data(link.sub, pub_id, link.seq, s.pseq, s.ts, s.payload, flags)
             self.dirty[link.key] = true
         } elif link.unpaced {
             let fd = self.conn(link.key, link.ip, link.port)
             let head: list[any] = [MAGIC, VERSION, self.shared.domain_id, self.shared.key]
-            send_fragments(fd, head, link.sub, pub_id, link.seq, pseq, ts, s.payload, mtu, flags)
+            send_fragments(fd, head, link.sub, pub_id, link.seq, s.pseq, s.ts, s.payload, mtu, flags)
             direct = true
         } else {
             s.hand_off = true

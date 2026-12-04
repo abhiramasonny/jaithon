@@ -2,6 +2,8 @@
 #: BEST_EFFORT streams under injected loss, reordering and duplication.
 from jairos.jaiwire import Batch, Frame, TxStream, RxStream, Sample, RateControl, parse_frames, parse_header
 from jairos.jaiwire import sample_frames, hb_frame, acknack_frame, frag_size, K_DATA, K_FRAG, K_HB, K_ACKNACK
+from jairos.jaiwire import K_MAC
+from jairos.netsec import control_keys
 from std.isolate import Atomic
 from std.test import assert_eq, assert_true, assert_false
 
@@ -116,6 +118,31 @@ class Link {
             }
         }
     }
+}
+
+fn test_control_frames_carry_a_mac_that_any_change_breaks() -> void {
+    let keys = control_keys(bytes("k" * 32))
+    let other = control_keys(bytes("j" * 32))
+    let b = Batch(7, 99, 1200)
+    b.add_signed(hb_frame(3, 4, 1, 9), keys)
+    b.add_signed(acknack_frame(3, 4, 5, [(6, [])]), keys)
+    b.add(hb_frame(3, 4, 1, 10))
+    let d = b.take()[0]
+    let fs = parse_frames(d)
+    assert_eq(fs.len(), 3)
+    assert_true(fs[0].authentic(keys, d) and fs[1].authentic(keys, d))
+    assert_false(fs[2].authentic(keys, d), "unsigned frame")
+    assert_false(fs[0].authentic(other, d), "another stream's key")
+    var raw: list[int] = []
+    for x in d { raw.push(x) }
+    raw[fs[0].start + 13] = raw[fs[0].start + 13] ^ 1
+    let bent = bytes(raw)
+    assert_false(parse_frames(bent)[0].authentic(keys, bent), "changed heartbeat")
+    var other_sender: list[int] = []
+    for x in d { other_sender.push(x) }
+    other_sender[4] = other_sender[4] ^ 1
+    let moved = bytes(other_sender)
+    assert_false(parse_frames(moved)[1].authentic(keys, moved), "another sender key in the header")
 }
 
 fn test_frames_round_trip_and_batch_small_messages() -> void {
