@@ -1,0 +1,4 @@
+// Devices the STM32H743 driver check talks to: an LSM6DSO IMU on SPI4 and a BMP180 barometer on I2C1.
+imu: Sensors.LSM6DSO_IMU @ spi4
+
+bmp: Sensors.BMP180 @ i2c1 0x77

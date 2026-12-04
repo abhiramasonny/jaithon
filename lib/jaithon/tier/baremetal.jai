@@ -7,6 +7,7 @@ from .build import kind_code, Unit
 from .mod import front, gather
 from .cgen import emit_unit_with, C_PRELUDE
 from .ir import S_FALLBACK
+from jaithon.compile.check.modsig.path import resolve_module_path
 
 let _ALLOWED_MODULES: list[str] = ["std.math", "std.linalg", "std.baremetal"]
 let _NO_MODULES: list[str] = ["std.gpu", "std.isolate", "std.thread", "std.device", "std.shm"]
@@ -140,6 +141,7 @@ class _Lowering {
     pub var handlers: list[str]
     pub var handler_nodes: list[Node]
     pub var attachable: set[str]
+    pub var consts_tail: list[str]
 
     pub fn init(self, path: str, text: str, unit: Unit) {
         self.path = path
@@ -153,6 +155,7 @@ class _Lowering {
         self.handlers = []
         self.handler_nodes = []
         self.attachable = set()
+        self.consts_tail = []
     }
 
     pub fn err(self, node: Node, what: str) -> void {
@@ -416,7 +419,7 @@ class _Lowering {
         }
         self.walk(expr, "print")
         let code = kind_code(self.unit.ctx.type_of(expr))
-        let source = self.text[expr.span.start:expr.span.end]
+        let source = self.render(expr.span.start, expr.span.end, self.repls)
         if spec.starts_with(".") and spec.ends_with("f") and spec.len() > 2 {
             let digits = spec[1:spec.len() - 1]
             for ch in digits {
@@ -457,6 +460,25 @@ class _Lowering {
         if kind == NodeKind.FnDecl or kind == NodeKind.ClassDecl {
             self.err(n, "nested declarations are not available on bare metal")
             return
+        }
+        if kind == NodeKind.Member {
+            let obj = n.child("object")
+            if obj is not null and (obj ?? n).kind == NodeKind.Ident {
+                let alias = (obj ?? n).text("name")
+                if alias in self.unit.user_mods {
+                    let mu: Unit = self.unit.user_mods[alias]
+                    let name = n.text("name")
+                    if name in mu.consts {
+                        let v = _const_text(mu, mu.consts[name], mu.text)
+                        if v == "" {
+                            self.err(n, f"constant `{alias}.{name}` is not an int or float literal expression")
+                        } else {
+                            self.repls.push((n.span.start, n.span.end, f"({v})"))
+                        }
+                        return
+                    }
+                }
+            }
         }
         if kind == NodeKind.StrLit {
             self.err(n, f"strings are only allowed as print() literals (in `{fname}`)")
@@ -532,18 +554,55 @@ class _Lowering {
         for c in n.children() { self.calls_of(c, out) }
     }
 
+    fn module_file(self, stmt: Node) -> str {
+        let source: str = stmt.get("path")
+        var search: list[str] = []
+        for entry in __prim__.module_path() { search.push(entry) }
+        var dir = self.path
+        while dir.len() > 0 and not dir.ends_with("/") { dir = dir[:dir.len() - 1] }
+        let found = resolve_module_path(source, dir[:max(dir.len() - 1, 0)], search)
+        if found is null or (found ?? "") not in self.unit.deps { return "" }
+        return found ?? ""
+    }
+
     fn user_module(self, stmt: Node) -> bool {
         if stmt.kind == NodeKind.Import {
             if not stmt.has("alias") { return false }
             let alias: str? = stmt.get("alias")
             return alias is not null and (alias ?? "") in self.unit.user_mods
         }
+        let file = self.module_file(stmt)
+        if file == "" { return false }
+        self.import_consts(stmt, file)
+        return true
+    }
+
+    #: Compiled code sees only its own module's constants, so imported integer and float constants
+    #: are copied into the firmware source and dropped from the import.
+    fn import_consts(self, stmt: Node, file: str) -> void {
+        let text = read_text(file)
+        let (mu, _p) = front(file, text)
+        var kept: list[str] = []
+        var copied = false
         for item in stmt.records("items") {
             let name: str = item["name"]
             let alias: str? = item.get("alias", null)
-            if (alias ?? name) not in self.unit.imported { return false }
+            if name in mu.consts {
+                let v = _const_text(mu, mu.consts[name], text)
+                if v == "" {
+                    self.err(stmt, f"constant `{name}` of `{file}` is not an int or float literal expression")
+                } else {
+                    self.consts_tail.push(f"const {alias ?? name}: {if v.contains('.') or v.contains('e') { 'float' } else { 'int' }} = {v}")
+                    copied = true
+                }
+            } else {
+                kept.push(if alias is null { name } else { f"{name} as {alias ?? name}" })
+            }
         }
-        return true
+        if not copied { return }
+        let source: str = stmt.get("path")
+        let line = if kept.len() == 0 { "" } else { f"from {source} import {', '.join(kept)}" }
+        self.repls.push((stmt.span.start, stmt.span.end, line + self.blank(stmt.span.start, stmt.span.end)))
     }
 
     fn imports(self, program: Node) -> void {
@@ -692,10 +751,56 @@ class _Lowering {
         var params: list[str] = []
         for s in self.statics { params.push(f"{s.name}: {_LIST_TYPES[s.code]}") }
         var tail = "\n"
+        for c in self.consts_tail { tail += c + "\n" }
         for name in self.used { tail += _INTRINSIC_DECL[name] + "\n" }
         tail += f"fn __bm_main({', '.join(params)}) -> void {main_text}\n"
         return self.render(0, self.text.len(), outside) + tail
     }
+}
+
+fn _const_int(u: Unit, node: Node) -> int? {
+    let kind = node.kind
+    if kind == NodeKind.IntLit { return node.number("intLit") }
+    if kind == NodeKind.Ident {
+        let name = node.text("name")
+        if name in u.consts { return _const_int(u, u.consts[name]) }
+        return null
+    }
+    if kind == NodeKind.Unary and node.op() == OpKind.Neg {
+        let v = _const_int(u, node.require("operand"))
+        if v is null { return null }
+        return -(v ?? 0)
+    }
+    if kind == NodeKind.Binary {
+        let a = _const_int(u, node.require("left"))
+        let b = _const_int(u, node.require("right"))
+        if a is null or b is null { return null }
+        let x = a ?? 0
+        let y = b ?? 0
+        let op = node.op()
+        if op == OpKind.Add { return x + y }
+        if op == OpKind.Sub { return x - y }
+        if op == OpKind.Mul { return x * y }
+        if op == OpKind.FloorDiv and y != 0 { return x // y }
+        if op == OpKind.Shl and y >= 0 and y < 63 { return x << y }
+        if op == OpKind.Shr and y >= 0 and y < 63 { return x >> y }
+        if op == OpKind.Bor { return x | y }
+        if op == OpKind.Band { return x & y }
+    }
+    return null
+}
+
+fn _const_text(u: Unit, node: Node, text: str) -> str {
+    let v = _const_int(u, node)
+    if v is not null { return f"{v ?? 0}" }
+    var n = node
+    var sign = ""
+    if n.kind == NodeKind.Unary and n.op() == OpKind.Neg {
+        sign = "-"
+        n = n.require("operand")
+    }
+    if n.kind == NodeKind.FloatLit { return sign + text[n.span.start:n.span.end] }
+    return ""
 }
 
 fn _is_ascii(text: str) -> bool {
@@ -880,4 +985,14 @@ pub fn firmware_c(path: str) -> str {
     )
     out.push(_call(0, c.slow[0], "    ") + "    return 0;\n}")
     return "\n".join(out) + "\n"
+}
+
+#: The rewritten Jaithon source `firmware_c` compiles for the file at `path` (for debugging the lowering).
+pub fn firmware_source(path: str) -> str {
+    let text = read_text(path)
+    let (unit, program) = front(path, text)
+    let lw = _Lowering(path, text, unit)
+    lw.run(program)
+    if lw.errors.len() > 0 { throw ValueError("\n".join(lw.errors)) }
+    return lw.source(program)
 }
