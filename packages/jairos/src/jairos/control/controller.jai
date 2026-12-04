@@ -213,22 +213,41 @@ pub fn float_list_param(node: Node, name: str) -> list[float] {
 pub class ControllerNode extends LifecycleNode {
     pub var controller: ControllerInterface
 
-    pub fn init(self, controller: ControllerInterface, name: str, namespace: str = "", context: Context? = null, cli_args: list[str] = []) {
+    pub fn init(
+        self,
+        controller: ControllerInterface,
+        name: str,
+        namespace: str = "",
+        context: Context? = null,
+        cli_args: list[str] = []
+    ) {
         super.init(name, namespace, context, cli_args, enable_communication_interface: false)
         self.controller = controller
     }
 
-    pub fn on_configure(self, state: LifecycleState) -> TransitionCallbackReturn { return self.controller.on_configure(state) }
+    pub fn on_configure(self, state: LifecycleState) -> TransitionCallbackReturn {
+        return self.controller.on_configure(state)
+    }
 
-    pub fn on_cleanup(self, state: LifecycleState) -> TransitionCallbackReturn { return self.controller.on_cleanup(state) }
+    pub fn on_cleanup(self, state: LifecycleState) -> TransitionCallbackReturn {
+        return self.controller.on_cleanup(state)
+    }
 
-    pub fn on_activate(self, state: LifecycleState) -> TransitionCallbackReturn { return self.controller.on_activate(state) }
+    pub fn on_activate(self, state: LifecycleState) -> TransitionCallbackReturn {
+        return self.controller.on_activate(state)
+    }
 
-    pub fn on_deactivate(self, state: LifecycleState) -> TransitionCallbackReturn { return self.controller.on_deactivate(state) }
+    pub fn on_deactivate(self, state: LifecycleState) -> TransitionCallbackReturn {
+        return self.controller.on_deactivate(state)
+    }
 
-    pub fn on_shutdown(self, state: LifecycleState) -> TransitionCallbackReturn { return self.controller.on_shutdown(state) }
+    pub fn on_shutdown(self, state: LifecycleState) -> TransitionCallbackReturn {
+        return self.controller.on_shutdown(state)
+    }
 
-    pub fn on_error(self, state: LifecycleState) -> TransitionCallbackReturn { return self.controller.on_error(state) }
+    pub fn on_error(self, state: LifecycleState) -> TransitionCallbackReturn {
+        return self.controller.on_error(state)
+    }
 }
 
 var _controllers: dict[str, any] = {}

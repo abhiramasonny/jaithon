@@ -63,7 +63,8 @@ fn _sorted_names(names: list[str]) -> list[str] { return sorted(names) }
 #: else it waits for `~/robot_description`), `<controller>.type`, `<controller>.params_file`,
 #: `hardware_components_initial_state.unconfigured` / `.inactive` (components not to activate at start),
 #: `plugin_modules` (modules imported at start so their controllers and hardware register), and
-#: `gc_pause_budget_us` (incremental GC slice for the real-time loop, default 200).
+#: `gc_pause_budget_us` (incremental GC slice for the real-time loop, default 200), and
+#: `enforce_command_limits` (clamp commands to the URDF and interface limits before `write`, default false as Jazzy).
 #:
 #: ```
 #: let cm = ControllerManager(robot_description: urdf, parameter_overrides: {"update_rate": 500})
@@ -81,6 +82,7 @@ pub class ControllerManager extends Node {
     pub var last_cycle_ns: int
     pub var stats: LoopStats
     pub var stopping: bool
+    pub var enforce_limits: bool
     pub var activity_pub: any
     pub var description_sub: any
     pub var robot_description: str
@@ -114,6 +116,7 @@ pub class ControllerManager extends Node {
         }
         self.declare_parameter("robot_description", "")
         self.declare_parameter("gc_pause_budget_us", 200)
+        self.enforce_limits = self.declare_parameter("enforce_command_limits", false).value
         for m in string_list_param(self, "plugin_modules") { __prim__.import_module(m) }
         let latched = QoS(1, durability: Durability.TRANSIENT_LOCAL)
         self.activity_pub = self.publisher(
@@ -284,7 +287,13 @@ pub class ControllerManager extends Node {
         let ids: dict[str, int] = {"configure": 1, "cleanup": 2, "activate": 3, "deactivate": 4}
         var id = ids.get(what) ?? -1
         if id < 0 {
-            id = if node.current == UNCONFIGURED { 5 } elif node.current == INACTIVE { 6 } else { 7 }
+            id = if node.current == UNCONFIGURED {
+                5
+            } elif node.current == INACTIVE {
+                6
+            } else {
+                7
+            }
         }
         var r = TransitionCallbackReturn.ERROR
         try {
@@ -571,6 +580,7 @@ pub class ControllerManager extends Node {
         }
         for n in self.chain_sorted(to_deactivate) { self.deactivate_one(n) }
         rm.perform_command_mode_switch(start_ifaces, stop_ifaces)
+        rm.limiter.reset()
         var failed: list[str] = []
         for n in self.chain_sorted(to_activate).reversed() {
             if not self.activate_one(n) { failed.push(n) }
@@ -704,8 +714,9 @@ pub class ControllerManager extends Node {
         if failed.len() > 0 { self.drop_controllers_of(failed) }
     }
 
-    #: Write every active hardware component.
+    #: Write every active hardware component, clamping commands to the joint limits first with `enforce_command_limits`.
     pub fn write(self, time: Time, period: Duration) -> void {
+        if self.enforce_limits { self.resource_manager.enforce_command_limits(period) }
         let failed = self.resource_manager.write(time, period)
         if failed.len() > 0 { self.drop_controllers_of(failed) }
     }

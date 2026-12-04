@@ -36,3 +36,10 @@ export { GripperActionController, EffortGripperActionController, IMUSensorBroadc
 export { PidController }
 from .spawner import Spawner
 export { Spawner }
+from .joint_limits import JointLimits, SoftJointLimits, JointSaturationLimiter, limits_from_urdf, soft_limits_from_urdf, declare_joint_limits
+from .transmissions import Transmission, SimpleTransmission, DifferentialTransmission, FourBarLinkageTransmission, TransmissionError, load_transmission
+from .description import TransmissionEndInfo
+
+export { JointLimits, SoftJointLimits, JointSaturationLimiter, limits_from_urdf, soft_limits_from_urdf, declare_joint_limits }
+export { Transmission, SimpleTransmission, DifferentialTransmission, FourBarLinkageTransmission, TransmissionError, load_transmission }
+export { TransmissionEndInfo }

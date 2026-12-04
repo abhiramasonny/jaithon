@@ -25,7 +25,11 @@ class Moody extends ControllerInterface {
     }
 
     pub fn on_error(self, previous: LifecycleState) -> TransitionCallbackReturn {
-        return if self.mode == "fatal" { TransitionCallbackReturn.FAILURE } else { TransitionCallbackReturn.SUCCESS }
+        return if self.mode == "fatal" {
+            TransitionCallbackReturn.FAILURE
+        } else {
+            TransitionCallbackReturn.SUCCESS
+        }
     }
 }
 

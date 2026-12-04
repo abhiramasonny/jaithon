@@ -270,3 +270,200 @@ fn pid_step(
 fn norm3(x: float, y: float, z: float) -> float {
     return sqrt(x * x + y * y + z * z)
 }
+
+@compile
+fn clampf(v: float, lo: float, hi: float) -> float {
+    var out: float = v
+    if out < lo { out = lo }
+    if out > hi { out = hi }
+    return out
+}
+
+@compile
+fn limit_joints(
+    values: list[float],
+    lim: list[float],
+    soft: list[float],
+    slots: list[int],
+    prev: list[float],
+    dt: float
+) -> int {
+    let inf: float = 1.0e308 * 10.0
+    var limited: int = 0
+    if dt <= 0.0 { return 0 }
+    let n: int = slots.len() // 6
+    for j in 0..n {
+        let l: int = j * 12
+        let s: int = j * 6
+        let p: int = j * 4
+        let has_pos: bool = lim[l] > 0.5
+        let min_pos: float = lim[l + 1]
+        let max_pos: float = lim[l + 2]
+        let has_vel: bool = lim[l + 3] > 0.5
+        let max_vel: float = lim[l + 4]
+        let has_acc: bool = lim[l + 5] > 0.5
+        let max_acc: float = lim[l + 6]
+        let has_dec: bool = lim[l + 7] > 0.5
+        let max_dec: float = lim[l + 8]
+        let has_eff: bool = lim[l + 9] > 0.5
+        let max_eff: float = lim[l + 10]
+        let has_soft: bool = lim[l + 11] > 0.5
+        var act_pos: float = 0.0
+        var have_pos: bool = false
+        var act_vel: float = 0.0
+        var have_vel: bool = false
+        if slots[s] >= 0 {
+            act_pos = values[slots[s]]
+            have_pos = is_finite(act_pos)
+        }
+        if slots[s + 1] >= 0 {
+            act_vel = values[slots[s + 1]]
+            have_vel = is_finite(act_vel)
+        }
+        var soft_min_vel: float = -inf
+        var soft_max_vel: float = inf
+        if has_soft and have_pos {
+            let vmax: float = if has_vel { max_vel } else { inf }
+            soft_min_vel = clampf(-soft[j * 4 + 2] * (act_pos - soft[j * 4]), -vmax, vmax)
+            soft_max_vel = clampf(-soft[j * 4 + 2] * (act_pos - soft[j * 4 + 1]), -vmax, vmax)
+        }
+        if slots[s + 2] >= 0 {
+            let want: float = values[slots[s + 2]]
+            if is_finite(want) {
+                var lo: float = -inf
+                var hi: float = inf
+                if has_pos {
+                    lo = min_pos
+                    hi = max_pos
+                }
+                if has_vel {
+                    var av: float = 0.0
+                    if have_vel {
+                        av = act_vel
+                        if av < 0.0 { av = -av }
+                    }
+                    var mv: float = max_vel
+                    if has_acc and av + max_acc * dt < mv { mv = av + max_acc * dt }
+                    let dp: float = mv * dt
+                    var ref: float = prev[p]
+                    var have_ref: bool = is_finite(ref)
+                    if not have_ref and have_pos {
+                        ref = act_pos
+                        have_ref = true
+                    }
+                    if have_ref {
+                        let a: float = ref - dp
+                        let b: float = ref + dp
+                        var nlo: float = a
+                        if nlo > hi { nlo = hi }
+                        if nlo < lo { nlo = lo }
+                        var nhi: float = b
+                        if nhi < lo { nhi = lo }
+                        if nhi > hi { nhi = hi }
+                        lo = nlo
+                        hi = nhi
+                    }
+                }
+                if has_soft and have_pos {
+                    let slo: float = act_pos + soft_min_vel * dt
+                    let shi: float = act_pos + soft_max_vel * dt
+                    if slo > lo { lo = slo }
+                    if shi < hi { hi = shi }
+                }
+                if lo > hi {
+                    let t: float = lo
+                    lo = hi
+                    hi = t
+                }
+                let got: float = clampf(want, lo, hi)
+                if got != want { limited += 1 }
+                values[slots[s + 2]] = got
+                prev[p] = got
+            }
+        }
+        if slots[s + 3] >= 0 {
+            let want: float = values[slots[s + 3]]
+            if is_finite(want) and has_vel {
+                var lo: float = -max_vel
+                var hi: float = max_vel
+                if has_pos and have_pos {
+                    let up: float = (max_pos - act_pos) / dt
+                    let dn: float = (min_pos - act_pos) / dt
+                    if dn > lo { lo = dn }
+                    if up < hi { hi = up }
+                    if act_pos > max_pos { hi = 0.0 }
+                    if act_pos < min_pos { lo = 0.0 }
+                }
+                if has_acc and is_finite(prev[p + 1]) {
+                    let dv: float = max_acc * dt
+                    if prev[p + 1] - dv > lo { lo = prev[p + 1] - dv }
+                    if prev[p + 1] + dv < hi { hi = prev[p + 1] + dv }
+                }
+                if has_soft {
+                    if soft_min_vel > lo { lo = soft_min_vel }
+                    if soft_max_vel < hi { hi = soft_max_vel }
+                }
+                if lo > hi {
+                    let t: float = lo
+                    lo = hi
+                    hi = t
+                }
+                let got: float = clampf(want, lo, hi)
+                if got != want { limited += 1 }
+                values[slots[s + 3]] = got
+                prev[p + 1] = got
+            } elif is_finite(want) {
+                prev[p + 1] = want
+            }
+        }
+        if slots[s + 4] >= 0 {
+            let want: float = values[slots[s + 4]]
+            if is_finite(want) and has_eff {
+                var lo: float = -max_eff
+                var hi: float = max_eff
+                if has_pos and have_pos and have_vel {
+                    if act_pos <= min_pos and act_vel <= 0.0 { lo = 0.0 }
+                    if act_pos >= max_pos and act_vel >= 0.0 { hi = 0.0 }
+                }
+                if has_vel and have_vel {
+                    if act_vel < -max_vel { lo = 0.0 }
+                    if act_vel > max_vel { hi = 0.0 }
+                }
+                if has_soft and have_vel {
+                    let kv: float = soft[j * 4 + 3]
+                    let slo: float = clampf(-kv * (act_vel - soft_min_vel), -max_eff, max_eff)
+                    let shi: float = clampf(-kv * (act_vel - soft_max_vel), -max_eff, max_eff)
+                    if slo > lo { lo = slo }
+                    if shi < hi { hi = shi }
+                }
+                if lo > hi {
+                    let t: float = lo
+                    lo = hi
+                    hi = t
+                }
+                let got: float = clampf(want, lo, hi)
+                if got != want { limited += 1 }
+                values[slots[s + 4]] = got
+                prev[p + 2] = got
+            }
+        }
+        if slots[s + 5] >= 0 {
+            let want: float = values[slots[s + 5]]
+            if is_finite(want) {
+                var bound: float = inf
+                let braking: bool = want < 0.0 and have_vel and act_vel > 0.0 or
+                    want > 0.0 and have_vel and act_vel < 0.0
+                if has_dec and braking {
+                    bound = max_dec
+                } elif has_acc {
+                    bound = max_acc
+                }
+                let got: float = clampf(want, -bound, bound)
+                if got != want { limited += 1 }
+                values[slots[s + 5]] = got
+                prev[p + 3] = got
+            }
+        }
+    }
+    return limited
+}
