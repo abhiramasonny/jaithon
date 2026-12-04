@@ -43,7 +43,8 @@ fn _rotor_wrench(
     return mat33(drag, cross(rot * r, drag) + rolling, vec3())
 }
 
-#: Advance state `s` by one step of `p[P_DT]` with rotor speed commands `cmd` (rad/s).
+#: Advance state `s` by one step of `p[P_DT]` with rotor speed commands `cmd` (rad/s). Rotor drag and rolling
+#: moment see the rotor's velocity relative to the wind `p[P_WIND:P_WIND + 3]` (ENU), as gz's motor model does.
 @compile
 pub fn step(s: list[float], p: list[float], cmd: list[float]) -> void {
     let dt = p[5]
@@ -75,7 +76,7 @@ pub fn step(s: list[float], p: list[float], cmd: list[float]) -> void {
     let r21 = 2.0 * (qy * qz + qw * qx)
     let r22 = 1.0 - 2.0 * (qx * qx + qy * qy)
     let rot = mat33(vec3(r00, r01, r02), vec3(r10, r11, r12), vec3(r20, r21, r22))
-    let vel = vec3(vx, vy, vz)
+    let air = vec3(vx - p[52], vy - p[53], vz - p[54])
     let omega = vec3(wx, wy, wz)
     var thrust_sum = 0.0
     var tbx = 0.0
@@ -99,7 +100,7 @@ pub fn step(s: list[float], p: list[float], cmd: list[float]) -> void {
         tbx += ry * thrust
         tby -= rx * thrust
         tbz -= dir * thrust * p[7]
-        let wrench = _rotor_wrench(rot, vel, omega, vec3(rx, ry, p[o + 2]), prev, p[8], p[9])
+        let wrench = _rotor_wrench(rot, air, omega, vec3(rx, ry, p[o + 2]), prev, p[8], p[9])
         fwx += float(wrench.r0.x)
         fwy += float(wrench.r0.y)
         fwz += float(wrench.r0.z)

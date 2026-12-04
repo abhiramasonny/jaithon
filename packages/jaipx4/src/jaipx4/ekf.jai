@@ -4853,6 +4853,19 @@ pub fn ekf_set_at_rest(
     b[B_CS + CS_AT_REST] = at_rest
 }
 
+#: Mark ground effect as active now (Ekf::set_gnd_effect).
+@compile
+pub fn ekf_set_gnd_effect(f: list[float], d: list[float], n: list[int], b: list[bool]) -> void {
+    b[B_CS + CS_GND_EFFECT] = true
+    n[N_T_GND_EFFECT] = n[N_TDELAYED]
+}
+
+#: Set the armed state (Ekf::set_armed_status).
+@compile
+pub fn ekf_set_armed(f: list[float], d: list[float], n: list[int], b: list[bool], armed: bool) -> void {
+    b[B_CS + CS_ARMED] = armed
+}
+
 #: Run one filter update at the delayed horizon if a downsampled IMU sample is ready (Ekf::update).
 @compile
 pub fn ekf_update(f: list[float], d: list[float], n: list[int], b: list[bool]) -> bool {
@@ -4877,6 +4890,139 @@ pub fn ekf_output(f: list[float], d: list[float], n: list[int], b: list[bool]) -
     let lo: float = d[D_IN + 5]
     d[D_IN + 4] = la * RAD2DEG_D
     d[D_IN + 5] = lo * RAD2DEG_D
+}
+
+#: Slots of the `ekf_report` buffer: what EKF2.cpp's publishers read from the filter.
+pub const R_Q: int = 0
+pub const R_VEL: int = 4
+pub const R_POS: int = 7
+pub const R_LAT: int = 10
+pub const R_LON: int = 11
+pub const R_ALT: int = 12
+pub const R_ACC: int = 13
+pub const R_ZDERIV: int = 16
+pub const R_HEADING: int = 17
+pub const R_DHEADING: int = 18
+pub const R_EPH: int = 19
+pub const R_EPV: int = 20
+pub const R_EVH: int = 21
+pub const R_EVV: int = 22
+pub const R_DXY: int = 23
+pub const R_DZ: int = 25
+pub const R_DVXY: int = 26
+pub const R_DVZ: int = 28
+pub const R_RC: int = 29
+pub const R_XY_VALID: int = 35
+pub const R_Z_VALID: int = 36
+pub const R_VZ_VALID: int = 37
+pub const R_HDG_GOOD: int = 38
+pub const R_ORIGIN: int = 39
+pub const R_REF_LAT: int = 40
+pub const R_REF_LON: int = 41
+pub const R_REF_ALT: int = 42
+pub const R_GLOBAL_XY: int = 43
+pub const R_GLOBAL_Z: int = 44
+pub const R_DEAD_RECKON: int = 45
+pub const R_DIST_BOTTOM: int = 46
+pub const R_GEPH: int = 47
+pub const R_GEPV: int = 48
+pub const R_HDG_VAR: int = 49
+pub const R_SIZE: int = 56
+
+fn _b2f(v: bool) -> float { return if v { 1.0 } else { 0.0 } }
+
+#: The output predictor's state and the filter's validity, accuracy and reset information as EKF2.cpp's
+#: `PublishLocalPosition`, `PublishGlobalPosition` and `PublishAttitude` read it, into `r` (`R_*` slots).
+#: Resets the velocity derivative accumulation, as `PublishLocalPosition` does.
+@compile
+pub fn ekf_report(f: list[float], d: list[float], n: list[int], b: list[bool], r: list[float]) -> void {
+    ekf_output(f, d, n, b)
+    let o = F_OP
+    for k in 0..7 { r[R_Q + k] = f[F_IN + 25 + k] }
+    let lat: float = d[D_IN + 4]
+    let lon: float = d[D_IN + 5]
+    let alt: f32 = f[F_IN + 24]
+    r[R_LAT] = lat
+    r[R_LON] = lon
+    r[R_ALT] = alt
+    r[R_POS] = _local_x(d, b, lat, lon)
+    r[R_POS + 1] = _local_y(d, b, lat, lon)
+    let oalt: f32 = f[F_ORIGIN_ALT]
+    var oalt0: f32 = 0.0
+    if _finite(oalt) { oalt0 = oalt }
+    let pd: f32 = -(alt - oalt0)
+    r[R_POS + 2] = pd
+    let dvdt: f32 = f[o + OP_DVDT]
+    if dvdt > FLT_EPS {
+        let a = _vdiv(_ld3(f, o + OP_DVSUM), dvdt)
+        r[R_ACC] = a.x
+        r[R_ACC + 1] = a.y
+        r[R_ACC + 2] = a.z
+    } else {
+        r[R_ACC] = 0.0
+        r[R_ACC + 1] = 0.0
+        r[R_ACC + 2] = 0.0
+    }
+    for i in 0..3 { f[o + OP_DVSUM + i] = 0.0 }
+    f[o + OP_DVDT] = 0.0
+    let vrz: f32 = f[o + OP_VREL + 2]
+    let vvn: f32 = f[o + OP_VNEW]
+    r[R_ZDERIV] = vvn - vrz
+    _dcm_store(f, F_T9, _ldq(f, o + OP_NEW))
+    r[R_HEADING] = _euler_psi(f, F_T9)
+    _dcm_store(f, F_T9, _ldq(f, F_RS_QUAT))
+    r[R_DHEADING] = _euler_psi(f, F_T9)
+    let pp = F_P + 6 * NS + 6
+    var heph: f32 = _sqrt(_f(f, pp) + _f(f, pp + NS + 1))
+    let hdx: f32 = f[F_AID + A_GPOS * AF + AF_INNOV]
+    let hdy: f32 = f[F_AID + A_GPOS * AF + AF_INNOV + 1]
+    let gpos_innov: f32 = _sqrt(hdx * hdx + hdy * hdy)
+    let vdx: f32 = f[F_AID + A_GVEL * AF + AF_INNOV]
+    let vdy: f32 = f[F_AID + A_GVEL * AF + AF_INNOV + 1]
+    let gvel_innov: f32 = _sqrt(vdx * vdx + vdy * vdy)
+    if b[B_HDR_EXC] and _cs(b, CS_GNSS_POS) { heph = _max(heph, gpos_innov) }
+    r[R_EPH] = heph
+    r[R_EPV] = _sqrt(_f(f, pp + 2 * NS + 2))
+    let pv = F_P + 3 * NS + 3
+    var hevh: f32 = _sqrt(_f(f, pv) + _f(f, pv + NS + 1))
+    if b[B_HDR_EXC] {
+        var cons: f32 = 0.0
+        if _cs(b, CS_GNSS_POS) { cons = _max(cons, gpos_innov) }
+        if _cs(b, CS_GNSS_VEL) { cons = _max(cons, gvel_innov) }
+        hevh = _max(hevh, cons)
+    }
+    r[R_EVH] = hevh
+    r[R_EVV] = _sqrt(_f(f, pv + 2 * NS + 2))
+    r[R_GEPH] = r[R_EPH]
+    r[R_GEPV] = r[R_EPV]
+    r[R_DXY] = f[F_RS_POSNE]
+    r[R_DXY + 1] = f[F_RS_POSNE + 1]
+    r[R_DZ] = f[F_RS_POSD]
+    r[R_DVXY] = f[F_RS_VELNE]
+    r[R_DVXY + 1] = f[F_RS_VELNE + 1]
+    r[R_DVZ] = f[F_RS_VELD]
+    for k in 0..6 { r[R_RC + k] = float(n[N_RC + k]) }
+    let xy_valid = not b[B_HDR_EXC]
+    let z_valid = not b[B_VPOS_EXC]
+    let vz_valid = not b[B_VVEL_EXC]
+    r[R_XY_VALID] = _b2f(xy_valid)
+    r[R_Z_VALID] = _b2f(z_valid or vz_valid)
+    r[R_VZ_VALID] = _b2f(vz_valid or z_valid)
+    let using_mag = _cs(b, CS_MAG_3D) or _cs(b, CS_MAG_HDG)
+    let mag_done = using_mag and
+        _cs(b, CS_MAG_ALIGNED) and
+        n[N_TDELAYED] - n[N_FLT_MAG_ALIGN] > 1000000
+    r[R_HDG_GOOD] = _b2f(_cs(b, CS_YAW) and (mag_done or not using_mag))
+    r[R_ORIGIN] = _b2f(b[B_ORIGIN])
+    r[R_REF_LAT] = d[D_ORIGIN] * RAD2DEG_D
+    r[R_REF_LON] = d[D_ORIGIN + 1] * RAD2DEG_D
+    r[R_REF_ALT] = oalt
+    r[R_GLOBAL_XY] = _b2f(b[B_ORIGIN] and xy_valid)
+    r[R_GLOBAL_Z] = _b2f(oalt == oalt and z_valid)
+    r[R_DEAD_RECKON] = _b2f(_cs(b, CS_INERTIAL_DR) or _cs(b, CS_WIND_DR))
+    let terr: f32 = f[F_ST + S_TERR]
+    r[R_DIST_BOTTOM] = _max(terr + _f(f, F_GPOS_ALT), 0.0)
+    r[R_HDG_VAR] = _f(f, F_P + 2 * NS + 2)
 }
 
 #: Recorded input calls stored after the state in `d` (14 values per record from `D_SIZE`) and `n` (10 per record

@@ -59,7 +59,9 @@ pub const P_MAX_ERV: int = 18
 pub const P_ROTORS: int = 20
 pub const P_CONTACTS: int = 40
 pub const N_CONTACTS: int = 4
-pub const P_SIZE: int = 52
+#: Wind velocity (ENU, m/s), zero by default; gz's `<wind><linear_velocity>`.
+pub const P_WIND: int = 52
+pub const P_SIZE: int = 55
 
 #: Height of the composite centre of mass above the `base_link` origin (rotors included).
 pub fn com_height() -> float {
