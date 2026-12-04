@@ -208,7 +208,8 @@ pub class Airframe {
         self.rotor_of_motor = {}
         self.servo_of_topic = {}
         self.servo_names = []
-        self.spawn_z = self.model.pose.translation.z
+        self.spawn_z = self.model.pose.translation.z +
+            self.model.pose_in_model("base_link").origin.z
         self.com = [0.0, 0.0, 0.0]
         self.imu_gyro = [0.0, 0.0]
         self.imu_accel = [0.0, 0.0, 0.0, 0.0]

@@ -74,6 +74,16 @@ pub fn all() -> dict[str, Vehicle] {
             {},
             "vtol"
         ),
+        "quadtailsitter": Vehicle(
+            "quadtailsitter",
+            4018,
+            "quadtailsitter",
+            "default",
+            4,
+            [101, 102, 103, 104],
+            {},
+            "vtol"
+        ),
     }
 }
 
