@@ -76,6 +76,112 @@ void tape_airspeed(const airspeedSample &s)
 	fprintf(g_tape, "\n");
 }
 
+// --- external vision, GNSS yaw, auxiliary velocity, drag (tape records E, H, V, D, Q, K; output segment "V") ---
+
+void tape_vision(const extVisionSample &s)
+{
+	if (!g_tape) { return; }
+	fprintf(g_tape, "E %llu", (unsigned long long)s.time_us);
+	for (int i = 0; i < 3; i++) { f32(g_tape, s.pos(i)); }
+	for (int i = 0; i < 3; i++) { f32(g_tape, s.vel(i)); }
+	for (int i = 0; i < 4; i++) { f32(g_tape, s.quat(i)); }
+	for (int i = 0; i < 3; i++) { f32(g_tape, s.position_var(i)); }
+	for (int i = 0; i < 3; i++) { f32(g_tape, s.velocity_var(i)); }
+	for (int i = 0; i < 3; i++) { f32(g_tape, s.orientation_var(i)); }
+	fprintf(g_tape, " %d %d %d %d\n", (int)s.pos_frame, (int)s.vel_frame, s.reset_counter, s.quality);
+}
+
+void tape_gnss_yaw(const gnssYawSample &s)
+{
+	if (!g_tape) { return; }
+	fprintf(g_tape, "H %llu", (unsigned long long)s.time_us);
+	f32(g_tape, s.yaw);
+	f32(g_tape, s.yaw_acc);
+	f32(g_tape, s.yaw_offset);
+	fprintf(g_tape, " %d\n", s.usable);
+}
+
+void tape_auxvel(const auxVelSample &s)
+{
+	if (!g_tape) { return; }
+	fprintf(g_tape, "V %llu", (unsigned long long)s.time_us);
+	for (int i = 0; i < 2; i++) { f32(g_tape, s.vel(i)); }
+	for (int i = 0; i < 2; i++) { f32(g_tape, s.velVar(i)); }
+	fprintf(g_tape, "\n");
+}
+
+void tape_air_density(float rho)
+{
+	if (!g_tape) { return; }
+	fprintf(g_tape, "D");
+	f32(g_tape, rho);
+	fprintf(g_tape, "\n");
+}
+
+void tape_ext_gpos(double lat, double lon, float alt, float eph, float epv, uint64_t t)
+{
+	if (!g_tape) { return; }
+	fprintf(g_tape, "Q");
+	f64(g_tape, lat);
+	f64(g_tape, lon);
+	f32(g_tape, alt);
+	f32(g_tape, eph);
+	f32(g_tape, epv);
+	fprintf(g_tape, " %llu\n", (unsigned long long)t);
+}
+
+void tape_ext_heading(float heading, float acc)
+{
+	if (!g_tape) { return; }
+	fprintf(g_tape, "K");
+	f32(g_tape, heading);
+	f32(g_tape, acc);
+	fprintf(g_tape, "\n");
+}
+
+template <typename A>
+static void write_aid_v(const A &a, int n)
+{
+	for (int i = 0; i < n; i++) {
+		f32(g_out, a.innovation[i]);
+		f32(g_out, a.innovation_variance[i]);
+		f32(g_out, a.test_ratio[i]);
+		f32(g_out, a.test_ratio_filtered[i]);
+	}
+	fprintf(g_out, " %d %d", a.innovation_rejected, a.fused);
+}
+
+static void write_aid_v1(const estimator_aid_source1d_s &a)
+{
+	f32(g_out, a.innovation);
+	f32(g_out, a.innovation_variance);
+	f32(g_out, a.test_ratio);
+	f32(g_out, a.test_ratio_filtered);
+	fprintf(g_out, " %d %d", a.innovation_rejected, a.fused);
+}
+
+static void write_outputs_v(Ekf &e)
+{
+	fprintf(g_out, " V");
+	write_aid_v1(e._aid_src_ev_hgt);
+	write_aid_v(e._aid_src_ev_pos, 2);
+	write_aid_v(e._aid_src_ev_vel, 3);
+	write_aid_v1(e._aid_src_ev_yaw);
+	write_aid_v1(e._aid_src_gnss_yaw);
+	write_aid_v(e._aid_src_aux_vel, 2);
+	write_aid_v(e._aid_src_drag, 2);
+	for (int i = 0; i < 2; i++) {
+		f32(g_out, e._ev_pos_b_est.getBias(i));
+		f32(g_out, e._ev_pos_b_est.getBiasVar(i));
+	}
+	f32(g_out, e._ev_hgt_b_est.getBias());
+	f32(g_out, e._ev_hgt_b_est.getBiasVar());
+	const Quatf q = e._ev_q_error_filt.getState();
+	for (int i = 0; i < 4; i++) { f32(g_out, q(i)); }
+	fprintf(g_out, " %d %d %d %d %d\n", e._ev_q_error_initialized, e._nb_ev_pos_reset_available,
+		e._nb_ev_vel_reset_available, e._nb_ev_yaw_reset_available, e._height_sensor_ref);
+}
+
 void tape_flag(const char *name, bool value)
 {
 	if (g_tape) { fprintf(g_tape, "F %s %d\n", name, value); }
@@ -108,7 +214,7 @@ static void write_outputs(Ekf &e, bool ok)
 	f32(g_out, e._yawEstimator._true_airspeed);
 	f32(g_out, e._yawEstimator.getYaw());
 	f32(g_out, e._yawEstimator.getYawVar());
-	fprintf(g_out, "\n");
+	write_outputs_v(e);
 }
 
 void tape_update(Ekf &e, bool ok)
@@ -158,6 +264,10 @@ static const Param kParams[] = {
 	{"EKF2_DRAG_CTRL", 0}, {"EKF2_MCOEF", 0.12}, {"EKF2_BCOEF_X", 0.0}, {"EKF2_BCOEF_Y", 0.0},
 	{"EKF2_GPS_YAW_RST", 0.5}, {"EKF2_ASP_DELAY", 100}, {"EKF2_TAS_GATE", 5.0}, {"EKF2_EAS_NOISE", 1.4},
 	{"EKF2_FUSE_BETA", 0}, {"EKF2_BETA_GATE", 5.0}, {"EKF2_BETA_NOISE", 0.3}, {"EKF2_ASPD_MAX", 20.0},
+	// external vision, drag and auxiliary velocity
+	{"EKF2_EV_CTRL", 0}, {"EKF2_EV_DELAY", 0}, {"EKF2_EV_QMIN", 0}, {"EKF2_EVP_NOISE", 0.1}, {"EKF2_EVV_NOISE", 0.1},
+	{"EKF2_EVA_NOISE", 0.1}, {"EKF2_EVP_GATE", 5.0}, {"EKF2_EVV_GATE", 3.0}, {"EKF2_EV_POS_X", 0.0},
+	{"EKF2_EV_POS_Y", 0.0}, {"EKF2_EV_POS_Z", 0.0}, {"EKF2_DRAG_NOISE", 2.5}, {"EKF2_AVEL_DELAY", 5},
 };
 
 static void apply_param(Ekf &e, const char *name, double v)
@@ -189,6 +299,11 @@ static void apply_param(Ekf &e, const char *name, double v)
 	F("EKF2_ASP_DELAY", ekf2_asp_delay) F("EKF2_TAS_GATE", ekf2_tas_gate) F("EKF2_EAS_NOISE", ekf2_eas_noise)
 	I("EKF2_FUSE_BETA", ekf2_fuse_beta) F("EKF2_BETA_GATE", ekf2_beta_gate) F("EKF2_BETA_NOISE", ekf2_beta_noise)
 	F("EKF2_ASPD_MAX", ekf2_aspd_max)
+	I("EKF2_EV_CTRL", ekf2_ev_ctrl) F("EKF2_EV_DELAY", ekf2_ev_delay) I("EKF2_EV_QMIN", ekf2_ev_qmin)
+	F("EKF2_EVP_NOISE", ekf2_evp_noise) F("EKF2_EVV_NOISE", ekf2_evv_noise) F("EKF2_EVA_NOISE", ekf2_eva_noise)
+	F("EKF2_EVP_GATE", ekf2_evp_gate) F("EKF2_EVV_GATE", ekf2_evv_gate) F("EKF2_EV_POS_X", ev_pos_body(0))
+	F("EKF2_EV_POS_Y", ev_pos_body(1)) F("EKF2_EV_POS_Z", ev_pos_body(2)) F("EKF2_DRAG_NOISE", ekf2_drag_noise)
+	F("EKF2_AVEL_DELAY", ekf2_avel_delay)
 #undef F
 #undef I
 	if (!strcmp(name, "EKF2_SENS_EN")) {
@@ -215,6 +330,8 @@ static void set_param(Ekf &e, const char *name, double value)
 	apply_param(e, name, value);
 }
 
+static void configure_aid(Ekf &e, const std::string &scenario);
+
 // Fixed-wing scenarios enable airspeed fusion above 2 m/s and synthetic sideslip fusion.
 static void configure(Ekf &e, const std::string &scenario)
 {
@@ -223,7 +340,523 @@ static void configure(Ekf &e, const std::string &scenario)
 		set_param(e, "EKF2_ARSP_THR", 2.0);
 		set_param(e, "EKF2_FUSE_BETA", 1);
 	}
+	configure_aid(e, scenario);
 	e.updateParameters();
+}
+
+// --- external vision, GNSS yaw, auxiliary velocity, drag and external reset scenarios ---
+
+// The vision sample follows the simulator's trajectory: position and velocity in the vision frame (rotated from NED by
+// `r_ev` and offset by `origin`), velocity in the sample's frame, attitude as the vision frame sees the body.
+struct AidGen {
+	extVisionSample ev{};
+	bool ev_follow{false};
+	Quatf q_body{1.f, 0.f, 0.f, 0.f};
+	Quatf q_ev{1.f, 0.f, 0.f, 0.f};
+	Vector3f origin{};
+	Vector3f ev_vel_bias{};
+	bool av_on{false};
+	Vector2f av_bias{};
+	Vector2f av_var{0.04f, 0.04f};
+	int chunks{0};
+};
+
+static AidGen g_aid;
+
+static void configure_aid(Ekf &e, const std::string &scenario)
+{
+	if (scenario.rfind("sim_ev", 0) == 0) {
+		set_param(e, "EKF2_EV_CTRL", 15);
+		set_param(e, "EKF2_EV_DELAY", 20);
+	}
+	if (scenario.rfind("sim_ev_frd", 0) == 0) {
+		set_param(e, "EKF2_MAG_TYPE", 5);
+		set_param(e, "EKF2_HGT_REF", 3);
+		set_param(e, "EKF2_EV_POS_X", 0.1);
+		set_param(e, "EKF2_EV_POS_Z", -0.05);
+	}
+	if (scenario.rfind("sim_gy", 0) == 0) { set_param(e, "EKF2_GPS_CTRL", 15); }
+	if (scenario.rfind("sim_drag", 0) == 0) {
+		set_param(e, "EKF2_DRAG_CTRL", 1);
+		set_param(e, "EKF2_MCOEF", 0.15);
+	}
+	if (scenario == "sim_ext" || scenario == "sim_gy_emerg") { set_param(e, "EKF2_MAG_TYPE", 5); }
+}
+
+static Vector3f traj_vec(SensorSimulator &sim, int what)
+{
+	Vector3f v;
+	for (int i = 0; i < 3; i++) {
+		v(i) = what == 0 ? sim._trajectory[i].getCurrentPosition() : sim._trajectory[i].getCurrentVelocity();
+	}
+	return v;
+}
+
+static void ev_refresh(SensorSimulator &sim)
+{
+	if (!g_aid.ev_follow) { return; }
+	extVisionSample &s = g_aid.ev;
+	const Dcmf r(g_aid.q_ev);
+	const Vector3f vel = traj_vec(sim, 1);
+	s.pos = r * traj_vec(sim, 0) + g_aid.origin;
+	switch (s.vel_frame) {
+	case VelocityFrame::BODY_FRAME_FRD: s.vel = Dcmf(g_aid.q_body).transpose() * vel; break;
+	case VelocityFrame::LOCAL_FRAME_NED: s.vel = vel; break;
+	default: s.vel = r * vel; break;
+	}
+	s.vel += g_aid.ev_vel_bias;
+	s.quat = g_aid.q_ev * g_aid.q_body;
+	sim._vio.setData(s);
+}
+
+// Runs in 10 ms steps, refreshing the vision sample and feeding auxiliary velocity at 10 Hz (delayed 5 ms).
+static void run_aid(SensorSimulator &sim, EkfTap &ekf, float seconds, bool traj)
+{
+	const int steps = (int)lroundf(seconds * 100.f);
+	for (int k = 0; k < steps; k++) {
+		ev_refresh(sim);
+		if (traj) { sim.runTrajectoryMicroseconds(10000); } else { sim.runMicroseconds(10000); }
+		if (g_aid.av_on && (++g_aid.chunks % 10) == 0) {
+			auxVelSample a{};
+			a.time_us = sim.getTime() - 5000;
+			a.vel = Vector2f(traj_vec(sim, 1).xy()) + g_aid.av_bias;
+			a.velVar = g_aid.av_var;
+			ekf.setAuxVelData(a);
+		}
+	}
+}
+
+static void orient(SensorSimulator &sim, float yaw_deg, float roll_deg = 0.f, float pitch_deg = 0.f)
+{
+	g_aid.q_body = Quatf(Eulerf(math::radians(roll_deg), math::radians(pitch_deg), math::radians(yaw_deg)));
+	sim.simulateOrientation(g_aid.q_body);
+}
+
+// Vision in NED frames next to GNSS: start with a position offset (bias estimation), flight legs, GNSS loss (vision
+// alone), a vision reset counter jump, low quality, body-frame velocity, vision loss and dead reckoning, GNSS fallback,
+// vision restart against GNSS, mag loss (yaw alignment lost, NED vision refused) and recovery.
+static void scenario_ev_ned(SensorSimulator &sim, EkfTap &ekf)
+{
+	extVisionSample &s = g_aid.ev;
+	s = sim._vio.dataAtRest();
+	s.pos_frame = PositionFrame::LOCAL_FRAME_NED;
+	s.vel_frame = VelocityFrame::LOCAL_FRAME_NED;
+	s.position_var = Vector3f(0.02f, 0.02f, 0.04f);
+	s.velocity_var = Vector3f(0.01f, 0.01f, 0.02f);
+	s.orientation_var = Vector3f(0.001f, 0.001f, 0.003f);
+	s.quality = 90;
+	g_aid.origin = Vector3f(10.f, -5.f, 0.3f);
+	g_aid.ev_follow = true;
+	orient(sim, 30.f);
+	sim.runSeconds(7);
+	sim.startGps();
+	run_aid(sim, ekf, 12, false);
+	sim.startExternalVision();
+	run_aid(sim, ekf, 5, false);
+	ekf.set_in_air_status(true);
+	ekf.set_vehicle_at_rest(false);
+	sim.setTrajectoryTargetVelocity(Vector3f(2.f, -1.f, -0.5f));
+	run_aid(sim, ekf, 8, true);
+	sim.setTrajectoryTargetVelocity(Vector3f(-1.f, 2.f, 0.5f));
+	run_aid(sim, ekf, 6, true);
+	sim.stopGps();
+	run_aid(sim, ekf, 8, true);
+	s.reset_counter++;
+	g_aid.origin += Vector3f(1.5f, -0.5f, 0.2f);
+	run_aid(sim, ekf, 3, true);
+	set_param(ekf.e, "EKF2_EV_QMIN", 50);
+	s.quality = 20;
+	run_aid(sim, ekf, 0.2f, true);
+	s.reset_counter++;
+	run_aid(sim, ekf, 0.3f, true);
+	s.quality = 80;
+	run_aid(sim, ekf, 3, true);
+	for (int k = 0; k < 7; k++) {
+		g_aid.origin += Vector3f(3.f, 0.f, 0.f);
+		g_aid.ev_vel_bias = Vector3f(k % 2 ? -2.5f : 2.5f, 0.f, 0.f);
+		run_aid(sim, ekf, 1.3f, true);
+	}
+	g_aid.ev_vel_bias = Vector3f();
+	run_aid(sim, ekf, 2, true);
+	g_aid.origin += Vector3f(0.f, 0.f, 4.f);
+	run_aid(sim, ekf, 6, true);
+	s.vel_frame = VelocityFrame::BODY_FRAME_FRD;
+	run_aid(sim, ekf, 4, true);
+	sim.stopExternalVision();
+	run_aid(sim, ekf, 4, true);
+	sim.startGps();
+	run_aid(sim, ekf, 8, true);
+	s.vel_frame = VelocityFrame::LOCAL_FRAME_NED;
+	sim.startExternalVision();
+	run_aid(sim, ekf, 6, true);
+	g_aid.origin += Vector3f(-4.f, 3.f, 0.f);
+	run_aid(sim, ekf, 3, true);
+	sim.setTrajectoryTargetVelocity(Vector3f(0.f, 0.f, 0.f));
+	sim.stopGps();
+	run_aid(sim, ekf, 3, true);
+	sim.stopExternalVision();
+	run_aid(sim, ekf, 3, true);
+	sim._mag.stop();
+	run_aid(sim, ekf, 6, true);
+	sim.startExternalVision();
+	run_aid(sim, ekf, 1, true);
+	sim._mag.start();
+	run_aid(sim, ekf, 5, true);
+	sim.startGps();
+	run_aid(sim, ekf, 5, true);
+}
+
+// Vision as the only aiding in FRD frames with vision yaw (no magnetometer, vision height reference, sensor offset):
+// yaw start in the vision frame, body, local FRD and NED velocity frames, NED position frame refused, a vision reset,
+// a quality gap, vision loss and restart, then an external heading reset.
+static void scenario_ev_frd(SensorSimulator &sim, EkfTap &ekf)
+{
+	extVisionSample &s = g_aid.ev;
+	s = sim._vio.dataAtRest();
+	s.pos_frame = PositionFrame::LOCAL_FRAME_FRD;
+	s.vel_frame = VelocityFrame::BODY_FRAME_FRD;
+	s.position_var = Vector3f(0.01f, 0.01f, 0.02f);
+	s.velocity_var = Vector3f(0.02f, 0.01f, 0.01f);
+	s.orientation_var = Vector3f(0.002f, 0.002f, 0.01f);
+	s.quality = 100;
+	g_aid.q_ev = Quatf(Eulerf(0.f, 0.f, math::radians(-30.f)));
+	g_aid.origin = Vector3f(3.f, 2.f, -1.f);
+	g_aid.ev_follow = true;
+	orient(sim, 90.f);
+	sim.runSeconds(7);
+	sim.startExternalVision();
+	run_aid(sim, ekf, 5, false);
+	ekf.set_in_air_status(true);
+	ekf.set_vehicle_at_rest(false);
+	sim.setTrajectoryTargetVelocity(Vector3f(1.5f, 1.f, -0.5f));
+	run_aid(sim, ekf, 6, true);
+	s.vel_frame = VelocityFrame::LOCAL_FRAME_FRD;
+	run_aid(sim, ekf, 5, true);
+	s.vel_frame = VelocityFrame::LOCAL_FRAME_NED;
+	run_aid(sim, ekf, 3, true);
+	s.vel_frame = VelocityFrame::LOCAL_FRAME_FRD;
+	s.pos_frame = PositionFrame::LOCAL_FRAME_NED;
+	run_aid(sim, ekf, 3, true);
+	s.pos_frame = PositionFrame::LOCAL_FRAME_FRD;
+	sim.setTrajectoryTargetVelocity(Vector3f(-1.f, 0.5f, 0.3f));
+	run_aid(sim, ekf, 4, true);
+	s.reset_counter++;
+	g_aid.q_ev = Quatf(Eulerf(0.f, 0.f, math::radians(20.f)));
+	g_aid.origin = Vector3f(-2.f, 1.f, 0.f);
+	run_aid(sim, ekf, 4, true);
+	set_param(ekf.e, "EKF2_EV_QMIN", 30);
+	s.quality = 10;
+	run_aid(sim, ekf, 1.5f, true);
+	s.quality = 60;
+	run_aid(sim, ekf, 4, true);
+	for (int k = 0; k < 7; k++) {
+		g_aid.q_ev = Quatf(Eulerf(0.f, 0.f, math::radians(k % 2 ? 20.f : 60.f)));
+		run_aid(sim, ekf, 1.3f, true);
+	}
+	run_aid(sim, ekf, 2, true);
+	sim.stopBaro();
+	g_aid.origin += Vector3f(0.f, 0.f, -3.f);
+	run_aid(sim, ekf, 7, true);
+	sim.startBaro();
+	s.quality = 10;
+	run_aid(sim, ekf, 0.2f, true);
+	s.reset_counter++;
+	run_aid(sim, ekf, 0.3f, true);
+	s.quality = 60;
+	run_aid(sim, ekf, 3, true);
+	sim.stopExternalVision();
+	run_aid(sim, ekf, 2, true);
+	sim.startExternalVision();
+	run_aid(sim, ekf, 5, true);
+	ekf.resetHeadingToExternalObservation(math::radians(75.f), 0.05f);
+	run_aid(sim, ekf, 4, true);
+	sim.setTrajectoryTargetVelocity(Vector3f(0.f, 0.f, 0.f));
+	run_aid(sim, ekf, 4, true);
+}
+
+// Vision position in an FRD frame rotated 90 degrees from NED, without vision yaw, aligned through the attitude
+// error filter while the magnetometer holds the heading; then vision yaw requested with the frame not NED.
+static void scenario_ev_rot(SensorSimulator &sim, EkfTap &ekf)
+{
+	extVisionSample &s = g_aid.ev;
+	s = sim._vio.dataAtRest();
+	s.pos_frame = PositionFrame::LOCAL_FRAME_FRD;
+	s.vel_frame = VelocityFrame::LOCAL_FRAME_FRD;
+	s.position_var = Vector3f(0.03f, 0.01f, 0.02f);
+	s.velocity_var = Vector3f(0.5f, 0.01f, 0.01f);
+	s.orientation_var = Vector3f(0.001f, 0.001f, 0.004f);
+	g_aid.q_ev = Quatf(Eulerf(0.f, 0.f, math::radians(90.f))).inversed();
+	g_aid.ev_follow = true;
+	set_param(ekf.e, "EKF2_EV_CTRL", 7);
+	sim.runSeconds(7);
+	sim.startExternalVision();
+	run_aid(sim, ekf, 4, false);
+	ekf.set_in_air_status(true);
+	ekf.set_vehicle_at_rest(false);
+	sim.setTrajectoryTargetVelocity(Vector3f(1.f, -2.f, 0.f));
+	run_aid(sim, ekf, 8, true);
+	sim.startGps();
+	run_aid(sim, ekf, 10, true);
+	set_param(ekf.e, "EKF2_EV_CTRL", 15);
+	run_aid(sim, ekf, 4, true);
+	sim.stopGps();
+	run_aid(sim, ekf, 8, true);
+	sim.setTrajectoryTargetVelocity(Vector3f(0.f, 0.f, 0.f));
+	run_aid(sim, ekf, 5, true);
+}
+
+// Dual-antenna GNSS heading after PX4's test_EKF_gnss_yaw: start with a reset, antenna offset, a heading jump on the
+// ground (fusion failure, yaw alignment cleared), an unusable heading (reset wait), an inaccurate heading, flight with a
+// heading jump in air, data loss and fallback to the magnetometer.
+static void scenario_gnss_yaw(SensorSimulator &sim, EkfTap &ekf)
+{
+	sim.runSeconds(4);
+	sim._gnss_yaw.setYaw(NAN);
+	sim.runSeconds(2);
+	sim.startGps();
+	sim.startGnssYaw();
+	sim.runSeconds(11);
+	sim._gnss_yaw.setYaw(math::radians(20.f));
+	sim.runSeconds(3);
+	sim._gnss_yaw.setYawOffset(math::radians(90.f));
+	sim.runSeconds(3);
+	sim._gnss_yaw.setYaw(math::radians(50.f));
+	sim.runSeconds(10);
+	sim._gnss_yaw.setYaw(math::radians(22.f));
+	sim._gnss_yaw.setUsable(false);
+	sim.runSeconds(2);
+	sim._gnss_yaw.setUsable(true);
+	sim.runSeconds(3);
+	sim._gnss_yaw.setYawAccuracy(0.5f);
+	sim._gnss_yaw.setYaw(math::radians(25.f));
+	sim.runSeconds(3);
+	sim._gnss_yaw.setYawAccuracy(0.05f);
+	sim.runSeconds(3);
+	ekf.set_in_air_status(true);
+	ekf.set_vehicle_at_rest(false);
+	sim.setTrajectoryTargetVelocity(Vector3f(2.f, 1.f, -0.5f));
+	sim.runTrajectorySeconds(8);
+	sim._gnss_yaw.setYaw(math::radians(-40.f));
+	sim.runTrajectorySeconds(9);
+	sim._gnss_yaw.setYaw(math::radians(22.f));
+	sim.runTrajectorySeconds(5);
+	sim.stopGnssYaw();
+	sim.runTrajectorySeconds(9);
+	sim.startGnssYaw();
+	sim._gnss_yaw.setYawOffset(NAN);
+	sim.runTrajectorySeconds(4);
+	sim.setTrajectoryTargetVelocity(Vector3f(0.f, 0.f, 0.f));
+	sim.runTrajectorySeconds(4);
+}
+
+// Auxiliary velocity at 10 Hz with GNSS, a biased period, alone (not fused without other horizontal aiding) and back.
+static void scenario_auxvel(SensorSimulator &sim, EkfTap &ekf)
+{
+	sim.runSeconds(7);
+	sim.startGps();
+	run_aid(sim, ekf, 11, false);
+	g_aid.av_on = true;
+	run_aid(sim, ekf, 4, false);
+	ekf.set_in_air_status(true);
+	ekf.set_vehicle_at_rest(false);
+	sim.setTrajectoryTargetVelocity(Vector3f(1.f, 2.f, 0.f));
+	run_aid(sim, ekf, 8, true);
+	g_aid.av_bias = Vector2f(0.6f, -0.4f);
+	g_aid.av_var = Vector2f(0.01f, 0.09f);
+	run_aid(sim, ekf, 5, true);
+	g_aid.av_bias = Vector2f(5.f, 0.f);
+	run_aid(sim, ekf, 2, true);
+	g_aid.av_bias = Vector2f(0.f, 0.f);
+	sim.stopGps();
+	run_aid(sim, ekf, 6, true);
+	sim.startGps();
+	run_aid(sim, ekf, 6, true);
+}
+
+// Multicopter drag fusion: hovering tilted into a wind, momentum drag only, then bluff body drag on both axes with a
+// lower air density, GNSS loss (wind kept by drag), a lateral tilt and landing.
+static void scenario_drag(SensorSimulator &sim, EkfTap &ekf)
+{
+	orient(sim, 0.f, 0.f, 10.f);
+	sim.startGps();
+	ekf.set_in_air_status(true);
+	ekf.set_vehicle_at_rest(false);
+	sim.runSeconds(40);
+	set_param(ekf.e, "EKF2_BCOEF_X", 40.0);
+	set_param(ekf.e, "EKF2_BCOEF_Y", 25.0);
+	set_param(ekf.e, "EKF2_MCOEF", 0.1);
+	ekf.set_air_density(1.1f);
+	orient(sim, 20.f, -6.f, 6.f);
+	sim.runSeconds(25);
+	set_param(ekf.e, "EKF2_MCOEF", 0.0);
+	sim.runSeconds(10);
+	set_param(ekf.e, "EKF2_BCOEF_Y", 0.0);
+	sim.runSeconds(5);
+	set_param(ekf.e, "EKF2_BCOEF_X", 0.0);
+	sim.runSeconds(3);
+	set_param(ekf.e, "EKF2_MCOEF", 0.12);
+	sim.stopGps();
+	sim.runSeconds(8);
+	sim.startGps();
+	orient(sim, 20.f, 0.f, 0.f);
+	sim.runSeconds(6);
+	ekf.set_in_air_status(false);
+	ekf.set_vehicle_at_rest(true);
+	sim.runSeconds(4);
+}
+
+// External position and heading resets without GNSS or magnetometer: global position before the origin exists,
+// heading while yaw is unaligned and aligned (reset by fusion), position fused in air, and a stale-timestamped reset.
+static void scenario_ext(SensorSimulator &sim, EkfTap &ekf)
+{
+	sim.runSeconds(8);
+	ekf.resetGlobalPosToExternalObservation(47.3977, 8.5456, 488.f, 3.f, 5.f, 0);
+	sim.runSeconds(3);
+	ekf.resetHeadingToExternalObservation(math::radians(-60.f), 0.1f);
+	sim.runSeconds(3);
+	ekf.set_in_air_status(true);
+	ekf.set_vehicle_at_rest(false);
+	sim.setTrajectoryTargetVelocity(Vector3f(1.f, 1.f, -0.5f));
+	sim.runTrajectorySeconds(4);
+	ekf.resetGlobalPosToExternalObservation(47.39775, 8.54565, 490.f, 2.f, 1.f, sim.getTime() - 300000);
+	sim.runTrajectorySeconds(3);
+	ekf.resetHeadingToExternalObservation(math::radians(-50.f), 0.2f);
+	sim.runTrajectorySeconds(3);
+	ekf.resetGlobalPosToExternalObservation(47.3978, 8.5457, NAN, 0.5f, 1.f, sim.getTime());
+	sim.runTrajectorySeconds(3);
+	ekf.resetGlobalPosToExternalObservation(95.0, 8.5457, 500.f, 0.5f, 1.f, 0);
+	sim.runTrajectorySeconds(2);
+}
+
+// PX4's fallBackToYawEmergencyEstimator: GNSS heading 110 degrees off with no magnetometer, then acceleration in flight
+// until the emergency estimator resets the yaw and declares the GNSS heading faulty.
+static void scenario_gnss_yaw_emergency(SensorSimulator &sim, EkfTap &ekf)
+{
+	sim.runSeconds(4);
+	sim._gnss_yaw.setYaw(NAN);
+	sim.runSeconds(2);
+	sim.startGps();
+	sim.startGnssYaw();
+	sim.runSeconds(11);
+	sim.runSeconds(6);
+	sim._gnss_yaw.setYaw(math::radians(90.f));
+	sim.runSeconds(10);
+	const Vector3f accel_frd{-1.f, -1.5f, 0.f};
+	sim._imu.setAccelData(accel_frd + Vector3f(0.f, 0.f, -CONSTANTS_ONE_G));
+	const Dcmf r_to_earth{Eulerf(0.f, 0.f, math::radians(-20.f))};
+	ekf.set_in_air_status(false);
+	ekf.set_in_air_status(true);
+	Vector3f vel{};
+	for (int i = 0; i < 10; i++) {
+		sim.runSeconds(0.5f);
+		vel += r_to_earth * accel_frd * 0.5f;
+		sim._gps.setVelocity(vel);
+	}
+	sim.runSeconds(3);
+}
+
+// Short versions for test fixtures (GNSS healthy after 1 s).
+static void scenario_aid_short(SensorSimulator &sim, EkfTap &ekf, const std::string &name)
+{
+	sim._gps.setMinRequiredGnssHealthTime(1000000);
+	extVisionSample &s = g_aid.ev;
+	s = sim._vio.dataAtRest();
+	s.quality = 100;
+	g_aid.ev_follow = true;
+
+	if (name == "sim_ev_short") {
+		s.pos_frame = PositionFrame::LOCAL_FRAME_NED;
+		s.vel_frame = VelocityFrame::LOCAL_FRAME_NED;
+		g_aid.origin = Vector3f(4.f, -2.f, 0.3f);
+		orient(sim, 30.f);
+		run_aid(sim, ekf, 1.5f, false);
+		sim.startExternalVision();
+		run_aid(sim, ekf, 1.5f, false);
+		ekf.set_in_air_status(true);
+		ekf.set_vehicle_at_rest(false);
+		sim.setTrajectoryTargetVelocity(Vector3f(1.f, -1.f, -0.5f));
+		run_aid(sim, ekf, 2, true);
+		s.reset_counter++;
+		g_aid.origin += Vector3f(1.f, 0.5f, 0.2f);
+		run_aid(sim, ekf, 1, true);
+		g_aid.ev_vel_bias = Vector3f(2.5f, 0.f, 0.f);
+		run_aid(sim, ekf, 1.3f, true);
+		g_aid.ev_vel_bias = Vector3f();
+		s.vel_frame = VelocityFrame::BODY_FRAME_FRD;
+		run_aid(sim, ekf, 1, true);
+
+	} else if (name == "sim_ev_frd_short") {
+		s.pos_frame = PositionFrame::LOCAL_FRAME_FRD;
+		s.vel_frame = VelocityFrame::BODY_FRAME_FRD;
+		g_aid.q_ev = Quatf(Eulerf(0.f, 0.f, math::radians(-30.f)));
+		g_aid.origin = Vector3f(3.f, 2.f, -1.f);
+		orient(sim, 90.f);
+		run_aid(sim, ekf, 1.5f, false);
+		sim.startExternalVision();
+		run_aid(sim, ekf, 2, false);
+		ekf.set_in_air_status(true);
+		ekf.set_vehicle_at_rest(false);
+		sim.setTrajectoryTargetVelocity(Vector3f(1.5f, 1.f, -0.5f));
+		run_aid(sim, ekf, 2, true);
+		s.vel_frame = VelocityFrame::LOCAL_FRAME_FRD;
+		run_aid(sim, ekf, 1.5f, true);
+		g_aid.q_ev = Quatf(Eulerf(0.f, 0.f, math::radians(20.f)));
+		run_aid(sim, ekf, 1.3f, true);
+
+	} else if (name == "sim_gy_short") {
+		sim._gnss_yaw.setYaw(math::radians(20.f));
+		sim.startGps();
+		sim.startGnssYaw();
+		sim.runSeconds(3);
+		sim._gnss_yaw.setYawOffset(math::radians(90.f));
+		sim.runSeconds(1.5f);
+		sim._gnss_yaw.setUsable(false);
+		sim.runSeconds(1);
+		sim._gnss_yaw.setUsable(true);
+		sim._gnss_yaw.setYaw(math::radians(24.f));
+		ekf.set_in_air_status(true);
+		ekf.set_vehicle_at_rest(false);
+		sim.setTrajectoryTargetVelocity(Vector3f(1.f, 1.f, -0.5f));
+		sim.runTrajectorySeconds(2.5f);
+
+	} else if (name == "sim_av_short") {
+		sim.startGps();
+		run_aid(sim, ekf, 2.5f, false);
+		g_aid.av_on = true;
+		ekf.set_in_air_status(true);
+		ekf.set_vehicle_at_rest(false);
+		sim.setTrajectoryTargetVelocity(Vector3f(1.f, 2.f, 0.f));
+		run_aid(sim, ekf, 2, true);
+		g_aid.av_bias = Vector2f(0.6f, -0.4f);
+		run_aid(sim, ekf, 1.5f, true);
+		g_aid.av_bias = Vector2f(5.f, 0.f);
+		run_aid(sim, ekf, 1, true);
+		sim.stopGps();
+		run_aid(sim, ekf, 1, true);
+
+	} else if (name == "sim_drag_short") {
+		orient(sim, 0.f, 3.f, 10.f);
+		sim.startGps();
+		ekf.set_in_air_status(true);
+		ekf.set_vehicle_at_rest(false);
+		sim.runSeconds(8);
+	}
+}
+
+static bool scenario_aid(SensorSimulator &sim, EkfTap &ekf, const std::string &name)
+{
+	g_aid = AidGen{};
+	if (name.size() > 6 && name.compare(name.size() - 6, 6, "_short") == 0) { scenario_aid_short(sim, ekf, name); }
+	else if (name == "sim_gy_emerg") { scenario_gnss_yaw_emergency(sim, ekf); }
+	else if (name == "sim_ev_ned") { scenario_ev_ned(sim, ekf); }
+	else if (name == "sim_ev_frd") { scenario_ev_frd(sim, ekf); }
+	else if (name == "sim_ev_rot") { scenario_ev_rot(sim, ekf); }
+	else if (name == "sim_gy") { scenario_gnss_yaw(sim, ekf); }
+	else if (name == "sim_av") { scenario_auxvel(sim, ekf); }
+	else if (name == "sim_drag") { scenario_drag(sim, ekf); }
+	else if (name == "sim_ext") { scenario_ext(sim, ekf); }
+	else { return false; }
+	return true;
 }
 
 // Fixed-wing-like flight heading 45 degrees at 6 m/s ground speed, airspeed 100 Hz (5 m/s true, so the wind is a
@@ -388,6 +1021,8 @@ static void scenario_sim(SensorSimulator &sim, EkfTap &ekf, const std::string &n
 	} else if (name.rfind("sim_fw", 0) == 0) {
 		scenario_fw(sim, ekf, name);
 
+	} else if (scenario_aid(sim, ekf, name)) {
+
 	} else {
 		fprintf(stderr, "unknown scenario %s\n", name.c_str());
 		exit(2);
@@ -425,6 +1060,10 @@ struct Call {
 	baroSample baro;
 	gnssSample gps;
 	airspeedSample asp;
+	extVisionSample ev;
+	gnssYawSample gy;
+	auxVelSample av;
+	double x[6];
 	char name[16];
 	bool value;
 	std::string pname;
@@ -489,6 +1128,37 @@ static std::vector<Call> load_tape(const char *path)
 			sscanf(line + 2, "%15s %d", c.name, &a);
 			c.value = a;
 			break;
+		case 'E':
+			sscanf(line + 2, "%llu %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %d %d %d %d", &t, &c.ev.pos(0),
+			       &c.ev.pos(1), &c.ev.pos(2), &c.ev.vel(0), &c.ev.vel(1), &c.ev.vel(2), &c.ev.quat(0), &c.ev.quat(1),
+			       &c.ev.quat(2), &c.ev.quat(3), &c.ev.position_var(0), &c.ev.position_var(1), &c.ev.position_var(2),
+			       &c.ev.velocity_var(0), &c.ev.velocity_var(1), &c.ev.velocity_var(2), &c.ev.orientation_var(0),
+			       &c.ev.orientation_var(1), &c.ev.orientation_var(2), &a, &b, &d, &x);
+			c.ev.time_us = t;
+			c.ev.pos_frame = (PositionFrame)a;
+			c.ev.vel_frame = (VelocityFrame)b;
+			c.ev.reset_counter = d;
+			c.ev.quality = x;
+			break;
+		case 'H':
+			sscanf(line + 2, "%llu %f %f %f %d", &t, &c.gy.yaw, &c.gy.yaw_acc, &c.gy.yaw_offset, &a);
+			c.gy.time_us = t;
+			c.gy.usable = a;
+			break;
+		case 'V':
+			sscanf(line + 2, "%llu %f %f %f %f", &t, &c.av.vel(0), &c.av.vel(1), &c.av.velVar(0), &c.av.velVar(1));
+			c.av.time_us = t;
+			break;
+		case 'D':
+			sscanf(line + 2, "%lf", &c.x[0]);
+			break;
+		case 'Q':
+			sscanf(line + 2, "%lf %lf %lf %lf %lf %llu", &c.x[0], &c.x[1], &c.x[2], &c.x[3], &c.x[4], &t);
+			c.x[5] = (double)t;
+			break;
+		case 'K':
+			sscanf(line + 2, "%lf %lf", &c.x[0], &c.x[1]);
+			break;
 		default:
 			break;
 		}
@@ -508,6 +1178,13 @@ static void replay(Ekf &e, const std::vector<Call> &calls)
 		case 'B': e.setBaroData(c.baro); break;
 		case 'A': e.setAirspeedData(c.asp); break;
 		case 'G': e.setGpsData(c.gps); break;
+		case 'E': e.setExtVisionData(c.ev); break;
+		case 'H': e.setGnssYawData(c.gy); break;
+		case 'V': e.setAuxVelData(c.av); break;
+		case 'D': e.set_air_density((float)c.x[0]); break;
+		case 'Q': e.resetGlobalPosToExternalObservation(c.x[0], c.x[1], (float)c.x[2], (float)c.x[3], (float)c.x[4],
+			(uint64_t)c.x[5]); break;
+		case 'K': e.resetHeadingToExternalObservation((float)c.x[0], (float)c.x[1]); break;
 		case 'F':
 			if (!strcmp(c.name, "in_air")) { e.set_in_air_status(c.value); }
 			else if (!strcmp(c.name, "at_rest")) { e.set_vehicle_at_rest(c.value); }
@@ -541,6 +1218,13 @@ static void replay_timed(Ekf &e, const std::vector<Call> &calls)
 		case 'B': e.setBaroData(c.baro); break;
 		case 'A': e.setAirspeedData(c.asp); break;
 		case 'G': e.setGpsData(c.gps); break;
+		case 'E': e.setExtVisionData(c.ev); break;
+		case 'H': e.setGnssYawData(c.gy); break;
+		case 'V': e.setAuxVelData(c.av); break;
+		case 'D': e.set_air_density((float)c.x[0]); break;
+		case 'Q': e.resetGlobalPosToExternalObservation(c.x[0], c.x[1], (float)c.x[2], (float)c.x[3], (float)c.x[4],
+			(uint64_t)c.x[5]); break;
+		case 'K': e.resetHeadingToExternalObservation((float)c.x[0], (float)c.x[1]); break;
 		case 'F':
 			if (!strcmp(c.name, "in_air")) { e.set_in_air_status(c.value); }
 			else if (!strcmp(c.name, "at_rest")) { e.set_vehicle_at_rest(c.value); }
