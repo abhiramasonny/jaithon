@@ -190,7 +190,7 @@ pub fn outdoor(
     }
     sky.sun_radius = 0.0047
     sky.ground_albedo = [0.08, 0.1, 0.05]
-    sky.fog = 0.0035
+    sky.fog = 0.0012
     sky.fog_height = 60.0
     sky.wind = [1.6, 0.7]
     sky.shadow_distance = 40.0

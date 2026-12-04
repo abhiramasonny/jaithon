@@ -466,9 +466,9 @@ static float3 agx(float3 c, int look) {
     c = (c - minEv) / (maxEv - minEv);
     c = agxContrast(c);
     if (look == 1) {
+        c = pow(max(c, 0.0), float3(1.35));
         float l = luminance(c);
-        c = pow(c, float3(1.12));
-        c = l + 1.18 * (c - l);
+        c = l + 1.5 * (c - l);
     }
     c = outset * c;
     return pow(saturate(c), float3(2.2));
