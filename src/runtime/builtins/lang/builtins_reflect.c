@@ -126,18 +126,13 @@ static bool nReflectEval(int argc, Value *args, Value *out) {
     return true;
 }
 
-static ObjModule *execNamespace(ObjString *name, ObjString *directory) {
+static ObjModule *execNamespace(ObjString *name, ObjString *file) {
     name = jaiStringCanonical(name);
     Value existing;
     if (jaiTableGetInterned(&vm.modules, name, &existing) && IS_MODULE(existing))
         return AS_MODULE(existing);
 
-    ObjString *path = name;
-    if (directory != NULL && directory->length > 0) {
-        char joined[JAI_MAX_PATH];
-        jaiPathJoin(joined, sizeof joined, directory->chars, "<exec>");
-        path = jaiStringIntern(joined, strlen(joined));
-    }
+    ObjString *path = file != NULL && file->length > 0 ? file : name;
     ObjModule *module = jaiModuleNew(name, path);
     if (module == NULL) {
         (void)jaiThrow(vm.cRuntimeError, "out of memory in exec");
@@ -156,7 +151,9 @@ static bool nReflectExec(int argc, Value *args, Value *out) {
 
     ObjModule *module = callerModule();
     char directory[JAI_MAX_PATH];
+    char absolute[JAI_MAX_PATH];
     directory[0] = '\0';
+    absolute[0] = '\0';
     if (argc >= 2 && !IS_NULL(args[1])) {
         ObjString *space;
         if (!jaiArgString(args[1], 2, "exec", &space)) return false;
@@ -167,14 +164,15 @@ static bool nReflectExec(int argc, Value *args, Value *out) {
             if (sourcePath->length >= sizeof whole) return jaiThrow(vm.cValueError, "exec(): the source path is too long");
             memcpy(whole, sourcePath->chars, sourcePath->length);
             whole[sourcePath->length] = '\0';
-            char parent[JAI_MAX_PATH];
-            jaiPathDirname(parent, sizeof parent, whole);
-            if (parent[0] == '\0') (void)snprintf(parent, sizeof parent, ".");
-            if (!jaiPathAbsolute(directory, sizeof directory, parent)) directory[0] = '\0';
+            if (jaiPathAbsolute(absolute, sizeof absolute, whole)) {
+                jaiPathDirname(directory, sizeof directory, absolute);
+            } else {
+                absolute[0] = '\0';
+            }
         }
-        ObjString *directoryName =
-            directory[0] != '\0' ? jaiStringIntern(directory, strlen(directory)) : NULL;
-        module = execNamespace(space, directoryName);
+        ObjString *fileName =
+            absolute[0] != '\0' ? jaiStringIntern(absolute, strlen(absolute)) : NULL;
+        module = execNamespace(space, fileName);
         if (module == NULL) return false;
     }
 
