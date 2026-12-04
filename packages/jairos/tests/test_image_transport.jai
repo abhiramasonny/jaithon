@@ -1,0 +1,181 @@
+#: image_transport and message_filters: PNG/JPEG against OpenCV files (tests/golden/image), round trips through
+#: every transport, camera pairing, and the synchronizers against rclpy on the same scripted stamps.
+import std.os as os
+from std.io import Path, read_file, read_bytes
+from std.json import parse
+import jairos as ros
+from jairos import Context, TimeSource, SingleThreadedExecutor, Node, Time
+from jairos.image import encode_png, decode_png, encode_jpeg, decode_jpeg, ImagePublisher, ImageSubscriber
+from jairos.image import CameraPublisher, CameraSubscriber, camera_info_topic, compress, decompress, list_transports
+from jairos.message_filters import SimpleFilter, Cache, TimeSynchronizer, ApproximateTimeSynchronizer, Chain, PassThrough
+from jairos.msg.sensor_msgs import Image, CameraInfo
+from jairos.msg.std_msgs import Header
+from jairos.msg.builtin_interfaces import Time as TimeMsg
+from std.test import assert_eq, assert_true, assert_false, assert_throws
+
+fn golden(name: str) -> str {
+    for line in __prim__.traceback() {
+        let at = line.find("test_image_transport.jai")
+        if at >= 0 {
+            var dir = line.slice(line.find(" (") + 2, at)
+            if dir.starts_with("<test ") { dir = dir.slice(6, dir.len()) }
+            if not dir.starts_with("/") { dir = os.cwd() + "/" + dir }
+            return dir + "golden/image/" + name
+        }
+    }
+    return Path(os.cwd()).join("packages", "jairos", "tests", "golden", "image", name).to_str()
+}
+
+fn pixels() -> dict[str, any] { return parse(read_file(golden("pixels.json"))) }
+
+fn rgb_image() -> Image {
+    let p = pixels()
+    let img = Image()
+    img.width = p["width"]
+    img.height = p["height"]
+    img.encoding = "rgb8"
+    img.step = img.width * 3
+    let vals: list[any] = p["rgb8"]
+    img.data = bytes(vals.map(|v| int(v)))
+    return img
+}
+
+fn mean_diff(a: bytes, b: bytes) -> float {
+    var total = 0
+    for i in 0..a.len() {
+        total += if a[i] > b[i] { a[i] - b[i] } else { b[i] - a[i] }
+    }
+    return float(total) / float(a.len())
+}
+
+fn test_png_matches_opencv_both_ways() -> void {
+    let want = rgb_image()
+    let theirs = decode_png(read_bytes(golden("cv2_rgb.png")))
+    assert_eq((theirs.width, theirs.height, theirs.encoding), (32, 24, "rgb8"))
+    assert_eq(theirs.data, want.data)
+    let as_bgr = decode_png(read_bytes(golden("cv2_rgb.png")), "bgr8")
+    assert_eq(as_bgr.data.slice(0, 3), bytes([want.data[2], want.data[1], want.data[0]]))
+    let ours = encode_png(want, 6)
+    assert_eq(decode_png(ours).data, want.data)
+    assert_eq(decode_png(encode_png(as_bgr, 1), "bgr8").data, as_bgr.data)
+    let p = pixels()
+    let m16 = decode_png(read_bytes(golden("cv2_mono16.png")))
+    assert_eq(m16.encoding, "mono16")
+    let vals: list[any] = p["mono16"]
+    assert_eq(m16.data[2] | m16.data[3] << 8, int(vals[1]))
+    assert_eq(decode_png(encode_png(m16)).data, m16.data)
+}
+
+fn test_jpeg_against_opencv() -> void {
+    let want = rgb_image()
+    let theirs = decode_jpeg(read_bytes(golden("cv2_rgb.jpg")), "rgb8")
+    assert_eq((theirs.width, theirs.height), (32, 24))
+    assert_true(mean_diff(theirs.data, want.data) < 6.0, f"{mean_diff(theirs.data, want.data)}")
+    let ours = decode_jpeg(encode_jpeg(want, 95), "rgb8")
+    assert_true(mean_diff(ours.data, want.data) < 6.0, f"{mean_diff(ours.data, want.data)}")
+    let mono = Image(height: 8, width: 8, encoding: "mono8", step: 8, data: bytes([128] * 64))
+    assert_eq(decode_jpeg(encode_jpeg(mono)).encoding, "mono8")
+    let deep = Image(height: 2, width: 2, encoding: "mono16", step: 4, data: bytes([0] * 8))
+    assert_throws(Error, || encode_jpeg(deep))
+}
+
+fn test_compressed_format_strings() -> void {
+    let img = rgb_image()
+    let j = compress(img, "jpeg", 90, 3)
+    assert_eq(j.format, "rgb8; jpeg compressed bgr8")
+    let p = compress(img, "png", 90, 3)
+    assert_eq(p.format, "rgb8; png compressed bgr8")
+    assert_eq(decompress(p).data, img.data)
+    assert_eq(decompress(p).encoding, "rgb8")
+    assert_eq(
+        list_transports(),
+        ["image_transport/raw", "image_transport/compressed", "image_transport/zstd"]
+    )
+    assert_eq(camera_info_topic("/camera/image_raw"), "/camera/camera_info")
+}
+
+fn test_transports_round_trip_and_camera_pairs() -> void {
+    let ctx = Context(args: [], time: TimeSource.manual_at(5_000_000_000))
+    let ex = SingleThreadedExecutor(ctx)
+    let a = Node("camera", context: ctx, enable_rosout: false)
+    let b = Node("viewer", context: ctx, enable_rosout: false, parameter_overrides: {})
+    ex.add_node(a)
+    ex.add_node(b)
+    a.declare_parameter("camera.image_raw.compressed.format", "png")
+    let cam = CameraPublisher(a, "camera/image_raw")
+    var raw: list[Image] = []
+    var png: list[Image] = []
+    var zst: list[Image] = []
+    var pairs: list[(Image, CameraInfo)] = []
+    ImageSubscriber(b, "camera/image_raw", |m| raw.push(m))
+    ImageSubscriber(b, "camera/image_raw", |m| png.push(m), transport: "compressed")
+    ImageSubscriber(b, "camera/image_raw", |m| zst.push(m), transport: "zstd")
+    CameraSubscriber(b, "camera/image_raw", fn(i: Image, c: CameraInfo) -> void {
+        pairs.push((i, c))
+    }, transport: "compressed")
+    assert_eq(cam.image.get_num_subscribers(), 4)
+    let img = rgb_image()
+    img.header = Header(TimeMsg(5, 0), "cam_optical")
+    let info = CameraInfo(width: 32, height: 24, distortion_model: "plumb_bob")
+    cam.publish(img, info)
+    for k in 0..20 { ex.spin_some() }
+    assert_eq(raw[0].data, img.data)
+    assert_eq(png[0].data, img.data)
+    assert_eq(png[0].header.frame_id, "cam_optical")
+    assert_eq(zst[0].data, img.data)
+    assert_eq(zst[0].encoding, "rgb8")
+    assert_eq(pairs.len(), 1)
+    assert_eq(pairs[0][1].header.stamp, TimeMsg(5, 0))
+    assert_eq(pairs[0][0].data, img.data)
+    ctx.shutdown()
+}
+
+class Stamped {
+    pub var header: Header
+    pub var tag: str
+
+    fn init(self, ns: int, tag: str) {
+        self.header = Header(TimeMsg(ns // 1_000_000_000, ns % 1_000_000_000), "")
+        self.tag = tag
+    }
+}
+
+fn run_sync(kind: str, slop: float) -> list[list[str]] {
+    let g = parse(read_file(golden("sync.json")))
+    let inputs = [SimpleFilter(), SimpleFilter(), SimpleFilter()]
+    let sync: any = if kind == "exact" {
+        TimeSynchronizer(inputs, 5)
+    } else {
+        ApproximateTimeSynchronizer(inputs, 5, slop)
+    }
+    var got: list[list[str]] = []
+    sync.register_callback(fn(a: any, b: any, c: any) -> void { got.push([a.tag, b.tag, c.tag]) })
+    for e in g["events"] { inputs[int(e[0])].signal_message(Stamped(int(e[1]), str(e[2]))) }
+    return got
+}
+
+fn test_synchronizers_match_rclpy() -> void {
+    let g = parse(read_file(golden("sync.json")))
+    assert_eq(run_sync("approx", 0.025), g["approx_slop_25ms"])
+    assert_eq(run_sync("approx", 0.05), g["approx_slop_50ms"])
+    assert_eq(run_sync("exact", 0.0), g["exact"])
+}
+
+fn test_cache_and_chain() -> void {
+    let src = SimpleFilter()
+    let cache = Cache(src, 3)
+    for ms in [30, 10, 20, 40] { src.signal_message(Stamped(ms * 1_000_000, f"m{ms}")) }
+    assert_eq(cache.cache.map(|m| m.tag), ["m20", "m30", "m40"])
+    assert_eq(cache.get_interval(15_000_000, 35_000_000).map(|m| m.tag), ["m20", "m30"])
+    assert_eq(cache.get_elem_after_time(Time(nanoseconds: 25_000_000)).tag, "m30")
+    assert_eq(cache.get_elem_before_time(25_000_000).tag, "m20")
+    assert_eq(cache.get_oldest_time(), Time(nanoseconds: 20_000_000))
+    let chain = Chain()
+    chain.add_filter(PassThrough())
+    chain.add_filter(Cache(null, 2))
+    var out: list[str] = []
+    chain.register_callback(|m| out.push(m.tag))
+    chain.add(Stamped(1, "x"))
+    assert_eq(out, ["x"])
+    assert_eq(chain.get_filter(1).cache.len(), 1)
+}

@@ -1,7 +1,8 @@
 #: Loop vectorizer for the typed tier: single-block counted loops over float lists whose
-#: accesses are contiguous in the induction variable run two lanes at a time (unrolled twice),
-#: with the original loop kept as the remainder. Lane-wise only, so results are bit-exact.
-from .ir import Func, Val, Block, Loop, T_VOID, T_I64, T_F64, T_BOOL, T_V2, E_F64
+#: accesses are contiguous in the induction variable run two double or four float32 lanes at a
+#: time (unrolled twice), with the original loop as the remainder. Lane-wise, so bit-exact.
+from .ir import Func, Val, Block, Loop, T_VOID, T_I64, T_F64, T_BOOL, T_V2, E_F64, T_F32, T_V4, E_F32
+from .ir import O_ISUB
 from .ir import O_PARAM, O_CI, O_CF, O_IADD, O_ICMP, O_LOAD, O_STORE, O_FADD, O_FSUB, O_FMUL
 from .ir import O_FDIV, O_FNEG, O_FSQRT, O_VLOAD, O_VSTORE, O_VADD, O_VSUB, O_VMUL, O_VDIV
 from .ir import O_VNEG, O_VSQRT, O_VSPLAT, K_JMP, K_BR, C_LT, may_alias
@@ -53,14 +54,21 @@ fn _vectorize(f: Func, lp: Loop) -> bool {
     var stores: list[int] = []
     var loads: list[int] = []
     var work = 0
+    var single = -1
+    fn kind(elem: int, ty: int) -> bool {
+        let s = if elem == E_F64 and ty == T_F64 { 0 } elif elem == E_F32 and ty == T_F32 { 1 } else { -1 }
+        if s < 0 or (single >= 0 and single != s) { return false }
+        single = s
+        return true
+    }
     for i in h.insts {
         let v = f.vals[i]
         let op = v.op
         if i == cc.next or i == h.cond { continue }
-        if op == O_IADD {
+        if op == O_IADD or op == O_ISUB {
             let a = v.args[0]
             let b = v.args[1]
-            if (a in lane_index and b not in inside) or (b in lane_index and a not in inside and a != iv) {
+            if (a in lane_index and b not in inside) or (op == O_IADD and b in lane_index and a not in inside and a != iv) {
                 if a in lane_index and b in lane_index { return false }
                 lane_index.add(i)
                 continue
@@ -68,24 +76,29 @@ fn _vectorize(f: Func, lp: Loop) -> bool {
             return false
         }
         if op == O_LOAD {
-            if v.imm != E_F64 or v.args[1] not in lane_index { return false }
+            if not kind(v.imm, v.ty) or v.args[1] not in lane_index { return false }
             loads.push(i)
             lanes.add(i)
             continue
         }
         if op == O_STORE {
-            if v.imm != E_F64 or v.args[1] not in lane_index { return false }
+            if not kind(v.imm, f.vals[v.args[2]].ty) or v.args[1] not in lane_index { return false }
             stores.push(i)
             continue
         }
         if op in _VOP {
+            if not kind(if v.ty == T_F32 { E_F32 } else { E_F64 }, v.ty) { return false }
             lanes.add(i)
             work += 1
             continue
         }
         return false
     }
-    if stores.len() == 0 { return false }
+    if stores.len() == 0 or single < 0 { return false }
+    let vf = if single == 1 { 4 } else { VF }
+    let vty = if single == 1 { T_V4 } else { T_V2 }
+    let elem = if single == 1 { E_F32 } else { E_F64 }
+    let shift = if single == 1 { 2 } else { 3 }
     for i in lane_index {
         if i == iv { continue }
         for j in h.insts {
@@ -93,7 +106,7 @@ fn _vectorize(f: Func, lp: Loop) -> bool {
             if v.op == O_LOAD or v.op == O_STORE {
                 continue
             }
-            if i in v.args and v.op != O_IADD and j != cc.next { return false }
+            if i in v.args and v.op != O_IADD and v.op != O_ISUB and j != cc.next { return false }
         }
     }
     for s in stores {
@@ -114,9 +127,9 @@ fn _vectorize(f: Func, lp: Loop) -> bool {
     }
     let pre = preheader(f, lp)
     if pre < 0 { return false }
-    var lanes_per = INTERLEAVE
+    var lanes_per = if single == 1 and work <= 8 { 4 } else { INTERLEAVE }
     if f.is_ci(cc.start) and f.is_ci(cc.stop) and f.vals[cc.stop].imm - f.vals[cc.start].imm < 32 { lanes_per = 1 }
-    let step = VF * lanes_per
+    let step = vf * lanes_per
     let pb = f.blocks[pre]
     let start = pb.succ_args[0][0]
     let vg = f.new_block()
@@ -132,7 +145,7 @@ fn _vectorize(f: Func, lp: Loop) -> bool {
     fn uniform(x: int) -> int {
         let have = splat.get(x, -1)
         if have >= 0 { return have }
-        let sp = f.emit(vg, O_VSPLAT, T_V2, [x])
+        let sp = f.emit(vg, O_VSPLAT, vty, [x])
         splat[x] = sp
         return sp
     }
@@ -160,7 +173,7 @@ fn _vectorize(f: Func, lp: Loop) -> bool {
         let inv_text = k.split(":")[1]
         var first = start
         if inv_text != "-" { first = f.emit(vg, O_IADD, T_I64, [int(inv_text), start]) }
-        let scaled = f.emit(vg, 16, T_I64, [first, f.ci(3)])
+        let scaled = f.emit(vg, 16, T_I64, [first, f.ci(shift)])
         let base = f.emit(vg, O_IADD, 4, [v.args[0], scaled])
         ptr_keys.push(k)
         ptr_param[k] = f.add_param(vh, 4)
@@ -168,36 +181,36 @@ fn _vectorize(f: Func, lp: Loop) -> bool {
     }
     vgb.succ_args = [entry_args, [start]]
     for u in 0..lanes_per {
-        let ju = if u == 0 { j } else { f.emit(vh, O_IADD, T_I64, [j, f.ci(u * VF)]) }
+        let ju = if u == 0 { j } else { f.emit(vh, O_IADD, T_I64, [j, f.ci(u * vf)]) }
         var map: dict[int, int] = {}
         map[iv] = ju
         for i in h.insts {
             let v = f.vals[i]
             if i == cc.next or i == h.cond { continue }
-            if v.op == O_IADD {
+            if v.op == O_IADD or v.op == O_ISUB {
                 var args: list[int] = []
                 for a in v.args { args.push(map.get(a, a)) }
-                map[i] = f.emit(vh, O_IADD, T_I64, args)
+                map[i] = f.emit(vh, v.op, T_I64, args)
             } elif v.op == O_LOAD {
                 let k = key_of(i)
                 if k != "" {
-                    map[i] = f.emit(vh, O_VLOAD, T_V2, [ptr_param[k], f.ci(u * VF)])
+                    map[i] = f.emit(vh, O_VLOAD, vty, [ptr_param[k], f.ci(u * vf)], elem)
                 } else {
-                    map[i] = f.emit(vh, O_VLOAD, T_V2, [v.args[0], map[v.args[1]]])
+                    map[i] = f.emit(vh, O_VLOAD, vty, [v.args[0], map[v.args[1]]], elem)
                 }
             } elif v.op == O_STORE {
                 let x = v.args[2]
                 let val = if x in lanes { map[x] } else { uniform(x) }
                 let k = key_of(i)
                 if k != "" {
-                    f.emit(vh, O_VSTORE, T_VOID, [ptr_param[k], f.ci(u * VF), val])
+                    f.emit(vh, O_VSTORE, T_VOID, [ptr_param[k], f.ci(u * vf), val], elem)
                 } else {
-                    f.emit(vh, O_VSTORE, T_VOID, [v.args[0], map[v.args[1]], val])
+                    f.emit(vh, O_VSTORE, T_VOID, [v.args[0], map[v.args[1]], val], elem)
                 }
             } else {
                 var args: list[int] = []
                 for a in v.args { args.push(if a in lanes { map[a] } else { uniform(a) }) }
-                map[i] = f.emit(vh, _VOP[v.op], T_V2, args)
+                map[i] = f.emit(vh, _VOP[v.op], vty, args)
             }
         }
     }
@@ -208,7 +221,7 @@ fn _vectorize(f: Func, lp: Loop) -> bool {
     vb.cond = again
     vb.succ = [vh, vx]
     var back: list[int] = [jn]
-    for k in ptr_keys { back.push(f.emit(vh, O_IADD, 4, [ptr_param[k], f.ci(step * 8)])) }
+    for k in ptr_keys { back.push(f.emit(vh, O_IADD, 4, [ptr_param[k], f.ci(step << shift)])) }
     vb.succ_args = [back, [jn]]
     vb.hint = 1
     let jx = f.add_param(vx, T_I64)

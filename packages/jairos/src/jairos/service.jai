@@ -50,18 +50,38 @@ pub class RequestHeader {
     pub let source_timestamp: int
     #: When the service received it.
     pub let received_timestamp: int
+    #: The client in this isolate that sent it, answered directly; null for requests that came
+    #: over a link.
+    pub var reply_to: any
 
     pub fn init(self, writer_guid: bytes, sequence_number: int, source_timestamp: int = 0, received_timestamp: int = 0) {
         self.writer_guid = writer_guid
         self.sequence_number = sequence_number
         self.source_timestamp = source_timestamp
         self.received_timestamp = received_timestamp
+        self.reply_to = null
     }
 
     fn __repr__(self) -> str { return f"RequestHeader({self.writer_guid.hex()}, seq={self.sequence_number})" }
 }
 
 fn _stamp(ns: int) -> any { return StampMsg(ns // 1_000_000_000, ns % 1_000_000_000) }
+
+var _servers: dict[int, any] = {}
+
+class _Direct {
+    pub let client: any
+    pub let seq: int
+    pub let sent_ns: int
+    pub let request: any
+
+    pub fn init(self, client: any, seq: int, sent_ns: int, request: any) {
+        self.client = client
+        self.seq = seq
+        self.sent_ns = sent_ns
+        self.request = request
+    }
+}
 
 fn _wire_types(node: any, name: str, wire: str, role: str) -> void {
     let g = node.rt.domain.snapshot()
@@ -147,17 +167,27 @@ pub class Service {
         }
         self.reply_pub = Publisher[any](node, srv_type.Event, reply_topic(name), qos, PublisherEventCallbacks())
         self.request_sub = Subscription[any](node, srv_type.Event, request_topic(name), self.on_request, qos, SubscriptionEventCallbacks(), group: group)
+        _servers[self.request_sub.id] = self
         group.add(self.request_sub)
         node.rt.structure += 1
     }
 
     #: Handle one request event (the request subscription's callback).
     pub fn on_request(self, ev: any) -> void {
-        if self.closed or ev.request.len() == 0 { return }
-        let info = ev.info
-        let req = ev.request[0]
-        let src = info.stamp.sec * 1_000_000_000 + info.stamp.nanosec
-        let header = RequestHeader(info.client_gid, info.sequence_number, src, self.node.rt.domain.time.system_ns())
+        if self.closed { return }
+        var req: any = null
+        var header: any = null
+        if ev is _Direct {
+            req = ev.request
+            header = RequestHeader(ev.client.gid, ev.seq, ev.sent_ns, self.node.rt.domain.time.system_ns())
+            header.reply_to = ev.client
+        } else {
+            if ev.request.len() == 0 { return }
+            let info = ev.info
+            req = ev.request[0]
+            let src = info.stamp.sec * 1_000_000_000 + info.stamp.nanosec
+            header = RequestHeader(info.client_gid, info.sequence_number, src, self.node.rt.domain.time.system_ns())
+        }
         self.handled += 1
         if self.introspection != null { self.introspection.emit(ServiceEventInfo.REQUEST_RECEIVED, header.writer_guid, header.sequence_number, req, null) }
         if self.deferred {
@@ -182,9 +212,13 @@ pub class Service {
         if not isinstance(response, self.srv_type.Response) {
             throw TypeError(f"service {self.srv_name} answers with {self.srv_type.Response.TYPE_NAME}, got {type_of(response)}")
         }
-        let info = ServiceEventInfo(ServiceEventInfo.RESPONSE_SENT, _stamp(self.node.rt.domain.time.system_ns()), header.writer_guid, header.sequence_number)
-        self.reply_pub.publish(self.srv_type.Event(info: info, response: [response]))
+        let direct = header.reply_to
+        if direct == null {
+            let info = ServiceEventInfo(ServiceEventInfo.RESPONSE_SENT, _stamp(self.node.rt.domain.time.system_ns()), header.writer_guid, header.sequence_number)
+            self.reply_pub.publish(self.srv_type.Event(info: info, response: [response]))
+        }
         if self.introspection != null { self.introspection.emit(ServiceEventInfo.RESPONSE_SENT, header.writer_guid, header.sequence_number, null, response) }
+        if direct != null and not direct.closed { direct.complete(header.sequence_number, response) }
     }
 
     #: Publish call events on `<service>/_service_event` (Jazzy's service introspection).
@@ -199,6 +233,7 @@ pub class Service {
     pub fn destroy(self) -> void {
         if self.closed { return }
         self.closed = true
+        _servers.remove(self.request_sub.id)
         self.request_sub.destroy()
         self.reply_pub.destroy()
         if self.introspection != null { self.introspection.destroy() }
@@ -221,12 +256,12 @@ fn _reply_later(service: Service, header: RequestHeader, f: Future) -> void {
 class _Pending {
     pub let future: Future
     pub let sent_ns: int
-    pub var event: any
+    pub var request: any
 
-    pub fn init(self, future: Future, sent_ns: int, event: any) {
+    pub fn init(self, future: Future, sent_ns: int, request: any) {
         self.future = future
         self.sent_ns = sent_ns
-        self.event = event
+        self.request = request
     }
 }
 
@@ -285,18 +320,15 @@ pub class Client {
         self.seq += 1
         let seq = self.seq
         let now = self.node.rt.domain.time.system_ns()
-        let info = ServiceEventInfo(ServiceEventInfo.REQUEST_SENT, _stamp(now), self.gid, seq)
-        let ev = self.srv_type.Event(info: info, request: [request])
         let f = Future()
         let p = _Pending(f, now, null)
         self.pending[seq] = p
         f.add_done_callback(fn(fu: Future) -> void { if fu.cancelled() { self.forget(seq) } })
         if callback != null { f.add_done_callback(callback) }
         if self.held.len() == 0 and self.has_room() {
-            self.in_flight[seq] = true
-            self.request_pub.publish(ev)
+            self.send(seq, now, request)
         } else {
-            p.event = ev
+            p.request = request
             self.held.push(seq)
         }
         if self.introspection != null { self.introspection.emit(ServiceEventInfo.REQUEST_SENT, self.gid, seq, request, null) }
@@ -318,10 +350,29 @@ pub class Client {
         return f.result()
     }
 
+    fn send(self, seq: int, sent_ns: int, request: any) -> void {
+        self.in_flight[seq] = true
+        let sub = self.request_pub.sole_local()
+        if sub != null {
+            let server = _servers.get(sub.id)
+            if server != null and id(server.request_sub) == id(sub) and not server.closed {
+                self.request_pub.hand(sub, _Direct(self, seq, sent_ns, request))
+                return
+            }
+        }
+        let info = ServiceEventInfo(ServiceEventInfo.REQUEST_SENT, _stamp(sent_ns), self.gid, seq)
+        self.request_pub.publish(self.srv_type.Event(info: info, request: [request]))
+    }
+
     #: Handle one reply event (the reply subscription's callback).
     pub fn on_reply(self, ev: any) -> void {
         if ev.info.client_gid != self.gid { return }
-        let seq = ev.info.sequence_number
+        self.complete(ev.info.sequence_number, if ev.response.len() > 0 { ev.response[0] } else { null })
+    }
+
+    #: Complete request `seq` with `response` (a reply event's payload, or a server in this
+    #: isolate answering directly).
+    pub fn complete(self, seq: int, response: any) -> void {
         if self.in_flight.has(seq) {
             self.in_flight.remove(seq)
             self.flush()
@@ -329,9 +380,8 @@ pub class Client {
         let p = self.pending.get(seq)
         if p == null { return }
         self.pending.remove(seq)
-        let resp = if ev.response.len() > 0 { ev.response[0] } else { null }
-        if self.introspection != null { self.introspection.emit(ServiceEventInfo.RESPONSE_RECEIVED, self.gid, seq, null, resp) }
-        p.future.set_result(resp)
+        if self.introspection != null { self.introspection.emit(ServiceEventInfo.RESPONSE_RECEIVED, self.gid, seq, null, response) }
+        p.future.set_result(response)
     }
 
     #: Send requests held while no server existed (runs when the request publisher matches).
@@ -343,11 +393,10 @@ pub class Client {
             let seq = self.held[0]
             self.held = self.held.slice(1, self.held.len())
             let p = self.pending.get(seq)
-            if p == null or p.event == null { continue }
-            let ev = p.event
-            p.event = null
-            self.in_flight[seq] = true
-            self.request_pub.publish(ev)
+            if p == null or p.request == null { continue }
+            let request = p.request
+            p.request = null
+            self.send(seq, p.sent_ns, request)
         }
     }
 

@@ -3,6 +3,7 @@
 from std.io import read_lines
 from std.os import argv
 from std.time import monotonic_ns
+from std.linalg import zeros32
 from jaipx4.params import x500
 import jaipx4.inner as inner
 import jaipx4.outer as outer
@@ -38,7 +39,7 @@ fn main() -> int {
     let gy = loops.gyro_buffer(p, 250.0)
     let rc = loops.rate_buffer(p)
     let (ca, iv, bv) = loops.allocator_state(p)
-    var io: list[float] = [0.0] * inner.IO_SIZE
+    var io = zeros32(inner.IO_SIZE)
     var best_inner = 1.0e30
     var inner_sum = 0.0
     for _run in 0..7 {
@@ -57,7 +58,7 @@ fn main() -> int {
     let ac = loops.attitude_buffer(p)
     var ob: list[bool] = [false] * outer.OB_SIZE
     ob[outer.OB_DECOUPLE] = p.get_int("MPC_ACC_DECOUPLE") != 0
-    var oo: list[float] = [0.0] * outer.OO_SIZE
+    var oo = zeros32(outer.OO_SIZE)
     var best_outer = 1.0e30
     var outer_sum = 0.0
     for _run in 0..7 {

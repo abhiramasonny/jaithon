@@ -410,7 +410,7 @@ pub class Publisher[T] {
                 if self.cb_incompatible == null {
                     throw QoSIncompatibleError(incompatible_message(topic, me, resolved, _who(p), requested, reasons), reasons[0].policy)
                 }
-                self.events.push([self.cb_incompatible, IncompatibleQoSStatus(1, 1, reasons[0].policy)])
+                self.push_event([self.cb_incompatible, IncompatibleQoSStatus(1, 1, reasons[0].policy)])
             }
         }
         for p in endpoints_on(g, topic, "pub") { _check_type(topic, self.type_name, self.type_hash, p) }
@@ -428,6 +428,8 @@ pub class Publisher[T] {
             "rid": node.rt.rid,
             "assert": self.assert_ns,
         }
+        let sec = node.context.security
+        if sec != null { sec.check_local(topic, true, me) }
         node.rt.domain.check_open(f"publisher on {self.topic}")
         node.rt.pubs[self.id] = self
         node.rt.domain.update(fn(gr: dict[str, any]) -> any {
@@ -458,13 +460,21 @@ pub class Publisher[T] {
             if rec["ignore_local"] and rec["node_id"] == self.node.id { continue }
             var link = self.by_sub.get(rec["id"])
             if link == null {
+                let remote = rec.get("remote") == true
+                var peer: any = null
+                let sec = rt.ctx.security
+                if remote and sec != null {
+                    if rec.get("net") != null { continue }
+                    peer = sec.peer_from(rt.domain.domain_id, rec["pid"], (g.get("ids") ?? {}).get(rec["pid"]))
+                    if not sec.admit(peer, rec, false) { continue }
+                }
                 let reliable = self.qos.reliability == Reliability.RELIABLE and requested.reliability != Reliability.BEST_EFFORT
                 let keep_all = requested.history == History.KEEP_ALL
                 let cap = if requested.depth > 0 { requested.depth } else { KEEP_ALL_DEFAULT_CAP }
                 let over_net = rec.get("net") != null
                 let local = if rec["rid"] == rt.rid { rt.subs.get(rec["id"]) } else { null }
                 let inbox = if local == null { g["inboxes"].get(rec["rid"]) } else { null }
-                let shm = if rec.get("remote") == true and not over_net { rt.port.link_for(self, rec) } else { (-1, 0) }
+                let shm = if remote and not over_net { rt.port.link_for(self, rec, peer) } else { (-1, 0) }
                 let net = if over_net and rt.port != null { rt.port.net_link(self, rec, reliable, keep_all, cap) } else { null }
                 if local == null and inbox == null and shm[0] < 0 and net == null { continue }
                 let transient = self.qos.durability == Durability.TRANSIENT_LOCAL and requested.durability != Durability.VOLATILE
@@ -498,7 +508,7 @@ pub class Publisher[T] {
         if fresh.len() > 0 or removed > 0 {
             self.matched_total += fresh.len()
             if self.cb_matched != null {
-                self.events.push([self.cb_matched, MatchedStatus(self.matched_total, fresh.len(), links.len(), links.len() - before)])
+                self.push_event([self.cb_matched, MatchedStatus(self.matched_total, fresh.len(), links.len(), links.len() - before)])
             }
         }
         for l in fresh {
@@ -512,7 +522,7 @@ pub class Publisher[T] {
             let change = inc[0] - self.incompat_seen
             self.incompat_seen = inc[0]
             if self.cb_incompatible != null {
-                self.events.push([self.cb_incompatible, IncompatibleQoSStatus(inc[0], change, _POLICIES[inc[1]])])
+                self.push_event([self.cb_incompatible, IncompatibleQoSStatus(inc[0], change, _POLICIES[inc[1]])])
             }
         }
     }
@@ -645,6 +655,33 @@ pub class Publisher[T] {
         self.published += 1
     }
 
+    #: The subscription in this isolate that this publisher's only link goes to, when a message can
+    #: be handed to it as is (no content filter, lifespan, deadline, history or KEEP_ALL, and not in
+    #: debug mode); otherwise null.
+    pub fn sole_local(self) -> any {
+        let rt = self.rt
+        if rt.domain.version.load() != rt.seen_version or rt.port != null and rt.port.poll() { rt.refresh() }
+        if self.links.len() != 1 or rt.ctx.debug { return null }
+        let q = self.qos
+        if q.lifespan_ns > 0 or q.deadline_ns > 0 or q.durability == Durability.TRANSIENT_LOCAL { return null }
+        let l = self.links[0]
+        if l.local == null or l.filter != null or l.keep_all { return null }
+        return l.local
+    }
+
+    #: Hand `payload` to the subscription `sole_local` returned, without encoding: its callback
+    #: gets `payload` itself. Counts as one publish on the link.
+    pub fn hand(self, sub: any, payload: any) -> void {
+        let l = self.links[0]
+        let time = self.rt.domain.time
+        self.seq += 1
+        self.assert_ns.store(time.steady_ns())
+        let entry: list[any] = [DATA, l.sub_id, payload, time.system_ns(), self.id, self.seq, ENC_CUSTOM, 0, null, 0]
+        l.dropped += sub.enqueue(entry, self.gid)
+        l.sent += 1
+        self.published += 1
+    }
+
     fn needs_ros(self) -> bool {
         let mine = id(self.adapter)
         for link in self.links {
@@ -739,13 +776,18 @@ pub class Publisher[T] {
     #: The topic name (rclpy's `topic_name`).
     pub fn get_topic_name(self) -> str { return self.topic }
 
+    #: Whether `check_timing` has anything to check (a deadline or a manual liveliness lease).
+    pub fn timed(self) -> bool {
+        return self.qos.deadline_ns > 0 or self.qos.liveliness == Liveliness.MANUAL_BY_TOPIC and self.qos.lease_ns > 0
+    }
+
     #: Check deadline and liveliness at steady time `now`; returns when to check next, or -1.
     pub fn check_timing(self, now: int) -> int {
         var next = -1
         if self.qos.deadline_ns > 0 {
             if now >= self.deadline_due {
                 self.deadline_total += 1
-                if self.cb_deadline != null { self.events.push([self.cb_deadline, DeadlineMissedStatus(self.deadline_total, 1)]) }
+                if self.cb_deadline != null { self.push_event([self.cb_deadline, DeadlineMissedStatus(self.deadline_total, 1)]) }
                 self.deadline_due = now + self.qos.deadline_ns
             }
             next = self.deadline_due
@@ -755,7 +797,7 @@ pub class Publisher[T] {
             if self.alive and now >= expiry {
                 self.alive = false
                 self.lost_total += 1
-                if self.cb_liveliness != null { self.events.push([self.cb_liveliness, LivelinessLostStatus(self.lost_total, 1)]) }
+                if self.cb_liveliness != null { self.push_event([self.cb_liveliness, LivelinessLostStatus(self.lost_total, 1)]) }
             }
             if self.alive and (next < 0 or expiry < next) { next = expiry }
         }
@@ -765,11 +807,17 @@ pub class Publisher[T] {
     #: Are QoS event callbacks waiting to run?
     pub fn has_events(self) -> bool { return self.events.len() > 0 }
 
+    fn push_event(self, e: list[any]) -> void {
+        self.events.push(e)
+        self.rt.event_backlog += 1
+    }
+
     #: Run the oldest queued QoS event callback.
     pub fn run_event(self) -> bool {
         if self.events.len() == 0 { return false }
         let e = self.events[0]
         self.events = self.events.slice(1, self.events.len())
+        self.rt.event_backlog -= 1
         e[0](e[1])
         return true
     }
@@ -821,6 +869,8 @@ pub class Subscription[T] {
     pub var group: any
     #: Whether messages from other processes arrive as `Loan`s read in place (see `receive_loans`).
     pub var loaned: bool
+    #: Topic statistics fed after each callback (`topic_stats.SubscriptionStatistics`), or null.
+    pub var stats: any
     let node: any
     let rt: any
     let type_name: str
@@ -874,6 +924,7 @@ pub class Subscription[T] {
         self.callback = callback
         self.group = group
         self.loaned = false
+        self.stats = null
         self.type_name = ros_type.TYPE_NAME
         self.with_info = with_info
         self.raw = raw
@@ -917,7 +968,7 @@ pub class Subscription[T] {
                 if self.cb_incompatible == null {
                     throw QoSIncompatibleError(incompatible_message(topic, _who(p), offered, me, resolved, reasons), reasons[0].policy)
                 }
-                self.events.push([self.cb_incompatible, IncompatibleQoSStatus(1, 1, reasons[0].policy)])
+                self.push_event([self.cb_incompatible, IncompatibleQoSStatus(1, 1, reasons[0].policy)])
             }
         }
         for p in endpoints_on(g, topic, "sub") { _check_type(topic, self.type_name, ros_type.TYPE_HASH, p) }
@@ -939,6 +990,8 @@ pub class Subscription[T] {
             "ignore_local": ignore_local_publications,
             "adapter": id(adapter),
         }
+        let sec = node.context.security
+        if sec != null { sec.check_local(topic, false, me) }
         node.rt.domain.check_open(f"subscription to {self.topic}")
         node.rt.subs[self.id] = self
         node.rt.domain.update(fn(gr: dict[str, any]) -> any {
@@ -955,6 +1008,7 @@ pub class Subscription[T] {
     pub fn enqueue(self, entry: list[any], publisher_gid: list[int]) -> int {
         if self.closed { return 0 }
         self.queue.push(entry)
+        self.rt.backlog += 1
         self.received += 1
         if self.qos.deadline_ns > 0 { self.deadline_due = self.rt.domain.time.steady_ns() + self.qos.deadline_ns }
         entry.push(self.rt.domain.time.system_ns())
@@ -964,12 +1018,13 @@ pub class Subscription[T] {
             let old = self.queue[self.head]
             self.queue[self.head] = null
             self.head += 1
+            self.rt.backlog -= 1
             if old[9] == 1 { self.pending.add(-1) }
             if old[6] == ENC_LOAN { old[2].release() }
             self.lost_total += 1
             let pub_id = old[4]
             self.drops_by_pub[pub_id] = (self.drops_by_pub.get(pub_id) ?? 0) + 1
-            if self.cb_lost != null { self.events.push([self.cb_lost, MessageLostStatus(self.lost_total, 1)]) }
+            if self.cb_lost != null { self.push_event([self.cb_lost, MessageLostStatus(self.lost_total, 1)]) }
             self.compact()
             return 1
         }
@@ -1006,6 +1061,7 @@ pub class Subscription[T] {
             let e = self.queue[self.head]
             self.queue[self.head] = null
             self.head += 1
+            self.rt.backlog -= 1
             if e[9] == 1 { self.pending.add(-1) }
             if e[7] > 0 and self.rt.domain.time.system_ns() > e[7] {
                 if e[6] == ENC_LOAN { e[2].release() }
@@ -1064,11 +1120,14 @@ pub class Subscription[T] {
         let snap = e[8]
         if snap != null { self.check_frozen(e, e[2], "between publish and delivery") }
         let msg = self.decode(e)
+        let stats = self.stats
+        let now = if stats != null { self.rt.domain.time.system_ns() } else { 0 }
         try {
             if self.with_info { self.callback(msg, self.info(e)) } else { self.callback(msg) }
         } finally {
             if e[6] == ENC_LOAN { e[2].release() }
         }
+        if stats != null { stats.record(e[3], now) }
         if snap != null { self.check_frozen(e, e[2], "by a subscription callback") }
         return true
     }
@@ -1145,6 +1204,7 @@ pub class Subscription[T] {
         var now_ids: dict[int, bool] = {}
         var added = 0
         var remote: list[dict[str, any]] = []
+        let sec = self.rt.ctx.security
         for rec in endpoints_on(g, self.topic, "pub") {
             if rec.get("host") != null and not self.warned.has(rec["id"]) {
                 _late_mismatch(self.node, self.warned, self.topic, rec, null, false, self.type_name, self.msg_type.TYPE_HASH, QoS.from_dict(rec["qos"]), self.qos)
@@ -1152,6 +1212,12 @@ pub class Subscription[T] {
             if rec["type"] != self.type_name or rec["hash"] != self.msg_type.TYPE_HASH { continue }
             let offered = QoS.from_dict(rec["qos"])
             if check_compatible(offered, self.qos).len() > 0 { continue }
+            if sec != null and rec.get("remote") == true {
+                if rec.get("net") != null { continue }
+                let peer = sec.peer_from(self.rt.domain.domain_id, rec["pid"], (g.get("ids") ?? {}).get(rec["pid"]))
+                if not sec.admit(peer, rec, true) { continue }
+                rec["xpub"] = if peer != null { peer.x_public } else { null }
+            }
             now_ids[rec["id"]] = true
             if rec.get("remote") == true and rec.get("net") == null { remote.push(rec) }
             if not self.peers.has(rec["id"]) {
@@ -1181,7 +1247,7 @@ pub class Subscription[T] {
         if added > 0 or removed > 0 {
             self.matched_total += added
             if self.cb_matched != null {
-                self.events.push([self.cb_matched, MatchedStatus(self.matched_total, added, self.peers.len(), added - removed)])
+                self.push_event([self.cb_matched, MatchedStatus(self.matched_total, added, self.peers.len(), added - removed)])
             }
         }
         let inc = g["incompat"].get(self.id)
@@ -1189,15 +1255,22 @@ pub class Subscription[T] {
             let change = inc[0] - self.incompat_seen
             self.incompat_seen = inc[0]
             if self.cb_incompatible != null {
-                self.events.push([self.cb_incompatible, IncompatibleQoSStatus(inc[0], change, _POLICIES[inc[1]])])
+                self.push_event([self.cb_incompatible, IncompatibleQoSStatus(inc[0], change, _POLICIES[inc[1]])])
             }
         }
     }
 
     fn liveliness_event(self, alive_change: int, not_alive_change: int) -> void {
         if self.cb_liveliness != null {
-            self.events.push([self.cb_liveliness, LivelinessChangedStatus(self.alive_count, self.not_alive_count, alive_change, not_alive_change)])
+            self.push_event([self.cb_liveliness, LivelinessChangedStatus(self.alive_count, self.not_alive_count, alive_change, not_alive_change)])
         }
+    }
+
+    #: Whether `check_timing` has anything to check (a deadline or a manual liveliness peer).
+    pub fn timed(self) -> bool {
+        if self.qos.deadline_ns > 0 { return true }
+        for p in self.peers.values() { if p.manual and p.lease > 0 { return true } }
+        return false
     }
 
     #: Check deadline and liveliness at steady time `now`; returns when to check next, or -1.
@@ -1206,7 +1279,7 @@ pub class Subscription[T] {
         if self.qos.deadline_ns > 0 {
             if now >= self.deadline_due {
                 self.deadline_total += 1
-                if self.cb_deadline != null { self.events.push([self.cb_deadline, DeadlineMissedStatus(self.deadline_total, 1)]) }
+                if self.cb_deadline != null { self.push_event([self.cb_deadline, DeadlineMissedStatus(self.deadline_total, 1)]) }
                 self.deadline_due = now + self.qos.deadline_ns
             }
             next = self.deadline_due
@@ -1243,11 +1316,17 @@ pub class Subscription[T] {
     #: Are QoS event callbacks waiting to run?
     pub fn has_events(self) -> bool { return self.events.len() > 0 }
 
+    fn push_event(self, e: list[any]) -> void {
+        self.events.push(e)
+        self.rt.event_backlog += 1
+    }
+
     #: Run the oldest queued QoS event callback.
     pub fn run_event(self) -> bool {
         if self.events.len() == 0 { return false }
         let e = self.events[0]
         self.events = self.events.slice(1, self.events.len())
+        self.rt.event_backlog -= 1
         e[0](e[1])
         return true
     }
@@ -1256,6 +1335,7 @@ pub class Subscription[T] {
     pub fn destroy(self) -> void {
         if self.closed { return }
         self.closed = true
+        if self.stats != null { self.stats.destroy() }
         let me = self.id
         self.rt.subs.remove(me)
         if self.rt.port != null { self.rt.port.close_sub(me) }
@@ -1263,6 +1343,9 @@ pub class Subscription[T] {
             let e = self.queue[i]
             if e != null and e[6] == ENC_LOAN { e[2].release() }
         }
+        self.rt.backlog -= self.queued()
+        self.queue = []
+        self.head = 0
         self.rt.domain.update(fn(g: dict[str, any]) -> any {
             g["endpoints"].remove(me)
             return null

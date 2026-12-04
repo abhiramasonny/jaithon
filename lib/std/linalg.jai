@@ -24,6 +24,14 @@ pub type u64 = int
 #: `x` rounded to the nearest `float32`.
 pub fn round32(x: float32) -> float32 { return __prim__.f32_round(x) }
 
+#: A list of `n` zeros stored as 32-bit floats: stores round, and compiled code reads it with no conversion.
+#:
+#: ```
+#: var xs = zeros32(4)
+#: xs[0] = 0.1   # holds round32(0.1)
+#: ```
+pub fn zeros32(n: int) -> list[float32] { return __prim__.list_typed(4, n) }
+
 fn _r(x: float32) -> float32 { return __prim__.f32_round(x) }
 
 #: The square root of `x` as a `float32`.

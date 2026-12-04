@@ -1,10 +1,12 @@
 #: vsc category=numeric typed=yes tol=1e-3
-#: 3x3 blur on a 1024x1024 f32 image, ping-ponging two buffers. Lists are plain float (the tier has no CPU f32).
+#: 3x3 blur on a 1024x1024 f32 image, ping-ponging two float32 buffers.
+from std.linalg import float32, zeros32
+
 const W: int = 1024
 const PASSES: int = 800
 
 @compile
-fn blur(src: list[float], dst: list[float], w: int) -> void {
+fn blur(src: list[float32], dst: list[float32], w: int) -> void {
     for y in 1..w - 1 {
         for x in 1..w - 1 {
             let i: int = y * w + x
@@ -17,8 +19,8 @@ fn blur(src: list[float], dst: list[float], w: int) -> void {
 
 @compile
 fn main() -> int {
-    var a: list[float] = [0.0] * (W * W)
-    var b: list[float] = [0.0] * (W * W)
+    var a = zeros32(W * W)
+    var b = zeros32(W * W)
     for i in 0..W * W { a[i] = float((i * 37 + (i // W) * 11) % 256) / 255.0 }
     for p in 0..PASSES {
         if p % 2 == 0 { blur(a, b, W) } else { blur(b, a, W) }

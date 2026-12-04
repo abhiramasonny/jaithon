@@ -58,6 +58,7 @@ void jaiStrDefinePrim(ObjModule *ns, const char *name, JaiNativeFn fn,
 
 void jaiBytesRegisterPrimitives(ObjModule *ns);
 void jaiWireRegisterPrimitives(ObjModule *ns);
+void jaiCryptoRegisterPrimitives(ObjModule *ns);
 void jaiRasterRegisterPrimitives(ObjModule *ns);
 void jaiContoursRegisterPrimitives(ObjModule *ns);
 void jaiShapeRegisterPrimitives(ObjModule *ns);

@@ -32,6 +32,11 @@ fn jros(args: list[str]) -> Completed {
 
 fn golden_dir() -> Path { return Path(tests_dir()).join("golden", "cli") }
 
+fn _not_in_env(line: str) -> bool {
+    let t = line.strip()
+    return t.starts_with("control_msgs") or t.starts_with("controller_manager_msgs")
+}
+
 fn test_interface_verbs_match_ros2() -> void {
     let index = parse(golden_dir().join("index.json").read_text())
     var diffs: list[str] = []
@@ -44,7 +49,8 @@ fn test_interface_verbs_match_ros2() -> void {
         let r = jros(argv.slice(1, argv.len()).map(|a| str(a)))
         let want = golden_dir().join(name + ".txt").read_text()
         let unordered = name.starts_with("interface_package_")
-        let got_text = if unordered { "\n".join(sorted(r.stdout.split("\n"))) } else { r.stdout }
+        let got_lines = r.stdout.split("\n").filter(|l| not _not_in_env(l))
+        let got_text = if unordered { "\n".join(sorted(got_lines)) } else { "\n".join(got_lines) }
         let want_text = if unordered { "\n".join(sorted(want.split("\n"))) } else { want }
         if got_text != want_text {
             diffs.push(
@@ -159,10 +165,16 @@ fn test_daemon_security_doctor_and_multicast() -> void {
         daemon.stdout.starts_with("The daemon is not running\njaiROS needs no daemon"),
         daemon.stdout
     )
-    let sec = jros(["security", "create_keystore", "ks"])
-    assert_eq(sec.exit_code, 1)
-    assert_true(sec.stderr.contains("phase 1j"), sec.stderr)
-    assert_eq(jros(["security", "list_enclaves", "ks"]).exit_code, 0)
+    let ks = f"{os.temp_dir()}/jros_ks_{os.pid()}"
+    assert_eq(jros(["security", "create_keystore", ks]).exit_code, 0)
+    assert_eq(jros(["security", "create_enclave", ks, "/demo/talker"]).exit_code, 0)
+    let listed = jros(["security", "list_enclaves", ks])
+    assert_eq(listed.exit_code, 0)
+    assert_eq(listed.stdout, "/demo/talker\n")
+    let missing = jros(["security", "list_enclaves", ks + "_none"])
+    assert_eq(missing.exit_code, 1)
+    assert_true(missing.stderr.contains("not a keystore"), missing.stderr)
+    Path(ks).remove(recursive: true)
     __prim__.shm_unlink(f"/jairos.{DOMAIN}.registry")
     let doc = jros(["wtf", "--report"])
     assert_eq(doc.exit_code, 0)

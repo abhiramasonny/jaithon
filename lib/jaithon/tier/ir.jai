@@ -7,6 +7,16 @@ pub const T_F64: int = 2
 pub const T_BOOL: int = 3
 pub const T_PTR: int = 4
 pub const T_V2: int = 5
+#: A float32 value in the low lane of a v register; arithmetic on it is single precision.
+pub const T_F32: int = 6
+#: Four float32 lanes in one q register.
+pub const T_V4: int = 7
+
+#: True for the scalar float types.
+pub fn is_float_ty(ty: int) -> bool { return ty == T_F64 or ty == T_F32 }
+
+#: True for the vector types.
+pub fn is_vec_ty(ty: int) -> bool { return ty == T_V2 or ty == T_V4 }
 
 #: List storage kinds, numbered as the runtime's `ListStore`.
 pub const E_I64: int = 1
@@ -121,7 +131,10 @@ pub const O_ROR: int = 154
 #: The address of a zeroed stack array of `imm` 8-byte slots, live for the whole call.
 pub const O_SALLOC: int = 155
 
-pub const O_LIMIT: int = 170
+#: Ops 171 to 179 are native float32: `O_FEXT` widens a `T_F32` value to `T_F64` (exact).
+pub const O_FEXT: int = 171
+
+pub const O_LIMIT: int = 180
 
 #: C helpers `O_CCALL` reaches through the blob's relocated literal slots.
 pub const H_SIN: int = 1
@@ -317,9 +330,10 @@ let _NAMES: dict[int, str] = {
     O_SALLOC: "salloc",
     O_GEMM: "gemm",
     O_FMA: "fma",
+    O_FEXT: "fext",
 }
 
-let _TY_NAMES: list[str] = ["void", "i64", "f64", "bool", "ptr", "v2"]
+let _TY_NAMES: list[str] = ["void", "i64", "f64", "bool", "ptr", "v2", "f32", "v4"]
 
 #: One SSA value: an instruction or a block parameter.
 pub class Val {
@@ -423,6 +437,11 @@ pub class Func {
     pub var distinct: list[tuple[int, int]]
     #: Loop parameters that hold a promoted list element, as `(pointer, constant index)`.
     pub var elem_params: dict[int, tuple[int, int]]
+    #: Values the builder typed float32 (held as `T_F64` until `native_f32` retypes them).
+    pub var f32s: set[int]
+    pub var cf32_cache: dict[int, int]
+    #: Kernel code: float32 must flush denormals the way the conversions do, so it stays in doubles.
+    pub var kernel: bool
 
     pub fn init(self, name: str) {
         self.name = name
@@ -443,6 +462,9 @@ pub class Func {
         self.strict = true
         self.distinct = []
         self.elem_params = {}
+        self.f32s = set()
+        self.cf32_cache = {}
+        self.kernel = false
     }
 
     #: Append a new empty block and return its id.
@@ -489,6 +511,15 @@ pub class Func {
         if hit >= 0 { return hit }
         let id = self.make(O_CF, T_F64, [], bits, value, 0)
         self.cf_cache[bits] = id
+        return id
+    }
+
+    #: The shared float32 constant `value`, which must be exact in float32; `imm` keeps its double bits.
+    pub fn cf32(self, value: float, bits: int) -> int {
+        let hit = self.cf32_cache.get(bits, -1)
+        if hit >= 0 { return hit }
+        let id = self.make(O_CF, T_F32, [], bits, value, 0)
+        self.cf32_cache[bits] = id
         return id
     }
 
