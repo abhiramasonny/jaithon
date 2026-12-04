@@ -217,17 +217,7 @@ fn test_compressed_depth_both_kinds() -> void {
     assert_eq(raw[0], [500, 0, 9999])
 }
 
-fn _jaicv_ok() -> bool {
-    try {
-        __prim__.import_module("jaicv.core.mat").Mat.from_bytes(1, 1, 0, bytes([1]))
-        return true
-    } catch e: Error {
-        return false
-    }
-}
-
 fn test_cv_bridge_round_trips_and_conversions() -> void {
-    if not _jaicv_ok() { return }
     let bridge = CvBridge()
     let img = rgb_image()
     let mat = bridge.imgmsg_to_cv2(img)
