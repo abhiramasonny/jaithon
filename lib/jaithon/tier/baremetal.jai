@@ -142,6 +142,7 @@ class _Lowering {
     pub var handler_nodes: list[Node]
     pub var attachable: set[str]
     pub var consts_tail: list[str]
+    pub var imported_ints: dict[str, int]
 
     pub fn init(self, path: str, text: str, unit: Unit) {
         self.path = path
@@ -156,6 +157,7 @@ class _Lowering {
         self.handler_nodes = []
         self.attachable = set()
         self.consts_tail = []
+        self.imported_ints = {}
     }
 
     pub fn err(self, node: Node, what: str) -> void {
@@ -185,6 +187,7 @@ class _Lowering {
         if kind == NodeKind.Ident {
             let name = node.text("name")
             if name in self.unit.consts { return self.const_int(self.unit.consts[name]) }
+            if name in self.imported_ints { return self.imported_ints[name] }
             return null
         }
         if kind == NodeKind.Unary and node.op() == OpKind.Neg {
@@ -229,7 +232,7 @@ class _Lowering {
 
     fn static_list(self, decl: Node) -> bool {
         let pat = decl.require("pattern")
-        let init = decl.require("init")
+        let init = _uncast(decl.require("init"))
         if pat.kind != NodeKind.PatBind {
             self.err(decl, "list declarations must bind a single name")
             return true
@@ -594,6 +597,8 @@ class _Lowering {
                 } else {
                     self.consts_tail.push(f"const {alias ?? name}: {if v.contains('.') or v.contains('e') { 'float' } else { 'int' }} = {v}")
                     copied = true
+                    let iv = _const_int(mu, mu.consts[name])
+                    if iv is not null { self.imported_ints[alias ?? name] = iv ?? 0 }
                 }
             } else {
                 kept.push(if alias is null { name } else { f"{name} as {alias ?? name}" })
@@ -717,7 +722,7 @@ class _Lowering {
         for stmt in body.child_list("stmts") {
             if stmt.kind == NodeKind.VarDecl {
                 let init = stmt.child("init")
-                if init is not null and self.is_list_init(init ?? stmt) {
+                if init is not null and self.is_list_init(_uncast(init ?? stmt)) {
                     self.static_list(stmt)
                     continue
                 }
@@ -801,6 +806,12 @@ fn _const_text(u: Unit, node: Node, text: str) -> str {
     }
     if n.kind == NodeKind.FloatLit { return sign + text[n.span.start:n.span.end] }
     return ""
+}
+
+fn _uncast(node: Node) -> Node {
+    var n = node
+    while n.kind == NodeKind.Cast { n = n.require("operand") }
+    return n
 }
 
 fn _is_ascii(text: str) -> bool {
@@ -995,4 +1006,12 @@ pub fn firmware_source(path: str) -> str {
     lw.run(program)
     if lw.errors.len() > 0 { throw ValueError("\n".join(lw.errors)) }
     return lw.source(program)
+}
+
+#: The source files the firmware for `path` is built from: the file itself and every compiled user module it reaches.
+pub fn firmware_deps(path: str) -> list[str] {
+    let (unit, _p) = front(path, read_text(path))
+    var out: list[str] = [path]
+    for d in unit.deps { out.push(d) }
+    return out
 }

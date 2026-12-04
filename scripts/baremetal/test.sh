@@ -87,6 +87,34 @@ if [[ -x "$renode" ]]; then
     done
     grep -q -E '^ticks [0-9]+ overruns 0$' "$out/attitude_loop.h7.txt" || fail "attitude_loop: Renode timing lines"
     grep -E '^cycles per iteration' "$out/attitude_loop.h7.txt" | sed 's/^/renode stm32h743 (64 MHz HSI model): /'
+
+    if "$root/scripts/baremetal/build.sh" "$root/examples/baremetal/stm32_drivers.jai" -b stm32h743 >"$out/drivers.build.log" 2>&1; then
+        printf '%s\n' 'using sysbus' 'mach create "h7"' 'machine LoadPlatformDescription @platforms/cpus/stm32h743.repl' \
+            "machine LoadPlatformDescription @$root/scripts/baremetal/renode/sensors.repl" \
+            'emulation CreateUARTHub "hub"' 'connector Connect usart1 hub' 'connector Connect usart2 hub' \
+            "usart3 CreateFileBackend @$out/drivers.h7.txt true" "sysbus LoadELF @$out/stm32_drivers-stm32h743.elf" \
+            'emulation RunFor "2"' 'quit' >"$out/drivers.resc"
+        rm -f "$out/drivers.h7.txt"
+        (cd "$renode_dir" && perl -e 'alarm 120; exec @ARGV' ./renode --disable-xwt --console --plain "$out/drivers.resc") >"$out/drivers.renode.log" 2>&1
+        if diff "$root/tests/baremetal/stm32_drivers.expected" "$out/drivers.h7.txt" >"$out/drivers.diff"; then
+            echo "ok   stm32_drivers: PLL 480 MHz, NVIC/TIM6 interrupts, GPIO, DMA, USART interrupt receive, PWM, DShot, SPI, I2C on Renode"
+        else
+            fail "stm32_drivers: Renode output differs"; cat "$out/drivers.diff" >&2
+        fi
+    else
+        fail "stm32_drivers: build"; cat "$out/drivers.build.log" >&2
+    fi
+
+    if [[ "${BAREMETAL_HIL:-1}" != 0 ]] && command -v socat >/dev/null; then
+        if "$root/scripts/baremetal/hil/run.sh" "$out/hil" >"$out/hil.log" 2>&1; then
+            grep -E '^(ok|result|cycles|compare)' "$out/hil.log" | sed 's/^/hil: /'
+            echo "ok   jaipx4 hil: flight core on Renode stm32h743 flew the scenario and matched the host run"
+        else
+            fail "jaipx4 hil"; tail -20 "$out/hil.log" >&2
+        fi
+    else
+        echo "skip jaipx4 hil (BAREMETAL_HIL=0 or socat missing)"
+    fi
 else
     echo "skip Renode stm32h743 runs (renode not found; set RENODE=/path/to/renode)"
 fi

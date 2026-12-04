@@ -29,7 +29,16 @@ command -v arm-none-eabi-gcc >/dev/null || { echo "build.sh: arm-none-eabi-gcc n
 
 mkdir -p "$(dirname "$out")"
 fw="${out%.elf}.c"
-JAITHON_PATH="$root/lib" "$jaithon" run "$root/scripts/baremetal/emit.jai" "$src" "$fw"
+emit=("$root/scripts/baremetal/emit.jai")
+deps="$(JAITHON_PATH="$root/lib" "$jaithon" run "${emit[@]}" -- --deps "$src")" || { echo "$deps" >&2; exit 1; }
+key="$( { echo "$deps"; cat $deps "$root"/lib/jaithon/tier/*.jai "$root"/lib/std/baremetal.jai "$jaithon"; } | shasum | cut -c1-40)"
+cache="$root/build/baremetal/cache/$key.c"
+if [[ -f "$cache" ]]; then
+    cp "$cache" "$fw"
+else
+    JAITHON_PATH="$root/lib" "$jaithon" run "${emit[@]}" "$src" "$fw"
+    mkdir -p "$(dirname "$cache")" && cp "$fw" "$cache"
+fi
 
 flags=(-mcpu=cortex-m7 -mthumb -mfpu=fpv5-d16 -mfloat-abi=hard -O2 -ffp-contract=off -fno-math-errno
     -ffunction-sections -fdata-sections -Wall -Wno-unused-variable -Wno-unused-but-set-variable
