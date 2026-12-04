@@ -268,9 +268,54 @@ pub class World {
             m.body_invweight0[2 * b] = tp / 3.0
             m.body_invweight0[2 * b + 1] = trr / 3.0
         }
+        for b in 1..m.nbody {
+            if not self._slider_body(b) { continue }
+            let inv = 1.0 / max(1e-15, m.body_mass[b])
+            m.body_invweight0[2 * b] = inv
+            m.body_invweight0[2 * b + 1] = 0.0
+            for j in 0..m.njnt {
+                if m.jnt_bodyid[j] == b { m.dof_invweight0[m.jnt_dofadr[j]] = inv }
+            }
+        }
         self._eq_const(minv)
         self.qpos = saved
         self._position()
+    }
+
+    #: MuJoCo's `body_simple == 2`: inertial frame at the body frame, a root body or the child of a static child of the
+    #: world, no child bodies, and only slides at the body origin along a coordinate axis. Its invweight0 is 1/mass.
+    fn _slider_body(self, b: int) -> bool {
+        let m = self.model
+        for k in 0..3 {
+            if m.body_ipos[3 * b + k] != 0.0 { return false }
+        }
+        if m.body_iquat[4 * b] != 1.0 or
+            m.body_iquat[4 * b + 1] != 0.0 or
+            m.body_iquat[4 * b + 2] != 0.0 or
+            m.body_iquat[4 * b + 3] != 0.0 {
+            return false
+        }
+        let p = m.body_parent[b]
+        let parent_static = p > 0 and m.body_parent[p] == 0 and m.body_jntnum[p] == 0
+        if m.body_rootid[b] != b and not parent_static { return false }
+        for c in 1..m.nbody {
+            if m.body_parent[c] == b { return false }
+        }
+        var slides = 0
+        for j in 0..m.njnt {
+            if m.jnt_bodyid[j] != b { continue }
+            if m.jnt_type[j] != 2 { return false }
+            for k in 0..3 {
+                if m.jnt_pos[3 * j + k] != 0.0 { return false }
+            }
+            var nonzero = 0
+            for k in 0..3 {
+                if abs(m.jnt_axis[3 * j + k]) > 1e-14 { nonzero += 1 }
+            }
+            if nonzero != 1 { return false }
+            slides += 1
+        }
+        return slides > 0
     }
 
     fn _eq_const(self, minv: list[float]) -> void {
