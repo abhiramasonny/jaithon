@@ -1,0 +1,671 @@
+[
+ {
+  "type": "gz.msgs.Time",
+  "fields": {
+   "sec": 12,
+   "nsec": 345000000
+  },
+  "hex": "080c10c090c1a401",
+  "text": "sec: 12\nnsec: 345000000\n"
+ },
+ {
+  "type": "gz.msgs.Time",
+  "fields": {
+   "sec": -3,
+   "nsec": -1
+  },
+  "hex": "08fdffffffffffffffff0110ffffffffffffffffff01",
+  "text": "sec: -3\nnsec: -1\n"
+ },
+ {
+  "type": "gz.msgs.Clock",
+  "fields": {
+   "real": {
+    "sec": 8,
+    "nsec": 1
+   },
+   "sim": {
+    "sec": 4,
+    "nsec": 586000000
+   }
+  },
+  "hex": "1a0408081001220808041080cdb69702",
+  "text": "real {\n  sec: 8\n  nsec: 1\n}\nsim {\n  sec: 4\n  nsec: 586000000\n}\n"
+ },
+ {
+  "type": "gz.msgs.Pose",
+  "fields": {
+   "header": {
+    "stamp": {
+     "sec": 1,
+     "nsec": 2
+    },
+    "data": [
+     {
+      "key": "frame_id",
+      "value": [
+       "world"
+      ]
+     }
+    ]
+   },
+   "name": "vehicle_blue",
+   "id": 9,
+   "position": {
+    "x": {
+     "float": "0.1"
+    },
+    "y": {
+     "float": "-2.0"
+    },
+    "z": {
+     "float": "0.325"
+    }
+   },
+   "orientation": {
+    "z": {
+     "float": "0.7071067811865475"
+    },
+    "w": {
+     "float": "0.7071067811865476"
+    }
+   }
+  },
+  "hex": "0a190a040801100212110a086672616d655f69641205776f726c64120c76656869636c655f626c75651809221b119a9999999999b93f1900000000000000c021cdccccccccccd43f2a1221cc3b7f669ea0e63f29cd3b7f669ea0e63f",
+  "text": "header {\n  stamp {\n    sec: 1\n    nsec: 2\n  }\n  data {\n    key: \"frame_id\"\n    value: \"world\"\n  }\n}\nname: \"vehicle_blue\"\nid: 9\nposition {\n  x: 0.1\n  y: -2\n  z: 0.325\n}\norientation {\n  z: 0.70710678118654746\n  w: 0.70710678118654757\n}\n"
+ },
+ {
+  "type": "gz.msgs.Pose_V",
+  "fields": {
+   "pose": [
+    {
+     "name": "link0",
+     "id": 1,
+     "position": {},
+     "orientation": {
+      "w": {
+       "float": "1.0"
+      }
+     }
+    },
+    {
+     "name": "link1",
+     "id": 2,
+     "position": {
+      "x": {
+       "float": "1.5"
+      }
+     },
+     "orientation": {
+      "w": {
+       "float": "1.0"
+      }
+     }
+    },
+    {
+     "name": "link2",
+     "id": 3,
+     "position": {
+      "x": {
+       "float": "3.0"
+      }
+     },
+     "orientation": {
+      "w": {
+       "float": "1.0"
+      }
+     }
+    }
+   ]
+  },
+  "hex": "121612056c696e6b30180122002a0929000000000000f03f121f12056c696e6b311802220911000000000000f83f2a0929000000000000f03f121f12056c696e6b32180322091100000000000008402a0929000000000000f03f",
+  "text": "pose {\n  name: \"link0\"\n  id: 1\n  position {\n  }\n  orientation {\n    w: 1\n  }\n}\npose {\n  name: \"link1\"\n  id: 2\n  position {\n    x: 1.5\n  }\n  orientation {\n    w: 1\n  }\n}\npose {\n  name: \"link2\"\n  id: 3\n  position {\n    x: 3\n  }\n  orientation {\n    w: 1\n  }\n}\n"
+ },
+ {
+  "type": "gz.msgs.Twist",
+  "fields": {
+   "linear": {
+    "x": {
+     "float": "0.5"
+    }
+   },
+   "angular": {
+    "z": {
+     "float": "-0.25"
+    }
+   }
+  },
+  "hex": "120911000000000000e03f1a0921000000000000d0bf",
+  "text": "linear {\n  x: 0.5\n}\nangular {\n  z: -0.25\n}\n"
+ },
+ {
+  "type": "gz.msgs.Odometry",
+  "fields": {
+   "header": {
+    "stamp": {
+     "sec": 3,
+     "nsec": 4
+    },
+    "data": [
+     {
+      "key": "frame_id",
+      "value": [
+       "odom"
+      ]
+     }
+    ]
+   },
+   "pose": {
+    "position": {
+     "x": {
+      "float": "1e-09"
+     }
+    },
+    "orientation": {
+     "w": {
+      "float": "1.0"
+     }
+    }
+   },
+   "twist": {
+    "linear": {
+     "x": {
+      "float": "0.3333333333333333"
+     }
+    }
+   }
+  },
+  "hex": "0a180a040803100412100a086672616d655f696412046f646f6d121622091195d626e80b2e113e2a0929000000000000f03f1a0b120911555555555555d53f",
+  "text": "header {\n  stamp {\n    sec: 3\n    nsec: 4\n  }\n  data {\n    key: \"frame_id\"\n    value: \"odom\"\n  }\n}\npose {\n  position {\n    x: 1e-09\n  }\n  orientation {\n    w: 1\n  }\n}\ntwist {\n  linear {\n    x: 0.33333333333333331\n  }\n}\n"
+ },
+ {
+  "type": "gz.msgs.IMU",
+  "fields": {
+   "entity_name": "imu_sensor",
+   "orientation": {
+    "w": {
+     "float": "1.0"
+    }
+   },
+   "orientation_covariance": {
+    "data": [
+     {
+      "float": "0.10000000149011612"
+     },
+     {
+      "float": "0.0"
+     },
+     {
+      "float": "0.0"
+     }
+    ]
+   },
+   "angular_velocity": {
+    "x": {
+     "float": "1e+300"
+    }
+   },
+   "linear_acceleration": {
+    "z": {
+     "float": "9.8"
+    }
+   }
+  },
+  "hex": "120a696d755f73656e736f721a0929000000000000f03f220e120ccdcccc3d00000000000000002a09119c7500883ce4377e3a09219a99999999992340",
+  "text": "entity_name: \"imu_sensor\"\norientation {\n  w: 1\n}\norientation_covariance {\n  data: 0.1\n  data: 0\n  data: 0\n}\nangular_velocity {\n  x: 1e+300\n}\nlinear_acceleration {\n  z: 9.8\n}\n"
+ },
+ {
+  "type": "gz.msgs.LaserScan",
+  "fields": {
+   "frame": "lidar",
+   "angle_min": {
+    "float": "-0.5"
+   },
+   "angle_max": {
+    "float": "0.5"
+   },
+   "range_min": {
+    "float": "0.08"
+   },
+   "range_max": {
+    "float": "10.0"
+   },
+   "count": 5,
+   "ranges": [
+    {
+     "float": "1.0"
+    },
+    {
+     "float": "inf"
+    },
+    {
+     "float": "2.5"
+    },
+    {
+     "float": "0.0"
+    },
+    {
+     "float": "-inf"
+    }
+   ],
+   "intensities": [
+    {
+     "float": "0.0"
+    },
+    {
+     "float": "0.0"
+    },
+    {
+     "float": "0.0"
+    },
+    {
+     "float": "0.0"
+    },
+    {
+     "float": "0.0"
+    }
+   ]
+  },
+  "hex": "12056c6964617221000000000000e0bf29000000000000e03f397b14ae47e17ab43f41000000000000244048057228000000000000f03f000000000000f07f00000000000004400000000000000000000000000000f0ff7a2800000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "text": "frame: \"lidar\"\nangle_min: -0.5\nangle_max: 0.5\nrange_min: 0.08\nrange_max: 10\ncount: 5\nranges: 1\nranges: inf\nranges: 2.5\nranges: 0\nranges: -inf\nintensities: 0\nintensities: 0\nintensities: 0\nintensities: 0\nintensities: 0\n"
+ },
+ {
+  "type": "gz.msgs.Image",
+  "fields": {
+   "width": 2,
+   "height": 2,
+   "step": 6,
+   "data": {
+    "hex": "000102030405060708090a0b"
+   },
+   "pixel_format_type": "RGB_INT8"
+  },
+  "hex": "1002180220062a0c000102030405060708090a0b3003",
+  "text": "width: 2\nheight: 2\nstep: 6\ndata: \"\\000\\001\\002\\003\\004\\005\\006\\007\\010\\t\\n\\013\"\npixel_format_type: RGB_INT8\n"
+ },
+ {
+  "type": "gz.msgs.WorldControl",
+  "fields": {
+   "pause": true,
+   "multi_step": 10,
+   "reset": {
+    "all": true
+   }
+  },
+  "hex": "1001200a2a021001",
+  "text": "pause: true\nmulti_step: 10\nreset {\n  all: true\n}\n"
+ },
+ {
+  "type": "gz.msgs.WorldStatistics",
+  "fields": {
+   "sim_time": {
+    "sec": 1
+   },
+   "iterations": 1234567890123,
+   "real_time_factor": {
+    "float": "0.99"
+   },
+   "step_size": {
+    "nsec": 1000000
+   }
+  },
+  "hex": "1202080130cb89ec8ff72349ae47e17a14aeef3f520410c0843d",
+  "text": "sim_time {\n  sec: 1\n}\niterations: 1234567890123\nreal_time_factor: 0.99\nstep_size {\n  nsec: 1000000\n}\n"
+ },
+ {
+  "type": "gz.msgs.StringMsg",
+  "fields": {
+   "data": "hello \"gz\"\n\t\u00e9"
+  },
+  "hex": "120e68656c6c6f2022677a220a09c3a9",
+  "text": "data: \"hello \\\"gz\\\"\\n\\t\u00e9\"\n"
+ },
+ {
+  "type": "gz.msgs.Boolean",
+  "fields": {
+   "data": true
+  },
+  "hex": "1001",
+  "text": "data: true\n"
+ },
+ {
+  "type": "gz.msgs.Boolean",
+  "fields": {},
+  "hex": "",
+  "text": ""
+ },
+ {
+  "type": "gz.msgs.Double_V",
+  "fields": {
+   "data": [
+    {
+     "float": "1.0"
+    },
+    {
+     "float": "-0.0"
+    },
+    {
+     "float": "1e-310"
+    },
+    {
+     "float": "123456789.12345679"
+    }
+   ]
+  },
+  "hex": "0a20000000000000f03f00000000000000802be6708b68120000756b7e54346f9d41",
+  "text": "data: 1\ndata: -0\ndata: 9.99999999999997e-311\ndata: 123456789.12345679\n"
+ },
+ {
+  "type": "gz.msgs.Float_V",
+  "fields": {
+   "data": [
+    {
+     "float": "0.10000000149011612"
+    },
+    {
+     "float": "3.3999999521443642e+38"
+    },
+    {
+     "float": "1.401298464324817e-45"
+    }
+   ]
+  },
+  "hex": "120ccdcccc3d9ec97f7f01000000",
+  "text": "data: 0.1\ndata: 3.4e+38\ndata: 1.4013e-45\n"
+ },
+ {
+  "type": "gz.msgs.Int32_V",
+  "fields": {
+   "data": [
+    0,
+    -1,
+    2147483647,
+    -2147483648
+   ]
+  },
+  "hex": "121a00ffffffffffffffffff01ffffffff0780808080f8ffffffff01",
+  "text": "data: 0\ndata: -1\ndata: 2147483647\ndata: -2147483648\n"
+ },
+ {
+  "type": "gz.msgs.UInt64_V",
+  "fields": {
+   "data": [
+    0,
+    {
+     "i64": "-1"
+    },
+    1
+   ]
+  },
+  "hex": "120c00ffffffffffffffffff0101",
+  "text": "data: 0\ndata: 18446744073709551615\ndata: 1\n"
+ },
+ {
+  "type": "gz.msgs.Wrench",
+  "fields": {
+   "force": {
+    "x": {
+     "float": "10.0"
+    }
+   },
+   "torque": {
+    "z": {
+     "float": "-2.5"
+    }
+   }
+  },
+  "hex": "12091100000000000024401a092100000000000004c0",
+  "text": "force {\n  x: 10\n}\ntorque {\n  z: -2.5\n}\n"
+ },
+ {
+  "type": "gz.msgs.Discovery",
+  "fields": {
+   "version": 10,
+   "process_uuid": "0f5e-uuid",
+   "type": "ADVERTISE",
+   "flags": {},
+   "pub": {
+    "topic": "/clock",
+    "address": "tcp://127.0.0.1:41234",
+    "process_uuid": "0f5e-uuid",
+    "node_uuid": "node-uuid",
+    "scope": "ALL",
+    "msg_pub": {
+     "ctrl": "tcp://127.0.0.1:41235",
+     "msg_type": "gz.msgs.Clock",
+     "msgs_per_sec": {
+      "i64": "-1"
+     }
+    }
+   }
+  },
+  "hex": "100a1a09306635652d7575696420012a003a6a0a062f636c6f636b12157463703a2f2f3132372e302e302e313a34313233341a09306635652d7575696422096e6f64652d75756964280232310a157463703a2f2f3132372e302e302e313a3431323335120d677a2e6d7367732e436c6f636b20ffffffffffffffffff01",
+  "text": "version: 10\nprocess_uuid: \"0f5e-uuid\"\ntype: ADVERTISE\nflags {\n}\npub {\n  topic: \"/clock\"\n  address: \"tcp://127.0.0.1:41234\"\n  process_uuid: \"0f5e-uuid\"\n  node_uuid: \"node-uuid\"\n  scope: ALL\n  msg_pub {\n    ctrl: \"tcp://127.0.0.1:41235\"\n    msg_type: \"gz.msgs.Clock\"\n    msgs_per_sec: 18446744073709551615\n  }\n}\n"
+ },
+ {
+  "type": "gz.msgs.EntityFactory",
+  "fields": {
+   "sdf": "<sdf version='1.6'/>",
+   "pose": {
+    "position": {
+     "z": {
+      "float": "1.0"
+     }
+    }
+   },
+   "name": "box",
+   "allow_renaming": true
+  },
+  "hex": "12143c7364662076657273696f6e3d27312e36272f3e3a0b220921000000000000f03f4203626f784801",
+  "text": "sdf: \"<sdf version=\\'1.6\\'/>\"\npose {\n  position {\n    z: 1\n  }\n}\nname: \"box\"\nallow_renaming: true\n"
+ },
+ {
+  "type": "gz.msgs.NavSat",
+  "fields": {
+   "latitude_deg": {
+    "float": "47.397971"
+   },
+   "longitude_deg": {
+    "float": "8.546164"
+   },
+   "altitude": {
+    "float": "488.0"
+   },
+   "frame_id": "gps"
+  },
+  "hex": "11d2e0b6b6f0b24740194d81cccea2172140210000000000807e404203677073",
+  "text": "latitude_deg: 47.397971\nlongitude_deg: 8.546164\naltitude: 488\nframe_id: \"gps\"\n"
+ },
+ {
+  "type": "gz.msgs.FluidPressure",
+  "fields": {
+   "pressure": {
+    "float": "101325.0"
+   }
+  },
+  "hex": "1100000000d0bcf840",
+  "text": "pressure: 101325\n"
+ },
+ {
+  "type": "gz.msgs.Magnetometer",
+  "fields": {
+   "field_tesla": {
+    "x": {
+     "float": "5.5645e-06"
+    }
+   }
+  },
+  "hex": "1209113303fa1cd656d73e",
+  "text": "field_tesla {\n  x: 5.5645e-06\n}\n"
+ },
+ {
+  "type": "gz.msgs.Altimeter",
+  "fields": {
+   "vertical_position": {
+    "float": "1.5"
+   },
+   "vertical_velocity": {
+    "float": "-0.1"
+   }
+  },
+  "hex": "11000000000000f83f199a9999999999b9bf",
+  "text": "vertical_position: 1.5\nvertical_velocity: -0.1\n"
+ },
+ {
+  "type": "gz.msgs.Contacts",
+  "fields": {
+   "contact": [
+    {
+     "collision1": {
+      "id": 5,
+      "name": "a::b::c"
+     },
+     "position": [
+      {
+       "z": {
+        "float": "0.001"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "hex": "1218120b10051a07613a3a623a3a63220921fca9f1d24d62503f",
+  "text": "contact {\n  collision1 {\n    id: 5\n    name: \"a::b::c\"\n  }\n  position {\n    z: 0.001\n  }\n}\n"
+ },
+ {
+  "type": "gz.msgs.JointTrajectory",
+  "fields": {
+   "joint_names": [
+    "j1",
+    "j2"
+   ],
+   "points": [
+    {
+     "positions": [
+      {
+       "float": "0.5"
+      },
+      {
+       "float": "-0.5"
+      }
+     ],
+     "time_from_start": {
+      "sec": 2
+     }
+    }
+   ]
+  },
+  "hex": "12026a3112026a321a160a10000000000000e03f000000000000e0bf2a021002",
+  "text": "joint_names: \"j1\"\njoint_names: \"j2\"\npoints {\n  positions: 0.5\n  positions: -0.5\n  time_from_start {\n    sec: 2\n  }\n}\n"
+ },
+ {
+  "type": "gz.msgs.Actuators",
+  "fields": {
+   "velocity": [
+    {
+     "float": "100.0"
+    },
+    {
+     "float": "200.0"
+    },
+    {
+     "float": "300.0"
+    },
+    {
+     "float": "400.0"
+    }
+   ]
+  },
+  "hex": "1a20000000000000594000000000000069400000000000c072400000000000007940",
+  "text": "velocity: 100\nvelocity: 200\nvelocity: 300\nvelocity: 400\n"
+ },
+ {
+  "type": "gz.msgs.Entity",
+  "fields": {
+   "id": 7,
+   "name": "vehicle_blue",
+   "type": "MODEL"
+  },
+  "hex": "10071a0c76656869636c655f626c75652002",
+  "text": "id: 7\nname: \"vehicle_blue\"\ntype: MODEL\n"
+ },
+ {
+  "type": "gz.msgs.Light",
+  "fields": {
+   "name": "sun",
+   "type": "DIRECTIONAL",
+   "diffuse": {
+    "r": {
+     "float": "0.800000011920929"
+    },
+    "g": {
+     "float": "0.800000011920929"
+    },
+    "b": {
+     "float": "0.800000011920929"
+    },
+    "a": {
+     "float": "1.0"
+    }
+   },
+   "range": {
+    "float": "1000.0"
+   },
+   "cast_shadows": true
+  },
+  "hex": "120373756e18022a1415cdcc4c3f1dcdcc4c3f25cdcc4c3f2d0000803f5d00007a446001",
+  "text": "name: \"sun\"\ntype: DIRECTIONAL\ndiffuse {\n  r: 0.8\n  g: 0.8\n  b: 0.8\n  a: 1\n}\nrange: 1000\ncast_shadows: true\n"
+ },
+ {
+  "type": "gz.msgs.PointCloudPacked",
+  "fields": {
+   "field": [
+    {
+     "name": "x",
+     "datatype": "FLOAT32",
+     "count": 1
+    }
+   ],
+   "height": 1,
+   "width": 2,
+   "point_step": 12,
+   "row_step": 24,
+   "data": {
+    "hex": "000000000000000000000000000000000000000000000000"
+   },
+   "is_dense": true
+  },
+  "hex": "12070a01781806200118012002300c381842180000000000000000000000000000000000000000000000004801",
+  "text": "field {\n  name: \"x\"\n  datatype: FLOAT32\n  count: 1\n}\nheight: 1\nwidth: 2\npoint_step: 12\nrow_step: 24\ndata: \"\\000\\000\\000\\000\\000\\000\\000\\000\\000\\000\\000\\000\\000\\000\\000\\000\\000\\000\\000\\000\\000\\000\\000\\000\"\nis_dense: true\n"
+ },
+ {
+  "type": "gz.msgs.Model",
+  "fields": {
+   "name": "m",
+   "id": 3,
+   "is_static": true,
+   "link": [
+    {
+     "name": "l"
+    }
+   ]
+  },
+  "hex": "12016d180320013a031a016c",
+  "text": "name: \"m\"\nid: 3\nis_static: true\nlink {\n  name: \"l\"\n}\n"
+ },
+ {
+  "type": "gz.msgs.Scene",
+  "fields": {
+   "name": "diff_drive",
+   "ambient": {
+    "r": {
+     "float": "1.0"
+    }
+   },
+   "shadows": true
+  },
+  "hex": "120a646966665f64726976651a05150000803f3001",
+  "text": "name: \"diff_drive\"\nambient {\n  r: 1\n}\nshadows: true\n"
+ }
+]
