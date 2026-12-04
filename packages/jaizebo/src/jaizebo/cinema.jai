@@ -24,6 +24,16 @@ pub fn framed(eye: vec3, subject: vec3, fov_y: float, thirds: float) -> vec3 {
     return subject - right * (thirds * half * dist)
 }
 
+#: Where `point` lands in a 16:9 frame from `cam`, as `[x, y]` in -1 to 1 (center 0, right and up positive), or
+#: null when it is behind the camera.
+pub fn screen_position(cam: Camera, point: vec3) -> list[float]? {
+    let local = cam.pose.inverse().apply(point)
+    if local.x <= 0.0 { return null }
+    let half_h = math.tan(cam.fov_y / 2.0)
+    let half_w = half_h * 16.0 / 9.0
+    return [-local.y / local.x / half_w, local.z / local.x / half_h]
+}
+
 #: Ease between two cameras: positions and fields of view interpolated, orientations by normalized quaternion
 #: interpolation, with a smoothstep on `s` (0 gives `a`, 1 gives `b`).
 pub fn blend(a: Camera, b: Camera, s: float) -> Camera {

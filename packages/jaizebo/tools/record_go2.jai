@@ -6,7 +6,7 @@ import std.os as os
 from std.linalg import vec3
 from std.render import Camera, look_at, RASTER, record_scene
 from std.time import monotonic_ns
-from jaizebo.cinema import ChaseCam, OrbitRig, blend, demo_settings
+from jaizebo.cinema import ChaseCam, OrbitRig, blend, demo_settings, screen_position
 from jaizebo.environment import Environment
 from jaizebo.phys.mjcf import load_mjcf
 from jaizebo.gait import Trot
@@ -74,13 +74,21 @@ if sim_only { os.exit(0) }
 let sync = SceneSync(w, planes: false)
 let env = Environment(sync.scene, "airfield", pad: false)
 let orbit = OrbitRig(vec3(0.0, 0.0, 0.25), 1.6, 0.45, 0.12, -2.0, 0.6)
-let chase = ChaseCam(0.9, 0.35, 1.7, fov_y: 0.6, rate: 2.0)
-chase.thirds = -0.2
+let chase = ChaseCam(1.0, 0.55, 2.5, fov_y: 0.6, rate: 2.0, look_rate: 12.0)
+chase.thirds = -0.1
 
 class Clock {
     pub var last: float
+    pub var worst: float
+    pub var offsets: float
+    pub var count: int
 
-    fn init(self) { self.last = 0.0 }
+    fn init(self) {
+        self.last = 0.0
+        self.worst = 0.0
+        self.offsets = 0.0
+        self.count = 0
+    }
 }
 
 let clock = Clock()
@@ -100,7 +108,15 @@ fn camera_at(t: float) -> Camera {
     let ahead = states[min(frames - 1, f + 6)]
     let vel = vec3((ahead[0] - s[0]) * 10.0, (ahead[1] - s[1]) * 10.0, 0.0)
     let chase_cam = chase.update(pos, yaw, vel, max(1e-3, dtf))
-    return blend(orbit.at(t, pos + vec3(0.0, 0.0, -0.05)), chase_cam, (t - 4.0) / 2.0)
+    let cam = blend(orbit.at(t, pos + vec3(0.0, 0.0, -0.05)), chase_cam, (t - 4.0) / 2.0)
+    let sp = screen_position(cam, pos)
+    if sp is not null {
+        let p = sp ?? [0.0, 0.0]
+        clock.worst = max(clock.worst, max(abs(p[0]), abs(p[1])))
+        clock.offsets += p[0]
+        clock.count += 1
+    }
+    return cam
 }
 
 let start = monotonic_ns()
@@ -116,5 +132,8 @@ record_scene(
     quality: 24000000.0,
     mode: RASTER,
     settings: demo_settings()
+)
+print(
+    f"go2 framing: body center within {clock.worst:.2f} of the frame half-size, mean x {clock.offsets / max(1, clock.count):.2f}"
 )
 print(f"go2: {frames} frames rendered in {(monotonic_ns() - start) / 1e9:.1f} s -> {out}")

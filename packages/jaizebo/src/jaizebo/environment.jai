@@ -192,17 +192,63 @@ pub class Environment {
 
     fn _hangar(self, x: float, y: float, w: float, d: float, h: float, yaw: float) -> void {
         let siding = Texture(surface_png("siding", 256, 5))
-        let wall = Material([0.75, 0.77, 0.8, 1.0], 0.55, 0.42, texture: siding)
-        let roof = Material([0.32, 0.34, 0.37, 1.0], 0.7, 0.4)
-        let door = Material([0.12, 0.14, 0.16, 1.0], 0.3, 0.5)
-        let _w = self._add(Mesh(box(w, d, h)), wall, _yaw16(x, y, h / 2.0, yaw))
-        let _r = self._add(Mesh(box(w * 1.04, d * 1.04, 0.3)), roof, _yaw16(x, y, h + 0.15, yaw))
-        let ox = -w / 2.0 - 0.03
-        let _d = self._add(
-            Mesh(box(0.05, d * 0.7, h * 0.75)),
-            door,
-            _yaw16(x + math.cos(yaw) * ox, y + math.sin(yaw) * ox, h * 0.375, yaw)
+        let wall = Material(
+            [0.72, 0.75, 0.78, 1.0],
+            0.6,
+            0.38,
+            texture: siding,
+            uv_scale: [4.0, 1.0]
         )
+        let roof = Material(
+            [0.42, 0.44, 0.46, 1.0],
+            0.75,
+            0.33,
+            texture: siding,
+            uv_scale: [6.0, 1.0]
+        )
+        let trim = Material([0.14, 0.15, 0.17, 1.0], 0.5, 0.45)
+        let concrete = self._surface("concrete_floor_worn_001", 3.0, SURFACE_CONCRETE)
+        fn at(lx: float, ly: float, lz: float) -> list[float] {
+            let c = math.cos(yaw)
+            let sn = math.sin(yaw)
+            return _yaw16(x + c * lx - sn * ly, y + sn * lx + c * ly, lz, yaw)
+        }
+        let _w = self._add(Mesh(box(w, d, h)), wall, at(0.0, 0.0, h / 2.0))
+        let pitch = 0.22
+        let half = d / 2.0 / math.cos(pitch) + 0.4
+        let rise = d / 4.0 * math.tan(pitch)
+        for side in [-1.0, 1.0] {
+            let slab = transformed(box(w + 0.6, half, 0.12), _rot_x(side * pitch))
+            let _r = self._add(Mesh(slab), roof, at(0.0, side * d / 4.0, h + rise))
+        }
+        let gable_h = d / 2.0 * math.tan(pitch)
+        for end in [-1.0, 1.0] {
+            let tri = MeshData(
+                [0.0, -d / 2.0, 0.0, 0.0, d / 2.0, 0.0, 0.0, 0.0, gable_h],
+                [0, 1, 2, 0, 2, 1],
+                [end, 0.0, 0.0, end, 0.0, 0.0, end, 0.0, 0.0]
+            )
+            let _g = self._add(Mesh(tri), wall, at(end * w / 2.0, 0.0, h))
+        }
+        for (cx, cy) in [(-w / 2.0, -d / 2.0), (w / 2.0, -d / 2.0), (-w / 2.0, d / 2.0), (w / 2.0, d / 2.0)] {
+            let _c = self._add(Mesh(box(0.22, 0.22, h + 0.05)), trim, at(cx, cy, h / 2.0))
+        }
+        let _base = self._add(Mesh(box(w + 0.1, d + 0.1, 0.25)), trim, at(0.0, 0.0, 0.12))
+        let _slab = self._add(Mesh(plane(w, 6.0, 1.0)), concrete, at(0.0, -d / 2.0 - 3.0, 0.004))
+        let doors = max(1, int(w / 8.0))
+        for k in 0..doors {
+            let lx = -w / 2.0 + (k + 0.5) * w / doors - 2.0
+            let c = math.cos(yaw)
+            let sn = math.sin(yaw)
+            let ly = -d / 2.0 - 0.02
+            let _d = self.add_asset(
+                "rollershutter_door",
+                x + c * lx - sn * ly,
+                y + sn * lx + c * ly,
+                yaw,
+                2.0
+            )
+        }
     }
 
     fn _ground_cover(self) -> void {
@@ -458,6 +504,12 @@ pub class Environment {
 #: Fog extinction per meter for about 30 km of visibility (Koschmieder: 3.912 / 30000): a clear day, where only
 #: the far hills pick up aerial perspective.
 pub const VISIBILITY_FOG: float = 0.00013
+
+fn _rot_x(a: float) -> list[float] {
+    let c = math.cos(a)
+    let s = math.sin(a)
+    return [1.0, 0.0, 0.0, 0.0, 0.0, c, -s, 0.0, 0.0, s, c, 0.0, 0.0, 0.0, 0.0, 1.0]
+}
 
 fn _yaw16(x: float, y: float, z: float, yaw: float) -> list[float] {
     let c = math.cos(yaw)

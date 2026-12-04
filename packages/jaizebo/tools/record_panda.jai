@@ -10,7 +10,7 @@ from jaizebo.cinema import OrbitRig, Tripod, blend, demo_settings
 from jaizebo.environment import Environment
 from jaizebo.phys.appearance import MaterialSpec
 from jaizebo.phys.mjcf import load_mjcf
-from jaizebo.phys.multibody import Builder, GEOM_BOX, GEOM_CYLINDER, JNT_FREE
+from jaizebo.phys.multibody import Builder, GEOM_BOX, JNT_FREE
 from jaizebo.phys.world import World
 from jaizebo.scene_sync import SceneSync
 
@@ -23,7 +23,7 @@ let out = args[k + 1]
 let sim_only = args.contains("--sim-only")
 let fps = 60.0
 let menagerie = os.env("MENAGERIE") ?? f"{os.home_dir()}/Developer/forks/mujoco_menagerie"
-let table_z = 0.32
+let table_z = 0.79
 let cube = 0.025
 
 fn _material(b: Builder, name: str, rgba: list[float], rough: float) -> str {
@@ -42,19 +42,10 @@ fn build() -> Builder {
         a.forcelimited = true
         a.forcerange = [-40.0, 40.0]
     }
-    let top = _material(b, "tabletop", [0.32, 0.22, 0.14, 1.0], 0.55)
-    let steel = _material(b, "steel", [0.62, 0.64, 0.66, 1.0], 0.35)
-    b.materials[steel].metallic = 1.0
-    let t = b.add_geom("table", 0, GEOM_BOX, [0.32, 0.45, 0.02])
-    t.pos = [0.55, 0.0, table_z - 0.02]
-    t.material = top
-    t.rgba = b.materials[top].rgba
-    for (x, y) in [(0.27, 0.41), (0.83, 0.41), (0.27, -0.41), (0.83, -0.41)] {
-        let leg = b.add_geom("leg", 0, GEOM_CYLINDER, [0.02, (table_z - 0.04) / 2.0])
-        leg.pos = [x, y, (table_z - 0.04) / 2.0]
-        leg.material = steel
-        leg.rgba = b.materials[steel].rgba
-    }
+    b.bodies[1].pos[2] += table_z
+    let t = b.add_geom("table", 0, GEOM_BOX, [1.0, 0.48, 0.02])
+    t.pos = [0.3, 0.0, table_z - 0.02]
+    t.rgba = [0.0, 0.0, 0.0, 0.0]
     let colors = [[0.75, 0.08, 0.06, 1.0], [0.06, 0.3, 0.75, 1.0], [0.9, 0.62, 0.05, 1.0]]
     for (i, xy) in [[0.5, -0.2], [0.62, -0.05], [0.45, 0.05]].enumerate() {
         let body = b.add_body(f"cube{i}", 0, [xy[0], xy[1], table_z + cube], [1.0, 0.0, 0.0, 0.0])
@@ -249,8 +240,10 @@ if sim_only { os.exit(0) }
 
 let sync = SceneSync(w, planes: false)
 let env = Environment(sync.scene, "airfield", pad: false)
-let orbit = OrbitRig(vec3(0.45, 0.0, 0.35), 1.45, 0.55, 0.07, -0.9, 0.62)
-let close = Tripod(vec3(1.1, -0.6, 0.62), 0.65)
+let has_desk = env.add_asset("metal_office_desk", 0.3, 0.0)
+if not has_desk { print("metal_office_desk asset missing: the table is invisible") }
+let orbit = OrbitRig(vec3(0.45, 0.0, 0.85), 1.6, 0.6, 0.07, -0.9, 0.62)
+let close = Tripod(vec3(1.15, -0.65, 1.1), 0.65)
 close.thirds = 1.0 / 3.0
 
 class Clock {
@@ -271,7 +264,7 @@ fn camera_at(t: float) -> Camera {
     cam_clock.last = t
     let p = tcp_of(w)
     let close_cam = close.update(vec3(p[0], p[1], p[2] + 0.02), dtf)
-    let wide = orbit.at(t, vec3(0.5, 0.0, 0.38))
+    let wide = orbit.at(t, vec3(0.5, 0.0, 0.88))
     let mix = 0.5 - 0.5 * math.cos(2.0 * math.PI * t / 14.0)
     return blend(wide, close_cam, (mix - 0.35) / 0.3)
 }
