@@ -574,6 +574,23 @@ pub class RxStream {
         self.done[seq] = sample
     }
 
+    #: Whether whole sample `seq` can be handed over at once, skipping the reorder state: it is the
+    #: next one expected and nothing is held back. Marks it delivered when so.
+    pub fn take_next(self, seq: int, ack_req: bool) -> bool {
+        if self.done.len() > 0 or self.parts.len() > 0 { return false }
+        if self.reliable {
+            if seq != self.next or self.next < self.skip_to { return false }
+        } elif seq < self.next {
+            return false
+        } else {
+            self.lost += seq - self.next
+        }
+        if seq > self.top { self.top = seq }
+        if ack_req { self.ack_now = true }
+        self.next = seq + 1
+        return true
+    }
+
     #: Take in a whole sample.
     pub fn on_data(self, seq: int, pseq: int, ts: int, payload: bytes, ack_req: bool) -> void {
         if seq > self.top { self.top = seq }

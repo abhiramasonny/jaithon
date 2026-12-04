@@ -209,6 +209,10 @@ pub class NetReceiver {
                 let rx: _Rx = r
                 let st = rx.stream
                 if f.kind == K_DATA {
+                    if not self.stalled.has(rk) and st.take_next(f.a, f.ack_req) and self.hand_over(gr, rx, f.b, f.ts, f.payload) {
+                        touched[rk] = rx
+                        continue
+                    }
                     st.on_data(f.a, f.b, f.ts, f.payload, f.ack_req)
                 } elif f.kind == K_FRAG {
                     st.on_frag(f.a, f.b, f.ts, f.total, f.index, f.count, f.payload, f.off, f.n, f.ack_req)
@@ -241,6 +245,33 @@ pub class NetReceiver {
         if p == null { return null }
         let reliable = p["qos"]["reliability"] == 1 and s["qos"]["reliability"] != 2
         return _Rx(RxStream(reliable), peer.ip, peer.port, sub, pub_id, gid_id)
+    }
+
+    fn hand_over(self, g: dict[str, any], rx: _Rx, pseq: int, ts: int, payload: bytes) -> bool {
+        let s = self.rt.subs.get(rx.sub)
+        let p = g["endpoints"].get(rx.gid_id)
+        if s == null or p == null { return true }
+        if s.qos.history.ordinal() == 2 {
+            let cap = if s.qos.depth > 0 { s.qos.depth } else { KEEP_ALL_DEFAULT_CAP }
+            if s.queued() >= cap {
+                if not rx.stream.reliable { return true }
+                rx.stream.next -= 1
+                return false
+            }
+        }
+        let lifespan = p["qos"]["lifespan"]
+        let expires = if lifespan > 0 { self.rt.domain.time.system_ns() + lifespan } else { 0 }
+        s.enqueue([DATA, rx.sub, payload, ts, rx.gid_id, pseq, ENC_NATIVE, expires, null, 0], p["gid"])
+        let assert_ = g.get("net_assert")
+        if assert_ != null {
+            let a = assert_.get(rx.gid_id)
+            if a != null { a.store(monotonic_ns()) }
+        }
+        if rx.stream.lost > rx.lost_told {
+            s.note_lost(rx.stream.lost - rx.lost_told)
+            rx.lost_told = rx.stream.lost
+        }
+        return true
     }
 
     fn deliver(self, g: dict[str, any], rk: str, rx: _Rx) -> void {
