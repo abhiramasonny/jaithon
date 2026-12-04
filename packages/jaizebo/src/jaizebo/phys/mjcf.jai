@@ -1,7 +1,7 @@
 #: MJCF loader: includes, compiler and option settings, default classes, bodies, frames, joints, geoms, meshes,
 #: actuators, contact excludes and keyframes into a `Builder`; sites, cameras, lights, sensors and the rest go to `plugins`.
 import std.math as math
-from std.io import Path, read_file
+from std.io import Path, read_file, read_bytes
 from std.xml import Element, parse as parse_xml
 from std.render.load import load_model
 from .multibody import Builder, JointSpec, GeomSpec, ActuatorSpec, KeySpec, normalize, quat_to_mat, mat_to_quat
@@ -11,6 +11,7 @@ from .multibody import GEOM_PLANE, GEOM_SPHERE, GEOM_CAPSULE, GEOM_ELLIPSOID, GE
 from .multibody import GEOM_HFIELD
 from .multibody import CONE_PYRAMIDAL, CONE_ELLIPTIC
 from .appearance import MaterialSpec, TextureSpec
+from .png import png_grey
 
 let _ORIENT = ["quat", "axisangle", "euler", "xyaxes", "zaxis"]
 let _ACTUATORS = [
@@ -659,8 +660,24 @@ pub class MjcfLoader {
     fn _hfield(self, a: dict[str, str]) -> void {
         let name = a.get("name") ?? ""
         if a.has("file") {
-            self._issue(f"hfield {name}: file= is not supported; hfield skipped")
-            self.hfield_ids[name] = -1
+            let file = a.get("file") ?? ""
+            if not file.lower().ends_with(".png") {
+                self._issue(f"hfield {name}: only PNG files are supported; hfield skipped")
+                self.hfield_ids[name] = -1
+                return
+            }
+            let (w, h, grey) = png_grey(read_bytes(self._mesh_path(file)))
+            let flipped: list[float] = [0.0] * (w * h)
+            for r in 0..h {
+                for c in 0..w { flipped[(h - 1 - r) * w + c] = float(grey[r * w + c]) }
+            }
+            self.hfield_ids[name] = self.b.add_hfield(
+                name,
+                h,
+                w,
+                _vec(a, "size", [0.0] * 4),
+                flipped
+            )
             return
         }
         let nrow = _int(a, "nrow", 0)
