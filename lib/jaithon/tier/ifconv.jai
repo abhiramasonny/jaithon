@@ -10,20 +10,35 @@ fn _arm(f: Func, h: Block, k: int) -> tuple[int, list[int]] {
     return (s.id, h.succ_args[k])
 }
 
+#: True when `v` is a parameter of the header of a loop holding block `b`: a select on it would
+#: chain through every iteration, where a predicted branch does not wait.
+fn _carried(f: Func, b: int, v: int) -> bool {
+    var li = if b < f.loop_of.len() { f.loop_of[b] } else { -1 }
+    while li >= 0 {
+        if v in f.blocks[f.loops[li].header].params { return true }
+        li = f.loops[li].parent
+    }
+    return false
+}
+
 #: Convert every such branch. Returns true if anything changed.
 pub fn ifconv(f: Func) -> bool {
-    f.compute_preds()
+    f.analyze()
+    var headers: set[int] = set()
+    for lp in f.loops { headers.add(lp.header) }
     var changed = false
     for h in f.blocks {
         if h.dead or h.kind != K_BR or h.hint != 0 or f.is_ci(h.cond) or h.succ[0] == h.succ[1] { continue }
         let (j0, a0) = _arm(f, h, 0)
         let (j1, a1) = _arm(f, h, 1)
-        if j0 != j1 or j0 == h.id { continue }
+        if j0 != j1 or j0 == h.id or j0 in headers { continue }
         let j = f.blocks[j0]
         if a0.len() != j.params.len() or a1.len() != j.params.len() { continue }
         var bad = false
         for (k, p) in j.params.enumerate() {
-            if a0[k] != a1[k] and (f.vals[p].ty == T_V2 or f.vals[p].ty == T_V4) { bad = true }
+            if a0[k] == a1[k] { continue }
+            let ty = f.vals[p].ty
+            if ty == T_V2 or ty == T_V4 or _carried(f, h.id, a0[k]) or _carried(f, h.id, a1[k]) { bad = true }
         }
         if bad { continue }
         var args: list[int] = []
