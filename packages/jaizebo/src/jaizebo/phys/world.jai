@@ -17,6 +17,16 @@ pub class World {
     pub var qacc_warm: list[float]
     pub var ctrl: list[float]
     pub var qfrc_applied: list[float]
+    #: External wrench per body, force then torque (world frame) at the body's center of mass, as MuJoCo's xfrc_applied.
+    pub var xfrc_applied: list[float]
+    #: Velocity servos per dof, solved with the contacts: drive `qvel[d]` to `servo_vel[d]` with at most `servo_force[d]`
+    #: (0 turns the servo off), the stiffness set by `servo_solref` (time constant, damping ratio) and `servo_solimp`
+    #: (MuJoCo solimp: an impedance near 1 leaves less speed error against opposing forces).
+    pub var servo_force: list[float]
+    pub var servo_vel: list[float]
+    pub var servo_solref: list[float]
+    pub var servo_solimp: list[float]
+    pub var eq_active0: list[int]
     pub var xpos: list[float]
     pub var xquat: list[float]
     pub var xmat: list[float]
@@ -108,6 +118,12 @@ pub class World {
         self.qacc_warm = [0.0] * nv
         self.ctrl = [0.0] * model.nu
         self.qfrc_applied = [0.0] * nv
+        self.xfrc_applied = [0.0] * (6 * nb)
+        self.eq_active0 = [model.eq_int[5 * e + 3] for e in 0..model.neq]
+        self.servo_force = [0.0] * max(1, nv)
+        self.servo_vel = [0.0] * max(1, nv)
+        self.servo_solref = [2.0 * model.opt[0], 1.0]
+        self.servo_solimp = [0.9, 0.95, 0.001, 0.5, 2.0]
         self.xpos = [0.0] * (3 * nb)
         self.xquat = [0.0] * (4 * nb)
         self.xmat = [0.0] * (9 * nb)
@@ -563,7 +579,11 @@ pub class World {
                 self.ten_state,
                 m.site_bodyid,
                 self.site_xpos,
-                self.site_xquat
+                self.site_xquat,
+                self.servo_force,
+                self.servo_vel,
+                self.servo_solref,
+                self.servo_solimp
             )
             if self.nefc >= 0 { break }
             self._alloc_contacts(2 * self.con_cap)
@@ -637,6 +657,17 @@ pub class World {
             self.actuator_force,
             self.qfrc_smooth,
             self.extra
+        )
+        k.xfrc_accumulate(
+            m.nbody,
+            m.body_lastdof,
+            m.body_rootid,
+            m.dof_parentid,
+            self.xipos,
+            self.subtree_com,
+            self.cdof,
+            self.xfrc_applied,
+            self.qfrc_smooth
         )
     }
 
@@ -985,6 +1016,11 @@ pub class World {
                 self.site_xmat,
                 self.site_xquat,
                 self.ten_state,
+                self.servo_force,
+                self.servo_vel,
+                self.servo_solref,
+                self.servo_solimp,
+                self.xfrc_applied,
                 self.rk,
                 left
             )
@@ -1006,6 +1042,15 @@ pub class World {
     }
 
     #: Reset to `qpos0` (or keyframe `key`), zero velocity, zero controls.
+    #: Turn equality constraint `e` on or off from the next step on (detachable joints), as MuJoCo's `data.eq_active`;
+    #: `reset` restores the model's setting. Worlds built from the same Model share these flags.
+    pub fn set_eq_active(self, e: int, active: bool) -> void {
+        self.model.eq_int[5 * e + 3] = if active { 1 } else { 0 }
+    }
+
+    #: Whether equality constraint `e` is active.
+    pub fn eq_active(self, e: int) -> bool { return self.model.eq_int[5 * e + 3] != 0 }
+
     pub fn reset(self, key: int = -1) -> void {
         let m = self.model
         for k in 0..m.nq { self.qpos[k] = if key >= 0 { m.key_qpos[key][k] } else { m.qpos0[k] } }
@@ -1015,6 +1060,8 @@ pub class World {
             self.qfrc_applied[k] = 0.0
         }
         for k in 0..m.nu { self.ctrl[k] = if key >= 0 { m.key_ctrl[key][k] } else { 0.0 } }
+        for k in 0..6 * m.nbody { self.xfrc_applied[k] = 0.0 }
+        for e in 0..m.neq { m.eq_int[5 * e + 3] = self.eq_active0[e] }
         for k in 0..self.col.order.len() { self.col.order[k] = k }
         self.time = 0.0
         self.steps = 0
