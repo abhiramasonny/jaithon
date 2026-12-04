@@ -1,5 +1,5 @@
-#: Unitree Go2 (MuJoCo Menagerie) standing up from a crouch and trotting under an open-loop gait with joint PD
-#: (torques clipped to the motors' ranges). Simulates first, then renders the stored states at 1080p60.
+#: Unitree Go2 (MuJoCo Menagerie) standing up from a crouch and trotting at its standing height under the `Trot`
+#: controller (joint PD, torques clipped to the motors' ranges). Simulates first, then renders at 1080p60.
 #: Run: `jaithon run packages/jaizebo/tools/record_go2.jai <out.mp4> [--sim-only]`.
 import std.math as math
 import std.os as os
@@ -9,6 +9,7 @@ from std.time import monotonic_ns
 from jaizebo.cinema import ChaseCam, OrbitRig
 from jaizebo.environment import Environment
 from jaizebo.phys.mjcf import load_mjcf
+from jaizebo.gait import Trot
 from jaizebo.phys.world import World
 from jaizebo.scene_sync import SceneSync
 
@@ -20,56 +21,32 @@ for (i, a) in args.enumerate() {
 let out = args[k + 1]
 let sim_only = args.contains("--sim-only")
 let fps = 60.0
-let seconds = 16.0
+let seconds = 17.0
 let menagerie = os.env("MENAGERIE") ?? f"{os.home_dir()}/Developer/forks/mujoco_menagerie"
 let w = World(load_mjcf(f"{menagerie}/unitree_go2/scene.xml").build())
 let m = w.model
 let key = m.key_id("home")
 w.reset(key)
-let stand: list[float] = [0.0, 0.9, -1.8]
+let trot = Trot(w, 0)
+trot.kp = 140.0
+trot.kd = 2.6
 let crouch: list[float] = [0.0, 1.25, -2.65]
-let kp = 45.0
-let kd = 1.6
-let dt = m.opt[0]
 let qadr = [m.jnt_qposadr[m.actuator_jnt[a]] for a in 0..m.nu]
-let dadr = [m.jnt_dofadr[m.actuator_jnt[a]] for a in 0..m.nu]
 for d in 0..m.nu { w.qpos[qadr[d]] = crouch[d % 3] }
 w.qpos[2] = 0.13
+let dt = m.opt[0]
 
 fn _smooth(x: float) -> float {
     let s = min(1.0, max(0.0, x))
     return s * s * (3.0 - 2.0 * s)
 }
 
-fn targets(t: float) -> list[float] {
-    let up = _smooth((t - 1.0) / 1.6)
-    let gait = _smooth((t - 4.0) / 1.5) * (1.0 - _smooth((t - 14.0) / 0.8))
-    let stride = 0.38 * gait
-    let lift = 0.55 * gait
-    let freq = 2.8
-    let q: list[float] = [0.0] * 12
-    for leg in 0..4 {
-        let pair = if leg == 0 or leg == 3 { 0.0 } else { math.PI }
-        let psi = 2.0 * math.PI * freq * max(0.0, t - 4.0) + pair
-        let s = math.sin(psi)
-        let swing = max(0.0, s)
-        for j in 0..3 {
-            q[3 * leg + j] = crouch[j] + (stand[j] - crouch[j]) * up
-        }
-        q[3 * leg + 1] += stride * math.cos(psi) - 0.25 * lift * swing
-        q[3 * leg + 2] -= lift * swing
-    }
-    return q
-}
-
 fn control(t: float) -> void {
-    let q = targets(t)
-    for a in 0..m.nu {
-        let tau = kp * (q[a] - w.qpos[qadr[a]]) - kd * w.qvel[dadr[a]]
-        let lo = m.actuator_ctrlrange[2 * a]
-        let hi = m.actuator_ctrlrange[2 * a + 1]
-        w.ctrl[a] = min(hi, max(lo, tau))
-    }
+    trot.height = 0.11 + (0.29 - 0.11) * _smooth((t - 0.8) / 1.6)
+    trot.gait = _smooth((t - 3.2) / 0.6) * (1.0 - _smooth((t - 15.0) / 0.5))
+    trot.speed = 0.85 * _smooth((t - 3.6) / 2.0) * (1.0 - _smooth((t - 14.0) / 1.0))
+    trot.turn = 0.45 * _smooth((t - 8.0) / 1.0) * (1.0 - _smooth((t - 11.5) / 1.0))
+    trot.control(t)
 }
 
 let steps_per_frame = int(1.0 / (fps * dt) + 0.5)
