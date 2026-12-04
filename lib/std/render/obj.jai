@@ -1,6 +1,6 @@
-#: Wavefront OBJ loader with MTL materials: one part per object, group or material run,
+#: Wavefront OBJ loader with MTL materials and texture maps: one part per object, group or material run,
 #: each with its own deduplicated vertex stream.
-from std.io import Path, read_file
+from std.io import Path, read_bytes, read_file
 from std.render.data import MaterialData, MeshData, ModelData, ModelPart
 
 #: Load an OBJ file and the `.mtl` libraries its `mtllib` lines name, looked up next to it.
@@ -82,7 +82,7 @@ fn _parse(text: str, base_dir: str?) -> ModelData {
             run = _Run(material)
         } elif head == "mtllib" and base_dir is not null {
             let file = Path(base_dir ?? "").join(" ".join(words[1:]))
-            if file.is_file() { _parse_mtl(file.read_text(), materials) }
+            if file.is_file() { _parse_mtl(file.read_text(), materials, Path(base_dir ?? "").to_str()) }
         }
     }
     if run.indices.len() > 0 { parts.push(run.part()) }
@@ -128,7 +128,27 @@ fn _corner(run: _Run, word: str, vs: list[float], vts: list[float], vns: list[fl
     return index
 }
 
-fn _parse_mtl(text: str, materials: dict[str, MaterialData]) -> void {
+fn _map(words: list[str], base_dir: str) -> bytes? {
+    var i = 1
+    while i < words.len() - 1 and words[i].starts_with("-") {
+        i += if words[i] == "-bm" or words[i] == "-blendu" or words[i] == "-blendv" or words[i] == "-clamp" or words[i] == "-imfchan" or words[i] == "-texres" or words[i] == "-boost" {
+            2
+        } elif words[i] == "-o" or words[i] == "-s" or words[i] == "-t" {
+            4
+        } elif words[i] == "-mm" {
+            3
+        } else {
+            1
+        }
+    }
+    if i >= words.len() { return null }
+    let name = " ".join(words[i:]).replace("\\", "/")
+    let file = Path(base_dir).join(name)
+    if not file.is_file() { return null }
+    return read_bytes(file.to_str())
+}
+
+fn _parse_mtl(text: str, materials: dict[str, MaterialData], base_dir: str) -> void {
     var current: MaterialData? = null
     var rough_set = false
     for raw in text.splitlines() {
@@ -158,6 +178,20 @@ fn _parse_mtl(text: str, materials: dict[str, MaterialData]) -> void {
             m.metallic = float(words[1])
         } elif head == "d" and words.len() >= 2 {
             m.base_color = [m.base_color[0], m.base_color[1], m.base_color[2], float(words[1])]
+        } elif head == "map_Kd" and words.len() >= 2 {
+            m.base_color_texture = _map(words, base_dir)
+            if m.base_color_texture is not null { m.base_color = [1.0, 1.0, 1.0, m.base_color[3]] }
+        } elif (head == "map_Bump" or head == "bump" or head == "norm" or head == "map_Kn") and words.len() >= 2 {
+            m.normal_texture = _map(words, base_dir)
+        } elif head == "map_Ke" and words.len() >= 2 {
+            m.emissive_texture = _map(words, base_dir)
+            if m.emissive[0] + m.emissive[1] + m.emissive[2] == 0.0 { m.emissive = [1.0, 1.0, 1.0] }
+        } elif head == "Pc" and words.len() >= 2 {
+            m.clearcoat = float(words[1])
+        } elif head == "Pcr" and words.len() >= 2 {
+            m.clearcoat_roughness = float(words[1])
+        } elif head == "Ni" and words.len() >= 2 {
+            m.ior = float(words[1])
         } elif head == "Tr" and words.len() >= 2 {
             m.base_color = [
                 m.base_color[0],

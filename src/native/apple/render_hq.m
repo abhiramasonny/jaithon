@@ -40,7 +40,7 @@ typedef struct {
 @interface JaiRHqScene : NSObject {
   @public
     uint64_t envVersion, rtVersion;
-    id<MTLTexture> srcCube, specCube, latlong;
+    id<MTLTexture> srcCube, specCube, irrCube, latlong;
     id<MTLBuffer> sh, weight, marg;
     EnvP envp;
     id<MTLAccelerationStructure> tlas;
@@ -186,8 +186,8 @@ static bool bakeEnv(JaiRFrame *f, JaiRScene *s) {
     if (!ensureLut(f->cmd)) return false;
     id<MTLComputePipelineState> kb = hqKernel(@"envBake"), kp = hqKernel(@"envPrefilter"), ks = hqKernel(@"envSH"),
                                 kl = hqKernel(@"envLatLong"), kr = hqKernel(@"envCdfRows"),
-                                km = hqKernel(@"envCdfMarginal");
-    if (kb == nil || kp == nil || ks == nil || kl == nil || kr == nil || km == nil) return false;
+                                km = hqKernel(@"envCdfMarginal"), ki = hqKernel(@"envIrradiance");
+    if (kb == nil || kp == nil || ks == nil || kl == nil || kr == nil || km == nil || ki == nil) return false;
     if (h->srcCube == nil) {
         MTLTextureDescriptor *d = [MTLTextureDescriptor textureCubeDescriptorWithPixelFormat:MTLPixelFormatRGBA16Float
                                                                                          size:ENV_SIZE
@@ -205,6 +205,10 @@ static bool bakeEnv(JaiRFrame *f, JaiRScene *s) {
         h->latlong = jrMakeTexture(MTLPixelFormatRGBA32Float, LL_W, LL_H, 1, MTLStorageModePrivate,
                                    MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite);
         h->sh = [gDevice newBufferWithLength:16 * 9 options:MTLResourceStorageModePrivate];
+        d = [MTLTextureDescriptor textureCubeDescriptorWithPixelFormat:MTLPixelFormatRGBA16Float size:32 mipmapped:NO];
+        d.storageMode = MTLStorageModePrivate;
+        d.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
+        h->irrCube = [gDevice newTextureWithDescriptor:d];
         h->weight = [gDevice newBufferWithLength:4 * LL_W * LL_H options:MTLResourceStorageModePrivate];
         h->marg = [gDevice newBufferWithLength:4 * (LL_H + 1) options:MTLResourceStorageModePrivate];
         if (h->srcCube == nil || h->specCube == nil || h->latlong == nil) return jrFail("no room for the environment");
@@ -241,6 +245,12 @@ static bool bakeEnv(JaiRFrame *f, JaiRScene *s) {
     simd_uint4 su = simd_make_uint4(32, 4, 0, 0);
     [c setBytes:&su length:sizeof su atIndex:1];
     [c dispatchThreadgroups:MTLSizeMake(1, 1, 1) threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
+    [c setComputePipelineState:ki];
+    [c setTexture:h->srcCube atIndex:0];
+    [c setTexture:h->irrCube atIndex:1];
+    simd_uint4 iu = simd_make_uint4(32, 4, 0, 0);
+    [c setBytes:&iu length:sizeof iu atIndex:0];
+    dispatch2(c, 32, 32, 6);
     [c setComputePipelineState:kl];
     [c setTexture:h->srcCube atIndex:0];
     [c setTexture:map atIndex:1];
@@ -740,7 +750,7 @@ static bool rasterMain(JaiRTarget *t, JaiRScene *s, const JaiRenderView *v) {
     [e setRenderPipelineState:opaque];
     [e setDepthStencilState:gRDepthEqual];
     [e setFragmentBuffer:lights.buf offset:lights.off atIndex:3];
-    [e setFragmentBuffer:hs->sh offset:0 atIndex:6];
+    [e setFragmentTexture:hs->irrCube atIndex:9];
     if (rtOn) {
         [e setFragmentAccelerationStructure:hs->tlas atBufferIndex:7];
         [e setFragmentBuffer:hs->instBuf offset:0 atIndex:8];

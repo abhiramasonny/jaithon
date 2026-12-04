@@ -65,7 +65,7 @@ kernel void envSH(texturecube<float> src [[texture(0)]], device float4 *out [[bu
         float3 d = cubeDir(face, uv);
         float2 p = uv * 2.0 - 1.0;
         float tmp = 1.0 + dot(p, p);
-        float w = 4.0 / (tmp * sqrt(tmp)) * (4.0 / float(size * size));
+        float w = (4.0 / float(size * size)) / (tmp * sqrt(tmp));
         float3 L = min(src.sample(s, d, level(lvl)).rgb, 5000.0) * w;
         c[0] += L * 0.282095;
         c[1] += L * 0.488603 * d.y;
@@ -85,6 +85,30 @@ kernel void envSH(texturecube<float> src [[texture(0)]], device float4 *out [[bu
         threadgroup_barrier(mem_flags::mem_threadgroup);
     }
     if (tid < 9) out[tid] = float4(acc[0][tid] / PI, 0.0);
+}
+
+kernel void envIrradiance(texturecube<float> src [[texture(0)]], texturecube<float, access::write> dst [[texture(1)]],
+                          constant uint4 &u [[buffer(0)]], uint3 g [[thread_position_in_grid]]) {
+    uint size = dst.get_width();
+    if (g.x >= size || g.y >= size) return;
+    float3 n = cubeDir(g.z, (float2(g.xy) + 0.5) / float(size));
+    uint ss = u.x;
+    float lvl = float(u.y);
+    constexpr sampler s(filter::linear, mip_filter::nearest);
+    float3 sum = 0.0;
+    for (uint face = 0; face < 6; face++)
+        for (uint y = 0; y < ss; y++)
+            for (uint x = 0; x < ss; x++) {
+                float2 uv = (float2(x, y) + 0.5) / float(ss);
+                float3 d = cubeDir(face, uv);
+                float c = dot(d, n);
+                if (c <= 0.0) continue;
+                float2 p = uv * 2.0 - 1.0;
+                float tmp = 1.0 + dot(p, p);
+                float w = (4.0 / float(ss * ss)) / (tmp * sqrt(tmp));
+                sum += min(src.sample(s, d, level(lvl)).rgb, 5000.0) * (c * w);
+            }
+    dst.write(float4(sum / PI, 1.0), g.xy, g.z);
 }
 
 kernel void brdfLut(texture2d<float, access::write> out [[texture(0)]], uint2 g [[thread_position_in_grid]]) {

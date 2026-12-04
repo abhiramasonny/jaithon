@@ -222,13 +222,13 @@ static HitS hitSurface(instance_acceleration_structure as, device const RtInst *
     return h;
 }
 
-static float3 shadeHitSimple(HitS h, float3 V, constant FrameH &f, constant float4 *sh,
+static float3 shadeHitSimple(HitS h, float3 V, constant FrameH &f, texturecube<float> irrC,
                              texturecube<float> spec, instance_acceleration_structure as) {
     if (h.base.r < 0.0) return 0.0;
     float3 diff = h.base * (1.0 - h.metal);
     float3 f0 = mix(float3(0.04), h.base, h.metal);
-    float3 c = diff * shEval(sh, h.n) + h.emissive;
     constexpr sampler s(filter::linear, mip_filter::linear);
+    float3 c = diff * irrC.sample(s, h.n).rgb + h.emissive;
     float mips = f.jitter.z;
     c += f0 * spec.sample(s, reflect(-V, h.n), level(saturate(h.rough) * (mips - 1.0))).rgb * 0.6;
     if (f.env.sunDir.w > 0.0) {
@@ -259,14 +259,14 @@ static float3 brdfH(float3 N, float3 V, float3 L, float3 F0, float3 diff, float 
 
 fragment float4 fsHq(HOut in [[stage_in]], bool front [[front_facing]], constant FrameH &f [[buffer(1)]],
                      constant NodeH &n [[buffer(2)]], constant Light *lights [[buffer(3)]],
-                     constant float4 *sh [[buffer(6)]], instance_acceleration_structure as [[buffer(7)]],
+                     instance_acceleration_structure as [[buffer(7)]],
                      device const RtInst *insts [[buffer(8)]], device const RtMat *mats [[buffer(9)]],
                      device const TexRef *texs [[buffer(10)]], texture2d<float> t0 [[texture(0)]],
                      texture2d<float> t1 [[texture(1)]], texture2d<float> t2 [[texture(2)]],
                      texture2d<float> t3 [[texture(3)]], texture2d<float> t4 [[texture(4)]],
                      depth2d_array<float> sm [[texture(5)]], texturecube<float> spec [[texture(6)]],
                      texture2d<float> lut [[texture(7)]], texture2d<float> aoTex [[texture(8)]],
-                     sampler s [[sampler(0)]]) {
+                     texturecube<float> irrC [[texture(9)]], sampler s [[sampler(0)]]) {
     float3 V = f.viewport.z > 0.0 ? -normalize(f.invView[2].xyz) : normalize(f.camPos.xyz - in.world);
     MatS m = evalMaterial(in, front, n, t0, t1, t2, t3, t4, s, V);
     if (n.p1.y > 1.5 && n.p1.y < 2.5 && m.alpha < n.p1.x) discard_fragment();
@@ -318,7 +318,8 @@ fragment float4 fsHq(HOut in [[stage_in]], bool front [[front_facing]], constant
     float ao = 1.0;
     if (f.fx.x > 0.5) ao = aoTex.read(uint2(in.pos.xy)).r;
     ao = min(ao, m.occl);
-    float2 ab = lut.sample(s, float2(nov, m.rough)).rg;
+    constexpr sampler ls(filter::linear, address::clamp_to_edge);
+    float2 ab = lut.sample(ls, float2(nov, m.rough)).rg;
     float3 R = reflect(-V, N);
     constexpr sampler cs(filter::linear, mip_filter::linear);
     float mips = f.jitter.z;
@@ -336,14 +337,14 @@ fragment float4 fsHq(HOut in [[stage_in]], bool front [[front_facing]], constant
         }
         HitS h = hitSurface(as, insts, mats, texs, in.world + m.Ng * 3e-3, Rr, 1e4, 1.0 + m.rough * 6.0);
         if (h.hit) {
-            float3 rc = shadeHitSimple(h, -Rr, f, sh, spec, as);
+            float3 rc = shadeHitSimple(h, -Rr, f, irrC, spec, as);
             float w = 1.0 - smoothstep(0.25, 0.5, m.rough);
             float fade = smoothstep(0.0, 0.3, h.t);
             env = mix(env, min(rc, 50.0), w * mix(0.6, 1.0, fade));
         }
     }
     float3 specOcc = float3(saturate(pow(nov + ao, exp2(-16.0 * m.rough - 1.0)) - 1.0 + ao));
-    float3 irr = shEval(sh, N);
+    float3 irr = irrC.sample(cs, N).rgb;
     float3 ms = 1.0 + F0 * (1.0 / max(ab.x + ab.y, 1e-3) - 1.0);
     float3 amb = diff * irr * ao + env * (F0 * ab.x + ab.y) * ms * specOcc;
     if (cc > 0.0) {

@@ -632,7 +632,7 @@ void jrEncodeShadow(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, Intr in,
         [e setRenderPipelineState:pipe];
         [e setDepthStencilState:gRDepthLess];
         [e setCullMode:MTLCullModeNone];
-        [e setDepthBias:1.0f slopeScale:2.0f clamp:0.01f];
+        [e setDepthBias:1.0f slopeScale:1.5f clamp:0.0006f];
         [e setVertexBuffer:sl.buf offset:sl.off atIndex:1];
         drawNodes(e, f, s, DRAW_SHADOW);
         [e endEncoding];

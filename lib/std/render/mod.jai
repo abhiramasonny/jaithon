@@ -1,5 +1,6 @@
-#: Metal rendering for simulators and visualizers (Z up, X forward): PBR scenes, cascaded sun shadows,
-#: window and offscreen targets, camera, depth, segmentation and lidar sensors. Facade over `std/render/`.
+#: Metal rendering for simulators and visualizers (Z up, X forward): PBR scenes, image-based light,
+#: photoreal raster and path-traced modes, window and offscreen targets, camera, depth, segmentation and
+#: lidar sensors. Facade over `std/render/`.
 from std.render.camera import Camera, Intrinsics, OrbitCamera, look_at, pose16, quat_from_columns
 from std.render.camera import VIEW_FLOATS, view_record
 from std.render.data import LINES, TRIANGLES, MaterialData, MeshData, ModelData, ModelPart
@@ -7,6 +8,7 @@ from std.render.data import compute_normals, identity16, mul16
 from std.render.frame import Frame, FrameGraph, Pass, Renderer, Target, Viewer, record_scene
 from std.render.frame import BASIC, PATHTRACE, RASTER, RenderSettings, TONEMAP_ACES, TONEMAP_AGX
 from std.render.frame import TONEMAP_AGX_PUNCHY
+from std.render.environment import outdoor, pad, procedural_material, studio, texture_set, warehouse
 from std.render.image import encode_depth, encode_ids, encode_rgba, save_png
 from std.render.load import load_model
 from std.render.scene import INSTANCE_MAT44, INSTANCE_TRANSFORM, Material, Mesh, Node, PointLight
@@ -30,6 +32,7 @@ export { SURFACE_ASPHALT, SURFACE_CARBON, SURFACE_CONCRETE, SURFACE_DIRT, SURFAC
 export { VideoInfo, VideoWriter, contact_sheet, extract_frames, probe, read_frame }
 export { encode_depth, encode_ids, encode_rgba, save_png }
 export { load_model }
+export { outdoor, pad, procedural_material, studio, texture_set, warehouse }
 export { INSTANCE_MAT44, INSTANCE_TRANSFORM, Material, Mesh, Node, PointLight, Scene, Sky }
 export { SpotLight, Texture, has_raytracing, is_available }
 export { CameraSensor, Lidar }
