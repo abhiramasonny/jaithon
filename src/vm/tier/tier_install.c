@@ -174,7 +174,10 @@ static bool raiseStatus(int64_t status, const int64_t *out) {
             return jaiThrow(vm.cTypeError, "%s(): cannot compare float with float",
                             code == 100 ? "min" : "max");
         const char *sym = code == 10 ? ">=" : code == 11 ? "<" : code == 12 ? ">" : "<=";
-        return jaiThrow(vm.cTypeError, "'%s' is not supported between 'float' and 'float'", sym);
+        return jaiThrow(vm.cTypeError,
+                        "'%s' is not supported between 'float' and 'float' (one is NaN: test with is_nan, or "
+                        "mark the function @ieee)",
+                        sym);
     }
     case S_SQRT: {
         ObjString *text = jaiValueToStr(FLOAT_VAL(d0));

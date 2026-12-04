@@ -1,7 +1,7 @@
 #: Compiled code over class instances, lists of instances and int-keyed dicts, against the
 #: interpreter: subclasses, dispatch, nulls, wrong classes and ints in float fields (which rerun
 #: the call interpreted), aliasing, and constants imported from another module.
-from params import RC_P, _, _ as G, _
+from params import RC_P, OFF, GAIN as G, ON
 import params as pm
 import params
 
