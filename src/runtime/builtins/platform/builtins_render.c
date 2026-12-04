@@ -13,7 +13,10 @@
 #define VIEW_FLOATS 33
 #define LIDAR_FLOATS 27
 #define ENV_FLOATS 19
+#define ENV_FLOATS_FULL 30
 #define MATERIAL_FLOATS 13
+#define MATERIAL_FLOATS_FULL 27
+#define SETTINGS_FLOATS 24
 #define LIGHT_FLOATS 16
 
 static bool renderFail(const char *fnName) {
@@ -73,6 +76,21 @@ static bool arrayArg(Value v, int index, const char *fnName, size_t needBytes, b
 static bool slotResult(int slot, const char *fnName, Value *out) {
     if (slot == -1) return renderFail(fnName);
     *out = INT_VAL(slot < 0 ? -1 : slot);
+    return true;
+}
+
+static bool floatListArg(Value v, int index, const char *fnName, int a, int b, float *out, int *count) {
+    ObjList *list;
+    if (!jaiArgList(v, index, fnName, &list)) return false;
+    if (list->count != a && list->count != b)
+        return jaiThrow(vm.cValueError, "%s() argument %d: expected %d or %d numbers, got %d", fnName, index, a, b,
+                        list->count);
+    for (int i = 0; i < list->count; i++) {
+        double d;
+        if (!numberAt(list, i, fnName, &d)) return false;
+        out[i] = (float)d;
+    }
+    *count = list->count;
     return true;
 }
 
@@ -209,9 +227,54 @@ static bool nRenderTextureNew(int argc, Value *args, Value *out) {
     if (!IS_BYTES(args[0]))
         return jaiThrow(vm.cTypeError, "render_texture_new(): expected bytes, got %s", jaiTypeNameStatic(args[0]));
     ObjBytes *b = AS_BYTES(args[0]);
-    void *tex = jaiRenderTextureNew(b->data, b->length);
+    int64_t flags;
+    if (!jaiArgInt(args[1], 2, "render_texture_new", &flags)) return false;
+    void *tex = jaiRenderTextureNew(b->data, b->length, (int)flags);
     if (tex == NULL) return renderFail("render_texture_new");
     *out = INT_VAL(jaiHandleAdd(HANDLE_RENDER_TEXTURE, tex));
+    return true;
+}
+
+static bool nRenderTextureHdr(int argc, Value *args, Value *out) {
+    (void)argc;
+    if (!needRender("render_texture_hdr")) return false;
+    if (!IS_BYTES(args[0]))
+        return jaiThrow(vm.cTypeError, "render_texture_hdr(): expected bytes, got %s", jaiTypeNameStatic(args[0]));
+    double clip;
+    if (!jaiArgNumber(args[1], 2, "render_texture_hdr", &clip)) return false;
+    ObjBytes *b = AS_BYTES(args[0]);
+    float info[9] = {0};
+    void *tex = jaiRenderTextureHdr(b->data, b->length, (float)clip, info);
+    if (tex == NULL) return renderFail("render_texture_hdr");
+    ObjList *list = jaiListNew(10);
+    jaiGCPushRoot(OBJ_VAL(list));
+    jaiListPush(list, INT_VAL(jaiHandleAdd(HANDLE_RENDER_TEXTURE, tex)));
+    for (int i = 0; i < 9; i++) jaiListPush(list, FLOAT_VAL(info[i]));
+    jaiGCPopRoot();
+    *out = OBJ_VAL(list);
+    return true;
+}
+
+static bool nRenderTextureProcedural(int argc, Value *args, Value *out) {
+    (void)argc;
+    if (!needRender("render_texture_procedural")) return false;
+    int64_t kind, size, seed;
+    float params[4];
+    if (!jaiArgInt(args[0], 1, "render_texture_procedural", &kind) ||
+        !jaiArgInt(args[1], 2, "render_texture_procedural", &size) ||
+        !jaiArgInt(args[2], 3, "render_texture_procedural", &seed) ||
+        !floatsArg(args[3], 4, "render_texture_procedural", 4, params))
+        return false;
+    if (size < 16 || size > 8192 || kind < 0 || kind > 4)
+        return jaiThrow(vm.cValueError, "render_texture_procedural(): bad kind or size");
+    void *tex[3] = {NULL, NULL, NULL};
+    if (!jaiRenderTextureProcedural((int)kind, (int)size, (uint32_t)seed, params, tex))
+        return renderFail("render_texture_procedural");
+    ObjList *list = jaiListNew(3);
+    jaiGCPushRoot(OBJ_VAL(list));
+    for (int i = 0; i < 3; i++) jaiListPush(list, INT_VAL(jaiHandleAdd(HANDLE_RENDER_TEXTURE, tex[i])));
+    jaiGCPopRoot();
+    *out = OBJ_VAL(list);
     return true;
 }
 
@@ -276,15 +339,50 @@ static bool nRenderNodeMatrix(int argc, Value *args, Value *out) {
 
 static bool nRenderNodeMaterial(int argc, Value *args, Value *out) {
     (void)argc;
-    void *scene, *tex = NULL;
-    int node;
-    float f[MATERIAL_FLOATS];
+    void *scene, *tex[5] = {NULL, NULL, NULL, NULL, NULL};
+    int node, count;
+    float f[MATERIAL_FLOATS_FULL] = {0};
     if (!sceneNode(args, "render_node_material", &scene, &node)) return false;
-    if (!floatsArg(args[2], 3, "render_node_material", MATERIAL_FLOATS, f)) return false;
-    if (!IS_NULL(args[3]) && !handleArg(args[3], 4, HANDLE_RENDER_TEXTURE, "render_node_material", &tex))
+    if (!floatListArg(args[2], 3, "render_node_material", MATERIAL_FLOATS, MATERIAL_FLOATS_FULL, f, &count))
         return false;
-    JaiRenderMaterial m = {{f[0], f[1], f[2], f[3]}, {f[4], f[5], f[6]}, f[7], f[8], f[9], f[10], f[11] != 0.0f,
-                           f[12] != 0.0f};
+    if (IS_LIST(args[3])) {
+        ObjList *tl = AS_LIST(args[3]);
+        for (int i = 0; i < tl->count && i < 5; i++) {
+            Value tv = jaiListGet(tl, i);
+            if (!IS_NULL(tv) && !handleArg(tv, 4, HANDLE_RENDER_TEXTURE, "render_node_material", &tex[i])) return false;
+        }
+    } else if (!IS_NULL(args[3]) && !handleArg(args[3], 4, HANDLE_RENDER_TEXTURE, "render_node_material", &tex[0])) {
+        return false;
+    }
+    JaiRenderMaterial m;
+    memset(&m, 0, sizeof m);
+    memcpy(m.base, f, sizeof m.base);
+    memcpy(m.emissive, f + 4, sizeof m.emissive);
+    m.metallic = f[7];
+    m.roughness = f[8];
+    m.pointSize = f[9];
+    m.retro = f[10];
+    m.unlit = f[11] != 0.0f;
+    m.castShadows = f[12] != 0.0f;
+    m.normalScale = 1.0f;
+    m.occlusion = 1.0f;
+    m.alphaCutoff = 0.5f;
+    m.ior = 1.5f;
+    m.specular = 1.0f;
+    m.uv[0] = m.uv[1] = 1.0f;
+    if (count == MATERIAL_FLOATS_FULL) {
+        m.normalScale = f[13];
+        m.occlusion = f[14];
+        m.alphaCutoff = f[15];
+        m.alphaMode = (int)f[16];
+        m.doubleSided = f[17] != 0.0f;
+        m.clearcoat = f[18];
+        m.clearcoatRoughness = f[19];
+        m.transmission = f[20];
+        m.ior = f[21];
+        m.specular = f[22];
+        memcpy(m.uv, f + 23, sizeof m.uv);
+    }
     if (!jaiRenderNodeMaterial(scene, node, &m, tex)) return renderFail("render_node_material");
     *out = NULL_VAL;
     return true;
@@ -395,11 +493,14 @@ static bool nRenderSceneLights(int argc, Value *args, Value *out) {
 
 static bool nRenderSceneEnv(int argc, Value *args, Value *out) {
     (void)argc;
-    void *scene;
-    float f[ENV_FLOATS];
+    void *scene, *map = NULL;
+    int count;
+    float f[ENV_FLOATS_FULL] = {0};
     if (!handleArg(args[0], 1, HANDLE_RENDER_SCENE, "render_scene_env", &scene)) return false;
-    if (!floatsArg(args[1], 2, "render_scene_env", ENV_FLOATS, f)) return false;
+    if (!floatListArg(args[1], 2, "render_scene_env", ENV_FLOATS, ENV_FLOATS_FULL, f, &count)) return false;
+    if (!IS_NULL(args[2]) && !handleArg(args[2], 3, HANDLE_RENDER_TEXTURE, "render_scene_env", &map)) return false;
     JaiRenderEnv env;
+    memset(&env, 0, sizeof env);
     memcpy(env.sunDir, f, sizeof env.sunDir);
     memcpy(env.sunColor, f + 3, sizeof env.sunColor);
     memcpy(env.zenith, f + 6, sizeof env.zenith);
@@ -409,7 +510,20 @@ static bool nRenderSceneEnv(int argc, Value *args, Value *out) {
     env.shadowDistance = f[16];
     env.shadowBias = f[17];
     env.cascades = (int)f[18];
-    jaiRenderSceneEnv(scene, &env);
+    env.intensity = 1.0f;
+    env.background = 1.0f;
+    if (count == ENV_FLOATS_FULL) {
+        env.model = (int)f[19];
+        env.intensity = f[20];
+        env.rotation = f[21];
+        env.turbidity = f[22];
+        env.sunRadius = f[23];
+        env.blur = f[24];
+        env.background = f[25];
+        memcpy(env.groundAlbedo, f + 26, sizeof env.groundAlbedo);
+        env.fog = f[29];
+    }
+    jaiRenderSceneEnv(scene, &env, map);
     *out = NULL_VAL;
     return true;
 }
@@ -459,6 +573,42 @@ static bool nRenderTargetSize(int argc, Value *args, Value *out) {
     jaiRenderTargetSize(t, &w, &h);
     Value pair[2] = {INT_VAL(w), INT_VAL(h)};
     *out = OBJ_VAL(jaiTupleNew(pair, 2));
+    return true;
+}
+
+static bool nRenderTargetSettings(int argc, Value *args, Value *out) {
+    (void)argc;
+    void *t;
+    float f[SETTINGS_FLOATS];
+    if (!handleArg(args[0], 1, HANDLE_RENDER_TARGET, "render_target_settings", &t)) return false;
+    if (!floatsArg(args[1], 2, "render_target_settings", SETTINGS_FLOATS, f)) return false;
+    JaiRenderSettings st;
+    int *ints = &st.mode;
+    for (int i = 0; i < 13; i++) ints[i] = (int)f[i];
+    float *fl = &st.bloomStrength;
+    for (int i = 0; i < 11; i++) fl[i] = f[13 + i];
+    if (st.mode < 0 || st.mode > 2) return jaiThrow(vm.cValueError, "render_target_settings(): bad mode %d", st.mode);
+    if (st.mode == 2 && !jaiRenderRaytracing())
+        return jaiThrow(vm.cRuntimeError, "render_target_settings(): path tracing needs GPU ray tracing");
+    jaiRenderTargetSettings(t, &st);
+    *out = NULL_VAL;
+    return true;
+}
+
+static bool nRenderTargetReset(int argc, Value *args, Value *out) {
+    (void)argc;
+    void *t;
+    if (!handleArg(args[0], 1, HANDLE_RENDER_TARGET, "render_target_reset", &t)) return false;
+    jaiRenderTargetReset(t);
+    *out = NULL_VAL;
+    return true;
+}
+
+static bool nRenderTargetSamples(int argc, Value *args, Value *out) {
+    (void)argc;
+    void *t;
+    if (!handleArg(args[0], 1, HANDLE_RENDER_TARGET, "render_target_samples", &t)) return false;
+    *out = INT_VAL(jaiRenderTargetSamples(t));
     return true;
 }
 
@@ -804,7 +954,9 @@ void jaiRegisterRenderPrimitives(void) {
     jaiDefineNative("__prim__.render_cache_stats", nRenderCacheStats, 0, 0);
     jaiDefineNative("__prim__.render_mesh_new", nRenderMeshNew, 5, 5);
     jaiDefineNative("__prim__.render_mesh_free", nRenderMeshFree, 1, 1);
-    jaiDefineNative("__prim__.render_texture_new", nRenderTextureNew, 1, 1);
+    jaiDefineNative("__prim__.render_texture_new", nRenderTextureNew, 2, 2);
+    jaiDefineNative("__prim__.render_texture_hdr", nRenderTextureHdr, 2, 2);
+    jaiDefineNative("__prim__.render_texture_procedural", nRenderTextureProcedural, 4, 4);
     jaiDefineNative("__prim__.render_texture_free", nRenderTextureFree, 1, 1);
     jaiDefineNative("__prim__.render_scene_new", nRenderSceneNew, 0, 0);
     jaiDefineNative("__prim__.render_scene_free", nRenderSceneFree, 1, 1);
@@ -817,11 +969,14 @@ void jaiRegisterRenderPrimitives(void) {
     jaiDefineNative("__prim__.render_node_points", nRenderNodePoints, 7, 7);
     jaiDefineNative("__prim__.render_node_remove", nRenderNodeRemove, 2, 2);
     jaiDefineNative("__prim__.render_scene_lights", nRenderSceneLights, 2, 2);
-    jaiDefineNative("__prim__.render_scene_env", nRenderSceneEnv, 2, 2);
+    jaiDefineNative("__prim__.render_scene_env", nRenderSceneEnv, 3, 3);
     jaiDefineNative("__prim__.render_target_window", nRenderTargetWindow, 1, 1);
     jaiDefineNative("__prim__.render_target_offscreen", nRenderTargetOffscreen, 3, 3);
     jaiDefineNative("__prim__.render_target_free", nRenderTargetFree, 1, 1);
     jaiDefineNative("__prim__.render_target_size", nRenderTargetSize, 1, 1);
+    jaiDefineNative("__prim__.render_target_settings", nRenderTargetSettings, 2, 2);
+    jaiDefineNative("__prim__.render_target_reset", nRenderTargetReset, 1, 1);
+    jaiDefineNative("__prim__.render_target_samples", nRenderTargetSamples, 1, 1);
     jaiDefineNative("__prim__.render_frame_begin", nRenderFrameBegin, 1, 1);
     jaiDefineNative("__prim__.render_pass_shadow", nRenderPassShadow, 3, 3);
     jaiDefineNative("__prim__.render_pass_main", nRenderPassMain, 3, 3);
