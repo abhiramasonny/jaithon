@@ -428,7 +428,6 @@ pub class Commander {
     pub var battery: BatteryState
     var ctx: CheckContext
     var last_check: int
-    var last_bat: int
     var home_heading_counter: int
     var gps_home_valid: bool
     var last_status_pub: int
@@ -477,7 +476,6 @@ pub class Commander {
         self.battery = BatteryState()
         self.ctx = CheckContext()
         self.last_check = -1000000000
-        self.last_bat = 0
         self.home_heading_counter = 0
         self.gps_home_valid = false
         self.last_status_pub = 0
@@ -912,35 +910,26 @@ pub class Commander {
         }
     }
 
-    fn _battery(self) -> void {
-        let now = self.now
-        let drain = max(self.p.get("SIM_BAT_DRAIN"), 1.0) * 1e6
-        if self.armed() {
-            if self.last_bat != 0 { self.battery_remaining -= float(now - self.last_bat) / drain }
-        } else {
-            self.battery_remaining = 1.0
-        }
-        self.battery_remaining = max(self.battery_remaining, self.p.get("SIM_BAT_MIN_PCT") / 100.0)
-        let ve = self.p.get("BAT1_V_EMPTY")
-        let vc = self.p.get("BAT1_V_CHARGED")
-        self.battery_voltage = (ve + self.battery_remaining * (vc - ve)) *
-            self.p.get("BAT1_N_CELLS")
-        self.last_bat = if self.armed() { now } else { 0 }
+    #: battery_status from the battery simulator, as the commander's subscription sees it.
+    pub fn set_battery(
+        self,
+        timestamp: int,
+        voltage: float,
+        remaining: float,
+        connected: bool,
+        warning: int,
+        faults: int,
+        time_remaining: float
+    ) -> void {
         let b = self.battery
-        let r = self.battery_remaining
-        b.timestamp = now
-        b.remaining = r
-        if now > 2000000 {
-            b.warning = if r < self.p.get("BAT_EMERGEN_THR") {
-                3
-            } elif r < self.p.get("BAT_CRIT_THR") {
-                2
-            } elif r < self.p.get("BAT_LOW_THR") {
-                1
-            } else {
-                0
-            }
-        }
+        b.timestamp = timestamp
+        b.connected = connected
+        b.remaining = remaining
+        b.warning = warning
+        b.faults = faults
+        b.time_remaining_s = time_remaining
+        self.battery_voltage = voltage
+        self.battery_remaining = remaining
     }
 
     #: One Commander cycle at `now` (us) with the new commands; returns whether vehicle_status was published.
@@ -959,7 +948,6 @@ pub class Commander {
             not self.armed() and inp.land.landed and not self.mission_in_progress
         )
         self._auto_disarm(inp)
-        self._battery()
         self._mission_update(inp)
         self._data_link(inp)
         if self.failure_detector.update(

@@ -432,17 +432,24 @@ pub class FlightLog {
                     "ready_to_arm": st.pre_flight_checks_pass or st.armed(),
                 }
             )
+        }
+        let bat = s.battery_sim.status()
+        if bat is not null {
             self._put(
                 "battery_status",
-                st.timestamp,
+                bat.timestamp,
                 200000,
                 {
-                    "timestamp": st.timestamp,
-                    "voltage_v": cm.battery_voltage,
-                    "current_a": -1.0,
-                    "remaining": cm.battery_remaining,
-                    "connected": true,
-                    "cell_count": 4,
+                    "timestamp": bat.timestamp,
+                    "voltage_v": bat.voltage_v,
+                    "current_a": bat.current_a,
+                    "remaining": bat.remaining,
+                    "scale": bat.scale,
+                    "connected": bat.connected,
+                    "cell_count": bat.cell_count,
+                    "warning": bat.warning,
+                    "faults": bat.faults,
+                    "id": bat.id,
                 }
             )
         }

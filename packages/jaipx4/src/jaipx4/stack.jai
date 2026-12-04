@@ -12,6 +12,7 @@ from .controllers import PositionControlModule, AttitudeControlModule, RateContr
 from .land_detector import MulticopterLandDetector
 from .hover_thrust import MulticopterHoverThrustEstimator
 from .commander import Commander, CommanderInputs, CommandAck
+from .battery import BatterySimulator
 from .navigator import Navigator
 from .trajectory import AutoTrajectory
 import .auto as auto
@@ -45,6 +46,7 @@ pub class FlightStack {
     pub var land_detector: MulticopterLandDetector
     pub var hte_module: MulticopterHoverThrustEstimator
     pub var commander: Commander
+    pub var battery_sim: BatterySimulator
     pub var navigator: Navigator
     pub var flight_task: AutoTrajectory
     pub var land: VehicleLandDetected
@@ -95,6 +97,7 @@ pub class FlightStack {
         self.land_detector = MulticopterLandDetector(pd)
         self.hte_module = MulticopterHoverThrustEstimator(pd)
         self.commander = Commander(params)
+        self.battery_sim = BatterySimulator(params)
         self.navigator = Navigator(params)
         self.flight_task = AutoTrajectory(pd)
         self.land = VehicleLandDetected()
@@ -447,6 +450,22 @@ pub class FlightStack {
             }
             self.stage = "mc_att_control"
             self.att.run(e.att, self.commander.control_mode, self.att_sp)
+        }
+        if self.battery_sim.due(now) {
+            self.stage = "battery_simulator"
+            self.battery_sim.run(now, self.armed())
+            let b = self.battery_sim.status()
+            if b is not null {
+                self.commander.set_battery(
+                    b.timestamp,
+                    b.voltage_v,
+                    b.remaining,
+                    b.connected,
+                    b.warning,
+                    b.faults,
+                    b.time_remaining_s
+                )
+            }
         }
         if now >= self.next_commander {
             self.next_commander = now + 10000
