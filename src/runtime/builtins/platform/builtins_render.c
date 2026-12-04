@@ -726,6 +726,77 @@ static bool nRenderPng(int argc, Value *args, Value *out) {
     return true;
 }
 
+static bool nRenderImageEncode(int argc, Value *args, Value *out) {
+    (void)argc;
+    int64_t w, h, ch, bgr, format;
+    double quality;
+    if (!IS_BYTES(args[0]))
+        return jaiThrow(vm.cTypeError, "render_image_encode(): expected bytes, got %s", jaiTypeNameStatic(args[0]));
+    if (!jaiArgInt(args[1], 2, "render_image_encode", &w) || !jaiArgInt(args[2], 3, "render_image_encode", &h) ||
+        !jaiArgInt(args[3], 4, "render_image_encode", &ch) || !jaiArgInt(args[4], 5, "render_image_encode", &bgr) ||
+        !jaiArgInt(args[5], 6, "render_image_encode", &format) ||
+        !jaiArgNumber(args[6], 7, "render_image_encode", &quality))
+        return false;
+    ObjBytes *src = AS_BYTES(args[0]);
+    if (w <= 0 || h <= 0 || w > 32768 || h > 32768 || (ch != 1 && ch != 3 && ch != 4) ||
+        (size_t)src->length < (size_t)(w * h * ch))
+        return jaiThrow(vm.cValueError, "render_image_encode(): %zu bytes do not hold a %lldx%lldx%lld image",
+                        (size_t)src->length, (long long)w, (long long)h, (long long)ch);
+    size_t capacity = (size_t)(w * h * ch) * 2 + 65536, written = 0;
+    uint8_t *buf = malloc(capacity);
+    if (buf == NULL) return jaiThrow(vm.cRuntimeError, "render_image_encode(): out of memory");
+    bool ok = jaiImageEncode(src->data, (int)w, (int)h, (int)ch, (int)bgr, (int)format, quality, buf, capacity,
+                             &written);
+    if (!ok) {
+        free(buf);
+        return jaiThrow(vm.cRuntimeError, "render_image_encode(): the platform image codec could not encode the image");
+    }
+    ObjBytes *b = jaiBytesNew(buf, written);
+    free(buf);
+    *out = OBJ_VAL(b);
+    return true;
+}
+
+static bool nRenderImageSize(int argc, Value *args, Value *out) {
+    (void)argc;
+    if (!IS_BYTES(args[0]))
+        return jaiThrow(vm.cTypeError, "render_image_size(): expected bytes, got %s", jaiTypeNameStatic(args[0]));
+    ObjBytes *b = AS_BYTES(args[0]);
+    int w = 0, h = 0, ch = 0;
+    if (!jaiImageDecodeSize(b->data, b->length, &w, &h, &ch))
+        return jaiThrow(vm.cValueError, "render_image_size(): the data is not an image the platform codec can read");
+    ObjList *list = jaiListNew(3);
+    jaiListPush(list, INT_VAL(w));
+    jaiListPush(list, INT_VAL(h));
+    jaiListPush(list, INT_VAL(ch));
+    *out = OBJ_VAL(list);
+    return true;
+}
+
+static bool nRenderImageDecode(int argc, Value *args, Value *out) {
+    (void)argc;
+    int64_t ch, bgr;
+    if (!IS_BYTES(args[0]))
+        return jaiThrow(vm.cTypeError, "render_image_decode(): expected bytes, got %s", jaiTypeNameStatic(args[0]));
+    if (!jaiArgInt(args[1], 2, "render_image_decode", &ch) || !jaiArgInt(args[2], 3, "render_image_decode", &bgr))
+        return false;
+    ObjBytes *b = AS_BYTES(args[0]);
+    int w = 0, h = 0, have = 0;
+    if ((ch != 1 && ch != 3 && ch != 4) || !jaiImageDecodeSize(b->data, b->length, &w, &h, &have))
+        return jaiThrow(vm.cValueError, "render_image_decode(): the data is not an image the platform codec can read");
+    size_t capacity = (size_t)w * (size_t)h * (size_t)ch;
+    uint8_t *buf = malloc(capacity ? capacity : 1);
+    if (buf == NULL) return jaiThrow(vm.cRuntimeError, "render_image_decode(): out of memory");
+    if (!jaiImageDecode(b->data, b->length, (int)ch, (int)bgr, buf, capacity)) {
+        free(buf);
+        return jaiThrow(vm.cRuntimeError, "render_image_decode(): the platform image codec could not decode the image");
+    }
+    ObjBytes *res = jaiBytesNew(buf, capacity);
+    free(buf);
+    *out = OBJ_VAL(res);
+    return true;
+}
+
 void jaiRegisterRenderPrimitives(void) {
     jaiDefineNative("__prim__.render_available", nRenderAvailable, 0, 0);
     jaiDefineNative("__prim__.render_raytracing", nRenderRaytracing, 0, 0);
@@ -761,4 +832,7 @@ void jaiRegisterRenderPrimitives(void) {
     jaiDefineNative("__prim__.render_camera", nRenderCamera, 6, 6);
     jaiDefineNative("__prim__.render_lidar", nRenderLidar, 6, 6);
     jaiDefineNative("__prim__.render_png", nRenderPng, 6, 6);
+    jaiDefineNative("__prim__.render_image_encode", nRenderImageEncode, 7, 7);
+    jaiDefineNative("__prim__.render_image_size", nRenderImageSize, 1, 1);
+    jaiDefineNative("__prim__.render_image_decode", nRenderImageDecode, 3, 3);
 }

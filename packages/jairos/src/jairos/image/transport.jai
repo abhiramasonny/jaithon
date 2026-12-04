@@ -4,11 +4,16 @@ from ..node import Node
 from ..qos import QoS
 from ..msg.sensor_msgs import Image, CompressedImage, CameraInfo
 from ..message_filters import Subscriber as FilterSubscriber, PassThrough, TimeSynchronizer
-from .codecs import encode_png, decode_png, encode_jpeg, decode_jpeg, encode_zstd, CodecError
+from .codecs import encode_png, decode_png, encode_jpeg, decode_jpeg, encode_zstd, CodecError, encode_compressed_depth, decode_compressed_depth
 
 #: The transports this build provides, as `image_transport/<name>` (`list_transports`).
 pub fn list_transports() -> list[str] {
-    return ["image_transport/raw", "image_transport/compressed", "image_transport/zstd"]
+    return [
+        "image_transport/raw",
+        "image_transport/compressed",
+        "image_transport/zstd",
+        "image_transport/compressedDepth",
+    ]
 }
 
 #: The CameraInfo topic that goes with image topic `base` (`/cam/image_raw` -> `/cam/camera_info`).
@@ -92,6 +97,7 @@ pub class ImagePublisher {
     pub var raw: any
     pub var compressed: any
     pub var zstd: any
+    pub var depth: any
     pub var prefix: str
 
     pub fn init(self, node: Node, base_topic: str, qos: any = null) {
@@ -101,11 +107,15 @@ pub class ImagePublisher {
         self.raw = node.publisher(Image, base_topic, qos: q)
         self.compressed = node.publisher(CompressedImage, base_topic + "/compressed", qos: q)
         self.zstd = node.publisher(CompressedImage, base_topic + "/zstd", qos: q)
+        self.depth = node.publisher(CompressedImage, base_topic + "/compressedDepth", qos: q)
         self.prefix = _param_prefix(node, base_topic)
         self.param(".compressed.format", "jpeg")
         self.param(".compressed.jpeg_quality", 95)
         self.param(".compressed.png_level", 3)
         self.param(".zstd.level", 3)
+        self.param(".compressedDepth.depth_max", 10.0)
+        self.param(".compressedDepth.depth_quantization", 100.0)
+        self.param(".compressedDepth.png_level", 9)
     }
 
     fn param(self, suffix: str, default: any) -> any {
@@ -119,7 +129,8 @@ pub class ImagePublisher {
     pub fn get_num_subscribers(self) -> int {
         return self.raw.get_subscription_count() +
             self.compressed.get_subscription_count() +
-            self.zstd.get_subscription_count()
+            self.zstd.get_subscription_count() +
+            self.depth.get_subscription_count()
     }
 
     #: Publish `img` on every transport that has subscribers.
@@ -141,6 +152,21 @@ pub class ImagePublisher {
             m.format = f"{img.encoding} {img.width} {img.height} {img.step}; zstd compressed"
             m.data = encode_zstd(img, self.param(".zstd.level", 3))
             self.zstd.publish(m)
+        }
+        let enc = img.encoding.upper()
+        if self.depth.get_subscription_count() > 0 and
+            (enc == "32FC1" or enc == "16UC1" or enc == "MONO16") {
+            let (data, format) = encode_compressed_depth(
+                img,
+                self.param(".compressedDepth.depth_max", 10.0),
+                self.param(".compressedDepth.depth_quantization", 100.0),
+                self.param(".compressedDepth.png_level", 9)
+            )
+            let m = CompressedImage()
+            m.header = img.header
+            m.format = format
+            m.data = data
+            self.depth.publish(m)
         }
     }
 }
@@ -176,14 +202,27 @@ pub class ImageSubscriber {
             )
         } elif transport == "zstd" {
             self.sub = node.subscribe(CompressedImage, base_topic + "/zstd", self.on_zstd, qos: q)
+        } elif transport == "compressedDepth" {
+            self.sub = node.subscribe(
+                CompressedImage,
+                base_topic + "/compressedDepth",
+                self.on_depth,
+                qos: q
+            )
         } else {
-            throw CodecError(f"unknown transport '{transport}'; available: raw, compressed, zstd")
+            throw CodecError(
+                f"unknown transport '{transport}'; available: raw, compressed, zstd, compressedDepth"
+            )
         }
     }
 
     fn on_compressed(self, msg: CompressedImage) -> void { self.callback(decompress(msg)) }
 
     fn on_zstd(self, msg: CompressedImage) -> void { self.callback(unzstd(msg)) }
+
+    fn on_depth(self, msg: CompressedImage) -> void {
+        self.callback(decode_compressed_depth(msg.data, msg.format.split(";")[0].strip()))
+    }
 
     #: The transport in use.
     pub fn get_transport(self) -> str { return self.transport }
