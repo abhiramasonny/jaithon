@@ -130,8 +130,7 @@ pub class Bus {
         self.published.push(t)
         let lg = self.log
         if lg is not null { lg.push((t, msg)) }
-        let cbs = t.callbacks.copy()
-        for c in cbs { c.call(g + 1) }
+        for c in t.callbacks { c.call(g + 1) }
         t.valid = true
     }
 

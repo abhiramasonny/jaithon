@@ -83,6 +83,14 @@ fn _vec32(v: list[float]) -> list[f32] {
 
 fn _vec64(v: list[f32]) -> list[float] { return [v[0], v[1], v[2]] }
 
+let ZERO3: list[float] = [0.0, 0.0, 0.0]
+
+fn _set3(dst: list[f32], src: list[float]) -> void {
+    dst[0] = src[0]
+    dst[1] = src[1]
+    dst[2] = src[2]
+}
+
 #: PX4 `getAltitudeFromPressure` (ISA hypsometric equation) with a correctly rounded `powf`.
 pub fn altitude_from_pressure(pressure_pa: float, sealevel_pa: float) -> float {
     let t1 = _r(15.0 - _r(-273.15))
@@ -1132,9 +1140,10 @@ class AngularVelocity extends Work {
     var topic: Topic
     var gy: list[f32]
     var prev: list[f32]
-    var bias: list[float]
-    var av: list[float]
-    var aa: list[float]
+    var bias: list[f32]
+    var av: list[f32]
+    var aa: list[f32]
+    var filt: list[f32]
     var selected: int
     var fs: float
     var update_rate: bool
@@ -1158,9 +1167,10 @@ class AngularVelocity extends Work {
         self.topic = bus.advertise("vehicle_angular_velocity", 0, 1)
         self.gy = zeros32(inner.GY_SIZE)
         self.prev = zeros32(3)
-        self.bias = [0.0, 0.0, 0.0]
-        self.av = [0.0, 0.0, 0.0]
-        self.aa = [0.0, 0.0, 0.0]
+        self.bias = zeros32(3)
+        self.av = zeros32(3)
+        self.aa = zeros32(3)
+        self.filt = zeros32(6)
         self.selected = 0
         self.fs = NAN
         self.update_rate = true
@@ -1223,7 +1233,7 @@ class AngularVelocity extends Work {
                         self.fs = _r(1.0 / _r(f.dt * _r(0.000001)))
                         self.update_rate = true
                         self.reset_filters = true
-                        self.bias = [0.0, 0.0, 0.0]
+                        _set3(self.bias, ZERO3)
                         self.fifo = true
                         if self.fifo_sub.register() { return true }
                     }
@@ -1276,11 +1286,11 @@ class AngularVelocity extends Work {
             if m is not null {
                 let b: EstimatorSensorBias = m
                 if b.gyro_device_id == self.selected {
-                    self.bias = b.gyro_bias.copy()
+                    _set3(self.bias, b.gyro_bias)
                     return
                 }
             }
-            self.bias = [0.0, 0.0, 0.0]
+            _set3(self.bias, ZERO3)
         }
     }
 
@@ -1347,14 +1357,10 @@ class AngularVelocity extends Work {
                 if m is null { break }
                 n += 1
                 let f: SensorFifo = m
-                let inv_dt = _r(1000000.0 / f.dt)
                 if f.dt > 0.0 and f.samples > 0 and f.samples <= 32 {
-                    var o: list[f32] = zeros32(6)
-                    k.gyro_fifo_filter(self.gy, f.raw, f.scale, inv_dt, self.prev, o)
+                    fk.av_filter(self.gy, f.raw, f.scale, f.dt, self.prev, self.filt)
                     if not self.fifo_sub.updated() {
-                        if self._publish(f.timestamp_sample, [o[0], o[1], o[2]], [o[3], o[4], o[5]]) {
-                            return
-                        }
+                        if self._publish(f.timestamp_sample) { return }
                     }
                 }
             }
@@ -1362,17 +1368,15 @@ class AngularVelocity extends Work {
         if now > self.last_publish + 500000 { let _s = self._selection(now, true) }
     }
 
-    fn _publish(self, ts: int, avu: list[float], aau: list[float]) -> bool {
+    fn _publish(self, ts: int) -> bool {
         if ts < self.last_publish + self.interval_min { return false }
-        let c = self.cal.correct(avu)
-        self.av = [_r(c[0] - self.bias[0]), _r(c[1] - self.bias[1]), _r(c[2] - self.bias[2])]
-        var a: list[f32] = zeros32(3)
-        k.rot_mul(self.cal.cal, _vec32(aau), a)
-        self.aa = _vec64(a)
+        let av = self.av
+        let aa = self.aa
+        fk.av_publish(self.cal.cal, self.filt, self.bias, av, aa)
         let m = AngularVelocityMsg()
         m.timestamp_sample = ts
-        m.xyz = self.av.copy()
-        m.xyz_derivative = self.aa.copy()
+        m.xyz = [av[0], av[1], av[2]]
+        m.xyz_derivative = [aa[0], aa[1], aa[2]]
         m.timestamp = self.bus.now
         self.out = m
         self.bus.publish(self.topic, m)
@@ -1396,8 +1400,9 @@ class Acceleration extends Work {
     var lp: list[f32]
     var cutoff: float
     var fs: float
-    var bias: list[float]
-    var prev: list[float]
+    var bias: list[f32]
+    var prev: list[f32]
+    var filtered: list[f32]
 
     pub fn init(self, bus: Bus, p: Params) {
         self.bus = bus
@@ -1405,6 +1410,7 @@ class Acceleration extends Work {
         self.queued = false
         self.deadline = 0
         self.p = p
+        self.filtered = zeros32(3)
         self.out = AccelerationMsg()
         self.cal = Calibration(p, "ACC")
         self.selection_sub = CallbackSub(bus, self, "sensor_selection", 0)
@@ -1415,8 +1421,8 @@ class Acceleration extends Work {
         self.lp[k.L3_B0] = 1.0
         self.cutoff = 0.0
         self.fs = NAN
-        self.bias = [0.0, 0.0, 0.0]
-        self.prev = [0.0, 0.0, 0.0]
+        self.bias = zeros32(3)
+        self.prev = zeros32(3)
         self._check_filters()
     }
 
@@ -1503,7 +1509,7 @@ class Acceleration extends Work {
                     a.device_id != 0 and
                     a.device_id == sel.accel_device_id {
                     if self.sensor_sub.change_instance(i) and self.sensor_sub.register() {
-                        self.bias = [0.0, 0.0, 0.0]
+                        _set3(self.bias, ZERO3)
                         self.cal.set_device_id(a.device_id, a.is_external)
                         self._check_filters()
                         return true
@@ -1522,11 +1528,11 @@ class Acceleration extends Work {
             let m = self.bias_sub.copy()
             if m is not null {
                 let b: EstimatorSensorBias = m
-                self.bias = if b.accel_device_id == self.cal.device_id {
-                    b.accel_bias.copy()
+                _set3(self.bias, if b.accel_device_id == self.cal.device_id {
+                    b.accel_bias
                 } else {
-                    [0.0, 0.0, 0.0]
-                }
+                    ZERO3
+                })
             }
         }
         if not ie.finite(self.fs) {
@@ -1539,21 +1545,12 @@ class Acceleration extends Work {
             if m is null { break }
             n += 1
             let a: SensorImu = m
-            let raw = [a.x, a.y, a.z]
-            if _finite3(raw) {
-                let c = self.cal.correct(raw)
-                let corrected = [
-                    _r(c[0] - self.bias[0]),
-                    _r(c[1] - self.bias[1]),
-                    _r(c[2] - self.bias[2]),
-                ]
-                var o: list[f32] = zeros32(3)
-                k.lpf3_apply(self.lp, _vec32(corrected), o)
-                self.prev = corrected
+            let o = self.filtered
+            if fk.acc_sample(self.cal.cal, self.lp, a.x, a.y, a.z, self.bias, self.prev, o) {
                 if not self.sensor_sub.updated() {
                     let msg = AccelerationMsg()
                     msg.timestamp_sample = a.timestamp_sample
-                    msg.xyz = _vec64(o)
+                    msg.xyz = [o[0], o[1], o[2]]
                     msg.timestamp = self.bus.now
                     self.out = msg
                     self.bus.publish(self.topic, msg)
@@ -1598,6 +1595,10 @@ class AirData extends Work {
     var lpf_state: float
     var offset_t1: float
     var t_first_gnss: int
+    var param_version: int
+    var qnh: float
+    var rate: float
+    var autocal: int
 
     pub fn init(self, bus: Bus, p: Params) {
         self.bus = bus
@@ -1639,6 +1640,11 @@ class AirData extends Work {
         self.lpf_state = 0.0
         self.offset_t1 = NAN
         self.t_first_gnss = 0
+        self.param_version = -1
+        self.qnh = 101325.0
+        self.rate = 20.0
+        self.autocal = 1
+        self._params()
     }
 
     pub fn start(self) -> void { self.schedule_now() }
@@ -1662,10 +1668,21 @@ class AirData extends Work {
         }
     }
 
-    fn _qnh(self) -> float { return _r(self.p.get("SENS_BARO_QNH", 1013.25) * 100.0) }
+    fn _qnh(self) -> float { return self.qnh }
+
+    fn _params(self) -> void {
+        let v = self.p.store.version
+        if v != self.param_version {
+            self.param_version = v
+            self.qnh = _r(self.p.get("SENS_BARO_QNH", 1013.25) * 100.0)
+            self.rate = self.p.get("SENS_BARO_RATE", 20.0)
+            self.autocal = self.p.get_int("SENS_BAR_AUTOCAL", 1)
+        }
+    }
 
     pub fn run(self) -> void {
         let now = self.bus.now
+        self._params()
         let fm = self.flags_sub.update()
         let flags_updated = fm is not null
         var updated = [false, false, false, false]
@@ -1745,7 +1762,7 @@ class AirData extends Work {
                 if not lf.cs_in_air {
                     if not self.relative_done {
                         self.relative_done = self._relative(now)
-                    } elif self.p.get_int("SENS_BAR_AUTOCAL", 1) != 0 and
+                    } elif self.autocal != 0 and
                         lf.cs_gps_hgt and
                         (not self.armed or not self.gnss_done) {
                         running = true
@@ -1755,7 +1772,7 @@ class AirData extends Work {
             }
         }
         if not running { self.t_first_gnss = 0 }
-        let rate = self.p.get("SENS_BARO_RATE", 20.0)
+        let rate = self.rate
         if rate > 0.0 {
             let interval = int(_r(1000000.0 / rate))
             for i in 0..4 {
@@ -1948,15 +1965,18 @@ class Magnetometer extends Work {
     var voter: Voter
     var last_failover: int
     var ts_sum: list[int]
-    var data_sum: list[list[float]]
+    var data_sum: list[f32]
     var count: list[int]
     var last_pub: list[int]
-    var last_data: list[list[float]]
+    var last_data: list[f32]
     var advertised: list[bool]
     var priority: list[int]
     var diff: list[f32]
     var selected: int
     var armed: bool
+    var param_version: int
+    var rate: float
+    var mode: int
 
     pub fn init(self, bus: Bus, p: Params) {
         self.bus = bus
@@ -1976,15 +1996,18 @@ class Magnetometer extends Work {
         self.voter = Voter(300000, 1000)
         self.last_failover = 0
         self.ts_sum = [0, 0, 0, 0]
-        self.data_sum = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+        self.data_sum = zeros32(12)
         self.count = [0, 0, 0, 0]
         self.last_pub = [0, 0, 0, 0]
-        self.last_data = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+        self.last_data = zeros32(12)
         self.advertised = [false, false, false, false]
         self.priority = [0, 0, 0, 0]
         self.diff = zeros32(3)
         self.selected = -1
         self.armed = false
+        self.param_version = -1
+        self.rate = 15.0
+        self.mode = 1
         self._params_update()
         self.topic = bus.advertise("vehicle_magnetometer", 0, 1)
         self.preflight_topic = bus.advertise("sensor_preflight_mag", 0, 1)
@@ -2013,8 +2036,18 @@ class Magnetometer extends Work {
         }
     }
 
+    fn _params(self) -> void {
+        let v = self.p.store.version
+        if v != self.param_version {
+            self.param_version = v
+            self.rate = self.p.get("SENS_MAG_RATE", 15.0)
+            self.mode = self.p.get_int("SENS_MAG_MODE", 1)
+        }
+    }
+
     pub fn run(self) -> void {
         let now = self.bus.now
+        self._params()
         if self.control_sub.updated() {
             let m = self.control_sub.copy()
             if m is not null {
@@ -2052,13 +2085,24 @@ class Magnetometer extends Work {
                         }
                         self._params_update()
                     }
-                    let c = self.cal[i].correct([r.x, r.y, r.z])
-                    let v = [_r(c[0] - 0.0), _r(c[1] - 0.0), _r(c[2] - 0.0)]
-                    self.voter.put(i, r.timestamp, v, r.error_count, self.priority[i])
-                    self.last_data[i] = v
-                    if self.cal[i].enabled() {
+                    let enabled = self.cal[i].enabled()
+                    fk.mag_sample(
+                        self.cal[i].cal,
+                        r.x,
+                        r.y,
+                        r.z,
+                        self.voter.vi,
+                        self.voter.vf,
+                        i,
+                        r.timestamp,
+                        r.error_count,
+                        self.priority[i],
+                        enabled,
+                        self.last_data,
+                        self.data_sum
+                    )
+                    if enabled {
                         self.ts_sum[i] += r.timestamp_sample
-                        for a in 0..3 { self.data_sum[i][a] = _r(self.data_sum[i][a] + v[a]) }
                         self.count[i] += 1
                         updated[i] = true
                     }
@@ -2071,10 +2115,10 @@ class Magnetometer extends Work {
             self.selected = best
             if best >= 0 { let _g = self.subs[best].register() }
         }
-        let rate = self.p.get("SENS_MAG_RATE", 15.0)
+        let rate = self.rate
         if rate > 0.0 {
             let interval = int(_r(1000000.0 / rate))
-            let multi = self.p.get_int("SENS_MAG_MODE", 1) == 0
+            let multi = self.mode == 0
             for i in 0..4 {
                 if updated[i] and self.count[i] > 0 {
                     let ts = self.ts_sum[i] // self.count[i]
@@ -2091,9 +2135,9 @@ class Magnetometer extends Work {
                             o.timestamp_sample = ts
                             o.device_id = self.cal[i].device_id
                             o.magnetometer_ga = [
-                                _r(self.data_sum[i][0] * inv),
-                                _r(self.data_sum[i][1] * inv),
-                                _r(self.data_sum[i][2] * inv),
+                                _r(self.data_sum[3 * i] * inv),
+                                _r(self.data_sum[3 * i + 1] * inv),
+                                _r(self.data_sum[3 * i + 2] * inv),
                             ]
                             o.calibration_count = self.cal[i].count & 255
                             o.timestamp = self.bus.now
@@ -2102,13 +2146,13 @@ class Magnetometer extends Work {
                         }
                         self.last_pub[i] = ts
                         self.ts_sum[i] = 0
-                        self.data_sum[i] = [0.0, 0.0, 0.0]
+                        for a in 0..3 { self.data_sum[3 * i + a] = 0.0 }
                         self.count[i] = 0
                     }
                 }
             }
         }
-        if self.p.get_int("SENS_MAG_MODE", 1) != 0 and self.last_failover != self.voter.toggle_count {
+        if self.mode != 0 and self.last_failover != self.voter.toggle_count {
             let fi = self.voter.failover_index()
             if self.voter.failover_state() != 0 and fi >= 0 and fi < 4 and self.priority[fi] > 0 {
                 self.priority[fi] = 1
@@ -2125,22 +2169,8 @@ class Magnetometer extends Work {
 
     fn _status(self) -> void {
         if self.cal[0].device_id == 0 { return }
-        let v = self.last_data[0]
-        var n = 0
-        var mean: list[float] = [0.0, 0.0, 0.0]
-        if self.cal[0].enabled() {
-            n = 1
-            mean = [_r(0.0 + v[0]), _r(0.0 + v[1]), _r(0.0 + v[2])]
-            let inv = _r(1.0 / 1.0)
-            mean = [_r(mean[0] * inv), _r(mean[1] * inv), _r(mean[2] * inv)]
-        }
         var inc = NAN
-        if n > 0 {
-            for a in 0..3 {
-                self.diff[a] = _r(_r(_r(0.95) * self.diff[a]) + _r(_r(0.05) * _r(v[a] - mean[a])))
-            }
-            inc = k.norm3(self.diff, 0)
-        }
+        if self.cal[0].enabled() { inc = fk.mag_inconsistency(self.diff, self.last_data) }
         self.bus.publish(
             self.status_topic,
             SensorsStatus(self.bus.now, inc, self.voter.state(0) == 0)

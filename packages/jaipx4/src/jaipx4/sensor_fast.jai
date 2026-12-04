@@ -612,3 +612,138 @@ pub fn inconsistency(diff: list[f32], o: int, v: list[float]) -> f32 {
     let c: f32 = diff[o + 2]
     return _norm(a, b, c)
 }
+
+fn _correct3(cal: list[f32], x: f32, y: f32, z: f32, out: list[f32], o: int) -> void {
+    let t0: f32 = _pre(cal, 0, x)
+    let t1: f32 = _pre(cal, 1, y)
+    let t2: f32 = _pre(cal, 2, z)
+    out[o] = _row(cal, 0, t0, t1, t2)
+    out[o + 1] = _row(cal, 1, t0, t1, t2)
+    out[o + 2] = _row(cal, 2, t0, t1, t2)
+}
+
+#: VehicleAngularVelocity's FIFO filtering of one sample (`1e6f / dt` as the derivative rate) into `out[0..6]`.
+@compile
+@ieee
+pub fn av_filter(
+    gy: list[f32],
+    raw: list[int],
+    scale: f32,
+    dt: f32,
+    prev: list[f32],
+    out: list[f32]
+) -> void {
+    let e6: f32 = 1000000.0
+    k.gyro_fifo_filter(gy, raw, scale, e6 / dt, prev, out)
+}
+
+#: VehicleAngularVelocity::Publish's math: `av = Correct(filtered) - bias`, `aa = rotation * filtered derivative`.
+@compile
+@ieee
+pub fn av_publish(
+    cal: list[f32],
+    filt: list[f32],
+    bias: list[f32],
+    av: list[f32],
+    aa: list[f32]
+) -> void {
+    let x: f32 = filt[0]
+    let y: f32 = filt[1]
+    let z: f32 = filt[2]
+    _correct3(cal, x, y, z, av, 0)
+    for i in 0..3 {
+        let c: f32 = av[i]
+        let b: f32 = bias[i]
+        av[i] = c - b
+    }
+    let dx: f32 = filt[3]
+    let dy: f32 = filt[4]
+    let dz: f32 = filt[5]
+    aa[0] = _row(cal, 0, dx, dy, dz)
+    aa[1] = _row(cal, 1, dx, dy, dz)
+    aa[2] = _row(cal, 2, dx, dy, dz)
+}
+
+#: VehicleAcceleration for one finite sample: calibrated, bias removed (kept in `prev`), low-passed into `out`.
+#: Returns false (nothing changed) when an axis is not finite.
+@compile
+@ieee
+pub fn acc_sample(
+    cal: list[f32],
+    lp: list[f32],
+    x: f32,
+    y: f32,
+    z: f32,
+    bias: list[f32],
+    prev: list[f32],
+    out: list[f32]
+) -> bool {
+    if not (_finite(x) and _finite(y) and _finite(z)) { return false }
+    _correct3(cal, x, y, z, prev, 0)
+    for i in 0..3 {
+        let c: f32 = prev[i]
+        let b: f32 = bias[i]
+        prev[i] = c - b
+    }
+    k.lpf3_apply(lp, prev, out)
+    return true
+}
+
+#: VehicleMagnetometer for one sensor_mag of instance `i`: calibrated into `last[3i..3i + 3]`, put into the voter
+#: and, when `enabled`, added to `sums[3i..3i + 3]`.
+@compile
+@ieee
+pub fn mag_sample(
+    cal: list[f32],
+    x: f32,
+    y: f32,
+    z: f32,
+    vi: list[int],
+    vf: list[f32],
+    i: int,
+    ts: int,
+    error_count: int,
+    priority: int,
+    enabled: bool,
+    last: list[f32],
+    sums: list[f32]
+) -> void {
+    let o = 3 * i
+    _correct3(cal, x, y, z, last, o)
+    let zero: f32 = 0.0
+    for j in 0..3 {
+        let c: f32 = last[o + j]
+        last[o + j] = c - zero
+    }
+    voter_put(vi, vf, i, ts, last[o], last[o + 1], last[o + 2], error_count, priority)
+    if enabled {
+        for j in 0..3 {
+            let s: f32 = sums[o + j]
+            let v: f32 = last[o + j]
+            sums[o + j] = s + v
+        }
+    }
+}
+
+#: VehicleMagnetometer's inconsistency with one magnetometer: `diff = 0.95 diff + 0.05 (v - mean)`, mean of the
+#: single enabled sample (`last[0..3]`); returns `|diff|`.
+@compile
+@ieee
+pub fn mag_inconsistency(diff: list[f32], last: list[f32]) -> f32 {
+    let zero: f32 = 0.0
+    let one: f32 = 1.0
+    let inv: f32 = one / one
+    let a: f32 = 0.95
+    let b: f32 = 0.05
+    for j in 0..3 {
+        let v: f32 = last[j]
+        let s: f32 = zero + v
+        let m: f32 = s * inv
+        let d: f32 = diff[j]
+        diff[j] = a * d + b * (v - m)
+    }
+    let x: f32 = diff[0]
+    let y: f32 = diff[1]
+    let z: f32 = diff[2]
+    return _norm(x, y, z)
+}
