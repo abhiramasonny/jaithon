@@ -573,8 +573,8 @@ pub class MissionFeasibilityChecker {
             var point_valid = ie.finite(item.lat) and
                 ie.finite(item.lon) and
                 ie.finite(altitude) and
-                ie.le(math.fabs(item.lat), 90.0) and
-                ie.le(math.fabs(item.lon), 180.0)
+                ie.le(geo.fabs(item.lat), 90.0) and
+                ie.le(geo.fabs(item.lon), 180.0)
             if point_valid {
                 if not have_previous {
                     point_valid = fence.check_point_against_all_geofences(
@@ -607,8 +607,8 @@ pub class MissionFeasibilityChecker {
             if not circling or item.nav_cmd == NAV_CMD_LAND or item.nav_cmd == NAV_CMD_VTOL_LAND {
                 continue
             }
-            let radius = if ie.gt(math.fabs(item.loiter_radius), FLT_EPSILON) {
-                math.fabs(item.loiter_radius)
+            let radius = if ie.gt(geo.fabs(item.loiter_radius), FLT_EPSILON) {
+                geo.fabs(item.loiter_radius)
             } else {
                 nav.get_default_loiter_rad()
             }
