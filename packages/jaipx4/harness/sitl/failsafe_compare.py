@@ -25,7 +25,8 @@ class Run:
         )
         u = ULog(logs[-1], TOPICS)
         self.data = {d.name: d.data for d in u.data_list if d.multi_id == 0}
-        self.t0 = int(self.summary["events_ms"]["trigger"]) * 1000
+        ev = self.summary["events_ms"]
+        self.t0 = int(ev.get("trigger", ev.get("gps_off", 0))) * 1000
 
     def rel(self, t):
         return round((int(t) - self.t0) / 1e6, 3)
