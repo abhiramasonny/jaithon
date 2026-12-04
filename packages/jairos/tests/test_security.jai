@@ -2,18 +2,24 @@
 #: Permissive, encrypted links between processes, refused publishers and tampered samples.
 import jairos as ros
 from jairos.testing import claim_test_domain
-from jairos import Context, Node, QoS, SingleThreadedExecutor, NetConfig
+from jairos import Context, Node, QoS, SingleThreadedExecutor, NetConfig, Durability
 from jairos.msg.std_msgs import String, Empty
 from jairos.msg.geometry_msgs import Twist
 from jairos.security.keystore import SecurityError, create_keystore, create_enclave, create_permission
 from jairos.security.keystore import list_enclaves, load_enclave, generate_artifacts, enclave_dir
-from jairos.security.guard import AccessDeniedError, seal_payload, open_payload, PROTECT_SIGN, PROTECT_ENCRYPT, ALG_CHACHA, link_cipher
+from jairos.security.guard import AccessDeniedError, seal_payload, open_payload, PROTECT_SIGN, PROTECT_ENCRYPT
+from jairos.security.guard import PROTECT_NONE, ALG_GCM, ALG_CHACHA, link_cipher
+from jairos.security.crypto import gcm_hardware
 from jairos.security.policy import fnmatch, classify, parse_policy, parse_governance, default_governance_xml, Permissions
 from jairos.security.crypto import random_bytes, ed25519_sign
 from jairos.transport import SG_PROTECT, SG_N, SG_STRIDE, CHUNK_BASE, CH_HEAD
 from std.io import Path, read_file, write_file
 from std.os import environ, exe_path, pid, spawn, temp_dir, Process
 from std.time import monotonic_ns
+from std.net import UdpSocket
+from std.shm import SharedMemory
+from jairos.host import registry_name
+from jairos.netsec import net_cipher, record_statement
 from std.test import assert_eq, assert_true, assert_false, assert_throws
 
 let DOMAIN: int = claim_test_domain()
@@ -84,10 +90,24 @@ fn sign_keystore() -> str {
     return root
 }
 
-fn env(enclave: str, strategy: str = "Enforce", signed: bool = false) -> dict[str, str] {
+var _open_keystore = ""
+
+fn open_keystore() -> str {
+    if _open_keystore != "" { return _open_keystore }
+    let root = f"{temp_dir()}/jairos_ks_open_{pid()}"
+    if Path(root).exists() { Path(root).remove(recursive: true) }
+    let policy = root + "_policy.xml"
+    write_file(policy, POLICY)
+    create_keystore(root, "NONE")
+    generate_artifacts(root, [], [policy])
+    _open_keystore = root
+    return root
+}
+
+fn env(enclave: str, strategy: str = "Enforce", signed: bool = false, open: bool = false) -> dict[str, str] {
     return {
         "ROS_SECURITY_ENABLE": "true",
-        "ROS_SECURITY_KEYSTORE": if signed { sign_keystore() } else { keystore() },
+        "ROS_SECURITY_KEYSTORE": if open { open_keystore() } elif signed { sign_keystore() } else { keystore() },
         "ROS_SECURITY_ENCLAVE_OVERRIDE": enclave,
         "ROS_SECURITY_STRATEGY": strategy,
     }
@@ -419,25 +439,241 @@ fn test_loans_are_signed_in_place() -> void { loans_on(true) }
 
 fn test_loans_are_encrypted_in_place() -> void { loans_on(false) }
 
-#: The network transport is not secured yet: a secured context refuses it under Enforce and stays
-#: off it under Permissive, so protected topics never leave the host unprotected.
-fn test_secured_context_refuses_the_unsecured_network() -> void {
-    let cfg = NetConfig(address: "127.0.0.1", port: 0, peers: ["127.0.0.1:9"], tag: f"sn{pid() % 100000}")
-    var message = ""
-    try {
-        Context(args: [], domain_id: DOMAIN, net: cfg, security_env: env("/demo/listener"))
-    } catch e: SecurityError {
-        message = e.message
+var _ports = 0
+
+fn free_port() -> int {
+    _ports = (_ports + 1) % 64
+    return 20000 + (DOMAIN - 100) * 64 + _ports
+}
+
+fn net_listener(strategy: str = "Enforce", fault: str = "", open: bool = false) -> (Context, Node, SingleThreadedExecutor, dict[str, str]) {
+    _serial += 1
+    let mine = free_port()
+    let theirs = free_port()
+    let tag_a = f"sa{pid() % 10000}{_serial}"
+    let tag_b = f"sb{pid() % 10000}{_serial}"
+    let cfg = NetConfig(address: "127.0.0.1", port: mine, peers: [f"127.0.0.1:{theirs}"], multicast: false, tag: tag_a)
+    cfg.fault = fault
+    let ctx = Context(args: [], domain_id: DOMAIN, net: cfg, security_env: env("/demo/listener", strategy, open: open))
+    let node = Node("listener", context: ctx, enable_rosout: false, start_parameter_services: false)
+    let ex = SingleThreadedExecutor(ctx)
+    ex.add_node(node)
+    let peer_env = {
+        "JAIROS_NET": "127.0.0.1",
+        "JAIROS_DISCOVERY_PORT": f"{theirs}",
+        "JAIROS_PEERS": f"127.0.0.1:{mine}",
+        "JAIROS_NET_MULTICAST": "0",
+        "JAIROS_HOST_TAG": tag_b,
+        "JAIROS_TEST_TAGS": f"{tag_a},{tag_b}",
     }
-    assert_true(message.contains("not secured"), message)
-    let lax_cfg = NetConfig(address: "127.0.0.1", port: 0, peers: ["127.0.0.1:9"], tag: f"sn{pid() % 100000}")
-    let lax = Context(args: [], domain_id: DOMAIN, net: lax_cfg, security_env: env("/demo/listener", "Permissive"))
-    assert_eq(lax.domain.net, null)
-    lax.shutdown()
+    return (ctx, node, ex, peer_env)
+}
+
+fn net_done(ctx: Context, peer_env: dict[str, str]) -> void {
+    ctx.shutdown()
+    for tag in peer_env["JAIROS_TEST_TAGS"].split(",") {
+        let name = registry_name(DOMAIN, tag)
+        if SharedMemory.exists(name) { SharedMemory.unlink(name) }
+    }
+}
+
+fn with_env(a: dict[str, str], b: dict[str, str]) -> dict[str, str] {
+    var out: dict[str, str] = {}
+    for (k, v) in a.items() { out[k] = v }
+    for (k, v) in b.items() { out[k] = v }
+    return out
+}
+
+fn test_encrypted_network_link_between_enclaves() -> void {
+    let t = topic()
+    let (ctx, node, ex, peer_env) = net_listener()
+    let talker = start("talker", t, with_env(env("/demo/talker"), peer_env))
+    assert_eq(talker.wait_ready(), "/demo/talker")
+    var got: list[str] = []
+    node.subscribe(String, t, |m| got.push(m.data), qos: QoS(depth: 100))
+    assert_true(spin_for(ex, 20000, || got.len() >= 20), f"got {got.len()}")
+    for g in got { assert_true(g.starts_with("secret message "), g) }
+    assert_eq(ctx.security.rejected, 0)
+    let want = if gcm_hardware() { ALG_GCM } else { ALG_CHACHA }
+    assert_eq(ctx.runtime().port.recv.protections(), [[PROTECT_ENCRYPT, want]])
+    quit(node, ex, t)
+    talker.stop()
+    net_done(ctx, peer_env)
+}
+
+fn test_forged_gossip_from_a_secured_host_is_ignored() -> void {
+    let t = topic()
+    let (ctx, node, ex, peer_env) = net_listener()
+    let talker = start("talker", t, with_env(env("/demo/talker"), peer_env))
+    talker.wait_ready()
+    var got = 0
+    node.subscribe(String, t, fn(m: any) -> void { got += 1 }, qos: QoS(depth: 100))
+    assert_true(spin_for(ex, 20000, || got >= 5), f"got {got}")
+    var host = 0
+    var their_pid = 0
+    for e in ctx.domain.snapshot()["endpoints"].values() {
+        if e["topic"] == t and e["kind"] == "pub" {
+            host = e["host"]
+            their_pid = e["pid"]
+        }
+    }
+    let port = peer_env["JAIROS_PEERS"].split(":")[1].to_int() ?? 0
+    let s = UdpSocket()
+    s.bind("127.0.0.1", 0)
+    let bye = f"{{\"t\":\"bye\",\"pid\":{their_pid},\"d\":{DOMAIN},\"h\":{host}}}"
+    s.send_to(bytes(bye), "127.0.0.1", port)
+    s.send_to(bytes(bye + "\n" + "00" * 64), "127.0.0.1", port)
+    s.close()
+    let before = got
+    spin_for(ex, 1500, || false)
+    assert_eq(node.count_publishers(t), 1, "a forged bye removed the publisher")
+    assert_true(got > before + 5, f"delivery stopped after a forged bye: {before} then {got}")
+    quit(node, ex, t)
+    talker.stop()
+    net_done(ctx, peer_env)
+}
+
+fn test_network_streams_fall_back_to_chacha20_poly1305_when_one_end_has_no_aes() -> void {
+    let t = topic()
+    let (ctx, node, ex, peer_env) = net_listener()
+    var talker_env = with_env(env("/demo/talker"), peer_env)
+    talker_env["JAIROS_LINK_CIPHER"] = "chacha"
+    let talker = start("talker", t, talker_env)
+    talker.wait_ready()
+    var got: list[str] = []
+    node.subscribe(String, t, |m| got.push(m.data), qos: QoS(depth: 100))
+    assert_true(spin_for(ex, 20000, || got.len() >= 10), f"got {got.len()}")
+    assert_eq(ctx.runtime().port.recv.protections(), [[PROTECT_ENCRYPT, ALG_CHACHA]])
+    assert_eq(ctx.security.rejected, 0)
+    quit(node, ex, t)
+    talker.stop()
+    net_done(ctx, peer_env)
+}
+
+fn test_access_controlled_unprotected_topics_are_signed_on_the_network() -> void {
+    let t = topic()
+    let (ctx, node, ex, peer_env) = net_listener("Enforce", "", true)
+    let talker = start("talker", t, with_env(env("/demo/talker", open: true), peer_env))
+    talker.wait_ready()
+    var got: list[str] = []
+    node.subscribe(String, t, |m| got.push(m.data), qos: QoS(depth: 100))
+    assert_true(spin_for(ex, 20000, || got.len() >= 10), f"got {got.len()}")
+    for g in got { assert_true(g.starts_with("secret message "), g) }
+    assert_eq(ctx.security.protection(t), PROTECT_NONE)
+    for m in ctx.runtime().port.recv.protections() { assert_eq(m[0], PROTECT_SIGN) }
+    assert_true(ctx.runtime().port.recv.protected() >= 1, "the access-controlled stream is not signed")
+    quit(node, ex, t)
+    talker.stop()
+    net_done(ctx, peer_env)
+}
+
+fn test_tampered_network_samples_are_dropped_and_counted() -> void {
+    let t = topic()
+    let (ctx, node, ex, peer_env) = net_listener("Enforce", "flip=30")
+    let talker = start("talker", t, with_env(env("/demo/talker"), peer_env))
+    talker.wait_ready()
+    var got: list[str] = []
+    node.subscribe(String, t, |m| got.push(m.data), qos: QoS(depth: 100))
+    assert_true(spin_for(ex, 45000, || got.len() >= 10 and ctx.security.rejected >= 3), f"got {got.len()}, rejected {ctx.security.rejected}")
+    for g in got { assert_true(g.starts_with("secret message "), g) }
+    quit(node, ex, t)
+    talker.stop()
+    net_done(ctx, peer_env)
+}
+
+fn test_large_encrypted_samples_cross_a_lossy_link() -> void {
+    let t = topic()
+    let (ctx, node, ex, peer_env) = net_listener("Enforce", "drop=5")
+    var talker_env = with_env(env("/demo/talker"), peer_env)
+    talker_env["JAIROS_NET_FAULT"] = "drop=5"
+    let talker = start("big", t, talker_env)
+    talker.wait_ready()
+    var got: list[str] = []
+    node.subscribe(String, t, |m| got.push(m.data), qos: QoS(depth: 100))
+    assert_true(spin_for(ex, 30000, || got.len() >= 10), f"got {got.len()}")
+    for g in got { assert_true(g.starts_with("secret message ") and g.len() > 20000, g.slice(0, 40)) }
+    assert_eq(ctx.security.rejected, 0)
+    quit(node, ex, t)
+    talker.stop()
+    net_done(ctx, peer_env)
+}
+
+fn test_late_joiner_gets_encrypted_transient_local_samples() -> void {
+    let t = topic()
+    let (ctx, node, ex, peer_env) = net_listener()
+    let talker = start("latched", t, with_env(env("/demo/talker"), peer_env))
+    talker.wait_ready()
+    spin_for(ex, 500, || false)
+    var got: list[str] = []
+    node.subscribe(String, t, |m| got.push(m.data), qos: QoS(depth: 10, durability: Durability.TRANSIENT_LOCAL))
+    assert_true(spin_for(ex, 20000, || got.len() >= 5), f"got {got.len()}")
+    assert_eq(got, ["secret message 0", "secret message 1", "secret message 2", "secret message 3", "secret message 4"])
+    quit(node, ex, t)
+    talker.stop()
+    net_done(ctx, peer_env)
+}
+
+fn test_identity_records_are_bound_to_their_network_address() -> void {
+    let ctx = Context(args: [], domain_id: DOMAIN, host: false, security_env: env("/demo/listener"))
+    let sec = ctx.security
+    let rec = sec.id_record(DOMAIN, 4242, 77)
+    let offer = "aes-256-gcm,chacha20-poly1305"
+    let sig = sec.sign_net(DOMAIN, 4242, 9, "10.0.0.5", 7700, 123, offer)
+    assert_true(sec.net_verified(DOMAIN, 4242, 9, ["10.0.0.5", 7700, 123, sig, offer], rec))
+    assert_false(sec.net_verified(DOMAIN, 4242, 9, ["10.0.0.6", 7700, 123, sig, offer], rec), "another address")
+    assert_false(sec.net_verified(DOMAIN, 4242, 10, ["10.0.0.5", 7700, 123, sig, offer], rec), "another host")
+    assert_false(sec.net_verified(DOMAIN, 4243, 9, ["10.0.0.5", 7700, 123, sig, offer], rec), "another process")
+    assert_false(sec.net_verified(DOMAIN, 4242, 9, ["10.0.0.5", 7700, 123, sig, "chacha20-poly1305"], rec), "downgraded ciphers")
+    assert_false(sec.net_verified(DOMAIN, 4242, 9, ["10.0.0.5", 7700, 123, null, offer], rec), "unsigned")
+    assert_eq(net_cipher("aes-256-gcm,chacha20-poly1305", "chacha20-poly1305"), "chacha20-poly1305")
+    assert_eq(net_cipher("aes-256-gcm,chacha20-poly1305", offer), "aes-256-gcm")
+    assert_eq(net_cipher("chacha20-poly1305", "aes-256-gcm"), "")
+    assert_eq(net_cipher("chacha20-poly1305", null), "")
+    var pub_rec: dict[str, any] = {"k": "pub", "id": 3, "topic": "/chatter", "type": "std_msgs/msg/String", "a0": 5}
+    let sig_rec = sec.sign_text(record_statement(DOMAIN, 4242, 9, pub_rec))
+    pub_rec["a0"] = 6
+    pub_rec["host"] = 9
+    assert_true(sec.signed_by(rec, record_statement(DOMAIN, 4242, 9, pub_rec), sig_rec), "imported fields and the assertion stamp are not signed")
+    pub_rec["topic"] = "/other"
+    assert_false(sec.signed_by(rec, record_statement(DOMAIN, 4242, 9, pub_rec), sig_rec), "changed topic")
+    assert_false(sec.signed_by(sec.signer(), "text", null), "no signature")
+    ctx.shutdown()
+}
+
+fn test_network_refuses_unauthenticated_and_unauthorized_publishers() -> void {
+    for (role, extra) in [("plain", {}), ("rogue", env("/demo/rogue"))] {
+        let t = topic()
+        let (ctx, node, ex, peer_env) = net_listener()
+        let peer = start(role, t, with_env(extra, peer_env))
+        peer.wait_ready()
+        var got = 0
+        node.subscribe(String, t, fn(m: any) -> void { got += 1 }, qos: QoS(depth: 100))
+        spin_for(ex, 20000, || node.count_publishers(t) >= 1 and ctx.security.rejected >= 1)
+        spin_for(ex, 300, || false)
+        assert_eq(got, 0, f"{role} publisher was heard over the network")
+        assert_true(ctx.security.rejected >= 1, f"{role} publisher was not refused")
+        quit(node, ex, t)
+        peer.stop()
+        net_done(ctx, peer_env)
+    }
+}
+
+fn test_permissive_network_listener_hears_an_unauthenticated_publisher() -> void {
+    let t = topic()
+    let (ctx, node, ex, peer_env) = net_listener("Permissive")
+    let peer = start("plain", t, peer_env)
+    peer.wait_ready()
+    var got = 0
+    node.subscribe(String, t, fn(m: any) -> void { got += 1 }, qos: QoS(depth: 100))
+    assert_true(spin_for(ex, 20000, || got >= 5), f"got {got}")
+    assert_true(ctx.security.rejected >= 1)
+    quit(node, ex, t)
+    peer.stop()
+    net_done(ctx, peer_env)
 }
 
 fn test_zz_cleanup() -> void {
-    for root in [_keystore, _sign_keystore] {
+    for root in [_keystore, _sign_keystore, _open_keystore] {
         if root != "" {
             Path(root).remove(recursive: true)
             Path(root + "_policy.xml").remove()

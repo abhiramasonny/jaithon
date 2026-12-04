@@ -1,16 +1,18 @@
 #: std.render's photoreal modes: raster and path tracer agree on a lit plane, accumulation counts frames,
 #: HDR maps decode with their sun split out, linear and procedural textures, and loader texture maps.
 from std.algo.codecs import base64_encode
-from std.gpu.launch import CPU, U32, array
+from std.gpu.launch import CPU, GPU, U32, array
 from std.io import Path, write_bytes, write_file
 from std.linalg import quat, transform, vec3
 from std.os import temp_dir
 from std.render import BASIC, Camera, CameraSensor, EnvironmentMap, Intrinsics, Material, PATHTRACE, RASTER, RenderSettings, Renderer
 from std.render import SURFACE_CONCRETE, Scene, Sky, Target, Texture, encode_rgba, has_raytracing, is_available
-from std.render import Terrain, grass, look_at, plane, procedural_textures, sphere
+from std.render import BatchCamera, MeshData, Mesh, GrassField, GrassPreset, Terrain, box, look_at, plane, procedural_textures, sphere
 from std.render.dae import parse_dae
 from std.render.gltf import parse_gltf
 from std.render.obj import load_obj
+import std.math as math
+from std.time import monotonic_ns
 from std.test import assert_eq, assert_near, assert_true
 
 fn _rt() -> bool { return is_available() and has_raytracing() }
@@ -50,7 +52,7 @@ fn _center(mode: int, scene: Scene) -> int {
 
 fn test_settings_and_records_have_the_native_lengths() -> void {
     assert_eq(RenderSettings().record(RASTER).len(), 27)
-    assert_eq(Material().record().len(), 30)
+    assert_eq(Material().record().len(), 35)
     assert_eq(Sky().record().len(), 34)
 }
 
@@ -195,21 +197,33 @@ fn test_terrain_is_flat_in_the_work_area_and_hilly_beyond() -> void {
     assert_near(t.height_at(220.0, 40.0), Terrain(height: 6.0, flat_radius: 20.0, flat_blend: 30.0).height_at(220.0, 40.0), 0.0)
 }
 
-fn test_terrain_and_grass_meshes_upload_and_keep_exclusions_bare() -> void {
+fn test_grass_tiles_follow_the_camera_and_keep_pads_bare() -> void {
     if not _rt() { return }
     let scene = Scene()
-    let t = Terrain(size: 100.0, resolution: 64)
+    let t = Terrain(size: 200.0, resolution: 64)
     let m = t.mesh()
     assert_eq(m.triangle_count, 63 * 63 * 2)
-    let g = grass(scene, t, radius: 6.0, near_radius: 3.0, near_density: 200.0, far_density: 50.0, exclude: [0.0, 0.0, 2.0])
-    assert_true(g.index >= 0)
-    let target = Target.offscreen_target(32, 32, 1)
-    let r = Renderer(target, RASTER)
-    scene.add(m, Material([0.3, 0.3, 0.3, 1.0]))
-    r.render(scene, Camera(look_at(vec3(0.0, 0.0, 1.5), vec3(0.0, 0.0, 0.0)), fov_y: 0.6), wait: true)
-    let p = target.capture()[16 * 32 + 16]
-    assert_true(p & 255 > 5)
-    target.free()
+    let preset = GrassPreset(0.08, 0.004, 400.0, near: 4.0, radius: 9.0)
+    let field = GrassField(scene, t, preset, exclude: [0.0, 0.0, 1.5, 1.5], tile: 3.0)
+    let built = field.update(vec3(0.0, 0.0, 1.0), wait: true)
+    assert_true(built > 20 and field.triangle_count() > 1000)
+    assert_eq(field.update(vec3(0.2, 0.1, 1.0), wait: true), 0, "a small move keeps every tile")
+    let t0 = monotonic_ns()
+    let _quick = field.update(vec3(60.0, 0.0, 1.0))
+    assert_true((monotonic_ns() - t0) / 1e6 < 50.0, "an update never waits for tile builds")
+    assert_true(field.pending() > 0, "the far tiles build in the background")
+    let moved = field.update(vec3(60.0, 0.0, 1.0), wait: true)
+    assert_true(moved > 0 and field.pending() == 0, "waiting swaps every finished tile in")
+    let _back = field.update(vec3(0.0, 0.0, 1.0), wait: true)
+    scene.add(m, Material([0.9, 0.1, 0.9, 1.0], unlit: true))
+    let k = Intrinsics(64, 64, 40.0, 40.0, 31.5, 31.5)
+    let cam = CameraSensor(k, rgb: false, segmentation: true)
+    cam.render(scene, look_at(vec3(0.0, 0.0, 2.5), vec3(0.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0)))
+    let ids = cam.instances()
+    let terrain_id = scene.nodes[scene.nodes.len() - 1].index + 1
+    assert_eq(ids[32 * 64 + 32], terrain_id, "the pad area shows bare ground")
+    field.clear()
+    assert_eq(field.triangle_count(), 0)
     scene.free()
 }
 
@@ -355,5 +369,118 @@ fn test_sensor_noise_is_repeatable_per_seed() -> void {
     mean /= 64.0 * 48.0
     let sd = (sq / (64.0 * 48.0) - mean * mean) ** 0.5
     assert_true(sd > 2.0 and sd < 30.0, f"noise is visible but bounded, sd {sd}")
+    scene.free()
+}
+
+fn _pan(t: float) -> transform {
+    let yaw = 2.0 * t
+    return transform(quat(0.0, 0.0, math.sin(yaw / 2.0), math.cos(yaw / 2.0)), vec3(0.0, 0.0, 1.0))
+}
+
+fn _row_x(ids: array[any], v: int) -> float {
+    var s = 0.0
+    var n = 0.0
+    for u in 0..128 {
+        if ids[v * 128 + u] == 7 {
+            s += u
+            n += 1.0
+        }
+    }
+    return s / max(n, 1.0)
+}
+
+fn test_rolling_shutter_slants_a_pole_by_the_pan_during_readout() -> void {
+    if not is_available() { return }
+    let scene = Scene()
+    let pole = scene.add_mesh(box(0.1, 0.1, 6.0), Material([1.0, 1.0, 1.0, 1.0], unlit: true), transform(quat(), vec3(5.0, 0.0, 1.0)))
+    pole.set_ids(7)
+    let k = Intrinsics(128, 96, 100.0, 100.0, 63.5, 47.5)
+    let cam = CameraSensor(k, rgb: false, segmentation: true)
+    cam.render_rolling(scene, _pan, 0.0, 0.02, bands: 24)
+    let ids = cam.instances()
+    let top = _row_x(ids, 2)
+    let bottom = _row_x(ids, 93)
+    let expect = 100.0 * 2.0 * 0.02 * (93.0 - 2.0) / 96.0
+    assert_near(abs(top - bottom), expect, 1.2, "the pole leans by focal length times pan rate times readout")
+    scene.free()
+}
+
+fn _blade_scene() -> Scene {
+    let scene = Scene()
+    scene.sky.zenith = [0.02, 0.02, 0.02]
+    scene.sky.horizon = [0.02, 0.02, 0.02]
+    scene.sky.ground = [0.02, 0.02, 0.02]
+    scene.sky.sun_intensity = 0.0
+    scene.sky.wind = [8.0, 0.0]
+    scene.sky.gust = 0.0
+    scene.update_sky()
+    let pos = [-0.05, 0.0, 0.0, 0.05, 0.0, 0.0, 0.05, 0.0, 1.0, -0.05, 0.0, 1.0]
+    let uv = [0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0]
+    let nrm = [0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0]
+    scene.add_mesh(MeshData(pos, [0, 1, 2, 0, 2, 3], nrm, uv), Material([1.0, 1.0, 1.0, 1.0], unlit: true, wind: 3.0))
+    return scene
+}
+
+fn _tip_x(px: array[any], w: int, h: int) -> float {
+    var s = 0.0
+    var n = 0.0
+    for v in 0..h // 6 {
+        for u in 0..w {
+            if px[v * w + u] & 255 > 100 {
+                s += u
+                n += 1.0
+            }
+        }
+    }
+    return s / max(n, 1.0)
+}
+
+fn test_wind_moves_the_same_geometry_in_raster_and_the_path_tracer() -> void {
+    if not _rt() { return }
+    let scene = _blade_scene()
+    let target = Target.offscreen_target(96, 96, 1)
+    let view = Camera(look_at(vec3(0.0, -2.0, 0.5), vec3(0.0, 0.0, 0.5)), fov_y: 0.7)
+    var tips: list[float] = []
+    for t in [0.0, 0.9] {
+        scene.set_time(t)
+        for mode in [RASTER, PATHTRACE] {
+            let r = Renderer(target, mode)
+            r.settings.ao = false
+            r.settings.bloom = false
+            r.render_still(scene, view, 8)
+            tips.push(_tip_x(target.capture(), 96, 96))
+        }
+    }
+    assert_near(tips[0], tips[1], 1.0, "raster and path tracer agree at t 0")
+    assert_near(tips[2], tips[3], 1.0, "raster and path tracer agree at t 0.9")
+    assert_true(abs(tips[2] - tips[0]) > 1.5, "the blade tip moved with the wind")
+    target.free()
+    scene.free()
+}
+
+fn test_batch_cameras_render_each_world_from_its_own_pose() -> void {
+    if not is_available() { return }
+    let scene = Scene()
+    let floor = scene.add_mesh(plane(40.0, 40.0))
+    floor.set_ids(1, 1)
+    let n = 3
+    let boxes = array(transform, n, device: GPU)
+    let poses = array(transform, n, device: GPU)
+    for w in 0..n {
+        boxes[w] = transform(quat(), vec3(3.0 + w, 0.0, 0.5))
+        poses[w] = transform(quat(), vec3(0.0, if w == 2 { 5.0 } else { 0.0 }, 0.5))
+    }
+    scene.add_instances(Mesh(box(0.8, 0.8, 0.8)), boxes).set_ids(100, 2, per_instance: true)
+    let k = Intrinsics(32, 32, 30.0, 30.0, 15.5, 15.5)
+    let cams = BatchCamera(k, n, depth: true, segmentation: true)
+    cams.render(scene, poses)
+    let center = 16 * 32 + 16
+    for w in 0..2 {
+        assert_near(cams.depth()[w * 1024 + center], 2.6 + w, 0.02, f"world {w} sees its own box")
+        assert_eq(cams.instances()[w * 1024 + center], 100 + w)
+    }
+    assert_eq(cams.instances()[2 * 1024 + center], 0)
+    assert_eq(cams.instances()[2 * 1024 + 31 * 32 + 16], 1)
+    assert_true(cams.depth()[2 * 1024 + center] > 1000.0, "world 2 looks past its box")
     scene.free()
 }

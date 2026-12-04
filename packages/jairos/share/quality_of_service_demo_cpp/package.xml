@@ -14,6 +14,8 @@
       <executable name="incompatible_qos" component="jairos.demos.qos" plugin="quality_of_service_demo::IncompatibleQos"/>
       <executable name="qos_overrides_talker" component="jairos.demos.qos" plugin="quality_of_service_demo::QosOverridesTalker"/>
       <executable name="qos_overrides_listener" component="jairos.demos.qos" plugin="quality_of_service_demo::QosOverridesListener"/>
+      <executable name="message_lost_talker" component="jairos.demos.qos" plugin="quality_of_service_demo::MessageLostTalker"/>
+      <executable name="message_lost_listener" component="jairos.demos.qos" plugin="quality_of_service_demo::MessageLostListener"/>
     </jairos>
   </export>
 </package>
