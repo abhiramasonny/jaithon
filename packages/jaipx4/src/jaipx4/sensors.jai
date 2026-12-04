@@ -302,101 +302,31 @@ class Calibration {
     pub fn correct1(self, x: float) -> float { return _r(_r(x - 0.0) - self.offset1) }
 }
 
-#: One DataValidator (sensors/data_validator): the state that sets confidence and the error flags.
-class Validator {
-    pub var time_last: int
-    pub var event_count: int
-    pub var error_count: int
-    pub var error_density: int
-    pub var priority: int
-    pub var value: list[float]
-    pub var equal_count: int
-    pub var equal_threshold: int
-    pub var timeout: int
-    pub var mask: int
-
-    pub fn init(self, timeout: int, threshold: int) {
-        self.time_last = 0
-        self.event_count = 0
-        self.error_count = 0
-        self.error_density = 0
-        self.priority = 0
-        self.value = [0.0, 0.0, 0.0]
-        self.equal_count = 0
-        self.equal_threshold = threshold
-        self.timeout = timeout
-        self.mask = 0
-    }
-
-    pub fn put(self, ts: int, val: list[float], error_count: int, priority: int) -> void {
-        self.event_count += 1
-        if error_count > self.error_count {
-            self.error_density += error_count - self.error_count
-        } elif self.error_density > 0 {
-            self.error_density -= 1
-        }
-        self.error_count = error_count
-        self.priority = priority & 255
-        for i in 0..val.len() {
-            if ie.finite(val[i]) {
-                if self.time_last != 0 {
-                    if ie.lt(_abs(_r(self.value[i] - val[i])), _r(0.000001)) {
-                        self.equal_count += 1
-                    } else {
-                        self.equal_count = 0
-                    }
-                }
-                self.value[i] = val[i]
-            }
-        }
-        self.time_last = ts
-    }
-
-    pub fn confidence(self, ts: int) -> float {
-        var ret = 1.0
-        if self.time_last == 0 {
-            self.mask = self.mask | 1
-            ret = 0.0
-        } elif ts > self.time_last + self.timeout {
-            self.mask = self.mask | 4
-            ret = 0.0
-        } elif self.equal_count > self.equal_threshold {
-            self.mask = self.mask | 2
-            ret = 0.0
-        } elif self.error_count > 10000 {
-            self.mask = self.mask | 8
-            ret = 0.0
-        } elif self.error_density > 100 {
-            self.mask = self.mask | 16
-            self.error_density = 100
-        }
-        if ret > 0.0 {
-            ret = _r(1.0 - _r(_f(self.error_density) / 100.0))
-            if ret > 0.0 { self.mask = 0 }
-        }
-        return ret
-    }
-}
-
-#: DataValidatorGroup: best sensor by confidence and priority, failover bookkeeping.
+#: DataValidatorGroup (sensors/data_validator): best sensor by confidence and priority, failover bookkeeping, over
+#: `sensor_fast`'s flat validator buffers.
 class Voter {
-    pub var v: list[Validator]
-    pub var curr_best: int
-    pub var prev_best: int
+    pub var vi: list[int]
+    pub var vf: list[f32]
     pub var toggle_count: int
-    var timeout: int
-    var threshold: int
 
     pub fn init(self, timeout: int = 40000, threshold: int = 100) {
-        self.timeout = timeout
-        self.threshold = threshold
-        self.v = [Validator(timeout, threshold)]
-        self.curr_best = -1
-        self.prev_best = -1
+        self.vi = [0] * fk.VI_SIZE
+        self.vf = zeros32(fk.VF_SIZE)
+        self.vi[fk.V_CURR] = -1
+        self.vi[fk.V_PREV] = -1
+        self.vi[fk.V_N] = 1
+        self.vi[fk.V_TIMEOUT] = timeout
+        self.vi[fk.V_THRESHOLD] = threshold
         self.toggle_count = 0
     }
 
-    pub fn add_new_validator(self) -> void { self.v.push(Validator(self.timeout, self.threshold)) }
+    pub fn add_new_validator(self) -> void {
+        if self.vi[fk.V_N] < fk.V_MAX { self.vi[fk.V_N] += 1 }
+    }
+
+    fn _slot(self, index: int, field: int) -> int { return fk.V_HDR + index * fk.V_STRIDE + field }
+
+    fn _valid_index(self, index: int) -> bool { return index >= 0 and index < self.vi[fk.V_N] }
 
     pub fn put(
         self,
@@ -406,92 +336,44 @@ class Voter {
         error_count: int,
         priority: int
     ) -> void {
-        if index < self.v.len() { self.v[index].put(ts, val, error_count, priority) }
+        fk.voter_put(self.vi, self.vf, index, ts, val[0], val[1], val[2], error_count, priority)
     }
 
     pub fn get_best(self, ts: int) -> int {
-        let pre_best = self.curr_best
-        var pre_conf = 1.0
-        var pre_prio = -1
-        var max_conf = -1.0
-        var max_prio = -1000
-        var max_index = -1
-        var best = -1
-        for i in 0..self.v.len() {
-            if i == pre_best {
-                let n = self.v[i]
-                let prio = n.priority
-                let conf = n.confidence(ts)
-                pre_prio = prio
-                pre_conf = conf
-                if prio > 0 {
-                    max_index = i
-                    max_conf = conf
-                    max_prio = prio
-                    best = i
-                }
-                break
-            }
-        }
-        for i in 0..self.v.len() {
-            let n = self.v[i]
-            let conf = n.confidence(ts)
-            if n.priority == 0 { continue }
-            if (max_conf < 0.9 and conf >= 0.9 or conf > max_conf and n.priority >= max_prio or _abs(_r(conf - max_conf)) < _r(0.01) and n.priority > max_prio) and
-                conf > 0.0 {
-                max_index = i
-                max_conf = conf
-                max_prio = n.priority
-                best = i
-            }
-        }
-        if max_index != self.curr_best or max_conf < FLT_EPS and self.curr_best >= 0 {
-            var true_failsafe = true
-            if pre_prio == 0 or
-                pre_prio != -1 and pre_prio < max_prio and _abs(_r(pre_conf - max_conf)) < _r(0.1) {
-                true_failsafe = false
-                if best >= 0 { self.v[best].mask = 0 }
-            }
-            if self.curr_best < 0 {
-                self.prev_best = max_index
-            } else {
-                self.prev_best = pre_best
-                if true_failsafe {
-                    self.toggle_count += 1
-                    if max_conf < FLT_EPS { max_index = -1 }
-                }
-            }
-            self.curr_best = max_index
-        }
-        return max_index
+        let best = fk.voter_best(self.vi, ts)
+        self.toggle_count = self.vi[fk.V_TOGGLES]
+        return best
     }
 
     pub fn state(self, index: int) -> int {
-        return if index >= 0 and index < self.v.len() { self.v[index].mask } else { 0xFFFFFFFF }
+        return if self._valid_index(index) {
+            self.vi[self._slot(index, fk.VD_MASK)]
+        } else {
+            0xFFFFFFFF
+        }
     }
 
     pub fn priority(self, index: int) -> int {
-        return if index >= 0 and index < self.v.len() { self.v[index].priority } else { 0 }
+        return if self._valid_index(index) { self.vi[self._slot(index, fk.VD_PRIORITY)] } else { 0 }
     }
 
     pub fn set_priority(self, index: int, prio: int) -> void {
-        if index >= 0 and index < self.v.len() { self.v[index].priority = prio & 255 }
+        if self._valid_index(index) { self.vi[self._slot(index, fk.VD_PRIORITY)] = prio & 255 }
     }
 
     pub fn failover_index(self) -> int {
-        for i in 0..self.v.len() {
-            let n = self.v[i]
-            if n.time_last > 0 and n.mask != 0 and i == self.prev_best { return i }
+        let i = self.vi[fk.V_PREV]
+        if self._valid_index(i) and
+            self.vi[self._slot(i, fk.VD_TIME_LAST)] > 0 and
+            self.vi[self._slot(i, fk.VD_MASK)] != 0 {
+            return i
         }
         return -1
     }
 
     pub fn failover_state(self) -> int {
-        for i in 0..self.v.len() {
-            let n = self.v[i]
-            if n.time_last > 0 and n.mask != 0 and i == self.prev_best { return n.mask }
-        }
-        return 0
+        let i = self.failover_index()
+        return if i >= 0 { self.vi[self._slot(i, fk.VD_MASK)] } else { 0 }
     }
 }
 
@@ -2448,11 +2330,17 @@ class SensorsModule extends Work {
     var air_started: bool
     var gps_started: bool
     var mag_started: bool
+    var poll_out: list[f32]
+    var imu_mode: int
+    var param_version: int
 
     pub fn init(self, bus: Bus, p: Params) {
         self.air_started = false
         self.gps_started = false
         self.mag_started = false
+        self.poll_out = zeros32(6)
+        self.imu_mode = 1
+        self.param_version = -1
         self.bus = bus
         self.prio = WQ_NAV
         self.queued = false
@@ -2582,6 +2470,15 @@ class SensorsModule extends Work {
     }
 
     fn _enabled(self, i: int) -> bool { return self.acc_prio[i] > 0 and self.gyr_prio[i] > 0 }
+
+    fn _imu_mode(self) -> int {
+        let v = self.p.store.version
+        if v != self.param_version {
+            self.param_version = v
+            self.imu_mode = self.p.get_int("SENS_IMU_MODE", 1)
+        }
+        return self.imu_mode
+    }
 
     fn _update_priority(self, accel: bool, i: int, configured: int, armed: bool) -> void {
         let cfg = if accel { self.acc_prio_cfg } else { self.gyr_prio_cfg }
@@ -2715,30 +2612,44 @@ class SensorsModule extends Work {
             }
             self.acc_ids[i] = imu.accel_device_id
             self.gyr_ids[i] = imu.gyro_device_id
-            var acc: list[f32] = zeros32(3)
-            k.per_second(_vec32(imu.delta_velocity), imu.delta_velocity_dt, acc)
-            var gyr: list[f32] = zeros32(3)
-            k.per_second(_vec32(imu.delta_angle), imu.delta_angle_dt, gyr)
+            let o = self.poll_out
+            let av = self.acc_voter
+            let gv = self.gyr_voter
+            fk.imu_vote(
+                imu.delta_velocity,
+                imu.delta_velocity_dt,
+                imu.delta_angle,
+                imu.delta_angle_dt,
+                o,
+                av.vi,
+                av.vf,
+                gv.vi,
+                gv.vf,
+                i,
+                imu.timestamp,
+                acc_err,
+                gyr_err,
+                self.acc_prio[i],
+                self.gyr_prio[i]
+            )
             let l = self.last[i]
             l.timestamp = imu.timestamp_sample
-            l.accelerometer_m_s2 = _vec64(acc)
+            l.accelerometer_m_s2 = [o[0], o[1], o[2]]
             l.accelerometer_integral_dt = imu.delta_velocity_dt
             l.accelerometer_clipping = imu.delta_velocity_clipping
-            l.gyro_rad = _vec64(gyr)
+            l.gyro_rad = [o[3], o[4], o[5]]
             l.gyro_integral_dt = imu.delta_angle_dt
             l.gyro_clipping = imu.delta_angle_clipping
             l.accel_calibration_count = imu.accel_calibration_count
             l.gyro_calibration_count = imu.gyro_calibration_count
             self.last_accel_ts[i] = imu.timestamp_sample
-            self.acc_voter.put(i, imu.timestamp, l.accelerometer_m_s2, acc_err, self.acc_prio[i])
-            self.gyr_voter.put(i, imu.timestamp, l.gyro_rad, gyr_err, self.gyr_prio[i])
         }
         var ab = self.acc_best
         var gb = self.gyr_best
         if not self.param_update {
             ab = self.acc_voter.get_best(now)
             gb = self.gyr_voter.get_best(now)
-            if self.p.get_int("SENS_IMU_MODE", 1) == 0 and
+            if self._imu_mode() == 0 and
                 (self.selection.timestamp != 0 or self.selection_sub.updated()) {
                 let sm = self.selection_sub.update()
                 if sm is not null {
@@ -2770,8 +2681,8 @@ class SensorsModule extends Work {
             self.gyr_ids[gb] != 0 {
             let c = self.combined
             c.timestamp = self.last[gb].timestamp
-            c.accelerometer_m_s2 = self.last[ab].accelerometer_m_s2.copy()
-            c.gyro_rad = self.last[gb].gyro_rad.copy()
+            c.accelerometer_m_s2 = self.last[ab].accelerometer_m_s2
+            c.gyro_rad = self.last[gb].gyro_rad
             c.accelerometer_integral_dt = self.last[ab].accelerometer_integral_dt
             c.accelerometer_clipping = self.last[ab].accelerometer_clipping
             c.accel_calibration_count = self.last[ab].accel_calibration_count
@@ -2799,7 +2710,7 @@ class SensorsModule extends Work {
                 }
             }
         }
-        if self.p.get_int("SENS_IMU_MODE", 1) != 0 or self.selection.timestamp == 0 {
+        if self._imu_mode() != 0 or self.selection.timestamp == 0 {
             if self.selection_changed {
                 if self.selection.accel_device_id > 0 and self.selection.gyro_device_id > 0 {
                     self.selection.timestamp = now
@@ -2818,18 +2729,16 @@ class SensorsModule extends Work {
         }
         let st = SensorsStatusImu()
         if self.acc_ids[0] != 0 and self._enabled(0) {
-            var d: list[f32] = zeros32(3)
-            for a in 0..3 { d[a] = self.acc_diff[a] }
-            st.accel_inconsistency = k.inconsistency_one(d, _vec32(self.last[0].accelerometer_m_s2))
-            for a in 0..3 { self.acc_diff[a] = d[a] }
+            st.accel_inconsistency = fk.inconsistency(
+                self.acc_diff,
+                0,
+                self.last[0].accelerometer_m_s2
+            )
             st.accel_healthy = self.acc_voter.state(0) == 0
             st.accel_priority = self.acc_voter.priority(0)
         }
         if self.gyr_ids[0] != 0 and self._enabled(0) {
-            var d: list[f32] = zeros32(3)
-            for a in 0..3 { d[a] = self.gyr_diff[a] }
-            st.gyro_inconsistency = k.inconsistency_one(d, _vec32(self.last[0].gyro_rad))
-            for a in 0..3 { self.gyr_diff[a] = d[a] }
+            st.gyro_inconsistency = fk.inconsistency(self.gyr_diff, 0, self.last[0].gyro_rad)
             st.gyro_healthy = self.gyr_voter.state(0) == 0
             st.gyro_priority = self.gyr_voter.priority(0)
         }

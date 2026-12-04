@@ -362,3 +362,253 @@ pub fn gyro_lagging(w: list[f32], c: list[int]) -> bool {
     let b: f32 = w[2 * WM_SIZE + WM_MEAN]
     return _gt(a, b)
 }
+
+#: DataValidatorGroup in flat buffers: `vi` holds the header (V_*) then V_STRIDE ints per DataValidator (VD_*),
+#: `vf` the 3 last values per validator. At most V_MAX validators.
+pub const V_CURR: int = 0
+pub const V_PREV: int = 1
+pub const V_TOGGLES: int = 2
+pub const V_N: int = 3
+pub const V_TIMEOUT: int = 4
+pub const V_THRESHOLD: int = 5
+pub const V_HDR: int = 6
+pub const VD_TIME_LAST: int = 0
+pub const VD_PRIORITY: int = 4
+pub const VD_MASK: int = 6
+pub const V_STRIDE: int = 8
+pub const V_MAX: int = 4
+pub const VI_SIZE: int = 38
+pub const VF_SIZE: int = 12
+
+const C_HDR: int = 6
+const C_STRIDE: int = 8
+const C_TL: int = 0
+const C_EV: int = 1
+const C_EC: int = 2
+const C_ED: int = 3
+const C_PR: int = 4
+const C_EQ: int = 5
+const C_MASK: int = 6
+
+@ieee
+fn _ge(a: f32, b: f32) -> bool {
+    return a >= b
+}
+
+fn _abs(x: f32) -> f32 {
+    let zero: f32 = 0.0
+    return if _lt(x, zero) { zero - x } else { x }
+}
+
+fn _flag(v: int, bit: int) -> int { return if v & bit != 0 { v } else { v + bit } }
+
+fn _put1(vi: list[int], vf: list[f32], b: int, o: int, x: f32) -> void {
+    if _finite(x) {
+        if vi[b + C_TL] != 0 {
+            let p: f32 = vf[o]
+            let eps: f32 = 0.000001
+            if _lt(_abs(p - x), eps) {
+                vi[b + C_EQ] = vi[b + C_EQ] + 1
+            } else {
+                vi[b + C_EQ] = 0
+            }
+        }
+        vf[o] = x
+    }
+}
+
+#: `DataValidatorGroup::put` of a 3-value sample to validator `index`.
+@compile
+@ieee
+pub fn voter_put(
+    vi: list[int],
+    vf: list[f32],
+    index: int,
+    ts: int,
+    x: f32,
+    y: f32,
+    z: f32,
+    error_count: int,
+    priority: int
+) -> void {
+    if index >= vi[V_N] { return }
+    let b = C_HDR + index * C_STRIDE
+    vi[b + C_EV] = vi[b + C_EV] + 1
+    let ec = vi[b + C_EC]
+    if error_count > ec {
+        vi[b + C_ED] = vi[b + C_ED] + error_count - ec
+    } elif vi[b + C_ED] > 0 {
+        vi[b + C_ED] = vi[b + C_ED] - 1
+    }
+    vi[b + C_EC] = error_count
+    vi[b + C_PR] = priority & 255
+    _put1(vi, vf, b, 3 * index, x)
+    _put1(vi, vf, b, 3 * index + 1, y)
+    _put1(vi, vf, b, 3 * index + 2, z)
+    vi[b + C_TL] = ts
+}
+
+fn _confidence(vi: list[int], j: int, ts: int) -> f32 {
+    let b = C_HDR + j * C_STRIDE
+    let zero: f32 = 0.0
+    var ret: f32 = 1.0
+    let tl = vi[b + C_TL]
+    if tl == 0 {
+        vi[b + C_MASK] = _flag(vi[b + C_MASK], 1)
+        ret = zero
+    } elif ts > tl + vi[V_TIMEOUT] {
+        vi[b + C_MASK] = _flag(vi[b + C_MASK], 4)
+        ret = zero
+    } elif vi[b + C_EQ] > vi[V_THRESHOLD] {
+        vi[b + C_MASK] = _flag(vi[b + C_MASK], 2)
+        ret = zero
+    } elif vi[b + C_EC] > 10000 {
+        vi[b + C_MASK] = _flag(vi[b + C_MASK], 8)
+        ret = zero
+    } elif vi[b + C_ED] > 100 {
+        vi[b + C_MASK] = _flag(vi[b + C_MASK], 16)
+        vi[b + C_ED] = 100
+    }
+    if _gt(ret, zero) {
+        let ed: f32 = vi[b + C_ED]
+        let w: f32 = 100.0
+        let one: f32 = 1.0
+        ret = one - ed / w
+        if _gt(ret, zero) { vi[b + C_MASK] = 0 }
+    }
+    return ret
+}
+
+#: `DataValidatorGroup::get_best`: the index of the best validator (-1 if none), with the failover bookkeeping.
+@compile
+@ieee
+pub fn voter_best(vi: list[int], ts: int) -> int {
+    let n = vi[V_N]
+    let pre_best = vi[V_CURR]
+    let zero: f32 = 0.0
+    let regular: f32 = 0.9
+    let close: f32 = 0.01
+    let near: f32 = 0.1
+    let eps: f32 = 0.00000011920928955078125
+    var pre_conf: f32 = 1.0
+    var pre_prio = -1
+    var max_conf: f32 = -1.0
+    var max_prio = -1000
+    var max_index = -1
+    var best = -1
+    if pre_best >= 0 and pre_best < n {
+        let prio = vi[C_HDR + pre_best * C_STRIDE + C_PR]
+        let conf: f32 = _confidence(vi, pre_best, ts)
+        pre_prio = prio
+        pre_conf = conf
+        if prio > 0 {
+            max_index = pre_best
+            max_conf = conf
+            max_prio = prio
+            best = pre_best
+        }
+    }
+    for i in 0..n {
+        let conf: f32 = _confidence(vi, i, ts)
+        let pr = vi[C_HDR + i * C_STRIDE + C_PR]
+        if pr != 0 {
+            var take = false
+            if _lt(max_conf, regular) and _ge(conf, regular) {
+                take = true
+            } elif _gt(conf, max_conf) and pr >= max_prio {
+                take = true
+            } elif _lt(_abs(conf - max_conf), close) and pr > max_prio {
+                take = true
+            }
+            if take and _gt(conf, zero) {
+                max_index = i
+                max_conf = conf
+                max_prio = pr
+                best = i
+            }
+        }
+    }
+    let curr = vi[V_CURR]
+    if max_index != curr or _lt(max_conf, eps) and curr >= 0 {
+        var true_failsafe = true
+        if pre_prio == 0 or
+            pre_prio != -1 and pre_prio < max_prio and _lt(_abs(pre_conf - max_conf), near) {
+            true_failsafe = false
+            if best >= 0 { vi[C_HDR + best * C_STRIDE + C_MASK] = 0 }
+        }
+        if curr < 0 {
+            vi[V_PREV] = max_index
+        } else {
+            vi[V_PREV] = pre_best
+            if true_failsafe {
+                vi[V_TOGGLES] = vi[V_TOGGLES] + 1
+                if _lt(max_conf, eps) { max_index = -1 }
+            }
+        }
+        vi[V_CURR] = max_index
+    }
+    return max_index
+}
+
+#: voted_sensors_update for one vehicle_imu: accel and gyro per second into `out[0..3]` and `out[3..6]`
+#: (`delta * (1e6f / dt_us)`), then put into the accel and gyro voters at validator `i`.
+@compile
+@ieee
+pub fn imu_vote(
+    dv: list[float],
+    dv_dt: int,
+    da: list[float],
+    da_dt: int,
+    out: list[f32],
+    avi: list[int],
+    avf: list[f32],
+    gvi: list[int],
+    gvf: list[f32],
+    i: int,
+    ts: int,
+    acc_err: int,
+    gyr_err: int,
+    acc_prio: int,
+    gyr_prio: int
+) -> void {
+    let e6: f32 = 1000000.0
+    let dvd: f32 = dv_dt
+    let dad: f32 = da_dt
+    let inv_v: f32 = e6 / dvd
+    let inv_a: f32 = e6 / dad
+    for j in 0..3 {
+        let v: f32 = dv[j]
+        let a: f32 = da[j]
+        out[j] = v * inv_v
+        out[3 + j] = a * inv_a
+    }
+    voter_put(avi, avf, i, ts, out[0], out[1], out[2], acc_err, acc_prio)
+    voter_put(gvi, gvf, i, ts, out[3], out[4], out[5], gyr_err, gyr_prio)
+}
+
+fn _incons1(diff: list[f32], o: int, x: f32) -> void {
+    let z: f32 = 0.0
+    let one: f32 = 1.0
+    let inv: f32 = one / one
+    let m: f32 = (z + x) * inv
+    let d: f32 = diff[o]
+    let a: f32 = 0.95
+    let b: f32 = 0.05
+    diff[o] = a * d + b * (x - m)
+}
+
+#: voted_sensors_update's inconsistency filter for a single sensor at `diff[o..o + 3]`; returns `|diff|`.
+@compile
+@ieee
+pub fn inconsistency(diff: list[f32], o: int, v: list[float]) -> f32 {
+    let x: f32 = v[0]
+    let y: f32 = v[1]
+    let z: f32 = v[2]
+    _incons1(diff, o, x)
+    _incons1(diff, o + 1, y)
+    _incons1(diff, o + 2, z)
+    let a: f32 = diff[o]
+    let b: f32 = diff[o + 1]
+    let c: f32 = diff[o + 2]
+    return _norm(a, b, c)
+}
